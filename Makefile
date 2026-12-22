@@ -43,6 +43,7 @@ CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
 RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
+RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
 RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
@@ -116,6 +117,10 @@ $(RFB_TEST_BIN): test/frontend/rfb_test.c $(RFB_SOURCES) $(RFB_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/rfb_test.c $(RFB_SOURCES) -o $@ $(LDFLAGS)
 
+$(RFB_HOST_SERVER): test/frontend/rfb_host_server.c $(RFB_SOURCES) $(RFB_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/rfb_host_server.c $(RFB_SOURCES) -o $@ $(LDFLAGS)
+
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
 	$(WD1770_TEST_BIN)
@@ -138,7 +143,7 @@ $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/wd1770.c src/emulator/wd
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json
 
-test-qa: host
+test-qa: host $(RFB_HOST_SERVER)
 	python3 -m unittest discover -s test/qa -p 'test_*.py'
 
 # Build the same Phase 0 runner for a real Pi 3B+ with Circle.
