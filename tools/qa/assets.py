@@ -126,7 +126,8 @@ def scan_candidates(source: pathlib.Path,
             rel = pathlib.PurePosixPath(
                 path.relative_to(source).as_posix()
             )
-            if rel.suffix.lower() not in EXT_KIND:
+            if (rel.suffix.lower() not in EXT_KIND
+                    and builtin_alias(rel) is None):
                 continue
             if path.resolve() == output_resolved:
                 continue
@@ -146,9 +147,21 @@ def slug_for(rel: pathlib.PurePosixPath, kind: str) -> str:
     return text
 
 
+# Standard ROM images, by the last parts of their path (MAME set layout).
+BUILTIN_ROMS = {
+    ("bbcm", "mos320.ic24"): "master128_system_rom",
+    ("bbcb", "os12.rom"): "modelb_mos_rom",
+    ("bbcb", "basic2.rom"): "basic2_rom",
+    ("bbcb", "dnfs120-201666.rom"): "dnfs120_rom",
+    ("saa5050", "saa5050"): "saa5050_font",
+}
+
+
 def builtin_alias(rel: pathlib.PurePosixPath) -> str | None:
     """Return the known logical name for a standard asset path, if any."""
     lower = [part.lower() for part in rel.parts]
+    if len(lower) >= 2 and tuple(lower[-2:]) in BUILTIN_ROMS:
+        return BUILTIN_ROMS[tuple(lower[-2:])]
     if lower and lower[-1] == "beeb.mmb":
         return "mmc_beeb_mmb"
     if (len(lower) >= 3
