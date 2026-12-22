@@ -172,6 +172,19 @@ static void put_string(rfb_server_t *s, const char *text)
     put(s, text, n);
 }
 
+static void put_pixel(rfb_server_t *s, uint32_t v)
+{
+    unsigned n = s->bpp / 8, i;
+    uint8_t b[4];
+
+    for (i = 0; i < n; i++) {
+        unsigned at = s->big_endian ? n - 1 - i : i;
+
+        b[at] = (uint8_t)(v >> (8 * i));
+    }
+    put(s, b, n);
+}
+
 /* Connection state */
 
 static void reset_format(rfb_server_t *s)
@@ -581,13 +594,316 @@ int rfb_server_receive(rfb_server_t *s, const uint8_t *data, size_t len)
     return 0;
 }
 
+/* Updates */
+
+static uint32_t pixel_value(const rfb_server_t *s, unsigned index,
+                            uint32_t colour)
+{
+    unsigned c[3], i;
+    uint32_t v = 0;
+
+    if (!s->true_colour) {
+        return index;
+    }
+    c[0] = (colour >> 16) & 255;
+    c[1] = (colour >> 8) & 255;
+    c[2] = colour & 255;
+    for (i = 0; i < 3; i++) {
+        v |= (uint32_t)((c[i] * s->max[i] + 127) / 255) << s->shift[i];
+    }
+    return v;
+}
+
+typedef struct {
+    uint32_t value[RFB_PALETTE];
+    int bg_valid, fg_valid;
+    unsigned bg, fg;
+} hextile_state_t;
+
+static void encode_tile(rfb_server_t *s, const uint8_t *canvas, unsigned x0,
+                        unsigned y0, unsigned tw, unsigned th,
+                        hextile_state_t *hs)
+{
+    uint8_t t[TILE * TILE], covered[TILE * TILE];
+    uint8_t sx[TILE * TILE], sy[TILE * TILE], sw[TILE * TILE],
+            sh[TILE * TILE], sc[TILE * TILE];
+    unsigned count[RFB_PALETTE] = { 0 };
+    unsigned bpp = s->bpp / 8, x, y, i, bg = 0, nsub = 0, ncol = 0, fg = 0;
+    size_t raw_size, size_fg, size_col, solid_size;
+    int bg_spec, fg_spec;
+
+    for (y = 0; y < th; y++) {
+        for (x = 0; x < tw; x++) {
+            uint8_t v = canvas[(size_t)(y0 + y) * s->width + x0 + x] &
+                        (RFB_PALETTE - 1);
+
+            t[y * tw + x] = v;
+            count[v]++;
+        }
+    }
+    for (i = 1; i < RFB_PALETTE; i++) {
+        if (count[i] > count[bg]) {
+            bg = i;
+        }
+    }
+    memset(covered, 0, (size_t)tw * th);
+    for (y = 0; y < th; y++) {
+        for (x = 0; x < tw; x++) {
+            unsigned c = t[y * tw + x], w = 1, h = 1, yy, xx;
+
+            if (c == bg || covered[y * tw + x]) {
+                continue;
+            }
+            while (x + w < tw && t[y * tw + x + w] == c &&
+                   !covered[y * tw + x + w]) {
+                w++;
+            }
+            for (;;) {
+                int ok;
+
+                if (y + h >= th) {
+                    break;
+                }
+                ok = 1;
+                for (xx = 0; xx < w; xx++) {
+                    if (t[(y + h) * tw + x + xx] != c ||
+                        covered[(y + h) * tw + x + xx]) {
+                        ok = 0;
+                        break;
+                    }
+                }
+                if (!ok) {
+                    break;
+                }
+                h++;
+            }
+            for (yy = 0; yy < h; yy++) {
+                memset(&covered[(y + yy) * tw + x], 1, w);
+            }
+            sx[nsub] = (uint8_t)x;
+            sy[nsub] = (uint8_t)y;
+            sw[nsub] = (uint8_t)w;
+            sh[nsub] = (uint8_t)h;
+            sc[nsub] = (uint8_t)c;
+            nsub++;
+        }
+    }
+    for (i = 0; i < RFB_PALETTE; i++) {
+        if (i != bg && count[i]) {
+            ncol++;
+            fg = i;
+        }
+    }
+
+    bg_spec = !(hs->bg_valid && hs->bg == bg);
+    fg_spec = !(hs->fg_valid && hs->fg == fg);
+    raw_size = 1 + (size_t)tw * th * bpp;
+    solid_size = 1 + (bg_spec ? bpp : 0);
+    size_fg = solid_size + (fg_spec ? bpp : 0) + 1 + 2 * (size_t)nsub;
+    size_col = solid_size + 1 + (size_t)nsub * (bpp + 2);
+
+    if (nsub == 0) {
+        put8(s, bg_spec ? HEXTILE_BG : 0);
+        if (bg_spec) {
+            put_pixel(s, hs->value[bg]);
+        }
+    } else if (ncol == 1 && size_fg <= size_col && size_fg < raw_size) {
+        put8(s, HEXTILE_SUBRECTS | (bg_spec ? HEXTILE_BG : 0) |
+                    (fg_spec ? HEXTILE_FG : 0));
+        if (bg_spec) {
+            put_pixel(s, hs->value[bg]);
+        }
+        if (fg_spec) {
+            put_pixel(s, hs->value[fg]);
+        }
+        put8(s, nsub);
+        for (i = 0; i < nsub; i++) {
+            put8(s, (sx[i] << 4) | sy[i]);
+            put8(s, ((sw[i] - 1) << 4) | (sh[i] - 1));
+        }
+        hs->fg = fg;
+        hs->fg_valid = 1;
+    } else if (size_col < raw_size) {
+        put8(s, HEXTILE_SUBRECTS | HEXTILE_COLOURED |
+                    (bg_spec ? HEXTILE_BG : 0));
+        if (bg_spec) {
+            put_pixel(s, hs->value[bg]);
+        }
+        put8(s, nsub);
+        for (i = 0; i < nsub; i++) {
+            put_pixel(s, hs->value[sc[i]]);
+            put8(s, (sx[i] << 4) | sy[i]);
+            put8(s, ((sw[i] - 1) << 4) | (sh[i] - 1));
+        }
+        hs->fg_valid = 0;
+    } else {
+        put8(s, HEXTILE_RAW);
+        for (i = 0; i < tw * th; i++) {
+            put_pixel(s, hs->value[t[i]]);
+        }
+        hs->bg_valid = hs->fg_valid = 0;
+        return;
+    }
+    hs->bg = bg;
+    hs->bg_valid = 1;
+}
+
+static void encode_run(rfb_server_t *s, const uint8_t *canvas,
+                       const hextile_state_t *palette_values, unsigned ty,
+                       unsigned tx0, unsigned tx1)
+{
+    unsigned x0 = tx0 * TILE, y0 = ty * TILE;
+    unsigned x1 = tx1 * TILE;
+    unsigned th = s->height - y0 < TILE ? s->height - y0 : TILE;
+    unsigned tx, x, y;
+
+    if (x1 > s->width) {
+        x1 = s->width;
+    }
+    put16(s, x0);
+    put16(s, y0);
+    put16(s, x1 - x0);
+    put16(s, th);
+    put32(s, s->hextile ? ENC_HEXTILE : ENC_RAW);
+    if (s->hextile) {
+        hextile_state_t hs = *palette_values;
+
+        for (tx = tx0; tx < tx1; tx++) {
+            unsigned tw = s->width - tx * TILE < TILE ?
+                          s->width - tx * TILE : TILE;
+
+            encode_tile(s, canvas, tx * TILE, y0, tw, th, &hs);
+        }
+    } else {
+        for (y = 0; y < th; y++) {
+            for (x = x0; x < x1; x++) {
+                put_pixel(s, palette_values->value[
+                    canvas[(size_t)(y0 + y) * s->width + x] &
+                    (RFB_PALETTE - 1)]);
+            }
+        }
+    }
+}
+
+static int tile_changed(const rfb_server_t *s, const uint8_t *canvas,
+                        unsigned tx, unsigned ty)
+{
+    unsigned x0 = tx * TILE, y0 = ty * TILE, y;
+    unsigned tw = s->width - x0 < TILE ? s->width - x0 : TILE;
+    unsigned th = s->height - y0 < TILE ? s->height - y0 : TILE;
+
+    if (s->force[(size_t)ty * s->cols + tx]) {
+        return 1;
+    }
+    for (y = 0; y < th; y++) {
+        size_t at = (size_t)(y0 + y) * s->width + x0;
+
+        if (memcmp(canvas + at, s->sent + at, tw) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void commit_tile(rfb_server_t *s, const uint8_t *canvas, unsigned tx,
+                        unsigned ty)
+{
+    unsigned x0 = tx * TILE, y0 = ty * TILE, y;
+    unsigned tw = s->width - x0 < TILE ? s->width - x0 : TILE;
+    unsigned th = s->height - y0 < TILE ? s->height - y0 : TILE;
+
+    for (y = 0; y < th; y++) {
+        size_t at = (size_t)(y0 + y) * s->width + x0;
+
+        memcpy(s->sent + at, canvas + at, tw);
+    }
+    s->force[(size_t)ty * s->cols + tx] = 0;
+}
+
 int rfb_server_update(rfb_server_t *s, const uint8_t *canvas,
                       const uint32_t palette[RFB_PALETTE])
 {
-    (void)s;
-    (void)canvas;
-    (void)palette;
-    return 0;
+    hextile_state_t hs;
+    size_t start, count_at;
+    unsigned tx0, tx1, ty0, ty1, tx, ty, rects = 0, i;
+    int pal_changed, send_map;
+
+    if (!s->ready || s->closing || !s->req_pending ||
+        s->out_len != s->out_pos) {
+        return 0;
+    }
+    if (s->req_x1 <= s->req_x0 || s->req_y1 <= s->req_y0) {
+        s->req_pending = 0;
+        return 0;
+    }
+    pal_changed = !s->have_pal ||
+                  memcmp(s->sent_pal, palette, sizeof s->sent_pal) != 0;
+    if (pal_changed) {
+        force_all(s);
+    }
+    send_map = !s->true_colour && (pal_changed || s->cmap_dirty);
+    for (i = 0; i < RFB_PALETTE; i++) {
+        hs.value[i] = pixel_value(s, i, palette[i]);
+    }
+    hs.bg_valid = hs.fg_valid = 0;
+    hs.bg = hs.fg = 0;
+
+    s->out_len = s->out_pos = 0;
+    start = 0;
+    if (send_map) {
+        put8(s, 1);
+        put8(s, 0);
+        put16(s, 0);
+        put16(s, RFB_PALETTE);
+        for (i = 0; i < RFB_PALETTE; i++) {
+            put16(s, ((palette[i] >> 16) & 255) * 257);
+            put16(s, ((palette[i] >> 8) & 255) * 257);
+            put16(s, (palette[i] & 255) * 257);
+        }
+    }
+    put8(s, 0);
+    put8(s, 0);
+    count_at = s->out_len;
+    put16(s, 0);
+
+    tx0 = s->req_x0 / TILE;
+    tx1 = (s->req_x1 - 1) / TILE;
+    ty0 = s->req_y0 / TILE;
+    ty1 = (s->req_y1 - 1) / TILE;
+    for (ty = ty0; ty <= ty1; ty++) {
+        tx = tx0;
+        while (tx <= tx1) {
+            unsigned run;
+
+            if (!tile_changed(s, canvas, tx, ty)) {
+                tx++;
+                continue;
+            }
+            run = tx;
+            while (run <= tx1 && tile_changed(s, canvas, run, ty)) {
+                run++;
+            }
+            encode_run(s, canvas, &hs, ty, tx, run);
+            for (i = tx; i < run; i++) {
+                commit_tile(s, canvas, i, ty);
+            }
+            rects++;
+            tx = run;
+        }
+    }
+    if (rects == 0 || s->closing) {
+        s->out_len = s->out_pos = start;
+        return 0;
+    }
+    s->out[count_at] = (uint8_t)(rects >> 8);
+    s->out[count_at + 1] = (uint8_t)rects;
+    memcpy(s->sent_pal, palette, sizeof s->sent_pal);
+    s->have_pal = 1;
+    if (send_map) {
+        s->cmap_dirty = 0;
+    }
+    s->req_pending = 0;
+    return 1;
 }
 
 size_t rfb_server_pending(const rfb_server_t *s, const uint8_t **data)
