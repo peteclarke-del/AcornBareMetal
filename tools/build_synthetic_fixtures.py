@@ -2517,6 +2517,18 @@ def build_cassette_bad_crc() -> str:
 # Build manifest, hashing and validation.
 
 
+def build_blank_dfs_disc(title: str, tracks: int = 80) -> bytes:
+    """An empty Acorn DFS single-sided disc: a catalogue and nothing else."""
+    sectors = tracks * 10
+    image = bytearray(sectors * 256)
+    name = title.encode("ascii")[:12].ljust(12, b"\0")
+    image[0:8] = name[:8]
+    image[256:260] = name[8:12]
+    image[256 + 6] = (sectors >> 8) & 0x03
+    image[256 + 7] = sectors & 0xFF
+    return bytes(image)
+
+
 def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     rom_builders = {
         "synthetic_memory_paging_rom": build_memory_paging_rom,
@@ -2563,6 +2575,17 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
             "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
         }
+    data = build_blank_dfs_disc("BLANK")
+    rel = "media/floppy/dfs_blank_80t.ssd"
+    path = output / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    assets["dfs_blank_80t_disc"] = {
+        "path": rel,
+        "kind": "floppy",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
     return assets
 
 

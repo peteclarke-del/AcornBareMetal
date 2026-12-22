@@ -32,6 +32,7 @@ EXPECTED_SIZES = {
     "cartridge_romfs_rom": (16384, "rom"),
     "cassette_1200hz_capture": (None, "tape"),
     "cassette_bad_crc_capture": (None, "tape"),
+    "dfs_blank_80t_disc": (204800, "floppy"),
 }
 
 EXPECTED_TITLES = {

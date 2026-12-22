@@ -24,6 +24,7 @@ relative to a fixture build folder that is added to the asset source folder:
 | `cartridge_romfs_rom` | `roms/cartridge_romfs_rom.rom` | 16384 | ROM |
 | `cassette_1200hz_capture` | `media/tape/cassette_1200hz_capture.cass` | text | tape |
 | `cassette_bad_crc_capture` | `media/tape/cassette_bad_crc_capture.cass` | text | tape |
+| `dfs_blank_80t_disc` | `media/floppy/dfs_blank_80t.ssd` | 204800 | floppy |
 
 `test/manifests/synthetic-assets.txt` lists these logical names for
 `tools/qa/assets.py --requirements`.
@@ -575,3 +576,11 @@ uses the same format and the recording rule above. `replay_tape saved` feeds
 it back after a cold reset for `LOAD "TAPEDEMO"` and `LIST`. The original
 `master128_system_rom` asset must stay read-only; the capture is a new file in
 the runner capture folder.
+
+## 13. `dfs_blank_80t_disc`
+
+An empty single-sided 80-track Acorn DFS disc: 800 sectors of 256 bytes, all
+zero except the catalogue. Sector 0 holds the first eight characters of the
+title `BLANK`; sector 1 holds the last four, a file count of 0, boot option 0
+and the sector count `&320` in bytes 6 (low two bits) and 7. Scenarios write
+to a copy in memory, so the file itself never changes.
