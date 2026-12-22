@@ -67,6 +67,11 @@ struct bbc_machine
     uint8_t acia_pending_byte;
     int acia_pending;
     int acia_irq_line;
+    /* DCD: the input level, the latched status bit and the first half of
+     * the status-then-data read that clears it. */
+    int acia_dcd_in;
+    int acia_dcd_latched;
+    int acia_status_read;
     int serial_rts;
     int serial_cts;
     int serial_dcd;
@@ -89,12 +94,25 @@ struct bbc_machine
     int user_ca2;
 
     int tape_attached;
-    uint64_t tape_last_tick;
     int cassette_motor;
-    int tone_running;
-    int tone_rx_done;
-    uint64_t tone_ticks;
-    uint64_t tone_target_ticks;
+    /* Tape in: edge ticks (16 MHz) from the capture, played while the motor
+     * runs with cassette selected. */
+    uint64_t *tape_edges;
+    size_t tape_edge_count;
+    size_t tape_next;
+    uint64_t tape_time;
+    uint64_t tape_last_edge;
+    int tape_tone;
+    unsigned tape_high_run;
+    /* Receiver framing the tones into bytes, 8 data bits LSB first. */
+    int cas_rx_active;
+    unsigned cas_rx_bit;
+    unsigned cas_rx_shift;
+    uint64_t cas_rx_start;
+    int cas_rx_pending;
+    uint8_t cas_rx_byte;
+    int cas_rx_framing;
+    uint64_t cas_rx_due;
 
     uint8_t serial_tx[SERIAL_TX_MAX];
     size_t serial_tx_len;
@@ -465,13 +483,6 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
         v->t1_counter = v->t1_latch;
         v->t1_running = 1;
         v->ifr &= (uint8_t)~0x40u;
-        if (is_user == 0 && m->tape_attached != 0 &&
-            (m->ula & 0x80u) != 0u && (m->ula & 0x40u) == 0u)
-        {
-            m->tone_running = 1;
-            m->tone_rx_done = 0;
-            m->tone_ticks = 0;
-        }
         break;
     case 0x6:
         v->t1_latch = (uint16_t)((v->t1_latch & 0xFF00u) | value);
@@ -584,8 +595,10 @@ static int acia_irq(const bbc_machine_t *m)
 
 static uint8_t acia_status_value(const bbc_machine_t *m)
 {
-    return (uint8_t)((m->acia_status & (uint8_t)~0x88u) |
+    return (uint8_t)((m->acia_status & (uint8_t)~0x8Cu) |
                      (m->serial_cts != 0 ? 0x08u : 0u) |
+                     (m->acia_dcd_latched != 0 || m->acia_dcd_in != 0
+                          ? 0x04u : 0u) |
                      (acia_irq(m) != 0 ? 0x80u : 0u));
 }
 
@@ -593,10 +606,16 @@ static uint8_t acia_read(bbc_machine_t *m, uint16_t addr)
 {
     if ((addr & 1u) == 0u)
     {
+        m->acia_status_read = 1;
         return acia_status_value(m);
     }
+    if (m->acia_status_read != 0)
+    {
+        m->acia_dcd_latched = 0;
+        m->acia_status_read = 0;
+    }
     m->acia_status &= (uint8_t)~(0x01u | 0x20u);
-    if ((m->acia_status & 0x21u) == 0u)
+    if ((m->acia_status & 0x21u) == 0u && m->acia_dcd_latched == 0)
     {
         m->acia_irq_line = 0;
     }
@@ -610,6 +629,7 @@ static void acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
         m->acia_control = value;
         if ((value & 0x03u) == 0x03u)
         {
+            m->acia_dcd_latched = 0;
             m->acia_status = 0x02u;
             m->acia_rx_data = 0;
             m->acia_pending = 0;
@@ -670,6 +690,19 @@ static uint64_t acia_frame_cycles(const bbc_machine_t *m)
     return cycles < 16u ? 16u : cycles;
 }
 
+static void acia_set_dcd(bbc_machine_t *m, int level)
+{
+    if (level != 0 && m->acia_dcd_in == 0)
+    {
+        m->acia_dcd_latched = 1;
+        if ((m->acia_control & 0x80u) != 0u)
+        {
+            m->acia_irq_line = 1;
+        }
+    }
+    m->acia_dcd_in = level != 0;
+}
+
 static void acia_receive(bbc_machine_t *m, uint8_t value)
 {
     if ((m->acia_status & 0x01u) != 0u)
@@ -709,7 +742,8 @@ static void ula_write(bbc_machine_t *m, uint8_t value)
     m->cassette_motor = (value & 0x80u) != 0u ? 1 : 0;
     if (m->cassette_motor == 0 || (value & 0x40u) != 0u)
     {
-        m->tone_running = 0;
+        m->tape_high_run = 0;
+        acia_set_dcd(m, 0);
     }
 }
 
@@ -1167,6 +1201,90 @@ static void fdc_tick(bbc_machine_t *m)
     }
 }
 
+/* Cassette bit rate from the ACIA divider: /16 is 1200 baud, /64 is 300. */
+static uint32_t cassette_baud(const bbc_machine_t *m)
+{
+    return (m->acia_control & 0x03u) == 0x02u ? 300u : 1200u;
+}
+
+/* Tape tick of the sampling point in bit j of the current frame, 0.6 of
+ * the way in: past the first full cycle of a 1200 Hz zero and clear of
+ * the half-cycle edges of a 2400 Hz one. */
+static uint64_t cassette_sample_time(const bbc_machine_t *m, unsigned bit)
+{
+    return m->cas_rx_start +
+           (uint64_t)(10u * bit + 6u) * 1600000u / cassette_baud(m);
+}
+
+static void cassette_tick(bbc_machine_t *m)
+{
+    unsigned format = (m->acia_control >> 2) & 7u;
+    unsigned data_bits = format >= 4u ? 8u : 7u;
+    unsigned frame_bits = data_bits +
+                          ((format < 4u || format >= 6u) ? 1u : 0u);
+
+    m->tape_time += 8u;
+    while (m->tape_next < m->tape_edge_count &&
+           m->tape_edges[m->tape_next] <= m->tape_time)
+    {
+        uint64_t edge = m->tape_edges[m->tape_next++];
+        /* 2400 Hz half-cycles are 3333 ticks, 1200 Hz ones 6667. */
+        m->tape_tone = edge - m->tape_last_edge < 5000u ? 1 : 0;
+        /* Serial ULA carrier detect: about 50 ms of unbroken high tone
+         * raises DCD, the first low-tone half-cycle drops it. */
+        if (m->tape_tone == 0)
+        {
+            m->tape_high_run = 0;
+            acia_set_dcd(m, 0);
+        }
+        else if (m->tape_high_run < 240u && ++m->tape_high_run == 240u)
+        {
+            acia_set_dcd(m, 1);
+        }
+        if (m->tape_tone == 0 && m->cas_rx_active == 0)
+        {
+            m->cas_rx_active = 1;
+            m->cas_rx_start = m->tape_last_edge;
+            m->cas_rx_bit = 1u;
+            m->cas_rx_shift = 0u;
+        }
+        m->tape_last_edge = edge;
+    }
+    if (m->cas_rx_pending != 0 && m->tape_time >= m->cas_rx_due)
+    {
+        m->cas_rx_pending = 0;
+        if ((m->acia_control & 0x03u) != 0x03u)
+        {
+            acia_receive(m, m->cas_rx_byte);
+            if (m->cas_rx_framing != 0)
+            {
+                m->acia_status |= 0x10u;
+            }
+        }
+    }
+    if (m->cas_rx_active != 0 &&
+        m->tape_time >= cassette_sample_time(m, m->cas_rx_bit))
+    {
+        if (m->cas_rx_bit <= frame_bits)
+        {
+            m->cas_rx_shift |= (unsigned)m->tape_tone << (m->cas_rx_bit - 1u);
+            m->cas_rx_bit++;
+        }
+        else
+        {
+            /* Stop bit: the byte latches at the end of the frame. */
+            m->cas_rx_active = 0;
+            m->cas_rx_pending = 1;
+            m->cas_rx_byte = (uint8_t)(m->cas_rx_shift &
+                                       ((1u << data_bits) - 1u));
+            m->cas_rx_framing = m->tape_tone == 0;
+            m->cas_rx_due = m->cas_rx_start +
+                            (uint64_t)(frame_bits + 2u) * 16000000u /
+                                cassette_baud(m);
+        }
+    }
+}
+
 static void machine_tick(bbc_machine_t *m)
 {
     m->cycles++;
@@ -1190,20 +1308,11 @@ static void machine_tick(bbc_machine_t *m)
     {
         via_tick(&m->sysvia);
         via_tick(&m->uservia);
-        if (m->tone_running != 0)
-        {
-            if (m->tone_ticks < 1000000u)
-            {
-                m->tone_ticks++;
-            }
-            if (m->tone_rx_done == 0 &&
-                m->tone_ticks >= m->tone_target_ticks)
-            {
-                m->acia_status |= 0x01u;
-                m->acia_rx_data = 0x55u;
-                m->tone_rx_done = 1;
-            }
-        }
+    }
+    if (m->tape_attached != 0 && m->cassette_motor != 0 &&
+        (m->ula & 0x40u) == 0u)
+    {
+        cassette_tick(m);
     }
     if (m->printer_ack_pending != 0 &&
         m->cycles >= m->printer_ack_due)
@@ -1314,7 +1423,6 @@ bbc_machine_t *bbc_machine_create(void)
     m->language_slot = 0;
     m->serial_cts = 1;
     m->last_irq = -1;
-    m->tone_target_ticks = 28333u;
     i8271_init(&m->fdc);
     m->rtc[0x0Au] = 0x26u;
     m->rtc[0x0Bu] = 0x06u;
@@ -1327,6 +1435,10 @@ bbc_machine_t *bbc_machine_create(void)
 
 void bbc_machine_destroy(bbc_machine_t *machine)
 {
+    if (machine != NULL)
+    {
+        free(machine->tape_edges);
+    }
     free(machine);
 }
 
@@ -1397,60 +1509,73 @@ void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode)
     }
 }
 
-static void tape_parse(bbc_machine_t *m, const uint8_t *data, size_t size)
+/* Reads the BBC-CASSETTE-CAPTURE 1 text format: header lines, then one
+ * "<tick> <level>" line per edge. Only the edge ticks matter here. */
+static int tape_parse(bbc_machine_t *m, const uint8_t *data, size_t size)
 {
-    char line[256];
     size_t pos = 0;
-    uint64_t last_tick = 0;
+    size_t count = 0;
+    size_t cap = 0;
+    uint64_t *edges = NULL;
+    uint64_t last = 0;
 
     while (pos < size)
     {
         size_t start = pos;
-        size_t len;
         while (pos < size && data[pos] != '\n')
         {
             pos++;
         }
-        len = pos - start;
-        if (pos < size)
+        if (data[start] >= '0' && data[start] <= '9')
         {
-            pos++;
-        }
-        if (len >= sizeof(line))
-        {
-            len = sizeof(line) - 1u;
-        }
-        memcpy(line, data + start, len);
-        line[len] = '\0';
-        if (len > 0 && line[len - 1u] == '\r')
-        {
-            line[len - 1u] = '\0';
-        }
-        if (line[0] >= '0' && line[0] <= '9')
-        {
-            char *end = NULL;
-            uint64_t tick = strtoull(line, &end, 10);
-            if (end != line)
+            uint64_t tick = 0;
+            size_t i = start;
+            while (i < pos && data[i] >= '0' && data[i] <= '9')
             {
-                last_tick = tick;
+                tick = tick * 10u + (uint64_t)(data[i] - '0');
+                i++;
+            }
+            if (i < pos && data[i] == ' ' && (count == 0 || tick > last))
+            {
+                if (count == cap)
+                {
+                    size_t next_cap = cap != 0 ? cap * 2u : 4096u;
+                    uint64_t *grown = (uint64_t *)realloc(
+                        edges, next_cap * sizeof(*edges));
+                    if (grown == NULL)
+                    {
+                        free(edges);
+                        return -1;
+                    }
+                    edges = grown;
+                    cap = next_cap;
+                }
+                edges[count++] = tick;
+                last = tick;
             }
         }
+        pos++;
     }
-    m->tape_last_tick = last_tick;
-    if (last_tick != 0u)
-    {
-        m->tone_target_ticks = last_tick / 16u;
-    }
+    free(m->tape_edges);
+    m->tape_edges = edges;
+    m->tape_edge_count = count;
+    m->tape_next = 0;
+    m->tape_time = 0;
+    m->tape_last_edge = 0;
+    m->tape_tone = 1;
+    m->tape_high_run = 0;
+    m->cas_rx_active = 0;
+    m->cas_rx_pending = 0;
+    return 0;
 }
 
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
                           size_t size)
 {
-    if (machine == NULL || data == NULL)
+    if (machine == NULL || data == NULL || tape_parse(machine, data, size) != 0)
     {
         return -1;
     }
-    tape_parse(machine, data, size);
     machine->tape_attached = 1;
     return 0;
 }
@@ -1893,6 +2018,9 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->acia_rx_data = 0;
         machine->acia_pending = 0;
         machine->acia_irq_line = 0;
+        machine->acia_dcd_in = 0;
+        machine->acia_dcd_latched = 0;
+        machine->acia_status_read = 0;
         machine->printer_ack = 0;
         machine->printer_pending = 0;
         machine->printer_ack_pending = 0;
@@ -1902,9 +2030,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->user_cb2 = 0;
         machine->user_ca1 = 0;
         machine->user_ca2 = 0;
-        machine->tone_running = 0;
-        machine->tone_rx_done = 0;
-        machine->tone_ticks = 0;
+        machine->cas_rx_active = 0;
+        machine->cas_rx_pending = 0;
         machine->serial_tx_len = 0;
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
@@ -1923,6 +2050,9 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->acia_status = 0;
         machine->acia_pending = 0;
         machine->acia_irq_line = 0;
+        machine->acia_dcd_in = 0;
+        machine->acia_dcd_latched = 0;
+        machine->acia_status_read = 0;
         machine->romsel = (uint8_t)(machine->language_slot & 0x0F);
         machine->acccon = 0;
     }

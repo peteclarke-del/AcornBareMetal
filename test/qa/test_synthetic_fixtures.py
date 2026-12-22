@@ -287,9 +287,9 @@ class SyntheticFixturesTest(unittest.TestCase):
         header, events = load_capture("cassette_1200hz_capture")
         self.assertEqual(header["initial_level"], 0)
         self.assertEqual(header["duration_ticks"], 460000)
-        self.assertEqual(header["transitions"], 78)
-        self.assertEqual(len(events), 78)
-        self.assertEqual(events[:2], [(6667, 1), (13333, 0)])
+        self.assertEqual(header["transitions"], 126)
+        self.assertEqual(len(events), 126)
+        self.assertEqual(events[:2], [(3333, 1), (6667, 0)])
         self.assertEqual(events[-1], (453333, 0))
 
         header, events = load_capture("cassette_bad_crc_capture")

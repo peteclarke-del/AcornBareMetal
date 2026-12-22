@@ -226,7 +226,7 @@ Print `RS423 OVERRUN PASS` on success.
 - Read RDR; it must be `0x55`. Fail `n=2` on a different byte.
 - Status bits 4, 5 and 6 (framing, overrun, parity) must be clear. Fail `n=3`.
 - Read the elapsed T1 count from motor-on to RDRF. It must be in the range
-  28,333 ± 350 timer ticks (1 MHz ticks; capture has 24 cycles of 1200 Hz
+  28,333 ± 350 timer ticks (1 MHz ticks; capture has 48 cycles of 2400 Hz
   leader = 320,000 master ticks, then one 8N1 byte = 133,333 master ticks,
   total 453,333 master ticks = 28,333 ticks). Fail `n=4`.
 - Write `&FE10 = 0x09` (motor off, cassette still selected), write ACIA control
@@ -540,10 +540,11 @@ Use this exact integer schedule so builders and tests agree:
 ### 12.2 `cassette_1200hz_capture`
 
 - `initial_level 0`.
-- 24 cycles of 1200 Hz leader tone (48 edges).
+- 48 cycles of 2400 Hz leader tone (96 edges). Leader is high tone, as on
+  a real tape, so a receiver sees only stop-level bits until the byte.
 - One 8N1 byte `0x55` at 1200 baud: start `0`, data bits LSB first
   `1,0,1,0,1,0,1,0`, stop `1`. That is 30 more edges.
-- Total `transitions 78`, `duration_ticks 460000` (last edge is tick 453333).
+- Total `transitions 126`, `duration_ticks 460000` (last edge is tick 453333).
 - No trailer needed.
 
 ### 12.3 `cassette_bad_crc_capture`

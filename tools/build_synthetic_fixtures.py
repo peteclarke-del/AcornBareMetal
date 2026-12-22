@@ -2465,8 +2465,8 @@ class CassetteBuilder:
 
 def build_cassette_1200hz() -> str:
     builder = CassetteBuilder(0)
-    for _ in range(24):
-        builder.cycle_1200()
+    for _ in range(48):
+        builder.cycle_2400()
     builder.byte_1200(0x55)
     return builder.render(460000)
 
