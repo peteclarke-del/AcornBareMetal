@@ -19,6 +19,19 @@ static int failures;
 #define W 50
 #define H 37
 
+static uint32_t palette[RFB_PALETTE];
+static uint8_t canvas[W * H];
+
+static void init_palette(void)
+{
+    unsigned i;
+
+    for (i = 0; i < RFB_PALETTE; i++) {
+        palette[i] = ((i * 17u) << 16) | ((255u - i * 23u) << 8) |
+                     (i * 11u + 40u);
+    }
+}
+
 /* Test connection: the server, the bytes it has sent, and callbacks seen. */
 
 typedef struct {
@@ -99,6 +112,14 @@ static int feed_slowly(const uint8_t *data, size_t len)
         r = rfb_server_receive(sess.server, data + i, 1);
     }
     return r;
+}
+
+static void put32be(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
 }
 
 static uint32_t get32be(const uint8_t *p)
@@ -286,12 +307,98 @@ static void test_bad_version_and_type(void)
     conn_close();
 }
 
+static void send_key(uint32_t keysym, int down)
+{
+    uint8_t m[8] = { 4, (uint8_t)down, 0, 0 };
+
+    put32be(m + 4, keysym);
+    CHECK(feed(m, 8) == 0);
+}
+
+static void test_callbacks(void)
+{
+    uint8_t cut[8 + 3000], small[8 + 5] = { 6, 0, 0, 0, 0, 0, 0, 5 };
+    unsigned i;
+
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    send_key(0xFF0D, 1);
+    send_key(0xFF0D, 0);
+    send_key('a', 1);
+    CHECK(sess.nkeys == 3);
+    CHECK(sess.keys[0] == 0xFF0D && sess.key_down[0] == 1);
+    CHECK(sess.keys[1] == 0xFF0D && sess.key_down[1] == 0);
+    CHECK(sess.keys[2] == 'a' && sess.key_down[2] == 1);
+    {
+        uint8_t ptr[6] = { 5, 1, 0, 3, 0, 4 };
+
+        CHECK(feed(ptr, 6) == 0);
+    }
+    memcpy(small + 8, "hello", 5);
+    CHECK(feed_slowly(small, sizeof small) == 0);
+    CHECK(sess.ntext == 1 && sess.text_len == 5 &&
+          memcmp(sess.text, "hello", 5) == 0);
+
+    memset(cut, 0, 8);
+    cut[0] = 6;
+    put32be(cut + 4, 3000);
+    for (i = 0; i < 3000; i++) {
+        cut[8 + i] = (uint8_t)('a' + i % 26);
+    }
+    CHECK(feed(cut, 8 + 1000) == 0);
+    CHECK(sess.ntext == 1);
+    CHECK(feed(cut + 1008, 2000) == 0);
+    CHECK(sess.ntext == 2 && sess.text_len == 1024);
+    CHECK(memcmp(sess.text, cut + 8, 1024) == 0);
+    /* The stream stays in step after a skipped tail. */
+    send_key('z', 1);
+    CHECK(sess.nkeys == 4 && sess.keys[3] == 'z');
+    {
+        uint8_t empty[8] = { 6 };
+
+        CHECK(feed(empty, 8) == 0);
+        CHECK(sess.ntext == 3 && sess.text_len == 0);
+    }
+    conn_close();
+}
+
+static void test_bad_input(void)
+{
+    uint8_t pf[20] = { 0 };
+
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    pf[4] = 24;
+    pf[7] = 1;
+    pf[9] = pf[11] = pf[13] = 255;
+    CHECK(feed(pf, 20) == -1);
+    conn_close();
+
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    pf[4] = 32;
+    pf[9] = 0;
+    CHECK(feed(pf, 20) == -1);
+    conn_close();
+
+    /* No update before the client asks, or before the handshake ends. */
+    conn_open(NULL);
+    drain();
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 0);
+    conn_close();
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    sess.out_len = 0;
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 0);
+    CHECK(sess.out_len == 0);
+    conn_close();
+}
+
 int main(void)
 {
+    init_palette();
     test_handshakes();
     test_random_challenge();
     test_wrong_password();
     test_bad_version_and_type();
+    test_callbacks();
+    test_bad_input();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;

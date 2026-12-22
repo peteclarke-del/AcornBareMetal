@@ -356,6 +356,100 @@ static int on_auth(rfb_server_t *s)
     return -1;
 }
 
+/* Client messages */
+
+static unsigned get16(const uint8_t *p)
+{
+    return ((unsigned)p[0] << 8) | p[1];
+}
+
+static uint32_t get32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | p[3];
+}
+
+static int on_set_pixel_format(rfb_server_t *s)
+{
+    const uint8_t *p = s->buf + 3;
+    unsigned bpp = p[0], i;
+
+    if (bpp != 8 && bpp != 16 && bpp != 32) {
+        return -1;
+    }
+    if (p[3]) {
+        unsigned max[3] = { get16(p + 4), get16(p + 6), get16(p + 8) };
+
+        for (i = 0; i < 3; i++) {
+            if (max[i] == 0 || p[10 + i] > 31) {
+                return -1;
+            }
+            s->max[i] = max[i];
+            s->shift[i] = p[10 + i];
+        }
+        s->true_colour = 1;
+    } else {
+        s->true_colour = 0;
+        s->cmap_dirty = 1;
+    }
+    s->bpp = bpp;
+    s->big_endian = p[2] != 0;
+    force_all(s);
+    return 0;
+}
+
+static int on_encoding(rfb_server_t *s)
+{
+    if (get32(s->buf) == ENC_HEXTILE) {
+        s->hextile = 1;
+    }
+    return 0;
+}
+
+static void on_request(rfb_server_t *s)
+{
+    const uint8_t *p = s->buf;
+    unsigned x = get16(p + 1), y = get16(p + 3);
+    unsigned w = get16(p + 5), h = get16(p + 7);
+    unsigned x1, y1, tx, ty;
+
+    if (x > s->width) {
+        x = s->width;
+    }
+    if (y > s->height) {
+        y = s->height;
+    }
+    x1 = w > s->width - x ? s->width : x + w;
+    y1 = h > s->height - y ? s->height : y + h;
+    if (!s->req_pending) {
+        s->req_x0 = x;
+        s->req_y0 = y;
+        s->req_x1 = x1;
+        s->req_y1 = y1;
+    } else {
+        if (x < s->req_x0) {
+            s->req_x0 = x;
+        }
+        if (y < s->req_y0) {
+            s->req_y0 = y;
+        }
+        if (x1 > s->req_x1) {
+            s->req_x1 = x1;
+        }
+        if (y1 > s->req_y1) {
+            s->req_y1 = y1;
+        }
+    }
+    s->req_pending = 1;
+    if (p[0] == 0 && x1 > x && y1 > y) {
+        for (ty = y / TILE; ty <= (y1 - 1) / TILE; ty++) {
+            for (tx = x / TILE; tx <= (x1 - 1) / TILE; tx++) {
+                s->force[(size_t)ty * s->cols + tx] = 1;
+            }
+        }
+    }
+}
+
 static int dispatch(rfb_server_t *s)
 {
     switch (s->phase) {
@@ -370,9 +464,74 @@ static int dispatch(rfb_server_t *s)
         s->ready = 1;
         set_phase(s, PH_MSG);
         return 0;
-    default:
-        return -1;
+    case PH_MSG:
+        switch (s->buf[0]) {
+        case 0:
+            set_phase(s, PH_SETPF);
+            return 0;
+        case 2:
+            s->hextile = 0;
+            set_phase(s, PH_SETENC);
+            return 0;
+        case 3:
+            set_phase(s, PH_FBREQ);
+            return 0;
+        case 4:
+            set_phase(s, PH_KEY);
+            return 0;
+        case 5:
+            set_phase(s, PH_POINTER);
+            return 0;
+        case 6:
+            set_phase(s, PH_CUTHDR);
+            return 0;
+        default:
+            return -1;
+        }
+    case PH_SETPF:
+        if (on_set_pixel_format(s) < 0) {
+            return -1;
+        }
+        set_phase(s, PH_MSG);
+        return 0;
+    case PH_SETENC:
+        s->enc_left = get16(s->buf + 1);
+        set_phase(s, s->enc_left ? PH_ENCITEM : PH_MSG);
+        return 0;
+    case PH_ENCITEM:
+        on_encoding(s);
+        s->enc_left--;
+        set_phase(s, s->enc_left ? PH_ENCITEM : PH_MSG);
+        return 0;
+    case PH_KEY:
+        if (s->key_fn) {
+            s->key_fn(s->context, get32(s->buf + 3), s->buf[0] != 0);
+        }
+        set_phase(s, PH_MSG);
+        return 0;
+    case PH_POINTER:
+        set_phase(s, PH_MSG);
+        return 0;
+    case PH_FBREQ:
+        on_request(s);
+        set_phase(s, PH_MSG);
+        return 0;
+    case PH_CUTHDR:
+        s->cut_remaining = get32(s->buf + 3);
+        s->cut_have = 0;
+        if (s->cut_remaining == 0) {
+            if (s->text_fn) {
+                s->text_fn(s->context, s->cut, 0);
+            }
+            set_phase(s, PH_MSG);
+        } else {
+            s->phase = PH_CUTDATA;
+        }
+        return 0;
+    case PH_CUTDATA:
+        break;
     }
+    return -1;
 }
 
 int rfb_server_receive(rfb_server_t *s, const uint8_t *data, size_t len)
@@ -383,6 +542,26 @@ int rfb_server_receive(rfb_server_t *s, const uint8_t *data, size_t len)
     while (len > 0) {
         size_t n;
 
+        if (s->phase == PH_CUTDATA) {
+            n = len < s->cut_remaining ? len : s->cut_remaining;
+            if (s->cut_have < CUT_MAX) {
+                size_t room = CUT_MAX - s->cut_have;
+                size_t keep = n < room ? n : room;
+
+                memcpy(s->cut + s->cut_have, data, keep);
+                s->cut_have += keep;
+            }
+            s->cut_remaining -= (uint32_t)n;
+            data += n;
+            len -= n;
+            if (s->cut_remaining == 0) {
+                if (s->text_fn) {
+                    s->text_fn(s->context, s->cut, s->cut_have);
+                }
+                set_phase(s, PH_MSG);
+            }
+            continue;
+        }
         n = s->need - s->have;
         if (n > len) {
             n = len;
