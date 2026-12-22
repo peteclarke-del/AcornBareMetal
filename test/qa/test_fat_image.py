@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Tests for the SD image writer used by the QEMU runs."""
+
+from __future__ import annotations
+
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "tools" / "qa"))
+
+import fat_image  # noqa: E402
+
+
+def have_tools() -> bool:
+    try:
+        fat_image.find_tool("sfdisk")
+        fat_image.find_tool("mkfs.vfat")
+    except RuntimeError:
+        return False
+    return True
+
+
+@unittest.skipUnless(have_tools(), "sfdisk and mkfs.vfat are needed")
+class FatImageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.image = pathlib.Path(self._temp.name) / "sd.img"
+        fat_image.create_image(self.image, 64)
+
+    def test_files_read_back(self) -> None:
+        files = {
+            "BIG.BIN": bytes(range(256)) * 300,
+            "SMALL.TXT": b"hello",
+            "EMPTY.TXT": b"",
+        }
+        # Enough entries to grow the root directory past one cluster.
+        for i in range(100):
+            files[f"F{i:03d}.DAT"] = bytes([i]) * (i * 37)
+        volume = fat_image.FatVolume(self.image)
+        for name, data in files.items():
+            volume.add_file(name, data)
+        volume.close()
+
+        volume = fat_image.FatVolume(self.image)
+        try:
+            for name, data in files.items():
+                self.assertEqual(volume.read_file(name.lower()), data, name)
+        finally:
+            volume.close()
+
+    def test_rejects_long_names_and_duplicates(self) -> None:
+        volume = fat_image.FatVolume(self.image)
+        try:
+            with self.assertRaises(ValueError):
+                volume.add_file("TOOLONGNAME.TXT", b"x")
+            volume.add_file("ONCE.TXT", b"x")
+            with self.assertRaises(FileExistsError):
+                volume.add_file("once.txt", b"y")
+        finally:
+            volume.close()
+
+    @unittest.skipUnless(shutil.which("fsck.fat")
+                         or pathlib.Path("/usr/sbin/fsck.fat").exists(),
+                         "fsck.fat is needed")
+    def test_fsck_finds_no_errors(self) -> None:
+        volume = fat_image.FatVolume(self.image)
+        for i in range(40):
+            volume.add_file(f"T{i:02d}.BIN", bytes(1000 * i))
+        volume.close()
+        part = pathlib.Path(self._temp.name) / "part.img"
+        with open(self.image, "rb") as src, open(part, "wb") as dst:
+            src.seek(fat_image.PARTITION_START * fat_image.SECTOR)
+            shutil.copyfileobj(src, dst)
+        fsck = shutil.which("fsck.fat") or "/usr/sbin/fsck.fat"
+        result = subprocess.run([fsck, "-n", str(part)], capture_output=True,
+                                text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
