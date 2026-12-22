@@ -160,7 +160,7 @@ class ScenarioRunnerTest(unittest.TestCase):
   expect_printer "AB"
   expect_printer_strobes 2
   expect_audio hash=deadbeef
-  expect_audio rms=0.1 min=-0.5 max=0.5
+  expect_audio rms=0..100 min=-500..0 max=0..500 freq=0..24000
   expect_metric misses=0 underruns=0
   capture frame
   capture audio

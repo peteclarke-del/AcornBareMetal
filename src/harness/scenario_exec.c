@@ -173,6 +173,188 @@ static int replay_tape(bbc_machine_t *machine, const char *name)
     return -1;
 }
 
+#define AUDIO_TAKE 8192u
+#define AUDIO_WINDOW 4096u
+
+static int16_t audio_samples[AUDIO_TAKE];
+
+static uint64_t isqrt(uint64_t v)
+{
+    uint64_t r = 0;
+    uint64_t bit = (uint64_t)1 << 62;
+
+    while (bit > v)
+    {
+        bit >>= 2;
+    }
+    while (bit != 0u)
+    {
+        if (v >= r + bit)
+        {
+            v -= r + bit;
+            r = (r >> 1) + bit;
+        }
+        else
+        {
+            r >>= 1;
+        }
+        bit >>= 2;
+    }
+    return r;
+}
+
+static int parse_long(const char **p, long *out)
+{
+    const char *s = *p;
+    int neg = 0;
+    long v = 0;
+
+    if (*s == '-')
+    {
+        neg = 1;
+        s++;
+    }
+    if (*s < '0' || *s > '9')
+    {
+        return -1;
+    }
+    while (*s >= '0' && *s <= '9')
+    {
+        v = v * 10 + (*s - '0');
+        s++;
+    }
+    *out = neg ? -v : v;
+    *p = s;
+    return 0;
+}
+
+/* Check the newest AUDIO_WINDOW samples (about 85 ms) against each
+ * key=LO..HI range in the step: rms and freq are measured about the mean,
+ * min and max on the raw samples. The samples are consumed. */
+static bbc_scenario_exec_result_t step_expect_audio(
+    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    char *detail, size_t detail_cap)
+{
+    size_t n = bbc_machine_take_audio(machine, audio_samples, AUDIO_TAKE);
+    const int16_t *w = audio_samples;
+    int64_t sum = 0;
+    uint64_t square = 0;
+    long lowest = 0;
+    long highest = 0;
+    long rms;
+    long freq = 0;
+    long first = -1;
+    long last = -1;
+    long crossings = 0;
+    long mean;
+    const char *p = step->text;
+
+    if (n > AUDIO_WINDOW)
+    {
+        w += n - AUDIO_WINDOW;
+        n = AUDIO_WINDOW;
+    }
+    if (n < 960u)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (expect_audio): only %zu samples; run "
+                           "at least a field first",
+                           index + 1, n);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    lowest = highest = w[0];
+    for (size_t i = 0; i < n; i++)
+    {
+        sum += w[i];
+        lowest = w[i] < lowest ? w[i] : lowest;
+        highest = w[i] > highest ? w[i] : highest;
+    }
+    mean = (long)(sum / (int64_t)n);
+    for (size_t i = 0; i < n; i++)
+    {
+        long x = w[i] - mean;
+
+        square += (uint64_t)(x * x);
+        if (i > 0 && w[i - 1] - mean < 0 && x >= 0)
+        {
+            if (first < 0)
+            {
+                first = (long)i;
+            }
+            last = (long)i;
+            crossings++;
+        }
+    }
+    rms = (long)isqrt(square / n);
+    if (crossings > 1)
+    {
+        freq = (crossings - 1) * 48000L / (last - first);
+    }
+    while (*p != '\0')
+    {
+        char key[8];
+        size_t k = 0;
+        long lo;
+        long hi;
+        long got;
+
+        while (*p == ' ' || *p == '\t')
+        {
+            p++;
+        }
+        if (*p == '\0')
+        {
+            break;
+        }
+        while (*p != '=' && *p != '\0' && k + 1u < sizeof(key))
+        {
+            key[k++] = *p++;
+        }
+        key[k] = '\0';
+        if (*p == '=')
+        {
+            p++;
+        }
+        if (strcmp(key, "hash") == 0)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (expect_audio): audio hashes are "
+                               "not supported yet",
+                               index + 1);
+            return BBC_SCENARIO_EXEC_UNSUPPORTED;
+        }
+        if (parse_long(&p, &lo) != 0 || p[0] != '.' || p[1] != '.')
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (expect_audio): bad range for %s",
+                               index + 1, key);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        p += 2;
+        if (parse_long(&p, &hi) != 0)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (expect_audio): bad range for %s",
+                               index + 1, key);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        got = strcmp(key, "rms") == 0   ? rms
+              : strcmp(key, "min") == 0 ? lowest
+              : strcmp(key, "max") == 0 ? highest
+                                        : freq;
+        if (got < lo || got > hi)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (expect_audio): %s=%ld outside "
+                               "%ld..%ld (rms=%ld freq=%ld min=%ld max=%ld)",
+                               index + 1, key, got, lo, hi, rms, freq,
+                               lowest, highest);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+    }
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
 static int name_ends_with(const char *name, const char *suffix)
 {
     size_t n = strlen(name);
@@ -849,6 +1031,9 @@ static bbc_scenario_exec_result_t run_step(
             return BBC_SCENARIO_EXEC_FAIL;
         }
         return BBC_SCENARIO_EXEC_PASS;
+
+    case BBC_SCENARIO_STEP_EXPECT_AUDIO:
+        return step_expect_audio(machine, step, index, detail, detail_cap);
 
     case BBC_SCENARIO_STEP_EXPECT_MEM:
         if (!step_expect_mem(machine, step))

@@ -1,0 +1,28 @@
+# The SN76489 on the Model B under MOS 1.20. After the power-on buzz MOS
+# plays its start-up bell, tone period 239 (523 Hz). Pitch 89 sets period
+# 278 (449.6 Hz); amplitude -15 is full volume and -7 attenuation 8.
+id: audio.modelb.tone
+tags: audio, sound, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 600
+profile: slots=15:basic2_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  run_fields 6
+  expect_audio freq=518..528 rms=2000..3200
+  run_fields 60
+  expect_audio rms=0..20
+  type "SOUND 1,-15,89,40"
+  press RETURN
+  run_fields 20
+  expect_audio freq=445..455 rms=3500..4500
+  run_fields 100
+  expect_audio rms=0..20
+  type "SOUND 1,-7,89,40"
+  press RETURN
+  run_fields 20
+  expect_audio freq=445..455 rms=550..750

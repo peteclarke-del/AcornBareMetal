@@ -106,7 +106,7 @@ machine.
 | USB keyboard and mouse | Yes (`usb-kbd`, `usb-mouse`) |
 | Serial console | Yes, to the host terminal or a pipe |
 | Exit with a status, host file access | Yes, through semihosting |
-| HDMI audio | No; audio tests report `NOT RUN` |
+| HDMI audio | No; the HDMI audio platform checks report `NOT RUN`. Sound scenarios measure the emulated output and still run |
 | HDMI mode and 50 Hz vsync | No; the framebuffer has no real refresh |
 | Real-time behaviour and cycle timing | No; only the real Pi proves deadlines |
 | USB Greaseweazle | Only by passing a real device through to QEMU |
@@ -294,7 +294,7 @@ Step types:
 | `expect_cassette_motor on/off` | Check the cassette motor relay state |
 | `expect_printer "pattern"` | Check captured printer bytes |
 | `expect_printer_strobes N` | Check the number of printer strobe events |
-| `expect_audio hash=...` or `rms/min/max` | Compare captured audio with a golden or an expected property |
+| `expect_audio rms=LO..HI freq=LO..HI min=LO..HI max=LO..HI` | Check the newest 4096 samples (about 85 ms) of 48 kHz output, which the step consumes: `rms` and `freq` (rising zero crossings) about the mean, `min` and `max` raw. Any subset of keys; `hash=` is reserved for goldens and reports `NOT RUN` |
 | `expect_metric misses=0 underruns=0 ...` | Check counters, used mainly on the Pi timed runner |
 | `capture frame`, `capture audio`, `capture trace`, `capture state` | Write an artefact for the report |
 | `asset_hash asset` | Record or check the asset hash used by the test |
@@ -435,6 +435,21 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | `cartridge.romfs.catalog` | `test/scenarios/cartridge/romfs_catalog.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*ROM` selects ROMFS and `*CAT` lists `README` and `HELLO`. |
 | `cartridge.romfs.read` | `test/scenarios/cartridge/romfs_read.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*LOAD "README"` puts `ROMFS-README-OK` at `&2100`; `*LOAD "HELLO"` puts `ROMFS-HELLO-OK` at `&2000`. |
 | `cartridge.romfs.run` | `test/scenarios/cartridge/romfs_run.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*RUN "RUNME"` executes from the cartridge ROMFS and shows `ROMFS-RUN-OK`. |
+
+#### Floppy discs
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `storage.dfs.save_load` | `test/scenarios/floppy/dfs_save_load.scn` | `modelb_mos_rom`, `basic2_rom`, `dnfs120_rom`, `dfs_blank_80t_disc` | DFS 1.20 on the 8271 saves a BASIC program to the blank disc; after a cold reset `CHAIN` runs it and shows `DISC ROUNDTRIP`. |
+| `storage.dfs.master_save_load` | `test/scenarios/floppy/master_dfs_save_load.scn` | `master128_system_rom`, `dfs_blank_80t_disc` | DFS 2.24 on the WD1770 does the same and shows `MASTER DISC`. |
+| `storage.adfs.master_save_load` | `test/scenarios/floppy/master_adfs_save_load.scn` | `master128_system_rom`, `adfs_blank_l_disc` | ADFS 2.03 saves to the blank L disc in double density, `*FREE` shows `2,048 Bytes Used`, and after a cold reset `CHAIN` shows `ADFS ROUNDTRIP`. |
+
+#### Sound
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `audio.modelb.tone` | `test/scenarios/sound/modelb_tone.scn` | `modelb_mos_rom`, `basic2_rom` | The start-up bell measures 518-528 Hz and then falls silent; `SOUND 1,-15,89,40` gives 445-455 Hz at rms 3500-4500 and `SOUND 1,-7,89,40` the same pitch at rms 550-750. |
+| `audio.master128.tone_noise` | `test/scenarios/sound/master128_tone_noise.scn` | `master128_system_rom` | The start-up bell, then `SOUND 1,-15,89,40` at 445-455 Hz and `SOUND 0,-15,4,40` noise at rms 3000-5000, each followed by silence. |
 
 ## 7. Determinism, traces and goldens
 

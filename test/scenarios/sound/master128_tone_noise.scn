@@ -1,0 +1,28 @@
+# The SN76489 on the Master under MOS 3.20: the start-up bell (tone period
+# 239, 523 Hz), then a tone at pitch 89 (period 278, 449.6 Hz) and noise.
+id: audio.master128.tone_noise
+tags: audio, sound, master128
+model: master128
+requires: master128_system_rom
+timeout_fields: 600
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  run_fields 6
+  expect_audio freq=518..528 rms=2000..3200
+  run_fields 60
+  expect_audio rms=0..20
+  type "SOUND 1,-15,89,40"
+  press RETURN
+  run_fields 20
+  expect_audio freq=445..455 rms=3500..4500
+  run_fields 100
+  expect_audio rms=0..20
+  type "SOUND 0,-15,4,40"
+  press RETURN
+  run_fields 20
+  expect_audio rms=3000..5000
+  run_fields 100
+  expect_audio rms=0..20

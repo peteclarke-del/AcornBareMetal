@@ -566,8 +566,14 @@ static int parse_expect_audio(char *cursor, unsigned line, char *err,
             break;
         }
         if (strcmp(key, "hash") != 0 && strcmp(key, "rms") != 0 &&
-            strcmp(key, "min") != 0 && strcmp(key, "max") != 0) {
+            strcmp(key, "min") != 0 && strcmp(key, "max") != 0 &&
+            strcmp(key, "freq") != 0) {
             error_text(err, errcap, line, key, "unknown expect_audio key");
+            return -1;
+        }
+        if (strcmp(key, "hash") != 0 && strstr(value, "..") == NULL) {
+            error_text(err, errcap, line, key,
+                       "expect_audio value must be a LO..HI range");
             return -1;
         }
         pairs++;
@@ -984,6 +990,12 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
     }
     if (strcmp(command, "expect_audio") == 0) {
         step->kind = BBC_SCENARIO_STEP_EXPECT_AUDIO;
+        if (strlen(cursor) >= sizeof(step->text)) {
+            scenario_error(err, errcap, line, "expect_audio line is too long");
+            return -1;
+        }
+        memcpy(step->text, cursor, strlen(cursor) + 1u);
+        step->has_text = 1;
         return parse_expect_audio(cursor, line, err, errcap);
     }
     if (strcmp(command, "expect_metric") == 0) {
