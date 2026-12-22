@@ -1057,11 +1057,19 @@ static void step_cpu(bbc_machine_t *m)
     machine_tick(m);
 }
 
-/* Battery-backed configuration bytes of a Master 128 with MOS 3.20, as
- * found on a fresh machine. They sit in the MC146818 RAM from register &0E
- * and are read and written by *CONFIGURE and OSWORD &A1/&A2. Byte 5 picks
- * BASIC (slot 12) as the language and DFS (slot 9) as the filing system;
- * bytes 6 and 7 mark every ROM slot as present; byte 10 selects MODE 7. */
+/* Battery-backed configuration bytes of a Master 128 with MOS 3.20. They
+ * sit in the MC146818 RAM from register &0E and are read and written by
+ * *CONFIGURE and OSBYTE &A1/&A2. MOS 3.20 has no default table: its R-reset
+ * clears them and marks the ROM slots present, which leaves no language or
+ * filing system. These are the settings of a configured machine:
+ *   5      &C9  LANG 12 (BASIC), FILE 9 (DFS)
+ *   6, 7   &FF  every ROM slot inserted
+ *   10     &17  MODE 7, TV 0,1
+ *   11     &0A  FDRIVE 2, SHCAPS
+ *   12, 13      DELAY 30, REPEAT 5
+ *   15     &35  TUBE, BAUD 5 (9600), PRINT 1 (parallel)
+ *   16     &A6  LOUD, EXTUBE, SCROLL, NOBOOT, DATA 5 (8N1)
+ * TUBE only makes the MOS look for a co-processor at reset. */
 #define CMOS_USER_BASE 0x0Eu
 static const uint8_t k_master128_cmos[BBC_MACHINE_CMOS_SIZE - CMOS_USER_BASE] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0xC9, 0xFF, 0xFF,
