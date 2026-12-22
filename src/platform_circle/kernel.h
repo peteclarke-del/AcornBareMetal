@@ -3,6 +3,7 @@
 
 #include <circle/actled.h>
 #include <circle/koptions.h>
+#include <circle/cputhrottle.h>
 #include <circle/devicenameservice.h>
 #include <circle/screen.h>
 #include <circle/serial.h>
@@ -35,6 +36,9 @@ private:
     CActLED m_ActLED;
     CKernelOptions m_Options;
     CDeviceNameService m_DeviceNameService;
+    // Bare metal starts the ARM at 600 MHz; this raises it to the board's
+    // maximum and drops it while the SoC is over its temperature limit.
+    CCPUThrottle m_CPUThrottle;
     CScreenDevice m_Screen;
     CSerialDevice m_Serial;
     CExceptionHandler m_ExceptionHandler;

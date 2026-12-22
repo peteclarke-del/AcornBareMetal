@@ -84,6 +84,27 @@ static void fmt_detail(char *detail, size_t cap, const char *fmt, ...)
     va_end(ap);
 }
 
+extern "C" void bbc_circle_cpu_update(void)
+{
+    CCPUThrottle *throttle = CCPUThrottle::Get();
+
+    if (throttle != nullptr) {
+        (void)throttle->Update();
+    }
+}
+
+extern "C" void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius)
+{
+    CCPUThrottle *throttle = CCPUThrottle::Get();
+
+    *mhz = 0;
+    *celsius = 0;
+    if (throttle != nullptr) {
+        *mhz = throttle->GetClockRate() / 1000000u;
+        *celsius = throttle->GetTemperature();
+    }
+}
+
 extern "C" uint64_t bbc_circle_now_ns(void)
 {
     return now_us() * 1000ull;
@@ -1055,7 +1076,8 @@ extern "C" int bbc_circle_check_proof(const char *proof_id, char *detail,
 }
 
 CKernel::CKernel(void)
-    : m_Screen(m_Options.GetWidth(), m_Options.GetHeight()),
+    : m_CPUThrottle(CPUSpeedMaximum),
+      m_Screen(m_Options.GetWidth(), m_Options.GetHeight()),
       m_Timer(&m_Interrupt),
       m_USBHCI(&m_Interrupt, &m_Timer, TRUE),
       m_EMMC(&m_Interrupt, &m_Timer, &m_ActLED)

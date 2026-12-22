@@ -13,6 +13,13 @@ uint64_t bbc_circle_now_ns(void);
 void bbc_circle_describe(char *out, size_t cap);
 void bbc_circle_write(const char *text, size_t len);
 
+/* Keeps the ARM clock at its maximum unless the SoC is too hot. It checks
+ * the temperature only every 4 s, so calling it every field is cheap. */
+void bbc_circle_cpu_update(void);
+/* The ARM clock in MHz and the SoC temperature in degrees C, or 0 where the
+ * board cannot say. Each asks the firmware, so call it rarely. */
+void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius);
+
 /* The SD card. Paths are relative to the root of its first FAT volume,
  * with '/' between folders, and may use long names. */
 #define BBC_CIRCLE_PATH_MAX 255u

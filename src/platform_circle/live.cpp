@@ -1183,15 +1183,22 @@ void bbc_live_run(const bbc_live_devices &dev)
         if (now - next > worst_start) {
             worst_start = now - next;
         }
+        bbc_circle_cpu_update();
         if (++fields == STATS_FIELDS) {
+            unsigned mhz;
+            unsigned celsius;
+
+            bbc_circle_cpu_status(&mhz, &celsius);
             log_line("live: %u fields in %u ms, busiest %u.%02u ms, started "
-                     "up to %u.%02u ms late, %u resyncs, %u audio underruns",
+                     "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
+                     "ARM %u MHz, %u C",
                      fields, (unsigned)((now - stats_start) / 1000u),
                      (unsigned)(worst_busy / 1000u),
                      (unsigned)(worst_busy % 1000u / 10u),
                      (unsigned)(worst_start / 1000u),
                      (unsigned)(worst_start % 1000u / 10u), late,
-                     sound != nullptr ? sound->take_underruns() : 0u);
+                     sound != nullptr ? sound->take_underruns() : 0u, mhz,
+                     celsius);
             fields = 0;
             late = 0;
             worst_busy = 0;
