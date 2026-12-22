@@ -1,0 +1,47 @@
+#ifndef BBC_CIRCLE_REMOTE_H
+#define BBC_CIRCLE_REMOTE_H
+
+/* The remote display: a VNC server on TCP port 5900 that shows the canvas
+ * and passes the viewer's keys back. It runs as a scheduler task beside the
+ * live loop, which must yield while it waits for the next field. The
+ * network starts the first time the display is switched on and stays up. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define BBC_REMOTE_PORT 5900u
+
+struct bbc_remote_settings {
+    const uint8_t *ip; /* NULL for DHCP, else ip, netmask, gateway, dns */
+    const uint8_t *netmask;
+    const uint8_t *gateway;
+    const uint8_t *dns;
+    const char *hostname;
+    const char *password; /* empty for none */
+};
+
+/* Switch the server on or off. Off drops the viewer and refuses new ones.
+ * The canvas and palette stay owned by the caller and are read by the task
+ * between fields. */
+void bbc_remote_enable(const bbc_remote_settings &settings, int on,
+                       const uint8_t *canvas, unsigned width, unsigned height,
+                       const uint32_t *palette);
+
+/* A viewer is connected and being served, so the canvas should be kept up
+ * to date. */
+int bbc_remote_serving(void);
+
+/* The canvas has changed. */
+void bbc_remote_frame(void);
+
+/* Events from the viewer, oldest first. A key event with keysym 0 and
+ * down 0 means the viewer went away, so held keys should be released. */
+int bbc_remote_take_key(uint32_t *keysym, int *down);
+
+/* Text pasted in the viewer, Latin-1. Returns the length copied. */
+size_t bbc_remote_take_text(char *out, size_t cap);
+
+/* One line for the menu: the address and port, or what it waits for. */
+void bbc_remote_describe(char *out, size_t cap);
+
+#endif
