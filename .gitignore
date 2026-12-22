@@ -1,0 +1,21 @@
+# Build output
+/build/
+
+# Private ROMs, disc images and MMC containers. Copyrighted; never committed.
+/roms/
+/mmc/
+/mmfs_*/
+*.rom
+*.ROM
+*.mmb
+*.MMB
+*.ssd
+*.dsd
+*.adf
+*.adl
+*.uef
+*.hdf
+
+# Python
+__pycache__/
+*.pyc
