@@ -1754,7 +1754,8 @@ static void start_cpu(bbc_machine_t *m)
         entry = (uint16_t)m->slots[slot][1] |
                 ((uint16_t)m->slots[slot][2] << 8);
     }
-    m->cpu = qe6502_setup(qe6502_model_65c12);
+    m->cpu = qe6502_setup(m->model == BBC_MODEL_B ? qe6502_model_nmos
+                                                 : qe6502_model_65c12);
     (void)qe6502_restart(&m->cpu);
     qe6502_set_s(&m->cpu, 0xFFu);
     qe6502_set_p(&m->cpu, (uint8_t)(qe6502_flag_UN | qe6502_flag_I));

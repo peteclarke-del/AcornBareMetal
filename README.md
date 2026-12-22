@@ -38,7 +38,8 @@ emulator design.
   HAZEL, sideways ROM and RAM), both VIAs, the 6850 ACIA, RTC/CMOS, keyboard
   matrix and CRTC/Video ULA registers. It runs on the vendored qe6502 core in
   65C12 mode.
-- The Model B memory map as well, which is the default machine.
+- The Model B memory map as well, which is the default machine. It runs the
+  qe6502 core as an NMOS 6502.
 - The real MOS 3.20 and MOS 1.20 boot to the BASIC prompt. A field renderer
   draws every screen mode, MODE 7 through an SAA5050 model.
 - On the Pi the Model B runs in real time from ROMs on the SD card, drawn to
