@@ -24,6 +24,11 @@ static int pi_write_file(const char *path, const char *text, size_t len,
     return bbc_circle_write_file(path, text, len, append);
 }
 
+uint8_t *bbc_platform_read_file(const char *path, size_t *size_out)
+{
+    return bbc_circle_read_file(path, size_out);
+}
+
 static void pi_run_platform_proof(bbc_test_context_t *ctx,
                                   const char *proof_id)
 {

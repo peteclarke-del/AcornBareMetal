@@ -3,6 +3,7 @@
 #include "circle_hal.h"
 #include "format.h"
 
+#include <circle/alloc.h>
 #include <circle/atomic.h>
 #include <circle/bcmframebuffer.h>
 #include <circle/input/mouse.h>
@@ -14,6 +15,7 @@
 #include <circle/synchronize.h>
 #include <circle/timer.h>
 #include <circle/usb/usbkeyboard.h>
+#include <circle/util.h>
 #include <circle/version.h>
 
 #include <stdarg.h>
@@ -209,6 +211,59 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
         }
     }
     return 0;
+}
+
+extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
+{
+    char title[16];
+    TDirentry entry;
+    TFindCurrentEntry current;
+    unsigned found;
+    unsigned size = 0;
+    int have_size = 0;
+    unsigned handle;
+    uint8_t *buffer;
+    unsigned got = 0;
+
+    if (size_out == nullptr || !bbc_circle_sd_mount() ||
+        fat_title_from_path(path, title, sizeof(title)) != 0) {
+        return nullptr;
+    }
+    for (found = s_pFileSystem->RootFindFirst(&entry, &current); found != 0;
+         found = s_pFileSystem->RootFindNext(&entry, &current)) {
+        if (strcasecmp(entry.chTitle, title) == 0) {
+            size = entry.nSize;
+            have_size = 1;
+            break;
+        }
+    }
+    if (!have_size) {
+        return nullptr;
+    }
+    buffer = (uint8_t *)malloc((size_t)size + 1u);
+    if (buffer == nullptr) {
+        return nullptr;
+    }
+    handle = s_pFileSystem->FileOpen(title);
+    if (handle == 0) {
+        free(buffer);
+        return nullptr;
+    }
+    while (got < size) {
+        unsigned n = s_pFileSystem->FileRead(handle, buffer + got, size - got);
+        if (n == 0 || n == FS_ERROR) {
+            break;
+        }
+        got += n;
+    }
+    (void)s_pFileSystem->FileClose(handle);
+    if (got != size) {
+        free(buffer);
+        return nullptr;
+    }
+    buffer[size] = 0;
+    *size_out = size;
+    return buffer;
 }
 
 extern "C" void bbc_circle_report_finish(void)
@@ -1247,8 +1302,44 @@ static int can_write_report(void)
     return 1;
 }
 
+/* Split RUNNER.TXT into arguments for the runner. The host test tools
+ * write it to run a suite other than phase0, such as the scenarios. */
+#define RUNNER_ARGS_MAX 300
+
+static int runner_args_from_sd(char **argv, char *arg0, char **text_out)
+{
+    size_t size = 0;
+    char *text = (char *)bbc_circle_read_file("RUNNER.TXT", &size);
+    int argc = 1;
+    char *p;
+
+    if (text == nullptr) {
+        return 0;
+    }
+    argv[0] = arg0;
+    p = text;
+    while (*p != '\0' && argc < RUNNER_ARGS_MAX) {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            *p++ = '\0';
+        }
+        if (*p == '\0') {
+            break;
+        }
+        argv[argc++] = p;
+        while (*p != '\0' && *p != ' ' && *p != '\t' && *p != '\r' &&
+               *p != '\n') {
+            p++;
+        }
+    }
+    argv[argc] = nullptr;
+    *text_out = text;
+    return argc;
+}
+
 TShutdownMode CKernel::Run(void)
 {
+    static char *argv_sd[RUNNER_ARGS_MAX + 1];
+    char *args_text = nullptr;
     static char arg0[] = "bbc-harness";
     static char arg1[] = "--suite";
     static char arg2[] = "phase0";
@@ -1256,13 +1347,18 @@ TShutdownMode CKernel::Run(void)
     static char arg4[] = "PH0PI.TXT";
     static char *argv_console[] = {arg0, arg1, arg2, nullptr};
     static char *argv_report[] = {arg0, arg1, arg2, arg3, arg4, nullptr};
-    int report = can_write_report();
+    int sd_argc = runner_args_from_sd(argv_sd, arg0, &args_text);
+    int report = sd_argc == 0 && can_write_report();
     int argc = report ? 5 : 3;
     char **argv = report ? argv_report : argv_console;
 
     write_all_console("phase0 Pi runner starting\n",
                       sizeof("phase0 Pi runner starting\n") - 1u);
-    if (report) {
+    if (sd_argc > 0) {
+        argc = sd_argc;
+        argv = argv_sd;
+        console_printf("arguments: RUNNER.TXT");
+    } else if (report) {
         console_printf("report file: PH0PI.TXT");
     } else {
         console_printf("report file: none (SD FAT mount failed)");
@@ -1270,6 +1366,7 @@ TShutdownMode CKernel::Run(void)
 
     (void)bbc_runner_main(argc, argv);
     bbc_circle_report_finish();
+    free(args_text);
     release_secondary_cores();
 
     write_all_console("phase0 Pi runner complete\n",

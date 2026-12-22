@@ -78,6 +78,10 @@ OBJS := \\
 	src/harness/format.o \\
 	src/harness/trace.o \\
 	src/harness/phase0.o \\
+	src/harness/scenario.o \\
+	src/harness/scenario_exec.o \\
+	src/harness/sha256.o \\
+	src/emulator/bbc_machine.o \\
 	src/cpu/qe6502/src/qe6502.o
 
 LIBS := \\
@@ -91,7 +95,7 @@ LIBS := \\
 	\$(CIRCLEHOME)/lib/libcircle.a
 
 DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE $VARIANT_DEFINE
-CFLAGS += -I src/harness -I src/platform -I src/platform_circle \\
+CFLAGS += -I src/harness -I src/platform -I src/platform_circle -I src/emulator \\
 	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
 
 include \$(CIRCLEHOME)/Rules.mk

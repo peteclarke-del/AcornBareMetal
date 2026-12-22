@@ -1,15 +1,12 @@
 #include "bbc_harness.h"
 #include "format.h"
 #include "platform.h"
-
-#include <string.h>
-
-#ifndef BBC_PI_TARGET
 #include "scenario.h"
 #include "scenario_exec.h"
 #include "sha256.h"
+
 #include <stdlib.h>
-#endif
+#include <string.h>
 
 static void runner_write(const bbc_platform_t *platform, const char *text,
                          size_t len)
@@ -48,13 +45,11 @@ static void usage(const bbc_platform_t *platform, const char *exe)
                        "Usage: %s [--suite NAME] [--report FILE] [--list]\n",
                        exe);
     runner_puts(platform, line);
-#ifndef BBC_PI_TARGET
     (void)bbc_snprintf(line, sizeof(line),
                        "       %s --suite scenarios --scenario FILE ... "
                        "[--assets FILE] [--report FILE]\n",
                        exe);
     runner_puts(platform, line);
-#endif
 }
 
 static void list_suites(const bbc_platform_t *platform)
@@ -147,7 +142,6 @@ static void emit_summary(const bbc_platform_t *platform, const char *suite_name,
     runner_puts(platform, line);
 }
 
-#ifndef BBC_PI_TARGET
 #define MAX_SCENARIO_FILES 128
 #define ASSET_PATH_MAX 768
 
@@ -164,15 +158,17 @@ static const char *scenario_id_from_path(const char *path, char *out,
                                          size_t cap)
 {
     const char *base = path;
-    const char *dot;
+    const char *dot = NULL;
     size_t len;
 
     for (const char *p = path; *p != '\0'; p++) {
         if (*p == '/' || *p == '\\') {
             base = p + 1;
+            dot = NULL;
+        } else if (*p == '.') {
+            dot = p;
         }
     }
-    dot = strrchr(base, '.');
     len = dot != NULL && dot != base ? (size_t)(dot - base) : strlen(base);
     if (len == 0 || cap == 0) {
         return "scenario";
@@ -496,7 +492,6 @@ static int run_scenarios(const bbc_platform_t *platform,
     emit_summary(platform, "scenarios", path_count, &counts);
     return counts.fail > 0 || counts.error > 0 ? 1 : 0;
 }
-#endif
 
 int bbc_runner_main(int argc, char **argv)
 {
@@ -507,18 +502,15 @@ int bbc_runner_main(int argc, char **argv)
     const bbc_platform_t *platform = bbc_platform_current();
     const char *exe = (argc > 0 && argv[0] != NULL) ? argv[0] : "bbc-harness";
     runner_counts_t counts = {0, 0, 0, 0};
-#ifndef BBC_PI_TARGET
     const char *scenario_paths[MAX_SCENARIO_FILES];
     size_t scenario_count = 0;
     const char *assets_path = NULL;
-#endif
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--suite") == 0 && i + 1 < argc) {
             suite_name = argv[++i];
         } else if (strcmp(argv[i], "--report") == 0 && i + 1 < argc) {
             report_path = argv[++i];
-#ifndef BBC_PI_TARGET
         } else if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
             if (scenario_count >= MAX_SCENARIO_FILES) {
                 runner_puts(platform, "too many scenario files\n");
@@ -527,7 +519,6 @@ int bbc_runner_main(int argc, char **argv)
             scenario_paths[scenario_count++] = argv[++i];
         } else if (strcmp(argv[i], "--assets") == 0 && i + 1 < argc) {
             assets_path = argv[++i];
-#endif
         } else if (strcmp(argv[i], "--list") == 0) {
             list_only = 1;
         } else {
@@ -541,7 +532,6 @@ int bbc_runner_main(int argc, char **argv)
         return 0;
     }
 
-#ifndef BBC_PI_TARGET
     if (scenario_count > 0) {
         if (open_report_file(platform, report_path) != 0) {
             return 2;
@@ -553,7 +543,6 @@ int bbc_runner_main(int argc, char **argv)
         runner_puts(platform, "no scenario files given\n");
         return 2;
     }
-#endif
 
     suite = find_suite(suite_name);
     if (suite == NULL) {
