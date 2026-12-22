@@ -28,6 +28,7 @@ static void set_rom(bbc_config_model_t *m, int slot, const char *path)
 void bbc_config_defaults(bbc_config_t *config)
 {
     bbc_config_model_t *b = &config->model[BBC_MODEL_B];
+    bbc_config_model_t *p = &config->model[BBC_MODEL_BPLUS];
     bbc_config_model_t *m = &config->model[BBC_MODEL_MASTER128];
 
     memset(config, 0, sizeof(*config));
@@ -36,6 +37,10 @@ void bbc_config_defaults(bbc_config_t *config)
     set_path(b->font_rom, "SAA5050.ROM");
     set_rom(b, 15, "BASIC2.ROM");
     set_rom(b, 14, "DNFS.ROM");
+    /* MOS 2.00 and BASIC in one 32 KB ROM; BASIC lands in slot 15. */
+    set_path(p->system_rom, "BPOS2.ROM");
+    set_path(p->font_rom, "SAA5050.ROM");
+    set_rom(p, 14, "DFS223.ROM");
     set_path(m->system_rom, "MOS320.ROM");
     set_path(m->font_rom, "SAA5050.ROM");
     for (int slot = 4; slot <= 7; slot++)
@@ -46,12 +51,16 @@ void bbc_config_defaults(bbc_config_t *config)
 
 const char *bbc_config_model_id(bbc_model_t model)
 {
-    return model == BBC_MODEL_B ? "modelb" : "master128";
+    return model == BBC_MODEL_B       ? "modelb"
+           : model == BBC_MODEL_BPLUS ? "bplus"
+                                      : "master128";
 }
 
 const char *bbc_config_model_title(bbc_model_t model)
 {
-    return model == BBC_MODEL_B ? "BBC Model B" : "BBC Master 128";
+    return model == BBC_MODEL_B       ? "BBC Model B"
+           : model == BBC_MODEL_BPLUS ? "BBC B+ 64K"
+                                      : "BBC Master 128";
 }
 
 const char *bbc_config_slot_builtin(bbc_model_t model, int slot)
@@ -87,6 +96,11 @@ int bbc_config_model_from_id(const char *id, bbc_model_t *model)
     if (equal_nocase(id, "modelb"))
     {
         *model = BBC_MODEL_B;
+        return 0;
+    }
+    if (equal_nocase(id, "bplus"))
+    {
+        *model = BBC_MODEL_BPLUS;
         return 0;
     }
     if (equal_nocase(id, "master128"))
@@ -330,8 +344,8 @@ static void put(text_out_t *t, const char *fmt, const char *a, const char *b)
 int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
 {
     text_out_t t = {out, cap, 0, cap == 0};
-    static const bbc_model_t order[BBC_CONFIG_MODELS] = {BBC_MODEL_B,
-                                                         BBC_MODEL_MASTER128};
+    static const bbc_model_t order[BBC_CONFIG_MODELS] = {
+        BBC_MODEL_B, BBC_MODEL_BPLUS, BBC_MODEL_MASTER128};
 
     put(&t, "# Acorn machine configuration%s%s\n", "", "");
     put(&t, "machine = %s%s\n", bbc_config_model_id(config->machine), "");

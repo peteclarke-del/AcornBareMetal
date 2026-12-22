@@ -2772,10 +2772,14 @@ uint8_t bbc_machine_s(const bbc_machine_t *machine)
 
 uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
 {
+    uint8_t acccon;
+
     if (machine == NULL)
     {
         return 0;
     }
+    /* Only the Master's ACCCON bits change the map seen by user code. */
+    acccon = machine->model == BBC_MODEL_MASTER128 ? machine->acccon : 0u;
     if (addr >= 0xFF00u)
     {
         return machine->system_rom_active != 0
@@ -2810,7 +2814,7 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
-        if ((machine->acccon & 0x20u) != 0u)
+        if ((acccon & 0x20u) != 0u)
         {
             int slot = machine->romsel & 0x0Fu;
             if (machine->slot_kind[slot] != SLOT_ABSENT)
@@ -2825,7 +2829,7 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
     {
-        if ((machine->acccon & 0x08u) != 0u)
+        if ((acccon & 0x08u) != 0u)
         {
             return machine->hazel[addr - 0xC000u];
         }
@@ -2839,6 +2843,11 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
         {
             return machine->andy[addr - 0x8000u];
         }
+        if (addr <= 0xAFFFu && (machine->romsel & 0x80u) != 0u &&
+            machine->model == BBC_MODEL_BPLUS)
+        {
+            return machine->hazel[addr - 0x9000u];
+        }
         {
             int slot = machine->romsel & 0x0Fu;
             if (machine->slot_kind[slot] != SLOT_ABSENT)
@@ -2850,8 +2859,8 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     if (addr >= 0x3000u && addr <= 0x7FFFu)
     {
-        if ((machine->acccon & 0x04u) != 0u ||
-            ((machine->acccon & 0x02u) != 0u &&
+        if ((acccon & 0x04u) != 0u ||
+            ((acccon & 0x02u) != 0u &&
              machine->prev_fetch_hazel != 0))
         {
             return machine->lynne[addr - 0x3000u];

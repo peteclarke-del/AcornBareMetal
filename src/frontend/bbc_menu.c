@@ -496,11 +496,19 @@ static bbc_menu_action_t drive_changed(bbc_menu_t *menu, int drive)
     return BBC_MENU_DRIVE;
 }
 
-static void cycle_machine(bbc_menu_t *menu)
+/* Step through the machines in the order they were made. */
+static void cycle_machine(bbc_menu_t *menu, int step)
 {
-    menu->edit.machine = menu->edit.machine == BBC_MODEL_B
-                             ? BBC_MODEL_MASTER128
-                             : BBC_MODEL_B;
+    static const bbc_model_t order[BBC_CONFIG_MODELS] = {
+        BBC_MODEL_B, BBC_MODEL_BPLUS, BBC_MODEL_MASTER128};
+    int i = 0;
+
+    while (i < BBC_CONFIG_MODELS - 1 && order[i] != menu->edit.machine)
+    {
+        i++;
+    }
+    i = (i + BBC_CONFIG_MODELS + step) % BBC_CONFIG_MODELS;
+    menu->edit.machine = order[i];
 }
 
 static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
@@ -515,7 +523,7 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
     if (item == M_MACHINE &&
         (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_RIGHT))
     {
-        cycle_machine(menu);
+        cycle_machine(menu, key == BBC_MENU_KEY_LEFT ? -1 : 1);
         return BBC_MENU_NONE;
     }
     if (key == BBC_MENU_KEY_DELETE &&
@@ -534,7 +542,7 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
     case M_RESUME:
         return BBC_MENU_RESUME;
     case M_MACHINE:
-        cycle_machine(menu);
+        cycle_machine(menu, 1);
         return BBC_MENU_NONE;
     case M_DRIVE0:
     case M_DRIVE1:

@@ -30,6 +30,8 @@ CARD_ROMS = [
     ("dnfs120_rom", "DNFS.ROM", False),
     ("saa5050_font", "SAA5050.ROM", False),
     ("master128_system_rom", "MOS320.ROM", False),
+    ("bplus_system_rom", "BPOS2.ROM", False),
+    ("bplus_dfs_rom", "DFS223.ROM", False),
 ]
 
 

@@ -234,12 +234,18 @@ static void test_machine_and_roms(void)
     open_menu();
     press(BBC_MENU_KEY_DOWN, 1);
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("< BBC B+ 64K >"));
+    press(BBC_MENU_KEY_RIGHT, 1);
     CHECK(screen_has("< BBC Master 128 >"));
     CHECK(screen_has("Menu  -  BBC Model B"));
     CHECK(screen_has("changes waiting"));
-    press(BBC_MENU_KEY_LEFT, 1);
+    press(BBC_MENU_KEY_RIGHT, 1);
     CHECK(!screen_has("changes waiting"));
-    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_LEFT, 1);
+    CHECK(screen_has("< BBC Master 128 >"));
+    press(BBC_MENU_KEY_LEFT, 2);
+    CHECK(!screen_has("changes waiting"));
+    press(BBC_MENU_KEY_ENTER, 2);
 
     /* Choosing a longer name and then the same one again leaves nothing
      * waiting. */
@@ -257,9 +263,9 @@ static void test_machine_and_roms(void)
     press(BBC_MENU_KEY_DELETE, 1);
     press(BBC_MENU_KEY_BACK, 1);
     press(BBC_MENU_KEY_UP, 5);
-    press(BBC_MENU_KEY_LEFT, 1);
-    CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_RIGHT, 1);
+    CHECK(!screen_has("changes waiting"));
+    press(BBC_MENU_KEY_LEFT, 1);
     press(BBC_MENU_KEY_DOWN, 5);
     CHECK(selected("ROMs and RAM"));
     press(BBC_MENU_KEY_ENTER, 1);

@@ -25,7 +25,7 @@
 
 #define BBC_CONFIG_FILE "config/acorn.ini"
 #define BBC_CONFIG_PATH_MAX 256
-#define BBC_CONFIG_MODELS 2
+#define BBC_CONFIG_MODELS 3
 #define BBC_CONFIG_DRIVES 2
 
 typedef enum

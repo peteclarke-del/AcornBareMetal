@@ -32,6 +32,10 @@ static void test_defaults(void)
     CHECK(b->slot[4].kind == BBC_SLOT_EMPTY);
     CHECK(strcmp(m->system_rom, "MOS320.ROM") == 0);
     CHECK(m->slot[4].kind == BBC_SLOT_RAM && m->slot[7].kind == BBC_SLOT_RAM);
+    CHECK(strcmp(c.model[BBC_MODEL_BPLUS].system_rom, "BPOS2.ROM") == 0);
+    CHECK(c.model[BBC_MODEL_BPLUS].slot[14].kind == BBC_SLOT_ROM);
+    CHECK(c.model[BBC_MODEL_BPLUS].slot[15].kind == BBC_SLOT_EMPTY);
+    CHECK(bbc_config_slot_builtin(BBC_MODEL_BPLUS, 15) == NULL);
     CHECK(c.drive[0].path[0] == '\0');
 }
 
@@ -74,6 +78,8 @@ static void test_parse(void)
         "slot15 = roms/basic2.rom\n"
         "slot9 = RAM\n"
         "slot16 = x.rom\n"
+        "[bplus]\n"
+        "slot13 = roms/adfs130.rom\n"
         "[electron]\n"
         "system_rom = os.rom\n"
         "no equals here\n";
@@ -92,6 +98,11 @@ static void test_parse(void)
     /* The section lists every filled slot, so DNFS has gone. */
     CHECK(b->slot[14].kind == BBC_SLOT_EMPTY);
     CHECK(c.model[BBC_MODEL_MASTER128].slot[4].kind == BBC_SLOT_RAM);
+    CHECK(c.model[BBC_MODEL_BPLUS].slot[13].kind == BBC_SLOT_ROM);
+    CHECK(c.model[BBC_MODEL_BPLUS].slot[14].kind == BBC_SLOT_EMPTY);
+    CHECK(strcmp(c.model[BBC_MODEL_BPLUS].system_rom, "BPOS2.ROM") == 0);
+    CHECK(bbc_config_parse(&c, "machine = BPlus\n", 16) == 0);
+    CHECK(c.machine == BBC_MODEL_BPLUS);
 }
 
 /* Paths up to the full 255 characters survive a save and load, and an
@@ -173,6 +184,8 @@ static const fake_file_t k_files[] = {
     {"OS12.ROM", 16384, 0xC0},
     {"BASIC2.ROM", 16384, 0x42},
     {"half.rom", 8192, 0x88},
+    {"BPOS2.ROM", 32768, 0xB0},
+    {"DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
 };
 
@@ -189,9 +202,9 @@ static uint8_t *fake_read(void *context, const char *path, size_t *size)
             uint8_t *data = malloc(k_files[i].size);
 
             memset(data, k_files[i].fill, k_files[i].size);
-            if (k_files[i].size == 16384 && k_files[i].fill == 0xC0) {
-                data[0x3FFC] = 0x00;
-                data[0x3FFD] = 0xD9;
+            if (k_files[i].fill == 0xC0 || k_files[i].fill == 0xB0) {
+                data[k_files[i].size - 4] = 0x00;
+                data[k_files[i].size - 3] = 0xD9;
             }
             *size = k_files[i].size;
             return data;
@@ -241,6 +254,18 @@ static void test_build(void)
     strcpy(c.model[BBC_MODEL_MASTER128].system_rom, "half.rom");
     CHECK(bbc_config_build(&c, m, &io) == -1);
     CHECK(strcmp(notes.last, "half.rom is not a system ROM") == 0);
+    bbc_machine_destroy(m);
+
+    /* The B+ ROM brings BASIC into slot 15. */
+    m = bbc_machine_create();
+    notes.notes = 0;
+    c.machine = BBC_MODEL_BPLUS;
+    c.model[BBC_MODEL_BPLUS].font_rom[0] = '\0';
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(bbc_machine_model(m) == BBC_MODEL_BPLUS);
+    CHECK(bbc_machine_peek_memory(m, 0xFFFD) == 0xD9);
+    bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    CHECK(bbc_machine_peek_memory(m, 0x8000) == 0xB0);
     bbc_machine_destroy(m);
 }
 
