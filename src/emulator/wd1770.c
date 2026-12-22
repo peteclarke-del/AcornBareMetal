@@ -400,6 +400,14 @@ static void header_event(wd1770_t *f, uint64_t now)
     int slot = (int)f->byte_index;
     unsigned bt = byte_time(f);
 
+    /* The drive, side or density may have changed since the search was
+     * scheduled; look again rather than read a header that isn't there. */
+    if (!track_ok(f) ||
+        (f->phase != PH_ADDRESS && f->track != f->drive[f->unit].head))
+    {
+        search(f, now);
+        return;
+    }
     if (f->phase == PH_VERIFY)
     {
         finish(f, 0u, now);
@@ -560,6 +568,10 @@ static void track_event(wd1770_t *f, uint64_t now)
 
     if (f->byte_index == f->byte_count)
     {
+        if (f->phase == PH_WRITE_TRACK)
+        {
+            f->drq = 0;
+        }
         finish(f, 0u, now);
         return;
     }
@@ -580,7 +592,7 @@ static void track_event(wd1770_t *f, uint64_t now)
             value = 0u;
         }
         format_byte(f, value);
-        f->drq = 1;
+        f->drq = f->byte_index + 1u < f->byte_count;
     }
     f->byte_index++;
     f->due = now + byte_time(f);
@@ -625,7 +637,10 @@ void wd1770_run(wd1770_t *f, uint64_t now)
         case PH_SPINUP:
             if (spinning(f) && --f->steps_left == 0)
             {
-                f->status |= ST_SPUN;
+                if (f->type1_status != 0)
+                {
+                    f->status |= ST_SPUN;
+                }
                 begin_action(f, at);
                 break;
             }
@@ -844,6 +859,7 @@ void wd1770_reset(wd1770_t *f)
     f->side = side;
     f->mfm = mfm;
     f->sector = 1u;
+    f->step_dir = -1;
     f->type1_status = 1;
     f->due = WD1770_IDLE;
 }

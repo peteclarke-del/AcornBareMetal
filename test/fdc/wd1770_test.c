@@ -180,6 +180,11 @@ static void test_read(void)
     CHECK(st == 0xC0);
     CHECK(!f.drive[1].dirty);
 
+    now += 10 * REV;
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80);
+
     wd1770_write(&f, 0, 0x88, now);
     now += 5 * REV;
     wd1770_run(&f, now);
@@ -292,12 +297,30 @@ static void test_format(void)
 
     st = command(&f, 0xF0, NULL, stream, &n, sizeof stream);
     CHECK(st == 0x80);
+    CHECK(!f.drq);
     CHECK(n >= 3000);
     CHECK(img[(3 * 10 + 0) * 256] == 0xE0);
     CHECK(img[(3 * 10 + 3) * 256 + 255] == 0xE1);
     CHECK(img[(3 * 10 + 7) * 256 + 128] == 0xE9);
     CHECK(img[(2 * 10 + 9) * 256 + 255] == pattern(0, 2, 9, 255));
     CHECK(img[(4 * 10) * 256] == pattern(0, 4, 0, 0));
+}
+
+/* Deselecting the drive while Read Address waits must not complete it. */
+static void test_deselect_mid_search(void)
+{
+    static uint8_t img[DFS_SIZE];
+    wd1770_t f;
+
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 1, 10, 0, 1);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 2);
+    wd1770_write(&f, 0, 0xC0, now);
+    wd1770_select(&f, -1, 0, 0, now);
+    CHECK(transfer(&f, NULL, NULL, NULL, 0, 10) == -1);
+    wd1770_select(&f, 0, 0, 0, now);
+    CHECK((transfer(&f, NULL, NULL, NULL, 0, 10) & 0x11) == 0);
 }
 
 static void test_no_disc(void)
@@ -322,6 +345,7 @@ int main(void)
     test_write_mfm_side1();
     test_read_address();
     test_format();
+    test_deselect_mid_search();
     test_no_disc();
     if (failures != 0)
     {
