@@ -1,0 +1,122 @@
+#ifndef BBC_MENU_H
+#define BBC_MENU_H
+
+/* The run-time menu: a text screen drawn over the paused machine.
+ *
+ * The menu edits a copy of the configuration. Disc changes take effect at
+ * once; the machine and its ROMs are held as pending until "Apply and
+ * reset". Each key press may return an action for the host to carry out,
+ * after which the host reads the configuration back from the menu. The
+ * menu reads folders on the SD card through the host's list function. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "bbc_config.h"
+
+#define BBC_MENU_COLS 56
+#define BBC_MENU_ROWS 28
+#define BBC_MENU_ENTRIES 400
+
+/* Keys: printable ASCII as itself, and these. */
+enum
+{
+    BBC_MENU_KEY_UP = 0x100,
+    BBC_MENU_KEY_DOWN,
+    BBC_MENU_KEY_LEFT,
+    BBC_MENU_KEY_RIGHT,
+    BBC_MENU_KEY_ENTER,
+    BBC_MENU_KEY_BACK,
+    BBC_MENU_KEY_DELETE,
+    BBC_MENU_KEY_PAGE_UP,
+    BBC_MENU_KEY_PAGE_DOWN,
+    BBC_MENU_KEY_HOME,
+    BBC_MENU_KEY_END
+};
+
+/* F11 on a USB keyboard opens and closes the menu. */
+#define BBC_MENU_USB_HOTKEY 0x44u
+
+/* The menu key for a USB usage pressed with these modifiers, or 0. */
+int bbc_menu_usb_key(uint8_t usage, uint8_t modifiers);
+
+typedef enum
+{
+    BBC_MENU_NONE = 0,
+    /* Close the menu and carry on. */
+    BBC_MENU_RESUME,
+    /* Rebuild the machine from bbc_menu_config(), power it on, close. */
+    BBC_MENU_APPLY,
+    /* Press BREAK, close. */
+    BBC_MENU_BREAK,
+    /* Power the machine off and on as it is, close. */
+    BBC_MENU_POWER,
+    /* Put the configured image in drive bbc_menu_drive(), or take it out
+     * if the configuration has none. Also used for write protect. */
+    BBC_MENU_DRIVE,
+    /* Write bbc_menu_config() to the card. */
+    BBC_MENU_SAVE
+} bbc_menu_action_t;
+
+typedef enum
+{
+    BBC_MENU_CELL_TEXT = 0,
+    BBC_MENU_CELL_TITLE,
+    BBC_MENU_CELL_SELECTED,
+    BBC_MENU_CELL_DIM
+} bbc_menu_cell_t;
+
+/* Folder listing: call add for each entry and return 0, or -1 if the
+ * folder cannot be read. */
+typedef void (*bbc_menu_add_fn)(void *list, const char *name, int is_dir);
+typedef int (*bbc_menu_list_fn)(void *context, const char *folder,
+                                bbc_menu_add_fn add, void *list);
+
+typedef struct
+{
+    char name[BBC_CONFIG_PATH_MAX];
+    uint8_t is_dir;
+} bbc_menu_entry_t;
+
+typedef struct
+{
+    bbc_config_t running;
+    bbc_config_t edit;
+    int page;
+    int cursor;
+    int top;
+    int drive;
+
+    /* The file browser: what the chosen file is for, and the folder. */
+    int target;
+    char folder[BBC_CONFIG_PATH_MAX];
+    bbc_menu_entry_t entries[BBC_MENU_ENTRIES];
+    int entry_count;
+    int truncated;
+
+    char status[BBC_MENU_COLS + 1];
+    bbc_menu_list_fn list;
+    void *list_context;
+
+    char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
+    uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS];
+} bbc_menu_t;
+
+void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
+                   bbc_menu_list_fn list, void *list_context);
+/* Open on the main page with the running machine's configuration. */
+void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
+bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);
+
+/* The configuration as edited, with the disc changes. */
+const bbc_config_t *bbc_menu_config(const bbc_menu_t *menu);
+int bbc_menu_drive(const bbc_menu_t *menu);
+/* A line for the foot of the screen, such as an error from the host. */
+void bbc_menu_set_status(bbc_menu_t *menu, const char *text);
+/* Drive d is empty after all, as when its image would not load. */
+void bbc_menu_clear_drive(bbc_menu_t *menu, int drive);
+
+/* Fill text and cell with the current page. */
+void bbc_menu_render(bbc_menu_t *menu);
+
+#endif
