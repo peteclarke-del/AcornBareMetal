@@ -1,0 +1,2761 @@
+#!/usr/bin/env python3
+"""Build the open synthetic ROMs and cassette captures.
+
+The files follow docs/synthetic-fixtures.md. The builder needs only Python 3
+and writes the logical asset index used by the scenario runner.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import hashlib
+import json
+import os
+import pathlib
+import re
+import sys
+from typing import Iterable
+
+SCHEMA = 1
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+DEFAULT_OUTPUT = REPO_ROOT / "build" / "fixtures"
+DEFAULT_SCENARIOS = REPO_ROOT / "test" / "scenarios"
+DEFAULT_PRIVATE_INDEX = REPO_ROOT / "build" / "asset-index.json"
+
+OSWRCH = "$FFEE"
+OSBYTE = "$FFF4"
+
+# ---------------------------------------------------------------------------
+# Small 6502 assembler: enough for the fixtures, with absolute addressing.
+
+
+class AsmError(Exception):
+    pass
+
+
+OPCODES = {
+    "LDA": {"imm": 0xA9, "abs": 0xAD, "absx": 0xBD, "absy": 0xB9,
+            "izy": 0xB1, "izx": 0xA1},
+    "LDX": {"imm": 0xA2, "abs": 0xAE, "absy": 0xBE},
+    "LDY": {"imm": 0xA0, "abs": 0xAC, "absx": 0xBC},
+    "STA": {"abs": 0x8D, "absx": 0x9D, "absy": 0x99,
+            "izy": 0x91, "izx": 0x81},
+    "STX": {"abs": 0x8E},
+    "STY": {"abs": 0x8C},
+    "ADC": {"imm": 0x69, "abs": 0x6D, "absx": 0x7D, "absy": 0x79,
+            "izy": 0x71, "izx": 0x61},
+    "SBC": {"imm": 0xE9, "abs": 0xED, "absx": 0xFD, "absy": 0xF9,
+            "izy": 0xF1, "izx": 0xE1},
+    "AND": {"imm": 0x29, "abs": 0x2D, "absx": 0x3D, "absy": 0x39,
+            "izy": 0x31, "izx": 0x21},
+    "ORA": {"imm": 0x09, "abs": 0x0D, "absx": 0x1D, "absy": 0x19,
+            "izy": 0x11, "izx": 0x01},
+    "EOR": {"imm": 0x49, "abs": 0x4D, "absx": 0x5D, "absy": 0x59,
+            "izy": 0x51, "izx": 0x41},
+    "CMP": {"imm": 0xC9, "abs": 0xCD, "absx": 0xDD, "absy": 0xD9,
+            "izy": 0xD1, "izx": 0xC1},
+    "CPX": {"imm": 0xE0, "abs": 0xEC},
+    "CPY": {"imm": 0xC0, "abs": 0xCC},
+    "BIT": {"abs": 0x2C},
+    "INC": {"abs": 0xEE, "absx": 0xFE},
+    "DEC": {"abs": 0xCE, "absx": 0xDE},
+    "ASL": {"acc": 0x0A, "abs": 0x0E},
+    "LSR": {"acc": 0x4A, "abs": 0x4E},
+    "ROL": {"acc": 0x2A, "abs": 0x2E},
+    "ROR": {"acc": 0x6A, "abs": 0x6E},
+    "JMP": {"abs": 0x4C, "ind": 0x6C},
+    "JSR": {"abs": 0x20},
+}
+IMPLIED = {
+    "RTS": 0x60, "RTI": 0x40, "NOP": 0xEA, "CLC": 0x18, "SEC": 0x38,
+    "CLI": 0x58, "SEI": 0x78, "CLD": 0xD8, "SED": 0xF8, "CLV": 0xB8,
+    "TAX": 0xAA, "TXA": 0x8A, "TAY": 0xA8, "TYA": 0x98, "TXS": 0x9A,
+    "TSX": 0xBA, "INX": 0xE8, "DEX": 0xCA, "INY": 0xC8, "DEY": 0x88,
+    "PHA": 0x48, "PLA": 0x68, "PHP": 0x08, "PLP": 0x28,
+}
+BRANCHES = {
+    "BPL": 0x10, "BMI": 0x30, "BVC": 0x50, "BVS": 0x70,
+    "BCC": 0x90, "BCS": 0xB0, "BNE": 0xD0, "BEQ": 0xF0,
+}
+INVERSE_BRANCH = {
+    "BPL": "BMI", "BMI": "BPL", "BVC": "BVS", "BVS": "BVC",
+    "BCC": "BCS", "BCS": "BCC", "BNE": "BEQ", "BEQ": "BNE",
+}
+IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _expand_branches(source: str) -> str:
+    """Turn each conditional branch into an inverted skip plus JMP.
+
+    This keeps labels clear of the 6502 +/-127 byte branch range without
+    needing a relaxation pass. The ROM code is small, so the extra bytes do
+    not matter.
+    """
+    out: list[str] = []
+    counter = 0
+    branch_re = re.compile(r"^(\s*)(BPL|BMI|BVC|BVS|BCC|BCS|BNE|BEQ)\s+(\S+)\s*$")
+    for line in source.splitlines():
+        match = branch_re.match(line)
+        if not match:
+            out.append(line)
+            continue
+        indent, mnemonic, target = match.groups()
+        # Only distant error exits need the long form. Keep ordinary loops
+        # and the canonical ROMFS RUNME byte sequence as short branches.
+        if not (target.startswith("fail") or
+                target.startswith("mode_") or target == "pair_fail"):
+            out.append(line)
+            continue
+        skip = f"__br_skip_{counter}"
+        counter += 1
+        out.append(f"{indent}{INVERSE_BRANCH[mnemonic]} {skip}")
+        out.append(f"{indent}JMP {target}")
+        out.append(f"{skip}:")
+    return "\n".join(out) + "\n"
+
+
+def _split_outside_quotes(text: str, separator: str) -> list[str]:
+    parts: list[str] = []
+    start = 0
+    quote = False
+    for index, char in enumerate(text):
+        if char == '"':
+            quote = not quote
+        elif char == separator and not quote:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    return parts
+
+
+def _parse_string_literal(text: str) -> str:
+    text = text.strip()
+    if len(text) < 2 or text[0] != '"' or text[-1] != '"':
+        raise AsmError(f"expected quoted string: {text!r}")
+    body = text[1:-1]
+    out: list[str] = []
+    index = 0
+    while index < len(body):
+        char = body[index]
+        if char == "\\":
+            index += 1
+            if index >= len(body):
+                raise AsmError("unterminated escape")
+            char = body[index]
+            mapping = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"'}
+            out.append(mapping.get(char, char))
+        else:
+            out.append(char)
+        index += 1
+    return "".join(out)
+
+
+def _eval_expr(text: str, symbols: dict[str, int], pc: int) -> int:
+    text = text.strip()
+    if not text:
+        raise AsmError("empty expression")
+    # Support simple binary plus/minus outside of hex digits.
+    depth = 0
+    split_at = -1
+    op = ""
+    quote = False
+    for index, char in enumerate(text):
+        if char == '"':
+            quote = not quote
+        elif not quote:
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            elif depth == 0 and char in "+-" and index > 0:
+                split_at = index
+                op = char
+    if split_at > 0:
+        left = _eval_expr(text[:split_at], symbols, pc)
+        right = _eval_expr(text[split_at + 1:], symbols, pc)
+        return left + right if op == "+" else left - right
+    if text[0] == "<":
+        return _eval_expr(text[1:], symbols, pc) & 0xFF
+    if text[0] == ">":
+        return (_eval_expr(text[1:], symbols, pc) >> 8) & 0xFF
+    if text == "*":
+        return pc
+    if text.startswith("$"):
+        return int(text[1:], 16)
+    if text.startswith("%"):
+        return int(text[1:], 2)
+    if len(text) == 3 and text[0] == "'" and text[2] == "'":
+        return ord(text[1])
+    if text.isdigit():
+        return int(text, 10)
+    if IDENT_RE.match(text):
+        if text not in symbols:
+            raise AsmError(f"unknown symbol {text}")
+        return symbols[text]
+    raise AsmError(f"bad expression {text!r}")
+
+
+def _strip_comment(line: str) -> str:
+    quote = False
+    for index, char in enumerate(line):
+        if char == '"':
+            quote = not quote
+        elif char == ";" and not quote:
+            return line[:index]
+    return line
+
+
+def _parse_operand(mnemonic: str, operand: str) -> tuple[str, str]:
+    operand = operand.strip()
+    if mnemonic in BRANCHES:
+        if not operand:
+            raise AsmError(f"{mnemonic} needs a target")
+        return "rel", operand
+    if not operand:
+        if mnemonic not in IMPLIED:
+            raise AsmError(f"{mnemonic} needs an operand")
+        return "imp", ""
+    if operand.upper() == "A" and mnemonic in OPCODES and "acc" in OPCODES[mnemonic]:
+        return "acc", ""
+    if operand.startswith("#"):
+        return "imm", operand[1:].strip()
+    if operand.startswith("("):
+        close = operand.find(")")
+        if close < 0:
+            raise AsmError(f"bad indirect operand {operand!r}")
+        tail = operand[close + 1:].strip()
+        inside = operand[1:close].strip()
+        if tail.upper() == ",Y":
+            return "izy", inside
+        if tail == "":
+            if inside.upper().endswith(",X"):
+                return "izx", inside[:-2].strip()
+            return "ind", inside
+        raise AsmError(f"bad indirect operand {operand!r}")
+    upper = operand.upper()
+    if upper.endswith(",X"):
+        return "absx", operand[:-2].strip()
+    if upper.endswith(",Y"):
+        return "absy", operand[:-2].strip()
+    return "abs", operand
+
+
+class Assembler:
+    def __init__(self, origin: int, constants: dict[str, int] | None = None):
+        self.origin = origin
+        self.constants = dict(constants or {})
+        self.symbols: dict[str, int] = {}
+
+    def assemble(self, source: str, label: str = "") -> bytes:
+        source = _expand_branches(source)
+        statements: list[tuple[int, str, object, int]] = []
+        symbols = dict(self.constants)
+        pc = self.origin
+
+        for line_no, raw in enumerate(source.splitlines(), 1):
+            line = _strip_comment(raw).strip()
+            if not line:
+                continue
+            # Labels may appear before an instruction or alone.
+            while True:
+                match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$", line)
+                if not match:
+                    break
+                symbols[match.group(1)] = pc
+                line = match.group(2).strip()
+                if not line:
+                    break
+            if not line:
+                continue
+            # Symbol assignment NAME = expr.
+            assign = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$", line)
+            if assign and not line.startswith("."):
+                symbols[assign.group(1)] = _eval_expr(
+                    assign.group(2), symbols, pc)
+                continue
+            if line.startswith("."):
+                parts = line.split(None, 1)
+                directive = parts[0].lower()
+                arg = parts[1].strip() if len(parts) > 1 else ""
+                if directive == ".byte":
+                    values: list[int] = []
+                    for item in _split_outside_quotes(arg, ","):
+                        item = item.strip()
+                        if item.startswith('"'):
+                            values.extend(_parse_string_literal(item)
+                                          .encode("ascii"))
+                        elif item:
+                            values.append(0)  # resolved in pass 2
+                    size = len(values)
+                    statements.append((pc, "byte", arg, line_no))
+                elif directive == ".word":
+                    items = [item.strip() for item in
+                             _split_outside_quotes(arg, ",") if item.strip()]
+                    size = 2 * len(items)
+                    statements.append((pc, "word", arg, line_no))
+                elif directive == ".ascii":
+                    text = _parse_string_literal(arg)
+                    size = len(text.encode("ascii"))
+                    statements.append((pc, "ascii", arg, line_no))
+                elif directive == ".res":
+                    size = _eval_expr(arg, symbols, pc)
+                    if size < 0:
+                        raise AsmError("negative .res")
+                    statements.append((pc, "res", size, line_no))
+                else:
+                    raise AsmError(f"unknown directive {directive}")
+                pc += size
+                continue
+            parts = line.split(None, 1)
+            mnemonic = parts[0].upper()
+            operand = parts[1].strip() if len(parts) > 1 else ""
+            if mnemonic in BRANCHES:
+                mode, _ = _parse_operand(mnemonic, operand)
+                size = 2
+            elif mnemonic in IMPLIED:
+                if operand:
+                    raise AsmError(f"{mnemonic} takes no operand")
+                mode, size = "imp", 1
+            elif mnemonic in OPCODES:
+                mode, _ = _parse_operand(mnemonic, operand)
+                if mode not in OPCODES[mnemonic]:
+                    raise AsmError(f"{mnemonic} does not support {mode}")
+                size = {
+                    "imp": 1, "acc": 1, "imm": 2, "rel": 2,
+                    "abs": 3, "absx": 3, "absy": 3,
+                    "izy": 2, "izx": 2, "ind": 3,
+                }[mode]
+            else:
+                raise AsmError(f"unknown instruction {mnemonic} (line {line_no})")
+            statements.append((pc, "instr", (mnemonic, operand), line_no))
+            pc += size
+
+        self.symbols = symbols
+        out = bytearray()
+        for address, kind, payload, line_no in statements:
+            if len(out) < address - self.origin:
+                out.extend(b"\x00" * (address - self.origin - len(out)))
+            try:
+                if kind == "byte":
+                    for item in _split_outside_quotes(str(payload), ","):
+                        item = item.strip()
+                        if not item:
+                            continue
+                        if item.startswith('"'):
+                            out.extend(_parse_string_literal(item)
+                                       .encode("ascii"))
+                        else:
+                            out.append(_eval_expr(item, symbols, address) & 0xFF)
+                elif kind == "word":
+                    for item in _split_outside_quotes(str(payload), ","):
+                        item = item.strip()
+                        if not item:
+                            continue
+                        value = _eval_expr(item, symbols, address) & 0xFFFF
+                        out.extend([value & 0xFF, value >> 8])
+                elif kind == "ascii":
+                    out.extend(_parse_string_literal(str(payload))
+                               .encode("ascii"))
+                elif kind == "res":
+                    out.extend(b"\x00" * int(payload))
+                elif kind == "instr":
+                    mnemonic, operand = payload  # type: ignore[misc]
+                    if mnemonic in BRANCHES:
+                        _, target_text = _parse_operand(mnemonic, operand)
+                        target = _eval_expr(target_text, symbols, address)
+                        offset = target - (address + 2)
+                        if not -128 <= offset <= 127:
+                            raise AsmError(
+                                f"branch out of range at line {line_no}: "
+                                f"{target_text} ({offset})")
+                        out.extend([BRANCHES[mnemonic], offset & 0xFF])
+                    elif mnemonic in IMPLIED:
+                        out.append(IMPLIED[mnemonic])
+                    else:
+                        mode, expr = _parse_operand(mnemonic, operand)
+                        opcode = OPCODES[mnemonic][mode]
+                        out.append(opcode)
+                        if mode == "acc":
+                            pass
+                        elif mode == "imm":
+                            out.append(_eval_expr(expr, symbols, address) & 0xFF)
+                        elif mode in ("abs", "absx", "absy", "ind"):
+                            value = _eval_expr(expr, symbols, address) & 0xFFFF
+                            out.extend([value & 0xFF, value >> 8])
+                        elif mode in ("izy", "izx"):
+                            value = _eval_expr(expr, symbols, address) & 0xFF
+                            out.append(value)
+                        else:
+                            raise AsmError(f"unhandled mode {mode}")
+            except AsmError as exc:
+                raise AsmError(f"{label} line {line_no}: {exc}") from exc
+        return bytes(out)
+
+
+# ---------------------------------------------------------------------------
+# Common ROM pieces and header builder.
+
+
+def make_header(image: bytearray, title: str, rom_type: int,
+                language: bool = True, service: bool = True) -> None:
+    if language:
+        image[0:3] = bytes([0x4C, 0x00, 0x81])
+    if service:
+        image[3:6] = bytes([0x4C, 0x00, 0x81])
+    image[6] = rom_type
+    image[8] = 0x01
+    offset = 9
+    title_bytes = title.encode("ascii")
+    if len(title_bytes) + offset >= 0x100:
+        raise AsmError("title is too long")
+    image[offset:offset + len(title_bytes)] = title_bytes
+    offset += len(title_bytes)
+    image[offset] = 0
+    offset += 1
+    version = b"1.00"
+    image[offset:offset + len(version)] = version
+    version_end = offset + len(version)
+    image[version_end] = 0
+    image[7] = version_end
+    offset = version_end + 1
+    copyright_text = b"(C)2026 Synthetic"
+    image[offset:offset + len(copyright_text)] = copyright_text
+    image[offset + len(copyright_text)] = 0
+
+
+def rom_from_source(title: str, rom_type: int, source: str,
+                    language: bool = True, service: bool = True,
+                    constants: dict[str, int] | None = None,
+                    extra_bytes: dict[int, int] | None = None) -> bytes:
+    image = bytearray(16384)
+    make_header(image, title, rom_type, language, service)
+    assembler = Assembler(0x8100, constants)
+    code = assembler.assemble(source, title)
+    if 0x0100 + len(code) > 0x3F00:
+        raise AsmError(f"{title}: code overlaps the mode block")
+    image[0x0100:0x0100 + len(code)] = code
+    for offset, value in (extra_bytes or {}).items():
+        image[offset] = value
+    return bytes(image)
+
+
+def puts_call(label: str) -> str:
+    return (
+        f"    LDA #<{label}\n"
+        f"    STA $F0\n"
+        f"    LDA #>{label}\n"
+        f"    STA $F1\n"
+        f"    JSR print_ptr\n"
+    )
+
+
+PRINT_ROUTINE = """
+print_ptr:
+    LDY #0
+print_loop:
+    LDA ($F0),Y
+    BEQ print_done
+    JSR OSWRCH
+    INY
+    BNE print_loop
+print_done:
+    RTS
+"""
+
+
+def string_data(label: str, text: str, cr: bool = True) -> str:
+    lines = [f"{label}:", f'    .ascii "{text}"']
+    if cr:
+        lines.append("    .byte 13,0")
+    else:
+        lines.append("    .byte 0")
+    return "\n".join(lines) + "\n"
+
+
+def mode_compare_routine() -> str:
+    return """
+cmp_mode:
+    LDY #0
+cmp_mode_loop:
+    LDA $BF00,Y
+    CMP ($F2),Y
+    BNE cmp_mode_no
+    CMP #0
+    BEQ cmp_mode_yes
+    INY
+    BNE cmp_mode_loop
+cmp_mode_yes:
+    LDA #1
+    RTS
+cmp_mode_no:
+    LDA #0
+    RTS
+"""
+
+
+def mode_check(label: str, target: str) -> str:
+    return (
+        f"    LDA #<{label}\n"
+        f"    STA $F2\n"
+        f"    LDA #>{label}\n"
+        f"    STA $F3\n"
+        f"    JSR cmp_mode\n"
+        f"    BNE {target}\n"
+    )
+
+
+def fail_code_routine(fail_string_label: str) -> str:
+    return f"""
+fail_code:
+    PHA
+{puts_call(fail_string_label)}    PLA
+    CLC
+    ADC #$30
+    JSR OSWRCH
+    LDA #13
+    JSR OSWRCH
+fail_halt:
+    JMP fail_halt
+"""
+
+
+def embed_bytes(label: str, data: bytes) -> str:
+    lines = [f"{label}:"]
+    for start in range(0, len(data), 16):
+        chunk = data[start:start + 16]
+        lines.append("    .byte " + ",".join(f"${value:02X}" for value in chunk))
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# ROM 1: synthetic_memory_paging_rom
+
+
+def build_memory_paging_rom() -> bytes:
+    helper_source = """
+helper:
+; check 2: ROMSEL readback
+    LDA #$08
+    STA $FE30
+    LDA $FE30
+    CMP #$08
+    BNE fail2
+    LDA #$88
+    STA $FE30
+    LDA $FE30
+    CMP #$88
+    BNE fail2
+    LDA #$08
+    STA $FE30
+
+; check 3: slot 0 RAM signature and 256-byte pattern at $9100
+    LDA #$00
+    STA $FE30
+    LDA #$A5
+    STA $9000
+    LDA #$5A
+    STA $9001
+    LDX #0
+c3_write:
+    TXA
+    STA $9100,X
+    INX
+    BNE c3_write
+    LDA $9000
+    CMP #$A5
+    BNE fail3
+    LDA $9001
+    CMP #$5A
+    BNE fail3
+    LDX #0
+c3_read:
+    TXA
+    CMP $9100,X
+    BNE fail3
+    INX
+    BNE c3_read
+
+; check 4: slot 1 RAM is separate and slot 0 survives
+    LDA #$01
+    STA $FE30
+    LDA $9000
+    CMP #$A5
+    BNE c4_sig_ok
+    LDA $9001
+    CMP #$5A
+    BEQ fail4
+c4_sig_ok:
+    LDA #$3C
+    STA $9000
+    LDA #$C3
+    STA $9001
+    LDX #0
+c4_write:
+    TXA
+    EOR #$FF
+    STA $9100,X
+    INX
+    BNE c4_write
+    LDA #$00
+    STA $FE30
+    LDA $9000
+    CMP #$A5
+    BNE fail4
+    LDA $9001
+    CMP #$5A
+    BNE fail4
+    LDX #0
+c4_read:
+    TXA
+    CMP $9100,X
+    BNE fail4
+    INX
+    BNE c4_read
+
+; check 5: ANDY overlay with ROMSEL bit 7
+    LDA #$88
+    STA $FE30
+    LDA #$5A
+    STA $8800
+    LDA $8800
+    CMP #$5A
+    BNE fail5
+    LDA #$08
+    STA $FE30
+    LDA $8800
+    CMP #$00
+    BNE fail5
+
+; check 6: HAZEL overlay with ACCCON Y
+    LDA $FE34
+    ORA #$08
+    STA $FE34
+    LDA #$3C
+    STA $C100
+    LDA $C100
+    CMP #$3C
+    BNE fail6
+    LDA $FE34
+    AND #$F7
+    STA $FE34
+    LDA $C100
+    CMP #$00
+    BNE fail6
+
+; check 7: shadow X
+    LDA $FE34
+    AND #$F8
+    STA $FE34
+    LDA #$01
+    STA $3000
+    LDA $FE34
+    ORA #$04
+    STA $FE34
+    LDA #$02
+    STA $3000
+    LDA $FE34
+    AND #$FB
+    STA $FE34
+    LDA $3000
+    CMP #$01
+    BNE fail7
+    LDA $FE34
+    ORA #$04
+    STA $FE34
+    LDA $3000
+    CMP #$02
+    BNE fail7
+
+; check 8: shadow E writes through HAZEL helper at $C000
+    LDA $FE34
+    AND #$F8
+    ORA #$08
+    STA $FE34
+    LDA #$A9
+    STA $C000
+    LDA #$03
+    STA $C001
+    LDA #$8D
+    STA $C002
+    LDA #$00
+    STA $C003
+    LDA #$30
+    STA $C004
+    LDA #$60
+    STA $C005
+    LDA $FE34
+    ORA #$02
+    STA $FE34
+    JSR $C000
+    LDA $3000
+    CMP #$01
+    BNE fail8
+    LDA $FE34
+    ORA #$04
+    STA $FE34
+    LDA $3000
+    CMP #$03
+    BNE fail8
+    LDA $FE34
+    AND #$F0
+    STA $FE34
+    LDA #$08
+    STA $FE30
+    LDA #0
+    RTS
+
+fail2:
+    LDA #2
+    RTS
+fail3:
+    LDA #3
+    RTS
+fail4:
+    LDA #4
+    RTS
+fail5:
+    LDA #5
+    RTS
+fail6:
+    LDA #6
+    RTS
+fail7:
+    LDA #7
+    RTS
+fail8:
+    LDA #8
+    RTS
+"""
+    helper_asm = Assembler(0x0900)
+    helper = helper_asm.assemble(helper_source, "memory_paging helper")
+    helper_symbols = helper_asm.symbols
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_ok\n"
+        + mode_check("mode_name", "mode_ok")
+        + "    LDA #1\n"
+        "    JMP fail_code\n"
+        "mode_ok:\n"
+        + puts_call("msg_ready")
+        + "    LDA $BF00\n"
+        "    STA $F4\n"
+        "    LDA #$5A\n"
+        "    STA $BF00\n"
+        "    LDA $BF00\n"
+        "    CMP $F4\n"
+        "    BEQ check1_ok\n"
+        "    LDA #1\n"
+        "    JMP fail_code\n"
+        "check1_ok:\n"
+        "    LDA #<helper_src\n"
+        "    STA $F6\n"
+        "    LDA #>helper_src\n"
+        "    STA $F7\n"
+        "    LDA #$00\n"
+        "    STA $F8\n"
+        "    LDA #$09\n"
+        "    STA $F9\n"
+        "    LDA #<HELPER_LEN\n"
+        "    STA $FA\n"
+        "    LDA #>HELPER_LEN\n"
+        "    STA $FB\n"
+        "    LDY #0\n"
+        "copy_helper:\n"
+        "    LDA ($F6),Y\n"
+        "    STA ($F8),Y\n"
+        "    INC $F6\n"
+        "    BNE copy_s1\n"
+        "    INC $F7\n"
+        "copy_s1:\n"
+        "    INC $F8\n"
+        "    BNE copy_s2\n"
+        "    INC $F9\n"
+        "copy_s2:\n"
+        "    LDA $FA\n"
+        "    BNE copy_dec\n"
+        "    DEC $FB\n"
+        "copy_dec:\n"
+        "    DEC $FA\n"
+        "    LDA $FA\n"
+        "    ORA $FB\n"
+        "    BNE copy_helper\n"
+        "    JSR HELPER_ENTRY\n"
+        "    BEQ check9\n"
+        "    JMP fail_code\n"
+        "check9:\n"
+        "    LDA #$05\n"
+        "    STA $FE34\n"
+        "    LDX #0\n"
+        "    LDA #$20\n"
+        "clr_lynne:\n"
+        "    STA $7C00,X\n"
+        "    STA $7D00,X\n"
+        "    STA $7E00,X\n"
+        "    STA $7F00,X\n"
+        "    INX\n"
+        "    BNE clr_lynne\n"
+        + puts_call("msg_pass")
+        + "halt:\n"
+        "    JMP halt\n"
+        + fail_code_routine("msg_fail")
+        + PRINT_ROUTINE
+        + mode_compare_routine()
+        + string_data("mode_name", "memory_paging", cr=False)
+        + string_data("msg_ready", "PAGING READY")
+        + string_data("msg_pass", "MEMORY PAGING PASS")
+        + string_data("msg_fail", "PAGING FAIL ")
+        + embed_bytes("helper_src", helper)
+    )
+    constants = {
+        "HELPER_LEN": len(helper),
+        "HELPER_ENTRY": helper_symbols["helper"],
+        "OSWRCH": int(OSWRCH[1:], 16),
+    }
+    return rom_from_source("SYNTH PAGING", 0xC2, source,
+                           constants=constants)
+
+
+# ---------------------------------------------------------------------------
+# ROM 2: synthetic_rs423_rom
+
+
+def build_rs423_rom() -> bytes:
+    wait_tdre = """
+wait_tdre:
+    LDX #$FF
+wt_outer:
+    LDY #$FF
+wt_inner:
+    LDA $FE08
+    AND #$02
+    BNE wt_yes
+    DEY
+    BNE wt_inner
+    DEX
+    BNE wt_outer
+    LDA #0
+    RTS
+wt_yes:
+    LDA #1
+    RTS
+"""
+    delay_loop = """
+delay_loop:
+    LDX #$FF
+dl_outer:
+    LDY #$00
+dl_inner:
+    DEY
+    BNE dl_inner
+    DEX
+    BNE dl_outer
+    RTS
+"""
+    mode_acia = (
+        "mode_acia:\n"
+        "    LDA #$03\n"
+        "    STA $FE08\n"
+        "    LDA $FE08\n"
+        "    AND #$02\n"
+        "    BEQ fail_acia1\n"
+        "    LDA $FE08\n"
+        "    AND #$01\n"
+        "    BNE fail_acia1\n"
+        "    LDA #$56\n"
+        "    STA $FE08\n"
+        "    LDA $FE08\n"
+        "    AND #$02\n"
+        "    BEQ fail_acia2\n"
+        "    LDA $FE08\n"
+        "    AND #$01\n"
+        "    BNE fail_acia2\n"
+        "    LDA #$55\n"
+        "    STA $FE09\n"
+        "    JSR wait_tdre\n"
+        "    BEQ fail_acia3\n"
+        "    LDA $FE08\n"
+        "    STA $F4\n"
+        "    LDA $FE0A\n"
+        "    CMP $F4\n"
+        "    BNE fail_acia4\n"
+        "    LDA $FE0C\n"
+        "    CMP $F4\n"
+        "    BNE fail_acia4\n"
+        "    LDA #$03\n"
+        "    STA $FE08\n"
+        "    LDA $FE08\n"
+        "    AND #$71\n"
+        "    BNE fail_acia5\n"
+        + puts_call("msg_acia_pass")
+        + "    JMP done\n"
+        "fail_acia1:\n    LDA #1\n    JMP fail_acia\n"
+        "fail_acia2:\n    LDA #2\n    JMP fail_acia\n"
+        "fail_acia3:\n    LDA #3\n    JMP fail_acia\n"
+        "fail_acia4:\n    LDA #4\n    JMP fail_acia\n"
+        "fail_acia5:\n    LDA #5\n"
+        "fail_acia:\n"
+        "    PHA\n"
+        + puts_call("msg_acia_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    mode_baud = (
+        "mode_baud:\n"
+        "    LDA #0\n"
+        "    STA $F4\n"
+        "baud_code_loop:\n"
+        "    LDA $F4\n"
+        "    ASL A\n"
+        "    ASL A\n"
+        "    ASL A\n"
+        "    ORA $F4\n"
+        "    ORA #$40\n"
+        "    STA $FE10\n"
+        "    LDA #0\n"
+        "    STA $F5\n"
+        "baud_fmt_loop:\n"
+        "    LDA $F5\n"
+        "    ASL A\n"
+        "    ASL A\n"
+        "    ORA #$16\n"
+        "    STA $FE08\n"
+        "    LDA #$55\n"
+        "    STA $FE09\n"
+        "    JSR wait_tdre\n"
+        "    BEQ fail_baud1\n"
+        "    LDA $FE08\n"
+        "    AND #$70\n"
+        "    BNE fail_baud2\n"
+        "    INC $F5\n"
+        "    LDA $F5\n"
+        "    CMP #8\n"
+        "    BNE baud_fmt_loop\n"
+        "    INC $F4\n"
+        "    LDA $F4\n"
+        "    CMP #8\n"
+        "    BNE baud_code_loop\n"
+        + puts_call("msg_baud_pass")
+        + "    JMP done\n"
+        "fail_baud1:\n    LDA #1\n    JMP fail_baud\n"
+        "fail_baud2:\n    LDA #2\n"
+        "fail_baud:\n"
+        "    PHA\n"
+        + puts_call("msg_baud_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    mode_flow = (
+        "mode_flow:\n"
+        "    LDA #$40\n"
+        "    STA $FE10\n"
+        "    LDA #$16\n"
+        "    STA $FE08\n"
+        "    LDA #$55\n"
+        "    STA $FE09\n"
+        "    LDX #$FF\n"
+        "flow_wait_outer:\n"
+        "    LDY #$FF\n"
+        "flow_wait_inner:\n"
+        "    LDA $FE08\n"
+        "    AND #$02\n"
+        "    BNE fail_flow1\n"
+        "    DEY\n"
+        "    BNE flow_wait_inner\n"
+        "    DEX\n"
+        "    BNE flow_wait_outer\n"
+        + puts_call("msg_tx_blocked")
+        + "flow_wait_cts:\n"
+        "    LDX #$FF\n"
+        "flow_cts_outer:\n"
+        "    LDY #$FF\n"
+        "flow_cts_inner:\n"
+        "    LDA $FE08\n"
+        "    AND #$08\n"
+        "    BNE flow_cts_seen\n"
+        "    DEY\n"
+        "    BNE flow_cts_inner\n"
+        "    DEX\n"
+        "    BNE flow_cts_outer\n"
+        "    JMP fail_flow2\n"
+        "flow_cts_seen:\n"
+        "    JSR wait_tdre\n"
+        "    BEQ fail_flow2\n"
+        "    LDA #$76\n"
+        "    STA $FE08\n"
+        "    JSR delay_loop\n"
+        "    LDA #$16\n"
+        "    STA $FE08\n"
+        "    LDA $FE08\n"
+        "    AND #$70\n"
+        "    BNE fail_flow3\n"
+        + puts_call("msg_flow_pass")
+        + "    JMP done\n"
+        "fail_flow1:\n    LDA #1\n    JMP fail_flow\n"
+        "fail_flow2:\n    LDA #2\n    JMP fail_flow\n"
+        "fail_flow3:\n    LDA #3\n"
+        "fail_flow:\n"
+        "    PHA\n"
+        + puts_call("msg_flow_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    mode_overrun = (
+        "mode_overrun:\n"
+        "    LDA #$40\n"
+        "    STA $FE10\n"
+        "    LDA #$96\n"
+        "    STA $FE08\n"
+        "    LDA $FE08\n"
+        "    LDA $FE09\n"
+        "    LDA #0\n"
+        "    STA $0010\n"
+        "    LDA #<irq_handler\n"
+        "    STA $00FE\n"
+        "    LDA #>irq_handler\n"
+        "    STA $00FF\n"
+        + puts_call("msg_ready")
+        + "    LDX #$FF\n"
+        "ov_wait_outer:\n"
+        "    LDY #$FF\n"
+        "ov_wait_inner:\n"
+        "    LDA $FE08\n"
+        "    AND #$21\n"
+        "    CMP #$21\n"
+        "    BEQ ov_seen\n"
+        "    DEY\n"
+        "    BNE ov_wait_inner\n"
+        "    DEX\n"
+        "    BNE ov_wait_outer\n"
+        "    LDA $FE08\n"
+        "    AND #$01\n"
+        "    BEQ fail_ov1\n"
+        "    JMP fail_ov2\n"
+        "ov_seen:\n"
+        "    CLI\n"
+        "    NOP\n"
+        "    NOP\n"
+        "    NOP\n"
+        "    SEI\n"
+        "    LDA $0010\n"
+        "    BNE ov_irq_ok\n"
+        "    JMP fail_ov3\n"
+        "ov_irq_ok:\n"
+        "    LDA $FE08\n"
+        "    LDA $FE09\n"
+        "    LDA #$03\n"
+        "    STA $FE08\n"
+        "    LDA $FE08\n"
+        "    AND #$21\n"
+        "    BEQ ov_done\n"
+        "    JMP fail_ov4\n"
+        "ov_done:\n"
+        + puts_call("msg_ov_pass")
+        + "    JMP done\n"
+        "fail_ov1:\n    LDA #1\n    JMP fail_ov\n"
+        "fail_ov2:\n    LDA #2\n    JMP fail_ov\n"
+        "fail_ov3:\n    LDA #3\n    JMP fail_ov\n"
+        "fail_ov4:\n    LDA #4\n"
+        "fail_ov:\n"
+        "    PHA\n"
+        + puts_call("msg_ov_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+        "irq_handler:\n"
+        "    INC $0010\n"
+        "    RTI\n"
+    )
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_acia\n"
+        + mode_check("mode_acia_name", "mode_acia")
+        + mode_check("mode_baud_name", "mode_baud")
+        + mode_check("mode_flow_name", "mode_flow")
+        + mode_check("mode_overrun_name", "mode_overrun")
+        + "    LDA #1\n"
+        "    JMP fail_bad_mode\n"
+        + mode_acia + mode_baud + mode_flow + mode_overrun
+        + "fail_bad_mode:\n"
+        "    PHA\n"
+        + puts_call("msg_acia_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "done:\n"
+        "halt:\n"
+        "    JMP halt\n"
+        + PRINT_ROUTINE + mode_compare_routine()
+        + wait_tdre + delay_loop
+        + string_data("mode_acia_name", "acia_registers", cr=False)
+        + string_data("mode_baud_name", "baud_format", cr=False)
+        + string_data("mode_flow_name", "flow_control", cr=False)
+        + string_data("mode_overrun_name", "overrun_irq", cr=False)
+        + string_data("msg_acia_pass", "RS423 ACIA PASS")
+        + string_data("msg_acia_fail", "RS423 ACIA FAIL ")
+        + string_data("msg_baud_pass", "RS423 BAUD PASS")
+        + string_data("msg_baud_fail", "RS423 BAUD FAIL ")
+        + string_data("msg_tx_blocked", "RS423 TX BLOCKED")
+        + string_data("msg_flow_pass", "RS423 FLOW PASS")
+        + string_data("msg_flow_fail", "RS423 FLOW FAIL ")
+        + string_data("msg_ready", "RS423 READY")
+        + string_data("msg_ov_pass", "RS423 OVERRUN PASS")
+        + string_data("msg_ov_fail", "RS423 OVERRUN FAIL ")
+    )
+    return rom_from_source("SYNTH RS423", 0xC2, source,
+                           constants={"OSWRCH": int(OSWRCH[1:], 16)})
+
+
+# ---------------------------------------------------------------------------
+# ROM 3: synthetic_tape_rom
+
+
+def build_tape_rom() -> bytes:
+    wait_tdre = """
+wait_tdre:
+    LDX #$FF
+wt_outer:
+    LDY #$FF
+wt_inner:
+    LDA $FE08
+    AND #$02
+    BNE wt_yes
+    DEY
+    BNE wt_inner
+    DEX
+    BNE wt_outer
+    LDA #0
+    RTS
+wt_yes:
+    LDA #1
+    RTS
+"""
+    wait_rdrf = """
+wait_rdrf:
+    LDX #$FF
+wr_outer:
+    LDY #$FF
+wr_inner:
+    LDA $FE08
+    AND #$01
+    BNE wr_yes
+    DEY
+    BNE wr_inner
+    DEX
+    BNE wr_outer
+    LDA #0
+    RTS
+wr_yes:
+    LDA #1
+    RTS
+"""
+    tone = (
+        "mode_tone:\n"
+        "    LDA #$89\n"
+        "    STA $FE10\n"
+        "    LDA #$40\n"
+        "    STA $FE4B\n"
+        "    LDA #$FF\n"
+        "    STA $FE44\n"
+        "    STA $FE45\n"
+        "    LDA $FE44\n"
+        "    LDA #$15\n"
+        "    STA $FE08\n"
+        "    JSR wait_rdrf\n"
+        "    BEQ fail_tone1\n"
+        "    LDA $FE09\n"
+        "    CMP #$55\n"
+        "    BNE fail_tone2\n"
+        "    LDA $FE08\n"
+        "    AND #$70\n"
+        "    BNE fail_tone3\n"
+        "    LDA $FE44\n"
+        "    STA $F4\n"
+        "    LDA $FE45\n"
+        "    STA $F5\n"
+        "    LDA #$FF\n"
+        "    SEC\n"
+        "    SBC $F4\n"
+        "    STA $F6\n"
+        "    LDA #$FF\n"
+        "    SBC $F5\n"
+        "    STA $F7\n"
+        "    LDA $F6\n"
+        "    CMP #$4F\n"
+        "    LDA $F7\n"
+        "    SBC #$6D\n"
+        "    BCC fail_tone4\n"
+        "    LDA $F6\n"
+        "    CMP #$0C\n"
+        "    LDA $F7\n"
+        "    SBC #$70\n"
+        "    BCS fail_tone4\n"
+        "    LDA #$09\n"
+        "    STA $FE10\n"
+        "    LDA #$03\n"
+        "    STA $FE08\n"
+        + puts_call("msg_tone_pass")
+        + "    JMP done\n"
+        "fail_tone1:\n    LDA #1\n    JMP fail_tone\n"
+        "fail_tone2:\n    LDA #2\n    JMP fail_tone\n"
+        "fail_tone3:\n    LDA #3\n    JMP fail_tone\n"
+        "fail_tone4:\n    LDA #4\n"
+        "fail_tone:\n"
+        "    PHA\n"
+        + puts_call("msg_tone_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    baud = (
+        "mode_baud:\n"
+        "    LDA #140\n"
+        "    LDX #3\n"
+        "    LDY #$55\n"
+        "    JSR OSBYTE\n"
+        "    CPX #3\n"
+        "    BNE fail_baud1\n"
+        "    CPY #$55\n"
+        "    BNE fail_baud1\n"
+        "    LDA #140\n"
+        "    LDX #12\n"
+        "    LDY #0\n"
+        "    JSR OSBYTE\n"
+        "    CPX #12\n"
+        "    BNE fail_baud2\n"
+        "    LDA #140\n"
+        "    LDX #0\n"
+        "    LDY #0\n"
+        "    JSR OSBYTE\n"
+        "    CPX #0\n"
+        "    BNE fail_baud3\n"
+        "    LDA #$AD\n"
+        "    STA $FE10\n"
+        "    LDA #$16\n"
+        "    STA $FE08\n"
+        "    LDA #$55\n"
+        "    STA $FE09\n"
+        "    JSR wait_tdre\n"
+        "    BEQ fail_baud4\n"
+        "    LDA #$89\n"
+        "    STA $FE10\n"
+        "    LDA #$15\n"
+        "    STA $FE08\n"
+        "    LDA #$55\n"
+        "    STA $FE09\n"
+        "    JSR wait_tdre\n"
+        "    BEQ fail_baud5\n"
+        "    LDA #$09\n"
+        "    STA $FE10\n"
+        + puts_call("msg_baud_pass")
+        + "    JMP done\n"
+        "fail_baud1:\n    LDA #1\n    JMP fail_baud\n"
+        "fail_baud2:\n    LDA #2\n    JMP fail_baud\n"
+        "fail_baud3:\n    LDA #3\n    JMP fail_baud\n"
+        "fail_baud4:\n    LDA #4\n    JMP fail_baud\n"
+        "fail_baud5:\n    LDA #5\n"
+        "fail_baud:\n"
+        "    PHA\n"
+        + puts_call("msg_baud_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_tone\n"
+        + mode_check("mode_tone_name", "mode_tone")
+        + mode_check("mode_baud_name", "mode_baud")
+        + "    LDA #1\n"
+        "    JMP fail_bad_mode\n"
+        + tone + baud
+        + "fail_bad_mode:\n"
+        "    PHA\n"
+        + puts_call("msg_tone_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "done:\n"
+        "halt:\n"
+        "    JMP halt\n"
+        + PRINT_ROUTINE + mode_compare_routine()
+        + wait_tdre + wait_rdrf
+        + string_data("mode_tone_name", "tone_timing", cr=False)
+        + string_data("mode_baud_name", "baud_rates", cr=False)
+        + string_data("msg_tone_pass", "CASSETTE TONE PASS")
+        + string_data("msg_tone_fail", "CASSETTE TONE FAIL ")
+        + string_data("msg_baud_pass", "CASSETTE BAUD PASS")
+        + string_data("msg_baud_fail", "CASSETTE BAUD FAIL ")
+    )
+    return rom_from_source(
+        "SYNTH TAPE", 0xC2, source,
+        constants={
+            "OSWRCH": int(OSWRCH[1:], 16),
+            "OSBYTE": int(OSBYTE[1:], 16),
+        })
+
+
+# ---------------------------------------------------------------------------
+# ROM 4: synthetic_printer_rom
+
+
+def build_printer_rom() -> bytes:
+    wait_ack = """
+wait_ack:
+    LDX #$FF
+wa_outer:
+    LDY #$FF
+wa_inner:
+    LDA $FE6D
+    AND #$01
+    BNE wa_yes
+    DEY
+    BNE wa_inner
+    DEX
+    BNE wa_outer
+    LDA #0
+    RTS
+wa_yes:
+    LDA #1
+    RTS
+"""
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_ok\n"
+        + mode_check("mode_name", "mode_ok")
+        + "    LDA #1\n"
+        "    JMP fail_code\n"
+        "mode_ok:\n"
+        "    LDA #$FF\n"
+        "    STA $FE63\n"
+        "    LDA #$0F\n"
+        "    STA $FE6C\n"
+        + puts_call("msg_wait")
+        + "    LDA #0\n"
+        "    STA $F4\n"
+        "send_loop:\n"
+        "    LDX $F4\n"
+        "    LDA ack_test,X\n"
+        "    STA $FE61\n"
+        "    LDA #$0D\n"
+        "    STA $FE6C\n"
+        "    LDA #$0F\n"
+        "    STA $FE6C\n"
+        "    LDA $FE61\n"
+        "    JSR wait_ack\n"
+        "    BEQ fail1\n"
+        "    INC $F4\n"
+        "    LDA $F4\n"
+        "    CMP #8\n"
+        "    BNE send_loop\n"
+        "    LDA $F4\n"
+        "    CMP #8\n"
+        "    BNE fail2\n"
+        + puts_call("msg_pass")
+        + "    JMP halt\n"
+        "fail1:\n    LDA #1\n    JMP fail_code\n"
+        "fail2:\n    LDA #2\n"
+        + fail_code_routine("msg_fail")
+        + "halt:\n    JMP halt\n"
+        + PRINT_ROUTINE + mode_compare_routine() + wait_ack
+        + string_data("mode_name", "ack_busy", cr=False)
+        + string_data("msg_wait", "PRINTER WAIT")
+        + string_data("msg_pass", "PRINTER ACK PASS")
+        + string_data("msg_fail", "PRINTER ACK FAIL ")
+        + "ack_test:\n"
+        "    .ascii \"ACK-TEST\"\n"
+    )
+    return rom_from_source("SYNTH PRINT", 0xC2, source,
+                           constants={"OSWRCH": int(OSWRCH[1:], 16)})
+
+
+# ---------------------------------------------------------------------------
+# ROM 5: synthetic_user_via_rom
+
+
+def build_user_via_rom() -> bytes:
+    wait_ifr6 = """
+wait_ifr6:
+    LDX #$FF
+wi6_outer:
+    LDY #$FF
+wi6_inner:
+    LDA $FE6D
+    AND #$40
+    BNE wi6_yes
+    DEY
+    BNE wi6_inner
+    DEX
+    BNE wi6_outer
+    LDA #0
+    RTS
+wi6_yes:
+    LDA #1
+    RTS
+"""
+    wait_ifr5 = """
+wait_ifr5:
+    LDX #$FF
+wi5_outer:
+    LDY #$FF
+wi5_inner:
+    LDA $FE6D
+    AND #$20
+    BNE wi5_yes
+    DEY
+    BNE wi5_inner
+    DEX
+    BNE wi5_outer
+    LDA #0
+    RTS
+wi5_yes:
+    LDA #1
+    RTS
+"""
+    short_delay = """
+short_delay:
+    LDX #$80
+sd_loop:
+    NOP
+    NOP
+    DEX
+    BNE sd_loop
+    RTS
+"""
+    handler_source = """
+handler:
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    LDA $FE6D
+    AND #$18
+    STA $0013
+    LDX $0010
+    BEQ port_irq_first
+    CPX #1
+    BEQ port_irq_second
+    INC $0012
+    JMP port_irq_clear
+port_irq_first:
+    LDA $0013
+    CMP #$10
+    BEQ port_irq_clear
+    INC $0012
+    JMP port_irq_clear
+port_irq_second:
+    LDA $0013
+    CMP #$08
+    BEQ port_irq_clear
+    INC $0012
+port_irq_clear:
+    LDA $FE60
+    LDA $FE6D
+    AND #$18
+    BEQ port_irq_ret
+    INC $0014
+port_irq_ret:
+    INC $0010
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTI
+"""
+    handler = Assembler(0x0200).assemble(handler_source, "user VIA handler")
+    regs = (
+        "mode_regs:\n"
+        "    LDA #$FF\n"
+        "    STA $FE63\n"
+        "    LDA $FE63\n"
+        "    CMP #$FF\n"
+        "    BNE fail_regs1\n"
+        "    LDA #$FF\n"
+        "    STA $FE62\n"
+        "    LDA $FE62\n"
+        "    CMP #$FF\n"
+        "    BNE fail_regs1\n"
+        "    LDA #$0F\n"
+        "    STA $FE63\n"
+        "    LDA $FE63\n"
+        "    CMP #$0F\n"
+        "    BNE fail_regs1\n"
+        "    LDA #$0F\n"
+        "    STA $FE62\n"
+        "    LDA $FE62\n"
+        "    CMP #$0F\n"
+        "    BNE fail_regs1\n"
+        "; check 2: ORA/ORB latches\n"
+        "    LDA #$FF\n"
+        "    STA $FE63\n"
+        "    STA $FE62\n"
+        "    LDA #$5A\n"
+        "    STA $FE61\n"
+        "    LDA #$A5\n"
+        "    STA $FE60\n"
+        "    LDA $FE61\n"
+        "    CMP #$5A\n"
+        "    BNE fail_regs2\n"
+        "    LDA $FE60\n"
+        "    CMP #$A5\n"
+        "    BNE fail_regs2\n"
+        "; check 3: T1 one-shot\n"
+        "    LDA #$00\n"
+        "    STA $FE6B\n"
+        "    LDA #$00\n"
+        "    STA $FE64\n"
+        "    LDA #$01\n"
+        "    STA $FE65\n"
+        "    LDA $FE64\n"
+        "    JSR wait_ifr6\n"
+        "    BEQ fail_regs3\n"
+        "    LDA $FE64\n"
+        "    JSR short_delay\n"
+        "    LDA $FE6D\n"
+        "    AND #$40\n"
+        "    BNE fail_regs3\n"
+        "; check 4: T1 free-run\n"
+        "    LDA #$40\n"
+        "    STA $FE6B\n"
+        "    LDA #$00\n"
+        "    STA $FE64\n"
+        "    LDA #$01\n"
+        "    STA $FE65\n"
+        "    LDA $FE64\n"
+        "    JSR wait_ifr6\n"
+        "    BEQ fail_regs4\n"
+        "    LDA $FE64\n"
+        "    JSR wait_ifr6\n"
+        "    BEQ fail_regs4\n"
+        "    LDA $FE64\n"
+        "; check 5: T2 one-shot\n"
+        "    LDA #$00\n"
+        "    STA $FE6B\n"
+        "    LDA #$00\n"
+        "    STA $FE68\n"
+        "    LDA #$01\n"
+        "    STA $FE69\n"
+        "    LDA $FE68\n"
+        "    JSR wait_ifr5\n"
+        "    BEQ fail_regs5\n"
+        "    LDA $FE68\n"
+        "    JSR short_delay\n"
+        "    LDA $FE6D\n"
+        "    AND #$20\n"
+        "    BNE fail_regs5\n"
+        "; check 6: IER/IFR\n"
+        "    LDA #$FF\n"
+        "    STA $FE6E\n"
+        "    LDA $FE6D\n"
+        "    AND #$7F\n"
+        "    BNE fail_regs6\n"
+        "    LDA #$7F\n"
+        "    STA $FE6E\n"
+        "    LDA $FE6D\n"
+        "    AND #$80\n"
+        "    BNE fail_regs6\n"
+        "; check 7: PCR manual outputs do not corrupt latches\n"
+        "    LDA #$EE\n"
+        "    STA $FE6C\n"
+        "    LDA #$CC\n"
+        "    STA $FE6C\n"
+        "    LDA $FE61\n"
+        "    CMP #$5A\n"
+        "    BNE fail_regs7\n"
+        "    LDA $FE60\n"
+        "    CMP #$A5\n"
+        "    BNE fail_regs7\n"
+        "    LDA #$00\n"
+        "    STA $FE6C\n"
+        + puts_call("msg_regs_pass")
+        + "    JMP done\n"
+        "fail_regs1:\n    LDA #1\n    JMP fail_regs\n"
+        "fail_regs2:\n    LDA #2\n    JMP fail_regs\n"
+        "fail_regs3:\n    LDA #3\n    JMP fail_regs\n"
+        "fail_regs4:\n    LDA #4\n    JMP fail_regs\n"
+        "fail_regs5:\n    LDA #5\n    JMP fail_regs\n"
+        "fail_regs6:\n    LDA #6\n    JMP fail_regs\n"
+        "fail_regs7:\n    LDA #7\n"
+        "fail_regs:\n"
+        "    PHA\n"
+        + puts_call("msg_regs_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    port = (
+        "mode_port:\n"
+        "    LDA #$FF\n"
+        "    STA $FE62\n"
+        "    LDA #$5A\n"
+        "    STA $FE60\n"
+        "    LDA $FE60\n"
+        "    CMP #$5A\n"
+        "    BNE fail_port1\n"
+        "    LDA #$A5\n"
+        "    STA $FE60\n"
+        "    LDA $FE60\n"
+        "    CMP #$A5\n"
+        "    BNE fail_port1\n"
+        "    LDA #$00\n"
+        "    STA $FE62\n"
+        "    LDA #$00\n"
+        "    STA $FE61\n"
+        "    LDA #$10\n"
+        "    STA $FE6C\n"
+        "    LDA $FE60\n"
+        "    LDA #$98\n"
+        "    STA $FE6E\n"
+        "    LDA #<handler_src\n"
+        "    STA $F6\n"
+        "    LDA #>handler_src\n"
+        "    STA $F7\n"
+        "    LDA #$00\n"
+        "    STA $F8\n"
+        "    LDA #$02\n"
+        "    STA $F9\n"
+        "    LDA #<HANDLER_LEN\n"
+        "    STA $FA\n"
+        "    LDA #>HANDLER_LEN\n"
+        "    STA $FB\n"
+        "    LDY #0\n"
+        "copy_handler:\n"
+        "    LDA ($F6),Y\n"
+        "    STA ($F8),Y\n"
+        "    INC $F6\n"
+        "    BNE copy_h1\n"
+        "    INC $F7\n"
+        "copy_h1:\n"
+        "    INC $F8\n"
+        "    BNE copy_h2\n"
+        "    INC $F9\n"
+        "copy_h2:\n"
+        "    LDA $FA\n"
+        "    BNE copy_hdec\n"
+        "    DEC $FB\n"
+        "copy_hdec:\n"
+        "    DEC $FA\n"
+        "    LDA $FA\n"
+        "    ORA $FB\n"
+        "    BNE copy_handler\n"
+        "    LDA #$00\n"
+        "    STA $00FE\n"
+        "    LDA #$02\n"
+        "    STA $00FF\n"
+        "    LDA #0\n"
+        "    STA $0010\n"
+        "    STA $0012\n"
+        "    STA $0014\n"
+        + puts_call("msg_port_ready")
+        + "    CLI\n"
+        "    LDX #$FF\n"
+        "port_wait_outer:\n"
+        "    LDY #$FF\n"
+        "port_wait_inner:\n"
+        "    LDA $0010\n"
+        "    CMP #2\n"
+        "    BCS port_wait_done\n"
+        "    DEY\n"
+        "    BNE port_wait_inner\n"
+        "    DEX\n"
+        "    BNE port_wait_outer\n"
+        "port_wait_done:\n"
+        "    JSR short_delay\n"
+        "    SEI\n"
+        "    LDA $0012\n"
+        "    BNE fail_port2\n"
+        "    LDA $0014\n"
+        "    BNE fail_port4\n"
+        "    LDA $0010\n"
+        "    CMP #2\n"
+        "    BNE fail_port3\n"
+        "    LDA #$7F\n"
+        "    STA $FE6E\n"
+        + puts_call("msg_port_pass")
+        + "    JMP done\n"
+        "fail_port1:\n    LDA #1\n    JMP fail_port\n"
+        "fail_port2:\n    LDA #2\n    JMP fail_port\n"
+        "fail_port3:\n    LDA #3\n    JMP fail_port\n"
+        "fail_port4:\n    LDA #4\n"
+        "fail_port:\n"
+        "    PHA\n"
+        + puts_call("msg_port_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    JMP halt\n"
+    )
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_regs\n"
+        + mode_check("mode_regs_name", "mode_regs")
+        + mode_check("mode_port_name", "mode_port")
+        + "    LDA #1\n"
+        "    JMP fail_bad_mode\n"
+        + regs + port
+        + "fail_bad_mode:\n"
+        "    PHA\n"
+        + puts_call("msg_regs_fail")
+        + "    PLA\n"
+        "    CLC\n"
+        "    ADC #$30\n"
+        "    JSR OSWRCH\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "done:\n"
+        "halt:\n"
+        "    JMP halt\n"
+        + PRINT_ROUTINE + mode_compare_routine()
+        + wait_ifr6 + wait_ifr5 + short_delay
+        + string_data("mode_regs_name", "registers_timers", cr=False)
+        + string_data("mode_port_name", "user_port_irq", cr=False)
+        + string_data("msg_regs_pass", "USER VIA REGS PASS")
+        + string_data("msg_regs_fail", "USER VIA REGS FAIL ")
+        + string_data("msg_port_ready", "USER VIA READY")
+        + string_data("msg_port_pass", "USER VIA PORT PASS")
+        + string_data("msg_port_fail", "USER VIA PORT FAIL ")
+        + embed_bytes("handler_src", handler)
+    )
+    return rom_from_source("SYNTH UVER", 0xC2, source,
+                           constants={
+                               "OSWRCH": int(OSWRCH[1:], 16),
+                               "HANDLER_LEN": len(handler),
+                           })
+
+
+# ---------------------------------------------------------------------------
+# ROM 6: synthetic_cart_ram_rom
+
+
+def build_cart_ram_rom() -> bytes:
+    helper_source = """
+helper_check:
+    LDA #$00
+    STA $FE30
+    LDX #0
+hc0:
+    LDA c0_sig,X
+    CMP $9000,X
+    BNE hc0_no
+    INX
+    CPX #5
+    BNE hc0
+    LDA #1
+    STA $F4
+    JMP hc1
+hc0_no:
+    LDA #0
+    STA $F4
+hc1:
+    LDA #$01
+    STA $FE30
+    LDX #0
+hc1_loop:
+    LDA c1_sig,X
+    CMP $9000,X
+    BNE hc1_no
+    INX
+    CPX #5
+    BNE hc1_loop
+    LDA $F4
+    ORA #2
+    STA $F4
+    JMP hc_done
+hc1_no:
+hc_done:
+    LDA #$08
+    STA $FE30
+    LDA $F4
+    RTS
+
+helper_init:
+    LDA #$00
+    STA $FE30
+    LDX #0
+hi0:
+    LDA c0_sig,X
+    STA $9000,X
+    INX
+    CPX #5
+    BNE hi0
+    LDX #0
+hi0_pat:
+    TXA
+    STA $9100,X
+    INX
+    BNE hi0_pat
+    LDA #$01
+    STA $FE30
+    LDX #0
+hi_swap:
+    LDA $9000,X
+    CMP c0_sig,X
+    BNE hi_swap_ok
+    INX
+    CPX #5
+    BNE hi_swap
+    LDA #1
+    STA $F5
+    LDA #$08
+    STA $FE30
+    LDA $F5
+    RTS
+hi_swap_ok:
+    LDX #0
+hi1:
+    LDA c1_sig,X
+    STA $9000,X
+    INX
+    CPX #5
+    BNE hi1
+    LDX #0
+hi1_pat:
+    TXA
+    EOR #$FF
+    STA $9100,X
+    INX
+    BNE hi1_pat
+    LDA #$08
+    STA $FE30
+    LDA #0
+    RTS
+
+helper_verify:
+    LDA #$00
+    STA $FE30
+    LDX #0
+hv0:
+    LDA c0_sig,X
+    CMP $9000,X
+    BNE fail_v1
+    INX
+    CPX #5
+    BNE hv0
+    LDA #$01
+    STA $FE30
+    LDX #0
+hv1:
+    LDA c1_sig,X
+    CMP $9000,X
+    BNE fail_v2
+    INX
+    CPX #5
+    BNE hv1
+    LDA #$00
+    STA $FE30
+    LDX #0
+hv0_pat:
+    TXA
+    CMP $9100,X
+    BNE fail_v3
+    INX
+    BNE hv0_pat
+    LDA #$01
+    STA $FE30
+    LDX #0
+hv1_pat:
+    TXA
+    EOR #$FF
+    CMP $9100,X
+    BNE fail_v4
+    INX
+    BNE hv1_pat
+    LDA #$08
+    STA $FE30
+    LDA #0
+    RTS
+fail_v1:
+    LDA #$08
+    STA $FE30
+    LDA #1
+    RTS
+fail_v2:
+    LDA #$08
+    STA $FE30
+    LDA #2
+    RTS
+fail_v3:
+    LDA #$08
+    STA $FE30
+    LDA #3
+    RTS
+fail_v4:
+    LDA #$08
+    STA $FE30
+    LDA #4
+    RTS
+
+c0_sig:
+    .ascii "CRAM0"
+c1_sig:
+    .ascii "CRAM1"
+"""
+    helper_asm = Assembler(0x0900)
+    helper = helper_asm.assemble(helper_source, "cart_ram helper")
+    helper_symbols = helper_asm.symbols
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_ok\n"
+        + mode_check("mode_name", "mode_ok")
+        + "    LDA #1\n"
+        "    JMP fail_code\n"
+        "mode_ok:\n"
+        "    LDA #<helper_src\n"
+        "    STA $F6\n"
+        "    LDA #>helper_src\n"
+        "    STA $F7\n"
+        "    LDA #$00\n"
+        "    STA $F8\n"
+        "    LDA #$09\n"
+        "    STA $F9\n"
+        "    LDA #<HELPER_LEN\n"
+        "    STA $FA\n"
+        "    LDA #>HELPER_LEN\n"
+        "    STA $FB\n"
+        "    LDY #0\n"
+        "copy_helper:\n"
+        "    LDA ($F6),Y\n"
+        "    STA ($F8),Y\n"
+        "    INC $F6\n"
+        "    BNE copy_s1\n"
+        "    INC $F7\n"
+        "copy_s1:\n"
+        "    INC $F8\n"
+        "    BNE copy_s2\n"
+        "    INC $F9\n"
+        "copy_s2:\n"
+        "    LDA $FA\n"
+        "    BNE copy_dec\n"
+        "    DEC $FB\n"
+        "copy_dec:\n"
+        "    DEC $FA\n"
+        "    LDA $FA\n"
+        "    ORA $FB\n"
+        "    BNE copy_helper\n"
+        "    JSR HELPER_CHECK\n"
+        "    CMP #0\n"
+        "    BEQ first_boot\n"
+        "    JSR HELPER_VERIFY\n"
+        "    CMP #0\n"
+        "    BEQ second_pass\n"
+        "    JMP fail_code\n"
+        "first_boot:\n"
+        "    JSR HELPER_INIT\n"
+        "    CMP #0\n"
+        "    BNE fail_code\n"
+        + puts_call("msg_break")
+        + "    JMP halt\n"
+        "second_pass:\n"
+        + puts_call("msg_pass")
+        + "halt:\n"
+        "    JMP halt\n"
+        + fail_code_routine("msg_fail")
+        + PRINT_ROUTINE + mode_compare_routine()
+        + string_data("mode_name", "break_persist", cr=False)
+        + string_data("msg_break", "CART RAM BREAK")
+        + string_data("msg_pass", "CART RAM PASS")
+        + string_data("msg_fail", "CART RAM FAIL ")
+        + embed_bytes("helper_src", helper)
+    )
+    constants = {
+        "HELPER_LEN": len(helper),
+        "HELPER_CHECK": helper_symbols["helper_check"],
+        "HELPER_INIT": helper_symbols["helper_init"],
+        "HELPER_VERIFY": helper_symbols["helper_verify"],
+        "OSWRCH": int(OSWRCH[1:], 16),
+    }
+    return rom_from_source("SYNTH CRAM", 0xC2, source,
+                           constants=constants)
+
+
+# ---------------------------------------------------------------------------
+# ROM 7: synthetic_cart_ifj_rom
+
+
+def build_cart_ifj_rom() -> bytes:
+    source = (
+        "main:\n"
+        "    LDA $BF00\n"
+        "    BEQ mode_ok\n"
+        + mode_check("mode_name", "mode_ok")
+        + "    LDA #1\n"
+        "    JMP fail_code\n"
+        "mode_ok:\n"
+        "    LDA #$00\n"
+        "    STA $FE34\n"
+        "    LDA $FC00\n"
+        "    CMP #$FF\n"
+        "    BNE fail1\n"
+        "    LDA $FD00\n"
+        "    CMP #$FF\n"
+        "    BNE fail1\n"
+        "    LDA #$20\n"
+        "    STA $FE34\n"
+        "    LDA $FE34\n"
+        "    AND #$20\n"
+        "    BEQ fail2\n"
+        "    LDA $FC00\n"
+        "    CMP #$46\n"
+        "    BNE fail2\n"
+        "    LDA $FD00\n"
+        "    CMP #$4A\n"
+        "    BNE fail2\n"
+        "    LDA #107\n"
+        "    LDX #0\n"
+        "    LDY #0\n"
+        "    JSR OSBYTE\n"
+        "    LDA $FE34\n"
+        "    AND #$20\n"
+        "    BNE fail3\n"
+        "    LDA $FC00\n"
+        "    CMP #$FF\n"
+        "    BNE fail3\n"
+        "    LDA $FD00\n"
+        "    CMP #$FF\n"
+        "    BNE fail3\n"
+        "    LDA #107\n"
+        "    LDX #1\n"
+        "    LDY #0\n"
+        "    JSR OSBYTE\n"
+        "    LDA $FE34\n"
+        "    AND #$20\n"
+        "    BEQ fail4\n"
+        "    LDA $FC00\n"
+        "    CMP #$46\n"
+        "    BNE fail4\n"
+        "    LDA $FD00\n"
+        "    CMP #$4A\n"
+        "    BNE fail4\n"
+        "    LDA #107\n"
+        "    LDX #$5A\n"
+        "    LDY #$77\n"
+        "    JSR OSBYTE\n"
+        "    CPX #$5A\n"
+        "    BNE fail5\n"
+        "    LDA #$00\n"
+        "    STA $FE34\n"
+        "    LDA $FC00\n"
+        "    CMP #$FF\n"
+        "    BNE fail5\n"
+        "    LDA $FD00\n"
+        "    CMP #$FF\n"
+        "    BNE fail5\n"
+        + puts_call("msg_pass")
+        + "    JMP halt\n"
+        "fail1:\n    LDA #1\n    JMP fail_code\n"
+        "fail2:\n    LDA #2\n    JMP fail_code\n"
+        "fail3:\n    LDA #3\n    JMP fail_code\n"
+        "fail4:\n    LDA #4\n    JMP fail_code\n"
+        "fail5:\n    LDA #5\n"
+        + fail_code_routine("msg_fail")
+        + "halt:\n    JMP halt\n"
+        + PRINT_ROUTINE + mode_compare_routine()
+        + string_data("mode_name", "ifj_route", cr=False)
+        + string_data("msg_pass", "CART IFJ PASS")
+        + string_data("msg_fail", "CART IFJ FAIL ")
+    )
+    return rom_from_source(
+        "SYNTH IFJ", 0xC2, source,
+        constants={
+            "OSWRCH": int(OSWRCH[1:], 16),
+            "OSBYTE": int(OSBYTE[1:], 16),
+        },
+        extra_bytes={0x3C00: 0x46, 0x3D00: 0x4A})
+
+
+# ---------------------------------------------------------------------------
+# ROM 8: cartridge_help_rom_a..d
+
+
+def build_help_rom(title: str) -> bytes:
+    source = (
+        "service:\n"
+        "    CMP #$09\n"
+        "    BEQ help_call\n"
+        "    RTS\n"
+        "help_call:\n"
+        "    CPY #0\n"
+        "    BEQ help_print\n"
+        "    PHA\n"
+        "    LDA $0700,Y\n"
+        "    CMP #$20\n"
+        "    BEQ help_restore\n"
+        "    CMP #13\n"
+        "    BEQ help_restore\n"
+        "    PLA\n"
+        "    RTS\n"
+        "help_restore:\n"
+        "    PLA\n"
+        "help_print:\n"
+        "    TXA\n"
+        "    PHA\n"
+        "    TYA\n"
+        "    PHA\n"
+        "    LDX #0\n"
+        "help_loop:\n"
+        "    LDA help_msg,X\n"
+        "    BEQ help_done\n"
+        "    JSR OSWRCH\n"
+        "    INX\n"
+        "    BNE help_loop\n"
+        "help_done:\n"
+        "    LDA #13\n"
+        "    JSR OSWRCH\n"
+        "    PLA\n"
+        "    TAY\n"
+        "    PLA\n"
+        "    TAX\n"
+        "    LDA #0\n"
+        "    RTS\n"
+        + string_data("help_msg", "CART HELP OK")
+    )
+    return rom_from_source(title, 0x82, source, language=False,
+                           service=True,
+                           constants={"OSWRCH": int(OSWRCH[1:], 16)})
+
+
+# ---------------------------------------------------------------------------
+# ROM 9: cartridge_pair_32k_rom
+
+
+def build_pair_32k_rom() -> bytes:
+    lower = bytearray(16384)
+    make_header(lower, "PAIR LOWER", 0x82, language=False, service=True)
+    helper_source = """
+helper:
+    LDA #0
+    STA $FE30
+    LDY #0
+hl0:
+    LDA $8009,Y
+    CMP lower_title,Y
+    BNE fail
+    INY
+    CPY #10
+    BNE hl0
+    LDA #1
+    STA $FE30
+    LDY #0
+hu0:
+    LDA $8009,Y
+    CMP upper_title,Y
+    BNE fail
+    INY
+    CPY #10
+    BNE hu0
+    LDA #0
+    STA $FE30
+    LDY #0
+hl1:
+    LDA $8009,Y
+    CMP lower_title,Y
+    BNE fail
+    INY
+    CPY #10
+    BNE hl1
+    LDA #1
+    RTS
+fail:
+    LDA #0
+    STA $FE30
+    LDA #0
+    RTS
+lower_title:
+    .ascii "PAIR LOWER"
+upper_title:
+    .ascii "PAIR UPPER"
+"""
+    helper_asm = Assembler(0x0900)
+    helper = helper_asm.assemble(helper_source, "pair helper")
+    helper_symbols = helper_asm.symbols
+    source = (
+        "main:\n"
+        "    CMP #$09\n"
+        "    BEQ help_call\n"
+        "    RTS\n"
+        "help_call:\n"
+        "    TXA\n"
+        "    PHA\n"
+        "    TYA\n"
+        "    PHA\n"
+        "    LDA #<helper_src\n"
+        "    STA $F6\n"
+        "    LDA #>helper_src\n"
+        "    STA $F7\n"
+        "    LDA #$00\n"
+        "    STA $F8\n"
+        "    LDA #$09\n"
+        "    STA $F9\n"
+        "    LDA #<HELPER_LEN\n"
+        "    STA $FA\n"
+        "    LDA #>HELPER_LEN\n"
+        "    STA $FB\n"
+        "    LDY #0\n"
+        "copy_helper:\n"
+        "    LDA ($F6),Y\n"
+        "    STA ($F8),Y\n"
+        "    INC $F6\n"
+        "    BNE copy_s1\n"
+        "    INC $F7\n"
+        "copy_s1:\n"
+        "    INC $F8\n"
+        "    BNE copy_s2\n"
+        "    INC $F9\n"
+        "copy_s2:\n"
+        "    LDA $FA\n"
+        "    BNE copy_dec\n"
+        "    DEC $FB\n"
+        "copy_dec:\n"
+        "    DEC $FA\n"
+        "    LDA $FA\n"
+        "    ORA $FB\n"
+        "    BNE copy_helper\n"
+        "    JSR HELPER_ENTRY\n"
+        "    CMP #0\n"
+        "    BEQ pair_fail\n"
+        + puts_call("msg_pass")
+        + "    JMP pair_done\n"
+        "pair_fail:\n"
+        + puts_call("msg_fail")
+        + "pair_done:\n"
+        "    PLA\n"
+        "    TAY\n"
+        "    PLA\n"
+        "    TAX\n"
+        "    LDA #0\n"
+        "    RTS\n"
+        + PRINT_ROUTINE
+        + string_data("msg_pass", "PAIR BANK SWITCH OK")
+        + string_data("msg_fail", "PAIR BANK SWITCH FAIL")
+        + embed_bytes("helper_src", helper)
+    )
+    code = Assembler(0x8100, {
+        "HELPER_LEN": len(helper),
+        "HELPER_ENTRY": helper_symbols["helper"],
+        "OSWRCH": int(OSWRCH[1:], 16),
+    }).assemble(source, "PAIR LOWER")
+    lower[0x0100:0x0100 + len(code)] = code
+    upper = bytearray(16384)
+    make_header(upper, "PAIR UPPER", 0x82, language=False, service=True)
+    upper_code = Assembler(0x8100).assemble("main:\n    RTS\n", "PAIR UPPER")
+    upper[0x0100:0x0100 + len(upper_code)] = upper_code
+    return bytes(lower + upper)
+
+
+# ---------------------------------------------------------------------------
+# ROM 10: cartridge_romfs_rom
+
+
+def crc_xmodem(data: bytes) -> int:
+    crc = 0
+    for value in data:
+        crc ^= value << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return crc
+
+
+def build_romfs_block(name: str, load: int, execute: int, data: bytes,
+                      next_addr: int) -> bytes:
+    name_bytes = name.encode("ascii")
+    header = bytearray()
+    header.extend(name_bytes)
+    header.append(0)
+    header.extend(load.to_bytes(4, "little"))
+    header.extend(execute.to_bytes(4, "little"))
+    header.extend((0).to_bytes(2, "little"))
+    header.extend(len(data).to_bytes(2, "little"))
+    header.append(0x80)
+    header.extend(next_addr.to_bytes(4, "little"))
+    header_crc = crc_xmodem(bytes(header))
+    data_crc = crc_xmodem(data)
+    block = bytearray()
+    block.append(0x2A)
+    block.extend(header)
+    block.extend(header_crc.to_bytes(2, "big"))
+    block.extend(data)
+    block.extend(data_crc.to_bytes(2, "big"))
+    return bytes(block)
+
+
+def build_romfs_rom() -> bytes:
+    source = (
+        "service:\n"
+        "    CMP #$0D\n"
+        "    BEQ rfs_init\n"
+        "    CMP #$0E\n"
+        "    BEQ rfs_get\n"
+        "    RTS\n"
+        "rfs_init:\n"
+        "    TYA\n"
+        "    STA $F0\n"
+        "    LDA #$0F\n"
+        "    SEC\n"
+        "    SBC $F0\n"
+        "    STA $F1\n"
+        "    STX $F2\n"
+        "    CMP $F2\n"
+        "    BEQ rfs_claim\n"
+        "    BCC rfs_claim\n"
+        "    LDA #$0D\n"
+        "    RTS\n"
+        "rfs_claim:\n"
+        "    LDA $F4\n"
+        "    EOR #$0F\n"
+        "    STA $F5\n"
+        "    LDA #$00\n"
+        "    STA $F6\n"
+        "    LDA #$82\n"
+        "    STA $F7\n"
+        "    LDA #0\n"
+        "    RTS\n"
+        "rfs_get:\n"
+        "    LDA $F4\n"
+        "    EOR #$0F\n"
+        "    CMP $F5\n"
+        "    BEQ rfs_read_byte\n"
+        "    LDA #$0E\n"
+        "    RTS\n"
+        "rfs_read_byte:\n"
+        "    LDA $F6\n"
+        "    STA $F0\n"
+        "    LDA $F7\n"
+        "    STA $F1\n"
+        "    LDY #0\n"
+        "    LDA ($F0),Y\n"
+        "    STA $F2\n"
+        "    INC $F6\n"
+        "    BNE rfs_inc_ok\n"
+        "    INC $F7\n"
+        "rfs_inc_ok:\n"
+        "    LDY $F2\n"
+        "    LDA #0\n"
+        "    RTS\n"
+    )
+    image = bytearray(16384)
+    make_header(image, "CART ROMFS", 0x82, language=False, service=True)
+    code = Assembler(0x8100).assemble(source, "CART ROMFS")
+    if 0x0100 + len(code) > 0x0200:
+        raise AsmError("ROMFS service code overlaps data at $8200")
+    image[0x0100:0x0100 + len(code)] = code
+
+    runme_source = (
+        "start:\n"
+        "    LDX #0\n"
+        "loop:\n"
+        "    LDA msg,X\n"
+        "    BEQ hang\n"
+        "    JSR $FFEE\n"
+        "    INX\n"
+        "    BNE loop\n"
+        "hang:\n"
+        "    JMP hang\n"
+        "msg:\n"
+        '    .ascii "ROMFS-RUN-OK"\n'
+        "    .byte 13,0\n"
+    )
+    runme = Assembler(0x2000).assemble(runme_source, "RUNME")
+    blocks = [
+        (0x8200, build_romfs_block(
+            "README", 0x2100, 0x2100, b"ROMFS-README-OK", 0x8300)),
+        (0x8300, build_romfs_block(
+            "HELLO", 0x2000, 0x2000, b"ROMFS-HELLO-OK", 0x8400)),
+        (0x8400, build_romfs_block(
+            "RUNME", 0x2000, 0x2000, runme, 0x8500)),
+    ]
+    for address, block in blocks:
+        offset = address - 0x8000
+        image[offset:offset + len(block)] = block
+    image[0x8500 - 0x8000] = 0x2B
+    return bytes(image)
+
+
+# ---------------------------------------------------------------------------
+# Cassette captures.
+
+
+class CassetteBuilder:
+    def __init__(self, initial_level: int = 0):
+        self.initial = initial_level
+        self.level = initial_level
+        self.u = 0
+        self.events: list[tuple[int, int]] = []
+
+    def half_cycle(self, units: int) -> None:
+        self.u += units
+        tick = (self.u + 1) // 3
+        self.level ^= 1
+        if self.events and tick <= self.events[-1][0]:
+            raise AsmError("cassette transitions are not strictly increasing")
+        self.events.append((tick, self.level))
+
+    def cycle_1200(self) -> None:
+        self.half_cycle(20000)
+        self.half_cycle(20000)
+
+    def cycle_2400(self) -> None:
+        self.half_cycle(10000)
+        self.half_cycle(10000)
+
+    def byte_1200(self, value: int) -> None:
+        bits = [0] + [(value >> index) & 1 for index in range(8)] + [1]
+        for bit in bits:
+            if bit == 0:
+                self.cycle_1200()
+            else:
+                self.cycle_2400()
+                self.cycle_2400()
+
+    def render(self, duration_ticks: int) -> str:
+        lines = [
+            "BBC-CASSETTE-CAPTURE 1",
+            "clock_hz 16000000",
+            f"initial_level {self.initial}",
+            f"duration_ticks {duration_ticks}",
+            f"transitions {len(self.events)}",
+        ]
+        for tick, level in self.events:
+            lines.append(f"{tick} {level}")
+        return "\n".join(lines) + "\n"
+
+
+def build_cassette_1200hz() -> str:
+    builder = CassetteBuilder(0)
+    for _ in range(24):
+        builder.cycle_1200()
+    builder.byte_1200(0x55)
+    return builder.render(460000)
+
+
+def build_cassette_bad_crc() -> str:
+    builder = CassetteBuilder(0)
+    for _ in range(2400):
+        builder.cycle_2400()
+    name = b"BAD\x00"
+    load_exec = (0x2000).to_bytes(4, "little")
+    header = bytearray()
+    header.extend(name)
+    header.extend(load_exec)
+    header.extend(load_exec)
+    header.extend((0).to_bytes(2, "little"))
+    header.extend((4).to_bytes(2, "little"))
+    header.append(0x80)
+    header.extend((0).to_bytes(4, "little"))
+    header_crc = crc_xmodem(bytes(header))
+    block = bytearray([0x2A])
+    block.extend(header)
+    block.extend(header_crc.to_bytes(2, "big"))
+    data = bytes([0xDE, 0xAD, 0xBE, 0xEF])
+    block.extend(data)
+    data_crc = crc_xmodem(data)
+    bad_crc = ((data_crc >> 8) ^ 0x01) << 8 | (data_crc & 0xFF)
+    block.extend(bad_crc.to_bytes(2, "big"))
+    for value in block:
+        builder.byte_1200(value)
+    for _ in range(480):
+        builder.cycle_2400()
+    last_tick = builder.events[-1][0]
+    return builder.render(last_tick + 10000)
+
+
+# ---------------------------------------------------------------------------
+# Build manifest, hashing and validation.
+
+
+def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
+    rom_builders = {
+        "synthetic_memory_paging_rom": build_memory_paging_rom,
+        "synthetic_rs423_rom": build_rs423_rom,
+        "synthetic_tape_rom": build_tape_rom,
+        "synthetic_printer_rom": build_printer_rom,
+        "synthetic_user_via_rom": build_user_via_rom,
+        "synthetic_cart_ram_rom": build_cart_ram_rom,
+        "synthetic_cart_ifj_rom": build_cart_ifj_rom,
+        "cartridge_help_rom_a": lambda: build_help_rom("CART-S0-OK"),
+        "cartridge_help_rom_b": lambda: build_help_rom("CART-S1-OK"),
+        "cartridge_help_rom_c": lambda: build_help_rom("CART-S2-OK"),
+        "cartridge_help_rom_d": lambda: build_help_rom("CART-S3-OK"),
+        "cartridge_pair_32k_rom": build_pair_32k_rom,
+        "cartridge_romfs_rom": build_romfs_rom,
+    }
+    assets: dict[str, dict[str, object]] = {}
+    for name, builder in rom_builders.items():
+        data = builder()
+        rel = f"roms/{name}.rom"
+        path = output / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        assets[name] = {
+            "path": rel,
+            "kind": "rom",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    cassettes = {
+        "cassette_1200hz_capture": build_cassette_1200hz,
+        "cassette_bad_crc_capture": build_cassette_bad_crc,
+    }
+    for name, builder in cassettes.items():
+        text = builder()
+        rel = f"media/tape/{name}.cass"
+        path = output / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="ascii", newline="\n")
+        data = path.read_bytes()
+        assets[name] = {
+            "path": rel,
+            "kind": "tape",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    return assets
+
+
+def write_index(output: pathlib.Path, index_path: pathlib.Path,
+                assets: dict[str, dict[str, object]],
+                required: list[str]) -> None:
+    payload = {
+        "schema": SCHEMA,
+        "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        "assets": {name: assets[name] for name in sorted(assets)},
+        "required": sorted(required),
+        "missing_required": [name for name in sorted(required)
+                             if name not in assets],
+    }
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index_path.write_text(json.dumps(payload, indent=2) + "\n",
+                          encoding="utf-8")
+
+
+def merge_asset_index(index_path: pathlib.Path, root: pathlib.Path,
+                      output: pathlib.Path,
+                      assets: dict[str, dict[str, object]]) -> None:
+    if index_path.is_file():
+        try:
+            payload = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AsmError(f"cannot read asset index {index_path}: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise AsmError(f"asset index is not a JSON object: {index_path}")
+    else:
+        payload = {"schema": SCHEMA, "assets": {}}
+    existing_assets = payload.get("assets", {})
+    if not isinstance(existing_assets, dict):
+        raise AsmError(f"asset index has a bad assets section: {index_path}")
+    existing_required = payload.get("required", [])
+    if not isinstance(existing_required, list):
+        raise AsmError(f"asset index has a bad required list: {index_path}")
+    merged = dict(existing_assets)
+    for name, entry in assets.items():
+        full = output / str(entry["path"])
+        rel = os.path.relpath(full, root).replace(os.sep, "/")
+        merged[name] = {
+            "path": rel,
+            "kind": entry["kind"],
+            "size": entry["size"],
+            "sha256": entry["sha256"],
+        }
+    required = sorted(set(existing_required) | set(assets))
+    payload = {
+        "schema": SCHEMA,
+        "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        "assets": {name: merged[name] for name in sorted(merged)},
+        "required": required,
+        "missing_required": [name for name in required
+                             if name not in merged],
+    }
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index_path.write_text(json.dumps(payload, indent=2) + "\n",
+                          encoding="utf-8")
+
+
+def scenario_requirements(scenario_root: pathlib.Path) -> dict[str, set[str]]:
+    requirements: dict[str, set[str]] = {}
+    for path in sorted(scenario_root.rglob("*.scn")):
+        names: set[str] = set()
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if stripped == "steps:":
+                break
+            if ":" not in stripped:
+                continue
+            key, value = stripped.split(":", 1)
+            if key.strip() == "requires":
+                names.update(item.strip() for item in value.split(",")
+                             if item.strip())
+        requirements[str(path)] = names
+    return requirements
+
+
+def load_index_names(index_path: pathlib.Path) -> set[str]:
+    if not index_path.is_file():
+        return set()
+    try:
+        payload = json.loads(index_path.read_text(encoding="utf-8"))
+        return set(payload.get("assets", {}))
+    except (OSError, json.JSONDecodeError):
+        return set()
+
+
+def validate_scenarios(scenario_root: pathlib.Path,
+                       fixture_names: set[str],
+                       private_index: pathlib.Path | None
+                       ) -> tuple[bool, list[tuple[str, str]]]:
+    available = set(fixture_names)
+    if private_index is not None:
+        available |= load_index_names(private_index)
+    unresolved: list[tuple[str, str]] = []
+    for scenario, names in scenario_requirements(scenario_root).items():
+        for name in sorted(names):
+            if name not in available:
+                unresolved.append((scenario, name))
+    return not unresolved, unresolved
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT),
+                        help="fixture output folder (default: build/fixtures)")
+    parser.add_argument("--index", default=None,
+                        help="fixture index path (default: <output>/index.json)")
+    parser.add_argument("--scenarios", default=str(DEFAULT_SCENARIOS),
+                        help="scenario folder to validate")
+    parser.add_argument("--private-index", default=str(DEFAULT_PRIVATE_INDEX),
+                        help="existing asset index for non-synthetic assets")
+    parser.add_argument("--merge-index", default=None,
+                        help="merge fixture entries into this asset index")
+    parser.add_argument("--merge-root", default=".",
+                        help="root folder for merged index relative paths")
+    parser.add_argument("--validate-scenarios", action="store_true",
+                        help="also resolve every scenario requires name "
+                             "against the fixture and private asset indexes")
+    parser.add_argument("--no-validate", action="store_true",
+                        help="do not check synthetic fixture coverage")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    output = pathlib.Path(args.output).resolve()
+    index_path = (pathlib.Path(args.index).resolve() if args.index
+                  else output / "index.json")
+    try:
+        assets = build_all(output)
+        required = sorted(assets)
+        write_index(output, index_path, assets, required)
+    except (OSError, AsmError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.merge_index:
+        merge_path = pathlib.Path(args.merge_index).resolve()
+        merge_root = pathlib.Path(args.merge_root).resolve()
+        try:
+            merge_asset_index(merge_path, merge_root, output, assets)
+        except (OSError, AsmError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+
+    print(f"fixtures: {output}")
+    print(f"assets: {len(assets)}")
+    print(f"index: {index_path}")
+    if args.merge_index:
+        print(f"asset index: {pathlib.Path(args.merge_index).resolve()}")
+    for name in sorted(assets):
+        entry = assets[name]
+        print(f"  {name}: {entry['path']} ({entry['size']} bytes)")
+
+    if not args.no_validate:
+        manifest = REPO_ROOT / "test" / "manifests" / "synthetic-assets.txt"
+        manifest_names = set()
+        if manifest.is_file():
+            for line in manifest.read_text(encoding="utf-8").splitlines():
+                name = line.split("#", 1)[0].strip()
+                if name:
+                    manifest_names.add(name)
+        missing_fixtures = sorted(manifest_names - set(assets))
+        if missing_fixtures:
+            for name in missing_fixtures:
+                print(f"missing fixture: {name}", file=sys.stderr)
+            print(f"validation: FAIL ({len(missing_fixtures)} fixtures)")
+            return 1
+        print(f"fixtures: {len(assets)} assets, manifest complete")
+
+    if args.validate_scenarios:
+        scenarios = pathlib.Path(args.scenarios).resolve()
+        private_index = (pathlib.Path(args.private_index).resolve()
+                         if args.private_index else None)
+        if not scenarios.is_dir():
+            print(f"error: scenario folder not found: {scenarios}",
+                  file=sys.stderr)
+            return 2
+        ok, unresolved = validate_scenarios(
+            scenarios, set(assets), private_index)
+        if not ok:
+            missing_names = sorted({name for _, name in unresolved})
+            for scenario, name in unresolved:
+                print(f"unresolved: {scenario}: {name}", file=sys.stderr)
+            print(f"scenario validation: FAIL "
+                  f"({len(missing_names)} missing names: "
+                  f"{', '.join(missing_names)})")
+            return 1
+        print("scenario validation: OK "
+              "(every scenario requires name resolves)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
