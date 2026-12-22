@@ -310,7 +310,6 @@ The suite covers the full machine, not only boot.
 | `platform.audio.*` | 48 kHz HDMI output, 960 samples per field, no underrun | None | Pi timed |
 | `platform.storage.*` | SD/FAT reads, async disc service under host load | Assets | Pi timed |
 | `domesday.aiv.*` | LaserDisc media side, F-codes and video overlay, after v1 | AIV assets | Host |
-| `bridge.*` | External Tube/1 MHz GPIO bridge traffic, optional mode | Second Pi setup | Pi timed, hardware-in-loop |
 
 A single scenario should test one clear behaviour. A long demonstration is not
 a substitute for unit and timing tests.

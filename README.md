@@ -12,8 +12,9 @@ The target is a full-speed Master at a real 50 Hz HDMI refresh, with:
 - USB keyboard, and a USB mouse presented as an AMX mouse on the User VIA;
 - MMC storage through the unmodified MMFS 1.60 Master ROM and a `BEEB.MMB`
   container on the SD card;
-- Tube coprocessors and 1 MHz bus devices on the same Pi, or on a second Pi
-  connected over GPIO.
+- Tube coprocessors and 1 MHz bus devices on the same Pi, based on
+  PiTubeDirect and Pi1MHz, leaving the GPIO header free for other
+  peripherals.
 
 [docs/architecture.md](docs/architecture.md) holds the hardware map and the
 emulator design.

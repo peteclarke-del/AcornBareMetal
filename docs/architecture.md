@@ -38,8 +38,8 @@ configuration value, defaulting to 10 MHz.
 | Sideways slots | All 16 slots take ROM or RAM, including 32 KB pairs. | View, ViewSheet, AMX and other support ROMs must run with unmodified MOS paging. |
 | Display rate | 50 Hz is a real 50.000 Hz HDMI mode, paced by a 20 ms field deadline. | A 50 fps timer on a 60 Hz display does not reproduce the machine. |
 | Cores | Core 0: host scheduler and CPU. Core 1: Tube parasite. Core 2: presenter. Core 3: I/O. Only core 0 changes Master state. | Uses all four Pi 3B+ cores with a single writer. |
-| Tube and 1 MHz bus | Internal devices on the same Pi are the primary mode. | No GPIO timing risk; works on every supported Pi. |
-| External Pi over GPIO | Optional mode for Pi 3B+ and Pi 4 only, accepted only after measured bus timing. | 2 MHz Tube timing is hard real-time; Pi 5 GPIO and FIQ limits rule it out. |
+| Tube and 1 MHz bus | PiTubeDirect-lineage coprocessors and Pi1MHz-lineage 1 MHz bus devices run on the same Pi as the Master, connected in memory. There is no external Tube or 1 MHz bus. | No GPIO bus timing; works on every supported Pi. |
+| GPIO header | Free for peripherals that need real pins, such as RS423 on the UART. | The emulated buses never leave the Pi. |
 | Coprocessors | Master 512 uses the PiTubeDirect-lineage 80x86 core; 65C102 reuses PiTubeDirect work. | Both are known to boot the target software. |
 | Host CPU | The 65C12 core is accepted only after functional and cycle-timing tests. No JIT. A faster core or assembly hot path is used only if measurement shows the C core cannot hold the 20 ms field on a Pi 3B+. | CPU accuracy underpins video, Tube and timing-sensitive software. |
 | Display targets | Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
@@ -617,9 +617,9 @@ as supplied, not patched for our convenience (except the optional 1 MB
 configuration described in the 512 technical sources).
 
 If the 80186 cannot hold full speed on the Pi 3B+ alongside the host work, the
-first fallback is an external Pi on a link. Reducing the coprocessor clock is a
+80186 core is optimised on its own core. Reducing the coprocessor clock is a
 diagnostic option, not the default. The 80186 load is measured on a Pi 3B+
-before either fallback is used.
+first.
 
 ### 7.3 Core 2: video presenter
 
@@ -753,9 +753,8 @@ shell. AArch64 assembly is reserved for measured hot paths.
   existing cores are reused rather than rewritten. PiTubeDirect's 65tube
   assembly core may be reused as an optional 65C102 core, but it is existing
   proven code, not a new rewrite.
-- **Assembly:** hand-written AArch64 code is used for the optional external
-  Tube/1 MHz FIQ bridge and for any CPU, scaler or mixer kernel that profiling
-  proves is a bottleneck. NEON intrinsics are preferred where they give the
+- **Assembly:** hand-written AArch64 code is used only for a CPU, scaler or
+  mixer kernel that profiling proves is a bottleneck. NEON intrinsics are preferred where they give the
   same gain.
 - **No JIT in v1:** a JIT is a performance option, not an accuracy feature.
   At 2 MHz and 10 MHz the expected limit is scheduler and video work, not
@@ -782,11 +781,11 @@ relies on firmware display support, and the firmware cannot set most
 display driver port is not available for Circle. This is a platform constraint,
 not an emulator bug.
 
-| Target | Host emulation | Internal Tube / 1 MHz | 50 Hz HDMI | External GPIO bus bridge |
+| Target | Host emulation | Internal Tube / 1 MHz | 50 Hz HDMI | GPIO header |
 | --- | --- | --- | --- | --- |
-| Pi 3B+ | Base target, 1.4 GHz quad A53 | Required; 80186 load measured on the board | Required: 720p50 | Optional later mode |
-| Pi 4 | Same source, more headroom | Required | Required | Optional later mode |
-| Pi 5 | AArch64 port, 2.4 GHz quad A76 + RP1 | Required | Not yet: no bare-metal HDMI mode-setting path | Not supported |
+| Pi 3B+ | Base target, 1.4 GHz quad A53 | Required; 80186 load measured on the board | Required: 720p50 | Free for peripherals |
+| Pi 4 | Same source, more headroom | Required | Required | Free for peripherals |
+| Pi 5 | AArch64 port, 2.4 GHz quad A76 + RP1 | Required | Not yet: no bare-metal HDMI mode-setting path | Free for peripherals |
 
 ### Pi 5 display limit
 
@@ -799,30 +798,13 @@ If neither is available, Pi 5 can still run the emulator and internal
 Tube/1 MHz services, and can be paced to 50 emulated fields per second.
 DSI or DPI panels could be investigated separately, but are not assumed.
 
-### External Tube and 1 MHz bus over GPIO
+### GPIO header
 
-Internal Tube and internal 1 MHz devices are the primary modes. They need no
-GPIO, no level shifters and no real-time bus bit-banging. A separate Pi is an
-option, not a requirement.
-
-Two external methods are possible:
-
-- **Physical bus bridge (compatibility mode).** The host Pi drives the Tube
-  and/or 1 MHz bus signals through its GPIO. A second Pi runs stock
-  PiTubeDirect and/or Pi1MHz unchanged. Tube is the hard case: stock
-  PiTubeDirect needs a response inside about 400 ns of nTUBE assertion. This
-  needs a dedicated core, cache-locked code, FIQ on Pi 3B+/4 and a level or
-  bus-transceiver interface. Pi-to-Pi signalling is 3.3 V, but buffering and
-  protection are still required. Pi 5 (IRQ only, RP1 GPIO behind PCIe) is not
-  a target for this bridge.
-- **Companion link (fallback).** A second Pi runs a small link firmware that
-  pairs with the emulator's Tube endpoint or 1 MHz device model. This avoids
-  hard bus timing but cannot run unmodified PiTubeDirect or Pi1MHz.
-
-The project tries the physical bridge only after the internal modes are solid.
-It is accepted only after measured timing proves the Tube response window. If
-the bridge fails, the fallback is the companion link, not a claim that GPIO
-bit-banging works.
+Tube coprocessors and 1 MHz bus devices run on the same Pi as the Master, so
+the Tube and 1 MHz bus never appear on the GPIO header and no bus timing has to
+be met in real time. The header is left for peripherals that need real pins:
+RS423 on the PL011 UART first, and later user port, printer or analogue inputs
+through suitable buffering.
 
 ## 9. What is included and what is later
 
@@ -842,7 +824,6 @@ bit-banging works.
 
 **Later**
 
-- External Pi physical Tube/1 MHz bridge or companion link.
 - Master AIV VP415 media and LaserDisc overlay.
 - Econet module, additional PiTubeDirect CPU types, cartridge hardware beyond
   ROM/RAM, speech (not fitted to the Master) and analogue video artefacts.
