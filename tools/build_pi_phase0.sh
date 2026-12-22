@@ -87,6 +87,7 @@ OBJS := \\
 	src/emulator/bbc_video.o \\
 	src/emulator/i8271.o \\
 	src/emulator/wd1770.o \\
+	src/emulator/sn76489.o \\
 	src/cpu/qe6502/src/qe6502.o
 
 LIBS := \\

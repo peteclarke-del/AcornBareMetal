@@ -19,6 +19,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc_video.c \
 	src/emulator/i8271.c \
 	src/emulator/wd1770.c \
+	src/emulator/sn76489.c \
 	src/platform/platform_host.c \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c

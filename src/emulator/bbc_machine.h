@@ -107,6 +107,11 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
                                size_t cap);
 int bbc_machine_text_contains(const bbc_machine_t *machine,
                               const char *text);
+/* Sound output, mono signed 16-bit at 48 kHz, 960 samples a field. The
+ * machine keeps the newest 8192 samples; this moves up to 'cap' of the
+ * oldest to 'out' and returns how many. */
+size_t bbc_machine_take_audio(bbc_machine_t *machine, int16_t *out,
+                              size_t cap);
 int bbc_machine_cassette_motor(const bbc_machine_t *machine);
 /* Cassette output edges since the last motor-on, in 16 MHz ticks from that
  * edge, with the level at motor-on and the elapsed ticks. Empty if the

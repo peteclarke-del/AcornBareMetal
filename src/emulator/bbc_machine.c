@@ -1,5 +1,6 @@
 #include "bbc_machine.h"
 #include "i8271.h"
+#include "sn76489.h"
 #include "wd1770.h"
 
 #include <qe6502/qe6502.h>
@@ -168,6 +169,8 @@ struct bbc_machine
     i8271_t fdc;
     wd1770_t wdc;
     uint8_t drive_control;
+    sn76489_t sound;
+    uint64_t sound_cycles;
     int last_nmi;
 
     qe6502_t cpu;
@@ -351,15 +354,41 @@ static uint8_t system_slow_read(bbc_machine_t *m, const via_t *v)
     return v->ora;
 }
 
+/* Run the sound chip up to the current cycle; it ticks every 8 cycles. */
+static void sound_catch_up(bbc_machine_t *m)
+{
+    uint64_t ticks = (m->cycles - m->sound_cycles) / 8u;
+
+    if (ticks != 0u)
+    {
+        m->sound_cycles += ticks * 8u;
+        sn76489_run(&m->sound, (uint32_t)ticks);
+    }
+}
+
+/* The SN76489 takes the slow data bus while latch bit 0 holds its write
+ * enable low. */
+static void sound_bus_write(bbc_machine_t *m, const via_t *v)
+{
+    sound_catch_up(m);
+    sn76489_write(&m->sound,
+                  (uint8_t)((v->ora & v->ddra) | (uint8_t)~v->ddra));
+}
+
 static void system_via_port_b_write(bbc_machine_t *m, via_t *v,
                                     uint8_t value)
 {
     int idx = value & 7;
     int ce = (value & 0x40u) != 0u ? 1 : 0;
     int as = (value & 0x80u) != 0u ? 1 : 0;
+    uint8_t was = m->via_latch[idx];
 
     v->orb = value;
     m->via_latch[idx] = (uint8_t)((value >> 3) & 1u);
+    if (idx == 0 && was != 0u && m->via_latch[0] == 0u)
+    {
+        sound_bus_write(m, v);
+    }
     if (m->model != BBC_MODEL_MASTER128)
     {
         return;
@@ -461,6 +490,11 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
     case 0x1:
     case 0xF:
         v->ora = value;
+        if (is_user == 0 && m->system_rom_active != 0 &&
+            m->via_latch[0] == 0u)
+        {
+            sound_bus_write(m, v);
+        }
         if (is_user == 0 && m->system_rom_active != 0 &&
             m->via_latch[3] == 0u &&
             key_any_in_column(m, (int)(value & 0x0Fu)) != 0)
@@ -1595,6 +1629,7 @@ bbc_machine_t *bbc_machine_create(void)
     m->last_irq = -1;
     i8271_init(&m->fdc);
     wd1770_init(&m->wdc);
+    sn76489_reset(&m->sound);
     m->rtc[0x0Au] = 0x26u;
     m->rtc[0x0Bu] = 0x06u;
     m->rtc[0x0Du] = 0x80u;
@@ -2212,6 +2247,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
         machine->cycles = 0;
+        sn76489_reset(&machine->sound);
+        machine->sound_cycles = 0;
         machine->main_row = 0;
         machine->main_col = 0;
         machine->lynne_row = 0;
@@ -2249,6 +2286,18 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     {
         step_cpu(machine);
     }
+    sound_catch_up(machine);
+}
+
+size_t bbc_machine_take_audio(bbc_machine_t *machine, int16_t *out,
+                              size_t cap)
+{
+    if (machine == NULL)
+    {
+        return 0;
+    }
+    sound_catch_up(machine);
+    return sn76489_take(&machine->sound, out, cap);
 }
 
 void bbc_machine_run_field(bbc_machine_t *machine)
