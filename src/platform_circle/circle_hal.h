@@ -49,6 +49,13 @@ int bbc_circle_delete_file(const char *path);
 
 /* Run one platform proof hook.
  * Return 1 for PASS, 0 for FAIL and -1 for NOT RUN. */
+/* Run fn on core 3, called repeatedly, until the image finishes. -1 when
+ * the secondary cores are not running. fn should wait for events between
+ * jobs; bbc_circle_wake_worker sends one. */
+typedef void (*bbc_circle_worker_fn)(void);
+int bbc_circle_set_worker(bbc_circle_worker_fn fn);
+void bbc_circle_wake_worker(void);
+
 int bbc_circle_check_proof(const char *proof_id, char *detail, size_t cap);
 
 #ifdef __cplusplus

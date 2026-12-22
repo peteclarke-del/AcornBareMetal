@@ -10,6 +10,7 @@
 #include <circle/interrupt.h>
 #include <circle/timer.h>
 #include <circle/usb/usbhcidevice.h>
+#include <circle/sched/scheduler.h>
 #include <SDCard/emmc.h>
 #include <circle/types.h>
 
@@ -40,6 +41,9 @@ private:
     CInterruptSystem m_Interrupt;
     CTimer m_Timer;
     CUSBHCIDevice m_USBHCI;
+    // Runs the network tasks of the remote display while the live loop
+    // waits for each field.
+    CScheduler m_Scheduler;
     CEMMCDevice m_EMMC;
 };
 

@@ -587,6 +587,10 @@ static int check_usb_hid(char *detail, size_t cap)
     return 1;
 }
 
+/* Work for core 3 while the live machine runs: the function is called over
+ * and over until the cores are released, and waits for its own events. */
+static bbc_circle_worker_fn s_worker;
+
 #ifdef ARM_ALLOW_MULTI_CORE
 static volatile int s_mc_go = 0;
 static volatile int s_mc_entered = 0;
@@ -610,7 +614,15 @@ public:
         }
         AtomicIncrement(&s_mc_entered);
         while (AtomicGet(&s_mc_go) == 0) {
-            WaitForEvent();
+            bbc_circle_worker_fn fn =
+                nCore == 3u ? __atomic_load_n(&s_worker, __ATOMIC_ACQUIRE)
+                            : nullptr;
+
+            if (fn != nullptr) {
+                fn();
+            } else {
+                WaitForEvent();
+            }
         }
         for (unsigned i = 0; i < 1000u; i++) {
             AtomicIncrement(&s_mc_work[nCore]);
@@ -625,6 +637,30 @@ public:
 
 static CProofMultiCore *s_pMultiCore = nullptr;
 #endif
+
+extern "C" int bbc_circle_set_worker(bbc_circle_worker_fn fn)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    if (!s_mc_ok) {
+        return -1;
+    }
+    __atomic_store_n(&s_worker, fn, __ATOMIC_RELEASE);
+    DataSyncBarrier();
+    SendEvent();
+    return 0;
+#else
+    (void)fn;
+    return -1;
+#endif
+}
+
+extern "C" void bbc_circle_wake_worker(void)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    DataSyncBarrier();
+    SendEvent();
+#endif
+}
 
 // Circle's halt() on core 0 waits for every secondary core to halt, and the
 // secondary cores wait for the go signal. Give it even if the cores check did
