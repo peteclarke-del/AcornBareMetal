@@ -59,14 +59,17 @@ live so far.
 - The Master has its memory map (ROMSEL, ACCCON, shadow RAM, ANDY, HAZEL and
   LYNNE), RTC/CMOS and WD1770. DFS 2.24 works on .ssd and .dsd images and
   ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
+- Both machines have the SN76489 sound chip on the System VIA, producing 48
+  kHz audio, 960 samples a field.
 - On the Pi the Model B runs in real time from ROMs on the SD card, drawn to
-  the screen, with disc images on the card written back after changes.
+  the screen with its sound on HDMI, and disc images on the card are written
+  back after changes. QEMU has no HDMI audio, so it runs silent there.
 - A scenario test harness runs the same C engine on the host and in the Pi
   image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
   720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
   timers.
 
-Not modelled yet: sound, the ADC and joysticks, the AMX mouse, MMC, SCSI
+Not modelled yet: the ADC and joysticks, the AMX mouse, MMC, SCSI
 hard discs, the Tube and the 1 MHz bus, the B+, Electron and other machines,
 UEF tapes and the run-time menu.
 

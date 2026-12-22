@@ -10,6 +10,7 @@ extern "C" {
 }
 
 #include <circle/bcmframebuffer.h>
+#include <circle/sound/hdmisoundbasedevice.h>
 #include <circle/synchronize.h>
 #include <circle/usb/usbkeyboard.h>
 
@@ -52,6 +53,88 @@ static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
 
 static CSerialDevice *s_serial;
+
+/* HDMI sound fed from the emulation loop. The loop pushes each field's 960
+ * samples and the DMA interrupt pulls them, one field per chunk. The loop
+ * and the HDMI clock drift apart slowly, so the loop drops or repeats one
+ * sample a field to hold the ring between one and three fields. */
+#define AUDIO_RING 4096u
+#define AUDIO_CHUNK (384u * 5u)
+#define AUDIO_FIELD 960u
+
+class live_sound : public CHDMISoundBaseDevice
+{
+public:
+    explicit live_sound(CInterruptSystem *interrupt)
+        : CHDMISoundBaseDevice(interrupt, 48000u, AUDIO_CHUNK)
+    {
+    }
+
+    void push(const int16_t *samples, size_t n)
+    {
+        unsigned head = __atomic_load_n(&m_head, __ATOMIC_RELAXED);
+        unsigned tail = __atomic_load_n(&m_tail, __ATOMIC_ACQUIRE);
+        unsigned level = head - tail;
+
+        if (n == 0u) {
+            return;
+        }
+        if (level > 3u * AUDIO_FIELD) {
+            n--;
+        }
+        for (size_t i = 0; i < n && head - tail < AUDIO_RING; i++) {
+            m_ring[head++ % AUDIO_RING] = samples[i];
+        }
+        if (level < AUDIO_FIELD && head - tail < AUDIO_RING) {
+            m_ring[head++ % AUDIO_RING] = samples[n - 1u];
+        }
+        __atomic_store_n(&m_head, head, __ATOMIC_RELEASE);
+    }
+
+    unsigned take_underruns(void)
+    {
+        return __atomic_exchange_n(&m_underruns, 0u, __ATOMIC_RELAXED);
+    }
+
+protected:
+    unsigned GetChunk(u32 *buffer, unsigned words) override
+    {
+        unsigned tail = __atomic_load_n(&m_tail, __ATOMIC_RELAXED);
+        unsigned head = __atomic_load_n(&m_head, __ATOMIC_ACQUIRE);
+        int short_chunk = 0;
+
+        for (unsigned i = 0; i < words / 2u; i++) {
+            int16_t value = 0;
+            u32 sample;
+
+            if (tail != head) {
+                value = m_ring[tail++ % AUDIO_RING];
+            } else {
+                short_chunk = 1;
+            }
+            sample = ConvertIEC958Sample((u32)((int32_t)value * 256), m_frame);
+            buffer[i * 2u] = sample;
+            buffer[i * 2u + 1u] = sample;
+            if (++m_frame == IEC958_FRAMES_PER_BLOCK) {
+                m_frame = 0;
+            }
+        }
+        __atomic_store_n(&m_tail, tail, __ATOMIC_RELEASE);
+        if (short_chunk) {
+            __atomic_add_fetch(&m_underruns, 1u, __ATOMIC_RELAXED);
+        }
+        return words;
+    }
+
+private:
+    int16_t m_ring[AUDIO_RING] = {};
+    unsigned m_head = 0;
+    unsigned m_tail = 0;
+    unsigned m_underruns = 0;
+    unsigned m_frame = 0;
+};
+
+static int16_t s_field_audio[AUDIO_RING];
 
 static void log_line(const char *fmt, ...)
 {
@@ -326,6 +409,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t stats_start;
     unsigned fields = 0;
     unsigned late = 0;
+    live_sound *sound = nullptr;
+    size_t audio;
 
     s_serial = dev.serial;
     machine = bbc_machine_create();
@@ -346,6 +431,21 @@ void bbc_live_run(const bbc_live_devices &dev)
     log_line("live: Model B running, screen %ux%u depth %u",
              fb->GetWidth(), fb->GetHeight(), fb->GetDepth());
 
+#ifdef BBC_QEMU
+    log_line("live: QEMU has no HDMI sound; running silent");
+#else
+    sound = new live_sound(dev.interrupt);
+    if (sound != nullptr) {
+        memset(s_field_audio, 0, sizeof(s_field_audio));
+        sound->push(s_field_audio, 2u * AUDIO_FIELD);
+        if (!sound->Start()) {
+            log_line("live: no HDMI sound; running silent");
+            delete sound;
+            sound = nullptr;
+        }
+    }
+#endif
+
     next = now_us();
     stats_start = next;
     for (;;) {
@@ -355,6 +455,10 @@ void bbc_live_run(const bbc_live_devices &dev)
         attach_keyboard(dev);
         drain_keys(machine);
         bbc_machine_run_field(machine);
+        audio = bbc_machine_take_audio(machine, s_field_audio, AUDIO_RING);
+        if (sound != nullptr) {
+            sound->push(s_field_audio, audio);
+        }
         write_back_discs(machine);
         bbc_machine_render(machine, &s_frame);
         s_presenter.draw(fb, &s_frame);
@@ -370,8 +474,10 @@ void bbc_live_run(const bbc_live_devices &dev)
             now = now_us();
         }
         if (++fields == STATS_FIELDS) {
-            log_line("live: %u fields in %u ms, %u resyncs", fields,
-                     (unsigned)((now - stats_start) / 1000u), late);
+            log_line("live: %u fields in %u ms, %u resyncs, %u audio "
+                     "underruns",
+                     fields, (unsigned)((now - stats_start) / 1000u), late,
+                     sound != nullptr ? sound->take_underruns() : 0u);
             fields = 0;
             late = 0;
             stats_start = now;

@@ -1353,7 +1353,7 @@ TShutdownMode CKernel::Run(void)
 
     if (sd_argc == 0) {
         bbc_live_devices devices = {&m_Screen, &m_Serial, &m_DeviceNameService,
-                                    &m_USBHCI};
+                                    &m_USBHCI, &m_Interrupt};
         bbc_live_run(devices);
     }
     report = sd_argc == 0 && can_write_report();
