@@ -1,0 +1,31 @@
+# Save a BASIC program to a blank DFS disc through the Master's WD1770,
+# then load it back after a cold reset.
+id: storage.dfs.master_save_load
+tags: storage, dfs, floppy, master128
+model: master128
+requires: master128_system_rom, dfs_blank_80t_disc
+timeout_fields: 600
+run_in: both
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  type "10 PRINT \"MASTER DISC\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "MASTER DISC"
+  expect_text "MASTER DISC"

@@ -163,7 +163,8 @@ static void load_discs(bbc_machine_t *machine)
             }
             memcpy(disc, file, size);
             free(file);
-            (void)bbc_machine_insert_disc(machine, drive, disc, full, sides, 1);
+            (void)bbc_machine_insert_disc(machine, drive, disc, full, sides,
+                                          BBC_DISC_DFS, 1);
             s_discs[drive].data = disc;
             s_discs[drive].size = full;
             s_discs[drive].name = name;

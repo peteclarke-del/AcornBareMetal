@@ -1,5 +1,6 @@
 #include "bbc_machine.h"
 #include "i8271.h"
+#include "wd1770.h"
 
 #include <qe6502/qe6502.h>
 
@@ -165,6 +166,8 @@ struct bbc_machine
     uint64_t key_live_due;
 
     i8271_t fdc;
+    wd1770_t wdc;
+    uint8_t drive_control;
     int last_nmi;
 
     qe6502_t cpu;
@@ -796,6 +799,21 @@ static int use_lynne(const bbc_machine_t *m, uint16_t addr)
 /* Model B: 32 KB RAM, one sideways bank from ROMSEL, MOS 1.20 at &C000.
  * SHEILA devices repeat through their blocks. Unconnected addresses read
  * back the floating bus, which holds the high byte of the address. */
+/* Master drive control latch: bits 0 and 1 select drive 0 or 1, bit 2 low
+ * holds the 1770 in reset, bit 4 picks the side and bit 5 single density. */
+static void drive_control_write(bbc_machine_t *m, uint8_t value)
+{
+    int unit = (value & 1u) != 0u ? 0 : (value & 2u) != 0u ? 1 : -1;
+
+    m->drive_control = value;
+    wd1770_select(&m->wdc, unit, (value & 0x10u) != 0u, (value & 0x20u) == 0u,
+                  m->cycles);
+    if ((value & 0x04u) == 0u)
+    {
+        wd1770_reset(&m->wdc);
+    }
+}
+
 static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
 {
     if (addr < 0x8000u)
@@ -947,6 +965,14 @@ static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
         {
             return 0xFFu;
         }
+        if (addr >= 0xFE28u && addr <= 0xFE2Fu)
+        {
+            return wd1770_read(&m->wdc, addr & 3u, m->cycles);
+        }
+        if (addr >= 0xFE24u && addr <= 0xFE27u)
+        {
+            return 0xFFu;
+        }
         if (addr == 0xFE20u)
         {
             return m->video_ula_control;
@@ -1065,6 +1091,16 @@ static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
         if (addr == 0xFE10u)
         {
             ula_write(m, value);
+            return;
+        }
+        if (addr >= 0xFE28u && addr <= 0xFE2Fu)
+        {
+            wd1770_write(&m->wdc, addr & 3u, value, m->cycles);
+            return;
+        }
+        if (addr >= 0xFE24u && addr <= 0xFE27u)
+        {
+            drive_control_write(m, value);
             return;
         }
         if ((addr & 0xFFF0u) == 0xFE20u)
@@ -1217,11 +1253,22 @@ static void fdc_tick(bbc_machine_t *m)
 {
     int nmi;
 
-    if (m->fdc.due <= m->cycles)
+    if (m->model == BBC_MODEL_B)
     {
-        i8271_run(&m->fdc, m->cycles);
+        if (m->fdc.due <= m->cycles)
+        {
+            i8271_run(&m->fdc, m->cycles);
+        }
+        nmi = i8271_irq(&m->fdc);
     }
-    nmi = i8271_irq(&m->fdc);
+    else
+    {
+        if (m->wdc.due <= m->cycles)
+        {
+            wd1770_run(&m->wdc, m->cycles);
+        }
+        nmi = wd1770_nmi(&m->wdc);
+    }
     if (nmi != m->last_nmi && m->cpu_active != 0)
     {
         qe6502_nmi_assert(&m->cpu, (uint8_t)nmi);
@@ -1410,10 +1457,7 @@ static void machine_tick(bbc_machine_t *m)
     m->cycles++;
     process_key_events(m);
     serial_rx_tick(m);
-    if (m->model == BBC_MODEL_B)
-    {
-        fdc_tick(m);
-    }
+    fdc_tick(m);
     if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
     {
         m->sysvia.ifr |= 0x02u;
@@ -1550,6 +1594,7 @@ bbc_machine_t *bbc_machine_create(void)
     m->serial_cts = 1;
     m->last_irq = -1;
     i8271_init(&m->fdc);
+    wd1770_init(&m->wdc);
     m->rtc[0x0Au] = 0x26u;
     m->rtc[0x0Bu] = 0x06u;
     m->rtc[0x0Du] = 0x80u;
@@ -2188,6 +2233,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->acccon = 0;
     }
     i8271_reset(&machine->fdc);
+    drive_control_write(machine, 0);
     start_cpu(machine);
 }
 
@@ -2623,13 +2669,25 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
 }
 
 int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
-                            size_t size, int sides, int writable)
+                            size_t size, int sides, bbc_disc_layout_t layout,
+                            int writable)
 {
     if (machine == NULL)
     {
         return -1;
     }
-    return i8271_insert(&machine->fdc, drive, data, size, sides, writable);
+    if (machine->model == BBC_MODEL_B)
+    {
+        return layout == BBC_DISC_DFS
+                   ? i8271_insert(&machine->fdc, drive, data, size, sides,
+                                  writable)
+                   : -1;
+    }
+    return layout == BBC_DISC_DFS
+               ? wd1770_insert(&machine->wdc, drive, data, size, sides, 10, 0,
+                               writable)
+               : wd1770_insert(&machine->wdc, drive, data, size, sides, 16, 1,
+                               writable);
 }
 
 void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
@@ -2637,6 +2695,7 @@ void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
     if (machine != NULL)
     {
         i8271_eject(&machine->fdc, drive);
+        wd1770_eject(&machine->wdc, drive);
     }
 }
 
@@ -2648,8 +2707,16 @@ int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
     {
         return 0;
     }
-    dirty = machine->fdc.drive[drive].dirty;
-    machine->fdc.drive[drive].dirty = 0;
+    if (machine->model == BBC_MODEL_B)
+    {
+        dirty = machine->fdc.drive[drive].dirty;
+        machine->fdc.drive[drive].dirty = 0;
+    }
+    else
+    {
+        dirty = machine->wdc.drive[drive].dirty;
+        machine->wdc.drive[drive].dirty = 0;
+    }
     return dirty;
 }
 

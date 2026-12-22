@@ -300,11 +300,18 @@ printer. The emulator captures bytes when a strobe edge occurs and can assert
 acknowledge or hold busy. `*PRINT`, VDU output and printer stream selection
 are handled by MOS; the model does not interpret printer control languages.
 
-**Floppy.** The WD1770 sits at `&FE28-&FE2B` with drive control at `&FE24`.
-It needs command execution timing, track/sector registers, status bits, data
-transfer, interrupts and motor/drive selection. DFS and ADFS use it in
-different ways. Images are stored as files on the SD card or read from a real
-drive through a Greaseweazle (section 7.7).
+**Floppy.** The WD1770 (`src/emulator/wd1770.c`) sits at `&FE28-&FE2B`,
+mirrored at `&FE2C-&FE2F`, with the drive control latch at `&FE24`: bits 0
+and 1 select drive 0 or 1, bit 2 low holds the chip in reset, bit 4 picks
+the side and bit 5 selects single density. INTRQ and DRQ are ORed onto NMI,
+and the filing system moves every byte in its NMI handler. The chip works on
+sector images: DFS images are FM with 10 sectors a track, ADFS images MFM
+with 16, and a read in the wrong density finds no sectors, which is how DFS
+and ADFS tell a disc's format. Spin-up waits for six index pulses, and an
+empty drive gives none, so a command on an empty drive waits until a disc
+goes in or Escape is pressed, as on a real Master. Images are stored as
+files on the SD card or read from a real drive through a Greaseweazle
+(section 7.7).
 
 The Model B has an Intel 8271 at `&FE80-&FE9F` instead (`src/emulator/i8271.c`),
 which DFS 1.20 drives in non-DMA mode: every data byte and the final result

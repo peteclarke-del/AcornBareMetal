@@ -209,12 +209,13 @@ static bbc_scenario_exec_result_t insert_floppy(
     size_t full;
     int drive = (int)step->count;
     int sides;
+    bbc_disc_layout_t layout;
 
-    if (bbc_machine_model(machine) != BBC_MODEL_B || drive > 1)
+    if (drive > 1)
     {
         (void)bbc_snprintf(detail, detail_cap,
-                           "step %zu (insert floppy): only Model B drives "
-                           "0 and 1 are emulated",
+                           "step %zu (insert floppy): only drives 0 and 1 "
+                           "are emulated",
                            index + 1);
         return BBC_SCENARIO_EXEC_UNSUPPORTED;
     }
@@ -227,8 +228,12 @@ static bbc_scenario_exec_result_t insert_floppy(
         return BBC_SCENARIO_EXEC_FAIL;
     }
     file = read_asset_file(path, &size);
-    sides = name_ends_with(path, ".dsd") ? 2 : 1;
-    full = (size_t)sides * 80u * 2560u;
+    layout = name_ends_with(path, ".adf") || name_ends_with(path, ".adl")
+                 ? BBC_DISC_ADFS
+                 : BBC_DISC_DFS;
+    sides = name_ends_with(path, ".dsd") || name_ends_with(path, ".adl") ? 2
+                                                                         : 1;
+    full = (size_t)sides * 80u * (layout == BBC_DISC_ADFS ? 4096u : 2560u);
     disc = file != NULL ? calloc(1, size > full ? size : full) : NULL;
     if (disc == NULL)
     {
@@ -243,8 +248,16 @@ static bbc_scenario_exec_result_t insert_floppy(
     bbc_machine_eject_disc(machine, drive);
     free(scenario_discs[drive]);
     scenario_discs[drive] = disc;
-    (void)bbc_machine_insert_disc(machine, drive, disc,
-                                  size > full ? size : full, sides, 1);
+    if (bbc_machine_insert_disc(machine, drive, disc,
+                                size > full ? size : full, sides, layout,
+                                1) != 0)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert floppy): this model cannot "
+                           "read %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_UNSUPPORTED;
+    }
     return BBC_SCENARIO_EXEC_PASS;
 }
 

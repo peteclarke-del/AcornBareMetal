@@ -55,11 +55,21 @@ void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot);
 void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
                           size_t size);
-/* Model B floppy drives 0 and 1, for .ssd (one side) and .dsd (two sides)
- * images. The buffer stays the caller's and takes the machine's writes;
- * bbc_machine_take_disc_dirty reports and clears whether it changed. */
+/* Sector image layouts: DFS is FM with 10 sectors a track (.ssd, .dsd),
+ * ADFS MFM with 16 (.adf, .adl). The Model B 8271 reads DFS only. */
+typedef enum
+{
+    BBC_DISC_DFS = 0,
+    BBC_DISC_ADFS
+} bbc_disc_layout_t;
+
+/* Floppy drives 0 and 1, for images of one side or two (two-sided images
+ * interleave the sides track by track). The buffer stays the caller's and
+ * takes the machine's writes; bbc_machine_take_disc_dirty reports and
+ * clears whether it changed. */
 int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
-                            size_t size, int sides, int writable);
+                            size_t size, int sides, bbc_disc_layout_t layout,
+                            int writable);
 void bbc_machine_eject_disc(bbc_machine_t *machine, int drive);
 int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive);
 int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
