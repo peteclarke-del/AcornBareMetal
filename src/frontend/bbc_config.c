@@ -1,0 +1,393 @@
+#include "bbc_config.h"
+
+#include "format.h"
+
+#include <string.h>
+
+static void set_path(char *dst, const char *src)
+{
+    size_t len = strlen(src);
+
+    if (len >= BBC_CONFIG_PATH_MAX)
+    {
+        len = BBC_CONFIG_PATH_MAX - 1;
+    }
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
+static void set_rom(bbc_config_model_t *m, int slot, const char *path)
+{
+    m->slot[slot].kind = BBC_SLOT_ROM;
+    set_path(m->slot[slot].path, path);
+}
+
+void bbc_config_defaults(bbc_config_t *config)
+{
+    bbc_config_model_t *b = &config->model[BBC_MODEL_B];
+    bbc_config_model_t *m = &config->model[BBC_MODEL_MASTER128];
+
+    memset(config, 0, sizeof(*config));
+    config->machine = BBC_MODEL_B;
+    set_path(b->system_rom, "OS12.ROM");
+    set_path(b->font_rom, "SAA5050.ROM");
+    set_rom(b, 15, "BASIC2.ROM");
+    set_rom(b, 14, "DNFS.ROM");
+    set_path(m->system_rom, "MOS320.ROM");
+    set_path(m->font_rom, "SAA5050.ROM");
+    for (int slot = 4; slot <= 7; slot++)
+    {
+        m->slot[slot].kind = BBC_SLOT_RAM;
+    }
+}
+
+const char *bbc_config_model_id(bbc_model_t model)
+{
+    return model == BBC_MODEL_B ? "modelb" : "master128";
+}
+
+const char *bbc_config_model_title(bbc_model_t model)
+{
+    return model == BBC_MODEL_B ? "BBC Model B" : "BBC Master 128";
+}
+
+static int equal_nocase(const char *a, const char *b)
+{
+    for (; *a != '\0' && *b != '\0'; a++, b++)
+    {
+        char ca = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a;
+        char cb = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+
+        if (ca != cb)
+        {
+            return 0;
+        }
+    }
+    return *a == *b;
+}
+
+int bbc_config_model_from_id(const char *id, bbc_model_t *model)
+{
+    if (equal_nocase(id, "modelb"))
+    {
+        *model = BBC_MODEL_B;
+        return 0;
+    }
+    if (equal_nocase(id, "master128"))
+    {
+        *model = BBC_MODEL_MASTER128;
+        return 0;
+    }
+    return -1;
+}
+
+/* Copy [start, end) with spaces trimmed. 0 if it fits. */
+static int trimmed(const char *start, const char *end, char *out, size_t cap)
+{
+    while (start < end && (*start == ' ' || *start == '\t'))
+    {
+        start++;
+    }
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t' ||
+                           end[-1] == '\r'))
+    {
+        end--;
+    }
+    if ((size_t)(end - start) >= cap)
+    {
+        return -1;
+    }
+    memcpy(out, start, (size_t)(end - start));
+    out[end - start] = '\0';
+    return 0;
+}
+
+static int parse_flag(const char *value, int *out)
+{
+    if (strcmp(value, "1") == 0 || equal_nocase(value, "yes"))
+    {
+        *out = 1;
+        return 0;
+    }
+    if (strcmp(value, "0") == 0 || equal_nocase(value, "no"))
+    {
+        *out = 0;
+        return 0;
+    }
+    return -1;
+}
+
+/* drive0, drive1_protect and the like: the drive number, or -1. */
+static int drive_key(const char *key, const char *suffix)
+{
+    if (strncmp(key, "drive", 5) != 0 || key[5] < '0' ||
+        key[5] >= '0' + BBC_CONFIG_DRIVES || strcmp(key + 6, suffix) != 0)
+    {
+        return -1;
+    }
+    return key[5] - '0';
+}
+
+static int slot_key(const char *key)
+{
+    int n = 0;
+
+    if (strncmp(key, "slot", 4) != 0 || key[4] == '\0')
+    {
+        return -1;
+    }
+    for (const char *p = key + 4; *p != '\0'; p++)
+    {
+        if (*p < '0' || *p > '9' || n > BBC_MACHINE_SLOT_COUNT)
+        {
+            return -1;
+        }
+        n = n * 10 + (*p - '0');
+    }
+    return n < BBC_MACHINE_SLOT_COUNT ? n : -1;
+}
+
+static int global_setting(bbc_config_t *config, const char *key,
+                          const char *value)
+{
+    int drive;
+
+    if (strcmp(key, "machine") == 0)
+    {
+        return bbc_config_model_from_id(value, &config->machine);
+    }
+    if ((drive = drive_key(key, "")) >= 0)
+    {
+        set_path(config->drive[drive].path, value);
+        return 0;
+    }
+    if ((drive = drive_key(key, "_protect")) >= 0)
+    {
+        return parse_flag(value, &config->drive[drive].write_protect);
+    }
+    return -1;
+}
+
+static int model_setting(bbc_config_model_t *m, const char *key,
+                         const char *value)
+{
+    int slot;
+
+    if (strcmp(key, "system_rom") == 0)
+    {
+        set_path(m->system_rom, value);
+        return 0;
+    }
+    if (strcmp(key, "font_rom") == 0)
+    {
+        set_path(m->font_rom, value);
+        return 0;
+    }
+    if ((slot = slot_key(key)) < 0)
+    {
+        return -1;
+    }
+    if (equal_nocase(value, "ram"))
+    {
+        m->slot[slot].kind = BBC_SLOT_RAM;
+        m->slot[slot].path[0] = '\0';
+    }
+    else if (value[0] == '\0' || equal_nocase(value, "none"))
+    {
+        m->slot[slot].kind = BBC_SLOT_EMPTY;
+        m->slot[slot].path[0] = '\0';
+    }
+    else
+    {
+        set_rom(m, slot, value);
+    }
+    return 0;
+}
+
+/* Circle's C library has no memchr. */
+static const char *find_char(const char *p, const char *end, char c)
+{
+    for (; p < end; p++)
+    {
+        if (*p == c)
+        {
+            return p;
+        }
+    }
+    return NULL;
+}
+
+int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
+{
+    const char *p = text;
+    const char *end = text + len;
+    bbc_config_model_t *section = NULL;
+    int in_global = 1;
+    int bad = 0;
+
+    while (p < end)
+    {
+        const char *eol = find_char(p, end, '\n');
+        const char *line_end = eol != NULL ? eol : end;
+        const char *eq;
+        char key[32];
+        char value[BBC_CONFIG_PATH_MAX];
+
+        if (trimmed(p, line_end, value, sizeof(value)) != 0)
+        {
+            bad++;
+        }
+        else if (value[0] == '\0' || value[0] == '#' || value[0] == ';')
+        {
+        }
+        else if (value[0] == '[')
+        {
+            size_t n = strlen(value);
+            bbc_model_t model;
+
+            in_global = 0;
+            section = NULL;
+            if (n < 3 || value[n - 1] != ']')
+            {
+                bad++;
+            }
+            else
+            {
+                value[n - 1] = '\0';
+                if (bbc_config_model_from_id(value + 1, &model) == 0)
+                {
+                    /* A section lists every filled slot. */
+                    section = &config->model[model];
+                    memset(section->slot, 0, sizeof(section->slot));
+                }
+                else
+                {
+                    bad++;
+                }
+            }
+        }
+        else if ((eq = find_char(p, line_end, '=')) == NULL ||
+                 trimmed(p, eq, key, sizeof(key)) != 0 ||
+                 trimmed(eq + 1, line_end, value, sizeof(value)) != 0)
+        {
+            bad++;
+        }
+        else if (in_global ? global_setting(config, key, value) != 0
+                           : section == NULL ||
+                                 model_setting(section, key, value) != 0)
+        {
+            bad++;
+        }
+        p = eol != NULL ? eol + 1 : end;
+    }
+    return bad;
+}
+
+typedef struct
+{
+    char *out;
+    size_t cap;
+    size_t len;
+    int overflow;
+} text_out_t;
+
+static void put(text_out_t *t, const char *fmt, const char *a, const char *b)
+{
+    int n;
+
+    if (t->overflow)
+    {
+        return;
+    }
+    n = bbc_snprintf(t->out + t->len, t->cap - t->len, fmt, a, b);
+    if (n < 0 || (size_t)n >= t->cap - t->len)
+    {
+        t->overflow = 1;
+        return;
+    }
+    t->len += (size_t)n;
+}
+
+int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
+{
+    text_out_t t = {out, cap, 0, cap == 0};
+    static const bbc_model_t order[BBC_CONFIG_MODELS] = {BBC_MODEL_B,
+                                                         BBC_MODEL_MASTER128};
+
+    put(&t, "# Acorn machine configuration%s%s\n", "", "");
+    put(&t, "machine = %s%s\n", bbc_config_model_id(config->machine), "");
+    for (int d = 0; d < BBC_CONFIG_DRIVES; d++)
+    {
+        char key[16];
+
+        if (config->drive[d].path[0] == '\0')
+        {
+            continue;
+        }
+        (void)bbc_snprintf(key, sizeof(key), "drive%d", d);
+        put(&t, "%s = %s\n", key, config->drive[d].path);
+        put(&t, "%s_protect = %s\n", key,
+            config->drive[d].write_protect ? "1" : "0");
+    }
+    for (int i = 0; i < BBC_CONFIG_MODELS; i++)
+    {
+        const bbc_config_model_t *m = &config->model[order[i]];
+
+        put(&t, "\n[%s]%s\n", bbc_config_model_id(order[i]), "");
+        put(&t, "system_rom = %s%s\n", m->system_rom, "");
+        put(&t, "font_rom = %s%s\n", m->font_rom, "");
+        for (int slot = BBC_MACHINE_SLOT_COUNT - 1; slot >= 0; slot--)
+        {
+            char key[16];
+
+            if (m->slot[slot].kind == BBC_SLOT_EMPTY)
+            {
+                continue;
+            }
+            (void)bbc_snprintf(key, sizeof(key), "slot%d", slot);
+            put(&t, "%s = %s\n", key,
+                m->slot[slot].kind == BBC_SLOT_RAM ? "ram"
+                                                   : m->slot[slot].path);
+        }
+    }
+    return t.overflow ? -1 : (int)t.len;
+}
+
+static int ends_with(const char *name, const char *ext)
+{
+    size_t n = strlen(name);
+    size_t e = strlen(ext);
+
+    return n > e && equal_nocase(name + n - e, ext);
+}
+
+int bbc_config_disc_kind(const char *name, bbc_disc_layout_t *layout,
+                         int *sides)
+{
+    static const struct
+    {
+        const char *ext;
+        bbc_disc_layout_t layout;
+        int sides;
+    } kinds[] = {
+        {".ssd", BBC_DISC_DFS, 1},  {".dsd", BBC_DISC_DFS, 2},
+        {".adf", BBC_DISC_ADFS, 1}, {".adm", BBC_DISC_ADFS, 1},
+        {".adl", BBC_DISC_ADFS, 2},
+    };
+
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+    {
+        if (ends_with(name, kinds[i].ext))
+        {
+            *layout = kinds[i].layout;
+            *sides = kinds[i].sides;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+size_t bbc_config_disc_size(bbc_disc_layout_t layout, int sides)
+{
+    return (size_t)sides * 80u * (layout == BBC_DISC_ADFS ? 4096u : 2560u);
+}

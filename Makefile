@@ -4,7 +4,7 @@ CFLAGS ?= -std=c17 -O3 -DNDEBUG -flto -Wall -Wextra -Wpedantic
 LDFLAGS ?= -flto
 
 CPPFLAGS += -D_POSIX_C_SOURCE=200809L -DQE6502_NO_ABI=1 \
-            -Isrc/harness -Isrc/platform -Isrc/emulator \
+            -Isrc/harness -Isrc/platform -Isrc/emulator -Isrc/frontend \
             -Isrc/cpu/qe6502/include -Itest/cpu/klaus2m5
 
 HARNESS_SOURCES := \
@@ -24,7 +24,7 @@ HARNESS_SOURCES := \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c
 
-HARNESS_HEADERS := $(wildcard src/harness/*.h src/platform/*.h src/emulator/*.h) \
+HARNESS_HEADERS := $(wildcard src/harness/*.h src/platform/*.h src/emulator/*.h src/frontend/*.h) \
 	src/cpu/qe6502/include/qe6502/qe6502.h
 
 BUILD_DIR := build
@@ -38,8 +38,9 @@ KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
+CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 
-.PHONY: all host phase0 scenarios smoke unit video keymap fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
+.PHONY: all host phase0 scenarios smoke unit video keymap config fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
 
 all: host
 
@@ -62,7 +63,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap fdc sound
+unit: video keymap config fdc sound
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -77,6 +78,13 @@ keymap: $(KEYMAP_TEST_BIN)
 $(KEYMAP_TEST_BIN): test/frontend/keymap_test.c src/frontend/bbc_keymap.c src/frontend/bbc_keymap.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keymap_test.c src/frontend/bbc_keymap.c -o $@ $(LDFLAGS)
+
+config: $(CONFIG_TEST_BIN)
+	$(CONFIG_TEST_BIN)
+
+$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_config.h src/harness/format.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/harness/format.c -o $@ $(LDFLAGS)
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
