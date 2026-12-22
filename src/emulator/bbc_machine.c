@@ -47,6 +47,7 @@ typedef struct
 
 struct bbc_machine
 {
+    bbc_model_t model;
     uint8_t base[BASE_RAM_SIZE];
     uint8_t lynne[LYNNE_SIZE];
     uint8_t andy[ANDY_SIZE];
@@ -311,6 +312,10 @@ static void system_via_port_b_write(bbc_machine_t *m, via_t *v,
 
     v->orb = value;
     m->via_latch[idx] = (uint8_t)((value >> 3) & 1u);
+    if (m->model != BBC_MODEL_MASTER128)
+    {
+        return;
+    }
     if (ce != 0 && m->rtc_as != 0 && as == 0)
     {
         m->rtc_address = (uint8_t)(v->ora & 0x3Fu);
@@ -649,8 +654,126 @@ static int use_lynne(const bbc_machine_t *m, uint16_t addr)
     return 0;
 }
 
+/* Model B: 32 KB RAM, one sideways bank from ROMSEL, MOS 1.20 at &C000.
+ * SHEILA devices repeat through their blocks. Unconnected addresses read
+ * back the floating bus, which holds the high byte of the address. */
+static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
+{
+    if (addr < 0x8000u)
+    {
+        return m->base[addr];
+    }
+    if (addr < 0xC000u)
+    {
+        int slot = m->romsel & 0x0Fu;
+        return m->slot_kind[slot] != SLOT_ABSENT
+                   ? m->slots[slot][addr - 0x8000u]
+                   : (uint8_t)(addr >> 8);
+    }
+    if (addr < 0xFC00u || addr >= 0xFF00u)
+    {
+        return m->system_rom_active != 0 ? m->system_rom[addr - 0xC000u]
+                                         : m->stub[addr & 0xFFu];
+    }
+    if (addr < 0xFE00u)
+    {
+        return (uint8_t)(addr >> 8);
+    }
+    switch (addr & 0xFFE0u)
+    {
+    case 0xFE00u:
+        if (addr < 0xFE08u)
+        {
+            return (addr & 1u) == 0u ? m->crtc_address
+                                     : m->crtc[m->crtc_address & 0x1Fu];
+        }
+        return addr < 0xFE10u ? acia_read(m, addr) : 0xFEu;
+    case 0xFE40u:
+        return via_read(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
+    case 0xFE60u:
+        return via_read(m, &m->uservia, (uint8_t)(addr & 0x0Fu), 1);
+    default:
+        return 0xFEu;
+    }
+}
+
+static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
+{
+    if (addr < 0x8000u)
+    {
+        m->base[addr] = value;
+        return;
+    }
+    if (addr < 0xC000u)
+    {
+        int slot = m->romsel & 0x0Fu;
+        if (m->slot_kind[slot] == SLOT_RAM)
+        {
+            m->slots[slot][addr - 0x8000u] = value;
+        }
+        return;
+    }
+    if (addr < 0xFE00u || addr >= 0xFF00u)
+    {
+        return;
+    }
+    switch (addr & 0xFFF0u)
+    {
+    case 0xFE00u:
+        if (addr < 0xFE08u)
+        {
+            if ((addr & 1u) == 0u)
+            {
+                m->crtc_address = value;
+            }
+            else
+            {
+                m->crtc[m->crtc_address & 0x1Fu] = value;
+            }
+        }
+        else
+        {
+            acia_write(m, addr, value);
+        }
+        return;
+    case 0xFE10u:
+        if (addr < 0xFE18u)
+        {
+            ula_write(m, value);
+        }
+        return;
+    case 0xFE20u:
+        if ((addr & 1u) == 0u)
+        {
+            m->video_ula_control = value;
+        }
+        else
+        {
+            m->video_ula_palette[(value >> 4) & 0x0Fu] = value;
+        }
+        return;
+    case 0xFE30u:
+        m->romsel = (uint8_t)(value & 0x0Fu);
+        return;
+    case 0xFE40u:
+    case 0xFE50u:
+        via_write(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), value, 0);
+        return;
+    case 0xFE60u:
+    case 0xFE70u:
+        via_write(m, &m->uservia, (uint8_t)(addr & 0x0Fu), value, 1);
+        return;
+    default:
+        return;
+    }
+}
+
 static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
 {
+    if (m->model == BBC_MODEL_B)
+    {
+        return mem_read_b(m, addr);
+    }
     if (addr >= 0xFF00u)
     {
         return m->system_rom_active != 0
@@ -768,6 +891,11 @@ static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
 
 static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
+    if (m->model == BBC_MODEL_B)
+    {
+        mem_write_b(m, addr, value);
+        return;
+    }
     if (addr >= 0xFF00u)
     {
         return;
@@ -1094,6 +1222,19 @@ void bbc_machine_destroy(bbc_machine_t *machine)
     free(machine);
 }
 
+void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model)
+{
+    if (machine != NULL)
+    {
+        machine->model = model;
+    }
+}
+
+bbc_model_t bbc_machine_model(const bbc_machine_t *machine)
+{
+    return machine != NULL ? machine->model : BBC_MODEL_MASTER128;
+}
+
 void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot)
 {
     if (machine != NULL && valid_slot(slot))
@@ -1418,7 +1559,7 @@ int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
         return -1;
     }
     machine->system_rom_active = 1;
-    for (i = 4u; i <= 7u; i++)
+    for (i = 4u; i <= 7u && machine->model == BBC_MODEL_MASTER128; i++)
     {
         if (machine->slot_kind[i] == SLOT_ABSENT)
         {

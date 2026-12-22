@@ -32,10 +32,19 @@ typedef enum {
     BBC_VIA_PIN_CA2
 } bbc_via_pin_t;
 
+typedef enum {
+    BBC_MODEL_MASTER128 = 0,
+    BBC_MODEL_B
+} bbc_model_t;
+
 typedef struct bbc_machine bbc_machine_t;
 
 bbc_machine_t *bbc_machine_create(void);
 void bbc_machine_destroy(bbc_machine_t *machine);
+
+/* Select the machine before loading ROMs. A new machine is a Master 128. */
+void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model);
+bbc_model_t bbc_machine_model(const bbc_machine_t *machine);
 
 void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot);
 int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,

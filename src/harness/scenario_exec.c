@@ -684,20 +684,26 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
         set_detail(detail, detail_cap, "out of memory creating machine");
         return BBC_SCENARIO_EXEC_FAIL;
     }
+    if (strcmp(scenario->model, "modelb") == 0)
+    {
+        bbc_machine_set_model(machine, BBC_MODEL_B);
+    }
     for (size_t r = 0; r < scenario->require_count; r++)
     {
-        if (strcmp(scenario->requires[r], "master128_system_rom") == 0)
+        const char *rom_name = scenario->requires[r];
+
+        if (strcmp(rom_name, "master128_system_rom") == 0 ||
+            strcmp(rom_name, "modelb_mos_rom") == 0)
         {
             char path[768];
             uint8_t *rom;
             size_t size = 0;
 
             if (asset_path == NULL ||
-                asset_path(asset_user, "master128_system_rom", path,
-                           sizeof(path)) != 0)
+                asset_path(asset_user, rom_name, path, sizeof(path)) != 0)
             {
-                set_detail(detail, detail_cap,
-                           "cannot resolve asset: master128_system_rom");
+                (void)bbc_snprintf(detail, detail_cap,
+                                   "cannot resolve asset: %s", rom_name);
                 bbc_machine_destroy(machine);
                 return BBC_SCENARIO_EXEC_FAIL;
             }
@@ -712,7 +718,8 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                 return BBC_SCENARIO_EXEC_FAIL;
             }
             free(rom);
-            if (size == BBC_MACHINE_ROM_SIZE)
+            if (size == BBC_MACHINE_ROM_SIZE &&
+                bbc_machine_model(machine) == BBC_MODEL_MASTER128)
             {
                 static const struct
                 {

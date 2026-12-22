@@ -1,0 +1,20 @@
+# Cold boot a Model B with MOS 1.20 and BASIC 2 to the prompt and run a
+# BASIC command.
+id: boot.modelb.basic
+tags: boot, basic, mos, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 400
+profile: slots=15:basic2_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BBC Computer"
+  expect_text "BBC Computer"
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "PRINT \"BOOT-OK\""
+  press RETURN
+  run_until_text "BOOT-OK"
+  expect_text "BOOT-OK"
