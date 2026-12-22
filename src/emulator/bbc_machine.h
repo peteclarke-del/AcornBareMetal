@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "bbc_video.h"
+
 #define BBC_MACHINE_ROM_SIZE 16384u
 #define BBC_MACHINE_SYSTEM_ROM_SIZE (8u * BBC_MACHINE_ROM_SIZE)
 #define BBC_MACHINE_CMOS_SIZE 64u
@@ -70,6 +72,13 @@ void bbc_machine_serial_rx(bbc_machine_t *machine, const uint8_t *data,
                            size_t size);
 void bbc_machine_set_printer_ack(bbc_machine_t *machine, int enabled);
 void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high);
+
+/* SAA5050 character ROM (960 bytes) for MODE 7 pictures. */
+int bbc_machine_set_teletext_font(bbc_machine_t *machine, const uint8_t *data,
+                                  size_t size);
+/* Draw the current field. */
+void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame);
+uint32_t bbc_machine_field_count(const bbc_machine_t *machine);
 
 void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
                                size_t cap);

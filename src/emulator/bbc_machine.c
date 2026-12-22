@@ -115,6 +115,9 @@ struct bbc_machine
     uint8_t crtc[32];
     uint8_t video_ula_control;
     uint8_t video_ula_palette[16];
+    uint8_t teletext_font[BBC_VIDEO_TELETEXT_FONT_SIZE];
+    int have_teletext_font;
+    uint32_t fields;
 
     uint8_t key_matrix[8][16];
     bbc_key_event_t key_events[4096];
@@ -922,14 +925,16 @@ static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
             ula_write(m, value);
             return;
         }
-        if (addr == 0xFE20u)
+        if ((addr & 0xFFF0u) == 0xFE20u)
         {
-            m->video_ula_control = value;
-            return;
-        }
-        if (addr == 0xFE21u)
-        {
-            m->video_ula_palette[m->crtc_address & 0x0Fu] = value;
+            if ((addr & 1u) == 0u)
+            {
+                m->video_ula_control = value;
+            }
+            else
+            {
+                m->video_ula_palette[(value >> 4) & 0x0Fu] = value;
+            }
             return;
         }
         if (addr == 0xFE30u)
@@ -1073,6 +1078,7 @@ static void machine_tick(bbc_machine_t *m)
     if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
     {
         m->sysvia.ifr |= 0x02u;
+        m->fields++;
     }
     if (m->system_rom_active != 0 && m->via_latch[3] != 0u &&
         (m->cycles & 31u) == 0u && key_any_down(m) != 0)
@@ -2045,6 +2051,48 @@ const uint8_t *bbc_machine_printer_bytes(const bbc_machine_t *machine,
 size_t bbc_machine_printer_strobes(const bbc_machine_t *machine)
 {
     return machine != NULL ? machine->printer_strobes : 0;
+}
+
+int bbc_machine_set_teletext_font(bbc_machine_t *machine, const uint8_t *data,
+                                  size_t size)
+{
+    if (machine == NULL || data == NULL ||
+        size != BBC_VIDEO_TELETEXT_FONT_SIZE)
+    {
+        return -1;
+    }
+    memcpy(machine->teletext_font, data, size);
+    machine->have_teletext_font = 1;
+    return 0;
+}
+
+void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
+{
+    bbc_video_state_t state;
+    int shadow;
+
+    if (machine == NULL || frame == NULL)
+    {
+        return;
+    }
+    shadow = machine->model == BBC_MODEL_MASTER128 &&
+             (machine->acccon & 0x01u) != 0u;
+    state.crtc = machine->crtc;
+    state.ula_control = machine->video_ula_control;
+    state.ula_palette = machine->video_ula_palette;
+    state.screen_size_bits = (uint8_t)(machine->via_latch[4] |
+                                       (machine->via_latch[5] << 1));
+    state.ram_low = machine->base;
+    state.ram_high = shadow ? machine->lynne - 0x3000 : machine->base;
+    state.teletext_font =
+        machine->have_teletext_font ? machine->teletext_font : NULL;
+    state.field = machine->fields;
+    bbc_video_render(&state, frame);
+}
+
+uint32_t bbc_machine_field_count(const bbc_machine_t *machine)
+{
+    return machine != NULL ? machine->fields : 0u;
 }
 
 uint16_t bbc_machine_pc(const bbc_machine_t *machine)
