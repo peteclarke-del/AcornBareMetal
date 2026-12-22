@@ -38,4 +38,5 @@ cd "$dest"
 ./configure -r 3 -p "$prefix" --multicore $extra -f
 ./makeall --nosample -j"$(nproc)" >/dev/null
 make -C addon/SDCard -j"$(nproc)" >/dev/null
+make -C addon/fatfs -j"$(nproc)" >/dev/null
 echo "Circle for $target: $dest"

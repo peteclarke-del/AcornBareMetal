@@ -32,16 +32,8 @@ static CInterruptSystem *s_pInterrupt = nullptr;
 static CTimer *s_pTimer = nullptr;
 static CUSBHCIDevice *s_pUSBHCI = nullptr;
 static CDeviceNameService *s_pDevices = nullptr;
-static CFATFileSystem *s_pFileSystem = nullptr;
 
 static int s_usb_ok = 0;
-static int s_emmc_ok = 0;
-static int s_sd_mounted = 0;
-static int s_sd_mount_tried = 0;
-
-static unsigned s_report_handle = 0;
-static int s_report_open = 0;
-static char s_report_name[16];
 
 static uint64_t now_us(void)
 {
@@ -111,175 +103,6 @@ extern "C" void bbc_circle_describe(char *out, size_t cap)
 extern "C" void bbc_circle_write(const char *text, size_t len)
 {
     write_all_console(text, len);
-}
-
-extern "C" int bbc_circle_sd_mount(void)
-{
-    if (s_sd_mounted) {
-        return 1;
-    }
-    if (s_sd_mount_tried) {
-        return 0;
-    }
-    s_sd_mount_tried = 1;
-    if (!s_emmc_ok || s_pFileSystem == nullptr || s_pDevices == nullptr) {
-        return 0;
-    }
-
-    CDevice *pPartition = s_pDevices->GetDevice("emmc1-1", TRUE);
-    if (pPartition == nullptr) {
-        return 0;
-    }
-    if (!s_pFileSystem->Mount(pPartition)) {
-        return 0;
-    }
-    s_sd_mounted = 1;
-    return 1;
-}
-
-static int fat_title_from_path(const char *path, char *out, size_t cap)
-{
-    const char *dot;
-    size_t len;
-    size_t base_len;
-    size_t ext_len;
-
-    if (path == nullptr || out == nullptr || cap == 0) {
-        return -1;
-    }
-    while (*path == '/') {
-        path++;
-    }
-    if (*path == '\0' || strchr(path, '/') != nullptr) {
-        return -1;
-    }
-    len = strlen(path);
-    if (len == 0 || len >= cap || len > 12u) {
-        return -1;
-    }
-    dot = strchr(path, '.');
-    if (dot == nullptr) {
-        base_len = len;
-        ext_len = 0;
-    } else {
-        base_len = (size_t)(dot - path);
-        ext_len = strlen(dot + 1u);
-        if (strchr(dot + 1u, '.') != nullptr) {
-            return -1;
-        }
-    }
-    if (base_len == 0 || base_len > 8u || ext_len > 3u) {
-        return -1;
-    }
-    memcpy(out, path, len + 1u);
-    return 0;
-}
-
-extern "C" int bbc_circle_write_file(const char *path, const char *text,
-                                     size_t len, int append)
-{
-    char title[16];
-
-    if (!bbc_circle_sd_mount()) {
-        return -1;
-    }
-    if (fat_title_from_path(path, title, sizeof(title)) != 0) {
-        return -1;
-    }
-
-    if (!append) {
-        unsigned handle;
-        if (s_report_open) {
-            (void)s_pFileSystem->FileClose(s_report_handle);
-            s_report_open = 0;
-        }
-        handle = s_pFileSystem->FileCreate(title);
-        if (handle == 0) {
-            return -1;
-        }
-        s_report_handle = handle;
-        s_report_open = 1;
-        memcpy(s_report_name, title, strlen(title) + 1u);
-    } else if (!s_report_open || strcmp(title, s_report_name) != 0) {
-        return -1;
-    }
-
-    if (len > 0) {
-        unsigned written = s_pFileSystem->FileWrite(
-            s_report_handle, text, (unsigned)len);
-        if (written != (unsigned)len) {
-            return -1;
-        }
-    }
-    return 0;
-}
-
-extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
-{
-    char title[16];
-    TDirentry entry;
-    TFindCurrentEntry current;
-    unsigned found;
-    unsigned size = 0;
-    int have_size = 0;
-    unsigned handle;
-    uint8_t *buffer;
-    unsigned got = 0;
-
-    if (size_out == nullptr || !bbc_circle_sd_mount() ||
-        fat_title_from_path(path, title, sizeof(title)) != 0) {
-        return nullptr;
-    }
-    for (found = s_pFileSystem->RootFindFirst(&entry, &current); found != 0;
-         found = s_pFileSystem->RootFindNext(&entry, &current)) {
-        if (strcasecmp(entry.chTitle, title) == 0) {
-            size = entry.nSize;
-            have_size = 1;
-            break;
-        }
-    }
-    if (!have_size) {
-        return nullptr;
-    }
-    buffer = (uint8_t *)malloc((size_t)size + 1u);
-    if (buffer == nullptr) {
-        return nullptr;
-    }
-    handle = s_pFileSystem->FileOpen(title);
-    if (handle == 0) {
-        free(buffer);
-        return nullptr;
-    }
-    while (got < size) {
-        unsigned n = s_pFileSystem->FileRead(handle, buffer + got, size - got);
-        if (n == 0 || n == FS_ERROR) {
-            break;
-        }
-        got += n;
-    }
-    (void)s_pFileSystem->FileClose(handle);
-    if (got != size) {
-        free(buffer);
-        return nullptr;
-    }
-    buffer[size] = 0;
-    *size_out = size;
-    return buffer;
-}
-
-extern "C" void bbc_circle_report_finish(void)
-{
-    if (s_pFileSystem == nullptr) {
-        return;
-    }
-    if (s_report_open) {
-        (void)s_pFileSystem->FileClose(s_report_handle);
-        s_report_open = 0;
-        s_report_handle = 0;
-    }
-    if (s_sd_mounted) {
-        s_pFileSystem->Synchronize();
-    }
 }
 
 /* HDMI audio proof source. 1920 words = 960 stereo frames = 20 ms at 48 kHz. */
@@ -549,85 +372,45 @@ static int check_hdmi_50(char *detail, size_t cap)
 
 static int check_sd_fat(char *detail, size_t cap)
 {
-    static const char title[] = "PH0TEST.TXT";
+    static const char path[] = "PH0TEST.TXT";
     uint8_t pattern[64];
-    uint8_t buffer[80];
-    uint8_t extra_byte = 0;
-    unsigned handle;
-    unsigned written;
-    unsigned got;
-    unsigned extra;
-    int equal = 1;
+    uint8_t *back;
+    size_t got = 0;
+    int equal;
     int removed;
 
     if (!bbc_circle_sd_mount()) {
-        fmt_detail(detail, cap,
-                   "cannot mount FAT partition emmc1-1 on the SD card");
+        fmt_detail(detail, cap, "cannot mount the FAT volume on the SD card");
         return 0;
     }
     for (unsigned i = 0; i < sizeof(pattern); i++) {
         pattern[i] = (uint8_t)((i * 3u + 0x5Au) & 0xFFu);
     }
-
-    handle = s_pFileSystem->FileCreate(title);
-    if (handle == 0) {
-        fmt_detail(detail, cap, "cannot create %s on the SD card", title);
+    if (bbc_circle_write_file(path, (const char *)pattern, sizeof(pattern),
+                              0) != 0) {
+        fmt_detail(detail, cap, "cannot create and write %s", path);
+        bbc_circle_report_finish();
         return 0;
     }
-    written = s_pFileSystem->FileWrite(handle, pattern, sizeof(pattern));
-    if (written != sizeof(pattern)) {
-        (void)s_pFileSystem->FileClose(handle);
-        fmt_detail(detail, cap,
-                   "short write of %s: wrote %u of %u bytes", title, written,
-                   (unsigned)sizeof(pattern));
+    bbc_circle_report_finish();
+    back = bbc_circle_read_file(path, &got);
+    if (back == nullptr) {
+        fmt_detail(detail, cap, "cannot reopen %s after writing", path);
         return 0;
     }
-    if (!s_pFileSystem->FileClose(handle)) {
-        fmt_detail(detail, cap, "cannot close %s after writing", title);
-        return 0;
-    }
-
-    handle = s_pFileSystem->FileOpen(title);
-    if (handle == 0) {
-        fmt_detail(detail, cap, "cannot reopen %s after writing", title);
-        return 0;
-    }
-    got = s_pFileSystem->FileRead(handle, buffer, sizeof(buffer));
-    extra = s_pFileSystem->FileRead(handle, &extra_byte, 1u);
-    if (!s_pFileSystem->FileClose(handle)) {
-        fmt_detail(detail, cap, "cannot close %s after reading", title);
-        return 0;
-    }
-    if (got != sizeof(pattern)) {
-        fmt_detail(detail, cap,
-                   "read %u bytes from %s, expected %u", got, title,
-                   (unsigned)sizeof(pattern));
-        return 0;
-    }
-    for (unsigned i = 0; i < sizeof(pattern); i++) {
-        if (buffer[i] != pattern[i]) {
-            equal = 0;
-            break;
-        }
-    }
+    equal = got == sizeof(pattern) && memcmp(back, pattern, got) == 0;
+    free(back);
     if (!equal) {
         fmt_detail(detail, cap,
-                   "read-back data from %s does not match the written pattern",
-                   title);
+                   "read back %u bytes from %s, not the 64 written",
+                   (unsigned)got, path);
         return 0;
     }
-    if (extra != 0) {
-        fmt_detail(detail, cap,
-                   "read-back from %s returned %u extra bytes, expected EOF",
-                   title, extra);
-        return 0;
-    }
-
-    removed = s_pFileSystem->FileDelete(title);
+    removed = bbc_circle_delete_file(path) == 0;
     fmt_detail(detail, cap,
-               "mounted emmc1-1 FAT32 on SD; created, wrote, closed, "
-               "reopened and verified 64 bytes in %s; delete %s", title,
-               removed > 0 ? "ok" : "failed");
+               "mounted the SD FAT volume; created, wrote, closed, reopened "
+               "and verified 64 bytes in %s; delete %s",
+               path, removed ? "ok" : "failed");
     return 1;
 }
 
@@ -1247,7 +1030,6 @@ CKernel::CKernel(void)
     s_pTimer = &m_Timer;
     s_pUSBHCI = &m_USBHCI;
     s_pDevices = &m_DeviceNameService;
-    s_pFileSystem = &m_FileSystem;
 
     m_ActLED.Blink(5);
 }
@@ -1274,7 +1056,7 @@ boolean CKernel::Initialize(void)
     }
     if (bOK) {
         s_usb_ok = m_USBHCI.Initialize() ? 1 : 0;
-        s_emmc_ok = m_EMMC.Initialize() ? 1 : 0;
+        bbc_circle_sd_ready(m_EMMC.Initialize() ? 1 : 0);
     }
 #ifdef ARM_ALLOW_MULTI_CORE
     if (bOK) {
@@ -1289,18 +1071,10 @@ boolean CKernel::Initialize(void)
 
 static int can_write_report(void)
 {
-    unsigned handle;
+    int ok = bbc_circle_write_file("PH0PI.TXT", "", 0, 0) == 0;
 
-    if (!bbc_circle_sd_mount()) {
-        return 0;
-    }
-    handle = s_pFileSystem->FileCreate("PH0PI.TXT");
-    if (handle == 0) {
-        return 0;
-    }
-    (void)s_pFileSystem->FileClose(handle);
-    (void)s_pFileSystem->FileDelete("PH0PI.TXT");
-    return 1;
+    bbc_circle_report_finish();
+    return ok && bbc_circle_delete_file("PH0PI.TXT") == 0;
 }
 
 /* Split RUNNER.TXT into arguments for the runner. The host test tools

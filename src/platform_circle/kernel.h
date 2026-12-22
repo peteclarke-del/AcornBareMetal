@@ -10,7 +10,6 @@
 #include <circle/interrupt.h>
 #include <circle/timer.h>
 #include <circle/usb/usbhcidevice.h>
-#include <circle/fs/fat/fatfs.h>
 #include <SDCard/emmc.h>
 #include <circle/types.h>
 
@@ -42,7 +41,6 @@ private:
     CTimer m_Timer;
     CUSBHCIDevice m_USBHCI;
     CEMMCDevice m_EMMC;
-    CFATFileSystem m_FileSystem;
 };
 
 #endif

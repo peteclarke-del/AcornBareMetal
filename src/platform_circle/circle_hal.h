@@ -13,17 +13,35 @@ uint64_t bbc_circle_now_ns(void);
 void bbc_circle_describe(char *out, size_t cap);
 void bbc_circle_write(const char *text, size_t len);
 
-/* Mount the first FAT partition on the SD card. Returns 1 on success. */
+/* The SD card. Paths are relative to the root of its first FAT volume,
+ * with '/' between folders, and may use long names. */
+#define BBC_CIRCLE_PATH_MAX 255u
+
+/* Called once the SD controller is up, before any file call. */
+void bbc_circle_sd_ready(int emmc_ok);
+/* Mount the card. Returns 1 on success. */
 int bbc_circle_sd_mount(void);
 
-/* Write a report file on the mounted SD card. */
+/* Create or replace a file and write to it, or with append set, write more
+ * to the file the last call opened. The file stays open until
+ * bbc_circle_report_finish. */
 int bbc_circle_write_file(const char *path, const char *text, size_t len,
                           int append);
-
-/* Read a whole file from the SD card root into a buffer from malloc(),
- * with a NUL byte after the data. Names are 8.3. */
-uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
 void bbc_circle_report_finish(void);
+
+/* Read a whole file into a buffer from malloc(), with a NUL byte after the
+ * data. */
+uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
+
+/* Call fn for each visible entry of a folder ("" is the root). Returns the
+ * number of entries or -1. */
+typedef void (*bbc_circle_dir_fn)(void *context, const char *name,
+                                  int is_dir, uint32_t size);
+int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
+                        void *context);
+/* 0 if the folder exists afterwards. */
+int bbc_circle_make_dir(const char *path);
+int bbc_circle_delete_file(const char *path);
 
 /* Run one platform proof hook.
  * Return 1 for PASS, 0 for FAIL and -1 for NOT RUN. */

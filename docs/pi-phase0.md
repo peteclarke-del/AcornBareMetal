@@ -23,7 +23,7 @@ format as the host runner.
 | `pi3b.hdmi_720p50` | Screen is 1280x720 and 100 real vertical-sync intervals average 20 ms (50 Hz). |
 | `pi3b.audio_48khz_960_samples` | HDMI sound runs at 48 kHz stereo; each GetChunk block has 960 stereo frames (20 ms); measured rate is 48000 Hz within 2%; no gap above 30 ms in 1 s. |
 | `pi3b.usb_hid_hotplug` | USB keyboard and mouse input work, then both are unplugged and replugged, then input works again. |
-| `pi3b.sd_fat` | Mounts `emmc1-1` FAT, creates, writes, closes, reopens and verifies a 64-byte file on the SD card. |
+| `pi3b.sd_fat` | Mounts the SD card's FAT volume, creates, writes, closes, reopens and verifies a 64-byte file on the SD card. |
 | `pi3b.four_cores_timer` | Cores 1, 2 and 3 run work and acknowledge; 100 timer ticks are measured for interval jitter. |
 | `pi3b.soak_30min` | 90,000 vsyncs (30 minutes) at 720p50 with no missed interval, no audio gap above 30 ms, and keyboard and mouse still present. |
 | `pi5.hdmi_50hz` | `NOT RUN` on a Pi 3B+; requires a Pi 5 board and Pi 5 build. |
@@ -45,19 +45,20 @@ proof hook is implemented and passes on the board.
   `fixup.dat`).
 - Circle 51.x source built for AArch64 with multi-core enabled. The backend
   needs `libcircle.a`, the USB, input, filesystem, sound and scheduler
-  libraries, and the SD card add-on.
+  libraries, and the SD card and FatFs add-ons.
 - An AArch64 bare-metal toolchain. The default prefix is `aarch64-none-elf-`.
   Set `PREFIX64` if your toolchain uses another prefix.
 
 ## Build Circle
 
 In the Circle source folder, configure for Pi 3 AArch64 with multi-core
-support, then build the base libraries and the SD card add-on:
+support, then build the base libraries and the SD card and FatFs add-ons:
 
 ```sh
 ./configure -r 3 -p aarch64-none-elf- --keymap UK --multicore
 ./makeall
 make -C addon/SDCard
+make -C addon/fatfs
 ```
 
 Check that `Config.mk` contains `ARM_ALLOW_MULTI_CORE`. The build script also
@@ -139,8 +140,9 @@ phase0 Pi runner complete
 ```
 
 The file `PH0PI.TXT` in the SD card root has the same JSONL result lines as
-the console and the same format as `phase0-host.jsonl`. It is written through
-Circle's native FAT driver, which uses root 8.3 file names only. To make the
+the console and the same format as `phase0-host.jsonl`. The image reaches the
+card through the FatFs add-on (`src/platform_circle/sdcard.cpp`), which
+handles folders and long names. To make the
 full JSON report format, use the same conversion as the host: each line is one
 JSON object with `suite`, `id`, `target`, `status`, `detail` and optional
 `metrics`.
