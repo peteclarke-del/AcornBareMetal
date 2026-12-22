@@ -1,0 +1,480 @@
+# Test harness design
+
+This document defines the automated test harness for the bare-metal BBC Master
+emulator. It is a first-class deliverable, not a set of ad-hoc scripts.
+
+The user has all required ROMs and disc images. They are kept in a private test
+asset pack outside the repository. The repository contains only test code,
+scenario definitions, hashes and synthetic fixtures. No copyrighted ROMs,
+disc images or screenshots are committed.
+
+## 1. Rules
+
+1. Test the emulated machine through its guest-visible behaviour: keyboard
+   matrix, mouse, media, reset, screen, audio, serial and printer streams, tape
+   waveforms, cartridge slots and memory. Unit tests may call internal
+   functions directly.
+2. Headless host tests use emulated time only. They do not sleep, read the wall
+   clock or depend on host speed.
+3. The same emulation core and the same scenario engine run on the host and on
+   the Pi. The host is the quick regression target. The Pi is the timing,
+   platform and performance target.
+4. A missing asset is `NOT RUN`, never `PASS`. The full suite is `INCOMPLETE`
+   when a required asset is absent.
+5. Original ROM and media files are read-only. Tests that write to a disc or
+   hard disc use a temporary copy and verify the original checksum afterwards.
+6. Python is used for host orchestration only. It is not used for emulation,
+   timing or the Pi test runner.
+
+## 2. Components
+
+| Component | Language | Runs on | Purpose |
+| --- | --- | --- | --- |
+| Portable emulator core | C17 | Host and Pi | The same machine, CPU and device code under test |
+| Embedding library and scenario engine | C17 | Host and Pi | Create/reset/run a machine, inject input, run scenario steps, capture results |
+| Host runner | Python 3 standard library | Development PC | Select tests, resolve assets, launch headless runs, compare results, write reports |
+| CPU test runners | C17 | Host | Run functional vectors and bus-cycle traces without a full Master |
+| Synthetic test ROMs | 6502 assembly / C as needed | Host and Pi | Open fixtures for memory paging, VIAs, video, Tube and simple boot |
+| Pi test runner | C17, bare metal | Pi | Run fast or timed tests from SD, write logs and captures |
+| Asset resolver and packer | Python 3 | Host | Map logical asset names to files, check SHA-256, copy a work pack to SD |
+
+The embedding library and scenario engine are test-support code. They do not
+belong inside the hot emulation core. They call the core through the same public
+machine interface used by the front end.
+
+The test-facing interface needs these operations:
+
+- Create a machine from a hardware profile; cold reset, warm reset, BREAK and
+  power cycle.
+- Advance exactly one field (320,000 master ticks), a chosen number of fields,
+  or a chosen number of master ticks. Headless runs never use wall-clock time.
+- Inject a key as a matrix position, including press, release and hold.
+- Inject mouse relative movement and button state, for the AMX, Acorn 512 and
+  generic profiles.
+- Insert or replace a floppy, hard-disc, tape or `BEEB.MMB` image.
+- Insert, replace or remove a cartridge in socket 0/1 or 2/3, and set a
+  cartridge socket to ROM, RAM or absent.
+- Feed RS423 receive bytes and line states (RTS, CTS, DCD, break); read RS423
+  transmit bytes and RTS state.
+- Control the cassette motor and feed or capture tape waveforms.
+- Read printer output bytes and strobe events; set acknowledge and busy.
+- Read guest memory only for test checks and diagnostics.
+- Read a Mode 7 text snapshot, a frame region hash, a raw frame capture and a
+  48 kHz audio capture.
+- Record a ring-buffer trace of bus cycles and device events. Dump the last N
+  events on failure; full trace is optional per test.
+- Read counters: frame ticks, missed deadlines, worst frame work time, audio
+  underruns, Tube FIFO errors, 1 MHz bus errors, MMC timeouts and emulated CPU
+  cycles.
+
+## 3. Run modes
+
+| Mode | Where | Pacing | Use |
+| --- | --- | --- | --- |
+| Host headless | PC | Emulated time only | Unit, CPU, boot, sideways, video, audio, input, storage, Tube, compatibility |
+| Host paced | PC | Optional wall-clock pacing | Check the live path and debugging; not a Pi performance claim |
+| Pi fast | Pi bare metal | No wall-clock waiting | Functional smoke tests on the real Pi core and platform |
+| Pi timed | Pi bare metal | Real 50 Hz and audio clock | Performance, 30-minute soak, real USB/SD/HDMI/audio checks |
+
+The Pi test runner is a separate boot image or boot menu entry. It reads a
+scenario list from SD, runs the C scenario engine and writes results to SD and
+the serial console. It does not need Python or an operating system.
+
+## 4. Private test asset pack
+
+The pack is selected by an environment variable on the host. On the Pi it is
+copied to a work directory on the SD card. Its layout is flexible; the asset
+index provides the mapping.
+
+```text
+$BBC_TEST_ASSETS/
+  index.json                 logical name -> path, kind, size, sha256; required/missing lists
+  roms/                      Master system ROM and expansion/support ROMs
+  roms/mmfs/                 MMFS 1.60 ROMs for all release builds
+  roms/mmc/BEEB.MMB          MMFS MMB container used by MMC tests
+  media/floppy/              DFS and ADFS disc images
+  media/tape/                cassette waveform or data fixtures
+  media/harddisc/            BeebSCSI .dat/.dsc pairs and VFS volumes
+  media/dosplus/             Master 512 DOS Plus and application images
+  golden/                    private frame hashes, audio captures and reference data
+```
+
+On the bare-metal SD card the runtime layout is fixed at
+`/roms/mmc/BEEB.MMB` (FAT is case-insensitive), with the MMFS Master ROM in
+`/roms/`. The test packer copies the same layout to a work directory; the live
+file at `/roms/mmc/BEEB.MMB` is never modified by a test.
+
+The index maps logical names used by scenarios, for example
+`master128_system_rom`, `amx_mouse_rom`, `view_disc`, `master512_rom`,
+`dosplus_disc1`, `beebscsi_boot`, `domesday_volume`, `mmfs_master_rom`,
+`mmfs_release_pack` and `mmc_beeb_mmb`. Tests never hard-code a user's local
+path. Open synthetic fixtures and captures in the repository also use logical
+names, for example `synthetic_rs423_rom`, `synthetic_tape_rom`,
+`synthetic_memory_paging_rom`,
+`cassette_1200hz_capture`, `cassette_bad_crc_capture`,
+`synthetic_printer_rom`, `synthetic_user_via_rom`, `cartridge_help_rom_a`,
+`cartridge_help_rom_b`, `cartridge_help_rom_c`, `cartridge_help_rom_d`,
+`cartridge_pair_32k_rom`, `synthetic_cart_ram_rom`,
+`synthetic_cart_ifj_rom` and `cartridge_romfs_rom`.
+
+Rules for assets:
+
+- Check size and SHA-256 when the asset is first loaded. Record the hash in the
+  test result so a failure can be tied to an exact image version.
+- ROM images also pass the loader's own size, header and reset-vector checks.
+- An unknown or missing logical name gives `NOT RUN (asset missing)`.
+- A hash mismatch gives `ERROR (asset mismatch)`. The runner does not continue
+  with a possibly wrong image.
+- Copy write-test media to a temporary directory. After the test, check that
+  the original hash is unchanged.
+- Golden frames and hashes are private test data. They may be generated from
+  real hardware or an accepted reference. Only hashes and synthetic patterns
+  are committed, not copyrighted screens.
+
+#### Asset index helper
+
+`tools/qa/assets.py` scans a private asset folder, assigns stable logical
+names, records each file's size and SHA-256 hash, writes `index.json` and
+reports missing required assets:
+
+```sh
+python3 tools/qa/assets.py --source /path/to/asset-pack
+python3 tools/qa/assets.py --source . --output build/asset-index.json
+```
+
+`--source` defaults to `$BBC_TEST_ASSETS` or the current folder. `--output`
+defaults to `<source>/index.json`. Only known ROM and media extensions are
+indexed; logs, text files, JSON files and archives are ignored. The index has
+this shape:
+
+```json
+{
+  "schema": 1,
+  "generated_utc": "2026-12-21T12:00:00+00:00",
+  "assets": {
+    "mmfs_master_rom": {
+      "path": "roms/mmfs/MMFS/M/MAMMFS.rom",
+      "kind": "rom",
+      "size": 16384,
+      "sha256": "..."
+    }
+  },
+  "required": ["master128_system_rom", "mmfs_master_rom"],
+  "missing_required": ["master128_system_rom"]
+}
+```
+
+Kinds are `rom`, `disc`, `tape`, `hdd`, `dosplus`, `mmc`, `golden` and `other`.
+Paths are relative to the source folder. The helper recognises
+`mmfs_master_rom` from an `MMFS/M/MAMMFS.rom` path and `mmc_beeb_mmb` from a
+`BEEB.MMB` file. Use `--alias NAME=REL_PATH` to map another logical name, for
+example `--alias master128_system_rom=roms/mos320.rom`. All other files get a
+lowercase logical name from their relative path; collisions get a numeric
+suffix.
+
+Required names come from `test/manifests/required-private-assets.txt` by
+default. `--required NAME[,NAME...]` and `--requirements FILE` override that
+file. A text requirements file has one name per line, with `#` comments. A JSON
+requirements file is a list of names or an object with a `required` list. The
+index is still written when assets are missing. The helper exits `0` when all
+required names are found, `1` when any are missing, and `2` on an input or
+path error. `--no-required` writes the index without a required check.
+
+This helper only indexes files. The loader still checks ROM size, header and
+reset-vector rules when a test uses an asset.
+
+The open synthetic ROMs and cassette captures have a full build contract in
+[docs/synthetic-fixtures.md](synthetic-fixtures.md): ROM header, entries, mode
+selector block, output strings, checks and cassette capture format. The list
+of names is in `test/manifests/synthetic-assets.txt`.
+
+The packer copies only the assets needed for the selected tests, plus the
+scenario files, to the Pi SD card. It writes a simple resolved index for the C
+runner so the Pi does not need a JSON parser.
+
+## 5. Scenario format
+
+A scenario is a small line-oriented text file. It is data, not a programming
+language. Complex setup belongs in a C test or a synthetic ROM. A scenario has
+header fields followed by a `steps:` line and an ordered step list. Blank lines
+and lines starting with `#` are ignored. In quoted text, `\"`, `\\`, `\r` and
+`\n` are escapes for quote, backslash, carriage return and line feed. `type`
+does not press RETURN; use `press RETURN` after it.
+
+Header fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Stable test name, for example `boot.master128.basic` |
+| `tags` | Selection labels: `unit`, `cpu`, `boot`, `sideways`, `video`, `audio`, `input`, `storage`, `tube`, `perf`, `pi`, `soak` |
+| `model` | `master128`, `turbo`, `master512`, `master512_1mb` or `aiv` |
+| `requires` | Logical asset names; none for pure unit tests |
+| `timeout_fields` | Maximum emulated fields before the test is a timeout |
+| `profile` | Hardware profile overrides: ROM slot map, coprocessor clock, mouse profile, initial SWR state |
+| `golden` | Private golden file or hash set |
+| `run_in` | `host`, `pi`, or `both` |
+
+Step types:
+
+| Step | Effect |
+| --- | --- |
+| `reset cold`, `reset break`, `reset warm` | Apply the named reset |
+| `run_fields N` | Advance N emulated fields headlessly |
+| `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout |
+| `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |
+| `mouse_move DX,DY`, `mouse_button L/M/R down/up` | Inject relative mouse input |
+| `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into a drive |
+| `insert hdd N asset`, `replace hdd N asset` | Load a hard-disc or VFS volume |
+| `insert tape asset`, `eject tape` | Attach a cassette input capture asset; detach it |
+| `capture_tape NAME` | Save cassette output to a named test capture |
+| `replay_tape NAME` | Attach a cassette input from a named capture made earlier in the test |
+| `serial_rx "text"` | Queue RS423 receive bytes |
+| `serial_line rts/cts/dcd/break asserted/clear` | Set an RS423 line state |
+| `printer_ack on/off` | Enable or disable printer acknowledge pulses |
+| `via_pin user cb1/cb2/ca1/ca2 high/low` | Drive a User VIA external pin for a test |
+| `insert cartridge N asset`, `eject cartridge N` | Load or remove a cartridge in socket 0/1 or 2/3 |
+| `cartridge_mode N rom/ram/absent` | Set a cartridge bank type before reset |
+| `insert mmc asset`, `replace mmc asset`, `eject mmc` | Attach, swap or remove the MMC backing file |
+| `expect_text "pattern"` | Check the current Mode 7 text snapshot |
+| `expect_frame region=... hash=...` | Compare a region or full frame against a golden hash |
+| `expect_mem addr=... bytes=...` or `ascii="..."` | Compare guest memory bytes or an ASCII string |
+| `expect_serial_tx "pattern"` | Check captured RS423 transmit bytes |
+| `expect_cassette_motor on/off` | Check the cassette motor relay state |
+| `expect_printer "pattern"` | Check captured printer bytes |
+| `expect_printer_strobes N` | Check the number of printer strobe events |
+| `expect_audio hash=...` or `rms/min/max` | Compare captured audio with a golden or an expected property |
+| `expect_metric misses=0 underruns=0 ...` | Check counters, used mainly on the Pi timed runner |
+| `capture frame`, `capture audio`, `capture trace`, `capture state` | Write an artefact for the report |
+| `asset_hash asset` | Record or check the asset hash used by the test |
+
+Text and byte pattern checks (`expect_text`, `expect_serial_tx` and
+`expect_printer`) match as a substring by default. A pattern that starts with
+`^` and ends with `$` must match the whole captured text or byte stream.
+
+Mode 7 text is used for prompt-ready and banner checks because the screen RAM
+already contains character codes. This is a screen-memory decode, not OCR.
+Graphical applications such as View, ViewSheet and AMX Art use frame region
+hashes plus a scripted key sequence. No OCR is required for the test to run.
+
+The parser checks step names and arguments against this vocabulary during
+load. An unknown step or a malformed argument gives an `ERROR` result.
+
+The first failed step fails the test and stops that scenario. The result records
+the step number, expected value, actual value, machine state summary and paths
+to the captured artefacts.
+
+## 6. Test catalog
+
+The suite covers the full machine, not only boot.
+
+| Suite | What it checks | Assets | Main mode |
+| --- | --- | --- | --- |
+| `unit.*` | Memory map, ACCCON bits, ROMSEL, VIA timers, CRTC, ULA, SAA5050, SN76489, RTC, ADC, WD1770, Tube FIFO, 80186 timers/DMA, SCSI state | None | Host |
+| `cpu.65c12.*` | Functional corpus, decimal mode, BRK/IRQ, addressing, RMW, bus-cycle timing | Open test vectors | Host C runner |
+| `cpu.65c102.*` | 65C02/Rockwell instructions, 4 MHz timing, bus traces | Open test vectors | Host C runner |
+| `cpu.80186.*` | 80186 instructions, flags, interrupts, timers, DMA, bus traces | Open test vectors | Host C runner |
+| `synthetic.*` | Named `synthetic.memory_paging` scenario in section 6.1; open test ROMs for memory paging, shadow RAM, VIA, video, sound and Tube | Synthetic ROMs in repo | Host and Pi fast |
+| `boot.master128.*` | Named `boot.master128.basic` scenario in section 6.1; cold boot, BASIC prompt, `*HELP`, `*ROMS`, REPORT, CMOS defaults | `master128_system_rom` | Host and Pi fast |
+| `boot.turbo.*` | Turbo banner, Tube language start, `*CONFIGURE INTUBE` path | Master ROM, 65C102 assets | Host and Pi fast |
+| `boot.master512.*` | 80186 monitor, DOS Plus and GEM boot | Master 512 ROM and DOS Plus images | Host and Pi fast |
+| `boot.aiv.*` | VFS banner and AIV SCSI/VFS start | AIV ROM, VFS assets | Host |
+| `sideways.*` | All 16 slots as ROM/RAM, 32 KB pairs, ROMSEL/ANDY, `*SRDATA`/`*SRROM`, `*SRREAD`/`*SRWRITE` (OSWORD 5/6), OSBYTE `&44`/`&45`, ROMFS, `*UNPLUG`/`*INSERT` | System ROM and support ROM images | Host |
+| `cartridge.*` | Named cartridge ROM/RAM, 32 KB pair, IFJ and ROMFS scenarios in section 6.1; all slots 0-3, rear/front sockets, absent sockets, ROMSEL/ROMQA | Open test cartridges; system ROM | Host and Pi fast |
+| `cartridge.ifj.*` | Named `cartridge.ifj.route` scenario in section 6.1; IFJ and `OSBYTE 107` route FRED/JIM to cartridge at 2 MHz or to 1 MHz bus, not both; floating bus when empty | Synthetic cartridge ROMs | Host |
+| `apps.view.*` | Start View, type text, save, reload, check file and screen | View is in system ROM; disc image | Host |
+| `apps.viewsheet.*` | Enter data and formula, recalculate, save, reload | System ROM; disc image | Host |
+| `apps.edit.*` | Start EDIT, edit and save a BASIC file | System ROM; disc image | Host |
+| `apps.amx.*` | AMX ROM finds the mouse; move, click, all three buttons, cursor limits | `amx_mouse_rom`, AMX software disc | Host |
+| `video.modes.*` | Named `video.modes.mode7_text` scenario in section 6.1; modes 0-7 and 128-135, palette, border, cursor, flash | Synthetic plus system ROM | Host and Pi hashes |
+| `video.effects.*` | Mid-line ACCCON D, shadow double buffer, CRTC scrolling, split screen, interlaced fields | Synthetic plus system ROM | Host |
+| `video.teletext.*` | Mode 7 characters, graphics, attributes and flashing | Synthetic plus system ROM | Host |
+| `audio.*` | Tone frequency, volume steps, noise modes, envelope timing, capture length | Synthetic and test programs | Host; Pi platform check |
+| `serial.rs423.*` | Named ACIA, loopback, baud/format, flow control, overrun/IRQ and MOS stream scenarios in section 6.1 | Synthetic ROM; system ROM | Host and Pi fast |
+| `storage.cassette.*` | Named motor, tone timing, save/load round trip, bad block and baud-rate scenarios in section 6.1 | System ROM, synthetic ROM, tape capture | Host |
+| `printer.*`, `user_via.*` | Named Port A strobe, acknowledge/busy, MOS disable/enable, User VIA timers/registers and user-port IRQ scenarios in section 6.1 | System ROM, synthetic ROMs | Host and Pi fast |
+| `input.keyboard.*` | Every matrix key, Shift, Ctrl, keypad, BREAK, CTRL+BREAK, rollover, auto-repeat | System ROM | Host |
+| `input.mouse.*` | AMX quadrature pulses, direction bits, buttons, rate limit; 512 two-button profile | System ROM, support ROMs | Host |
+| `input.platform.*` | USB keyboard/mouse hot-plug and re-enumeration | None | Pi timed, manual-assisted |
+| `storage.dfs.*` | Format, catalogue, save, load, delete, write-back, read-only original | Floppy image | Host |
+| `storage.adfs.*` | ADFS floppy and hard-disc read/write, directories, free space | Floppy and BeebSCSI images | Host |
+| `storage.mmc.*` | `&FE1C` byte exchange, SD commands and timeouts, virtual FAT32 mapping, MMFS boot, `*CAT`/`*LOAD`/`*SAVE`/`*RENAME`/`*DELETE`, disc switching, bad or missing `BEEB.MMB`, original hash check | MMFS Master ROM, `BEEB.MMB`, temp copy | Host and Pi fast |
+| `storage.mmc.platform.*` | `/roms/mmc/BEEB.MMB` read on Pi SD, MMFS boot and transfer under load; no SD access on core 0 | MMFS Master ROM, `BEEB.MMB` | Pi fast and timed |
+| `storage.beebscsi.*` | SCSI identify/read/write, multiple LUNs, boot from hard disc, error cases | BeebSCSI `.dat`/`.dsc` | Host and Pi fast |
+| `storage.vfs.*` | VFS volume mount, file read, F-code SCSI data path | VFS ROM, Domesday data volume | Host |
+| `tube.turbo.*` | Tube probes, reset, FIFO sizes, IRQ/NMI/DRQ, Tube language and transfer checks | 65C102 assets | Host and Pi fast |
+| `tube.master512.*` | 80186 Tube registers, INT0, DMA0, boot monitor, DOS Plus I/O | Master 512 assets | Host and Pi fast |
+| `perf.host.*` | Cycles per emulated cycle and frame work time on the host | None or synthetic | Host |
+| `perf.pi.*` | Deadline misses, worst frame time, audio ring, FIFO errors, co-pro load | Assets or soak scenario | Pi timed |
+| `soak.*` | 30-minute Master 128, Turbo and Master 512 runs under idle and active load | Assets | Pi timed |
+| `platform.display.*` | Selected HDMI mode, frame interval, tear/flicker check | None | Pi timed, visual check |
+| `platform.audio.*` | 48 kHz HDMI output, 960 samples per field, no underrun | None | Pi timed |
+| `platform.storage.*` | SD/FAT reads, async disc service under host load | Assets | Pi timed |
+| `domesday.aiv.*` | LaserDisc media side, F-codes and video overlay, after v1 | AIV assets | Host |
+| `bridge.*` | External Tube/1 MHz GPIO bridge traffic, optional mode | Second Pi setup | Pi timed, hardware-in-loop |
+
+A single scenario should test one clear behaviour. A long demonstration is not
+a substitute for unit and timing tests.
+
+### 6.1 Explicit scenario coverage
+
+The scenario files below are written before the device code. Each test ID maps
+to one file under `test/scenarios/`. A scenario starts as `NOT RUN` until its
+emulator device exists. It passes only when every step and assertion passes.
+
+The C17 scenario loader parses the header fields and steps, unescapes quoted
+text (`\"`, `\\`, `\r`, `\n`) and checks scenario syntax. The host runner loads
+all `*.scn` files under `test/scenarios/` by default, or the files selected with
+`--scenario FILE`. It resolves logical assets from the asset index and passes a
+simple resolved map with each asset's path, size and SHA-256 to the C runner.
+The C runner checks each scenario's required assets. A missing required asset
+gives `NOT RUN` with the missing logical name in the detail. A size or SHA-256
+mismatch gives `ERROR` with `asset mismatch` and the asset name. A fully loaded
+scenario still gives `NOT RUN` until the emulator core can execute it. Run the
+whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
+`.jsonl`.
+
+#### Boot, MODE 7 and memory paging
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `boot.master128.basic` | `test/scenarios/boot/master128_basic.scn` | `master128_system_rom` | Cold boot shows `Acorn MOS` and `BASIC`, reaches the `>` prompt and runs `PRINT "BOOT-OK"`; screen shows `BOOT-OK`. |
+| `video.modes.mode7_text` | `test/scenarios/video/mode7_text.scn` | `master128_system_rom` | Cold boot reaches BASIC; `MODE 7` and `PRINT "MODE 7 TEXT OK"` run; the Mode 7 text snapshot contains `MODE 7 TEXT OK`. |
+| `synthetic.memory_paging` | `test/scenarios/synthetic/memory_paging.scn` | `synthetic_memory_paging_rom` | Test ROM checks ROM write protection, sideways RAM writes, 32 KB pair selection, ROMSEL readback and ACCCON X/E/D (ANDY/HAZEL) mapping; screen shows `PAGING READY` then `MEMORY PAGING PASS`. |
+
+#### RS423 serial
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `serial.rs423.acia_registers` | `test/scenarios/serial/rs423_acia_registers.scn` | `synthetic_rs423_rom` | Cold boot runs the ACIA test ROM; reset, status, TDRE/RDRF and control/command checks pass; screen shows `RS423 ACIA PASS`. |
+| `serial.rs423.tx_rx_loopback` | `test/scenarios/serial/rs423_tx_rx_loopback.scn` | `master128_system_rom` | BASIC enables RS423 input and output; `serial_rx` runs `PRINT "RX-OK"`; screen and TX capture contain `RX-OK`. |
+| `serial.rs423.baud_format` | `test/scenarios/serial/rs423_baud_format.scn` | `synthetic_rs423_rom` | Test ROM checks 75 to 19200 baud, 7/8 data bits, no/even/odd parity and 1/2 stop bits; screen shows `RS423 BAUD PASS`. |
+| `serial.rs423.flow_control` | `test/scenarios/serial/rs423_flow_control.scn` | `synthetic_rs423_rom` | CTS clear blocks transmit; CTS asserted releases it; DCD and break status and IRQs are checked; screen shows `RS423 FLOW PASS`. |
+| `serial.rs423.overrun_irq` | `test/scenarios/serial/rs423_overrun_irq.scn` | `synthetic_rs423_rom` | RX bytes arrive while interrupts are masked; overrun and IRQ flags are checked and cleared; screen shows `RS423 OVERRUN PASS`. |
+| `serial.rs423.mos_streams` | `test/scenarios/serial/rs423_mos_streams.scn` | `master128_system_rom` | BASIC selects RS423 output with OSBYTE 205/3; `PRINT "SERIAL-MOS-OK"` appears on screen and in the RS423 TX capture. |
+
+#### Cassette
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `storage.cassette.motor` | `test/scenarios/cassette/motor.scn` | `master128_system_rom` | `*MOTOR 1` and `*MOTOR 0` switch the relay; `expect_cassette_motor` sees on then off. |
+| `storage.cassette.tone_timing` | `test/scenarios/cassette/tone_timing.scn` | `synthetic_tape_rom`, `cassette_1200hz_capture` | Test ROM reads the 1200 Hz capture through the serial ULA and checks timing and ACIA status; screen shows `CASSETTE TONE PASS`. |
+| `storage.cassette.save_load_roundtrip` | `test/scenarios/cassette/save_load_roundtrip.scn` | `master128_system_rom` | `SAVE "TAPEDEMO"` writes a BASIC program, `capture_tape` stores the output, a cold reset then `replay_tape` and `LOAD` restores it; `LIST` shows `TAPE ROUNDTRIP`; motor goes on and off. |
+| `storage.cassette.bad_block` | `test/scenarios/cassette/bad_block.scn` | `master128_system_rom`, `cassette_bad_crc_capture` | Loading the corrupted capture reports `Data?` and does not hang. |
+| `storage.cassette.baud_rates` | `test/scenarios/cassette/baud_rates.scn` | `synthetic_tape_rom` | Test ROM checks 300 and 1200 baud selection, OSBYTE 140 and tone/clock switching; screen shows `CASSETTE BAUD PASS`. |
+
+#### Printer and User VIA devices
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `printer.via.port_a_strobe` | `test/scenarios/printer/via_port_a_strobe.scn` | `master128_system_rom` | `VDU 2,1,65,1,66,3` sends A and B; printer capture is `AB` with exactly two strobes. |
+| `printer.via.ack_busy` | `test/scenarios/printer/via_ack_busy.scn` | `synthetic_printer_rom` | With acknowledge off the ROM waits on `PRINTER WAIT`; acknowledge on completes `ACK-TEST` with eight strobes. |
+| `printer.mos.disable_enable` | `test/scenarios/printer/mos_disable_enable.scn` | `master128_system_rom` | `VDU 1` with the printer disabled gives no bytes and no strobes; after `VDU 2` one byte gives `C` and one strobe. |
+| `user_via.registers_timers` | `test/scenarios/printer/user_via_registers_timers.scn` | `synthetic_user_via_rom` | Test ROM checks DDR, ORA/ORB, T1/T2 one-shot and free-run, IFR/IER and PCR; screen shows `USER VIA REGS PASS`. |
+| `user_via.user_port_irq` | `test/scenarios/printer/user_via_user_port_irq.scn` | `synthetic_user_via_rom` | User port PB/CB1/CB2 input and output and the System IRQ path pass while the printer is idle; screen shows `USER VIA PORT PASS`. |
+
+#### Cartridge slots and ROMFS
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `cartridge.rom.slots0_1` | `test/scenarios/cartridge/rom_slots0_1.scn` | `master128_system_rom`, `cartridge_help_rom_a`, `cartridge_help_rom_b` | Rear socket ROMs appear in `*ROMS` as `CART-S0-OK` and `CART-S1-OK`; their service calls run. |
+| `cartridge.rom.slots2_3` | `test/scenarios/cartridge/rom_slots2_3.scn` | `master128_system_rom`, `cartridge_help_rom_c`, `cartridge_help_rom_d` | Front socket ROMs appear in `*ROMS` as `CART-S2-OK` and `CART-S3-OK`; their service calls run. |
+| `cartridge.rom.pair32k` | `test/scenarios/cartridge/rom_pair32k.scn` | `master128_system_rom`, `cartridge_pair_32k_rom` | A 32 KB pair in slots 0/1 appears as `PAIR LOWER` and `PAIR UPPER`; `*HELP` reports `PAIR BANK SWITCH OK` after ROMSEL/ROMQA selection. |
+| `cartridge.ram.read_write` | `test/scenarios/cartridge/ram_read_write.scn` | `synthetic_cart_ram_rom` | Test ROM writes and reads cartridge RAM in slots 0/1, survives a soft BREAK and shows `CART RAM PASS`. |
+| `cartridge.ifj.route` | `test/scenarios/cartridge/ifj_route.scn` | `synthetic_cart_ifj_rom` | IFJ and `OSBYTE 107` route FRED/JIM to the cartridge at 2 MHz and away from the 1 MHz bus; screen shows `CART IFJ PASS`. |
+| `cartridge.romfs.catalog` | `test/scenarios/cartridge/romfs_catalog.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*ROM` selects ROMFS and `*CAT` lists `README` and `HELLO`. |
+| `cartridge.romfs.read` | `test/scenarios/cartridge/romfs_read.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*LOAD "README"` puts `ROMFS-README-OK` at `&2100`; `*LOAD "HELLO"` puts `ROMFS-HELLO-OK` at `&2000`. |
+| `cartridge.romfs.run` | `test/scenarios/cartridge/romfs_run.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*RUN "RUNME"` executes from the cartridge ROMFS and shows `ROMFS-RUN-OK`. |
+
+## 7. Determinism, traces and goldens
+
+- Test time is the emulated master tick. Inputs are scheduled at an exact field
+  or tick. No test depends on how fast the host CPU is.
+- Initial RAM is filled with a documented pattern. Real hardware powers up with
+  junk, so tests that rely on uninitialised RAM state must say so.
+- Each test starts from a known CMOS image and a known ROM slot map. A changed
+  CMOS setting must be part of the scenario, not leftover state from an earlier
+  test.
+- Any random test uses a recorded seed.
+- The trace ring buffer records master tick, CPU PC, bus read/write, address,
+  data, device hit and interrupt changes. Full tracing may be enabled for CPU
+  tests. Normal runs keep only the last N events to avoid slowing the core.
+- A golden hash or image is changed only through an explicit update command.
+  The diff is reviewed before commit. A normal test run never updates a golden.
+- When a comparison fails, the report includes the actual frame or audio data
+  and the trace tail. This is enough to reproduce most faults.
+
+## 8. Results and artefacts
+
+Each test result records:
+
+- Test id, tags, machine model, scenario file version and asset hashes.
+- Status: `PASS`, `FAIL`, `NOT RUN` or `ERROR`.
+- Number of fields and master ticks, and the first failed step if any.
+- Host performance numbers or Pi timing counters where relevant.
+- Paths to captures and logs.
+
+The host runner writes a JSON report and a short text summary. It exits `0`
+when the suite has no `FAIL` or `ERROR` results, even if some results are
+`NOT RUN`. It exits `1` when any result is `FAIL` or `ERROR`, and `2` on a
+runner or input error.
+
+Artefacts on failure:
+
+- Frame capture as a PNG (host) or raw/BMP file later converted to PNG.
+- Last few seconds of audio as WAV.
+- Trace tail as CSV/JSONL.
+- State summary: PC, registers, ROMSEL, ACCCON, selected machine profile, Tube
+  and FIFO status, frame and audio counters.
+- The exact resolved scenario and hardware configuration.
+
+The Pi runner writes line-oriented results and raw captures to SD and prints the
+same lines to the serial console. The host converts these to the normal report
+format.
+
+## 9. Pi test runner
+
+The Pi runner has two jobs.
+
+**Fast functional smoke tests.** It runs selected boot, sideways, video hash,
+Tube and storage tests without wall-clock pacing. These are not performance
+claims; they prove that the Pi build of the same core behaves like the host
+build.
+
+**Timed tests.** It runs real-time checks with the 50 Hz and 48 kHz clocks:
+
+- Frame-start interval versus the 20 ms deadline.
+- Worst frame work time and missed-deadline count.
+- Audio ring low-water mark and underruns; sample count per field.
+- Tube FIFO errors and co-processor throughput.
+- SCSI, floppy and MMC service latency under host load.
+- RS423, cassette and printer captures do not stall the 50 Hz frame or audio
+  ring.
+- Optional screen captures and frame hashes for cross-checking with the host.
+
+The runner reads the test list and resolved asset paths from SD, so it does not
+need Python. It writes to a separate work directory and leaves the asset pack
+untouched.
+
+Some checks need a person:
+
+- The monitor must report that it is actually showing 50 Hz. The Pi can record
+  the selected mode and hardware-timed frame intervals, but it cannot prove
+  what the monitor panel displays.
+- USB unplug/replug is prompted by the runner on the serial console or screen.
+  The runner waits for the event and records pass or timeout.
+- Visual tearing, flicker and geometry are checked by eye for the final
+  acceptance run. The automated capture checks pixels and timing.
+
+## 10. Non-goals
+
+- The harness does not replace real hardware for analogue video artefacts,
+  genlock, RS423 electrical levels, cassette audio quality, printer mechanics
+  or LaserDisc video quality. It tests the guest-visible digital and register
+  behaviour.
+- It does not OCR arbitrary graphical screens. Mode 7 text check plus pixel
+  comparisons are enough for the target software list.
+- It does not distribute ROMs, disc images or golden screenshots of copyrighted
+  software.
+- It does not use a third-party test framework that must run on the bare-metal
+  Pi. The Python host runner and the C scenario engine are small and controlled
+  by this project.
