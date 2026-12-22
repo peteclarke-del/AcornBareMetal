@@ -220,6 +220,86 @@ static void test_write_mfm_side1(void)
     CHECK((st & 0x10) != 0);
 }
 
+static void test_read_address(void)
+{
+    static uint8_t img[ADL_SIZE];
+    uint8_t id[6];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 2, 16, 1, 1);
+    wd1770_select(&f, 0, 0, 1, now);
+    seek(&f, 12);
+    st = command(&f, 0xC0, id, NULL, &n, sizeof id);
+    CHECK(st == 0x80);
+    CHECK(n == 6);
+    CHECK(id[0] == 12 && id[1] == 0 && id[2] < 16 && id[3] == 1);
+    CHECK(f.sector == 12);
+    uint16_t crc = 0xFFFF;
+    const uint8_t field[8] = {0xA1, 0xA1, 0xA1, 0xFE, id[0], id[1], id[2], 1};
+    for (int i = 0; i < 8; i++)
+    {
+        crc ^= (uint16_t)(field[i] << 8);
+        for (int b = 0; b < 8; b++)
+            crc = (uint16_t)(crc & 0x8000u ? ((unsigned)crc << 1) ^ 0x1021u
+                                             : (unsigned)crc << 1);
+    }
+    CHECK(id[4] == (crc >> 8) && id[5] == (crc & 0xFF));
+}
+
+static size_t put(uint8_t *s, size_t at, uint8_t v, int count)
+{
+    for (int i = 0; i < count; i++)
+        s[at++] = v;
+    return at;
+}
+
+static void test_format(void)
+{
+    static uint8_t img[DFS_SIZE];
+    static uint8_t stream[3125];
+    size_t at = 0;
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(img, 1, 10);
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 1, 10, 0, 1);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 3);
+
+    at = put(stream, at, 0xFF, 16);
+    for (int r = 0; r < 10; r++)
+    {
+        at = put(stream, at, 0x00, 6);
+        stream[at++] = 0xFE;
+        stream[at++] = 3;
+        stream[at++] = 0;
+        stream[at++] = (uint8_t)((r * 3) % 10);
+        stream[at++] = 1;
+        stream[at++] = 0xF7;
+        at = put(stream, at, 0xFF, 11);
+        at = put(stream, at, 0x00, 6);
+        stream[at++] = 0xFB;
+        at = put(stream, at, (uint8_t)(0xE0 + r), 256);
+        stream[at++] = 0xF7;
+        at = put(stream, at, 0xFF, 16);
+    }
+    put(stream, at, 0xFF, (int)(sizeof stream - at));
+
+    st = command(&f, 0xF0, NULL, stream, &n, sizeof stream);
+    CHECK(st == 0x80);
+    CHECK(n >= 3000);
+    CHECK(img[(3 * 10 + 0) * 256] == 0xE0);
+    CHECK(img[(3 * 10 + 3) * 256 + 255] == 0xE1);
+    CHECK(img[(3 * 10 + 7) * 256 + 128] == 0xE9);
+    CHECK(img[(2 * 10 + 9) * 256 + 255] == pattern(0, 2, 9, 255));
+    CHECK(img[(4 * 10) * 256] == pattern(0, 4, 0, 0));
+}
+
 static void test_no_disc(void)
 {
     wd1770_t f;
@@ -240,6 +320,8 @@ int main(void)
     test_spinup_and_seek();
     test_read();
     test_write_mfm_side1();
+    test_read_address();
+    test_format();
     test_no_disc();
     if (failures != 0)
     {
