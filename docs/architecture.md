@@ -303,7 +303,8 @@ are handled by MOS; the model does not interpret printer control languages.
 **Floppy.** The WD1770 sits at `&FE28-&FE2B` with drive control at `&FE24`.
 It needs command execution timing, track/sector registers, status bits, data
 transfer, interrupts and motor/drive selection. DFS and ADFS use it in
-different ways. Images are stored as files on the SD card.
+different ways. Images are stored as files on the SD card or read from a real
+drive through a Greaseweazle (section 7.7).
 
 **Cartridges and expansion.** Cartridge slots 0-3 are two sockets of two 16 KB
 banks each: the rear socket is slots 0/1 and the front socket is slots 2/3.
@@ -738,24 +739,61 @@ a narrow C bus interface. CPU acceptance is not "it boots BASIC". Each model
 must pass functional and cycle-timing tests, including bus-cycle traces,
 before it is used for video or Tube work.
 
-### 7.7 Configuration and ROM loading
+### 7.7 Configuration, runtime menu and media
 
-The SD card holds a small text configuration, ROM images and media. A proposed
-layout (names are illustrative, not final code):
+The SD card holds a text configuration, ROM images and media:
 
 ```text
-/config/acorn.ini     machine model, coprocessor, video mode, ROM slots, input
-/roms/                user-supplied system ROM and sideways ROM images
+/config/acorn.ini     saved machine configurations
+/roms/<machine>/      system and sideways ROM images, one folder per machine family
 /roms/mmc/BEEB.MMB    MMFS MMB container, read/written through the emulated MMC card
-/media/               floppy and hard-disc images
-/cmos.bin             persistent RTC/CMOS bytes
+/media/               floppy, tape and hard-disc images, any folder layout
+/cmos/<model>.bin     persistent RTC/CMOS bytes per model
 ```
 
-The configuration describes the machine as hardware: model, RAM size,
-coprocessor type and clock, slot contents and write permissions, disc images,
-video output mode, mouse profile and keyboard layout. It does not contain
-"patches" for particular programs. The command line or a front-end menu may
-select between saved configurations.
+A configuration describes the machine as hardware: model, RAM size,
+coprocessor type and clock, slot contents and write permissions, VideoNuLA,
+disc images, mouse profile, joystick mapping and keyboard layout. It contains
+no patches for particular programs.
+
+**Runtime menu.** A hotkey opens an on-screen menu, drawn by the presenter on
+core 2 over the paused machine. It selects the machine (Master 128, Master
+Compact, Model B, B+, Electron or Atom, as each is supported) and that
+machine's options, and saves them as a named configuration. Changes that need
+a reset are held as pending until "Apply and reset" is chosen, which powers
+the emulated machine off and on with the new settings. Each option applies in
+one of three ways:
+
+| Applies | Options |
+| --- | --- |
+| Immediately | Disc and tape insert/eject, write protect, VideoNuLA fitted or not, mouse and joystick mapping, display scaling, audio volume |
+| On BREAK | Sideways ROM and RAM slot contents |
+| Apply and reset | Machine, coprocessor type and clock, RAM size, 1 MHz bus devices |
+
+Removing VideoNuLA at run time makes `&FE22`/`&FE23` mirror `&FE20`/`&FE21`
+again and drops its palette and attribute state, as unplugging it would.
+
+**Disc images.** The menu browses the SD card and mounts images into the
+emulated drives: `.ssd` and `.dsd` (DFS), `.adf`, `.adl` and `.adm` (ADFS),
+and `.img` by size. A double-sided image occupies both surfaces of one drive,
+so the DFS sees drives 0 and 2. Writes go back to the image file through
+core 3; a write-protected image rejects them as a real disc would.
+
+**Greaseweazle.** A Greaseweazle on a Pi USB port reads real BBC and Electron
+floppies. Core 3 speaks the Greaseweazle USB protocol, captures flux and
+decodes it: FM for single-density DFS (10 sectors of 256 bytes) and MFM for
+ADFS and double-density DFS (16 sectors of 256 bytes). Two modes are offered:
+
+- copy the whole disc into an image on the SD card, then mount it;
+- mount the physical drive directly. Tracks are read on first access and
+  cached, so the emulated WD1770 sees normal sector timing after the first
+  read of each track.
+
+Writing back to a real disc comes later and needs explicit confirmation in the
+menu. The protocol follows Greaseweazle's own host tools (public domain). The
+Acorn format table follows AcornFileForge's Greaseweazle layer (MIT).
+Circle's USB CDC serial support has to be confirmed on the Pi 3B+ before this
+work starts.
 
 The Master's system ROM is mandatory for boot. Without it the firmware shows a
 clear diagnostic on screen and serial console; it does not pretend to be a

@@ -10,8 +10,10 @@ The target is a full-speed Master at a real 50 Hz HDMI refresh, with:
 - every sideways slot usable as ROM or RAM, for application ROMs such as View
   and ViewSheet and support ROMs such as the AMX mouse ROM;
 - USB keyboard, and a USB mouse presented as an AMX mouse on the User VIA;
-- an optional VideoNuLA, for its 4096-colour palette, attribute modes and
-  pixel scrolling;
+- hardware options, VideoNuLA among them, switched at run time from an
+  on-screen menu;
+- disc images browsed on the SD card and mounted in the emulated drives,
+  and real BBC and Electron floppies read through a USB Greaseweazle;
 - MMC storage through the unmodified MMFS 1.60 Master ROM and a `BEEB.MMB`
   container on the SD card;
 - Tube coprocessors and 1 MHz bus devices on the same Pi, based on
