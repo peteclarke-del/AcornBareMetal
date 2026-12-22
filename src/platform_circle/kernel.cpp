@@ -1065,6 +1065,48 @@ extern "C" int bbc_circle_check_proof(const char *proof_id, char *detail,
         return -1;
     }
 
+#ifdef BBC_QEMU
+    // QEMU's raspi3b machine reports a Pi 3 Model B. Run what it emulates and
+    // leave timing, HDMI, audio and hot-plug to the real board.
+    if (model != MachineModel3B) {
+        fmt_detail(detail, cap,
+                   "QEMU image expects the raspi3b machine; this board "
+                   "reports %s", name);
+        return 0;
+    }
+    if (strcmp(proof_id, "pi3b.boot") == 0) {
+        fmt_detail(detail, cap,
+                   "Circle %s booted in AArch64 under QEMU raspi3b",
+                   CIRCLE_VERSION_STRING);
+        return 1;
+    }
+    if (strcmp(proof_id, "pi3b.hdmi_720p50") == 0 ||
+        strcmp(proof_id, "pi3b.soak_30min") == 0) {
+        fmt_detail(detail, cap,
+                   "NOT RUN: QEMU has no HDMI mode or real vsync; %s needs "
+                   "a Pi 3B+", proof_id);
+        return -1;
+    }
+    if (strcmp(proof_id, "pi3b.audio_48khz_960_samples") == 0) {
+        fmt_detail(detail, cap,
+                   "NOT RUN: QEMU raspi3b has no HDMI audio; %s needs a "
+                   "Pi 3B+", proof_id);
+        return -1;
+    }
+    if (strcmp(proof_id, "pi3b.usb_hid_hotplug") == 0) {
+        fmt_detail(detail, cap,
+                   "NOT RUN: hot-plug needs devices replugged by hand on a "
+                   "Pi 3B+");
+        return -1;
+    }
+    if (strcmp(proof_id, "pi3b.sd_fat") == 0) {
+        return check_sd_fat(detail, cap);
+    }
+    if (strcmp(proof_id, "pi3b.four_cores_timer") == 0) {
+        return check_cores_timer(detail, cap);
+    }
+#endif
+
     if (strcmp(proof_id, "pi3b.boot") == 0) {
         if (model == MachineModel3BPlus) {
             fmt_detail(detail, cap,

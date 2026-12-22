@@ -77,8 +77,12 @@ Or run the script directly:
 tools/build_pi_phase0.sh /path/to/circle
 ```
 
-The script stages the build in `build/pi-phase0` and writes
-`build/pi-phase0/kernel8.img`. Set `PREFIX64=...` if needed, for example:
+The script stages the build in `build/pi-phase0-pi3` and writes
+`build/pi-phase0-pi3/kernel8.img`. Given a Circle tree built by
+`tools/build_circle.sh qemu`, it builds the QEMU image in
+`build/pi-phase0-qemu` instead. That image reports as `qemu-raspi3b`, runs the
+boot, SD/FAT and cores checks, and reports the HDMI, audio, hot-plug, soak and
+throughput checks as `NOT RUN`. Set `PREFIX64=...` if needed, for example:
 
 ```sh
 PREFIX64=aarch64-none-elf- tools/build_pi_phase0.sh /path/to/circle
@@ -92,7 +96,7 @@ Copy these files to the root of the FAT32 partition:
 bootcode.bin
 start.elf
 fixup.dat
-kernel8.img          (from build/pi-phase0/kernel8.img)
+kernel8.img          (from build/pi-phase0-pi3/kernel8.img)
 config.txt
 cmdline.txt
 ```

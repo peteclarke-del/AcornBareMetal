@@ -1404,8 +1404,8 @@ static void test_pi_throughput_proof(bbc_test_context_t *ctx)
     if (platform->kind == NULL || strcmp(platform->kind, "pi") != 0) {
         bbc_test_not_run(ctx,
                          "NOT RUN: Pi 3B+ throughput proof needs the Pi "
-                         "Circle platform backend and real hardware; this "
-                         "is the host build");
+                         "Circle platform backend on real hardware; this is "
+                         "a host or QEMU build");
         return;
     }
 

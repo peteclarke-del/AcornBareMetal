@@ -47,8 +47,13 @@ static void pi_run_platform_proof(bbc_test_context_t *ctx,
 }
 
 static const bbc_platform_t s_pi_platform = {
+#ifdef BBC_QEMU
+    .name = "qemu-raspi3b",
+    .kind = "qemu",
+#else
     .name = "pi3b",
     .kind = "pi",
+#endif
     .now_ns = pi_now_ns,
     .run_platform_proof = pi_run_platform_proof,
     .describe = pi_describe,

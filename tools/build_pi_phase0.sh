@@ -38,6 +38,15 @@ if ! command -v "${PREFIX64}gcc" >/dev/null 2>&1; then
     exit 2
 fi
 
+# A Circle tree built by tools/build_circle.sh qemu makes the QEMU image.
+if grep -q 'LEAVE_QEMU_ON_HALT' "$CIRCLEHOME/Config.mk" 2>/dev/null; then
+    VARIANT=qemu
+    VARIANT_DEFINE=-DBBC_QEMU=1
+else
+    VARIANT=pi3
+    VARIANT_DEFINE=
+fi
+
 # Make cannot handle spaces in Circle's include and library paths, so the
 # build reaches Circle through a link in the system temp folder.
 LINKDIR="$(mktemp -d)"
@@ -45,7 +54,7 @@ trap 'rm -r "$LINKDIR"' EXIT
 ln -s "$CIRCLEHOME" "$LINKDIR/circle"
 CIRCLEHOME="$LINKDIR/circle"
 
-STAGE="$ROOT/build/pi-phase0"
+STAGE="$ROOT/build/pi-phase0-$VARIANT"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/test/cpu"
 cp -R "$ROOT/src" "$STAGE/src"
@@ -81,7 +90,7 @@ LIBS := \\
 	\$(CIRCLEHOME)/lib/fs/libfs.a \\
 	\$(CIRCLEHOME)/lib/libcircle.a
 
-DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE
+DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE $VARIANT_DEFINE
 CFLAGS += -I src/harness -I src/platform -I src/platform_circle \\
 	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
 
