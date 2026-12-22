@@ -23,6 +23,7 @@ enum
     M_APPLY,
     M_BREAK,
     M_POWER,
+    M_REMOTE,
     M_SAVE,
     M_COUNT
 };
@@ -180,6 +181,11 @@ int bbc_menu_drive(const bbc_menu_t *menu)
 void bbc_menu_set_status(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->status, sizeof(menu->status), text);
+}
+
+void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
+{
+    set_text(menu->remote_info, sizeof(menu->remote_info), text);
 }
 
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
@@ -526,6 +532,14 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         cycle_machine(menu, key == BBC_MENU_KEY_LEFT ? -1 : 1);
         return BBC_MENU_NONE;
     }
+    if (item == M_REMOTE &&
+        (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_RIGHT ||
+         key == BBC_MENU_KEY_ENTER))
+    {
+        menu->edit.net.remote = !menu->edit.net.remote;
+        menu->running.net.remote = menu->edit.net.remote;
+        return BBC_MENU_REMOTE;
+    }
     if (key == BBC_MENU_KEY_DELETE &&
         (item == M_DRIVE0 || item == M_DRIVE1) &&
         menu->edit.drive[drive].path[0] != '\0')
@@ -767,6 +781,12 @@ static void draw_main(bbc_menu_t *menu)
             break;
         case M_POWER:
             put_item(menu, row, sel, "Power off and on", "");
+            break;
+        case M_REMOTE:
+            put_item(menu, row, sel, "Remote display",
+                     !menu->edit.net.remote            ? "Off"
+                     : menu->remote_info[0] != '\0' ? menu->remote_info
+                                                     : "On");
             break;
         default:
             put_item(menu, row, sel, "Save settings", BBC_CONFIG_FILE);

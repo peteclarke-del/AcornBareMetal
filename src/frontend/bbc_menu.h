@@ -54,6 +54,9 @@ typedef enum
     /* Put the configured image in drive bbc_menu_drive(), or take it out
      * if the configuration has none. Also used for write protect. */
     BBC_MENU_DRIVE,
+    /* Start or stop the remote display as bbc_menu_config()->net.remote
+     * says. It applies at once, so the running configuration follows. */
+    BBC_MENU_REMOTE,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE
 } bbc_menu_action_t;
@@ -95,6 +98,7 @@ typedef struct
     int truncated;
 
     char status[BBC_MENU_COLS + 1];
+    char remote_info[BBC_MENU_COLS + 1];
     bbc_menu_list_fn list;
     void *list_context;
 
@@ -113,6 +117,10 @@ const bbc_config_t *bbc_menu_config(const bbc_menu_t *menu);
 int bbc_menu_drive(const bbc_menu_t *menu);
 /* A line for the foot of the screen, such as an error from the host. */
 void bbc_menu_set_status(bbc_menu_t *menu, const char *text);
+/* What the Remote display row shows while it is on, such as
+ * "On  10.0.2.15:5900" or "On  waiting for network". It is kept until
+ * changed. */
+void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text);
 /* What drive d really holds, as when the host could not make the change
  * the menu asked for. */
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,

@@ -113,10 +113,38 @@ static void test_main_page(void)
           selected("Save settings"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SAVE);
     CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
+          selected("Remote display"));
+    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
           press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_POWER);
     CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
           press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_BREAK);
     CHECK(screen_has("Drive 0          (empty)"));
+}
+
+static void test_remote(void)
+{
+    open_menu();
+    press(BBC_MENU_KEY_END, 1);
+    press(BBC_MENU_KEY_UP, 1);
+    CHECK(selected("Remote display") && screen_has("Remote display   Off"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
+    CHECK(bbc_menu_config(&menu)->net.remote == 1);
+    CHECK(menu.running.net.remote == 1);
+    CHECK(screen_has("Remote display   On"));
+    CHECK(!screen_has("changes waiting"));
+    bbc_menu_set_remote_info(&menu, "On  10.0.2.15:5900");
+    CHECK(screen_has("Remote display   On  10.0.2.15:5900"));
+    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_REMOTE);
+    CHECK(bbc_menu_config(&menu)->net.remote == 0);
+    CHECK(screen_has("Remote display   Off") && !screen_has("10.0.2.15"));
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_REMOTE);
+    CHECK(bbc_menu_config(&menu)->net.remote == 1);
+    CHECK(screen_has("10.0.2.15:5900"));
+    /* A machine change still counts as waiting, with the remote on. */
+    press(BBC_MENU_KEY_HOME, 1);
+    press(BBC_MENU_KEY_DOWN, 1);
+    press(BBC_MENU_KEY_RIGHT, 1);
+    CHECK(screen_has("changes waiting"));
 }
 
 static void test_disc_browse(void)
@@ -325,6 +353,7 @@ static void test_usb_keys(void)
 int main(void)
 {
     test_main_page();
+    test_remote();
     test_disc_browse();
     test_bad_folders();
     test_machine_and_roms();
