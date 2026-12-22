@@ -1865,6 +1865,7 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
 {
     const uint8_t *screen;
     size_t pos = 0;
+    unsigned start = 0;
     int row;
     int col;
 
@@ -1880,11 +1881,20 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
     screen = (machine->acccon & 0x01u) != 0u
                  ? machine->lynne + 0x4C00u
                  : machine->base + 0x7C00u;
+    /* With MA13 set the CRTC addresses the 1 KB MODE 7 screen, and the MOS
+     * scrolls it by moving the start address round that buffer. */
+    if ((machine->crtc[12] & 0x20u) != 0u)
+    {
+        start = ((unsigned)machine->crtc[12] << 8) | machine->crtc[13];
+    }
     for (row = 0; row < BBC_MACHINE_TEXT_ROWS; row++)
     {
         for (col = 0; col < BBC_MACHINE_TEXT_COLS; col++)
         {
-            unsigned char ch = (unsigned char)(screen[row * BBC_MACHINE_TEXT_COLS + col] & 0x7Fu);
+            unsigned offset = start + (unsigned)(row * BBC_MACHINE_TEXT_COLS +
+                                                 col);
+            unsigned char ch =
+                (unsigned char)(screen[offset & 0x3FFu] & 0x7Fu);
             if (pos + 2u >= cap)
             {
                 out[pos] = '\0';
