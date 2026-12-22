@@ -58,6 +58,24 @@ static void set_text(char *dst, size_t cap, const char *src)
     dst[n] = '\0';
 }
 
+static char lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+}
+
+static int compare_nocase(const char *a, const char *b)
+{
+    for (; *a != '\0' && lower(*a) == lower(*b); a++, b++)
+    {
+    }
+    return (unsigned char)lower(*a) - (unsigned char)lower(*b);
+}
+
+static bbc_config_model_t *edit_model(bbc_menu_t *menu)
+{
+    return &menu->edit.model[menu->edit.machine];
+}
+
 static int pending(const bbc_menu_t *menu)
 {
     return menu->edit.machine != menu->running.machine ||
@@ -156,6 +174,248 @@ void bbc_menu_clear_drive(bbc_menu_t *menu, int drive)
     }
 }
 
+/* ---- File browser ---- */
+
+static void add_entry(void *list, const char *name, int is_dir)
+{
+    bbc_menu_t *menu = list;
+    bbc_menu_entry_t *e;
+    bbc_disc_layout_t layout;
+    int sides;
+
+    if (name[0] == '.' || strlen(name) >= BBC_CONFIG_PATH_MAX)
+    {
+        return;
+    }
+    if (!is_dir && menu->target <= T_DRIVE1 &&
+        bbc_config_disc_kind(name, &layout, &sides) != 0)
+    {
+        return;
+    }
+    if (menu->entry_count == BBC_MENU_ENTRIES)
+    {
+        menu->truncated = 1;
+        return;
+    }
+    e = &menu->entries[menu->entry_count++];
+    set_text(e->name, sizeof(e->name), name);
+    e->is_dir = (uint8_t)(is_dir != 0);
+}
+
+static int entry_before(const bbc_menu_entry_t *a, const bbc_menu_entry_t *b)
+{
+    if (strcmp(a->name, "..") == 0)
+    {
+        return 1;
+    }
+    if (strcmp(b->name, "..") == 0)
+    {
+        return 0;
+    }
+    if (a->is_dir != b->is_dir)
+    {
+        return a->is_dir > b->is_dir;
+    }
+    return compare_nocase(a->name, b->name) < 0;
+}
+
+static void sort_entries(bbc_menu_t *menu)
+{
+    for (int i = 1; i < menu->entry_count; i++)
+    {
+        bbc_menu_entry_t e = menu->entries[i];
+        int j = i;
+
+        for (; j > 0 && entry_before(&e, &menu->entries[j - 1]); j--)
+        {
+            menu->entries[j] = menu->entries[j - 1];
+        }
+        menu->entries[j] = e;
+    }
+}
+
+/* List a folder into the browser. -1 if it cannot be read. */
+static int load_folder(bbc_menu_t *menu, const char *folder)
+{
+    char saved[BBC_CONFIG_PATH_MAX];
+
+    if (menu->list == NULL)
+    {
+        return -1;
+    }
+    set_text(saved, sizeof(saved), folder);
+    menu->entry_count = 0;
+    menu->truncated = 0;
+    if (saved[0] != '\0')
+    {
+        set_text(menu->entries[0].name, BBC_CONFIG_PATH_MAX, "..");
+        menu->entries[0].is_dir = 1;
+        menu->entry_count = 1;
+    }
+    if (menu->list(menu->list_context, saved, add_entry, menu) != 0)
+    {
+        menu->entry_count = 0;
+        /* Keep showing the folder the browser was in. */
+        if (menu->page == PAGE_BROWSE && strcmp(saved, menu->folder) != 0)
+        {
+            (void)load_folder(menu, menu->folder);
+        }
+        return -1;
+    }
+    sort_entries(menu);
+    set_text(menu->folder, sizeof(menu->folder), saved);
+    go_page(menu, PAGE_BROWSE, 0);
+    if (menu->truncated)
+    {
+        bbc_menu_set_status(menu, "Too many files: showing the first 400");
+    }
+    else
+    {
+        menu->status[0] = '\0';
+    }
+    return 0;
+}
+
+static char *target_path(bbc_menu_t *menu, int target)
+{
+    bbc_config_model_t *m = edit_model(menu);
+
+    switch (target)
+    {
+    case T_DRIVE0:
+    case T_DRIVE1:
+        return menu->edit.drive[target - T_DRIVE0].path;
+    case T_SYSTEM:
+        return m->system_rom;
+    case T_FONT:
+        return m->font_rom;
+    default:
+        return m->slot[target - T_SLOT0].path;
+    }
+}
+
+/* Start in the folder of the current file, else the last one used. */
+static void browse(bbc_menu_t *menu, int target)
+{
+    char folder[BBC_CONFIG_PATH_MAX];
+    const char *path = target_path(menu, target);
+    const char *slash = strrchr(path, '/');
+
+    menu->target = target;
+    if (path[0] != '\0')
+    {
+        size_t n = slash != NULL ? (size_t)(slash - path) : 0u;
+
+        memcpy(folder, path, n);
+        folder[n] = '\0';
+    }
+    else
+    {
+        set_text(folder, sizeof(folder), menu->folder);
+    }
+    if (load_folder(menu, folder) != 0 && load_folder(menu, "") != 0)
+    {
+        bbc_menu_set_status(menu, "Cannot read the SD card");
+    }
+}
+
+static int back_page(const bbc_menu_t *menu)
+{
+    return menu->target <= T_DRIVE1 ? PAGE_MAIN : PAGE_ROMS;
+}
+
+static int back_cursor(const bbc_menu_t *menu)
+{
+    if (menu->target <= T_DRIVE1)
+    {
+        return menu->target == T_DRIVE0 ? M_DRIVE0 : M_DRIVE1;
+    }
+    if (menu->target == T_SYSTEM)
+    {
+        return R_SYSTEM;
+    }
+    if (menu->target == T_FONT)
+    {
+        return R_FONT;
+    }
+    return 2 + (BBC_MACHINE_SLOT_COUNT - 1 - (menu->target - T_SLOT0));
+}
+
+static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
+{
+    const bbc_menu_entry_t *e = &menu->entries[menu->cursor];
+    char path[BBC_CONFIG_PATH_MAX];
+    int n;
+
+    if (menu->entry_count == 0)
+    {
+        return BBC_MENU_NONE;
+    }
+    if (strcmp(e->name, "..") == 0)
+    {
+        char *slash;
+
+        set_text(path, sizeof(path), menu->folder);
+        slash = strrchr(path, '/');
+        if (slash != NULL)
+        {
+            *slash = '\0';
+        }
+        else
+        {
+            path[0] = '\0';
+        }
+        if (load_folder(menu, path) != 0)
+        {
+            bbc_menu_set_status(menu, "Cannot read that folder");
+        }
+        return BBC_MENU_NONE;
+    }
+    n = menu->folder[0] != '\0'
+            ? bbc_snprintf(path, sizeof(path), "%s/%s", menu->folder, e->name)
+            : bbc_snprintf(path, sizeof(path), "%s", e->name);
+    if (n < 0 || (size_t)n >= sizeof(path))
+    {
+        bbc_menu_set_status(menu, "Path too long");
+        return BBC_MENU_NONE;
+    }
+    if (e->is_dir)
+    {
+        if (load_folder(menu, path) != 0)
+        {
+            bbc_menu_set_status(menu, "Cannot read that folder");
+        }
+        return BBC_MENU_NONE;
+    }
+    set_text(target_path(menu, menu->target), BBC_CONFIG_PATH_MAX, path);
+    go_page(menu, back_page(menu), back_cursor(menu));
+    if (menu->target <= T_DRIVE1)
+    {
+        menu->drive = menu->target - T_DRIVE0;
+        menu->running.drive[menu->drive] = menu->edit.drive[menu->drive];
+        return BBC_MENU_DRIVE;
+    }
+    if (menu->target >= T_SLOT0)
+    {
+        edit_model(menu)->slot[menu->target - T_SLOT0].kind = BBC_SLOT_ROM;
+    }
+    return BBC_MENU_NONE;
+}
+
+static void jump_to_letter(bbc_menu_t *menu, int key)
+{
+    for (int i = 1; i <= menu->entry_count; i++)
+    {
+        int at = (menu->cursor + i) % menu->entry_count;
+
+        if (lower(menu->entries[at].name[0]) == lower((char)key))
+        {
+            move_cursor(menu, at);
+            return;
+        }
+    }
+}
+
 int bbc_menu_usb_key(uint8_t usage, uint8_t modifiers)
 {
     static const char digits[] = "1234567890";
@@ -249,11 +509,18 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
     case M_MACHINE:
         cycle_machine(menu);
         return BBC_MENU_NONE;
+    case M_DRIVE0:
+    case M_DRIVE1:
+        browse(menu, drive == 0 ? T_DRIVE0 : T_DRIVE1);
+        return BBC_MENU_NONE;
     case M_PROTECT0:
     case M_PROTECT1:
         menu->edit.drive[drive].write_protect =
             !menu->edit.drive[drive].write_protect;
         return drive_changed(menu, drive);
+    case M_ROMS:
+        go_page(menu, PAGE_ROMS, 0);
+        return BBC_MENU_NONE;
     case M_APPLY:
         menu->running = menu->edit;
         return BBC_MENU_APPLY;
@@ -266,6 +533,72 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
     default:
         return BBC_MENU_NONE;
     }
+}
+
+static int row_target(int row)
+{
+    if (row == R_SYSTEM)
+    {
+        return T_SYSTEM;
+    }
+    if (row == R_FONT)
+    {
+        return T_FONT;
+    }
+    return T_SLOT0 + (BBC_MACHINE_SLOT_COUNT - 1 - (row - 2));
+}
+
+static bbc_menu_action_t roms_key(bbc_menu_t *menu, int key)
+{
+    int target = row_target(menu->cursor);
+    bbc_config_model_t *m = edit_model(menu);
+    bbc_config_slot_t *slot =
+        target >= T_SLOT0 ? &m->slot[target - T_SLOT0] : NULL;
+
+    if (key == BBC_MENU_KEY_BACK)
+    {
+        go_page(menu, PAGE_MAIN, M_ROMS);
+    }
+    else if (key == BBC_MENU_KEY_ENTER)
+    {
+        browse(menu, target);
+    }
+    else if (key == BBC_MENU_KEY_DELETE)
+    {
+        char *path = target_path(menu, target);
+
+        memset(path, 0, BBC_CONFIG_PATH_MAX);
+        if (slot != NULL)
+        {
+            slot->kind = BBC_SLOT_EMPTY;
+        }
+    }
+    else if ((key == 'r' || key == 'R') && slot != NULL)
+    {
+        memset(slot->path, 0, sizeof(slot->path));
+        slot->kind = slot->kind == BBC_SLOT_RAM ? BBC_SLOT_EMPTY
+                                                : BBC_SLOT_RAM;
+    }
+    return BBC_MENU_NONE;
+}
+
+static bbc_menu_action_t browse_key(bbc_menu_t *menu, int key)
+{
+    if (key == BBC_MENU_KEY_BACK)
+    {
+        go_page(menu, back_page(menu), back_cursor(menu));
+        menu->status[0] = '\0';
+        return BBC_MENU_NONE;
+    }
+    if (key == BBC_MENU_KEY_ENTER)
+    {
+        return choose_entry(menu);
+    }
+    if (key > ' ' && key < 0x7F && menu->entry_count > 0)
+    {
+        jump_to_letter(menu, key);
+    }
+    return BBC_MENU_NONE;
 }
 
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
@@ -295,7 +628,15 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
     default:
         break;
     }
-    return main_key(menu, key);
+    switch (menu->page)
+    {
+    case PAGE_ROMS:
+        return roms_key(menu, key);
+    case PAGE_BROWSE:
+        return browse_key(menu, key);
+    default:
+        return main_key(menu, key);
+    }
 }
 
 /* ---- Drawing ---- */
@@ -399,6 +740,66 @@ static void draw_main(bbc_menu_t *menu)
     }
 }
 
+static void draw_roms(bbc_menu_t *menu)
+{
+    const bbc_config_model_t *m = edit_model(menu);
+
+    for (int i = menu->top; i < R_COUNT && i < menu->top + LIST_ROWS; i++)
+    {
+        int row = LIST_ROW + i - menu->top;
+        int sel = i == menu->cursor;
+        int target = row_target(i);
+        char label[24];
+
+        if (target == T_SYSTEM)
+        {
+            put_item(menu, row, sel, "System ROM",
+                     m->system_rom[0] != '\0' ? m->system_rom : "(none)");
+        }
+        else if (target == T_FONT)
+        {
+            put_item(menu, row, sel, "Character ROM",
+                     m->font_rom[0] != '\0' ? m->font_rom : "(none)");
+        }
+        else
+        {
+            const bbc_config_slot_t *s = &m->slot[target - T_SLOT0];
+
+            (void)bbc_snprintf(label, sizeof(label), "Slot %d",
+                               target - T_SLOT0);
+            put_item(menu, row, sel, label,
+                     s->kind == BBC_SLOT_RAM   ? "sideways RAM"
+                     : s->kind == BBC_SLOT_ROM ? s->path
+                                               : "(empty)");
+        }
+    }
+}
+
+static void draw_browse(bbc_menu_t *menu)
+{
+    char line[BBC_MENU_COLS + 1];
+    int visible = visible_rows(menu);
+
+    (void)bbc_snprintf(line, sizeof(line), " Folder: /%s", menu->folder);
+    put_row(menu, LIST_ROW, BBC_MENU_CELL_DIM, line);
+    if (menu->entry_count == 0)
+    {
+        put_row(menu, LIST_ROW + 1, BBC_MENU_CELL_TEXT, "  (nothing here)");
+    }
+    for (int i = menu->top; i < menu->entry_count && i < menu->top + visible;
+         i++)
+    {
+        const bbc_menu_entry_t *e = &menu->entries[i];
+
+        (void)bbc_snprintf(line, sizeof(line), "  %s%s", e->name,
+                           e->is_dir ? "/" : "");
+        put_row(menu, LIST_ROW + 1 + i - menu->top,
+                i == menu->cursor ? BBC_MENU_CELL_SELECTED
+                                  : BBC_MENU_CELL_TEXT,
+                line);
+    }
+}
+
 void bbc_menu_render(bbc_menu_t *menu)
 {
     static const char *const help[] = {
@@ -420,7 +821,18 @@ void bbc_menu_render(bbc_menu_t *menu)
     (void)bbc_snprintf(title, sizeof(title), "%s  -  %s", titles[menu->page],
                        bbc_config_model_title(menu->running.machine));
     put_row(menu, 0, BBC_MENU_CELL_TITLE, title);
-    draw_main(menu);
+    switch (menu->page)
+    {
+    case PAGE_ROMS:
+        draw_roms(menu);
+        break;
+    case PAGE_BROWSE:
+        draw_browse(menu);
+        break;
+    default:
+        draw_main(menu);
+        break;
+    }
     put_row(menu, BBC_MENU_ROWS - 2, BBC_MENU_CELL_DIM, menu->status);
     put_row(menu, BBC_MENU_ROWS - 1, BBC_MENU_CELL_DIM, help[menu->page]);
 }

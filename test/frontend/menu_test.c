@@ -14,6 +14,49 @@ static int failures;
         }                                                                 \
     } while (0)
 
+typedef struct {
+    const char *folder;
+    const char *name;
+    int is_dir;
+} fake_entry_t;
+
+static const fake_entry_t k_card[] = {
+    {"", "discs", 1},          {"", "OS12.ROM", 0},
+    {"", "BASIC2.ROM", 0},     {"", "README.TXT", 0},
+    {"", "game.ssd", 0},       {"", "Zed.dsd", 0},
+    {"", ".hidden", 1},        {"", "many", 1},
+    {"", "broken", 1},         {"discs", "games", 1},
+    {"discs", "elite.ssd", 0}, {"discs", "b.adl", 0},
+    {"discs/games", "chuckie.ssd", 0},
+};
+
+static int lists;
+
+static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
+                     void *list)
+{
+    (void)context;
+    lists++;
+    if (strcmp(folder, "broken") == 0) {
+        return -1;
+    }
+    if (strcmp(folder, "many") == 0) {
+        for (int i = 0; i < 450; i++) {
+            char name[16];
+
+            snprintf(name, sizeof(name), "d%03d.ssd", i);
+            add(list, name, 0);
+        }
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
+        if (strcmp(k_card[i].folder, folder) == 0) {
+            add(list, k_card[i].name, k_card[i].is_dir);
+        }
+    }
+    return 0;
+}
+
 static bbc_menu_t menu;
 
 static int screen_has(const char *text)
@@ -54,7 +97,7 @@ static void open_menu(void)
     bbc_config_t config;
 
     bbc_config_defaults(&config);
-    bbc_menu_init(&menu, &config, NULL, NULL);
+    bbc_menu_init(&menu, &config, fake_list, NULL);
     bbc_menu_open(&menu, &config);
 }
 
@@ -76,8 +119,95 @@ static void test_main_page(void)
     CHECK(screen_has("Drive 0          (empty)"));
 }
 
-static void test_machine(void)
+static void test_disc_browse(void)
 {
+    open_menu();
+    press(BBC_MENU_KEY_DOWN, 2);
+    CHECK(selected("Drive 0"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("Folder: /"));
+    CHECK(menu.entry_count == 5);
+    CHECK(strcmp(menu.entries[0].name, "broken") == 0);
+    CHECK(strcmp(menu.entries[2].name, "many") == 0);
+    CHECK(strcmp(menu.entries[3].name, "game.ssd") == 0);
+    CHECK(strcmp(menu.entries[4].name, "Zed.dsd") == 0);
+    CHECK(!screen_has("README") && !screen_has("hidden") &&
+          !screen_has("OS12"));
+    /* d jumps to discs, the first entry after the cursor. */
+    press('d', 1);
+    CHECK(selected("discs/"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /discs"));
+    CHECK(strcmp(menu.entries[0].name, "..") == 0);
+    CHECK(strcmp(menu.entries[1].name, "games") == 0);
+    CHECK(strcmp(menu.entries[2].name, "b.adl") == 0);
+    press('E', 1);
+    CHECK(selected("elite.ssd"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DRIVE);
+    CHECK(bbc_menu_drive(&menu) == 0);
+    CHECK(strcmp(bbc_menu_config(&menu)->drive[0].path, "discs/elite.ssd") ==
+          0);
+    CHECK(selected("Drive 0          elite.ssd"));
+
+    /* Browsing again starts in the disc's folder; .. goes up. */
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /discs"));
+    press(BBC_MENU_KEY_DOWN, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /discs/games") && screen_has("chuckie.ssd"));
+    press(BBC_MENU_KEY_HOME, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /discs") && !screen_has("Folder: /discs/"));
+    CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE);
+    CHECK(selected("Drive 0"));
+    CHECK(strcmp(bbc_menu_config(&menu)->drive[0].path, "discs/elite.ssd") ==
+          0);
+
+    press(BBC_MENU_KEY_DOWN, 1);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DRIVE);
+    CHECK(bbc_menu_config(&menu)->drive[0].write_protect == 1);
+    CHECK(screen_has("Write protect  On"));
+    press(BBC_MENU_KEY_UP, 1);
+    CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_DRIVE);
+    CHECK(bbc_menu_config(&menu)->drive[0].path[0] == '\0');
+    CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_NONE);
+    /* Disc changes are not pending: they are already in the machine. */
+    CHECK(!screen_has("changes waiting"));
+}
+
+static void test_bad_folders(void)
+{
+    bbc_config_t config;
+
+    bbc_config_defaults(&config);
+    strcpy(config.drive[1].path, "broken/x.ssd");
+    bbc_menu_init(&menu, &config, fake_list, NULL);
+    bbc_menu_open(&menu, &config);
+    press(BBC_MENU_KEY_DOWN, 4);
+    CHECK(selected("Drive 1          x.ssd"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /") && menu.folder[0] == '\0');
+    /* A folder that fails to list leaves the browser where it was. */
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Cannot read that folder"));
+    CHECK(menu.folder[0] == '\0' && menu.entry_count == 5);
+
+    press(BBC_MENU_KEY_DOWN, 2);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /many"));
+    CHECK(menu.entry_count == BBC_MENU_ENTRIES);
+    CHECK(screen_has("Too many files"));
+    press(BBC_MENU_KEY_PAGE_DOWN, 3);
+    CHECK(menu.cursor > menu.top && menu.top > 0);
+    CHECK(selected(menu.entries[menu.cursor].name));
+    press(BBC_MENU_KEY_END, 1);
+    CHECK(selected("d398.ssd"));
+}
+
+static void test_machine_and_roms(void)
+{
+    const bbc_config_model_t *m;
+
     open_menu();
     press(BBC_MENU_KEY_DOWN, 1);
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_NONE);
@@ -88,8 +218,33 @@ static void test_machine(void)
     CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_ENTER, 1);
 
-    press(BBC_MENU_KEY_DOWN, 6);
+    press(BBC_MENU_KEY_DOWN, 5);
+    CHECK(selected("ROMs and RAM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("ROMs and RAM  -  BBC Model B"));
+    CHECK(selected("System ROM       MOS320.ROM"));
+    CHECK(screen_has("Slot 4           sideways RAM"));
+    press(BBC_MENU_KEY_DOWN, 2);
+    CHECK(selected("Slot 15          (empty)"));
+    press('r', 1);
+    CHECK(selected("Slot 15          sideways RAM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("OS12.ROM") && screen_has("README.TXT"));
+    press('b', 1);
+    CHECK(selected("BASIC2.ROM"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(selected("Slot 15          BASIC2.ROM"));
+    press(BBC_MENU_KEY_DOWN, 1);
+    press(BBC_MENU_KEY_DELETE, 1);
+    m = &bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128];
+    CHECK(m->slot[15].kind == BBC_SLOT_ROM &&
+          strcmp(m->slot[15].path, "BASIC2.ROM") == 0);
+    CHECK(m->slot[14].kind == BBC_SLOT_EMPTY);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(selected("ROMs and RAM"));
     CHECK(screen_has("changes waiting"));
+
+    press(BBC_MENU_KEY_DOWN, 1);
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
     CHECK(bbc_menu_config(&menu)->machine == BBC_MODEL_MASTER128);
     CHECK(screen_has("Menu  -  BBC Master 128"));
@@ -120,7 +275,9 @@ static void test_usb_keys(void)
 int main(void)
 {
     test_main_page();
-    test_machine();
+    test_disc_browse();
+    test_bad_folders();
+    test_machine_and_roms();
     test_usb_keys();
     if (failures != 0) {
         printf("menu: %d failures\n", failures);
