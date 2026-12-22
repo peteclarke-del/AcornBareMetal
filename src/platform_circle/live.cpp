@@ -6,11 +6,13 @@
 extern "C" {
 #include "bbc_config.h"
 #include "bbc_keymap.h"
+#include "bbc_menu.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 }
 
 #include <circle/bcmframebuffer.h>
+#include <circle/chargenerator.h>
 #include <circle/sound/hdmisoundbasedevice.h>
 #include <circle/synchronize.h>
 #include <circle/usb/usbkeyboard.h>
@@ -48,8 +50,18 @@ static usb_report s_last_report;
 static bbc_usb_keys_t s_usb_keys;
 static CDevice *s_keyboard;
 
+/* Held menu keys repeat after MENU_REPEAT_DELAY_US. */
+#define MENU_REPEAT_DELAY_US 400000u
+#define MENU_REPEAT_US 60000u
+
 static bbc_machine_t *s_machine;
 static bbc_config_t s_config;
+static bbc_menu_t s_menu;
+static int s_menu_open;
+static int s_menu_dirty;
+static unsigned char s_repeat_usage;
+static int s_repeat_key;
+static uint64_t s_repeat_at;
 
 static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
@@ -211,6 +223,16 @@ static void machine_key(void *context, int key, int down)
     }
 }
 
+static int has_usage(const unsigned char keys[6], unsigned char usage)
+{
+    for (unsigned i = 0; i < 6u; i++) {
+        if (keys[i] == usage) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* ---- Disc images ---- */
 
 struct live_disc {
@@ -346,7 +368,7 @@ static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
 
 static void load_discs(bbc_config_t *config)
 {
-    char err[96];
+    char err[BBC_MENU_COLS + 1];
 
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
         if (load_disc(drive, &config->drive[drive], err, sizeof(err)) != 0) {
@@ -358,7 +380,7 @@ static void load_discs(bbc_config_t *config)
 
 /* ---- Building the machine ---- */
 
-static char s_build_note[96];
+static char s_build_note[BBC_MENU_COLS + 1];
 
 static uint8_t *card_read(void *context, const char *path, size_t *size)
 {
@@ -425,17 +447,197 @@ static int read_config(bbc_config_t *config)
     return 0;
 }
 
-static void drain_keys(void)
+/* ---- Menu ---- */
+
+static void dir_entry(void *context, const char *name, int is_dir,
+                      uint32_t size)
+{
+    void **pair = (void **)context;
+
+    (void)size;
+    ((bbc_menu_add_fn)pair[0])(pair[1], name, is_dir);
+}
+
+static int card_list(void *context, const char *folder, bbc_menu_add_fn add,
+                     void *list)
+{
+    void *pair[2] = {(void *)add, list};
+
+    (void)context;
+    return bbc_circle_list_dir(folder, dir_entry, pair) < 0 ? -1 : 0;
+}
+
+static void menu_status(const char *text)
+{
+    bbc_menu_set_status(&s_menu, text);
+    log_line("menu: %s", text);
+}
+
+static void open_menu(void)
+{
+    static const unsigned char none[6] = {0, 0, 0, 0, 0, 0};
+
+    /* Let go of every key the machine sees held. */
+    bbc_keymap_usb_report(&s_usb_keys, 0, none, machine_key, nullptr);
+    bbc_menu_open(&s_menu, &s_config);
+    if (s_machine == nullptr) {
+        bbc_menu_set_status(&s_menu, s_build_note);
+    }
+    s_menu_open = 1;
+    s_menu_dirty = 1;
+    s_repeat_usage = 0;
+    log_line("menu: open");
+}
+
+static void close_menu(void)
+{
+    if (s_machine == nullptr) {
+        menu_status("No machine: choose a system ROM, then apply");
+        return;
+    }
+    /* Keys still held from the menu are not pressed on the machine. */
+    s_usb_keys.modifiers = s_last_report.modifiers;
+    memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
+    s_menu_open = 0;
+    log_line("menu: close");
+}
+
+static void apply_config(const bbc_config_t *config)
+{
+    bbc_machine_t *machine = build_machine(config);
+
+    if (machine == nullptr) {
+        menu_status(s_build_note);
+        return;
+    }
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+        flush_disc(drive);
+    }
+    bbc_machine_destroy(s_machine);
+    s_machine = machine;
+    s_config = *config;
+    load_discs(&s_config);
+    bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+    log_line("menu: apply, %s running",
+             bbc_config_model_title(s_config.machine));
+    close_menu();
+}
+
+static void change_drive(int drive)
+{
+    char err[BBC_MENU_COLS + 1];
+    const bbc_config_drive_t *cfg = &bbc_menu_config(&s_menu)->drive[drive];
+
+    s_config.drive[drive] = *cfg;
+    if (load_disc(drive, cfg, err, sizeof(err)) != 0) {
+        bbc_menu_clear_drive(&s_menu, drive);
+        s_config.drive[drive].path[0] = '\0';
+        menu_status(err);
+    } else if (cfg->path[0] == '\0') {
+        log_line("menu: drive %d empty", drive);
+    }
+}
+
+static void save_config(void)
+{
+    static char text[8192];
+    int n = bbc_config_format(bbc_menu_config(&s_menu), text, sizeof(text));
+    int ok = n > 0 && bbc_circle_make_dir("config") == 0 &&
+             bbc_circle_write_file(BBC_CONFIG_FILE, text, (size_t)n, 0) == 0;
+
+    bbc_circle_report_finish();
+    menu_status(ok ? "Saved to " BBC_CONFIG_FILE : "Could not save the settings");
+}
+
+static void menu_key(int key)
+{
+    bbc_menu_action_t action = bbc_menu_key(&s_menu, key);
+
+    s_menu_dirty = 1;
+    switch (action) {
+    case BBC_MENU_RESUME:
+        close_menu();
+        break;
+    case BBC_MENU_APPLY:
+        apply_config(bbc_menu_config(&s_menu));
+        break;
+    case BBC_MENU_BREAK:
+    case BBC_MENU_POWER:
+        if (s_machine != nullptr) {
+            bbc_machine_reset(s_machine, action == BBC_MENU_BREAK
+                                             ? BBC_MACHINE_RESET_BREAK
+                                             : BBC_MACHINE_RESET_COLD);
+        }
+        close_menu();
+        break;
+    case BBC_MENU_DRIVE:
+        change_drive(bbc_menu_drive(&s_menu));
+        break;
+    case BBC_MENU_SAVE:
+        save_config();
+        break;
+    default:
+        break;
+    }
+}
+
+static int repeats(int key)
+{
+    return key == BBC_MENU_KEY_UP || key == BBC_MENU_KEY_DOWN ||
+           key == BBC_MENU_KEY_PAGE_UP || key == BBC_MENU_KEY_PAGE_DOWN;
+}
+
+/* F11 opens and closes the menu. Otherwise keys go to the menu while it is
+ * open and to the machine while it is not. */
+static void drain_keys(uint64_t now)
 {
     while (s_report_head != s_report_tail) {
         unsigned head = s_report_head;
         usb_report report = s_reports[head];
+        usb_report prev = s_last_report;
 
         DataMemBarrier();
         s_report_head = (head + 1u) % REPORT_RING;
         s_last_report = report;
-        bbc_keymap_usb_report(&s_usb_keys, report.modifiers, report.keys,
-                              machine_key, nullptr);
+        if (has_usage(report.keys, BBC_MENU_USB_HOTKEY) &&
+            !has_usage(prev.keys, BBC_MENU_USB_HOTKEY)) {
+            if (s_menu_open) {
+                close_menu();
+            } else {
+                open_menu();
+            }
+            continue;
+        }
+        if (!s_menu_open) {
+            bbc_keymap_usb_report(&s_usb_keys, report.modifiers, report.keys,
+                                  machine_key, nullptr);
+            continue;
+        }
+        if (s_repeat_usage != 0 && !has_usage(report.keys, s_repeat_usage)) {
+            s_repeat_usage = 0;
+        }
+        for (unsigned i = 0; i < 6u && s_menu_open; i++) {
+            unsigned char usage = report.keys[i];
+            int key;
+
+            if (usage == 0 || has_usage(prev.keys, usage)) {
+                continue;
+            }
+            key = bbc_menu_usb_key(usage, report.modifiers);
+            if (key == 0) {
+                continue;
+            }
+            menu_key(key);
+            if (repeats(key)) {
+                s_repeat_usage = usage;
+                s_repeat_key = key;
+                s_repeat_at = now + MENU_REPEAT_DELAY_US;
+            }
+        }
+    }
+    if (s_menu_open && s_repeat_usage != 0 && now >= s_repeat_at) {
+        menu_key(s_repeat_key);
+        s_repeat_at = now + MENU_REPEAT_US;
     }
 }
 
@@ -517,7 +719,96 @@ public:
         }
     }
 
+    /* Clear the screen and redraw the frame in full on the next draw. */
+    void invalidate(void)
+    {
+        m_out_w = 0;
+        m_out_h = 0;
+    }
+
+    /* The menu as a panel in the middle of the screen, in the largest
+     * whole scale of the font that fits. */
+    void draw_menu(CBcmFrameBuffer *fb, const bbc_menu_t *menu)
+    {
+        static const uint32_t k_ink[4] = {0xFFFFFFu, 0x000000u, 0x000000u,
+                                          0xA8B0C0u};
+        static const uint32_t k_paper[4] = {0x102050u, 0x30B0D0u, 0xF0D040u,
+                                            0x102050u};
+        unsigned width = fb->GetWidth();
+        unsigned height = fb->GetHeight();
+        unsigned pitch = fb->GetPitch();
+        unsigned bytes = fb->GetDepth() / 8u;
+        uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
+        unsigned cw = m_font.GetCharWidth();
+        unsigned ch = m_font.GetCharHeight();
+        unsigned border = 8u;
+        unsigned scale;
+        unsigned panel_w;
+        unsigned panel_h;
+        unsigned x0;
+        unsigned y0;
+
+        if (bytes != 2u && bytes != 4u) {
+            return;
+        }
+        scale = width / (BBC_MENU_COLS * cw + 2u * border);
+        if (height / (BBC_MENU_ROWS * ch + 2u * border) < scale) {
+            scale = height / (BBC_MENU_ROWS * ch + 2u * border);
+        }
+        if (scale == 0u) {
+            scale = 1u;
+        }
+        panel_w = (BBC_MENU_COLS * cw + 2u * border) * scale;
+        panel_h = (BBC_MENU_ROWS * ch + 2u * border) * scale;
+        if (panel_w > width || panel_w > MAX_LINE_PIXELS ||
+            panel_h > height) {
+            return;
+        }
+        x0 = (width - panel_w) / 2u;
+        y0 = (height - panel_h) / 2u;
+        for (unsigned y = 0; y < panel_h; y++) {
+            unsigned py = y / scale;
+            int row = (int)((py - border) / ch);
+            unsigned line_y = (py - border) % ch;
+            int in_text = py >= border && row < BBC_MENU_ROWS;
+
+            for (unsigned x = 0; x < panel_w; x++) {
+                unsigned px = x / scale;
+                unsigned col = (px - border) / cw;
+                uint32_t rgb = k_paper[0];
+
+                if (in_text && px >= border && col < BBC_MENU_COLS) {
+                    unsigned cell = menu->cell[row][col] & 3u;
+                    char c = menu->text[row][col];
+                    CCharGenerator::TPixelLine bits =
+                        m_font.GetPixelLine(c, line_y);
+
+                    rgb = m_font.GetPixel((px - border) % cw, bits)
+                              ? k_ink[cell]
+                              : k_paper[cell];
+                }
+                put_pixel(x, rgb, bytes);
+            }
+            memcpy(base + (y0 + y) * pitch + x0 * bytes, s_line,
+                   panel_w * bytes);
+        }
+    }
+
 private:
+    static void put_pixel(unsigned x, uint32_t rgb, unsigned bytes)
+    {
+        uint32_t r = (rgb >> 16) & 0xFFu;
+        uint32_t g = (rgb >> 8) & 0xFFu;
+        uint32_t b = rgb & 0xFFu;
+
+        if (bytes == 2u) {
+            ((uint16_t *)s_line)[x] =
+                (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+        } else {
+            s_line[x] = 0xFF000000u | rgb;
+        }
+    }
+
     void set_colours(unsigned depth)
     {
         for (uint8_t c = 0; c < 8u; c++) {
@@ -535,6 +826,7 @@ private:
         m_out_h = 0;
     }
 
+    CCharGenerator m_font;
     uint32_t m_colour[8] = {};
     unsigned m_depth = 0;
     unsigned m_out_w = 0;
@@ -556,18 +848,21 @@ void bbc_live_run(const bbc_live_devices &dev)
 
     s_serial = dev.serial;
     have_file = read_config(&s_config);
+    bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     s_machine = build_machine(&s_config);
-    if (s_machine == nullptr) {
-        if (have_file) {
-            log_line("live: %s", s_build_note);
-        }
+    if (s_machine == nullptr && !have_file) {
+        /* Not a card for the live machine. */
         return;
     }
     load_discs(&s_config);
-    bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
-    log_line("live: %s running, screen %ux%u depth %u",
-             bbc_config_model_title(s_config.machine), fb->GetWidth(),
-             fb->GetHeight(), fb->GetDepth());
+    if (s_machine != nullptr) {
+        bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+        log_line("live: %s running, screen %ux%u depth %u",
+                 bbc_config_model_title(s_config.machine), fb->GetWidth(),
+                 fb->GetHeight(), fb->GetDepth());
+    } else {
+        open_menu();
+    }
 
 #ifdef BBC_QEMU
     log_line("live: QEMU has no HDMI sound; running silent");
@@ -588,15 +883,31 @@ void bbc_live_run(const bbc_live_devices &dev)
     stats_start = next;
     for (;;) {
         uint64_t now;
+        int was_open = s_menu_open;
 
         (void)dev.usb->UpdatePlugAndPlay();
         attach_keyboard(dev);
-        drain_keys();
-        bbc_machine_run_field(s_machine);
-        audio = bbc_machine_take_audio(s_machine, s_field_audio, AUDIO_RING);
-        write_back_discs();
-        bbc_machine_render(s_machine, &s_frame);
-        s_presenter.draw(fb, &s_frame);
+        drain_keys(now_us());
+        if (s_menu_open) {
+            /* The machine stands still and the sound is silent. */
+            memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
+            audio = AUDIO_FIELD;
+            if (s_menu_dirty) {
+                bbc_menu_render(&s_menu);
+                s_presenter.draw_menu(fb, &s_menu);
+                s_menu_dirty = 0;
+            }
+        } else {
+            if (was_open) {
+                s_presenter.invalidate();
+            }
+            bbc_machine_run_field(s_machine);
+            audio = bbc_machine_take_audio(s_machine, s_field_audio,
+                                           AUDIO_RING);
+            write_back_discs();
+            bbc_machine_render(s_machine, &s_frame);
+            s_presenter.draw(fb, &s_frame);
+        }
         if (sound != nullptr) {
             sound->push(s_field_audio, audio);
         }

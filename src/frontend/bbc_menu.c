@@ -46,6 +46,21 @@ enum
 #define LIST_ROWS (BBC_MENU_ROWS - LIST_ROW - 3)
 #define LABEL_COLS 18
 
+/* The last '/' in a path, or NULL. Circle's C library has no strrchr. */
+static char *last_slash(const char *path)
+{
+    const char *found = NULL;
+
+    for (; *path != '\0'; path++)
+    {
+        if (*path == '/')
+        {
+            found = path;
+        }
+    }
+    return (char *)found;
+}
+
 static void set_text(char *dst, size_t cap, const char *src)
 {
     size_t n = strlen(src);
@@ -299,7 +314,7 @@ static void browse(bbc_menu_t *menu, int target)
 {
     char folder[BBC_CONFIG_PATH_MAX];
     const char *path = target_path(menu, target);
-    const char *slash = strrchr(path, '/');
+    const char *slash = last_slash(path);
 
     menu->target = target;
     if (path[0] != '\0')
@@ -356,7 +371,7 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
         char *slash;
 
         set_text(path, sizeof(path), menu->folder);
-        slash = strrchr(path, '/');
+        slash = last_slash(path);
         if (slash != NULL)
         {
             *slash = '\0';
@@ -683,7 +698,7 @@ static void put_item(bbc_menu_t *menu, int row, int selected,
 
 static const char *base_name(const char *path)
 {
-    const char *slash = strrchr(path, '/');
+    const char *slash = last_slash(path);
 
     return slash != NULL ? slash + 1 : path;
 }
