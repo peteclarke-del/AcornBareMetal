@@ -36,7 +36,8 @@ typedef enum {
 
 typedef enum {
     BBC_MODEL_MASTER128 = 0,
-    BBC_MODEL_B
+    BBC_MODEL_B,
+    BBC_MODEL_BPLUS
 } bbc_model_t;
 
 typedef struct bbc_machine bbc_machine_t;

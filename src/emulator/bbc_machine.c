@@ -178,6 +178,7 @@ struct bbc_machine
     int cpu_active;
     int access_fetch;
     int prev_fetch_hazel;
+    int prev_fetch_paged;
     uint64_t cycles;
     int main_row;
     int main_col;
@@ -198,6 +199,17 @@ static void screen_scroll_if_needed(uint8_t *screen, int *row)
     *row = BBC_MACHINE_TEXT_ROWS - 1;
 }
 
+/* The screen is in shadow RAM: ACCCON bit 0 on the Master, &FE34 bit 7 on
+ * the B+. */
+static int display_shadow(const bbc_machine_t *m)
+{
+    if (m->model == BBC_MODEL_MASTER128)
+    {
+        return (m->acccon & 0x01u) != 0u;
+    }
+    return m->model == BBC_MODEL_BPLUS && (m->acccon & 0x80u) != 0u;
+}
+
 static void output_char(bbc_machine_t *m, uint8_t c)
 {
     uint8_t ch = (uint8_t)(c & 0x7Fu);
@@ -205,7 +217,7 @@ static void output_char(bbc_machine_t *m, uint8_t c)
     int *row;
     int *col;
 
-    if ((m->acccon & 0x01u) != 0u)
+    if (display_shadow(m))
     {
         screen = m->lynne + 0x4C00u;
         row = &m->lynne_row;
@@ -842,23 +854,30 @@ static int use_lynne(const bbc_machine_t *m, uint16_t addr)
     return 0;
 }
 
-/* Model B: 32 KB RAM, one sideways bank from ROMSEL, MOS 1.20 at &C000.
- * SHEILA devices repeat through their blocks. Unconnected addresses read
- * back the floating bus, which holds the high byte of the address. */
-/* Master drive control latch: bits 0 and 1 select drive 0 or 1, bit 2 low
- * holds the 1770 in reset, bit 4 picks the side and bit 5 single density. */
+/* WD1770 drive control latches. Bits 0 and 1 select drive 0 or 1 on both.
+ * The Master's at &FE24 has bit 2 low for reset, bit 4 for the side and
+ * bit 5 for single density; Acorn's B+ interface at &FE80 has bit 2 for the
+ * side, bit 3 for single density and bit 5 low for reset. */
 static void drive_control_write(bbc_machine_t *m, uint8_t value)
 {
     int unit = (value & 1u) != 0u ? 0 : (value & 2u) != 0u ? 1 : -1;
+    int bplus = m->model == BBC_MODEL_BPLUS;
+    uint8_t side = bplus ? 0x04u : 0x10u;
+    uint8_t single = bplus ? 0x08u : 0x20u;
+    uint8_t run = bplus ? 0x20u : 0x04u;
 
     m->drive_control = value;
-    wd1770_select(&m->wdc, unit, (value & 0x10u) != 0u, (value & 0x20u) == 0u,
+    wd1770_select(&m->wdc, unit, (value & side) != 0u, (value & single) == 0u,
                   m->cycles);
-    if ((value & 0x04u) == 0u)
+    if ((value & run) == 0u)
     {
         wd1770_reset(&m->wdc);
     }
 }
+
+/* Model B: 32 KB RAM, one sideways bank from ROMSEL, MOS 1.20 at &C000.
+ * SHEILA devices repeat through their blocks. Unconnected addresses read
+ * back the floating bus, which holds the high byte of the address. */
 
 static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
 {
@@ -977,11 +996,98 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
 }
 
+/* B+: the Model B map with 64 KB. Bit 7 of &FE34 shows the 20 KB shadow
+ * screen (kept in LYNNE), and the MOS VDU code in &C000-&DFFF, or code in
+ * the paged RAM at &A000-&AFFF, then reaches it in place of main RAM at
+ * &3000-&7FFF. Bit 7 of ROMSEL pages 12 KB of RAM (ANDY then HAZEL) in at
+ * &8000-&AFFF. The WD1770 is at &FE84 with its control latch at &FE80. */
+static int bplus_shadow(const bbc_machine_t *m, uint16_t addr)
+{
+    return addr >= 0x3000u && addr < 0x8000u && (m->acccon & 0x80u) != 0u &&
+           m->access_fetch == 0 &&
+           (m->prev_fetch_hazel != 0 ||
+            (m->prev_fetch_paged != 0 && (m->romsel & 0x80u) != 0u));
+}
+
+static uint8_t *bplus_paged(bbc_machine_t *m, uint16_t addr)
+{
+    if (addr < 0x8000u || addr >= 0xB000u || (m->romsel & 0x80u) == 0u)
+    {
+        return NULL;
+    }
+    return addr < 0x9000u ? &m->andy[addr - 0x8000u]
+                          : &m->hazel[addr - 0x9000u];
+}
+
+static uint8_t mem_read_bplus(bbc_machine_t *m, uint16_t addr)
+{
+    uint8_t *paged = bplus_paged(m, addr);
+
+    if (bplus_shadow(m, addr))
+    {
+        return m->lynne[addr - 0x3000u];
+    }
+    if (paged != NULL)
+    {
+        return *paged;
+    }
+    if ((addr & 0xFFE0u) == 0xFE80u)
+    {
+        return (addr & 4u) != 0u ? wd1770_read(&m->wdc, addr & 3u, m->cycles)
+                                 : 0xFEu;
+    }
+    return mem_read_b(m, addr);
+}
+
+static void mem_write_bplus(bbc_machine_t *m, uint16_t addr, uint8_t value)
+{
+    uint8_t *paged = bplus_paged(m, addr);
+
+    if (bplus_shadow(m, addr))
+    {
+        m->lynne[addr - 0x3000u] = value;
+    }
+    else if (paged != NULL)
+    {
+        *paged = value;
+    }
+    else if ((addr & 0xFFF8u) == 0xFE30u)
+    {
+        if ((addr & 4u) != 0u)
+        {
+            m->acccon = value;
+        }
+        else
+        {
+            m->romsel = (uint8_t)(value & 0x8Fu);
+        }
+    }
+    else if ((addr & 0xFFE0u) == 0xFE80u)
+    {
+        if ((addr & 4u) != 0u)
+        {
+            wd1770_write(&m->wdc, addr & 3u, value, m->cycles);
+        }
+        else
+        {
+            drive_control_write(m, value);
+        }
+    }
+    else if ((addr & 0xFFF8u) != 0xFE38u)
+    {
+        mem_write_b(m, addr, value);
+    }
+}
+
 static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
 {
     if (m->model == BBC_MODEL_B)
     {
         return mem_read_b(m, addr);
+    }
+    if (m->model == BBC_MODEL_BPLUS)
+    {
+        return mem_read_bplus(m, addr);
     }
     if (addr >= 0xFF00u)
     {
@@ -1111,6 +1217,11 @@ static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     if (m->model == BBC_MODEL_B)
     {
         mem_write_b(m, addr, value);
+        return;
+    }
+    if (m->model == BBC_MODEL_BPLUS)
+    {
+        mem_write_bplus(m, addr, value);
         return;
     }
     if (addr >= 0xFF00u)
@@ -1263,7 +1374,8 @@ static void update_irq(bbc_machine_t *m)
 
     if ((m->uservia.ifr & m->uservia.ier & 0x7Fu) != 0u ||
         (m->sysvia.ifr & m->sysvia.ier & 0x7Fu) != 0u ||
-        acia_irq(m) != 0 || (m->acccon & 0x80u) != 0u)
+        acia_irq(m) != 0 ||
+        (m->model == BBC_MODEL_MASTER128 && (m->acccon & 0x80u) != 0u))
     {
         level = 1;
     }
@@ -1584,14 +1696,10 @@ static void step_cpu(bbc_machine_t *m)
 
     if (is_fetch != 0)
     {
-        if (tick.address >= 0xC000u && tick.address <= 0xDFFFu)
-        {
-            m->prev_fetch_hazel = 1;
-        }
-        else
-        {
-            m->prev_fetch_hazel = 0;
-        }
+        m->prev_fetch_hazel =
+            tick.address >= 0xC000u && tick.address <= 0xDFFFu;
+        m->prev_fetch_paged =
+            tick.address >= 0xA000u && tick.address <= 0xAFFFu;
         if (m->acia_irq_line != 0)
         {
             uint16_t handler = (uint16_t)m->base[0x00FE] |
@@ -2001,6 +2109,34 @@ int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
         }
         machine->system_rom_partial = 0;
     }
+    else if (size == 2u * BBC_MACHINE_ROM_SIZE)
+    {
+        /* A B+ 27256: BASIC in one half and the MOS, with its reset vector,
+         * in the other. BASIC goes in slot 15. */
+        uint16_t reset_last = (uint16_t)data[0x7FFCu] |
+                              ((uint16_t)data[0x7FFDu] << 8);
+        uint16_t reset_first = (uint16_t)data[0x3FFCu] |
+                               ((uint16_t)data[0x3FFDu] << 8);
+        if (reset_last >= 0xC000u)
+        {
+            fixed_offset = BBC_MACHINE_ROM_SIZE;
+            slot_offset = 0;
+        }
+        else if (reset_first >= 0xC000u)
+        {
+            fixed_offset = 0;
+            slot_offset = BBC_MACHINE_ROM_SIZE;
+        }
+        else
+        {
+            return -1;
+        }
+        memcpy(machine->system_rom, data + fixed_offset,
+               BBC_MACHINE_ROM_SIZE);
+        memcpy(machine->slots[15], data + slot_offset, BBC_MACHINE_ROM_SIZE);
+        machine->slot_kind[15] = SLOT_ROM;
+        machine->system_rom_partial = 1;
+    }
     else if (size == BBC_MACHINE_ROM_SIZE)
     {
         memcpy(machine->system_rom, data, BBC_MACHINE_ROM_SIZE);
@@ -2172,8 +2308,9 @@ static void start_cpu(bbc_machine_t *m)
         entry = (uint16_t)m->slots[slot][1] |
                 ((uint16_t)m->slots[slot][2] << 8);
     }
-    m->cpu = qe6502_setup(m->model == BBC_MODEL_B ? qe6502_model_nmos
-                                                 : qe6502_model_65c12);
+    m->cpu = qe6502_setup(m->model == BBC_MODEL_MASTER128
+                              ? qe6502_model_65c12
+                              : qe6502_model_nmos);
     (void)qe6502_restart(&m->cpu);
     qe6502_set_s(&m->cpu, 0xFFu);
     qe6502_set_p(&m->cpu, (uint8_t)(qe6502_flag_UN | qe6502_flag_I));
@@ -2181,6 +2318,7 @@ static void start_cpu(bbc_machine_t *m)
     m->last_irq = -1;
     m->last_nmi = 0;
     m->prev_fetch_hazel = 0;
+    m->prev_fetch_paged = 0;
     m->access_fetch = 0;
     m->tick = qe6502_goto(&m->cpu, entry);
 }
@@ -2482,8 +2620,7 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
     {
         return;
     }
-    screen = (machine->acccon & 0x01u) != 0u
-                 ? machine->lynne + 0x4C00u
+    screen = display_shadow(machine) ? machine->lynne + 0x4C00u
                  : machine->base + 0x7C00u;
     /* With MA13 set the CRTC addresses the 1 KB MODE 7 screen, and the MOS
      * scrolls it by moving the start address round that buffer. */
@@ -2604,8 +2741,7 @@ void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
     {
         return;
     }
-    shadow = machine->model == BBC_MODEL_MASTER128 &&
-             (machine->acccon & 0x01u) != 0u;
+    shadow = display_shadow(machine);
     state.crtc = machine->crtc;
     state.ula_control = machine->video_ula_control;
     state.ula_palette = machine->video_ula_palette;
