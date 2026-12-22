@@ -1,0 +1,80 @@
+#ifndef BBC_MACHINE_H
+#define BBC_MACHINE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define BBC_MACHINE_ROM_SIZE 16384u
+#define BBC_MACHINE_SYSTEM_ROM_SIZE (8u * BBC_MACHINE_ROM_SIZE)
+#define BBC_MACHINE_CMOS_SIZE 64u
+#define BBC_MACHINE_SLOT_COUNT 16
+#define BBC_MACHINE_FIELD_CYCLES 40000u
+#define BBC_MACHINE_TEXT_COLS 40
+#define BBC_MACHINE_TEXT_ROWS 25
+
+typedef enum {
+    BBC_MACHINE_RESET_COLD = 0,
+    BBC_MACHINE_RESET_WARM,
+    BBC_MACHINE_RESET_BREAK
+} bbc_machine_reset_t;
+
+typedef enum {
+    BBC_SERIAL_LINE_RTS = 0,
+    BBC_SERIAL_LINE_CTS,
+    BBC_SERIAL_LINE_DCD,
+    BBC_SERIAL_LINE_BREAK
+} bbc_serial_line_t;
+
+typedef enum {
+    BBC_VIA_PIN_CB1 = 0,
+    BBC_VIA_PIN_CB2,
+    BBC_VIA_PIN_CA1,
+    BBC_VIA_PIN_CA2
+} bbc_via_pin_t;
+
+typedef struct bbc_machine bbc_machine_t;
+
+bbc_machine_t *bbc_machine_create(void);
+void bbc_machine_destroy(bbc_machine_t *machine);
+
+void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot);
+int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
+                             const uint8_t *data, size_t size);
+void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot);
+void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
+int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
+                          size_t size);
+int bbc_machine_load_tape_file(bbc_machine_t *machine, const char *path);
+int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
+                                size_t size);
+int bbc_machine_has_system_rom(const bbc_machine_t *machine);
+int bbc_machine_key_named(bbc_machine_t *machine, const char *key, int down);
+int bbc_machine_type_text(bbc_machine_t *machine, const char *text);
+
+void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind);
+void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles);
+void bbc_machine_run_field(bbc_machine_t *machine);
+uint64_t bbc_machine_cycles(const bbc_machine_t *machine);
+
+void bbc_machine_set_serial_line(bbc_machine_t *machine, bbc_serial_line_t line,
+                                 int asserted);
+void bbc_machine_serial_rx(bbc_machine_t *machine, const uint8_t *data,
+                           size_t size);
+void bbc_machine_set_printer_ack(bbc_machine_t *machine, int enabled);
+void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high);
+
+void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
+                               size_t cap);
+int bbc_machine_text_contains(const bbc_machine_t *machine,
+                              const char *text);
+int bbc_machine_cassette_motor(const bbc_machine_t *machine);
+const uint8_t *bbc_machine_serial_tx(const bbc_machine_t *machine,
+                                     size_t *size_out);
+const uint8_t *bbc_machine_printer_bytes(const bbc_machine_t *machine,
+                                         size_t *size_out);
+size_t bbc_machine_printer_strobes(const bbc_machine_t *machine);
+uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr);
+uint16_t bbc_machine_pc(const bbc_machine_t *machine);
+uint8_t bbc_machine_s(const bbc_machine_t *machine);
+
+#endif
