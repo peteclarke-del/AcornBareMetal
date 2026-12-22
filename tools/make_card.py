@@ -1,0 +1,518 @@
+#!/usr/bin/env python3
+"""Build a bootable SD card for the Pi and optionally write it to a device.
+
+The card holds the Raspberry Pi firmware, the emulator kernel, config.txt and
+cmdline.txt, the ROMs (from the asset index, a folder, or NAME=PATH pairs), an
+optional config/acorn.ini and any disc images. The result is a partitioned
+FAT32 image; with --device it is also written to an SD card.
+
+The firmware comes from --firmware DIR, else from build/firmware/, which is
+filled once from the raspberrypi/firmware repository at the revision pinned
+in external/circle/boot/Makefile. The kernel is built for the Pi 3 unless
+--kernel FILE or --no-build is given.
+
+Usage:
+  tools/make_card.py [--image build/acorn-card.img] [--size-mb 512]
+      [--firmware DIR] [--kernel FILE | --no-build]
+      [--roms DIR] [--rom OS12.ROM=PATH] [--asset-index FILE]
+      [--machine modelb|bplus|master128] [--remote on|off]
+      [--remote-password PW] [--hostname NAME]
+      [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
+      [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
+  tools/make_card.py --list
+  tools/make_card.py --device /dev/sdX [--yes] [--force-large]   (as root)
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import http.client
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools" / "qa"))
+
+import fat_image  # noqa: E402
+import make_sd  # noqa: E402
+import run  # noqa: E402
+
+CIRCLE_MAKEFILE = ROOT / "external" / "circle" / "boot" / "Makefile"
+DEFAULT_REVISION = "0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68"
+FIRMWARE_URL = "https://github.com/raspberrypi/firmware/raw/{rev}/boot/{name}"
+FIRMWARE_FILES = ["bootcode.bin", "start.elf", "fixup.dat"]
+FIRMWARE_CACHE = ROOT / "build" / "firmware"
+KERNEL_BUILT = ROOT / "build" / "pi-phase0-pi3" / "kernel8.img"
+TOOLCHAIN = pathlib.Path.home() / "aarch64-toolchain" / "bin"
+
+CONFIG_TXT = ("arm_64bit=1\nkernel=kernel8.img\nhdmi_group=1\nhdmi_mode=19\n"
+              "disable_overscan=1\n")
+CMDLINE_TXT = "width=1280 height=720\n"
+
+MACHINE_ROM = {"modelb": "OS12.ROM", "bplus": "BPOS2.ROM",
+               "master128": "MOS320.ROM"}
+MAX_DEVICE_BYTES = 256 * 1000 ** 3
+BLOCK = 4 * 1024 * 1024
+
+
+class CardError(Exception):
+    """A problem to report to the user without a traceback."""
+
+
+# Firmware
+
+def firmware_revision() -> str:
+    try:
+        text = CIRCLE_MAKEFILE.read_text(encoding="utf-8")
+    except OSError:
+        return DEFAULT_REVISION
+    match = re.search(r"^FIRMWARE\s*\?=\s*([0-9a-f]{40})\s*$", text, re.M)
+    return match.group(1) if match else DEFAULT_REVISION
+
+
+def fetch_firmware(cache: pathlib.Path) -> None:
+    """Download the boot files into cache, again when the pinned revision
+    has changed."""
+    revision = firmware_revision()
+    cache.mkdir(parents=True, exist_ok=True)
+    stamp = cache / "REVISION"
+    current = stamp.read_text().strip() if stamp.is_file() else ""
+    for name in FIRMWARE_FILES:
+        target = cache / name
+        if (current == revision and target.is_file()
+                and target.stat().st_size > 0):
+            continue
+        url = FIRMWARE_URL.format(rev=revision, name=name)
+        print(f"fetching {url}")
+        try:
+            with urllib.request.urlopen(url, timeout=60) as reply:
+                data = reply.read()
+        except (urllib.error.URLError, OSError,
+                http.client.HTTPException) as exc:
+            raise CardError(
+                f"cannot download {name}: {exc}\nGet bootcode.bin, start.elf "
+                "and fixup.dat from github.com/raspberrypi/firmware (boot/) "
+                "and pass the folder with --firmware") from exc
+        if not data:
+            raise CardError(f"{url}: empty reply")
+        partial = target.with_suffix(target.suffix + ".part")
+        partial.write_bytes(data)
+        partial.replace(target)
+    stamp.write_text(revision + "\n")
+
+
+def firmware_files(folder: pathlib.Path | None) -> list[tuple[str, pathlib.Path]]:
+    if folder is None:
+        fetch_firmware(FIRMWARE_CACHE)
+        folder = FIRMWARE_CACHE
+    found = []
+    for name in FIRMWARE_FILES:
+        path = folder / name
+        if not path.is_file():
+            raise CardError(f"{folder}: {name} not found")
+        found.append((name, path))
+    return found
+
+
+# Kernel
+
+def build_kernel() -> pathlib.Path:
+    env = dict(os.environ)
+    if TOOLCHAIN.is_dir():
+        env["PATH"] = f"{TOOLCHAIN}{os.pathsep}{env.get('PATH', '')}"
+    circle = ROOT / "build" / "circle-pi3"
+    steps = []
+    if not (circle / "lib" / "libcircle.a").is_file():
+        steps.append(["tools/build_circle.sh", "pi3"])
+    steps.append(["tools/build_pi_phase0.sh", "build/circle-pi3"])
+    for step in steps:
+        print("running", " ".join(step))
+        if subprocess.run(step, cwd=ROOT, env=env).returncode != 0:
+            raise CardError(f"{' '.join(step)} failed")
+    if not KERNEL_BUILT.is_file():
+        raise CardError(f"{KERNEL_BUILT} was not produced")
+    return KERNEL_BUILT
+
+
+# ROMs and discs
+
+def find_roms(args: argparse.Namespace) -> dict[str, pathlib.Path]:
+    """Return card name -> source for every ROM available."""
+    roms: dict[str, pathlib.Path] = {}
+    if args.roms:
+        folder = pathlib.Path(args.roms)
+        if not folder.is_dir():
+            raise CardError(f"{folder}: not a folder")
+        names = {p.name.upper(): p for p in folder.iterdir() if p.is_file()}
+        for _, card_name, _ in make_sd.CARD_ROMS:
+            if card_name in names:
+                roms[card_name] = names[card_name]
+    else:
+        assets = run.resolve_assets(args)
+        for asset, card_name, _ in make_sd.CARD_ROMS:
+            if asset in assets and pathlib.Path(assets[asset][0]).is_file():
+                roms[card_name] = pathlib.Path(assets[asset][0])
+    for spec in args.rom:
+        name, sep, path = spec.partition("=")
+        if not sep or not name or not path:
+            raise CardError(f"--rom {spec}: expected NAME=PATH")
+        source = pathlib.Path(path)
+        if not source.is_file():
+            raise CardError(f"--rom {spec}: no such file")
+        fat_image.short_name(name)
+        roms[name.upper()] = source
+    return roms
+
+
+def bootable_machines(roms: dict[str, pathlib.Path]) -> list[str]:
+    return [m for m, rom in MACHINE_ROM.items() if rom in roms]
+
+
+def disc_card_name(path: pathlib.Path, taken: set[str]) -> str:
+    """An 8.3 name under DISCS for a disc image, unique among taken."""
+    ext = path.suffix.upper().lstrip(".")[:3]
+    stem = re.sub(r"[^A-Z0-9_\-]", "", path.stem.upper().replace(" ", "_"))
+    stem = stem[:8] or "DISC"
+    name = f"{stem}.{ext}" if ext else stem
+    counter = 1
+    while name in taken:
+        tag = str(counter)
+        name = f"{stem[:8 - len(tag)]}{tag}" + (f".{ext}" if ext else "")
+        counter += 1
+    taken.add(name)
+    return name
+
+
+QUAD = re.compile(r"^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+                  r"(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$")
+
+
+def check_settings(args: argparse.Namespace) -> None:
+    """Refuse values the machine would ignore, which could leave the
+    remote display open without its password."""
+    password = args.remote_password
+    if password is not None and not re.fullmatch(r"[!-~]{1,8}", password):
+        raise CardError("--remote-password must be 1 to 8 printable "
+                        "characters without spaces")
+    if args.hostname is not None and not re.fullmatch(
+            r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,30})", args.hostname):
+        raise CardError("--hostname must be letters, digits and hyphens, "
+                        "at most 31")
+    for key in ("ip", "netmask", "gateway", "dns"):
+        value = getattr(args, key)
+        if value is not None and not QUAD.match(value):
+            raise CardError(f"--{key} must be a dotted quad such as "
+                            "192.168.0.7")
+    if bool(args.ip) != bool(args.netmask):
+        raise CardError("--ip and --netmask go together")
+
+
+def generate_config(args: argparse.Namespace, drives: dict[int, str]) -> str:
+    lines = ["# Acorn machine configuration"]
+    if args.machine:
+        lines.append(f"machine = {args.machine}")
+    for number in sorted(drives):
+        lines.append(f"drive{number} = {drives[number]}")
+    if args.remote:
+        lines.append(f"remote = {args.remote}")
+    if args.remote_password:
+        lines.append(f"remote_password = {args.remote_password}")
+    if args.hostname:
+        lines.append(f"hostname = {args.hostname}")
+    for key in ("ip", "netmask", "gateway", "dns"):
+        value = getattr(args, key)
+        if value:
+            lines.append(f"{key} = {value}")
+    return "\n".join(lines) + "\n"
+
+
+def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
+    return bool(drives or args.machine or args.remote or args.remote_password
+                or args.hostname or args.ip or args.netmask or args.gateway
+                or args.dns)
+
+
+# Image
+
+def build_image(args: argparse.Namespace) -> pathlib.Path:
+    for disc in (args.drive0, args.drive1):
+        if disc and disc.suffix.upper() not in (".SSD", ".DSD"):
+            raise CardError(f"{disc}: not an .ssd or .dsd image")
+    firmware = firmware_files(args.firmware)
+    if args.kernel:
+        kernel = args.kernel
+    elif args.no_build:
+        kernel = KERNEL_BUILT
+    else:
+        kernel = build_kernel()
+    if not kernel.is_file():
+        raise CardError(f"{kernel}: kernel not found")
+    roms = find_roms(args)
+
+    files: list[tuple[str, bytes]] = [(n, p.read_bytes()) for n, p in firmware]
+    files.append(("kernel8.img", kernel.read_bytes()))
+    files.append(("config.txt", CONFIG_TXT.encode()))
+    files.append(("cmdline.txt", CMDLINE_TXT.encode()))
+    files += [(n, p.read_bytes()) for n, p in sorted(roms.items())]
+
+    taken: set[str] = set()
+    drives: dict[int, str] = {}
+    discs = [(None, d) for d in args.disc]
+    discs += [(n, d) for n, d in ((0, args.drive0), (1, args.drive1)) if d]
+    for number, disc in discs:
+        if not disc.is_file():
+            raise CardError(f"{disc}: no such disc image")
+        try:
+            name = disc_card_name(disc, taken)
+            fat_image.short_name(name)
+        except ValueError as exc:
+            raise CardError(str(exc)) from exc
+        files.append((f"DISCS/{name}", disc.read_bytes()))
+        if number is not None:
+            drives[number] = f"DISCS/{name}"
+
+    if args.config:
+        files.append(("config/acorn.ini", args.config.read_bytes()))
+    elif wants_config(args, drives):
+        files.append(("config/acorn.ini", generate_config(args, drives).encode()))
+
+    image = args.image
+    image.parent.mkdir(parents=True, exist_ok=True)
+    fat_image.create_image(image, args.size_mb)
+    volume = fat_image.FatVolume(image)
+    try:
+        for name, data in files:
+            volume.add_file(name, data)
+    finally:
+        volume.close()
+
+    print(f"card image: {image} ({args.size_mb} MB)")
+    for _, card_name, _ in make_sd.CARD_ROMS:
+        print(f"  {card_name:12} {'found' if card_name in roms else 'missing'}")
+    machines = bootable_machines(roms)
+    print("machines that can boot: " + (", ".join(machines) or "none"))
+    return image
+
+
+# Devices
+
+def _flag(value: object) -> bool:
+    return value in (True, 1, "1", "true")
+
+
+def mountpoints(node: dict) -> list[str]:
+    found = [m for m in node.get("mountpoints") or [] if m]
+    if node.get("mountpoint"):
+        found.append(node["mountpoint"])
+    for child in node.get("children") or []:
+        found += mountpoints(child)
+    return found
+
+
+def check_device(node: dict, force_large: bool = False) -> list[str]:
+    """Return the reasons the lsblk node must not be written; empty if safe."""
+    reasons = []
+    if node.get("type") != "disk":
+        reasons.append(f"{node.get('path')} is a {node.get('type')}, "
+                       "not a whole disk")
+    mounts = mountpoints(node)
+    system = [m for m in mounts if m == "/" or m == "/boot"
+              or m.startswith("/boot/")]
+    if system:
+        reasons.append("it holds the running system (" + ", ".join(system) + ")")
+    elif mounts:
+        reasons.append("it has mounted partitions (" + ", ".join(mounts)
+                       + "); unmount them first")
+    if not (_flag(node.get("rm")) or node.get("tran") == "usb"
+            or str(node.get("name", "")).startswith("mmcblk")):
+        reasons.append("it is not removable, USB or an MMC card")
+    size = int(node.get("size") or 0)
+    if size > MAX_DEVICE_BYTES and not force_large:
+        reasons.append(f"it is {size / 1e9:.0f} GB, over 256 GB "
+                       "(--force-large to override)")
+    return reasons
+
+
+def lsblk_devices() -> list[dict]:
+    try:
+        out = subprocess.run(
+            ["lsblk", "-J", "-b", "-o",
+             "NAME,PATH,SIZE,RM,TRAN,TYPE,MOUNTPOINTS,MODEL"],
+            check=True, capture_output=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise CardError(f"lsblk failed: {exc}") from exc
+    return json.loads(out).get("blockdevices", [])
+
+
+def describe(node: dict) -> str:
+    size = int(node.get("size") or 0) / 1e9
+    model = (node.get("model") or "").strip() or "unknown model"
+    return f"{node.get('path')}  {size:.1f} GB  {model}"
+
+
+def list_devices() -> int:
+    for node in lsblk_devices():
+        if node.get("type") != "disk":
+            continue
+        reasons = check_device(node)
+        status = "ok" if not reasons else "refused: " + "; ".join(reasons)
+        print(f"{describe(node)}  [{status}]")
+    return 0
+
+
+def write_device(image: pathlib.Path, device: str, yes: bool,
+                 force_large: bool, devices: list[dict] | None = None) -> None:
+    if not image.is_file():
+        raise CardError(f"{image}: no such image")
+    path = pathlib.Path(device)
+    if not device.startswith("/dev/"):
+        raise CardError(f"{device}: not a device path under /dev")
+    resolved = path.resolve()
+    if not str(resolved).startswith("/dev/") or not resolved.is_block_device():
+        raise CardError(f"{device}: not a block device")
+    nodes = devices if devices is not None else lsblk_devices()
+    node = next((n for n in nodes if pathlib.Path(n.get("path", "")) == resolved),
+                None)
+    if node is None:
+        raise CardError(f"{device}: not a whole disk known to lsblk")
+    reasons = check_device(node, force_large)
+    if reasons:
+        raise CardError(f"refusing {device}: " + "; ".join(reasons))
+    checked = os.stat(resolved).st_rdev
+    size = image.stat().st_size
+    if size > int(node.get("size") or 0):
+        raise CardError(f"{device} is smaller than the image")
+    print(f"target: {describe(node)}")
+    print("everything on it will be erased")
+    if not yes:
+        typed = input(f"type {resolved} to confirm: ").strip()
+        if typed != str(resolved):
+            raise CardError("not confirmed")
+    # The card may have been swapped or mounted while the prompt waited:
+    # check it again, open it exclusively (which fails while anything has
+    # it mounted) and make sure it is still the same device.
+    if devices is None:
+        node = next((n for n in lsblk_devices()
+                     if pathlib.Path(n.get("path", "")) == resolved), None)
+        reasons = (["it has gone"] if node is None
+                   else check_device(node, force_large))
+        if reasons:
+            raise CardError(f"refusing {device}: " + "; ".join(reasons))
+    try:
+        fd = os.open(resolved, os.O_RDWR | os.O_EXCL)
+    except PermissionError as exc:
+        raise CardError(f"no permission to write {resolved}; "
+                        "rerun with sudo") from exc
+    except OSError as exc:
+        raise CardError(f"cannot open {resolved} exclusively: {exc}") from exc
+    if os.fstat(fd).st_rdev != checked:
+        os.close(fd)
+        raise CardError(f"{resolved} changed after it was checked")
+    target = os.fdopen(fd, "r+b", buffering=0)
+    digest = hashlib.sha256()
+    done = 0
+    with target, open(image, "rb") as source:
+        while True:
+            block = source.read(BLOCK)
+            if not block:
+                break
+            digest.update(block)
+            view = memoryview(block)
+            while view:
+                view = view[target.write(view):]
+            done += len(block)
+            print(f"\rwriting {done * 100 // size}%", end="", flush=True)
+        target.flush()
+        os.fsync(target.fileno())
+        # Read back from the card, not from the page cache.
+        os.posix_fadvise(target.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    print("\nverifying")
+    check = hashlib.sha256()
+    left = size
+    with open(resolved, "rb") as readback:
+        while left:
+            block = readback.read(min(BLOCK, left))
+            if not block:
+                break
+            check.update(block)
+            left -= len(block)
+    if left or check.digest() != digest.digest():
+        raise CardError("verification failed: the card does not match the image")
+    print(f"written and verified: {resolved}")
+
+
+def print_hint(image: pathlib.Path) -> None:
+    print(f"On another OS, write {image} with Raspberry Pi Imager "
+          "(Use custom) or balenaEtcher.")
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--image", type=pathlib.Path,
+                   default=ROOT / "build" / "acorn-card.img")
+    p.add_argument("--size-mb", type=int, default=512)
+    p.add_argument("--firmware", type=pathlib.Path,
+                   help="folder with bootcode.bin, start.elf, fixup.dat")
+    p.add_argument("--kernel", type=pathlib.Path, help="kernel8.img to use")
+    p.add_argument("--no-build", action="store_true",
+                   help=f"use the existing {KERNEL_BUILT.relative_to(ROOT)}")
+    p.add_argument("--roms", help="folder holding the ROMs by card name")
+    p.add_argument("--rom", action="append", default=[], metavar="NAME=PATH",
+                   help="one ROM under an 8.3 card name")
+    p.add_argument("--asset-index")
+    p.add_argument("--asset-root")
+    p.add_argument("--machine", choices=sorted(MACHINE_ROM))
+    p.add_argument("--remote", choices=["on", "off"])
+    p.add_argument("--remote-password")
+    p.add_argument("--hostname")
+    for key in ("ip", "netmask", "gateway", "dns"):
+        p.add_argument(f"--{key}")
+    p.add_argument("--config", type=pathlib.Path,
+                   help="acorn.ini to copy to config/")
+    p.add_argument("--disc", type=pathlib.Path, action="append", default=[],
+                   help="disc image to put in DISCS")
+    p.add_argument("--drive0", type=pathlib.Path)
+    p.add_argument("--drive1", type=pathlib.Path)
+    p.add_argument("--list", action="store_true",
+                   help="list devices that can be written")
+    p.add_argument("--device", help="write the image to this SD card device")
+    p.add_argument("--yes", action="store_true", help="skip the confirmation")
+    p.add_argument("--force-large", action="store_true",
+                   help="allow devices over 256 GB")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        if args.list:
+            return list_devices()
+        check_settings(args)
+        if args.device:
+            # Refuse bad targets before spending time on a build.
+            if not args.device.startswith("/dev/"):
+                raise CardError(f"{args.device}: not a device path under /dev")
+        build_image(args)
+        if args.device:
+            write_device(args.image, args.device, args.yes, args.force_large)
+        else:
+            print_hint(args.image)
+    except CardError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

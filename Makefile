@@ -52,7 +52,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound fixtures test-qa pi-phase0 card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
 
 all: host
 
@@ -167,6 +167,11 @@ test-qa: host $(RFB_HOST_SERVER)
 pi-phase0:
 	@test -n "$(CIRCLEDIR)" || { echo "error: set CIRCLEDIR=/path/to/circle"; exit 2; }
 	tools/build_pi_phase0.sh "$(CIRCLEDIR)"
+
+# Builds the Pi image and a bootable SD card image, build/acorn-card.img.
+# Extra options go in CARD_FLAGS; see tools/make_card.py.
+card:
+	python3 tools/make_card.py $(CARD_FLAGS)
 
 # Builds Circle for QEMU on first use, then boots the image in a window.
 # QEMU_FLAGS=--headless runs without one.
