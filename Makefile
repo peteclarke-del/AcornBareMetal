@@ -29,8 +29,9 @@ PHASE0_JSON := $(BUILD_DIR)/phase0-host.json
 SCENARIO_JSON := $(BUILD_DIR)/scenarios-host.json
 SMOKE_BIN := $(BUILD_DIR)/synthetic-smoke
 SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
+VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 
-.PHONY: all host phase0 scenarios smoke fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios clean
+.PHONY: all host phase0 scenarios smoke video fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios clean
 
 all: host
 
@@ -52,6 +53,13 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
+
+video: $(VIDEO_TEST_BIN)
+	$(VIDEO_TEST_BIN)
+
+$(VIDEO_TEST_BIN): test/video/video_test.c src/emulator/bbc_video.c src/emulator/bbc_video.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/video/video_test.c src/emulator/bbc_video.c -o $@ $(LDFLAGS)
 
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json

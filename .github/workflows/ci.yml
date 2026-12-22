@@ -27,6 +27,9 @@ jobs:
       - name: Synthetic ROM smoke test
         run: make smoke
 
+      - name: Video renderer tests
+        run: make video
+
       - name: Runner and asset tool tests
         run: make test-qa
 
