@@ -1,0 +1,41 @@
+#!/bin/sh
+# Build Circle and the libraries the Pi image links against.
+# Usage: tools/build_circle.sh pi3|qemu
+#
+# Each target gets its own copy of external/circle under build/, because
+# Circle is configured in-tree and the QEMU build differs from the board build.
+# The QEMU build exits QEMU on halt (start QEMU with -semihosting) and applies
+# Circle's USB fix for QEMU; neither may go on a real board.
+set -eu
+
+target=${1:-}
+case $target in
+    pi3) extra= ;;
+    qemu) extra="--qemu -d LEAVE_QEMU_ON_HALT -d USE_QEMU_USB_FIX" ;;
+    *) echo "usage: $0 pi3|qemu" >&2; exit 2 ;;
+esac
+
+top=$(cd "$(dirname "$0")/.." && pwd)
+src=$top/external/circle
+dest=$top/build/circle-$target
+prefix=${PREFIX64:-aarch64-none-elf-}
+
+if [ ! -f "$src/Rules.mk" ]; then
+    echo "error: $src is empty; run: git submodule update --init" >&2
+    exit 2
+fi
+if ! command -v "${prefix}gcc" >/dev/null 2>&1; then
+    echo "error: ${prefix}gcc not found; add the AArch64 toolchain to PATH or set PREFIX64" >&2
+    exit 2
+fi
+
+mkdir -p "$top/build"
+if [ -d "$dest" ]; then
+    rm -r "$dest"
+fi
+cp -R "$src" "$dest"
+cd "$dest"
+./configure -r 3 -p "$prefix" --multicore $extra -f
+./makeall --nosample -j"$(nproc)" >/dev/null
+make -C addon/SDCard -j"$(nproc)" >/dev/null
+echo "Circle for $target: $dest"
