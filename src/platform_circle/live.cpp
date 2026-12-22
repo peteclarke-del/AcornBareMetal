@@ -57,7 +57,9 @@ static CSerialDevice *s_serial;
 /* HDMI sound fed from the emulation loop. The loop pushes each field's 960
  * samples and the DMA interrupt pulls them, one field per chunk. The loop
  * and the HDMI clock drift apart slowly, so the loop drops or repeats one
- * sample a field to hold the ring between one and three fields. */
+ * sample a field to hold the ring between one and three fields. After a
+ * stall has drained the ring, a field of silence goes in first so the
+ * margin comes back at once. */
 #define AUDIO_RING 4096u
 #define AUDIO_CHUNK (384u * 5u)
 #define AUDIO_FIELD 960u
@@ -81,6 +83,11 @@ public:
         }
         if (level > 3u * AUDIO_FIELD) {
             n--;
+        }
+        if (level < AUDIO_FIELD / 2u) {
+            for (unsigned i = 0; i < AUDIO_FIELD; i++) {
+                m_ring[head++ % AUDIO_RING] = 0;
+            }
         }
         for (size_t i = 0; i < n && head - tail < AUDIO_RING; i++) {
             m_ring[head++ % AUDIO_RING] = samples[i];
