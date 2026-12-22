@@ -524,8 +524,20 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
         v->ddrb = value;
         break;
     case 0x3:
+    {
+        uint8_t old_bus = (uint8_t)((v->ora & v->ddra) | (uint8_t)~v->ddra);
+
         v->ddra = value;
+        /* Turning Port A pins to outputs changes the bus under a held
+         * write enable. */
+        if (is_user == 0 && m->system_rom_active != 0 &&
+            m->via_latch[0] == 0u &&
+            (uint8_t)((v->ora & v->ddra) | (uint8_t)~v->ddra) != old_bus)
+        {
+            sound_bus_write(m, v);
+        }
         break;
+    }
     case 0x4:
         v->t1_latch = (uint16_t)((v->t1_latch & 0xFF00u) | value);
         v->ifr &= (uint8_t)~0x40u;
