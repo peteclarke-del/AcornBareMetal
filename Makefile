@@ -36,8 +36,9 @@ VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
+SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 
-.PHONY: all host phase0 scenarios smoke unit video keymap fdc fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
+.PHONY: all host phase0 scenarios smoke unit video keymap fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
 
 all: host
 
@@ -60,7 +61,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap fdc
+unit: video keymap fdc sound
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -83,6 +84,13 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 $(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/i8271.c src/emulator/i8271.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/i8271.c -o $@ $(LDFLAGS)
+
+sound: $(SOUND_TEST_BIN)
+	$(SOUND_TEST_BIN)
+
+$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/sn76489.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/sn76489.c -o $@ $(LDFLAGS) -lm
 
 $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/wd1770.c src/emulator/wd1770.h Makefile
 	mkdir -p $(BUILD_DIR)

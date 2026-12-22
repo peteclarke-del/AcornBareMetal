@@ -1,0 +1,180 @@
+#include "sn76489.h"
+
+#include <math.h>
+#include <stdio.h>
+
+static int failures;
+static int16_t buf[48000];
+
+#define CHECK(cond)                                                            \
+    do                                                                         \
+    {                                                                          \
+        if (!(cond))                                                           \
+        {                                                                      \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);             \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
+static void silence(sn76489_t *sn)
+{
+    for (int c = 0; c < 4; c++)
+        sn76489_write(sn, (uint8_t)(0x90 | (c << 5) | 0x0F));
+}
+
+/* One second of output, read a field at a time, after 50 ms for the DC
+ * blocker to settle. Returns the number of samples. */
+static size_t second(sn76489_t *sn)
+{
+    size_t n = 0;
+
+    sn76489_run(sn, SN76489_CLOCK / 20u);
+    (void)sn76489_take(sn, buf, sizeof buf / sizeof buf[0]);
+    for (int field = 0; field < 50; field++)
+    {
+        sn76489_run(sn, SN76489_CLOCK / 50u);
+        n += sn76489_take(sn, buf + n, sizeof buf / sizeof buf[0] - n);
+    }
+    return n;
+}
+
+static double frequency(size_t n)
+{
+    long first = -1, last = -1, crossings = 0;
+
+    for (size_t i = 1; i < n; i++)
+        if (buf[i - 1] < 0 && buf[i] >= 0)
+        {
+            if (first < 0)
+                first = (long)i;
+            last = (long)i;
+            crossings++;
+        }
+    if (crossings < 2)
+        return 0.0;
+    return (double)(crossings - 1) * SN76489_RATE / (double)(last - first);
+}
+
+static double rms(size_t n)
+{
+    double sum = 0.0;
+    for (size_t i = 0; i < n; i++)
+        sum += (double)buf[i] * buf[i];
+    return sqrt(sum / (double)n);
+}
+
+static void test_registers(void)
+{
+    sn76489_t sn;
+
+    sn76489_reset(&sn);
+    sn76489_write(&sn, 0x8C);
+    sn76489_write(&sn, 0x11);
+    CHECK(sn.period[0] == 0x11C);
+    sn76489_write(&sn, 0xA3);
+    CHECK(sn.period[1] == 0x003 && sn.period[0] == 0x11C);
+    sn76489_write(&sn, 0x3F);
+    CHECK(sn.period[1] == 0x3F3);
+    sn76489_write(&sn, 0x95);
+    CHECK(sn.volume[0] == 5);
+    sn76489_write(&sn, 0x03);
+    CHECK(sn.volume[0] == 3);
+    sn76489_write(&sn, 0xE7);
+    CHECK(sn.noise_control == 7 && sn.noise_rng == 0x4000);
+    sn76489_write(&sn, 0xC8);
+    sn76489_write(&sn, 0x04);
+    CHECK(sn.period[2] == 0x048 && sn.period[3] == 0x048);
+}
+
+static void test_tone(void)
+{
+    sn76489_t sn;
+    size_t n;
+
+    sn76489_reset(&sn);
+    silence(&sn);
+    sn76489_write(&sn, 0x8C);
+    sn76489_write(&sn, 0x11);
+    sn76489_write(&sn, 0x90);
+    n = second(&sn);
+    CHECK(n == 48000);
+    double f = frequency(n);
+    CHECK(fabs(f - 125000.0 / 284.0) < 1.0);
+    double full = rms(n);
+    CHECK(full > 3500.0 && full < 4500.0);
+
+    sn76489_write(&sn, 0x92);
+    n = second(&sn);
+    CHECK(fabs(rms(n) / full - pow(10.0, -0.2)) < 0.02);
+
+    sn76489_write(&sn, 0x80);
+    sn76489_write(&sn, 0x00);
+    sn76489_write(&sn, 0x90);
+    n = second(&sn);
+    CHECK(fabs(frequency(n) - 125000.0 / 1024.0) < 0.5);
+
+    sn76489_write(&sn, 0x9F);
+    (void)second(&sn);
+    n = second(&sn);
+    CHECK(rms(n) < 1.0);
+}
+
+static void test_noise(void)
+{
+    sn76489_t sn;
+    size_t n;
+
+    sn76489_reset(&sn);
+    silence(&sn);
+    sn76489_write(&sn, 0xE0);
+    sn76489_write(&sn, 0xF0);
+    n = second(&sn);
+    CHECK(fabs(frequency(n) - 250000.0 / (32.0 * 15.0)) < 2.0);
+
+    sn76489_write(&sn, 0xE4);
+    uint16_t prev = sn.noise_rng;
+    long shifts = 0, ones = 0;
+    int seen_zero = 0;
+    while (shifts < 32767)
+    {
+        sn76489_run(&sn, 1);
+        if (sn.noise_rng != prev)
+        {
+            prev = sn.noise_rng;
+            shifts++;
+            ones += prev & 1u;
+            seen_zero |= prev == 0;
+        }
+    }
+    CHECK(!seen_zero);
+    CHECK(ones == 16384);
+    CHECK(prev == 0x4000);
+}
+
+static void test_ring(void)
+{
+    sn76489_t sn;
+
+    sn76489_reset(&sn);
+    sn76489_run(&sn, 5000);
+    CHECK(sn.count == 960);
+    sn76489_run(&sn, SN76489_CLOCK);
+    CHECK(sn.count == SN76489_RING);
+    CHECK(sn76489_take(&sn, buf, 100) == 100);
+    CHECK(sn.count == SN76489_RING - 100);
+}
+
+int main(void)
+{
+    test_registers();
+    test_tone();
+    test_noise();
+    test_ring();
+    if (failures != 0)
+    {
+        printf("sn76489: %d failures\n", failures);
+        return 1;
+    }
+    printf("sn76489: all tests passed\n");
+    return 0;
+}
