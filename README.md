@@ -1,11 +1,12 @@
 # Acorn 8-bit machines on Raspberry Pi, bare metal
 
-A bare-metal emulator of Acorn's 8-bit computers for the Raspberry Pi 3B+ and
-later. It covers the whole range: the BBC Master 128 (with the Master Turbo
-and Master 512 as configurations of it), the Master Compact, the BBC Micro
-Model B+, Model B and Model A, the Electron and the Atom. The machine and its
-options are chosen from a menu at run time. A new installation starts as a
-BBC Model B with DFS and 32 KB.
+A bare-metal emulator that turns a Raspberry Pi 3B+ or later into any of
+Acorn's 8-bit computers, with the expansion ROMs and hardware the user picks,
+running at full speed with steady, smooth timing. It covers the whole range:
+the BBC Master 128 (with the Master Turbo and Master 512 as configurations of
+it), the Master Compact, the BBC Micro Model B+, Model B and Model A, the
+Electron and the Atom. The machine and its options are chosen from a menu at
+run time. A new installation starts as a BBC Model B with DFS and 32 KB.
 
 Work starts with the Master, the most complete machine, and moves down the
 range; the other machines reuse its CPU, video, sound and storage models.
