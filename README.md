@@ -65,6 +65,10 @@ make pi-phase0 CIRCLEDIR=/path/to/circle
 [docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout
 and running the checks on the board.
 
+The same image runs in QEMU's `raspi3b` machine, so most Pi testing can be
+done on the PC with the screen shown in a window. See
+[docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".
+
 Results are `PASS`, `FAIL`, `ERROR` or `NOT RUN`. Pi-only checks are `NOT RUN`
 on the host. A scenario whose asset is missing is `NOT RUN`; an asset with the
 wrong size or hash is `ERROR`.

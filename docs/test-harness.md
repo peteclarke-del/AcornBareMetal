@@ -73,12 +73,45 @@ The test-facing interface needs these operations:
 | --- | --- | --- | --- |
 | Host headless | PC | Emulated time only | Unit, CPU, boot, sideways, video, audio, input, storage, Tube, compatibility |
 | Host paced | PC | Optional wall-clock pacing | Check the live path and debugging; not a Pi performance claim |
+| Pi in QEMU | PC, QEMU `raspi3b` | Emulated Pi clock, not real time | The real bare-metal image with its menu, video, input and SD access, shown in a window |
 | Pi fast | Pi bare metal | No wall-clock waiting | Functional smoke tests on the real Pi core and platform |
 | Pi timed | Pi bare metal | Real 50 Hz and audio clock | Performance, 30-minute soak, real USB/SD/HDMI/audio checks |
 
 The Pi test runner is a separate boot image or boot menu entry. It reads a
 scenario list from SD, runs the C scenario engine and writes results to SD and
 the serial console. It does not need Python or an operating system.
+
+### Pi in QEMU
+
+QEMU's `raspi3b` machine emulates enough of a Pi 3 to run the same Circle
+image that goes on the SD card, so most testing happens on the PC with the
+result visible in a window. Circle supports this directly: the image is built
+with Circle's `--qemu` configure option and booted with
+`qemu-system-aarch64 -M raspi3b -kernel kernel8.img`.
+
+| Pi feature | Under QEMU |
+| --- | --- |
+| Four cores, system timer, interrupts | Yes |
+| Framebuffer | Yes, shown in the QEMU window at a set resolution |
+| SD card (EMMC) and FAT | Yes, from a raw image built from the private asset pack |
+| USB keyboard and mouse | Yes (`usb-kbd`, `usb-mouse`) |
+| Serial console | Yes, to the host terminal or a pipe |
+| Exit with a status, host file access | Yes, through semihosting |
+| HDMI audio | No; audio tests report `NOT RUN` |
+| HDMI mode and 50 Hz vsync | No; the framebuffer has no real refresh |
+| Real-time behaviour and cycle timing | No; only the real Pi proves deadlines |
+| USB Greaseweazle | Only by passing a real device through to QEMU |
+
+The host runner launches QEMU with a scenario list on the SD image, reads the
+JSONL results from the serial port and drives input through QEMU's monitor
+(`sendkey`, `input-send-event`) and `screendump` for frame checks. An
+interactive mode opens the QEMU window with no scenario list, so the menu, the
+disc browser and the emulated machine can be used directly. Runs take the
+shared emulator lock. GDB attaches through QEMU's `-s` option.
+
+The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
+input, SD and screen output. Pi timed mode on real hardware remains the only
+proof of 50 Hz pacing, audio and performance.
 
 ## 4. Private test asset pack
 
