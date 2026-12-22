@@ -1,0 +1,57 @@
+name: Bug report
+description: Report emulator behaviour that differs from the real machine or the documentation
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not attach ROM images, disc images, private paths or secrets. Follow SECURITY.md for vulnerabilities.
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Pi model, or host system for test failures
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Emulated model and ROMs fitted
+      description: For example Master 128, MOS 3.20, AMX Mouse Support 3.61 in slot 7.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction
+      description: Give the smallest exact sequence, or the failing scenario ID.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: Say whether this is what a real machine does, and how you know.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result and logs
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I searched existing issues and current documentation.
+          required: true
+        - label: This report contains no secrets and no ROM or disc image.
+          required: true
+        - label: This is not a privately reportable security vulnerability.
+          required: true

@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a device, peripheral, coprocessor or machine
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing
+      description: Describe the hardware or software that does not work yet.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Machines, ROMs and peripherals involved
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Technical references
+      description: Link manuals, data sheets or schematics. Do not upload ROM images.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I searched existing issues and documentation.
+          required: true

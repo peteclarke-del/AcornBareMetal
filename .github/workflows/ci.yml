@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the test runner
+        run: make host
+
+      - name: CPU and platform checks
+        run: make phase0
+
+      - name: Synthetic ROM smoke test
+        run: make smoke
+
+      - name: Runner and asset tool tests
+        run: make test-qa
+
+      # Scenarios that need copyrighted ROMs report NOT RUN here.
+      - name: Machine scenarios
+        run: make scenarios
