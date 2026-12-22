@@ -10,3 +10,10 @@ the 65C12/R65SC12 holes: columns `$x3`, `$x7`, `$xB`, `$xF`, and `$CB`/`$DB`
 are 1-byte/1-cycle NOPs; `$5C` is the 3-byte/8-cycle NOP with reads of
 `$FFlo` and four reads of `$FFFF`. The 65C12 timing and profile differences
 are checked by the `phase0.cpu.*` tests before the core is accepted.
+
+Local change: on the CMOS models the IRQ sequence no longer clears a pending
+NMI edge when it fetches the IRQ vector. Upstream drops an NMI that arrives
+during IRQ entry; with a level-held source such as the 8271 INT line no new
+edge follows, and the NMI is lost for good. The edge now stays pending and the
+NMI is taken once the IRQ sequence has finished.
+

@@ -922,8 +922,6 @@ static inline void cmos_interrupt_vector_low(qe6502_t* cpu, uint8_t bus)
 {
     cpu->PC = u16_set_byte(cpu->PC, 0, bus);
     cpu->P = (uint8_t)((cpu->P | flag_I) & (uint8_t)(~flag_D));
-    cpu->interrupts = flag_off(cpu->interrupts, qe6502_interrupt_nmi_edge);
-    update_nmi_last_sampled(cpu);
 }
 
 
@@ -1001,6 +999,8 @@ static inline qe6502_tick_t mc_nmos_nmi_c5_vec_hi(qe6502_t* cpu, uint8_t bus)
 static inline qe6502_tick_t mc_cmos_nmi_c5_vec_hi(qe6502_t* cpu, uint8_t bus)
 {
     cmos_interrupt_vector_low(cpu, bus);
+    cpu->interrupts = flag_off(cpu->interrupts, qe6502_interrupt_nmi_edge);
+    update_nmi_last_sampled(cpu);
     return read(cpu, 0xfffbu);
 }
 
