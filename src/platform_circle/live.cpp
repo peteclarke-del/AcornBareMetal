@@ -4,6 +4,7 @@
 #include "format.h"
 
 extern "C" {
+#include "bbc_config.h"
 #include "bbc_keymap.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
@@ -19,35 +20,36 @@ extern "C" {
 #include <stdarg.h>
 #include <string.h>
 
-/* ROM images in the root of the SD card. */
-#define MOS_ROM "OS12.ROM"
-#define BASIC_ROM "BASIC2.ROM"
-#define DFS_ROM "DNFS.ROM"
-#define FONT_ROM "SAA5050.ROM"
-
-/* Disc images in the root of the SD card, by drive: .ssd for one side, .dsd
- * for two. Writes go back to the same file once the drive has been quiet
- * for WRITE_BACK_FIELDS. */
-static const char *const k_disc_names[2][2] = {
+/* Discs are written back to their files once the drive has been quiet for
+ * WRITE_BACK_FIELDS. Without a configuration file, images named DRIVE0.SSD
+ * or DRIVE0.DSD (and DRIVE1) in the root go in the drives. */
+static const char *const k_legacy_discs[2][2] = {
     {"DRIVE0.SSD", "DRIVE0.DSD"},
     {"DRIVE1.SSD", "DRIVE1.DSD"},
 };
-#define DISC_TRACKS 80u
 #define WRITE_BACK_FIELDS 100u
 
 #define FIELD_US 20000u
 #define STATS_FIELDS 250u
 #define MAX_LINE_PIXELS 4096u
 
-/* Keys from the USB interrupt handler, read by the emulation loop. */
-#define KEY_RING_SIZE 64u
+/* USB keyboard reports from the interrupt handler, read by the loop. */
+#define REPORT_RING 32u
 
-static volatile unsigned s_key_head;
-static volatile unsigned s_key_tail;
-static int s_key_code[KEY_RING_SIZE];
-static int s_key_down[KEY_RING_SIZE];
+struct usb_report {
+    unsigned char modifiers;
+    unsigned char keys[6];
+};
+
+static volatile unsigned s_report_head;
+static volatile unsigned s_report_tail;
+static usb_report s_reports[REPORT_RING];
+static usb_report s_last_report;
 static bbc_usb_keys_t s_usb_keys;
 static CDevice *s_keyboard;
+
+static bbc_machine_t *s_machine;
+static bbc_config_t s_config;
 
 static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
@@ -168,24 +170,17 @@ static uint64_t now_us(void)
     return bbc_circle_now_ns() / 1000u;
 }
 
-static void key_ring_push(void *context, int key, int down)
-{
-    unsigned next = (s_key_tail + 1u) % KEY_RING_SIZE;
-
-    (void)context;
-    if (next == s_key_head) {
-        return;
-    }
-    s_key_code[s_key_tail] = key;
-    s_key_down[s_key_tail] = down;
-    DataMemBarrier();
-    s_key_tail = next;
-}
-
 static void key_report(unsigned char modifiers, const unsigned char keys[6])
 {
-    bbc_keymap_usb_report(&s_usb_keys, modifiers, keys, key_ring_push,
-                          nullptr);
+    unsigned next = (s_report_tail + 1u) % REPORT_RING;
+
+    if (next == s_report_head) {
+        return;
+    }
+    s_reports[s_report_tail].modifiers = modifiers;
+    memcpy(s_reports[s_report_tail].keys, keys, 6u);
+    DataMemBarrier();
+    s_report_tail = next;
 }
 
 static void attach_keyboard(const bbc_live_devices &dev)
@@ -194,6 +189,7 @@ static void attach_keyboard(const bbc_live_devices &dev)
 
     if (keyboard != nullptr && keyboard != s_keyboard) {
         memset(&s_usb_keys, 0, sizeof(s_usb_keys));
+        memset(&s_last_report, 0, sizeof(s_last_report));
         ((CUSBKeyboardDevice *)keyboard)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
         s_keyboard = keyboard;
@@ -201,107 +197,246 @@ static void attach_keyboard(const bbc_live_devices &dev)
     }
 }
 
-static void drain_keys(bbc_machine_t *machine)
+static void machine_key(void *context, int key, int down)
 {
-    while (s_key_head != s_key_tail) {
-        unsigned head = s_key_head;
-        int key = s_key_code[head];
-        int down = s_key_down[head];
-
-        DataMemBarrier();
-        s_key_head = (head + 1u) % KEY_RING_SIZE;
-        if (key != BBC_KEY_BREAK) {
-            (void)bbc_machine_key(machine, key, down);
-        } else if (down != 0) {
-            /* The matrix survives, so SHIFT+BREAK works. */
-            bbc_machine_reset(machine, BBC_MACHINE_RESET_BREAK);
-        }
+    (void)context;
+    if (s_machine == nullptr) {
+        return;
+    }
+    if (key != BBC_KEY_BREAK) {
+        (void)bbc_machine_key(s_machine, key, down);
+    } else if (down != 0) {
+        /* The matrix survives, so SHIFT+BREAK works. */
+        bbc_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
     }
 }
+
+/* ---- Disc images ---- */
 
 struct live_disc {
     uint8_t *data;
     size_t size;
-    const char *name;
+    char path[BBC_CONFIG_PATH_MAX];
+    int sides;
+    bbc_disc_layout_t layout;
     unsigned quiet;
 };
 
-static live_disc s_discs[2];
+static live_disc s_discs[BBC_CONFIG_DRIVES];
 
-static void load_discs(bbc_machine_t *machine)
+static void save_disc(live_disc *d)
 {
-    for (int drive = 0; drive < 2; drive++) {
-        for (int sides = 1; sides <= 2; sides++) {
-            const char *name = k_disc_names[drive][sides - 1];
-            size_t size = 0;
-            size_t full = (size_t)sides * DISC_TRACKS * 2560u;
-            uint8_t *file = bbc_circle_read_file(name, &size);
-            uint8_t *disc;
+    int ok = bbc_circle_write_file(d->path, (const char *)d->data, d->size,
+                                   0) == 0;
 
-            if (file == nullptr) {
-                continue;
-            }
-            /* Pad short images so writes past their end land. */
-            if (size > full) {
-                full = size;
-            }
-            disc = (uint8_t *)calloc(1, full);
-            if (disc == nullptr) {
-                free(file);
-                log_line("live: no memory for %s", name);
-                break;
-            }
-            memcpy(disc, file, size);
-            free(file);
-            (void)bbc_machine_insert_disc(machine, drive, disc, full, sides,
-                                          BBC_DISC_DFS, 1);
-            s_discs[drive].data = disc;
-            s_discs[drive].size = full;
-            s_discs[drive].name = name;
-            log_line("live: %s in drive %d", name, drive);
-            break;
-        }
-    }
+    bbc_circle_report_finish();
+    d->quiet = 0;
+    log_line("live: %s %s", d->path, ok ? "saved" : "not saved");
 }
 
-static void write_back_discs(bbc_machine_t *machine)
+static void write_back_discs(void)
 {
-    for (int drive = 0; drive < 2; drive++) {
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
         live_disc *d = &s_discs[drive];
 
-        if (d->data == nullptr) {
+        if (d->data == nullptr || s_machine == nullptr) {
             continue;
         }
-        if (bbc_machine_take_disc_dirty(machine, drive)) {
+        if (bbc_machine_take_disc_dirty(s_machine, drive)) {
             d->quiet = WRITE_BACK_FIELDS;
         } else if (d->quiet != 0u && --d->quiet == 0u) {
-            int ok = bbc_circle_write_file(d->name, (const char *)d->data,
-                                           d->size, 0) == 0;
-            bbc_circle_report_finish();
-            log_line("live: %s %s", d->name, ok ? "saved" : "not saved");
+            save_disc(d);
         }
     }
 }
 
-static int load_rom(bbc_machine_t *machine, const char *name, int slot)
+/* Save any writes now, as before an eject or a new machine. */
+static void flush_disc(int drive)
 {
-    size_t size = 0;
-    uint8_t *data = bbc_circle_read_file(name, &size);
-    int ok;
+    live_disc *d = &s_discs[drive];
 
-    if (data == nullptr) {
+    if (d->data == nullptr) {
+        return;
+    }
+    if (s_machine != nullptr && bbc_machine_take_disc_dirty(s_machine, drive)) {
+        d->quiet = 1u;
+    }
+    if (d->quiet != 0u) {
+        save_disc(d);
+    }
+}
+
+static void unload_disc(int drive)
+{
+    live_disc *d = &s_discs[drive];
+
+    flush_disc(drive);
+    if (s_machine != nullptr) {
+        bbc_machine_eject_disc(s_machine, drive);
+    }
+    free(d->data);
+    memset(d, 0, sizeof(*d));
+}
+
+static int insert_disc(int drive, int writable)
+{
+    live_disc *d = &s_discs[drive];
+
+    if (s_machine == nullptr || d->data == nullptr) {
         return 0;
     }
-    if (slot < 0) {
-        ok = bbc_machine_load_system_rom(machine, data, size) == 0;
-    } else if (slot == 16) {
-        ok = bbc_machine_set_teletext_font(machine, data, size) == 0;
+    bbc_machine_eject_disc(s_machine, drive);
+    return bbc_machine_insert_disc(s_machine, drive, d->data, d->size,
+                                   d->sides, d->layout, writable);
+}
+
+/* Put the configured image in the drive, keeping the loaded copy when the
+ * file is the same. Writes a reason to err and empties the drive if the
+ * image will not go in. */
+static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
+                     size_t cap)
+{
+    live_disc *d = &s_discs[drive];
+    uint8_t *file;
+    size_t size = 0;
+    size_t full;
+
+    if (d->data != nullptr && strcmp(d->path, cfg->path) == 0) {
+        flush_disc(drive);
     } else {
-        ok = bbc_machine_set_slot_rom(machine, slot, data, size) == 0;
+        unload_disc(drive);
+        if (cfg->path[0] == '\0') {
+            return 0;
+        }
+        if (bbc_config_disc_kind(cfg->path, &d->layout, &d->sides) != 0) {
+            bbc_snprintf(err, cap, "Not a disc image: %s", cfg->path);
+            return -1;
+        }
+        file = bbc_circle_read_file(cfg->path, &size);
+        if (file == nullptr) {
+            bbc_snprintf(err, cap, "Cannot read %s", cfg->path);
+            return -1;
+        }
+        /* Pad short images so writes past their end land. */
+        full = bbc_config_disc_size(d->layout, d->sides);
+        if (size > full) {
+            full = size;
+        }
+        d->data = (uint8_t *)calloc(1, full);
+        if (d->data == nullptr) {
+            free(file);
+            bbc_snprintf(err, cap, "No memory for %s", cfg->path);
+            return -1;
+        }
+        memcpy(d->data, file, size);
+        free(file);
+        d->size = full;
+        memcpy(d->path, cfg->path, sizeof(d->path));
     }
-    free(data);
-    log_line("live: %s %s", name, ok ? "loaded" : "rejected");
-    return ok;
+    if (insert_disc(drive, !cfg->write_protect) != 0) {
+        bbc_snprintf(err, cap, "The %s cannot read ADFS discs",
+                     bbc_config_model_title(s_config.machine));
+        unload_disc(drive);
+        return -1;
+    }
+    log_line("live: %s in drive %d%s", d->path, drive,
+             cfg->write_protect ? ", write protected" : "");
+    return 0;
+}
+
+static void load_discs(bbc_config_t *config)
+{
+    char err[96];
+
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+        if (load_disc(drive, &config->drive[drive], err, sizeof(err)) != 0) {
+            log_line("live: %s", err);
+            config->drive[drive].path[0] = '\0';
+        }
+    }
+}
+
+/* ---- Building the machine ---- */
+
+static char s_build_note[96];
+
+static uint8_t *card_read(void *context, const char *path, size_t *size)
+{
+    (void)context;
+    return bbc_circle_read_file(path, size);
+}
+
+static void card_note(void *context, const char *text)
+{
+    (void)context;
+    log_line("live: %s", text);
+    bbc_snprintf(s_build_note, sizeof(s_build_note), "%s", text);
+}
+
+/* A new machine from the configuration, or nullptr with the reason in
+ * s_build_note. */
+static bbc_machine_t *build_machine(const bbc_config_t *config)
+{
+    bbc_config_io_t io = {nullptr, card_read, card_note};
+    bbc_machine_t *machine = bbc_machine_create();
+
+    s_build_note[0] = '\0';
+    if (machine == nullptr) {
+        bbc_snprintf(s_build_note, sizeof(s_build_note),
+                     "No memory for the machine");
+        return nullptr;
+    }
+    if (bbc_config_build(config, machine, &io) != 0) {
+        bbc_machine_destroy(machine);
+        return nullptr;
+    }
+    return machine;
+}
+
+/* The configuration file, else the defaults with any DRIVEn images in the
+ * root. Returns 1 if the file was there. */
+static int read_config(bbc_config_t *config)
+{
+    size_t size = 0;
+    char *text = (char *)bbc_circle_read_file(BBC_CONFIG_FILE, &size);
+
+    bbc_config_defaults(config);
+    if (text != nullptr) {
+        int bad = bbc_config_parse(config, text, size);
+
+        free(text);
+        log_line("live: %s read%s", BBC_CONFIG_FILE,
+                 bad != 0 ? " with lines not understood" : "");
+        return 1;
+    }
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+        for (int sides = 0; sides < 2; sides++) {
+            uint8_t *file = bbc_circle_read_file(k_legacy_discs[drive][sides],
+                                                 &size);
+
+            if (file != nullptr) {
+                free(file);
+                bbc_snprintf(config->drive[drive].path, BBC_CONFIG_PATH_MAX,
+                             "%s", k_legacy_discs[drive][sides]);
+                break;
+            }
+        }
+    }
+    return 0;
+}
+
+static void drain_keys(void)
+{
+    while (s_report_head != s_report_tail) {
+        unsigned head = s_report_head;
+        usb_report report = s_reports[head];
+
+        DataMemBarrier();
+        s_report_head = (head + 1u) % REPORT_RING;
+        s_last_report = report;
+        bbc_keymap_usb_report(&s_usb_keys, report.modifiers, report.keys,
+                              machine_key, nullptr);
+    }
 }
 
 /* Draw the frame centred at the largest whole multiple of its size that
@@ -410,7 +545,6 @@ static presenter s_presenter;
 
 void bbc_live_run(const bbc_live_devices &dev)
 {
-    bbc_machine_t *machine;
     CBcmFrameBuffer *fb = dev.screen->GetFrameBuffer();
     uint64_t next;
     uint64_t stats_start;
@@ -418,25 +552,22 @@ void bbc_live_run(const bbc_live_devices &dev)
     unsigned late = 0;
     live_sound *sound = nullptr;
     size_t audio;
+    int have_file;
 
     s_serial = dev.serial;
-    machine = bbc_machine_create();
-    if (machine == nullptr) {
-        log_line("live: no memory for the machine");
+    have_file = read_config(&s_config);
+    s_machine = build_machine(&s_config);
+    if (s_machine == nullptr) {
+        if (have_file) {
+            log_line("live: %s", s_build_note);
+        }
         return;
     }
-    bbc_machine_set_model(machine, BBC_MODEL_B);
-    if (!load_rom(machine, MOS_ROM, -1)) {
-        bbc_machine_destroy(machine);
-        return;
-    }
-    (void)load_rom(machine, BASIC_ROM, 15);
-    (void)load_rom(machine, DFS_ROM, 14);
-    (void)load_rom(machine, FONT_ROM, 16);
-    load_discs(machine);
-    bbc_machine_reset(machine, BBC_MACHINE_RESET_COLD);
-    log_line("live: Model B running, screen %ux%u depth %u",
-             fb->GetWidth(), fb->GetHeight(), fb->GetDepth());
+    load_discs(&s_config);
+    bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+    log_line("live: %s running, screen %ux%u depth %u",
+             bbc_config_model_title(s_config.machine), fb->GetWidth(),
+             fb->GetHeight(), fb->GetDepth());
 
 #ifdef BBC_QEMU
     log_line("live: QEMU has no HDMI sound; running silent");
@@ -460,15 +591,15 @@ void bbc_live_run(const bbc_live_devices &dev)
 
         (void)dev.usb->UpdatePlugAndPlay();
         attach_keyboard(dev);
-        drain_keys(machine);
-        bbc_machine_run_field(machine);
-        audio = bbc_machine_take_audio(machine, s_field_audio, AUDIO_RING);
+        drain_keys();
+        bbc_machine_run_field(s_machine);
+        audio = bbc_machine_take_audio(s_machine, s_field_audio, AUDIO_RING);
+        write_back_discs();
+        bbc_machine_render(s_machine, &s_frame);
+        s_presenter.draw(fb, &s_frame);
         if (sound != nullptr) {
             sound->push(s_field_audio, audio);
         }
-        write_back_discs(machine);
-        bbc_machine_render(machine, &s_frame);
-        s_presenter.draw(fb, &s_frame);
 
         next += FIELD_US;
         now = now_us();
