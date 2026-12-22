@@ -745,11 +745,15 @@ The SD card holds a text configuration, ROM images and media:
 
 ```text
 /config/acorn.ini     saved machine configurations
-/roms/<machine>/      system and sideways ROM images, one folder per machine family
+/roms/<machine>/      ROM images: ALL, BBC Shared, BBC B, BBC B+, BBC Master,
+                      BBC Master Compact, Electron, Atom
 /roms/mmc/BEEB.MMB    MMFS MMB container, read/written through the emulated MMC card
 /media/               floppy, tape and hard-disc images, any folder layout
 /cmos/<model>.bin     persistent RTC/CMOS bytes per model
 ```
+
+A new installation starts as a BBC Model B with 32 KB of RAM and Acorn DFS;
+the Master and the other machines are chosen from the runtime menu.
 
 A configuration describes the machine as hardware: model, RAM size,
 coprocessor type and clock, slot contents and write permissions, VideoNuLA,
