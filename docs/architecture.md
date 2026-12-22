@@ -307,7 +307,9 @@ the side and bit 5 selects single density. INTRQ and DRQ are ORed onto NMI,
 and the filing system moves every byte in its NMI handler. The chip works on
 sector images: DFS images are FM with 10 sectors a track, ADFS images MFM
 with 16, and a read in the wrong density finds no sectors, which is how DFS
-and ADFS tell a disc's format. Spin-up waits for six index pulses, and an
+and ADFS tell a disc's format. Two-sided images, `.dsd` and `.adl` alike,
+interleave the sides track by track, as beebjit and b-em store them, even
+though ADFS numbers an L disc's sectors through side 0 before side 1. Spin-up waits for six index pulses, and an
 empty drive gives none, so a command on an empty drive waits until a disc
 goes in or Escape is pressed, as on a real Master. Images are stored as
 files on the SD card or read from a real drive through a Greaseweazle
@@ -350,7 +352,7 @@ of the stock Master. It can be a later plugin.
 | `&FE1C` | Memory-mapped MMC byte exchange for MMFS 1.60 Master build (when MMC is enabled; otherwise floating) |
 | `&FE20-&FE23` | Video ULA control and palette; `&FE22-&FE23` are the VideoNuLA control and auxiliary palette when fitted |
 | `&FE24-&FE27` | Floppy drive control |
-| `&FE28-&FE2B` | WD1770 floppy controller |
+| `&FE28-&FE2F` | WD1770 floppy controller |
 | `&FE30-&FE33` | ROMSEL |
 | `&FE34-&FE37` | ACCCON |
 | `&FE38`, `&FE3C` | Network NMI off/on |
