@@ -1,0 +1,18 @@
+# ROMFS executable file runs from the cartridge ROM.
+id: cartridge.romfs.run
+tags: cartridge, romfs, mos, phase3
+model: master128
+requires: master128_system_rom, cartridge_romfs_rom
+timeout_fields: 500
+profile: slots=8:cartridge_romfs_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*ROM"
+  press RETURN
+  type "*RUN \"RUNME\""
+  press RETURN
+  run_until_text "ROMFS-RUN-OK"
+  expect_text "ROMFS-RUN-OK"

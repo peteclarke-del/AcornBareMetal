@@ -1,0 +1,17 @@
+# Printer data on User VIA Port A with one CA2 strobe per byte.
+id: printer.via.port_a_strobe
+tags: printer, user_via, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 300
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  printer_ack on
+  type "VDU 2,1,65,1,66,3"
+  press RETURN
+  run_fields 5
+  expect_printer "AB"
+  expect_printer_strobes 2

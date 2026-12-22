@@ -1,0 +1,17 @@
+# Open synthetic fixtures defined by docs/synthetic-fixtures.md.
+# One logical asset name per line.
+synthetic_memory_paging_rom
+synthetic_rs423_rom
+synthetic_tape_rom
+synthetic_printer_rom
+synthetic_user_via_rom
+synthetic_cart_ram_rom
+synthetic_cart_ifj_rom
+cartridge_help_rom_a
+cartridge_help_rom_b
+cartridge_help_rom_c
+cartridge_help_rom_d
+cartridge_pair_32k_rom
+cartridge_romfs_rom
+cassette_1200hz_capture
+cassette_bad_crc_capture

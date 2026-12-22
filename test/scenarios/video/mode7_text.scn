@@ -1,0 +1,20 @@
+# Select MODE 7 from BASIC and check the Mode 7 text snapshot.
+id: video.modes.mode7_text
+tags: video, mode7, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 400
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "Acorn MOS"
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "MODE 7"
+  press RETURN
+  run_fields 1
+  type "PRINT \"MODE 7 TEXT OK\""
+  press RETURN
+  run_until_text "MODE 7 TEXT OK"
+  expect_text "MODE 7 TEXT OK"

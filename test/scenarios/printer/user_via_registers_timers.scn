@@ -1,0 +1,13 @@
+# User VIA registers, timers, interrupt flags and control lines.
+id: user_via.registers_timers
+tags: user_via, unit, phase2
+model: master128
+requires: synthetic_user_via_rom
+timeout_fields: 300
+profile: slots=8:synthetic_user_via_rom language=8 mode=registers_timers
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "USER VIA REGS PASS"
+  expect_text "USER VIA REGS PASS"

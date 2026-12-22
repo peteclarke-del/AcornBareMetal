@@ -1,0 +1,19 @@
+# ROMFS catalogue on a cartridge ROM.
+id: cartridge.romfs.catalog
+tags: cartridge, romfs, mos, phase3
+model: master128
+requires: master128_system_rom, cartridge_romfs_rom
+timeout_fields: 400
+profile: slots=8:cartridge_romfs_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*ROM"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "README"
+  expect_text "README"
+  expect_text "HELLO"

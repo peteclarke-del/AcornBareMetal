@@ -1,0 +1,19 @@
+# MOS RS423 output and input through the ACIA.
+id: serial.rs423.tx_rx_loopback
+tags: serial, rs423, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 400
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*FX 2,1"
+  press RETURN
+  type "*FX 3,1"
+  press RETURN
+  serial_rx "PRINT \"RX-OK\"\r"
+  run_until_text "RX-OK"
+  expect_text "RX-OK"
+  expect_serial_tx "RX-OK"

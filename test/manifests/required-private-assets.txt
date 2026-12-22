@@ -1,0 +1,12 @@
+# Private assets needed by the full test suite.
+# One logical name per line. Use --alias NAME=REL_PATH when a file has a
+# different name or location.
+master128_system_rom
+amx_mouse_rom
+view_disc
+master512_rom
+dosplus_disc1
+beebscsi_boot
+domesday_volume
+mmfs_master_rom
+mmc_beeb_mmb

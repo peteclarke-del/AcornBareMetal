@@ -1,0 +1,18 @@
+# RS423 CTS flow control, DCD and break.
+id: serial.rs423.flow_control
+tags: serial, rs423, unit, phase2
+model: master128
+requires: synthetic_rs423_rom
+timeout_fields: 300
+profile: slots=8:synthetic_rs423_rom language=8 mode=flow_control
+run_in: host
+
+steps:
+  serial_line cts clear
+  reset cold
+  run_until_text "RS423 TX BLOCKED"
+  expect_text "RS423 TX BLOCKED"
+  serial_line cts asserted
+  run_fields 2
+  run_until_text "RS423 FLOW PASS"
+  expect_text "RS423 FLOW PASS"

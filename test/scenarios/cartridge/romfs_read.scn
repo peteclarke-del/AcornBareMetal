@@ -1,0 +1,22 @@
+# ROMFS file loads into memory.
+id: cartridge.romfs.read
+tags: cartridge, romfs, mos, phase3
+model: master128
+requires: master128_system_rom, cartridge_romfs_rom
+timeout_fields: 500
+profile: slots=8:cartridge_romfs_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*ROM"
+  press RETURN
+  type "*LOAD \"README\""
+  press RETURN
+  run_fields 5
+  expect_mem addr=0x2100 ascii="ROMFS-README-OK"
+  type "*LOAD \"HELLO\""
+  press RETURN
+  run_fields 5
+  expect_mem addr=0x2000 ascii="ROMFS-HELLO-OK"

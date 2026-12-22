@@ -1,0 +1,14 @@
+# Cassette 1200 Hz tone path and ACIA timing.
+id: storage.cassette.tone_timing
+tags: storage, cassette, unit, phase2
+model: master128
+requires: synthetic_tape_rom, cassette_1200hz_capture
+timeout_fields: 300
+profile: slots=8:synthetic_tape_rom language=8 mode=tone_timing
+run_in: host
+
+steps:
+  insert tape cassette_1200hz_capture
+  reset cold
+  run_until_text "CASSETTE TONE PASS"
+  expect_text "CASSETTE TONE PASS"

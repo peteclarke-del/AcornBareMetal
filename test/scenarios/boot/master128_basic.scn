@@ -1,0 +1,19 @@
+# Cold boot Master 128 MOS to the BASIC prompt and run a BASIC command.
+id: boot.master128.basic
+tags: boot, basic, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 400
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "Acorn MOS"
+  expect_text "Acorn MOS"
+  run_until_text "BASIC"
+  expect_text "BASIC"
+  run_until_text ">"
+  type "PRINT \"BOOT-OK\""
+  press RETURN
+  run_until_text "BOOT-OK"
+  expect_text "BOOT-OK"

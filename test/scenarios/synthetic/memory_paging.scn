@@ -1,0 +1,15 @@
+# Synthetic ROM checks Master memory paging and sideways bank selection.
+id: synthetic.memory_paging
+tags: synthetic, paging, memory, phase1
+model: master128
+requires: synthetic_memory_paging_rom
+timeout_fields: 300
+profile: slots=0:ram,1:ram,8:synthetic_memory_paging_rom language=8 mode=memory_paging
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "PAGING READY"
+  expect_text "PAGING READY"
+  run_until_text "MEMORY PAGING PASS"
+  expect_text "MEMORY PAGING PASS"

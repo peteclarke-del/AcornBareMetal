@@ -1,0 +1,21 @@
+# Cassette motor relay control through MOS.
+id: storage.cassette.motor
+tags: storage, cassette, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 300
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*TAPE"
+  press RETURN
+  type "*MOTOR 1"
+  press RETURN
+  run_fields 2
+  expect_cassette_motor on
+  type "*MOTOR 0"
+  press RETURN
+  run_fields 2
+  expect_cassette_motor off

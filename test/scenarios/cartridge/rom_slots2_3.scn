@@ -1,0 +1,21 @@
+# Front cartridge socket: ROMs in sideways slots 2 and 3.
+id: cartridge.rom.slots2_3
+tags: cartridge, sideways, mos, phase3
+model: master128
+requires: master128_system_rom, cartridge_help_rom_c, cartridge_help_rom_d
+timeout_fields: 400
+profile: slots=2:cartridge_help_rom_c,3:cartridge_help_rom_d
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*ROMS"
+  press RETURN
+  run_until_text "CART-S2-OK"
+  expect_text "CART-S2-OK"
+  expect_text "CART-S3-OK"
+  type "*HELP"
+  press RETURN
+  run_until_text "CART HELP OK"
+  expect_text "CART HELP OK"

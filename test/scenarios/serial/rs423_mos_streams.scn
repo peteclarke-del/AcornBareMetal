@@ -1,0 +1,20 @@
+# MOS RS423 output stream selection.
+id: serial.rs423.mos_streams
+tags: serial, rs423, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 400
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*FX 205,0"
+  press RETURN
+  type "*FX 3,1"
+  press RETURN
+  type "PRINT \"SERIAL-MOS-OK\""
+  press RETURN
+  run_until_text "SERIAL-MOS-OK"
+  expect_text "SERIAL-MOS-OK"
+  expect_serial_tx "SERIAL-MOS-OK"

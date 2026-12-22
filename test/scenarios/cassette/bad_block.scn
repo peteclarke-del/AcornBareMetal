@@ -1,0 +1,18 @@
+# A corrupted cassette block must report Data? and stop cleanly.
+id: storage.cassette.bad_block
+tags: storage, cassette, mos, error, phase2
+model: master128
+requires: master128_system_rom, cassette_bad_crc_capture
+timeout_fields: 500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*TAPE"
+  press RETURN
+  insert tape cassette_bad_crc_capture
+  type "LOAD \"BAD\""
+  press RETURN
+  run_until_text "Data?"
+  expect_text "Data?"

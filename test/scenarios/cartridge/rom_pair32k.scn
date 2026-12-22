@@ -1,0 +1,21 @@
+# 32 KB cartridge ROM pair across slots 0 and 1.
+id: cartridge.rom.pair32k
+tags: cartridge, sideways, romsel, mos, phase3
+model: master128
+requires: master128_system_rom, cartridge_pair_32k_rom
+timeout_fields: 400
+profile: slots=0-1:cartridge_pair_32k_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "*ROMS"
+  press RETURN
+  run_until_text "PAIR LOWER"
+  expect_text "PAIR LOWER"
+  expect_text "PAIR UPPER"
+  type "*HELP"
+  press RETURN
+  run_until_text "PAIR BANK SWITCH OK"
+  expect_text "PAIR BANK SWITCH OK"

@@ -1,0 +1,16 @@
+# Cartridge RAM in slots 0 and 1 keeps data across a soft BREAK.
+id: cartridge.ram.read_write
+tags: cartridge, ram, sideways, phase3
+model: master128
+requires: synthetic_cart_ram_rom
+timeout_fields: 400
+profile: slots=0:ram,1:ram,8:synthetic_cart_ram_rom language=8 mode=break_persist
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "CART RAM BREAK"
+  expect_text "CART RAM BREAK"
+  reset break
+  run_until_text "CART RAM PASS"
+  expect_text "CART RAM PASS"

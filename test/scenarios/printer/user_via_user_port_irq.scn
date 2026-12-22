@@ -1,0 +1,22 @@
+# User port PB/CB1/CB2 and the System IRQ path.
+id: user_via.user_port_irq
+tags: user_via, unit, phase2
+model: master128
+requires: synthetic_user_via_rom
+timeout_fields: 300
+profile: slots=8:synthetic_user_via_rom language=8 mode=user_port_irq
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "USER VIA READY"
+  via_pin user cb1 high
+  run_fields 1
+  via_pin user cb1 low
+  run_fields 1
+  via_pin user cb2 high
+  run_fields 1
+  via_pin user cb2 low
+  run_fields 1
+  run_until_text "USER VIA PORT PASS"
+  expect_text "USER VIA PORT PASS"

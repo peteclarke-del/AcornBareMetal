@@ -1,0 +1,20 @@
+# VDU 1 is discarded before VDU 2 enables the printer.
+id: printer.mos.disable_enable
+tags: printer, user_via, mos, phase2
+model: master128
+requires: master128_system_rom
+timeout_fields: 300
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "VDU 1,65"
+  press RETURN
+  run_fields 2
+  expect_printer_strobes 0
+  type "VDU 2,1,67,3"
+  press RETURN
+  run_fields 2
+  expect_printer "C"
+  expect_printer_strobes 1

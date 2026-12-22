@@ -1,0 +1,20 @@
+# Printer CA1 acknowledge and busy wait.
+id: printer.via.ack_busy
+tags: printer, user_via, unit, phase2
+model: master128
+requires: synthetic_printer_rom
+timeout_fields: 400
+profile: slots=8:synthetic_printer_rom language=8 mode=ack_busy
+run_in: host
+
+steps:
+  reset cold
+  printer_ack off
+  run_fields 5
+  run_until_text "PRINTER WAIT"
+  expect_text "PRINTER WAIT"
+  printer_ack on
+  run_until_text "PRINTER ACK PASS"
+  expect_text "PRINTER ACK PASS"
+  expect_printer "ACK-TEST"
+  expect_printer_strobes 8

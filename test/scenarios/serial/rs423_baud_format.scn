@@ -1,0 +1,13 @@
+# RS423 baud rate and word format checks.
+id: serial.rs423.baud_format
+tags: serial, rs423, unit, phase2
+model: master128
+requires: synthetic_rs423_rom
+timeout_fields: 300
+profile: slots=8:synthetic_rs423_rom language=8 mode=baud_format
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "RS423 BAUD PASS"
+  expect_text "RS423 BAUD PASS"

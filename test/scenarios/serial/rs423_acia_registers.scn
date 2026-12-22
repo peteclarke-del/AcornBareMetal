@@ -1,0 +1,13 @@
+# RS423 ACIA register behaviour.
+id: serial.rs423.acia_registers
+tags: serial, rs423, unit, phase2
+model: master128
+requires: synthetic_rs423_rom
+timeout_fields: 200
+profile: slots=8:synthetic_rs423_rom language=8 mode=acia_registers
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "RS423 ACIA PASS"
+  expect_text "RS423 ACIA PASS"

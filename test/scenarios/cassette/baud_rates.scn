@@ -1,0 +1,13 @@
+# Cassette 300/1200 baud selection and OSBYTE 140.
+id: storage.cassette.baud_rates
+tags: storage, cassette, unit, phase2
+model: master128
+requires: synthetic_tape_rom
+timeout_fields: 300
+profile: slots=8:synthetic_tape_rom language=8 mode=baud_rates
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "CASSETTE BAUD PASS"
+  expect_text "CASSETTE BAUD PASS"

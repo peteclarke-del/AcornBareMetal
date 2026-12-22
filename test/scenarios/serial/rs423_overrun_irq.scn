@@ -1,0 +1,16 @@
+# RS423 receive overrun and interrupt flags.
+id: serial.rs423.overrun_irq
+tags: serial, rs423, unit, phase2
+model: master128
+requires: synthetic_rs423_rom
+timeout_fields: 300
+profile: slots=8:synthetic_rs423_rom language=8 mode=overrun_irq
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "RS423 READY"
+  serial_rx "ABCDEFGH"
+  run_fields 2
+  run_until_text "RS423 OVERRUN PASS"
+  expect_text "RS423 OVERRUN PASS"

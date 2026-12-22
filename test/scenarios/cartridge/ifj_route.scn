@@ -1,0 +1,13 @@
+# IFJ and OSBYTE 107 route FRED/JIM to the cartridge socket.
+id: cartridge.ifj.route
+tags: cartridge, ifj, fred, jim, phase3
+model: master128
+requires: synthetic_cart_ifj_rom
+timeout_fields: 400
+profile: slots=0:synthetic_cart_ifj_rom language=0 mode=ifj_route
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "CART IFJ PASS"
+  expect_text "CART IFJ PASS"
