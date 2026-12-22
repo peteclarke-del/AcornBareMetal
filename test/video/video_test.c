@@ -11,6 +11,7 @@ static bbc_frame_t frame;
 static uint8_t ram[0x8000];
 static uint8_t crtc[18];
 static uint8_t palette[16];
+static uint8_t font[BBC_VIDEO_TELETEXT_FONT_SIZE];
 
 #define CHECK(cond, what)                                                  \
     do {                                                                   \
@@ -30,6 +31,7 @@ static bbc_video_state_t state(uint8_t ula_control)
     s.ula_palette = palette;
     s.ram_low = ram;
     s.ram_high = ram;
+    s.teletext_font = font;
     return s;
 }
 
@@ -150,6 +152,92 @@ static void test_cursor(void)
     CHECK(pixel(16, 6) == 0, "cursor leaves other rasters");
 }
 
+static void teletext_setup(void)
+{
+    memset(ram, ' ', sizeof(ram));
+    memset(crtc, 0, sizeof(crtc));
+    memset(font, 0, sizeof(font));
+    crtc[1] = 40;
+    crtc[6] = 25;
+    crtc[9] = 18;
+    crtc[10] = 0x20;
+    crtc[12] = 0x28;
+    crtc[13] = 0x00;
+    /* 'A' is a solid 5x10 block in this test font. */
+    memset(font + ('A' - 0x20) * 10, 0x1F, 10);
+}
+
+static void put_text(unsigned row, unsigned col, const char *text)
+{
+    memcpy(ram + 0x7C00 + row * 40 + col, text, strlen(text));
+}
+
+static void test_teletext_text_and_colour(void)
+{
+    bbc_video_state_t s;
+
+    teletext_setup();
+    put_text(0, 0, "A\x01" "A");
+    s = state(0x4B);
+    bbc_video_render(&s, &frame);
+    CHECK(frame.width == 480 && frame.height == 500, "MODE 7 size");
+    CHECK(frame.teletext == 1 && frame.line_repeat == 1, "MODE 7 kind");
+    CHECK(pixel(0, 0) == 7 && pixel(9, 0) == 7 && pixel(10, 0) == 0,
+          "alpha character is ten half-dots of white and a gap");
+    CHECK(pixel(12, 0) == 0 && pixel(21, 0) == 0,
+          "colour code is shown as a space");
+    CHECK(pixel(24, 0) == 1, "red applies after the code");
+    CHECK(pixel(0, 20) == 0, "next row starts white on black");
+}
+
+static void test_teletext_background(void)
+{
+    bbc_video_state_t s;
+
+    teletext_setup();
+    put_text(1, 0, "\x04\x1D" " " "\x1C" " ");
+    s = state(0x4B);
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(0, 20) == 0, "background starts black");
+    CHECK(pixel(12, 20) == 4 && pixel(24, 20) == 4,
+          "new background takes the foreground colour at once");
+    CHECK(pixel(36, 20) == 0, "black background acts at once");
+}
+
+static void test_teletext_mosaic(void)
+{
+    bbc_video_state_t s;
+
+    teletext_setup();
+    /* Graphics green, then a mosaic with only the top-left block (bit 0)
+     * and one with every block. */
+    put_text(2, 0, "\x12" "!" "\x7F");
+    s = state(0x4B);
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(12, 40) == 2 && pixel(17, 40) == 2 && pixel(18, 40) == 0,
+          "top-left block fills the left half of the top third");
+    CHECK(pixel(12, 46) == 0, "middle third is empty");
+    CHECK(pixel(24, 40) == 2 && pixel(35, 59) == 2, "full block fills cell");
+}
+
+static void test_teletext_double_height(void)
+{
+    bbc_video_state_t s;
+
+    teletext_setup();
+    memset(font + ('A' - 0x20) * 10, 0, 10);
+    font[('A' - 0x20) * 10 + 0] = 0x10; /* top row: left dot only */
+    font[('A' - 0x20) * 10 + 9] = 0x01; /* bottom row: right dot only */
+    put_text(3, 0, "\x0D" "A");
+    put_text(4, 0, "\x0D" "A");
+    s = state(0x4B);
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(12, 60) == 7 && pixel(12, 63) == 7 && pixel(12, 64) == 0,
+          "top half shows font row 0 over four lines");
+    CHECK(pixel(20, 99) == 7 && pixel(20, 96) == 7 && pixel(12, 99) == 0,
+          "row below shows the bottom half");
+}
+
 int main(void)
 {
     test_mode0_pixels();
@@ -157,6 +245,10 @@ int main(void)
     test_flash();
     test_scroll_wrap();
     test_cursor();
+    test_teletext_text_and_colour();
+    test_teletext_background();
+    test_teletext_mosaic();
+    test_teletext_double_height();
     if (failures != 0) {
         printf("%d video check(s) failed\n", failures);
         return 1;

@@ -2,11 +2,14 @@
 
 #include <string.h>
 
-/* Field renderer for the 6845 CRTC and the Video ULA.
+/* Field renderer for the 6845 CRTC, the Video ULA and the SAA5050.
  *
  * It draws a whole field from the register and memory state at the end of
  * the field. Changes made part way through a field (split modes, palette
  * changes on a raster) are not shown yet. */
+
+#define TELETEXT_CELL_WIDTH 12
+#define TELETEXT_CELL_LINES 20
 
 uint32_t bbc_video_rgb(uint8_t colour)
 {
@@ -151,17 +154,271 @@ static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
     f->height = (uint16_t)y;
 }
 
+/* Dots of one font row as six bits, bit 5 the leftmost; the sixth dot is
+ * the gap between characters. */
+static unsigned font_row(const uint8_t *font, uint8_t ch, int row)
+{
+    if (font == NULL || row < 0 || row > 9 || ch < 0x20u) {
+        return 0;
+    }
+    return (unsigned)(font[(ch - 0x20u) * 10u + (unsigned)row] & 0x1Fu) << 1;
+}
+
+/* Twelve half-dots for virtual line v (0..19) of a character, with the
+ * SAA5050 character rounding: on the second line of each font row, a
+ * diagonal step to the neighbouring row is filled by half a dot. */
+static unsigned alpha_halfdots(const uint8_t *font, uint8_t ch, unsigned v)
+{
+    int row = (int)(v >> 1);
+    unsigned a = font_row(font, ch, row);
+    unsigned b = font_row(font, ch, (v & 1u) ? row + 1 : row - 1);
+    unsigned out = 0;
+
+    for (int x = 0; x < 6; x++) {
+        int bit = 5 - x;
+        int on = (a >> bit) & 1u;
+        int left = x > 0 ? (int)((a >> (bit + 1)) & 1u) : 0;
+        int right = x < 5 ? (int)((a >> (bit - 1)) & 1u) : 0;
+        int below = (b >> bit) & 1u;
+        int below_left = x > 0 ? (int)((b >> (bit + 1)) & 1u) : 0;
+        int below_right = x < 5 ? (int)((b >> (bit - 1)) & 1u) : 0;
+        unsigned pair = 0;
+
+        if (on) {
+            pair = 3u;
+        } else {
+            if (left && below && !below_left) {
+                pair |= 2u;
+            }
+            if (right && below && !below_right) {
+                pair |= 1u;
+            }
+        }
+        out |= pair << (10 - 2 * x);
+    }
+    return out;
+}
+
+/* Twelve half-dots for virtual line v of a mosaic character. */
+static unsigned mosaic_halfdots(uint8_t ch, unsigned v, int separated)
+{
+    unsigned block_row;
+    unsigned last_line;
+    unsigned bits;
+    unsigned out = 0;
+
+    if (v < 6u) {
+        block_row = 0;
+        last_line = 5;
+    } else if (v < 14u) {
+        block_row = 1;
+        last_line = 13;
+    } else {
+        block_row = 2;
+        last_line = 19;
+    }
+    bits = block_row == 2u ? (unsigned)(((ch >> 4) & 1u) | ((ch >> 5) & 2u))
+                           : (unsigned)((ch >> (block_row * 2u)) & 3u);
+    if (bits & 1u) {
+        out |= 0xFC0u;
+    }
+    if (bits & 2u) {
+        out |= 0x03Fu;
+    }
+    if (separated) {
+        if (v + 1u >= last_line) {
+            return 0;
+        }
+        out &= 0xF3Cu;
+    }
+    return out;
+}
+
+static int is_mosaic(uint8_t ch)
+{
+    return (ch & 0x20u) != 0u;
+}
+
+static void render_teletext(const bbc_video_state_t *s, bbc_frame_t *f)
+{
+    const uint8_t *r = s->crtc;
+    unsigned chars = r[1];
+    unsigned rows = r[6] & 0x7Fu;
+    unsigned ma_row = ((unsigned)(r[12] & 0x3Fu) << 8) | r[13];
+    unsigned cursor_ma = ((unsigned)(r[14] & 0x3Fu) << 8) | r[15];
+    int flash_visible = (s->field % 48u) < 36u;
+    int lower_half = 0;
+
+    if (chars * TELETEXT_CELL_WIDTH > BBC_VIDEO_MAX_WIDTH) {
+        chars = BBC_VIDEO_MAX_WIDTH / TELETEXT_CELL_WIDTH;
+    }
+    if (rows * TELETEXT_CELL_LINES > BBC_VIDEO_MAX_HEIGHT) {
+        rows = BBC_VIDEO_MAX_HEIGHT / TELETEXT_CELL_LINES;
+    }
+    f->width = (uint16_t)(chars * TELETEXT_CELL_WIDTH);
+    f->height = (uint16_t)(rows * TELETEXT_CELL_LINES);
+    f->line_repeat = 1;
+    f->teletext = 1;
+
+    for (unsigned row = 0; row < rows; row++) {
+        int row_has_double = 0;
+
+        for (unsigned line = 0; line < TELETEXT_CELL_LINES; line++) {
+            uint8_t *out = f->pixels +
+                           (size_t)(row * TELETEXT_CELL_LINES + line) *
+                               f->width;
+            uint8_t fg = 7;
+            uint8_t bg = 0;
+            int graphics = 0;
+            int separated = 0;
+            int hold = 0;
+            int flash = 0;
+            int dbl = 0;
+            int conceal = 0;
+            uint8_t held = 0x20;
+            int held_separated = 0;
+
+            for (unsigned c = 0; c < chars; c++) {
+                unsigned ma = (ma_row + c) & 0x3FFFu;
+                uint8_t code = (uint8_t)(display_byte(s, 0x7C00u |
+                                                          (ma & 0x3FFu)) &
+                                         0x7Fu);
+                uint8_t shown = 0x20;
+                int shown_mosaic = 0;
+                int shown_separated = separated;
+                uint8_t next_fg = fg;
+                int next_graphics = graphics;
+                int next_flash = flash;
+                int next_dbl = dbl;
+                int next_hold = hold;
+                unsigned dots;
+                unsigned v;
+
+                if (code < 0x20u) {
+                    /* Set-at codes act on this cell, set-after on the next. */
+                    switch (code) {
+                    case 0x01: case 0x02: case 0x03: case 0x04:
+                    case 0x05: case 0x06: case 0x07:
+                        next_fg = code;
+                        next_graphics = 0;
+                        conceal = 0;
+                        break;
+                    case 0x11: case 0x12: case 0x13: case 0x14:
+                    case 0x15: case 0x16: case 0x17:
+                        next_fg = (uint8_t)(code & 7u);
+                        next_graphics = 1;
+                        conceal = 0;
+                        break;
+                    case 0x08:
+                        next_flash = 1;
+                        break;
+                    case 0x09:
+                        flash = 0;
+                        next_flash = 0;
+                        break;
+                    case 0x0C:
+                        if (dbl) {
+                            held = 0x20;
+                        }
+                        dbl = 0;
+                        next_dbl = 0;
+                        break;
+                    case 0x0D:
+                        next_dbl = 1;
+                        row_has_double = 1;
+                        break;
+                    case 0x18:
+                        conceal = 1;
+                        break;
+                    case 0x19:
+                        separated = 0;
+                        break;
+                    case 0x1A:
+                        separated = 1;
+                        break;
+                    case 0x1C:
+                        bg = 0;
+                        break;
+                    case 0x1D:
+                        bg = fg;
+                        break;
+                    case 0x1E:
+                        hold = 1;
+                        next_hold = 1;
+                        break;
+                    case 0x1F:
+                        next_hold = 0;
+                        break;
+                    default:
+                        break;
+                    }
+                    if (graphics && hold) {
+                        shown = held;
+                        shown_mosaic = 1;
+                        shown_separated = held_separated;
+                    }
+                } else if (graphics && is_mosaic(code)) {
+                    shown = code;
+                    shown_mosaic = 1;
+                    held = code;
+                    held_separated = separated;
+                } else {
+                    shown = code;
+                }
+
+                if (dbl) {
+                    v = lower_half ? 10u + line / 2u : line / 2u;
+                } else {
+                    v = line;
+                }
+                if (lower_half && !dbl) {
+                    dots = 0;
+                } else if (conceal || (flash && !flash_visible)) {
+                    dots = 0;
+                } else if (shown_mosaic) {
+                    dots = mosaic_halfdots(shown, v, shown_separated);
+                } else {
+                    dots = alpha_halfdots(s->teletext_font, shown, v);
+                }
+
+                {
+                    uint8_t invert = 0;
+                    if (ma == cursor_ma && (s->ula_control & 0x40u) != 0u &&
+                        cursor_on_raster(s, line)) {
+                        invert = 7u;
+                    }
+                    for (int x = 11; x >= 0; x--) {
+                        *out++ = (uint8_t)((((dots >> x) & 1u) ? fg : bg) ^
+                                           invert);
+                    }
+                }
+
+                if (next_graphics != graphics) {
+                    held = 0x20;
+                }
+                if (next_dbl != dbl) {
+                    held = 0x20;
+                }
+                fg = next_fg;
+                graphics = next_graphics;
+                flash = next_flash;
+                dbl = next_dbl;
+                hold = next_hold;
+            }
+        }
+        lower_half = row_has_double && !lower_half;
+        ma_row += r[1];
+    }
+}
+
 void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
 {
     if (state == NULL || frame == NULL) {
         return;
     }
     if ((state->ula_control & 0x02u) != 0u) {
-        frame->width = 0;
-        frame->height = 0;
-        frame->line_repeat = 1;
-        frame->teletext = 1;
-        return;
+        render_teletext(state, frame);
+    } else {
+        render_bitmap(state, frame);
     }
-    render_bitmap(state, frame);
 }
