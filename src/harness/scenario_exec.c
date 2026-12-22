@@ -468,6 +468,26 @@ static int step_expect_mem(const bbc_machine_t *machine,
     }
 }
 
+/* Run until the keys queued by a type, press or release step have all been
+ * delivered, so the next step sees the machine after the typing. */
+static bbc_scenario_exec_result_t finish_keys(
+    bbc_machine_t *machine, size_t index, uint64_t *cycles_used,
+    uint64_t timeout_cycles, char *detail, size_t detail_cap)
+{
+    while (bbc_machine_keys_pending(machine) != 0)
+    {
+        if (*cycles_used >= timeout_cycles)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu: timeout while typing", index + 1);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        bbc_machine_run_cycles(machine, 128u);
+        *cycles_used += 128u;
+    }
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
 static bbc_scenario_exec_result_t run_step(
     bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     const bbc_scenario_t *scenario, uint64_t *cycles_used,
@@ -518,24 +538,36 @@ static bbc_scenario_exec_result_t run_step(
             if (*cycles_used >= timeout_cycles)
             {
                 char snapshot[SNAPSHOT_SIZE];
-                char visible[120];
-                size_t copy_len;
+                char visible[SNAPSHOT_SIZE];
+                size_t out = 0;
                 bbc_machine_text_snapshot(machine, snapshot,
                                           sizeof(snapshot));
-                copy_len = strlen(snapshot);
-                if (copy_len >= sizeof(visible))
+                /* One space for each run of blanks, " | " between rows. */
+                for (size_t i = 0; snapshot[i] != '\0'; i++)
                 {
-                    copy_len = sizeof(visible) - 1u;
-                }
-                for (size_t i = 0; i < copy_len; i++)
-                {
-                    if (snapshot[i] == '\n' || snapshot[i] == '\r')
+                    char c = snapshot[i];
+                    if (c == '\n' || c == '\r')
                     {
-                        snapshot[i] = ' ';
+                        while (out > 0 && visible[out - 1] == ' ')
+                        {
+                            out--;
+                        }
+                        if (out > 0 && visible[out - 1] != '|' &&
+                            out + 3 < sizeof(visible))
+                        {
+                            memcpy(&visible[out], " | ", 3);
+                            out += 3;
+                        }
+                    }
+                    else if (c != ' ' || (out > 0 && visible[out - 1] != ' '))
+                    {
+                        if (out + 1 < sizeof(visible))
+                        {
+                            visible[out++] = c;
+                        }
                     }
                 }
-                memcpy(visible, snapshot, copy_len);
-                visible[copy_len] = '\0';
+                visible[out] = '\0';
                 (void)bbc_snprintf(detail, detail_cap,
                                    "step %zu (run_until_text): timeout after "
                                    "%llu fields waiting for \"%s\" (text: %s)",
@@ -728,7 +760,8 @@ static bbc_scenario_exec_result_t run_step(
                                index + 1, step->name);
             return BBC_SCENARIO_EXEC_FAIL;
         }
-        return BBC_SCENARIO_EXEC_PASS;
+        return finish_keys(machine, index, cycles_used, timeout_cycles,
+                           detail, detail_cap);
 
     case BBC_SCENARIO_STEP_RELEASE:
         if (bbc_machine_key_named(machine, step->name, 0) != 0)
@@ -738,7 +771,8 @@ static bbc_scenario_exec_result_t run_step(
                                index + 1, step->name);
             return BBC_SCENARIO_EXEC_FAIL;
         }
-        return BBC_SCENARIO_EXEC_PASS;
+        return finish_keys(machine, index, cycles_used, timeout_cycles,
+                           detail, detail_cap);
 
     case BBC_SCENARIO_STEP_TYPE:
         if (bbc_machine_type_text(machine, step->text) != 0)
@@ -748,7 +782,8 @@ static bbc_scenario_exec_result_t run_step(
                                index + 1);
             return BBC_SCENARIO_EXEC_FAIL;
         }
-        return BBC_SCENARIO_EXEC_PASS;
+        return finish_keys(machine, index, cycles_used, timeout_cycles,
+                           detail, detail_cap);
 
     default:
         (void)bbc_snprintf(detail, detail_cap,

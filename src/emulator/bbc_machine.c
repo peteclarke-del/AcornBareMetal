@@ -1634,6 +1634,12 @@ int bbc_machine_key_named(bbc_machine_t *machine, const char *key, int down)
     {
         queue_key_abs(machine, key_next_time(machine, 500u), ikn, 1);
         queue_key_abs(machine, key_next_time(machine, hold), ikn, 0);
+        if (machine->system_rom_active != 0)
+        {
+            /* Same gap as typed text: MOS misses a key pressed straight
+             * after this release. */
+            (void)key_next_time(machine, hold);
+        }
     }
     else
     {
@@ -2298,4 +2304,14 @@ int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
     dirty = machine->fdc.drive[drive].dirty;
     machine->fdc.drive[drive].dirty = 0;
     return dirty;
+}
+
+int bbc_machine_keys_pending(const bbc_machine_t *machine)
+{
+    if (machine == NULL)
+    {
+        return 0;
+    }
+    return machine->key_head != machine->key_tail ||
+           machine->cycles < machine->key_next_cycle;
 }

@@ -71,6 +71,8 @@ int bbc_machine_key_named(bbc_machine_t *machine, const char *key, int down);
  * keyboard scans after the press, and events keep their order. */
 int bbc_machine_key(bbc_machine_t *machine, int ikn, int down);
 int bbc_machine_type_text(bbc_machine_t *machine, const char *text);
+/* 1 while queued key presses and releases are still to be delivered. */
+int bbc_machine_keys_pending(const bbc_machine_t *machine);
 
 void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind);
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles);
