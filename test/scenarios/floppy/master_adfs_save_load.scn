@@ -1,0 +1,35 @@
+# Save a BASIC program to a blank ADFS L disc through the Master's WD1770 in
+# double density, then load it back after a cold reset.
+id: storage.adfs.master_save_load
+tags: storage, adfs, floppy, master128
+model: master128
+requires: master128_system_rom, adfs_blank_l_disc
+timeout_fields: 800
+run_in: both
+
+steps:
+  insert floppy 0 adfs_blank_l_disc
+  reset cold
+  run_until_text "Acorn MOS"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  type "10 PRINT \"ADFS ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*FREE"
+  press RETURN
+  run_until_text "2,048 Bytes Used"
+  reset cold
+  run_until_text "Acorn MOS"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "ADFS ROUNDTRIP"
+  expect_text "ADFS ROUNDTRIP"

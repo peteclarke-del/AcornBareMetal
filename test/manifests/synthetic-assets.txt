@@ -16,3 +16,4 @@ cartridge_romfs_rom
 cassette_1200hz_capture
 cassette_bad_crc_capture
 dfs_blank_80t_disc
+adfs_blank_l_disc

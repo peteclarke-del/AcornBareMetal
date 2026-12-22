@@ -274,7 +274,7 @@ Step types:
 | `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout |
 | `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |
 | `mouse_move DX,DY`, `mouse_button L/M/R down/up` | Inject relative mouse input |
-| `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into a drive |
+| `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into drive 0 or 1; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides |
 | `insert hdd N asset`, `replace hdd N asset` | Load a hard-disc or VFS volume |
 | `insert tape asset`, `eject tape` | Attach a cassette input capture asset; detach it |
 | `capture_tape NAME` | Save cassette output to a named test capture |

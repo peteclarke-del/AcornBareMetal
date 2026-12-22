@@ -25,6 +25,7 @@ relative to a fixture build folder that is added to the asset source folder:
 | `cassette_1200hz_capture` | `media/tape/cassette_1200hz_capture.cass` | text | tape |
 | `cassette_bad_crc_capture` | `media/tape/cassette_bad_crc_capture.cass` | text | tape |
 | `dfs_blank_80t_disc` | `media/floppy/dfs_blank_80t.ssd` | 204800 | floppy |
+| `adfs_blank_l_disc` | `media/floppy/adfs_blank_l.adl` | 655360 | floppy |
 
 `test/manifests/synthetic-assets.txt` lists these logical names for
 `tools/qa/assets.py --requirements`.
@@ -590,3 +591,17 @@ zero except the catalogue. Sector 0 holds the first eight characters of the
 title `BLANK`; sector 1 holds the last four, a file count of 0, boot option 0
 and the sector count `&320` in bytes 6 (low two bits) and 7. Scenarios write
 to a copy in memory, so the file itself never changes.
+
+## 14. `adfs_blank_l_disc`
+
+An empty ADFS L disc: 2560 sectors of 256 bytes, two sides of 80 tracks of
+16 sectors, interleaved track by track. It uses the old map. Sector 0 holds
+the free space start list and sector 1 the lengths: one entry, starting at
+sector 7 and `&9F9` sectors long. Sector 0 bytes `&FC-&FE` hold the disc size
+`&A00`, sector 1 bytes `&FB-&FC` the disc ID `&0100`, byte `&FD` boot option 0
+and byte `&FE` the list end pointer 3. Byte `&FF` of each map sector is its
+check byte: bytes 254 down to 0 added with end-around carry, starting from
+255. The root directory fills sectors 2 to 6. It has sequence number 0, the
+`Hugo` marks at the start and end, no entries, the name `$`, parent sector
+2 and the title `BLANK`. Names and titles are padded with carriage returns.
+Scenarios write to a copy in memory.

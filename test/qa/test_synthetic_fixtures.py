@@ -33,6 +33,7 @@ EXPECTED_SIZES = {
     "cassette_1200hz_capture": (None, "tape"),
     "cassette_bad_crc_capture": (None, "tape"),
     "dfs_blank_80t_disc": (204800, "floppy"),
+    "adfs_blank_l_disc": (655360, "floppy"),
 }
 
 EXPECTED_TITLES = {

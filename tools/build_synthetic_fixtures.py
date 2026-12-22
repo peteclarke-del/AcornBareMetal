@@ -2518,6 +2518,42 @@ def build_blank_dfs_disc(title: str, tracks: int = 80) -> bytes:
     return bytes(image)
 
 
+def adfs_map_check(sector: bytes) -> int:
+    """ADFS old-map check byte: bytes 254 down to 0 added with end-around
+    carry, starting from 255."""
+    total = 255
+    for value in reversed(sector[:255]):
+        if total > 255:
+            total = (total & 0xFF) + 1
+        total += value
+    return total & 0xFF
+
+
+def build_blank_adfs_disc(title: str, sectors: int = 2560) -> bytes:
+    """An empty ADFS disc with the old (8-bit) map; 2560 sectors is the
+    two-sided 80-track L format."""
+    image = bytearray(sectors * 256)
+    free_start = bytearray(256)
+    free_len = bytearray(256)
+    free_start[0:3] = (7).to_bytes(3, "little")
+    free_start[0xFC:0xFF] = sectors.to_bytes(3, "little")
+    free_len[0:3] = (sectors - 7).to_bytes(3, "little")
+    free_len[0xFB:0xFD] = b"\x00\x01"
+    free_len[0xFE] = 3
+    free_start[0xFF] = adfs_map_check(free_start)
+    free_len[0xFF] = adfs_map_check(free_len)
+    image[0:256] = free_start
+    image[256:512] = free_len
+    root = bytearray(0x500)
+    root[1:5] = b"Hugo"
+    root[0x4CC:0x4D6] = b"$".ljust(10, b"\r")
+    root[0x4D6:0x4D9] = (2).to_bytes(3, "little")
+    root[0x4D9:0x4EC] = title.encode("ascii")[:18].ljust(19, b"\r")
+    root[0x4FB:0x4FF] = b"Hugo"
+    image[0x200:0x700] = root
+    return bytes(image)
+
+
 def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     rom_builders = {
         "synthetic_memory_paging_rom": build_memory_paging_rom,
@@ -2570,6 +2606,16 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     assets["dfs_blank_80t_disc"] = {
+        "path": rel,
+        "kind": "floppy",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+    data = build_blank_adfs_disc("BLANK")
+    rel = "media/floppy/adfs_blank_l.adl"
+    path = output / rel
+    path.write_bytes(data)
+    assets["adfs_blank_l_disc"] = {
         "path": rel,
         "kind": "floppy",
         "size": len(data),
