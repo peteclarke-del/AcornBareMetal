@@ -151,6 +151,8 @@ def slug_for(rel: pathlib.PurePosixPath, kind: str) -> str:
 BUILTIN_ROMS = {
     ("bbcm", "mos320.ic24"): "master128_system_rom",
     ("bbcb", "os12.rom"): "modelb_mos_rom",
+    ("bbcbp", "bpos2.ic71"): "bplus_system_rom",
+    ("bbcbp", "ddfs223.rom"): "bplus_dfs_rom",
     ("bbcb", "basic2.rom"): "basic2_rom",
     ("bbcb", "dnfs120-201666.rom"): "dnfs120_rom",
     ("saa5050", "saa5050"): "saa5050_font",

@@ -1,0 +1,22 @@
+# Select shadow MODE 128 on a B+: HIMEM moves to &8000 (32768), BASIC can use the
+# main RAM under the screen, and the screen comes from shadow RAM.
+id: video.bplus.shadow_mode
+tags: video, shadow, bplus
+model: bplus
+requires: bplus_system_rom
+timeout_fields: 600
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "MODE 135"
+  press RETURN
+  type "PRINT HIMEM"
+  press RETURN
+  run_until_text "32768"
+  type "?&7C00=65:PRINT \"SHADOW\";?&7C00"
+  press RETURN
+  run_until_text "SHADOW65"
+  expect_text "SHADOW65"

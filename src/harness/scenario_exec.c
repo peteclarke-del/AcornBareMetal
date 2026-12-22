@@ -1088,12 +1088,17 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
     {
         bbc_machine_set_model(machine, BBC_MODEL_B);
     }
+    else if (strcmp(scenario->model, "bplus") == 0)
+    {
+        bbc_machine_set_model(machine, BBC_MODEL_BPLUS);
+    }
     for (size_t r = 0; r < scenario->require_count; r++)
     {
         const char *rom_name = scenario->requires[r];
 
         if (strcmp(rom_name, "master128_system_rom") == 0 ||
-            strcmp(rom_name, "modelb_mos_rom") == 0)
+            strcmp(rom_name, "modelb_mos_rom") == 0 ||
+            strcmp(rom_name, "bplus_system_rom") == 0)
         {
             char path[768];
             uint8_t *rom;
