@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Build the shared Phase 0 C17 runner as a Circle image for the Pi 3B+.
+# Usage: tools/build_pi_phase0.sh /path/to/circle
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CIRCLEHOME="${1:-${CIRCLEDIR:-}}"
+
+if [ -z "$CIRCLEHOME" ]; then
+    echo "usage: $0 /path/to/circle" >&2
+    exit 2
+fi
+if [ ! -d "$CIRCLEHOME" ]; then
+    echo "error: Circle directory not found: $CIRCLEHOME" >&2
+    exit 2
+fi
+CIRCLEHOME="$(cd "$CIRCLEHOME" && pwd)"
+
+for need in Rules.mk circle.ld include/circle/kernel.h \
+    lib/libcircle.a lib/usb/libusb.a lib/input/libinput.a \
+    lib/fs/libfs.a lib/fs/fat/libfatfs.a lib/sound/libsound.a \
+    lib/sched/libsched.a addon/SDCard/libsdcard.a; do
+    if [ ! -e "$CIRCLEHOME/$need" ]; then
+        echo "error: missing $CIRCLEHOME/$need; build Circle and its libraries first" >&2
+        exit 2
+    fi
+done
+
+if ! grep -q 'ARM_ALLOW_MULTI_CORE' "$CIRCLEHOME/Config.mk" \
+        "$CIRCLEHOME/Config2.mk" 2>/dev/null; then
+    echo "error: Circle must be configured with --multicore and rebuilt" >&2
+    exit 2
+fi
+
+PREFIX64="${PREFIX64:-aarch64-none-elf-}"
+if ! command -v "${PREFIX64}gcc" >/dev/null 2>&1; then
+    echo "error: ${PREFIX64}gcc not found; set PREFIX64 or add the AArch64 toolchain to PATH" >&2
+    exit 2
+fi
+
+STAGE="$ROOT/build/pi-phase0"
+rm -rf "$STAGE"
+mkdir -p "$STAGE/test/cpu"
+cp -R "$ROOT/src" "$STAGE/src"
+cp -R "$ROOT/test/cpu/klaus2m5" "$STAGE/test/cpu/klaus2m5"
+
+cat > "$STAGE/Makefile" <<EOF
+CIRCLEHOME := $CIRCLEHOME
+AARCH := 64
+RASPPI := 3
+STDLIB_SUPPORT := 1
+PREFIX64 := $PREFIX64
+OPTIMIZE := -O3 -DNDEBUG
+C_STANDARD := -std=c17
+
+OBJS := \\
+	src/platform_circle/main.o \\
+	src/platform_circle/kernel.o \\
+	src/platform/platform_pi.o \\
+	src/runner_main.o \\
+	src/harness/bbc_harness.o \\
+	src/harness/format.o \\
+	src/harness/trace.o \\
+	src/harness/phase0.o \\
+	src/cpu/qe6502/src/qe6502.o
+
+LIBS := \\
+	\$(CIRCLEHOME)/addon/SDCard/libsdcard.a \\
+	\$(CIRCLEHOME)/lib/fs/fat/libfatfs.a \\
+	\$(CIRCLEHOME)/lib/sched/libsched.a \\
+	\$(CIRCLEHOME)/lib/sound/libsound.a \\
+	\$(CIRCLEHOME)/lib/usb/libusb.a \\
+	\$(CIRCLEHOME)/lib/input/libinput.a \\
+	\$(CIRCLEHOME)/lib/fs/libfs.a \\
+	\$(CIRCLEHOME)/lib/libcircle.a
+
+DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE
+CFLAGS += -std=c17 -I src/harness -I src/platform -I src/platform_circle \\
+	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
+
+include \$(CIRCLEHOME)/Rules.mk
+-include \$(DEPS)
+EOF
+
+make -C "$STAGE" -j"$(nproc)"
+echo "Pi Phase 0 image: $STAGE/kernel8.img"
