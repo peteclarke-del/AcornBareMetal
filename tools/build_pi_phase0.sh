@@ -18,7 +18,7 @@ CIRCLEHOME="$(cd "$CIRCLEHOME" && pwd)"
 
 for need in Rules.mk circle.ld include/circle/startup.h \
     lib/libcircle.a lib/usb/libusb.a lib/input/libinput.a \
-    lib/fs/libfs.a lib/sound/libsound.a lib/sched/libsched.a \
+    lib/fs/libfs.a lib/sound/libsound.a lib/sched/libsched.a lib/net/libnet.a \
     addon/SDCard/libsdcard.a addon/fatfs/libfatfs.a; do
     if [ ! -e "$CIRCLEHOME/$need" ]; then
         echo "error: missing $CIRCLEHOME/$need; build Circle and its libraries first" >&2
@@ -74,6 +74,11 @@ OBJS := \\
 	src/platform_circle/kernel.o \\
 	src/platform_circle/live.o \\
 	src/platform_circle/sdcard.o \\
+	src/platform_circle/remote.o \\
+	src/frontend/rfb_server.o \\
+	src/frontend/vnc_des.o \\
+	src/frontend/bbc_keysym.o \\
+	src/frontend/bbc_canvas.o \\
 	src/frontend/bbc_keymap.o \\
 	src/frontend/bbc_config.o \\
 	src/frontend/bbc_menu.o \\
@@ -96,6 +101,7 @@ OBJS := \\
 LIBS := \\
 	\$(CIRCLEHOME)/addon/SDCard/libsdcard.a \\
 	\$(CIRCLEHOME)/addon/fatfs/libfatfs.a \\
+	\$(CIRCLEHOME)/lib/net/libnet.a \\
 	\$(CIRCLEHOME)/lib/sched/libsched.a \\
 	\$(CIRCLEHOME)/lib/sound/libsound.a \\
 	\$(CIRCLEHOME)/lib/usb/libusb.a \\

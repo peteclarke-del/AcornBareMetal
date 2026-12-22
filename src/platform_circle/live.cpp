@@ -2,9 +2,12 @@
 
 #include "circle_hal.h"
 #include "format.h"
+#include "remote.h"
 
 extern "C" {
+#include "bbc_canvas.h"
 #include "bbc_config.h"
+#include "bbc_keysym.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
 #include "bbc_machine.h"
@@ -13,6 +16,7 @@ extern "C" {
 
 #include <circle/bcmframebuffer.h>
 #include <circle/chargenerator.h>
+#include <circle/sched/scheduler.h>
 #include <circle/sound/hdmisoundbasedevice.h>
 #include <circle/synchronize.h>
 #include <circle/usb/usbkeyboard.h>
@@ -67,6 +71,19 @@ static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
 
 static CSerialDevice *s_serial;
+
+/* The remote display's screen: the field, with the menu over it while the
+ * menu is open. */
+#define REMOTE_INFO_FIELDS 25u
+#define PASTE_CHUNK 256u
+static uint8_t s_canvas[BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT];
+static uint32_t s_canvas_palette[BBC_CANVAS_COLOURS];
+static bbc_keysym_state_t s_remote_keys;
+static uint8_t s_net_address[4][4];
+static int s_was_serving;
+static CCharGenerator s_canvas_font;
+static int s_paste_cr; /* the last pasted byte was CR, across chunks */
+static unsigned s_remote_key_wait; /* fields before the next viewer key */
 
 /* HDMI sound fed from the emulation loop. The loop pushes each field's 960
  * samples and the DMA interrupt pulls them, one field per chunk. The loop
@@ -529,6 +546,7 @@ static void open_menu(void)
 
     /* Let go of every key the machine sees held. */
     bbc_keymap_usb_report(&s_usb_keys, 0, none, machine_key, nullptr);
+    bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
     bbc_menu_open(&s_menu, &s_config);
     if (s_machine == nullptr) {
         bbc_menu_set_status(&s_menu, s_build_note);
@@ -607,6 +625,154 @@ static void save_config(void)
     menu_status(ok ? "Saved to " BBC_CONFIG_FILE : "Could not save the settings");
 }
 
+/* ---- Remote display ---- */
+
+static void remote_info(void)
+{
+    char text[BBC_MENU_COLS + 1];
+
+    if (!s_config.net.remote) {
+        bbc_menu_set_remote_info(&s_menu, "");
+        return;
+    }
+    text[0] = 'O';
+    text[1] = 'n';
+    text[2] = ' ';
+    text[3] = ' ';
+    bbc_remote_describe(text + 4, sizeof(text) - 4u);
+    if (strcmp(text, s_menu.remote_info) != 0) {
+        bbc_menu_set_remote_info(&s_menu, text);
+        s_menu_dirty = 1;
+    }
+}
+
+/* Start or stop the remote display as the running settings say. A static
+ * address needs the address and netmask; the gateway and DNS server are
+ * optional. */
+static void remote_apply(void)
+{
+    const bbc_config_net_t *net = &s_config.net;
+    const char *text[4] = {net->ip, net->netmask, net->gateway, net->dns};
+    const uint8_t *quad[4] = {nullptr, nullptr, nullptr, nullptr};
+    bbc_remote_settings settings;
+
+    for (int i = 0; i < 4; i++) {
+        if (text[i][0] != '\0' &&
+            bbc_config_parse_ip(text[i], s_net_address[i]) == 0) {
+            quad[i] = s_net_address[i];
+        }
+    }
+    if (quad[0] == nullptr || quad[1] == nullptr) {
+        quad[0] = quad[1] = quad[2] = quad[3] = nullptr;
+    }
+    settings.ip = quad[0];
+    settings.netmask = quad[1];
+    settings.gateway = quad[2];
+    settings.dns = quad[3];
+    settings.hostname = net->hostname;
+    settings.password = net->password;
+    bbc_remote_enable(settings, net->remote, s_canvas, BBC_CANVAS_WIDTH,
+                      BBC_CANVAS_HEIGHT, s_canvas_palette);
+    log_line("remote: %s", net->remote ? "on" : "off");
+    remote_info();
+}
+
+static int canvas_glyph(void *context, char c, unsigned x, unsigned y)
+{
+    CCharGenerator *font = (CCharGenerator *)context;
+
+    return font->GetPixel(x, font->GetPixelLine(c, y)) ? 1 : 0;
+}
+
+/* Keep the canvas current while a viewer is connected. */
+static void remote_canvas(void)
+{
+    int serving = bbc_remote_serving();
+
+    if (serving && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
+        bbc_canvas_frame(s_canvas, &s_frame);
+        if (s_menu_open) {
+            bbc_menu_render(&s_menu);
+            bbc_canvas_menu(s_canvas, &s_menu, canvas_glyph, &s_canvas_font);
+        }
+        bbc_remote_frame();
+    }
+    s_was_serving = serving;
+}
+
+static void menu_key(int key);
+
+static void toggle_menu(void)
+{
+    if (s_menu_open) {
+        close_menu();
+    } else {
+        open_menu();
+    }
+}
+
+/* The viewer's keys go by character to the machine, or to the menu while
+ * it is open; F11 opens and closes it as on a USB keyboard. Pasted text is
+ * typed into the machine. */
+static void drain_remote(void)
+{
+    uint32_t keysym;
+    int down;
+    static char paste[PASTE_CHUNK + 1];
+    size_t n;
+
+    /* A viewer can send a press and its release together; the MOS scans
+     * the keyboard every 10 ms, so machine keys change at most every
+     * other field. */
+    if (s_remote_key_wait > 0u) {
+        s_remote_key_wait--;
+    }
+    while (s_remote_key_wait == 0u && bbc_remote_take_key(&keysym, &down)) {
+        if (keysym == 0u) {
+            bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
+        } else if (keysym == BBC_KEYSYM_F11) {
+            if (down) {
+                toggle_menu();
+            }
+        } else if (s_menu_open) {
+            uint8_t usage = bbc_keysym_usb(keysym);
+            int key = usage != 0u && down ? bbc_menu_usb_key(usage, 0) : 0;
+
+            if (key != 0) {
+                menu_key(key);
+            }
+        } else {
+            bbc_keysym_event(&s_remote_keys, keysym, down, machine_key,
+                             nullptr);
+            s_remote_key_wait = 2u;
+        }
+    }
+    if (s_menu_open || s_machine == nullptr ||
+        bbc_machine_keys_pending(s_machine)) {
+        return;
+    }
+    n = bbc_remote_take_text(paste, PASTE_CHUNK);
+    if (n == 0u) {
+        s_paste_cr = 0; /* a later paste starts afresh */
+    } else {
+        size_t out = 0;
+
+        /* A line break of CR LF is one RETURN. */
+        for (size_t i = 0; i < n; i++) {
+            char c = paste[i];
+
+            if (c == '\n' && s_paste_cr) {
+                s_paste_cr = 0;
+                continue;
+            }
+            s_paste_cr = c == '\r';
+            paste[out++] = c == '\n' ? '\r' : c;
+        }
+        paste[out] = '\0';
+        (void)bbc_machine_type_text(s_machine, paste);
+    }
+}
+
 static void menu_key(int key)
 {
     bbc_menu_action_t action = bbc_menu_key(&s_menu, key);
@@ -633,6 +799,10 @@ static void menu_key(int key)
         break;
     case BBC_MENU_SAVE:
         save_config();
+        break;
+    case BBC_MENU_REMOTE:
+        s_config.net = bbc_menu_config(&s_menu)->net;
+        remote_apply();
         break;
     default:
         break;
@@ -900,11 +1070,15 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t stats_start;
     unsigned fields = 0;
     unsigned late = 0;
+    uint64_t field_start;
+    uint64_t worst_busy = 0;
+    uint64_t worst_start = 0;
     live_sound *sound = nullptr;
     size_t audio;
     int have_file;
 
     s_serial = dev.serial;
+    bbc_canvas_palette(s_canvas_palette);
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     s_machine = build_machine(&s_config);
@@ -924,6 +1098,10 @@ void bbc_live_run(const bbc_live_devices &dev)
                  fb->GetHeight(), fb->GetDepth());
     } else {
         open_menu();
+    }
+
+    if (s_config.net.remote) {
+        remote_apply();
     }
 
 #ifdef BBC_QEMU
@@ -947,13 +1125,20 @@ void bbc_live_run(const bbc_live_devices &dev)
         uint64_t now;
         int was_open = s_menu_open;
 
+        field_start = now_us();
+
         (void)dev.usb->UpdatePlugAndPlay();
         attach_keyboard(dev);
         drain_keys(now_us());
+        drain_remote();
+        if (s_menu_open && fields % REMOTE_INFO_FIELDS == 0u) {
+            remote_info();
+        }
         if (s_menu_open) {
             /* The machine stands still and the sound is silent. */
             memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
             audio = AUDIO_FIELD;
+            remote_canvas();
             if (s_menu_dirty) {
                 bbc_menu_render(&s_menu);
                 s_presenter.draw_menu(fb, &s_menu);
@@ -969,6 +1154,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             write_back_discs();
             bbc_machine_render(s_machine, &s_frame);
             s_presenter.draw(fb, &s_frame);
+            remote_canvas();
         }
         if (sound != nullptr) {
             sound->push(s_field_audio, audio);
@@ -976,21 +1162,40 @@ void bbc_live_run(const bbc_live_devices &dev)
 
         next += FIELD_US;
         now = now_us();
+        if (now - field_start > worst_busy) {
+            worst_busy = now - field_start;
+        }
         if (now > next + 5u * FIELD_US) {
             /* Too far behind to catch up: start timing again from now. */
             late++;
             next = now;
         }
+        /* The remote display's network tasks run while the loop waits,
+         * and get one pass each field even when it is behind. Each pass is
+         * short; how late the next field starts shows whether they keep it
+         * so. */
+        CScheduler::Get()->Yield();
+        now = now_us();
         while (now < next) {
+            CScheduler::Get()->Yield();
             now = now_us();
         }
+        if (now - next > worst_start) {
+            worst_start = now - next;
+        }
         if (++fields == STATS_FIELDS) {
-            log_line("live: %u fields in %u ms, %u resyncs, %u audio "
-                     "underruns",
-                     fields, (unsigned)((now - stats_start) / 1000u), late,
+            log_line("live: %u fields in %u ms, busiest %u.%02u ms, started "
+                     "up to %u.%02u ms late, %u resyncs, %u audio underruns",
+                     fields, (unsigned)((now - stats_start) / 1000u),
+                     (unsigned)(worst_busy / 1000u),
+                     (unsigned)(worst_busy % 1000u / 10u),
+                     (unsigned)(worst_start / 1000u),
+                     (unsigned)(worst_start % 1000u / 10u), late,
                      sound != nullptr ? sound->take_underruns() : 0u);
             fields = 0;
             late = 0;
+            worst_busy = 0;
+            worst_start = 0;
             stats_start = now;
         }
     }
