@@ -1309,8 +1309,9 @@ static void test_help_roms(const char *dir)
             continue;
         }
         s.romsel = 0;
+        /* Plain *HELP is passed on (A stays 9) so every ROM answers. */
         ok = run_service(0x8100u, 0x09u, 0x12u, 0x00u, &end_a, &end_y) &&
-             end_a == 0u && end_y == 0u &&
+             end_a == 9u && end_y == 0u &&
              strstr(s.output, "CART HELP OK") != NULL;
         check(ok, label);
     }
@@ -1331,7 +1332,7 @@ static void test_pair_rom(const char *dir)
     }
     s.romsel = 0;
     ok = run_service(0x8100u, 0x09u, 0x12u, 0x00u, &end_a, &end_y) &&
-         end_a == 0u && end_y == 0u &&
+         end_a == 9u && end_y == 0u &&
          strstr(s.output, "PAIR BANK SWITCH OK") != NULL;
     check(ok, "pair_32k");
 }

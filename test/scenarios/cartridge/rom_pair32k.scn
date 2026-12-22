@@ -17,5 +17,9 @@ steps:
   expect_text "PAIR UPPER"
   type "*HELP"
   press RETURN
+  # MOS 3.20 pages *HELP output and stops after its own ROMs' entries;
+  # SHIFT lets the cartridge entries through.
+  run_until_text "SRAM"
+  press shift
   run_until_text "PAIR BANK SWITCH OK"
   expect_text "PAIR BANK SWITCH OK"

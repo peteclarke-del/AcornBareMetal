@@ -2149,11 +2149,13 @@ def build_help_rom(title: str) -> bytes:
         "help_done:\n"
         "    LDA #13\n"
         "    JSR OSWRCH\n"
+        "    LDA #10\n"
+        "    JSR OSWRCH\n"
         "    PLA\n"
         "    TAY\n"
         "    PLA\n"
         "    TAX\n"
-        "    LDA #0\n"
+        "    LDA #9\n"
         "    RTS\n"
         + string_data("help_msg", "CART HELP OK")
     )
@@ -2266,11 +2268,13 @@ upper_title:
         "pair_fail:\n"
         + puts_call("msg_fail")
         + "pair_done:\n"
+        "    LDA #10\n"
+        "    JSR OSWRCH\n"
         "    PLA\n"
         "    TAY\n"
         "    PLA\n"
         "    TAX\n"
-        "    LDA #0\n"
+        "    LDA #9\n"
         "    RTS\n"
         + PRINT_ROUTINE
         + string_data("msg_pass", "PAIR BANK SWITCH OK")
