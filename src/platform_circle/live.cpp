@@ -182,15 +182,29 @@ static uint64_t now_us(void)
     return bbc_circle_now_ns() / 1000u;
 }
 
+/* Reports are whole key states, so a repeat of the last one is dropped,
+ * and when the ring is full the newest is replaced, keeping the final
+ * state. */
+static usb_report s_irq_last;
+
 static void key_report(unsigned char modifiers, const unsigned char keys[6])
 {
-    unsigned next = (s_report_tail + 1u) % REPORT_RING;
+    unsigned tail = s_report_tail;
+    unsigned next = (tail + 1u) % REPORT_RING;
 
-    if (next == s_report_head) {
+    if (s_irq_last.modifiers == modifiers &&
+        memcmp(s_irq_last.keys, keys, 6u) == 0) {
         return;
     }
-    s_reports[s_report_tail].modifiers = modifiers;
-    memcpy(s_reports[s_report_tail].keys, keys, 6u);
+    s_irq_last.modifiers = modifiers;
+    memcpy(s_irq_last.keys, keys, 6u);
+    if (next == s_report_head) {
+        /* The consumer never reads the newest entry while the ring is
+         * full, as it holds at least one older one. */
+        tail = (tail + REPORT_RING - 1u) % REPORT_RING;
+        next = s_report_tail;
+    }
+    s_reports[tail] = s_irq_last;
     DataMemBarrier();
     s_report_tail = next;
 }
@@ -202,6 +216,7 @@ static void attach_keyboard(const bbc_live_devices &dev)
     if (keyboard != nullptr && keyboard != s_keyboard) {
         memset(&s_usb_keys, 0, sizeof(s_usb_keys));
         memset(&s_last_report, 0, sizeof(s_last_report));
+        memset(&s_irq_last, 0, sizeof(s_irq_last));
         ((CUSBKeyboardDevice *)keyboard)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
         s_keyboard = keyboard;
@@ -241,19 +256,21 @@ struct live_disc {
     char path[BBC_CONFIG_PATH_MAX];
     int sides;
     bbc_disc_layout_t layout;
+    int write_protect;
     unsigned quiet;
 };
 
 static live_disc s_discs[BBC_CONFIG_DRIVES];
 
-static void save_disc(live_disc *d)
+/* A failed save is tried again WRITE_BACK_FIELDS later; the copy in
+ * memory is kept until one works. */
+static int save_disc(live_disc *d)
 {
-    int ok = bbc_circle_write_file(d->path, (const char *)d->data, d->size,
-                                   0) == 0;
+    int ok = bbc_circle_replace_file(d->path, d->data, d->size) == 0;
 
-    bbc_circle_report_finish();
-    d->quiet = 0;
+    d->quiet = ok ? 0u : WRITE_BACK_FIELDS;
     log_line("live: %s %s", d->path, ok ? "saved" : "not saved");
+    return ok;
 }
 
 static void write_back_discs(void)
@@ -267,40 +284,43 @@ static void write_back_discs(void)
         if (bbc_machine_take_disc_dirty(s_machine, drive)) {
             d->quiet = WRITE_BACK_FIELDS;
         } else if (d->quiet != 0u && --d->quiet == 0u) {
-            save_disc(d);
+            (void)save_disc(d);
         }
     }
 }
 
-/* Save any writes now, as before an eject or a new machine. */
-static void flush_disc(int drive)
+/* Save any writes now, as before an eject or a new machine. 0 if the file
+ * on the card is up to date. */
+static int flush_disc(int drive)
 {
     live_disc *d = &s_discs[drive];
 
     if (d->data == nullptr) {
-        return;
+        return 0;
     }
     if (s_machine != nullptr && bbc_machine_take_disc_dirty(s_machine, drive)) {
         d->quiet = 1u;
     }
-    if (d->quiet != 0u) {
-        save_disc(d);
-    }
+    return d->quiet == 0u || save_disc(d) ? 0 : -1;
 }
 
-static void unload_disc(int drive)
+/* Empty the drive, unless its writes cannot be saved. */
+static int unload_disc(int drive)
 {
     live_disc *d = &s_discs[drive];
 
-    flush_disc(drive);
+    if (flush_disc(drive) != 0) {
+        return -1;
+    }
     if (s_machine != nullptr) {
         bbc_machine_eject_disc(s_machine, drive);
     }
     free(d->data);
     memset(d, 0, sizeof(*d));
+    return 0;
 }
 
-static int insert_disc(int drive, int writable)
+static int insert_disc(int drive)
 {
     live_disc *d = &s_discs[drive];
 
@@ -309,73 +329,103 @@ static int insert_disc(int drive, int writable)
     }
     bbc_machine_eject_disc(s_machine, drive);
     return bbc_machine_insert_disc(s_machine, drive, d->data, d->size,
-                                   d->sides, d->layout, writable);
+                                   d->sides, d->layout, !d->write_protect);
 }
 
-/* Put the configured image in the drive, keeping the loaded copy when the
- * file is the same. Writes a reason to err and empties the drive if the
- * image will not go in. */
-static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
-                     size_t cap)
+/* What the drive holds now. */
+static void drive_now(int drive, bbc_config_drive_t *out)
 {
-    live_disc *d = &s_discs[drive];
+    memset(out, 0, sizeof(*out));
+    memcpy(out->path, s_discs[drive].path, sizeof(out->path));
+    out->write_protect = s_discs[drive].write_protect;
+}
+
+static int read_disc(live_disc *d, const char *path, char *err, size_t cap)
+{
     uint8_t *file;
     size_t size = 0;
     size_t full;
 
-    if (d->data != nullptr && strcmp(d->path, cfg->path) == 0) {
-        flush_disc(drive);
-    } else {
-        unload_disc(drive);
-        if (cfg->path[0] == '\0') {
-            return 0;
-        }
-        if (bbc_config_disc_kind(cfg->path, &d->layout, &d->sides) != 0) {
-            bbc_snprintf(err, cap, "Not a disc image: %s", cfg->path);
-            return -1;
-        }
-        file = bbc_circle_read_file(cfg->path, &size);
-        if (file == nullptr) {
-            bbc_snprintf(err, cap, "Cannot read %s", cfg->path);
-            return -1;
-        }
-        /* Pad short images so writes past their end land. */
-        full = bbc_config_disc_size(d->layout, d->sides);
-        if (size > full) {
-            full = size;
-        }
-        d->data = (uint8_t *)calloc(1, full);
-        if (d->data == nullptr) {
-            free(file);
-            bbc_snprintf(err, cap, "No memory for %s", cfg->path);
-            return -1;
-        }
-        memcpy(d->data, file, size);
-        free(file);
-        d->size = full;
-        memcpy(d->path, cfg->path, sizeof(d->path));
-    }
-    if (insert_disc(drive, !cfg->write_protect) != 0) {
-        bbc_snprintf(err, cap, "The %s cannot read ADFS discs",
-                     bbc_config_model_title(s_config.machine));
-        unload_disc(drive);
+    if (bbc_config_disc_kind(path, &d->layout, &d->sides) != 0) {
+        bbc_snprintf(err, cap, "Not a disc image: %s", path);
         return -1;
     }
-    log_line("live: %s in drive %d%s", d->path, drive,
-             cfg->write_protect ? ", write protected" : "");
+    file = bbc_circle_read_file(path, &size);
+    if (file == nullptr) {
+        bbc_snprintf(err, cap, "Cannot read %s", path);
+        return -1;
+    }
+    /* Pad short images so writes past their end land. */
+    full = bbc_config_disc_size(d->layout, d->sides);
+    if (size > full) {
+        full = size;
+    }
+    d->data = (uint8_t *)calloc(1, full);
+    if (d->data == nullptr) {
+        free(file);
+        bbc_snprintf(err, cap, "No memory for %s", path);
+        return -1;
+    }
+    memcpy(d->data, file, size);
+    free(file);
+    d->size = full;
+    bbc_snprintf(d->path, sizeof(d->path), "%s", path);
     return 0;
 }
 
-static void load_discs(bbc_config_t *config)
+/* Put the configured image in the drive, keeping the loaded copy when the
+ * file is the same. On failure writes the reason to err; drive_now then
+ * tells what the drive holds. */
+static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
+                     size_t cap)
 {
-    char err[BBC_MENU_COLS + 1];
+    live_disc *d = &s_discs[drive];
 
-    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
-        if (load_disc(drive, &config->drive[drive], err, sizeof(err)) != 0) {
-            log_line("live: %s", err);
-            config->drive[drive].path[0] = '\0';
+    if (d->data == nullptr || strcmp(d->path, cfg->path) != 0) {
+        for (int other = 0; other < BBC_CONFIG_DRIVES; other++) {
+            if (other != drive && cfg->path[0] != '\0' &&
+                strcmp(s_discs[other].path, cfg->path) == 0) {
+                bbc_snprintf(err, cap, "Already in drive %d", other);
+                return -1;
+            }
+        }
+        if (unload_disc(drive) != 0) {
+            bbc_snprintf(err, cap, "Cannot save %s, so it stays", d->path);
+            return -1;
+        }
+        if (cfg->path[0] == '\0') {
+            return 0;
+        }
+        if (read_disc(d, cfg->path, err, cap) != 0) {
+            return -1;
         }
     }
+    d->write_protect = cfg->write_protect;
+    if (insert_disc(drive) != 0) {
+        bbc_snprintf(err, cap, "The %s cannot read ADFS discs",
+                     bbc_config_model_title(s_config.machine));
+        (void)unload_disc(drive);
+        return -1;
+    }
+    log_line("live: %s in drive %d%s", d->path, drive,
+             d->write_protect ? ", write protected" : "");
+    return 0;
+}
+
+/* Fill the drives from the configuration, which then says what they hold.
+ * Returns 0, or -1 with the last problem in err. */
+static int load_discs(bbc_config_t *config, char *err, size_t cap)
+{
+    int result = 0;
+
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+        if (load_disc(drive, &config->drive[drive], err, cap) != 0) {
+            log_line("live: %s", err);
+            result = -1;
+        }
+        drive_now(drive, &config->drive[drive]);
+    }
+    return result;
 }
 
 /* ---- Building the machine ---- */
@@ -505,21 +555,31 @@ static void close_menu(void)
 static void apply_config(const bbc_config_t *config)
 {
     bbc_machine_t *machine = build_machine(config);
+    char err[BBC_MENU_COLS + 1];
+    int discs_ok;
 
     if (machine == nullptr) {
         menu_status(s_build_note);
         return;
     }
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
-        flush_disc(drive);
+        (void)flush_disc(drive);
     }
     bbc_machine_destroy(s_machine);
     s_machine = machine;
     s_config = *config;
-    load_discs(&s_config);
+    discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
     bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
     log_line("menu: apply, %s running",
              bbc_config_model_title(s_config.machine));
+    if (!discs_ok) {
+        /* Stay in the menu to say which disc did not go in. */
+        for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+            bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
+        }
+        menu_status(err);
+        return;
+    }
     close_menu();
 }
 
@@ -528,14 +588,13 @@ static void change_drive(int drive)
     char err[BBC_MENU_COLS + 1];
     const bbc_config_drive_t *cfg = &bbc_menu_config(&s_menu)->drive[drive];
 
-    s_config.drive[drive] = *cfg;
     if (load_disc(drive, cfg, err, sizeof(err)) != 0) {
-        bbc_menu_clear_drive(&s_menu, drive);
-        s_config.drive[drive].path[0] = '\0';
         menu_status(err);
     } else if (cfg->path[0] == '\0') {
         log_line("menu: drive %d empty", drive);
     }
+    drive_now(drive, &s_config.drive[drive]);
+    bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
 }
 
 static void save_config(void)
@@ -543,9 +602,8 @@ static void save_config(void)
     static char text[8192];
     int n = bbc_config_format(bbc_menu_config(&s_menu), text, sizeof(text));
     int ok = n > 0 && bbc_circle_make_dir("config") == 0 &&
-             bbc_circle_write_file(BBC_CONFIG_FILE, text, (size_t)n, 0) == 0;
+             bbc_circle_replace_file(BBC_CONFIG_FILE, text, (size_t)n) == 0;
 
-    bbc_circle_report_finish();
     menu_status(ok ? "Saved to " BBC_CONFIG_FILE : "Could not save the settings");
 }
 
@@ -854,7 +912,11 @@ void bbc_live_run(const bbc_live_devices &dev)
         /* Not a card for the live machine. */
         return;
     }
-    load_discs(&s_config);
+    {
+        char err[BBC_MENU_COLS + 1];
+
+        (void)load_discs(&s_config, err, sizeof(err));
+    }
     if (s_machine != nullptr) {
         bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
         log_line("live: %s running, screen %ux%u depth %u",

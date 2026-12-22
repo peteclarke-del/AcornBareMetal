@@ -98,6 +98,38 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
     return 0;
 }
 
+extern "C" int bbc_circle_replace_file(const char *path, const void *data,
+                                       size_t len)
+{
+    char full[BBC_CIRCLE_PATH_MAX + 8];
+    char temp[BBC_CIRCLE_PATH_MAX + 12];
+    FIL file;
+    UINT written = 0;
+    FRESULT r;
+    int ok;
+
+    if (ready_path(path, full, sizeof(full)) != 0) {
+        return -1;
+    }
+    bbc_snprintf(temp, sizeof(temp), "%s.new", full);
+    if (f_open(&file, temp, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+        return -1;
+    }
+    ok = f_write(&file, data, (UINT)len, &written) == FR_OK &&
+         written == (UINT)len;
+    ok = f_close(&file) == FR_OK && ok;
+    if (!ok) {
+        (void)f_unlink(temp);
+        return -1;
+    }
+    r = f_unlink(full);
+    if (r != FR_OK && r != FR_NO_FILE) {
+        (void)f_unlink(temp);
+        return -1;
+    }
+    return f_rename(temp, full) == FR_OK ? 0 : -1;
+}
+
 extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
 {
     char full[BBC_CIRCLE_PATH_MAX + 8];
@@ -161,7 +193,14 @@ extern "C" int bbc_circle_make_dir(const char *path)
         return -1;
     }
     r = f_mkdir(full);
-    return r == FR_OK || r == FR_EXIST ? 0 : -1;
+    if (r == FR_EXIST) {
+        FILINFO info;
+
+        return f_stat(full, &info) == FR_OK && (info.fattrib & AM_DIR) != 0
+                   ? 0
+                   : -1;
+    }
+    return r == FR_OK ? 0 : -1;
 }
 
 extern "C" int bbc_circle_delete_file(const char *path)

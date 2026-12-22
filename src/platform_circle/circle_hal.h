@@ -29,6 +29,10 @@ int bbc_circle_write_file(const char *path, const char *text, size_t len,
                           int append);
 void bbc_circle_report_finish(void);
 
+/* Write a whole file under a new name, then put it in place of the old
+ * one, so a failed write leaves the old file whole. 0 on success. */
+int bbc_circle_replace_file(const char *path, const void *data, size_t len);
+
 /* Read a whole file into a buffer from malloc(), with a NUL byte after the
  * data. */
 uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
