@@ -1,0 +1,898 @@
+# BBC Master architecture map and emulator design
+
+This document maps the real BBC Master hardware first, then the emulator
+design that reproduces it.
+
+## 1. Scope and terms
+
+- **Host** means the Master's own 65C12 and its I/O hardware.
+- **Parasite** or **coprocessor** means a second processor on the Tube.
+- **Field** means one 50 Hz picture period, 20 ms. "50 fps" here means
+  one new emulated field is presented every 20 ms.
+- **Base machine** is the Master 128. The other models are built by changing
+  the fitted coprocessor, memory size or storage hardware.
+
+### Models in scope
+
+| Model | Host | Coprocessor | Notes |
+| --- | --- | --- | --- |
+| Master 128 | 65C12 at 2 MHz | None | 128 KB DRAM, 128 KB system ROM, four 16 KB sideways RAM banks as stock |
+| Master Turbo | 65C12 at 2 MHz | 65C102 at 4 MHz, 64 KB | Internal Tube; R65C02 extensions |
+| Master 512 | 65C12 at 2 MHz | Intel 80186 at 10 MHz, 512 KB plus 16 KB ROM | DOS Plus and GEM through the Tube; 1 MB expansion is an option |
+| Master AIV (Domesday) | 65C12 at 2 MHz | 65C102 at 4 MHz | Adds SCSI, VFS ROM and a Philips VP415 LaserDisc player. Later stage |
+
+The "512" is a **Master 128 with a 512 KB coprocessor board**. It is not a
+512 KB host. The host always has 128 KB of DRAM.
+
+Acorn's Master 512 literature gives the 80186 clock as 10 MHz. At least one
+shipping board has been recorded at 8 MHz. The coprocessor clock is a
+configuration value, defaulting to 10 MHz.
+
+### Design decisions
+
+| Area | Design | Reason |
+| --- | --- | --- |
+| Languages | C17 portable core; C++17 only in the Circle platform shell; AArch64 assembly only for measured hot paths. GPLv3-compatible release. | C gives predictable codegen with no runtime overhead. Circle needs C++17 and is GPLv3. |
+| Models | Master 128 is the base machine; Turbo and 512 are configurations of it. | Matches the real product range with one host implementation. |
+| Memory | The 128 KB DRAM is one physical pool behind a memory controller. Shadow, HAZEL, ANDY and sideways RAM are views of it. | Mid-frame ACCCON effects depend on the shared pool. |
+| Sideways slots | All 16 slots take ROM or RAM, including 32 KB pairs. | View, ViewSheet, AMX and other support ROMs must run with unmodified MOS paging. |
+| Display rate | 50 Hz is a real 50.000 Hz HDMI mode, paced by a 20 ms field deadline. | A 50 fps timer on a 60 Hz display does not reproduce the machine. |
+| Cores | Core 0: host scheduler and CPU. Core 1: Tube parasite. Core 2: presenter. Core 3: I/O. Only core 0 changes Master state. | Uses all four Pi 3B+ cores with a single writer. |
+| Tube and 1 MHz bus | Internal devices on the same Pi are the primary mode. | No GPIO timing risk; works on every supported Pi. |
+| External Pi over GPIO | Optional mode for Pi 3B+ and Pi 4 only, accepted only after measured bus timing. | 2 MHz Tube timing is hard real-time; Pi 5 GPIO and FIQ limits rule it out. |
+| Coprocessors | Master 512 uses the PiTubeDirect-lineage 80x86 core; 65C102 reuses PiTubeDirect work. | Both are known to boot the target software. |
+| Host CPU | The 65C12 core is accepted only after functional and cycle-timing tests. No JIT. A faster core or assembly hot path is used only if measurement shows the C core cannot hold the 20 ms field on a Pi 3B+. | CPU accuracy underpins video, Tube and timing-sensitive software. |
+| Display targets | Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
+| ROMs and media | Copyrighted ROMs and software are never stored in the repository or built images. Tests use open ROMs or a private asset pack. | Keeps the project distributable. |
+| Testing | One C17 scenario engine runs headless on a PC and bare metal on the Pi, with a Python host runner and a private asset pack. | The whole machine is tested the same way on both targets. |
+| MMC | The unmodified MMFS 1.60 Master memory-mapped build (`MMFS/M/MAMMFS.rom`) at `&FE1C`, backed by a virtual FAT32 card holding `/roms/mmc/BEEB.MMB`. | The ROM already implements SD, FAT32 and MMB access; the emulated machine never sees the Pi's own filesystem. |
+
+## 2. Physical architecture of the Master 128
+
+### 2.1 Main components
+
+| Ref | Device | Function |
+| --- | --- | --- |
+| IC14 | 65C12 | CMOS 6502-family CPU, 2 MHz, with 65C02 extensions and 65C12 timing |
+| IC20 | CF30058 memory switch | Main/shadow RAM, sideways banking and HAZEL/ANDY mapping |
+| IC15 | CF30050 I/O controller | Address decode for peripherals |
+| IC21 | CF30049 peripheral bus controller | Separates fast CPU/ROM/RAM bus from slow and external buses |
+| IC22 | HD6845 SP CRTC | Raster timing, screen fetch addresses, cursor and light pen |
+| IC31 | CF30048 CRTC multiplexer | Maps CRTC addresses to the correct DRAM area |
+| IC42 | VC2069 Video ULA (VIDPROC) | Pixel serialiser, palette, mode and flash control |
+| IC32 | SAA5050 | Teletext character generator for MODE 7 |
+| IC40 | CF30060 chroma generator | Analogue composite colour. Internal RGB path is what matters here |
+| IC8 | 6522 system VIA | Slow data bus, keyboard, sound, RTC/CMOS, screen start, VSync interrupt |
+| IC6 | 6522 user VIA | User port, printer port, AMX mouse and other User VIA devices |
+| IC16 | CF30047 keyboard encoder | Scans the 93-key matrix and interrupts through system VIA CA1 |
+| IC11 | 146818 RTC/CMOS | Clock, calendar and 50 bytes of battery-backed CMOS RAM |
+| IC12 | SN76489 | Three tone channels and one noise channel |
+| IC3 | WD1770 | Floppy disc controller for DFS and ADFS |
+| IC49 | uPD7002 | Four-channel analogue-to-digital converter |
+| IC45/48 | 6850 ACIA + serial ULA | RS423 and cassette serial path |
+| IC24 | 128 KB system ROM | Fixed MOS plus sideways banks 9-15 |
+| PL5 | 1 MHz bus | FRED/JIM pages and interrupts; hard discs and other expansion |
+| PL6 | Tube | External second processor; internal coprocessors use SK1/SK2 |
+
+### 2.2 Clocks and bus timing
+
+- The master crystal is 16 MHz. The Video ULA divides it into the CPU and
+  pixel clocks.
+- CPU and fast ROM/RAM, plus the internal Tube, run at 2 MHz: 500 ns per CPU
+  cycle, 40,000 cycles in a 20 ms field.
+- CRTC, VIAs, ACIA, ADC and the external 1 MHz bus are slow-bus devices. On
+  the Master the CPU clock is not switched to 1 MHz. The peripheral bus
+  controller inserts slow bus cycles / wait states. Software can observe this
+  cost, so it must be modelled.
+- The CRTC fetches from DRAM in alternate slots to the CPU. Video fetch and
+  refresh are part of the same memory scheduler. This is required for
+  mid-frame effects and correct contention.
+- The external 1 MHz bus is selected by ACCCON IFJ clear. The cartridge bus can
+  replace it at FRED/JIM with IFJ set; internal cartridge accesses then run at
+  the faster 2 MHz rate.
+- The internal Tube and external Tube use the same Tube ULA protocol, but only
+  one is selected by ACCCON ITU at a time.
+
+### 2.3 Physical DRAM organisation
+
+The 128 KB DRAM is one physical pool. It is **not** a set of independent
+buffers for "main", "shadow" and "sideways". The memory controller overlays
+and banks views of it.
+
+| Physical region | Size | Logical view when selected |
+| --- | --- | --- |
+| Base RAM | 32 KB | `&0000-&7FFF` for CPU, screen and workspace; `&0000-&2FFF` is always base RAM |
+| ANDY | 4 KB | `&8000-&8FFF` when ROMSEL bit 7 is set; otherwise hidden behind the selected sideways slot |
+| HAZEL | 8 KB | `&C000-&DFFF` when ACCCON Y is set; otherwise MOS VDU driver is there |
+| LYNNE | 20 KB | Shadow screen at `&3000-&7FFF` for VDU writes and/or CRTC display |
+| Sideways RAM | 4 x 16 KB | Banks 4, 5, 6 and 7 when the links select RAM instead of ROM |
+
+The 64 KB main region is 32 KB of base RAM followed by 32 KB that holds ANDY,
+HAZEL and LYNNE. The other 64 KB is the four sideways RAM banks. That is the
+full 128 KB.
+
+The logical 64 KB CPU map is:
+
+```text
+&FFFF +--------------------------------------+
+      | MOS vectors, reset and IRQ entries  |
+&FF00 +--------------------------------------+
+      | MOS ROM (fixed)                     |
+&E000 +--------------------------------------+
+      | MOS / VDU code, or HAZEL overlay    |
+&C000 +--------------------------------------+
+      | Selected sideways ROM/RAM (0-15)    |
+      | ANDY overlay at &8000-&8FFF if set  |
+&8000 +--------------------------------------+
+      | Main screen, or LYNNE at &3000-7FFF |
+&3000 +--------------------------------------+
+      | Base RAM, user RAM, MOS workspace   |
+&0000 +--------------------------------------+
+```
+
+FRED (`&FC00-&FCFF`), JIM (`&FD00-&FDFF`), SHEILA (`&FE00-&FEFF`) and the
+MOS vectors (`&FF00-&FFFF`) sit over the top of the ROM map in the usual BBC
+way.
+
+### 2.4 ACCCON at `&FE34`
+
+| Bit | Name | Set | Clear |
+| --- | --- | --- | --- |
+| 7 | IRR | Force an IRQ to the CPU | Normal |
+| 6 | TST | Hardware test | Normal, must stay clear |
+| 5 | IFJ | FRED/JIM routed to cartridge sockets | FRED/JIM routed to 1 MHz bus |
+| 4 | ITU | Internal Tube selected | External Tube selected |
+| 3 | Y | HAZEL overlay at `&C000-&DFFF` | MOS VDU code at `&C000-&DFFF` |
+| 2 | X | CPU always sees LYNNE at `&3000-&7FFF` | CPU sees main RAM |
+| 1 | E | VDU-write auto-shadow | CPU sees main RAM, unless X is set |
+| 0 | D | CRTC displays LYNNE | CRTC displays main RAM |
+
+Important behaviours to reproduce:
+
+- **D** selects the display source, not the CPU source. A write to D takes
+  effect at the character being fetched; it can split the screen part way
+  through a line.
+- **E** redirects a CPU access to `&3000-&7FFF` to LYNNE only when the previous
+  fetch was an opcode fetch from `&C000-&DFFF` and the current access is not
+  an opcode fetch. This matches the flowchart in the Master Series Service
+  Manual. It lets the MOS VDU driver write to shadow RAM without trapping
+  user code.
+- **X** redirects every CPU access, including opcode fetches and reads.
+- **Y** pages HAZEL over the VDU driver. Software must clear Y before calling
+  the VDU driver again.
+- With D set, a CRTC address below `&3000` reads ANDY/HAZEL, not base RAM.
+  Acorn's manuals do not state this. Real-Master tests (November 2026) report
+  it, so model it as a hardware-verified edge case and pin the exact address
+  translation in the memory-paging tests, not as a primary-documented rule.
+- ACCCON is a 2 MHz fast-bus access. Acorn's Master Reference Manual lists
+  the CRTC and Video ULA (including the palette) on the slow bus at 1 MHz;
+  real-Master tests report unstretched 2 MHz palette writes to `&FE21`, so
+  the Video ULA access timing has its own test.
+
+### 2.5 ROMSEL at `&FE30`
+
+| Bit | Use |
+| --- | --- |
+| 7 | Map ANDY into `&8000-&8FFF` |
+| 6-4 | Reserved, zero |
+| 3-0 | Sideways bank 0-15 in `&8000-&BFFF` |
+
+The 16 sideways slots are:
+
+| Slot | Content on a stock Master 128 |
+| --- | --- |
+| 0-3 | Two cartridge sockets, two 16 KB banks per socket: rear socket is slots 0/1, front (nearest keyboard) socket is slots 2/3 |
+| 4-7 | Four 16 KB sideways RAM banks as stock; LK19 selects slots 4/5 between RAM and IC37 (32 KB ROM), LK18 selects slots 6/7 between RAM and IC41 (32 KB ROM) |
+| 8 | IC27 16 KB socket; may be empty or hold a support ROM such as AMX mouse or ANFS |
+| 9 | DFS, ROM ID 9 |
+| 10 | ViewSheet, ROM ID 10 |
+| 11 | EDIT, ROM ID 11 |
+| 12 | BASIC IV, ROM ID 12 |
+| 13 | ADFS, ROM ID 13 |
+| 14 | VIEW, ROM ID 14 |
+| 15 | MOS extras and Terminal, ROM ID 15 |
+
+The fixed MOS image at `&C000-&FFFF` plus slots 9-15 is the 128 KB system ROM.
+ROM 8 is a separate socket, not part of the system ROM. A 32 KB physical ROM
+in a paired position appears as two consecutive logical banks.
+
+Software must see full ROM semantics:
+
+- A read from `&8000-&BFFF` returns the selected bank, except `&8000-&8FFF`
+  when ROMSEL bit 7 is set.
+- A write to a ROM bank is ignored. A write to a RAM bank changes it.
+- ROMSEL reads back the selected value on the Master (unlike the write-only
+  Model B register). The MOS also keeps its own copy at `&F4`; direct writes
+  to `&FE30` can make that copy stale.
+- A selected bank may be executed as language code, called as a service ROM,
+  read by OSRDRM, or scanned for ROM headers. All 16 banks must support this.
+- Sideways RAM banks 4-7 can be allocated for direct (ROM-style) use or data
+  (pseudo) use. `*SRDATA` and `*SRROM` set each bank's allocation;
+  `*SRREAD` and `*SRWRITE` (and their OSWORD 5 and 6 equivalents) copy between
+  main RAM and sideways RAM using the selected addressing mode. Pseudo
+  addressing aliases the four banks as a 64 KB data space, with the ROM-header
+  gaps reserved. Banks also support the usual in-place ROM execution when
+  selected directly.
+- OSBYTE `&44` reports sideways RAM presence (`&0F` on a stock Master with
+  all four banks fitted). OSBYTE `&45` reports which of banks 4-7 are in
+  pseudo/data use; bits clear mean direct/ROM use.
+
+### 2.6 Subsystems
+
+**Video.** The CRTC supplies addresses and sync. The CRTC multiplexer maps
+display addresses into base RAM or LYNNE according to mode and D. The Video
+ULA serialises bytes into 1, 2 or 4 bits per pixel, applies the 16-entry
+palette and flash, and inserts border. The SAA5050 handles MODE 7 attributes
+and teletext graphics. The Master has modes 0-7 and shadow modes 128-135.
+The renderer must follow CRTC registers, not a fixed mode table, so hardware
+scrolling, split screens, mid-line mode changes, cursor and interlace work.
+The digital RGB output is the reference. Analogue composite fringing and UHF
+artefacts are out of scope.
+
+**Sound.** The SN76489 is written through the system VIA slow data bus and the
+addressable latch on Port B. It has three tone generators and one noise
+generator. Audio is mixed at 48 kHz in emulation. The 1 MHz bus audio input is
+an optional extra mixer input. Cassette and RS423 data are digital streams and
+do not need to pass through the audio mixer.
+
+**Keyboard.** The 93-key keyboard uses a modified 8 x 13 matrix. The encoder
+scans it in free-run mode and raises system VIA CA1 on a key press. The MOS
+selects rows and columns through the slow data bus. Shift and Control do not
+generate the initial interrupt. The emulator will feed the raw matrix, not
+translated characters; MOS auto-repeat, Shift/Ctrl behaviour and key scanning
+stay in the emulated ROM. The encoder's rollover limit is part of the keyboard
+model, not a USB limitation.
+
+**VIAs, RTC and ADC.** Both 6522 VIAs need timers, shift registers, control
+lines and interrupt flags. The system VIA also drives the slow data bus and the
+screen-start latch. The 146818 supplies time and 50 bytes of CMOS, persisted in
+a file. The uPD7002 ADC is at `&FE18-&FE1A` on the Master (not `&FEC0`, which
+is the BBC B/B+ address). The four ADC channels and joystick inputs are
+modelled; a USB mouse does not use the ADC in AMX mode.
+
+**RS423 serial.** The 6850 ACIA at `&FE08-&FE0F` has status/control and
+transmit/receive data registers, overrun, framing and parity status, and an
+IRQ output. The write-only serial ULA at `&FE10` selects RS423 or cassette,
+selects receive and transmit clocks, and controls the cassette motor. RS423
+transmit data goes to a host byte stream sink. RS423 receive data comes from a
+host byte stream source. RTS, CTS, DCD and break are modelled as line state.
+The baud clock and word format drive the ACIA shift timing and status flags.
+MOS stream selection (`OSBYTE 2`, `3`, `205`), interrupt handling and flow
+control stay in the emulated ROM. No physical serial port is required.
+
+**Cassette.** Cassette uses the same 6850 ACIA and serial ULA. Cassette data is
+a digital stream after the ULA's data/clock separator, not audio sent through
+the 48 kHz mixer. The emulator models the motor relay, the 1200 Hz cassette
+tone path, input comparator edges and output tone transitions. The MOS tape
+format and 300-baud encoding stay in the ROM. Tape input is supplied as a
+captured waveform or data fixture. Tape output is captured as a waveform so a
+save can be fed back into a later load. Out-of-range motor and select bits are
+kept as documented by the serial ULA model.
+
+**Printer.** The User VIA drives the parallel printer. Port A (`&FE61`) carries
+the 8 data lines through the output buffer. CA2 is the strobe output and CA1 is
+the acknowledge input. Port B and CB1/CB2 belong to the user port, not the
+printer. The emulator captures bytes when a strobe edge occurs and can assert
+acknowledge or hold busy. `*PRINT`, VDU output and printer stream selection
+are handled by MOS; the model does not interpret printer control languages.
+
+**Floppy.** The WD1770 sits at `&FE28-&FE2B` with drive control at `&FE24`.
+It needs command execution timing, track/sector registers, status bits, data
+transfer, interrupts and motor/drive selection. DFS and ADFS use it in
+different ways. Images are stored as files on the SD card.
+
+**Cartridges and expansion.** Cartridge slots 0-3 are two sockets of two 16 KB
+banks each: the rear socket is slots 0/1 and the front socket is slots 2/3.
+Each socket can hold a 32 KB pair, or RAM instead of ROM. The connector exposes
+only two 16 KB banks per socket: ROMQA (ROMSEL bit 0) selects the lower or upper
+bank of the socket. Acorn's cartridge interface exposes A0-A13 plus ROMQA and
+does not provide extra bank address lines. Larger cartridges, such as 128 KB
+ones built around a 27513-style device, switch their own 16 KB blocks with an
+internal latch driven by writes to cartridge space; they are optional
+extensions, not base hardware. With ACCCON IFJ set, or through `OSBYTE 107`,
+FRED and JIM (`&FC00-&FDFF`) route to the cartridge sockets at the 2 MHz rate
+instead of the external 1 MHz bus. Empty cartridge space and absent FRED/JIM
+devices return the floating bus value. Cartridge ROM service, language and
+ROMFS calls stay in MOS. Econet (68B54) is an optional module and is not part
+of the stock Master. It can be a later plugin.
+
+### 2.7 SHEILA I/O map used on the Master
+
+| Address | Device |
+| --- | --- |
+| `&FE00-&FE07` | 6845 CRTC, address at `&FE00`, data at `&FE01` |
+| `&FE08-&FE0F` | 6850 ACIA serial |
+| `&FE10-&FE17` | Serial ULA |
+| `&FE18-&FE1A` | uPD7002 ADC (Master) |
+| `&FE1C` | Memory-mapped MMC byte exchange for MMFS 1.60 Master build (when MMC is enabled; otherwise floating) |
+| `&FE20-&FE23` | Video ULA control, palette and border |
+| `&FE24-&FE27` | Floppy drive control |
+| `&FE28-&FE2B` | WD1770 floppy controller |
+| `&FE30-&FE33` | ROMSEL |
+| `&FE34-&FE37` | ACCCON |
+| `&FE38`, `&FE3C` | Network NMI off/on |
+| `&FE40-&FE5F` | System VIA |
+| `&FE60-&FE7F` | User VIA |
+| `&FE80-&FE8F` | Master AIV SCSI controller (AIV only); otherwise expansion |
+| `&FEA0-&FEBF` | 68B54 Econet ADLC (optional) |
+| `&FEE0-&FEFF` | Tube ULA, registers 1-4 at `&FEE1`, `&FEE3`, `&FEE5`, `&FEE7` |
+
+Unimplemented or absent devices must read as the real floating bus value, not
+as zero. Some software probes for hardware in this way.
+
+### 2.8 MMC and MMFS
+
+The user supplies the unmodified MMFS 1.60 release. For v1, the Master uses the
+memory-mapped build in `MMFS/M/MAMMFS.rom`. The ROM exchanges one SPI byte per
+access at `&FE1C`: a write starts the byte exchange, and a read returns the
+received byte. The ROM performs SD initialisation, command handling, FAT32
+lookup and MMB disc access itself. The emulator does not replace the MMFS
+filing system or interpret `*CAT`, `*LOAD` or `*SAVE`.
+
+The MMC device model implements the SD SPI command set used by MMFS: reset and
+idle detection, card identification, block read, block write, multi-block
+transfer, stop, status and error responses. Command and response timing is
+measured in the emulated bus clock. A timeout or missing card gives the same
+`Card?` or error path as real hardware. Read and write paths must not use host
+wall-clock time.
+
+The emulated card is a virtual FAT32 volume. It holds one fixed-size file,
+`BEEB.MMB`, in its root directory. The live file comes from the bare-metal SD
+card at `/roms/mmc/BEEB.MMB` (FAT is case-insensitive). File data sectors map
+directly to offsets in `BEEB.MMB`; FAT and directory sectors are generated in
+memory, with a single cluster chain for the file. A fixed-size MMB does not
+change its cluster chain when MMFS writes to a disc inside it. The emulator
+rejects attempts to change the file size rather than corrupting the FAT.
+
+On the Pi, core 3 owns all SD access. Sector requests go through the same
+asynchronous service path as floppy and SCSI media, so a slow SD read never
+blocks core 0. In the test harness, MMC tests use a temporary copy of
+`BEEB.MMB`; the original hash is checked again after the test. The emulated
+machine never sees the Pi's real FAT filesystem or any other file on the card.
+
+Other MMFS builds in the release package (`U`, `T`, `E`, `P`, `G` and the
+Pi1MHz `1` build) drive other physical interfaces. They are kept as assets for
+optional interface tests. They do not change the v1 MMC path.
+
+## 3. Sideways ROM and RAM design
+
+Sideways support is a memory-controller feature, not a file-loader feature.
+
+- Each of the 16 slots has a type: absent, ROM or RAM, and a size of 16 KB or
+  one half of a 32 KB pair.
+- The default Master 128 profile is: slots 0-3 empty cartridge, slots 4-7 RAM,
+  slot 8 empty, slots 9-15 from the system ROM.
+- A configuration file can replace any slot with a ROM image, make a slot
+  writable RAM, or pair two slots into one 32 KB image. 8 KB and 16 KB images
+  are accepted; smaller images are repeated in the 16 KB window as real
+  devices would be, but the loader warns.
+- The system ROM is loaded as a set of segments with a manifest. A 128 KB dump
+  can be arranged as fixed MOS plus slots 9-15, or in another common dump
+  order. The loader checks size, reset vector plausibility and ROM headers
+  before accepting it. It must not silently place banks in the wrong slot.
+- Writes to a ROM slot are ignored. Writes to a RAM slot are stored and read
+  back. There is no separate "load ROM" path that bypasses bank semantics.
+- SWR contents survive a soft BREAK but not a power cycle, as on real
+  hardware. An optional persistence file can save them on shutdown. The
+  default keeps the hardware behaviour.
+- Sideways RAM used as a language or service ROM is executed in place. ROMs
+  that try to detect RAM and refuse to run are expected to behave as they do
+  on hardware; if a known ROM is installed in a RAM slot, any required
+  configuration is the user's responsibility.
+- Application ROMs such as View and ViewSheet come from the system ROM and
+  must run from their normal banks. ViewSheet in particular uses bank paging
+  and service calls.
+- Support ROMs such as AMX mouse are ordinary 16 KB images in a free ROM slot
+  (commonly slot 8 or a replaced bank 4). They need working Event and Keyboard
+  vectors, User VIA interrupts and the real User VIA port. No special case is
+  added for AMX beyond the mouse signal model.
+
+## 4. Tube and coprocessors
+
+The Tube ULA has four byte registers in each direction, each with status and
+control bits. Register 1 from parasite to host is a 20-byte FIFO. Registers 3
+and 4 have special two-byte and interrupt behaviour. The host side is at
+`&FEE0-&FEE7`; control bits are set with bit 7 and cleared with bit 7 clear.
+Parasite reset is active high through the control register. The host tests for
+a Tube by trying to change the control bits. That probe must work when a
+coprocessor is configured and fail cleanly when none is fitted.
+
+Only one Tube is active at a time. MOS selects internal or external with
+ACCCON ITU and `*CONFIGURE INTUBE/EXTUBE`. Both may be fitted, but only the
+selected one appears to the host. The host MOS still handles keyboard, screen,
+sound and filing systems while the coprocessor runs a language or program.
+
+### 4.1 Master Turbo
+
+- 65C102 at 4 MHz with 64 KB RAM, on the internal Tube.
+- CPU profile is 65C02 plus the Rockwell bit instructions used by the 65C102
+  (BBR/BBS/RMB/SMB), with the instruction timing used by that part.
+- The banner "Acorn TUBE 65C102 Co-Processor" and Tube-aware language start
+  are acceptance tests.
+
+### 4.2 Master 512
+
+- Intel 80186 at 10 MHz default, 512 KB RAM and 16 KB ROM. 1 MB expansion is
+  an optional memory size.
+- Memory map: `00000-3FFFF` is the lower 256 KB; `40000-7FFFF` is the upper
+  256 KB; `80000-BFFFF` aliases the upper 256 KB because LMCS decodes only the
+  bottom 256 KB and the bank split is not driven by A18; `C0000-FFFFF` is ROM,
+  repeated every 16 KB because UMCS is active in the top 256 KB and the ROM is
+  16 KB. The 1 MB variant needs LMCS disconnected so A18/A19 address the two
+  512 KB banks, plus a two-byte ROM patch that restricts UMCS to the top
+  64 KB (`F0000-FFFFF`). DOS Plus 2.1 supports memory expansion; this is an
+  optional configuration from the 512 technical sources, not the default.
+- Tube registers are in 80186 I/O space at even ports `80h-8Eh` (status/data
+  pairs for registers 1-4; register 3 data is `8Ah`) because PCS1 selects the
+  Tube ULA. INT0 is driven by Tube PIRQ (80186 interrupt `Ch`), and INT1 is
+  wired to PCS0. INT2 and INT3 are unconnected. Tube NMI is not connected.
+  DMA0 is driven from DRQ0 by Tube DRQ for register 3 transfers; DMA1 has DRQ1
+  tied high. Timer 0 output refreshes DRAM RAS/CAS and Timer 1 output drives
+  the 80186 NMI. The 80186 timers, interrupt controller, DMA and chip-select
+  setup are required. A generic 8086-only core is not sufficient.
+- The Master 128 remains the I/O processor. DOS Plus and GEM output still
+  reach the Master screen through the Tube, so the 50 Hz Master video path is
+  unchanged.
+
+### 4.3 Coprocessor choices
+
+- **65C102:** reuse the proven 65C102 approach from PiTubeDirect (65tube or its
+  lib6502 C core) inside a Tube endpoint. These are known to boot Tube
+  software on Pi hardware.
+- **80186:** reuse the 80x86 core used by PiTubeDirect's 80x86 coprocessor
+  (Faux86/Fake86 lineage, known to run DOS Plus and GEM). It has the 80186
+  instruction set and enough integrated peripherals for the Master 512 ROM.
+  A new 80186 core from scratch is not planned.
+- Other PiTubeDirect coprocessors (Z80, ARM2, 32016, 6809, 80286/PDP-11) are
+  not required for the Master's standard configurations. They can be added
+  later behind the same Tube endpoint if there is demand.
+
+## 5. 1 MHz bus, BeebSCSI and Domesday
+
+The external 1 MHz bus exposes:
+
+- FRED: `&FC00-&FCFF`, decoded by NPGFC.
+- JIM: `&FD00-&FDFF`, decoded by NPGFD. `&FCFF` is the JIM paging register; it
+  makes the 256-byte JIM window address up to 64 KB of paged memory.
+- IRQ and NMI lines, reset, read/write, 1 MHz clock and two address lines for
+  the page selects.
+
+Bus devices are accessed through a 1 MHz-cycle model with wait states. The bus
+can raise IRQ and NMI. It can also feed the audio input.
+
+The internal 1 MHz bus device model provides:
+
+1. **Floppy images** through the WD1770 for DFS and ADFS.
+2. **BeebSCSI-compatible SCSI hard discs** behind the Acorn/BeebSCSI host
+   adapter protocol, using `.dat` and `.dsc` image pairs. ADFS should see up to
+   eight drives and boot from them.
+3. **VFS / LV-DOS read-only volumes** for Domesday-style software, as provided
+   by the BeebSCSI/Pi1MHz family. The VFS ROM and data volumes are supplied by
+   the user.
+4. **JIM RAM and helper registers** at the addresses used by Pi1MHz and common
+   1 MHz bus expansions, enough for the supported storage and mouse ROMs.
+
+Domesday scope is split:
+
+- **Stage A:** Master Turbo + SCSI hard disc + VFS ROM, reading Domesday data
+  volumes and F-code media data at the SCSI level. v1 includes this stage.
+- **Stage B:** emulate the VP415 media side, including F-code handling and
+  genlocked LaserDisc video overlay onto the Master display. This is a later
+  project. It is not required for the first release.
+
+## 6. USB input mapping
+
+USB is handled by the Pi. The emulated Master never sees a USB stack. USB HID
+keyboard and mouse events are converted into the electrical behaviour of the
+original devices.
+
+### 6.1 Keyboard
+
+- A boot-protocol USB HID keyboard is read by Circle. Hubs and hot-plug are
+  supported by the platform USB stack.
+- Each USB key is mapped to a Master matrix row and column. Host layouts can
+  be selected. Default is a UK physical layout with the Master's key positions.
+- The matrix stores pressed keys. The encoder's 2-key rollover and ghosting
+  behaviour are modelled; extra simultaneous keys do not make the machine
+  appear to have unlimited rollover.
+- Auto-repeat is generated by the MOS and the keyboard encoder, not by USB.
+  To emulate the encoder's repeat, the emulator holds the matrix state and lets
+  the keyboard encoder produce repeated key events.
+- BREAK is mapped to a configurable key (for example Pause or End) and has a
+  CTRL+BREAK combination. BREAK resets the host CPU and peripherals but not
+  DRAM, matching hardware. Power-on reset is a separate action.
+- The numeric keypad, cursor keypad and all ten function keys are part of the
+  matrix.
+
+### 6.2 AMX mouse on the User VIA
+
+The AMX mouse is a three-button quadrature device on the User Port. From the
+AMX pinout:
+
+| Signal | User VIA connection |
+| --- | --- |
+| X pulse | CB1 |
+| Y pulse | CB2 |
+| X direction | PB0 |
+| Y direction | PB2 |
+| Left button (active low) | PB5 |
+| Middle button (active low) | PB6 |
+| Right button (active low) | PB7 |
+
+PB1, PB3 and PB4 are left alone, as the AMX documentation says. A USB HID
+relative mouse maps:
+
+- Horizontal movement to X pulse and X direction.
+- Vertical movement to Y pulse and Y direction.
+- Left, middle and right buttons to PB5, PB6 and PB7.
+
+Movement is accumulated in fractional steps so a high-resolution mouse does
+not lose or gain distance. A quadrature rate limiter prevents overrunning the
+6522 interrupt handling, as the SmallyMouse2 adapter does for real BBC
+machines. The pulse edge, not a timer poll, drives CB1/CB2. Only one User Port
+device can be active at a time; enabling the AMX profile connects the mouse
+model to the User VIA.
+
+The AMX mouse ROM is a normal sideways ROM. It sets up the User VIA, hooks the
+Event and Keyboard vectors and counts CB1/CB2 interrupts. No AMX-specific
+shortcut is placed in the emulator.
+
+The Master 512 uses a two-button Acorn mouse on the same User Port, with a
+different pin profile. The same quadrature engine has selectable `amx3` and
+`acorn2` profiles. Wheel and extra USB buttons are ignored unless explicitly
+mapped.
+
+## 7. Emulator structure
+
+```text
++----------------------------------------------------------------------+
+| Pi platform layer (Circle + HAL)                                     |
+| boot, MMU/caches, cores, timers, USB HID, SD/FAT, HDMI, audio, GPIO  |
++----------------------------------------------------------------------+
+| Front end and services                                               |
+| config, ROM loader, media images, input mapper, presenter, audio     |
+| mixer, HDD service, diagnostics, frame/deadline counters             |
++----------------------------------------------------------------------+
+| Portable emulation core (no Circle dependency)                       |
+| Master128 machine                                                    |
+|   scheduler + memory controller + 65C12                              |
+|   CRTC + Video ULA + SAA5050                                         |
+|   SN76489 + system VIA + user VIA + RTC/CMOS + ADC + serial          |
+|   keyboard encoder + WD1770 + cartridges + 1MHz bus + Tube ULA       |
+| Tube endpoint -> 65C102 (Turbo) or 80186 (512)                       |
+| 1MHz devices -> BeebSCSI SCSI + VFS volumes + JIM                    |
++----------------------------------------------------------------------+
+| Host build of the same core for automated tests and trace tools      |
++----------------------------------------------------------------------+
+```
+
+The core is a library with no direct hardware access. The platform layer is
+replaceable. This lets the same code run headless on a PC for regression tests
+and on the Pi for real use.
+
+### 7.1 Core 0: deterministic host scheduler
+
+Core 0 owns all Master-visible state and is the only core that changes it.
+Time is counted in 16 MHz master ticks. One field is exactly 320,000 ticks.
+
+The scheduler is event-driven, not a 16 MHz busy loop. The fundamental events
+are:
+
+- CPU bus cycles at 2 MHz, stretched for slow peripherals.
+- CRTC character cycles at 1 MHz, with 8-dot serialisation inside each
+  character. MODE 7 uses the SAA5050's 6 MHz dot timing.
+- 1 MHz bus cycles when FRED/JIM is selected.
+- VIA timers, RTC ticks and tube FIFO events.
+- Start-of-frame and VSync deadlines.
+
+At each event the memory controller resolves the CPU or CRTC address through
+the current ACCCON/ROMSEL/IFJ state. This single path handles base RAM, LYNNE,
+HAZEL, ANDY, sideways ROM/RAM, FRED/JIM/SHEILA and the MOS ROM. There is no
+second "video memory" copy. A D-bit change is visible to the next CRTC fetch;
+an E-bit access depends on the previous opcode fetch. This is what makes
+mid-frame tricks work.
+
+Core 0 produces a video event stream for the rasteriser and an audio sample
+stream for the mixer. It also exposes the Tube ULA host registers and the
+1 MHz bus registers to the device models.
+
+### 7.2 Core 1: Tube coprocessor
+
+When a coprocessor is enabled, core 1 runs the parasite:
+
+- 65C102 at 4 MHz for Master Turbo.
+- 80186 at 10 MHz for Master 512.
+
+The Tube ULA endpoint is shared between core 0 and core 1. Each direction uses
+single-producer/single-consumer FIFO state with acquire/release operations.
+The status bits, register sizes, interrupt behaviour and reset handshake
+follow the Tube ULA, not a generic socket. The two cores do not run in
+cycle-lockstep in the release build; the ULA's backpressure makes the timing
+correct from the software's point of view. A lockstep mode runs both CPUs on
+one thread for deterministic tests and debugging.
+
+For the Master 512, the 80186 timers, interrupt controller, chip selects and
+DMA0/Tube DRQ path are part of the parasite model. The Master 512 ROM is run
+as supplied, not patched for our convenience (except the optional 1 MB
+configuration described in the 512 technical sources).
+
+If the 80186 cannot hold full speed on the Pi 3B+ alongside the host work, the
+first fallback is an external Pi on a link. Reducing the coprocessor clock is a
+diagnostic option, not the default. The 80186 load is measured on a Pi 3B+
+before either fallback is used.
+
+### 7.3 Core 2: video presenter
+
+Core 2 receives the scanline/character stream from core 0, converts it to
+pixels, scales and presents it. Core 0 performs the real CRTC/DRAM fetches, so
+core 2 never reads emulated RAM and cannot race the CPU.
+
+Output format:
+
+- Primary: 1280x720 progressive at 50 Hz exact. The 4:3 BBC raster is fitted
+  into a 960x720 pillarboxed area with nearest-neighbour or sharp scaling.
+- Fallbacks: 1920x1080p50 (1440x1080 pillarbox) and 720x576p50 (full 4:3).
+- Frame rate is set by the display mode, not by an internal sleep. Pixel clock
+  divided by total pixels x total lines gives exactly 50.000 Hz:
+  - 1280x720p50: 74.25 MHz / (1980 x 750) = 50 Hz.
+  - 1920x1080p50: 148.5 MHz / (2640 x 1125) = 50 Hz.
+  - 720x576p50: 27 MHz / (864 x 625) = 50 Hz.
+- The image is double buffered. Core 2 renders the next field into the back
+  buffer and flips at the host VSync boundary.
+- Interlaced emulated modes produce 50 fields per second. On a progressive
+  display each field is presented as one 50 Hz frame; bob or weave is a
+  configurable presentation choice, not a change to emulation.
+- Optional scanline shading and sharp-bilinear scaling are presentation
+  filters only. The default is a clean, sharp 4:3 image.
+
+On Pi 3B+ and Pi 4 the HDMI mode is selected by firmware in `config.txt`
+(`hdmi_group=1`, `hdmi_mode=19` for 720p50, with 31 or 17/18 as fallbacks).
+On Pi 5 the mode cannot yet be set; see section 8.
+
+### 7.4 Core 3: services and I/O
+
+Core 3 handles everything that can block on wall-clock or file I/O:
+
+- Circle USB HID polling and hot-plug events, pushed into a lock-free input
+  queue for core 0.
+- SD/FAT file access, ROM loading after boot, floppy and hard-disc sector
+  reads and writes.
+- Feeding the audio ring from the mixer and refilling cleared buffers.
+- Logging, telemetry and persistent CMOS writes.
+
+No file operation runs on core 0. A WD1770 or SCSI command is turned into a
+sector request. Core 3 completes it asynchronously and posts a completion with
+an emulated bus time. Core 0 raises the controller interrupt when the
+emulated operation time expires. This keeps disc latency plausible and keeps
+core 0 deterministic even if the SD card stalls.
+
+### 7.5 Frame and audio pacing
+
+- The tick source is a free-running Pi system timer. Frame starts are scheduled
+  on absolute 20 ms boundaries, not "20 ms after the last frame finished", so
+  error does not accumulate.
+- Each frame gets one new field and one new audio block of 960 samples at
+  48 kHz. Audio and video share the same 50 Hz frame boundary.
+- The normal target is to finish frame work before the next boundary with
+  margin. If a frame overruns, the emulator still completes the next frame;
+  it does not drop emulated time and does not silently skip video. Missed
+  deadlines, worst frame time and audio ring low water are counted and logged.
+- An optional 60 Hz display fallback uses 5:6 cadence (five new fields in six
+  display refreshes) and is clearly reported as non-50 Hz. It is not the
+  acceptance mode.
+- The display must accept 50 Hz. A 60 Hz-only monitor cannot show true 50 fps
+  without judder or frame repetition.
+
+Audio output path:
+
+- Pi 3B+ and Pi 4: HDMI audio through Circle's VCHIQ sound device, with the
+  headphone-jack PWM output as the fallback. I2S is optional.
+- Pi 5: HDMI audio through Circle's direct HDMI sound device (no VCHIQ). There
+  is no analogue jack; I2S is optional.
+- The mixer runs at 48 kHz, 16-bit stereo. Core 3 keeps the output ring full;
+  core 0 produces exactly 960 samples per field.
+
+### 7.6 CPU core strategy
+
+The CPU is the highest-risk accuracy component, especially the 65C12.
+
+- **65C12:** start with a small bus-cycle 65C02 core (qe6502 is the first
+  candidate: small, MIT-licensed, explicit one-bus-cycle interface, Rockwell
+  and WDC profiles). Add a 65C12 profile and verify it. Required differences
+  include 65C02 opcodes, fixed `JMP (ind)` taking 6 cycles, BRK/IRQ clearing
+  decimal mode, +1 cycle for decimal ADC/SBC, 65C12 read-modify-write timing,
+  no undefined-opcode traps and correct flag behaviour. If the candidate
+  cannot pass the 65C12 timing corpus, switch to a proven 65C12 core such as
+  the one tested in beebjit. The rest of the emulator talks only to a CPU bus
+  interface, so this choice is replaceable.
+- **65C102:** use a proven 65C02/Rockwell core, reusing the PiTubeDirect
+  65C102 work where practical.
+- **80186:** use the PiTubeDirect 80x86 core lineage (Faux86/Fake86).
+
+All three CPU models have C cores as the primary path and are linked through
+a narrow C bus interface. CPU acceptance is not "it boots BASIC". Each model
+must pass functional and cycle-timing tests, including bus-cycle traces,
+before it is used for video or Tube work.
+
+### 7.7 Configuration and ROM loading
+
+The SD card holds a small text configuration, ROM images and media. A proposed
+layout (names are illustrative, not final code):
+
+```text
+/config/acorn.ini     machine model, coprocessor, video mode, ROM slots, input
+/roms/                user-supplied system ROM and sideways ROM images
+/roms/mmc/BEEB.MMB    MMFS MMB container, read/written through the emulated MMC card
+/media/               floppy and hard-disc images
+/cmos.bin             persistent RTC/CMOS bytes
+```
+
+The configuration describes the machine as hardware: model, RAM size,
+coprocessor type and clock, slot contents and write permissions, disc images,
+video output mode, mouse profile and keyboard layout. It does not contain
+"patches" for particular programs. The command line or a front-end menu may
+select between saved configurations.
+
+The Master's system ROM is mandatory for boot. Without it the firmware shows a
+clear diagnostic on screen and serial console; it does not pretend to be a
+Master with missing ROMs.
+
+### 7.8 Language and runtime efficiency
+
+The main language is C17. Circle is C++17, so C++ is used only for the platform
+shell. AArch64 assembly is reserved for measured hot paths.
+
+- **Core:** freestanding C17 with no runtime, no dynamic allocation and no
+  C++ objects. Hot state lives in one cache-friendly structure. Memory is a
+  flat array of fixed regions with direct pointer tables for banked views.
+  Bus access is inlined where the compiler does better without a call.
+- **Platform:** C++17 is required by Circle and is limited to boot, MMU,
+  caches, GPIO, USB, SD, audio and framebuffer. It calls the core through a C
+  ABI. No C++ virtual call or exception is on a CPU, bus or pixel hot path.
+- **CPU cores:** the primary cores for all three CPU models are C. The
+  existing cores are reused rather than rewritten. PiTubeDirect's 65tube
+  assembly core may be reused as an optional 65C102 core, but it is existing
+  proven code, not a new rewrite.
+- **Assembly:** hand-written AArch64 code is used for the optional external
+  Tube/1 MHz FIQ bridge and for any CPU, scaler or mixer kernel that profiling
+  proves is a bottleneck. NEON intrinsics are preferred where they give the
+  same gain.
+- **No JIT in v1:** a JIT is a performance option, not an accuracy feature.
+  At 2 MHz and 10 MHz the expected limit is scheduler and video work, not
+  instruction decoding. beebjit's JIT is a strong reference, but it also
+  keeps a C interpreter for cases the JIT cannot handle. The CPU interface is
+  kept small so a JIT can be added later without changing devices or timing.
+- **Compiler:** `-std=c17 -O3 -flto`, per-model `-mcpu`, no `-ffast-math`,
+  and no undefined behaviour in timing code. Computed-goto dispatch is a
+  measured option, not a default.
+
+Cycle accuracy comes from counting every bus cycle, slow-bus wait state and
+CRTC slot in the scheduler. It does not come from the language. A faster
+language cannot fix a core that does not expose bus cycles or a device that
+counts time at the wrong point. The performance test is therefore: the cycle
+model passes its traces, and one 20 ms field completes inside its deadline on
+the Pi 3B+.
+
+## 8. Raspberry Pi targets and platform limits
+
+Circle 51.x supports the Pi 3B+, Pi 4 and Pi 5. On the Pi 5 it is AArch64
+only, has IRQ but not FIQ, and its framebuffer support is limited: Circle
+relies on firmware display support, and the firmware cannot set most
+`config.txt` display modes on the Pi 5. The maintainer states that a Linux KMS
+display driver port is not available for Circle. This is a platform constraint,
+not an emulator bug.
+
+| Target | Host emulation | Internal Tube / 1 MHz | 50 Hz HDMI | External GPIO bus bridge |
+| --- | --- | --- | --- | --- |
+| Pi 3B+ | Base target, 1.4 GHz quad A53 | Required; 80186 load measured on the board | Required: 720p50 | Optional later mode |
+| Pi 4 | Same source, more headroom | Required | Required | Optional later mode |
+| Pi 5 | AArch64 port, 2.4 GHz quad A76 + RP1 | Required | Not yet: no bare-metal HDMI mode-setting path | Not supported |
+
+### Pi 5 display limit
+
+The Pi 5 is not listed as a 50 Hz HDMI host until one of these exists:
+
+1. A bare-metal way to force a 50 Hz HDMI mode on the Pi 5, or
+2. A small, maintained Pi 5 display mode-set path for the project.
+
+If neither is available, Pi 5 can still run the emulator and internal
+Tube/1 MHz services, and can be paced to 50 emulated fields per second.
+DSI or DPI panels could be investigated separately, but are not assumed.
+
+### External Tube and 1 MHz bus over GPIO
+
+Internal Tube and internal 1 MHz devices are the primary modes. They need no
+GPIO, no level shifters and no real-time bus bit-banging. A separate Pi is an
+option, not a requirement.
+
+Two external methods are possible:
+
+- **Physical bus bridge (compatibility mode).** The host Pi drives the Tube
+  and/or 1 MHz bus signals through its GPIO. A second Pi runs stock
+  PiTubeDirect and/or Pi1MHz unchanged. Tube is the hard case: stock
+  PiTubeDirect needs a response inside about 400 ns of nTUBE assertion. This
+  needs a dedicated core, cache-locked code, FIQ on Pi 3B+/4 and a level or
+  bus-transceiver interface. Pi-to-Pi signalling is 3.3 V, but buffering and
+  protection are still required. Pi 5 (IRQ only, RP1 GPIO behind PCIe) is not
+  a target for this bridge.
+- **Companion link (fallback).** A second Pi runs a small link firmware that
+  pairs with the emulator's Tube endpoint or 1 MHz device model. This avoids
+  hard bus timing but cannot run unmodified PiTubeDirect or Pi1MHz.
+
+The project tries the physical bridge only after the internal modes are solid.
+It is accepted only after measured timing proves the Tube response window. If
+the bridge fails, the fallback is the companion link, not a claim that GPIO
+bit-banging works.
+
+## 9. What is included and what is later
+
+**Version 1 scope**
+
+- Master 128, Turbo and 512 configurations.
+- All standard Master chipset, memory map, ROM/RAM slots, video and sound.
+- USB keyboard and AMX/Acorn mouse profiles.
+- WD1770 floppy, internal 1 MHz bus, BeebSCSI SCSI and VFS/Domesday data
+  volumes.
+- Internal 65C102 and 80186 Tube coprocessors on the same Pi.
+- Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 subject to the display limit in section 8.
+- User-supplied ROMs including View, ViewSheet, EDIT, AMX mouse ROM, VFS and
+  MMFS 1.60.
+- MMC/SD storage through MMFS and `/roms/mmc/BEEB.MMB`; RS423, cassette and
+  printer interfaces; cartridge ROM/RAM and FRED/JIM routing.
+
+**Later**
+
+- External Pi physical Tube/1 MHz bridge or companion link.
+- Master AIV VP415 media and LaserDisc overlay.
+- Econet module, additional PiTubeDirect CPU types, cartridge hardware beyond
+  ROM/RAM, speech (not fitted to the Master) and analogue video artefacts.
+
+## 10. Sources
+
+Primary Acorn documents used for this map:
+
+- Acorn Master Series Service Manual (Part 0443,004 Issue 1, April 1986):
+  memory map, RAM split, LYNNE/HAZEL/ANDY, ACCCON and ROMSEL, LK18/LK19,
+  system ROM slots, Tube and 1 MHz bus pinouts, parts list.
+- Acorn Master Series Hardware Specification: the same memory, ACCCON, ROMSEL,
+  Tube and 1 MHz bus definitions.
+- Master Reference Manual Part 1: ROMSEL/ACCCON and memory map (F.2), OSBYTE
+  68/69 (`&44`/`&45`) and sideways RAM commands (C/D/G), SHEILA device list
+  and access speeds (F.6).
+- New Advanced User Guide (Master): ROM IDs 8-15, OSBYTE `&44`/`&45`, sideways
+  RAM, ADC, 1 MHz bus and cartridge interface.
+- Acorn Support Group Application Note 035, "BBC Master 128 Cartridge
+  Interface": connector pinout, A0-A13, ROMQA as ROMSEL bit 0, and nINFC/nINFD.
+  It provides no extra bank address lines.
+- Acorn Support Group Application Notes 049 and 050: Master 512 DOS Plus
+  memory use and host/parasite protocols.
+
+Independent technical references and cross-checks:
+
+- Cows Are Not Purple, "The BBC Master 512" and Master 512 Technical Guide
+  (Dabs Press, with Acorn co-operation): board-level analysis of LMCS, UMCS,
+  PCS1, the 512 KB bank aliases, ROM mirror, Tube ports, DRQ/DMA0, INT0,
+  Timer 0/1 wiring and the 1 MB modification.
+- Acorn Service Manual and Support Group Note 042 for LK18/LK19 and IC41/IC37;
+  some Acorn manual reprints contain errata in their link/slot tables.
+- 8BS "Mapped Master 128": chip list, keyboard, connectors and PL4/PL5/PL6
+  pinouts.
+- Kieran Connell's BBC hardware wiki and real-Master test notes (2026):
+  cycle-level details and measured edge cases, including CRTC below `&3000`
+  with D set and palette write timing. These are hardware leads, not primary
+  Acorn specifications; verify disputed cases on a real Master.
+- MAME `bbcm.cpp`, MDFS SHEILA address list, BeebWiki and beebium: cross-checks
+  for ROMSEL readback, ACCCON and device addresses.
+- PiTubeDirect wiki: Tube timing, coprocessors and 65C102/80x86 support.
+- beebjit README, EXAMPLES and design notes: JIT execution and its C
+  interpreter fallback; useful context for keeping accuracy separate from the
+  execution engine.
+- Pi1MHz and BeebSCSI documentation: 1 MHz bus hard discs, VFS and Domesday.
+- SmallyMouse2, MAME BBC pointer and MDFS mouse pinouts: AMX quadrature
+  signals and rate limiting.
+- Circle README, Pi 5 appendix and discussion 651: Pi 5 support and HDMI
+  limits.
+- MMFS 1.60 `README.txt` and the `MMFS/M/MAMMFS.log` listing: Master
+  memory-mapped MMC interface at `&FE1C`, BEEB.MMB container and platform
+  build mapping.
+- Raspberry Pi legacy `config.txt` documentation: CEA HDMI mode numbers.
