@@ -1,11 +1,16 @@
-# Acorn BBC Master on Raspberry Pi, bare metal
+# Acorn 8-bit machines on Raspberry Pi, bare metal
 
-A bare-metal emulator of the Acorn BBC Master for the Raspberry Pi 3B+ and
-later. The Master 128 is the base machine; the Master Turbo and Master 512
-are configurations of it. The smaller Acorn machines follow once the Master is
-complete.
+A bare-metal emulator of Acorn's 8-bit computers for the Raspberry Pi 3B+ and
+later. It covers the whole range: the BBC Master 128 (with the Master Turbo
+and Master 512 as configurations of it), the Master Compact, the BBC Micro
+Model B+, Model B and Model A, the Electron and the Atom. The machine and its
+options are chosen from a menu at run time. A new installation starts as a
+BBC Model B with DFS and 32 KB.
 
-The target is a full-speed Master at a real 50 Hz HDMI refresh, with:
+Work starts with the Master, the most complete machine, and moves down the
+range; the other machines reuse its CPU, video, sound and storage models.
+
+The target for each machine is full speed at a real 50 Hz HDMI refresh, with:
 
 - every sideways slot usable as ROM or RAM, for application ROMs such as View
   and ViewSheet and support ROMs such as the AMX mouse ROM;
@@ -13,9 +18,12 @@ The target is a full-speed Master at a real 50 Hz HDMI refresh, with:
 - hardware options, VideoNuLA among them, switched at run time from an
   on-screen menu;
 - disc images browsed on the SD card and mounted in the emulated drives,
-  and real BBC and Electron floppies read through a USB Greaseweazle;
-- MMC storage through the unmodified MMFS 1.60 Master ROM and a `BEEB.MMB`
-  container on the SD card;
+  blank images of every format created from the menu, and the machine's own
+  commands used to format, save, load and copy on them;
+- real BBC and Electron floppies read through a USB Greaseweazle;
+- cassette loading and saving with UEF tape images;
+- MMC storage through the unmodified MMFS ROMs and a `BEEB.MMB` container on
+  the SD card, and ADFS hard discs through the Pi1MHz BeebSCSI support;
 - Tube coprocessors and 1 MHz bus devices on the same Pi, based on
   PiTubeDirect and Pi1MHz, leaving the GPIO header free for other
   peripherals.
