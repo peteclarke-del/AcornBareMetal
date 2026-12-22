@@ -20,6 +20,21 @@ static uint64_t now;
         }                                                                      \
     } while (0)
 
+static uint8_t pattern(int side, int track, int sector, int i)
+{
+    return (uint8_t)(side * 97 + track * 31 + sector * 7 + i);
+}
+
+static void fill(uint8_t *img, int sides)
+{
+    for (int t = 0; t < TRACKS; t++)
+        for (int s = 0; s < sides; s++)
+            for (int r = 0; r < I8271_SECTORS; r++)
+                for (int i = 0; i < (int)I8271_SECTOR_SIZE; i++)
+                    img[((t * sides + s) * I8271_SECTORS + r) * 256 + i] =
+                        pattern(s, t, r, i);
+}
+
 static void command(i8271_t *f, uint8_t cmd, const uint8_t *p, int n)
 {
     i8271_write(f, 0, cmd, now);
@@ -67,6 +82,154 @@ static void specify(i8271_t *f)
     command(f, 0x75, p, 4);
 }
 
+static void test_read(void)
+{
+    static uint8_t img[SSD_SIZE];
+    uint8_t buf[1024];
+    size_t n = 0;
+    i8271_t f;
+
+    fill(img, 1);
+    i8271_init(&f);
+    CHECK(i8271_insert(&f, 0, img, sizeof img, 1, 0) == 0);
+    specify(&f);
+
+    const uint8_t p[3] = {5, 2, 0x23};
+    command(&f, 0x53, p, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00);
+    CHECK(n == 768);
+    int ok = 1;
+    for (int r = 0; r < 3; r++)
+        for (int i = 0; i < 256; i++)
+            ok &= buf[r * 256 + i] == pattern(0, 5, 2 + r, i);
+    CHECK(ok);
+    CHECK(!i8271_irq(&f));
+
+    const uint8_t q[3] = {5, 10, 0x21};
+    command(&f, 0x53, q, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x18);
+
+    const uint8_t w[3] = {5, 0, 0x21};
+    command(&f, 0x4B, w, 3);
+    CHECK(transfer(&f, NULL, buf, &n) == 0x12);
+    CHECK(!f.drive[0].dirty);
+
+    command(&f, 0x93, p, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x10);
+}
+
+static void test_write_and_seek(void)
+{
+    static uint8_t img[SSD_SIZE];
+    uint8_t out[512], in[512];
+    size_t n = 0;
+    i8271_t f;
+
+    fill(img, 1);
+    i8271_init(&f);
+    i8271_insert(&f, 1, img, sizeof img, 1, 1);
+    specify(&f);
+    for (int i = 0; i < 512; i++)
+        out[i] = (uint8_t)(255 - i);
+
+    const uint8_t p[3] = {39, 8, 0x22};
+    command(&f, 0x8B, p, 3);
+    CHECK(transfer(&f, NULL, out, &n) == 0x00);
+    CHECK(n == 512);
+    CHECK(f.drive[1].dirty);
+    CHECK(memcmp(img + (39 * 10 + 8) * 256, out, 512) == 0);
+    CHECK(img[(39 * 10 + 7) * 256 + 255] == pattern(0, 39, 7, 255));
+
+    command(&f, 0x93, p, 3);
+    CHECK(transfer(&f, in, NULL, &n) == 0x00);
+    CHECK(memcmp(in, out, 512) == 0);
+
+    const uint8_t s0[1] = {0};
+    command(&f, 0xA9, s0, 1);
+    CHECK(transfer(&f, NULL, NULL, NULL) == 0x00);
+    CHECK(f.drive[1].head == 0);
+    command(&f, 0xAC, NULL, 0);
+    CHECK((i8271_read(&f, 0, now) & 0x10u) != 0);
+    uint8_t st = i8271_read(&f, 1, now);
+    CHECK((st & 0x40u) != 0);
+    CHECK((st & 0x02u) != 0);
+    CHECK((st & 0x04u) == 0);
+}
+
+static void test_side_and_ids(void)
+{
+    static uint8_t img[2 * SSD_SIZE];
+    uint8_t buf[256];
+    size_t n = 0;
+    i8271_t f;
+
+    fill(img, 2);
+    i8271_init(&f);
+    i8271_insert(&f, 0, img, sizeof img, 2, 1);
+    specify(&f);
+
+    const uint8_t side1[2] = {0x23, 0x20};
+    command(&f, 0x7A, side1, 2);
+    const uint8_t p[3] = {12, 4, 0x21};
+    command(&f, 0x53, p, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00);
+    CHECK(buf[0] == pattern(1, 12, 4, 0) && buf[255] == pattern(1, 12, 4, 255));
+
+    const uint8_t id[3] = {12, 0, 3};
+    command(&f, 0x5B, id, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00);
+    CHECK(n == 12);
+    CHECK(buf[0] == 12 && buf[2] == 0 && buf[3] == 1 && buf[6] == 1 &&
+          buf[10] == 2);
+
+    uint8_t ids[40];
+    for (int r = 0; r < 10; r++)
+    {
+        ids[r * 4] = 20;
+        ids[r * 4 + 1] = 0;
+        ids[r * 4 + 2] = (uint8_t)r;
+        ids[r * 4 + 3] = 1;
+    }
+    const uint8_t fmt[5] = {20, 21, 0x2A, 0, 16};
+    command(&f, 0x63, fmt, 5);
+    CHECK(transfer(&f, NULL, ids, &n) == 0x00);
+    CHECK(n == 40);
+    CHECK(img[(20 * 2 + 1) * 2560] == 0xE5 &&
+          img[(20 * 2 + 1) * 2560 + 2559] == 0xE5);
+    CHECK(img[(20 * 2) * 2560] == pattern(0, 20, 0, 0));
+
+    const uint8_t rd[1] = {0x23};
+    command(&f, 0x7D, rd, 1);
+    CHECK(i8271_read(&f, 1, now) == 0x60);
+}
+
+static void test_short_image(void)
+{
+    static uint8_t img[3000];
+    uint8_t buf[256];
+    size_t n = 0;
+    i8271_t f;
+
+    memset(img, 0x5A, sizeof img);
+    i8271_init(&f);
+    i8271_insert(&f, 0, img, sizeof img, 1, 0);
+    CHECK(f.drive[0].tracks == 2);
+    const uint8_t p[3] = {1, 1, 0x21};
+    command(&f, 0x53, p, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00);
+    CHECK(buf[0] == 0x5A && buf[255] == 0x00);
+    const uint8_t q[3] = {2, 0, 0x21};
+    command(&f, 0x53, q, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x18);
+    const uint8_t id[3] = {2, 0, 1};
+    command(&f, 0x5B, id, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x18);
+    const uint8_t v[3] = {1, 0, 0x22};
+    command(&f, 0x5F, v, 3);
+    CHECK(transfer(&f, NULL, NULL, &n) == 0x00);
+    CHECK(n == 0);
+}
+
 static void test_seek_and_status(void)
 {
     static uint8_t img[SSD_SIZE];
@@ -107,6 +270,10 @@ static void test_seek_and_status(void)
 int main(void)
 {
     test_seek_and_status();
+    test_read();
+    test_write_and_seek();
+    test_side_and_ids();
+    test_short_image();
     if (failures == 0)
         printf("i8271: all tests passed\n");
     return failures == 0 ? 0 : 1;

@@ -10,17 +10,23 @@
 
 /* Result codes. */
 #define RES_OK 0x00u
+#define RES_CRC 0x0Eu
 #define RES_NOT_READY 0x10u
+#define RES_PROTECTED 0x12u
 #define RES_NOT_FOUND 0x18u
 
 /* Special registers. */
 #define SR_TRACK0 0x12u
+#define SR_MODE 0x17u
 #define SR_TRACK1 0x1Au
 #define SR_INPUT 0x22u
 #define SR_OUTPUT 0x23u
 
-/* One millisecond in 2 MHz cycles. */
+/* 2 MHz cycles: one FM byte, one turn of a 300 rpm disc, one millisecond. */
+#define BYTE_TIME 128u
+#define REV_TIME 400000u
 #define MS_TIME 2000u
+#define SLOT_TIME (REV_TIME / I8271_SECTORS)
 
 #define MAX_TRACK 83
 
@@ -29,12 +35,19 @@ enum
     PH_IDLE = 0,
     PH_PARAMS,
     PH_SEEK,
+    PH_SECTOR,
+    PH_DATA,
     PH_END
 };
 
 enum
 {
     OP_NONE = 0,
+    OP_READ,
+    OP_WRITE,
+    OP_VERIFY,
+    OP_READ_ID,
+    OP_FORMAT,
     OP_SEEK
 };
 
@@ -72,7 +85,35 @@ static int params_for(uint8_t cmd)
 
 static int op_for(uint8_t cmd)
 {
-    return cmd == 0x29u ? OP_SEEK : OP_NONE;
+    switch (cmd)
+    {
+    case 0x0Au:
+    case 0x0Bu:
+    case 0x0Eu:
+    case 0x0Fu:
+        return OP_WRITE;
+    case 0x12u:
+    case 0x13u:
+    case 0x16u:
+    case 0x17u:
+        return OP_READ;
+    case 0x1Bu:
+        return OP_READ_ID;
+    case 0x1Eu:
+    case 0x1Fu:
+        return OP_VERIFY;
+    case 0x23u:
+        return OP_FORMAT;
+    case 0x29u:
+        return OP_SEEK;
+    default:
+        return OP_NONE;
+    }
+}
+
+static int current_op(const i8271_t *fdc)
+{
+    return op_for((uint8_t)(fdc->command & 0x3Fu));
 }
 
 static uint8_t input_port(const i8271_t *fdc, int unit)
@@ -105,6 +146,73 @@ static void finish(i8271_t *fdc, uint8_t code)
     fdc->status = ST_RESULT | ST_INT;
     fdc->phase = PH_IDLE;
     fdc->due = I8271_IDLE;
+}
+
+/* Byte offset of the current sector, or -1 if the head is over a track the
+ * image doesn't have or the sector number isn't on the track. */
+static long sector_offset(const i8271_t *fdc, int sector)
+{
+    const i8271_drive_t *d = &fdc->drive[fdc->unit];
+
+    if (d->head >= d->tracks || fdc->side >= d->sides || sector < 0 ||
+        sector >= I8271_SECTORS)
+    {
+        return -1;
+    }
+    return ((long)d->head * d->sides + fdc->side) * (long)I8271_TRACK_SIZE +
+           (long)sector * (long)I8271_SECTOR_SIZE;
+}
+
+static uint8_t image_get(const i8271_drive_t *d, long offset)
+{
+    return offset >= 0 && (size_t)offset < d->size ? d->data[offset] : 0u;
+}
+
+static void image_put(i8271_drive_t *d, long offset, uint8_t value)
+{
+    if (offset >= 0 && (size_t)offset < d->size)
+    {
+        d->data[offset] = value;
+        d->dirty = 1;
+    }
+}
+
+/* Time at which sector 'sector' next passes under the head. */
+static uint64_t sector_due(uint64_t now, int sector)
+{
+    uint64_t start = (uint64_t)sector * SLOT_TIME;
+    uint64_t pos = now % REV_TIME;
+
+    return now + (start >= pos ? start - pos : REV_TIME - pos + start);
+}
+
+static void begin_sector(i8271_t *fdc, uint64_t now)
+{
+    int op = current_op(fdc);
+
+    if (op == OP_READ_ID && sector_offset(fdc, 0) < 0)
+    {
+        fdc->phase = PH_END;
+        fdc->result = RES_NOT_FOUND;
+        fdc->due = now + 2u * REV_TIME;
+        return;
+    }
+    if (op == OP_READ_ID || op == OP_FORMAT)
+    {
+        fdc->phase = PH_SECTOR;
+        fdc->due = op == OP_FORMAT ? sector_due(now, 0) : now + SLOT_TIME / 8u;
+        return;
+    }
+    if (fdc->track != fdc->drive[fdc->unit].head ||
+        sector_offset(fdc, fdc->sector) < 0)
+    {
+        fdc->phase = PH_END;
+        fdc->result = RES_NOT_FOUND;
+        fdc->due = now + 2u * REV_TIME;
+        return;
+    }
+    fdc->phase = PH_SECTOR;
+    fdc->due = sector_due(now, fdc->sector);
 }
 
 static void start_disc_command(i8271_t *fdc, uint64_t now)
@@ -147,6 +255,31 @@ static void start_disc_command(i8271_t *fdc, uint64_t now)
     *track_reg = (uint8_t)target;
 
     fdc->track = target;
+    fdc->sector = fdc->params[1];
+    if (cmd & 0x01u)
+    {
+        fdc->sectors_left = fdc->params[2] & 0x1F;
+        fdc->sector_bytes = 128u << ((fdc->params[2] >> 5) & 7u);
+    }
+    else
+    {
+        fdc->sectors_left = 1;
+        fdc->sector_bytes = 128u;
+    }
+    if (op == OP_FORMAT)
+    {
+        fdc->sectors_left = fdc->params[2] & 0x1F;
+        fdc->sector_bytes = 4u;
+    }
+    else if (op == OP_READ_ID)
+    {
+        fdc->sectors_left = fdc->params[2];
+        fdc->sector = 0;
+        fdc->sector_bytes = 4u;
+    }
+    fdc->size_mismatch =
+        (op == OP_READ || op == OP_WRITE || op == OP_VERIFY) &&
+        fdc->sector_bytes != I8271_SECTOR_SIZE;
 
     delay = (uint64_t)steps * (fdc->step_rate != 0u ? fdc->step_rate : 1u) *
             MS_TIME;
@@ -206,16 +339,145 @@ static void execute(i8271_t *fdc, uint64_t now)
     start_disc_command(fdc, now);
 }
 
+static void next_sector(i8271_t *fdc, uint64_t now)
+{
+    int op = current_op(fdc);
+
+    fdc->sectors_left--;
+    fdc->sector++;
+    fdc->byte_index = 0;
+    if (fdc->sectors_left <= 0)
+    {
+        fdc->phase = PH_END;
+        fdc->result = fdc->size_mismatch ? RES_CRC : RES_OK;
+        fdc->due = now + 2u * BYTE_TIME;
+        return;
+    }
+    if (op == OP_READ_ID || op == OP_FORMAT)
+    {
+        fdc->due = now + (op == OP_FORMAT ? SLOT_TIME - 4u * BYTE_TIME
+                                          : SLOT_TIME);
+        if (op == OP_READ_ID)
+        {
+            fdc->sector %= I8271_SECTORS;
+        }
+        return;
+    }
+    begin_sector(fdc, now);
+}
+
+static void format_sector(i8271_t *fdc)
+{
+    i8271_drive_t *d = &fdc->drive[fdc->unit];
+    long offset = sector_offset(fdc, fdc->format_id[2]);
+    unsigned i;
+
+    if (offset < 0)
+    {
+        return;
+    }
+    for (i = 0; i < I8271_SECTOR_SIZE; i++)
+    {
+        image_put(d, offset + (long)i, 0xE5u);
+    }
+}
+
+/* One byte time of a read, write, read ID or format. */
+static void data_step(i8271_t *fdc, uint64_t now)
+{
+    int op = current_op(fdc);
+    i8271_drive_t *d = &fdc->drive[fdc->unit];
+
+    if ((fdc->status & ST_DATA) != 0u)
+    {
+        /* The CPU hasn't taken the last byte yet; wait for it. */
+        fdc->due = now + BYTE_TIME;
+        return;
+    }
+    if (op == OP_WRITE || op == OP_FORMAT)
+    {
+        if (fdc->byte_index == fdc->sector_bytes)
+        {
+            if (op == OP_FORMAT)
+            {
+                format_sector(fdc);
+            }
+            next_sector(fdc, now);
+            return;
+        }
+        fdc->status = ST_BUSY | ST_INT | ST_DATA;
+        fdc->due = now + BYTE_TIME;
+        return;
+    }
+    if (fdc->byte_index == fdc->sector_bytes)
+    {
+        next_sector(fdc, now);
+        return;
+    }
+    if (op == OP_READ_ID)
+    {
+        static const uint8_t size_code = 1u;
+        uint8_t id[4];
+
+        id[0] = (uint8_t)d->head;
+        id[1] = 0u;
+        id[2] = (uint8_t)fdc->sector;
+        id[3] = size_code;
+        fdc->data = id[fdc->byte_index];
+    }
+    else
+    {
+        long offset = sector_offset(fdc, fdc->sector);
+        fdc->data = fdc->byte_index < I8271_SECTOR_SIZE
+                        ? image_get(d, offset + (long)fdc->byte_index)
+                        : 0u;
+    }
+    fdc->byte_index++;
+    fdc->status = ST_BUSY | ST_INT | ST_DATA;
+    fdc->due = now + BYTE_TIME;
+}
+
 void i8271_run(i8271_t *fdc, uint64_t now)
 {
     while (fdc->due <= now)
     {
+        uint64_t at = fdc->due;
+
         switch (fdc->phase)
         {
         case PH_SEEK:
-            finish(fdc, RES_OK);
+            if (current_op(fdc) == OP_SEEK)
+            {
+                finish(fdc, RES_OK);
+                break;
+            }
+            if ((current_op(fdc) == OP_WRITE || current_op(fdc) == OP_FORMAT) &&
+                fdc->drive[fdc->unit].writable == 0)
+            {
+                finish(fdc, RES_PROTECTED);
+                break;
+            }
+            begin_sector(fdc, at);
+            break;
+        case PH_SECTOR:
+            fdc->byte_index = 0;
+            if (current_op(fdc) == OP_VERIFY)
+            {
+                next_sector(fdc, at + (uint64_t)I8271_SECTOR_SIZE * BYTE_TIME);
+                break;
+            }
+            fdc->phase = PH_DATA;
+            data_step(fdc, at);
+            break;
+        case PH_DATA:
+            data_step(fdc, at);
             break;
         case PH_END:
+            if ((fdc->status & ST_DATA) != 0u)
+            {
+                fdc->due = at + BYTE_TIME;
+                break;
+            }
             finish(fdc, fdc->result);
             break;
         default:
@@ -286,6 +548,23 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
     case 5:
     case 6:
     case 7:
+        if ((fdc->status & ST_DATA) != 0u && fdc->phase == PH_DATA)
+        {
+            int op = current_op(fdc);
+
+            if (op == OP_WRITE && fdc->byte_index < I8271_SECTOR_SIZE)
+            {
+                image_put(&fdc->drive[fdc->unit],
+                          sector_offset(fdc, fdc->sector) +
+                              (long)fdc->byte_index,
+                          value);
+            }
+            else if (op == OP_FORMAT)
+            {
+                fdc->format_id[fdc->byte_index & 3u] = value;
+            }
+            fdc->byte_index++;
+        }
         fdc->data = value;
         fdc->status &= (uint8_t)~(ST_INT | ST_DATA);
         return;
