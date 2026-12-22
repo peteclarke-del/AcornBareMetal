@@ -30,7 +30,7 @@ SCENARIO_JSON := $(BUILD_DIR)/scenarios-host.json
 SMOKE_BIN := $(BUILD_DIR)/synthetic-smoke
 SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 
-.PHONY: all host phase0 scenarios smoke fixtures test-qa pi-phase0 clean
+.PHONY: all host phase0 scenarios smoke fixtures test-qa pi-phase0 qemu-phase0 clean
 
 all: host
 
@@ -64,6 +64,13 @@ test-qa: host
 pi-phase0:
 	@test -n "$(CIRCLEDIR)" || { echo "error: set CIRCLEDIR=/path/to/circle"; exit 2; }
 	tools/build_pi_phase0.sh "$(CIRCLEDIR)"
+
+# Builds Circle for QEMU on first use, then boots the image in a window.
+# QEMU_FLAGS=--headless runs without one.
+qemu-phase0:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	tools/run_qemu.sh $(QEMU_FLAGS)
 
 clean:
 	rm -rf $(BUILD_DIR)

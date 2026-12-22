@@ -901,6 +901,9 @@ static int check_cores_timer(char *detail, size_t cap)
                    tick_count);
         return 0;
     }
+#ifndef BBC_QEMU
+    // QEMU's timer follows host scheduling, so jitter is only checked on a
+    // real board.
     if (worst_dev > 5000ull) {
         fmt_detail(detail, cap,
                    "timer 100 Hz tick jitter is %llu us, maximum allowed "
@@ -908,6 +911,7 @@ static int check_cores_timer(char *detail, size_t cap)
                    (unsigned long long)worst_dev);
         return 0;
     }
+#endif
 
     fmt_detail(detail, cap,
                "all 4 cores ran work; 100 timer ticks, avg interval %llu us, "

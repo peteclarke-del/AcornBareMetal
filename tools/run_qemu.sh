@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Boot a Circle kernel8.img in QEMU's raspi3b machine.
+#
+# Usage: tools/run_qemu.sh [--headless] [kernel8.img]
+#
+# The default kernel is build/pi-phase0-qemu/kernel8.img. The SD card is
+# build/qemu-sd.img, created on first use as a 128 MB FAT32 image. Serial
+# output goes to build/qemu-serial.log. QEMU exits when the kernel halts.
+#
+# Environment:
+#   QEMU_TIMEOUT  seconds before QEMU is stopped (default 600)
+#   EMU_LOCK      lock file shared by emulator runs on this machine
+#                 (default emu.lock in the system temp folder)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD="$ROOT/build"
+DISPLAY_OPT="gtk,zoom-to-fit=on"
+
+if [ "${1:-}" = "--headless" ]; then
+    DISPLAY_OPT="none"
+    shift
+fi
+
+KERNEL="${1:-$BUILD/pi-phase0-qemu/kernel8.img}"
+SD="$BUILD/qemu-sd.img"
+SERIAL="$BUILD/qemu-serial.log"
+LOCK="${EMU_LOCK:-${TMPDIR:-/tmp}/emu.lock}"
+
+if [ ! -f "$KERNEL" ]; then
+    echo "error: $KERNEL not found; build it with tools/build_pi_phase0.sh build/circle-qemu" >&2
+    exit 2
+fi
+
+if [ ! -f "$SD" ]; then
+    mkdir -p "$BUILD"
+    truncate -s 128M "$SD"
+    echo 'start=2048, type=c' | sfdisk -q "$SD"
+    mkfs.vfat -F 32 --offset 2048 -n ACORN "$SD" $(( (128 * 1024 * 1024 / 512 - 2048) / 2 )) >/dev/null
+fi
+
+rm -f "$SERIAL"
+set +e
+flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" qemu-system-aarch64 \
+    -M raspi3b \
+    -kernel "$KERNEL" \
+    -global bcm2835-fb.xres=1280 -global bcm2835-fb.yres=720 \
+    -drive file="$SD",if=sd,format=raw \
+    -device usb-kbd -device usb-mouse \
+    -serial file:"$SERIAL" \
+    -semihosting \
+    -display "$DISPLAY_OPT"
+status=$?
+set -e
+
+grep -a 'summary suite=' "$SERIAL" | tr -d '\r' || true
+exit "$status"

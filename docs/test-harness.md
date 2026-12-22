@@ -89,6 +89,15 @@ result visible in a window. Circle supports this directly: the image is built
 with Circle's `--qemu` configure option and booted with
 `qemu-system-aarch64 -M raspi3b -kernel kernel8.img`.
 
+`make qemu-phase0` builds Circle for QEMU on first use
+(`tools/build_circle.sh qemu`), builds the phase0 image and boots it with
+`tools/run_qemu.sh`, which creates `build/qemu-sd.img` (128 MB, FAT32) if it is
+missing, logs serial output to `build/qemu-serial.log` and exits with QEMU's
+status when the image halts. Pass `QEMU_FLAGS=--headless` to run without a
+window. The Arm GNU `aarch64-none-elf` toolchain must be on `PATH`. QEMU 10
+also has a `raspi4b` machine, but it lacks PCIe and so USB; there is no Pi 5
+machine.
+
 | Pi feature | Under QEMU |
 | --- | --- |
 | Four cores, system timer, interrupts | Yes |
