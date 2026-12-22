@@ -1,6 +1,7 @@
 #include "platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 static uint64_t host_now_ns(void)
@@ -60,6 +61,41 @@ static int host_write_file(const char *path, const char *text, size_t len,
     (void)fwrite(text, 1, len, file);
     (void)fclose(file);
     return 0;
+}
+
+uint8_t *bbc_platform_read_file(const char *path, size_t *size_out)
+{
+    FILE *file;
+    long end;
+    uint8_t *buffer;
+    size_t got;
+
+    if (path == NULL || size_out == NULL) {
+        return NULL;
+    }
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        return NULL;
+    }
+    if (fseek(file, 0, SEEK_END) != 0 || (end = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET) != 0) {
+        (void)fclose(file);
+        return NULL;
+    }
+    buffer = (uint8_t *)malloc((size_t)end + 1u);
+    if (buffer == NULL) {
+        (void)fclose(file);
+        return NULL;
+    }
+    got = fread(buffer, 1, (size_t)end, file);
+    (void)fclose(file);
+    if (got != (size_t)end) {
+        free(buffer);
+        return NULL;
+    }
+    buffer[got] = 0;
+    *size_out = got;
+    return buffer;
 }
 
 static const bbc_platform_t s_host_platform = {

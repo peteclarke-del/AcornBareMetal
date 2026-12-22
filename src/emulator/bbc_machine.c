@@ -2,7 +2,6 @@
 
 #include <qe6502/qe6502.h>
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1213,60 +1212,6 @@ int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
     tape_parse(machine, data, size);
     machine->tape_attached = 1;
     return 0;
-}
-
-int bbc_machine_load_tape_file(bbc_machine_t *machine, const char *path)
-{
-    FILE *f;
-    uint8_t *buffer;
-    size_t size;
-    size_t got;
-    int result;
-
-    if (machine == NULL || path == NULL)
-    {
-        return -1;
-    }
-    f = fopen(path, "rb");
-    if (f == NULL)
-    {
-        return -1;
-    }
-    if (fseek(f, 0, SEEK_END) != 0)
-    {
-        (void)fclose(f);
-        return -1;
-    }
-    {
-        long end = ftell(f);
-        if (end < 0)
-        {
-            (void)fclose(f);
-            return -1;
-        }
-        size = (size_t)end;
-    }
-    if (fseek(f, 0, SEEK_SET) != 0)
-    {
-        (void)fclose(f);
-        return -1;
-    }
-    buffer = (uint8_t *)malloc(size == 0u ? 1u : size);
-    if (buffer == NULL)
-    {
-        (void)fclose(f);
-        return -1;
-    }
-    got = fread(buffer, 1, size, f);
-    (void)fclose(f);
-    if (got != size)
-    {
-        free(buffer);
-        return -1;
-    }
-    result = bbc_machine_load_tape(machine, buffer, size);
-    free(buffer);
-    return result;
 }
 
 typedef struct

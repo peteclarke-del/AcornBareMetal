@@ -21,6 +21,10 @@ typedef struct {
 /* Each linked platform backend provides this function. */
 const bbc_platform_t *bbc_platform_current(void);
 
+/* Read a whole file into a buffer from malloc(), with a NUL byte after the
+ * data. Returns NULL if the file cannot be read; the caller frees it. */
+uint8_t *bbc_platform_read_file(const char *path, size_t *size_out);
+
 /* Shared runner entry point used by the host main() and the Pi kernel. */
 int bbc_runner_main(int argc, char **argv);
 

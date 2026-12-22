@@ -1,7 +1,7 @@
 #include "scenario.h"
 #include "format.h"
+#include "platform.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1296,53 +1296,26 @@ int bbc_scenario_parse(const char *text, size_t len, bbc_scenario_t *out,
 int bbc_scenario_load_file(const char *path, bbc_scenario_t *out, char *err,
                            size_t errcap)
 {
-    FILE *file;
-    long file_size;
-    char *buffer;
-    size_t got;
+    uint8_t *buffer;
+    size_t size = 0;
     int result;
 
     if (path == NULL) {
         scenario_error(err, errcap, 0, "null scenario path");
         return -1;
     }
-    file = fopen(path, "rb");
-    if (file == NULL) {
+    buffer = bbc_platform_read_file(path, &size);
+    if (buffer == NULL) {
         scenario_error(err, errcap, 0, "cannot open scenario file");
         return -1;
     }
-    if (fseek(file, 0, SEEK_END) != 0) {
-        (void)fclose(file);
-        scenario_error(err, errcap, 0, "cannot read scenario file");
-        return -1;
-    }
-    file_size = ftell(file);
-    if (file_size < 0 || file_size > 65535L) {
-        (void)fclose(file);
+    if (size == 0 || size > 65535u) {
+        free(buffer);
         scenario_error(err, errcap, 0,
                        "scenario file is empty or too large");
         return -1;
     }
-    if (fseek(file, 0, SEEK_SET) != 0) {
-        (void)fclose(file);
-        scenario_error(err, errcap, 0, "cannot read scenario file");
-        return -1;
-    }
-    buffer = (char *)malloc((size_t)file_size + 1u);
-    if (buffer == NULL) {
-        (void)fclose(file);
-        scenario_error(err, errcap, 0, "out of memory");
-        return -1;
-    }
-    got = fread(buffer, 1, (size_t)file_size, file);
-    (void)fclose(file);
-    if (got != (size_t)file_size) {
-        free(buffer);
-        scenario_error(err, errcap, 0, "cannot read scenario file");
-        return -1;
-    }
-    buffer[got] = '\0';
-    result = bbc_scenario_parse(buffer, got, out, err, errcap);
+    result = bbc_scenario_parse((const char *)buffer, size, out, err, errcap);
     free(buffer);
     return result;
 }

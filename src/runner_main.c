@@ -8,7 +8,7 @@
 #include "scenario.h"
 #include "scenario_exec.h"
 #include "sha256.h"
-#include <stdio.h>
+#include <stdlib.h>
 #endif
 
 static void runner_write(const bbc_platform_t *platform, const char *text,
@@ -246,29 +246,40 @@ static int parse_sha_field(const char *text, char out[65])
 static int asset_lookup(const char *assets_path, const char *name,
                         runner_asset_t *out)
 {
-    FILE *file;
+    uint8_t *map;
+    size_t map_size = 0;
     char line[2048];
     size_t name_len = strlen(name);
+    size_t pos = 0;
 
     memset(out, 0, sizeof(*out));
     if (assets_path == NULL) {
         return 0;
     }
-    file = fopen(assets_path, "r");
-    if (file == NULL) {
+    map = bbc_platform_read_file(assets_path, &map_size);
+    if (map == NULL) {
         return 0;
     }
-    while (fgets(line, sizeof(line), file) != NULL) {
+    while (pos < map_size) {
+        size_t len = 0;
         char *p = line;
         char *value;
         char *newline;
         char *tab;
         char *field;
 
+        while (pos < map_size && map[pos] != '\n') {
+            if (len + 1u < sizeof(line)) {
+                line[len++] = (char)map[pos];
+            }
+            pos++;
+        }
+        pos++;
+        line[len] = '\0';
         while (*p == ' ' || *p == '\t') {
             p++;
         }
-        newline = strpbrk(p, "\r\n");
+        newline = strchr(p, '\r');
         if (newline != NULL) {
             *newline = '\0';
         }
@@ -304,36 +315,27 @@ static int asset_lookup(const char *assets_path, const char *name,
         }
         break;
     }
-    (void)fclose(file);
+    free(map);
     return out->found;
 }
 
 static int asset_hash_file(const char *path, uint64_t *size_out,
                            char hex_out[65])
 {
-    FILE *file = fopen(path, "rb");
-    unsigned char buffer[4096];
     unsigned char hash[32];
     bbc_sha256_ctx_t ctx;
-    uint64_t size = 0;
-    size_t got;
+    size_t size = 0;
+    uint8_t *data = bbc_platform_read_file(path, &size);
 
-    if (file == NULL) {
+    if (data == NULL) {
         return -1;
     }
     bbc_sha256_init(&ctx);
-    while ((got = fread(buffer, 1, sizeof(buffer), file)) > 0) {
-        bbc_sha256_update(&ctx, buffer, got);
-        size += (uint64_t)got;
-    }
-    if (ferror(file)) {
-        (void)fclose(file);
-        return -1;
-    }
-    (void)fclose(file);
+    bbc_sha256_update(&ctx, data, size);
+    free(data);
     bbc_sha256_final(&ctx, hash);
     bbc_sha256_hex(hash, hex_out);
-    *size_out = size;
+    *size_out = (uint64_t)size;
     return 0;
 }
 

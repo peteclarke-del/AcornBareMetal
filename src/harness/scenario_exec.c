@@ -2,8 +2,8 @@
 
 #include "bbc_machine.h"
 #include "format.h"
+#include "platform.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -81,49 +81,7 @@ static int text_snapshot_contains(const bbc_machine_t *machine,
 
 static uint8_t *read_asset_file(const char *path, size_t *size_out)
 {
-    FILE *f;
-    long end;
-    size_t size;
-    uint8_t *buffer;
-    size_t got;
-
-    f = fopen(path, "rb");
-    if (f == NULL)
-    {
-        return NULL;
-    }
-    if (fseek(f, 0, SEEK_END) != 0)
-    {
-        (void)fclose(f);
-        return NULL;
-    }
-    end = ftell(f);
-    if (end < 0)
-    {
-        (void)fclose(f);
-        return NULL;
-    }
-    size = (size_t)end;
-    if (fseek(f, 0, SEEK_SET) != 0)
-    {
-        (void)fclose(f);
-        return NULL;
-    }
-    buffer = (uint8_t *)malloc(size == 0u ? 1u : size);
-    if (buffer == NULL)
-    {
-        (void)fclose(f);
-        return NULL;
-    }
-    got = fread(buffer, 1, size, f);
-    (void)fclose(f);
-    if (got != size)
-    {
-        free(buffer);
-        return NULL;
-    }
-    *size_out = size;
-    return buffer;
+    return bbc_platform_read_file(path, size_out);
 }
 
 static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
@@ -529,7 +487,15 @@ static bbc_scenario_exec_result_t run_step(
                                index + 1, step->name);
             return BBC_SCENARIO_EXEC_FAIL;
         }
-        if (bbc_machine_load_tape_file(machine, path) != 0)
+        uint8_t *tape;
+        size_t tape_size = 0;
+        int loaded;
+
+        tape = read_asset_file(path, &tape_size);
+        loaded = tape != NULL &&
+                 bbc_machine_load_tape(machine, tape, tape_size) == 0;
+        free(tape);
+        if (!loaded)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (insert tape): cannot read %s",
