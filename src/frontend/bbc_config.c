@@ -2,6 +2,7 @@
 
 #include "format.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static void set_path(char *dst, const char *src)
@@ -390,4 +391,100 @@ int bbc_config_disc_kind(const char *name, bbc_disc_layout_t *layout,
 size_t bbc_config_disc_size(bbc_disc_layout_t layout, int sides)
 {
     return (size_t)sides * 80u * (layout == BBC_DISC_ADFS ? 4096u : 2560u);
+}
+
+static void note(const bbc_config_io_t *io, const char *fmt, const char *a)
+{
+    char text[BBC_CONFIG_PATH_MAX + 48];
+
+    if (io->note != NULL)
+    {
+        (void)bbc_snprintf(text, sizeof(text), fmt, a);
+        io->note(io->context, text);
+    }
+}
+
+/* An 8 KB ROM appears twice in its 16 KB slot, as on the real board. */
+static int load_slot(bbc_machine_t *machine, int slot, uint8_t *data,
+                     size_t size)
+{
+    if (size == BBC_MACHINE_ROM_SIZE / 2u)
+    {
+        uint8_t *full = malloc(BBC_MACHINE_ROM_SIZE);
+        int r;
+
+        if (full == NULL)
+        {
+            return -1;
+        }
+        memcpy(full, data, size);
+        memcpy(full + size, data, size);
+        r = bbc_machine_set_slot_rom(machine, slot, full,
+                                     BBC_MACHINE_ROM_SIZE);
+        free(full);
+        return r;
+    }
+    return bbc_machine_set_slot_rom(machine, slot, data, size);
+}
+
+int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
+                     const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    uint8_t *data;
+    size_t size = 0;
+    int ok;
+
+    bbc_machine_set_model(machine, config->machine);
+    data = m->system_rom[0] != '\0'
+               ? io->read(io->context, m->system_rom, &size)
+               : NULL;
+    if (data == NULL)
+    {
+        note(io, "cannot read system ROM %s", m->system_rom);
+        return -1;
+    }
+    ok = bbc_machine_load_system_rom(machine, data, size) == 0;
+    free(data);
+    if (!ok)
+    {
+        note(io, "%s is not a system ROM", m->system_rom);
+        return -1;
+    }
+    for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
+    {
+        const bbc_config_slot_t *s = &m->slot[slot];
+
+        if (s->kind == BBC_SLOT_RAM)
+        {
+            bbc_machine_set_slot_ram(machine, slot);
+            continue;
+        }
+        if (s->kind != BBC_SLOT_ROM)
+        {
+            continue;
+        }
+        data = io->read(io->context, s->path, &size);
+        if (data == NULL)
+        {
+            note(io, "cannot read ROM %s", s->path);
+            continue;
+        }
+        if (load_slot(machine, slot, data, size) != 0)
+        {
+            note(io, "%s is not an 8 or 16 KB ROM", s->path);
+        }
+        free(data);
+    }
+    if (m->font_rom[0] != '\0')
+    {
+        data = io->read(io->context, m->font_rom, &size);
+        if (data == NULL ||
+            bbc_machine_set_teletext_font(machine, data, size) != 0)
+        {
+            note(io, "cannot load character ROM %s", m->font_rom);
+        }
+        free(data);
+    }
+    return 0;
 }

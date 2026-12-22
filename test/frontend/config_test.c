@@ -2,6 +2,7 @@
 #include "bbc_config.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -112,12 +113,95 @@ static void test_disc_kind(void)
     CHECK(bbc_config_disc_size(BBC_DISC_ADFS, 2) == 655360u);
 }
 
+/* In-memory card for bbc_config_build. */
+typedef struct {
+    const char *name;
+    size_t size;
+    uint8_t fill;
+} fake_file_t;
+
+static const fake_file_t k_files[] = {
+    {"OS12.ROM", 16384, 0xC0},
+    {"BASIC2.ROM", 16384, 0x42},
+    {"half.rom", 8192, 0x88},
+    {"odd.rom", 1000, 0x11},
+};
+
+typedef struct {
+    int notes;
+    char last[300];
+} notes_t;
+
+static uint8_t *fake_read(void *context, const char *path, size_t *size)
+{
+    (void)context;
+    for (size_t i = 0; i < sizeof(k_files) / sizeof(k_files[0]); i++) {
+        if (strcmp(k_files[i].name, path) == 0) {
+            uint8_t *data = malloc(k_files[i].size);
+
+            memset(data, k_files[i].fill, k_files[i].size);
+            if (k_files[i].size == 16384 && k_files[i].fill == 0xC0) {
+                data[0x3FFC] = 0x00;
+                data[0x3FFD] = 0xD9;
+            }
+            *size = k_files[i].size;
+            return data;
+        }
+    }
+    return NULL;
+}
+
+static void fake_note(void *context, const char *text)
+{
+    notes_t *n = context;
+
+    n->notes++;
+    snprintf(n->last, sizeof(n->last), "%s", text);
+}
+
+static void test_build(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_config_model_t *b = &c.model[BBC_MODEL_B];
+
+    bbc_config_defaults(&c);
+    b->font_rom[0] = '\0';
+    b->slot[14].kind = BBC_SLOT_EMPTY;
+    strcpy(b->slot[1].path, "half.rom");
+    b->slot[1].kind = BBC_SLOT_ROM;
+    strcpy(b->slot[2].path, "odd.rom");
+    b->slot[2].kind = BBC_SLOT_ROM;
+    strcpy(b->slot[3].path, "gone.rom");
+    b->slot[3].kind = BBC_SLOT_ROM;
+    CHECK(bbc_config_build(&c, m, &io) == 0);
+    CHECK(bbc_machine_model(m) == BBC_MODEL_B);
+    CHECK(bbc_machine_has_system_rom(m));
+    CHECK(notes.notes == 2);
+    CHECK(strcmp(notes.last, "cannot read ROM gone.rom") == 0);
+    bbc_machine_destroy(m);
+
+    m = bbc_machine_create();
+    notes.notes = 0;
+    c.machine = BBC_MODEL_MASTER128;
+    CHECK(bbc_config_build(&c, m, &io) == -1);
+    CHECK(notes.notes == 1 &&
+          strcmp(notes.last, "cannot read system ROM MOS320.ROM") == 0);
+    strcpy(c.model[BBC_MODEL_MASTER128].system_rom, "half.rom");
+    CHECK(bbc_config_build(&c, m, &io) == -1);
+    CHECK(strcmp(notes.last, "half.rom is not a system ROM") == 0);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
     test_defaults();
     test_round_trip();
     test_parse();
     test_disc_kind();
+    test_build();
     if (failures != 0) {
         printf("config: %d failures\n", failures);
         return 1;

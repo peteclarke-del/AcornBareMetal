@@ -1,5 +1,7 @@
 #include "scenario_exec.h"
 
+#include "bbc_config.h"
+
 #include "bbc_machine.h"
 #include "format.h"
 #include "platform.h"
@@ -355,30 +357,6 @@ static bbc_scenario_exec_result_t step_expect_audio(
     return BBC_SCENARIO_EXEC_PASS;
 }
 
-static int name_ends_with(const char *name, const char *suffix)
-{
-    size_t n = strlen(name);
-    size_t k = strlen(suffix);
-
-    if (n < k)
-    {
-        return 0;
-    }
-    for (size_t i = 0; i < k; i++)
-    {
-        char c = name[n - k + i];
-        if (c >= 'A' && c <= 'Z')
-        {
-            c = (char)(c - 'A' + 'a');
-        }
-        if (c != suffix[i])
-        {
-            return 0;
-        }
-    }
-    return 1;
-}
-
 static bbc_scenario_exec_result_t insert_floppy(
     bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
@@ -410,12 +388,12 @@ static bbc_scenario_exec_result_t insert_floppy(
         return BBC_SCENARIO_EXEC_FAIL;
     }
     file = read_asset_file(path, &size);
-    layout = name_ends_with(path, ".adf") || name_ends_with(path, ".adl")
-                 ? BBC_DISC_ADFS
-                 : BBC_DISC_DFS;
-    sides = name_ends_with(path, ".dsd") || name_ends_with(path, ".adl") ? 2
-                                                                         : 1;
-    full = (size_t)sides * 80u * (layout == BBC_DISC_ADFS ? 4096u : 2560u);
+    if (bbc_config_disc_kind(path, &layout, &sides) != 0)
+    {
+        layout = BBC_DISC_DFS;
+        sides = 1;
+    }
+    full = bbc_config_disc_size(layout, sides);
     disc = file != NULL ? calloc(1, size > full ? size : full) : NULL;
     if (disc == NULL)
     {

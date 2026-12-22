@@ -75,6 +75,7 @@ OBJS := \\
 	src/platform_circle/live.o \\
 	src/platform_circle/sdcard.o \\
 	src/frontend/bbc_keymap.o \\
+	src/frontend/bbc_config.o \\
 	src/platform/platform_pi.o \\
 	src/runner_main.o \\
 	src/harness/bbc_harness.o \\

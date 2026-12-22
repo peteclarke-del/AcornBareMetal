@@ -88,4 +88,18 @@ int bbc_config_disc_kind(const char *name, bbc_disc_layout_t *layout,
 /* Bytes in a whole 80-track image of that kind. */
 size_t bbc_config_disc_size(bbc_disc_layout_t layout, int sides);
 
+/* File access for bbc_config_build. read returns a malloc() buffer. */
+typedef struct
+{
+    void *context;
+    uint8_t *(*read)(void *context, const char *path, size_t *size);
+    void (*note)(void *context, const char *text);
+} bbc_config_io_t;
+
+/* Set up a newly created machine from the selected model's ROMs, noting
+ * each ROM that will not load. Discs are left to the caller. Returns -1 if
+ * the system ROM is missing or unusable, so the machine cannot start. */
+int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
+                     const bbc_config_io_t *io);
+
 #endif
