@@ -38,8 +38,11 @@ emulator design.
   HAZEL, sideways ROM and RAM), both VIAs, the 6850 ACIA, RTC/CMOS, keyboard
   matrix and CRTC/Video ULA registers. It runs on the vendored qe6502 core in
   65C12 mode.
-- The real MOS 3.20 boots to the BASIC prompt on the host. The screen is read
-  as MODE 7 text from memory; there is no picture or sound output yet.
+- The Model B memory map as well, which is the default machine.
+- The real MOS 3.20 and MOS 1.20 boot to the BASIC prompt. A field renderer
+  draws every screen mode, MODE 7 through an SAA5050 model.
+- On the Pi the Model B runs in real time from ROMs on the SD card, drawn to
+  the screen and typed on a USB keyboard. There is no sound yet.
 - The floppy controller, sound chip, ADC, MMC, Tube and 1 MHz bus are not
   modelled yet.
 - A scenario test harness runs the same C engine on the host and on the Pi.
@@ -81,7 +84,13 @@ toolchain on `PATH`:
 ```sh
 make qemu-phase0       # platform checks in the Pi image
 make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
+make qemu-live         # the Model B in a QEMU window, ROMs from the asset index
 ```
+
+`make qemu-live` writes `build/live-sd.img` with the ROMs and boots it. The
+keyboard maps by position on a UK layout: F1 to F9 are f1 to f9, F10 is f0,
+F12 is BREAK and End is COPY. QEMU emulates the Pi well below full speed, so
+the machine runs slower than a real one there.
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".
@@ -107,6 +116,13 @@ BBC_TEST_ASSETS=/path/to/assets make scenarios
 [test/manifests/required-private-assets.txt](test/manifests/required-private-assets.txt)
 lists the assets the full suite needs. Open test programs and synthetic
 fixtures keep the public tests usable without them.
+
+On the Pi the image starts the machine when the root of the SD card holds
+`OS12.ROM` (MOS 1.20). It also loads `BASIC2.ROM` into slot 15, `DNFS.ROM`
+into slot 14 and the SAA5050 character ROM, `SAA5050.ROM`, when present.
+`tools/make_sd.py` builds such a card from the asset index. With
+`RUNNER.TXT` on the card the image runs that test suite instead, and with
+neither it runs the platform checks.
 
 On the Pi SD card the MMC container is `/roms/mmc/BEEB.MMB` and the MMFS
 Master ROM is in `/roms/`.

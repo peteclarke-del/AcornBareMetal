@@ -117,14 +117,15 @@ machine.
 and the runner arguments (`RUNNER.TXT`) to `build/scenarios-qemu.sd.img`,
 boots the image, and reads the JSONL results back from `RESULTS.TXT` on the
 card, falling back to the serial log. The report is
-`build/scenarios-qemu.json`, in the same form as a host run. Without
-`RUNNER.TXT` the image runs phase0. Scenario steps drive the emulated
-keyboard inside the image, as on the host. Input through QEMU's monitor
-(`sendkey`, `input-send-event`) and `screendump` frame checks need the image
-to run the live machine with USB keyboard input and video output. An
-interactive mode will open the QEMU window with no scenario list, so the menu,
-the disc browser and the emulated machine can be used directly. Runs take the
-shared emulator lock. GDB attaches through QEMU's `-s` option.
+`build/scenarios-qemu.json`, in the same form as a host run. Scenario steps
+drive the emulated keyboard inside the image, as on the host.
+
+Without `RUNNER.TXT` the image starts the live machine if the card holds
+`OS12.ROM`, and runs phase0 if not. `make qemu-live` builds such a card with
+`tools/make_sd.py` and opens the QEMU window, where the machine takes USB
+keyboard input. QEMU's monitor `sendkey` and `screendump` commands drive and
+capture it for frame checks. The serial log reports the field rate every
+250 fields. Runs take the shared emulator lock. GDB attaches through QEMU's `-s` option.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
 input, SD and screen output. Pi timed mode on real hardware remains the only

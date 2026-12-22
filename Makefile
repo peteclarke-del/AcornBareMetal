@@ -33,7 +33,7 @@ SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 
-.PHONY: all host phase0 scenarios smoke unit video keymap fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios clean
+.PHONY: all host phase0 scenarios smoke unit video keymap fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
 
 all: host
 
@@ -97,6 +97,14 @@ qemu-scenarios:
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/run.py --suite scenarios --target qemu \
 		$(if $(filter --headless,$(QEMU_FLAGS)),,--qemu-window)
+
+# Boots the Model B in a QEMU window from the ROMs in the asset index.
+qemu-live:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	python3 tools/make_sd.py --output build/live-sd.img
+	QEMU_SD=build/live-sd.img QEMU_SERIAL=build/live-serial.log \
+		tools/run_qemu.sh $(QEMU_FLAGS)
 
 clean:
 	rm -rf $(BUILD_DIR)

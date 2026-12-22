@@ -72,6 +72,8 @@ C_STANDARD := -std=c17
 OBJS := \\
 	src/platform_circle/main.o \\
 	src/platform_circle/kernel.o \\
+	src/platform_circle/live.o \\
+	src/frontend/bbc_keymap.o \\
 	src/platform/platform_pi.o \\
 	src/runner_main.o \\
 	src/harness/bbc_harness.o \\
@@ -96,7 +98,7 @@ LIBS := \\
 	\$(CIRCLEHOME)/lib/libcircle.a
 
 DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE $VARIANT_DEFINE
-CFLAGS += -I src/harness -I src/platform -I src/platform_circle -I src/emulator \\
+CFLAGS += -I src/harness -I src/platform -I src/platform_circle -I src/emulator -I src/frontend \\
 	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
 
 include \$(CIRCLEHOME)/Rules.mk

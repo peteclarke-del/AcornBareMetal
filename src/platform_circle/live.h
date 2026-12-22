@@ -1,0 +1,21 @@
+#ifndef BBC_CIRCLE_LIVE_H
+#define BBC_CIRCLE_LIVE_H
+
+#include <circle/devicenameservice.h>
+#include <circle/screen.h>
+#include <circle/serial.h>
+#include <circle/usb/usbhcidevice.h>
+
+struct bbc_live_devices {
+    CScreenDevice *screen;
+    CSerialDevice *serial;
+    CDeviceNameService *devices;
+    CUSBHCIDevice *usb;
+};
+
+/* Run the emulated machine in real time from the ROMs on the SD card,
+ * drawing to the screen and reading the USB keyboard. Returns only when
+ * the card has no MOS ROM. */
+void bbc_live_run(const bbc_live_devices &devices);
+
+#endif

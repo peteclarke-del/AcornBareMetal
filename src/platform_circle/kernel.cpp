@@ -2,6 +2,7 @@
 
 #include "circle_hal.h"
 #include "format.h"
+#include "live.h"
 
 #include <circle/alloc.h>
 #include <circle/atomic.h>
@@ -1348,7 +1349,14 @@ TShutdownMode CKernel::Run(void)
     static char *argv_console[] = {arg0, arg1, arg2, nullptr};
     static char *argv_report[] = {arg0, arg1, arg2, arg3, arg4, nullptr};
     int sd_argc = runner_args_from_sd(argv_sd, arg0, &args_text);
-    int report = sd_argc == 0 && can_write_report();
+    int report;
+
+    if (sd_argc == 0) {
+        bbc_live_devices devices = {&m_Screen, &m_Serial, &m_DeviceNameService,
+                                    &m_USBHCI};
+        bbc_live_run(devices);
+    }
+    report = sd_argc == 0 && can_write_report();
     int argc = report ? 5 : 3;
     char **argv = report ? argv_report : argv_console;
 
