@@ -16,7 +16,10 @@
 #                 adds a USB network adapter on QEMU's user network. Circle's
 #                 USB networking needs a QEMU with its dwc2 fix (see
 #                 docs/test-harness.md)
-#   QEMU_BIN      qemu-system-aarch64 to run (default: the one on PATH)
+#   QEMU_PCAP     with QEMU_VNC_PORT, record the Pi's network traffic to
+#                 this pcap file
+#   QEMU_BIN      qemu-system-aarch64 to run (default: build/qemu from
+#                 tools/build_qemu.sh if present, else the one on PATH)
 #   EMU_LOCK      lock file shared by emulator runs on this machine
 #                 (default emu.lock in the system temp folder)
 set -euo pipefail
@@ -28,6 +31,17 @@ DISPLAY_OPT="gtk,zoom-to-fit=on"
 if [ "${1:-}" = "--headless" ]; then
     DISPLAY_OPT="none"
     shift
+fi
+
+QEMU="${QEMU_BIN:-}"
+if [ -z "$QEMU" ]; then
+    QEMU=qemu-system-aarch64
+    if [ -x "$BUILD/qemu/bin/qemu-system-aarch64" ]; then
+        QEMU="$BUILD/qemu/bin/qemu-system-aarch64"
+    fi
+fi
+if [ "$DISPLAY_OPT" != none ] && ! "$QEMU" -display help | grep -qx gtk; then
+    DISPLAY_OPT=sdl
 fi
 
 KERNEL="${1:-$BUILD/pi-phase0-qemu/kernel8.img}"
@@ -56,9 +70,12 @@ NET_OPT=()
 if [ -n "${QEMU_VNC_PORT:-}" ]; then
     NET_OPT=(-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$QEMU_VNC_PORT-:5900"
              -device usb-net,netdev=net0)
+    if [ -n "${QEMU_PCAP:-}" ]; then
+        NET_OPT+=(-object "filter-dump,id=dump0,netdev=net0,file=$QEMU_PCAP")
+    fi
 fi
 set +e
-flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" "${QEMU_BIN:-qemu-system-aarch64}" \
+flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" "$QEMU" \
     -M raspi3b \
     -kernel "$KERNEL" \
     -global bcm2835-fb.xres=1280 -global bcm2835-fb.yres=720 \

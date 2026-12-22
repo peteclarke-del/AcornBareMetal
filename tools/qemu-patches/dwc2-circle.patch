@@ -1,0 +1,37 @@
+From 62b39b245b1909c370a365aa2e93fd44830240d2 Mon Sep 17 00:00:00 2001
+From: Rene Stange <rsta2@o2online.de>
+Date: Fri, 21 May 2021 20:50:13 +0200
+Subject: [PATCH] Fix USB problems with Circle
+
+---
+ hw/usb/hcd-dwc2.c | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/hw/usb/hcd-dwc2.c b/hw/usb/hcd-dwc2.c
+index e1d96acf7ecf8..d9ae1d54f5883 100644
+--- a/hw/usb/hcd-dwc2.c
++++ b/hw/usb/hcd-dwc2.c
+@@ -359,13 +359,10 @@ static void dwc2_handle_packet(DWC2State *s, uint32_t devadr, USBDevice *dev,
+         if (p->packet.status == USB_RET_NAK &&
+             (eptype == USB_ENDPOINT_XFER_CONTROL ||
+              eptype == USB_ENDPOINT_XFER_BULK)) {
+-            /*
+-             * for ctrl/bulk, automatically retry on NAK,
+-             * but send the interrupt anyway
+-             */
+             intr &= ~HCINTMSK_RESERVED14_31;
+             s->hreg1[index + 2] |= intr;
+             do_intr = true;
++            done = true;
+         } else {
+             intr |= HCINTMSK_CHHLTD;
+             done = true;
+@@ -1259,7 +1256,7 @@ static void dwc2_reset_enter(Object *obj, ResetType type)
+     s->gpvndctl = 0;
+     s->ggpio = 0;
+     s->guid = 0;
+-    s->gsnpsid = 0x4f54294a;
++    s->gsnpsid = 0x4f54280a;
+     s->ghwcfg1 = 0;
+     s->ghwcfg2 = (8 << GHWCFG2_DEV_TOKEN_Q_DEPTH_SHIFT) |
+                  (4 << GHWCFG2_HOST_PERIO_TX_Q_DEPTH_SHIFT) |
