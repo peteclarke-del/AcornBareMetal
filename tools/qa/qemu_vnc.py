@@ -73,6 +73,9 @@ class Machine:
         if headless:
             command.append("--headless")
         command.append(str(BUILD / "pi-phase0-qemu" / "kernel8.img"))
+        # run_qemu.sh clears the log only once it holds the emulator lock;
+        # until then the last run's log would match.
+        SERIAL.unlink(missing_ok=True)
         self.process = subprocess.Popen(command, env=env)
 
     def wait_for(self, text: str, timeout: float = 30.0) -> None:
@@ -90,6 +93,13 @@ class Machine:
                 break
             time.sleep(0.25)
         raise RuntimeError(f"not seen in {SERIAL}: {text}")
+
+    def screendump(self, path: pathlib.Path) -> None:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(5)
+            sock.connect(str(self.monitor))
+            sock.sendall(f'screendump "{path}"\n'.encode())
+            time.sleep(2)
 
     def stop(self) -> None:
         """Quit QEMU through its monitor, then end anything left of the
@@ -146,20 +156,30 @@ def save(client: rfb_client.RFBClient, name: str) -> None:
 
 
 def login(port: int, password: str) -> rfb_client.RFBClient:
-    client = rfb_client.RFBClient("127.0.0.1", port, password=password,
-                                  timeout=30)
-    try:
-        client.connect()
-    except (rfb_client.RFBError, OSError):
-        client.close()
-        raise
-    return client
+    """Connect, retrying while the Pi's TCP stack still refuses."""
+    deadline = time.monotonic() + 30
+    while True:
+        client = rfb_client.RFBClient("127.0.0.1", port, password=password,
+                                      timeout=30)
+        try:
+            client.connect()
+            return client
+        except ConnectionRefusedError:
+            client.close()
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(1)
+        except (rfb_client.RFBError, OSError):
+            client.close()
+            raise
 
 
 def wait_screen(client: rfb_client.RFBClient, what: str, test,
                 timeout: float = 60.0) -> None:
     if not client.wait_for(test, timeout=timeout):
-        raise RuntimeError(f"screen never showed {what}")
+        save(client, "failed")
+        raise RuntimeError(f"screen never showed {what}; last frame in "
+                           "build/qemu-vnc-failed.ppm")
     print(f"ok: screen shows {what}")
 
 
@@ -219,6 +239,10 @@ def main(argv: list[str] | None = None) -> int:
             drive(machine, port)
         except (RuntimeError, OSError) as error:
             print(f"FAIL: {error}")
+            try:
+                machine.screendump(BUILD / "qemu-vnc-failed-hdmi.ppm")
+            except OSError:
+                pass
             return 1
         finally:
             machine.stop()

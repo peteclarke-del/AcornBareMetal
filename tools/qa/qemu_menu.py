@@ -61,6 +61,9 @@ class Machine:
         if headless:
             command.append("--headless")
         command.append(str(BUILD / "pi-phase0-qemu" / "kernel8.img"))
+        # run_qemu.sh clears the log only once it holds the emulator lock;
+        # until then the last run's log would match.
+        SERIAL.unlink(missing_ok=True)
         self.process = subprocess.Popen(command, env=env)
         self.monitor = None
 
