@@ -42,11 +42,14 @@ SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
+RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
+RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
+RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap config menu des fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
+.PHONY: all host phase0 scenarios smoke unit video keymap config menu des rfb fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
 
 all: host
 
@@ -69,7 +72,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap config menu des fdc sound
+unit: video keymap config menu des rfb fdc sound
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -105,6 +108,13 @@ des: $(DES_TEST_BIN)
 $(DES_TEST_BIN): test/frontend/des_test.c src/frontend/vnc_des.c src/frontend/vnc_des.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/des_test.c src/frontend/vnc_des.c -o $@ $(LDFLAGS)
+
+rfb: $(RFB_TEST_BIN)
+	$(RFB_TEST_BIN)
+
+$(RFB_TEST_BIN): test/frontend/rfb_test.c $(RFB_SOURCES) $(RFB_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/rfb_test.c $(RFB_SOURCES) -o $@ $(LDFLAGS)
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
