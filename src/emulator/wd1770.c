@@ -129,6 +129,28 @@ static int track_ok(const wd1770_t *f)
     return d->mfm == f->mfm && d->head < d->tracks && f->side < d->sides;
 }
 
+static long sector_offset(const wd1770_t *f, int sector)
+{
+    const wd1770_drive_t *d = &f->drive[f->unit];
+
+    return (((long)d->head * d->sides + f->side) * d->sectors + sector) *
+           (long)WD1770_SECTOR_SIZE;
+}
+
+static uint8_t image_get(const wd1770_drive_t *d, long offset)
+{
+    return offset >= 0 && (size_t)offset < d->size ? d->data[offset] : 0u;
+}
+
+static void image_put(wd1770_drive_t *d, long offset, uint8_t value)
+{
+    if (offset >= 0 && (size_t)offset < d->size)
+    {
+        d->data[offset] = value;
+        d->dirty = 1;
+    }
+}
+
 static uint64_t header_due(const wd1770_t *f, uint64_t now, int slot,
                            int sectors)
 {
@@ -219,6 +241,40 @@ static void begin_search(wd1770_t *f, int phase, uint64_t now)
     search(f, now);
 }
 
+static void begin_data(wd1770_t *f, uint64_t now)
+{
+    uint8_t cmd = f->command;
+    int k = kind(cmd);
+    wd1770_drive_t *d = selected(f);
+
+    if (k == CMD_WRITE || k == CMD_WRITE_TRACK)
+    {
+        if (d == NULL || d->data == NULL || d->writable == 0)
+        {
+            finish(f, ST_PROTECT, now);
+            return;
+        }
+    }
+    if ((cmd & 0x04u) != 0u && k >= CMD_READ)
+    {
+        f->phase = PH_SETTLE;
+        f->due = now + SETTLE_TIME;
+        return;
+    }
+    if (k == CMD_READ || k == CMD_WRITE)
+    {
+        begin_search(f, PH_SEARCH, now);
+    }
+    else if (k == CMD_ADDRESS)
+    {
+        begin_search(f, PH_ADDRESS, now);
+    }
+    else
+    {
+        finish(f, ST_RNF, now);
+    }
+}
+
 static void begin_action(wd1770_t *f, uint64_t now)
 {
     uint8_t cmd = f->command;
@@ -226,7 +282,7 @@ static void begin_action(wd1770_t *f, uint64_t now)
 
     if (k >= CMD_READ)
     {
-        finish(f, ST_RNF, now);
+        begin_data(f, now);
         return;
     }
     if (k == CMD_RESTORE)
@@ -324,6 +380,97 @@ static void step_event(wd1770_t *f, uint64_t now)
     f->due = now + rate;
 }
 
+/* A header has passed under the head while searching. */
+static void header_event(wd1770_t *f, uint64_t now)
+{
+    unsigned bt = byte_time(f);
+
+    if (f->phase == PH_VERIFY)
+    {
+        finish(f, 0u, now);
+        return;
+    }
+    if (f->phase == PH_ADDRESS)
+    {
+        finish(f, ST_RNF, now);
+        return;
+    }
+    f->byte_index = 0;
+    f->byte_count = WD1770_SECTOR_SIZE;
+    if (kind(f->command) == CMD_WRITE)
+    {
+        f->phase = PH_WRITE;
+        f->drq = 1;
+        f->due = now + (f->mfm != 0 ? 22u : 11u) * bt;
+        return;
+    }
+    f->phase = PH_READ;
+    f->due = now + DATA_GAP * bt;
+}
+
+static void sector_done(wd1770_t *f, uint64_t now)
+{
+    if ((f->command & 0x10u) != 0u && kind(f->command) != CMD_ADDRESS)
+    {
+        f->sector++;
+        begin_search(f, PH_SEARCH, now);
+        return;
+    }
+    finish(f, 0u, now);
+}
+
+static void read_event(wd1770_t *f, uint64_t now)
+{
+    if (f->byte_index == f->byte_count)
+    {
+        sector_done(f, now);
+        return;
+    }
+    if (f->drq != 0)
+    {
+        f->status |= ST_LOST;
+    }
+    if (track_ok(f))
+    {
+        f->data = image_get(&f->drive[f->unit],
+                            sector_offset(f, f->sector) +
+                                (long)f->byte_index);
+    }
+    f->drq = 1;
+    f->byte_index++;
+    f->due = now + (f->byte_index == f->byte_count ? 2u : 1u) * byte_time(f);
+}
+
+static void write_event(wd1770_t *f, uint64_t now)
+{
+    uint8_t value = f->data;
+
+    if (f->byte_index == f->byte_count)
+    {
+        sector_done(f, now);
+        return;
+    }
+    if (f->drq != 0)
+    {
+        if (f->byte_index == 0)
+        {
+            f->drq = 0;
+            finish(f, ST_LOST, now);
+            return;
+        }
+        f->status |= ST_LOST;
+        value = 0u;
+    }
+    if (track_ok(f))
+    {
+        image_put(&f->drive[f->unit],
+                  sector_offset(f, f->sector) + (long)f->byte_index, value);
+    }
+    f->byte_index++;
+    f->drq = f->byte_index < f->byte_count;
+    f->due = now + (f->drq != 0 ? 1u : 2u) * byte_time(f);
+}
+
 void wd1770_run(wd1770_t *f, uint64_t now)
 {
     while (f->due <= now)
@@ -345,7 +492,13 @@ void wd1770_run(wd1770_t *f, uint64_t now)
             step_event(f, at);
             break;
         case PH_SETTLE:
-            begin_search(f, PH_VERIFY, at);
+            if (kind(f->command) < CMD_READ)
+            {
+                begin_search(f, PH_VERIFY, at);
+                break;
+            }
+            f->command &= (uint8_t)~0x04u;
+            begin_data(f, at);
             break;
         case PH_VERIFY:
         case PH_SEARCH:
@@ -360,7 +513,13 @@ void wd1770_run(wd1770_t *f, uint64_t now)
                 search(f, at);
                 break;
             }
-            finish(f, 0u, at);
+            header_event(f, at);
+            break;
+        case PH_READ:
+            read_event(f, at);
+            break;
+        case PH_WRITE:
+            write_event(f, at);
             break;
         case PH_INDEX_IRQ:
             if (spinning(f))

@@ -6,6 +6,7 @@
 #define TRACKS 80
 #define REV 400000u
 #define DFS_SIZE (TRACKS * 10 * 256)
+#define ADL_SIZE (TRACKS * 2 * 16 * 256)
 
 static int failures;
 static uint64_t now;
@@ -74,6 +75,12 @@ static int command(wd1770_t *f, uint8_t cmd, uint8_t *in, const uint8_t *out,
     return transfer(f, in, out, n, cap, 20);
 }
 
+static void seek(wd1770_t *f, int track)
+{
+    wd1770_write(f, 3, (uint8_t)track, now);
+    CHECK(command(f, 0x10, NULL, NULL, NULL, 0) >= 0);
+}
+
 static void test_spinup_and_seek(void)
 {
     static uint8_t img[DFS_SIZE];
@@ -117,6 +124,102 @@ static void test_spinup_and_seek(void)
     CHECK((wd1770_read(&f, 0, now) & 0x80) == 0);
 }
 
+static void test_read(void)
+{
+    static uint8_t img[DFS_SIZE];
+    uint8_t buf[1024];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(img, 1, 10);
+    wd1770_init(&f);
+    wd1770_insert(&f, 1, img, sizeof img, 1, 10, 0, 0);
+    wd1770_select(&f, 1, 0, 0, now);
+    seek(&f, 5);
+
+    wd1770_write(&f, 2, 2, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80);
+    CHECK(n == 256);
+    CHECK(buf[0] == pattern(0, 5, 2, 0) && buf[255] == pattern(0, 5, 2, 255));
+
+    wd1770_write(&f, 2, 7, now);
+    wd1770_write(&f, 0, 0x90, now);
+    n = 0;
+    for (size_t got = 0; got < 768;)
+    {
+        now += 16;
+        wd1770_run(&f, now);
+        if (f.drq)
+            buf[got++] = wd1770_read(&f, 3, now);
+    }
+    wd1770_write(&f, 0, 0xD0, now);
+    CHECK(!wd1770_nmi(&f));
+    CHECK((wd1770_read(&f, 0, now) & 0x01) == 0);
+    CHECK(buf[0] == pattern(0, 5, 7, 0) && buf[767] == pattern(0, 5, 9, 255));
+
+    wd1770_write(&f, 2, 10, now);
+    uint64_t t0 = now;
+    st = command(&f, 0x88, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x90);
+    CHECK(now - t0 >= 4 * REV);
+
+    wd1770_write(&f, 1, 6, now);
+    wd1770_write(&f, 2, 0, now);
+    st = command(&f, 0x88, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x10) != 0);
+
+    wd1770_write(&f, 1, 5, now);
+    wd1770_select(&f, 1, 0, 1, now);
+    st = command(&f, 0x88, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x10) != 0);
+    wd1770_select(&f, 1, 0, 0, now);
+
+    st = command(&f, 0xA8, NULL, buf, &n, 256);
+    CHECK(st == 0xC0);
+    CHECK(!f.drive[1].dirty);
+
+    wd1770_write(&f, 0, 0x88, now);
+    now += 5 * REV;
+    wd1770_run(&f, now);
+    CHECK((wd1770_read(&f, 0, now) & 0x04) != 0);
+}
+
+static void test_write_mfm_side1(void)
+{
+    static uint8_t img[ADL_SIZE];
+    uint8_t out[256], in[256];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(img, 2, 16);
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 2, 16, 1, 1);
+    wd1770_select(&f, 0, 1, 1, now);
+    seek(&f, 39);
+    for (int i = 0; i < 256; i++)
+        out[i] = (uint8_t)(255 - i);
+
+    wd1770_write(&f, 2, 15, now);
+    st = command(&f, 0xA8, NULL, out, &n, 256);
+    CHECK(st == 0x80);
+    CHECK(n == 256);
+    CHECK(f.drive[0].dirty);
+    CHECK(memcmp(img + ((39 * 2 + 1) * 16 + 15) * 256, out, 256) == 0);
+    CHECK(img[((39 * 2 + 1) * 16 + 14) * 256 + 255] ==
+          pattern(1, 39, 14, 255));
+    CHECK(img[((39 * 2) * 16 + 15) * 256] == pattern(0, 39, 15, 0));
+
+    st = command(&f, 0x88, in, NULL, &n, 256);
+    CHECK(st == 0x80 && memcmp(in, out, 256) == 0);
+
+    wd1770_select(&f, 0, 0, 0, now);
+    st = command(&f, 0x88, in, NULL, &n, 256);
+    CHECK((st & 0x10) != 0);
+}
+
 static void test_no_disc(void)
 {
     wd1770_t f;
@@ -135,6 +238,8 @@ static void test_no_disc(void)
 int main(void)
 {
     test_spinup_and_seek();
+    test_read();
+    test_write_mfm_side1();
     test_no_disc();
     if (failures != 0)
     {
