@@ -32,8 +32,9 @@ SMOKE_BIN := $(BUILD_DIR)/synthetic-smoke
 SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
+FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 
-.PHONY: all host phase0 scenarios smoke unit video keymap fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
+.PHONY: all host phase0 scenarios smoke unit video keymap fdc fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
 
 all: host
 
@@ -56,7 +57,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap
+unit: video keymap fdc
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -71,6 +72,13 @@ keymap: $(KEYMAP_TEST_BIN)
 $(KEYMAP_TEST_BIN): test/frontend/keymap_test.c src/frontend/bbc_keymap.c src/frontend/bbc_keymap.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keymap_test.c src/frontend/bbc_keymap.c -o $@ $(LDFLAGS)
+
+fdc: $(FDC_TEST_BIN)
+	$(FDC_TEST_BIN)
+
+$(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/i8271.c src/emulator/i8271.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/i8271.c -o $@ $(LDFLAGS)
 
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json
