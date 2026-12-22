@@ -11,6 +11,7 @@
 #   QEMU_SD       SD card image to use instead of build/qemu-sd.img
 #   QEMU_SERIAL   serial log to write instead of build/qemu-serial.log
 #   QEMU_TIMEOUT  seconds before QEMU is stopped (default 600)
+#   QEMU_MONITOR  Unix socket for the QEMU monitor, so a test can send keys
 #   EMU_LOCK      lock file shared by emulator runs on this machine
 #                 (default emu.lock in the system temp folder)
 set -euo pipefail
@@ -42,6 +43,10 @@ if [ ! -f "$SD" ]; then
 fi
 
 rm -f "$SERIAL"
+MONITOR_OPT=()
+if [ -n "${QEMU_MONITOR:-}" ]; then
+    MONITOR_OPT=(-monitor "unix:$QEMU_MONITOR,server,nowait")
+fi
 set +e
 flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" qemu-system-aarch64 \
     -M raspi3b \
@@ -51,6 +56,7 @@ flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" qemu-system-aarch64 \
     -device usb-kbd -device usb-mouse \
     -serial file:"$SERIAL" \
     -semihosting \
+    "${MONITOR_OPT[@]}" \
     -display "$DISPLAY_OPT"
 status=$?
 set -e

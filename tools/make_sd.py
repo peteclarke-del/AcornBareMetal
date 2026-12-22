@@ -5,9 +5,11 @@ The ROMs come from the asset index (see tools/qa/assets.py) and go in the
 root of the card under the names the kernel loads. The image holds no
 RUNNER.TXT, so the kernel starts the machine instead of a test suite. A disc
 image given with --drive0 or --drive1 goes on the card as DRIVEn.SSD or
-DRIVEn.DSD, by its extension.
+DRIVEn.DSD, by its extension. --file puts any other file on the card, in
+folders if its path has them.
 
 Usage: tools/make_sd.py [--output build/live-sd.img] [--drive0 disc.ssd]
+                        [--file disc.ssd=DISCS/GAME.SSD]
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ CARD_ROMS = [
     ("basic2_rom", "BASIC2.ROM", False),
     ("dnfs120_rom", "DNFS.ROM", False),
     ("saa5050_font", "SAA5050.ROM", False),
+    ("master128_system_rom", "MOS320.ROM", False),
 ]
 
 
@@ -42,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     for drive in (0, 1):
         parser.add_argument(f"--drive{drive}", type=pathlib.Path,
                             help=f"disc image for drive {drive} (.ssd, .dsd)")
+    parser.add_argument("--file", action="append", default=[],
+                        metavar="SOURCE=CARD/PATH",
+                        help="another file for the card, at an 8.3 path")
     args = parser.parse_args(argv)
 
     assets = run.resolve_assets(args)
@@ -64,6 +70,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {disc}: not an .ssd or .dsd image", file=sys.stderr)
             return 2
         files.append((f"DRIVE{drive}{ext}", disc))
+
+    for spec in args.file:
+        source, sep, card_path = spec.partition("=")
+        if not sep or not card_path:
+            print(f"error: --file {spec}: expected SOURCE=CARD/PATH",
+                  file=sys.stderr)
+            return 2
+        files.append((card_path, pathlib.Path(source)))
 
     output = pathlib.Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

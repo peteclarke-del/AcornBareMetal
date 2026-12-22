@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Drive the run-time menu of the Pi image in QEMU with key presses.
+
+Boots the live machine from a card holding the ROMs and a blank DFS disc in
+DISCS/, then through the QEMU monitor: opens the menu with F11, puts the
+disc in drive 0 from the file browser, saves a BASIC program to it, saves
+the settings, and switches to the Master 128. The serial log shows each
+step; afterwards the card must hold the saved file in the disc image and
+the settings in config/acorn.ini. A picture of the open menu goes to
+build/qemu-menu.ppm.
+
+Usage: tools/qa/qemu_menu.py [--headless]
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "qa"))
+
+import fat_image  # noqa: E402
+
+BUILD = ROOT / "build"
+CARD = BUILD / "menu-sd.img"
+SERIAL = BUILD / "menu-serial.log"
+PICTURE = BUILD / "qemu-menu.ppm"
+DISC = "DISCS/BLANK.SSD"
+
+
+def blank_dfs(title: bytes = b"BLANK") -> bytes:
+    """An empty 80-track single-sided DFS disc."""
+    disc = bytearray(80 * 2560)
+    disc[0:8] = title.ljust(8)[:8]
+    disc[256:260] = title.ljust(12)[8:12]
+    disc[256 + 6] = 800 >> 8
+    disc[256 + 7] = 800 & 0xFF
+    return bytes(disc)
+
+
+# BBC characters as QEMU key names: the keyboard maps by position, and
+# CAPS LOCK is on after power-on, so letters type in capitals.
+KEYS = {" ": "spc", '"': "shift-2", "\n": "ret"}
+
+
+class Machine:
+    def __init__(self, headless: bool, monitor: pathlib.Path):
+        self.monitor_path = monitor
+        self.seen = 0
+        env = dict(os.environ, QEMU_SD=str(CARD), QEMU_SERIAL=str(SERIAL),
+                   QEMU_MONITOR=str(monitor),
+                   QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "300"))
+        command = [str(ROOT / "tools" / "run_qemu.sh")]
+        if headless:
+            command.append("--headless")
+        command.append(str(BUILD / "pi-phase0-qemu" / "kernel8.img"))
+        self.process = subprocess.Popen(command, env=env)
+        self.monitor = None
+
+    def connect(self, timeout: float) -> None:
+        """The monitor socket appears once QEMU has the emulator lock."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if self.process.poll() is not None:
+                raise RuntimeError("QEMU stopped before its monitor opened")
+            try:
+                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sock.connect(str(self.monitor_path))
+                sock.settimeout(1.0)
+                self.monitor = sock
+                return
+            except OSError:
+                time.sleep(0.5)
+        raise RuntimeError("no QEMU monitor")
+
+    def command(self, text: str) -> None:
+        self.monitor.sendall(text.encode() + b"\n")
+        time.sleep(0.05)
+        try:
+            while self.monitor.recv(4096):
+                pass
+        except (socket.timeout, BlockingIOError):
+            pass
+
+    def key(self, name: str, times: int = 1) -> None:
+        for _ in range(times):
+            self.command(f"sendkey {name}")
+            time.sleep(0.3)
+
+    def type(self, text: str) -> None:
+        for char in text:
+            self.key(KEYS.get(char, char.lower()))
+
+    def wait_for(self, text: str, timeout: float = 30.0) -> None:
+        """Wait for text in the serial log after the last line matched."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            log = SERIAL.read_bytes().decode("latin-1") \
+                if SERIAL.exists() else ""
+            at = log.find(text, self.seen)
+            if at >= 0:
+                self.seen = at + len(text)
+                print(f"ok: {text}")
+                return
+            if self.process.poll() is not None:
+                break
+            time.sleep(0.25)
+        raise RuntimeError(f"not seen in {SERIAL}: {text}")
+
+    def stop(self) -> None:
+        if self.monitor is not None and self.process.poll() is None:
+            try:
+                self.command("quit")
+            except OSError:
+                pass
+        try:
+            self.process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+
+
+def make_card(scratch: pathlib.Path) -> bool:
+    blank = scratch / "blank.ssd"
+    blank.write_bytes(blank_dfs())
+    subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
+                    "--output", str(CARD), "--file", f"{blank}={DISC}"],
+                   check=True)
+    volume = fat_image.FatVolume(CARD)
+    try:
+        return volume.find("MOS320.ROM") is not None
+    finally:
+        volume.close()
+
+
+def drive(machine: Machine, have_master: bool) -> None:
+    machine.wait_for("live: BBC Model B running", timeout=600)
+    machine.connect(timeout=30)
+    machine.wait_for("live: keyboard attached")
+    time.sleep(3)
+
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    time.sleep(1)
+    machine.command(f'screendump "{PICTURE}"')
+    # Drive 0, then the DISCS folder, past "..", to the disc.
+    machine.key("down", 2)
+    machine.key("ret")
+    machine.key("d")
+    machine.key("ret")
+    machine.key("down")
+    machine.key("ret")
+    machine.wait_for(f"live: {DISC} in drive 0")
+    machine.key("esc")
+    machine.wait_for("menu: close")
+
+    machine.type('SAVE "X"\n')
+    machine.wait_for(f"live: {DISC} saved", timeout=60)
+
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    machine.key("end")
+    machine.key("ret")
+    machine.wait_for("menu: Saved to config/acorn.ini")
+
+    if not have_master:
+        print("note: no MOS320.ROM on the card; Master switch not tried")
+        return
+    machine.key("home")
+    machine.key("down")
+    machine.key("right")
+    machine.key("down", 6)
+    machine.key("ret")
+    machine.wait_for(f"live: {DISC} in drive 0")
+    machine.wait_for("menu: apply, BBC Master 128 running")
+    machine.wait_for("menu: close")
+
+
+def check_card() -> list[str]:
+    problems = []
+    volume = fat_image.FatVolume(CARD)
+    try:
+        disc = volume.read_file(DISC)
+        config = volume.read_file("CONFIG/ACORN.INI").decode("ascii")
+    except FileNotFoundError as error:
+        return [f"missing from the card: {error}"]
+    finally:
+        volume.close()
+    if disc[256 + 5] != 8 or disc[8:15] != b"X      ":
+        problems.append(f"{DISC} does not list the saved file X")
+    for line in ("machine = modelb", f"drive0 = {DISC}"):
+        if line not in config.splitlines():
+            problems.append(f"config/acorn.ini lacks '{line}'")
+    return problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--headless", action="store_true",
+                        help="run QEMU without a window")
+    args = parser.parse_args(argv)
+
+    with tempfile.TemporaryDirectory() as scratch:
+        have_master = make_card(pathlib.Path(scratch))
+        machine = Machine(args.headless, pathlib.Path(scratch) / "monitor")
+        try:
+            drive(machine, have_master)
+        except RuntimeError as error:
+            print(f"FAIL: {error}")
+            return 1
+        finally:
+            machine.stop()
+    problems = check_card()
+    for problem in problems:
+        print(f"FAIL: {problem}")
+    if problems:
+        return 1
+    print("menu: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

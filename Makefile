@@ -45,7 +45,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap config menu fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live clean
+.PHONY: all host phase0 scenarios smoke unit video keymap config menu fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
 
 all: host
 
@@ -150,6 +150,12 @@ qemu-live:
 	python3 tools/make_sd.py --output build/live-sd.img
 	QEMU_SD=build/live-sd.img QEMU_SERIAL=build/live-serial.log \
 		tools/run_qemu.sh $(QEMU_FLAGS)
+
+# Drives the run-time menu in the Pi image with keys sent through QEMU.
+qemu-menu:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	python3 tools/qa/qemu_menu.py $(QEMU_FLAGS)
 
 clean:
 	rm -rf $(BUILD_DIR)
