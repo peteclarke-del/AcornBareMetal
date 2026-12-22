@@ -8,6 +8,8 @@
 # output goes to build/qemu-serial.log. QEMU exits when the kernel halts.
 #
 # Environment:
+#   QEMU_SD       SD card image to use instead of build/qemu-sd.img
+#   QEMU_SERIAL   serial log to write instead of build/qemu-serial.log
 #   QEMU_TIMEOUT  seconds before QEMU is stopped (default 600)
 #   EMU_LOCK      lock file shared by emulator runs on this machine
 #                 (default emu.lock in the system temp folder)
@@ -23,8 +25,8 @@ if [ "${1:-}" = "--headless" ]; then
 fi
 
 KERNEL="${1:-$BUILD/pi-phase0-qemu/kernel8.img}"
-SD="$BUILD/qemu-sd.img"
-SERIAL="$BUILD/qemu-serial.log"
+SD="${QEMU_SD:-$BUILD/qemu-sd.img}"
+SERIAL="${QEMU_SERIAL:-$BUILD/qemu-serial.log}"
 LOCK="${EMU_LOCK:-${TMPDIR:-/tmp}/emu.lock}"
 
 if [ ! -f "$KERNEL" ]; then

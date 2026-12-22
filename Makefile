@@ -30,7 +30,7 @@ SCENARIO_JSON := $(BUILD_DIR)/scenarios-host.json
 SMOKE_BIN := $(BUILD_DIR)/synthetic-smoke
 SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 
-.PHONY: all host phase0 scenarios smoke fixtures test-qa pi-phase0 qemu-phase0 clean
+.PHONY: all host phase0 scenarios smoke fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios clean
 
 all: host
 
@@ -71,6 +71,13 @@ qemu-phase0:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
 	tools/run_qemu.sh $(QEMU_FLAGS)
+
+# Runs the scenarios in the Pi image under QEMU; same flags as qemu-phase0.
+qemu-scenarios:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	python3 tools/qa/run.py --suite scenarios --target qemu \
+		$(if $(filter --headless,$(QEMU_FLAGS)),,--qemu-window)
 
 clean:
 	rm -rf $(BUILD_DIR)

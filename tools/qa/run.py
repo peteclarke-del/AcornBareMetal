@@ -3,6 +3,10 @@
 
 This script only launches the C runner, reads its JSONL output and writes a
 JSON report. Emulation, timing, pass/fail decisions and asset checks stay in C.
+
+With --target qemu the runner is the Pi image booted in QEMU's raspi3b
+machine. The scenarios, the assets they name and the runner arguments go on
+an SD card image under 8.3 names, and the results are read back from it.
 """
 
 from __future__ import annotations
@@ -13,18 +17,31 @@ import json
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import sys
+
+import fat_image
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", default="phase0", help="suite name")
+    parser.add_argument("--target", choices=("host", "qemu"), default="host",
+                        help="run on the host or in the Pi image under QEMU")
+    parser.add_argument("--kernel", default="build/pi-phase0-qemu/kernel8.img",
+                        help="Pi image for --target qemu")
+    parser.add_argument("--qemu-window", action="store_true",
+                        help="show the QEMU window instead of running headless")
+    parser.add_argument("--qemu-timeout", type=int, default=1800,
+                        help="seconds before QEMU is stopped")
     parser.add_argument("--binary", default="build/bbc-harness",
                         help="C runner binary")
     parser.add_argument("--report", default=None,
                         help="JSON report path "
-                             "(default: build/<suite>-host.json)")
+                             "(default: build/<suite>-<target>.json)")
     parser.add_argument("--jsonl", default=None,
                         help="JSONL path (default: report path with .jsonl)")
     parser.add_argument("--scenario", action="append", default=[],
@@ -138,15 +155,110 @@ def write_asset_map(
     path.write_text("".join(lines), encoding="utf-8")
 
 
+def referenced_assets(
+    paths: list[pathlib.Path],
+    assets: dict[str, tuple[str, int | None, str | None]],
+) -> list[str]:
+    """Return the asset names that appear anywhere in the scenario files."""
+    names: set[str] = set()
+    for path in paths:
+        names.update(re.findall(r"[A-Za-z0-9_]+",
+                                path.read_text(encoding="utf-8")))
+    return sorted(name for name in names if name in assets)
+
+
+def run_qemu(args: argparse.Namespace, suite: str,
+             scenario_paths: list[pathlib.Path],
+             assets: dict[str, tuple[str, int | None, str | None]],
+             report_path: pathlib.Path, jsonl_path: pathlib.Path,
+             ) -> tuple[int, str, dict[str, str]]:
+    """Boot the Pi image in QEMU and write its JSONL results to jsonl_path."""
+    kernel = pathlib.Path(args.kernel)
+    if not kernel.is_file():
+        raise SystemExit(f"error: Pi image not found: {kernel}; build it "
+                         "with tools/build_pi_phase0.sh build/circle-qemu")
+    sd_path = report_path.with_suffix(".sd.img")
+    serial_path = report_path.with_suffix(".serial.log")
+    card_report = "RESULTS.TXT"
+    runner_args = ["--suite", suite, "--report", card_report]
+    files: list[tuple[str, bytes]] = []
+    map_lines = []
+    for number, name in enumerate(referenced_assets(scenario_paths, assets)):
+        resolved, size, sha256 = assets[name]
+        card_name = f"A{number:03d}.BIN"
+        files.append((card_name, pathlib.Path(resolved).read_bytes()))
+        fields = [card_name]
+        if size is not None:
+            fields.append(f"size={size}")
+        if sha256 is not None:
+            fields.append(f"sha256={sha256}")
+        map_lines.append(f"{name}=" + "\t".join(fields) + "\n")
+    if scenario_paths:
+        files.append(("ASSETS.TXT", "".join(map_lines).encode("utf-8")))
+        runner_args += ["--assets", "ASSETS.TXT"]
+    for number, path in enumerate(scenario_paths):
+        card_name = f"S{number:03d}.SCN"
+        files.append((card_name, path.read_bytes()))
+        runner_args += ["--scenario", card_name]
+    files.append(("RUNNER.TXT", (" ".join(runner_args) + "\n").encode()))
+
+    size_mb = max(64, sum(len(data) for _, data in files) // (1 << 20) + 32)
+    fat_image.create_image(sd_path, size_mb)
+    volume = fat_image.FatVolume(sd_path)
+    try:
+        for name, data in files:
+            volume.add_file(name, data)
+    finally:
+        volume.close()
+
+    env = dict(os.environ, QEMU_SD=str(sd_path.resolve()),
+               QEMU_SERIAL=str(serial_path.resolve()),
+               QEMU_TIMEOUT=str(args.qemu_timeout))
+    command = [str(REPO_ROOT / "tools" / "run_qemu.sh")]
+    if not args.qemu_window:
+        command.append("--headless")
+    command.append(str(kernel.resolve()))
+    proc = subprocess.run(command, env=env, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          check=False)
+
+    volume = fat_image.FatVolume(sd_path)
+    try:
+        text = volume.read_file(card_report).decode("utf-8", "replace")
+    except FileNotFoundError:
+        text = ""
+    finally:
+        volume.close()
+    if not text and serial_path.is_file():
+        text = "\n".join(line.strip() for line in serial_path.read_text(
+            encoding="utf-8", errors="replace").splitlines()
+            if line.strip().startswith("{"))
+    jsonl_path.write_text(text, encoding="utf-8")
+    runner = {"kernel": str(kernel), "sd_image": str(sd_path),
+              "serial_log": str(serial_path)}
+    return proc.returncode, proc.stderr, runner
+
+
 def main() -> int:
     args = parse_args()
     scenario_mode = args.suite == "scenarios" or bool(args.scenario)
     effective_suite = "scenarios" if scenario_mode else args.suite
     binary = pathlib.Path(args.binary)
     report_path = (pathlib.Path(args.report) if args.report
-                   else pathlib.Path(f"build/{effective_suite}-host.json"))
+                   else pathlib.Path(
+                       f"build/{effective_suite}-{args.target}.json"))
     jsonl_path = (pathlib.Path(args.jsonl) if args.jsonl
                   else report_path.with_suffix(".jsonl"))
+
+    if args.target == "qemu":
+        scenario_paths = discover_scenarios(args) if scenario_mode else []
+        assets = resolve_assets(args) if scenario_mode else {}
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        returncode, stderr, runner = run_qemu(
+            args, effective_suite, scenario_paths, assets, report_path,
+            jsonl_path)
+        return finish(effective_suite, scenario_mode, report_path,
+                      jsonl_path, returncode, stderr, runner)
 
     if not binary.exists():
         print(f"error: runner binary not found: {binary}", file=sys.stderr)
@@ -172,7 +284,17 @@ def main() -> int:
         stderr=subprocess.PIPE,
         check=False,
     )
+    runner = {"binary": str(binary)}
+    if assets_file is not None:
+        runner["assets_file"] = str(assets_file)
+    return finish(effective_suite, scenario_mode, report_path, jsonl_path,
+                  proc.returncode, proc.stderr, runner)
 
+
+def finish(effective_suite: str, scenario_mode: bool,
+           report_path: pathlib.Path, jsonl_path: pathlib.Path,
+           returncode: int, stderr: str, runner: dict[str, str]) -> int:
+    """Read the runner's JSONL, write the JSON report and print a summary."""
     results = []
     if jsonl_path.exists():
         for line in jsonl_path.read_text(encoding="utf-8").splitlines():
@@ -208,13 +330,7 @@ def main() -> int:
         "error": counts["ERROR"],
         "status": suite_status,
     }
-    runner = {
-        "binary": str(binary),
-        "returncode": proc.returncode,
-        "stderr": proc.stderr,
-    }
-    if assets_file is not None:
-        runner["assets_file"] = str(assets_file)
+    runner = dict(runner, returncode=returncode, stderr=stderr)
     report = {
         "schema": 1,
         "generated_utc": _dt.datetime.now(_dt.timezone.utc).isoformat(),
@@ -243,10 +359,12 @@ def main() -> int:
     print(f"report: {report_path}")
     print(f"jsonl:  {jsonl_path}")
 
-    if proc.stderr:
-        print(proc.stderr, file=sys.stderr, end="")
+    if stderr:
+        print(stderr, file=sys.stderr, end="")
 
-    return 0 if proc.returncode == 0 else 1
+    if returncode != 0:
+        return 1
+    return 1 if summary["status"] == "FAIL" or not results else 0
 
 
 if __name__ == "__main__":

@@ -111,11 +111,19 @@ machine.
 | Real-time behaviour and cycle timing | No; only the real Pi proves deadlines |
 | USB Greaseweazle | Only by passing a real device through to QEMU |
 
-The host runner launches QEMU with a scenario list on the SD image, reads the
-JSONL results from the serial port and drives input through QEMU's monitor
-(`sendkey`, `input-send-event`) and `screendump` for frame checks. An
-interactive mode opens the QEMU window with no scenario list, so the menu, the
-disc browser and the emulated machine can be used directly. Runs take the
+`make qemu-scenarios` runs the scenario suite inside the same image:
+`tools/qa/run.py --suite scenarios --target qemu` writes the scenarios
+(`S000.SCN` on), the assets they name (`A000.BIN` on, listed in `ASSETS.TXT`)
+and the runner arguments (`RUNNER.TXT`) to `build/scenarios-qemu.sd.img`,
+boots the image, and reads the JSONL results back from `RESULTS.TXT` on the
+card, falling back to the serial log. The report is
+`build/scenarios-qemu.json`, in the same form as a host run. Without
+`RUNNER.TXT` the image runs phase0. Scenario steps drive the emulated
+keyboard inside the image, as on the host. Input through QEMU's monitor
+(`sendkey`, `input-send-event`) and `screendump` frame checks need the image
+to run the live machine with USB keyboard input and video output. An
+interactive mode will open the QEMU window with no scenario list, so the menu,
+the disc browser and the emulated machine can be used directly. Runs take the
 shared emulator lock. GDB attaches through QEMU's `-s` option.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,

@@ -75,7 +75,15 @@ make pi-phase0 CIRCLEDIR=/path/to/circle
 and running the checks on the board.
 
 The same image runs in QEMU's `raspi3b` machine, so most Pi testing can be
-done on the PC with the screen shown in a window. See
+done on the PC with the screen shown in a window. With the `aarch64-none-elf`
+toolchain on `PATH`:
+
+```sh
+make qemu-phase0       # platform checks in the Pi image
+make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
+```
+
+Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".
 
 Results are `PASS`, `FAIL`, `ERROR` or `NOT RUN`. Pi-only checks are `NOT RUN`
