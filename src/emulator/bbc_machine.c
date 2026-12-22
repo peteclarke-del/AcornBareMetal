@@ -1057,6 +1057,18 @@ static void step_cpu(bbc_machine_t *m)
     machine_tick(m);
 }
 
+/* Battery-backed configuration bytes of a Master 128 with MOS 3.20, as
+ * found on a fresh machine. They sit in the MC146818 RAM from register &0E
+ * and are read and written by *CONFIGURE and OSWORD &A1/&A2. Byte 5 picks
+ * BASIC (slot 12) as the language and DFS (slot 9) as the filing system;
+ * bytes 6 and 7 mark every ROM slot as present; byte 10 selects MODE 7. */
+#define CMOS_USER_BASE 0x0Eu
+static const uint8_t k_master128_cmos[BBC_MACHINE_CMOS_SIZE - CMOS_USER_BASE] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0xC9, 0xFF, 0xFF,
+    0x12, 0x00, 0x17, 0x0A, 0x1E, 0x05, 0x00, 0x35,
+    0xA6, 0x00
+};
+
 bbc_machine_t *bbc_machine_create(void)
 {
     bbc_machine_t *m = (bbc_machine_t *)calloc(1, sizeof(*m));
@@ -1072,10 +1084,8 @@ bbc_machine_t *bbc_machine_create(void)
     m->rtc[0x0Au] = 0x26u;
     m->rtc[0x0Bu] = 0x06u;
     m->rtc[0x0Du] = 0x80u;
-    m->rtc[0x13u] = 0xC0u;
-    m->rtc[0x14u] = 0x00u;
-    m->rtc[0x15u] = 0xFEu;
-    m->rtc[0x18u] = 0x07u;
+    memcpy(&m->rtc[CMOS_USER_BASE], k_master128_cmos,
+           sizeof(k_master128_cmos));
     setup_system_stubs(m);
     return m;
 }
