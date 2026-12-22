@@ -52,7 +52,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
 
 all: host
 
@@ -195,6 +195,11 @@ qemu-menu:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/qemu_menu.py $(QEMU_FLAGS)
+
+qemu-vnc:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	python3 tools/qa/qemu_vnc.py $(QEMU_FLAGS)
 
 clean:
 	rm -rf $(BUILD_DIR)

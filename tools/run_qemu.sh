@@ -12,6 +12,11 @@
 #   QEMU_SERIAL   serial log to write instead of build/qemu-serial.log
 #   QEMU_TIMEOUT  seconds before QEMU is stopped (default 600)
 #   QEMU_MONITOR  Unix socket for the QEMU monitor, so a test can send keys
+#   QEMU_VNC_PORT host port forwarded to the Pi's VNC port 5900 on 127.0.0.1;
+#                 adds a USB network adapter on QEMU's user network. Circle's
+#                 USB networking needs a QEMU with its dwc2 fix (see
+#                 docs/test-harness.md)
+#   QEMU_BIN      qemu-system-aarch64 to run (default: the one on PATH)
 #   EMU_LOCK      lock file shared by emulator runs on this machine
 #                 (default emu.lock in the system temp folder)
 set -euo pipefail
@@ -47,8 +52,13 @@ MONITOR_OPT=()
 if [ -n "${QEMU_MONITOR:-}" ]; then
     MONITOR_OPT=(-monitor "unix:$QEMU_MONITOR,server,nowait")
 fi
+NET_OPT=()
+if [ -n "${QEMU_VNC_PORT:-}" ]; then
+    NET_OPT=(-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$QEMU_VNC_PORT-:5900"
+             -device usb-net,netdev=net0)
+fi
 set +e
-flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" qemu-system-aarch64 \
+flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" "${QEMU_BIN:-qemu-system-aarch64}" \
     -M raspi3b \
     -kernel "$KERNEL" \
     -global bcm2835-fb.xres=1280 -global bcm2835-fb.yres=720 \
@@ -57,6 +67,7 @@ flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" qemu-system-aarch64 \
     -serial file:"$SERIAL" \
     -semihosting \
     "${MONITOR_OPT[@]}" \
+    "${NET_OPT[@]}" \
     -display "$DISPLAY_OPT"
 status=$?
 set -e
