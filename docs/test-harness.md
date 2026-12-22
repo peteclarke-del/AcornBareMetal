@@ -67,6 +67,17 @@ The test-facing interface needs these operations:
   underruns, Tube FIFO errors, 1 MHz bus errors, MMC timeouts and emulated CPU
   cycles.
 
+`make unit` runs the plain-C tests of the front-end code shared by the host
+and the Pi: video, keyboard map, configuration file, menu, floppy
+controllers and sound, plus the remote display pieces. `rfb` drives the VNC
+server through every handshake version, authentication, pixel formats and
+both encodings, byte by byte as well as whole; `des` checks the cipher
+against the textbook DES vector, a VNC challenge response, and that
+passwords stop at eight characters; `keysym` the character
+mapping and SHIFT forcing; `canvas` the frame and menu drawing. `make
+test-qa` also runs `tools/qa/rfb_client.py` against
+`build/rfb-host-server`, a host build of the same server.
+
 ## 3. Run modes
 
 | Mode | Where | Pacing | Use |
@@ -110,6 +121,7 @@ machine.
 | HDMI mode and 50 Hz vsync | No; the framebuffer has no real refresh |
 | Real-time behaviour and cycle timing | No; only the real Pi proves deadlines |
 | USB Greaseweazle | Only by passing a real device through to QEMU |
+| USB Ethernet | `usb-net` with user networking, but only with a QEMU whose dwc2 controller completes NAKed transfers (see below) |
 
 `make qemu-scenarios` runs the scenario suite inside the same image:
 `tools/qa/run.py --suite scenarios --target qemu` writes the scenarios
@@ -134,8 +146,20 @@ the menu with F11, puts the disc in drive 0 from the file browser, saves a
 BASIC program to it, saves the settings and switches to the Master 128,
 following each step in the serial log. Afterwards the card must hold the
 program in the disc image and the settings in `config/acorn.ini`. A
-picture of the open menu goes to `build/qemu-menu.ppm`. The serial log reports the field rate every
-250 fields. Runs take the shared emulator lock. GDB attaches through QEMU's `-s` option.
+picture of the open menu goes to `build/qemu-menu.ppm`. The serial log
+reports the field rate every 250 fields. Runs take the shared emulator lock.
+GDB attaches through QEMU's `-s` option.
+
+`make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to
+end. It boots a Model B card with `remote = on` and a password, forwards a
+host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`), and
+connects with `tools/qa/rfb_client.py`. A wrong password must be refused;
+then it waits for the MOS banner, types `MODE 1`, `COLOUR 129` and `CLS` as
+keysyms and expects a red screen, pastes `COLOUR 130` and `CLS` as clipboard
+text and expects yellow, and opens and closes the menu with F11 and Escape.
+Stock QEMU 10.2 drops the USB Ethernet's NAKed bulk transfers, so DHCP never
+completes; the check needs a QEMU with the dwc2 change Circle's own QEMU fork
+carries, named by `QEMU_BIN`.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
 input, SD and screen output. Pi timed mode on real hardware remains the only

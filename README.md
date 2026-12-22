@@ -72,6 +72,9 @@ between them.
   and its ROM and RAM slots, browses the SD card for disc images, sets write
   protect, presses BREAK or powers the machine off and on, and saves the
   settings to `config/acorn.ini`.
+- The Pi can run headless as a remote machine: a VNC server on the USB
+  Ethernet shows the screen and takes the keyboard and pasted text. Core 3
+  encodes the updates, so a viewer does not disturb the 50 Hz machine.
 - A scenario test harness runs the same C engine on the host and in the Pi
   image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
   720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
@@ -110,6 +113,60 @@ make pi-phase0 CIRCLEDIR=/path/to/circle
 [docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout
 and running the checks on the board.
 
+### Making a card
+
+`tools/make_card.py` builds a ready-to-boot SD card image: the Raspberry Pi
+firmware, the kernel, `config.txt`, `cmdline.txt`, the ROMs, and optionally a
+`config/acorn.ini` and disc images.
+
+```sh
+make card                                    # writes build/acorn-card.img
+tools/make_card.py --machine bplus --remote on --hostname beeb \
+    --disc elite.ssd --drive0 game.ssd --roms path/to/roms
+tools/make_card.py --list                    # candidate SD card devices
+sudo tools/make_card.py --device /dev/sdX    # build and write the card
+```
+
+The ROMs come from the asset index unless `--roms DIR` or `--rom
+NAME=PATH` give them, and the run reports which machines have the ROMs to
+boot. The firmware is downloaded once into `build/firmware/` (or use
+`--firmware DIR`), and the kernel is built for the Pi 3 unless `--kernel
+FILE` or `--no-build` is given. `--device` only accepts a whole, unmounted,
+removable disk of at most 256 GB, asks you to type the device name, then
+verifies what it wrote. On other systems write `build/acorn-card.img` with
+Raspberry Pi Imager (custom image) or balenaEtcher.
+
+### Remote display
+
+With `remote = on` in `config/acorn.ini` (or "Remote display" in the menu,
+or `--remote on` to `make_card.py`) the Pi brings up its Ethernet and serves
+the screen over VNC (RFB 3.3 to 3.8) on port 5900. Set `remote_password` (1
+to 8 characters) to require VNC authentication; without one any viewer on
+the network gets in. The address comes from DHCP unless `ip`, `netmask`,
+`gateway` and `dns` are set, and the machine announces itself by mDNS as
+`acorn.local` (change it with `hostname`). The menu row shows the address
+once the network is up.
+
+VNC traffic is not encrypted, so reach the Pi from elsewhere through an SSH
+tunnel to a host on its network:
+
+```sh
+ssh -L 5900:acorn.local:5900 user@gateway-host
+vncviewer localhost:5900
+```
+
+Viewer keys map by character, not position: typing `"` gives `"` whatever
+the viewer's layout. F1 to F9 are f1 to f9, F10 is f0, F12 is BREAK, End is
+COPY and F11 opens the menu, which works from the viewer as it does on the
+Pi. Clipboard text pasted into the viewer is typed into the machine, with
+newlines as RETURN. Sound stays on the Pi's HDMI.
+
+Encoding runs on core 3; the emulation loop only draws the frame into a
+canvas and hands it over, skipping a field when core 3 is still busy, and
+the network task gets a short turn once a field. The serial log prints a line every 250 fields with the busiest field
+time and the worst start delay; `resyncs` above zero there means the machine
+fell behind real time.
+
 The same image runs in QEMU's `raspi3b` machine, so most Pi testing can be
 done on the PC with the screen shown in a window. With the `aarch64-none-elf`
 toolchain on `PATH`:
@@ -119,12 +176,17 @@ make qemu-phase0       # platform checks in the Pi image
 make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
 make qemu-live         # the Model B in a QEMU window, ROMs from the asset index
 make qemu-menu         # drive the run-time menu with keys sent through QEMU
+make qemu-vnc          # log in over VNC, type, paste and open the menu
 ```
 
 `make qemu-live` writes `build/live-sd.img` with the ROMs and boots it. The
 keyboard maps by position on a UK layout: F1 to F9 are f1 to f9, F10 is f0,
-F11 opens the menu, F12 is BREAK and End is COPY. QEMU emulates the Pi well below full speed, so
-the machine runs slower than a real one there.
+F11 opens the menu, F12 is BREAK and End is COPY. QEMU emulates the Pi well
+below full speed, so the machine runs slower than a real one there.
+
+`make qemu-vnc` needs a QEMU whose dwc2 USB host controller completes NAKed
+transfers, as Circle expects; stock QEMU 10.2 drops the USB Ethernet's
+replies. Point `QEMU_BIN` at a build with that change.
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".

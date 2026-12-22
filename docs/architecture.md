@@ -724,6 +724,7 @@ Core 3 handles everything that can block on wall-clock or file I/O:
   reads and writes.
 - Feeding the audio ring from the mixer and refilling cleared buffers.
 - Logging, telemetry and persistent CMOS writes.
+- Encoding remote display updates (section 7.7).
 
 No file operation runs on core 0. A WD1770 or SCSI command is turned into a
 sector request. Core 3 completes it asynchronously and posts a completion with
@@ -863,6 +864,40 @@ old one, so a failed write leaves the old file whole and the changes stay in
 memory to be tried again. A write-protected image rejects writes as a real
 disc would. The write-back runs on the emulation core for now; it moves to
 core 3 later.
+
+**Remote display.** With `remote = on` the Pi serves the screen over VNC on
+port 5900, so it can run headless on the network:
+
+```ini
+remote = on
+remote_password = acorn
+hostname = acorn
+# ip, netmask, gateway and dns fix the address; DHCP otherwise
+```
+
+The RFB server (`src/frontend/rfb_server.c`) is a byte-stream state machine
+with no sockets, tested on the host. It speaks RFB 3.3, 3.7 and 3.8, with no
+security or VNC authentication (challenges from the hardware RNG), Raw and
+Hextile encodings, any true-colour pixel format and colour-map mode, and it
+sends only the 16x16 tiles that changed. The frame is a 640x512 canvas of
+palette indices (`src/frontend/bbc_canvas.c`): eight BBC colours plus four
+ink and four paper colours for the menu, which the remote viewer sees too.
+
+On the Pi (`src/platform_circle/remote.cpp`) Circle's network stack runs as a
+cooperative task on core 0, which the emulation loop yields to once a field.
+The loop draws the canvas and bumps a frame counter; the network task copies
+the canvas and hands it to core 3, which encodes the update while core 0
+emulates the next field. If core 3 is still busy the update waits and the
+next one carries the later frame, so a slow viewer drops frames rather than
+slowing the machine. Received keys go through a ring that the loop drains
+once a field, at most one key change every other field so the MOS keyboard
+scan sees each press.
+
+Viewer keys arrive as X11 keysyms and map by character
+(`src/frontend/bbc_keysym.c`): the mapping picks the BBC key and forces
+SHIFT on or off as the character needs, so `"` types `"` whatever the
+viewer's layout. Clipboard text is typed through the same path as the menu's
+text entry. Sound is not sent.
 
 **Greaseweazle.** A Greaseweazle on a Pi USB port reads real BBC and Electron
 floppies. Core 3 speaks the Greaseweazle USB protocol, captures flux and

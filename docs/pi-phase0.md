@@ -91,7 +91,9 @@ PREFIX64=aarch64-none-elf- tools/build_pi_phase0.sh /path/to/circle
 
 ## Make the SD card
 
-Copy these files to the root of the FAT32 partition:
+`make card` (`tools/make_card.py`, see the README) builds a whole card image
+for the live machine and can write it to a card. For the platform checks,
+copy these files to the root of the FAT32 partition:
 
 ```text
 bootcode.bin
