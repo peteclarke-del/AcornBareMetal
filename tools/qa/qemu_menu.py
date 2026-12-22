@@ -175,7 +175,7 @@ def drive(machine: Machine, have_master: bool) -> None:
         return
     machine.key("home")
     machine.key("down")
-    machine.key("right")
+    machine.key("right", 2)
     machine.key("down", 6)
     machine.key("ret")
     machine.wait_for(f"live: {DISC} in drive 0")
