@@ -1,0 +1,131 @@
+/* Unit tests for the remote display's canvas. */
+#include "bbc_canvas.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(cond)                                                       \
+    do {                                                                  \
+        if (!(cond)) {                                                    \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);        \
+            failures++;                                                   \
+        }                                                                 \
+    } while (0)
+
+#define AT(canvas, x, y) (canvas)[(y) * BBC_CANVAS_WIDTH + (x)]
+
+static void test_frame(void)
+{
+    static uint8_t canvas[BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT];
+    bbc_frame_t *frame = calloc(1, sizeof(*frame));
+
+    CHECK(frame != NULL);
+    memset(canvas, 9, sizeof(canvas));
+    /* 320 x 100 bitmap lines, each shown twice: 200 rows centred. */
+    frame->width = 320;
+    frame->height = 100;
+    frame->line_repeat = 2;
+    for (int y = 0; y < 100; y++) {
+        for (int x = 0; x < 320; x++) {
+            frame->pixels[y * 320 + x] = (uint8_t)(1 + (x + y) % 7);
+        }
+    }
+    bbc_canvas_frame(canvas, frame);
+    CHECK(AT(canvas, 0, 0) == 0 && AT(canvas, 639, 511) == 0);
+    CHECK(AT(canvas, 159, 155) == 0 && AT(canvas, 160, 155) == 0);
+    CHECK(AT(canvas, 160, 156) == 1 && AT(canvas, 160, 157) == 1);
+    CHECK(AT(canvas, 161, 158) == 1 + (1 + 1) % 7);
+    CHECK(AT(canvas, 479, 355) == 1 + (319 + 99) % 7);
+    CHECK(AT(canvas, 480, 355) == 0 && AT(canvas, 479, 356) == 0);
+
+    /* A full teletext field fills the canvas. */
+    frame->width = 640;
+    frame->height = 512;
+    frame->line_repeat = 1;
+    frame->teletext = 1;
+    memset(frame->pixels, 5, sizeof(frame->pixels));
+    bbc_canvas_frame(canvas, frame);
+    CHECK(AT(canvas, 0, 0) == 5 && AT(canvas, 639, 511) == 5);
+
+    /* Too tall with repeat 2: cut, not overrun. */
+    frame->height = 400;
+    frame->line_repeat = 2;
+    bbc_canvas_frame(canvas, frame);
+    CHECK(AT(canvas, 0, 0) == 5 && AT(canvas, 639, 511) == 5);
+    free(frame);
+}
+
+static void test_palette(void)
+{
+    uint32_t p[BBC_CANVAS_COLOURS];
+
+    bbc_canvas_palette(p);
+    CHECK(p[0] == bbc_video_rgb(0) && p[7] == bbc_video_rgb(7));
+    CHECK(p[BBC_CANVAS_INK(BBC_MENU_CELL_TEXT)] == 0xFFFFFFu);
+    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)] == 0x102050u);
+    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_TITLE)] == 0x30B0D0u);
+    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_SELECTED)] == 0xF0D040u);
+    CHECK(p[BBC_CANVAS_INK(BBC_MENU_CELL_DIM)] == 0xA8B0C0u);
+}
+
+/* A glyph with ink only on its top row, and none for a space. */
+static int fake_glyph(void *context, char c, unsigned x, unsigned y)
+{
+    (*(int *)context)++;
+    return c != ' ' && y == 0 && x < 8;
+}
+
+static void test_menu(void)
+{
+    static uint8_t canvas[BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT];
+    static bbc_menu_t menu;
+    int calls = 0;
+    unsigned x0 = (BBC_CANVAS_WIDTH - (BBC_MENU_COLS * 8 + 16)) / 2;
+    unsigned y0 = (BBC_CANVAS_HEIGHT - (BBC_MENU_ROWS * 16 + 16)) / 2;
+
+    memset(menu.text, ' ', sizeof(menu.text));
+    for (int r = 0; r < BBC_MENU_ROWS; r++) {
+        menu.text[r][BBC_MENU_COLS] = '\0';
+    }
+    memset(menu.cell, BBC_MENU_CELL_TEXT, sizeof(menu.cell));
+    menu.text[0][0] = 'M';
+    menu.cell[0][0] = BBC_MENU_CELL_TITLE;
+    menu.text[2][1] = 'x';
+    menu.cell[2][1] = BBC_MENU_CELL_SELECTED;
+    menu.cell[2][2] = BBC_MENU_CELL_DIM;
+    bbc_canvas_menu(canvas, &menu, fake_glyph, &calls);
+    CHECK(calls == BBC_MENU_COLS * BBC_MENU_ROWS * 128);
+    CHECK(AT(canvas, 0, 0) == 0 && AT(canvas, 639, 511) == 0);
+    CHECK(AT(canvas, x0 - 1, y0) == 0 && AT(canvas, x0, y0) ==
+          BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT));
+    CHECK(AT(canvas, x0 + 7, y0 + 7) == BBC_CANVAS_PAPER(0));
+    /* The first cell: title ink on its top row, paper below. */
+    CHECK(AT(canvas, x0 + 8, y0 + 8) == BBC_CANVAS_INK(BBC_MENU_CELL_TITLE));
+    CHECK(AT(canvas, x0 + 15, y0 + 8) == BBC_CANVAS_INK(BBC_MENU_CELL_TITLE));
+    CHECK(AT(canvas, x0 + 8, y0 + 9) == BBC_CANVAS_PAPER(BBC_MENU_CELL_TITLE));
+    CHECK(AT(canvas, x0 + 16, y0 + 8) == BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT));
+    /* Row 2, column 1 is selected; its neighbour is a dim space. */
+    CHECK(AT(canvas, x0 + 8 + 8, y0 + 8 + 32) ==
+          BBC_CANVAS_INK(BBC_MENU_CELL_SELECTED));
+    CHECK(AT(canvas, x0 + 8 + 16, y0 + 8 + 32) ==
+          BBC_CANVAS_PAPER(BBC_MENU_CELL_DIM));
+    CHECK(AT(canvas, x0 + 8 + 447, y0 + 8 + 447) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, x0 + 8 + 448, y0 + 8 + 447) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, x0 + 16 + 448, y0 + 8 + 447) == 0);
+}
+
+int main(void)
+{
+    test_frame();
+    test_palette();
+    test_menu();
+    if (failures != 0) {
+        printf("canvas: %d failures\n", failures);
+        return 1;
+    }
+    printf("canvas: all tests passed\n");
+    return 0;
+}

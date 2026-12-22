@@ -37,6 +37,7 @@ SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 KEYSYM_TEST_BIN := $(BUILD_DIR)/keysym-test
+CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
@@ -51,7 +52,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym config menu des rfb fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
 
 all: host
 
@@ -74,7 +75,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym config menu des rfb fdc sound
+unit: video keymap keysym canvas config menu des rfb fdc sound
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -96,6 +97,13 @@ keysym: $(KEYSYM_TEST_BIN)
 $(KEYSYM_TEST_BIN): test/frontend/keysym_test.c src/frontend/bbc_keysym.c src/frontend/bbc_keysym.h src/frontend/bbc_keymap.c src/frontend/bbc_keymap.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keysym_test.c src/frontend/bbc_keysym.c src/frontend/bbc_keymap.c -o $@ $(LDFLAGS)
+
+canvas: $(CANVAS_TEST_BIN)
+	$(CANVAS_TEST_BIN)
+
+$(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_canvas.h src/frontend/bbc_menu.h src/frontend/bbc_config.h src/emulator/bbc_video.c $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/emulator/bbc_video.c -o $@ $(LDFLAGS)
 
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)

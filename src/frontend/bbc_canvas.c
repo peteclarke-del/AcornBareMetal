@@ -1,0 +1,91 @@
+#include "bbc_canvas.h"
+
+#include <string.h>
+
+void bbc_canvas_frame(uint8_t *canvas, const bbc_frame_t *frame)
+{
+    unsigned repeat = frame->line_repeat != 0u ? frame->line_repeat : 1u;
+    unsigned width = frame->width;
+    unsigned lines = (unsigned)frame->height * repeat;
+    unsigned x0;
+    unsigned y0;
+
+    memset(canvas, 0, (size_t)BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT);
+    if (width > BBC_CANVAS_WIDTH)
+    {
+        width = BBC_CANVAS_WIDTH;
+    }
+    if (lines > BBC_CANVAS_HEIGHT)
+    {
+        lines = BBC_CANVAS_HEIGHT;
+    }
+    x0 = (BBC_CANVAS_WIDTH - width) / 2u;
+    y0 = (BBC_CANVAS_HEIGHT - lines) / 2u;
+    for (unsigned y = 0; y < lines; y++)
+    {
+        const uint8_t *src = &frame->pixels[(y / repeat) * frame->width];
+
+        memcpy(&canvas[(size_t)(y0 + y) * BBC_CANVAS_WIDTH + x0], src, width);
+    }
+}
+
+void bbc_canvas_palette(uint32_t palette[BBC_CANVAS_COLOURS])
+{
+    static const uint32_t ink[4] = BBC_CANVAS_MENU_INK_RGB;
+    static const uint32_t paper[4] = BBC_CANVAS_MENU_PAPER_RGB;
+
+    for (uint8_t c = 0; c < 8u; c++)
+    {
+        palette[c] = bbc_video_rgb(c);
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        palette[BBC_CANVAS_INK(i)] = ink[i];
+        palette[BBC_CANVAS_PAPER(i)] = paper[i];
+    }
+}
+
+void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
+                     bbc_canvas_glyph_fn glyph, void *context)
+{
+    enum
+    {
+        CW = BBC_CANVAS_GLYPH_WIDTH,
+        CH = BBC_CANVAS_GLYPH_HEIGHT,
+        B = BBC_CANVAS_MENU_BORDER,
+        PANEL_W = BBC_MENU_COLS * CW + 2 * B,
+        PANEL_H = BBC_MENU_ROWS * CH + 2 * B
+    };
+    unsigned x0 = (BBC_CANVAS_WIDTH - PANEL_W) / 2u;
+    unsigned y0 = (BBC_CANVAS_HEIGHT - PANEL_H) / 2u;
+
+    memset(canvas, 0, (size_t)BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT);
+    for (unsigned y = 0; y < PANEL_H; y++)
+    {
+        memset(&canvas[(size_t)(y0 + y) * BBC_CANVAS_WIDTH + x0],
+               BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT), PANEL_W);
+    }
+    for (int row = 0; row < BBC_MENU_ROWS; row++)
+    {
+        for (int col = 0; col < BBC_MENU_COLS; col++)
+        {
+            unsigned cell = menu->cell[row][col] & 3u;
+            char c = menu->text[row][col];
+            unsigned left = x0 + B + (unsigned)col * CW;
+            unsigned top = y0 + B + (unsigned)row * CH;
+
+            for (unsigned y = 0; y < CH; y++)
+            {
+                uint8_t *out = &canvas[(size_t)(top + y) * BBC_CANVAS_WIDTH +
+                                       left];
+
+                for (unsigned x = 0; x < CW; x++)
+                {
+                    out[x] = (uint8_t)(glyph(context, c, x, y)
+                                           ? BBC_CANVAS_INK(cell)
+                                           : BBC_CANVAS_PAPER(cell));
+                }
+            }
+        }
+    }
+}
