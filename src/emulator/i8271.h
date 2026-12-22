@@ -1,0 +1,77 @@
+#ifndef I8271_H
+#define I8271_H
+
+/* Intel 8271 floppy disc controller of the Model B, run in non-DMA mode as
+ * Acorn DFS uses it. Discs are sector images (.ssd, .dsd) of 10 sectors of
+ * 256 bytes per track. The image buffers belong to the caller; writes land
+ * in them and set the drive's dirty flag. Time is counted in 2 MHz cycles. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define I8271_DRIVES 2
+#define I8271_SECTORS 10
+#define I8271_SECTOR_SIZE 256u
+#define I8271_TRACK_SIZE (I8271_SECTORS * I8271_SECTOR_SIZE)
+#define I8271_IDLE UINT64_MAX
+
+typedef struct
+{
+    uint8_t *data;
+    size_t size;
+    int sides;
+    int tracks;
+    int writable;
+    int dirty;
+    int head;
+} i8271_drive_t;
+
+typedef struct
+{
+    i8271_drive_t drive[I8271_DRIVES];
+
+    uint8_t status;
+    uint8_t result;
+    uint8_t data;
+    uint8_t command;
+    uint8_t params[5];
+    int param_count;
+    int params_needed;
+
+    uint8_t special[0x40];
+    uint8_t step_rate;
+    uint8_t settle;
+
+    int phase;
+    uint64_t due;
+    int unit;
+    int side;
+    int track;
+    int sector;
+    int sectors_left;
+    unsigned sector_bytes;
+    unsigned byte_index;
+    int size_mismatch;
+    uint8_t format_id[4];
+} i8271_t;
+
+/* i8271_init clears everything, including the drives. i8271_reset is the
+ * chip's reset line: it stops any command and keeps the discs in place. */
+void i8271_init(i8271_t *fdc);
+void i8271_reset(i8271_t *fdc);
+uint8_t i8271_read(i8271_t *fdc, unsigned reg, uint64_t now);
+void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now);
+void i8271_run(i8271_t *fdc, uint64_t now);
+
+/* High while the INT output is asserted; the Model B wires it to NMI. */
+int i8271_irq(const i8271_t *fdc);
+
+/* Insert an image of one or two sides (two-sided images interleave the
+ * sides track by track, as .dsd files do). A short image reads as zeros
+ * past its end and drops writes there, so pad it to its full size before
+ * inserting it writable. Returns 0, or -1 for a bad drive or side count. */
+int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
+                 int sides, int writable);
+void i8271_eject(i8271_t *fdc, int drive);
+
+#endif
