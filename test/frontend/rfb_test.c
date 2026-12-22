@@ -19,6 +19,16 @@ static int failures;
 #define W 50
 #define H 37
 
+static uint32_t rng_state = 12345;
+
+static uint32_t rnd(void)
+{
+    rng_state ^= rng_state << 13;
+    rng_state ^= rng_state >> 17;
+    rng_state ^= rng_state << 5;
+    return rng_state;
+}
+
 static uint32_t palette[RFB_PALETTE];
 static uint8_t canvas[W * H];
 
@@ -307,12 +317,410 @@ static void test_bad_version_and_type(void)
     conn_close();
 }
 
+/* Client message builders */
+
+typedef struct {
+    unsigned bpp, big_endian, true_colour;
+    unsigned max[3], shift[3];
+} pixfmt_t;
+
+static const pixfmt_t fmt_rgb32 = { 32, 0, 1, { 255, 255, 255 }, { 16, 8, 0 } };
+
+static void send_pixel_format(const pixfmt_t *f)
+{
+    uint8_t m[20] = { 0 };
+
+    m[4] = (uint8_t)f->bpp;
+    m[5] = (uint8_t)(f->bpp == 32 ? 24 : f->bpp);
+    m[6] = (uint8_t)f->big_endian;
+    m[7] = (uint8_t)f->true_colour;
+    m[8] = (uint8_t)(f->max[0] >> 8);
+    m[9] = (uint8_t)f->max[0];
+    m[10] = (uint8_t)(f->max[1] >> 8);
+    m[11] = (uint8_t)f->max[1];
+    m[12] = (uint8_t)(f->max[2] >> 8);
+    m[13] = (uint8_t)f->max[2];
+    m[14] = (uint8_t)f->shift[0];
+    m[15] = (uint8_t)f->shift[1];
+    m[16] = (uint8_t)f->shift[2];
+    CHECK(feed(m, 20) == 0);
+}
+
+static void send_encodings(const int32_t *list, unsigned n)
+{
+    uint8_t m[4 + 4 * 16] = { 2, 0, 0, (uint8_t)n };
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        put32be(m + 4 + 4 * i, (uint32_t)list[i]);
+    }
+    CHECK(feed(m, 4 + 4 * n) == 0);
+}
+
+static void send_request(int incremental, unsigned x, unsigned y, unsigned w,
+                         unsigned h)
+{
+    uint8_t m[10] = { 3, (uint8_t)incremental, (uint8_t)(x >> 8), (uint8_t)x,
+                      (uint8_t)(y >> 8), (uint8_t)y, (uint8_t)(w >> 8),
+                      (uint8_t)w, (uint8_t)(h >> 8), (uint8_t)h };
+
+    CHECK(feed(m, 10) == 0);
+}
+
 static void send_key(uint32_t keysym, int down)
 {
     uint8_t m[8] = { 4, (uint8_t)down, 0, 0 };
 
     put32be(m + 4, keysym);
     CHECK(feed(m, 8) == 0);
+}
+
+/* Update decoder */
+
+typedef struct {
+    unsigned rects;
+    unsigned rx[2048], ry[2048], rw[2048], rh[2048];
+    unsigned maps;
+    uint32_t map[RFB_PALETTE][3];
+    int hextile_rects, raw_rects;
+} decoded_t;
+
+typedef struct {
+    const uint8_t *p;
+    size_t left;
+    int bad;
+} cursor_t;
+
+static const uint8_t *take(cursor_t *c, size_t n)
+{
+    const uint8_t *r = c->p;
+
+    if (n > c->left) {
+        c->bad = 1;
+        return NULL;
+    }
+    c->p += n;
+    c->left -= n;
+    return r;
+}
+
+static uint32_t read_pixel(cursor_t *c, const pixfmt_t *f)
+{
+    unsigned n = f->bpp / 8, i;
+    const uint8_t *b = take(c, n);
+    uint32_t v = 0;
+
+    if (!b) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        v |= (uint32_t)b[f->big_endian ? n - 1 - i : i] << (8 * i);
+    }
+    return v;
+}
+
+static void fill_rect(uint32_t *fb, unsigned x, unsigned y, unsigned w,
+                      unsigned h, uint32_t v)
+{
+    unsigned i, j;
+
+    for (j = 0; j < h; j++) {
+        for (i = 0; i < w; i++) {
+            fb[(y + j) * W + x + i] = v;
+        }
+    }
+}
+
+static void decode_hextile(cursor_t *c, const pixfmt_t *f, uint32_t *fb,
+                           unsigned rx, unsigned ry, unsigned rw, unsigned rh)
+{
+    uint32_t bg = 0, fg = 0;
+    unsigned ty, tx;
+
+    for (ty = ry; ty < ry + rh && !c->bad; ty += 16) {
+        unsigned th = ry + rh - ty < 16 ? ry + rh - ty : 16;
+
+        for (tx = rx; tx < rx + rw && !c->bad; tx += 16) {
+            unsigned tw = rx + rw - tx < 16 ? rx + rw - tx : 16;
+            const uint8_t *fl = take(c, 1);
+            unsigned flags, n, i;
+
+            if (!fl) {
+                return;
+            }
+            flags = *fl;
+            if (flags & 0xE0) {
+                c->bad = 1;
+                return;
+            }
+            if (flags & 1) {
+                for (i = 0; i < tw * th; i++) {
+                    fb[(ty + i / tw) * W + tx + i % tw] = read_pixel(c, f);
+                }
+                continue;
+            }
+            if (flags & 2) {
+                bg = read_pixel(c, f);
+            }
+            if (flags & 4) {
+                fg = read_pixel(c, f);
+            }
+            fill_rect(fb, tx, ty, tw, th, bg);
+            if (flags & 8) {
+                const uint8_t *cnt = take(c, 1);
+
+                if (!cnt) {
+                    return;
+                }
+                for (n = 0; n < *cnt; n++) {
+                    uint32_t v = (flags & 16) ? read_pixel(c, f) : fg;
+                    const uint8_t *xy = take(c, 2);
+
+                    if (!xy) {
+                        return;
+                    }
+                    if ((xy[0] >> 4) + (xy[1] >> 4) + 1 > (int)tw ||
+                        (xy[0] & 15) + (xy[1] & 15) + 1 > (int)th) {
+                        c->bad = 1;
+                        return;
+                    }
+                    fill_rect(fb, tx + (xy[0] >> 4), ty + (xy[0] & 15),
+                              (xy[1] >> 4) + 1, (xy[1] & 15) + 1, v);
+                }
+            }
+        }
+    }
+}
+
+/* Decodes all of sess.out; 0 when it parses exactly. */
+static int decode_all(const pixfmt_t *f, uint32_t *fb, decoded_t *d)
+{
+    cursor_t c = { sess.out, sess.out_len, 0 };
+
+    memset(d, 0, sizeof *d);
+    while (c.left > 0 && !c.bad) {
+        const uint8_t *h = take(&c, 1);
+
+        if (*h == 1) {
+            const uint8_t *m = take(&c, 5);
+            unsigned i;
+
+            if (!m || get16be(m + 1) != 0 || get16be(m + 3) != RFB_PALETTE) {
+                return -1;
+            }
+            for (i = 0; i < RFB_PALETTE; i++) {
+                const uint8_t *e = take(&c, 6);
+
+                if (!e) {
+                    return -1;
+                }
+                d->map[i][0] = get16be(e);
+                d->map[i][1] = get16be(e + 2);
+                d->map[i][2] = get16be(e + 4);
+            }
+            d->maps++;
+        } else if (*h == 0) {
+            const uint8_t *m = take(&c, 3);
+            unsigned n, i;
+
+            if (!m) {
+                return -1;
+            }
+            n = get16be(m + 1);
+            for (i = 0; i < n && !c.bad; i++) {
+                const uint8_t *r = take(&c, 12);
+                unsigned x, y, w, hh;
+
+                if (!r) {
+                    return -1;
+                }
+                x = get16be(r);
+                y = get16be(r + 2);
+                w = get16be(r + 4);
+                hh = get16be(r + 6);
+                if (w == 0 || hh == 0 || x + w > W || y + hh > H ||
+                    d->rects >= 2048) {
+                    return -1;
+                }
+                d->rx[d->rects] = x;
+                d->ry[d->rects] = y;
+                d->rw[d->rects] = w;
+                d->rh[d->rects] = hh;
+                d->rects++;
+                if (get32be(r + 8) == 5) {
+                    d->hextile_rects++;
+                    decode_hextile(&c, f, fb, x, y, w, hh);
+                } else if (get32be(r + 8) == 0) {
+                    unsigned px;
+
+                    d->raw_rects++;
+                    for (px = 0; px < w * hh; px++) {
+                        fb[(y + px / w) * W + x + px % w] = read_pixel(&c, f);
+                    }
+                } else {
+                    return -1;
+                }
+            }
+        } else {
+            return -1;
+        }
+    }
+    return c.bad ? -1 : 0;
+}
+
+static uint32_t expect_pixel(const pixfmt_t *f, unsigned index)
+{
+    unsigned c[3], i;
+    uint32_t v = 0;
+
+    if (!f->true_colour) {
+        return index;
+    }
+    c[0] = (palette[index] >> 16) & 255;
+    c[1] = (palette[index] >> 8) & 255;
+    c[2] = palette[index] & 255;
+    for (i = 0; i < 3; i++) {
+        v |= (uint32_t)((c[i] * f->max[i] + 127) / 255) << f->shift[i];
+    }
+    return v;
+}
+
+static int matches(const pixfmt_t *f, const uint32_t *fb)
+{
+    unsigned i;
+
+    for (i = 0; i < W * H; i++) {
+        if (fb[i] != expect_pixel(f, canvas[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static uint32_t fbuf[W * H];
+
+static void clear_fb(void)
+{
+    memset(fbuf, 0xAA, sizeof fbuf);
+}
+
+/* Requests the whole screen, takes the update and decodes it. */
+static int full_update(const pixfmt_t *f, decoded_t *d)
+{
+    sess.out_len = 0;
+    send_request(0, 0, 0, W, H);
+    if (!rfb_server_update(sess.server, canvas, palette)) {
+        return -1;
+    }
+    drain();
+    return decode_all(f, fbuf, d);
+}
+
+static void random_canvas(void)
+{
+    unsigned i;
+
+    for (i = 0; i < W * H; i++) {
+        canvas[i] = (uint8_t)(rnd() % RFB_PALETTE);
+    }
+}
+
+static void structured_canvas(unsigned kind)
+{
+    unsigned x, y;
+
+    for (y = 0; y < H; y++) {
+        for (x = 0; x < W; x++) {
+            unsigned v = 0;
+
+            switch (kind) {
+            case 0:
+                v = 0;
+                break;
+            case 1:
+                v = ((x / 7) + (y / 5)) % 4;
+                break;
+            case 2:
+                v = (x + y) % RFB_PALETTE;
+                break;
+            case 3:
+                v = (x >= 10 && x < 30 && y >= 3 && y < 20) ? 7 : 2;
+                break;
+            default:
+                v = ((x / 3 + y / 3) & 1) ? 15 : 1;
+                break;
+            }
+            canvas[y * W + x] = (uint8_t)v;
+        }
+    }
+}
+
+static void test_formats(void)
+{
+    static const pixfmt_t formats[] = {
+        { 32, 0, 1, { 255, 255, 255 }, { 16, 8, 0 } },
+        { 32, 1, 1, { 255, 255, 255 }, { 16, 8, 0 } },
+        { 32, 0, 1, { 255, 255, 255 }, { 0, 8, 16 } },
+        { 32, 1, 1, { 255, 255, 255 }, { 24, 16, 8 } },
+        { 16, 0, 1, { 31, 63, 31 }, { 11, 5, 0 } },
+        { 16, 1, 1, { 31, 63, 31 }, { 11, 5, 0 } },
+        { 16, 0, 1, { 15, 15, 15 }, { 8, 4, 0 } },
+        { 8, 0, 1, { 7, 7, 3 }, { 0, 3, 6 } },
+        { 8, 1, 1, { 3, 3, 3 }, { 4, 2, 0 } },
+        { 32, 0, 1, { 1000, 2000, 3000 }, { 20, 10, 0 } },
+    };
+    unsigned f, canvases, enc;
+
+    for (f = 0; f < sizeof formats / sizeof formats[0]; f++) {
+        for (enc = 0; enc < 3; enc++) {
+            for (canvases = 0; canvases < 8; canvases++) {
+                decoded_t d;
+                int32_t list[3] = { 5, 0, -223 };
+
+                CHECK(handshake(8, NULL, 0, "") == 0);
+                send_pixel_format(&formats[f]);
+                if (enc == 0) {
+                    list[0] = 0;
+                    send_encodings(list, 1);
+                } else if (enc == 1) {
+                    send_encodings(list, 3);
+                }
+                if (canvases < 3) {
+                    random_canvas();
+                } else {
+                    structured_canvas(canvases - 3);
+                }
+                clear_fb();
+                CHECK(full_update(&formats[f], &d) == 0);
+                CHECK(matches(&formats[f], fbuf));
+                CHECK(enc == 1 ? d.raw_rects == 0 : d.hextile_rects == 0);
+                conn_close();
+            }
+        }
+    }
+}
+
+static void test_known_pixels(void)
+{
+    static const pixfmt_t f565 = { 16, 0, 1, { 31, 63, 31 }, { 11, 5, 0 } };
+    decoded_t d;
+    int32_t raw = 0;
+
+    palette[3] = 0xFF8040;
+    CHECK(expect_pixel(&f565, 3) == 0xFC08);
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    send_encodings(&raw, 1);
+    send_pixel_format(&f565);
+    memset(canvas, 3, sizeof canvas);
+    CHECK(full_update(&f565, &d) == 0);
+    CHECK(d.raw_rects == 3 && d.rw[0] == W && d.rh[0] == 16);
+    {
+        size_t at = 4 + 12;
+
+        CHECK(sess.out[at] == 0x08 && sess.out[at + 1] == 0xFC);
+    }
+    conn_close();
+    init_palette();
 }
 
 static void test_callbacks(void)
@@ -361,6 +769,43 @@ static void test_callbacks(void)
     conn_close();
 }
 
+static void test_byte_at_a_time(void)
+{
+    decoded_t d;
+
+    CHECK(handshake(8, NULL, 1, "") == 0);
+    {
+        uint8_t m[20 + 12 + 10 + 8], *p = m;
+        static const uint8_t setpf[20] = {
+            0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0,
+            0, 0, 0
+        };
+        static const uint8_t setenc[12] = { 2, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0,
+                                            0 };
+        static const uint8_t req[10] = { 3, 0, 0, 0, 0, 0, 0, W, 0, H };
+        static const uint8_t key[8] = { 4, 1, 0, 0, 0, 0, 0, 'x' };
+
+        memcpy(p, setpf, 20);
+        p += 20;
+        memcpy(p, setenc, 12);
+        p += 12;
+        memcpy(p, req, 10);
+        p += 10;
+        memcpy(p, key, 8);
+        CHECK(feed_slowly(m, sizeof m) == 0);
+        CHECK(sess.nkeys == 1 && sess.keys[0] == 'x');
+        random_canvas();
+        sess.out_len = 0;
+        CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+        drain();
+        clear_fb();
+        CHECK(decode_all(&fmt_rgb32, fbuf, &d) == 0);
+        CHECK(matches(&fmt_rgb32, fbuf));
+        CHECK(d.hextile_rects == (int)d.rects);
+    }
+    conn_close();
+}
+
 static void test_bad_input(void)
 {
     uint8_t pf[20] = { 0 };
@@ -390,6 +835,28 @@ static void test_bad_input(void)
     conn_close();
 }
 
+static void test_worst_case_size(void)
+{
+    /* Every tile differs from its neighbours and uses many colours: the
+     * output must stay within the buffer. */
+    decoded_t d;
+    unsigned f;
+    static const pixfmt_t formats[] = {
+        { 32, 0, 1, { 255, 255, 255 }, { 16, 8, 0 } },
+        { 16, 0, 1, { 31, 63, 31 }, { 11, 5, 0 } },
+    };
+
+    for (f = 0; f < 2; f++) {
+        CHECK(handshake(8, NULL, 0, "") == 0);
+        send_pixel_format(&formats[f]);
+        random_canvas();
+        CHECK(full_update(&formats[f], &d) == 0);
+        CHECK(matches(&formats[f], fbuf));
+        CHECK(sess.out_len < (size_t)W * H * 4 + 1024);
+        conn_close();
+    }
+}
+
 int main(void)
 {
     init_palette();
@@ -397,8 +864,12 @@ int main(void)
     test_random_challenge();
     test_wrong_password();
     test_bad_version_and_type();
+    test_formats();
+    test_known_pixels();
     test_callbacks();
+    test_byte_at_a_time();
     test_bad_input();
+    test_worst_case_size();
     if (failures) {
         printf("%d failure(s)\n", failures);
         return 1;
