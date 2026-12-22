@@ -98,6 +98,12 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
 int bbc_machine_text_contains(const bbc_machine_t *machine,
                               const char *text);
 int bbc_machine_cassette_motor(const bbc_machine_t *machine);
+/* Cassette output edges since the last motor-on, in 16 MHz ticks from that
+ * edge, with the level at motor-on and the elapsed ticks. Empty if the
+ * motor has not been on. */
+const uint64_t *bbc_machine_tape_output(const bbc_machine_t *machine,
+                                       size_t *count, int *initial_level,
+                                       uint64_t *duration_ticks);
 const uint8_t *bbc_machine_serial_tx(const bbc_machine_t *machine,
                                      size_t *size_out);
 const uint8_t *bbc_machine_printer_bytes(const bbc_machine_t *machine,

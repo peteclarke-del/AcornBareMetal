@@ -575,11 +575,13 @@ scenario timeout of 500 fields (10 s emulated).
 ### 12.4 `saved` capture in `storage.cassette.save_load_roundtrip`
 
 This capture is produced at run time by `capture_tape saved` after MOS
-`SAVE "TAPEDEMO"` records the BASIC program `10 PRINT "TAPE ROUNDTRIP"`. It
+`SAVE "TAPEDEMO"` records the BASIC program `10 PRINT "TAPE ROUNDTRIP"` and
+stops the motor. MOS writes about 5 s of leader before the block and keeps
+the motor running for about 5 s after it. It
 uses the same format and the recording rule above. `replay_tape saved` feeds
 it back after a cold reset for `LOAD "TAPEDEMO"` and `LIST`. The original
-`master128_system_rom` asset must stay read-only; the capture is a new file in
-the runner capture folder.
+`master128_system_rom` asset must stay read-only; the runner keeps the capture
+in memory until the scenario ends.
 
 ## 13. `dfs_blank_80t_disc`
 

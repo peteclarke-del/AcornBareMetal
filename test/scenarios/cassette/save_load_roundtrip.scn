@@ -3,7 +3,7 @@ id: storage.cassette.save_load_roundtrip
 tags: storage, cassette, mos, phase2
 model: master128
 requires: master128_system_rom
-timeout_fields: 800
+timeout_fields: 1400
 run_in: host
 
 steps:
@@ -18,12 +18,10 @@ steps:
   run_until_text "RECORD"
   press RETURN
   run_fields 40
-  capture_tape saved
   expect_cassette_motor on
-  type "*MOTOR 0"
-  press RETURN
-  run_fields 2
+  run_fields 560
   expect_cassette_motor off
+  capture_tape saved
   reset cold
   run_until_text "BASIC"
   type "*TAPE"
@@ -31,7 +29,7 @@ steps:
   replay_tape saved
   type "LOAD \"TAPEDEMO\""
   press RETURN
-  run_fields 80
+  run_fields 320
   type "LIST"
   press RETURN
   run_until_text "TAPE ROUNDTRIP"

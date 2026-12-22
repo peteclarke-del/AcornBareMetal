@@ -88,6 +88,16 @@ static uint8_t *read_asset_file(const char *path, size_t *size_out)
  * asset files stay as they were. */
 static uint8_t *scenario_discs[2];
 
+/* Cassette captures made by capture_tape, in the capture text format, kept
+ * for replay_tape until the scenario ends. */
+#define TAPE_CAPTURE_MAX 4
+static struct
+{
+    char name[BBC_SCENARIO_STEP_NAME_MAX];
+    char *text;
+    size_t len;
+} scenario_tapes[TAPE_CAPTURE_MAX];
+
 static void destroy_machine(bbc_machine_t *machine)
 {
     bbc_machine_destroy(machine);
@@ -96,6 +106,71 @@ static void destroy_machine(bbc_machine_t *machine)
         free(scenario_discs[i]);
         scenario_discs[i] = NULL;
     }
+    for (size_t i = 0; i < TAPE_CAPTURE_MAX; i++)
+    {
+        free(scenario_tapes[i].text);
+        scenario_tapes[i].text = NULL;
+        scenario_tapes[i].name[0] = '\0';
+    }
+}
+
+static int capture_tape(const bbc_machine_t *machine, const char *name)
+{
+    size_t count;
+    int level;
+    uint64_t duration;
+    const uint64_t *edges =
+        bbc_machine_tape_output(machine, &count, &level, &duration);
+    size_t slot = TAPE_CAPTURE_MAX;
+    size_t cap = 160u + count * 24u;
+    size_t len;
+    char *text;
+
+    for (size_t i = 0; i < TAPE_CAPTURE_MAX && slot == TAPE_CAPTURE_MAX; i++)
+    {
+        if (scenario_tapes[i].text == NULL ||
+            strcmp(scenario_tapes[i].name, name) == 0)
+        {
+            slot = i;
+        }
+    }
+    text = slot < TAPE_CAPTURE_MAX ? (char *)malloc(cap) : NULL;
+    if (text == NULL)
+    {
+        return -1;
+    }
+    len = (size_t)bbc_snprintf(text, cap,
+                               "BBC-CASSETTE-CAPTURE 1\nclock_hz 16000000\n"
+                               "initial_level %d\nduration_ticks %llu\n"
+                               "transitions %zu\n",
+                               level, (unsigned long long)duration, count);
+    for (size_t i = 0; i < count && len < cap; i++)
+    {
+        level ^= 1;
+        len += (size_t)bbc_snprintf(text + len, cap - len, "%llu %d\n",
+                                    (unsigned long long)edges[i], level);
+    }
+    free(scenario_tapes[slot].text);
+    scenario_tapes[slot].text = text;
+    scenario_tapes[slot].len = len < cap ? len : cap - 1u;
+    (void)bbc_snprintf(scenario_tapes[slot].name,
+                       sizeof(scenario_tapes[slot].name), "%s", name);
+    return 0;
+}
+
+static int replay_tape(bbc_machine_t *machine, const char *name)
+{
+    for (size_t i = 0; i < TAPE_CAPTURE_MAX; i++)
+    {
+        if (scenario_tapes[i].text != NULL &&
+            strcmp(scenario_tapes[i].name, name) == 0)
+        {
+            return bbc_machine_load_tape(
+                machine, (const uint8_t *)scenario_tapes[i].text,
+                scenario_tapes[i].len);
+        }
+    }
+    return -1;
 }
 
 static int name_ends_with(const char *name, const char *suffix)
@@ -630,6 +705,26 @@ static bbc_scenario_exec_result_t run_step(
         }
         return BBC_SCENARIO_EXEC_PASS;
     }
+
+    case BBC_SCENARIO_STEP_CAPTURE_TAPE:
+        if (capture_tape(machine, step->name) != 0)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (capture_tape): cannot keep %s",
+                               index + 1, step->name);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        return BBC_SCENARIO_EXEC_PASS;
+
+    case BBC_SCENARIO_STEP_REPLAY_TAPE:
+        if (replay_tape(machine, step->name) != 0)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (replay_tape): no capture %s",
+                               index + 1, step->name);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_SERIAL_LINE:
     {
