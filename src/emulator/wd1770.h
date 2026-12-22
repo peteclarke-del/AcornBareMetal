@@ -1,0 +1,92 @@
+#ifndef WD1770_H
+#define WD1770_H
+
+/* Western Digital WD1770 floppy disc controller of the Master and B+.
+ * Discs are sector images of 256-byte sectors: DFS images (.ssd, .dsd) are
+ * FM with 10 sectors a track, ADFS images (.adf, .adl) MFM with 16. A track
+ * in the image holds the sectors the chip finds when the head is over it,
+ * and the ID fields carry the head's track number. The density selected by
+ * the drive control latch must match the image, or no sector is found.
+ *
+ * The image buffers belong to the caller; writes land in them and set the
+ * drive's dirty flag. Time is counted in 2 MHz cycles. Read Track returns
+ * gap filler only. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define WD1770_DRIVES 2
+#define WD1770_SECTOR_SIZE 256u
+#define WD1770_IDLE UINT64_MAX
+
+typedef struct
+{
+    uint8_t *data;
+    size_t size;
+    int sides;
+    int tracks;
+    int sectors;
+    int mfm;
+    int writable;
+    int dirty;
+    int head;
+} wd1770_drive_t;
+
+typedef struct
+{
+    wd1770_drive_t drive[WD1770_DRIVES];
+
+    uint8_t status;
+    uint8_t command;
+    uint8_t track;
+    uint8_t sector;
+    uint8_t data;
+
+    int unit;
+    int side;
+    int mfm;
+
+    int intrq;
+    int drq;
+    int type1_status;
+    int motor;
+    uint64_t motor_idle_at;
+
+    int phase;
+    uint64_t due;
+    uint64_t give_up;
+    int steps_left;
+    int step_dir;
+    unsigned byte_index;
+    unsigned byte_count;
+    uint8_t id[6];
+
+    int fmt_state;
+    unsigned fmt_count;
+    uint8_t fmt_id[4];
+    int fmt_have_id;
+} wd1770_t;
+
+/* wd1770_init clears everything, including the drives. wd1770_reset is the
+ * chip's master reset: it stops any command and keeps the discs in place. */
+void wd1770_init(wd1770_t *fdc);
+void wd1770_reset(wd1770_t *fdc);
+uint8_t wd1770_read(wd1770_t *fdc, unsigned reg, uint64_t now);
+void wd1770_write(wd1770_t *fdc, unsigned reg, uint8_t value, uint64_t now);
+void wd1770_run(wd1770_t *fdc, uint64_t now);
+
+/* Drive control latch outputs: drive select (-1 for none), side and
+ * density (non-zero for MFM). */
+void wd1770_select(wd1770_t *fdc, int unit, int side, int mfm, uint64_t now);
+
+/* The Master and B+ OR INTRQ and DRQ onto NMI. */
+int wd1770_nmi(const wd1770_t *fdc);
+
+/* Insert an image of one or two sides (two-sided images interleave the
+ * sides track by track). A short image reads as zeros past its end and
+ * drops writes there. Returns 0, or -1 for a bad drive or geometry. */
+int wd1770_insert(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
+                  int sides, int sectors, int mfm, int writable);
+void wd1770_eject(wd1770_t *fdc, int drive);
+
+#endif
