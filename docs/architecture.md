@@ -784,30 +784,65 @@ the Master and the other machines are chosen from the runtime menu.
 A configuration describes the machine as hardware: model, RAM size,
 coprocessor type and clock, slot contents and write permissions, VideoNuLA,
 disc images, mouse profile, joystick mapping and keyboard layout. It contains
-no patches for particular programs.
+no patches for particular programs. `config/acorn.ini` holds the selected
+model and the disc drives, then one section per model with its system ROM,
+character ROM and every filled sideways slot, so each model keeps its own
+ROM set (`src/frontend/bbc_config.c`):
 
-**Runtime menu.** A hotkey opens an on-screen menu, drawn by the presenter on
-core 2 over the paused machine. It selects the machine (Master 128, Master
-Compact, Model B, B+, Electron or Atom, as each is supported) and that
-machine's options, and saves them as a named configuration. Changes that need
-a reset are held as pending until "Apply and reset" is chosen, which powers
-the emulated machine off and on with the new settings. Each option applies in
-one of three ways:
+```ini
+machine = master128
+drive0 = discs/games/elite.ssd
+drive0_protect = 1
+
+[modelb]
+system_rom = OS12.ROM
+font_rom = SAA5050.ROM
+slot15 = BASIC2.ROM
+slot14 = DNFS.ROM
+
+[master128]
+system_rom = MOS320.ROM
+font_rom = SAA5050.ROM
+slot4 = ram
+```
+
+The Master's own sideways RAM (slots 4 to 7) and the ROMs in its 128 KB
+system ROM (slots 9 to 15) are present whatever the file says; a slot entry
+there replaces them.
+
+**Runtime menu.** F11 opens a text menu, drawn by the presenter over the
+paused machine; F11 or Escape closes it. The menu logic
+(`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into a
+56 by 28 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
+USB keys, reads folders through FatFs and carries out its actions. It selects
+the machine (Master 128, Master Compact, Model B, B+, Electron or Atom, as
+each is supported), its ROM and RAM slots and its disc images, and saves the
+settings. Changes that need a reset are held as pending until "Apply and
+reset", which builds the new machine and powers it on; if the new machine
+cannot start, the old one carries on. Each option applies in one of three
+ways:
 
 | Applies | Options |
 | --- | --- |
-| Immediately | Disc and tape insert/eject, write protect, VideoNuLA fitted or not, mouse and joystick mapping, display scaling, audio volume |
-| On BREAK | Sideways ROM and RAM slot contents |
-| Apply and reset | Machine, coprocessor type and clock, RAM size, 1 MHz bus devices |
+| Immediately | Disc insert/eject, write protect; later tape, VideoNuLA, mouse and joystick mapping, display scaling, audio volume |
+| Apply and reset | Machine, sideways ROM and RAM slots; later coprocessor type and clock, RAM size, 1 MHz bus devices |
+
+Named configurations, blank disc images and tapes in the menu are still to
+come.
 
 Removing VideoNuLA at run time makes `&FE22`/`&FE23` mirror `&FE20`/`&FE21`
 again and drops its palette and attribute state, as unplugging it would.
 
 **Disc images.** The menu browses the SD card and mounts images into the
-emulated drives: `.ssd` and `.dsd` (DFS), `.adf`, `.adl` and `.adm` (ADFS),
-and `.img` by size. A double-sided image occupies both surfaces of one drive,
-so the DFS sees drives 0 and 2. Writes go back to the image file through
-core 3; a write-protected image rejects them as a real disc would.
+emulated drives: `.ssd` and `.dsd` (DFS), `.adf`, `.adl` and `.adm` (ADFS).
+A double-sided image occupies both surfaces of one drive, so the DFS sees
+drives 0 and 2. An image can be in only one drive at a time. Writes go back
+to the image file two seconds after the last one, and before an eject or a
+new machine: the file is written under a new name and then renamed over the
+old one, so a failed write leaves the old file whole and the changes stay in
+memory to be tried again. A write-protected image rejects writes as a real
+disc would. The write-back runs on the emulation core for now; it moves to
+core 3 later.
 
 **Greaseweazle.** A Greaseweazle on a Pi USB port reads real BBC and Electron
 floppies. Core 3 speaks the Greaseweazle USB protocol, captures flux and

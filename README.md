@@ -35,8 +35,7 @@ emulator design.
 ## Current state
 
 Two machines run: the BBC Model B, the default, and the Master 128. Both run
-on the PC and in the Pi image under QEMU; on a real Pi only the Model B runs
-live so far.
+on the PC and in the Pi image, where the run-time menu switches between them.
 
 - The CPU is the vendored qe6502 core, an NMOS 6502 for the Model B and a
   65C12 for the Master. The real MOS 1.20 and MOS 3.20 boot to the BASIC
@@ -61,9 +60,13 @@ live so far.
   ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
 - Both machines have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
-- On the Pi the Model B runs in real time from ROMs on the SD card, drawn to
+- On the Pi the machine runs in real time from ROMs on the SD card, drawn to
   the screen with its sound on HDMI, and disc images on the card are written
   back after changes. QEMU has no HDMI audio, so it runs silent there.
+- F11 opens the run-time menu over the paused machine. It picks the machine
+  and its ROM and RAM slots, browses the SD card for disc images, sets write
+  protect, presses BREAK or powers the machine off and on, and saves the
+  settings to `config/acorn.ini`.
 - A scenario test harness runs the same C engine on the host and in the Pi
   image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
   720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
@@ -71,7 +74,7 @@ live so far.
 
 Not modelled yet: the ADC and joysticks, the AMX mouse, MMC, SCSI
 hard discs, the Tube and the 1 MHz bus, the B+, Electron and other machines,
-UEF tapes and the run-time menu.
+UEF tapes, and tapes, named configurations and blank discs in the menu.
 
 ## Building and testing
 
@@ -109,11 +112,12 @@ toolchain on `PATH`:
 make qemu-phase0       # platform checks in the Pi image
 make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
 make qemu-live         # the Model B in a QEMU window, ROMs from the asset index
+make qemu-menu         # drive the run-time menu with keys sent through QEMU
 ```
 
 `make qemu-live` writes `build/live-sd.img` with the ROMs and boots it. The
 keyboard maps by position on a UK layout: F1 to F9 are f1 to f9, F10 is f0,
-F12 is BREAK and End is COPY. QEMU emulates the Pi well below full speed, so
+F11 opens the menu, F12 is BREAK and End is COPY. QEMU emulates the Pi well below full speed, so
 the machine runs slower than a real one there.
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
@@ -141,15 +145,18 @@ BBC_TEST_ASSETS=/path/to/assets make scenarios
 lists the assets the full suite needs. Open test programs and synthetic
 fixtures keep the public tests usable without them.
 
-On the Pi the image starts the machine when the root of the SD card holds
-`OS12.ROM` (MOS 1.20). It also loads `BASIC2.ROM` into slot 15, `DNFS.ROM`
-into slot 14 and the SAA5050 character ROM, `SAA5050.ROM`, when present.
-Disc images in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`)
-go in the floppy drives, and changes are written back to the same file two
-seconds after the last write. `tools/make_sd.py` builds such a card from the
-asset index; `--drive0 disc.ssd` adds a disc. With
-`RUNNER.TXT` on the card the image runs that test suite instead, and with
-neither it runs the platform checks.
+On the Pi the machine is set up from `config/acorn.ini` on the SD card,
+which the menu writes. Without it the image starts a Model B from ROMs in
+the root of the card: `OS12.ROM` (MOS 1.20), `BASIC2.ROM` in slot 15,
+`DNFS.ROM` in slot 14 and the SAA5050 character ROM, `SAA5050.ROM`. The
+Master 128 defaults to `MOS320.ROM`, the whole 128 KB system ROM. Disc images
+in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
+drives when there is no configuration; otherwise the menu puts images from
+any folder in them. Changes are written back two seconds after the last
+write. `tools/make_sd.py` builds a card from the asset index; `--drive0
+disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file.
+With `RUNNER.TXT` on the card the image runs that test suite instead, and
+with neither a configuration nor `OS12.ROM` it runs the platform checks.
 
 On the Pi SD card the MMC container is `/roms/mmc/BEEB.MMB` and the MMFS
 Master ROM is in `/roms/`.

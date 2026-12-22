@@ -122,10 +122,19 @@ card, falling back to the serial log. The report is
 drive the emulated keyboard inside the image, as on the host.
 
 Without `RUNNER.TXT` the image starts the live machine if the card holds
-`OS12.ROM`, and runs phase0 if not. `make qemu-live` builds such a card with
-`tools/make_sd.py` and opens the QEMU window, where the machine takes USB
-keyboard input. QEMU's monitor `sendkey` and `screendump` commands drive and
-capture it for frame checks. The serial log reports the field rate every
+`config/acorn.ini` or `OS12.ROM`, and runs phase0 if not. `make qemu-live`
+builds such a card with `tools/make_sd.py` and opens the QEMU window, where
+the machine takes USB keyboard input. QEMU's monitor `sendkey` and
+`screendump` commands drive and capture it for frame checks; `run_qemu.sh`
+opens the monitor on a Unix socket when `QEMU_MONITOR` names one.
+
+`make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
+way. It boots a card with the ROMs and a blank DFS disc in `DISCS/`, opens
+the menu with F11, puts the disc in drive 0 from the file browser, saves a
+BASIC program to it, saves the settings and switches to the Master 128,
+following each step in the serial log. Afterwards the card must hold the
+program in the disc image and the settings in `config/acorn.ini`. A
+picture of the open menu goes to `build/qemu-menu.ppm`. The serial log reports the field rate every
 250 fields. Runs take the shared emulator lock. GDB attaches through QEMU's `-s` option.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
