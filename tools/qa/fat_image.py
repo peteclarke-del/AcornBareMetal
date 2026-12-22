@@ -2,9 +2,9 @@
 """Build SD card images for the Pi image under QEMU.
 
 An image is an MBR disc with one FAT32 partition, made by sfdisk and
-mkfs.vfat. Files are written to the root directory under 8.3 names, which is
-all Circle's FAT driver reads. Only the standard library is needed, so no
-root access, loop mounts or mtools.
+mkfs.vfat. Files are written under 8.3 names, in folders when the name has
+'/' in it. Only the standard library is needed, so no root access, loop
+mounts or mtools.
 
 Usage:
     fat_image.py IMAGE --size-mb 128 FILE[=NAME] ...
@@ -138,59 +138,103 @@ class FatVolume:
             cluster = self.entry(cluster)
         return clusters
 
-    def root_slots(self):
-        """Yield (offset, raw entry) for every root directory slot."""
-        for cluster in self.chain(self.root_cluster):
+    def slots(self, folder: int):
+        """Yield (offset, raw entry) for every slot of a folder's clusters."""
+        for cluster in self.chain(folder):
             base = self.cluster_offset(cluster)
             block = self.read(base, self.cluster_bytes)
             for pos in range(0, self.cluster_bytes, 32):
                 yield base + pos, block[pos:pos + 32]
 
-    def find(self, name: str) -> bytes | None:
+    def find_in(self, folder: int, name: str) -> bytes | None:
         wanted = short_name(name)
-        for _, raw in self.root_slots():
+        for _, raw in self.slots(folder):
             if raw[0] == 0:
                 return None
             if raw[0] != 0xE5 and raw[11] & 0x08 == 0 and raw[:11] == wanted:
                 return raw
         return None
 
-    def free_slot(self) -> int:
-        for offset, raw in self.root_slots():
+    @staticmethod
+    def first_cluster(raw: bytes) -> int:
+        return (struct.unpack_from("<H", raw, 20)[0] << 16) | \
+            struct.unpack_from("<H", raw, 26)[0]
+
+    def folder_of(self, path: str, create: bool) -> tuple[int, str]:
+        """The cluster of the folder holding path, and the last name."""
+        *folders, name = path.split("/")
+        cluster = self.root_cluster
+        for part in folders:
+            raw = self.find_in(cluster, part)
+            if raw is None:
+                if not create:
+                    raise FileNotFoundError(path)
+                cluster = self.add_folder(cluster, part)
+            elif raw[11] & 0x10 == 0:
+                raise NotADirectoryError(path)
+            else:
+                cluster = self.first_cluster(raw)
+        return cluster, name
+
+    def find(self, path: str) -> bytes | None:
+        try:
+            folder, name = self.folder_of(path, False)
+        except FileNotFoundError:
+            return None
+        return self.find_in(folder, name)
+
+    def free_slot(self, folder: int) -> int:
+        for offset, raw in self.slots(folder):
             if raw[0] in (0x00, 0xE5):
                 return offset
-        last = self.chain(self.root_cluster)[-1]
+        last = self.chain(folder)[-1]
         (new,) = self.allocate(1)
         self.set_entry(last, new)
         self.write(self.cluster_offset(new), bytes(self.cluster_bytes))
         return self.cluster_offset(new)
 
-    def add_file(self, name: str, data: bytes) -> None:
-        if self.find(name) is not None:
-            raise FileExistsError(name)
+    @staticmethod
+    def dir_entry(name: bytes, attributes: int, first: int,
+                  size: int) -> bytes:
+        entry = bytearray(32)
+        entry[0:11] = name
+        entry[11] = attributes
+        struct.pack_into("<H", entry, 20, first >> 16)
+        struct.pack_into("<H", entry, 26, first & 0xFFFF)
+        struct.pack_into("<I", entry, 28, size)
+        return bytes(entry)
+
+    def add_folder(self, parent: int, name: str) -> int:
+        (cluster,) = self.allocate(1)
+        block = bytearray(self.cluster_bytes)
+        up = 0 if parent == self.root_cluster else parent
+        block[0:32] = self.dir_entry(b".".ljust(11), 0x10, cluster, 0)
+        block[32:64] = self.dir_entry(b"..".ljust(11), 0x10, up, 0)
+        self.write(self.cluster_offset(cluster), bytes(block))
+        self.write(self.free_slot(parent),
+                   self.dir_entry(short_name(name), 0x10, cluster, 0))
+        return cluster
+
+    def add_file(self, path: str, data: bytes) -> None:
+        folder, name = self.folder_of(path, True)
+        if self.find_in(folder, name) is not None:
+            raise FileExistsError(path)
         clusters = self.allocate(-(-len(data) // self.cluster_bytes))
         for index, cluster in enumerate(clusters):
             part = data[index * self.cluster_bytes:
                         (index + 1) * self.cluster_bytes]
             self.write(self.cluster_offset(cluster), part)
         first = clusters[0] if clusters else 0
-        entry = bytearray(32)
-        entry[0:11] = short_name(name)
-        entry[11] = 0x20
-        struct.pack_into("<H", entry, 20, first >> 16)
-        struct.pack_into("<H", entry, 26, first & 0xFFFF)
-        struct.pack_into("<I", entry, 28, len(data))
-        self.write(self.free_slot(), bytes(entry))
+        self.write(self.free_slot(folder),
+                   self.dir_entry(short_name(name), 0x20, first, len(data)))
 
-    def read_file(self, name: str) -> bytes:
-        raw = self.find(name)
+    def read_file(self, path: str) -> bytes:
+        raw = self.find(path)
         if raw is None:
-            raise FileNotFoundError(name)
-        first = (struct.unpack_from("<H", raw, 20)[0] << 16) | \
-            struct.unpack_from("<H", raw, 26)[0]
+            raise FileNotFoundError(path)
         (size,) = struct.unpack_from("<I", raw, 28)
         data = b"".join(self.read(self.cluster_offset(c), self.cluster_bytes)
-                        for c in self.chain(first))
+                        for c in self.chain(self.first_cluster(raw)))
         return data[:size]
 
 

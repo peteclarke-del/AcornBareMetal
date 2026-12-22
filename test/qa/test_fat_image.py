@@ -65,6 +65,28 @@ class FatImageTest(unittest.TestCase):
         finally:
             volume.close()
 
+    def test_folders(self) -> None:
+        volume = fat_image.FatVolume(self.image)
+        volume.add_file("ROMS/BBCB/OS12.ROM", b"os" * 8192)
+        volume.add_file("ROMS/BASIC2.ROM", b"basic")
+        for i in range(30):
+            volume.add_file(f"DISCS/D{i:02d}.SSD", bytes([i]) * 2560)
+        volume.close()
+
+        volume = fat_image.FatVolume(self.image)
+        try:
+            self.assertEqual(volume.read_file("roms/bbcb/os12.rom"),
+                             b"os" * 8192)
+            self.assertEqual(volume.read_file("ROMS/BASIC2.ROM"), b"basic")
+            self.assertEqual(volume.read_file("DISCS/D29.SSD"),
+                             bytes([29]) * 2560)
+            self.assertIsNone(volume.find("DISCS/NONE.SSD"))
+            self.assertIsNone(volume.find("NONE/X.SSD"))
+            with self.assertRaises(NotADirectoryError):
+                volume.add_file("ROMS/BASIC2.ROM/X.ROM", b"x")
+        finally:
+            volume.close()
+
     @unittest.skipUnless(shutil.which("fsck.fat")
                          or pathlib.Path("/usr/sbin/fsck.fat").exists(),
                          "fsck.fat is needed")
@@ -72,6 +94,8 @@ class FatImageTest(unittest.TestCase):
         volume = fat_image.FatVolume(self.image)
         for i in range(40):
             volume.add_file(f"T{i:02d}.BIN", bytes(1000 * i))
+        for i in range(30):
+            volume.add_file(f"A/B/F{i:02d}.BIN", bytes(100 * i))
         volume.close()
         part = pathlib.Path(self._temp.name) / "part.img"
         with open(self.image, "rb") as src, open(part, "wb") as dst:
