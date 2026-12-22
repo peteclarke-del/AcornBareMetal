@@ -167,6 +167,15 @@ def referenced_assets(
     return sorted(name for name in names if name in assets)
 
 
+def card_extension(path: str) -> str:
+    """The asset's own extension when it fits 8.3, so the runner can still
+    tell a .dsd or .adl image by its name; BIN otherwise."""
+    suffix = pathlib.Path(path).suffix[1:]
+    if re.fullmatch(r"[A-Za-z0-9]{1,3}", suffix):
+        return suffix.upper()
+    return "BIN"
+
+
 def run_qemu(args: argparse.Namespace, suite: str,
              scenario_paths: list[pathlib.Path],
              assets: dict[str, tuple[str, int | None, str | None]],
@@ -185,7 +194,7 @@ def run_qemu(args: argparse.Namespace, suite: str,
     map_lines = []
     for number, name in enumerate(referenced_assets(scenario_paths, assets)):
         resolved, size, sha256 = assets[name]
-        card_name = f"A{number:03d}.BIN"
+        card_name = f"A{number:03d}.{card_extension(resolved)}"
         files.append((card_name, pathlib.Path(resolved).read_bytes()))
         fields = [card_name]
         if size is not None:

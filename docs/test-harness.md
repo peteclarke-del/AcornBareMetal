@@ -113,7 +113,8 @@ machine.
 
 `make qemu-scenarios` runs the scenario suite inside the same image:
 `tools/qa/run.py --suite scenarios --target qemu` writes the scenarios
-(`S000.SCN` on), the assets they name (`A000.BIN` on, listed in `ASSETS.TXT`)
+(`S000.SCN` on), the assets they name (`A000` on, keeping their own
+extension when it fits 8.3 and `.BIN` otherwise, listed in `ASSETS.TXT`)
 and the runner arguments (`RUNNER.TXT`) to `build/scenarios-qemu.sd.img`,
 boots the image, and reads the JSONL results back from `RESULTS.TXT` on the
 card, falling back to the serial log. The report is
