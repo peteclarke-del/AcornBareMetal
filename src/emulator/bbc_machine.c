@@ -545,23 +545,15 @@ static void via_tick(via_t *v)
             }
         }
     }
-    if (v->t2_running != 0)
+    /* ACR bit 5 makes T2 count PB6 pulses, which nothing drives yet.
+     * Otherwise it counts down every cycle, flags once at zero and runs on. */
+    if ((v->acr & 0x20u) == 0u)
     {
-        if (v->t2_counter > 0u)
-        {
-            v->t2_counter--;
-        }
-        if (v->t2_counter == 0u)
+        v->t2_counter--;
+        if (v->t2_counter == 0u && v->t2_running != 0)
         {
             v->ifr |= 0x20u;
-            if ((v->acr & 0x20u) != 0u)
-            {
-                v->t2_counter = v->t2_latch;
-            }
-            else
-            {
-                v->t2_running = 0;
-            }
+            v->t2_running = 0;
         }
     }
 }
