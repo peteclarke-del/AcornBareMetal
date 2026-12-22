@@ -787,6 +787,18 @@ public:
 static CProofMultiCore *s_pMultiCore = nullptr;
 #endif
 
+// Circle's halt() on core 0 waits for every secondary core to halt, and the
+// secondary cores wait for the go signal. Give it even if the cores check did
+// not run, so the image can halt (and leave QEMU).
+static void release_secondary_cores(void)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    AtomicSet(&s_mc_go, 1);
+    DataSyncBarrier();
+    SendEvent();
+#endif
+}
+
 static int check_cores_timer(char *detail, size_t cap)
 {
 #ifndef ARM_ALLOW_MULTI_CORE
@@ -1212,6 +1224,7 @@ TShutdownMode CKernel::Run(void)
 
     (void)bbc_runner_main(argc, argv);
     bbc_circle_report_finish();
+    release_secondary_cores();
 
     write_all_console("phase0 Pi runner complete\n",
                       sizeof("phase0 Pi runner complete\n") - 1u);
