@@ -16,7 +16,7 @@ if [ ! -d "$CIRCLEHOME" ]; then
 fi
 CIRCLEHOME="$(cd "$CIRCLEHOME" && pwd)"
 
-for need in Rules.mk circle.ld include/circle/kernel.h \
+for need in Rules.mk circle.ld include/circle/startup.h \
     lib/libcircle.a lib/usb/libusb.a lib/input/libinput.a \
     lib/fs/libfs.a lib/fs/fat/libfatfs.a lib/sound/libsound.a \
     lib/sched/libsched.a addon/SDCard/libsdcard.a; do
@@ -37,6 +37,13 @@ if ! command -v "${PREFIX64}gcc" >/dev/null 2>&1; then
     echo "error: ${PREFIX64}gcc not found; set PREFIX64 or add the AArch64 toolchain to PATH" >&2
     exit 2
 fi
+
+# Make cannot handle spaces in Circle's include and library paths, so the
+# build reaches Circle through a link in the system temp folder.
+LINKDIR="$(mktemp -d)"
+trap 'rm -r "$LINKDIR"' EXIT
+ln -s "$CIRCLEHOME" "$LINKDIR/circle"
+CIRCLEHOME="$LINKDIR/circle"
 
 STAGE="$ROOT/build/pi-phase0"
 rm -rf "$STAGE"
@@ -75,7 +82,7 @@ LIBS := \\
 	\$(CIRCLEHOME)/lib/libcircle.a
 
 DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE
-CFLAGS += -std=c17 -I src/harness -I src/platform -I src/platform_circle \\
+CFLAGS += -I src/harness -I src/platform -I src/platform_circle \\
 	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
 
 include \$(CIRCLEHOME)/Rules.mk
