@@ -85,6 +85,10 @@ fixtures keep the public tests usable without them.
 On the Pi SD card the MMC container is `/roms/mmc/BEEB.MMB` and the MMFS
 Master ROM is in `/roms/`.
 
+`tools/fetch_firmware.sh` fetches the BBC-side ROMs that PiTubeDirect and
+Pi1MHz publish into `pitubedirect/` and `pi1mhz/`. Rerun it to pick up
+upstream changes.
+
 ## Documents
 
 - [Architecture](docs/architecture.md): hardware map, memory map, chipset,

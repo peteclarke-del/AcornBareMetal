@@ -5,6 +5,8 @@
 /roms/
 /mmc/
 /mmfs_*/
+/pitubedirect/
+/pi1mhz/
 *.rom
 *.ROM
 *.mmb
