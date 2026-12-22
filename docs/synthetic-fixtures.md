@@ -420,13 +420,16 @@ other bank.
   `00 00 00`, service entry `JMP &8100`. Runs with `master128_system_rom` and
   is placed in slot 8.
 - Service handler:
-  - `A=&0D` (RFS initialise): if `(15 - Y)` is greater than the current ROM
-    slot (`X` and `&F4`), pass on. Otherwise set `&F5 = &F4 EOR 15`, set
-    `&F6/&F7 = &8200` (little-endian), set `A=0`, restore `X`/`Y`, `RTS`.
+  - `A=&0D` (RFS initialise): if this ROM's slot (`&F4`) is greater than
+    `15 - Y`, MOS has scanned it already: pass on. Otherwise set
+    `&F5 = &F4 EOR 15`, set `&F6/&F7 = &8200` (little-endian), set `A=0`,
+    `RTS`.
   - `A=&0E` (RFS get byte): if `&F5 != (&F4 EOR 15)`, pass on. Otherwise read
     the byte at the pointer in `&F6/&F7`, increment the pointer, return the
-    byte in `Y`, set `A=0`, restore `X`, `RTS`.
-  - All other service calls pass on unchanged.
+    byte in `Y`, set `A=0`, `RTS`.
+  - All other service calls pass on unchanged. `X` is preserved and no zero
+    page is touched apart from `&F5-&F7`; `&F2/&F3` hold the MOS command line
+    pointer during these calls.
 - RFS data region starts at `&8200` (image offset `0x0200`). Each file is one
   standard uncompressed RFS block:
 

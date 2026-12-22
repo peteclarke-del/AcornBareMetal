@@ -1354,7 +1354,7 @@ static void test_romfs(const char *dir)
     }
     s.romsel = 8;
     s.ram[0x00F4] = 8;
-    if (!run_service(0x8100u, 0x0Du, 8u, 15u, &end_a, &end_y) || end_a != 0u)
+    if (!run_service(0x8100u, 0x0Du, 8u, 0u, &end_a, &end_y) || end_a != 0u)
     {
         check(0, "cartridge_romfs/rfs_readme");
         return;
