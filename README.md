@@ -1,0 +1,102 @@
+# Acorn BBC Master on Raspberry Pi, bare metal
+
+A bare-metal emulator of the Acorn BBC Master for the Raspberry Pi 3B+ and
+later. The Master 128 is the base machine; the Master Turbo and Master 512
+are configurations of it. The smaller Acorn machines follow once the Master is
+complete.
+
+The target is a full-speed Master at a real 50 Hz HDMI refresh, with:
+
+- every sideways slot usable as ROM or RAM, for application ROMs such as View
+  and ViewSheet and support ROMs such as the AMX mouse ROM;
+- USB keyboard, and a USB mouse presented as an AMX mouse on the User VIA;
+- MMC storage through the unmodified MMFS 1.60 Master ROM and a `BEEB.MMB`
+  container on the SD card;
+- Tube coprocessors and 1 MHz bus devices on the same Pi, or on a second Pi
+  connected over GPIO.
+
+[docs/architecture.md](docs/architecture.md) holds the hardware map and the
+emulator design.
+
+## Current state
+
+- A C17 core with the Master memory map (ROMSEL, ACCCON, shadow RAM, ANDY,
+  HAZEL, sideways ROM and RAM), both VIAs, the 6850 ACIA, RTC/CMOS, keyboard
+  matrix and CRTC/Video ULA registers. It runs on the vendored qe6502 core in
+  65C12 mode.
+- The real MOS 3.20 boots to the BASIC prompt on the host. The screen is read
+  as MODE 7 text from memory; there is no picture or sound output yet.
+- The floppy controller, sound chip, ADC, MMC, Tube and 1 MHz bus are not
+  modelled yet.
+- A scenario test harness runs the same C engine on the host and on the Pi.
+- A Circle build for the Pi 3B+ runs the platform checks: HDMI 720p50 timing,
+  48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore timers.
+
+## Building and testing
+
+Host builds need a C17 compiler and Python 3.
+
+```sh
+make host        # build/bbc-harness
+make phase0      # CPU and platform checks, report in build/phase0-host.json
+make scenarios   # machine scenarios, report in build/scenarios-host.json
+make smoke       # synthetic ROM smoke test
+make test-qa     # Python tests for the runner and asset tools
+```
+
+Run one scenario:
+
+```sh
+python3 tools/qa/run.py --suite scenarios \
+    --scenario test/scenarios/boot/master128_basic.scn
+```
+
+Build the Pi 3B+ image with Circle:
+
+```sh
+make pi-phase0 CIRCLEDIR=/path/to/circle
+```
+
+[docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout
+and running the checks on the board.
+
+Results are `PASS`, `FAIL`, `ERROR` or `NOT RUN`. Pi-only checks are `NOT RUN`
+on the host. A scenario whose asset is missing is `NOT RUN`; an asset with the
+wrong size or hash is `ERROR`.
+
+## ROMs and test assets
+
+Acorn and third-party ROMs and software are copyrighted. They are not in this
+repository and are never built into an image; the emulator loads them from the
+SD card at run time.
+
+Tests that need ROMs or disc images name them as logical assets. Index a
+private asset folder, then point the runner at it:
+
+```sh
+python3 tools/qa/assets.py --source /path/to/assets --output build/asset-index.json
+BBC_TEST_ASSETS=/path/to/assets make scenarios
+```
+
+[test/manifests/required-private-assets.txt](test/manifests/required-private-assets.txt)
+lists the assets the full suite needs. Open test programs and synthetic
+fixtures keep the public tests usable without them.
+
+On the Pi SD card the MMC container is `/roms/mmc/BEEB.MMB` and the MMFS
+Master ROM is in `/roms/`.
+
+## Documents
+
+- [Architecture](docs/architecture.md): hardware map, memory map, chipset,
+  Tube, 1 MHz bus, input mapping and emulator design.
+- [Test harness](docs/test-harness.md): runners, asset pack, scenario format,
+  test catalog and reports.
+- [Pi platform checks](docs/pi-phase0.md): building and running the Circle
+  image on a Pi 3B+.
+- [Synthetic fixtures](docs/synthetic-fixtures.md): the open test ROMs and
+  their expected output.
+
+## Licence
+
+The project is intended for release under GPLv3, since Circle is GPLv3. The
+vendored qe6502 core is MIT.
