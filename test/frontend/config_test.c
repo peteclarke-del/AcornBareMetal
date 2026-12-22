@@ -269,8 +269,68 @@ static void test_build(void)
     bbc_machine_destroy(m);
 }
 
+static int parse_text(bbc_config_t *c, const char *ini)
+{
+    return bbc_config_parse(c, ini, strlen(ini));
+}
+
+static void test_net(void)
+{
+    bbc_config_t a;
+    bbc_config_t b;
+    uint8_t q[4];
+    int n;
+
+    bbc_config_defaults(&a);
+    CHECK(a.net.remote == 0 && a.net.password[0] == '\0');
+    CHECK(strcmp(a.net.hostname, "acorn") == 0 && a.net.ip[0] == '\0');
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(strstr(text, "remote = off") != NULL);
+    CHECK(strstr(text, "hostname = acorn") != NULL);
+    CHECK(strstr(text, "remote_password") == NULL && strstr(text, "ip =") == NULL);
+
+    a.net.remote = 1;
+    strcpy(a.net.password, "12345678");
+    strcpy(a.net.ip, "192.168.0.7");
+    strcpy(a.net.netmask, "255.255.255.0");
+    strcpy(a.net.gateway, "192.168.0.1");
+    strcpy(a.net.dns, "8.8.8.8");
+    strcpy(a.net.hostname, "beeb-1");
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(n > 0);
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK(memcmp(&a, &b, sizeof(a)) == 0);
+
+    bbc_config_defaults(&b);
+    CHECK(parse_text(&b, "remote = ON\nip = 010.1.2.3\n") == 0);
+    CHECK(b.net.remote == 1 && strcmp(b.net.ip, "10.1.2.3") == 0);
+    CHECK(parse_text(&b, "ip =\n") == 0 && b.net.ip[0] == '\0');
+
+    /* Bad values are not understood and change nothing. */
+    bbc_config_defaults(&b);
+    CHECK(parse_text(&b, "remote = maybe\n") == 1);
+    CHECK(parse_text(&b, "remote_password = 123456789\n") == 1);
+    CHECK(parse_text(&b, "ip = 1.2.3\n") == 1);
+    CHECK(parse_text(&b, "ip = 1.2.3.256\n") == 1);
+    CHECK(parse_text(&b, "ip = 1.2.3.4.5\n") == 1);
+    CHECK(parse_text(&b, "dns = a.b.c.d\n") == 1);
+    CHECK(parse_text(&b, "hostname = my_box\n") == 1);
+    CHECK(parse_text(&b, "hostname =\n") == 1);
+    CHECK(parse_text(&b, "hostname = 123456789012345678901234567890123\n") == 1);
+    CHECK(b.net.remote == 0 && b.net.ip[0] == '\0' &&
+          strcmp(b.net.hostname, "acorn") == 0);
+    CHECK(parse_text(&b, "hostname = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n") == 0);
+
+    CHECK(bbc_config_parse_ip("0.0.0.0", q) == 0 && q[0] == 0);
+    CHECK(bbc_config_parse_ip("1.2.3.4", q) == 0 && q[3] == 4);
+    CHECK(bbc_config_parse_ip("1..3.4", q) == -1);
+    CHECK(bbc_config_parse_ip("", q) == -1);
+}
+
 int main(void)
 {
+    test_net();
     test_defaults();
     test_round_trip();
     test_parse();

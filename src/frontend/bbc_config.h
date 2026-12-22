@@ -6,6 +6,13 @@
  *   machine = modelb
  *   drive0 = discs/welcome.ssd
  *   drive0_protect = 1
+ *   remote = on
+ *   remote_password = secret
+ *   hostname = acorn
+ *   ip = 192.168.0.7
+ *   netmask = 255.255.255.0
+ *   gateway = 192.168.0.1
+ *   dns = 192.168.0.1
  *
  *   [modelb]
  *   system_rom = OS12.ROM
@@ -54,9 +61,26 @@ typedef struct
     int write_protect;
 } bbc_config_drive_t;
 
+#define BBC_CONFIG_PASSWORD_MAX 8
+#define BBC_CONFIG_HOSTNAME_MAX 31
+
+/* The remote display. Addresses are dotted quads; all four empty means
+ * DHCP. */
+typedef struct
+{
+    int remote;
+    char password[BBC_CONFIG_PASSWORD_MAX + 1];
+    char ip[16];
+    char netmask[16];
+    char gateway[16];
+    char dns[16];
+    char hostname[BBC_CONFIG_HOSTNAME_MAX + 1];
+} bbc_config_net_t;
+
 typedef struct
 {
     bbc_model_t machine;
+    bbc_config_net_t net;
     bbc_config_model_t model[BBC_CONFIG_MODELS];
     bbc_config_drive_t drive[BBC_CONFIG_DRIVES];
 } bbc_config_t;
@@ -73,6 +97,10 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len);
 /* Write the configuration as text. Returns its length, or -1 if it does not
  * fit in cap bytes with a NUL. */
 int bbc_config_format(const bbc_config_t *config, char *out, size_t cap);
+
+/* Read a dotted quad such as "192.168.0.7" into four bytes. Returns -1 if
+ * it is not one. */
+int bbc_config_parse_ip(const char *text, uint8_t out[4]);
 
 /* "modelb" or "master128", the names the scenarios use. */
 const char *bbc_config_model_id(bbc_model_t model);

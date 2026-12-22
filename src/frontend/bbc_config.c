@@ -33,6 +33,7 @@ void bbc_config_defaults(bbc_config_t *config)
 
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
+    set_path(config->net.hostname, "acorn");
     set_path(b->system_rom, "OS12.ROM");
     set_path(b->font_rom, "SAA5050.ROM");
     set_rom(b, 15, "BASIC2.ROM");
@@ -177,6 +178,137 @@ static int slot_key(const char *key)
     return n < BBC_MACHINE_SLOT_COUNT ? n : -1;
 }
 
+int bbc_config_parse_ip(const char *text, uint8_t out[4])
+{
+    uint8_t quad[4];
+
+    for (int i = 0; i < 4; i++)
+    {
+        unsigned n = 0;
+        int digits = 0;
+
+        for (; *text >= '0' && *text <= '9'; text++)
+        {
+            n = n * 10u + (unsigned)(*text - '0');
+            if (++digits > 3 || n > 255u)
+            {
+                return -1;
+            }
+        }
+        if (digits == 0 || (i < 3 && *text++ != '.'))
+        {
+            return -1;
+        }
+        quad[i] = (uint8_t)n;
+    }
+    if (*text != '\0')
+    {
+        return -1;
+    }
+    memcpy(out, quad, sizeof(quad));
+    return 0;
+}
+
+/* An address or nothing, stored as the canonical dotted quad. */
+static int set_ip(char *dst, const char *value)
+{
+    uint8_t q[4];
+
+    if (value[0] == '\0')
+    {
+        memset(dst, 0, 16);
+        return 0;
+    }
+    if (bbc_config_parse_ip(value, q) != 0)
+    {
+        return -1;
+    }
+    memset(dst, 0, 16);
+    (void)bbc_snprintf(dst, 16, "%u.%u.%u.%u", q[0], q[1], q[2], q[3]);
+    return 0;
+}
+
+static int parse_remote(const char *value, int *out)
+{
+    if (equal_nocase(value, "on"))
+    {
+        *out = 1;
+        return 0;
+    }
+    if (equal_nocase(value, "off"))
+    {
+        *out = 0;
+        return 0;
+    }
+    return parse_flag(value, out);
+}
+
+static int valid_hostname(const char *name)
+{
+    size_t n = strlen(name);
+
+    if (n == 0 || n > BBC_CONFIG_HOSTNAME_MAX)
+    {
+        return 0;
+    }
+    for (; *name != '\0'; name++)
+    {
+        if (!((*name >= '0' && *name <= '9') ||
+              (*name >= 'a' && *name <= 'z') ||
+              (*name >= 'A' && *name <= 'Z') || *name == '-'))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int net_setting(bbc_config_net_t *net, const char *key,
+                       const char *value)
+{
+    if (strcmp(key, "remote") == 0)
+    {
+        return parse_remote(value, &net->remote);
+    }
+    if (strcmp(key, "remote_password") == 0)
+    {
+        if (strlen(value) > BBC_CONFIG_PASSWORD_MAX)
+        {
+            return -1;
+        }
+        memset(net->password, 0, sizeof(net->password));
+        memcpy(net->password, value, strlen(value));
+        return 0;
+    }
+    if (strcmp(key, "hostname") == 0)
+    {
+        if (!valid_hostname(value))
+        {
+            return -1;
+        }
+        memset(net->hostname, 0, sizeof(net->hostname));
+        memcpy(net->hostname, value, strlen(value));
+        return 0;
+    }
+    if (strcmp(key, "ip") == 0)
+    {
+        return set_ip(net->ip, value);
+    }
+    if (strcmp(key, "netmask") == 0)
+    {
+        return set_ip(net->netmask, value);
+    }
+    if (strcmp(key, "gateway") == 0)
+    {
+        return set_ip(net->gateway, value);
+    }
+    if (strcmp(key, "dns") == 0)
+    {
+        return set_ip(net->dns, value);
+    }
+    return -1;
+}
+
 static int global_setting(bbc_config_t *config, const char *key,
                           const char *value)
 {
@@ -195,7 +327,7 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_flag(value, &config->drive[drive].write_protect);
     }
-    return -1;
+    return net_setting(&config->net, key, value);
 }
 
 static int model_setting(bbc_config_model_t *m, const char *key,
@@ -361,6 +493,28 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "%s = %s\n", key, config->drive[d].path);
         put(&t, "%s_protect = %s\n", key,
             config->drive[d].write_protect ? "1" : "0");
+    }
+    put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
+    put(&t, "hostname = %s%s\n", config->net.hostname, "");
+    if (config->net.password[0] != '\0')
+    {
+        put(&t, "remote_password = %s%s\n", config->net.password, "");
+    }
+    if (config->net.ip[0] != '\0')
+    {
+        put(&t, "ip = %s%s\n", config->net.ip, "");
+    }
+    if (config->net.netmask[0] != '\0')
+    {
+        put(&t, "netmask = %s%s\n", config->net.netmask, "");
+    }
+    if (config->net.gateway[0] != '\0')
+    {
+        put(&t, "gateway = %s%s\n", config->net.gateway, "");
+    }
+    if (config->net.dns[0] != '\0')
+    {
+        put(&t, "dns = %s%s\n", config->net.dns, "");
     }
     for (int i = 0; i < BBC_CONFIG_MODELS; i++)
     {
