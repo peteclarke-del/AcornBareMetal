@@ -121,7 +121,10 @@ fixtures keep the public tests usable without them.
 On the Pi the image starts the machine when the root of the SD card holds
 `OS12.ROM` (MOS 1.20). It also loads `BASIC2.ROM` into slot 15, `DNFS.ROM`
 into slot 14 and the SAA5050 character ROM, `SAA5050.ROM`, when present.
-`tools/make_sd.py` builds such a card from the asset index. With
+Disc images in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`)
+go in the floppy drives, and changes are written back to the same file two
+seconds after the last write. `tools/make_sd.py` builds such a card from the
+asset index; `--drive0 disc.ssd` adds a disc. With
 `RUNNER.TXT` on the card the image runs that test suite instead, and with
 neither it runs the platform checks.
 

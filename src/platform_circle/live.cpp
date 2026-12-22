@@ -24,6 +24,16 @@ extern "C" {
 #define DFS_ROM "DNFS.ROM"
 #define FONT_ROM "SAA5050.ROM"
 
+/* Disc images in the root of the SD card, by drive: .ssd for one side, .dsd
+ * for two. Writes go back to the same file once the drive has been quiet
+ * for WRITE_BACK_FIELDS. */
+static const char *const k_disc_names[2][2] = {
+    {"DRIVE0.SSD", "DRIVE0.DSD"},
+    {"DRIVE1.SSD", "DRIVE1.DSD"},
+};
+#define DISC_TRACKS 80u
+#define WRITE_BACK_FIELDS 100u
+
 #define FIELD_US 20000u
 #define STATS_FIELDS 250u
 #define MAX_LINE_PIXELS 4096u
@@ -115,6 +125,69 @@ static void drain_keys(bbc_machine_t *machine)
         } else if (down != 0) {
             /* The matrix survives, so SHIFT+BREAK works. */
             bbc_machine_reset(machine, BBC_MACHINE_RESET_BREAK);
+        }
+    }
+}
+
+struct live_disc {
+    uint8_t *data;
+    size_t size;
+    const char *name;
+    unsigned quiet;
+};
+
+static live_disc s_discs[2];
+
+static void load_discs(bbc_machine_t *machine)
+{
+    for (int drive = 0; drive < 2; drive++) {
+        for (int sides = 1; sides <= 2; sides++) {
+            const char *name = k_disc_names[drive][sides - 1];
+            size_t size = 0;
+            size_t full = (size_t)sides * DISC_TRACKS * 2560u;
+            uint8_t *file = bbc_circle_read_file(name, &size);
+            uint8_t *disc;
+
+            if (file == nullptr) {
+                continue;
+            }
+            /* Pad short images so writes past their end land. */
+            if (size > full) {
+                full = size;
+            }
+            disc = (uint8_t *)calloc(1, full);
+            if (disc == nullptr) {
+                free(file);
+                log_line("live: no memory for %s", name);
+                break;
+            }
+            memcpy(disc, file, size);
+            free(file);
+            (void)bbc_machine_insert_disc(machine, drive, disc, full, sides, 1);
+            s_discs[drive].data = disc;
+            s_discs[drive].size = full;
+            s_discs[drive].name = name;
+            log_line("live: %s in drive %d", name, drive);
+            break;
+        }
+    }
+}
+
+static void write_back_discs(bbc_machine_t *machine)
+{
+    for (int drive = 0; drive < 2; drive++) {
+        live_disc *d = &s_discs[drive];
+
+        if (d->data == nullptr) {
+            continue;
+        }
+        if (bbc_machine_take_disc_dirty(machine, drive)) {
+            d->quiet = WRITE_BACK_FIELDS;
+        } else if (d->quiet != 0u && --d->quiet == 0u) {
+            int ok = bbc_circle_write_file(d->name, (const char *)d->data,
+                                           d->size, 0) == 0;
+            bbc_circle_report_finish();
+            log_line("live: %s %s", d->name, ok ? "saved" : "not saved");
         }
     }
 }
@@ -267,6 +340,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     (void)load_rom(machine, BASIC_ROM, 15);
     (void)load_rom(machine, DFS_ROM, 14);
     (void)load_rom(machine, FONT_ROM, 16);
+    load_discs(machine);
     bbc_machine_reset(machine, BBC_MACHINE_RESET_COLD);
     log_line("live: Model B running, screen %ux%u depth %u",
              fb->GetWidth(), fb->GetHeight(), fb->GetDepth());
@@ -280,6 +354,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         attach_keyboard(dev);
         drain_keys(machine);
         bbc_machine_run_field(machine);
+        write_back_discs(machine);
         bbc_machine_render(machine, &s_frame);
         s_presenter.draw(fb, &s_frame);
 

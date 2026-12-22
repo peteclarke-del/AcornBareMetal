@@ -3,9 +3,11 @@
 
 The ROMs come from the asset index (see tools/qa/assets.py) and go in the
 root of the card under the names the kernel loads. The image holds no
-RUNNER.TXT, so the kernel starts the machine instead of a test suite.
+RUNNER.TXT, so the kernel starts the machine instead of a test suite. A disc
+image given with --drive0 or --drive1 goes on the card as DRIVEn.SSD or
+DRIVEn.DSD, by its extension.
 
-Usage: tools/make_sd.py [--output build/live-sd.img]
+Usage: tools/make_sd.py [--output build/live-sd.img] [--drive0 disc.ssd]
 """
 
 from __future__ import annotations
@@ -37,6 +39,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--asset-root",
                         help="root for relative asset paths (default: .)")
     parser.add_argument("--size-mb", type=int, default=64)
+    for drive in (0, 1):
+        parser.add_argument(f"--drive{drive}", type=pathlib.Path,
+                            help=f"disc image for drive {drive} (.ssd, .dsd)")
     args = parser.parse_args(argv)
 
     assets = run.resolve_assets(args)
@@ -50,6 +55,15 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         else:
             print(f"note: no {name}; {card_name} left off the card")
+
+    for drive, disc in ((0, args.drive0), (1, args.drive1)):
+        if disc is None:
+            continue
+        ext = disc.suffix.upper()
+        if ext not in (".SSD", ".DSD"):
+            print(f"error: {disc}: not an .ssd or .dsd image", file=sys.stderr)
+            return 2
+        files.append((f"DRIVE{drive}{ext}", disc))
 
     output = pathlib.Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
