@@ -6,6 +6,7 @@
 # Circle is configured in-tree and the QEMU build differs from the board build.
 # The QEMU build exits QEMU on halt (start QEMU with -semihosting) and applies
 # Circle's USB fix for QEMU; neither may go on a real board.
+# Both builds get the fixes in tools/circle-patches.
 set -eu
 
 target=${1:-}
@@ -35,6 +36,9 @@ if [ -d "$dest" ]; then
 fi
 cp -R "$src" "$dest"
 cd "$dest"
+for p in "$top"/tools/circle-patches/*.patch; do
+    patch -p1 --quiet < "$p"
+done
 ./configure -r 3 -p "$prefix" --multicore $extra -f
 ./makeall --nosample -j"$(nproc)" >/dev/null
 make -C addon/SDCard -j"$(nproc)" >/dev/null

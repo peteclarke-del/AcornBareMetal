@@ -1,0 +1,33 @@
+--- a/lib/usb/usbcdcethernet.cpp
++++ b/lib/usb/usbcdcethernet.cpp
+@@ -22,6 +22,7 @@
+ #include <circle/usb/usbstring.h>
+ #include <circle/usb/usb.h>
+ #include <circle/logger.h>
++#include <circle/synchronize.h>
+ #include <circle/macros.h>
+ #include <circle/util.h>
+ #include <assert.h>
+@@ -151,6 +152,22 @@
+ 	assert (m_pEndpointBulkOut != 0);
+ 	assert (pBuffer != 0);
+ 	assert (nLength <= FRAME_BUFFER_SIZE);
++
++	// A transfer that fills its last packet ends only with a zero-length
++	// packet, which is not sent here. Pad such a frame by one byte, as
++	// Linux usbnet does; the receiver goes by the IP length.
++	u32 nMaxPacketSize = m_pEndpointBulkOut->GetMaxPacketSize ();
++	if (   nMaxPacketSize != 0
++	    && nLength % nMaxPacketSize == 0
++	    && nLength < FRAME_BUFFER_SIZE)
++	{
++		DMA_BUFFER (u8, Padded, FRAME_BUFFER_SIZE);
++		memcpy (Padded, pBuffer, nLength);
++		Padded[nLength] = 0;
++
++		return GetHost ()->Transfer (m_pEndpointBulkOut, Padded, nLength+1) >= 0;
++	}
++
+ 	return GetHost ()->Transfer (m_pEndpointBulkOut, (void *) pBuffer, nLength) >= 0;
+ }
+ 
