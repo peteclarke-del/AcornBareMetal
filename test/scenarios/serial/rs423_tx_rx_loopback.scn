@@ -9,11 +9,12 @@ run_in: both
 steps:
   reset cold
   run_until_text "BASIC"
-  type "*FX 2,1"
-  press RETURN
   type "*FX 3,1"
+  press RETURN
+  type "*FX 2,1"
   press RETURN
   serial_rx "PRINT \"RX-OK\"\r"
   run_until_text "RX-OK"
   expect_text "RX-OK"
+  run_fields 2
   expect_serial_tx "RX-OK"

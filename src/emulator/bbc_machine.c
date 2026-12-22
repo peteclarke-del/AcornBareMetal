@@ -101,6 +101,7 @@ struct bbc_machine
     uint8_t serial_rx_queue[512];
     size_t serial_rx_head;
     size_t serial_rx_tail;
+    uint64_t serial_rx_due;
 
     uint8_t system_rom[BASE_RAM_SIZE];
     int system_rom_active;
@@ -573,10 +574,19 @@ static void via_tick(via_t *v)
     }
 }
 
+/* IRQ output: the receive latch, or TDRE while control bits 6-5 are 01. */
+static int acia_irq(const bbc_machine_t *m)
+{
+    return m->acia_irq_line != 0 ||
+           ((m->acia_control & 0x60u) == 0x20u &&
+            (m->acia_status & 0x02u) != 0u);
+}
+
 static uint8_t acia_status_value(const bbc_machine_t *m)
 {
-    return (uint8_t)((m->acia_status & (uint8_t)~0x08u) |
-                     (m->serial_cts != 0 ? 0x08u : 0u));
+    return (uint8_t)((m->acia_status & (uint8_t)~0x88u) |
+                     (m->serial_cts != 0 ? 0x08u : 0u) |
+                     (acia_irq(m) != 0 ? 0x80u : 0u));
 }
 
 static uint8_t acia_read(bbc_machine_t *m, uint16_t addr)
@@ -634,6 +644,63 @@ static void acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
         m->acia_pending_byte = value;
         m->acia_status &= (uint8_t)~0x02u;
     }
+}
+
+/* CPU cycles for one received frame: serial ULA receive rate (bits 5-3),
+ * ACIA clock divider (control bits 1-0) and word format (bits 4-2). */
+static uint64_t acia_frame_cycles(const bbc_machine_t *m)
+{
+    static const uint32_t rate64[8] = {19200u, 1200u, 4800u, 150u,
+                                       9600u, 300u, 2400u, 75u};
+    static const uint8_t frame_bits[8] = {11u, 11u, 10u, 10u,
+                                          11u, 10u, 11u, 11u};
+    uint32_t baud = rate64[(m->ula >> 3) & 7u];
+    uint64_t cycles;
+
+    if ((m->acia_control & 0x03u) == 0x00u)
+    {
+        baud *= 64u;
+    }
+    else if ((m->acia_control & 0x03u) == 0x01u)
+    {
+        baud *= 4u;
+    }
+    cycles = 2000000u * (uint64_t)frame_bits[(m->acia_control >> 2) & 7u] /
+             baud;
+    return cycles < 16u ? 16u : cycles;
+}
+
+static void acia_receive(bbc_machine_t *m, uint8_t value)
+{
+    if ((m->acia_status & 0x01u) != 0u)
+    {
+        m->acia_status |= 0x20u;
+    }
+    else
+    {
+        m->acia_rx_data = value;
+        m->acia_status |= 0x01u;
+    }
+    if ((m->acia_control & 0x80u) != 0u)
+    {
+        m->acia_irq_line = 1;
+    }
+}
+
+/* Bytes from the far end arrive one frame apart while RS423 is selected
+ * and the ACIA is out of reset. */
+static void serial_rx_tick(bbc_machine_t *m)
+{
+    if (m->serial_rx_head == m->serial_rx_tail ||
+        m->cycles < m->serial_rx_due ||
+        (m->ula & 0x40u) == 0u || (m->acia_control & 0x03u) == 0x03u)
+    {
+        return;
+    }
+    acia_receive(m, m->serial_rx_queue[m->serial_rx_head]);
+    m->serial_rx_head = (m->serial_rx_head + 1u) %
+                        sizeof(m->serial_rx_queue);
+    m->serial_rx_due = m->cycles + acia_frame_cycles(m);
 }
 
 static void ula_write(bbc_machine_t *m, uint8_t value)
@@ -1052,7 +1119,7 @@ static void update_irq(bbc_machine_t *m)
 
     if ((m->uservia.ifr & m->uservia.ier & 0x7Fu) != 0u ||
         (m->sysvia.ifr & m->sysvia.ier & 0x7Fu) != 0u ||
-        m->acia_irq_line != 0 || (m->acccon & 0x80u) != 0u)
+        acia_irq(m) != 0 || (m->acccon & 0x80u) != 0u)
     {
         level = 1;
     }
@@ -1104,6 +1171,7 @@ static void machine_tick(bbc_machine_t *m)
 {
     m->cycles++;
     process_key_events(m);
+    serial_rx_tick(m);
     if (m->model == BBC_MODEL_B)
     {
         fdc_tick(m);
@@ -1838,6 +1906,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->tone_rx_done = 0;
         machine->tone_ticks = 0;
         machine->serial_tx_len = 0;
+        machine->serial_rx_head = 0;
+        machine->serial_rx_tail = 0;
         machine->cycles = 0;
         machine->main_row = 0;
         machine->main_col = 0;
@@ -1929,22 +1999,21 @@ void bbc_machine_serial_rx(bbc_machine_t *machine, const uint8_t *data,
     {
         return;
     }
+    if (machine->serial_rx_head == machine->serial_rx_tail)
+    {
+        machine->serial_rx_due = machine->cycles +
+                                 acia_frame_cycles(machine);
+    }
     for (i = 0; i < size; i++)
     {
-        if ((machine->acia_status & 0x01u) != 0u)
+        size_t next = (machine->serial_rx_tail + 1u) %
+                      sizeof(machine->serial_rx_queue);
+        if (next == machine->serial_rx_head)
         {
-            machine->acia_status |= 0x20u;
+            break;
         }
-        else
-        {
-            machine->acia_rx_data = data[i];
-            machine->acia_status |= 0x01u;
-        }
-    }
-    if ((machine->acia_control & 0x80u) != 0u &&
-        (machine->acia_status & 0x21u) != 0u)
-    {
-        machine->acia_irq_line = 1;
+        machine->serial_rx_queue[machine->serial_rx_tail] = data[i];
+        machine->serial_rx_tail = next;
     }
 }
 
