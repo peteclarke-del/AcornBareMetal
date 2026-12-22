@@ -258,11 +258,11 @@ Write `&FE10 = 0x09` (motor off) when done. Print `CASSETTE BAUD PASS`.
 Behaviour:
 
 1. Set DDRA `&FF`; set PCR so CA2 is a manual output, CA1 positive edge sets
-   IFR bit 0.
+   IFR bit 1.
 2. Print `PRINTER WAIT` through OSWRCH.
 3. Send 8 bytes `ACK-TEST` in order: write the byte to ORA, pulse CA2 low then
-   high to make one strobe, clear IFR bit 0, then wait for IFR bit 0 set
-   (acknowledge from CA1). While `printer_ack` is off, the ROM waits at the
+   high to make one strobe, read ORA to clear the handshake flags, then wait
+   for IFR bit 1 set (acknowledge from CA1). While `printer_ack` is off, the ROM waits at the
    first byte and must make no further strobe.
 4. After the scenario switches `printer_ack on`, all 8 bytes complete. The
    harness must capture exactly 8 bytes `ACK-TEST` and exactly 8 strobes.

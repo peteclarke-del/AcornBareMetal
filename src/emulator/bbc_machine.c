@@ -1140,7 +1140,7 @@ static void machine_tick(bbc_machine_t *m)
     if (m->printer_ack_pending != 0 &&
         m->cycles >= m->printer_ack_due)
     {
-        m->uservia.ifr |= 0x01u;
+        m->uservia.ifr |= 0x02u;
         m->printer_ack_pending = 0;
     }
     update_irq(m);
@@ -2000,19 +2000,19 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
             int positive = (machine->uservia.pcr & 0x01u) != 0u;
             if ((level && positive) || (!level && !positive))
             {
-                machine->uservia.ifr |= 0x01u;
+                machine->uservia.ifr |= 0x02u;
             }
         }
         break;
     case BBC_VIA_PIN_CA2:
         old = machine->user_ca2;
         machine->user_ca2 = level;
-        if (old != level && !level)
+        if (old != level)
         {
             unsigned mode = (unsigned)((machine->uservia.pcr >> 1) & 0x07u);
-            if (mode == 0u || mode == 2u || mode == 4u)
+            if ((mode <= 1u && !level) || ((mode == 2u || mode == 3u) && level))
             {
-                machine->uservia.ifr |= 0x02u;
+                machine->uservia.ifr |= 0x01u;
             }
         }
         break;

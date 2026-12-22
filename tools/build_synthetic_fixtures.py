@@ -1343,7 +1343,7 @@ wa_outer:
     LDY #$FF
 wa_inner:
     LDA $FE6D
-    AND #$01
+    AND #$02
     BNE wa_yes
     DEY
     BNE wa_inner

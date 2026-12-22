@@ -861,14 +861,14 @@ static void update_scenarios(void)
             s.printer_ack = 1;
             if (s.printer_pending != 0)
             {
-                s.uservia.ifr |= 0x01u;
+                s.uservia.ifr |= 0x02u;
                 s.printer_pending = 0;
             }
         }
         if (s.printer_ack_pending != 0 &&
             s.bus_cycles >= (uint64_t)s.printer_ack_due)
         {
-            s.uservia.ifr |= 0x01u;
+            s.uservia.ifr |= 0x02u;
             s.printer_ack_pending = 0;
         }
     }
