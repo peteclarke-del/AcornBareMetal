@@ -332,6 +332,20 @@ load takes as long as it did on a real drive. The image buffer belongs to the
 frontend, which writes it back to the card when the machine marks it
 changed.
 
+The B+ keeps the Model B's map and adds 32 KB of RAM. 20 KB of it is a
+shadow screen at `&3000-&7FFF`: bit 7 of `&FE34` makes the video read it,
+and while that bit is set, accesses to `&3000-&7FFF` from code running in
+`&C000-&DFFF` (the MOS VDU driver) reach it instead of main RAM. The
+emulator decides this per access from the address of the last opcode
+fetch, as it does for the Master's HAZEL-fetch shadow rule. The other 12
+KB is paged RAM at `&8000-&AFFF`, switched in over the sideways bank by bit
+7 of ROMSEL; code running in its last 4 KB also reaches the shadow screen.
+Acorn's WD1770 interface sits at `&FE80-&FE9F`: the chip at `&FE84-&FE87`
+and a write-only latch at `&FE80` with bits 0 and 1 for the drive, bit 2
+for the side, bit 3 for single density and bit 5 low for reset. MOS 2.00
+comes in a 32 KB ROM with BASIC, which the machine splits into the MOS and
+slot 15.
+
 **Cartridges and expansion.** Cartridge slots 0-3 are two sockets of two 16 KB
 banks each: the rear socket is slots 0/1 and the front socket is slots 2/3.
 Each socket can hold a 32 KB pair, or RAM instead of ROM. The connector exposes
@@ -800,6 +814,11 @@ font_rom = SAA5050.ROM
 slot15 = BASIC2.ROM
 slot14 = DNFS.ROM
 
+[bplus]
+system_rom = BPOS2.ROM
+font_rom = SAA5050.ROM
+slot14 = DFS223.ROM
+
 [master128]
 system_rom = MOS320.ROM
 font_rom = SAA5050.ROM
@@ -808,15 +827,16 @@ slot4 = ram
 
 The Master's own sideways RAM (slots 4 to 7) and the ROMs in its 128 KB
 system ROM (slots 9 to 15) are present whatever the file says; a slot entry
-there replaces them.
+there replaces them. In the same way the B+ system ROM brings BASIC into
+slot 15 unless the section fills that slot.
 
 **Runtime menu.** F11 opens a text menu, drawn by the presenter over the
 paused machine; F11 or Escape closes it. The menu logic
 (`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into a
 56 by 28 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It selects
-the machine (Master 128, Master Compact, Model B, B+, Electron or Atom, as
-each is supported), its ROM and RAM slots and its disc images, and saves the
+the machine (Model B, B+ and Master 128 so far, stepped through in that
+order with the arrow keys; later the Master Compact, Electron and Atom), its ROM and RAM slots and its disc images, and saves the
 settings. Changes that need a reset are held as pending until "Apply and
 reset", which builds the new machine and powers it on; if the new machine
 cannot start, the old one carries on. Each option applies in one of three

@@ -34,12 +34,13 @@ emulator design.
 
 ## Current state
 
-Two machines run: the BBC Model B, the default, and the Master 128. Both run
-on the PC and in the Pi image, where the run-time menu switches between them.
+Three machines run: the BBC Model B, the default, the B+ 64K and the Master
+128. All run on the PC and in the Pi image, where the run-time menu switches
+between them.
 
-- The CPU is the vendored qe6502 core, an NMOS 6502 for the Model B and a
-  65C12 for the Master. The real MOS 1.20 and MOS 3.20 boot to the BASIC
-  prompt.
+- The CPU is the vendored qe6502 core, an NMOS 6502 for the Model B and B+
+  and a 65C12 for the Master. The real MOS 1.20, MOS 2.00 and MOS 3.20 boot
+  to the BASIC prompt.
 - The CRTC and Video ULA drive a field renderer that draws every screen mode,
   MODE 7 through an SAA5050 model.
 - The System VIA carries the keyboard matrix. On the Pi a USB keyboard types
@@ -55,10 +56,14 @@ on the PC and in the Pi image, where the run-time menu switches between them.
   user port, with its timers and interrupts.
 - The Model B has its Intel 8271, so DFS 1.20 reads, writes and formats .ssd
   and .dsd images.
+- The B+ has its 20 KB shadow screen, selected through &FE34 and reached by
+  the MOS VDU code, so shadow modes (MODE 128 to 135) leave HIMEM at &8000.
+  Bit 7 of ROMSEL pages its 12 KB of extra RAM in at &8000. Acorn's WD1770
+  interface at &FE80 runs 1770 DFS 2.23 on .ssd and .dsd images.
 - The Master has its memory map (ROMSEL, ACCCON, shadow RAM, ANDY, HAZEL and
   LYNNE), RTC/CMOS and WD1770. DFS 2.24 works on .ssd and .dsd images and
   ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
-- Both machines have the SN76489 sound chip on the System VIA, producing 48
+- All three have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to
   the screen with its sound on HDMI, and disc images on the card are written
@@ -73,8 +78,9 @@ on the PC and in the Pi image, where the run-time menu switches between them.
   timers.
 
 Not modelled yet: the ADC and joysticks, the AMX mouse, MMC, SCSI
-hard discs, the Tube and the 1 MHz bus, the B+, Electron and other machines,
-UEF tapes, and tapes, named configurations and blank discs in the menu.
+hard discs, the Tube and the 1 MHz bus, the B+ 128K, Electron and other
+machines, UEF tapes, and tapes, named configurations and blank discs in the
+menu.
 
 ## Building and testing
 
@@ -149,7 +155,10 @@ On the Pi the machine is set up from `config/acorn.ini` on the SD card,
 which the menu writes. Without it the image starts a Model B from ROMs in
 the root of the card: `OS12.ROM` (MOS 1.20), `BASIC2.ROM` in slot 15,
 `DNFS.ROM` in slot 14 and the SAA5050 character ROM, `SAA5050.ROM`. The
-Master 128 defaults to `MOS320.ROM`, the whole 128 KB system ROM. Disc images
+B+ defaults to `BPOS2.ROM`, the 32 KB ROM holding MOS 2.00 and BASIC (BASIC
+goes in slot 15), with `DFS223.ROM` in slot 14; a 16 KB MOS 2.00 also works,
+with BASIC in a slot of its own. The Master 128 defaults to `MOS320.ROM`, the
+whole 128 KB system ROM. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
 drives when there is no configuration; otherwise the menu puts images from
 any folder in them. Changes are written back two seconds after the last

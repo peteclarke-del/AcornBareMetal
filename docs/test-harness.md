@@ -398,7 +398,9 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | Test ID | Scenario file | Main asset | Pass condition |
 | --- | --- | --- | --- |
 | `boot.master128.basic` | `test/scenarios/boot/master128_basic.scn` | `master128_system_rom` | Cold boot shows `Acorn MOS` and `BASIC`, reaches the `>` prompt and runs `PRINT "BOOT-OK"`; screen shows `BOOT-OK`. |
+| `boot.bplus.basic` | `test/scenarios/boot/bplus_basic.scn` | `bplus_system_rom` | The B+ with MOS 2.00 shows `Acorn OS 64K`, reaches BASIC from the 32 KB ROM's slot 15 and runs `PRINT "BOOT-OK"`. |
 | `video.modes.mode7_text` | `test/scenarios/video/mode7_text.scn` | `master128_system_rom` | Cold boot reaches BASIC; `MODE 7` and `PRINT "MODE 7 TEXT OK"` run; the Mode 7 text snapshot contains `MODE 7 TEXT OK`. |
+| `video.bplus.shadow_mode` | `test/scenarios/video/bplus_shadow.scn` | `bplus_system_rom` | `MODE 135` on the B+ leaves `HIMEM` at 32768 and the MOS draws into the shadow screen, whose text snapshot shows the output. |
 | `synthetic.memory_paging` | `test/scenarios/synthetic/memory_paging.scn` | `synthetic_memory_paging_rom` | Test ROM checks ROM write protection, sideways RAM writes, 32 KB pair selection, ROMSEL readback and ACCCON X/E/D (ANDY/HAZEL) mapping; screen shows `PAGING READY` then `MEMORY PAGING PASS`. |
 
 #### RS423 serial
@@ -451,6 +453,7 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | --- | --- | --- | --- |
 | `storage.dfs.save_load` | `test/scenarios/floppy/dfs_save_load.scn` | `modelb_mos_rom`, `basic2_rom`, `dnfs120_rom`, `dfs_blank_80t_disc` | DFS 1.20 on the 8271 saves a BASIC program to the blank disc; after a cold reset `CHAIN` runs it and shows `DISC ROUNDTRIP`. |
 | `storage.dfs.master_save_load` | `test/scenarios/floppy/master_dfs_save_load.scn` | `master128_system_rom`, `dfs_blank_80t_disc` | DFS 2.24 on the WD1770 does the same and shows `MASTER DISC`. |
+| `storage.dfs.bplus_save_load` | `test/scenarios/floppy/bplus_dfs_save_load.scn` | `bplus_system_rom`, `bplus_dfs_rom`, `dfs_blank_80t_disc` | 1770 DFS 2.23 on the B+ interface at `&FE80` does the same and shows `BPLUS DISC`. |
 | `storage.adfs.master_save_load` | `test/scenarios/floppy/master_adfs_save_load.scn` | `master128_system_rom`, `adfs_blank_l_disc` | ADFS 2.03 saves to the blank L disc in double density, `*FREE` shows `2,048 Bytes Used`, and after a cold reset `CHAIN` shows `ADFS ROUNDTRIP`. |
 
 #### Sound
