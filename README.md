@@ -34,23 +34,41 @@ emulator design.
 
 ## Current state
 
-- A C17 core with the Master memory map (ROMSEL, ACCCON, shadow RAM, ANDY,
-  HAZEL, sideways ROM and RAM), both VIAs, the 6850 ACIA, RTC/CMOS, keyboard
-  matrix and CRTC/Video ULA registers. It runs on the vendored qe6502 core in
-  65C12 mode.
-- The Model B memory map as well, which is the default machine. It runs the
-  qe6502 core as an NMOS 6502.
-- The real MOS 3.20 and MOS 1.20 boot to the BASIC prompt. A field renderer
-  draws every screen mode, MODE 7 through an SAA5050 model.
+Two machines run: the BBC Model B, the default, and the Master 128. Both run
+on the PC and in the Pi image under QEMU; on a real Pi only the Model B runs
+live so far.
+
+- The CPU is the vendored qe6502 core, an NMOS 6502 for the Model B and a
+  65C12 for the Master. The real MOS 1.20 and MOS 3.20 boot to the BASIC
+  prompt.
+- The CRTC and Video ULA drive a field renderer that draws every screen mode,
+  MODE 7 through an SAA5050 model.
+- The System VIA carries the keyboard matrix. On the Pi a USB keyboard types
+  on it, mapped by position on a UK layout.
+- Every sideways slot takes a ROM or RAM, and cartridge ROMs and the ROM
+  filing system work.
+- Cassette tapes load and save at 1200 and 300 baud through the serial ULA
+  and ACIA, with carrier detect and motor control. Tapes are the project's
+  own text capture; UEF is still to come.
+- RS423 runs through the 6850 ACIA at the line rate, with interrupts and
+  flow control.
+- The User VIA drives the printer port (strobe, acknowledge and busy) and the
+  user port, with its timers and interrupts.
+- The Model B has its Intel 8271, so DFS 1.20 reads, writes and formats .ssd
+  and .dsd images.
+- The Master has its memory map (ROMSEL, ACCCON, shadow RAM, ANDY, HAZEL and
+  LYNNE), RTC/CMOS and WD1770. DFS 2.24 works on .ssd and .dsd images and
+  ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
 - On the Pi the Model B runs in real time from ROMs on the SD card, drawn to
-  the screen and typed on a USB keyboard. There is no sound yet.
-- The Model B has its Intel 8271 floppy controller, so DFS 1.20 reads and
-  writes .ssd and .dsd images. The Master has its WD1770, which DFS 2.24
-  drives the same way. The sound chip, ADC, MMC, Tube and 1 MHz bus are not
-  modelled yet.
-- A scenario test harness runs the same C engine on the host and on the Pi.
-- A Circle build for the Pi 3B+ runs the platform checks: HDMI 720p50 timing,
-  48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore timers.
+  the screen, with disc images on the card written back after changes.
+- A scenario test harness runs the same C engine on the host and in the Pi
+  image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
+  720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
+  timers.
+
+Not modelled yet: sound, the ADC and joysticks, the AMX mouse, MMC, SCSI
+hard discs, the Tube and the 1 MHz bus, the B+, Electron and other machines,
+UEF tapes and the run-time menu.
 
 ## Building and testing
 
