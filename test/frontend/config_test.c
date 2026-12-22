@@ -94,6 +94,55 @@ static void test_parse(void)
     CHECK(c.model[BBC_MODEL_MASTER128].slot[4].kind == BBC_SLOT_RAM);
 }
 
+/* Paths up to the full 255 characters survive a save and load, and an
+ * over-long section header still ends the section before it. */
+static void test_long_lines(void)
+{
+    bbc_config_t a;
+    bbc_config_t b;
+    char header[400];
+    char ini[1024];
+    int n;
+
+    bbc_config_defaults(&a);
+    memset(a.drive[0].path, 'x', BBC_CONFIG_PATH_MAX - 1);
+    memset(a.model[BBC_MODEL_B].slot[3].path, 'y', BBC_CONFIG_PATH_MAX - 1);
+    a.model[BBC_MODEL_B].slot[3].kind = BBC_SLOT_ROM;
+    n = bbc_config_format(&a, text, sizeof(text));
+    bbc_config_defaults(&b);
+    CHECK(n > 0 && bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK(memcmp(&a, &b, sizeof(a)) == 0);
+
+    /* A shorter value over a default leaves nothing of it behind. */
+    bbc_config_defaults(&a);
+    bbc_config_defaults(&b);
+    strcpy(ini, "[modelb]\nsystem_rom = OS.ROM\nslot15 = BASIC2.ROM\n"
+                "slot14 = DNFS.ROM\n");
+    CHECK(bbc_config_parse(&b, ini, strlen(ini)) == 0);
+    strcpy(a.model[BBC_MODEL_B].system_rom, "OS.ROM");
+    CHECK(memcmp(&a, &b, sizeof(a)) != 0);
+    memset(a.model[BBC_MODEL_B].system_rom, 0, BBC_CONFIG_PATH_MAX);
+    strcpy(a.model[BBC_MODEL_B].system_rom, "OS.ROM");
+    CHECK(memcmp(&a, &b, sizeof(a)) == 0);
+
+    memset(header, 'z', sizeof(header));
+    header[0] = '[';
+    header[sizeof(header) - 2] = ']';
+    header[sizeof(header) - 1] = '\0';
+    snprintf(ini, sizeof(ini), "[modelb]\n%s\nslot2 = ram\n", header);
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, ini, strlen(ini)) == 2);
+    CHECK(b.model[BBC_MODEL_B].slot[2].kind == BBC_SLOT_EMPTY);
+}
+
+static void test_builtin_slots(void)
+{
+    CHECK(bbc_config_slot_builtin(BBC_MODEL_MASTER128, 4) != NULL);
+    CHECK(bbc_config_slot_builtin(BBC_MODEL_MASTER128, 15) != NULL);
+    CHECK(bbc_config_slot_builtin(BBC_MODEL_MASTER128, 8) == NULL);
+    CHECK(bbc_config_slot_builtin(BBC_MODEL_B, 4) == NULL);
+}
+
 static void test_disc_kind(void)
 {
     bbc_disc_layout_t layout;
@@ -200,6 +249,8 @@ int main(void)
     test_defaults();
     test_round_trip();
     test_parse();
+    test_long_lines();
+    test_builtin_slots();
     test_disc_kind();
     test_build();
     if (failures != 0) {

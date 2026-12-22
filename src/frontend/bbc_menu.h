@@ -113,8 +113,10 @@ const bbc_config_t *bbc_menu_config(const bbc_menu_t *menu);
 int bbc_menu_drive(const bbc_menu_t *menu);
 /* A line for the foot of the screen, such as an error from the host. */
 void bbc_menu_set_status(bbc_menu_t *menu, const char *text);
-/* Drive d is empty after all, as when its image would not load. */
-void bbc_menu_clear_drive(bbc_menu_t *menu, int drive);
+/* What drive d really holds, as when the host could not make the change
+ * the menu asked for. */
+void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
+                        const bbc_config_drive_t *now);
 
 /* Fill text and cell with the current page. */
 void bbc_menu_render(bbc_menu_t *menu);

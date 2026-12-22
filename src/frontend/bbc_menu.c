@@ -61,6 +61,8 @@ static char *last_slash(const char *path)
     return (char *)found;
 }
 
+/* The whole buffer is written, so configurations compare equal with
+ * memcmp when their paths do. */
 static void set_text(char *dst, size_t cap, const char *src)
 {
     size_t n = strlen(src);
@@ -69,8 +71,8 @@ static void set_text(char *dst, size_t cap, const char *src)
     {
         n = cap - 1;
     }
+    memset(dst, 0, cap);
     memcpy(dst, src, n);
-    dst[n] = '\0';
 }
 
 static char lower(char c)
@@ -180,12 +182,15 @@ void bbc_menu_set_status(bbc_menu_t *menu, const char *text)
     set_text(menu->status, sizeof(menu->status), text);
 }
 
-void bbc_menu_clear_drive(bbc_menu_t *menu, int drive)
+void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
+                        const bbc_config_drive_t *now)
 {
     if (drive >= 0 && drive < BBC_CONFIG_DRIVES)
     {
-        menu->edit.drive[drive].path[0] = '\0';
-        menu->running.drive[drive].path[0] = '\0';
+        set_text(menu->edit.drive[drive].path, BBC_CONFIG_PATH_MAX,
+                 now->path);
+        menu->edit.drive[drive].write_protect = now->write_protect;
+        menu->running.drive[drive] = menu->edit.drive[drive];
     }
 }
 
@@ -270,10 +275,17 @@ static int load_folder(bbc_menu_t *menu, const char *folder)
     if (menu->list(menu->list_context, saved, add_entry, menu) != 0)
     {
         menu->entry_count = 0;
-        /* Keep showing the folder the browser was in. */
+        /* Keep showing the folder the browser was in, where it was. */
         if (menu->page == PAGE_BROWSE && strcmp(saved, menu->folder) != 0)
         {
-            (void)load_folder(menu, menu->folder);
+            int cursor = menu->cursor;
+            int top = menu->top;
+
+            if (load_folder(menu, menu->folder) == 0)
+            {
+                menu->top = top;
+                move_cursor(menu, cursor);
+            }
         }
         return -1;
     }
@@ -282,7 +294,7 @@ static int load_folder(bbc_menu_t *menu, const char *folder)
     go_page(menu, PAGE_BROWSE, 0);
     if (menu->truncated)
     {
-        bbc_menu_set_status(menu, "Too many files: showing the first 400");
+        bbc_menu_set_status(menu, "Too many files to list them all");
     }
     else
     {
@@ -510,7 +522,7 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         (item == M_DRIVE0 || item == M_DRIVE1) &&
         menu->edit.drive[drive].path[0] != '\0')
     {
-        menu->edit.drive[drive].path[0] = '\0';
+        set_text(menu->edit.drive[drive].path, BBC_CONFIG_PATH_MAX, "");
         return drive_changed(menu, drive);
     }
     if (key != BBC_MENU_KEY_ENTER)
@@ -782,9 +794,13 @@ static void draw_roms(bbc_menu_t *menu)
 
             (void)bbc_snprintf(label, sizeof(label), "Slot %d",
                                target - T_SLOT0);
+            const char *builtin = bbc_config_slot_builtin(
+                menu->edit.machine, target - T_SLOT0);
+
             put_item(menu, row, sel, label,
                      s->kind == BBC_SLOT_RAM   ? "sideways RAM"
                      : s->kind == BBC_SLOT_ROM ? s->path
+                     : builtin != NULL         ? builtin
                                                : "(empty)");
         }
     }

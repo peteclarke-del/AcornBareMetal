@@ -94,9 +94,9 @@ $(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/fr
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)
 
-$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_config.c src/frontend/bbc_config.h src/harness/format.c Makefile
+$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_config.c src/harness/format.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The whole buffer is written, so configurations compare equal with
+ * memcmp when their paths do. */
 static void set_path(char *dst, const char *src)
 {
     size_t len = strlen(src);
@@ -13,8 +15,8 @@ static void set_path(char *dst, const char *src)
     {
         len = BBC_CONFIG_PATH_MAX - 1;
     }
+    memset(dst, 0, BBC_CONFIG_PATH_MAX);
     memcpy(dst, src, len);
-    dst[len] = '\0';
 }
 
 static void set_rom(bbc_config_model_t *m, int slot, const char *path)
@@ -50,6 +52,19 @@ const char *bbc_config_model_id(bbc_model_t model)
 const char *bbc_config_model_title(bbc_model_t model)
 {
     return model == BBC_MODEL_B ? "BBC Model B" : "BBC Master 128";
+}
+
+const char *bbc_config_slot_builtin(bbc_model_t model, int slot)
+{
+    if (model != BBC_MODEL_MASTER128)
+    {
+        return NULL;
+    }
+    if (slot >= 4 && slot <= 7)
+    {
+        return "sideways RAM (built in)";
+    }
+    return slot >= 9 && slot <= 15 ? "(system ROM)" : NULL;
 }
 
 static int equal_nocase(const char *a, const char *b)
@@ -191,12 +206,12 @@ static int model_setting(bbc_config_model_t *m, const char *key,
     if (equal_nocase(value, "ram"))
     {
         m->slot[slot].kind = BBC_SLOT_RAM;
-        m->slot[slot].path[0] = '\0';
+        set_path(m->slot[slot].path, "");
     }
     else if (value[0] == '\0' || equal_nocase(value, "none"))
     {
         m->slot[slot].kind = BBC_SLOT_EMPTY;
-        m->slot[slot].path[0] = '\0';
+        set_path(m->slot[slot].path, "");
     }
     else
     {
@@ -230,32 +245,35 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
     {
         const char *eol = find_char(p, end, '\n');
         const char *line_end = eol != NULL ? eol : end;
+        const char *first = p;
         const char *eq;
         char key[32];
         char value[BBC_CONFIG_PATH_MAX];
 
-        if (trimmed(p, line_end, value, sizeof(value)) != 0)
+        while (first < line_end &&
+               (*first == ' ' || *first == '\t' || *first == '\r'))
         {
-            bad++;
+            first++;
         }
-        else if (value[0] == '\0' || value[0] == '#' || value[0] == ';')
+        if (first == line_end || *first == '#' || *first == ';')
         {
         }
-        else if (value[0] == '[')
+        else if (*first == '[')
         {
-            size_t n = strlen(value);
+            size_t n;
             bbc_model_t model;
 
             in_global = 0;
             section = NULL;
-            if (n < 3 || value[n - 1] != ']')
+            if (trimmed(first, line_end, key, sizeof(key)) != 0 ||
+                (n = strlen(key)) < 3 || key[n - 1] != ']')
             {
                 bad++;
             }
             else
             {
-                value[n - 1] = '\0';
-                if (bbc_config_model_from_id(value + 1, &model) == 0)
+                key[n - 1] = '\0';
+                if (bbc_config_model_from_id(key + 1, &model) == 0)
                 {
                     /* A section lists every filled slot. */
                     section = &config->model[model];

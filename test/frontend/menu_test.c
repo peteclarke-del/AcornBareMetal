@@ -37,7 +37,7 @@ static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
 {
     (void)context;
     lists++;
-    if (strcmp(folder, "broken") == 0) {
+    if (strstr(folder, "broken") != NULL) {
         return -1;
     }
     if (strcmp(folder, "many") == 0) {
@@ -173,6 +173,16 @@ static void test_disc_browse(void)
     CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_NONE);
     /* Disc changes are not pending: they are already in the machine. */
     CHECK(!screen_has("changes waiting"));
+
+    /* The host could not change the disc, so the old one stays. */
+    {
+        bbc_config_drive_t now = {"discs/elite.ssd", 1};
+
+        bbc_menu_set_drive(&menu, 0, &now);
+        CHECK(screen_has("Drive 0          elite.ssd"));
+        CHECK(screen_has("Write protect  On"));
+        CHECK(bbc_menu_config(&menu)->drive[0].write_protect == 1);
+    }
 }
 
 static void test_bad_folders(void)
@@ -197,6 +207,19 @@ static void test_bad_folders(void)
     CHECK(screen_has("Folder: /many"));
     CHECK(menu.entry_count == BBC_MENU_ENTRIES);
     CHECK(screen_has("Too many files"));
+    /* A failed folder open keeps the place in the list. */
+    press(BBC_MENU_KEY_DOWN, 30);
+    {
+        int cursor = menu.cursor;
+        int top = menu.top;
+
+        menu.entries[cursor].is_dir = 1;
+        snprintf(menu.entries[cursor].name, BBC_CONFIG_PATH_MAX, "broken");
+        press(BBC_MENU_KEY_ENTER, 1);
+        CHECK(screen_has("Cannot read that folder"));
+        CHECK(menu.cursor == cursor && menu.top == top);
+        CHECK(screen_has("Folder: /many"));
+    }
     press(BBC_MENU_KEY_PAGE_DOWN, 3);
     CHECK(menu.cursor > menu.top && menu.top > 0);
     CHECK(selected(menu.entries[menu.cursor].name));
@@ -218,6 +241,25 @@ static void test_machine_and_roms(void)
     CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_ENTER, 1);
 
+    /* Choosing a longer name and then the same one again leaves nothing
+     * waiting. */
+    press(BBC_MENU_KEY_DOWN, 5);
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_DOWN, 2);
+    press(BBC_MENU_KEY_ENTER, 1);
+    press('r', 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(selected("Slot 15          README.TXT"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    press('o', 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(selected("Slot 15          OS12.ROM"));
+    press(BBC_MENU_KEY_DELETE, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    press(BBC_MENU_KEY_UP, 5);
+    press(BBC_MENU_KEY_LEFT, 1);
+    CHECK(!screen_has("changes waiting"));
+    press(BBC_MENU_KEY_RIGHT, 1);
     press(BBC_MENU_KEY_DOWN, 5);
     CHECK(selected("ROMs and RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
@@ -225,7 +267,7 @@ static void test_machine_and_roms(void)
     CHECK(selected("System ROM       MOS320.ROM"));
     CHECK(screen_has("Slot 4           sideways RAM"));
     press(BBC_MENU_KEY_DOWN, 2);
-    CHECK(selected("Slot 15          (empty)"));
+    CHECK(selected("Slot 15          (system ROM)"));
     press('r', 1);
     CHECK(selected("Slot 15          sideways RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
@@ -234,6 +276,8 @@ static void test_machine_and_roms(void)
     CHECK(selected("BASIC2.ROM"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(selected("Slot 15          BASIC2.ROM"));
+    CHECK(screen_has("Slot 14          (system ROM)"));
+    CHECK(screen_has("Slot 8           (empty)"));
     press(BBC_MENU_KEY_DOWN, 1);
     press(BBC_MENU_KEY_DELETE, 1);
     m = &bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128];

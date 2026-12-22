@@ -79,6 +79,10 @@ const char *bbc_config_model_id(bbc_model_t model);
 /* "BBC Model B" or "BBC Master 128". */
 const char *bbc_config_model_title(bbc_model_t model);
 int bbc_config_model_from_id(const char *id, bbc_model_t *model);
+/* What the model itself puts in a slot the configuration leaves empty: the
+ * Master 128 has sideways RAM in slots 4 to 7 and its system ROM fills 9
+ * to 15. NULL when the slot is truly empty. */
+const char *bbc_config_slot_builtin(bbc_model_t model, int slot);
 
 /* Sector image layout and sides from a file name: .ssd and .dsd are DFS,
  * .adf, .adm and .adl ADFS, and .dsd and .adl have two sides. Returns -1
