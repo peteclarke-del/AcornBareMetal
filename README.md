@@ -185,8 +185,10 @@ F11 opens the menu, F12 is BREAK and End is COPY. QEMU emulates the Pi well
 below full speed, so the machine runs slower than a real one there.
 
 `make qemu-vnc` needs a QEMU whose dwc2 USB host controller completes NAKed
-transfers, as Circle expects; stock QEMU 10.2 drops the USB Ethernet's
-replies. Point `QEMU_BIN` at a build with that change.
+transfers, as Circle expects; with stock QEMU 10.2 the USB Ethernet never
+gets a reply. `tools/build_qemu.sh` builds one into `build/qemu` (about ten
+minutes; it needs glib, SDL2, ninja and a C compiler), and `run_qemu.sh`
+uses it from then on. `QEMU_BIN` names another build.
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".

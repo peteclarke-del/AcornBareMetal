@@ -157,9 +157,22 @@ connects with `tools/qa/rfb_client.py`. A wrong password must be refused;
 then it waits for the MOS banner, types `MODE 1`, `COLOUR 129` and `CLS` as
 keysyms and expects a red screen, pastes `COLOUR 130` and `CLS` as clipboard
 text and expects yellow, and opens and closes the menu with F11 and Escape.
-Stock QEMU 10.2 drops the USB Ethernet's NAKed bulk transfers, so DHCP never
-completes; the check needs a QEMU with the dwc2 change Circle's own QEMU fork
-carries, named by `QEMU_BIN`.
+Stock QEMU 10.2 retries NAKed bulk transfers inside its dwc2 controller,
+which Circle does not expect, so DHCP never completes. `tools/build_qemu.sh`
+builds QEMU with the change Circle's own QEMU fork carries
+(`tools/qemu-patches`) into `build/qemu`, which `run_qemu.sh` prefers;
+`QEMU_BIN` names another build. `QEMU_PCAP` records the Pi's traffic for
+tcpdump or Wireshark.
+
+Circle's CDC Ethernet driver, which drives QEMU's `usb-net`, sends no
+zero-length packet after a frame that is a whole number of USB packets, so
+the device holds such a frame until the next one arrives. That stalled the
+viewer whenever an update came to a multiple of 64 bytes on the wire.
+`tools/circle-patches/cdc-ethernet-pad.patch` pads those frames by a byte, as
+Linux's usbnet does; `tools/build_circle.sh` applies it to both builds. The
+Pi 3B+'s LAN7800 has its own driver, which also sends no zero-length packet;
+the chip finds frame boundaries from its transmit header, but this is
+unproven on the board.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
 input, SD and screen output. Pi timed mode on real hardware remains the only
