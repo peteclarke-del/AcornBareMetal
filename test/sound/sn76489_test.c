@@ -38,13 +38,19 @@ static size_t second(sn76489_t *sn)
     return n;
 }
 
+/* Rising edges: below zero, then up through +1000, so the low-pass
+ * ringing after a narrow pulse is not counted as a second edge. */
 static double frequency(size_t n)
 {
     long first = -1, last = -1, crossings = 0;
+    int armed = 0;
 
-    for (size_t i = 1; i < n; i++)
-        if (buf[i - 1] < 0 && buf[i] >= 0)
+    for (size_t i = 0; i < n; i++)
+        if (buf[i] < 0)
+            armed = 1;
+        else if (armed && buf[i] >= 1000)
         {
+            armed = 0;
             if (first < 0)
                 first = (long)i;
             last = (long)i;
@@ -119,6 +125,28 @@ static void test_tone(void)
     CHECK(rms(n) < 1.0);
 }
 
+/* Periods 1 and 4 (125 kHz and 31 kHz) are above hearing; the low-pass
+ * stops them aliasing into the 48 kHz output. */
+static void test_ultrasonic(void)
+{
+    sn76489_t sn;
+    size_t n;
+
+    sn76489_reset(&sn);
+    silence(&sn);
+    sn76489_write(&sn, 0x81);
+    sn76489_write(&sn, 0x00);
+    sn76489_write(&sn, 0x90);
+    (void)second(&sn);
+    n = second(&sn);
+    CHECK(rms(n) < 10.0);
+
+    sn76489_write(&sn, 0x84);
+    (void)second(&sn);
+    n = second(&sn);
+    CHECK(rms(n) < 30.0);
+}
+
 static void test_noise(void)
 {
     sn76489_t sn;
@@ -168,6 +196,7 @@ int main(void)
 {
     test_registers();
     test_tone();
+    test_ultrasonic();
     test_noise();
     test_ring();
     if (failures != 0)

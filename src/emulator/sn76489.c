@@ -12,6 +12,14 @@ static const int16_t k_level[16] = {8191, 6506, 5168, 4105, 3261, 2590,
 #define DC_POLE 32752
 #define DC_ONE 32768
 
+/* Butterworth low-pass at 7.2 kHz for a 250 kHz input, coefficients in
+ * 4.28 fixed point. LP_A1 is set so the DC gain is exactly 1. Fixed point
+ * keeps the output bit-identical on every build. */
+#define LP_SHIFT 28
+#define LP_B0 1944088
+#define LP_A1 (-468486385)
+#define LP_A2 207827281
+
 static uint16_t noise_period(const sn76489_t *sn)
 {
     switch (sn->noise_control & 3u)
@@ -116,6 +124,30 @@ static int32_t tick(sn76489_t *sn)
     return level;
 }
 
+/* One biquad pass. x is a whole sample, the result and y history are in
+ * 16.16 fixed point. */
+static int64_t lowpass(int32_t *xh, int64_t *yh, int32_t x)
+{
+    int64_t in = (int64_t)x + 2 * (int64_t)xh[0] + xh[1];
+    int64_t y = (LP_B0 * (in * 65536) - (int64_t)LP_A1 * yh[0] -
+                 (int64_t)LP_A2 * yh[1] + ((int64_t)1 << (LP_SHIFT - 1))) >>
+                LP_SHIFT;
+
+    xh[1] = xh[0];
+    xh[0] = x;
+    yh[1] = yh[0];
+    yh[0] = y;
+    return y;
+}
+
+static int32_t filter(sn76489_t *sn, int32_t x)
+{
+    int64_t y = lowpass(sn->lp_x[0], sn->lp_y[0], x);
+
+    y = lowpass(sn->lp_x[1], sn->lp_y[1], (int32_t)((y + 32768) >> 16));
+    return (int32_t)((y + 32768) >> 16);
+}
+
 static void emit(sn76489_t *sn, int32_t x)
 {
     int32_t y = x - sn->dc_in +
@@ -143,7 +175,7 @@ void sn76489_run(sn76489_t *sn, uint32_t ticks)
 {
     while (ticks-- != 0u)
     {
-        sn->sum += tick(sn);
+        sn->sum += filter(sn, tick(sn));
         sn->sum_count++;
         sn->phase += SN76489_RATE;
         if (sn->phase >= SN76489_CLOCK)

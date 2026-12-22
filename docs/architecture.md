@@ -258,8 +258,10 @@ system VIA slow data bus and the addressable latch on Port B: latch bit 0
 going low writes the Port A byte, and Port A writes while it stays low are
 written too. It has three tone generators and one noise generator, clocked
 at 250 kHz. The chip runs lazily, catching up to the CPU at each write and
-at the end of each run, and averages its output into 48 kHz samples, 960 a
-field, through a DC blocker. Audio is mixed at 48 kHz in emulation. The 1 MHz bus audio input is
+at the end of each run. Its 250 kHz output passes through two 7.2 kHz
+Butterworth low-pass stages, as beebjit does, so tones too high to hear
+do not alias; it is then averaged into 48 kHz samples, 960 a field, through
+a DC blocker. Audio is mixed at 48 kHz in emulation. The 1 MHz bus audio input is
 an optional extra mixer input. Cassette and RS423 data are digital streams and
 do not need to pass through the audio mixer.
 

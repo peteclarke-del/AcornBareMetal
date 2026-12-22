@@ -7,8 +7,10 @@
  * the 15-bit noise shift register restarts on every noise write, and the
  * attenuation steps are 2 dB with 15 silent.
  *
- * Output is mono signed 16-bit at 48 kHz: each sample is the average of
- * the chip output over its 250/48 chip ticks, through a DC blocker, so a
+ * Output is mono signed 16-bit at 48 kHz. The 250 kHz output goes through
+ * two passes of a 7.2 kHz Butterworth low-pass, as in beebjit, so periods
+ * too short to hear do not alias. Each sample is the average of the
+ * filtered output over its 250/48 chip ticks, through a DC blocker, so a
  * 50 Hz field of 5000 ticks gives exactly 960 samples. Samples collect in a
  * ring that keeps the newest SN76489_RING of them. */
 
@@ -32,6 +34,8 @@ typedef struct
     uint32_t phase;
     int32_t sum;
     uint32_t sum_count;
+    int32_t lp_x[2][2];
+    int64_t lp_y[2][2];
     int32_t dc_in;
     int32_t dc_out;
 
