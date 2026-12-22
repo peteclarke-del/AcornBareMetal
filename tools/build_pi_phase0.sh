@@ -85,6 +85,7 @@ OBJS := \\
 	src/harness/sha256.o \\
 	src/emulator/bbc_machine.o \\
 	src/emulator/bbc_video.o \\
+	src/emulator/i8271.o \\
 	src/cpu/qe6502/src/qe6502.o
 
 LIBS := \\

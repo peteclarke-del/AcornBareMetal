@@ -43,8 +43,9 @@ emulator design.
   draws every screen mode, MODE 7 through an SAA5050 model.
 - On the Pi the Model B runs in real time from ROMs on the SD card, drawn to
   the screen and typed on a USB keyboard. There is no sound yet.
-- The floppy controller, sound chip, ADC, MMC, Tube and 1 MHz bus are not
-  modelled yet.
+- The Model B has its Intel 8271 floppy controller, so DFS 1.20 reads and
+  writes .ssd and .dsd images. The Master's WD1770, the sound chip, ADC,
+  MMC, Tube and 1 MHz bus are not modelled yet.
 - A scenario test harness runs the same C engine on the host and on the Pi.
 - A Circle build for the Pi 3B+ runs the platform checks: HDMI 720p50 timing,
   48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore timers.

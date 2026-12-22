@@ -84,6 +84,95 @@ static uint8_t *read_asset_file(const char *path, size_t *size_out)
     return bbc_platform_read_file(path, size_out);
 }
 
+/* Disc images in the drives. The machine writes to these copies, so the
+ * asset files stay as they were. */
+static uint8_t *scenario_discs[2];
+
+static void destroy_machine(bbc_machine_t *machine)
+{
+    bbc_machine_destroy(machine);
+    for (size_t i = 0; i < 2; i++)
+    {
+        free(scenario_discs[i]);
+        scenario_discs[i] = NULL;
+    }
+}
+
+static int name_ends_with(const char *name, const char *suffix)
+{
+    size_t n = strlen(name);
+    size_t k = strlen(suffix);
+
+    if (n < k)
+    {
+        return 0;
+    }
+    for (size_t i = 0; i < k; i++)
+    {
+        char c = name[n - k + i];
+        if (c >= 'A' && c <= 'Z')
+        {
+            c = (char)(c - 'A' + 'a');
+        }
+        if (c != suffix[i])
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static bbc_scenario_exec_result_t insert_floppy(
+    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
+    size_t detail_cap)
+{
+    char path[768];
+    uint8_t *file;
+    uint8_t *disc;
+    size_t size = 0;
+    size_t full;
+    int drive = (int)step->count;
+    int sides;
+
+    if (bbc_machine_model(machine) != BBC_MODEL_B || drive > 1)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert floppy): only Model B drives "
+                           "0 and 1 are emulated",
+                           index + 1);
+        return BBC_SCENARIO_EXEC_UNSUPPORTED;
+    }
+    if (asset_path == NULL ||
+        asset_path(asset_user, step->name, path, sizeof(path)) != 0)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert floppy): cannot resolve %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    file = read_asset_file(path, &size);
+    sides = name_ends_with(path, ".dsd") ? 2 : 1;
+    full = (size_t)sides * 80u * 2560u;
+    disc = file != NULL ? calloc(1, size > full ? size : full) : NULL;
+    if (disc == NULL)
+    {
+        free(file);
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert floppy): cannot read %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    memcpy(disc, file, size);
+    free(file);
+    bbc_machine_eject_disc(machine, drive);
+    free(scenario_discs[drive]);
+    scenario_discs[drive] = disc;
+    (void)bbc_machine_insert_disc(machine, drive, disc,
+                                  size > full ? size : full, sides, 1);
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
 static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
                             size_t range_len, const char *spec,
                             bbc_scenario_asset_path_fn asset_path,
@@ -476,6 +565,11 @@ static bbc_scenario_exec_result_t run_step(
         }
         return BBC_SCENARIO_EXEC_PASS;
 
+    case BBC_SCENARIO_STEP_INSERT_FLOPPY:
+    case BBC_SCENARIO_STEP_REPLACE_FLOPPY:
+        return insert_floppy(machine, step, index, asset_path, asset_user,
+                             detail, detail_cap);
+
     case BBC_SCENARIO_STEP_INSERT_TAPE:
     {
         char path[768];
@@ -704,7 +798,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
             {
                 (void)bbc_snprintf(detail, detail_cap,
                                    "cannot resolve asset: %s", rom_name);
-                bbc_machine_destroy(machine);
+                destroy_machine(machine);
                 return BBC_SCENARIO_EXEC_FAIL;
             }
             rom = read_asset_file(path, &size);
@@ -714,7 +808,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                 free(rom);
                 set_detail(detail, detail_cap,
                            "cannot load system ROM image");
-                bbc_machine_destroy(machine);
+                destroy_machine(machine);
                 return BBC_SCENARIO_EXEC_FAIL;
             }
             free(rom);
@@ -758,7 +852,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                                detail, detail_cap);
     if (result != BBC_SCENARIO_EXEC_PASS)
     {
-        bbc_machine_destroy(machine);
+        destroy_machine(machine);
         return result;
     }
     for (size_t i = 0; i < scenario->step_count; i++)
@@ -768,7 +862,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                           detail_cap);
         if (result != BBC_SCENARIO_EXEC_PASS)
         {
-            bbc_machine_destroy(machine);
+            destroy_machine(machine);
             return result;
         }
     }
@@ -781,6 +875,6 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                                                  BBC_MACHINE_FIELD_CYCLES - 1u) /
                                                 BBC_MACHINE_FIELD_CYCLES));
     }
-    bbc_machine_destroy(machine);
+    destroy_machine(machine);
     return BBC_SCENARIO_EXEC_PASS;
 }

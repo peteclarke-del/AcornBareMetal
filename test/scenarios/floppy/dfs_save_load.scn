@@ -1,0 +1,32 @@
+# Save a BASIC program to a blank DFS disc on the Model B 8271, then load it
+# back after a cold reset.
+id: storage.dfs.save_load
+tags: storage, dfs, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, dfs_blank_80t_disc
+timeout_fields: 600
+profile: slots=15:basic2_rom,14:dnfs120_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  reset cold
+  run_until_text "Acorn DFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  type "10 PRINT \"DISC ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  reset cold
+  run_until_text "Acorn DFS"
+  run_until_text ">"
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "DISC ROUNDTRIP"
+  expect_text "DISC ROUNDTRIP"

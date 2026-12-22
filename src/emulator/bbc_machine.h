@@ -55,6 +55,13 @@ void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot);
 void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
                           size_t size);
+/* Model B floppy drives 0 and 1, for .ssd (one side) and .dsd (two sides)
+ * images. The buffer stays the caller's and takes the machine's writes;
+ * bbc_machine_take_disc_dirty reports and clears whether it changed. */
+int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
+                            size_t size, int sides, int writable);
+void bbc_machine_eject_disc(bbc_machine_t *machine, int drive);
+int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive);
 int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
                                 size_t size);
 int bbc_machine_has_system_rom(const bbc_machine_t *machine);

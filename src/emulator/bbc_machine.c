@@ -1,4 +1,5 @@
 #include "bbc_machine.h"
+#include "i8271.h"
 
 #include <qe6502/qe6502.h>
 
@@ -127,6 +128,9 @@ struct bbc_machine
     /* Live key presses: when each key went down, and the latest event. */
     uint64_t key_down_at[128];
     uint64_t key_live_due;
+
+    i8271_t fdc;
+    int last_nmi;
 
     qe6502_t cpu;
     qe6502_tick_t tick;
@@ -694,6 +698,8 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
                                      : m->crtc[m->crtc_address & 0x1Fu];
         }
         return addr < 0xFE10u ? acia_read(m, addr) : 0xFEu;
+    case 0xFE80u:
+        return i8271_read(&m->fdc, addr & 7u, m->cycles);
     case 0xFE40u:
         return via_read(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
     case 0xFE60u:
@@ -768,6 +774,10 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     case 0xFE60u:
     case 0xFE70u:
         via_write(m, &m->uservia, (uint8_t)(addr & 0x0Fu), value, 1);
+        return;
+    case 0xFE80u:
+    case 0xFE90u:
+        i8271_write(&m->fdc, addr & 7u, value, m->cycles);
         return;
     default:
         return;
@@ -1074,10 +1084,30 @@ static void process_key_events(bbc_machine_t *m)
     }
 }
 
+static void fdc_tick(bbc_machine_t *m)
+{
+    int nmi;
+
+    if (m->fdc.due <= m->cycles)
+    {
+        i8271_run(&m->fdc, m->cycles);
+    }
+    nmi = i8271_irq(&m->fdc);
+    if (nmi != m->last_nmi && m->cpu_active != 0)
+    {
+        qe6502_nmi_assert(&m->cpu, (uint8_t)nmi);
+        m->last_nmi = nmi;
+    }
+}
+
 static void machine_tick(bbc_machine_t *m)
 {
     m->cycles++;
     process_key_events(m);
+    if (m->model == BBC_MODEL_B)
+    {
+        fdc_tick(m);
+    }
     if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
     {
         m->sysvia.ifr |= 0x02u;
@@ -1217,6 +1247,7 @@ bbc_machine_t *bbc_machine_create(void)
     m->serial_cts = 1;
     m->last_irq = -1;
     m->tone_target_ticks = 28333u;
+    i8271_init(&m->fdc);
     m->rtc[0x0Au] = 0x26u;
     m->rtc[0x0Bu] = 0x06u;
     m->rtc[0x0Du] = 0x80u;
@@ -1729,6 +1760,7 @@ static void start_cpu(bbc_machine_t *m)
     qe6502_set_p(&m->cpu, (uint8_t)(qe6502_flag_UN | qe6502_flag_I));
     m->cpu_active = 1;
     m->last_irq = -1;
+    m->last_nmi = 0;
     m->prev_fetch_hazel = 0;
     m->access_fetch = 0;
     m->tick = qe6502_goto(&m->cpu, entry);
@@ -1817,6 +1849,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->romsel = (uint8_t)(machine->language_slot & 0x0F);
         machine->acccon = 0;
     }
+    i8271_reset(&machine->fdc);
     start_cpu(machine);
 }
 
@@ -2233,4 +2266,35 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
         return 0;
     }
     return machine->base[addr];
+}
+
+int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
+                            size_t size, int sides, int writable)
+{
+    if (machine == NULL)
+    {
+        return -1;
+    }
+    return i8271_insert(&machine->fdc, drive, data, size, sides, writable);
+}
+
+void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
+{
+    if (machine != NULL)
+    {
+        i8271_eject(&machine->fdc, drive);
+    }
+}
+
+int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
+{
+    int dirty;
+
+    if (machine == NULL || drive < 0 || drive >= I8271_DRIVES)
+    {
+        return 0;
+    }
+    dirty = machine->fdc.drive[drive].dirty;
+    machine->fdc.drive[drive].dirty = 0;
+    return dirty;
 }

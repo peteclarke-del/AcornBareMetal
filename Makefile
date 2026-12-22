@@ -17,6 +17,7 @@ HARNESS_SOURCES := \
 	src/harness/phase0.c \
 	src/emulator/bbc_machine.c \
 	src/emulator/bbc_video.c \
+	src/emulator/i8271.c \
 	src/platform/platform_host.c \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c

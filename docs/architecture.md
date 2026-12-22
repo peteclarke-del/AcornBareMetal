@@ -306,6 +306,17 @@ transfer, interrupts and motor/drive selection. DFS and ADFS use it in
 different ways. Images are stored as files on the SD card or read from a real
 drive through a Greaseweazle (section 7.7).
 
+The Model B has an Intel 8271 at `&FE80-&FE9F` instead (`src/emulator/i8271.c`),
+which DFS 1.20 drives in non-DMA mode: every data byte and the final result
+raise INT, wired to NMI. DFS reads the 8271 status at reset and disables
+itself if the chip is missing. Drive select comes from the command's top two
+bits and the side from bit 5 of the drive control output port, so DFS drive
+2 is side 1 of drive 0. The chip works on sector images of 10 x 256-byte
+sectors per track; sectors pass the head at the rate of a 300 rpm disc, so a
+load takes as long as it did on a real drive. The image buffer belongs to the
+frontend, which writes it back to the card when the machine marks it
+changed.
+
 **Cartridges and expansion.** Cartridge slots 0-3 are two sockets of two 16 KB
 banks each: the rear socket is slots 0/1 and the front socket is slots 2/3.
 Each socket can hold a 32 KB pair, or RAM instead of ROM. The connector exposes
