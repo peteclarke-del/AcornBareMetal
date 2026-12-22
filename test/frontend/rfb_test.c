@@ -723,6 +723,88 @@ static void test_known_pixels(void)
     init_palette();
 }
 
+static void test_incremental(void)
+{
+    decoded_t d;
+    size_t full;
+    int32_t hextile = 5;
+
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    send_encodings(&hextile, 1);
+    structured_canvas(3);
+    CHECK(full_update(&fmt_rgb32, &d) == 0);
+    CHECK(matches(&fmt_rgb32, fbuf));
+    /* One rectangle per tile row, the tiles of a row merged. */
+    CHECK(d.rects == 3 && d.rx[0] == 0 && d.rw[0] == W && d.rh[0] == 16);
+    CHECK(d.rh[2] == 5);
+    full = sess.out_len;
+    CHECK(full < (size_t)W * H);
+
+    /* Nothing changed: no update, request stays queued. */
+    sess.out_len = 0;
+    send_request(1, 0, 0, W, H);
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 0);
+    CHECK(sess.out_len == 0);
+
+    /* One tile changes. */
+    canvas[20 * W + 33] = 9;
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    /* Output pending: no second update. */
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 0);
+    drain();
+    CHECK(decode_all(&fmt_rgb32, fbuf, &d) == 0);
+    CHECK(d.rects == 1 && d.rx[0] == 32 && d.ry[0] == 16 && d.rw[0] == 16 &&
+          d.rh[0] == 16);
+    CHECK(matches(&fmt_rgb32, fbuf));
+
+    /* Two adjacent tiles merge, a distant one stays apart. */
+    canvas[1 * W + 1] = 5;
+    canvas[1 * W + 17] = 6;
+    canvas[1 * W + 49] = 7;
+    canvas[35 * W + 2] = 8;
+    sess.out_len = 0;
+    send_request(1, 0, 0, W, H);
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    drain();
+    CHECK(decode_all(&fmt_rgb32, fbuf, &d) == 0);
+    CHECK(d.rects == 3);
+    CHECK(d.rx[0] == 0 && d.rw[0] == 32 && d.ry[0] == 0);
+    CHECK(d.rx[1] == 48 && d.rw[1] == 2);
+    CHECK(d.rx[2] == 0 && d.ry[2] == 32 && d.rw[2] == 16 && d.rh[2] == 5);
+    CHECK(matches(&fmt_rgb32, fbuf));
+
+    /* A request for a region sends only tiles within it. */
+    canvas[1 * W + 1] = 10;
+    canvas[35 * W + 2] = 11;
+    sess.out_len = 0;
+    send_request(1, 0, 32, W, 5);
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    drain();
+    CHECK(decode_all(&fmt_rgb32, fbuf, &d) == 0);
+    CHECK(d.rects == 1 && d.ry[0] == 32);
+
+    /* A non-incremental request resends the region unchanged. */
+    sess.out_len = 0;
+    send_request(0, 17, 17, 1, 1);
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    drain();
+    CHECK(decode_all(&fmt_rgb32, fbuf, &d) == 0);
+    CHECK(d.rects == 1 && d.rx[0] == 16 && d.ry[0] == 16 && d.rw[0] == 16);
+
+    /* A palette change resends everything. */
+    sess.out_len = 0;
+    send_request(1, 0, 0, W, H);
+    palette[7] ^= 0x010101;
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    drain();
+    clear_fb();
+    CHECK(decode_all(&fmt_rgb32, fbuf, &d) == 0);
+    CHECK(d.rects == 3);
+    CHECK(matches(&fmt_rgb32, fbuf));
+    conn_close();
+    init_palette();
+}
+
 static void test_callbacks(void)
 {
     uint8_t cut[8 + 3000], small[8 + 5] = { 6, 0, 0, 0, 0, 0, 0, 5 };
@@ -806,6 +888,43 @@ static void test_byte_at_a_time(void)
     conn_close();
 }
 
+static void test_colour_map(void)
+{
+    pixfmt_t cm = { 8, 0, 0, { 0, 0, 0 }, { 0, 0, 0 } };
+    decoded_t d;
+    unsigned i;
+
+    CHECK(handshake(8, NULL, 0, "") == 0);
+    send_pixel_format(&cm);
+    random_canvas();
+    clear_fb();
+    CHECK(full_update(&cm, &d) == 0);
+    CHECK(d.maps == 1);
+    for (i = 0; i < RFB_PALETTE; i++) {
+        CHECK(d.map[i][0] == ((palette[i] >> 16) & 255) * 257);
+        CHECK(d.map[i][1] == ((palette[i] >> 8) & 255) * 257);
+        CHECK(d.map[i][2] == (palette[i] & 255) * 257);
+    }
+    CHECK(matches(&cm, fbuf));
+
+    /* An unchanged palette sends no map; a changed one sends it again. */
+    canvas[0] ^= 1;
+    sess.out_len = 0;
+    send_request(1, 0, 0, W, H);
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    drain();
+    CHECK(decode_all(&cm, fbuf, &d) == 0 && d.maps == 0 && d.rects == 1);
+    palette[2] = 0x123456;
+    sess.out_len = 0;
+    send_request(1, 0, 0, W, H);
+    CHECK(rfb_server_update(sess.server, canvas, palette) == 1);
+    drain();
+    CHECK(decode_all(&cm, fbuf, &d) == 0 && d.maps == 1);
+    CHECK(d.map[2][0] == 0x12 * 257 && matches(&cm, fbuf));
+    conn_close();
+    init_palette();
+}
+
 static void test_bad_input(void)
 {
     uint8_t pf[20] = { 0 };
@@ -866,8 +985,10 @@ int main(void)
     test_bad_version_and_type();
     test_formats();
     test_known_pixels();
+    test_incremental();
     test_callbacks();
     test_byte_at_a_time();
+    test_colour_map();
     test_bad_input();
     test_worst_case_size();
     if (failures) {
