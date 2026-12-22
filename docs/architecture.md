@@ -229,6 +229,30 @@ scrolling, split screens, mid-line mode changes, cursor and interlace work.
 The digital RGB output is the reference. Analogue composite fringing and UHF
 artefacts are out of scope.
 
+**VideoNuLA.** An optional replacement Video ULA, configurable on every BBC
+model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
+`&FE23` stop mirroring `&FE20` and `&FE21`:
+
+- `&FE23` is a 4096-colour auxiliary palette. Two writes set one entry: colour
+  index and red, then green and blue, 4 bits each; the entry changes on the
+  second write. Physical colours map through it by default; in MODE 7 only
+  colour 0 is remapped and stays black.
+- `&FE22` takes a control code in the top nibble and a parameter below it:
+  1 palette mode (physical or logical mapping), 2 horizontal scroll offset
+  (0-7 bits, not MODE 7), 3 left blanking (0-15 bytes, not MODE 7), 4 reset
+  extended features, 5 disable extended features until power-on (the A1 line
+  is ignored again), 6 attribute modes, 7 8-colour attribute text modes, 8 and
+  9 flash flags for colours 8-11 and 12-15.
+- Attribute modes run the pixel clock at 6 or 12 MHz and take the low two bits
+  of each byte as a colour attribute. Spectrum- and Thomson-style layouts are
+  also selectable.
+- The registers are write-only; all state resets at power-on. A second
+  processor reaches them through OSBYTE 151.
+
+The renderer applies the auxiliary palette after the original palette, so
+palette writes within a scanline take effect at the right pixel. The
+VideoNuLA support ROM and test discs come from the VideoNuLA pack.
+
 **Sound.** The SN76489 is written through the system VIA slow data bus and the
 addressable latch on Port B. It has three tone generators and one noise
 generator. Audio is mixed at 48 kHz in emulation. The 1 MHz bus audio input is
@@ -305,7 +329,7 @@ of the stock Master. It can be a later plugin.
 | `&FE10-&FE17` | Serial ULA |
 | `&FE18-&FE1A` | uPD7002 ADC (Master) |
 | `&FE1C` | Memory-mapped MMC byte exchange for MMFS 1.60 Master build (when MMC is enabled; otherwise floating) |
-| `&FE20-&FE23` | Video ULA control, palette and border |
+| `&FE20-&FE23` | Video ULA control and palette; `&FE22-&FE23` are the VideoNuLA control and auxiliary palette when fitted |
 | `&FE24-&FE27` | Floppy drive control |
 | `&FE28-&FE2B` | WD1770 floppy controller |
 | `&FE30-&FE33` | ROMSEL |
@@ -812,6 +836,7 @@ through suitable buffering.
 
 - Master 128, Turbo and 512 configurations.
 - All standard Master chipset, memory map, ROM/RAM slots, video and sound.
+- VideoNuLA as a configuration option.
 - USB keyboard and AMX/Acorn mouse profiles.
 - WD1770 floppy, internal 1 MHz bus, BeebSCSI SCSI and VFS/Domesday data
   volumes.
@@ -869,6 +894,8 @@ Independent technical references and cross-checks:
   interpreter fallback; useful context for keeping accuracy separate from the
   execution engine.
 - Pi1MHz and BeebSCSI documentation: 1 MHz bus hard discs, VFS and Domesday.
+- VideoNuLA User Guide (February 2018 pack): `&FE22`/`&FE23` registers,
+  control codes, attribute modes and fitting on each BBC model.
 - SmallyMouse2, MAME BBC pointer and MDFS mouse pinouts: AMX quadrature
   signals and rate limiting.
 - Circle README, Pi 5 appendix and discussion 651: Pi 5 support and HDMI
