@@ -1,0 +1,69 @@
+CC ?= gcc
+CPPFLAGS ?=
+CFLAGS ?= -std=c17 -O3 -DNDEBUG -flto -Wall -Wextra -Wpedantic
+LDFLAGS ?= -flto
+
+CPPFLAGS += -D_POSIX_C_SOURCE=200809L -DQE6502_NO_ABI=1 \
+            -Isrc/harness -Isrc/platform -Isrc/emulator \
+            -Isrc/cpu/qe6502/include -Itest/cpu/klaus2m5
+
+HARNESS_SOURCES := \
+	src/harness/bbc_harness.c \
+	src/harness/format.c \
+	src/harness/scenario.c \
+	src/harness/scenario_exec.c \
+	src/harness/sha256.c \
+	src/harness/trace.c \
+	src/harness/phase0.c \
+	src/emulator/bbc_machine.c \
+	src/platform/platform_host.c \
+	src/cpu/qe6502/src/qe6502.c \
+	src/runner_main.c
+
+HARNESS_HEADERS := $(wildcard src/harness/*.h src/platform/*.h src/emulator/*.h) \
+	src/cpu/qe6502/include/qe6502/qe6502.h
+
+BUILD_DIR := build
+HOST_RUNNER := $(BUILD_DIR)/bbc-harness
+PHASE0_JSON := $(BUILD_DIR)/phase0-host.json
+SCENARIO_JSON := $(BUILD_DIR)/scenarios-host.json
+SMOKE_BIN := $(BUILD_DIR)/synthetic-smoke
+SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
+
+.PHONY: all host phase0 scenarios smoke fixtures test-qa pi-phase0 clean
+
+all: host
+
+host: $(HOST_RUNNER)
+
+$(HOST_RUNNER): $(HARNESS_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HARNESS_SOURCES) -o $@ $(LDFLAGS)
+
+phase0: host
+	python3 tools/qa/run.py --suite phase0 --binary $(HOST_RUNNER) --report $(PHASE0_JSON)
+
+scenarios: host
+	python3 tools/qa/run.py --suite scenarios --binary $(HOST_RUNNER) --report $(SCENARIO_JSON)
+
+$(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SMOKE_SOURCES) -o $@ $(LDFLAGS)
+
+smoke: $(SMOKE_BIN) fixtures
+	$(SMOKE_BIN) build/fixtures
+
+fixtures:
+	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json
+
+test-qa: host
+	python3 -m unittest discover -s test/qa -p 'test_*.py'
+
+# Build the same Phase 0 runner for a real Pi 3B+ with Circle.
+# Example: make pi-phase0 CIRCLEDIR=/path/to/circle
+pi-phase0:
+	@test -n "$(CIRCLEDIR)" || { echo "error: set CIRCLEDIR=/path/to/circle"; exit 2; }
+	tools/build_pi_phase0.sh "$(CIRCLEDIR)"
+
+clean:
+	rm -rf $(BUILD_DIR)
