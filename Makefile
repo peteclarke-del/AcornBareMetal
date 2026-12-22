@@ -41,11 +41,12 @@ WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
+DES_TEST_BIN := $(BUILD_DIR)/des-test
 MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap config menu fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
+.PHONY: all host phase0 scenarios smoke unit video keymap config menu des fdc sound fixtures test-qa pi-phase0 qemu-phase0 qemu-scenarios qemu-live qemu-menu clean
 
 all: host
 
@@ -68,7 +69,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap config menu fdc sound
+unit: video keymap config menu des fdc sound
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -97,6 +98,13 @@ menu: $(MENU_TEST_BIN)
 $(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+
+des: $(DES_TEST_BIN)
+	$(DES_TEST_BIN)
+
+$(DES_TEST_BIN): test/frontend/des_test.c src/frontend/vnc_des.c src/frontend/vnc_des.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/des_test.c src/frontend/vnc_des.c -o $@ $(LDFLAGS)
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
