@@ -31,9 +31,4 @@ void bbc_keymap_usb_report(bbc_usb_keys_t *state, uint8_t modifiers,
                            const uint8_t keys[6], bbc_key_sink_t sink,
                            void *context);
 
-/* Send a press for every key held now, for after a reset clears the
- * matrix while SHIFT or another key is still down. */
-void bbc_keymap_usb_held(const bbc_usb_keys_t *state, bbc_key_sink_t sink,
-                         void *context);
-
 #endif

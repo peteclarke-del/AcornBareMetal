@@ -124,6 +124,9 @@ struct bbc_machine
     size_t key_head;
     size_t key_tail;
     uint64_t key_next_cycle;
+    /* Live key presses: when each key went down, and the latest event. */
+    uint64_t key_down_at[128];
+    uint64_t key_live_due;
 
     qe6502_t cpu;
     qe6502_tick_t tick;
@@ -1458,7 +1461,7 @@ static int lookup_named_key(const char *name, uint8_t *ikn)
     }
     else if (strcmp(name, "left") == 0)
     {
-        *ikn = 0x59u;
+        *ikn = 0x19u;
     }
     else if (strcmp(name, "right") == 0)
     {
@@ -1608,6 +1611,36 @@ int bbc_machine_key_named(bbc_machine_t *machine, const char *key, int down)
     return 0;
 }
 
+/* MOS latches a key on one 100 Hz keyboard scan and reads it on the next,
+ * so a tap shorter than two scans could be missed. */
+#define BBC_KEY_MIN_HOLD 50000u
+
+int bbc_machine_key(bbc_machine_t *machine, int ikn, int down)
+{
+    uint64_t due;
+
+    if (machine == NULL || ikn < 0 || ikn > 0x7F)
+    {
+        return -1;
+    }
+    due = machine->cycles;
+    if (machine->key_live_due > due)
+    {
+        due = machine->key_live_due;
+    }
+    if (down != 0)
+    {
+        machine->key_down_at[ikn] = due;
+    }
+    else if (machine->key_down_at[ikn] + BBC_KEY_MIN_HOLD > due)
+    {
+        due = machine->key_down_at[ikn] + BBC_KEY_MIN_HOLD;
+    }
+    machine->key_live_due = due;
+    queue_key_abs(machine, due, (uint8_t)ikn, down);
+    return 0;
+}
+
 int bbc_machine_type_text(bbc_machine_t *machine, const char *text)
 {
     size_t i;
@@ -1743,6 +1776,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->key_head = 0;
         machine->key_tail = 0;
         machine->key_next_cycle = 0;
+        memset(machine->key_down_at, 0, sizeof(machine->key_down_at));
+        machine->key_live_due = 0;
         machine->cassette_motor = 0;
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));

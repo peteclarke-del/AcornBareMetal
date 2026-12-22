@@ -115,17 +115,3 @@ void bbc_keymap_usb_report(bbc_usb_keys_t *state, uint8_t modifiers,
         state->keys[i] = keys[i];
     }
 }
-
-void bbc_keymap_usb_held(const bbc_usb_keys_t *state, bbc_key_sink_t sink,
-                         void *context)
-{
-    send_modifiers(0, state->modifiers, 1, sink, context);
-    for (size_t i = 0; i < 6u; i++) {
-        int key = bbc_keymap_usb(state->keys[i]);
-
-        if (state->keys[i] != 0u && key != BBC_KEY_NONE &&
-            key != BBC_KEY_BREAK) {
-            sink(context, key, 1);
-        }
-    }
-}

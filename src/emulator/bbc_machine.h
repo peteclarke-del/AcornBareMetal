@@ -59,6 +59,10 @@ int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
                                 size_t size);
 int bbc_machine_has_system_rom(const bbc_machine_t *machine);
 int bbc_machine_key_named(bbc_machine_t *machine, const char *key, int down);
+/* Press or release a key now, by its internal key number: row << 4 |
+ * column in the keyboard matrix. A release comes no sooner than two
+ * keyboard scans after the press, and events keep their order. */
+int bbc_machine_key(bbc_machine_t *machine, int ikn, int down);
 int bbc_machine_type_text(bbc_machine_t *machine, const char *text);
 
 void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind);

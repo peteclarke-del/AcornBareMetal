@@ -92,28 +92,10 @@ static void test_report_changes(void)
     CHECK(e.count == 0, "rollover report ignored");
 }
 
-static void test_held(void)
-{
-    bbc_usb_keys_t state;
-    events_t e;
-
-    memset(&state, 0, sizeof(state));
-    report(&state, &e, 0x02, 0x45, 0x07);
-    CHECK(e.count == 3 && e.key[1] == BBC_KEY_BREAK && e.key[2] == 0x32,
-          "shift, break and d pressed");
-
-    memset(&e, 0, sizeof(e));
-    bbc_keymap_usb_held(&state, record, &e);
-    CHECK(e.count == 2 && e.key[0] == 0x00 && e.key[1] == 0x32 &&
-              e.down[0] == 1 && e.down[1] == 1,
-          "held keys replayed without break");
-}
-
 int main(void)
 {
     test_mapping();
     test_report_changes();
-    test_held();
     if (failures != 0) {
         printf("%d keymap checks failed\n", failures);
         return 1;
