@@ -158,6 +158,111 @@ extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
     return buffer;
 }
 
+struct bbc_circle_file {
+    FIL fil;
+    uint64_t size;
+    DWORD *map; /* fragment table for fast seeks */
+};
+
+/* Build the fragment table of an open file. A file in a few fragments needs
+ * a few entries; without a table seeks still work, by the FAT. */
+static void build_map(bbc_circle_file_t *file)
+{
+    DWORD entries = 32;
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+        FRESULT r;
+
+        file->map = (DWORD *)malloc(entries * sizeof(DWORD));
+        if (file->map == nullptr) {
+            return;
+        }
+        file->map[0] = entries;
+        file->fil.cltbl = file->map;
+        r = f_lseek(&file->fil, CREATE_LINKMAP);
+        if (r == FR_OK) {
+            return;
+        }
+        file->fil.cltbl = nullptr;
+        entries = file->map[0];
+        free(file->map);
+        file->map = nullptr;
+        if (r != FR_NOT_ENOUGH_CORE) {
+            return;
+        }
+    }
+}
+
+extern "C" bbc_circle_file_t *bbc_circle_file_open(const char *path,
+                                                   uint64_t *size,
+                                                   int write)
+{
+    char full[BBC_CIRCLE_PATH_MAX + 8];
+    bbc_circle_file_t *file;
+
+    if (size == nullptr || ready_path(path, full, sizeof(full)) != 0) {
+        return nullptr;
+    }
+    file = (bbc_circle_file_t *)malloc(sizeof(*file));
+    if (file == nullptr) {
+        return nullptr;
+    }
+    file->map = nullptr;
+    if (f_open(&file->fil, full, write ? FA_READ | FA_WRITE : FA_READ) !=
+        FR_OK) {
+        free(file);
+        return nullptr;
+    }
+    file->size = f_size(&file->fil);
+    build_map(file);
+    *size = file->size;
+    return file;
+}
+
+extern "C" int bbc_circle_file_read(bbc_circle_file_t *file, uint64_t offset,
+                                    void *buf, size_t len)
+{
+    UINT got = 0;
+
+    if (file == nullptr || offset > file->size || len > file->size - offset ||
+        f_lseek(&file->fil, (FSIZE_t)offset) != FR_OK) {
+        return -1;
+    }
+    return f_read(&file->fil, buf, (UINT)len, &got) == FR_OK &&
+                   got == (UINT)len
+               ? 0
+               : -1;
+}
+
+extern "C" int bbc_circle_file_write(bbc_circle_file_t *file, uint64_t offset,
+                                     const void *buf, size_t len)
+{
+    UINT put = 0;
+
+    if (file == nullptr || offset > file->size || len > file->size - offset ||
+        f_lseek(&file->fil, (FSIZE_t)offset) != FR_OK) {
+        return -1;
+    }
+    return f_write(&file->fil, buf, (UINT)len, &put) == FR_OK &&
+                   put == (UINT)len
+               ? 0
+               : -1;
+}
+
+extern "C" int bbc_circle_file_sync(bbc_circle_file_t *file)
+{
+    return file != nullptr && f_sync(&file->fil) == FR_OK ? 0 : -1;
+}
+
+extern "C" void bbc_circle_file_close(bbc_circle_file_t *file)
+{
+    if (file != nullptr) {
+        (void)f_close(&file->fil);
+        free(file->map);
+        free(file);
+    }
+}
+
 extern "C" int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
                                    void *context)
 {

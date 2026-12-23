@@ -44,6 +44,24 @@ int bbc_circle_replace_file(const char *path, const void *data, size_t len);
  * data. */
 uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
 
+/* A file opened for reading and writing in place, such as a disc container
+ * too big to hold in memory. Writes never change the size. */
+typedef struct bbc_circle_file bbc_circle_file_t;
+
+/* Open an existing file and report its size, or return NULL. A file opened
+ * without write cannot be written. Seeks in it go by a table of its
+ * fragments, so they do not walk the FAT. */
+bbc_circle_file_t *bbc_circle_file_open(const char *path, uint64_t *size,
+                                        int write);
+/* 0 on success; a read or write past the end of the file fails. */
+int bbc_circle_file_read(bbc_circle_file_t *file, uint64_t offset, void *buf,
+                         size_t len);
+int bbc_circle_file_write(bbc_circle_file_t *file, uint64_t offset,
+                          const void *buf, size_t len);
+/* Push written data out to the card. */
+int bbc_circle_file_sync(bbc_circle_file_t *file);
+void bbc_circle_file_close(bbc_circle_file_t *file);
+
 /* Call fn for each visible entry of a folder ("" is the root). Returns the
  * number of entries or -1. */
 typedef void (*bbc_circle_dir_fn)(void *context, const char *name,
