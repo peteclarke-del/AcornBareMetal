@@ -308,10 +308,10 @@ static void test_net(void)
     int n;
 
     bbc_config_defaults(&a);
-    CHECK(a.net.remote == 0 && a.net.password[0] == '\0');
+    CHECK(a.net.remote == 1 && a.net.password[0] == '\0');
     CHECK(strcmp(a.net.hostname, "acorn") == 0 && a.net.ip[0] == '\0');
     n = bbc_config_format(&a, text, sizeof(text));
-    CHECK(strstr(text, "remote = off") != NULL);
+    CHECK(strstr(text, "remote = on") != NULL);
     CHECK(a.show_fps == 0 && strstr(text, "fps = off") != NULL);
     CHECK(strstr(text, "hostname = acorn") != NULL);
     CHECK(strcmp(a.rom_folder, "roms") == 0 && strstr(text, "rom_folder") == NULL);
@@ -336,6 +336,12 @@ static void test_net(void)
     bbc_config_defaults(&b);
     CHECK(parse_text(&b, "remote = ON\nip = 010.1.2.3\n") == 0);
     CHECK(b.net.remote == 1 && strcmp(b.net.ip, "10.1.2.3") == 0);
+
+    /* No remote line leaves it on; an explicit off turns it off. */
+    bbc_config_defaults(&b);
+    CHECK(parse_text(&b, "machine = modelb\n") == 0 && b.net.remote == 1);
+    bbc_config_defaults(&b);
+    CHECK(parse_text(&b, "remote = off\n") == 0 && b.net.remote == 0);
     CHECK(parse_text(&b, "ip =\n") == 0 && b.net.ip[0] == '\0');
 
     /* Bad values are not understood and change nothing. */
@@ -354,7 +360,7 @@ static void test_net(void)
     CHECK(parse_text(&b, "hostname = my_box\n") == 1);
     CHECK(parse_text(&b, "hostname =\n") == 1);
     CHECK(parse_text(&b, "hostname = 123456789012345678901234567890123\n") == 1);
-    CHECK(b.net.remote == 0 && b.net.ip[0] == '\0' &&
+    CHECK(b.net.remote == 1 && b.net.ip[0] == '\0' &&
           strcmp(b.net.hostname, "acorn") == 0);
     CHECK(parse_text(&b, "hostname = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n") == 0);
 

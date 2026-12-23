@@ -299,8 +299,9 @@ replace an existing file without `--force`.
 
 ### Remote display
 
-With `remote = on` in `config/acorn.ini` (or "Remote display" in the menu,
-or `--remote on` to `make_card.py`) the Pi brings up its Ethernet and serves
+The remote display is on by default. With `remote = off` in `config/acorn.ini`
+(or "Remote display" in the menu, or `--remote off` to `make_card.py`) it stays
+off. When it is on the Pi brings up its Ethernet and serves
 the screen over VNC (RFB 3.3 to 3.8) on port 5900, through the USB Ethernet of
 the 3B+ or the on-board Ethernet of the Pi 4, 5 and 500. Set `remote_password` (1
 to 8 characters) to require VNC authentication; without one any viewer on

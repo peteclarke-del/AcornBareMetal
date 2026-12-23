@@ -33,6 +33,7 @@ void bbc_config_defaults(bbc_config_t *config)
 
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
+    config->net.remote = 1;
     set_path(config->net.hostname, "acorn");
     set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
     set_path(b->system_rom, "OS12.ROM");

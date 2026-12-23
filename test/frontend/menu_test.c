@@ -348,21 +348,22 @@ static void test_remote(void)
     open_menu();
     choose("Display and remote");
     go("Remote display");
-    CHECK(!ticked("Remote display"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
-    CHECK(bbc_menu_config(&menu)->net.remote == 1);
-    CHECK(menu.running.net.remote == 1);
     CHECK(ticked("Remote display"));
-    CHECK(!screen_has("changes waiting"));
     bbc_menu_set_remote_info(&menu, "On  10.0.2.15:5900");
-    CHECK(ticked("Remote display") &&
-          has_row("Remote display", "10.0.2.15:5900"));
-    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_REMOTE);
+    CHECK(has_row("Remote display", "10.0.2.15:5900"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 0);
+    CHECK(menu.running.net.remote == 0);
     CHECK(!ticked("Remote display") && !screen_has("10.0.2.15"));
+    CHECK(!screen_has("changes waiting"));
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
-    CHECK(screen_has("10.0.2.15:5900"));
+    bbc_menu_set_remote_info(&menu, "On  10.0.2.15:5900");
+    CHECK(ticked("Remote display") && screen_has("10.0.2.15:5900"));
+    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_REMOTE);
+    CHECK(bbc_menu_config(&menu)->net.remote == 0);
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_REMOTE);
+    CHECK(bbc_menu_config(&menu)->net.remote == 1);
     /* A machine change still counts as waiting, with the remote on. */
     press(BBC_MENU_KEY_BACK, 1);
     choose("Machine");

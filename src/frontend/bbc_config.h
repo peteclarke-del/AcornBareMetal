@@ -10,7 +10,7 @@
  *   mmb_protect = 0
  *   fps = on
  *   rom_folder = roms
- *   remote = on
+ *   remote = on        (the default)
  *   remote_password = secret
  *   hostname = acorn
  *   ip = 192.168.0.7
