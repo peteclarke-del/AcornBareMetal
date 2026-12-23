@@ -89,4 +89,13 @@ int wd1770_insert(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
                   int sides, int sectors, int mfm, int writable);
 void wd1770_eject(wd1770_t *fdc, int drive);
 
+/* wd1770_insert with the two Acorn formats: DFS (10 sectors a track, FM) or
+ * ADFS (16 sectors of 256 bytes, MFM). */
+int wd1770_insert_layout(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
+                         int sides, int adfs, int writable);
+
+/* Return whether the drive's image was written since the last call, and
+ * clear the flag. A bad drive number reads as clean. */
+int wd1770_take_dirty(wd1770_t *fdc, int drive);
+
 #endif

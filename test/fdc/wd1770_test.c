@@ -338,6 +338,25 @@ static void test_no_disc(void)
     CHECK(!f.intrq);
 }
 
+static void test_insert_layout_and_dirty(void)
+{
+    static uint8_t img[ADL_SIZE];
+    wd1770_t f;
+
+    fill(img, 2, 16);
+    wd1770_init(&f);
+    CHECK(wd1770_insert_layout(&f, 0, img, sizeof img, 2, 1, 1) == 0);
+    wd1770_select(&f, 0, 1, 1, now);
+    seek(&f, 39);
+    CHECK(!wd1770_take_dirty(&f, 0));
+    f.drive[0].dirty = 1;
+    CHECK(wd1770_take_dirty(&f, 0));
+    CHECK(!wd1770_take_dirty(&f, 0));
+    CHECK(!wd1770_take_dirty(&f, -1));
+    CHECK(!wd1770_take_dirty(&f, WD1770_DRIVES));
+    CHECK(wd1770_insert_layout(&f, 1, img, sizeof img, 1, 0, 0) == 0);
+}
+
 int main(void)
 {
     test_spinup_and_seek();
@@ -347,6 +366,7 @@ int main(void)
     test_format();
     test_deselect_mid_search();
     test_no_disc();
+    test_insert_layout_and_dirty();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);

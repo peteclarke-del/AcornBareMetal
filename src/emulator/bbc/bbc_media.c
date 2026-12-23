@@ -105,11 +105,8 @@ int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
                                   writable)
                    : -1;
     }
-    return layout == BBC_DISC_DFS
-               ? wd1770_insert(&machine->wdc, drive, data, size, sides, 10, 0,
-                               writable)
-               : wd1770_insert(&machine->wdc, drive, data, size, sides, 16, 1,
-                               writable);
+    return wd1770_insert_layout(&machine->wdc, drive, data, size, sides,
+                                layout != BBC_DISC_DFS, writable);
 }
 
 void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
@@ -129,15 +126,11 @@ int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
     {
         return 0;
     }
-    if (machine->model == BBC_MODEL_B)
+    if (machine->model != BBC_MODEL_B)
     {
-        dirty = machine->fdc.drive[drive].dirty;
-        machine->fdc.drive[drive].dirty = 0;
+        return wd1770_take_dirty(&machine->wdc, drive);
     }
-    else
-    {
-        dirty = machine->wdc.drive[drive].dirty;
-        machine->wdc.drive[drive].dirty = 0;
-    }
+    dirty = machine->fdc.drive[drive].dirty;
+    machine->fdc.drive[drive].dirty = 0;
     return dirty;
 }

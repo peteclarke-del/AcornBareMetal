@@ -871,11 +871,8 @@ int elk_machine_insert_disc(elk_machine_t *m, int drive, uint8_t *data,
     {
         return -1;
     }
-    return layout == BBC_DISC_DFS
-               ? wd1770_insert(&m->exp.wdc, drive, data, size, sides, 10, 0,
-                               writable)
-               : wd1770_insert(&m->exp.wdc, drive, data, size, sides, 16, 1,
-                               writable);
+    return wd1770_insert_layout(&m->exp.wdc, drive, data, size, sides,
+                                layout != BBC_DISC_DFS, writable);
 }
 
 void elk_machine_eject_disc(elk_machine_t *m, int drive)
@@ -888,15 +885,7 @@ void elk_machine_eject_disc(elk_machine_t *m, int drive)
 
 int elk_machine_take_disc_dirty(elk_machine_t *m, int drive)
 {
-    int dirty;
-
-    if (m == NULL || drive < 0 || drive >= WD1770_DRIVES)
-    {
-        return 0;
-    }
-    dirty = m->exp.wdc.drive[drive].dirty;
-    m->exp.wdc.drive[drive].dirty = 0;
-    return dirty;
+    return m != NULL ? wd1770_take_dirty(&m->exp.wdc, drive) : 0;
 }
 
 int elk_machine_set_cartridge(elk_machine_t *m, int socket, const uint8_t *data,

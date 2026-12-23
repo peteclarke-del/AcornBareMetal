@@ -905,3 +905,24 @@ void wd1770_eject(wd1770_t *f, int drive)
         f->drive[drive].head = head;
     }
 }
+
+int wd1770_insert_layout(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
+                         int sides, int adfs, int writable)
+{
+    return adfs != 0
+               ? wd1770_insert(fdc, drive, data, size, sides, 16, 1, writable)
+               : wd1770_insert(fdc, drive, data, size, sides, 10, 0, writable);
+}
+
+int wd1770_take_dirty(wd1770_t *fdc, int drive)
+{
+    int dirty;
+
+    if (drive < 0 || drive >= WD1770_DRIVES)
+    {
+        return 0;
+    }
+    dirty = fdc->drive[drive].dirty;
+    fdc->drive[drive].dirty = 0;
+    return dirty;
+}
