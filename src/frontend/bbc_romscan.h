@@ -46,11 +46,13 @@ typedef struct
     bbc_romscan_basis_t basis;
 } bbc_romscan_info_t;
 
-/* The catalogue: its size, an entry by index (hash and machines), and the
- * machines of an image by its hash (0 if not in it). */
+/* The catalogue holds the first BBC_ROMSCAN_HASH bytes of the SHA-256 of each
+ * known image's first 32 KB. It gives its size, an entry by index (hash and
+ * machines), and the machines of an image by its SHA-256 (0 if not in it). */
+#define BBC_ROMSCAN_HASH 8
 size_t bbc_romscan_catalogue_count(void);
 const uint8_t *bbc_romscan_catalogue_hash(size_t index, uint8_t *machines);
-unsigned bbc_romscan_hash_machines(const uint8_t hash[32]);
+unsigned bbc_romscan_hash_machines(const uint8_t *hash);
 
 /* Decide which machines a ROM works on and set machines and basis. First the
  * catalogue of known images, by the SHA-256 of the first 32 KB (len bytes

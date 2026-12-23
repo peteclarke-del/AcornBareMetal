@@ -264,7 +264,7 @@ static int compare_nocase(const char *a, const char *b);
 
 typedef struct
 {
-    uint8_t hash[32];
+    uint8_t hash[BBC_ROMSCAN_HASH];
     uint8_t machines;
 } catalogue_t;
 
@@ -300,7 +300,7 @@ const uint8_t *bbc_romscan_catalogue_hash(size_t index, uint8_t *machines)
     return k_catalogue[index].hash;
 }
 
-unsigned bbc_romscan_hash_machines(const uint8_t hash[32])
+unsigned bbc_romscan_hash_machines(const uint8_t *hash)
 {
     size_t low = 0;
     size_t high = bbc_romscan_catalogue_count();
@@ -308,7 +308,7 @@ unsigned bbc_romscan_hash_machines(const uint8_t hash[32])
     while (low < high)
     {
         size_t mid = (low + high) / 2u;
-        int c = memcmp(k_catalogue[mid].hash, hash, 32u);
+        int c = memcmp(k_catalogue[mid].hash, hash, BBC_ROMSCAN_HASH);
 
         if (c == 0)
         {

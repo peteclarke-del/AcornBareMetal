@@ -328,7 +328,8 @@ static void test_catalogue(void)
         {
             uint8_t before;
 
-            CHECK(memcmp(bbc_romscan_catalogue_hash(i - 1u, &before), h, 32) < 0);
+            CHECK(memcmp(bbc_romscan_catalogue_hash(i - 1u, &before), h,
+                         BBC_ROMSCAN_HASH) < 0);
         }
     }
     memset(hash, 0xA5, sizeof(hash));
@@ -336,7 +337,8 @@ static void test_catalogue(void)
     /* An image in the catalogue is decided by its hash, whatever folder it is
      * in; one not in it falls back to the folder. */
     first = bbc_romscan_catalogue_hash(0, &machines);
-    memcpy(hash, first, 32);
+    memset(hash, 0, sizeof(hash));
+    memcpy(hash, first, BBC_ROMSCAN_HASH);
     CHECK(bbc_romscan_hash_machines(hash) == machines);
     memset(&info, 0, sizeof(info));
     memset(image, 0x55, sizeof(image));
