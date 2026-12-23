@@ -223,6 +223,22 @@ static inline void bbc_serial_rx_tick(bbc_machine_t *m)
 void bbc_cassette_tick(bbc_machine_t *m);
 void bbc_cassette_out_tick(bbc_machine_t *m);
 
+/* The screen is in shadow RAM: ACCCON bit 0 on the Master, &FE34 bit 7 on
+ * the B+. */
+static inline int display_shadow(const bbc_machine_t *m)
+{
+    if (m->model == BBC_MODEL_MASTER128)
+    {
+        return (m->acccon & 0x01u) != 0u;
+    }
+    return m->model == BBC_MODEL_BPLUS && (m->acccon & 0x80u) != 0u;
+}
+
+static inline int valid_slot(int slot)
+{
+    return slot >= 0 && slot < BBC_MACHINE_SLOT_COUNT;
+}
+
 /* bbc_keyboard.c: the key matrix, the timed key queue and typed text. */
 
 /* MOS latches a key on one 100 Hz keyboard scan and reads it on the next,
@@ -274,5 +290,10 @@ static inline void bbc_key_events_tick(bbc_machine_t *m)
         bbc_key_events_run(m);
     }
 }
+
+/* bbc_rom.c: ROM slots, the system ROM and the no-ROM stub mode. */
+void bbc_stub_output_char(bbc_machine_t *m, uint8_t c);
+void bbc_stub_osbyte(bbc_machine_t *m);
+void bbc_setup_system_stubs(bbc_machine_t *m);
 
 #endif
