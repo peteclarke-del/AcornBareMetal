@@ -12,14 +12,15 @@
  * too short to hear do not alias. Each sample is the average of the
  * filtered output over its 250/48 chip ticks, through a DC blocker, so a
  * 50 Hz field of 5000 ticks gives exactly 960 samples. Samples collect in a
- * ring that keeps the newest SN76489_RING of them. */
+ * ring that keeps the newest AUDIO_RING_SIZE of them. */
+
+#include "audio_ring.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
 #define SN76489_CLOCK 250000u
-#define SN76489_RATE 48000u
-#define SN76489_RING 8192u
+#define SN76489_RATE AUDIO_RATE
 
 typedef struct
 {
@@ -39,9 +40,7 @@ typedef struct
     int32_t dc_in;
     int32_t dc_out;
 
-    int16_t ring[SN76489_RING];
-    size_t head;
-    size_t count;
+    audio_ring_t ring;
 } sn76489_t;
 
 /* Power-on state: every channel at full volume on its lowest tone and

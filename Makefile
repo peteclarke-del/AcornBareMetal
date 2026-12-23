@@ -22,7 +22,7 @@ HARNESS_SOURCES := \
 	src/emulator/wd1770.c \
 	src/emulator/sdcard.c \
 	src/emulator/mmc_volume.c \
-	src/emulator/sn76489.c \
+	src/emulator/sn76489.c src/emulator/audio_ring.c \
 	src/platform/platform_host.c \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c
@@ -55,7 +55,7 @@ RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
 RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
-	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
+	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c src/emulator/audio_ring.c \
 	src/emulator/sdcard.c src/emulator/mmc_volume.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
@@ -180,9 +180,9 @@ $(SDCARD_TEST_BIN): test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulat
 sound: $(SOUND_TEST_BIN)
 	$(SOUND_TEST_BIN)
 
-$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/sn76489.h Makefile
+$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/audio_ring.c src/emulator/audio_ring.h src/emulator/sn76489.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/sn76489.c -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/audio_ring.c -o $@ $(LDFLAGS) -lm
 
 $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/wd1770.c src/emulator/wd1770.h Makefile
 	mkdir -p $(BUILD_DIR)

@@ -115,6 +115,7 @@ OBJS := \\
 	src/emulator/sdcard.o \\
 	src/emulator/mmc_volume.o \\
 	src/emulator/sn76489.o \\
+	src/emulator/audio_ring.o \\
 	src/cpu/qe6502/src/qe6502.o
 
 LIBS := \\

@@ -163,12 +163,7 @@ static void emit(sn76489_t *sn, int32_t x)
     {
         y = INT16_MIN;
     }
-    sn->ring[sn->head] = (int16_t)y;
-    sn->head = (sn->head + 1u) % SN76489_RING;
-    if (sn->count < SN76489_RING)
-    {
-        sn->count++;
-    }
+    audio_ring_push(&sn->ring, (int16_t)y);
 }
 
 void sn76489_run(sn76489_t *sn, uint32_t ticks)
@@ -190,13 +185,5 @@ void sn76489_run(sn76489_t *sn, uint32_t ticks)
 
 size_t sn76489_take(sn76489_t *sn, int16_t *out, size_t cap)
 {
-    size_t n = sn->count < cap ? sn->count : cap;
-    size_t tail = (sn->head + SN76489_RING - sn->count) % SN76489_RING;
-
-    for (size_t i = 0; i < n; i++)
-    {
-        out[i] = sn->ring[(tail + i) % SN76489_RING];
-    }
-    sn->count -= n;
-    return n;
+    return audio_ring_take(&sn->ring, out, cap);
 }

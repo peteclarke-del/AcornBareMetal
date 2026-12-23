@@ -185,11 +185,11 @@ static void test_ring(void)
 
     sn76489_reset(&sn);
     sn76489_run(&sn, 5000);
-    CHECK(sn.count == 960);
+    CHECK(sn.ring.count == 960);
     sn76489_run(&sn, SN76489_CLOCK);
-    CHECK(sn.count == SN76489_RING);
+    CHECK(sn.ring.count == AUDIO_RING_SIZE);
     CHECK(sn76489_take(&sn, buf, 100) == 100);
-    CHECK(sn.count == SN76489_RING - 100);
+    CHECK(sn.ring.count == AUDIO_RING_SIZE - 100);
 }
 
 int main(void)
