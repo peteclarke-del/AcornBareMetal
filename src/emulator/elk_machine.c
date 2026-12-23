@@ -1,0 +1,676 @@
+#include "elk_machine.h"
+
+#include "audio_ring.h"
+#include "elk_text.h"
+#include "elk_timing.h"
+#include "elk_ula.h"
+
+#include <qe6502/qe6502.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+/* Tick within the last line with pixels at which the display end interrupt
+ * is raised: the end of the fetch plus the ULA's horizontal sync delay. The
+ * Electron User vertical split code puts it 24 to 40 ticks after the end of
+ * the pixels. */
+#define DISPLAY_END_TICK (ELK_FETCH_TICKS + 32u)
+/* The real time clock interrupt comes at the end of scan line 99. */
+#define RTC_LINE 100u
+
+#define SOUND_AMPLITUDE 6000
+#define CLOCK_HZ 2000000u
+
+#define KEY_EVENTS 1024
+#define KEY_HOLD 120000u
+#define KEY_GAP 60000u
+#define KEY_SHIFT_LEAD 60000u
+#define KEY_QUEUE_MASK (KEY_EVENTS - 1)
+
+typedef struct
+{
+    uint64_t due;
+    int8_t key;
+    uint8_t down;
+} key_event_t;
+
+struct elk_machine
+{
+    qe6502_t cpu;
+    qe6502_tick_t tick;
+    int cpu_active;
+    int last_irq;
+
+    elk_ula_t ula;
+    uint8_t ram[0x8000];
+    uint8_t os[ELK_ROM_SIZE];
+    uint8_t basic[ELK_ROM_SIZE];
+    int have_os;
+    uint8_t slot[ELK_SLOT_COUNT][ELK_ROM_SIZE];
+    uint8_t slot_kind[ELK_SLOT_COUNT]; /* 0 empty, 1 ROM, 2 RAM */
+
+    uint64_t cycles;
+    uint32_t field_count;
+    unsigned line;
+    unsigned lt;
+    uint8_t plane[ELK_ACTIVE_LINES][ELK_LINE_PIXELS];
+
+    uint8_t keys[14];
+    key_event_t events[KEY_EVENTS];
+    unsigned ev_head;
+    unsigned ev_tail;
+    uint64_t ev_last_due;
+    uint64_t pressed_at[ELK_KEY_COUNT];
+
+    int snd_on;
+    int snd_level;
+    uint32_t snd_period;
+    uint32_t snd_count;
+    uint32_t snd_sum;
+    uint32_t snd_n;
+    uint32_t snd_phase;
+    audio_ring_t audio;
+
+    elk_text_t text;
+};
+
+/* Sound and display -------------------------------------------------------*/
+
+static void sound_restart(elk_machine_t *m)
+{
+    m->snd_level = 1;
+    m->snd_period = 32u * ((uint32_t)m->ula.divider + 1u);
+    m->snd_count = m->snd_period;
+}
+
+static void sound_update(elk_machine_t *m, unsigned reg)
+{
+    int on = m->ula.comms == ELK_COMMS_SOUND;
+
+    if (on != m->snd_on)
+    {
+        m->snd_on = on;
+        sound_restart(m);
+    }
+    else if (reg == 6 && on != 0)
+    {
+        sound_restart(m);
+    }
+}
+
+static void sound_tick(elk_machine_t *m)
+{
+    if (m->snd_on != 0)
+    {
+        if (--m->snd_count == 0u)
+        {
+            m->snd_count = m->snd_period;
+            m->snd_level ^= 1;
+        }
+        m->snd_sum += (uint32_t)m->snd_level;
+    }
+    m->snd_n++;
+    m->snd_phase += AUDIO_RATE;
+    if (m->snd_phase >= CLOCK_HZ)
+    {
+        int32_t v = 0;
+
+        m->snd_phase -= CLOCK_HZ;
+        if (m->snd_on != 0)
+        {
+            v = (int32_t)(2 * (int64_t)m->snd_sum - (int64_t)m->snd_n) *
+                SOUND_AMPLITUDE / (int32_t)m->snd_n;
+        }
+        audio_ring_push(&m->audio, (int16_t)v);
+        m->snd_sum = 0;
+        m->snd_n = 0;
+    }
+}
+
+static void key_set(elk_machine_t *m, int key, int down)
+{
+    unsigned col = (unsigned)key >> 2;
+    uint8_t bit = (uint8_t)(1u << (key & 3));
+
+    if (down != 0)
+    {
+        m->keys[col] |= bit;
+    }
+    else
+    {
+        m->keys[col] &= (uint8_t)~bit;
+    }
+}
+
+static void process_keys(elk_machine_t *m)
+{
+    while (m->ev_head != m->ev_tail)
+    {
+        key_event_t *e = &m->events[m->ev_head & KEY_QUEUE_MASK];
+
+        if (e->due > m->cycles)
+        {
+            break;
+        }
+        key_set(m, e->key, e->down);
+        m->ev_head++;
+    }
+}
+
+static void line_start(elk_machine_t *m)
+{
+    if (m->line == 0u)
+    {
+        elk_ula_field_start(&m->ula);
+    }
+    if (m->line < ELK_ACTIVE_LINES)
+    {
+        elk_ula_draw_line(&m->ula, m->ram, m->line, m->plane[m->line]);
+    }
+    if (m->line == RTC_LINE)
+    {
+        elk_ula_raise(&m->ula, ELK_INT_RTC);
+    }
+    process_keys(m);
+}
+
+/* Run the machine for 'n' ticks with the CPU held. */
+static void advance(elk_machine_t *m, unsigned n)
+{
+    while (n-- != 0u)
+    {
+        m->cycles++;
+        sound_tick(m);
+        if (++m->lt == ELK_LINE_TICKS)
+        {
+            m->lt = 0;
+            if (++m->line == ELK_FIELD_LINES)
+            {
+                m->line = 0;
+                m->field_count++;
+            }
+            line_start(m);
+        }
+        else if (m->lt == DISPLAY_END_TICK &&
+                 m->line + 1u == elk_mode_lines(m->ula.mode))
+        {
+            elk_ula_raise(&m->ula, ELK_INT_DISPLAY_END);
+        }
+    }
+}
+
+/* Memory ------------------------------------------------------------------*/
+
+static elk_class_t classify(const elk_machine_t *m, uint16_t a)
+{
+    if (a < 0x8000u)
+    {
+        return ELK_CLASS_RAM;
+    }
+    if (a < 0xC000u)
+    {
+        return (m->ula.rompage & 0x0Eu) == 8u ? ELK_CLASS_KEYBOARD
+                                               : ELK_CLASS_ROM;
+    }
+    if (a >= 0xFC00u && a < 0xFE00u)
+    {
+        return ELK_CLASS_BUS;
+    }
+    if (a >= 0xFE00u && a < 0xFF00u)
+    {
+        return ELK_CLASS_ULA;
+    }
+    return ELK_CLASS_ROM;
+}
+
+/* The keyboard answers a read in ROM space: every column whose address line
+ * is low puts its pressed keys on D0 to D3. */
+static uint8_t keyboard_read(const elk_machine_t *m, uint16_t a)
+{
+    uint8_t v = 0;
+
+    for (unsigned i = 0; i < 14u; i++)
+    {
+        if (((a >> i) & 1u) == 0u)
+        {
+            v |= m->keys[i];
+        }
+    }
+    return v & 0x0Fu;
+}
+
+static uint8_t mem_read(elk_machine_t *m, uint16_t a, int effects)
+{
+    if (a < 0x8000u)
+    {
+        return m->ram[a];
+    }
+    if (a < 0xC000u)
+    {
+        unsigned page = m->ula.rompage;
+
+        if (page == 8u || page == 9u)
+        {
+            return keyboard_read(m, a);
+        }
+        if (page == 10u || page == 11u)
+        {
+            return m->basic[a & 0x3FFFu];
+        }
+        return m->slot_kind[page] != 0u ? m->slot[page][a & 0x3FFFu] : 0xFFu;
+    }
+    if (a >= 0xFC00u && a < 0xFF00u)
+    {
+        if (a >= 0xFE00u)
+        {
+            switch (a & 0x0Fu)
+            {
+            case 0:
+                if (effects != 0)
+                {
+                    return elk_ula_read_status(&m->ula);
+                }
+                return (uint8_t)(0x80u | m->ula.status);
+            case 4:
+                if (effects != 0)
+                {
+                    m->ula.status &= (uint8_t)~ELK_INT_RECEIVE_FULL;
+                }
+                return m->ula.tape_byte;
+            default:
+                break;
+            }
+        }
+        return 0xFFu;
+    }
+    return m->os[a & 0x3FFFu];
+}
+
+static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
+{
+    if (a < 0x8000u)
+    {
+        m->ram[a] = v;
+    }
+    else if (a < 0xC000u)
+    {
+        unsigned page = m->ula.rompage;
+
+        if (m->slot_kind[page] == 2u && page != 8u && page != 9u &&
+            page != 10u && page != 11u)
+        {
+            m->slot[page][a & 0x3FFFu] = v;
+        }
+    }
+    else if (a >= 0xFE00u && a < 0xFF00u)
+    {
+        unsigned reg = a & 0x0Fu;
+
+        if (elk_ula_write(&m->ula, reg, v) != 0)
+        {
+            sound_update(m, reg);
+        }
+    }
+}
+
+/* CPU ---------------------------------------------------------------------*/
+
+static void update_irq(elk_machine_t *m)
+{
+    int level = elk_ula_irq(&m->ula);
+
+    if (level != m->last_irq)
+    {
+        qe6502_irq_assert(&m->cpu, (uint8_t)level);
+        m->last_irq = level;
+    }
+}
+
+static void step_cpu(elk_machine_t *m)
+{
+    qe6502_tick_t tick = m->tick;
+    unsigned cost;
+    uint8_t data;
+
+    if (qe6502_is_jammed(tick) != 0u)
+    {
+        advance(m, 1);
+        return;
+    }
+    cost = elk_cycle_ticks(m->ula.mode, m->line, m->lt,
+                           classify(m, tick.address));
+    if (cost > 1u)
+    {
+        advance(m, cost - 1u);
+    }
+    update_irq(m);
+    if (qe6502_is_write(tick) != 0u)
+    {
+        data = tick.bus;
+        mem_write(m, tick.address, data);
+    }
+    else
+    {
+        data = mem_read(m, tick.address, 1);
+        if (tick.address == 0xFFEEu && qe6502_is_fetch(tick) != 0u)
+        {
+            elk_text_put(&m->text, qe6502_get_a(&m->cpu));
+        }
+    }
+    m->tick = qe6502_tick(&m->cpu, data);
+    advance(m, 1);
+}
+
+/* Interface ---------------------------------------------------------------*/
+
+elk_machine_t *elk_machine_create(void)
+{
+    elk_machine_t *m = (elk_machine_t *)calloc(1, sizeof(*m));
+
+    if (m == NULL)
+    {
+        return NULL;
+    }
+    memset(m->os, 0xFF, sizeof(m->os));
+    memset(m->basic, 0xFF, sizeof(m->basic));
+    elk_ula_reset(&m->ula, 1);
+    elk_text_reset(&m->text);
+    m->last_irq = -1;
+    return m;
+}
+
+void elk_machine_destroy(elk_machine_t *machine)
+{
+    free(machine);
+}
+
+void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
+{
+    if (m == NULL)
+    {
+        return;
+    }
+    if (kind == BBC_MACHINE_RESET_COLD)
+    {
+        memset(m->ram, 0, sizeof(m->ram));
+        elk_text_reset(&m->text);
+        elk_ula_reset(&m->ula, 1);
+        memset(m->keys, 0, sizeof(m->keys));
+        m->ev_head = m->ev_tail = 0;
+    }
+    else
+    {
+        elk_ula_reset(&m->ula, 0);
+    }
+    m->snd_on = 0;
+    m->line = 0;
+    m->lt = 0;
+    line_start(m);
+    m->cpu = qe6502_setup(qe6502_model_nmos);
+    m->tick = qe6502_restart(&m->cpu);
+    m->cpu_active = 1;
+    m->last_irq = -1;
+}
+
+void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
+{
+    uint64_t end;
+
+    if (m == NULL || m->cpu_active == 0)
+    {
+        return;
+    }
+    end = m->cycles + cycles;
+    while (m->cycles < end)
+    {
+        step_cpu(m);
+    }
+}
+
+void elk_machine_run_field(elk_machine_t *m)
+{
+    uint32_t field;
+
+    if (m == NULL || m->cpu_active == 0)
+    {
+        return;
+    }
+    field = m->field_count;
+    while (m->field_count == field)
+    {
+        step_cpu(m);
+    }
+}
+
+uint64_t elk_machine_cycles(const elk_machine_t *m)
+{
+    return m != NULL ? m->cycles : 0;
+}
+
+uint32_t elk_machine_field_count(const elk_machine_t *m)
+{
+    return m != NULL ? m->field_count : 0;
+}
+
+void elk_machine_render(const elk_machine_t *m, bbc_frame_t *frame)
+{
+    frame->width = ELK_LINE_PIXELS;
+    frame->height = ELK_ACTIVE_LINES;
+    frame->line_repeat = 2;
+    frame->teletext = 0;
+    memcpy(frame->pixels, m->plane, sizeof(m->plane));
+}
+
+size_t elk_machine_take_audio(elk_machine_t *m, int16_t *out, size_t cap)
+{
+    return m != NULL ? audio_ring_take(&m->audio, out, cap) : 0;
+}
+
+int elk_machine_load_system_rom(elk_machine_t *m, const uint8_t *data,
+                                size_t size)
+{
+    if (m == NULL || (size != ELK_ROM_SIZE && size != ELK_SYSTEM_ROM_SIZE))
+    {
+        return -1;
+    }
+    if (size == ELK_SYSTEM_ROM_SIZE)
+    {
+        memcpy(m->basic, data, ELK_ROM_SIZE);
+        data += ELK_ROM_SIZE;
+    }
+    memcpy(m->os, data, ELK_ROM_SIZE);
+    m->have_os = 1;
+    return 0;
+}
+
+int elk_machine_has_system_rom(const elk_machine_t *m)
+{
+    return m != NULL && m->have_os != 0;
+}
+
+int elk_machine_set_slot_rom(elk_machine_t *m, int slot, const uint8_t *data,
+                             size_t size)
+{
+    if (m == NULL || slot < 0 || slot >= ELK_SLOT_COUNT || size == 0u ||
+        size > ELK_ROM_SIZE)
+    {
+        return -1;
+    }
+    if (slot == 8 || slot == 9)
+    {
+        return -1;
+    }
+    if (slot == 10 || slot == 11)
+    {
+        memset(m->basic, 0xFF, sizeof(m->basic));
+        memcpy(m->basic, data, size);
+        return 0;
+    }
+    memset(m->slot[slot], 0xFF, ELK_ROM_SIZE);
+    memcpy(m->slot[slot], data, size);
+    m->slot_kind[slot] = 1;
+    return 0;
+}
+
+void elk_machine_set_slot_ram(elk_machine_t *m, int slot)
+{
+    if (m != NULL && slot >= 0 && slot < ELK_SLOT_COUNT && slot != 8 &&
+        slot != 9 && slot != 10 && slot != 11)
+    {
+        memset(m->slot[slot], 0, ELK_ROM_SIZE);
+        m->slot_kind[slot] = 2;
+    }
+}
+
+/* Keyboard ----------------------------------------------------------------*/
+
+static void queue_key(elk_machine_t *m, uint64_t due, int key, int down)
+{
+    key_event_t *e;
+
+    if (m->ev_tail - m->ev_head >= KEY_EVENTS)
+    {
+        return;
+    }
+    if (due < m->ev_last_due)
+    {
+        due = m->ev_last_due;
+    }
+    if (down != 0)
+    {
+        m->pressed_at[key] = due;
+    }
+    else if (due < m->pressed_at[key] + KEY_HOLD)
+    {
+        due = m->pressed_at[key] + KEY_HOLD;
+    }
+    m->ev_last_due = due;
+    e = &m->events[m->ev_tail & KEY_QUEUE_MASK];
+    e->due = due;
+    e->key = (int8_t)key;
+    e->down = (uint8_t)(down != 0);
+    m->ev_tail++;
+}
+
+int elk_machine_key(elk_machine_t *m, int key, int down)
+{
+    if (m == NULL)
+    {
+        return -1;
+    }
+    if (key == ELK_KEY_BREAK)
+    {
+        if (down != 0)
+        {
+            elk_machine_reset(m, BBC_MACHINE_RESET_BREAK);
+        }
+        return 0;
+    }
+    if (key < 0 || key >= ELK_KEY_COUNT)
+    {
+        return -1;
+    }
+    queue_key(m, m->cycles, key, down);
+    return 0;
+}
+
+int elk_machine_key_named(elk_machine_t *m, const char *name, int down)
+{
+    int key = elk_key_by_name(name);
+
+    return key == ELK_KEY_NONE ? -1 : elk_machine_key(m, key, down);
+}
+
+int elk_machine_type_text(elk_machine_t *m, const char *text)
+{
+    uint64_t at;
+
+    if (m == NULL || text == NULL)
+    {
+        return -1;
+    }
+    at = m->ev_last_due > m->cycles ? m->ev_last_due : m->cycles;
+    for (size_t i = 0; text[i] != '\0'; i++)
+    {
+        int shift;
+        int key = elk_key_by_char(text[i], &shift);
+        int upper = text[i] >= 'A' && text[i] <= 'Z';
+        int lower = text[i] >= 'a' && text[i] <= 'z';
+
+        if (lower != 0)
+        {
+            key = elk_key_by_char((char)(text[i] - 'a' + 'A'), &shift);
+        }
+        if (key == ELK_KEY_NONE)
+        {
+            continue;
+        }
+        /* With caps lock on a bare letter key types a capital. */
+        if (upper != 0)
+        {
+            shift = m->ula.caps_led == 0;
+        }
+        else if (lower != 0)
+        {
+            shift = m->ula.caps_led != 0;
+        }
+        if (shift != 0)
+        {
+            queue_key(m, at, ELK_KEY_SHIFT, 1);
+            at += KEY_SHIFT_LEAD;
+        }
+        queue_key(m, at, key, 1);
+        at += KEY_HOLD;
+        queue_key(m, at, key, 0);
+        if (shift != 0)
+        {
+            queue_key(m, at, ELK_KEY_SHIFT, 0);
+        }
+        at += KEY_GAP;
+    }
+    return 0;
+}
+
+int elk_machine_keys_pending(const elk_machine_t *m)
+{
+    return m != NULL && m->ev_head != m->ev_tail;
+}
+
+int elk_machine_caps_led(const elk_machine_t *m)
+{
+    return m != NULL && m->ula.caps_led != 0;
+}
+
+/* Inspection --------------------------------------------------------------*/
+
+void elk_machine_text_snapshot(const elk_machine_t *m, char *out, size_t cap)
+{
+    if (m != NULL)
+    {
+        elk_text_snapshot(&m->text, out, cap);
+    }
+    else if (cap > 0u)
+    {
+        out[0] = '\0';
+    }
+}
+
+int elk_machine_text_contains(const elk_machine_t *m, const char *text)
+{
+    return m != NULL && elk_text_contains(&m->text, text);
+}
+
+uint8_t elk_machine_peek_memory(const elk_machine_t *m, uint16_t addr)
+{
+    return m != NULL ? mem_read((elk_machine_t *)m, addr, 0) : 0xFFu;
+}
+
+uint16_t elk_machine_pc(const elk_machine_t *m)
+{
+    return m != NULL ? qe6502_get_pc(&m->cpu) : 0;
+}
+
+uint8_t elk_machine_s(const elk_machine_t *m)
+{
+    return m != NULL ? qe6502_get_s(&m->cpu) : 0;
+}
