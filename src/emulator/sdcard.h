@@ -8,9 +8,9 @@
  * rising edge and MISO changes on the falling edge (SPI mode 0). Commands
  * are found by their start bit and responses are a bit stream, so any mix of
  * 1-bit, 7-bit and 8-bit clock groups works. Chip select is always active.
- * CRCs are not checked.
+ * CRCs are not checked; read data carries a valid CRC16.
  *
- * Supported: CMD0, 1 (rejected), 8, 16, 55, 58
+ * Supported: CMD0, 1 (rejected), 8, 9, 10, 12, 16, 17, 18, 55, 58
  * and ACMD41. Anything else answers R1 with the illegal-command bit.
  * Block addresses are block numbers. There is no clock or randomness: the
  * card leaves idle on the second ACMD41. */
@@ -43,6 +43,8 @@ typedef struct
     int idle;
     int app;
     int acmd41_count;
+    int read_multi;
+    uint32_t next_lba;
 
     uint8_t out[SDCARD_OUT_MAX];
     unsigned out_len;

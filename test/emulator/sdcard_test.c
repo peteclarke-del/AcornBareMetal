@@ -1,7 +1,10 @@
 #include "sdcard.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#define RAM_SIZE (4096u * 512u)
 
 static int failures;
 
@@ -15,17 +18,46 @@ static int failures;
         }                                                                      \
     } while (0)
 
+static uint8_t pattern(uint64_t o)
+{
+    return (uint8_t)(((o * 2654435761u) >> 13) ^ (o >> 9));
+}
+
+/* In-memory backing store. */
 typedef struct
 {
+    uint8_t *data;
+    uint64_t size;
+} mem_t;
+
+typedef struct
+{
+    mem_t mem;
     sdcard_t card;
 } rig_t;
 
-static void rig_init(rig_t *r)
+static int ram_read(void *ctx, uint32_t lba, uint8_t *buf)
+{
+    mem_t *m = ctx;
+
+    if ((uint64_t)(lba + 1u) * 512u > m->size)
+        return -1;
+    memcpy(buf, m->data + (uint64_t)lba * 512u, 512);
+    return 0;
+}
+
+static void rig_init(rig_t *r, uint64_t size)
 {
     sdcard_dev_t dev;
 
+    r->mem.data = malloc(size);
+    r->mem.size = size;
+    for (uint64_t i = 0; i < size; i++)
+        r->mem.data[i] = pattern(i);
     memset(&dev, 0, sizeof dev);
-    dev.blocks = 1024;
+    dev.ctx = &r->mem;
+    dev.read_block = ram_read;
+    dev.blocks = (uint32_t)(size / 512u);
     sdcard_init(&r->card, &dev);
 }
 
@@ -106,29 +138,150 @@ static void init_card(sdcard_t *c)
     CHECK(cmd(c, 16, 512) == 0x00);
 }
 
+static int wait_token(sdcard_t *c)
+{
+    for (int i = 0; i < 100; i++)
+        if (rd(c) == 0xFE)
+            return 0;
+    return -1;
+}
+
+static uint16_t crc16(const uint8_t *p, size_t n)
+{
+    uint16_t crc = 0;
+
+    while (n--)
+    {
+        crc ^= (uint16_t)(*p++ << 8);
+        for (int i = 0; i < 8; i++)
+            crc = (uint16_t)((crc & 0x8000) ? (crc << 1) ^ 0x1021 : crc << 1);
+    }
+    return crc;
+}
+
+static int read_data(sdcard_t *c, uint8_t *buf, size_t len)
+{
+    uint8_t crc[2];
+
+    if (wait_token(c) != 0)
+        return -1;
+    for (size_t i = 0; i < len; i++)
+        buf[i] = rd(c);
+    crc[0] = rd(c);
+    crc[1] = rd(c);
+    return ((crc[0] << 8) | crc[1]) == crc16(buf, len) ? 0 : -2;
+}
+
+static int read_block(sdcard_t *c, uint32_t lba, uint8_t *buf)
+{
+    if (cmd(c, 17, lba) != 0)
+        return -3;
+    return read_data(c, buf, 512);
+}
+
+static uint32_t file_lba(const rig_t *r, uint32_t block)
+{
+    (void)r;
+    return block;
+}
+
 static void test_init_and_reads(void)
 {
     rig_t r;
-    sdcard_t *c;
+    uint8_t blk[512];
 
-    rig_init(&r);
-    c = &r.card;
+    rig_init(&r, RAM_SIZE);
+    sdcard_t *c = &r.card;
 
     /* Not yet initialised. */
     for (int i = 0; i < 10; i++)
         xfer(c, 0xFF);
     CHECK(cmd(c, 0, 0) == 0x01);
+    CHECK(cmd(c, 17, 0) == 0x05);
     CHECK(cmd(c, 1, 0) == 0x05);
-    CHECK(cmd(c, 16, 512) == 0x05);
     init_card(c);
 
     CHECK(cmd(c, 2, 0) == 0x04);
+    CHECK(cmd(c, 9, 0) == 0x00);
+    CHECK(read_data(c, blk, 16) == 0 && blk[0] == 0x40);
+    CHECK(cmd(c, 10, 0) == 0x00);
+    CHECK(read_data(c, blk, 16) == 0);
     CHECK(cmd(c, 16, 256) == 0x40);
+    CHECK(cmd(c, 17, RAM_SIZE / 512u) == 0x40);
+
+    CHECK(read_block(c, file_lba(&r, 0), blk) == 0);
+    CHECK(memcmp(blk, r.mem.data, 512) == 0);
+    CHECK(read_block(c, file_lba(&r, 17), blk) == 0);
+    CHECK(memcmp(blk, r.mem.data + 17 * 512, 512) == 0);
+
+    free(r.mem.data);
+}
+
+/* The same stream clocked in groups of 1, 7, 8, 3 and 13 bits. */
+static void test_clock_groups(void)
+{
+    static const int groups[] = {1, 7, 8, 3, 13, 5, 1, 1, 8};
+    rig_t r;
+    uint8_t ref[518];
+    uint8_t got[518 + 4];
+    int nbits;
+
+    rig_init(&r, RAM_SIZE);
+    init_card(&r.card);
+    send_cmd(&r.card, 17, file_lba(&r, 5), 0xFF);
+    for (int i = 0; i < 518; i++)
+        ref[i] = rd(&r.card);
+
+    free(r.mem.data);
+    rig_init(&r, RAM_SIZE);
+    init_card(&r.card);
+    send_cmd(&r.card, 17, file_lba(&r, 5), 0xFF);
+    memset(got, 0, sizeof got);
+    nbits = 0;
+    for (int g = 0; nbits < 518 * 8; g++)
+    {
+        int n = groups[g % 9];
+
+        for (int i = 0; i < n && nbits < 518 * 8; i++, nbits++)
+            got[nbits >> 3] =
+                (uint8_t)(got[nbits >> 3] |
+                          (xfer_bit(&r.card, 1) << (7 - (nbits & 7))));
+    }
+    CHECK(memcmp(ref, got, 518) == 0);
+    CHECK(ref[0] == 0xFF && ref[1] == 0x00 && ref[2] == 0xFF && ref[3] == 0xFE);
+    free(r.mem.data);
+}
+
+static void test_multi(void)
+{
+    rig_t r;
+    uint8_t blk[512];
+    uint32_t lba;
+
+    rig_init(&r, RAM_SIZE);
+    sdcard_t *c = &r.card;
+    init_card(c);
+    lba = file_lba(&r, 20);
+
+    CHECK(cmd(c, 18, lba) == 0);
+    for (int n = 0; n < 3; n++)
+    {
+        CHECK(read_data(c, blk, 512) == 0);
+        CHECK(memcmp(blk, r.mem.data + (20 + n) * 512, 512) == 0);
+    }
+    CHECK(cmd(c, 12, 0) == 0);
+    for (int i = 0; i < 20; i++)
+        rd(c);
+    CHECK(read_block(c, lba, blk) == 0);
+
+    free(r.mem.data);
 }
 
 int main(void)
 {
     test_init_and_reads();
+    test_clock_groups();
+    test_multi();
 
     if (failures)
     {
