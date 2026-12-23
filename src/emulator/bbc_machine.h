@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "bbc_video.h"
+#include "mmc_volume.h"
 
 #define BBC_MACHINE_ROM_SIZE 16384u
 #define BBC_MACHINE_SYSTEM_ROM_SIZE (8u * BBC_MACHINE_ROM_SIZE)
@@ -140,6 +141,12 @@ size_t bbc_machine_printer_strobes(const bbc_machine_t *machine);
 /* Attach a user-port device, or detach with NULL. */
 void bbc_machine_set_user_port(bbc_machine_t *machine,
                                const bbc_user_port_t *device);
+/* Put an SD card holding BEEB.MMB (the caller's backing store, which must
+ * outlive the attachment) on the user port, as MMFS expects it: PB0 MOSI,
+ * PB1 and CB1 the clock, CB2 MISO. A cold reset powers the card down. */
+int bbc_machine_attach_mmb(bbc_machine_t *machine,
+                           const mmc_backing_t *backing, int writable);
+void bbc_machine_detach_mmb(bbc_machine_t *machine);
 uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr);
 uint16_t bbc_machine_pc(const bbc_machine_t *machine);
 uint8_t bbc_machine_s(const bbc_machine_t *machine);

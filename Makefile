@@ -20,6 +20,8 @@ HARNESS_SOURCES := \
 	src/emulator/bbc_video.c \
 	src/emulator/i8271.c \
 	src/emulator/wd1770.c \
+	src/emulator/sdcard.c \
+	src/emulator/mmc_volume.c \
 	src/emulator/sn76489.c \
 	src/platform/platform_host.c \
 	src/cpu/qe6502/src/qe6502.c \
@@ -53,6 +55,7 @@ RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c \
+	src/emulator/sdcard.c src/emulator/mmc_volume.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
 .PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound via fixtures test-qa pi-phase0 card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean

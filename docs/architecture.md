@@ -45,7 +45,7 @@ configuration value, defaulting to 10 MHz.
 | Display targets | Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
 | ROMs and media | Copyrighted ROMs and software are never stored in the repository or built images. Tests use open ROMs or a private asset pack. | Keeps the project distributable. |
 | Testing | One C17 scenario engine runs headless on a PC and bare metal on the Pi, with a Python host runner and a private asset pack. | The whole machine is tested the same way on both targets. |
-| MMC | The unmodified MMFS 1.60 Master memory-mapped build (`MMFS/M/MAMMFS.rom`) at `&FE1C`, backed by a virtual FAT32 card holding `/roms/mmc/BEEB.MMB`. | The ROM already implements SD, FAT32 and MMB access; the emulated machine never sees the Pi's own filesystem. |
+| MMC | The unmodified MMFS 1.60 user-port builds (`MMFS/U/MMFS.rom` for the B and B+, `MMFS/U/MAMMFS.rom` for the Master) on a card at the User VIA, backed by a virtual FAT32 volume holding the `BEEB.MMB` named by `mmb` in the configuration. | The ROM already implements SD, FAT32 and MMB access; the emulated machine never sees the Pi's own filesystem. |
 
 ## 2. Physical architecture of the Master 128
 
@@ -376,7 +376,7 @@ of the stock Master. It can be a later plugin.
 | `&FE08-&FE0F` | 6850 ACIA serial |
 | `&FE10-&FE17` | Serial ULA |
 | `&FE18-&FE1A` | uPD7002 ADC (Master) |
-| `&FE1C` | Memory-mapped MMC byte exchange for MMFS 1.60 Master build (when MMC is enabled; otherwise floating) |
+| `&FE1C` | Floating; the MMC card is on the user port, not here |
 | `&FE20-&FE23` | Video ULA control and palette; `&FE22-&FE23` are the VideoNuLA control and auxiliary palette when fitted |
 | `&FE24-&FE27` | Floppy drive control |
 | `&FE28-&FE2F` | WD1770 floppy controller |
@@ -394,37 +394,55 @@ as zero. Some software probes for hardware in this way.
 
 ### 2.8 MMC and MMFS
 
-The user supplies the unmodified MMFS 1.60 release. For v1, the Master uses the
-memory-mapped build in `MMFS/M/MAMMFS.rom`. The ROM exchanges one SPI byte per
-access at `&FE1C`: a write starts the byte exchange, and a read returns the
-received byte. The ROM performs SD initialisation, command handling, FAT32
-lookup and MMB disc access itself. The emulator does not replace the MMFS
-filing system or interpret `*CAT`, `*LOAD` or `*SAVE`.
+The user supplies the unmodified MMFS 1.60 release. The B, B+ and Master all
+use the user-port builds, `MMFS/U/MMFS.rom` and `MMFS/U/MAMMFS.rom`, so the
+card sits on the User VIA: PB0 is MOSI, PB1 and CB1 share the clock line, and
+CB2 is MISO. Card select is tied active. The ROM performs SD initialisation,
+command handling, FAT32 lookup and MMB disc access itself. The emulator does
+not replace the MMFS filing system or interpret `*CAT`, `*LOAD` or `*SAVE`.
 
-The MMC device model implements the SD SPI command set used by MMFS: reset and
-idle detection, card identification, block read, block write, multi-block
-transfer, stop, status and error responses. Command and response timing is
-measured in the emulated bus clock. A timeout or missing card gives the same
-`Card?` or error path as real hardware. Read and write paths must not use host
-wall-clock time.
+MMFS drives the card two ways. Commands and responses are bit-banged through
+PB0 and PB1 with the shift register in mode 0, which still shifts CB2 in on
+each rising CB1 edge. Data bytes release PB1 and use shift register mode 2,
+where the VIA clocks CB1 and sets IFR bit 2 after eight shifts. The clock line
+idles high when no VIA output drives it. `bbc_machine_attach_mmb` hooks a card
+to the user port and `bbc_machine_detach_mmb` removes it; the card sees every
+change of PB0 or the clock wire, and a cold reset powers it down.
+
+The card model (`src/emulator/sdcard.c`) is an SDHC card in SPI mode, driven
+one clock edge at a time. It samples MOSI on the rising edge and changes MISO
+after the falling edge. It finds a command by its start bit and sends
+responses as a bit stream, so MMFS can mix 1-bit, 7-bit and 8-bit clock
+groups. A write's data token is found as a whole byte, counted from the end
+of the command, and a command byte where the token is due abandons the write;
+a reset of the machine drops any block in progress, so an abandoned write
+never reaches the store. It answers CMD0, 8, 9, 10, 12, 16, 17, 18, 24, 25, 55 and 58 and
+ACMD41, rejects CMD1, and answers anything else with an illegal-command R1.
+It has no clock or random source: it leaves idle on the second ACMD41, so a
+run is repeatable. With the write-protect flag set, block writes are refused.
+
+A block store may answer that a block is not ready. A read then leaves MISO
+high where the data token would come, as a card does while it fetches a block,
+and asks again at each byte boundary; MMFS already polls for the token. A
+write that is not ready is acknowledged at once and MISO is held low, the busy
+signal, until the store has taken it.
 
 The emulated card is a virtual FAT32 volume. It holds one fixed-size file,
-`BEEB.MMB`, in its root directory. The live file comes from the bare-metal SD
-card at `/roms/mmc/BEEB.MMB` (FAT is case-insensitive). File data sectors map
-directly to offsets in `BEEB.MMB`; FAT and directory sectors are generated in
-memory, with a single cluster chain for the file. A fixed-size MMB does not
-change its cluster chain when MMFS writes to a disc inside it. The emulator
-rejects attempts to change the file size rather than corrupting the FAT.
+`BEEB.MMB`, in its root directory. File data sectors map directly to offsets
+in the file; FAT and directory sectors are generated in memory, with a single
+cluster chain for the file. A fixed-size MMB does not change its cluster
+chain when MMFS writes to a disc inside it, and the volume rejects any write
+that would change the file system itself. The emulated machine never sees the
+Pi's real FAT filesystem or any other file on the card.
 
-On the Pi, core 3 owns all SD access. Sector requests go through the same
-asynchronous service path as floppy and SCSI media, so a slow SD read never
-blocks core 0. In the test harness, MMC tests use a temporary copy of
-`BEEB.MMB`; the original hash is checked again after the test. The emulated
-machine never sees the Pi's real FAT filesystem or any other file on the card.
+The file's backing store is a pair of read and write callbacks, so the
+machine does not care where the bytes live.
 
-Other MMFS builds in the release package (`U`, `T`, `E`, `P`, `G` and the
-Pi1MHz `1` build) drive other physical interfaces. They are kept as assets for
-optional interface tests. They do not change the v1 MMC path.
+Other MMFS builds in the release package (`M`, `T`, `E`, `P`, `G` and the
+Pi1MHz `1` build) drive other physical interfaces and are not emulated.
+
+MMFS needs a slot above DFS to become the default filing system at boot. With
+DFS in a higher slot, as on the Master, `*MMFS` selects it.
 
 ## 3. Sideways ROM and RAM design
 
@@ -1009,7 +1027,7 @@ through suitable buffering.
 - Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 subject to the display limit in section 8.
 - User-supplied ROMs including View, ViewSheet, EDIT, AMX mouse ROM, VFS and
   MMFS 1.60.
-- MMC/SD storage through MMFS and `/roms/mmc/BEEB.MMB`; RS423, cassette and
+- MMC/SD storage through MMFS and a `BEEB.MMB` container; RS423, cassette and
   printer interfaces; cartridge ROM/RAM and FRED/JIM routing.
 
 **Later**
@@ -1065,7 +1083,7 @@ Independent technical references and cross-checks:
   signals and rate limiting.
 - Circle README, Pi 5 appendix and discussion 651: Pi 5 support and HDMI
   limits.
-- MMFS 1.60 `README.txt` and the `MMFS/M/MAMMFS.log` listing: Master
-  memory-mapped MMC interface at `&FE1C`, BEEB.MMB container and platform
+- MMFS 1.60 `README.txt` and the `MMFS/U/MMFS.log` listing: user-port MMC
+  interface, BEEB.MMB container and platform
   build mapping.
 - Raspberry Pi legacy `config.txt` documentation: CEA HDMI mode numbers.

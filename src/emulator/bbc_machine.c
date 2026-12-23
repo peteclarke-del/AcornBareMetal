@@ -1,5 +1,7 @@
 #include "bbc_machine.h"
 #include "i8271.h"
+#include "mmc_volume.h"
+#include "sdcard.h"
 #include "sn76489.h"
 #include "wd1770.h"
 
@@ -104,6 +106,9 @@ struct bbc_machine
     via_t sysvia;
     via_t uservia;
     bbc_user_port_t user_dev;
+    int mmc_attached;
+    mmc_volume_t mmc_vol;
+    sdcard_t mmc_card;
     uint8_t user_seen_pb;
     uint8_t user_seen_clk;
     uint8_t user_seen_cb2;
@@ -479,8 +484,12 @@ static void user_port_sync(bbc_machine_t *m)
 static void user_port_reset(bbc_machine_t *m)
 {
     m->user_in_notify = 0;
-    m->user_cb1_pinned = 0;
-    m->uservia.cb1_ext = 0;
+    m->user_cb1_pinned = m->mmc_attached != 0;
+    m->uservia.cb1_ext = (uint8_t)(m->mmc_attached != 0);
+    if (m->mmc_attached != 0)
+    {
+        m->uservia.cb2_ext = (uint8_t)sdcard_miso(&m->mmc_card);
+    }
     user_port_sync(m);
 }
 
@@ -2662,6 +2671,10 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->printer_ack_pending = 0;
         machine->printer_len = 0;
         machine->printer_strobes = 0;
+        if (machine->mmc_attached != 0)
+        {
+            sdcard_reset(&machine->mmc_card);
+        }
         user_port_reset(machine);
         machine->user_ca1 = 0;
         machine->user_ca2 = 0;
@@ -2687,6 +2700,10 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     {
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));
+        if (machine->mmc_attached != 0)
+        {
+            sdcard_abort(&machine->mmc_card);
+        }
         user_port_reset(machine);
         machine->acia_control = 0;
         machine->acia_status = 0;
@@ -2828,6 +2845,62 @@ void bbc_machine_set_user_port(bbc_machine_t *machine,
     if (device != NULL)
     {
         machine->user_dev = *device;
+    }
+}
+
+/* The card sees MOSI on PB0 and the clock wire; its MISO goes to CB2. */
+static void mmc_lines(void *ctx, uint8_t pb, int clk, int cb2)
+{
+    bbc_machine_t *m = (bbc_machine_t *)ctx;
+    int miso = sdcard_clock(&m->mmc_card, clk, pb & 1u);
+
+    (void)cb2;
+    if (miso != m->uservia.cb2_ext)
+    {
+        bbc_machine_via_pin(m, BBC_VIA_PIN_CB2, miso);
+    }
+}
+
+int bbc_machine_attach_mmb(bbc_machine_t *machine,
+                           const mmc_backing_t *backing, int writable)
+{
+    sdcard_dev_t dev;
+    bbc_user_port_t port;
+
+    if (machine == NULL || backing == NULL)
+    {
+        return -1;
+    }
+    if (mmc_volume_init(&machine->mmc_vol, backing) != 0)
+    {
+        return -1;
+    }
+    mmc_volume_device(&machine->mmc_vol, &dev);
+    dev.write_protect = writable == 0;
+    sdcard_init(&machine->mmc_card, &dev);
+    machine->mmc_attached = 1;
+    machine->user_cb1_pinned = 1;
+    machine->uservia.cb1_ext = 1u;
+    user_port_sync(machine);
+    memset(&port, 0, sizeof(port));
+    port.ctx = machine;
+    port.lines = mmc_lines;
+    bbc_machine_set_user_port(machine, &port);
+    bbc_machine_via_pin(machine, BBC_VIA_PIN_CB2,
+                        sdcard_miso(&machine->mmc_card));
+    return 0;
+}
+
+void bbc_machine_detach_mmb(bbc_machine_t *machine)
+{
+    if (machine != NULL && machine->mmc_attached != 0)
+    {
+        machine->mmc_attached = 0;
+        machine->user_cb1_pinned = 0;
+        machine->uservia.cb1_ext = 0u;
+        user_port_sync(machine);
+        bbc_machine_set_user_port(machine, NULL);
+        bbc_machine_via_pin(machine, BBC_VIA_PIN_CB2, 0);
     }
 }
 
