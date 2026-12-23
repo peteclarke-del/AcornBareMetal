@@ -138,6 +138,11 @@ class Machine:
             self.command(f"sendkey {name}")
             time.sleep(0.3)
 
+    def hold(self, name: str, ms: int) -> None:
+        """Hold a key down for ms milliseconds, and wait for it to be up."""
+        self.command(f"sendkey {name} {ms}")
+        time.sleep(ms / 1000 + 0.5)
+
     def type(self, text: str) -> None:
         for char in text:
             self.key(KEYS.get(char, char.lower()))
@@ -286,6 +291,35 @@ def switch_on_fps(machine: Machine) -> None:
     print(f"ok: frame rate counter top right ({found} px)")
 
 
+def count_breaks() -> int:
+    return SERIAL.read_bytes().decode("latin-1").count("live: BREAK")
+
+
+def check_menu_keys(machine: Machine) -> None:
+    """The menu opens and closes with Alt+M and with a held BREAK, neither
+    of which resets the machine, and a short F12 resets it."""
+    breaks = count_breaks()
+    machine.key("alt-m")
+    machine.wait_for("menu: open")
+    machine.key("alt-m")
+    machine.wait_for("menu: close")
+    # Held past two seconds, however slowly the emulation keeps its clock.
+    machine.hold("f12", 6000)
+    machine.wait_for("menu: open")
+    machine.hold("f12", 6000)
+    machine.wait_for("menu: close")
+    machine.hold("pause", 6000)
+    machine.wait_for("menu: open")
+    machine.key("f11")
+    machine.wait_for("menu: close")
+    if count_breaks() != breaks:
+        raise RuntimeError("the menu keys reset the machine")
+    print("ok: Alt+M and held BREAK open and close the menu, no reset")
+    machine.hold("f12", 150)
+    machine.wait_for("live: BREAK")
+    print("ok: a short F12 resets the machine")
+
+
 def mount_mmb(machine: Machine) -> None:
     """Pick TEST.MMB in the browser, apply, and save a program through
     MMFS on the Model B."""
@@ -321,6 +355,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.wait_for("live: keyboard attached")
     time.sleep(3)
     switch_on_fps(machine)
+    check_menu_keys(machine)
 
     machine.key("f11")
     machine.wait_for("menu: open")
