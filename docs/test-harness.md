@@ -194,7 +194,8 @@ instruction count is exact, so the number of AArch64 instructions the image
 runs per emulated field is stable, and a change in it is a change in the code.
 The live loop calls `bbc_perf_mark` once at the start of every field, and
 `tools/qemu-plugins/perfprof.c` (built to `build/qemu-plugins`) adds up the
-instructions of every translated block between two calls. Each scenario is
+instructions core 0 runs between two calls; the other cores, which carry the
+card jobs, are left out. Each scenario is
 one QEMU run (`-icount shift=3,sleep=off`, so a field never waits for its
 time) on a card the script generates, with the machine left to settle for a
 warm-up and then 100 fields counted:

@@ -2,11 +2,12 @@
 /*
  * QEMU TCG plugin that counts guest instructions per emulated field.
  *
- * The Pi image calls bbc_perf_mark once at the start of every field. The
- * plugin adds up the instructions of every translation block it runs and
- * records the total each time the marker block runs. Under -icount the
- * guest executes the same instructions every run, so the counts are stable
- * where QEMU's wall-clock speed is not.
+ * The Pi image calls bbc_perf_mark once at the start of every field, on
+ * core 0, which runs the emulator. The plugin adds up the instructions of
+ * every translation block core 0 runs (the other cores carry the card jobs
+ * and are idle or waiting) and records the total each time the marker block
+ * runs. Under -icount the guest executes the same instructions every run, so
+ * the counts are stable where QEMU's wall-clock speed is not.
  *
  * Options (plugin arguments, key=value):
  *   mark=HEX      address of bbc_perf_mark
@@ -89,6 +90,9 @@ static void block_run(unsigned vcpu, void *data)
 {
     block_t *b = data;
 
+    if (vcpu != 0) {
+        return;
+    }
     total += b->n;
     b->runs++;
     if (b->pc == mark_pc) {
