@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the open synthetic ROMs and cassette captures.
+"""Build the open synthetic ROMs, cassette captures and disc images.
 
 The files follow docs/synthetic-fixtures.md. The builder needs only Python 3
 and writes the logical asset index used by the scenario runner.
@@ -16,6 +16,9 @@ import pathlib
 import re
 import sys
 from typing import Iterable
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import make_mmb  # noqa: E402
 
 SCHEMA = 1
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -2554,6 +2557,19 @@ def build_blank_adfs_disc(title: str, sectors: int = 2560) -> bytes:
     return bytes(image)
 
 
+def build_synthetic_mmb() -> bytes:
+    """A four-disc MMB: disc 0 holds one file, the others are empty."""
+    hello = b"HELLO FROM DISC ZERO\r"
+    discs = [
+        ("MMBDISC0", make_mmb.dfs_disc(
+            "MMBDISC0", [("$.HELLO", 0x1900, 0x1900, hello)])),
+        ("MMBDISC1", make_mmb.dfs_disc("MMBDISC1")),
+        ("MMBDISC2", make_mmb.dfs_disc("MMBDISC2")),
+        ("MMBDISC3", make_mmb.dfs_disc("MMBDISC3")),
+    ]
+    return make_mmb.build_mmb(discs)
+
+
 def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     rom_builders = {
         "synthetic_memory_paging_rom": build_memory_paging_rom,
@@ -2618,6 +2634,17 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     assets["adfs_blank_l_disc"] = {
         "path": rel,
         "kind": "floppy",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+    data = build_synthetic_mmb()
+    rel = "media/mmc/synthetic.mmb"
+    path = output / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    assets["synthetic_mmb"] = {
+        "path": rel,
+        "kind": "mmc",
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }

@@ -26,6 +26,7 @@ relative to a fixture build folder that is added to the asset source folder:
 | `cassette_bad_crc_capture` | `media/tape/cassette_bad_crc_capture.cass` | text | tape |
 | `dfs_blank_80t_disc` | `media/floppy/dfs_blank_80t.ssd` | 204800 | floppy |
 | `adfs_blank_l_disc` | `media/floppy/adfs_blank_l.adl` | 655360 | floppy |
+| `synthetic_mmb` | `media/mmc/synthetic.mmb` | 827392 | mmc |
 
 `test/manifests/synthetic-assets.txt` lists these logical names for
 `tools/qa/assets.py --requirements`.
@@ -605,3 +606,13 @@ check byte: bytes 254 down to 0 added with end-around carry, starting from
 `Hugo` marks at the start and end, no entries, the name `$`, parent sector
 2 and the title `BLANK`. Names and titles are padded with carriage returns.
 Scenarios write to a copy in memory.
+
+## 15. `synthetic_mmb`
+
+A four-disc MMB container, built by `tools/make_mmb.py`: the 512-entry
+catalogue (8192 bytes) followed by four 200 KB discs, 827392 bytes in all.
+Entry 0 puts discs 0 to 3 in drives 0 to 3. Discs 0 to 3 are titled
+`MMBDISC0` to `MMBDISC3`, unlocked, and are single-sided 80-track DFS discs.
+Disc 0 holds one file, `$.HELLO`, loaded and executed at `&1900`, 21 bytes
+of text. The other discs are empty. The remaining catalogue entries are
+unformatted. Scenarios mount a copy in memory.
