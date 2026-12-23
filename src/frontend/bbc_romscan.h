@@ -15,6 +15,23 @@ typedef enum
     BBC_ROMSCAN_CARTRIDGE32
 } bbc_romscan_kind_t;
 
+/* The machines a ROM works on, as bits. The Master Compact and the Atom are
+ * not machines the emulator runs; their ROMs are never offered. */
+#define BBC_ROMSCAN_B 0x01u
+#define BBC_ROMSCAN_BPLUS 0x02u
+#define BBC_ROMSCAN_MASTER 0x04u
+#define BBC_ROMSCAN_ELECTRON 0x08u
+#define BBC_ROMSCAN_COMPACT 0x10u
+#define BBC_ROMSCAN_ATOM 0x20u
+
+/* How the machines of a ROM were decided. */
+typedef enum
+{
+    BBC_ROMSCAN_NOT_KNOWN = 0,
+    BBC_ROMSCAN_BY_HASH,
+    BBC_ROMSCAN_BY_FOLDER
+} bbc_romscan_basis_t;
+
 typedef struct
 {
     bbc_romscan_kind_t kind;
@@ -24,7 +41,24 @@ typedef struct
     /* Sideways ROM header flags: has a language entry, has a service entry. */
     uint8_t lang;
     uint8_t service;
+    /* The machines it works on (BBC_ROMSCAN_*, 0 if unknown) and why. */
+    uint8_t machines;
+    bbc_romscan_basis_t basis;
 } bbc_romscan_info_t;
+
+/* The catalogue: its size, an entry by index (hash and machines), and the
+ * machines of an image by its hash (0 if not in it). */
+size_t bbc_romscan_catalogue_count(void);
+const uint8_t *bbc_romscan_catalogue_hash(size_t index, uint8_t *machines);
+unsigned bbc_romscan_hash_machines(const uint8_t hash[32]);
+
+/* Decide which machines a ROM works on and set machines and basis. First the
+ * catalogue of known images, by the SHA-256 of the first 32 KB (len bytes
+ * here); then the folder it sits in, by name ("BBC B", "BBC B+", "BBC Master",
+ * "BBC Master Compact", "Electron", "BBC B+ and Master", "BBC Shared", "ALL",
+ * "Atom"). Otherwise it is unknown and works on no machine. */
+void bbc_romscan_classify(const char *path, const uint8_t *data, size_t len,
+                          bbc_romscan_info_t *info);
 
 /* Classify an image of size bytes from its first `len` bytes (at least
  * 32 KB of them, or all of a smaller image). Always fills out. */

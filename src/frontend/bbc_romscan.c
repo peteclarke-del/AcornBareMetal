@@ -1,6 +1,7 @@
 #include "bbc_romscan.h"
 
 #include "format.h"
+#include "sha256.h"
 
 #include <string.h>
 
@@ -259,6 +260,131 @@ static int rom_size(size_t size)
            size == 0x4000u || size == 0x8000u || size == 0x20000u;
 }
 
+static int compare_nocase(const char *a, const char *b);
+
+typedef struct
+{
+    uint8_t hash[32];
+    uint8_t machines;
+} catalogue_t;
+
+/* Sorted by hash. */
+static const catalogue_t k_catalogue[] = {
+#include "bbc_romcat.inc"
+};
+
+static const struct
+{
+    const char *name;
+    uint8_t machines;
+} k_folders[] = {
+    {"BBC B", BBC_ROMSCAN_B},
+    {"BBC B+", BBC_ROMSCAN_BPLUS},
+    {"BBC Master", BBC_ROMSCAN_MASTER},
+    {"BBC Master Compact", BBC_ROMSCAN_COMPACT},
+    {"Electron", BBC_ROMSCAN_ELECTRON},
+    {"BBC B+ and Master", BBC_ROMSCAN_BPLUS | BBC_ROMSCAN_MASTER},
+    {"BBC Shared", BBC_ROMSCAN_B | BBC_ROMSCAN_BPLUS | BBC_ROMSCAN_MASTER},
+    {"ALL", BBC_ROMSCAN_B | BBC_ROMSCAN_BPLUS | BBC_ROMSCAN_MASTER |
+                BBC_ROMSCAN_ELECTRON | BBC_ROMSCAN_COMPACT},
+    {"Atom", BBC_ROMSCAN_ATOM}};
+
+size_t bbc_romscan_catalogue_count(void)
+{
+    return sizeof(k_catalogue) / sizeof(k_catalogue[0]);
+}
+
+const uint8_t *bbc_romscan_catalogue_hash(size_t index, uint8_t *machines)
+{
+    *machines = k_catalogue[index].machines;
+    return k_catalogue[index].hash;
+}
+
+unsigned bbc_romscan_hash_machines(const uint8_t hash[32])
+{
+    size_t low = 0;
+    size_t high = bbc_romscan_catalogue_count();
+
+    while (low < high)
+    {
+        size_t mid = (low + high) / 2u;
+        int c = memcmp(k_catalogue[mid].hash, hash, 32u);
+
+        if (c == 0)
+        {
+            return k_catalogue[mid].machines;
+        }
+        if (c < 0)
+        {
+            low = mid + 1u;
+        }
+        else
+        {
+            high = mid;
+        }
+    }
+    return 0u;
+}
+
+static unsigned catalogue_machines(const uint8_t *data, size_t len)
+{
+    bbc_sha256_ctx_t ctx;
+    uint8_t hash[32];
+
+    bbc_sha256_init(&ctx);
+    bbc_sha256_update(&ctx, data, len);
+    bbc_sha256_final(&ctx, hash);
+    return bbc_romscan_hash_machines(hash);
+}
+
+/* The machines of every folder name in path, which are all its components
+ * but the last. */
+static unsigned folder_machines(const char *path)
+{
+    unsigned machines = 0u;
+    const char *part = path;
+
+    for (const char *slash = strchr(part, '/'); slash != NULL;
+         part = slash + 1, slash = strchr(part, '/'))
+    {
+        char name[24];
+        size_t n = (size_t)(slash - part);
+
+        if (n >= sizeof(name))
+        {
+            continue;
+        }
+        memcpy(name, part, n);
+        name[n] = '\0';
+        for (size_t i = 0; i < sizeof(k_folders) / sizeof(k_folders[0]); i++)
+        {
+            if (compare_nocase(name, k_folders[i].name) == 0)
+            {
+                machines |= k_folders[i].machines;
+            }
+        }
+    }
+    return machines;
+}
+
+void bbc_romscan_classify(const char *path, const uint8_t *data, size_t len,
+                          bbc_romscan_info_t *info)
+{
+    unsigned machines = catalogue_machines(data, len);
+
+    info->basis = BBC_ROMSCAN_BY_HASH;
+    if (machines == 0u)
+    {
+        machines = folder_machines(path);
+        info->basis = BBC_ROMSCAN_BY_FOLDER;
+    }
+    if (machines == 0u)
+    {
+        info->basis = BBC_ROMSCAN_NOT_KNOWN;
+    }
+    info->machines = (uint8_t)machines;
+}
+
 #define SUBFOLDERS 40
 #define NAME_MAX_LEN 80
 
@@ -312,6 +438,7 @@ static void add_file(walk_t *w, const char *name, size_t size)
     bbc_romscan_identify(scan->buffer, got, size, &e->info);
     if (e->info.kind != BBC_ROMSCAN_UNKNOWN)
     {
+        bbc_romscan_classify(e->path, scan->buffer, got, &e->info);
         scan->count++;
     }
 }

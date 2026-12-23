@@ -266,6 +266,84 @@ static void test_scan(void)
     CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "nothing", 1) == -1);
 }
 
+static unsigned folder_of(const char *path)
+{
+    bbc_romscan_info_t info;
+
+    memset(&info, 0, sizeof(info));
+    memset(image, 0x55, sizeof(image));
+    bbc_romscan_classify(path, image, sizeof(image), &info);
+    return info.machines;
+}
+
+static void test_folder_rule(void)
+{
+    const unsigned all = BBC_ROMSCAN_B | BBC_ROMSCAN_BPLUS |
+                         BBC_ROMSCAN_MASTER;
+    bbc_romscan_info_t info;
+
+    CHECK(folder_of("roms/BBC B/x.rom") == BBC_ROMSCAN_B);
+    CHECK(folder_of("roms/BBC B+/x.rom") == BBC_ROMSCAN_BPLUS);
+    CHECK(folder_of("roms/BBC Master/x.rom") == BBC_ROMSCAN_MASTER);
+    CHECK(folder_of("roms/BBC Master Compact/x.rom") == BBC_ROMSCAN_COMPACT);
+    CHECK(folder_of("roms/Electron/x.rom") == BBC_ROMSCAN_ELECTRON);
+    CHECK(folder_of("roms/BBC B+ and Master/x.rom") ==
+          (BBC_ROMSCAN_BPLUS | BBC_ROMSCAN_MASTER));
+    CHECK(folder_of("roms/BBC Shared/x.rom") == all);
+    CHECK(folder_of("roms/ALL/x.rom") == (all | BBC_ROMSCAN_ELECTRON |
+                                          BBC_ROMSCAN_COMPACT));
+    CHECK(folder_of("roms/Atom/x.rom") == BBC_ROMSCAN_ATOM);
+    /* Names match whole folders, in any case, at any depth. */
+    CHECK(folder_of("roms/electron/Games/x.rom") == BBC_ROMSCAN_ELECTRON);
+    CHECK(folder_of("roms/BBC Bx/x.rom") == 0u);
+    CHECK(folder_of("roms/Electronics/x.rom") == 0u);
+    /* The file name is not a folder. */
+    CHECK(folder_of("roms/Electron") == 0u);
+    CHECK(folder_of("x.rom") == 0u);
+    /* Not in a known folder and not in the catalogue: unknown. */
+    memset(&info, 0, sizeof(info));
+    bbc_romscan_classify("roms/stuff/x.rom", image, sizeof(image), &info);
+    CHECK(info.machines == 0u && info.basis == BBC_ROMSCAN_NOT_KNOWN);
+    bbc_romscan_classify("roms/ALL/x.rom", image, sizeof(image), &info);
+    CHECK(info.basis == BBC_ROMSCAN_BY_FOLDER);
+}
+
+static void test_catalogue(void)
+{
+    size_t count = bbc_romscan_catalogue_count();
+    bbc_romscan_info_t info;
+    uint8_t machines;
+    uint8_t hash[32];
+    const uint8_t *first;
+
+    CHECK(count > 0u);
+    /* Sorted by hash, with machines set, so the search is sound. */
+    for (size_t i = 0; i < count; i++)
+    {
+        const uint8_t *h = bbc_romscan_catalogue_hash(i, &machines);
+
+        CHECK(machines != 0u);
+        CHECK(bbc_romscan_hash_machines(h) == machines);
+        if (i > 0u)
+        {
+            uint8_t before;
+
+            CHECK(memcmp(bbc_romscan_catalogue_hash(i - 1u, &before), h, 32) < 0);
+        }
+    }
+    memset(hash, 0xA5, sizeof(hash));
+    CHECK(bbc_romscan_hash_machines(hash) == 0u);
+    /* An image in the catalogue is decided by its hash, whatever folder it is
+     * in; one not in it falls back to the folder. */
+    first = bbc_romscan_catalogue_hash(0, &machines);
+    memcpy(hash, first, 32);
+    CHECK(bbc_romscan_hash_machines(hash) == machines);
+    memset(&info, 0, sizeof(info));
+    memset(image, 0x55, sizeof(image));
+    bbc_romscan_classify("roms/Electron/x.rom", image, sizeof(image), &info);
+    CHECK(info.basis == BBC_ROMSCAN_BY_FOLDER);
+}
+
 int main(void)
 {
     test_sideways();
@@ -273,6 +351,8 @@ int main(void)
     test_system();
     test_char_and_cartridge();
     test_scan();
+    test_folder_rule();
+    test_catalogue();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
