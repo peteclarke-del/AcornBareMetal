@@ -40,6 +40,7 @@ VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 KEYSYM_TEST_BIN := $(BUILD_DIR)/keysym-test
 CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
+FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
@@ -58,7 +59,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/sdcard.c src/emulator/mmc_volume.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas config menu des rfb fdc sound via fixtures test-qa pi-phase0 card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via fixtures test-qa pi-phase0 card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
 
 all: host
 
@@ -81,7 +82,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym canvas config menu des rfb fdc sdcard sound via
+unit: video keymap keysym canvas fps config menu des rfb fdc sdcard sound via
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -110,6 +111,13 @@ canvas: $(CANVAS_TEST_BIN)
 $(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_canvas.h src/frontend/bbc_menu.h src/frontend/bbc_config.h src/emulator/bbc_video.c $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/emulator/bbc_video.c -o $@ $(LDFLAGS)
+
+fps: $(FPS_TEST_BIN)
+	$(FPS_TEST_BIN)
+
+$(FPS_TEST_BIN): test/frontend/fps_test.c src/frontend/bbc_fps.c src/frontend/bbc_fps.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/fps_test.c src/frontend/bbc_fps.c -o $@ $(LDFLAGS)
 
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)
