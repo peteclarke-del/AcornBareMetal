@@ -695,6 +695,30 @@ static bbc_scenario_exec_result_t configure_profile(
             }
             acorn_machine_set_expansions(machine, flags);
         }
+        else if (strcmp(token, "board") == 0)
+        {
+            if (strcmp(equals, "mrb-normal") == 0)
+            {
+                acorn_machine_set_board(machine, ELK_BOARD_MRB, 0);
+            }
+            else if (strcmp(equals, "mrb-turbo") == 0)
+            {
+                acorn_machine_set_board(machine, ELK_BOARD_MRB, 1);
+            }
+            else if (strcmp(equals, "mrb-64k") == 0)
+            {
+                acorn_machine_set_board(machine, ELK_BOARD_MRB, 2);
+            }
+            else if (strcmp(equals, "ostc") == 0)
+            {
+                acorn_machine_set_board(machine, ELK_BOARD_OSTC, 1);
+            }
+            else
+            {
+                set_detail(detail, detail_cap, "profile board is invalid");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+        }
         else if (strcmp(token, "language") == 0)
         {
             language = atoi(equals);

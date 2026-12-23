@@ -1,0 +1,19 @@
+# A BASIC loop with the Slogger board in normal mode takes as long as on the plain machine.
+id: electron.turbo_stock
+tags: electron, turbo, basic
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 900
+profile: board=mrb-normal
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "MODE 6"
+  press RETURN
+  run_fields 20
+  type "TIME=0:FOR I%=1 TO 3000:NEXT:PRINT \"slow=\";TIME>66"
+  press RETURN
+  run_fields 150
+  expect_text "slow=-1"

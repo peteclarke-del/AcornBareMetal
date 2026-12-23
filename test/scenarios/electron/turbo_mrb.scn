@@ -1,0 +1,19 @@
+# The Slogger board in turbo mode, with the Acorn OS, runs the same BASIC loop faster: the board is mapped from reset and BASIC's workspace is in its RAM.
+id: electron.turbo_mrb
+tags: electron, turbo, basic
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 900
+profile: board=mrb-turbo
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "MODE 6"
+  press RETURN
+  run_fields 20
+  type "TIME=0:FOR I%=1 TO 3000:NEXT:PRINT \"fast=\";TIME<63"
+  press RETURN
+  run_fields 150
+  expect_text "fast=-1"

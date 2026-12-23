@@ -449,7 +449,9 @@ static void update_irq(elk_machine_t *m)
  * with the character in A, so a fetch from it is the place to read it. */
 static uint16_t wrchv(const elk_machine_t *m)
 {
-    return (uint16_t)(m->ram[0x020E] | (m->ram[0x020F] << 8));
+    const uint8_t *page = sram_at(m, 0x020Eu) != 0 ? m->sram : m->ram;
+
+    return (uint16_t)(page[0x020E] | (page[0x020F] << 8));
 }
 
 static void step_cpu(elk_machine_t *m)
