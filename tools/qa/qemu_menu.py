@@ -8,7 +8,8 @@ the settings, mounts a small MMB from the browser and saves a program to it
 through MMFS, and switches to the Master 128. The serial log shows each
 step; afterwards the card must hold the saved file in the disc image and
 the settings in config/acorn.ini. A picture of the open menu goes to
-build/qemu-menu.ppm.
+build/qemu-menu.ppm. The frame rate counter is switched on first; the top
+right of the screen must be empty before and show the reading after.
 
 Usage: tools/qa/qemu_menu.py [--headless]
 """
@@ -35,6 +36,8 @@ BUILD = ROOT / "build"
 CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
+FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
+FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
 MMB = "TEST.MMB"
 
@@ -166,6 +169,50 @@ def make_card(scratch: pathlib.Path) -> tuple[bool, bool]:
         volume.close()
 
 
+def corner_pixels(path: pathlib.Path) -> int:
+    """Bright pixels (white or red) in the top right corner of the picture
+    in a P6 dump, where the Model B start-up screen is black. The picture
+    is 640 x 512 at the largest whole scale, centred."""
+    data = path.read_bytes()
+    fields = data.split(None, 4)
+    width, height = int(fields[1]), int(fields[2])
+    pixels = data[len(data) - width * height * 3:]
+    scale = max(1, min(width // 640, height // 512))
+    right = (width + 640 * scale) // 2
+    top = (height - 512 * scale) // 2
+    count = 0
+    for y in range(top, top + 40 * scale):
+        for x in range(right - 160 * scale, right):
+            r, g, b = pixels[(y * width + x) * 3:(y * width + x) * 3 + 3]
+            if r > 200 and (g > 200 or g < 60) and (b > 200 or b < 60):
+                count += 1
+    return count
+
+
+def switch_on_fps(machine: Machine) -> None:
+    """Turn the frame rate counter on from the menu and look for it."""
+    machine.command(f'screendump "{FPS_BEFORE}"')
+    time.sleep(1)
+    if corner_pixels(FPS_BEFORE) > 4:
+        raise RuntimeError("the top right is not empty before the counter")
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    machine.key("end")
+    machine.key("up")
+    machine.key("ret")
+    machine.wait_for("live: frame rate counter on")
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    # The first reading comes a second after the machine runs again.
+    time.sleep(3)
+    machine.command(f'screendump "{FPS_AFTER}"')
+    time.sleep(1)
+    found = corner_pixels(FPS_AFTER)
+    if found < 30:
+        raise RuntimeError(f"no frame rate counter top right ({found} px)")
+    print(f"ok: frame rate counter top right ({found} px)")
+
+
 def mount_mmb(machine: Machine) -> None:
     """Pick TEST.MMB in the browser, apply, and save a program through
     MMFS on the Model B."""
@@ -178,7 +225,7 @@ def mount_mmb(machine: Machine) -> None:
     machine.key("t")
     machine.key("ret")
     machine.key("end")
-    machine.key("up", 4)
+    machine.key("up", 5)
     machine.key("ret")
     machine.wait_for(f"live: {MMB} on the MMC card")
     machine.wait_for("menu: apply, BBC Model B running")
@@ -197,6 +244,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.connect(timeout=30)
     machine.wait_for("live: keyboard attached")
     time.sleep(3)
+    switch_on_fps(machine)
 
     machine.key("f11")
     machine.wait_for("menu: open")
@@ -262,7 +310,7 @@ def check_card(have_mmfs: bool) -> list[str]:
             problems.append(f"{MMB} disc 0 does not list the saved file Y")
         if len(mmb) != make_mmb.HEADER_SIZE + 2 * make_mmb.DISC_SIZE:
             problems.append(f"{MMB} changed size")
-    for line in ("machine = modelb", f"drive0 = {DISC}"):
+    for line in ("machine = modelb", "fps = on", f"drive0 = {DISC}"):
         if line not in config.splitlines():
             problems.append(f"config/acorn.ini lacks '{line}'")
     return problems

@@ -74,7 +74,8 @@ server through every handshake version, authentication, pixel formats and
 both encodings, byte by byte as well as whole; `des` checks the cipher
 against the textbook DES vector, a VNC challenge response, and that
 passwords stop at eight characters; `keysym` the character
-mapping and SHIFT forcing; `canvas` the frame and menu drawing. `make
+mapping and SHIFT forcing; `canvas` the frame and menu drawing; `fps` the frame rate
+reading, its late flag and the overlay's position and colours. `make
 test-qa` also runs `tools/qa/rfb_client.py` against
 `build/rfb-host-server`, a host build of the same server.
 
@@ -143,7 +144,8 @@ opens the monitor on a Unix socket when `QEMU_MONITOR` names one.
 
 `make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
 way. It boots a card with the ROMs and a blank DFS disc in `DISCS/`, opens
-the menu with F11, puts the disc in drive 0 from the file browser, saves a
+the menu with F11, turns the frame rate counter on and looks for it at the
+top right of the picture, puts the disc in drive 0 from the file browser, saves a
 BASIC program to it, saves the settings, picks a small `TEST.MMB` as the MMC
 card and applies it, saves a program to disc 0 through MMFS in slot 13, and
 switches to the Master 128, following each step in the serial log.
