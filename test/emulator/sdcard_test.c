@@ -1,10 +1,12 @@
+#include "mmc_volume.h"
 #include "sdcard.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define RAM_SIZE (4096u * 512u)
+#define MMB_SMALL (8192u + 3u * 204800u)
+#define MMB_MAX 104660992u
 
 static int failures;
 
@@ -31,34 +33,45 @@ typedef struct
     int fail;
 } mem_t;
 
+static int mem_read(void *ctx, uint64_t off, uint8_t *buf, size_t len)
+{
+    mem_t *m = ctx;
+
+    if (off + len > m->size)
+        return -1;
+    memcpy(buf, m->data + off, len);
+    return 0;
+}
+
+static int mem_write(void *ctx, uint64_t off, const uint8_t *buf, size_t len)
+{
+    mem_t *m = ctx;
+
+    if (m->fail || off + len > m->size)
+        return -1;
+    memcpy(m->data + off, buf, len);
+    return 0;
+}
+
+/* Generated backing store, so the largest MMB needs no allocation. */
+static int gen_read(void *ctx, uint64_t off, uint8_t *buf, size_t len)
+{
+    (void)ctx;
+    for (size_t i = 0; i < len; i++)
+        buf[i] = pattern(off + i);
+    return 0;
+}
+
 typedef struct
 {
     mem_t mem;
+    mmc_volume_t vol;
     sdcard_t card;
 } rig_t;
 
-static int ram_read(void *ctx, uint32_t lba, uint8_t *buf)
-{
-    mem_t *m = ctx;
-
-    if ((uint64_t)(lba + 1u) * 512u > m->size)
-        return -1;
-    memcpy(buf, m->data + (uint64_t)lba * 512u, 512);
-    return 0;
-}
-
-static int ram_write(void *ctx, uint32_t lba, const uint8_t *buf)
-{
-    mem_t *m = ctx;
-
-    if (m->fail || (uint64_t)(lba + 1u) * 512u > m->size)
-        return -1;
-    memcpy(m->data + (uint64_t)lba * 512u, buf, 512);
-    return 0;
-}
-
 static void rig_init(rig_t *r, uint64_t size)
 {
+    mmc_backing_t b;
     sdcard_dev_t dev;
 
     r->mem.data = malloc(size);
@@ -66,11 +79,12 @@ static void rig_init(rig_t *r, uint64_t size)
     r->mem.fail = 0;
     for (uint64_t i = 0; i < size; i++)
         r->mem.data[i] = pattern(i);
-    memset(&dev, 0, sizeof dev);
-    dev.ctx = &r->mem;
-    dev.read_block = ram_read;
-    dev.write_block = ram_write;
-    dev.blocks = (uint32_t)(size / 512u);
+    b.ctx = &r->mem;
+    b.read = mem_read;
+    b.write = mem_write;
+    b.size = size;
+    CHECK(mmc_volume_init(&r->vol, &b) == 0);
+    mmc_volume_device(&r->vol, &dev);
     sdcard_init(&r->card, &dev);
 }
 
@@ -211,18 +225,18 @@ static int write_block(sdcard_t *c, uint32_t lba, const uint8_t *buf)
     return -1;
 }
 
-static uint32_t file_lba(const rig_t *r, uint32_t block)
+static uint32_t file_lba(const mmc_volume_t *v, uint32_t block)
 {
-    (void)r;
-    return block;
+    return 2048u + v->data_start + 1u + block;
 }
 
 static void test_init_and_reads(void)
 {
     rig_t r;
     uint8_t blk[512];
+    uint8_t ref[512];
 
-    rig_init(&r, RAM_SIZE);
+    rig_init(&r, MMB_SMALL);
     sdcard_t *c = &r.card;
 
     /* Not yet initialised. */
@@ -239,12 +253,25 @@ static void test_init_and_reads(void)
     CHECK(cmd(c, 10, 0) == 0x00);
     CHECK(read_data(c, blk, 16) == 0);
     CHECK(cmd(c, 16, 256) == 0x40);
-    CHECK(cmd(c, 17, RAM_SIZE / 512u) == 0x40);
+    CHECK(cmd(c, 17, mmc_volume_blocks(&r.vol)) == 0x40);
 
-    CHECK(read_block(c, file_lba(&r, 0), blk) == 0);
+    CHECK(read_block(c, 0, blk) == 0);
+    CHECK(blk[510] == 0x55 && blk[511] == 0xAA && blk[450] == 0x0C);
+
+    CHECK(read_block(c, file_lba(&r.vol, 0), blk) == 0);
     CHECK(memcmp(blk, r.mem.data, 512) == 0);
-    CHECK(read_block(c, file_lba(&r, 17), blk) == 0);
+    CHECK(read_block(c, file_lba(&r.vol, 17), blk) == 0);
     CHECK(memcmp(blk, r.mem.data + 17 * 512, 512) == 0);
+
+    /* Block bytes through direct volume access agree with the card. */
+    CHECK(mmc_volume_read_block(&r.vol, 2048, ref) == 0);
+    CHECK(read_block(c, 2048, blk) == 0);
+    CHECK(memcmp(blk, ref, 512) == 0 && memcmp(blk, "\xEB\x58\x90", 3) == 0);
+
+    /* Free space reads as zeros. */
+    CHECK(read_block(c, file_lba(&r.vol, r.vol.file_clusters), blk) == 0);
+    for (int i = 0; i < 512; i++)
+        CHECK(blk[i] == 0);
 
     free(r.mem.data);
 }
@@ -258,16 +285,16 @@ static void test_clock_groups(void)
     uint8_t got[518 + 4];
     int nbits;
 
-    rig_init(&r, RAM_SIZE);
+    rig_init(&r, MMB_SMALL);
     init_card(&r.card);
-    send_cmd(&r.card, 17, file_lba(&r, 5), 0xFF);
+    send_cmd(&r.card, 17, file_lba(&r.vol, 5), 0xFF);
     for (int i = 0; i < 518; i++)
         ref[i] = rd(&r.card);
 
     free(r.mem.data);
-    rig_init(&r, RAM_SIZE);
+    rig_init(&r, MMB_SMALL);
     init_card(&r.card);
-    send_cmd(&r.card, 17, file_lba(&r, 5), 0xFF);
+    send_cmd(&r.card, 17, file_lba(&r.vol, 5), 0xFF);
     memset(got, 0, sizeof got);
     nbits = 0;
     for (int g = 0; nbits < 518 * 8; g++)
@@ -291,10 +318,10 @@ static void test_writes(void)
     uint8_t back[512];
     uint32_t lba;
 
-    rig_init(&r, RAM_SIZE);
+    rig_init(&r, MMB_SMALL);
     sdcard_t *c = &r.card;
     init_card(c);
-    lba = file_lba(&r, 9);
+    lba = file_lba(&r.vol, 9);
 
     for (int i = 0; i < 512; i++)
         blk[i] = (uint8_t)(i * 3 + 1);
@@ -318,7 +345,16 @@ static void test_writes(void)
     CHECK(memcmp(r.mem.data + 9 * 512, blk, 512) != 0);
     r.card.dev.write_protect = 0;
 
-    CHECK(cmd(c, 24, RAM_SIZE / 512u) == 0x40);
+    /* Metadata: unchanged accepted, changed rejected, free space rejected. */
+    CHECK(mmc_volume_read_block(&r.vol, 0, back) == 0);
+    CHECK(write_block(c, 0, back) == 0x05);
+    back[100] ^= 1;
+    CHECK(write_block(c, 0, back) == 0x0D);
+    CHECK(mmc_volume_read_block(&r.vol, 2048 + 32, back) == 0);
+    back[8] ^= 0xFF;
+    CHECK(write_block(c, 2048 + 32, back) == 0x0D);
+    CHECK(write_block(c, file_lba(&r.vol, r.vol.file_clusters), blk) == 0x0D);
+    CHECK(cmd(c, 24, mmc_volume_blocks(&r.vol)) == 0x40);
 
     free(r.mem.data);
 }
@@ -329,10 +365,10 @@ static void test_multi(void)
     uint8_t blk[512];
     uint32_t lba;
 
-    rig_init(&r, RAM_SIZE);
+    rig_init(&r, MMB_SMALL);
     sdcard_t *c = &r.card;
     init_card(c);
-    lba = file_lba(&r, 20);
+    lba = file_lba(&r.vol, 20);
 
     CHECK(cmd(c, 18, lba) == 0);
     for (int n = 0; n < 3; n++)
@@ -368,6 +404,25 @@ static void test_multi(void)
     CHECK(cmd(c, 17, lba) == 0);
 
     free(r.mem.data);
+}
+
+static void test_geometry(void)
+{
+    mmc_volume_t v;
+    mmc_backing_t b = {0};
+    uint64_t sizes[] = {8192u + 204800u, MMB_SMALL, MMB_MAX};
+
+    b.read = gen_read;
+    for (unsigned i = 0; i < 3; i++)
+    {
+        b.size = sizes[i];
+        CHECK(mmc_volume_init(&v, &b) == 0);
+        CHECK(v.total - v.data_start >= 65525u);
+        CHECK(v.file_clusters == (sizes[i] + 511) / 512);
+        CHECK(v.file_clusters + 1 <= v.clusters);
+    }
+    b.size = 0;
+    CHECK(mmc_volume_init(&v, &b) != 0);
 }
 
 /* Block store that answers busy a set number of times before each block. */
@@ -550,6 +605,7 @@ int main(void)
     test_clock_groups();
     test_writes();
     test_multi();
+    test_geometry();
     test_not_ready();
     test_abandoned_write();
 

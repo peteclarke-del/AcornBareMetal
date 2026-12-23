@@ -157,9 +157,9 @@ $(VIA_TEST_BIN): test/emulator/via_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) 
 sdcard: $(SDCARD_TEST_BIN)
 	$(SDCARD_TEST_BIN)
 
-$(SDCARD_TEST_BIN): test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/sdcard.h Makefile
+$(SDCARD_TEST_BIN): test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/sdcard.h src/emulator/mmc_volume.c src/emulator/mmc_volume.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/sdcard_test.c src/emulator/sdcard.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/mmc_volume.c -o $@ $(LDFLAGS)
 
 sound: $(SOUND_TEST_BIN)
 	$(SOUND_TEST_BIN)
