@@ -5,12 +5,14 @@
 #include "remote.h"
 
 extern "C" {
+#include "acorn_machine.h"
 #include "bbc_canvas.h"
 #include "bbc_config.h"
 #include "bbc_fps.h"
 #include "bbc_keysym.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
+#include "elk_keys.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "mmc_volume.h"
@@ -63,7 +65,7 @@ static CDevice *s_keyboard;
 #define MENU_REPEAT_DELAY_US 400000u
 #define MENU_REPEAT_US 60000u
 
-static bbc_machine_t *s_machine;
+static acorn_machine_t *s_machine;
 static bbc_config_t s_config;
 static bbc_menu_t s_menu;
 static int s_menu_open;
@@ -254,11 +256,20 @@ static void machine_key(void *context, int key, int down)
     if (s_machine == nullptr) {
         return;
     }
+    if (acorn_machine_kind(s_machine) == ACORN_ELECTRON) {
+        key = key == BBC_KEY_BREAK ? BBC_KEY_BREAK : elk_key_from_bbc_ikn(key);
+        if (key == ELK_KEY_NONE) {
+            return;
+        }
+        if (key == ELK_KEY_BREAK) {
+            key = BBC_KEY_BREAK;
+        }
+    }
     if (key != BBC_KEY_BREAK) {
-        (void)bbc_machine_key(s_machine, key, down);
+        (void)acorn_machine_key(s_machine, key, down);
     } else if (down != 0) {
         /* The matrix survives, so SHIFT+BREAK works. */
-        bbc_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
+        acorn_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
         flush_mmb();
     }
 }
@@ -306,7 +317,7 @@ static void write_back_discs(void)
         if (d->data == nullptr || s_machine == nullptr) {
             continue;
         }
-        if (bbc_machine_take_disc_dirty(s_machine, drive)) {
+        if (acorn_machine_take_disc_dirty(s_machine, drive)) {
             d->quiet = WRITE_BACK_FIELDS;
         } else if (d->quiet != 0u && --d->quiet == 0u) {
             (void)save_disc(d);
@@ -323,7 +334,7 @@ static int flush_disc(int drive)
     if (d->data == nullptr) {
         return 0;
     }
-    if (s_machine != nullptr && bbc_machine_take_disc_dirty(s_machine, drive)) {
+    if (s_machine != nullptr && acorn_machine_take_disc_dirty(s_machine, drive)) {
         d->quiet = 1u;
     }
     return d->quiet == 0u || save_disc(d) ? 0 : -1;
@@ -338,7 +349,7 @@ static int unload_disc(int drive)
         return -1;
     }
     if (s_machine != nullptr) {
-        bbc_machine_eject_disc(s_machine, drive);
+        acorn_machine_eject_disc(s_machine, drive);
     }
     free(d->data);
     memset(d, 0, sizeof(*d));
@@ -352,8 +363,8 @@ static int insert_disc(int drive)
     if (s_machine == nullptr || d->data == nullptr) {
         return 0;
     }
-    bbc_machine_eject_disc(s_machine, drive);
-    return bbc_machine_insert_disc(s_machine, drive, d->data, d->size,
+    acorn_machine_eject_disc(s_machine, drive);
+    return acorn_machine_insert_disc(s_machine, drive, d->data, d->size,
                                    d->sides, d->layout, !d->write_protect);
 }
 
@@ -946,7 +957,7 @@ static void mmb_now(bbc_config_mmb_t *out)
 static void detach_mmb_machine(void)
 {
     if (s_machine != nullptr) {
-        bbc_machine_detach_mmb(s_machine);
+        acorn_machine_detach_mmb(s_machine);
     }
 }
 
@@ -1000,7 +1011,7 @@ static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
     backing.read = mmb_read;
     backing.write = mmb_write;
     backing.size = s_mmb.size;
-    if (bbc_machine_attach_mmb(s_machine, &backing, !s_mmb.write_protect) != 0) {
+    if (acorn_machine_attach_mmb(s_machine, &backing, !s_mmb.write_protect) != 0) {
         bbc_snprintf(err, cap, "Cannot use %s as an MMC card", s_mmb.path);
         (void)close_mmb();
         return -1;
@@ -1043,10 +1054,11 @@ static void card_note(void *context, const char *text)
 
 /* A new machine from the configuration, or nullptr with the reason in
  * s_build_note. */
-static bbc_machine_t *build_machine(const bbc_config_t *config)
+static acorn_machine_t *build_machine(const bbc_config_t *config)
 {
     bbc_config_io_t io = {nullptr, card_read, card_note};
-    bbc_machine_t *machine = bbc_machine_create();
+    acorn_machine_t *machine =
+        acorn_machine_create(bbc_config_model_kind(config->machine));
 
     s_build_note[0] = '\0';
     if (machine == nullptr) {
@@ -1054,8 +1066,8 @@ static bbc_machine_t *build_machine(const bbc_config_t *config)
                      "No memory for the machine");
         return nullptr;
     }
-    if (bbc_config_build(config, machine, &io) != 0) {
-        bbc_machine_destroy(machine);
+    if (bbc_config_build_acorn(config, machine, &io) != 0) {
+        acorn_machine_destroy(machine);
         return nullptr;
     }
     return machine;
@@ -1152,7 +1164,7 @@ static void close_menu(void)
 
 static void apply_config(const bbc_config_t *config)
 {
-    bbc_machine_t *machine = build_machine(config);
+    acorn_machine_t *machine = build_machine(config);
     char err[BBC_MENU_COLS + 1];
     int discs_ok;
 
@@ -1164,14 +1176,14 @@ static void apply_config(const bbc_config_t *config)
         (void)flush_disc(drive);
     }
     (void)flush_mmb();
-    bbc_machine_destroy(s_machine);
+    acorn_machine_destroy(s_machine);
     s_machine = machine;
     s_config = *config;
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
     if (load_mmb(&s_config, err, sizeof(err)) != 0) {
         discs_ok = 0;
     }
-    bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+    acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
     flush_mmb();
     log_line("menu: apply, %s running",
              bbc_config_model_title(s_config.machine));
@@ -1359,7 +1371,7 @@ static void drain_remote(void)
         }
     }
     if (s_menu_open || s_machine == nullptr ||
-        bbc_machine_keys_pending(s_machine)) {
+        acorn_machine_keys_pending(s_machine)) {
         return;
     }
     n = bbc_remote_take_text(paste, PASTE_CHUNK);
@@ -1380,7 +1392,7 @@ static void drain_remote(void)
             paste[out++] = c == '\n' ? '\r' : c;
         }
         paste[out] = '\0';
-        (void)bbc_machine_type_text(s_machine, paste);
+        (void)acorn_machine_type_text(s_machine, paste);
     }
 }
 
@@ -1399,7 +1411,7 @@ static void menu_key(int key)
     case BBC_MENU_BREAK:
     case BBC_MENU_POWER:
         if (s_machine != nullptr) {
-            bbc_machine_reset(s_machine, action == BBC_MENU_BREAK
+            acorn_machine_reset(s_machine, action == BBC_MENU_BREAK
                                              ? BBC_MACHINE_RESET_BREAK
                                              : BBC_MACHINE_RESET_COLD);
             flush_mmb();
@@ -1791,7 +1803,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }
     if (s_machine != nullptr) {
-        bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+        acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
         log_line("live: %s running, screen %ux%u depth %u",
                  bbc_config_model_title(s_config.machine), fb->GetWidth(),
                  fb->GetHeight(), fb->GetDepth());
@@ -1853,11 +1865,11 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (was_open) {
                 s_presenter.invalidate();
             }
-            bbc_machine_run_field(s_machine);
-            audio = bbc_machine_take_audio(s_machine, s_field_audio,
+            acorn_machine_run_field(s_machine);
+            audio = acorn_machine_take_audio(s_machine, s_field_audio,
                                            AUDIO_RING);
             write_back_discs();
-            bbc_machine_render(s_machine, &s_frame);
+            acorn_machine_render(s_machine, &s_frame);
             presented = s_presenter.draw(fb, &s_frame,
                                          s_config.show_fps ? &s_fps : nullptr);
             if (presented && s_config.show_fps) {

@@ -473,6 +473,51 @@ Pi1MHz `1` build) drive other physical interfaces and are not emulated.
 MMFS needs a slot above DFS to become the default filing system at boot. With
 DFS in a higher slot, as on the Master, `*MMFS` selects it.
 
+### 2.9 Electron
+
+The Electron is a separate core, `src/emulator/elk_machine.c`, sharing the
+6502 core, the harness and the audio ring with the BBC models. `acorn_machine.c`
+puts both families behind one handle, so the scenario runner, the
+configuration code and the live loop drive either.
+
+Timing is in 2 MHz ticks. A scan line is 128 ticks and a field is 312 lines,
+39936 ticks, 50.08 Hz; the live loop still paces a field at 20 ms. The ULA
+holds the CPU before each bus cycle (`elk_cycle_ticks` in `elk_timing.c`):
+
+| Access | Cost |
+| --- | --- |
+| ROM, OS, BASIC, expansion ROM | 1 tick |
+| RAM, modes 4 to 6 | 1 MHz: 2 ticks, 3 from an odd tick |
+| RAM, modes 0 to 3, in the first 80 ticks of a line with pixels | wait for tick 80, then a 1 MHz cycle |
+| Keyboard (ROM page 8 or 9) and the 1 MHz bus at `&FC00` to `&FDFF` | 1 MHz |
+| ULA registers at `&FE00` | 2 MHz (`ELK_ULA_REGISTERS_1MHZ`) |
+
+`tools/qa/elk_cycles.py` is an independent model of a RAM loop under these
+rules and checks the counts the contention scenario prints.
+
+The ULA (`elk_ula.c`) holds the interrupt, ROM page, mode, palette and screen
+address registers and draws one scan line at a time into a 640 by 256 plane,
+so a mode or palette change part way down the field shows. Modes 0 to 6 are
+drawn; there is no teletext. The real time clock interrupt comes at the start
+of line 100 and the display end interrupt at tick 112 of the last line with
+pixels. The renderer returns the plane with `line_repeat` 2, so the canvas,
+frame rate counter and remote display need no change.
+
+The keyboard is read through ROM address space: for a read in page 8 or 9,
+every column whose address line is low puts its pressed keys on D0 to D3
+(`elk_keys.c`). Machine key numbers are 4 * column + row. PC keys reach the
+Electron by BBC key number and the legend on the key.
+
+Sound is the ULA's single square wave, `1 MHz / (32 * (divider + 1))`, in
+48 kHz samples. The Electron has no text screen in memory, so scenarios read
+`elk_text.c`, a character grid built from the bytes passed to the OSWRCH
+routine.
+
+The Electron is the `electron` model in `config/acorn.ini`; its default
+system ROM is `ELECTRON.ROM`, the 32 KB image holding BASIC 2 and OS 1.00
+(BASIC in the first 16 KB). Sideways ROM and RAM go in slots 0 to 7 and 12 to
+15; slots 8 to 11 are the keyboard and BASIC.
+
 ## 3. Sideways ROM and RAM design
 
 Sideways support is a memory-controller feature, not a file-loader feature.
@@ -895,8 +940,8 @@ paused machine; F11 or Escape closes it. The menu logic
 (`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into a
 56 by 28 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It selects
-the machine (Model B, B+ and Master 128 so far, stepped through in that
-order with the arrow keys; later the Master Compact, Electron and Atom), its ROM and RAM slots and its disc images, and saves the
+the machine (Model B, B+, Master 128 and Electron so far, stepped through in
+that order with the arrow keys; later the Master Compact and Atom), its ROM and RAM slots and its disc images, and saves the
 settings. Changes that need a reset are held as pending until "Apply and
 reset", which builds the new machine and powers it on; if the new machine
 cannot start, the old one carries on. Each option applies in one of three

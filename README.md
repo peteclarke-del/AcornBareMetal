@@ -63,7 +63,12 @@ between them.
 - The Master has its memory map (ROMSEL, ACCCON, shadow RAM, ANDY, HAZEL and
   LYNNE), RTC/CMOS and WD1770. DFS 2.24 works on .ssd and .dsd images and
   ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
-- All three have the SN76489 sound chip on the System VIA, producing 48
+- The Electron has OS 1.00 and BASIC 2 booting, with the ULA's modes 0 to
+  6, the RAM contention that slows the CPU, its keyboard, interrupts and
+  one-channel sound. Put the 32 KB OS and BASIC image on the card as
+  `ELECTRON.ROM` and choose "Acorn Electron" in the menu. Cassette, the Plus
+  1, Plus 3 and AP5, and the turbo boards are not modelled yet.
+- The three BBC models have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to
   the screen with its sound on HDMI, and disc images on the card are written
@@ -94,8 +99,8 @@ between them.
   timers.
 
 Not modelled yet: the ADC and joysticks, the AMX mouse, SCSI
-hard discs, the Tube and the 1 MHz bus, the B+ 128K, Electron and other
-machines, UEF tapes, and tapes, named configurations and blank discs in the
+hard discs, the Tube and the 1 MHz bus, the B+ 128K, the Electron's expansions and
+the other machines, UEF tapes, and tapes, named configurations and blank discs in the
 menu.
 
 ## Boards
