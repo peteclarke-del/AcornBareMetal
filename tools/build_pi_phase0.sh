@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the shared Phase 0 C17 runner as a Circle image for the Pi 3B+.
+# Build the shared Phase 0 C17 runner as a Circle image for the Pi 3B+, 4 or 5, whichever board
+# the Circle tree was configured for (tools/build_circle.sh).
 # Usage: tools/build_pi_phase0.sh /path/to/circle
 set -euo pipefail
 
@@ -43,9 +44,20 @@ if grep -q 'LEAVE_QEMU_ON_HALT' "$CIRCLEHOME/Config.mk" 2>/dev/null; then
     VARIANT=qemu
     VARIANT_DEFINE=-DBBC_QEMU=1
 else
-    VARIANT=pi3
+    case $(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk") in
+        3) VARIANT=pi3 ;;
+        4) VARIANT=pi4 ;;
+        5) VARIANT=pi5 ;;
+        *) echo "error: $CIRCLEHOME is not configured for RASPPI 3, 4 or 5" >&2; exit 2 ;;
+    esac
     VARIANT_DEFINE=
 fi
+RASPPI=$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")
+case $VARIANT in
+    pi4) IMAGE=kernel8-rpi4.img ;;
+    pi5) IMAGE=kernel_2712.img ;;
+    *) IMAGE=kernel8.img ;;
+esac
 
 # Make cannot handle spaces in Circle's include and library paths, so the
 # build reaches Circle through a link in the system temp folder.
@@ -63,7 +75,7 @@ cp -R "$ROOT/test/cpu/klaus2m5" "$STAGE/test/cpu/klaus2m5"
 cat > "$STAGE/Makefile" <<EOF
 CIRCLEHOME := $CIRCLEHOME
 AARCH := 64
-RASPPI := 3
+RASPPI := $RASPPI
 STDLIB_SUPPORT := 1
 PREFIX64 := $PREFIX64
 OPTIMIZE := -O3 -DNDEBUG
@@ -121,4 +133,4 @@ include \$(CIRCLEHOME)/Rules.mk
 EOF
 
 make -C "$STAGE" -j"$(nproc)"
-echo "Pi Phase 0 image: $STAGE/kernel8.img"
+echo "Pi Phase 0 image: $STAGE/$IMAGE"

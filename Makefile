@@ -59,7 +59,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/sdcard.c src/emulator/mmc_volume.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via fixtures test-qa pi-phase0 card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
 
 all: host
 
@@ -199,6 +199,15 @@ test-qa: host $(RFB_HOST_SERVER)
 pi-phase0:
 	@test -n "$(CIRCLEDIR)" || { echo "error: set CIRCLEDIR=/path/to/circle"; exit 2; }
 	tools/build_pi_phase0.sh "$(CIRCLEDIR)"
+
+# Builds Circle and the image for each supported board: kernel8.img (Pi 3B+),
+# kernel8-rpi4.img (Pi 4) and kernel_2712.img (Pi 5 and 500), under
+# build/pi-phase0-<board>/.
+pi-kernels:
+	for b in pi3 pi4 pi5; do \
+	  test -f build/circle-$$b/lib/libcircle.a || tools/build_circle.sh $$b || exit 1; \
+	  tools/build_pi_phase0.sh build/circle-$$b || exit 1; \
+	done
 
 # Builds the Pi image and a bootable SD card image, build/acorn-card.img.
 # Extra options go in CARD_FLAGS; see tools/make_card.py.
