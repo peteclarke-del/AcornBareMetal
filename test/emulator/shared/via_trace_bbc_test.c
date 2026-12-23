@@ -61,7 +61,7 @@ static void a_pin(void *ctx, int which, int level)
 
 static void a_state(void *ctx, uint32_t out[8])
 {
-    const via_t *v = &g_m->uservia;
+    const via6522_t *v = &g_m->uservia;
 
     (void)ctx;
     out[0] = v->ifr;
@@ -69,8 +69,8 @@ static void a_state(void *ctx, uint32_t out[8])
     out[2] = v->sr;
     out[3] = v->t1_counter;
     out[4] = v->t2_counter;
-    out[5] = (uint32_t)via_cb1_level(g_m, v);
-    out[6] = (uint32_t)via_cb2_level(v);
+    out[5] = (uint32_t)via6522_cb1_level(v);
+    out[6] = (uint32_t)via6522_cb2_level(v);
     out[7] = (uint32_t)((v->ifr & v->ier & 0x7Fu) != 0);
 }
 

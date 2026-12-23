@@ -19,8 +19,7 @@ int via6522_sr_mode(const via6522_t *v)
     return (v->acr >> 2) & 7;
 }
 
-/* CB1 is an output while the shift register runs on an internal clock. */
-static int cb1_driven(const via6522_t *v)
+int via6522_cb1_driven(const via6522_t *v)
 {
     int mode = via6522_sr_mode(v);
 
@@ -29,7 +28,7 @@ static int cb1_driven(const via6522_t *v)
 
 int via6522_cb1_level(const via6522_t *v)
 {
-    if (cb1_driven(v) != 0)
+    if (via6522_cb1_driven(v) != 0)
     {
         return v->cb1_out;
     }
@@ -115,7 +114,7 @@ void via6522_wire_update(via6522_t *v)
     }
     v->clk_seen = clk;
     rising = clk != 0u;
-    if (cb1_driven(v) == 0 && rising == ((v->pcr & 0x10u) != 0u))
+    if (via6522_cb1_driven(v) == 0 && rising == ((v->pcr & 0x10u) != 0u))
     {
         v->ifr |= 0x10u;
     }
@@ -148,7 +147,7 @@ static void sr_start(via6522_t *v)
         return;
     }
     v->sr_count = 8u;
-    if (cb1_driven(v) != 0)
+    if (via6522_cb1_driven(v) != 0)
     {
         v->sr_run = 1u;
         v->sr_half = (mode == 2 || mode == 6)

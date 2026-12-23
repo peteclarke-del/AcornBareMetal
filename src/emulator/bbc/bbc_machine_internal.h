@@ -10,6 +10,7 @@
 #include "sdcard.h"
 #include "sn76489.h"
 #include "tape.h"
+#include "via6522.h"
 #include "wd1770.h"
 
 #include <qe6502/qe6502.h>
@@ -38,37 +39,6 @@ typedef struct
     uint8_t ikn;
     uint8_t down;
 } bbc_key_event_t;
-
-typedef struct
-{
-    uint8_t orb;
-    uint8_t ora;
-    uint8_t ddrb;
-    uint8_t ddra;
-    uint8_t acr;
-    uint8_t pcr;
-    uint8_t ifr;
-    uint8_t ier;
-    uint16_t t1_latch;
-    uint16_t t1_counter;
-    int t1_running;
-    uint16_t t2_latch;
-    uint16_t t2_counter;
-    int t2_running;
-    /* Shift register: bits left in the current group, VIA cycles to the next
-     * clock edge and per half clock, and the levels the VIA drives on CB1
-     * and CB2 and sees from outside. clk_seen is the last CB1 wire level. */
-    uint8_t sr;
-    uint8_t sr_count;
-    uint8_t sr_run;
-    uint16_t sr_div;
-    uint16_t sr_half;
-    uint8_t cb1_out;
-    uint8_t cb2_out;
-    uint8_t cb1_ext;
-    uint8_t cb2_ext;
-    uint8_t clk_seen;
-} via_t;
 
 struct bbc_machine
 {
@@ -110,8 +80,8 @@ struct bbc_machine
     size_t printer_len;
     size_t printer_strobes;
 
-    via_t sysvia;
-    via_t uservia;
+    via6522_t sysvia;
+    via6522_t uservia;
     bbc_user_port_t user_dev;
     int mmc_attached;
     mmc_volume_t mmc_vol;

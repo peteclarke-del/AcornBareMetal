@@ -34,6 +34,8 @@ struct via6522
 void via6522_reset(via6522_t *v);
 
 int via6522_sr_mode(const via6522_t *v);
+/* CB1 is an output while the shift register runs on an internal clock. */
+int via6522_cb1_driven(const via6522_t *v);
 int via6522_cb1_level(const via6522_t *v);
 int via6522_cb2_level(const via6522_t *v);
 static inline int via6522_irq(const via6522_t *v)
