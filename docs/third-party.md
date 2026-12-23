@@ -3,7 +3,7 @@
 ## MAME Electron driver
 
 The Electron's ULA register map, palette decode, screen address counter, mode
-tables, interrupt timing and keyboard matrix (`src/emulator/elk_ula.c`,
+tables, interrupt timing and keyboard matrix (`src/emulator/electron/elk_ula.c`,
 `elk_ula.h`, `elk_keys.h`) follow the MAME Electron driver
 (`electron.cpp`, `electron_ula.cpp`) and its Plus 1 and Plus 3 slot devices.
 No code is copied; the behaviour and tables are. MAME's files are licensed

@@ -109,15 +109,15 @@ OBJS := \\
 	src/harness/scenario_exec.o \\
 	src/harness/sha256.o \\
 	src/emulator/shared/acorn_machine.o \\
-	src/emulator/elk_machine.o \\
-	src/emulator/elk_exp.o \\
-	src/emulator/elk_ap5.o \\
+	src/emulator/electron/elk_machine.o \\
+	src/emulator/electron/elk_exp.o \\
+	src/emulator/electron/elk_ap5.o \\
 	src/emulator/shared/tape.o \\
-	src/emulator/elk_ula.o \\
-	src/emulator/elk_tape.o \\
-	src/emulator/elk_timing.o \\
-	src/emulator/elk_text.o \\
-	src/emulator/elk_keys.o \\
+	src/emulator/electron/elk_ula.o \\
+	src/emulator/electron/elk_tape.o \\
+	src/emulator/electron/elk_timing.o \\
+	src/emulator/electron/elk_text.o \\
+	src/emulator/electron/elk_keys.o \\
 	src/emulator/bbc/bbc_machine.o \\
 	src/emulator/bbc/bbc_video.o \\
 	src/emulator/bbc/i8271.o \\
@@ -140,7 +140,7 @@ LIBS := \\
 	\$(CIRCLEHOME)/lib/libcircle.a
 
 DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE $VARIANT_DEFINE
-CFLAGS += -I src/harness -I src/platform -I src/platform_circle -I src/emulator -I src/emulator/shared -I src/emulator/bbc -I src/frontend \\
+CFLAGS += -I src/harness -I src/platform -I src/platform_circle -I src/emulator/shared -I src/emulator/bbc -I src/emulator/electron -I src/frontend \\
 	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
 
 include \$(CIRCLEHOME)/Rules.mk

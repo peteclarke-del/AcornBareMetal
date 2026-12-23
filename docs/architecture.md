@@ -475,7 +475,7 @@ DFS in a higher slot, as on the Master, `*MMFS` selects it.
 
 ### 2.9 Electron
 
-The Electron is a separate core, `src/emulator/elk_machine.c`, sharing the
+The Electron is a separate core, `src/emulator/electron/elk_machine.c`, sharing the
 6502 core, the harness and the audio ring with the BBC models. `acorn_machine.c`
 puts both families behind one handle, so the scenario runner, the
 configuration code and the live loop drive either.
@@ -793,6 +793,18 @@ mapped.
 The core is a library with no direct hardware access. The platform layer is
 replaceable. This lets the same code run headless on a PC for regression tests
 and on the Pi for real use.
+
+The core's source is split by machine under `src/emulator/`, with unit tests
+under `test/emulator/` in the same layout:
+
+| Folder | Holds |
+| --- | --- |
+| `shared/` | code more than one machine uses: the machine handle (`acorn_machine.c`), the WD1770, the SD card and its FAT volume, cassette bit timing and the audio sample ring |
+| `bbc/` | the BBC Micro family (Model B, B+ and Master 128 in one core), its video, the 8271 and the SN76489 |
+| `electron/` | the Electron core, its ULA, keyboard, cassette and expansions |
+
+A chip or module moves to `shared/` once a second machine uses it. Each folder
+is on the include path, so headers are included by name alone.
 
 ### 7.1 Core 0: deterministic host scheduler
 
