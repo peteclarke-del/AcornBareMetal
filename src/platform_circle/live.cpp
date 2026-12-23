@@ -1746,6 +1746,14 @@ private:
 
 static presenter s_presenter;
 
+/* Called once at the start of every field. It does nothing; the QEMU speed
+ * check (tools/qemu-plugins/perfprof.c) counts instructions between its
+ * calls. */
+extern "C" __attribute__((noinline)) void bbc_perf_mark(void)
+{
+    __asm__ volatile("");
+}
+
 void bbc_live_run(const bbc_live_devices &dev)
 {
     CBcmFrameBuffer *fb = dev.screen->GetFrameBuffer();
@@ -1816,6 +1824,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         uint64_t now;
         int was_open = s_menu_open;
 
+        bbc_perf_mark();
         field_start = now_us();
         presented = 0;
         resynced = 0;

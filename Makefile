@@ -253,5 +253,13 @@ qemu-pi4:
 	tools/build_pi_phase0.sh build/circle-qemu-pi4
 	python3 tools/qa/qemu_pi4.py
 
+# Instruction counter for QEMU's -icount mode, used by tools/qa/qemu_perf.py.
+PERF_PLUGIN := $(BUILD_DIR)/qemu-plugins/libperfprof.so
+
+$(PERF_PLUGIN): tools/qemu-plugins/perfprof.c
+	mkdir -p $(dir $@)
+	$(CC) -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -I build/qemu/include \
+		$$(pkg-config --cflags glib-2.0) $< -o $@ $$(pkg-config --libs glib-2.0)
+
 clean:
 	rm -rf $(BUILD_DIR)
