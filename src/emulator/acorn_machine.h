@@ -1,0 +1,94 @@
+#ifndef ACORN_MACHINE_H
+#define ACORN_MACHINE_H
+
+/* One handle for the Acorn 8-bit machines, so the scenario runner, the
+ * configuration code and the live loop drive a BBC Micro family model or an
+ * Electron through the same calls. The calls mirror bbc_machine.h; those that
+ * only one family has are reached through acorn_machine_bbc() and
+ * acorn_machine_elk(), which return NULL for the other family. A call a
+ * machine does not support returns -1 (or does nothing for a void call). */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "bbc_machine.h"
+#include "bbc_video.h"
+#include "mmc_volume.h"
+
+typedef enum
+{
+    ACORN_BBC = 0,
+    ACORN_ELECTRON
+} acorn_kind_t;
+
+typedef struct elk_machine elk_machine_t;
+
+typedef struct
+{
+    acorn_kind_t kind;
+    bbc_machine_t *bbc;
+    elk_machine_t *elk;
+} acorn_machine_t;
+
+/* Machine key number that asks for a BREAK instead of a matrix key. */
+#define ACORN_KEY_BREAK (-1)
+
+acorn_machine_t *acorn_machine_create(acorn_kind_t kind);
+void acorn_machine_destroy(acorn_machine_t *machine);
+
+acorn_kind_t acorn_machine_kind(const acorn_machine_t *machine);
+bbc_machine_t *acorn_machine_bbc(acorn_machine_t *machine);
+elk_machine_t *acorn_machine_elk(acorn_machine_t *machine);
+
+/* Cycles of the 2 MHz bus clock in one video field. */
+uint32_t acorn_machine_field_cycles(const acorn_machine_t *machine);
+
+void acorn_machine_reset(acorn_machine_t *machine, bbc_machine_reset_t kind);
+void acorn_machine_run_cycles(acorn_machine_t *machine, uint64_t cycles);
+void acorn_machine_run_field(acorn_machine_t *machine);
+uint64_t acorn_machine_cycles(const acorn_machine_t *machine);
+uint32_t acorn_machine_field_count(const acorn_machine_t *machine);
+void acorn_machine_render(const acorn_machine_t *machine, bbc_frame_t *frame);
+size_t acorn_machine_take_audio(acorn_machine_t *machine, int16_t *out,
+                                size_t cap);
+
+int acorn_machine_key(acorn_machine_t *machine, int key, int down);
+int acorn_machine_key_named(acorn_machine_t *machine, const char *name,
+                            int down);
+int acorn_machine_type_text(acorn_machine_t *machine, const char *text);
+int acorn_machine_keys_pending(const acorn_machine_t *machine);
+
+int acorn_machine_load_system_rom(acorn_machine_t *machine, const uint8_t *data,
+                                  size_t size);
+int acorn_machine_has_system_rom(const acorn_machine_t *machine);
+int acorn_machine_set_slot_rom(acorn_machine_t *machine, int slot,
+                               const uint8_t *data, size_t size);
+void acorn_machine_set_slot_ram(acorn_machine_t *machine, int slot);
+
+int acorn_machine_load_tape(acorn_machine_t *machine, const uint8_t *data,
+                            size_t size);
+int acorn_machine_cassette_motor(const acorn_machine_t *machine);
+const uint64_t *acorn_machine_tape_output(const acorn_machine_t *machine,
+                                          size_t *count, int *initial_level,
+                                          uint64_t *duration_ticks);
+
+int acorn_machine_insert_disc(acorn_machine_t *machine, int drive,
+                              uint8_t *data, size_t size, int sides,
+                              bbc_disc_layout_t layout, int writable);
+void acorn_machine_eject_disc(acorn_machine_t *machine, int drive);
+int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
+
+int acorn_machine_attach_mmb(acorn_machine_t *machine,
+                             const mmc_backing_t *backing, int writable);
+void acorn_machine_detach_mmb(acorn_machine_t *machine);
+
+void acorn_machine_text_snapshot(const acorn_machine_t *machine, char *out,
+                                 size_t cap);
+int acorn_machine_text_contains(const acorn_machine_t *machine,
+                                const char *text);
+uint8_t acorn_machine_peek_memory(const acorn_machine_t *machine,
+                                  uint16_t addr);
+uint16_t acorn_machine_pc(const acorn_machine_t *machine);
+uint8_t acorn_machine_s(const acorn_machine_t *machine);
+
+#endif
