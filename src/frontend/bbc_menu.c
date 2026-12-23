@@ -48,7 +48,7 @@ enum
     I_PICK,
     I_PICK_EMPTY,
     I_PICK_RAM,
-    I_PICK_BROWSE,
+    I_UNKNOWN,
     I_INSERT,
     I_OPEN = 100
 };
@@ -235,6 +235,8 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
 static void pick_row(const bbc_menu_t *menu, int i, row_t *r);
 static int pick_extra(const bbc_menu_t *menu);
+static int pick_offered(const bbc_menu_t *menu);
+static int pick_unknown_rows(const bbc_menu_t *menu);
 static void insert_row(const bbc_menu_t *menu, int i, row_t *r);
 
 /* Rows on the pages built from a fixed list. */
@@ -274,8 +276,7 @@ static int page_count(const bbc_menu_t *menu)
     case PAGE_BROWSE:
         return menu->entry_count;
     case PAGE_PICK:
-        return pick_extra(menu) + menu->pick_count +
-               (menu->target == T_INSERT ? 0 : 1);
+        return pick_extra(menu) + pick_offered(menu) + pick_unknown_rows(menu);
     case PAGE_INSERT_SLOT:
         return menu->slot_count;
     default:
@@ -839,6 +840,22 @@ static const char *rom_root(const bbc_menu_t *menu)
                                              : BBC_CONFIG_ROM_FOLDER;
 }
 
+/* Add the ROMs in the folder a configured ROM sits in. */
+static void scan_beside(bbc_menu_t *menu, const char *rom)
+{
+    const char *slash = last_slash(rom);
+
+    if (slash != NULL && slash - rom < BBC_ROMSCAN_PATH)
+    {
+        char folder[BBC_CONFIG_PATH_MAX];
+
+        memcpy(folder, rom, (size_t)(slash - rom));
+        folder[slash - rom] = '\0';
+        (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
+                                 menu->read_context, folder, 0);
+    }
+}
+
 /* Find the ROM images on the card: below the ROM folder, in the root of the
  * card, and beside each ROM the configuration names. Once per opening. */
 static void scan_card(bbc_menu_t *menu)
@@ -864,17 +881,16 @@ static void scan_card(bbc_menu_t *menu)
                              menu->read_context, "", 0);
     for (int i = 0; i < BBC_CONFIG_MODELS; i++)
     {
-        const char *rom = menu->edit.model[i].system_rom;
-        const char *slash = last_slash(rom);
+        const bbc_config_model_t *m = &menu->edit.model[i];
 
-        if (slash != NULL && slash - rom < BBC_ROMSCAN_PATH)
+        scan_beside(menu, m->system_rom);
+        scan_beside(menu, m->font_rom);
+        for (int s = 0; s < BBC_MACHINE_SLOT_COUNT; s++)
         {
-            char folder[BBC_CONFIG_PATH_MAX];
-
-            memcpy(folder, rom, (size_t)(slash - rom));
-            folder[slash - rom] = '\0';
-            (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
-                                     menu->read_context, folder, 0);
+            if (m->slot[s].kind == BBC_SLOT_ROM)
+            {
+                scan_beside(menu, m->slot[s].path);
+            }
         }
     }
     bbc_romscan_sort(menu->scan);
@@ -887,7 +903,25 @@ static int system_fits(bbc_model_t machine, size_t size)
                                           : size == 0x4000u || size == 0x8000u;
 }
 
-static int pick_wanted(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
+/* The machine as the ROM catalogue names it, and as a short name. */
+static unsigned machine_bit(bbc_model_t machine)
+{
+    return machine == BBC_MODEL_B        ? BBC_ROMSCAN_B
+           : machine == BBC_MODEL_BPLUS  ? BBC_ROMSCAN_BPLUS
+           : machine == BBC_MODEL_MASTER128 ? BBC_ROMSCAN_MASTER
+                                            : BBC_ROMSCAN_ELECTRON;
+}
+
+static const char *machine_name(bbc_model_t machine)
+{
+    return machine == BBC_MODEL_B         ? "Model B"
+           : machine == BBC_MODEL_BPLUS   ? "Model B+"
+           : machine == BBC_MODEL_MASTER128 ? "Master 128"
+                                            : "Electron";
+}
+
+/* Whether a ROM is the kind the target takes. */
+static int pick_kind(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
 {
     if (menu->target == T_SYSTEM)
     {
@@ -898,20 +932,101 @@ static int pick_wanted(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
                                   : e->info.kind == BBC_ROMSCAN_SIDEWAYS;
 }
 
-/* Open the list of detected ROMs for what target is a ROM for. */
+/* A ROM is offered only when it is known to work on the machine edited. */
+static int pick_wanted(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
+{
+    return pick_kind(menu, e) &&
+           (e->info.machines & machine_bit(menu->edit.machine)) != 0u;
+}
+
+/* The scanned ROM at path, if the scan found it. */
+static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
+                                            const char *path)
+{
+    for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
+    {
+        if (strcmp(menu->scan->entry[i].path, path) == 0)
+        {
+            return &menu->scan->entry[i];
+        }
+    }
+    return NULL;
+}
+
+/* Why a configured ROM cannot be used on the machine edited: "unknown ROM" or
+ * "not for <machine>", or NULL if it can, or the scan did not find it. */
+static const char *rom_problem(const bbc_menu_t *menu, const char *path,
+                               char *text, size_t cap)
+{
+    const bbc_romscan_entry_t *e = path[0] != '\0' ? scan_find(menu, path) : NULL;
+
+    if (e == NULL || (e->info.machines & machine_bit(menu->edit.machine)) != 0u)
+    {
+        return NULL;
+    }
+    if (e->info.machines == 0u)
+    {
+        return "unknown ROM";
+    }
+    (void)bbc_snprintf(text, cap, "not for %s", machine_name(menu->edit.machine));
+    return text;
+}
+
+/* The first ROM of the machine edited that cannot be used on it, or NULL.
+ * text holds the reason, and name the ROM's path. */
+static const char *first_bad_rom(const bbc_menu_t *menu, char *text, size_t cap,
+                                 const char **name)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    const char *why = rom_problem(menu, m->system_rom, text, cap);
+
+    *name = m->system_rom;
+    if (why == NULL && menu->edit.machine != BBC_MODEL_ELECTRON)
+    {
+        *name = m->font_rom;
+        why = rom_problem(menu, m->font_rom, text, cap);
+    }
+    for (int s = 0; why == NULL && s < BBC_MACHINE_SLOT_COUNT; s++)
+    {
+        if (m->slot[s].kind == BBC_SLOT_ROM)
+        {
+            *name = m->slot[s].path;
+            why = rom_problem(menu, m->slot[s].path, text, cap);
+        }
+    }
+    return why;
+}
+
+/* Open the list of detected ROMs for what target is a ROM for: the ones that
+ * work on the machine, then the ones nothing is known about. */
 static void open_pick(bbc_menu_t *menu, int target)
 {
     scan_card(menu);
     menu->target = target;
     menu->pick_count = 0;
+    menu->unknown_count = 0;
     for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
     {
-        if (pick_wanted(menu, &menu->scan->entry[i]))
+        const bbc_romscan_entry_t *e = &menu->scan->entry[i];
+
+        if (pick_wanted(menu, e))
         {
             menu->pick[menu->pick_count++] = i;
         }
+        else if (e->info.machines == 0u && pick_kind(menu, e))
+        {
+            menu->unknown[menu->unknown_count++] = i;
+        }
     }
     push_page(menu, PAGE_PICK, 0);
+    if (menu->scan == NULL && menu->list != NULL)
+    {
+        bbc_menu_set_status(menu, "Not enough memory to list the ROMs");
+    }
+    else if (menu->scan != NULL && menu->scan->truncated)
+    {
+        bbc_menu_set_status(menu, "Too many ROMs: only some are listed");
+    }
 }
 
 static void choose_rom(bbc_menu_t *menu, const char *path)
@@ -1018,7 +1133,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     }
     if (r->id >= I_OPEN)
     {
-        if (r->id - I_OPEN == PAGE_SLOTS)
+        if (r->id - I_OPEN == PAGE_SLOTS || r->id - I_OPEN == PAGE_ROMS)
         {
             scan_card(menu);
         }
@@ -1072,12 +1187,24 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         choose_rom(menu, "");
         edit_model(menu)->slot[menu->target - T_SLOT0].kind = BBC_SLOT_RAM;
         return BBC_MENU_NONE;
-    case I_PICK_BROWSE:
-        browse(menu, menu->target);
-        return BBC_MENU_NONE;
     case I_APPLY:
+    {
+        char why[32];
+        char text[BBC_MENU_COLS + 1];
+        const char *name;
+
+        scan_card(menu);
+        if (first_bad_rom(menu, why, sizeof(why), &name) != NULL)
+        {
+            (void)bbc_snprintf(text, sizeof(text),
+                               "Not loaded: %s is %s. Choose another ROM.",
+                               base_name(name), why);
+            bbc_menu_set_status(menu, text);
+            return BBC_MENU_NONE;
+        }
         menu->running = menu->edit;
         return BBC_MENU_APPLY;
+    }
     case I_BREAK:
         return BBC_MENU_BREAK;
     case I_POWER:
@@ -1191,6 +1318,12 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
     else if (row.enabled)
     {
         action = activate(menu, &row, key, &used);
+    }
+    else if (row.id == I_UNKNOWN && key == BBC_MENU_KEY_ENTER)
+    {
+        bbc_menu_set_status(menu, "Not loaded: nothing is known about that ROM, "
+                                  "so it may not work on this machine");
+        used = 1;
     }
     if (!used && key > ' ' && key < 0x7F)
     {
@@ -1368,23 +1501,49 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
     }
 }
 
+/* A configured ROM's path for a row, or why it cannot be used. */
+static void rom_value(const bbc_menu_t *menu, const char *path, row_t *r)
+{
+    char text[32];
+    const char *why = rom_problem(menu, path, text, sizeof(text));
+
+    if (path[0] == '\0')
+    {
+        set_text(r->value, sizeof(r->value), "(none)");
+    }
+    else if (why != NULL)
+    {
+        (void)bbc_snprintf(r->value, sizeof(r->value), "%s (%s)",
+                           base_name(path), why);
+    }
+    else
+    {
+        set_text(r->value, sizeof(r->value), path);
+    }
+}
+
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
 
     if (i == 0)
     {
-        set_row(r, ROW_SUBMENU, "System ROM",
-                m->system_rom[0] != '\0' ? m->system_rom : "(none)");
+        set_row(r, ROW_SUBMENU, "System ROM", "");
+        rom_value(menu, m->system_rom, r);
         r->id = I_ROM;
         r->arg = T_SYSTEM;
     }
     else if (i == 1)
     {
-        set_row(r, ROW_SUBMENU, "Character ROM",
-                menu->edit.machine == BBC_MODEL_ELECTRON ? "(not used)"
-                : m->font_rom[0] != '\0'                ? m->font_rom
-                                                         : "(none)");
+        set_row(r, ROW_SUBMENU, "Character ROM", "");
+        if (menu->edit.machine == BBC_MODEL_ELECTRON)
+        {
+            set_text(r->value, sizeof(r->value), "(not used)");
+        }
+        else
+        {
+            rom_value(menu, m->font_rom, r);
+        }
         r->id = I_ROM;
         r->arg = T_FONT;
         r->enabled = menu->edit.machine != BBC_MODEL_ELECTRON;
@@ -1519,20 +1678,6 @@ static void ram_row(const bbc_menu_t *menu, int i, row_t *r)
     }
 }
 
-/* The scanned ROM at path, if the scan found it. */
-static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
-                                            const char *path)
-{
-    for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
-    {
-        if (strcmp(menu->scan->entry[i].path, path) == 0)
-        {
-            return &menu->scan->entry[i];
-        }
-    }
-    return NULL;
-}
-
 /* A slot: what the hardware calls it, then what it holds. */
 static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
 {
@@ -1544,6 +1689,7 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     bbc_slot_rule_t rule = bbc_config_slot_rule(menu->edit.machine, slot);
     const bbc_romscan_entry_t *found;
     char label[24];
+    char why[32];
     char value[BBC_CONFIG_PATH_MAX];
 
     if (i == 0)
@@ -1573,7 +1719,12 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     else if (s->kind == BBC_SLOT_ROM)
     {
         found = scan_find(menu, s->path);
-        if (found != NULL)
+        if (rom_problem(menu, s->path, why, sizeof(why)) != NULL)
+        {
+            (void)bbc_snprintf(value, sizeof(value), "%s (%s)",
+                               base_name(s->path), why);
+        }
+        else if (found != NULL)
         {
             (void)bbc_snprintf(value, sizeof(value), "%s %s  %s",
                                found->info.title, found->info.version,
@@ -1650,6 +1801,40 @@ static void insert_row(const bbc_menu_t *menu, int i, row_t *r)
     r->arg = slot;
 }
 
+/* Rows for the ROMs that work here, or one saying there are none. */
+static int pick_offered(const bbc_menu_t *menu)
+{
+    return menu->pick_count > 0 ? menu->pick_count : 1;
+}
+
+/* The heading and rows of the ROMs nothing is known about. */
+static int pick_unknown_rows(const bbc_menu_t *menu)
+{
+    return menu->unknown_count > 0 ? menu->unknown_count + 1 : 0;
+}
+
+static void unknown_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    if (i == 0)
+    {
+        set_row(r, ROW_HEAD, "Unknown ROMs", "");
+    }
+    else
+    {
+        const bbc_romscan_entry_t *e = &menu->scan->entry[menu->unknown[i - 1]];
+        char label[48];
+        char value[BBC_CONFIG_PATH_MAX];
+
+        (void)bbc_snprintf(label, sizeof(label), "%s", e->info.title);
+        (void)bbc_snprintf(value, sizeof(value), "not known  %s",
+                           base_name(e->path));
+        set_row(r, ROW_ITEM, label, value);
+        r->id = I_UNKNOWN;
+        r->arg = menu->unknown[i - 1];
+        r->enabled = 0;
+    }
+}
+
 static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
@@ -1691,10 +1876,18 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
         r->on = current[0] != '\0' && strcmp(current, e->path) == 0 &&
                 (slot == NULL || slot->kind == BBC_SLOT_ROM);
     }
+    else if (menu->pick_count == 0 && i - extra == 0)
+    {
+        char text[48];
+
+        (void)bbc_snprintf(text, sizeof(text), "(no ROMs for the %s found)",
+                           machine_name(menu->edit.machine));
+        set_row(r, ROW_ITEM, text, "");
+        r->enabled = 0;
+    }
     else
     {
-        set_row(r, ROW_ITEM, "<browse card...>", "");
-        r->id = I_PICK_BROWSE;
+        unknown_row(menu, i - extra - pick_offered(menu), r);
     }
 }
 

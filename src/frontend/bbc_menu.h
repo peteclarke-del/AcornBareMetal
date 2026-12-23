@@ -138,6 +138,9 @@ typedef struct
     int scanned;
     int pick[BBC_ROMSCAN_MAX];
     int pick_count;
+    /* ROMs of the right kind that nothing is known about, shown greyed. */
+    int unknown[BBC_ROMSCAN_MAX];
+    int unknown_count;
     /* "Insert a ROM": the scan entry chosen, and the slots that can take it. */
     int insert_rom;
     int slot_pick[BBC_MACHINE_SLOT_COUNT];

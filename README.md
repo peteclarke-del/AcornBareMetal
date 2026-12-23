@@ -99,7 +99,13 @@ menu switches between them.
   sideways ROM images it finds by their titles; "Sideways ROMs/RAM" shows what
   each slot holds and which slots take a ROM, RAM or neither. "Insert a
   ROM" picks a detected sideways ROM first and then asks which slot to put it
-  in, showing what each slot would replace. "Main RAM" shows each machine's
+  in, showing what each slot would replace. Only ROMs known to work on the
+  machine being edited are offered: a ROM is known by its SHA-256 in a
+  built-in catalogue, or by the folder it sits in (`BBC B`, `BBC B+`,
+  `BBC Master`, `BBC Master Compact`, `Electron`, `BBC B+ and Master`,
+  `BBC Shared`, `ALL`, `Atom`). Other ROMs are listed greyed under "Unknown
+  ROMs", cannot be chosen, and a configured ROM that does not suit the
+  machine is marked "not for" it and stops Apply and reset. "Main RAM" shows each machine's
   memory and the Electron's speed-up board; the 16K Model B and the B+128
   are listed as coming and cannot be chosen yet.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in

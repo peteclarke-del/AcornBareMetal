@@ -16,7 +16,7 @@ static int failures;
     } while (0)
 
 enum { IMG_NONE = 0, IMG_BASIC, IMG_DFS, IMG_VIEW, IMG_OS12, IMG_MOS320,
-       IMG_ELKOS, IMG_FONT };
+       IMG_ELKOS, IMG_FONT, IMG_PLUS3, IMG_MYSTERY };
 
 typedef struct {
     const char *folder;
@@ -27,8 +27,7 @@ typedef struct {
 } fake_entry_t;
 
 static const fake_entry_t k_card[] = {
-    {"", "discs", 1, 0, 0},          {"", "OS12.ROM", 0, 16384, IMG_OS12},
-    {"", "BASIC2.ROM", 0, 16384, IMG_BASIC}, {"", "README.TXT", 0, 0, 0},
+    {"", "discs", 1, 0, 0},          {"", "README.TXT", 0, 0, 0},
     {"", "game.ssd", 0, 0, 0},       {"", "Zed.dsd", 0, 0, 0},
     {"", ".hidden", 1, 0, 0},        {"", "many", 1, 0, 0},
     {"", "broken", 1, 0, 0},         {"discs", "games", 1, 0, 0},
@@ -36,13 +35,21 @@ static const fake_entry_t k_card[] = {
     {"discs", "elite.ssd", 0, 0, 0}, {"discs", "b.adl", 0, 0, 0},
     {"discs/games", "chuckie.ssd", 0, 0, 0},
     {"", "roms", 1, 0, 0},
-    {"roms", "DFS226.ROM", 0, 16384, IMG_DFS},
-    {"roms", "MOS320.ROM", 0, 16384, IMG_MOS320},
-    {"roms", "SAA5050.ROM", 0, 960, IMG_FONT},
     {"roms", "notes.txt", 0, 100, 0},
+    {"roms", "BBC B", 1, 0, 0},
+    {"roms", "BBC Master", 1, 0, 0},
+    {"roms", "BBC Shared", 1, 0, 0},
     {"roms", "Electron", 1, 0, 0},
+    {"roms", "misc", 1, 0, 0},
+    {"roms/BBC B", "OS12.ROM", 0, 16384, IMG_OS12},
+    {"roms/BBC Master", "MOS320.ROM", 0, 16384, IMG_MOS320},
+    {"roms/BBC Shared", "BASIC2.ROM", 0, 16384, IMG_BASIC},
+    {"roms/BBC Shared", "DFS226.ROM", 0, 16384, IMG_DFS},
+    {"roms/BBC Shared", "SAA5050.ROM", 0, 960, IMG_FONT},
     {"roms/Electron", "ELKOS.ROM", 0, 16384, IMG_ELKOS},
     {"roms/Electron", "VIEW.ROM", 0, 8192, IMG_VIEW},
+    {"roms/Electron", "PLUS3.ROM", 0, 16384, IMG_PLUS3},
+    {"roms/misc", "MYSTERY.ROM", 0, 16384, IMG_MYSTERY},
 };
 
 static int lists;
@@ -75,15 +82,19 @@ static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
 /* A sideways ROM header, and an operating system, as the scan knows them. */
 static void fake_image(int image, uint8_t *buf, size_t cap)
 {
-    const char *title = image == IMG_BASIC ? "BASIC" : image == IMG_DFS ? "DFS"
-                                                                       : "View";
+    const char *title = image == IMG_BASIC     ? "BASIC"
+                        : image == IMG_DFS     ? "DFS"
+                        : image == IMG_PLUS3   ? "Plus 3"
+                        : image == IMG_MYSTERY ? "Mystery"
+                                               : "View";
     const char *version = image == IMG_BASIC ? "2.00" : "2.26";
     size_t at = 9;
 
     memset(buf, 0, cap);
     if (image == IMG_FONT) {
         memset(buf + 330, 0x18, 10);
-    } else if (image == IMG_BASIC || image == IMG_DFS || image == IMG_VIEW) {
+    } else if (image == IMG_BASIC || image == IMG_DFS || image == IMG_VIEW ||
+               image == IMG_PLUS3 || image == IMG_MYSTERY) {
         buf[6] = image == IMG_BASIC ? 0xC2 : 0x82;
         memcpy(buf + at, title, strlen(title) + 1);
         at += strlen(title) + 1;
@@ -208,6 +219,13 @@ static void open_menu(void)
     bbc_config_t config;
 
     bbc_config_defaults(&config);
+    strcpy(config.model[BBC_MODEL_B].system_rom, "roms/BBC B/OS12.ROM");
+    strcpy(config.model[BBC_MODEL_B].font_rom, "roms/BBC Shared/SAA5050.ROM");
+    strcpy(config.model[BBC_MODEL_B].slot[15].path, "roms/BBC Shared/BASIC2.ROM");
+    strcpy(config.model[BBC_MODEL_MASTER128].system_rom,
+           "roms/BBC Master/MOS320.ROM");
+    strcpy(config.model[BBC_MODEL_MASTER128].font_rom,
+           "roms/BBC Shared/SAA5050.ROM");
     bbc_menu_init(&menu, &config, fake_list, NULL);
     bbc_menu_set_reader(&menu, fake_read, NULL);
     bbc_menu_open(&menu, &config);
@@ -545,7 +563,7 @@ static void test_machine_and_roms(void)
     CHECK(ticked("<sideways RAM>") && !ticked("<empty>"));
     CHECK(has_row("BASIC 2.00", "16K  BASIC2.ROM"));
     CHECK(has_row("DFS 2.26", "16K  DFS226.ROM"));
-    CHECK(has_row("View 2.26", "8K  VIEW.ROM"));
+    CHECK(!screen_has("View 2.26") && !screen_has("Plus 3"));
     CHECK(!screen_has("MOS 3.20") && !screen_has("Teletext"));
     press('b', 1);
     CHECK(selected("BASIC 2.00"));
@@ -557,7 +575,7 @@ static void test_machine_and_roms(void)
     press(BBC_MENU_KEY_DELETE, 1);
     m = &bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128];
     CHECK(m->slot[15].kind == BBC_SLOT_ROM &&
-          strcmp(m->slot[15].path, "BASIC2.ROM") == 0);
+          strcmp(m->slot[15].path, "roms/BBC Shared/BASIC2.ROM") == 0);
     CHECK(m->slot[14].kind == BBC_SLOT_EMPTY);
     /* Another ROM for the same slot, then back to RAM, then empty. */
     go("Slot 15");
@@ -566,7 +584,7 @@ static void test_machine_and_roms(void)
     press('d', 1);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(has_row("Slot 15", "DFS 2.26  DFS226.ROM"));
-    CHECK(strcmp(m->slot[15].path, "roms/DFS226.ROM") == 0);
+    CHECK(strcmp(m->slot[15].path, "roms/BBC Shared/DFS226.ROM") == 0);
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_DOWN, 1);
     press(BBC_MENU_KEY_ENTER, 1);
@@ -575,14 +593,7 @@ static void test_machine_and_roms(void)
     press(BBC_MENU_KEY_HOME, 1);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->slot[15].kind == BBC_SLOT_EMPTY && m->slot[15].path[0] == '\0');
-    /* A file from the browser lands in the slot too. */
-    press(BBC_MENU_KEY_ENTER, 1);
-    choose("<browse card...>");
-    CHECK(screen_has("Folder: /") && menu.depth == 4);
-    press('b', 1);
-    press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(menu.depth == 2 && has_row("Slot 15", "BASIC2.ROM") &&
-          m->slot[15].kind == BBC_SLOT_ROM);
+    CHECK(selected("Slot 15"));
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(selected("Sideways ROMs/RAM"));
     press(BBC_MENU_KEY_BACK, 1);
@@ -610,43 +621,26 @@ static void test_rom_pickers(void)
 
     open_menu();
     choose("ROMs and RAM");
-    /* The system ROMs that fit a Model B: both 16 KB operating systems, with
-     * the one in use ticked. The 128 KB-class and other kinds are not. */
+    /* Only the operating system of a Model B is offered, ticked as in use;
+     * the Master's and the Electron's are the same size but not for it. */
     CHECK(selected("System ROM") && has_row("System ROM", "OS12.ROM"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Acorn BBC Model B - system ROM"));
     CHECK(has_row("OS 1.20", "16K  OS12.ROM"));
-    CHECK(has_row("MOS 3.20", "16K  MOS320.ROM"));
+    CHECK(!screen_has("MOS 3.20") && !screen_has("Electron OS"));
     CHECK(!screen_has("DFS") && !screen_has("Teletext"));
-    CHECK(screen_has("<browse card...>"));
+    CHECK(!screen_has("<browse card...>") && !screen_has("Unknown ROMs"));
     CHECK(ticked("OS 1.20"));
-    /* The Electron's operating system is found below roms/ too. */
-    CHECK(has_row("Electron OS 1.00", "roms/Electron") == 0);
-    CHECK(has_row("Electron OS 1.00", "ELKOS.ROM"));
-    go("MOS 3.20");
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    press(BBC_MENU_KEY_ENTER, 1);
     m = &bbc_menu_config(&menu)->model[BBC_MODEL_B];
-    CHECK(strcmp(m->system_rom, "roms/MOS320.ROM") == 0);
-    CHECK(menu.depth == 1 && selected("System ROM") &&
-          has_row("System ROM", "MOS320.ROM"));
-    press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(ticked("MOS 3.20") && !ticked("OS 1.20"));
-    /* A file the scan did not find comes from the browser. */
-    choose("<browse card...>");
-    CHECK(screen_has("Folder: /roms") && menu.depth == 3);
-    press(BBC_MENU_KEY_HOME, 1);
-    press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(screen_has("Folder: /") && !screen_has("Folder: /roms"));
-    press('o', 1);
-    CHECK(selected("OS12.ROM"));
-    press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(menu.depth == 1 && has_row("System ROM", "OS12.ROM"));
-    CHECK(strcmp(m->system_rom, "OS12.ROM") == 0);
+    CHECK(strcmp(m->system_rom, "roms/BBC B/OS12.ROM") == 0);
+    CHECK(menu.depth == 1 && selected("System ROM"));
 
     /* The character ROM list holds the font only. */
     go("Character ROM");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("character ROM") && has_row("Teletext font", "SAA5050.ROM"));
+    CHECK(!screen_has("<browse card...>"));
     CHECK(!screen_has("OS 1.20") && !screen_has("DFS"));
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(selected("Character ROM"));
@@ -840,7 +834,7 @@ static void test_insert_rom(void)
     /* The sideways ROMs found, and nothing else: not a list for a slot. */
     CHECK(screen_has("Acorn BBC Model B - insert a ROM"));
     CHECK(has_row("BASIC 2.00", "BASIC2.ROM") && has_row("DFS 2.26", "DFS226.ROM"));
-    CHECK(has_row("View 2.26", "VIEW.ROM"));
+    CHECK(!screen_has("View 2.26") && !screen_has("Plus 3"));
     CHECK(!screen_has("<empty>") && !screen_has("<browse") &&
           !screen_has("MOS 3.20"));
     /* Choosing one asks which slot; the rows say what they would replace. */
@@ -858,19 +852,19 @@ static void test_insert_rom(void)
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     /* It lands in the slot, and the slot page shows it. */
     CHECK(m->slot[4].kind == BBC_SLOT_ROM &&
-          strcmp(m->slot[4].path, "roms/DFS226.ROM") == 0);
+          strcmp(m->slot[4].path, "roms/BBC Shared/DFS226.ROM") == 0);
     CHECK(screen_has("sideways ROMs and RAM") && menu.depth == 2);
     CHECK(selected("Slot 4") && has_row("Slot 4", "DFS 2.26  DFS226.ROM"));
     /* A slot with a ROM or RAM is replaced. */
     go("Insert a ROM");
     press(BBC_MENU_KEY_ENTER, 1);
-    go("View 2.26");
+    go("BASIC 2.00");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(has_row("Slot 4", "DFS 2.26 (replace)"));
-    go("Slot 15");
+    go("Slot 4");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(strcmp(m->slot[15].path, "roms/Electron/VIEW.ROM") == 0);
-    CHECK(has_row("Slot 15", "View 2.26  VIEW.ROM"));
+    CHECK(strcmp(m->slot[4].path, "roms/BBC Shared/BASIC2.ROM") == 0);
+    CHECK(has_row("Slot 4", "BASIC 2.00  BASIC2.ROM"));
 
     /* On the Electron slots 8 and 9 are not offered. */
     open_menu();
@@ -885,6 +879,74 @@ static void test_insert_rom(void)
     CHECK(menu.slot_count == BBC_MACHINE_SLOT_COUNT - 2);
     CHECK(!screen_has("Slot 9") && !screen_has("Slot 8"));
     CHECK(has_row("Slot 12", "Plus 1") && has_row("Slot 10", "BASIC"));
+}
+
+/* ROMs are offered only for the machines they work on. */
+static void test_compatibility(void)
+{
+    const bbc_config_model_t *m;
+
+    open_menu();
+    m = &menu.edit.model[BBC_MODEL_B];
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    /* A Model B is offered the shared ROMs, not the Electron's. */
+    CHECK(has_row("BASIC 2.00", "BASIC2.ROM") && has_row("DFS 2.26", "DFS226.ROM"));
+    CHECK(!screen_has("View 2.26") && !screen_has("Plus 3"));
+    /* A ROM in no known folder is listed below, greyed, and not loaded. */
+    CHECK(go("Mystery"));
+    CHECK(screen_has("Unknown ROMs") &&
+          has_row("Mystery", "not known  MYSTERY.ROM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Not loaded"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.depth == 3 && !screen_has("Not loaded"));
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(m->slot[4].kind == BBC_SLOT_EMPTY);
+    press(BBC_MENU_KEY_BACK, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+
+    /* The Electron is offered its own ROMs and the shared one not at all. */
+    choose("Machine");
+    go("Acorn Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(has_row("View 2.26", "VIEW.ROM") && has_row("Plus 3", "PLUS3.ROM"));
+    CHECK(!screen_has("BASIC 2.00") && !screen_has("DFS 2.26"));
+    press(BBC_MENU_KEY_BACK, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    /* Its system ROM list holds the Electron's operating system only. */
+    go("System ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(has_row("Electron OS 1.00", "ELKOS.ROM") && !screen_has("OS 1.20") &&
+          !screen_has("MOS 3.20"));
+}
+
+/* A ROM chosen for one machine is flagged on another, and Apply refuses it. */
+static void test_incompatible_configured(void)
+{
+    open_menu();
+    /* The Model B's ROM set shown for the Master: the Master's own ROM is
+     * fine, but a Model B operating system set on it is not. */
+    strcpy(menu.edit.model[BBC_MODEL_MASTER128].system_rom, "roms/BBC B/OS12.ROM");
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    CHECK(has_row("System ROM", "OS12.ROM (not for Master 128)"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Reset");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("Not loaded") && screen_has("not for Master"));
+    CHECK(strcmp(menu.running.model[BBC_MODEL_MASTER128].system_rom,
+                 "roms/BBC B/OS12.ROM") != 0);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!screen_has("Not loaded"));
 }
 
 static void test_navigation(void)
@@ -1003,6 +1065,8 @@ int main(void)
     test_electron_expansions();
     test_electron_slots();
     test_insert_rom();
+    test_compatibility();
+    test_incompatible_configured();
     test_message_box();
     test_usb_keys();
     test_navigation();
