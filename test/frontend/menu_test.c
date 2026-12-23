@@ -374,7 +374,7 @@ static void test_mmb(void)
     CHECK(c->mmb.path[0] == '\0' && screen_has("changes waiting"));
 }
 
-static void test_mmb_shown(void)
+static void test_mmb_fault(void)
 {
     bbc_config_mmb_t card;
 
@@ -382,7 +382,10 @@ static void test_mmb_shown(void)
     memset(&card, 0, sizeof(card));
     snprintf(card.path, sizeof(card.path), "%s", "discs/BEEB.MMB");
     bbc_menu_set_mmb(&menu, &card);
-    CHECK(screen_has("MMC card         BEEB.MMB"));
+    bbc_menu_set_mmb_fault(&menu, "NOT SAVED");
+    CHECK(screen_has("MMC card         BEEB.MMB  (NOT SAVED)"));
+    bbc_menu_set_mmb_fault(&menu, "");
+    CHECK(screen_has("MMC card         BEEB.MMB") && !screen_has("NOT SAVED"));
 }
 
 static void test_usb_keys(void)
@@ -405,7 +408,7 @@ int main(void)
     test_bad_folders();
     test_machine_and_roms();
     test_mmb();
-    test_mmb_shown();
+    test_mmb_fault();
     test_usb_keys();
     if (failures != 0) {
         printf("menu: %d failures\n", failures);

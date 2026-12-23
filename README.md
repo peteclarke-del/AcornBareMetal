@@ -173,7 +173,8 @@ up to twelve in memory. A file on a protected card is opened read-only.
 Changes reach the SD card about two seconds after the last write to a disc,
 the changed 512-byte blocks only, and sooner when you open the menu or reset.
 Switching the Pi off before then loses the last save. If a write fails the
-log names it, and the Pi keeps trying. A card that cannot be saved stays in place until it can be.
+card row of the menu shows "NOT SAVED", the log names it, and the Pi keeps
+trying. A card that cannot be saved stays in place until it can be.
 
 ### Remote display
 

@@ -468,6 +468,7 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
 #define MMB_BLOCK 512u
 #define MMB_CACHE 12
 #define MMB_STEP 32768u
+#define MMB_LOG_FIELDS 500u
 #define MMB_DRAIN_US 10000000u
 #define MMB_NONE 0xFFFFFFFFu
 
@@ -481,6 +482,7 @@ struct mmb_chunk {
     uint32_t len;
     int state;
     int saving;
+    int failed; /* the last save did not work */
     int has_dirty;
     uint8_t dirty[MMB_SLOT / MMB_BLOCK / 8u];
     unsigned quiet; /* fields until the dirty blocks are written */
@@ -504,6 +506,9 @@ struct live_mmb {
     int writable; /* opened for writing */
     unsigned stamp;
     uint32_t load_failed; /* slot whose read failed, until reported */
+    int read_error;
+    unsigned log_wait;
+    char fault[16];
     mmb_chunk chunk[MMB_CACHE];
 };
 
@@ -586,6 +591,36 @@ static int mmb_worker(void)
     return 1;
 }
 
+/* What the card row of the menu says about the card. */
+static void mmb_fault_update(void)
+{
+    const char *text = "";
+
+    for (int i = 0; i < MMB_CACHE; i++) {
+        if (s_mmb.chunk[i].failed) {
+            text = "NOT SAVED";
+        }
+    }
+    if (text[0] == '\0' && s_mmb.read_error) {
+        text = "READ ERROR";
+    }
+    if (strcmp(text, s_mmb.fault) != 0) {
+        bbc_snprintf(s_mmb.fault, sizeof(s_mmb.fault), "%s", text);
+        bbc_menu_set_mmb_fault(&s_menu, text);
+        s_menu_dirty = 1;
+    }
+}
+
+/* Failures are tried again every few seconds, but logged less often. */
+static void mmb_log_failure(const char *what, const mmb_chunk *c)
+{
+    if (s_mmb.log_wait == 0u) {
+        s_mmb.log_wait = MMB_LOG_FIELDS;
+        log_line("live: %s not %s at %u", s_mmb.path, what,
+                 (unsigned)chunk_start(c->index));
+    }
+}
+
 /* Core 0: take in the result of a finished job. */
 static void mmb_job_finish(void)
 {
@@ -595,27 +630,30 @@ static void mmb_job_finish(void)
     if (s_job.kind == JOB_LOAD) {
         if (ok) {
             c->state = CH_READY;
+            s_mmb.read_error = 0;
         } else {
             c->state = CH_EMPTY;
             s_mmb.load_failed = c->index;
-            log_line("live: %s not read at %u", s_mmb.path,
-                     (unsigned)chunk_start(c->index));
+            s_mmb.read_error = 1;
+            mmb_log_failure("read", c);
         }
     } else {
         c->saving = 0;
         if (ok) {
+            c->failed = 0;
             log_line("live: %s saved", s_mmb.path);
         } else {
             for (size_t i = 0; i < sizeof(c->dirty); i++) {
                 c->dirty[i] |= s_job.dirty[i];
             }
             c->has_dirty = 1;
+            c->failed = 1;
             c->quiet = WRITE_BACK_FIELDS;
-            log_line("live: %s not saved at %u", s_mmb.path,
-                     (unsigned)chunk_start(c->index));
+            mmb_log_failure("saved", c);
         }
     }
     __atomic_store_n(&s_job.state, JOB_IDLE, __ATOMIC_RELAXED);
+    mmb_fault_update();
 }
 
 static int mmb_job_active(void)
@@ -668,7 +706,7 @@ static mmb_chunk *mmb_chunk_free(int *failed)
             if (victim == nullptr || c->used < victim->used) {
                 victim = c;
             }
-        } else if ((dirty == nullptr || c->used < dirty->used)) {
+        } else if (!c->failed && (dirty == nullptr || c->used < dirty->used)) {
             dirty = c;
         }
     }
@@ -732,6 +770,7 @@ static int mmb_chunk_get(uint32_t index, mmb_chunk **out)
     c->len = s_mmb.size - start < cap ? (uint32_t)(s_mmb.size - start) : cap;
     c->state = CH_LOADING;
     c->saving = 0;
+    c->failed = 0;
     c->has_dirty = 0;
     c->quiet = 0;
     memset(c->dirty, 0, sizeof(c->dirty));
@@ -810,6 +849,9 @@ static void write_back_mmb(void)
     if (s_mmb.file == nullptr) {
         return;
     }
+    if (s_mmb.log_wait != 0u) {
+        s_mmb.log_wait--;
+    }
     for (int i = 0; i < MMB_CACHE; i++) {
         mmb_chunk *c = &s_mmb.chunk[i];
 
@@ -883,6 +925,8 @@ static int close_mmb(void)
     bbc_circle_file_close(s_mmb.file);
     memset(&s_mmb, 0, sizeof(s_mmb));
     s_mmb.load_failed = MMB_NONE;
+    bbc_menu_set_mmb_fault(&s_menu, "");
+    s_menu_dirty = 1;
     return 0;
 }
 

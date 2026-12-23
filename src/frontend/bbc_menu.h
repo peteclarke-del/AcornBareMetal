@@ -98,6 +98,7 @@ typedef struct
     int truncated;
 
     char status[BBC_MENU_COLS + 1];
+    char mmb_fault[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
     bbc_menu_list_fn list;
     void *list_context;
@@ -129,6 +130,10 @@ void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
 /* What the MMC card really holds, as when the host could not open the file
  * the menu asked for. */
 void bbc_menu_set_mmb(bbc_menu_t *menu, const bbc_config_mmb_t *now);
+
+/* A short problem to show beside the MMC card, such as "NOT SAVED"; empty
+ * for none. It is kept until changed. */
+void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text);
 
 /* Fill text and cell with the current page. */
 void bbc_menu_render(bbc_menu_t *menu);

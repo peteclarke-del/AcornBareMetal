@@ -453,7 +453,8 @@ write has come for 100 fields (two seconds), the marked blocks of that slot
 are written back into the file and synced, one slot per field at most; the
 file never changes size, so a failed write cannot damage the rest. Opening
 the menu, resetting the machine and applying a new one bring the write-back
-forward to the next fields. A failed save is logged and tried again later
+forward to the next fields. A failure is logged at most every ten seconds,
+shown as "NOT SAVED" or "READ ERROR" on the menu's card row, and retried later
 with the data kept in memory. A full cache of unsaved slots saves the oldest
 one first. Changing the card waits for the writes to reach it, and a card
 whose writes cannot be saved stays in place and stays attached to the new

@@ -188,6 +188,11 @@ void bbc_menu_set_status(bbc_menu_t *menu, const char *text)
     set_text(menu->status, sizeof(menu->status), text);
 }
 
+void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text)
+{
+    set_text(menu->mmb_fault, sizeof(menu->mmb_fault), text);
+}
+
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->remote_info, sizeof(menu->remote_info), text);
@@ -808,6 +813,14 @@ static void draw_main(bbc_menu_t *menu)
                      menu->edit.drive[d].write_protect ? "On" : "Off");
             break;
         case M_MMB:
+            if (menu->edit.mmb.path[0] != '\0' && menu->mmb_fault[0] != '\0')
+            {
+                (void)bbc_snprintf(value, sizeof(value), "%s  (%s)",
+                                   base_name(menu->edit.mmb.path),
+                                   menu->mmb_fault);
+                put_item(menu, row, sel, "MMC card", value);
+                break;
+            }
             put_item(menu, row, sel, "MMC card",
                      menu->edit.mmb.path[0] != '\0'
                          ? base_name(menu->edit.mmb.path)
