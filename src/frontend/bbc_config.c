@@ -34,6 +34,7 @@ void bbc_config_defaults(bbc_config_t *config)
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
     set_path(config->net.hostname, "acorn");
+    set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
     set_path(b->system_rom, "OS12.ROM");
     set_path(b->font_rom, "SAA5050.ROM");
     set_rom(b, 15, "BASIC2.ROM");
@@ -371,6 +372,11 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_flag(value, &config->mmb.write_protect);
     }
+    if (strcmp(key, "rom_folder") == 0)
+    {
+        set_path(config->rom_folder, value);
+        return 0;
+    }
     if (strcmp(key, "fps") == 0)
     {
         return parse_remote(value, &config->show_fps);
@@ -593,6 +599,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "mmb = %s%s\n", config->mmb.path, "");
         put(&t, "mmb_protect = %s%s\n",
             config->mmb.write_protect ? "1" : "0", "");
+    }
+    if (strcmp(config->rom_folder, BBC_CONFIG_ROM_FOLDER) != 0)
+    {
+        put(&t, "rom_folder = %s%s\n", config->rom_folder, "");
     }
     put(&t, "fps = %s%s\n", config->show_fps ? "on" : "off", "");
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");

@@ -314,6 +314,7 @@ static void test_net(void)
     CHECK(strstr(text, "remote = off") != NULL);
     CHECK(a.show_fps == 0 && strstr(text, "fps = off") != NULL);
     CHECK(strstr(text, "hostname = acorn") != NULL);
+    CHECK(strcmp(a.rom_folder, "roms") == 0 && strstr(text, "rom_folder") == NULL);
     CHECK(strstr(text, "remote_password") == NULL && strstr(text, "ip =") == NULL);
 
     a.net.remote = 1;
@@ -324,8 +325,10 @@ static void test_net(void)
     strcpy(a.net.gateway, "192.168.0.1");
     strcpy(a.net.dns, "8.8.8.8");
     strcpy(a.net.hostname, "beeb-1");
+    strcpy(a.rom_folder, "images/acorn");
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(n > 0);
+    CHECK(strstr(text, "rom_folder = images/acorn") != NULL);
     bbc_config_defaults(&b);
     CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
     CHECK(memcmp(&a, &b, sizeof(a)) == 0);

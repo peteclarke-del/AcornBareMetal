@@ -823,8 +823,8 @@ static bbc_model_t machine_order(int i)
 /* The folder the scan starts in. */
 static const char *rom_root(const bbc_menu_t *menu)
 {
-    (void)menu;
-    return "roms";
+    return menu->edit.rom_folder[0] != '\0' ? menu->edit.rom_folder
+                                             : BBC_CONFIG_ROM_FOLDER;
 }
 
 /* Find the ROM images on the card: below the ROM folder, in the root of the

@@ -9,6 +9,7 @@
  *   mmb = BEEB.MMB
  *   mmb_protect = 0
  *   fps = on
+ *   rom_folder = roms
  *   remote = on
  *   remote_password = secret
  *   hostname = acorn
@@ -39,6 +40,7 @@
 #define BBC_CONFIG_PATH_MAX 256
 #define BBC_CONFIG_MODELS 4
 #define BBC_CONFIG_DRIVES 2
+#define BBC_CONFIG_ROM_FOLDER "roms"
 
 typedef enum
 {
@@ -105,6 +107,8 @@ typedef struct
     /* Show the frame rate over the picture. */
     int show_fps;
     bbc_config_net_t net;
+    /* Where the menu looks for ROM images first. */
+    char rom_folder[BBC_CONFIG_PATH_MAX];
     bbc_config_model_t model[BBC_CONFIG_MODELS];
     bbc_config_drive_t drive[BBC_CONFIG_DRIVES];
     bbc_config_mmb_t mmb;
