@@ -148,7 +148,7 @@ class Prompts(unittest.TestCase):
     def test_defaults(self):
         args = card_args()
         make_card.prompt_settings(args, ["modelb", "electron"],
-                                  answers("", "", "", ""))
+                                  answers("", "", "", "", ""))
         self.assertEqual((args.machine, args.remote, args.remote_password,
                           args.hostname), ("modelb", "on", None, "acorn"))
 
@@ -162,7 +162,7 @@ class Prompts(unittest.TestCase):
         make_card.prompt_settings(
             args, ["modelb", "master128"],
             answers("c64", "Master128", "maybe", "yes", "123456789", "secret",
-                    "bad name", "beeb"))
+                    "bad name", "beeb", "no"))
         self.assertEqual((args.machine, args.remote, args.remote_password,
                           args.hostname),
                          ("master128", "on", "secret", "beeb"))
@@ -170,6 +170,30 @@ class Prompts(unittest.TestCase):
         for line in ("machine = master128", "remote = on",
                      "remote_password = secret", "hostname = beeb"):
             self.assertIn(line, text)
+
+    def test_wifi_questions(self):
+        args = card_args()
+        secret = answers("hunter2hunter2")
+        make_card.prompt_settings(
+            args, ["modelb"],
+            answers("", "yes", "", "beeb", "yes", "Home Net", "gb"), secret)
+        self.assertEqual((args.wifi_ssid, args.wifi_pass, args.wifi_country),
+                         ("Home Net", "hunter2hunter2", "GB"))
+
+    def test_wifi_answers_asked_again_when_bad(self):
+        args = card_args()
+        make_card.prompt_settings(
+            args, [],
+            answers("yes", "", "", "maybe", "y", "net", "GBR",
+                    "net", "US"),
+            answers("short", "password1"))
+        self.assertEqual((args.wifi_ssid, args.wifi_pass, args.wifi_country),
+                         ("net", "password1", "US"))
+
+    def test_no_wifi_by_default(self):
+        args = card_args()
+        make_card.prompt_settings(args, [], answers("yes", "", "", ""))
+        self.assertIsNone(args.wifi_ssid)
 
     def test_no_remote_skips_password_and_hostname(self):
         args = card_args()
@@ -179,7 +203,7 @@ class Prompts(unittest.TestCase):
 
     def test_no_machine_question_without_roms(self):
         args = card_args()
-        make_card.prompt_settings(args, [], answers("yes", "", ""))
+        make_card.prompt_settings(args, [], answers("yes", "", "", ""))
         self.assertIsNone(args.machine)
 
     def test_only_at_a_terminal_without_options(self):
@@ -364,7 +388,7 @@ class Image(unittest.TestCase):
         try:
             make_card.should_prompt = lambda a: True
             make_card.prompt_settings = lambda a, m: orig(
-                a, m, answers("yes", "pw", "beeb"))
+                a, m, answers("yes", "pw", "beeb", ""))
             with tempfile.TemporaryDirectory() as tmp:
                 text = self.build(pathlib.Path(tmp))
         finally:

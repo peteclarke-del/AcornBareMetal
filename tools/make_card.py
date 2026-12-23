@@ -39,6 +39,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import getpass
 import hashlib
 import http.client
 import json
@@ -426,9 +427,9 @@ def ask(prompt: str, default: str, ask_input=input) -> str:
 
 
 def prompt_settings(args: argparse.Namespace, machines: list[str],
-                    ask_input=input) -> None:
-    """Fill in the machine, remote display, password and hostname from the
-    user's answers, asking again after a bad one."""
+                    ask_input=input, ask_secret=getpass.getpass) -> None:
+    """Fill in the machine, remote display, password, hostname and Wi-Fi
+    network from the user's answers, asking again after a bad one."""
     if machines:
         default = "modelb" if "modelb" in machines else machines[0]
         while True:
@@ -465,6 +466,33 @@ def prompt_settings(args: argparse.Namespace, machines: list[str],
             break
         except CardError as exc:
             args.hostname = None
+            print(f"  {exc}")
+    prompt_wifi(args, ask_input, ask_secret)
+
+
+def prompt_wifi(args: argparse.Namespace, ask_input=input,
+                ask_secret=getpass.getpass) -> None:
+    """Ask for a Wi-Fi network; the passphrase is read without echo."""
+    while True:
+        answer = ask("Use Wi-Fi for the remote display (yes/no)?", "no",
+                     ask_input).lower()
+        if answer in ("n", "no", "off"):
+            return
+        if answer in ("y", "yes", "on"):
+            break
+        print("  answer yes or no")
+    while True:
+        args.wifi_ssid = ask("Wi-Fi network name?", "", ask_input) or None
+        args.wifi_pass = ask_secret(
+            "Wi-Fi passphrase (8 to 63 characters, not shown): ") or None
+        args.wifi_country = ask(
+            "Wi-Fi country, two letters (such as GB or US)?", "",
+            ask_input) or None
+        try:
+            check_settings(args)
+            return
+        except CardError as exc:
+            args.wifi_ssid = args.wifi_pass = args.wifi_country = None
             print(f"  {exc}")
 
 
