@@ -136,6 +136,40 @@ removable disk of at most 256 GB, asks you to type the device name, then
 verifies what it wrote. On other systems write `build/acorn-card.img` with
 Raspberry Pi Imager (custom image) or balenaEtcher.
 
+### MMFS
+
+MMFS 1.60 (Martin Mather's MMC filing system) reads discs from a `BEEB.MMB`
+container through the user port, as on real hardware. Use the user-port
+builds from the release, `MMFS/U/MMFS.rom` for the Model B and B+ and
+`MMFS/U/MAMMFS.rom` for the Master 128; the other builds drive different
+interfaces. Put them on the card as `MMFS.ROM` and `MAMMFS.ROM` (the asset
+index finds them in an unpacked release) and in a sideways slot of the
+machine, as with any ROM:
+
+```
+mmb = MMC/BEEB.MMB
+mmb_protect = 0
+
+[modelb]
+system_rom = OS12.ROM
+font_rom = SAA5050.ROM
+slot15 = BASIC2.ROM
+slot14 = MMFS.ROM
+slot13 = DNFS.ROM
+```
+
+MMFS must sit above DFS to be the filing system at boot, so on the Model B
+and B+ it takes slot 14 and DFS moves to 13. On the Master 128 the DFS in
+the system ROM is above slot 8, where `MAMMFS.ROM` goes, so type `*MMFS`.
+The menu's "MMC card" row browses the SD card for a file ending `.MMB` (Delete
+takes the card out), and "Write protect" below it stops MMFS writing; both
+take effect with "Apply and reset".
+
+The file is fixed in size and never loaded whole. The Pi reads the 8 KB
+header and each 200 KB disc the first time MMFS touches it and keeps up to
+twelve in memory. The card is write protected: MMFS can read it, not change
+it.
+
 ### Remote display
 
 With `remote = on` in `config/acorn.ini` (or "Remote display" in the menu,

@@ -12,6 +12,7 @@ extern "C" {
 #include "bbc_menu.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
+#include "mmc_volume.h"
 }
 
 #include <circle/bcmframebuffer.h>
@@ -445,6 +446,329 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
     return result;
 }
 
+/* ---- MMC card ---- */
+
+/* The MMB file can be 100 MB, so it stays on the card. Its 8 KB header and
+ * the 200 KB disc slots are read on first use into a small cache, one job at
+ * a time on the calling core. The card is write protected. */
+#define MMB_HEADER 8192u
+#define MMB_SLOT 204800u
+#define MMB_CACHE 12
+#define MMB_STEP 32768u
+#define MMB_NONE 0xFFFFFFFFu
+
+enum { CH_EMPTY, CH_LOADING, CH_READY };
+enum { JOB_IDLE, JOB_OK, JOB_FAILED };
+enum { JOB_LOAD, JOB_SAVE };
+
+struct mmb_chunk {
+    uint8_t *data;
+    uint32_t index; /* 0 is the header, n is slot n - 1 */
+    uint32_t len;
+    int state;
+    unsigned used;  /* when last touched, for eviction */
+};
+
+/* Written by core 0 while the state is idle, by core 3 while it is running,
+ * and handed over by the state. */
+struct mmb_job {
+    int state;
+    int kind;
+    mmb_chunk *chunk;
+};
+
+struct live_mmb {
+    bbc_circle_file_t *file;
+    uint64_t size;
+    char path[BBC_CONFIG_PATH_MAX];
+    int write_protect;
+    unsigned stamp;
+    uint32_t load_failed; /* slot whose read failed, until reported */
+    mmb_chunk chunk[MMB_CACHE];
+};
+
+static live_mmb s_mmb;
+static mmb_job s_job;
+
+static uint64_t chunk_start(uint32_t index)
+{
+    return index == 0u ? 0u : MMB_HEADER + (uint64_t)(index - 1u) * MMB_SLOT;
+}
+
+static int mmb_run_job(void)
+{
+    mmb_chunk *c = s_job.chunk;
+
+    for (uint32_t at = 0; at < c->len; at += MMB_STEP) {
+        uint32_t n = c->len - at < MMB_STEP ? c->len - at : MMB_STEP;
+
+        if (bbc_circle_file_read(s_mmb.file, chunk_start(c->index) + at,
+                                 c->data + at, n) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* Core 0: take in the result of a finished job. */
+static void mmb_job_finish(void)
+{
+    mmb_chunk *c = s_job.chunk;
+    int ok = s_job.state == JOB_OK;
+
+    if (s_job.kind == JOB_LOAD) {
+        if (ok) {
+            c->state = CH_READY;
+        } else {
+            c->state = CH_EMPTY;
+            s_mmb.load_failed = c->index;
+            log_line("live: %s not read at %u", s_mmb.path,
+                     (unsigned)chunk_start(c->index));
+        }
+    }
+    __atomic_store_n(&s_job.state, JOB_IDLE, __ATOMIC_RELAXED);
+}
+
+static int mmb_job_active(void)
+{
+    int state = __atomic_load_n(&s_job.state, __ATOMIC_ACQUIRE);
+
+    if (state == JOB_OK || state == JOB_FAILED) {
+        mmb_job_finish();
+        return 0;
+    }
+    return state != JOB_IDLE;
+}
+
+static void mmb_job_start(int kind, mmb_chunk *c)
+{
+    s_job.kind = kind;
+    s_job.chunk = c;
+    s_job.state = mmb_run_job() == 0 ? JOB_OK : JOB_FAILED;
+    mmb_job_finish();
+}
+
+/* Make room for the slot: an empty chunk, or the oldest clean one. Returns
+ * null when a save has been started to make one, or none can be made. */
+static mmb_chunk *mmb_chunk_free(int *failed)
+{
+    mmb_chunk *victim = nullptr;
+
+    for (int i = 0; i < MMB_CACHE; i++) {
+        mmb_chunk *c = &s_mmb.chunk[i];
+
+        if (c->state == CH_EMPTY) {
+            return c;
+        }
+        if (c->state != CH_READY) {
+            continue;
+        }
+        if (victim == nullptr || c->used < victim->used) {
+            victim = c;
+        }
+    }
+    if (victim != nullptr) {
+        return victim;
+    }
+    *failed = 1;
+    return nullptr;
+}
+
+/* The cached copy of a header or slot, starting a read if need be. Returns
+ * 0 with the chunk, SDCARD_BUSY while it is on its way, or -1. */
+static int mmb_chunk_get(uint32_t index, mmb_chunk **out)
+{
+    uint64_t start = chunk_start(index);
+    uint32_t cap = index == 0u ? MMB_HEADER : MMB_SLOT;
+    int failed = 0;
+    mmb_chunk *c = nullptr;
+
+    for (;;) {
+        (void)mmb_job_active();
+        for (int i = 0; i < MMB_CACHE; i++) {
+            mmb_chunk *k = &s_mmb.chunk[i];
+
+            if (k->state != CH_EMPTY && k->index == index) {
+                k->used = ++s_mmb.stamp;
+                *out = k;
+                return k->state == CH_READY ? 0 : SDCARD_BUSY;
+            }
+        }
+        if (s_mmb.load_failed == index) {
+            s_mmb.load_failed = MMB_NONE;
+            return -1;
+        }
+        if (mmb_job_active()) {
+            return SDCARD_BUSY;
+        }
+        c = mmb_chunk_free(&failed);
+        if (c != nullptr || failed) {
+            break;
+        }
+    }
+    if (c == nullptr) {
+        return -1;
+    }
+    if (c->data == nullptr) {
+        c->data = (uint8_t *)malloc(MMB_SLOT);
+        if (c->data == nullptr) {
+            return -1;
+        }
+    }
+    c->index = index;
+    c->len = s_mmb.size - start < cap ? (uint32_t)(s_mmb.size - start) : cap;
+    c->state = CH_LOADING;
+    c->used = ++s_mmb.stamp;
+    mmb_job_start(JOB_LOAD, c);
+    if (c->state == CH_READY) {
+        *out = c;
+        return 0;
+    }
+    if (c->state == CH_EMPTY) {
+        s_mmb.load_failed = MMB_NONE;
+        return -1;
+    }
+    *out = c;
+    return SDCARD_BUSY;
+}
+
+/* Copy from the file at offset into buf, through the cache. Returns 0,
+ * SDCARD_BUSY to be called again with the same arguments, or -1. */
+static int mmb_transfer(uint64_t offset, uint8_t *buf, size_t len)
+{
+    if (offset > s_mmb.size || len > s_mmb.size - offset) {
+        return -1;
+    }
+    while (len != 0u) {
+        uint32_t index = offset < MMB_HEADER
+                             ? 0u
+                             : 1u + (uint32_t)((offset - MMB_HEADER) / MMB_SLOT);
+        mmb_chunk *c = nullptr;
+        int rc = mmb_chunk_get(index, &c);
+        uint32_t at;
+        size_t n;
+
+        if (rc != 0) {
+            return rc;
+        }
+        at = (uint32_t)(offset - chunk_start(index));
+        n = c->len - at < len ? c->len - at : len;
+        memcpy(buf, c->data + at, n);
+        offset += n;
+        buf += n;
+        len -= n;
+    }
+    return 0;
+}
+
+static int mmb_read(void *context, uint64_t offset, uint8_t *buf, size_t len)
+{
+    (void)context;
+    return mmb_transfer(offset, buf, len);
+}
+
+/* Close the file, unless its writes cannot be saved. */
+static int close_mmb(void)
+{
+    if (s_mmb.file == nullptr) {
+        return 0;
+    }
+    for (int i = 0; i < MMB_CACHE; i++) {
+        free(s_mmb.chunk[i].data);
+    }
+    bbc_circle_file_close(s_mmb.file);
+    memset(&s_mmb, 0, sizeof(s_mmb));
+    s_mmb.load_failed = MMB_NONE;
+    return 0;
+}
+
+static void mmb_now(bbc_config_mmb_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    memcpy(out->path, s_mmb.path, sizeof(out->path));
+    out->write_protect = s_mmb.write_protect;
+}
+
+/* The old card is closed, so the machine must not keep it. */
+static void detach_mmb_machine(void)
+{
+    if (s_machine != nullptr) {
+        bbc_machine_detach_mmb(s_machine);
+    }
+}
+
+/* Put the configured card on the machine's user port, keeping the open file
+ * and its cache when it is the same one. When the open card cannot be
+ * closed, the machine gets that card and err says so; mmb_now then tells
+ * what the card holds. */
+static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
+{
+    mmc_backing_t backing;
+    int result = 0;
+
+    if (s_mmb.file == nullptr || strcmp(s_mmb.path, cfg->path) != 0) {
+        uint64_t size = 0;
+        bbc_circle_file_t *file;
+
+        if (close_mmb() != 0) {
+            bbc_snprintf(err, cap, "Cannot save %s, so it stays", s_mmb.path);
+            result = -1;
+        } else if (cfg->path[0] == '\0') {
+            detach_mmb_machine();
+            return 0;
+        } else {
+            file = bbc_circle_file_open(cfg->path, &size, 0);
+            if (file == nullptr) {
+                bbc_snprintf(err, cap, "Cannot open %s", cfg->path);
+                detach_mmb_machine();
+                return -1;
+            }
+            if (size < MMC_VOLUME_MIN_SIZE || size > MMC_VOLUME_MAX_SIZE) {
+                bbc_circle_file_close(file);
+                bbc_snprintf(err, cap, "%s is the wrong size", cfg->path);
+                detach_mmb_machine();
+                return -1;
+            }
+            s_mmb.file = file;
+            s_mmb.size = size;
+            s_mmb.load_failed = MMB_NONE;
+            bbc_snprintf(s_mmb.path, sizeof(s_mmb.path), "%s", cfg->path);
+        }
+    }
+    if (result == 0) {
+        s_mmb.write_protect = 1;
+    }
+    if (s_machine == nullptr) {
+        return result;
+    }
+    backing.ctx = &s_mmb;
+    backing.read = mmb_read;
+    backing.write = nullptr;
+    backing.size = s_mmb.size;
+    if (bbc_machine_attach_mmb(s_machine, &backing, 0) != 0) {
+        bbc_snprintf(err, cap, "Cannot use %s as an MMC card", s_mmb.path);
+        (void)close_mmb();
+        return -1;
+    }
+    log_line("live: %s on the MMC card, %u KB%s", s_mmb.path,
+             (unsigned)(s_mmb.size / 1024u),
+             s_mmb.write_protect ? ", write protected" : "");
+    return result;
+}
+
+/* Fill the card slot from the configuration, which then says what it
+ * holds. Returns 0, or -1 with the problem in err. */
+static int load_mmb(bbc_config_t *config, char *err, size_t cap)
+{
+    int result = attach_mmb(&config->mmb, err, cap);
+
+    if (result != 0) {
+        log_line("live: %s", err);
+    }
+    mmb_now(&config->mmb);
+    return result;
+}
+
 /* ---- Building the machine ---- */
 
 static char s_build_note[BBC_MENU_COLS + 1];
@@ -587,6 +911,9 @@ static void apply_config(const bbc_config_t *config)
     s_machine = machine;
     s_config = *config;
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
+    if (load_mmb(&s_config, err, sizeof(err)) != 0) {
+        discs_ok = 0;
+    }
     bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
     log_line("menu: apply, %s running",
              bbc_config_model_title(s_config.machine));
@@ -595,6 +922,7 @@ static void apply_config(const bbc_config_t *config)
         for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
             bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
         }
+        bbc_menu_set_mmb(&s_menu, &s_config.mmb);
         menu_status(err);
         return;
     }
@@ -1090,6 +1418,8 @@ void bbc_live_run(const bbc_live_devices &dev)
         char err[BBC_MENU_COLS + 1];
 
         (void)load_discs(&s_config, err, sizeof(err));
+        (void)load_mmb(&s_config, err, sizeof(err));
+        bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }
     if (s_machine != nullptr) {
         bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
@@ -1127,7 +1457,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
         field_start = now_us();
 
-        (void)dev.usb->UpdatePlugAndPlay();
+            (void)dev.usb->UpdatePlugAndPlay();
         attach_keyboard(dev);
         drain_keys(now_us());
         drain_remote();

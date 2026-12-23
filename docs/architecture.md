@@ -438,7 +438,12 @@ Pi's real FAT filesystem or any other file on the card.
 The file's backing store is a pair of read and write callbacks, so the
 machine does not care where the bytes live. The scenario harness mounts an
 in-memory copy of the asset with `insert mmc` and the runner hashes the
-original again afterwards.
+original again afterwards. On the Pi (`src/platform_circle/live.cpp`) the file,
+which can be 100 MB, is opened in place on the SD card and never loaded whole,
+read-only. The 8 KB header and each 200 KB disc are read on first access into
+a cache of twelve, evicting the least recently used. Card access is one job
+at a time on the emulation core, in steps of 32 KB; the file has a fragment
+table, so seeks do not walk the FAT.
 
 The `mmb` and `mmb_protect` keys of `config/acorn.ini` name the file and
 whether MMFS may write; the menu's "MMC card" and "Write protect" rows edit
