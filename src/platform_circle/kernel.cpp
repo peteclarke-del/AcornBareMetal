@@ -1109,11 +1109,19 @@ boolean CKernel::Initialize(void)
 {
     boolean bOK = TRUE;
 
-    if (bOK) {
-        bOK = m_Screen.Initialize();
-    }
+    /* The serial port first, so a board whose screen does not start (a Pi 4
+     * with no display) still says so. */
     if (bOK) {
         bOK = m_Serial.Initialize(115200);
+    }
+    if (bOK) {
+        bOK = m_Screen.Initialize();
+        if (!bOK) {
+            static const char msg[] = "screen: no frame buffer; is a display "
+                                      "connected?\r\n";
+
+            (void)m_Serial.Write(msg, sizeof(msg) - 1u);
+        }
     }
     if (bOK) {
         bOK = m_Interrupt.Initialize();
@@ -1122,7 +1130,12 @@ boolean CKernel::Initialize(void)
         bOK = m_Timer.Initialize();
     }
     if (bOK) {
+#if defined(BBC_QEMU) && RASPPI == 4
+        /* QEMU's Pi 4 has no PCIe bus, so no xHCI controller to start. */
+        s_usb_ok = 0;
+#else
         s_usb_ok = m_USBHCI.Initialize() ? 1 : 0;
+#endif
         bbc_circle_sd_ready(m_EMMC.Initialize() ? 1 : 0);
     }
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -1215,7 +1228,8 @@ TShutdownMode CKernel::Run(void)
 
     if (sd_argc == 0) {
         bbc_live_devices devices = {&m_Screen, &m_Serial, &m_DeviceNameService,
-                                    &m_USBHCI, &m_Interrupt};
+                                    s_usb_ok ? &m_USBHCI : nullptr,
+                                    &m_Interrupt};
         bbc_live_run(devices);
     }
     report = sd_argc == 0 && can_write_report();

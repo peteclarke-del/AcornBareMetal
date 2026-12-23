@@ -43,6 +43,9 @@ fi
 if grep -q 'LEAVE_QEMU_ON_HALT' "$CIRCLEHOME/Config.mk" 2>/dev/null; then
     VARIANT=qemu
     VARIANT_DEFINE=-DBBC_QEMU=1
+    if [ "$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")" = 4 ]; then
+        VARIANT=qemu-pi4
+    fi
 else
     case $(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk") in
         3) VARIANT=pi3 ;;
@@ -54,7 +57,7 @@ else
 fi
 RASPPI=$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")
 case $VARIANT in
-    pi4) IMAGE=kernel8-rpi4.img ;;
+    pi4|qemu-pi4) IMAGE=kernel8-rpi4.img ;;
     pi5) IMAGE=kernel_2712.img ;;
     *) IMAGE=kernel8.img ;;
 esac

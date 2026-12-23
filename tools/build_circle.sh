@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build Circle and the libraries the Pi image links against.
-# Usage: tools/build_circle.sh pi3|pi4|pi5|qemu
+# Usage: tools/build_circle.sh pi3|pi4|pi5|qemu|qemu-pi4
 #
+# qemu-pi4 is the same for QEMU's raspi4b machine, which has no USB.
 # Each target gets its own copy of external/circle under build/, because
 # Circle is configured in-tree and the QEMU build differs from the board build.
 # The QEMU build exits QEMU on halt (start QEMU with -semihosting) and applies
@@ -15,7 +16,8 @@ case $target in
     pi4) rasppi=4; extra= ;;
     pi5) rasppi=5; extra= ;;
     qemu) rasppi=3; extra="--qemu -d LEAVE_QEMU_ON_HALT -d USE_QEMU_USB_FIX" ;;
-    *) echo "usage: $0 pi3|pi4|pi5|qemu" >&2; exit 2 ;;
+    qemu-pi4) rasppi=4; extra="--qemu -d LEAVE_QEMU_ON_HALT" ;;
+    *) echo "usage: $0 pi3|pi4|pi5|qemu|qemu-pi4" >&2; exit 2 ;;
 esac
 
 top=$(cd "$(dirname "$0")/.." && pwd)

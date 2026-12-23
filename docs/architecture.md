@@ -1082,7 +1082,9 @@ handles it:
 
 `CNetSubSystem` creates the Pi 4 and Pi 5 Ethernet drivers itself, so the
 remote display needs no board-specific code, and `CUSBHCIDevice` is an alias
-for the right USB class.
+for the right USB class. The remote display's random number generator is
+created when the display starts, because the Pi 4's RNG registers are not in
+QEMU's `raspi4b`.
 
 ### Temperature
 

@@ -59,7 +59,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/sdcard.c src/emulator/mmc_volume.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -246,6 +246,12 @@ qemu-vnc:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/qemu_vnc.py $(QEMU_FLAGS)
+
+# Boots the Pi 4 image in QEMU's raspi4b and checks its board line.
+qemu-pi4:
+	test -f build/circle-qemu-pi4/lib/libcircle.a || tools/build_circle.sh qemu-pi4
+	tools/build_pi_phase0.sh build/circle-qemu-pi4
+	python3 tools/qa/qemu_pi4.py
 
 clean:
 	rm -rf $(BUILD_DIR)

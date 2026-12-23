@@ -106,9 +106,16 @@ with Circle's `--qemu` configure option and booted with
 `tools/run_qemu.sh`, which creates `build/qemu-sd.img` (128 MB, FAT32) if it is
 missing, logs serial output to `build/qemu-serial.log` and exits with QEMU's
 status when the image halts. Pass `QEMU_FLAGS=--headless` to run without a
-window. The Arm GNU `aarch64-none-elf` toolchain must be on `PATH`. QEMU 10
-also has a `raspi4b` machine, but it lacks PCIe and so USB; there is no Pi 5
-machine.
+window. The Arm GNU `aarch64-none-elf` toolchain must be on `PATH`.
+
+QEMU 10 also has a `raspi4b` machine, but it lacks PCIe and so USB, and has
+no random number generator or SD controller the kernel can use; there is no
+Pi 5 machine. `make qemu-pi4` builds Circle for it (`tools/build_circle.sh
+qemu-pi4`, no QEMU USB fix) and boots `kernel8-rpi4.img` with
+`QEMU_MACHINE=raspi4b`. The kernel skips the USB host there. The check,
+`tools/qa/qemu_pi4.py`, waits for the start-up `board:` line and requires it
+to name a Pi 4 Model B with the BCM2711. The machine itself is not started
+under it.
 
 | Pi feature | Under QEMU |
 | --- | --- |

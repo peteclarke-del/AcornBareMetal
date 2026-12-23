@@ -124,6 +124,9 @@ Tested so far:
 
 - All three kernels build without warnings, and `make unit` and
   `make test-qa` pass.
+- The Pi 4 kernel starts in QEMU's `raspi4b` (`make qemu-pi4`) and reports a
+  Pi 4 Model B with the BCM2711. QEMU's Pi 4 has no USB or SD controller the
+  kernel can use, so nothing beyond the start-up runs there.
 - The Pi 3 kernel runs the whole machine, menu and remote display in QEMU's
   `raspi3b` (`make qemu-menu`, `make qemu-vnc`).
 
@@ -158,6 +161,7 @@ Build the Pi image with Circle, for one board or for all three:
 ```sh
 make pi-phase0 CIRCLEDIR=/path/to/circle   # the board CIRCLEDIR is configured for
 make pi-kernels                            # Pi 3B+, Pi 4 and Pi 5/500, building Circle as needed
+make qemu-pi4                              # start the Pi 4 image in QEMU's raspi4b
 ```
 
 [docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout

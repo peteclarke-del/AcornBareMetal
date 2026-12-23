@@ -1821,7 +1821,9 @@ void bbc_live_run(const bbc_live_devices &dev)
         resynced = 0;
 
         write_back_mmb();
-        (void)dev.usb->UpdatePlugAndPlay();
+        if (dev.usb != nullptr) {
+            (void)dev.usb->UpdatePlugAndPlay();
+        }
         attach_keyboard(dev);
         drain_keys(now_us());
         drain_remote();

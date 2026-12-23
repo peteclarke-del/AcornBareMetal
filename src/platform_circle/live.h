@@ -11,7 +11,7 @@ struct bbc_live_devices {
     CScreenDevice *screen;
     CSerialDevice *serial;
     CDeviceNameService *devices;
-    CUSBHCIDevice *usb;
+    CUSBHCIDevice *usb; /* null when the controller did not start */
     CInterruptSystem *interrupt;
 };
 

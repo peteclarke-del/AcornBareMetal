@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Boot a Circle kernel8.img in QEMU's raspi3b machine.
+# Boot a Circle kernel8.img in QEMU's raspi3b machine, or the raspi4b with
+# QEMU_MACHINE=raspi4b and a kernel8-rpi4.img.
 #
 # Usage: tools/run_qemu.sh [--headless] [kernel8.img]
 #
@@ -8,6 +9,8 @@
 # output goes to build/qemu-serial.log. QEMU exits when the kernel halts.
 #
 # Environment:
+#   QEMU_MACHINE  raspi3b (default) or raspi4b; QEMU's Pi 4 has no USB, so
+#                 the keyboard, mouse and network adapter are left out
 #   QEMU_SD       SD card image to use instead of build/qemu-sd.img
 #   QEMU_SERIAL   serial log to write instead of build/qemu-serial.log
 #   QEMU_TIMEOUT  seconds before QEMU is stopped (default 600)
@@ -61,6 +64,12 @@ if [ ! -f "$SD" ]; then
     mkfs.vfat -F 32 --offset 2048 -n ACORN "$SD" $(( (128 * 1024 * 1024 / 512 - 2048) / 2 )) >/dev/null
 fi
 
+MACHINE="${QEMU_MACHINE:-raspi3b}"
+USB_OPT=(-device usb-kbd -device usb-mouse)
+if [ "$MACHINE" != raspi3b ]; then
+    USB_OPT=()
+fi
+
 rm -f "$SERIAL"
 MONITOR_OPT=()
 if [ -n "${QEMU_MONITOR:-}" ]; then
@@ -76,11 +85,11 @@ if [ -n "${QEMU_VNC_PORT:-}" ]; then
 fi
 set +e
 flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" "$QEMU" \
-    -M raspi3b \
+    -M "$MACHINE" \
     -kernel "$KERNEL" \
     -global bcm2835-fb.xres=1280 -global bcm2835-fb.yres=720 \
     -drive file="$SD",if=sd,format=raw \
-    -device usb-kbd -device usb-mouse \
+    "${USB_OPT[@]}" \
     -serial file:"$SERIAL" \
     -semihosting \
     "${MONITOR_OPT[@]}" \

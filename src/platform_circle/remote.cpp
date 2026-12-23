@@ -50,7 +50,9 @@ static rfb_server_t *s_job_server;
 static uint8_t *s_job_canvas;
 static uint32_t s_job_palette[RFB_PALETTE];
 static int s_worker;
-static CBcmRandomNumberGenerator s_random;
+/* Made on first use: its registers are not there before the board is up, and
+ * not in QEMU's Pi 4. */
+static CBcmRandomNumberGenerator *s_random;
 
 static CNetSubSystem *s_net;
 static int s_on;
@@ -118,8 +120,11 @@ static void on_text(void *context, const char *text, size_t len)
 static void fill_random(void *context, uint8_t *out, size_t len)
 {
     (void)context;
+    if (s_random == nullptr) {
+        s_random = new CBcmRandomNumberGenerator;
+    }
     for (size_t i = 0; i < len; i += 4u) {
-        u32 r = s_random.GetNumber();
+        u32 r = s_random->GetNumber();
 
         for (size_t j = 0; j < 4u && i + j < len; j++) {
             out[i + j] = (uint8_t)(r >> (8u * j));
