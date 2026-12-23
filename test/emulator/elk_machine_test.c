@@ -163,6 +163,51 @@ static void test_plus1(void)
     elk_machine_destroy(m);
 }
 
+static void test_ap5(void)
+{
+    /* Write DDRB and ORB, read ORB back, then arm a timer that interrupts. */
+    static const uint8_t code[] = {
+        0xA9, 0xFF, 0x8D, 0xB2, 0xFC,       /* DDRB = &FF */
+        0xA9, 0xA5, 0x8D, 0xB0, 0xFC,       /* ORB = &A5 */
+        0xAD, 0xB0, 0xFC, 0x8D, 0x00, 0x03, /* read it back */
+        0xA9, 0xC0, 0x8D, 0xBE, 0xFC,       /* enable T1 */
+        0xA9, 0x20, 0x8D, 0xB4, 0xFC,       /* T1 low */
+        0xA9, 0x00, 0x8D, 0xB5, 0xFC,       /* T1 high: start */
+        0x58};                              /* CLI */
+    elk_machine_t *m = elk_machine_create();
+
+    memset(os, 0xEA, sizeof os);
+    memcpy(os, code, sizeof code);
+    os[sizeof code] = 0x4C;
+    os[sizeof code + 1] = (uint8_t)(sizeof code);
+    os[sizeof code + 2] = 0xC0;
+    os[0x0100] = 0xEE;                  /* IRQ: INC &0301, then RTI */
+    os[0x0101] = 0x01;
+    os[0x0102] = 0x03;
+    os[0x0103] = 0xAD;
+    os[0x0104] = 0xB4;                  /* LDA &FCB4 clears the flag */
+    os[0x0105] = 0xFC;
+    os[0x0106] = 0x40;
+    os[0x3FFC] = 0x00;
+    os[0x3FFD] = 0xC0;
+    os[0x3FFE] = 0x00;
+    os[0x3FFF] = 0xC1;
+    CHECK(elk_machine_load_system_rom(m, os, sizeof os) == 0);
+    elk_machine_set_expansions(m, ELK_EXP_AP5);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    elk_machine_run_cycles(m, 2000);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0xA5);
+    CHECK(elk_machine_peek_memory(m, 0x0301) == 1);
+    elk_machine_destroy(m);
+
+    m = elk_machine_create();
+    CHECK(elk_machine_load_system_rom(m, os, sizeof os) == 0);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    elk_machine_run_cycles(m, 2000);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0xFF);
+    elk_machine_destroy(m);
+}
+
 /* Ticks to run 100 passes of INC counter, DEY, BNE in mode 6, after mapping
  * a Slogger board if one is fitted. */
 static uint64_t loop_ticks(elk_board_t board, int option, int unrestricted,
@@ -227,6 +272,7 @@ int main(void)
     test_rom_paging();
     test_plus3_registers();
     test_plus1();
+    test_ap5();
     test_turbo_boards();
     if (failures != 0)
     {

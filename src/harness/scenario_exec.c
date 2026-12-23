@@ -689,6 +689,10 @@ static bbc_scenario_exec_result_t configure_profile(
             {
                 flags |= ELK_EXP_PLUS3;
             }
+            if (strstr(equals, "ap5") != NULL)
+            {
+                flags |= ELK_EXP_AP5;
+            }
             acorn_machine_set_expansions(machine, flags);
         }
         else if (strcmp(token, "language") == 0)

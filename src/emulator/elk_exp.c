@@ -15,6 +15,7 @@ void elk_exp_init(elk_exp_t *e)
 {
     memset(e, 0, sizeof(*e));
     wd1770_init(&e->wdc);
+    elk_ap5_init(&e->ap5);
     memset(e->joy, 128, sizeof(e->joy));
 }
 
@@ -33,6 +34,7 @@ static void plus3_control(elk_exp_t *e, uint8_t value, uint64_t now)
 void elk_exp_reset(elk_exp_t *e, int cold)
 {
     (void)cold;
+    elk_ap5_reset(&e->ap5);
     e->adc_done = 0;
     e->adc_data = 0;
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
@@ -59,6 +61,13 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
             *value &= (uint8_t)~((e->buttons & 2u) != 0u ? 0x20u : 0u);
             return 1;
         }
+    }
+    if ((e->flags & ELK_EXP_AP5) != 0u && addr >= ELK_AP5_VIA &&
+        addr < ELK_AP5_VIA + 16u)
+    {
+        elk_ap5_run(&e->ap5, now);
+        *value = elk_ap5_read(&e->ap5, addr & 15u, effects);
+        return 1;
     }
     if ((e->flags & ELK_EXP_PLUS3) != 0u && addr >= PLUS3_FDC &&
         addr < PLUS3_FDC + 4u)
@@ -94,6 +103,12 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
             e->printer_strobes++;
         }
     }
+    if ((e->flags & ELK_EXP_AP5) != 0u && addr >= ELK_AP5_VIA &&
+        addr < ELK_AP5_VIA + 16u)
+    {
+        elk_ap5_run(&e->ap5, now);
+        elk_ap5_write(&e->ap5, addr & 15u, value);
+    }
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
     {
         if (addr == PLUS3_CONTROL)
@@ -118,4 +133,14 @@ int elk_exp_nmi(elk_exp_t *e, uint64_t now)
         wd1770_run(&e->wdc, now);
     }
     return wd1770_nmi(&e->wdc);
+}
+
+int elk_exp_irq(elk_exp_t *e, uint64_t now)
+{
+    if ((e->flags & ELK_EXP_AP5) == 0u)
+    {
+        return 0;
+    }
+    elk_ap5_run(&e->ap5, now);
+    return elk_ap5_irq(&e->ap5);
 }

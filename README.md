@@ -72,7 +72,9 @@ between them.
   Cassette loads and saves through the ULA at 1200 baud. The Slogger
   Master RAM Board (normal, turbo and 64K shadow) and the OSTC give 2 MHz RAM
   as the real boards do; "Unrestricted 2 MHz" in the menu is not real
-  hardware. The AP5 is not modelled yet.
+  hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
+  SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot);
+  its Tube connector reads as empty.
 - The three BBC models have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to
@@ -360,7 +362,7 @@ goes in slot 15), with `DFS223.ROM` in slot 14; a 16 KB MOS 2.00 also works,
 with BASIC in a slot of its own. The Master 128 defaults to `MOS320.ROM`, the
 whole 128 KB system ROM. The Electron
 defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
-`[electron]` section sets `plus1 = on` and `plus3 = on` for the expansions
+`[electron]` section sets `plus1 = on`, `plus3 = on` and `ap5 = on` for the expansions
 (also in the menu), with their ROMs in slots as `slotN = file`: the Plus 1
 ROM in slot 12, the ADFS ROM of the Plus 3 in a slot such as 4, and cartridge
 ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =

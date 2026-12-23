@@ -14,15 +14,20 @@
  * The Plus 3 puts a WD1770 at &FCC4 with a drive control latch at &FCC0, the
  * same bits as the B+'s disc interface: bits 0 and 1 select the drive, bit 2
  * the side, bit 3 single density and bit 5 low resets the chip. The chip's
- * INTRQ and DRQ are wired to NMI. Time is counted in 2 MHz ticks. */
+ * INTRQ and DRQ are wired to NMI.
+ *
+ * The AP5 (elk_ap5.h) puts a 6522 at &FCB0 whose interrupt joins IRQ.
+ * Time is counted in 2 MHz ticks. */
 
 #include <stddef.h>
 #include <stdint.h>
 
+#include "elk_ap5.h"
 #include "wd1770.h"
 
 #define ELK_EXP_PLUS1 0x01u
 #define ELK_EXP_PLUS3 0x02u
+#define ELK_EXP_AP5 0x04u
 
 #define ELK_EXP_PRINTER_MAX 4096u
 
@@ -30,6 +35,7 @@ typedef struct
 {
     unsigned flags;
     wd1770_t wdc;
+    elk_ap5_t ap5;
     uint8_t drive_control;
 
     uint8_t joy[4];         /* ADC channels, 128 at the centre */
@@ -52,5 +58,8 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now);
 
 /* Run timed devices up to 'now'; the level of the NMI line. */
 int elk_exp_nmi(elk_exp_t *e, uint64_t now);
+
+/* The level an expansion adds to the IRQ line. */
+int elk_exp_irq(elk_exp_t *e, uint64_t now);
 
 #endif

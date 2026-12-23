@@ -424,7 +424,8 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 
 static void update_irq(elk_machine_t *m)
 {
-    int level = elk_ula_irq(&m->ula);
+    int level = elk_ula_irq(&m->ula) != 0 ||
+                elk_exp_irq(&m->exp, m->cycles) != 0;
 
     if (level != m->last_irq)
     {
@@ -843,6 +844,22 @@ void elk_machine_set_expansions(elk_machine_t *m, unsigned flags)
     if (m != NULL)
     {
         m->exp.flags = flags;
+    }
+}
+
+int elk_machine_attach_mmb(elk_machine_t *m, const mmc_backing_t *backing,
+                           int writable)
+{
+    return m != NULL && backing != NULL
+               ? elk_ap5_attach_card(&m->exp.ap5, backing, writable)
+               : -1;
+}
+
+void elk_machine_detach_mmb(elk_machine_t *m)
+{
+    if (m != NULL)
+    {
+        elk_ap5_detach_card(&m->exp.ap5);
     }
 }
 

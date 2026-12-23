@@ -52,6 +52,11 @@ void elk_machine_set_slot_ram(elk_machine_t *machine, int slot);
 /* Fit expansion boards: a mask of ELK_EXP_* flags. */
 void elk_machine_set_expansions(elk_machine_t *machine, unsigned flags);
 
+/* The SD card on the AP5 user port; the AP5 must be fitted to use it. */
+int elk_machine_attach_mmb(elk_machine_t *machine,
+                           const mmc_backing_t *backing, int writable);
+void elk_machine_detach_mmb(elk_machine_t *machine);
+
 /* Turbo boards. All of them give the CPU RAM that runs at 2 MHz and that the
  * ULA does not see, so a screen cannot live in the shadowed range.
  *   Slogger Master RAM Board: option 0 normal (transparent), 1 turbo (static

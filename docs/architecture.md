@@ -554,6 +554,14 @@ and 3 (front), and a 16 KB cartridge shows in both slots of its socket. A ROM
 smaller than 16 KB repeats to fill its slot. Bytes sent to the port are
 collected for scenarios.
 
+The AP5 (`elk_ap5.c`) has one 6522 at `&FCB0`, run from the 1 MHz bus clock
+(every second tick), with T1, T2, the shift register and its interrupt joined
+to IRQ. Port B and CB1/CB2 are the user port, wired as on the BBC: an SD card
+(`sdcard.c`, `mmc_volume.c`) sees MOSI on PB0, the clock on PB1 and CB1, and
+returns MISO on CB2, so the "U" MMFS build works by bit banging or through
+the shift register. The Tube at `&FCE0` is absent and reads `&FF`. The VIA
+code is a compact copy of the BBC user VIA's timer and shift register logic.
+
 ## 3. Sideways ROM and RAM design
 
 Sideways support is a memory-controller feature, not a file-loader feature.

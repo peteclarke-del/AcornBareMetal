@@ -174,6 +174,8 @@ def builtin_alias(rel: pathlib.PurePosixPath) -> str | None:
             return "mmfs_rom"
         if lower[-1] == "mammfs.rom":
             return "mmfs_master_rom"
+        if lower[-1] == "emmfs.rom":
+            return "emmfs_rom"
     return None
 
 

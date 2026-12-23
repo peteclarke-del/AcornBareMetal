@@ -246,7 +246,8 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *m, int drive)
 int acorn_machine_attach_mmb(acorn_machine_t *m, const mmc_backing_t *backing,
                              int writable)
 {
-    return BBC_ONLY(m, bbc_machine_attach_mmb(m->bbc, backing, writable), -1);
+    return EITHER(m, bbc_machine_attach_mmb(m->bbc, backing, writable),
+                  elk_machine_attach_mmb(m->elk, backing, writable));
 }
 
 void acorn_machine_detach_mmb(acorn_machine_t *m)
@@ -254,6 +255,10 @@ void acorn_machine_detach_mmb(acorn_machine_t *m)
     if (m->kind == ACORN_BBC)
     {
         bbc_machine_detach_mmb(m->bbc);
+    }
+    else
+    {
+        elk_machine_detach_mmb(m->elk);
     }
 }
 

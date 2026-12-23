@@ -1,0 +1,45 @@
+# Save a BASIC program to an MMB through the AP5 user port card and MMFS, then
+# load it back after a cold reset.
+id: electron.ap5.mmfs_save_load
+tags: electron, ap5, mmc, mmfs
+model: electron
+requires: electron_os_basic_rom, emmfs_rom, synthetic_mmb
+timeout_fields: 1500
+profile: slots=4:emmfs_rom expansions=ap5
+run_in: both
+
+steps:
+  insert mmc synthetic_mmb
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  expect_text "MMBDISC0"
+  type "*DIN 1"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "MMBDISC1"
+  type "10 PRINT \"MMB ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  type "*DIN 0"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  type "*DIN 1"
+  press RETURN
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "MMB ROUNDTRIP"
+  expect_text "MMB ROUNDTRIP"
