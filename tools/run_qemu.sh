@@ -15,6 +15,8 @@
 #   QEMU_SERIAL   serial log to write instead of build/qemu-serial.log
 #   QEMU_TIMEOUT  seconds before QEMU is stopped (default 600)
 #   QEMU_MONITOR  Unix socket for the QEMU monitor, so a test can send keys
+#   QEMU_QMP      Unix socket for QMP, so a test can press and release keys
+#                 one at a time
 #   QEMU_VNC_PORT host port forwarded to the Pi's VNC port 5900 on 127.0.0.1;
 #                 adds a USB network adapter on QEMU's user network. Circle's
 #                 USB networking needs a QEMU with its dwc2 fix (see
@@ -78,6 +80,9 @@ rm -f "$SERIAL"
 MONITOR_OPT=()
 if [ -n "${QEMU_MONITOR:-}" ]; then
     MONITOR_OPT=(-monitor "unix:$QEMU_MONITOR,server,nowait")
+fi
+if [ -n "${QEMU_QMP:-}" ]; then
+    MONITOR_OPT+=(-qmp "unix:$QEMU_QMP,server,nowait")
 fi
 PLUGIN_OPT=()
 if [ -n "${QEMU_PLUGIN:-}" ]; then

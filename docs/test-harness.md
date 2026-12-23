@@ -211,9 +211,10 @@ warm-up and then 100 fields counted:
 | `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |
 
 The three programs are the `!BOOT` file of a generated DFS disc with boot
-option 3 (`*EXEC !BOOT`); the script holds SHIFT+BREAK through QEMU's monitor
-once the keyboard has attached and the machine has settled, which boots the
-disc, and the warm-up is counted from that key press. Two screendumps inside
+option 3 (`*EXEC !BOOT`). Once the keyboard has attached and the machine has
+settled, the script presses SHIFT+BREAK through QMP, releases BREAK five
+fields later (the machine resets on the release) and keeps SHIFT down through
+the boot, which boots the disc; the warm-up is counted from the release. Two screendumps inside
 the window must differ by at least 200 pixels for the programs and stay the
 same at idle, and the MODE 2 picture must show at least six colours, so a
 program that did not start fails the run instead of being measured as idle.

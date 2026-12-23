@@ -50,8 +50,11 @@ NM = os.environ.get("PREFIX64", "aarch64-none-elf-") + "nm"
 # Fields from the keyboard attaching to the machine being at its prompt.
 SETTLE_FIELDS = 200
 
-# How long SHIFT+BREAK is held, in guest milliseconds.
-SHIFT_HOLD_MS = 15000
+# A program is booted by SHIFT+BREAK. BREAK is held for a few fields, well
+# short of the two seconds that open the menu, and the machine resets when
+# it is released; SHIFT stays down through the boot.
+BREAK_FIELDS = 5
+SHIFT_FIELDS = 750
 
 # Guest time per instruction is 2^3 ns. The live loop paces itself on the
 # guest clock and always runs a field, so only its wait for the next field's
@@ -260,6 +263,22 @@ class Monitor:
             pass
 
 
+class Qmp(Monitor):
+    """QMP, for keys pressed and released one at a time; the monitor's
+    sendkey releases every key it pressed at once."""
+
+    def __init__(self, path: pathlib.Path, process: subprocess.Popen):
+        super().__init__(path, process)
+        self.command(json.dumps({"execute": "qmp_capabilities"}))
+
+    def keys(self, names: list, down: bool) -> None:
+        events = [{"type": "key", "data": {
+            "down": down, "key": {"type": "qcode", "data": name}}}
+            for name in names]
+        self.command(json.dumps({"execute": "input-send-event",
+                                 "arguments": {"events": events}}))
+
+
 def run_scenario(scenario: Scenario, window: int, mark: str,
                  scratch: pathlib.Path) -> dict:
     card = make_card(scenario, scratch)
@@ -268,10 +287,11 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
     trigger = scratch / "trigger"
     serial = scratch / "serial.log"
     monitor_path = scratch / "monitor"
+    qmp_path = scratch / "qmp"
     plugin = (f"{PLUGIN},mark={mark},warm={scenario.warm},window={window},"
               f"trigger={trigger},out={out},progress={progress}")
     env = dict(os.environ, QEMU_SD=str(card), QEMU_SERIAL=str(serial),
-               QEMU_MONITOR=str(monitor_path),
+               QEMU_MONITOR=str(monitor_path), QEMU_QMP=str(qmp_path),
                QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "1500"),
                QEMU_EXTRA=f"-icount {ICOUNT}", QEMU_PLUGIN=plugin)
     trigger.unlink(missing_ok=True)
@@ -282,11 +302,13 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
         env=env, stdout=subprocess.DEVNULL, start_new_session=True)
     try:
         monitor = Monitor(monitor_path, process)
+        qmp = Qmp(qmp_path, process)
         # A program is started by BREAK with SHIFT held, which boots the
         # disc; the warm-up is counted from there. A scenario without a
         # program starts counting at once and needs no key.
         waiting = scenario.program is not None
         attached = None
+        break_up = shift_up = None
         if not waiting:
             trigger.touch()
         shot_at = [scenario.warm + window // 10,
@@ -298,11 +320,17 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
                 attached = seen
             if waiting and attached is not None and \
                     seen >= attached + SETTLE_FIELDS:
-                # SHIFT stays down for the boot; QEMU's hold time is in
-                # guest milliseconds.
-                monitor.command(f"sendkey shift-f12 {SHIFT_HOLD_MS}")
-                trigger.touch()
+                qmp.keys(["shift", "f12"], True)
+                break_up = seen + BREAK_FIELDS
                 waiting = False
+            if break_up is not None and seen >= break_up:
+                qmp.keys(["f12"], False)
+                trigger.touch()
+                break_up = None
+                shift_up = seen + SHIFT_FIELDS
+            if shift_up is not None and seen >= shift_up:
+                qmp.keys(["shift"], False)
+                shift_up = None
             if shot_at and reached >= shot_at[0]:
                 shot = scratch / f"shot{len(shots)}.ppm"
                 monitor.command(f'screendump "{shot}"')
