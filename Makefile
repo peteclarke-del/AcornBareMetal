@@ -34,7 +34,7 @@ HARNESS_SOURCES := \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c
 
-HARNESS_HEADERS := $(wildcard src/harness/*.h src/platform/*.h src/emulator/*.h src/frontend/*.h) \
+HARNESS_HEADERS := $(wildcard src/harness/*.h src/platform/*.h src/emulator/*/*.h src/frontend/*.h) \
 	src/cpu/qe6502/include/qe6502/qe6502.h
 
 BUILD_DIR := build
