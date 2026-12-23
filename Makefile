@@ -4,7 +4,7 @@ CFLAGS ?= -std=c17 -O3 -DNDEBUG -flto -Wall -Wextra -Wpedantic
 LDFLAGS ?= -flto
 
 CPPFLAGS += -D_POSIX_C_SOURCE=200809L -DQE6502_NO_ABI=1 \
-            -Isrc/harness -Isrc/platform -Isrc/emulator -Isrc/frontend \
+            -Isrc/harness -Isrc/platform -Isrc/emulator -Isrc/emulator/shared -Isrc/frontend \
             -Isrc/cpu/qe6502/include -Itest/cpu/klaus2m5
 
 HARNESS_SOURCES := \
@@ -16,7 +16,7 @@ HARNESS_SOURCES := \
 	src/harness/trace.c \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
-	src/emulator/acorn_machine.c \
+	src/emulator/shared/acorn_machine.c \
 	src/emulator/elk_machine.c src/emulator/elk_exp.c src/emulator/elk_ap5.c \
 	src/emulator/elk_ula.c src/emulator/elk_tape.c \
 	src/emulator/elk_timing.c \
@@ -25,11 +25,11 @@ HARNESS_SOURCES := \
 	src/emulator/bbc_machine.c \
 	src/emulator/bbc_video.c \
 	src/emulator/i8271.c \
-	src/emulator/wd1770.c \
-	src/emulator/sdcard.c \
-	src/emulator/tape.c \
-	src/emulator/mmc_volume.c \
-	src/emulator/sn76489.c src/emulator/audio_ring.c \
+	src/emulator/shared/wd1770.c \
+	src/emulator/shared/sdcard.c \
+	src/emulator/shared/tape.c \
+	src/emulator/shared/mmc_volume.c \
+	src/emulator/sn76489.c src/emulator/shared/audio_ring.c \
 	src/platform/platform_host.c \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c
@@ -70,9 +70,9 @@ RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
 RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
-	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c src/emulator/audio_ring.c \
-	src/emulator/sdcard.c src/emulator/tape.c src/emulator/mmc_volume.c \
-	src/emulator/acorn_machine.c \
+	src/emulator/i8271.c src/emulator/shared/wd1770.c src/emulator/sn76489.c src/emulator/shared/audio_ring.c \
+	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
+	src/emulator/shared/acorn_machine.c \
 	src/emulator/elk_machine.c src/emulator/elk_exp.c src/emulator/elk_ap5.c src/emulator/elk_tape.c src/emulator/elk_ula.c src/emulator/elk_timing.c src/emulator/elk_text.c src/emulator/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
@@ -179,9 +179,9 @@ $(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/i8271.c src/emulator/i8271.h
 elkap5: $(ELK_AP5_TEST_BIN)
 	$(ELK_AP5_TEST_BIN)
 
-$(ELK_AP5_TEST_BIN): test/emulator/elk_ap5_test.c src/emulator/elk_ap5.c src/emulator/elk_ap5.h src/emulator/sdcard.c src/emulator/mmc_volume.c Makefile
+$(ELK_AP5_TEST_BIN): test/emulator/elk_ap5_test.c src/emulator/elk_ap5.c src/emulator/elk_ap5.h src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_ap5_test.c src/emulator/elk_ap5.c src/emulator/sdcard.c src/emulator/mmc_volume.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_ap5_test.c src/emulator/elk_ap5.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
 
 elkmachine: $(ELK_MACHINE_TEST_BIN)
 	$(ELK_MACHINE_TEST_BIN)
@@ -193,9 +193,9 @@ $(ELK_MACHINE_TEST_BIN): test/emulator/elk_machine_test.c $(MACHINE_SOURCES) $(H
 elktape: $(ELK_TAPE_TEST_BIN)
 	$(ELK_TAPE_TEST_BIN)
 
-$(ELK_TAPE_TEST_BIN): test/emulator/elk_tape_test.c src/emulator/elk_tape.c src/emulator/elk_tape.h src/emulator/tape.c src/emulator/tape.h Makefile
+$(ELK_TAPE_TEST_BIN): test/emulator/elk_tape_test.c src/emulator/elk_tape.c src/emulator/elk_tape.h src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_tape_test.c src/emulator/elk_tape.c src/emulator/tape.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_tape_test.c src/emulator/elk_tape.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
 
 elkkeys: $(ELK_KEYS_TEST_BIN)
 	$(ELK_KEYS_TEST_BIN)
@@ -228,9 +228,9 @@ $(ELK_ULA_TEST_BIN): test/emulator/elk_ula_test.c src/emulator/elk_ula.c src/emu
 acorn: $(ACORN_TEST_BIN)
 	$(ACORN_TEST_BIN)
 
-$(ACORN_TEST_BIN): test/emulator/acorn_machine_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(ACORN_TEST_BIN): test/emulator/shared/acorn_machine_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/acorn_machine_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/acorn_machine_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 via: $(VIA_TEST_BIN)
 	$(VIA_TEST_BIN)
@@ -243,23 +243,23 @@ sdcard: $(SDCARD_TEST_BIN)
 	rm -rf $(SDCARD_SCRATCH)
 	mkdir -p $(SDCARD_SCRATCH)
 	$(SDCARD_TEST_BIN) $(SDCARD_SCRATCH)
-	python3 test/emulator/check_volume.py $(SDCARD_SCRATCH)
+	python3 test/emulator/shared/check_volume.py $(SDCARD_SCRATCH)
 	rm -rf $(SDCARD_SCRATCH)
 
-$(SDCARD_TEST_BIN): test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/sdcard.h src/emulator/mmc_volume.c src/emulator/mmc_volume.h Makefile
+$(SDCARD_TEST_BIN): test/emulator/shared/sdcard_test.c src/emulator/shared/sdcard.c src/emulator/shared/sdcard.h src/emulator/shared/mmc_volume.c src/emulator/shared/mmc_volume.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/mmc_volume.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/sdcard_test.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
 
 sound: $(SOUND_TEST_BIN)
 	$(SOUND_TEST_BIN)
 
-$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/audio_ring.c src/emulator/audio_ring.h src/emulator/sn76489.h Makefile
+$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/shared/audio_ring.c src/emulator/shared/audio_ring.h src/emulator/sn76489.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/audio_ring.c -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/shared/audio_ring.c -o $@ $(LDFLAGS) -lm
 
-$(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/wd1770.c src/emulator/wd1770.h Makefile
+$(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/wd1770.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c -o $@ $(LDFLAGS)
 
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json

@@ -313,7 +313,7 @@ printer. The emulator captures bytes when a strobe edge occurs and can assert
 acknowledge or hold busy. `*PRINT`, VDU output and printer stream selection
 are handled by MOS; the model does not interpret printer control languages.
 
-**Floppy.** The WD1770 (`src/emulator/wd1770.c`) sits at `&FE28-&FE2B`,
+**Floppy.** The WD1770 (`src/emulator/shared/wd1770.c`) sits at `&FE28-&FE2B`,
 mirrored at `&FE2C-&FE2F`, with the drive control latch at `&FE24`: bits 0
 and 1 select drive 0 or 1, bit 2 low holds the chip in reset, bit 4 picks
 the side and bit 5 selects single density. INTRQ and DRQ are ORed onto NMI,
@@ -409,7 +409,7 @@ idles high when no VIA output drives it. `bbc_machine_attach_mmb` hooks a card
 to the user port and `bbc_machine_detach_mmb` removes it; the card sees every
 change of PB0 or the clock wire, and a cold reset powers it down.
 
-The card model (`src/emulator/sdcard.c`) is an SDHC card in SPI mode, driven
+The card model (`src/emulator/shared/sdcard.c`) is an SDHC card in SPI mode, driven
 one clock edge at a time. It samples MOSI on the rising edge and changes MISO
 after the falling edge. It finds a command by its start bit and sends
 responses as a bit stream, so MMFS can mix 1-bit, 7-bit and 8-bit clock
