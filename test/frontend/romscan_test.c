@@ -54,12 +54,13 @@ static void test_sideways(void)
     CHECK(info.lang == 1 && info.service == 1);
     CHECK(info.size == 0x4000u);
 
-    /* A service-only ROM with no version text shows its binary version. */
+    /* No version text, no version: the binary version byte is not a
+     * release number. */
     memset(image, 0, sizeof(image));
     header(0, 0x82, "DFS", NULL);
     identify(0x4000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_SIDEWAYS);
-    CHECK(strcmp(info.version, "v3") == 0);
+    CHECK(info.version[0] == '\0');
     CHECK(info.lang == 0 && info.service == 1);
 
     /* An 8 KB ROM, and a 16 KB image holding it in the upper half. */

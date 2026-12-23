@@ -61,11 +61,6 @@ static void sideways_info(const uint8_t *d, size_t len, size_t base,
     {
         (void)take_text(d, at + 1u, copy, out->version, sizeof(out->version));
     }
-    if (out->version[0] == '\0')
-    {
-        (void)bbc_snprintf(out->version, sizeof(out->version), "v%u",
-                           (unsigned)d[base + 8u]);
-    }
     if (out->title[0] == '\0')
     {
         (void)bbc_snprintf(out->title, sizeof(out->title), "ROM (%uK)",
