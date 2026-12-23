@@ -736,3 +736,226 @@ The constraints that follow from live participation:
   host's check is advisory.
 - Machine power is separate from the Pi's supply. Grounds are joined at one
   point and the 1 MHz bus buffer is not powered from the Pi.
+
+## 7. The Pi's GPIO header as a resource
+
+DPI video, a live bus and a serial console all want the same 40-way header.
+AHAL treats the header as a resource whose pins each have one owner; the claim
+rule is in the AHAL specification (section 3).
+
+On the Pi 3B+ and Pi 4, DPI is a 24-bit parallel RGB interface on GPIO 0 to 27
+under alternate function 2: GPIO 0 is the pixel clock, GPIO 1 data enable, GPIO
+2 vertical sync, GPIO 3 horizontal sync, and GPIO 4 to 27 the data lines
+DPI_D0 to DPI_D23 (V: Raspberry Pi documentation, display parallel
+interface). The GPU drives the display, but the pins are switched to
+alternate function 2 by a device tree overlay (`dpi24` for all of GPIO 0 to 27,
+`vga666` for GPIO 4 to 21) or by a `gpio=` line in `config.txt`, for example
+`gpio=0-27=a2` (V: Raspberry Pi documentation, display parallel interface and
+`config.txt` GPIO control).
+
+| `dpi_output_format` | Colour | GPIO the format uses | Leaves free |
+| --- | --- | --- | --- |
+| 2 | RGB565 | 0 to 19 | 20 to 27 |
+| 3 | RGB565 | 0 to 24 | 25 to 27 |
+| 4 | RGB565 | 0 to 25 (GPIO 4 is not used) | 26, 27 |
+| 5 | RGB666 | 0 to 21 | 22 to 27 |
+| 6 | RGB666 | 0 to 25 | 26, 27 |
+| 7 | RGB888 | 0 to 27 | none |
+
+V: the per-mode table in the display parallel interface page, read from the
+page revision before the Bookworm rewrite; the current page lists only the
+pin-to-function table. The Board C design uses format 2.
+
+Which pins are switched is the user's choice in `config.txt`. The stock
+overlays switch the whole group, so the group is claimed as a unit. A narrower
+`gpio=` list that switches only the pins Board C wires (GPIO 0 to 3 and the
+three colour MSBs) would leave the rest free for a live bus. Whether the
+firmware then drives the display correctly with the other data pins left as
+GPIO is U and is item 1 of section 12.
+
+What each mode removes from other uses:
+
+- GPIO 0 and 1 are the HAT ID EEPROM pins; GPIO 2 and 3 are I2C1.
+- GPIO 14 and 15 are the UART that a serial console uses, so serial and DPI
+  are exclusive. There is no serial lead on the test bench anyway.
+- GPIO 8 to 11 are SPI0 and GPIO 12, 13, 18, 19 are PWM and PCM.
+- A live bus such as the Tube or the 1 MHz bus needs most of the same group
+  (S: prior art). The Pi cannot carry both a DPI display and a header-attached
+  bus unless the display uses a narrow mode and the bus fits in the pins that
+  remain.
+
+AHAL therefore models each header pin as a resource with an owner: DPI,
+`bus`, serial or free. A provider declares the pins it needs. The resolver
+refuses an assignment that shares a pin and says which owner holds it (AHAL
+section 5). Diagnostics never use the header: they go to a file on the SD card
+and to the screen.
+
+The Pi 5, Pi 500 and Pi 500+ reach DPI through the RP1 chip, with the
+`vc4-kms-dpi-generic` overlay under Linux, and Circle has no driver for it (S:
+project notes; not checked in the Raspberry Pi documentation). On those boards
+15 kHz video is deferred, and with it the question of live bus work.
+
+## 8. 15 kHz RGB video output
+
+The original machines drove a 15 kHz monitor or television. The emulator can
+do the same from the Pi, for the whole Acorn 8-bit range. HDMI stays the
+default and the standard test output; this is an additional provider for the
+`video.out` choice in AHAL.
+
+### Source: the Pi's DPI
+
+DPI is driven by the GPU from `config.txt` and needs no Linux driver (V:
+Raspberry Pi documentation, display parallel interface). A bare-metal kernel
+such as Circle then draws into the firmware's frame buffer and needs no driver
+for the output (U: not read in Circle). The parameters: `enable_dpi_lcd=1`,
+`dpi_group=2`, `dpi_mode=87`, `dpi_output_format=2` and `dpi_timings`, plus
+`gpio=0-19=a2` to switch the pins (section 7). Both the `dpi_*` names and the
+`gpio` directive are in the legacy `config.txt` pages (V). The `dpi_timings` fields are, in order:
+horizontal active, horizontal sync polarity, front porch, sync pulse, back
+porch, then the vertical set in the same order, three zeros, the frame rate, a
+zero, the pixel clock in hertz and the aspect (V: legacy video options).
+
+Two things are not established and are the first test on hardware (U):
+
+- Whether the legacy DPI parameters still work on current firmware for the Pi
+  3B+ and Pi 4 when no KMS overlay is loaded. The documentation's DPI page notes
+  that the Bookworm and later KMS stack replaced them with an overlay; it does
+  not say whether the firmware path survives for a bare-metal kernel. Whether
+  `display_default_lcd=1` is needed for the frame buffer to appear on DPI, and
+  whether it also appears on HDMI at the same time, are also U.
+- Whether the firmware can produce an exact 16 MHz pixel clock. The clock is
+  divided from a PLL, so the achieved value is read back with a frequency
+  counter. A few tenths of a percent error still gives a legal monitor signal.
+
+Colour. The Acorn machines have one bit per colour channel and eight colours.
+DPI in RGB565 mode (`dpi_output_format` 2) puts the red MSB on GPIO 19, green on
+GPIO 14 and blue on GPIO 8 (V: the format 2 row of the pin table, with the
+default RGB order). Wiring only those three MSBs and
+leaving the other data pins open gives the eight colours, because the
+emulator's palette uses full-scale values and the MSB decides each channel
+(D).
+
+### Timing per machine
+
+A 16 MHz pixel clock with 1024 pixels per line gives the original 64 us line
+and a 15.625 kHz line rate. With 312 lines per frame the field rate is 16 000
+000 / (1024 times 312) = 50.08 Hz (D). Pixel positions use the original sync
+widths: horizontal sync 4.7 us is 75 pixels (V: B+ Service Manual, sync
+duration).
+
+| Machine | Standard | Line | Lines | Field | Pixel clock | `dpi_timings` start |
+| --- | --- | --- | --- | --- | --- | --- |
+| Electron | 50 Hz | 64 us | 312 | 50.08 Hz | 16 MHz | 800 1 40 75 109 272 1 8 3 29 |
+| BBC B, B+ | 50 Hz | 64 us | 312 | 50.08 Hz | 16 MHz | as above |
+| Master 128 | 50 Hz | 64 us | 312 | 50.08 Hz | 16 MHz | as above |
+| Master Compact | 50 Hz | 64 us | 312 | 50.08 Hz | 16 MHz | as above |
+| Atom | 60 Hz | 63.56 us | 262 | 60.05 Hz | 16 MHz | 800 1 40 75 102 224 1 6 3 29 |
+
+The 50 Hz timing is D: 800 active, 40 front, 75 sync and 109 back pixels total
+1024; vertically 272 active, 8 front, 3 sync and 29 back lines total 312. The
+firmware documents `pixel_freq` as the product of the two totals and the frame
+rate, which at 50 Hz gives 15 974 400 Hz, not 16 MHz. Put 16000000 in
+`pixel_freq` and 50 in `frame_rate`; whether the firmware uses the clock as
+given or recomputes it from the frame rate is U, and a clock 0.16 percent low
+is harmless to a monitor (V: legacy video options; D). Sync
+polarity, centring and the active window are set when a monitor is attached;
+the sync widths and porches here are starting values, not measured ones. The
+Electron's own line and field figures are not confirmed from its ULA text and
+are U; the same timing is assumed for all five machines because they share
+the BBC's 625-line, 312-line-per-field scan (D).
+
+The Atom's video chip is the MC6847, which scans one field of 262 lines 60
+times per second from a 3.579545 MHz clock at 227.5 clocks per line (V:
+Motorola MC6847 datasheet). That is 63.56 us per line and 60.05 Hz (D). A 1017 pixel line at
+16 MHz matches it (1017 times 262 gives 60.05 Hz). Whether a UK Atom runs at
+50 Hz with a different VDG clock is U, and the Atom mode is added after the
+BBC family.
+
+### Composite sync
+
+A monitor's DIN lead carries composite sync: horizontal and vertical sync
+superimposed, on pin 4 (V: Acorn Application Note 238; Master Series Service
+Manual). DPI delivers separate HSYNC (GPIO 3) and VSYNC (GPIO 2). Two ways to
+combine them:
+
+- An exclusive-OR gate on Board C (a 74AHCT86 class part, U: not read).
+- The `dpi_output_format` bit 8, documented as "combined syncs", which might put
+  composite sync on the data enable pin, GPIO 1, with no gate (V: the field
+  name; U: the waveform and its polarity, which must be seen on a scope).
+
+If the second works, Board C loses a gate and a GPIO input. Polarity is
+selected on Board C: the Acorn machines have a sync polarity link (Electron LK3,
+BBC link S31, Master LK5, Compact PL10), and the polarity a given monitor needs is
+U until one is attached.
+
+### Board C: DIN-6 TTL adapter
+
+Acorn's 6-pin DIN RGB socket is the same on the Electron, BBC B, B+, Master 128
+and Master Compact: pin 1 red, 2 green, 3 blue, 4 composite sync, 5 0 V, 6 +5
+V (V: Acorn Application Note 238; Master Compact Service Manual, SKT9). The
+levels are TTL, with RGB high true and sync either polarity by link (V: B+
+Service Manual: "TTL levels ... sync is link selectable as high or low true,
+pulse duration 4.7 microseconds"; Electron Service Manual). The BBC manual
+says pin 6 should not supply more than a few milliamps (V).
+
+```text
+ Pi GPIO header                          6-pin DIN socket (monitor lead)
+ GPIO19 (R MSB) --+                         1 R
+ GPIO14 (G MSB) --+--> 74AHCT244 (5 V) --+--> 2 G
+ GPIO 8 (B MSB) --+     series 100 ohm   |   3 B
+ GPIO 3 HSYNC --+                        |
+                +--> XOR (or GPIO1) ---> 4 sync (polarity jumper)
+ GPIO 2 VSYNC --+                           5 0 V
+                                            6 +5 V (not connected by default)
+```
+
+Board C is a small PCB in the family: a socket over the Pi's 40-way header
+(or a ribbon), one 5 V buffer and a gate, the DIN socket and a polarity
+jumper. The buffer is a 74AHCT244 or 74AHCT245 running at 5 V from the Pi's 5 V
+pin, so the output swings fully to 5 V and the Pi's pins never see the
+monitor's pin 6 (V: AHCT inputs accept TTL levels, VIH 2 V; a 3.3 V output is at least 2.62 V, V).
+Pin 6 is left unconnected by default, with a solder jumper, because a monitor
+may expect to supply or draw power there and the manual limits it to a few
+milliamps (U for any monitor). The series resistor is a placeholder: the input
+impedance of the target monitor is U. The Pi's GPIO has 3.3 V logic, so the
+buffer is the protection.
+
+### SCART and analogue
+
+A television or monitor with a SCART input takes analogue RGB at 0.7 V into 75
+ohm plus composite sync. Candidates:
+
+- RGB-Pi, Pi2SCART and similar DPI-to-analogue boards. They convert an RGB666
+  DPI signal and combine the syncs. Their pins and levels are U: manufacturer
+  documents were not found.
+- The VGA666 board, which wires GPIO 2 to 21 to a binary-weighted resistor ladder
+  at 700 mV into 75 ohm, with the Pi in output mode 5 (V: Fen Logic manual). It
+  needs the whole of GPIO 2 to 21, which is more than the one-bit signal needs.
+- A resistor network on Board C: one series resistor per colour from the MSB, of
+  about 278 ohm into 75 ohm (D: Rs = 3.3 / 0.7 times 75 minus 75), plus a sync
+  divider.
+
+SCART's signal pins are (S, standard EN 50049, not read for this document, U):
+15 red, 11 green, 7 blue, 20 composite video or sync, 16 fast blanking, 8
+function select, with grounds on the other pins. The blanking and function
+pins need levels set for a given television.
+
+### Composite as a first test
+
+The Pi 3B+ and Pi 4 have a 3.5 mm AV jack. On the Pi 4 composite is available
+only with `enable_tvout=1`, which turns HDMI off (V: Raspberry Pi
+documentation, config.txt video options), so it cannot be used while the
+standard HDMI monitor is the display. Progressive PAL (`sdtv_mode=18`) gives 50
+Hz frames (D: line count U). The Pi 500 has no composite output at all (V). The
+AV jack's pin order is U, taken from the Pi 4 schematic before a cable is made.
+
+Composite proves 50 Hz output and the emulator's pacing on a common television
+with no new hardware, and is the first step of section 10. It is not RGB
+quality and it is not available on the Pi 500.
+
+### Pi 5, Pi 500 and Pi 500+
+
+DPI on these boards runs through the RP1 chip and has no Circle driver. The
+Pi 500's only 15 kHz route is DPI over its header (it has no composite jack, V).
+This is deferred. Board C's design does not depend on it: the same GPIO
+signals feed the same buffer when a driver exists.
