@@ -75,12 +75,18 @@ between them.
 - The Pi can run headless as a remote machine: a VNC server on the USB
   Ethernet shows the screen and takes the keyboard and pasted text. Core 3
   encodes the updates, so a viewer does not disturb the 50 Hz machine.
+- MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
+  card on the user port, which serves a `BEEB.MMB` container through a
+  generated FAT32 volume. The scenario harness mounts one with `insert mmc`;
+  `tools/make_mmb.py` builds a container from `.ssd` images. On the Pi the
+  container stays on the SD card, is read a disc at a time and has its
+  changes written back in place (see [MMFS](#mmfs)).
 - A scenario test harness runs the same C engine on the host and in the Pi
   image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
   720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
   timers.
 
-Not modelled yet: the ADC and joysticks, the AMX mouse, MMC, SCSI
+Not modelled yet: the ADC and joysticks, the AMX mouse, SCSI
 hard discs, the Tube and the 1 MHz bus, the B+ 128K, Electron and other
 machines, UEF tapes, and tapes, named configurations and blank discs in the
 menu.
@@ -117,12 +123,17 @@ and running the checks on the board.
 
 `tools/make_card.py` builds a ready-to-boot SD card image: the Raspberry Pi
 firmware, the kernel, `config.txt`, `cmdline.txt`, the ROMs, and optionally a
-`config/acorn.ini` and disc images.
+`config/acorn.ini` and disc images. `--mmb BEEB.MMB` adds a container for
+MMFS as `MMC/BEEB.MMB`, the MMFS ROMs, and a configuration that mounts it
+and puts MMFS in the sideways slots; the image grows to hold it. The
+configuration gets a ROM section for each machine whose MMFS ROM is present,
+and that section replaces the machine's default ROM set.
 
 ```sh
 make card                                    # writes build/acorn-card.img
 tools/make_card.py --machine bplus --remote on --hostname beeb \
     --disc elite.ssd --drive0 game.ssd --roms path/to/roms
+tools/make_card.py --mmb BEEB.MMB            # card with MMFS and a container
 tools/make_card.py --list                    # candidate SD card devices
 sudo tools/make_card.py --device /dev/sdX    # build and write the card
 ```
@@ -163,7 +174,8 @@ and B+ it takes slot 14 and DFS moves to 13. On the Master 128 the DFS in
 the system ROM is above slot 8, where `MAMMFS.ROM` goes, so type `*MMFS`.
 The menu's "MMC card" row browses the SD card for a file ending `.MMB` (Delete
 takes the card out), and "Write protect" below it stops MMFS writing; both
-take effect with "Apply and reset".
+take effect with "Apply and reset". `tools/make_card.py --mmb BEEB.MMB`
+writes all of the above.
 
 The file is fixed in size and never loaded whole. The Pi reads the 8 KB
 header and each 200 KB disc the first time MMFS touches it, on the second
@@ -175,6 +187,8 @@ the changed 512-byte blocks only, and sooner when you open the menu or reset.
 Switching the Pi off before then loses the last save. If a write fails the
 card row of the menu shows "NOT SAVED", the log names it, and the Pi keeps
 trying. A card that cannot be saved stays in place until it can be.
+`tools/make_mmb.py` builds a container from `.ssd` images; it will not
+replace an existing file without `--force`.
 
 ### Remote display
 
@@ -270,9 +284,6 @@ write. `tools/make_sd.py` builds a card from the asset index; `--drive0
 disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file.
 With `RUNNER.TXT` on the card the image runs that test suite instead, and
 with neither a configuration nor `OS12.ROM` it runs the platform checks.
-
-On the Pi SD card the MMC container is `/roms/mmc/BEEB.MMB` and the MMFS
-Master ROM is in `/roms/`.
 
 `tools/fetch_firmware.sh` fetches the BBC-side ROMs that PiTubeDirect and
 Pi1MHz publish into `pitubedirect/` and `pi1mhz/`. Rerun it to pick up

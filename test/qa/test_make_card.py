@@ -14,6 +14,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "qa"))
 
 import fat_image  # noqa: E402
 import make_card  # noqa: E402
+import make_sd  # noqa: E402
 
 
 def disk(**over) -> dict:
@@ -92,6 +93,16 @@ class Config(unittest.TestCase):
             "# Acorn machine configuration", "machine = bplus",
             "drive0 = DISCS/A.SSD", "remote = on", "remote_password = pw",
             "hostname = beeb", "ip = 10.0.0.5", "dns = 10.0.0.1"])
+
+    def test_make_sd_mmb_config(self):
+        text = make_sd.mmb_config({"MMFS.ROM", "MAMMFS.ROM", "DFS223.ROM"})
+        lines = text.splitlines()
+        self.assertEqual(lines[:2], ["# Acorn machine configuration",
+                                     "mmb = MMC/BEEB.MMB"])
+        self.assertIn("slot8 = MAMMFS.ROM", lines)
+        self.assertIn("slot13 = DFS223.ROM", lines)
+        self.assertNotIn("slot13 = DNFS.ROM", lines)
+        self.assertEqual(make_sd.mmb_config(set()).count("["), 0)
 
     def test_not_wanted_by_default(self):
         self.assertFalse(make_card.wants_config(self.args(), {}))

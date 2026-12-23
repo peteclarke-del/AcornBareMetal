@@ -6,6 +6,11 @@ cmdline.txt, the ROMs (from the asset index, a folder, or NAME=PATH pairs), an
 optional config/acorn.ini and any disc images. The result is a partitioned
 FAT32 image; with --device it is also written to an SD card.
 
+--mmb adds an MMB container for MMFS as MMC/BEEB.MMB, with the MMFS ROMs and a
+configuration that mounts it. It writes a ROM section for each machine whose
+MMFS ROM is present, and those sections replace the default ROM set of that
+machine: the sideways slots hold only what the section names.
+
 The firmware comes from --firmware DIR, else from build/firmware/, which is
 filled once from the raspberrypi/firmware repository at the revision pinned
 in external/circle/boot/Makefile. The kernel is built for the Pi 3 unless
@@ -19,6 +24,7 @@ Usage:
       [--remote-password PW] [--hostname NAME]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
+      [--mmb BEEB.MMB]
   tools/make_card.py --list
   tools/make_card.py --device /dev/sdX [--yes] [--force-large]   (as root)
 """
@@ -216,10 +222,15 @@ def check_settings(args: argparse.Namespace) -> None:
         raise CardError("--ip and --netmask go together")
 
 
-def generate_config(args: argparse.Namespace, drives: dict[int, str]) -> str:
+def generate_config(args: argparse.Namespace, drives: dict[int, str],
+                    roms: dict[str, pathlib.Path] | None = None) -> str:
+    """The configuration for the options given. With --mmb, roms says which
+    ROMs are on the card, so MMFS can be put in the machines' slots."""
     lines = ["# Acorn machine configuration"]
     if args.machine:
         lines.append(f"machine = {args.machine}")
+    if args.mmb:
+        lines.append(f"mmb = {make_sd.MMB_CARD_PATH}")
     for number in sorted(drives):
         lines.append(f"drive{number} = {drives[number]}")
     if args.remote:
@@ -232,11 +243,14 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str]) -> str:
         value = getattr(args, key)
         if value:
             lines.append(f"{key} = {value}")
+    if args.mmb:
+        # The sections follow the global keys.
+        lines += make_sd.mmb_sections(set(roms or {}))
     return "\n".join(lines) + "\n"
 
 
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
-    return bool(drives or args.machine or args.remote or args.remote_password
+    return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
                 or args.hostname or args.ip or args.netmask or args.gateway
                 or args.dns)
 
@@ -257,6 +271,12 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     if not kernel.is_file():
         raise CardError(f"{kernel}: kernel not found")
     roms = find_roms(args)
+    if args.mmb:
+        if not args.mmb.is_file():
+            raise CardError(f"{args.mmb}: no such file")
+        size = args.mmb.stat().st_size
+        if size < 512 or size > make_sd.MMB_MAX_BYTES:
+            raise CardError(f"{args.mmb}: not a usable MMB size")
 
     files: list[tuple[str, bytes]] = [(n, p.read_bytes()) for n, p in firmware]
     files.append(("kernel8.img", kernel.read_bytes()))
@@ -280,14 +300,23 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         if number is not None:
             drives[number] = f"DISCS/{name}"
 
+    if args.mmb:
+        files.append((make_sd.MMB_CARD_PATH, args.mmb.read_bytes()))
+        if not {"MMFS.ROM", "MAMMFS.ROM"} & set(roms):
+            print("note: no MMFS ROM found; the card has the MMB but no ROM "
+                  "to read it")
+
     if args.config:
         files.append(("config/acorn.ini", args.config.read_bytes()))
     elif wants_config(args, drives):
-        files.append(("config/acorn.ini", generate_config(args, drives).encode()))
+        files.append(("config/acorn.ini", generate_config(args, drives, roms).encode()))
 
     image = args.image
     image.parent.mkdir(parents=True, exist_ok=True)
-    fat_image.create_image(image, args.size_mb)
+    size_mb = args.size_mb or 512
+    if args.mmb and args.size_mb is None:
+        size_mb += args.mmb.stat().st_size // (1 << 20) + 1
+    fat_image.create_image(image, size_mb)
     volume = fat_image.FatVolume(image)
     try:
         for name, data in files:
@@ -295,7 +324,7 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     finally:
         volume.close()
 
-    print(f"card image: {image} ({args.size_mb} MB)")
+    print(f"card image: {image} ({size_mb} MB)")
     for _, card_name, _ in make_sd.CARD_ROMS:
         print(f"  {card_name:12} {'found' if card_name in roms else 'missing'}")
     machines = bootable_machines(roms)
@@ -459,7 +488,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--image", type=pathlib.Path,
                    default=ROOT / "build" / "acorn-card.img")
-    p.add_argument("--size-mb", type=int, default=512)
+    p.add_argument("--size-mb", type=int,
+                   help="image size (default: 512, plus the MMB)")
+    p.add_argument("--mmb", type=pathlib.Path,
+                   help="MMB container for the MMC card (MMFS)")
     p.add_argument("--firmware", type=pathlib.Path,
                    help="folder with bootcode.bin, start.elf, fixup.dat")
     p.add_argument("--kernel", type=pathlib.Path, help="kernel8.img to use")

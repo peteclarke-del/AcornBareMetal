@@ -198,10 +198,10 @@ $BBC_TEST_ASSETS/
   golden/                    private frame hashes, audio captures and reference data
 ```
 
-On the bare-metal SD card the runtime layout is fixed at
-`/roms/mmc/BEEB.MMB` (FAT is case-insensitive), with the MMFS Master ROM in
-`/roms/`. The test packer copies the same layout to a work directory; the live
-file at `/roms/mmc/BEEB.MMB` is never modified by a test.
+On the bare-metal SD card the MMB is wherever `mmb` in `config/acorn.ini`
+names it (`tools/make_card.py` puts it at `MMC/BEEB.MMB`) and the MMFS ROMs
+are in the root as `MMFS.ROM` and `MAMMFS.ROM`. Tests copy the assets and
+never write to the original.
 
 The index maps logical names used by scenarios, for example
 `master128_system_rom`, `amx_mouse_rom`, `view_disc`, `master512_rom`,
@@ -502,6 +502,11 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 User VIA's card socket. After the scenario the runner hashes the asset again
 and fails the run if it changed. `tools/make_mmb.py` builds an MMB from
 `.ssd` images; the `synthetic_mmb` fixture is made with it.
+
+`tools/make_sd.py --mmb FILE` and `tools/make_card.py --mmb FILE` put a
+container on a card as `MMC/BEEB.MMB` with the MMFS ROMs and a configuration
+that mounts it. QEMU runs leave assets over 32 MB off the card, so the 100 MB
+real container is tested on the host only.
 
 | Test ID | Scenario file | Main asset | Pass condition |
 | --- | --- | --- | --- |
