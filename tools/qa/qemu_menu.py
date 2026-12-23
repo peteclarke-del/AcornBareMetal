@@ -36,6 +36,7 @@ BUILD = ROOT / "build"
 CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
+BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
@@ -281,6 +282,9 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     open_page(machine, "settings")
     machine.key("ret")
     machine.wait_for("menu: Saved to config/acorn.ini")
+    time.sleep(1)
+    machine.command(f'screendump "{BOX_PICTURE}"')
+    machine.key("ret")  # dismisses the message box
 
     if have_mmfs:
         machine.key("esc")

@@ -396,6 +396,8 @@ static void test_bad_folders(void)
     /* A folder that fails to list leaves the browser where it was. */
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Cannot read that folder"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!screen_has("Cannot read") && screen_has("Folder: /"));
     CHECK(menu.folder[0] == '\0' && menu.entry_count == 5);
 
     press(BBC_MENU_KEY_DOWN, 2);
@@ -403,6 +405,8 @@ static void test_bad_folders(void)
     CHECK(screen_has("Folder: /many"));
     CHECK(menu.entry_count == BBC_MENU_ENTRIES);
     CHECK(screen_has("Too many files"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!screen_has("Too many files"));
     /* A list longer than the screen shows which way it scrolls. */
     CHECK(menu.text[BBC_MENU_ROWS - 1][BBC_MENU_COLS - 2] == BBC_GLYPH_DOWN);
     CHECK(menu.text[1][BBC_MENU_COLS - 2] == ' ');
@@ -416,6 +420,7 @@ static void test_bad_folders(void)
         snprintf(menu.entries[cursor].name, BBC_CONFIG_PATH_MAX, "broken");
         press(BBC_MENU_KEY_ENTER, 1);
         CHECK(screen_has("Cannot read that folder"));
+        press(BBC_MENU_KEY_ENTER, 1);
         CHECK(menu.cursor == cursor && menu.top == top);
         CHECK(screen_has("Folder: /many"));
     }
@@ -563,6 +568,34 @@ static void test_mmb_fault(void)
           !screen_has("NOT SAVED"));
 }
 
+static void test_message_box(void)
+{
+    open_menu();
+    bbc_menu_set_status(&menu, "Could not save the settings");
+    CHECK(screen_has("Could not save the") && screen_has("settings"));
+    CHECK(screen_has("[ OK ]"));
+    /* The box is framed and drawn light on dark, over the page. */
+    for (int row = 0; row < BBC_MENU_ROWS; row++) {
+        if (strstr(menu.text[row], "[ OK ]") != NULL) {
+            const char *at = strstr(menu.text[row], "[ OK ]");
+            CHECK(menu.cell[row][at - menu.text[row]] == BBC_MENU_CELL_SELECTED);
+            CHECK(menu.cell[row][at - menu.text[row] - 3] == BBC_MENU_CELL_TITLE);
+        }
+        CHECK(strchr(menu.text[row], BBC_GLYPH_TL) == NULL ||
+              strchr(menu.text[row], BBC_GLYPH_TR) != NULL);
+    }
+    CHECK(screen_has("Resume"));
+    /* Esc closes the box, not the menu; then the keys work again. */
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE);
+    CHECK(!screen_has("[ OK ]") && screen_has("Resume"));
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
+    /* A long message wraps inside the box. */
+    bbc_menu_set_status(&menu, "Cannot read the SD card: it was removed");
+    CHECK(screen_has("Cannot read the SD card:") && screen_has("it was removed"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(!screen_has("it was removed"));
+}
+
 static void test_usb_keys(void)
 {
     CHECK(bbc_menu_usb_key(0x04, 0) == 'a');
@@ -661,6 +694,7 @@ int main(void)
     test_mmb();
     test_mmb_fault();
     test_electron_expansions();
+    test_message_box();
     test_usb_keys();
     test_navigation();
     if (failures != 0) {

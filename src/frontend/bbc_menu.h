@@ -141,7 +141,8 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);
 /* The configuration as edited, with the disc changes. */
 const bbc_config_t *bbc_menu_config(const bbc_menu_t *menu);
 int bbc_menu_drive(const bbc_menu_t *menu);
-/* A line for the foot of the screen, such as an error from the host. */
+/* A message to show in a box over the page, such as an error from the host.
+ * The next key dismisses it. */
 void bbc_menu_set_status(bbc_menu_t *menu, const char *text);
 /* What the Remote display row shows while it is on, such as
  * "On  10.0.2.15:5900" or "On  waiting for network". It is kept until

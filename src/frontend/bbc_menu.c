@@ -927,6 +927,12 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
     bbc_menu_action_t action = BBC_MENU_NONE;
     row_t row;
 
+    /* A message box takes the next key. */
+    if (menu->status[0] != '\0')
+    {
+        menu->status[0] = '\0';
+        return BBC_MENU_NONE;
+    }
     switch (key)
     {
     case BBC_MENU_KEY_UP:
@@ -1325,6 +1331,77 @@ static const char *page_title(const bbc_menu_t *menu)
     return k_titles[menu->page];
 }
 
+/* Message box: width of its text, and the most lines it holds. */
+#define BOX_TEXT 26
+#define BOX_LINES 6
+
+/* A framed message with an OK button, centred over the page. */
+static void draw_box(bbc_menu_t *menu)
+{
+    const char *text = menu->status;
+    char lines[BOX_LINES][BOX_TEXT + 1];
+    int count = 0;
+    int width = BOX_TEXT + 4;
+    int left = (BBC_MENU_COLS - width) / 2;
+    int top;
+    int row;
+
+    while (*text != '\0' && count < BOX_LINES)
+    {
+        size_t n = strlen(text);
+        size_t cut;
+
+        if (n > BOX_TEXT)
+        {
+            cut = BOX_TEXT;
+            while (cut > 0 && text[cut] != ' ')
+            {
+                cut--;
+            }
+            if (cut == 0)
+            {
+                cut = BOX_TEXT;
+            }
+        }
+        else
+        {
+            cut = n;
+        }
+        memcpy(lines[count], text, cut);
+        lines[count++][cut] = '\0';
+        text += cut;
+        while (*text == ' ')
+        {
+            text++;
+        }
+    }
+    top = (BBC_MENU_ROWS - (count + 5)) / 2;
+    for (row = 0; row < count + 5; row++)
+    {
+        int y = top + row;
+        char edge = row == 0 ? BBC_GLYPH_TL : row == count + 4 ? BBC_GLYPH_BL
+                                                               : BBC_GLYPH_VLINE;
+
+        memset(menu->cell[y] + left, BBC_MENU_CELL_TITLE, (size_t)width);
+        memset(menu->text[y] + left, ' ', (size_t)width);
+        if (row == 0 || row == count + 4)
+        {
+            memset(menu->text[y] + left, BBC_GLYPH_HLINE, (size_t)width);
+        }
+        menu->text[y][left] = edge;
+        menu->text[y][left + width - 1] =
+            row == 0 ? BBC_GLYPH_TR : row == count + 4 ? BBC_GLYPH_BR
+                                                       : BBC_GLYPH_VLINE;
+        if (row >= 2 && row < count + 2)
+        {
+            put_at(menu, y, left + 2, lines[row - 2], BOX_TEXT);
+        }
+    }
+    row = top + count + 3;
+    memcpy(menu->text[row] + left + (width - 6) / 2, "[ OK ]", 6);
+    memset(menu->cell[row] + left + (width - 6) / 2, BBC_MENU_CELL_SELECTED, 6);
+}
+
 void bbc_menu_render(bbc_menu_t *menu)
 {
     char line[BBC_MENU_COLS + 1];
@@ -1369,6 +1446,8 @@ void bbc_menu_render(bbc_menu_t *menu)
     {
         put_row(menu, BBC_MENU_ROWS - 2, BBC_MENU_CELL_DIM, menu->board_info);
     }
-    put_at(menu, BBC_MENU_ROWS - 1, 1, menu->status, BBC_MENU_COLS - 4);
-    menu->cell[BBC_MENU_ROWS - 1][0] = BBC_MENU_CELL_DIM;
+    if (menu->status[0] != '\0')
+    {
+        draw_box(menu);
+    }
 }

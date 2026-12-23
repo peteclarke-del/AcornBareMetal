@@ -91,7 +91,8 @@ menu switches between them.
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
   box on switches. Up and Down move and wrap, a letter jumps to the next row
   that starts with it, Enter or Right opens a row, Left or Backspace goes up
-  a page, and Esc or F11 closes the menu from any page.
+  a page, and Esc or F11 closes the menu from any page. Errors and notices
+  appear in a framed box that any key dismisses.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

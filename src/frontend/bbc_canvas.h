@@ -32,6 +32,13 @@
 #define BBC_GLYPH_ARROW '\x03'
 #define BBC_GLYPH_UP '\x04'
 #define BBC_GLYPH_DOWN '\x05'
+#define BBC_GLYPH_HLINE '\x06'
+#define BBC_GLYPH_VLINE '\x07'
+#define BBC_GLYPH_TL '\x08'
+#define BBC_GLYPH_TR '\x0B'
+#define BBC_GLYPH_BL '\x0C'
+#define BBC_GLYPH_BR '\x0D'
+#define BBC_GLYPH_LAST '\x0D'
 
 #define BBC_CANVAS_GLYPH_WIDTH 8
 #define BBC_CANVAS_GLYPH_HEIGHT 16
