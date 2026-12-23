@@ -468,3 +468,271 @@ under the keep-out.
 | Tact switch | 1 | Pairing |
 | LED | 1 | Status |
 | Pin header, 2 by 3 | 1 | Debug UART and spare |
+
+## 5. Machine adapters
+
+One Board A, one adapter per machine. An adapter carries the machine's
+keyboard connector, the pull-ups and diodes that machine needs, an
+identification EEPROM, and the glue logic for machines whose keyboard is not a
+raw matrix. Each adapter is a small PCB in the family that plugs into the
+standard adapter connector.
+
+```text
+        +-------------------------------+
+        | Board A                       |
+        | Pico / Pico 2 / Pico 2 W      |
+        +---------------+---------------+
+                        | 40-way standard adapter connector
+     +------------+-----+------+--------------+--------------+
+     | Electron   | BBC B / B+ | Master 128   | Atom         |
+     | 22-way     | 17-way     | 2 x 15-way   | (U)          |
+     |            | slow bus   | raw matrix   |              |
+     +------------+------------+--------------+--------------+
+                    Master Compact: keyboard connector U
+```
+
+In all adapters the two directions are the same: the adapter's scan lines are
+outputs from Board A and its sense lines are inputs. Board A takes the machine's
+side of the keyboard connector, not the keyboard's side: the original
+keyboard stays on its cable and the Pi's emulator replaces the machine.
+
+### Electron
+
+Connector. 22-way, pin 1 nearest the ESCAPE key (S: a third-party teardown).
+Read from the Electron Service Manual (part 0405001, issue 2, keyboard
+schematic): pin 1 BREAK, 2 CAPS LOCK LED, 3 0 V, 4 +5 V, 5 to 8 D0 to D3, 9 to
+17 A13 down to A5, 18 to 22 A0 to A4. The order of A0 to A4 on pins 18 to 22 is
+read from a schematic image and is U until checked on the cable.
+
+Circuit (V: same schematic). A 14 by 4 matrix: columns are A0 to A13 with a 1N4148
+in series with each, rows are D0 to D3, each pulled to +5 V by 15 kohm on the
+keyboard board. The scan is active low: drive one column low and a pressed key
+on it pulls its row low. BREAK is a switch from pin 1 to 0 V with no pull-up.
+The caps lock LED and a 470 ohm resistor run from +5 V to pin 2, so the LED
+lights when pin 2 is pulled low. There are 54 populated positions plus BREAK;
+the manual says 56 keys and the difference is U.
+
+| Adapter signal | Connector pin | Standard connector | Drive or read |
+| --- | --- | --- | --- |
+| A0 to A13 | 18 to 22, 17 to 9 | S0 to S13 | Open drain low, released between scans |
+| D0 to D3 | 5 to 8 | R0 to R3 | 5 V in through the buffer |
+| CAPS LED | 2 | LED0 | FET to ground |
+| BREAK | 1 | BRK | Board A pull-up; switch to ground |
+| +5 V, 0 V | 4, 3 | pin 1, ground | Fused keyboard supply |
+
+Drive (D). The diodes isolate the columns, so a released line is harmless: with
+the line open the diode is reverse biased. A line pulled low sinks only the
+pull-up current of a pressed row, 0.33 mA per row, so no power driver is
+needed. Read: the sense margin through the diode is thin (section 4); measure
+it first. All 20 signal pins fit Board A through the standard connector with
+S14, S15 and R4 to R7 unused; the Electron adapter could be wired straight to
+GPIO but uses the same shift registers so one Board A layout serves every
+machine.
+
+The service manual says the Electron will not run without its keyboard
+connected (V, section 4). This matters only if a real machine is wired to the
+original keyboard at the same time; Board A replaces the machine.
+
+### BBC Model B and B+
+
+The BBC keyboard is a free-running scanner on its own board, not a raw matrix
+(V: A. D. Derrick, A Hardware Guide for the BBC Microcomputer, section 3.10).
+The keyboard board has a 74LS163 counter clocked from the 1 MHz clock, a 7445
+decoder driving ten column lines, a 74LS251 eight-input selector, a 74LS30 that
+raises the key-pressed line, three LEDs and the loudspeaker, behind a 17-way
+connector PL13 (V: B+ Service Manual parts list). The machine loads the counter
+through PA0 to PA3, picks the row through PA4 to PA6, reads the result on PA7
+and receives the key-pressed signal on CA2 of the System VIA.
+
+An adapter that replaces the machine end of this keyboard must therefore
+behave as a bus master: drive the seven data lines, the counter load or enable
+strobe and a 1 MHz clock, and read the result and the key-pressed line.
+
+| Function | Count | Standard connector |
+| --- | --- | --- |
+| Counter value and row select (PA0 to PA6) | 7 outputs | S0 to S6 |
+| Keyboard enable | 1 output | S7 |
+| 1 MHz clock | 1 output | AUX0, from a PIO state machine |
+| Key state (PA7) and key pressed (CA2) | 2 inputs | R0, R1 |
+| Caps lock, shift lock and cassette LEDs | 3 outputs | LED0 to LED2 |
+| BREAK | 1 | BRK |
+| 0 V and +5 V | 2 | |
+
+These add up to the 17 wires of PL13 (D), but the pin-by-pin assignment is a
+schematic image that has not been transcribed: U, from the Service Manual's keyboard
+circuit. The keyboard board is Schottky TTL, so it needs pull-ups on the
+adapter's open-drain lines and a 5 V clock, which the AUX0 line reaches
+through a 74AHCT buffer on the adapter.
+
+The eight start-up links on the keyboard board (V: Hardware Guide, section 4)
+present themselves to MOS as keys at internal key numbers &02 to &09. They are
+not normally fitted on a Model B. The bridge reports them through the matrix
+report's link byte; a DIP switch on the adapter or configuration in the bridge
+supplies them. Whether the B+ has the same links is U. LED polarity and the
+series resistors are U.
+
+### Master 128
+
+The Master 128's keyboard is a raw matrix on two 15-pin Molex connectors, PL11
+and PL24, with the scan encoder IC16 on the main board (V: Master Series Service
+Manual, keyboard section). Columns are open collector, rows have pull-ups to
+the encoder's supply, and the matrix is 8 rows by 13 or more columns.
+
+| PL11 | Signal | PL24 | Signal |
+| --- | --- | --- | --- |
+| 1 | C6 | 1 | C8 |
+| 2 | BAT | 2 | C7 |
+| 3 | R0 | 3 | C3 |
+| 4 | R6 | 4 | C1 |
+| 5 | R7 | 5 | R5 |
+| 6 | R2 | 6 | R4 |
+| 7 | R1 | 7 | R3 |
+| 8 | C11 | 8 | "C" (digit lost) |
+| 9 | C10 | 9 | SHIFT LOCK |
+| 10 | C12 | 10 | CAPS LOCK |
+| 11 | C0 | 11 | POWER |
+| 12 | C2 | 12 | "S" (digit lost) |
+| 13 | C9 | 13 | KBD SW |
+| 14 | C4 | 14 | 0VB |
+| 15 | C5 | 15 | +5VB |
+
+The extracted text lost the digits of the two entries on PL24 pins 8 and 12.
+They are likely C13 and C14, since the manual elsewhere lists C0 to C14, and are
+U until the figure is read. The meaning of BAT and KBD SW is U.
+
+The adapter reads the matrix directly: 15 scan outputs, 8 sense inputs and
+three LEDs, 26 signals, plus BREAK, which on the Master is a separate switch
+with a mechanical lock. That does not fit the 26 GPIOs of a Pico beside the
+other duties, which is why Board A scans through shift registers. The matrix
+has no diodes, so open-drain scan lines are required. The row pull-up values
+are inside the encoder and are U; Board A's sense buffers see them through the
+keyboard cable at 5 V. The Master has no start-up links: its configuration is
+in battery-backed CMOS RAM (the emulator already models this).
+
+The Master's rollover is two keys (V). A
+variant of the Master has the encoder on the keyboard and a 17-way connector
+(V: service manual section 7.1.8); it is not covered by this adapter.
+
+### Master Compact
+
+The Compact uses the Master 128 matrix and the same slow-bus protocol (S: a
+jsbeeb issue flags the position of "@" as unverified). Its keyboard support
+chips are on the main board, with eight row inputs and a key-detect line on CA2
+(V: Master Compact Service Manual, keyboard). Its keyboard connector pin list is
+a figure that is not readable as text: U. The Compact has no start-up links
+(its configuration is in an I2C EEPROM), no user port, no 1 MHz bus and no Tube.
+
+### Atom
+
+The Atom reads its keyboard through an 8255: port A bits 0 to 3 select one of
+ten rows, port B bits 0 to 5 read six columns, bits 6 and 7 read CTRL and
+SHIFT, and port C bit 6 reads REPT (S: MAME `atom.cpp`). That is 10 rows, 6
+columns, three modifier lines, REPT and BREAK, about 20 signals if the row decoder
+is on the main board (U). No Atom manual with the keyboard connector was read:
+the connector, the decoder part and the supply are U. The adapter is expected to
+use the standard connector with a ten-line scan and six-line sense, and is
+designed last.
+
+### Reference table
+
+| Machine | Matrix | Scan | Sense | LEDs | Other | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Electron | 14 by 4, diodes | 14 | 4 | 1 | BREAK | First; pinout V from schematic, order U |
+| BBC B, B+ | Slow bus | 7 plus enable | 2 | 3 | 1 MHz clock, links, BREAK | Pinout U |
+| Master 128 | 15 by 8 raw | 15 | 8 | 3 | BREAK | Two pins U |
+| Master Compact | As Master | | | | | Connector U |
+| Atom | 10 by 6 | 10 | 8 | | REPT, BREAK | Connector U |
+
+## 6. Board B: the universal expansion bridge
+
+A separate and later project, in outline only. Intended scope:
+
+- Electron: the 50-way expansion connector, Plus 1, Plus 3, ROM cartridges,
+  sideways RAM and ROM boards, the AP5, the Slogger Master RAM Board, the OSTC
+  and the 1 MHz bus.
+- BBC: the 1 MHz bus, the User Port, ROM and expansion facilities.
+- Other machines through their own adapters as support develops.
+
+### What USB cannot do
+
+The expansion bus has real-time timing. A 6502 bus cycle is a microsecond or
+less. The Pi cannot answer individual cycles over USB, and a Pico must not
+wait for the Pi to answer a bus transaction. The USB link carries inventory,
+configuration, status and bulk ROM transfer. That is all.
+
+### Parts
+
+```text
+ Pi GPIO header                                     machine connector
++---------------+   +--------------+   +--------------------------+
+| core on a     |   | level        |   | CPLD or FPGA             |
+| dedicated CPU +-->| shifters     +-->| address decode, data     +--> bus
+| lockstep      |   | 3.3 V to 5 V |   | buffering, direction,    |    transceivers
++---------------+   +--------------+   | timing, isolation        |
+                                       +------------+-------------+
+ Pi USB                                             |
++---------------+   +--------------+                | enable, status
+| host          |<->| management   |<---------------+
++---------------+   | Pico 2       |
+                    +--------------+
+```
+
+| Function | Candidate | Status |
+| --- | --- | --- |
+| Level shifting between the Pi and the board | Fixed-direction buffers; the choice depends on the signal speed | U: not selected |
+| Bus logic | CPLD or small FPGA with 5 V tolerant or buffered I/O | U: not selected |
+| Bus transceivers | Direction-controlled 5 V parts with output enable | U: not selected |
+| Management | Pico 2 on USB, using the same vendor interface and AHAL messages as Board A | design |
+| Isolation | Output enable on every transceiver, forced off by a pull-up and by a watchdog | design |
+
+Prior art for the arrangement: PiTubeDirect, which uses two chips as level
+shifters between the Pi's GPIO and the Tube connector (S: README), and Pi1MHz
+for the 1 MHz bus, which serves bus cycles from the Pi's fast interrupt (V:
+source). Neither design's timing was read for this document.
+
+### Three physical modes
+
+| Mode | Meaning | Needs |
+| --- | --- | --- |
+| ROM import | Read a physical ROM and map the image in the emulator | Pico management; local logic to read |
+| Peripheral bridge | Local logic answers supported transactions for a real peripheral | Local bus logic |
+| True bus passthrough | The physical hardware takes part in the bus | Local bus logic, real-time Pi side |
+
+The menu and the inventory keep these distinct. A ROM import does not make the
+physical ROM part of every bus access.
+
+### Live participation and the Pi's pins
+
+Live participation needs the Pi's own GPIO, driven from a dedicated core and
+kept in lockstep with real time while the device is in use. That changes the
+emulation loop: today each 20 ms field runs as a burst of about 10 ms and then
+waits, so the emulated CPU runs ahead of the wall clock inside a field. A
+machine with a live device cannot run ahead. The [AHAL
+specification](ahal.md) says what changes.
+
+It also changes which Pi boards can do the job. The bus uses most of the
+header, and so does the 15 kHz video output (section 8). A Pi 4 can run one or
+the other on the shared pins, not both, unless the video mode and the bus fit
+the pins left over. On the Pi 5, Pi 500 and Pi 500+ the header is driven
+through the RP1 I/O chip, and the access latency available to a bare-metal
+bus engine is U. Whether live bus participation is worth supporting on those
+boards is an open question (section 11).
+
+### Electrical safety
+
+Acorn expansion connectors carry more than 5 V logic, and some pins carry
+power that needs special handling. The interface needs a verified connector
+pinout, a power-domain analysis, level translation, bus transceivers with
+direction control, contention protection, safe handling of external supplies
+and grounds, and a clear reset and isolation strategy. Physical providers
+start electrically isolated; enabling one is an explicit user action.
+
+The constraints that follow from live participation:
+
+- No GPIO of the Pi or the Pico meets a 5 V or higher line directly.
+- A 6502 cycle is about a microsecond, so every bus decision is made in the
+  CPLD, never in software over USB.
+- Two drivers must never be enabled on one line. The CPLD enforces it; the
+  host's check is advisory.
+- Machine power is separate from the Pi's supply. Grounds are joined at one
+  point and the 1 MHz bus buffer is not powered from the Pi.
