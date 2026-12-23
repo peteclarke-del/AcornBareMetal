@@ -78,7 +78,7 @@ int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
         state->m_hidden = 0u;
     }
     state->m_held = (uint8_t)m;
-    memcpy(out, keys, 6u);
+    memmove(out, keys, 6u);
     if (state->m_hidden) {
         for (unsigned i = 0; i < 6u; i++) {
             if (out[i] == USAGE_M) {

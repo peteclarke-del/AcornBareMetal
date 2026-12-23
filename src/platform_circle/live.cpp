@@ -10,6 +10,7 @@ extern "C" {
 #include "bbc_config.h"
 #include "bbc_fps.h"
 #include "bbc_keysym.h"
+#include "bbc_keychord.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
 #include "elk_keys.h"
@@ -91,6 +92,7 @@ static uint8_t s_net_address[4][4];
 static int s_was_serving;
 static CCharGenerator s_canvas_font;
 static bbc_fps_t s_fps;
+static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
 static int s_paste_cr; /* the last pasted byte was CR, across chunks */
 static unsigned s_remote_key_wait; /* fields before the next viewer key */
 
@@ -242,6 +244,7 @@ static void attach_keyboard(const bbc_live_devices &dev)
     if (keyboard != nullptr && keyboard != s_keyboard) {
         memset(&s_usb_keys, 0, sizeof(s_usb_keys));
         memset(&s_last_report, 0, sizeof(s_last_report));
+        bbc_break_drop(&s_chord, BBC_BREAK_SRC_USB);
         memset(&s_irq_last, 0, sizeof(s_irq_last));
         ((CUSBKeyboardDevice *)keyboard)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
@@ -250,27 +253,40 @@ static void attach_keyboard(const bbc_live_devices &dev)
     }
 }
 
+/* BREAK on either machine: the matrix survives, so SHIFT+BREAK works. */
+static void do_break(void)
+{
+    if (s_machine != nullptr) {
+        acorn_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
+        flush_mmb();
+        log_line("live: BREAK");
+    }
+}
+
+/* BREAK is not a matrix key here: bbc_break_set() times it, and it resets
+ * on release or opens the menu after a hold. */
 static void machine_key(void *context, int key, int down)
 {
     (void)context;
-    if (s_machine == nullptr) {
+    if (s_machine == nullptr || key == BBC_KEY_BREAK) {
         return;
     }
     if (acorn_machine_kind(s_machine) == ACORN_ELECTRON) {
-        key = key == BBC_KEY_BREAK ? BBC_KEY_BREAK : elk_key_from_bbc_ikn(key);
+        key = elk_key_from_bbc_ikn(key);
         if (key == ELK_KEY_NONE) {
             return;
         }
-        if (key == ELK_KEY_BREAK) {
-            key = BBC_KEY_BREAK;
-        }
     }
-    if (key != BBC_KEY_BREAK) {
-        (void)acorn_machine_key(s_machine, key, down);
-    } else if (down != 0) {
-        /* The matrix survives, so SHIFT+BREAK works. */
-        acorn_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
-        flush_mmb();
+    (void)acorn_machine_key(s_machine, key, down);
+}
+
+/* A BREAK source changes. A release that ends a short press resets the
+ * machine, unless the menu is up. */
+static void break_key(uint8_t source, int down)
+{
+    if (bbc_break_set(&s_chord, source, down) == BBC_BREAK_RESET &&
+        !s_menu_open) {
+        do_break();
     }
 }
 
@@ -1154,6 +1170,7 @@ static void open_menu(void)
     /* Let go of every key the machine sees held. */
     bbc_keymap_usb_report(&s_usb_keys, 0, none, machine_key, nullptr);
     bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
+    bbc_break_clear(&s_chord);
     bbc_menu_open(&s_menu, &s_config);
     if (s_machine == nullptr) {
         bbc_menu_set_status(&s_menu, s_build_note);
@@ -1171,6 +1188,7 @@ static void close_menu(void)
         menu_status("No machine: choose a system ROM, then apply");
         return;
     }
+    bbc_break_clear(&s_chord);
     /* Keys still held from the menu are not pressed on the machine. */
     s_usb_keys.modifiers = s_last_report.modifiers;
     memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
@@ -1367,8 +1385,13 @@ static void drain_remote(void)
         s_remote_key_wait--;
     }
     while (s_remote_key_wait == 0u && bbc_remote_take_key(&keysym, &down)) {
+        int shift;
+
         if (keysym == 0u) {
             bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
+            bbc_break_drop(&s_chord, BBC_BREAK_SRC_REMOTE);
+        } else if (bbc_keysym_bbc(keysym, &shift) == BBC_KEY_BREAK) {
+            break_key(BBC_BREAK_SRC_REMOTE, down);
         } else if (keysym == BBC_KEYSYM_F11) {
             if (down) {
                 toggle_menu();
@@ -1462,20 +1485,29 @@ static int repeats(int key)
            key == BBC_MENU_KEY_PAGE_UP || key == BBC_MENU_KEY_PAGE_DOWN;
 }
 
-/* F11 opens and closes the menu. Otherwise keys go to the menu while it is
- * open and to the machine while it is not. */
+/* F11 and Alt+M open and close the menu. Otherwise keys go to the menu while
+ * it is open and to the machine while it is not. */
 static void drain_keys(uint64_t now)
 {
     while (s_report_head != s_report_tail) {
         unsigned head = s_report_head;
         usb_report report = s_reports[head];
         usb_report prev = s_last_report;
+        int alt_m;
+        int breaking = 0;
 
         DataMemBarrier();
         s_report_head = (head + 1u) % REPORT_RING;
+        /* Alt+M is the menu's, so M is kept from the machine and the menu. */
+        alt_m = bbc_chord_alt_m(&s_chord, report.modifiers, report.keys,
+                                report.keys);
+        for (unsigned i = 0; i < 6u; i++) {
+            breaking |= bbc_keymap_usb(report.keys[i]) == BBC_KEY_BREAK;
+        }
+        break_key(BBC_BREAK_SRC_USB, breaking);
         s_last_report = report;
-        if (has_usage(report.keys, BBC_MENU_USB_HOTKEY) &&
-            !has_usage(prev.keys, BBC_MENU_USB_HOTKEY)) {
+        if (alt_m || (has_usage(report.keys, BBC_MENU_USB_HOTKEY) &&
+                      !has_usage(prev.keys, BBC_MENU_USB_HOTKEY))) {
             if (s_menu_open) {
                 close_menu();
             } else {
@@ -1877,6 +1909,9 @@ void bbc_live_run(const bbc_live_devices &dev)
         attach_keyboard(dev);
         drain_keys(now_us());
         drain_remote();
+        if (bbc_break_tick(&s_chord) == BBC_BREAK_MENU) {
+            toggle_menu();
+        }
         if (s_menu_open && fields % REMOTE_INFO_FIELDS == 0u) {
             remote_info();
         }
@@ -1890,6 +1925,10 @@ void bbc_live_run(const bbc_live_devices &dev)
                 s_presenter.draw_menu(fb, &s_menu);
                 s_menu_dirty = 0;
             }
+        } else if (bbc_break_holding(&s_chord)) {
+            /* BREAK held: the machine stands still, as in reset. */
+            memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
+            audio = AUDIO_FIELD;
         } else {
             if (was_open) {
                 s_presenter.invalidate();
