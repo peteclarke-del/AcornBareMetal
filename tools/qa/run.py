@@ -167,6 +167,9 @@ def referenced_assets(
     return sorted(name for name in names if name in assets)
 
 
+CARD_ASSET_MAX = 32 << 20
+
+
 def card_extension(path: str) -> str:
     """The asset's own extension when it fits 8.3, so the runner can still
     tell a .dsd or .adl image by its name; BIN otherwise."""
@@ -194,6 +197,9 @@ def run_qemu(args: argparse.Namespace, suite: str,
     map_lines = []
     for number, name in enumerate(referenced_assets(scenario_paths, assets)):
         resolved, size, sha256 = assets[name]
+        if pathlib.Path(resolved).stat().st_size > CARD_ASSET_MAX:
+            # Too big for the test card: the scenario reports NOT RUN.
+            continue
         card_name = f"A{number:03d}.{card_extension(resolved)}"
         files.append((card_name, pathlib.Path(resolved).read_bytes()))
         fields = [card_name]
@@ -211,7 +217,10 @@ def run_qemu(args: argparse.Namespace, suite: str,
         runner_args += ["--scenario", card_name]
     files.append(("RUNNER.TXT", (" ".join(runner_args) + "\n").encode()))
 
-    size_mb = max(64, sum(len(data) for _, data in files) // (1 << 20) + 32)
+    need_mb = sum(len(data) for _, data in files) // (1 << 20) + 32
+    size_mb = 64
+    while size_mb < need_mb:
+        size_mb *= 2
     fat_image.create_image(sd_path, size_mb)
     volume = fat_image.FatVolume(sd_path)
     try:

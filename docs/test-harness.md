@@ -129,7 +129,8 @@ machine.
 extension when it fits 8.3 and `.BIN` otherwise, listed in `ASSETS.TXT`)
 and the runner arguments (`RUNNER.TXT`) to `build/scenarios-qemu.sd.img`,
 boots the image, and reads the JSONL results back from `RESULTS.TXT` on the
-card, falling back to the serial log. The report is
+card, falling back to the serial log. Assets over 32 MiB stay off the card,
+so a scenario that needs one (the real `BEEB.MMB`) reports `NOT RUN` there. The report is
 `build/scenarios-qemu.json`, in the same form as a host run. Scenario steps
 drive the emulated keyboard inside the image, as on the host.
 
