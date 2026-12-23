@@ -257,6 +257,21 @@ asks you to type the device name, then verifies what it wrote. On other
 systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
 or balenaEtcher.
 
+### Testing on a Pi 4
+
+1. Build and write the card: `sudo tools/make_card.py --device /dev/sdX`, and
+   answer the questions (the remote display is on by default).
+2. Connect the Pi 4's Ethernet to the network.
+3. Connect a display to HDMI0, the socket beside the USB-C power input, and
+   power up.
+4. Point a VNC viewer at `<hostname>.local:5900` (`acorn.local` by default),
+   or at the address the menu shows on the Display and remote page. Enter
+   the password if you set one.
+5. F11 opens the menu.
+
+A Pi with no cable still boots; the remote display starts when the link
+comes up.
+
 ### MMFS
 
 MMFS 1.60 (Martin Mather's MMC filing system) reads discs from a `BEEB.MMB`
