@@ -78,6 +78,9 @@ int acorn_machine_insert_disc(acorn_machine_t *machine, int drive,
 void acorn_machine_eject_disc(acorn_machine_t *machine, int drive);
 int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
 
+/* Fit Electron expansion boards (ELK_EXP_* flags); ignored on the BBC. */
+void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
+
 int acorn_machine_attach_mmb(acorn_machine_t *machine,
                              const mmc_backing_t *backing, int writable);
 void acorn_machine_detach_mmb(acorn_machine_t *machine);

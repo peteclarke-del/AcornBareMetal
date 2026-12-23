@@ -518,6 +518,13 @@ system ROM is `ELECTRON.ROM`, the 32 KB image holding BASIC 2 and OS 1.00
 (BASIC in the first 16 KB). Sideways ROM and RAM go in slots 0 to 7 and 12 to
 15; slots 8 to 11 are the keyboard and BASIC.
 
+Expansion boards sit on the 1 MHz bus at `&FC00` to `&FDFF`
+(`elk_exp.c`). The Plus 3 has a WD1770 at `&FCC4` and a drive control latch at
+`&FCC0` with the B+ bit layout: bits 0 and 1 select the drive, bit 2 the
+side, bit 3 single density and bit 5 low resets the chip. INTRQ and DRQ drive
+NMI. Its ADFS ROM goes in a sideways slot; the model reuses `wd1770.c` and the
+disc image paths of the BBC.
+
 ## 3. Sideways ROM and RAM design
 
 Sideways support is a memory-controller feature, not a file-loader feature.

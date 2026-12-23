@@ -14,6 +14,7 @@
 
 #include "bbc_machine.h"
 #include "bbc_video.h"
+#include "elk_exp.h"
 #include "elk_keys.h"
 
 #define ELK_ROM_SIZE 16384u
@@ -47,6 +48,16 @@ int elk_machine_has_system_rom(const elk_machine_t *machine);
 int elk_machine_set_slot_rom(elk_machine_t *machine, int slot,
                              const uint8_t *data, size_t size);
 void elk_machine_set_slot_ram(elk_machine_t *machine, int slot);
+
+/* Fit expansion boards: a mask of ELK_EXP_* flags. */
+void elk_machine_set_expansions(elk_machine_t *machine, unsigned flags);
+
+/* Plus 3 drives. The image buffer belongs to the caller. */
+int elk_machine_insert_disc(elk_machine_t *machine, int drive, uint8_t *data,
+                            size_t size, int sides, bbc_disc_layout_t layout,
+                            int writable);
+void elk_machine_eject_disc(elk_machine_t *machine, int drive);
+int elk_machine_take_disc_dirty(elk_machine_t *machine, int drive);
 
 int elk_machine_key(elk_machine_t *machine, int key, int down);
 int elk_machine_key_named(elk_machine_t *machine, const char *name, int down);

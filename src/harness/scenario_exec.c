@@ -3,6 +3,7 @@
 #include "bbc_config.h"
 
 #include "acorn_machine.h"
+#include "elk_exp.h"
 #include "format.h"
 #include "platform.h"
 
@@ -675,6 +676,16 @@ static bbc_scenario_exec_result_t configure_profile(
                 }
                 item = comma + 1;
             }
+        }
+        else if (strcmp(token, "expansions") == 0)
+        {
+            unsigned flags = 0;
+
+            if (strstr(equals, "plus3") != NULL)
+            {
+                flags |= ELK_EXP_PLUS3;
+            }
+            acorn_machine_set_expansions(machine, flags);
         }
         else if (strcmp(token, "language") == 0)
         {

@@ -110,6 +110,7 @@ OBJS := \\
 	src/harness/sha256.o \\
 	src/emulator/acorn_machine.o \\
 	src/emulator/elk_machine.o \\
+	src/emulator/elk_exp.o \\
 	src/emulator/elk_ula.o \\
 	src/emulator/elk_timing.o \\
 	src/emulator/elk_text.o \\

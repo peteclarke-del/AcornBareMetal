@@ -155,6 +155,8 @@ BUILTIN_ROMS = {
     ("bbcbp", "ddfs223.rom"): "bplus_dfs_rom",
     ("bbcb", "basic2.rom"): "basic2_rom",
     ("electron", "os_basic.ic2"): "electron_os_basic_rom",
+    ("electron_plus3", "adfs.rom"): "electron_adfs_rom",
+    ("electron_plus1", "plus1.rom"): "electron_plus1_rom",
     ("bbcb", "dnfs120-201666.rom"): "dnfs120_rom",
     ("saa5050", "saa5050"): "saa5050_font",
 }

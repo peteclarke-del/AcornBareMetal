@@ -103,11 +103,33 @@ static void test_rom_paging(void)
     elk_machine_destroy(m);
 }
 
+static void test_plus3_registers(void)
+{
+    /* Write &55 to the WD1770 track register and read it back. */
+    static const uint8_t code[] = {0xA9, 0x29, 0x8D, 0xC0, 0xFC, 0xA9, 0x55,
+                                   0x8D, 0xC5, 0xFC, 0xAD, 0xC5, 0xFC,
+                                   0x8D, 0x00, 0x03};
+    elk_machine_t *m = elk_machine_create();
+
+    load(m, code, sizeof code);
+    elk_machine_set_expansions(m, ELK_EXP_PLUS3);
+    elk_machine_run_cycles(m, 400);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0x55);
+    elk_machine_destroy(m);
+
+    m = elk_machine_create();
+    load(m, code, sizeof code);
+    elk_machine_run_cycles(m, 400);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0xFF);
+    elk_machine_destroy(m);
+}
+
 int main(void)
 {
     test_sound();
     test_keyboard_read();
     test_rom_paging();
+    test_plus3_registers();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

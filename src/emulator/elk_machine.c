@@ -1,6 +1,7 @@
 #include "elk_machine.h"
 
 #include "audio_ring.h"
+#include "elk_exp.h"
 #include "elk_text.h"
 #include "elk_timing.h"
 #include "elk_ula.h"
@@ -40,8 +41,10 @@ struct elk_machine
     qe6502_tick_t tick;
     int cpu_active;
     int last_irq;
+    int last_nmi;
 
     elk_ula_t ula;
+    elk_exp_t exp;
     uint8_t ram[0x8000];
     uint8_t os[ELK_ROM_SIZE];
     uint8_t basic[ELK_ROM_SIZE];
@@ -259,7 +262,14 @@ static uint8_t mem_read(elk_machine_t *m, uint16_t a, int effects)
         }
         return m->slot_kind[page] != 0u ? m->slot[page][a & 0x3FFFu] : 0xFFu;
     }
-    if (a >= 0xFC00u && a < 0xFF00u)
+    if (a >= 0xFC00u && a < 0xFE00u)
+    {
+        uint8_t v;
+
+        return elk_exp_read(&m->exp, a, m->cycles, effects, &v) != 0 ? v
+                                                                     : 0xFFu;
+    }
+    if (a >= 0xFE00u && a < 0xFF00u)
     {
         if (a >= 0xFE00u)
         {
@@ -302,6 +312,10 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
             m->slot[page][a & 0x3FFFu] = v;
         }
     }
+    else if (a >= 0xFC00u && a < 0xFE00u)
+    {
+        elk_exp_write(&m->exp, a, v, m->cycles);
+    }
     else if (a >= 0xFE00u && a < 0xFF00u)
     {
         unsigned reg = a & 0x0Fu;
@@ -323,6 +337,12 @@ static void update_irq(elk_machine_t *m)
     {
         qe6502_irq_assert(&m->cpu, (uint8_t)level);
         m->last_irq = level;
+    }
+    level = elk_exp_nmi(&m->exp, m->cycles);
+    if (level != m->last_nmi)
+    {
+        qe6502_nmi_assert(&m->cpu, (uint8_t)level);
+        m->last_nmi = level;
     }
 }
 
@@ -383,8 +403,10 @@ elk_machine_t *elk_machine_create(void)
     memset(m->os, 0xFF, sizeof(m->os));
     memset(m->basic, 0xFF, sizeof(m->basic));
     elk_ula_reset(&m->ula, 1);
+    elk_exp_init(&m->exp);
     elk_text_reset(&m->text);
     m->last_irq = -1;
+    m->last_nmi = -1;
     return m;
 }
 
@@ -419,6 +441,8 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->tick = qe6502_restart(&m->cpu);
     m->cpu_active = 1;
     m->last_irq = -1;
+    m->last_nmi = -1;
+    elk_exp_reset(&m->exp, kind == BBC_MACHINE_RESET_COLD);
 }
 
 void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
@@ -696,4 +720,50 @@ uint16_t elk_machine_pc(const elk_machine_t *m)
 uint8_t elk_machine_s(const elk_machine_t *m)
 {
     return m != NULL ? qe6502_get_s(&m->cpu) : 0;
+}
+
+/* Expansions --------------------------------------------------------------*/
+
+void elk_machine_set_expansions(elk_machine_t *m, unsigned flags)
+{
+    if (m != NULL)
+    {
+        m->exp.flags = flags;
+    }
+}
+
+int elk_machine_insert_disc(elk_machine_t *m, int drive, uint8_t *data,
+                            size_t size, int sides, bbc_disc_layout_t layout,
+                            int writable)
+{
+    if (m == NULL)
+    {
+        return -1;
+    }
+    return layout == BBC_DISC_DFS
+               ? wd1770_insert(&m->exp.wdc, drive, data, size, sides, 10, 0,
+                               writable)
+               : wd1770_insert(&m->exp.wdc, drive, data, size, sides, 16, 1,
+                               writable);
+}
+
+void elk_machine_eject_disc(elk_machine_t *m, int drive)
+{
+    if (m != NULL)
+    {
+        wd1770_eject(&m->exp.wdc, drive);
+    }
+}
+
+int elk_machine_take_disc_dirty(elk_machine_t *m, int drive)
+{
+    int dirty;
+
+    if (m == NULL || drive < 0 || drive >= WD1770_DRIVES)
+    {
+        return 0;
+    }
+    dirty = m->exp.wdc.drive[drive].dirty;
+    m->exp.wdc.drive[drive].dirty = 0;
+    return dirty;
 }

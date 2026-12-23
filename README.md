@@ -66,8 +66,9 @@ between them.
 - The Electron has OS 1.00 and BASIC 2 booting, with the ULA's modes 0 to
   6, the RAM contention that slows the CPU, its keyboard, interrupts and
   one-channel sound. Put the 32 KB OS and BASIC image on the card as
-  `ELECTRON.ROM` and choose "Acorn Electron" in the menu. Cassette, the Plus
-  1, Plus 3 and AP5, and the turbo boards are not modelled yet.
+  `ELECTRON.ROM` and choose "Acorn Electron" in the menu. The Plus 3's
+  WD1770 runs ADFS on .adf and .adl images. Cassette, the Plus 1 and AP5, and
+  the turbo boards are not modelled yet.
 - The three BBC models have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to

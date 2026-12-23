@@ -1,0 +1,37 @@
+# Save a BASIC program to a blank ADFS L disc through the Plus 3's WD1770 in
+# double density, then load it back after a cold reset.
+id: electron.plus3.adfs_save_load
+tags: electron, plus3, adfs, floppy
+model: electron
+requires: electron_os_basic_rom, electron_adfs_rom, adfs_blank_l_disc
+timeout_fields: 900
+profile: slots=4:electron_adfs_rom expansions=plus3
+run_in: both
+
+steps:
+  insert floppy 0 adfs_blank_l_disc
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  type "10 PRINT \"ADFS ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  run_fields 100
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*DIR $"
+  press RETURN
+  run_fields 100
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "ADFS ROUNDTRIP"
+  expect_text "ADFS ROUNDTRIP"

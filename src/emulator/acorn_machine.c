@@ -219,8 +219,10 @@ int acorn_machine_insert_disc(acorn_machine_t *m, int drive, uint8_t *data,
                               size_t size, int sides, bbc_disc_layout_t layout,
                               int writable)
 {
-    return BBC_ONLY(m, bbc_machine_insert_disc(m->bbc, drive, data, size, sides,
-                                               layout, writable), -1);
+    return EITHER(m, bbc_machine_insert_disc(m->bbc, drive, data, size, sides,
+                                             layout, writable),
+                  elk_machine_insert_disc(m->elk, drive, data, size, sides,
+                                          layout, writable));
 }
 
 void acorn_machine_eject_disc(acorn_machine_t *m, int drive)
@@ -229,11 +231,16 @@ void acorn_machine_eject_disc(acorn_machine_t *m, int drive)
     {
         bbc_machine_eject_disc(m->bbc, drive);
     }
+    else
+    {
+        elk_machine_eject_disc(m->elk, drive);
+    }
 }
 
 int acorn_machine_take_disc_dirty(acorn_machine_t *m, int drive)
 {
-    return BBC_ONLY(m, bbc_machine_take_disc_dirty(m->bbc, drive), 0);
+    return EITHER(m, bbc_machine_take_disc_dirty(m->bbc, drive),
+                  elk_machine_take_disc_dirty(m->elk, drive));
 }
 
 int acorn_machine_attach_mmb(acorn_machine_t *m, const mmc_backing_t *backing,
@@ -283,4 +290,12 @@ uint16_t acorn_machine_pc(const acorn_machine_t *m)
 uint8_t acorn_machine_s(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_s(m->bbc), elk_machine_s(m->elk));
+}
+
+void acorn_machine_set_expansions(acorn_machine_t *m, unsigned flags)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        elk_machine_set_expansions(m->elk, flags);
+    }
 }
