@@ -370,12 +370,138 @@ static void test_multi(void)
     free(r.mem.data);
 }
 
+/* Block store that answers busy a set number of times before each block. */
+typedef struct
+{
+    uint8_t data[512];
+    int delay;
+    int left;
+    int reads;
+    int writes;
+} slow_t;
+
+static int slow_read(void *ctx, uint32_t lba, uint8_t *buf)
+{
+    slow_t *s = ctx;
+
+    (void)lba;
+    if (s->left > 0)
+    {
+        s->left--;
+        return SDCARD_BUSY;
+    }
+    s->left = s->delay;
+    s->reads++;
+    memcpy(buf, s->data, 512);
+    return 0;
+}
+
+static int slow_write(void *ctx, uint32_t lba, const uint8_t *buf)
+{
+    slow_t *s = ctx;
+
+    (void)lba;
+    if (s->left > 0)
+    {
+        s->left--;
+        return SDCARD_BUSY;
+    }
+    s->left = s->delay;
+    s->writes++;
+    memcpy(s->data, buf, 512);
+    return 0;
+}
+
+static void slow_init(sdcard_t *c, slow_t *s, int delay)
+{
+    sdcard_dev_t dev;
+
+    memset(s, 0, sizeof *s);
+    for (int i = 0; i < 512; i++)
+        s->data[i] = pattern((uint64_t)i + 77u);
+    s->delay = delay;
+    s->left = delay;
+    memset(&dev, 0, sizeof dev);
+    dev.ctx = s;
+    dev.read_block = slow_read;
+    dev.write_block = slow_write;
+    dev.blocks = 64;
+    sdcard_init(c, &dev);
+    init_card(c);
+}
+
+static void test_not_ready(void)
+{
+    sdcard_t c;
+    slow_t s;
+    uint8_t buf[512];
+    int ffs = 0;
+    int resp;
+    int busy = 0;
+
+    /* The card sends 0xFF until the block is ready, then the token. */
+    slow_init(&c, &s, 40);
+    CHECK(cmd(&c, 17, 3) == 0x00);
+    for (;;)
+    {
+        uint8_t b = rd(&c);
+
+        if (b == 0xFE)
+            break;
+        CHECK(b == 0xFF);
+        if (++ffs > 100)
+            break;
+    }
+    CHECK(ffs >= 40 && ffs <= 100);
+    for (int i = 0; i < 512; i++)
+        buf[i] = rd(&c);
+    rd(&c);
+    rd(&c);
+    CHECK(memcmp(buf, s.data, 512) == 0);
+    CHECK(s.reads == 1);
+
+    /* The same through the byte-at-a-time token wait of read_block. */
+    slow_init(&c, &s, 7);
+    CHECK(read_block(&c, 1, buf) == 0);
+    CHECK(memcmp(buf, s.data, 512) == 0);
+
+    /* Multi-block reads wait for each block. */
+    slow_init(&c, &s, 5);
+    CHECK(cmd(&c, 18, 0) == 0x00);
+    for (int n = 0; n < 3; n++)
+    {
+        CHECK(wait_token(&c) == 0);
+        for (int i = 0; i < 514; i++)
+            rd(&c);
+    }
+    CHECK(cmd(&c, 12, 0) == 0x00);
+    CHECK(s.reads >= 3);
+
+    /* A write is accepted at once; the line stays low until it is taken. */
+    slow_init(&c, &s, 30);
+    memset(buf, 0x5A, sizeof buf);
+    CHECK(cmd(&c, 24, 5) == 0x00);
+    xfer(&c, 0xFE);
+    for (int i = 0; i < 512; i++)
+        xfer(&c, buf[i]);
+    xfer(&c, 0xFF);
+    xfer(&c, 0xFF);
+    resp = rd(&c) & 0x1F;
+    CHECK(resp == 0x05);
+    while (rd(&c) == 0x00 && busy < 200)
+        busy++;
+    CHECK(busy >= 30 && busy < 200);
+    CHECK(s.writes == 1);
+    CHECK(memcmp(s.data, buf, 512) == 0);
+}
+
 int main(void)
 {
     test_init_and_reads();
     test_clock_groups();
     test_writes();
     test_multi();
+    test_not_ready();
 
     if (failures)
     {

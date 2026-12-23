@@ -9,7 +9,8 @@
  * are found by their start bit and responses are a bit stream, so any mix of
  * 1-bit, 7-bit and 8-bit clock groups works. Chip select is always active.
  * Data tokens are found as whole bytes, counted from the end of the command
- * or the previous block.
+ * or the previous block; a command byte where a token is due abandons the
+ * write.
  * CRCs are not checked; read data carries a valid CRC16.
  *
  * Supported: CMD0, 1 (rejected), 8, 9, 10, 12, 16, 17, 18, 24, 25, 55, 58
@@ -23,7 +24,16 @@
 #define SDCARD_BLOCK 512u
 #define SDCARD_OUT_MAX 528u
 
-/* Block store behind the card. Callbacks return 0 on success or -1. */
+/* Block store behind the card. Callbacks return 0 on success, SDCARD_BUSY
+ * when the block is not ready yet and a later call will do, or -1.
+ *
+ * A read that is busy leaves MISO high where the data token would come, as
+ * a card does while it fetches a block, and is tried again at every byte
+ * boundary. A busy write is acknowledged at once and holds MISO low until
+ * the store takes it. Calls repeat with the same block, so a store may use
+ * them to ask for the block and answer SDCARD_BUSY until it has it. */
+#define SDCARD_BUSY 1
+
 typedef struct
 {
     void *ctx;
@@ -56,6 +66,9 @@ typedef struct
     int read_multi;
     int write_multi;
     uint32_t next_lba;
+    int pend;
+    uint32_t pend_lba;
+    unsigned gap; /* bit clocks since the queued bytes ran out */
 
     uint8_t out[SDCARD_OUT_MAX];
     unsigned out_len;

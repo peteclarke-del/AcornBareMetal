@@ -7,7 +7,15 @@ enum
     IN_IDLE,
     IN_CMD,
     IN_TOKEN,
-    IN_DATA
+    IN_DATA,
+    IN_BUSY
+};
+
+enum
+{
+    PEND_NONE,
+    PEND_READ,
+    PEND_WRITE
 };
 
 #define R1_IDLE 0x01
@@ -72,7 +80,8 @@ static void out_block(sdcard_t *c, const uint8_t *data, size_t len)
     out_put(c, (uint8_t)crc);
 }
 
-/* Queue one data block or an error token. */
+/* Queue one data block or an error token; SDCARD_BUSY queues nothing and
+ * the read is tried again at the next byte boundary. */
 static int out_read_block(sdcard_t *c, uint32_t lba)
 {
     uint8_t buf[SDCARD_BLOCK];
@@ -85,6 +94,8 @@ static int out_read_block(sdcard_t *c, uint32_t lba)
         return -1;
     }
     rc = c->dev.read_block ? c->dev.read_block(c->dev.ctx, lba, buf) : -1;
+    if (rc == SDCARD_BUSY)
+        return SDCARD_BUSY;
     if (rc != 0)
     {
         out_put(c, 0xFF);
@@ -137,6 +148,7 @@ static void command(sdcard_t *c)
     c->app = 0;
     c->read_multi = 0;
     c->write_multi = 0;
+    c->pend = PEND_NONE;
     out_reset(c);
     out_put(c, 0xFF);
 
@@ -215,7 +227,10 @@ static void command(sdcard_t *c)
             break;
         }
         out_put(c, 0x00);
-        if (out_read_block(c, arg) == 0 && idx == 18)
+        c->pend = PEND_READ;
+        c->pend_lba = arg;
+        c->gap = 0;
+        if (idx == 18)
         {
             c->read_multi = 1;
             c->next_lba = arg + 1;
@@ -245,7 +260,8 @@ static void command(sdcard_t *c)
     }
 }
 
-/* Commit the received block. */
+/* Commit the received block. SDCARD_BUSY accepts it and holds the line low
+ * until the store has taken it. */
 static int write_commit(sdcard_t *c)
 {
     if (c->dev.write_protect || !c->dev.write_block ||
@@ -271,6 +287,14 @@ static void write_done(sdcard_t *c)
     int rc = write_commit(c);
 
     out_reset(c);
+    if (rc == SDCARD_BUSY)
+    {
+        out_put(c, DATA_ACCEPTED);
+        c->pend = PEND_WRITE;
+        c->gap = 0;
+        c->in_state = IN_BUSY;
+        return;
+    }
     out_put(c, rc == 0 ? DATA_ACCEPTED : DATA_WRITE_ERROR);
     out_busy(c);
     if (rc != 0)
@@ -329,6 +353,9 @@ static void rising(sdcard_t *c, int bit)
         }
         break;
 
+    case IN_BUSY:
+        break;
+
     case IN_DATA:
         c->shift = (uint8_t)((c->shift << 1) | bit);
         if (++c->shift_bits == 8)
@@ -342,13 +369,56 @@ static void rising(sdcard_t *c, int bit)
     }
 }
 
+/* Tried at each byte boundary once the queued bytes are out. */
+static void service(sdcard_t *c)
+{
+    if (c->pend == PEND_READ)
+    {
+        int rc;
+
+        out_reset(c);
+        rc = out_read_block(c, c->pend_lba);
+
+        if (rc == SDCARD_BUSY)
+            return;
+        c->pend = PEND_NONE;
+        if (rc != 0)
+            c->read_multi = 0;
+    }
+    else if (c->pend == PEND_WRITE)
+    {
+        int rc = write_commit(c);
+
+        if (rc == SDCARD_BUSY)
+            return;
+        out_reset(c);
+        c->pend = PEND_NONE;
+        if (rc != 0)
+        {
+            c->write_multi = 0;
+            c->next_lba++;
+            c->in_state = IN_IDLE;
+            out_busy(c);
+            return;
+        }
+        out_busy(c);
+        write_finish(c);
+    }
+    else if (c->read_multi)
+    {
+        c->pend = PEND_READ;
+        c->pend_lba = c->next_lba++;
+        service(c);
+    }
+}
+
 static void falling(sdcard_t *c)
 {
-    if (c->out_pos >= c->out_len * 8u && c->read_multi)
+    if (c->out_pos >= c->out_len * 8u && (c->pend != PEND_NONE || c->read_multi))
     {
-        out_reset(c);
-        if (out_read_block(c, c->next_lba++) != 0)
-            c->read_multi = 0;
+        if ((c->gap & 7u) == 0)
+            service(c);
+        c->gap = c->out_pos < c->out_len * 8u ? 0 : c->gap + 1;
     }
     if (c->out_pos < c->out_len * 8u)
     {
@@ -357,12 +427,13 @@ static void falling(sdcard_t *c)
         c->miso = (c->out[i >> 3] >> (7u - (i & 7u))) & 1;
     }
     else
-        c->miso = 1;
+        c->miso = c->pend == PEND_WRITE ? 0 : 1;
 }
 
 void sdcard_abort(sdcard_t *c)
 {
     c->in_state = IN_IDLE;
+    c->pend = PEND_NONE;
     c->read_multi = 0;
     c->write_multi = 0;
     c->app = 0;
