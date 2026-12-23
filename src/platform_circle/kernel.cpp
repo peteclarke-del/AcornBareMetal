@@ -1178,6 +1178,25 @@ static int runner_args_from_sd(char **argv, char *arg0, char **text_out)
     return argc;
 }
 
+/* One startup line naming the board, written to the screen and the serial
+ * port before anything else runs. */
+static void log_board(void)
+{
+    bbc_circle_board_t board;
+
+    bbc_circle_board(&board);
+    console_printf("board: %s, %s, revision %08x, %u MB, ARM %u to %u MHz, "
+                   "USB %s, network %s",
+                   board.name, board.soc, board.revision, board.ram_mb,
+                   board.arm_min_mhz, board.arm_max_mhz, board.usb,
+                   board.network);
+    if (!board.matches_build) {
+        console_printf("board: this image is built for the Pi %u but the SoC "
+                       "is %s; use the kernel for this board",
+                       board.build, board.soc);
+    }
+}
+
 TShutdownMode CKernel::Run(void)
 {
     static char *argv_sd[RUNNER_ARGS_MAX + 1];
@@ -1191,6 +1210,8 @@ TShutdownMode CKernel::Run(void)
     static char *argv_report[] = {arg0, arg1, arg2, arg3, arg4, nullptr};
     int sd_argc = runner_args_from_sd(argv_sd, arg0, &args_text);
     int report;
+
+    log_board();
 
     if (sd_argc == 0) {
         bbc_live_devices devices = {&m_Screen, &m_Serial, &m_DeviceNameService,

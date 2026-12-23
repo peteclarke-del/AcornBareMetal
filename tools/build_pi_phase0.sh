@@ -84,6 +84,7 @@ C_STANDARD := -std=c17
 OBJS := \\
 	src/platform_circle/main.o \\
 	src/platform_circle/kernel.o \\
+	src/platform_circle/board.o \\
 	src/platform_circle/live.o \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\

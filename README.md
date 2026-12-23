@@ -1,6 +1,6 @@
 # Acorn 8-bit machines on Raspberry Pi, bare metal
 
-A bare-metal emulator that turns a Raspberry Pi 3B+ or later into any of
+A bare-metal emulator that turns a Raspberry Pi 3B+, 4 or 5 (and 500) into any of
 Acorn's 8-bit computers, with the expansion ROMs and hardware the user picks,
 running at full speed with steady, smooth timing. It covers the whole range:
 the BBC Master 128 (with the Master Turbo and Master 512 as configurations of
@@ -97,6 +97,42 @@ Not modelled yet: the ADC and joysticks, the AMX mouse, SCSI
 hard discs, the Tube and the 1 MHz bus, the B+ 128K, Electron and other
 machines, UEF tapes, and tapes, named configurations and blank discs in the
 menu.
+
+## Boards
+
+One card boots every supported board. The firmware picks the kernel from
+the section of `config.txt` for the board it finds, and the kernel then
+reads the board model, revision, SoC, RAM and top ARM clock from the
+firmware. It prints them as a `board:` line on the serial port and the
+screen at start-up, shows the model, RAM and clock at the foot of the F11
+menu, and tags the statistics line with the Pi family.
+
+| Board | Kernel | Ethernet for the remote display | USB host |
+| --- | --- | --- | --- |
+| Pi 3B+ | `kernel8.img` | LAN7800, on USB | DWC2 |
+| Pi 4 (2, 4, 8 GB) and 400 | `kernel8-rpi4.img` | BCM54213 (GENET), on the board | xHCI |
+| Pi 5 and 500 | `kernel_2712.img` | MACB, on the board | xHCI through the RP1 |
+
+Circle picks the Ethernet driver for the board, so the remote display needs
+no setting. Circle's HDMI sound drives HDMI0 only, the connector beside the
+USB-C power socket on the Pi 4, so use that one. The picture is drawn straight into the 16-bit frame buffer the
+firmware gives, at whatever size it grants, and timed by the emulator's own
+50 Hz clock, so it needs neither the frame buffer's palette, page flipping
+nor vertical sync.
+
+Tested so far:
+
+- All three kernels build without warnings, and `make unit` and
+  `make test-qa` pass.
+- The Pi 3 kernel runs the whole machine, menu and remote display in QEMU's
+  `raspi3b` (`make qemu-menu`, `make qemu-vnc`).
+
+Not tested on a board: the Pi 4 and the Pi 5 or 500 picture, sound, USB
+keyboard, SD card, Ethernet and clock; the Pi 5's 50 Hz output (Circle's Pi 5
+frame buffer is limited and the firmware may choose its own display mode,
+which would leave the picture at the display's refresh rate); and the
+`[pi500]` and `[pi5]` filters picking `kernel_2712.img` on a Pi 500. Circle
+lists the Pi 500 as untested.
 
 ## Building and testing
 
@@ -212,7 +248,8 @@ replace an existing file without `--force`.
 
 With `remote = on` in `config/acorn.ini` (or "Remote display" in the menu,
 or `--remote on` to `make_card.py`) the Pi brings up its Ethernet and serves
-the screen over VNC (RFB 3.3 to 3.8) on port 5900. Set `remote_password` (1
+the screen over VNC (RFB 3.3 to 3.8) on port 5900, through the USB Ethernet of
+the 3B+ or the on-board Ethernet of the Pi 4, 5 and 500. Set `remote_password` (1
 to 8 characters) to require VNC authentication; without one any viewer on
 the network gets in. The address comes from DHCP unless `ip`, `netmask`,
 `gateway` and `dns` are set, and the machine announces itself by mDNS as

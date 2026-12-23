@@ -1213,6 +1213,20 @@ static void save_config(void)
 
 /* ---- Remote display ---- */
 
+/* The board line at the foot of the menu, and the family tag the
+ * statistics line carries. */
+static bbc_circle_board_t s_board;
+
+static void board_info(void)
+{
+    char text[BBC_MENU_COLS + 1];
+
+    bbc_circle_board(&s_board);
+    (void)bbc_snprintf(text, sizeof(text), "Board  %s  %u MB  ARM %u MHz",
+                       s_board.name, s_board.ram_mb, s_board.arm_max_mhz);
+    bbc_menu_set_board_info(&s_menu, text);
+}
+
 static void remote_info(void)
 {
     char text[BBC_MENU_COLS + 1];
@@ -1755,6 +1769,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_canvas_palette(s_canvas_palette);
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
+    board_info();
     s_machine = build_machine(&s_config);
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */
@@ -1887,14 +1902,14 @@ void bbc_live_run(const bbc_live_devices &dev)
             bbc_circle_cpu_status(&mhz, &celsius);
             log_line("live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
-                     "ARM %u MHz, %u C",
+                     "Pi %u, ARM %u MHz, %u C",
                      fields, (unsigned)((now - stats_start) / 1000u),
                      (unsigned)(worst_busy / 1000u),
                      (unsigned)(worst_busy % 1000u / 10u),
                      (unsigned)(worst_start / 1000u),
                      (unsigned)(worst_start % 1000u / 10u), late,
-                     sound != nullptr ? sound->take_underruns() : 0u, mhz,
-                     celsius);
+                     sound != nullptr ? sound->take_underruns() : 0u,
+                     s_board.build, mhz, celsius);
             fields = 0;
             late = 0;
             worst_busy = 0;

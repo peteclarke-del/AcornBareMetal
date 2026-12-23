@@ -42,7 +42,7 @@ configuration value, defaulting to 10 MHz.
 | GPIO header | Free for peripherals that need real pins, such as RS423 on the UART. | The emulated buses never leave the Pi. |
 | Coprocessors | Master 512 uses the PiTubeDirect-lineage 80x86 core; 65C102 reuses PiTubeDirect work. | Both are known to boot the target software. |
 | Host CPU | The 65C12 core is accepted only after functional and cycle-timing tests. No JIT. A faster core or assembly hot path is used only if measurement shows the C core cannot hold the 20 ms field on a Pi 3B+. | CPU accuracy underpins video, Tube and timing-sensitive software. |
-| Display targets | Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
+| Display targets | Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 and 500 run, but 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
 | ROMs and media | Copyrighted ROMs and software are never stored in the repository or built images. Tests use open ROMs or a private asset pack. | Keeps the project distributable. |
 | Testing | One C17 scenario engine runs headless on a PC and bare metal on the Pi, with a Python host runner and a private asset pack. | The whole machine is tested the same way on both targets. |
 | MMC | The unmodified MMFS 1.60 user-port builds (`MMFS/U/MMFS.rom` for the B and B+, `MMFS/U/MAMMFS.rom` for the Master) on a card at the User VIA, backed by a virtual FAT32 volume holding the `BEEB.MMB` named by `mmb` in the configuration. | The ROM already implements SD, FAT32 and MMB access; the emulated machine never sees the Pi's own filesystem. |
@@ -766,7 +766,10 @@ Output format:
 
 On Pi 3B+ and Pi 4 the HDMI mode is selected by firmware in `config.txt`
 (`hdmi_group=1`, `hdmi_mode=19` for 720p50, with 31 or 17/18 as fallbacks).
-On Pi 5 the mode cannot yet be set; see section 8.
+On Pi 5 the mode cannot yet be set; see section 8. The live presenter does
+not depend on the mode: it takes the frame buffer's size, depth and pitch as
+granted, scales by whole numbers and centres, and is paced by the 50 Hz
+emulation clock rather than by vertical sync.
 
 ### 7.4 Core 3: services and I/O
 
@@ -805,10 +808,9 @@ core 0 deterministic even if the SD card stalls.
 
 Audio output path:
 
-- Pi 3B+ and Pi 4: HDMI audio through Circle's VCHIQ sound device, with the
-  headphone-jack PWM output as the fallback. I2S is optional.
-- Pi 5: HDMI audio through Circle's direct HDMI sound device (no VCHIQ). There
-  is no analogue jack; I2S is optional.
+- All boards: HDMI audio through Circle's direct HDMI sound device
+  (`CHDMISoundBaseDevice`, no VCHIQ), 48 kHz in chunks of 1920 words. On the
+  Pi 4 it drives HDMI0 only. The Pi 5 has no analogue jack; I2S is optional.
 - The mixer runs at 48 kHz, 16-bit stereo. Core 3 keeps the output ring full;
   core 0 produces exactly 960 samples per field.
 
@@ -1051,7 +1053,45 @@ not an emulator bug.
 | --- | --- | --- | --- | --- |
 | Pi 3B+ | Base target, 1.4 GHz quad A53 | Required; 80186 load measured on the board | Required: 720p50 | Free for peripherals |
 | Pi 4 | Same source, more headroom | Required | Required | Free for peripherals |
-| Pi 5 | AArch64 port, 2.4 GHz quad A76 + RP1 | Required | Not yet: no bare-metal HDMI mode-setting path | Free for peripherals |
+| Pi 5, 500 | AArch64 port, 2.4 GHz quad A76 + RP1 | Required | Not yet: no bare-metal HDMI mode-setting path | Free for peripherals |
+
+### One card, three kernels
+
+`config.txt` has a section for each board (`[pi3]`/`[pi3+]`, `[pi4]`, `[pi5]`
+and `[pi500]`), after Circle's `config64.txt`, and the firmware loads the
+kernel named there: `kernel8.img`, `kernel8-rpi4.img` or `kernel_2712.img`.
+The Pi 4 also loads Circle's ARM stub, `armstub8-rpi4.bin`, built from
+Circle's `armstub8.S`. The Pi 5 boots from its EEPROM and needs only its
+device trees and `overlays/bcm2712d0.dtbo`. Each kernel is built from the
+same source against a Circle tree configured for its board
+(`tools/build_circle.sh pi3|pi4|pi5`); only `RASPPI` differs, and code in
+`src/platform_circle/` that depends on it is under `#if RASPPI`.
+
+At start-up `board.cpp` reads the model, revision, SoC, RAM and clock range
+from Circle's `CMachineInfo` and `CCPUThrottle`, and warns when the SoC is
+not the one the kernel was built for. What differs by board, and who
+handles it:
+
+| Area | Pi 3B+ | Pi 4 | Pi 5, 500 |
+| --- | --- | --- | --- |
+| USB host | `CDWHCIDevice` | `CXHCIDevice` | `CUSBSubSystem` (xHCI behind the RP1) |
+| Ethernet | LAN7800 USB driver | `CBcm54213Device` | `CMACBDevice` |
+| HDMI sound | `CHDMISoundBaseDevice`, same class and chunk size | HDMI0 only | same class |
+| Frame buffer | firmware, 16-bit | firmware, 16-bit, display 0 | firmware, "limited" in Circle's terms |
+| ARM clock | `CCPUThrottle` to the firmware maximum | same | same |
+
+`CNetSubSystem` creates the Pi 4 and Pi 5 Ethernet drivers itself, so the
+remote display needs no board-specific code, and `CUSBHCIDevice` is an alias
+for the right USB class.
+
+### Temperature
+
+`CCPUThrottle` holds the ARM at its firmware maximum and drops it to the
+minimum from `socmaxtemp` (cmdline.txt; Circle's default is 60 C, its range
+40 to 78 C) until the SoC cools. The card sets 75 C. On a 3B+ the firmware
+separately holds the clock at 1.2 GHz from `temp_soft_limit` (default 60 C,
+at most 70), so `[pi3+]` sets 70. `temp_soft_limit` applies to the 3A+ and 3B+ only. The Pi 4 and Pi 5
+firmware throttle from about 80 C, so the 75 C limit acts first on them.
 
 ### Pi 5 display limit
 

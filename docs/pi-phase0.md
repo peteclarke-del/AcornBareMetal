@@ -5,6 +5,11 @@ bare metal on a Raspberry Pi 3B+ with Circle. The Circle backend records the
 Pi hardware proofs through the same test IDs and writes the same JSONL report
 format as the host runner.
 
+The Pi 4 and Pi 5 kernels (`make pi-kernels`) are the same runner. Its
+`pi3b.*` checks are for the 3B+ and fail on other boards with a message that
+names the board; the live machine, which is what the card runs, does not
+use them.
+
 ## What the backend does
 
 - Boots Circle in AArch64 on the Pi 3B+.

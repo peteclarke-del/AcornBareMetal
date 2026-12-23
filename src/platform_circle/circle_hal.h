@@ -20,6 +20,24 @@ void bbc_circle_cpu_update(void);
  * board cannot say. Each asks the firmware, so call it rarely. */
 void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius);
 
+/* The board the image runs on, from the firmware's revision code. */
+typedef struct {
+    char name[32];      /* "Raspberry Pi 4 Model B" */
+    char soc[12];       /* "BCM2711" */
+    unsigned revision;  /* the raw revision code */
+    unsigned ram_mb;
+    unsigned arm_max_mhz;
+    unsigned arm_min_mhz;
+    unsigned build;     /* 3, 4 or 5: the Pi family this image is built for */
+    int matches_build;  /* the SoC is the one this image is built for */
+    const char *network; /* the Ethernet device the remote display uses */
+    const char *usb;     /* the USB host controller */
+} bbc_circle_board_t;
+
+void bbc_circle_board(bbc_circle_board_t *board);
+/* One line: model, SoC, RAM and the ARM's top clock. */
+void bbc_circle_board_summary(char *out, size_t cap);
+
 /* The SD card. Paths are relative to the root of its first FAT volume,
  * with '/' between folders, and may use long names. */
 #define BBC_CIRCLE_PATH_MAX 255u

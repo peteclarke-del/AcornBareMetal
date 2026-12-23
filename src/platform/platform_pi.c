@@ -51,12 +51,23 @@ static void pi_run_platform_proof(bbc_test_context_t *ctx,
     }
 }
 
+#if RASPPI == 4
+#define PI_BOARD "raspi4b"
+#define PI_NAME "pi4"
+#elif RASPPI >= 5
+#define PI_BOARD "raspi5"
+#define PI_NAME "pi5"
+#else
+#define PI_BOARD "raspi3b"
+#define PI_NAME "pi3b"
+#endif
+
 static const bbc_platform_t s_pi_platform = {
 #ifdef BBC_QEMU
-    .name = "qemu-raspi3b",
+    .name = "qemu-" PI_BOARD,
     .kind = "qemu",
 #else
-    .name = "pi3b",
+    .name = PI_NAME,
     .kind = "pi",
 #endif
     .now_ns = pi_now_ns,
