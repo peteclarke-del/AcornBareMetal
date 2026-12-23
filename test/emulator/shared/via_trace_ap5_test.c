@@ -57,13 +57,13 @@ static void a_pin(void *ctx, int which, int level)
 static void a_state(void *ctx, uint32_t out[8])
 {
     (void)ctx;
-    out[0] = g_a.ifr;
-    out[1] = g_a.ier;
-    out[2] = g_a.sr;
-    out[3] = g_a.t1_counter;
-    out[4] = g_a.t2_counter;
-    out[5] = (uint32_t)clk_level(&g_a);
-    out[6] = (uint32_t)cb2_level(&g_a);
+    out[0] = g_a.via.ifr;
+    out[1] = g_a.via.ier;
+    out[2] = g_a.via.sr;
+    out[3] = g_a.via.t1_counter;
+    out[4] = g_a.via.t2_counter;
+    out[5] = (uint32_t)via6522_cb1_level(&g_a.via);
+    out[6] = (uint32_t)via6522_cb2_level(&g_a.via);
     out[7] = (uint32_t)elk_ap5_irq(&g_a);
 }
 

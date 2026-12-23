@@ -14,18 +14,14 @@
 
 #include "mmc_volume.h"
 #include "sdcard.h"
+#include "via6522.h"
 
 #define ELK_AP5_VIA 0xFCB0u
 #define ELK_AP5_TUBE 0xFCE0u
 
 typedef struct
 {
-    uint8_t orb, ora, ddrb, ddra, acr, pcr, ifr, ier;
-    uint16_t t1_latch, t1_counter, t2_latch, t2_counter;
-    uint8_t t1_running, t2_running;
-    uint8_t sr, sr_count, sr_run;
-    uint16_t sr_div, sr_half;
-    uint8_t cb1_out, cb2_out, cb2_ext, clk_seen;
+    via6522_t via;
     uint8_t seen_pb, seen_clk, seen_cb2;
     uint64_t now;           /* tick the VIA has been run to */
 

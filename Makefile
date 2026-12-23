@@ -16,7 +16,7 @@ HARNESS_SOURCES := \
 	src/harness/trace.c \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
-	src/emulator/shared/acorn_machine.c \
+	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
 	src/emulator/electron/elk_timing.c \
@@ -78,7 +78,7 @@ RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
-	src/emulator/shared/acorn_machine.c \
+	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
@@ -192,9 +192,9 @@ $(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/bbc
 elkap5: $(ELK_AP5_TEST_BIN)
 	$(ELK_AP5_TEST_BIN)
 
-$(ELK_AP5_TEST_BIN): test/emulator/electron/elk_ap5_test.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_ap5.h src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
+$(ELK_AP5_TEST_BIN): test/emulator/electron/elk_ap5_test.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_ap5.h src/emulator/shared/via6522.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_ap5_test.c src/emulator/electron/elk_ap5.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_ap5_test.c src/emulator/electron/elk_ap5.c src/emulator/shared/via6522.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
 
 elkmachine: $(ELK_MACHINE_TEST_BIN)
 	$(ELK_MACHINE_TEST_BIN)
@@ -279,9 +279,9 @@ $(VIA_TRACE_BBC_BIN): test/emulator/shared/via_trace_bbc_test.c test/emulator/sh
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via_trace_bbc_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
-$(VIA_TRACE_AP5_BIN): test/emulator/shared/via_trace_ap5_test.c test/emulator/shared/via_trace.h src/emulator/electron/elk_ap5.c src/emulator/electron/elk_ap5.h src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
+$(VIA_TRACE_AP5_BIN): test/emulator/shared/via_trace_ap5_test.c test/emulator/shared/via_trace.h src/emulator/electron/elk_ap5.c src/emulator/electron/elk_ap5.h src/emulator/shared/via6522.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via_trace_ap5_test.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via_trace_ap5_test.c src/emulator/shared/via6522.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
 
 sdcard: $(SDCARD_TEST_BIN)
 	rm -rf $(SDCARD_SCRATCH)
