@@ -358,7 +358,14 @@ the root of the card: `OS12.ROM` (MOS 1.20), `BASIC2.ROM` in slot 15,
 B+ defaults to `BPOS2.ROM`, the 32 KB ROM holding MOS 2.00 and BASIC (BASIC
 goes in slot 15), with `DFS223.ROM` in slot 14; a 16 KB MOS 2.00 also works,
 with BASIC in a slot of its own. The Master 128 defaults to `MOS320.ROM`, the
-whole 128 KB system ROM. Disc images
+whole 128 KB system ROM. The Electron
+defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
+`[electron]` section sets `plus1 = on` and `plus3 = on` for the expansions
+(also in the menu), with their ROMs in slots as `slotN = file`: the Plus 1
+ROM in slot 12, the ADFS ROM of the Plus 3 in a slot such as 4, and cartridge
+ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
+normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
+choose the turbo hardware. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
 drives when there is no configuration; otherwise the menu puts images from
 any folder in them. Changes are written back two seconds after the last

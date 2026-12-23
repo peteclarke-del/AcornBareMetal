@@ -352,6 +352,13 @@ static int global_setting(bbc_config_t *config, const char *key,
     return net_setting(&config->net, key, value);
 }
 
+/* Expansion boards, as "plus1 = on" in the Electron's section. */
+static const struct
+{
+    const char *key;
+    unsigned flag;
+} k_boards[] = {{"plus1", ELK_EXP_PLUS1}, {"plus3", ELK_EXP_PLUS3}};
+
 static int model_setting(bbc_config_model_t *m, const char *key,
                          const char *value)
 {
@@ -366,6 +373,44 @@ static int model_setting(bbc_config_model_t *m, const char *key,
     {
         set_path(m->font_rom, value);
         return 0;
+    }
+    if (strcmp(key, "board") == 0)
+    {
+        m->board = equal_nocase(value, "mrb")    ? ELK_BOARD_MRB
+                   : equal_nocase(value, "ostc") ? ELK_BOARD_OSTC
+                                                 : ELK_BOARD_NONE;
+        return equal_nocase(value, "none") || m->board != ELK_BOARD_NONE ? 0
+                                                                         : -1;
+    }
+    if (strcmp(key, "mrb_mode") == 0)
+    {
+        m->mrb_mode = equal_nocase(value, "turbo") ? 1
+                      : equal_nocase(value, "64k") ? 2
+                                                   : 0;
+        return equal_nocase(value, "normal") || m->mrb_mode != 0 ? 0 : -1;
+    }
+    if (strcmp(key, "ostc_switch") == 0)
+    {
+        return parse_remote(value, &m->ostc_switch);
+    }
+    if (strcmp(key, "unrestricted_2mhz") == 0)
+    {
+        return parse_remote(value, &m->unrestricted);
+    }
+    for (size_t i = 0; i < sizeof(k_boards) / sizeof(k_boards[0]); i++)
+    {
+        if (strcmp(key, k_boards[i].key) == 0)
+        {
+            int on = 0;
+
+            if (parse_remote(value, &on) != 0)
+            {
+                return -1;
+            }
+            m->expansions = on != 0 ? (m->expansions | k_boards[i].flag)
+                                    : (m->expansions & ~k_boards[i].flag);
+            return 0;
+        }
     }
     if ((slot = slot_key(key)) < 0)
     {
@@ -552,6 +597,30 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "\n[%s]%s\n", bbc_config_model_id(order[i]), "");
         put(&t, "system_rom = %s%s\n", m->system_rom, "");
         put(&t, "font_rom = %s%s\n", m->font_rom, "");
+        for (size_t b = 0; b < sizeof(k_boards) / sizeof(k_boards[0]); b++)
+        {
+            if (order[i] == BBC_MODEL_ELECTRON)
+            {
+                put(&t, "%s = %s\n", k_boards[b].key,
+                    (m->expansions & k_boards[b].flag) != 0u ? "on" : "off");
+            }
+        }
+        if (order[i] == BBC_MODEL_ELECTRON)
+        {
+            put(&t, "board = %s%s\n",
+                m->board == ELK_BOARD_MRB    ? "mrb"
+                : m->board == ELK_BOARD_OSTC ? "ostc"
+                                             : "none",
+                "");
+            put(&t, "mrb_mode = %s%s\n",
+                m->mrb_mode == 1 ? "turbo" : m->mrb_mode == 2 ? "64k"
+                                                              : "normal",
+                "");
+            put(&t, "ostc_switch = %s%s\n", m->ostc_switch != 0 ? "on" : "off",
+                "");
+            put(&t, "unrestricted_2mhz = %s%s\n",
+                m->unrestricted != 0 ? "on" : "off", "");
+        }
         for (int slot = BBC_MACHINE_SLOT_COUNT - 1; slot >= 0; slot--)
         {
             char key[16];
@@ -736,6 +805,11 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
         note(io, "%s is not a 16 or 32 KB system ROM", m->system_rom);
         return -1;
     }
+    acorn_machine_set_expansions(machine, m->expansions);
+    acorn_machine_set_board(machine, (elk_board_t)m->board,
+                            m->board == ELK_BOARD_MRB ? m->mrb_mode
+                                                      : m->ostc_switch);
+    acorn_machine_set_unrestricted(machine, m->unrestricted);
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         const bbc_config_slot_t *s = &m->slot[slot];

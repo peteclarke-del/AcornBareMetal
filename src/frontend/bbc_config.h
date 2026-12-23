@@ -33,6 +33,7 @@
 
 #include "acorn_machine.h"
 #include "bbc_machine.h"
+#include "elk_exp.h"
 
 #define BBC_CONFIG_FILE "config/acorn.ini"
 #define BBC_CONFIG_PATH_MAX 256
@@ -57,6 +58,15 @@ typedef struct
     char system_rom[BBC_CONFIG_PATH_MAX];
     char font_rom[BBC_CONFIG_PATH_MAX];
     bbc_config_slot_t slot[BBC_MACHINE_SLOT_COUNT];
+    /* Electron expansion boards fitted (ELK_EXP_* flags). */
+    unsigned expansions;
+    /* Electron turbo board: elk_board_t, the Slogger board's mode (0 normal,
+     * 1 turbo, 2 64K), the OSTC's switch, and the unrestricted 2 MHz option
+     * that real hardware cannot do. */
+    int board;
+    int mrb_mode;
+    int ostc_switch;
+    int unrestricted;
 } bbc_config_model_t;
 
 typedef struct

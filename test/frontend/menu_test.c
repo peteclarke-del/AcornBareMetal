@@ -152,7 +152,7 @@ static void test_board_info(void)
     bbc_menu_set_board_info(&menu, "Board  Raspberry Pi 4 Model B  4096 MB");
     CHECK(screen_has("Board  Raspberry Pi 4 Model B  4096 MB"));
     /* It is only on the main page, and stays when the menu opens again. */
-    CHECK(press(BBC_MENU_KEY_DOWN, 8) == BBC_MENU_NONE &&
+    CHECK(press(BBC_MENU_KEY_DOWN, 12) == BBC_MENU_NONE &&
           selected("ROMs and RAM"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(!screen_has("Board  Raspberry"));
@@ -321,7 +321,7 @@ static void test_machine_and_roms(void)
 
     /* Choosing a longer name and then the same one again leaves nothing
      * waiting. */
-    press(BBC_MENU_KEY_DOWN, 7);
+    press(BBC_MENU_KEY_DOWN, 11);
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_DOWN, 2);
     press(BBC_MENU_KEY_ENTER, 1);
@@ -334,11 +334,11 @@ static void test_machine_and_roms(void)
     CHECK(selected("Slot 15          OS12.ROM"));
     press(BBC_MENU_KEY_DELETE, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    press(BBC_MENU_KEY_UP, 7);
+    press(BBC_MENU_KEY_UP, 11);
     press(BBC_MENU_KEY_RIGHT, 2);
     CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_LEFT, 2);
-    press(BBC_MENU_KEY_DOWN, 7);
+    press(BBC_MENU_KEY_DOWN, 11);
     CHECK(selected("ROMs and RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("ROMs and RAM  -  BBC Model B"));
@@ -443,6 +443,31 @@ static void test_usb_keys(void)
     CHECK(bbc_menu_usb_key(BBC_MENU_USB_HOTKEY, 0) == 0);
 }
 
+static void test_electron_boards(void)
+{
+    open_menu();
+    press(BBC_MENU_KEY_DOWN, 8);
+    CHECK(selected("Electron Plus 1"));
+    CHECK(screen_has("(Electron only)"));
+    press(BBC_MENU_KEY_UP, 7);
+    press(BBC_MENU_KEY_RIGHT, 3);
+    CHECK(screen_has("< Acorn Electron >"));
+    press(BBC_MENU_KEY_DOWN, 7);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].expansions == ELK_EXP_PLUS1);
+    press(BBC_MENU_KEY_DOWN, 2);
+    CHECK(screen_has("Turbo board"));
+    press(BBC_MENU_KEY_ENTER, 3);
+    CHECK(screen_has("Slogger RAM board, 64K"));
+    press(BBC_MENU_KEY_ENTER, 2);
+    CHECK(screen_has("OSTC, switch on"));
+    press(BBC_MENU_KEY_DOWN, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("On (not real hardware)"));
+    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].board == ELK_BOARD_OSTC);
+    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].ostc_switch == 1);
+}
+
 int main(void)
 {
     test_main_page();
@@ -454,6 +479,7 @@ int main(void)
     test_machine_and_roms();
     test_mmb();
     test_mmb_fault();
+    test_electron_boards();
     test_usb_keys();
     if (failures != 0) {
         printf("menu: %d failures\n", failures);

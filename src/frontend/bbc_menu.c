@@ -21,6 +21,10 @@ enum
     M_PROTECT1,
     M_MMB,
     M_MMB_PROTECT,
+    M_PLUS1,
+    M_PLUS3,
+    M_BOARD,
+    M_UNRESTRICTED,
     M_ROMS,
     M_APPLY,
     M_BREAK,
@@ -105,6 +109,40 @@ static int pending(const bbc_menu_t *menu)
                   sizeof(menu->edit.mmb)) != 0 ||
            memcmp(menu->edit.model, menu->running.model,
                   sizeof(menu->edit.model)) != 0;
+}
+
+/* The turbo board choices the menu cycles through. */
+enum
+{
+    BOARD_NONE = 0,
+    BOARD_MRB_NORMAL,
+    BOARD_MRB_TURBO,
+    BOARD_MRB_64K,
+    BOARD_OSTC_OFF,
+    BOARD_OSTC_ON,
+    BOARD_COUNT
+};
+
+static int board_choice(const bbc_config_model_t *m)
+{
+    if (m->board == ELK_BOARD_MRB)
+    {
+        return BOARD_MRB_NORMAL + m->mrb_mode;
+    }
+    return m->board == ELK_BOARD_OSTC
+               ? (m->ostc_switch != 0 ? BOARD_OSTC_ON : BOARD_OSTC_OFF)
+               : BOARD_NONE;
+}
+
+static void board_set(bbc_config_model_t *m, int choice)
+{
+    m->board = choice >= BOARD_OSTC_OFF  ? ELK_BOARD_OSTC
+               : choice >= BOARD_MRB_NORMAL ? ELK_BOARD_MRB
+                                            : ELK_BOARD_NONE;
+    m->mrb_mode = choice >= BOARD_MRB_NORMAL && choice <= BOARD_MRB_64K
+                      ? choice - BOARD_MRB_NORMAL
+                      : 0;
+    m->ostc_switch = choice == BOARD_OSTC_ON;
 }
 
 static int page_rows(const bbc_menu_t *menu)
@@ -626,6 +664,27 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
     case M_MMB_PROTECT:
         menu->edit.mmb.write_protect = !menu->edit.mmb.write_protect;
         return BBC_MENU_NONE;
+    case M_PLUS1:
+    case M_PLUS3:
+        if (menu->edit.machine == BBC_MODEL_ELECTRON)
+        {
+            edit_model(menu)->expansions ^=
+                item == M_PLUS1 ? ELK_EXP_PLUS1 : ELK_EXP_PLUS3;
+        }
+        return BBC_MENU_NONE;
+    case M_BOARD:
+        if (menu->edit.machine == BBC_MODEL_ELECTRON)
+        {
+            board_set(edit_model(menu),
+                      (board_choice(edit_model(menu)) + 1) % BOARD_COUNT);
+        }
+        return BBC_MENU_NONE;
+    case M_UNRESTRICTED:
+        if (menu->edit.machine == BBC_MODEL_ELECTRON)
+        {
+            edit_model(menu)->unrestricted = !edit_model(menu)->unrestricted;
+        }
+        return BBC_MENU_NONE;
     case M_ROMS:
         go_page(menu, PAGE_ROMS, 0);
         return BBC_MENU_NONE;
@@ -844,6 +903,39 @@ static void draw_main(bbc_menu_t *menu)
         case M_MMB_PROTECT:
             put_item(menu, row, sel, "  Write protect",
                      menu->edit.mmb.write_protect ? "On" : "Off");
+            break;
+        case M_PLUS1:
+        case M_PLUS3:
+        {
+            unsigned flag = i == M_PLUS1 ? ELK_EXP_PLUS1 : ELK_EXP_PLUS3;
+
+            put_item(menu, row, sel, i == M_PLUS1 ? "Electron Plus 1"
+                                                  : "Electron Plus 3",
+                     menu->edit.machine != BBC_MODEL_ELECTRON ? "(Electron only)"
+                     : (edit_model(menu)->expansions & flag) != 0u ? "On"
+                                                                   : "Off");
+            break;
+        }
+        case M_BOARD:
+        {
+            static const char *const k_names[BOARD_COUNT] = {
+                "None", "Slogger RAM board, normal",
+                "Slogger RAM board, turbo", "Slogger RAM board, 64K",
+                "OSTC, switch off", "OSTC, switch on"};
+
+            put_item(menu, row, sel, "  Turbo board",
+                     menu->edit.machine != BBC_MODEL_ELECTRON
+                         ? "(Electron only)"
+                         : k_names[board_choice(edit_model(menu))]);
+            break;
+        }
+        case M_UNRESTRICTED:
+            put_item(menu, row, sel, "  Unrestricted 2 MHz",
+                     menu->edit.machine != BBC_MODEL_ELECTRON
+                         ? "(Electron only)"
+                     : edit_model(menu)->unrestricted != 0
+                         ? "On (not real hardware)"
+                         : "Off");
             break;
         case M_ROMS:
             put_item(menu, row, sel, "ROMs and RAM",

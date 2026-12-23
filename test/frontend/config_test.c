@@ -90,6 +90,12 @@ static void test_parse(void)
         "[electron]\n"
         "system_rom = elk.rom\n"
         "slot4 = ram\n"
+        "plus1 = on\n"
+        "board = mrb\n"
+        "mrb_mode = 64k\n"
+        "unrestricted_2mhz = off\n"
+        "plus3 = on\n"
+        "plus3 = off\n"
         "no equals here\n";
     bbc_config_t c;
     const bbc_config_model_t *b = &c.model[BBC_MODEL_B];
@@ -99,6 +105,9 @@ static void test_parse(void)
     CHECK(c.machine == BBC_MODEL_MASTER128);
     CHECK(strcmp(c.model[BBC_MODEL_ELECTRON].system_rom, "elk.rom") == 0);
     CHECK(c.model[BBC_MODEL_ELECTRON].slot[4].kind == BBC_SLOT_RAM);
+    CHECK(c.model[BBC_MODEL_ELECTRON].expansions == ELK_EXP_PLUS1);
+    CHECK(c.model[BBC_MODEL_ELECTRON].board == ELK_BOARD_MRB &&
+          c.model[BBC_MODEL_ELECTRON].mrb_mode == 2);
     CHECK(bbc_config_model_kind(BBC_MODEL_ELECTRON) == ACORN_ELECTRON);
     CHECK(bbc_config_model_kind(BBC_MODEL_B) == ACORN_BBC);
     CHECK(strcmp(bbc_config_model_id(BBC_MODEL_ELECTRON), "electron") == 0);
