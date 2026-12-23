@@ -65,10 +65,10 @@ static void test_palette(void)
     bbc_canvas_palette(p);
     CHECK(p[0] == bbc_video_rgb(0) && p[7] == bbc_video_rgb(7));
     CHECK(p[BBC_CANVAS_INK(BBC_MENU_CELL_TEXT)] == 0xFFFFFFu);
-    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)] == 0x102050u);
-    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_TITLE)] == 0x30B0D0u);
-    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_SELECTED)] == 0xF0D040u);
-    CHECK(p[BBC_CANVAS_INK(BBC_MENU_CELL_DIM)] == 0xA8B0C0u);
+    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)] == 0x000000u);
+    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_TITLE)] == 0xE0E0E0u);
+    CHECK(p[BBC_CANVAS_PAPER(BBC_MENU_CELL_SELECTED)] == 0x2040A0u);
+    CHECK(p[BBC_CANVAS_INK(BBC_MENU_CELL_DIM)] == 0xA0A8B8u);
 }
 
 /* A glyph with ink only on its top row, and none for a space. */
@@ -115,6 +115,17 @@ static void test_menu(void)
     CHECK(AT(canvas, x0 + 8 + 447, y0 + 8 + 447) == BBC_CANVAS_PAPER(0));
     CHECK(AT(canvas, x0 + 8 + 448, y0 + 8 + 447) == BBC_CANVAS_PAPER(0));
     CHECK(AT(canvas, x0 + 16 + 448, y0 + 8 + 447) == 0);
+
+    /* The menu's own glyphs are drawn without asking the font. */
+    menu.text[3][0] = BBC_GLYPH_TICK;
+    menu.cell[3][0] = BBC_MENU_CELL_ON;
+    calls = 0;
+    bbc_canvas_menu(canvas, &menu, fake_glyph, &calls);
+    CHECK(calls == (BBC_MENU_COLS * BBC_MENU_ROWS - 1) * 128);
+    CHECK(AT(canvas, x0 + 8, y0 + 8 + 48) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, x0 + 8, y0 + 8 + 48 + 4) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, x0 + 8 + 7, y0 + 8 + 48 + 4) ==
+          BBC_CANVAS_INK(BBC_MENU_CELL_ON));
 }
 
 int main(void)

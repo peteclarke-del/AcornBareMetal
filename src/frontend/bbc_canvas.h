@@ -14,15 +14,24 @@
 #define BBC_CANVAS_HEIGHT 512
 #define BBC_CANVAS_COLOURS 16
 
-/* Menu colours as 0xRRGGBB, indexed by bbc_menu_cell_t. */
+/* A menu cell attribute is ink in bits 0-2 and paper in bits 3-4. The inks
+ * and papers are palette entries 8 to 12 and 13 to 15; entries 0 to 7 belong
+ * to the machine. Menu colours as 0xRRGGBB, indexed by ink and paper. */
 #define BBC_CANVAS_MENU_INK_RGB \
-    {0xFFFFFFu, 0x000000u, 0x000000u, 0xA8B0C0u}
+    {0xFFFFFFu, 0xA0A8B8u, 0x40E060u, 0xF05050u, 0x000000u}
 #define BBC_CANVAS_MENU_PAPER_RGB \
-    {0x102050u, 0x30B0D0u, 0xF0D040u, 0x102050u}
+    {0x000000u, 0x2040A0u, 0xE0E0E0u}
 
 /* Palette index of a cell attribute's ink and paper. */
-#define BBC_CANVAS_INK(cell) (8 + ((cell) & 3))
-#define BBC_CANVAS_PAPER(cell) (12 + ((cell) & 3))
+#define BBC_CANVAS_INK(cell) (8 + ((cell) & 7))
+#define BBC_CANVAS_PAPER(cell) (13 + (((cell) >> 3) & 3))
+
+/* Glyph codes the menu draws itself. */
+#define BBC_GLYPH_TICK '\x01'
+#define BBC_GLYPH_BOX '\x02'
+#define BBC_GLYPH_ARROW '\x03'
+#define BBC_GLYPH_UP '\x04'
+#define BBC_GLYPH_DOWN '\x05'
 
 #define BBC_CANVAS_GLYPH_WIDTH 8
 #define BBC_CANVAS_GLYPH_HEIGHT 16
@@ -38,6 +47,11 @@ void bbc_canvas_palette(uint32_t palette[BBC_CANVAS_COLOURS]);
 /* Whether pixel (x, y) of the 8 x 16 cell for character c is ink. */
 typedef int (*bbc_canvas_glyph_fn)(void *context, char c, unsigned x,
                                    unsigned y);
+
+/* The same for a menu character: the menu's own glyph codes are drawn here
+ * and the rest come from glyph. */
+int bbc_canvas_menu_glyph(bbc_canvas_glyph_fn glyph, void *context, char c,
+                          unsigned x, unsigned y);
 
 /* Draw the rendered menu text (menu->text and menu->cell) centred on
  * black, in a panel with a border. */

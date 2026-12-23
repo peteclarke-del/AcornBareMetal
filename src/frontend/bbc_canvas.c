@@ -31,18 +31,40 @@ void bbc_canvas_frame(uint8_t *canvas, const bbc_frame_t *frame)
 
 void bbc_canvas_palette(uint32_t palette[BBC_CANVAS_COLOURS])
 {
-    static const uint32_t ink[4] = BBC_CANVAS_MENU_INK_RGB;
-    static const uint32_t paper[4] = BBC_CANVAS_MENU_PAPER_RGB;
+    static const uint32_t ink[5] = BBC_CANVAS_MENU_INK_RGB;
+    static const uint32_t paper[3] = BBC_CANVAS_MENU_PAPER_RGB;
 
     for (uint8_t c = 0; c < 8u; c++)
     {
         palette[c] = bbc_video_rgb(c);
     }
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 5; i++)
     {
         palette[BBC_CANVAS_INK(i)] = ink[i];
-        palette[BBC_CANVAS_PAPER(i)] = paper[i];
     }
+    for (int i = 0; i < 3; i++)
+    {
+        palette[BBC_CANVAS_PAPER(i << 3)] = paper[i];
+    }
+}
+
+/* Rows of the glyphs the menu draws itself, top row first, leftmost pixel
+ * in bit 7. */
+static const uint8_t k_glyphs[5][BBC_CANVAS_GLYPH_HEIGHT] = {
+    {0, 0, 0, 0, 0x01, 0x03, 0x86, 0xCC, 0x78, 0x30, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7E, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0x08, 0x0C, 0xFE, 0xFE, 0x0C, 0x08, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0x10, 0x38, 0x7C, 0xFE, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0xFE, 0x7C, 0x38, 0x10, 0, 0, 0, 0, 0, 0, 0}};
+
+int bbc_canvas_menu_glyph(bbc_canvas_glyph_fn glyph, void *context, char c,
+                          unsigned x, unsigned y)
+{
+    if (c >= BBC_GLYPH_TICK && c <= BBC_GLYPH_DOWN)
+    {
+        return (k_glyphs[c - BBC_GLYPH_TICK][y] & (0x80u >> x)) != 0u;
+    }
+    return glyph(context, c, x, y);
 }
 
 void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
@@ -69,7 +91,7 @@ void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
     {
         for (int col = 0; col < BBC_MENU_COLS; col++)
         {
-            unsigned cell = menu->cell[row][col] & 3u;
+            unsigned cell = menu->cell[row][col] & 0x1Fu;
             char c = menu->text[row][col];
             unsigned left = x0 + B + (unsigned)col * CW;
             unsigned top = y0 + B + (unsigned)row * CH;
@@ -81,7 +103,7 @@ void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
 
                 for (unsigned x = 0; x < CW; x++)
                 {
-                    out[x] = (uint8_t)(glyph(context, c, x, y)
+                    out[x] = (uint8_t)(bbc_canvas_menu_glyph(glyph, context, c, x, y)
                                            ? BBC_CANVAS_INK(cell)
                                            : BBC_CANVAS_PAPER(cell));
                 }

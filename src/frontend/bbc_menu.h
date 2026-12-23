@@ -64,12 +64,21 @@ typedef enum
     BBC_MENU_SAVE
 } bbc_menu_action_t;
 
+/* Cell attributes: ink in bits 0-2 (white, grey, green, red, black) and
+ * paper in bits 3-4 (black, blue, white). */
 typedef enum
 {
     BBC_MENU_CELL_TEXT = 0,
-    BBC_MENU_CELL_TITLE,
-    BBC_MENU_CELL_SELECTED,
-    BBC_MENU_CELL_DIM
+    BBC_MENU_CELL_DIM = 1,
+    BBC_MENU_CELL_ON = 2,
+    BBC_MENU_CELL_OFF = 3,
+    BBC_MENU_CELL_SELECTED = 1 << 3,
+    BBC_MENU_CELL_SELECTED_ON = (1 << 3) | 2,
+    BBC_MENU_CELL_SELECTED_OFF = (1 << 3) | 3,
+    BBC_MENU_CELL_SELECTED_DIM = (1 << 3) | 1,
+    BBC_MENU_CELL_TITLE = (2 << 3) | 4,
+    BBC_MENU_CELL_HEAD = BBC_MENU_CELL_TITLE,
+    BBC_MENU_CELL_DISABLED = BBC_MENU_CELL_DIM
 } bbc_menu_cell_t;
 
 /* Folder listing: call add for each entry and return 0, or -1 if the

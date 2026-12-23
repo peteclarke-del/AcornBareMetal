@@ -1628,10 +1628,7 @@ public:
      * whole scale of the font that fits. */
     void draw_menu(CBcmFrameBuffer *fb, const bbc_menu_t *menu)
     {
-        static const uint32_t k_ink[4] = {0xFFFFFFu, 0x000000u, 0x000000u,
-                                          0xA8B0C0u};
-        static const uint32_t k_paper[4] = {0x102050u, 0x30B0D0u, 0xF0D040u,
-                                            0x102050u};
+        uint32_t palette[BBC_CANVAS_COLOURS];
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
         unsigned pitch = fb->GetPitch();
@@ -1649,6 +1646,7 @@ public:
         if (bytes != 2u && bytes != 4u) {
             return;
         }
+        bbc_canvas_palette(palette);
         scale = width / (BBC_MENU_COLS * cw + 2u * border);
         if (height / (BBC_MENU_ROWS * ch + 2u * border) < scale) {
             scale = height / (BBC_MENU_ROWS * ch + 2u * border);
@@ -1673,17 +1671,16 @@ public:
             for (unsigned x = 0; x < panel_w; x++) {
                 unsigned px = x / scale;
                 unsigned col = (px - border) / cw;
-                uint32_t rgb = k_paper[0];
+                uint32_t rgb = palette[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)];
 
                 if (in_text && px >= border && col < BBC_MENU_COLS) {
-                    unsigned cell = menu->cell[row][col] & 3u;
+                    unsigned cell = menu->cell[row][col] & 0x1Fu;
                     char c = menu->text[row][col];
-                    CCharGenerator::TPixelLine bits =
-                        m_font.GetPixelLine(c, line_y);
 
-                    rgb = m_font.GetPixel((px - border) % cw, bits)
-                              ? k_ink[cell]
-                              : k_paper[cell];
+                    rgb = bbc_canvas_menu_glyph(canvas_glyph, &m_font, c,
+                                                (px - border) % cw, line_y)
+                              ? palette[BBC_CANVAS_INK(cell)]
+                              : palette[BBC_CANVAS_PAPER(cell)];
                 }
                 put_pixel(x, rgb, bytes);
             }
