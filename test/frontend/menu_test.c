@@ -114,6 +114,8 @@ static void test_main_page(void)
           selected("Save settings"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SAVE);
     CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
+          selected("FPS counter"));
+    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
           selected("Remote display"));
     CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
           press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_POWER);
@@ -122,11 +124,32 @@ static void test_main_page(void)
     CHECK(screen_has("Drive 0          (empty)"));
 }
 
-static void test_remote(void)
+static void test_fps(void)
 {
     open_menu();
     press(BBC_MENU_KEY_END, 1);
     press(BBC_MENU_KEY_UP, 1);
+    CHECK(selected("FPS counter") &&
+          screen_has("FPS counter      Off"));
+    CHECK(bbc_menu_config(&menu)->show_fps == 0);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FPS);
+    CHECK(bbc_menu_config(&menu)->show_fps == 1 && menu.running.show_fps == 1);
+    CHECK(screen_has("FPS counter      On"));
+    CHECK(!screen_has("changes waiting"));
+    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_FPS);
+    CHECK(bbc_menu_config(&menu)->show_fps == 0);
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_FPS);
+    CHECK(bbc_menu_config(&menu)->show_fps == 1);
+    /* Opening the menu again shows the running setting. */
+    bbc_menu_open(&menu, &menu.running);
+    CHECK(bbc_menu_config(&menu)->show_fps == 1);
+}
+
+static void test_remote(void)
+{
+    open_menu();
+    press(BBC_MENU_KEY_END, 1);
+    press(BBC_MENU_KEY_UP, 2);
     CHECK(selected("Remote display") && screen_has("Remote display   Off"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
@@ -363,7 +386,7 @@ static void test_mmb(void)
     CHECK(c->mmb.write_protect == 1 && screen_has("Write protect  On"));
     /* Applying makes the card part of the running configuration. */
     press(BBC_MENU_KEY_END, 1);
-    press(BBC_MENU_KEY_UP, 4);
+    press(BBC_MENU_KEY_UP, 5);
     CHECK(selected("Apply and reset"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
     CHECK(strcmp(menu.running.mmb.path, "BEEB.MMB") == 0);
@@ -403,6 +426,7 @@ static void test_usb_keys(void)
 int main(void)
 {
     test_main_page();
+    test_fps();
     test_remote();
     test_disc_browse();
     test_bad_folders();

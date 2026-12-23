@@ -293,10 +293,12 @@ static void test_net(void)
     CHECK(strcmp(a.net.hostname, "acorn") == 0 && a.net.ip[0] == '\0');
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(strstr(text, "remote = off") != NULL);
+    CHECK(a.show_fps == 0 && strstr(text, "fps = off") != NULL);
     CHECK(strstr(text, "hostname = acorn") != NULL);
     CHECK(strstr(text, "remote_password") == NULL && strstr(text, "ip =") == NULL);
 
     a.net.remote = 1;
+    a.show_fps = 1;
     strcpy(a.net.password, "12345678");
     strcpy(a.net.ip, "192.168.0.7");
     strcpy(a.net.netmask, "255.255.255.0");
@@ -317,6 +319,11 @@ static void test_net(void)
     /* Bad values are not understood and change nothing. */
     bbc_config_defaults(&b);
     CHECK(parse_text(&b, "remote = maybe\n") == 1);
+    CHECK(parse_text(&b, "fps = on\n") == 0 && b.show_fps == 1);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "fps = on") != NULL);
+    CHECK(parse_text(&b, "fps = off\n") == 0 && b.show_fps == 0);
+    CHECK(parse_text(&b, "fps = sometimes\n") == 1);
     CHECK(parse_text(&b, "remote_password = 123456789\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3.256\n") == 1);

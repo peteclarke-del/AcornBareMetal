@@ -336,6 +336,10 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_flag(value, &config->mmb.write_protect);
     }
+    if (strcmp(key, "fps") == 0)
+    {
+        return parse_remote(value, &config->show_fps);
+    }
     return net_setting(&config->net, key, value);
 }
 
@@ -509,6 +513,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "mmb_protect = %s%s\n",
             config->mmb.write_protect ? "1" : "0", "");
     }
+    put(&t, "fps = %s%s\n", config->show_fps ? "on" : "off", "");
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
     put(&t, "hostname = %s%s\n", config->net.hostname, "");
     if (config->net.password[0] != '\0')

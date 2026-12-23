@@ -57,6 +57,9 @@ typedef enum
     /* Start or stop the remote display as bbc_menu_config()->net.remote
      * says. It applies at once, so the running configuration follows. */
     BBC_MENU_REMOTE,
+    /* Show or hide the frame rate counter as bbc_menu_config()->show_fps
+     * says. It applies at once, so the running configuration follows. */
+    BBC_MENU_FPS,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE
 } bbc_menu_action_t;

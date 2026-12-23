@@ -8,6 +8,7 @@
  *   drive0_protect = 1
  *   mmb = BEEB.MMB
  *   mmb_protect = 0
+ *   fps = on
  *   remote = on
  *   remote_password = secret
  *   hostname = acorn
@@ -90,6 +91,8 @@ typedef struct
 typedef struct
 {
     bbc_model_t machine;
+    /* Show the frame rate over the picture. */
+    int show_fps;
     bbc_config_net_t net;
     bbc_config_model_t model[BBC_CONFIG_MODELS];
     bbc_config_drive_t drive[BBC_CONFIG_DRIVES];

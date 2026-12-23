@@ -26,6 +26,7 @@ enum
     M_BREAK,
     M_POWER,
     M_REMOTE,
+    M_FPS,
     M_SAVE,
     M_COUNT
 };
@@ -573,6 +574,14 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         menu->running.net.remote = menu->edit.net.remote;
         return BBC_MENU_REMOTE;
     }
+    if (item == M_FPS &&
+        (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_RIGHT ||
+         key == BBC_MENU_KEY_ENTER))
+    {
+        menu->edit.show_fps = !menu->edit.show_fps;
+        menu->running.show_fps = menu->edit.show_fps;
+        return BBC_MENU_FPS;
+    }
     if (key == BBC_MENU_KEY_DELETE && item == M_MMB)
     {
         set_text(menu->edit.mmb.path, BBC_CONFIG_PATH_MAX, "");
@@ -849,6 +858,10 @@ static void draw_main(bbc_menu_t *menu)
                      !menu->edit.net.remote            ? "Off"
                      : menu->remote_info[0] != '\0' ? menu->remote_info
                                                      : "On");
+            break;
+        case M_FPS:
+            put_item(menu, row, sel, "FPS counter",
+                     menu->edit.show_fps ? "On" : "Off");
             break;
         default:
             put_item(menu, row, sel, "Save settings", BBC_CONFIG_FILE);
