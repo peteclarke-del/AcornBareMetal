@@ -23,6 +23,8 @@
 #                 this pcap file
 #   QEMU_BIN      qemu-system-aarch64 to run (default: build/qemu from
 #                 tools/build_qemu.sh if present, else the one on PATH)
+#   QEMU_EXTRA    more QEMU arguments, split on spaces (for instance -icount
+#                 and -plugin from tools/qa/qemu_perf.py)
 #   EMU_LOCK      lock file shared by emulator runs on this machine
 #                 (default emu.lock in the system temp folder)
 set -euo pipefail
@@ -94,6 +96,7 @@ flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" "$QEMU" \
     -semihosting \
     "${MONITOR_OPT[@]}" \
     "${NET_OPT[@]}" \
+    ${QEMU_EXTRA:-} \
     -display "$DISPLAY_OPT"
 status=$?
 set -e

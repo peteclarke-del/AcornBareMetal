@@ -10,20 +10,24 @@
  *
  * Options (plugin arguments, key=value):
  *   mark=HEX      address of bbc_perf_mark
- *   start=N       first field to measure (earlier fields are warm-up)
- *   end=N         one past the last field to measure
+ *   warm=N        fields to skip before the window
+ *   window=N      fields to measure
+ *   trigger=PATH  start counting warm-up fields at the first field that
+ *                 begins with this file in place (default: the first field)
  *   out=PATH      result file; QEMU exits when it is written
- *   progress=PATH rewritten every 10 fields with the field number reached
+ *   progress=PATH rewritten every 5 fields with "<fields seen> <fields
+ *                 since the trigger, or -1>"
  *
- * Result file: "F <field> <instructions>" for each measured field, then
- * "T <block address> <instructions in block> <runs>" for each block run
- * during the window.
+ * Result file: "F <field> <instructions>" for each measured field, with
+ * fields counted from the trigger, then "T <block address> <instructions
+ * in block> <runs>" for each block run during the window.
  */
 #include <glib.h>
 #include <inttypes.h>
 #include <qemu-plugin.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 
@@ -34,10 +38,12 @@ typedef struct {
 } block_t;
 
 static GHashTable *blocks;
-static uint64_t mark_pc, total, start_field = 10, end_field = 20, seen;
+static uint64_t mark_pc, total, warm = 10, window = 10, seen;
+static int64_t trigger_field = -1;
 static uint64_t *marks;
 static const char *out_path = "perf.txt";
 static const char *progress_path;
+static const char *trigger_path;
 
 static void clear_runs(gpointer key, gpointer value, gpointer user)
 {
@@ -49,7 +55,8 @@ static void write_progress(void)
     FILE *f = fopen(progress_path, "w");
 
     if (f != NULL) {
-        fprintf(f, "%" PRIu64 "\n", seen);
+        fprintf(f, "%" PRIu64 " %" PRId64 "\n", seen,
+                trigger_field < 0 ? -1 : (int64_t)seen - trigger_field);
         fclose(f);
     }
 }
@@ -63,7 +70,7 @@ static void dump(void)
     if (f == NULL) {
         exit(1);
     }
-    for (uint64_t i = start_field; i < end_field; i++) {
+    for (uint64_t i = warm; i < warm + window; i++) {
         fprintf(f, "F %" PRIu64 " %" PRIu64 "\n", i, marks[i + 1] - marks[i]);
     }
     g_hash_table_iter_init(&it, blocks);
@@ -85,16 +92,24 @@ static void block_run(unsigned vcpu, void *data)
     total += b->n;
     b->runs++;
     if (b->pc == mark_pc) {
-        marks[seen] = total;
-        if (seen == start_field) {
-            g_hash_table_foreach(blocks, clear_runs, NULL);
+        if (trigger_field < 0 &&
+            (trigger_path == NULL || access(trigger_path, F_OK) == 0)) {
+            trigger_field = (int64_t)seen;
+        }
+        if (trigger_field >= 0) {
+            uint64_t rel = seen - (uint64_t)trigger_field;
+
+            marks[rel] = total;
+            if (rel == warm) {
+                g_hash_table_foreach(blocks, clear_runs, NULL);
+            }
+            if (rel == warm + window) {
+                dump();
+            }
         }
         seen++;
-        if (progress_path != NULL && seen % 10 == 0) {
+        if (progress_path != NULL && seen % 5 == 0) {
             write_progress();
-        }
-        if (seen == end_field + 1) {
-            dump();
         }
     }
 }
@@ -127,10 +142,12 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
         if (kv[0] != NULL && kv[1] != NULL) {
             if (!g_strcmp0(kv[0], "mark")) {
                 mark_pc = strtoull(kv[1], NULL, 16);
-            } else if (!g_strcmp0(kv[0], "start")) {
-                start_field = strtoull(kv[1], NULL, 10);
-            } else if (!g_strcmp0(kv[0], "end")) {
-                end_field = strtoull(kv[1], NULL, 10);
+            } else if (!g_strcmp0(kv[0], "warm")) {
+                warm = strtoull(kv[1], NULL, 10);
+            } else if (!g_strcmp0(kv[0], "window")) {
+                window = strtoull(kv[1], NULL, 10);
+            } else if (!g_strcmp0(kv[0], "trigger")) {
+                trigger_path = g_strdup(kv[1]);
             } else if (!g_strcmp0(kv[0], "out")) {
                 out_path = g_strdup(kv[1]);
             } else if (!g_strcmp0(kv[0], "progress")) {
@@ -139,10 +156,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
         }
         g_strfreev(kv);
     }
-    if (mark_pc == 0 || end_field <= start_field) {
+    if (mark_pc == 0 || window == 0) {
         return -1;
     }
-    marks = g_new0(uint64_t, end_field + 2);
+    marks = g_new0(uint64_t, warm + window + 1);
     qemu_plugin_register_vcpu_tb_trans_cb(id, block_translated);
     return 0;
 }
