@@ -1,0 +1,18 @@
+# Cold boot an Electron with OS 1.00 and BASIC 2 to the prompt and run a
+# BASIC command.
+id: electron.boot.basic
+tags: electron, boot, basic, mos
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 400
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  expect_text "Acorn Electron"
+  run_until_text ">"
+  type "PRINT \"BOOT-OK\""
+  press RETURN
+  run_until_text "BOOT-OK"
+  expect_text "BOOT-OK"

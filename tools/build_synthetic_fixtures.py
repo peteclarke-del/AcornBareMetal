@@ -2573,13 +2573,18 @@ def build_synthetic_mmb() -> bytes:
 def build_elk_contention_os() -> bytes:
     """Electron OS image that counts a tight RAM loop over one field in each
     display mode and prints the counts, so the ULA's RAM contention shows up
-    as different numbers. Needs no BASIC and no keyboard."""
+    as different numbers. Needs no BASIC and no keyboard. Characters go to a routine that OSWRCH is
+    vectored to, where the text capture reads them."""
     source = """
 reset:
     SEI
     CLD
     LDX #$FF
     TXS
+    LDA #<wrch
+    STA $020E
+    LDA #>wrch
+    STA $020F
     LDA #0
     STA $FE00
     STA $72
@@ -2609,21 +2614,21 @@ poll:
     AND #$08
     BEQ loop
     LDA #$4D
-    JSR $FFEE
+    JSR wrch
     LDA $72
     CLC
     ADC #$30
-    JSR $FFEE
+    JSR wrch
     LDA #$3D
-    JSR $FFEE
+    JSR wrch
     LDA $71
     JSR hex
     LDA $70
     JSR hex
     LDA #13
-    JSR $FFEE
+    JSR wrch
     LDA #10
-    JSR $FFEE
+    JSR wrch
     INC $72
     LDA $72
     CMP #7
@@ -2632,7 +2637,7 @@ poll:
 done_text:
     LDA done_str,X
     BEQ halt
-    JSR $FFEE
+    JSR wrch
     INX
     JMP done_text
 halt:
@@ -2645,18 +2650,20 @@ hex:
     LSR A
     TAX
     LDA digits,X
-    JSR $FFEE
+    JSR wrch
     PLA
     AND #$0F
     TAX
     LDA digits,X
-    JSR $FFEE
+    JSR wrch
     RTS
 digits:
     .ascii "0123456789ABCDEF"
 done_str:
     .ascii "ELK-CONTENTION-DONE"
     .byte 0
+wrch:
+    RTS
 irq:
     RTI
 """
@@ -2664,7 +2671,6 @@ irq:
     code = assembler.assemble(source, "elk_contention")
     image = bytearray(b"\xFF" * 16384)
     image[0:len(code)] = code
-    image[0x3FEE] = 0x60
     for offset, label in ((0x3FFA, "irq"), (0x3FFC, "reset"),
                           (0x3FFE, "irq")):
         addr = assembler.symbols[label]

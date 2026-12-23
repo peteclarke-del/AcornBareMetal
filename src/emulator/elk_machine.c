@@ -326,6 +326,14 @@ static void update_irq(elk_machine_t *m)
     }
 }
 
+/* The routine OSWRCH is vectored to. A program that writes through any of
+ * OSWRCH, OSASCI and OSNEWL, or through the vector itself, runs this routine
+ * with the character in A, so a fetch from it is the place to read it. */
+static uint16_t wrchv(const elk_machine_t *m)
+{
+    return (uint16_t)(m->ram[0x020E] | (m->ram[0x020F] << 8));
+}
+
 static void step_cpu(elk_machine_t *m)
 {
     qe6502_tick_t tick = m->tick;
@@ -352,7 +360,8 @@ static void step_cpu(elk_machine_t *m)
     else
     {
         data = mem_read(m, tick.address, 1);
-        if (tick.address == 0xFFEEu && qe6502_is_fetch(tick) != 0u)
+        if (qe6502_is_fetch(tick) != 0u && tick.address >= 0xC000u &&
+            tick.address < 0xFC00u && tick.address == wrchv(m))
         {
             elk_text_put(&m->text, qe6502_get_a(&m->cpu));
         }
