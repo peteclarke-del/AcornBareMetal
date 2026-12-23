@@ -51,7 +51,7 @@ static void system_via_port_b_write(bbc_machine_t *m, via6522_t *v,
 
 /* Take the levels now on the wires as the ones already seen, so that the
  * edge trackers do not report a change that never happened. */
-static void user_port_sync(bbc_machine_t *m)
+void bbc_user_port_sync(bbc_machine_t *m)
 {
     const via6522_t *v = &m->uservia;
 
@@ -82,7 +82,7 @@ static void user_port_reset(bbc_machine_t *m)
     {
         m->uservia.cb2_ext = (uint8_t)sdcard_miso(&m->mmc_card);
     }
-    user_port_sync(m);
+    bbc_user_port_sync(m);
 }
 
 static void user_port_notify(bbc_machine_t *m)
@@ -1198,21 +1198,6 @@ uint64_t bbc_machine_cycles(const bbc_machine_t *machine)
     return machine != NULL ? machine->cycles : 0;
 }
 
-void bbc_machine_set_printer_ack(bbc_machine_t *machine, int enabled)
-{
-    if (machine == NULL)
-    {
-        return;
-    }
-    machine->printer_ack = enabled != 0;
-    if (machine->printer_ack != 0 && machine->printer_pending != 0)
-    {
-        machine->printer_ack_pending = 1;
-        machine->printer_ack_due = machine->cycles + 100u;
-        machine->printer_pending = 0;
-    }
-}
-
 void bbc_machine_set_user_port(bbc_machine_t *machine,
                                const bbc_user_port_t *device)
 {
@@ -1224,62 +1209,6 @@ void bbc_machine_set_user_port(bbc_machine_t *machine,
     if (device != NULL)
     {
         machine->user_dev = *device;
-    }
-}
-
-/* The card sees MOSI on PB0 and the clock wire; its MISO goes to CB2. */
-static void mmc_lines(void *ctx, uint8_t pb, int clk, int cb2)
-{
-    bbc_machine_t *m = (bbc_machine_t *)ctx;
-    int miso = sdcard_clock(&m->mmc_card, clk, pb & 1u);
-
-    (void)cb2;
-    if (miso != m->uservia.cb2_ext)
-    {
-        bbc_machine_via_pin(m, BBC_VIA_PIN_CB2, miso);
-    }
-}
-
-int bbc_machine_attach_mmb(bbc_machine_t *machine,
-                           const mmc_backing_t *backing, int writable)
-{
-    sdcard_dev_t dev;
-    bbc_user_port_t port;
-
-    if (machine == NULL || backing == NULL)
-    {
-        return -1;
-    }
-    if (mmc_volume_init(&machine->mmc_vol, backing) != 0)
-    {
-        return -1;
-    }
-    mmc_volume_device(&machine->mmc_vol, &dev);
-    dev.write_protect = writable == 0;
-    sdcard_init(&machine->mmc_card, &dev);
-    machine->mmc_attached = 1;
-    machine->user_cb1_pinned = 1;
-    machine->uservia.cb1_ext = 1u;
-    user_port_sync(machine);
-    memset(&port, 0, sizeof(port));
-    port.ctx = machine;
-    port.lines = mmc_lines;
-    bbc_machine_set_user_port(machine, &port);
-    bbc_machine_via_pin(machine, BBC_VIA_PIN_CB2,
-                        sdcard_miso(&machine->mmc_card));
-    return 0;
-}
-
-void bbc_machine_detach_mmb(bbc_machine_t *machine)
-{
-    if (machine != NULL && machine->mmc_attached != 0)
-    {
-        machine->mmc_attached = 0;
-        machine->user_cb1_pinned = 0;
-        machine->uservia.cb1_ext = 0u;
-        user_port_sync(machine);
-        bbc_machine_set_user_port(machine, NULL);
-        bbc_machine_via_pin(machine, BBC_VIA_PIN_CB2, 0);
     }
 }
 
@@ -1351,21 +1280,6 @@ const uint64_t *bbc_machine_tape_output(const bbc_machine_t *machine,
 int bbc_machine_cassette_motor(const bbc_machine_t *machine)
 {
     return machine != NULL ? machine->cassette_motor : 0;
-}
-
-const uint8_t *bbc_machine_printer_bytes(const bbc_machine_t *machine,
-                                         size_t *size_out)
-{
-    if (size_out != NULL)
-    {
-        *size_out = machine != NULL ? machine->printer_len : 0;
-    }
-    return machine != NULL ? machine->printer_bytes : NULL;
-}
-
-size_t bbc_machine_printer_strobes(const bbc_machine_t *machine)
-{
-    return machine != NULL ? machine->printer_strobes : 0;
 }
 
 int bbc_machine_set_teletext_font(bbc_machine_t *machine, const uint8_t *data,
@@ -1521,56 +1435,4 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
         return 0;
     }
     return machine->base[addr];
-}
-
-int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
-                            size_t size, int sides, bbc_disc_layout_t layout,
-                            int writable)
-{
-    if (machine == NULL)
-    {
-        return -1;
-    }
-    if (machine->model == BBC_MODEL_B)
-    {
-        return layout == BBC_DISC_DFS
-                   ? i8271_insert(&machine->fdc, drive, data, size, sides,
-                                  writable)
-                   : -1;
-    }
-    return layout == BBC_DISC_DFS
-               ? wd1770_insert(&machine->wdc, drive, data, size, sides, 10, 0,
-                               writable)
-               : wd1770_insert(&machine->wdc, drive, data, size, sides, 16, 1,
-                               writable);
-}
-
-void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
-{
-    if (machine != NULL)
-    {
-        i8271_eject(&machine->fdc, drive);
-        wd1770_eject(&machine->wdc, drive);
-    }
-}
-
-int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
-{
-    int dirty;
-
-    if (machine == NULL || drive < 0 || drive >= I8271_DRIVES)
-    {
-        return 0;
-    }
-    if (machine->model == BBC_MODEL_B)
-    {
-        dirty = machine->fdc.drive[drive].dirty;
-        machine->fdc.drive[drive].dirty = 0;
-    }
-    else
-    {
-        dirty = machine->wdc.drive[drive].dirty;
-        machine->wdc.drive[drive].dirty = 0;
-    }
-    return dirty;
 }

@@ -296,4 +296,7 @@ void bbc_stub_output_char(bbc_machine_t *m, uint8_t c);
 void bbc_stub_osbyte(bbc_machine_t *m);
 void bbc_setup_system_stubs(bbc_machine_t *m);
 
+/* bbc_media.c: discs, the MMC card on the user port, the printer capture. */
+void bbc_user_port_sync(bbc_machine_t *m);
+
 #endif
