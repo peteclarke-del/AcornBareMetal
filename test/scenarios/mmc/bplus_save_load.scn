@@ -1,0 +1,45 @@
+# Save a BASIC program to a disc in an MMB through MMFS and the user port
+# card on the B+, switch discs, then load it back after a cold reset.
+id: storage.mmc.bplus_save_load
+tags: storage, mmc, mmfs, bplus
+model: bplus
+requires: bplus_system_rom, mmfs_rom, synthetic_mmb
+timeout_fields: 1500
+profile: slots=14:mmfs_rom
+run_in: both
+
+steps:
+  insert mmc synthetic_mmb
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  expect_text "MMBDISC0"
+  type "*DIN 1"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "MMBDISC1"
+  type "10 PRINT \"MMB ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  type "*DIN 0"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  type "*DIN 1"
+  press RETURN
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "MMB ROUNDTRIP"
+  expect_text "MMB ROUNDTRIP"

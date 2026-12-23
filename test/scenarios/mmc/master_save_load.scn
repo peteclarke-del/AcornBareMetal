@@ -1,0 +1,49 @@
+# Save a BASIC program to a disc in an MMB through MMFS and the user port
+# card on the Master 128 (MAMMFS), switch discs, then load it back after a cold reset.
+id: storage.mmc.master_save_load
+tags: storage, mmc, mmfs, master128
+model: master128
+requires: master128_system_rom, mmfs_master_rom, synthetic_mmb
+timeout_fields: 1500
+profile: slots=8:mmfs_master_rom
+run_in: both
+
+steps:
+  insert mmc synthetic_mmb
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "*MMFS"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  expect_text "MMBDISC0"
+  type "*DIN 1"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "MMBDISC1"
+  type "10 PRINT \"MMB ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  type "*DIN 0"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "*MMFS"
+  press RETURN
+  type "*DIN 1"
+  press RETURN
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "MMB ROUNDTRIP"
+  expect_text "MMB ROUNDTRIP"

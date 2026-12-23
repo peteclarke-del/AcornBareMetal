@@ -505,6 +505,9 @@ and fails the run if it changed. `tools/make_mmb.py` builds an MMB from
 | Test ID | Scenario file | Main asset | Pass condition |
 | --- | --- | --- | --- |
 | `storage.mmc.modelb_save_load` | `test/scenarios/mmc/modelb_save_load.scn` | `modelb_mos_rom`, `basic2_rom`, `mmfs_rom`, `synthetic_mmb` | MMFS (slot 14) boots, `*CAT` lists `HELLO` on `MMBDISC0`, `*DIN 1` mounts `MMBDISC1`, `SAVE` writes a program there, and after a cold reset `CHAIN` shows `MMB ROUNDTRIP`. |
+| `storage.mmc.bplus_save_load` | `test/scenarios/mmc/bplus_save_load.scn` | `bplus_system_rom`, `mmfs_rom`, `synthetic_mmb` | The same on the B+. |
+| `storage.mmc.master_save_load` | `test/scenarios/mmc/master_save_load.scn` | `master128_system_rom`, `mmfs_master_rom`, `synthetic_mmb` | The same with MAMMFS in slot 8, selected with `*MMFS` because the Master's DFS sits above it. |
+| `storage.mmc.modelb_dfs_coexist` | `test/scenarios/mmc/modelb_dfs_coexist.scn` | `modelb_mos_rom`, `basic2_rom`, `dnfs120_rom`, `mmfs_rom`, `synthetic_mmb` | With DFS in slot 13 below MMFS in slot 14, MMFS is the boot filing system; `*DISC` then `*MMFS` switches to DFS and back. |
 
 #### Sound
 

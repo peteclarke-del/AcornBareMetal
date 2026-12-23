@@ -1,0 +1,26 @@
+# MMFS in a higher slot than DFS takes the filing system at boot; *DISC
+# switches to DFS and *MMFS back.
+id: storage.mmc.modelb_dfs_coexist
+tags: storage, mmc, mmfs, dfs, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, mmfs_rom, synthetic_mmb
+timeout_fields: 1500
+profile: slots=15:basic2_rom,14:mmfs_rom,13:dnfs120_rom
+run_in: both
+
+steps:
+  insert mmc synthetic_mmb
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "MMBDISC0"
+  type "*DISC"
+  press RETURN
+  type "*MMFS"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "HELLO"
+  expect_text "HELLO"
