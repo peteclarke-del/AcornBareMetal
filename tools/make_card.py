@@ -26,7 +26,7 @@ Usage:
       [--kernel FILE] [--kernel-pi4 FILE] [--kernel-pi5 FILE]
       [--roms DIR] [--rom OS12.ROM=PATH] [--asset-index FILE]
       [--machine modelb|bplus|master128|electron] [--remote on|off]
-      [--remote-password PW] [--hostname NAME]
+      [--remote-password PW] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
       [--mmb BEEB.MMB]
@@ -358,6 +358,63 @@ def check_settings(args: argparse.Namespace) -> None:
         raise CardError("--ip and --netmask go together")
 
 
+def should_prompt(args: argparse.Namespace) -> bool:
+    """Ask about the defaults only at a terminal, and only when no option or
+    configuration file already settles them."""
+    if args.no_prompt or args.machine or args.remote or args.config:
+        return False
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def ask(prompt: str, default: str, ask_input=input) -> str:
+    answer = ask_input(f"{prompt} [{default}] " if default else f"{prompt} ")
+    return answer.strip() or default
+
+
+def prompt_settings(args: argparse.Namespace, machines: list[str],
+                    ask_input=input) -> None:
+    """Fill in the machine, remote display, password and hostname from the
+    user's answers, asking again after a bad one."""
+    if machines:
+        default = "modelb" if "modelb" in machines else machines[0]
+        while True:
+            answer = ask("Default machine (" + ", ".join(machines) + ")?",
+                         default, ask_input).lower()
+            if answer in machines:
+                args.machine = answer
+                break
+            print(f"  choose one of: {', '.join(machines)}")
+    while True:
+        answer = ask("Start the VNC remote display at boot (yes/no)?", "yes",
+                     ask_input).lower()
+        if answer in ("y", "yes", "on"):
+            args.remote = "on"
+            break
+        if answer in ("n", "no", "off"):
+            args.remote = "off"
+            return
+        print("  answer yes or no")
+    print("  Without a password anyone on the network can connect.")
+    while True:
+        args.remote_password = ask(
+            "VNC password (1 to 8 characters, empty for none)?", "",
+            ask_input) or None
+        try:
+            check_settings(args)
+            break
+        except CardError as exc:
+            args.remote_password = None
+            print(f"  {exc}")
+    while True:
+        args.hostname = ask("Hostname for the network?", "acorn", ask_input)
+        try:
+            check_settings(args)
+            break
+        except CardError as exc:
+            args.hostname = None
+            print(f"  {exc}")
+
+
 def generate_config(args: argparse.Namespace, drives: dict[int, str],
                     roms: dict[str, pathlib.Path] | None = None) -> str:
     """The configuration for the options given. With --mmb, roms says which
@@ -400,6 +457,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     firmware = firmware_files(args.firmware)
     kernels = choose_kernels(args)
     roms = find_roms(args)
+    if should_prompt(args):
+        prompt_settings(args, bootable_machines(roms))
     if args.mmb:
         if not args.mmb.is_file():
             raise CardError(f"{args.mmb}: no such file")
@@ -649,6 +708,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--remote", choices=["on", "off"])
     p.add_argument("--remote-password")
     p.add_argument("--hostname")
+    p.add_argument("--no-prompt", action="store_true",
+                   help="do not ask about the machine and remote display")
     for key in ("ip", "netmask", "gateway", "dns"):
         p.add_argument(f"--{key}")
     p.add_argument("--config", type=pathlib.Path,

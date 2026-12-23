@@ -134,6 +134,69 @@ def write_firmware(folder, content):
         path.write_bytes(content(name))
 
 
+def answers(*lines: str):
+    queue = list(lines)
+    return lambda prompt: queue.pop(0)
+
+
+def card_args(*argv: str):
+    return make_card.parse_args(list(argv))
+
+
+class Prompts(unittest.TestCase):
+    def test_defaults(self):
+        args = card_args()
+        make_card.prompt_settings(args, ["modelb", "electron"],
+                                  answers("", "", "", ""))
+        self.assertEqual((args.machine, args.remote, args.remote_password,
+                          args.hostname), ("modelb", "on", None, "acorn"))
+
+    def test_first_machine_without_model_b(self):
+        args = card_args()
+        make_card.prompt_settings(args, ["electron"], answers("", "n"))
+        self.assertEqual((args.machine, args.remote), ("electron", "off"))
+
+    def test_answers_used_and_bad_ones_asked_again(self):
+        args = card_args()
+        make_card.prompt_settings(
+            args, ["modelb", "master128"],
+            answers("c64", "Master128", "maybe", "yes", "123456789", "secret",
+                    "bad name", "beeb"))
+        self.assertEqual((args.machine, args.remote, args.remote_password,
+                          args.hostname),
+                         ("master128", "on", "secret", "beeb"))
+        text = make_card.generate_config(args, {})
+        for line in ("machine = master128", "remote = on",
+                     "remote_password = secret", "hostname = beeb"):
+            self.assertIn(line, text)
+
+    def test_no_remote_skips_password_and_hostname(self):
+        args = card_args()
+        make_card.prompt_settings(args, ["modelb"], answers("", "no"))
+        self.assertEqual((args.remote, args.remote_password, args.hostname),
+                         ("off", None, None))
+
+    def test_no_machine_question_without_roms(self):
+        args = card_args()
+        make_card.prompt_settings(args, [], answers("yes", "", ""))
+        self.assertIsNone(args.machine)
+
+    def test_only_at_a_terminal_without_options(self):
+        class Tty:
+            def isatty(self):
+                return True
+        old = sys.stdin, sys.stdout
+        try:
+            sys.stdin = sys.stdout = Tty()
+            self.assertTrue(make_card.should_prompt(card_args()))
+            for argv in (["--no-prompt"], ["--machine", "bplus"],
+                         ["--remote", "off"], ["--config", "x.ini"]):
+                self.assertFalse(make_card.should_prompt(card_args(*argv)))
+        finally:
+            sys.stdin, sys.stdout = old
+        self.assertFalse(make_card.should_prompt(card_args()))
+
+
 class Image(unittest.TestCase):
     def test_build(self):
         with tempfile.TemporaryDirectory() as tmp:
