@@ -42,6 +42,8 @@ void bbc_config_defaults(bbc_config_t *config)
     set_path(p->system_rom, "BPOS2.ROM");
     set_path(p->font_rom, "SAA5050.ROM");
     set_rom(p, 14, "DFS223.ROM");
+    /* OS 1.00 and BASIC 2 in one 32 KB ROM. */
+    set_path(config->model[BBC_MODEL_ELECTRON].system_rom, "ELECTRON.ROM");
     set_path(m->system_rom, "MOS320.ROM");
     set_path(m->font_rom, "SAA5050.ROM");
     for (int slot = 4; slot <= 7; slot++)
@@ -52,16 +54,18 @@ void bbc_config_defaults(bbc_config_t *config)
 
 const char *bbc_config_model_id(bbc_model_t model)
 {
-    return model == BBC_MODEL_B       ? "modelb"
-           : model == BBC_MODEL_BPLUS ? "bplus"
-                                      : "master128";
+    return model == BBC_MODEL_B          ? "modelb"
+           : model == BBC_MODEL_BPLUS    ? "bplus"
+           : model == BBC_MODEL_ELECTRON ? "electron"
+                                         : "master128";
 }
 
 const char *bbc_config_model_title(bbc_model_t model)
 {
-    return model == BBC_MODEL_B       ? "BBC Model B"
-           : model == BBC_MODEL_BPLUS ? "BBC B+ 64K"
-                                      : "BBC Master 128";
+    return model == BBC_MODEL_B          ? "BBC Model B"
+           : model == BBC_MODEL_BPLUS    ? "BBC B+ 64K"
+           : model == BBC_MODEL_ELECTRON ? "Acorn Electron"
+                                         : "BBC Master 128";
 }
 
 const char *bbc_config_slot_builtin(bbc_model_t model, int slot)
@@ -102,6 +106,11 @@ int bbc_config_model_from_id(const char *id, bbc_model_t *model)
     if (equal_nocase(id, "bplus"))
     {
         *model = BBC_MODEL_BPLUS;
+        return 0;
+    }
+    if (equal_nocase(id, "electron"))
+    {
+        *model = BBC_MODEL_ELECTRON;
         return 0;
     }
     if (equal_nocase(id, "master128"))
@@ -691,6 +700,64 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
             note(io, "cannot load character ROM %s", m->font_rom);
         }
         free(data);
+    }
+    return 0;
+}
+
+acorn_kind_t bbc_config_model_kind(bbc_model_t model)
+{
+    return model == BBC_MODEL_ELECTRON ? ACORN_ELECTRON : ACORN_BBC;
+}
+
+int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
+                           const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    uint8_t *data;
+    size_t size = 0;
+    int ok;
+
+    if (acorn_machine_kind(machine) == ACORN_BBC)
+    {
+        return bbc_config_build(config, acorn_machine_bbc(machine), io);
+    }
+    data = m->system_rom[0] != '\0'
+               ? io->read(io->context, m->system_rom, &size)
+               : NULL;
+    if (data == NULL)
+    {
+        note(io, "cannot read system ROM %s", m->system_rom);
+        return -1;
+    }
+    ok = acorn_machine_load_system_rom(machine, data, size) == 0;
+    free(data);
+    if (!ok)
+    {
+        note(io, "%s is not a 16 or 32 KB system ROM", m->system_rom);
+        return -1;
+    }
+    for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
+    {
+        const bbc_config_slot_t *s = &m->slot[slot];
+
+        if (s->kind == BBC_SLOT_RAM)
+        {
+            acorn_machine_set_slot_ram(machine, slot);
+        }
+        else if (s->kind == BBC_SLOT_ROM)
+        {
+            data = io->read(io->context, s->path, &size);
+            if (data == NULL)
+            {
+                note(io, "cannot read ROM %s", s->path);
+                continue;
+            }
+            if (acorn_machine_set_slot_rom(machine, slot, data, size) != 0)
+            {
+                note(io, "%s is not a ROM for its slot", s->path);
+            }
+            free(data);
+        }
     }
     return 0;
 }

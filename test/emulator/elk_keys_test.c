@@ -50,6 +50,12 @@ int main(void)
     CHECK(elk_key_by_name("nothing") == ELK_KEY_NONE);
     CHECK(elk_key_by_name("an-overlong-key-name") == ELK_KEY_NONE);
 
+    CHECK(elk_key_from_bbc_ikn(0x41) == 4 * 12 + 2);
+    CHECK(elk_key_from_bbc_ikn(0x00) == ELK_KEY_SHIFT);
+    CHECK(elk_key_from_bbc_ikn(0x49) == ELK_KEY_RETURN);
+    CHECK(elk_key_from_bbc_ikn(0x100) == ELK_KEY_BREAK);
+    CHECK(elk_key_from_bbc_ikn(0x47) == ELK_KEY_NONE);
+
     /* Every printable character maps to a distinct cell. */
     for (int c = 32; c < 127; c++)
     {

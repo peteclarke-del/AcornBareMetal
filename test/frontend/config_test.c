@@ -85,8 +85,11 @@ static void test_parse(void)
         "slot16 = x.rom\n"
         "[bplus]\n"
         "slot13 = roms/adfs130.rom\n"
-        "[electron]\n"
+        "[atom]\n"
         "system_rom = os.rom\n"
+        "[electron]\n"
+        "system_rom = elk.rom\n"
+        "slot4 = ram\n"
         "no equals here\n";
     bbc_config_t c;
     const bbc_config_model_t *b = &c.model[BBC_MODEL_B];
@@ -94,6 +97,11 @@ static void test_parse(void)
     bbc_config_defaults(&c);
     CHECK(bbc_config_parse(&c, ini, sizeof(ini) - 1u) == 6);
     CHECK(c.machine == BBC_MODEL_MASTER128);
+    CHECK(strcmp(c.model[BBC_MODEL_ELECTRON].system_rom, "elk.rom") == 0);
+    CHECK(c.model[BBC_MODEL_ELECTRON].slot[4].kind == BBC_SLOT_RAM);
+    CHECK(bbc_config_model_kind(BBC_MODEL_ELECTRON) == ACORN_ELECTRON);
+    CHECK(bbc_config_model_kind(BBC_MODEL_B) == ACORN_BBC);
+    CHECK(strcmp(bbc_config_model_id(BBC_MODEL_ELECTRON), "electron") == 0);
     CHECK(strcmp(c.drive[0].path, "discs/a b.ssd") == 0);
     CHECK(c.drive[0].write_protect == 1);
     CHECK(strcmp(c.mmb.path, "mmc/BEEB.MMB") == 0);

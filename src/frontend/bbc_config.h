@@ -31,11 +31,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "acorn_machine.h"
 #include "bbc_machine.h"
 
 #define BBC_CONFIG_FILE "config/acorn.ini"
 #define BBC_CONFIG_PATH_MAX 256
-#define BBC_CONFIG_MODELS 3
+#define BBC_CONFIG_MODELS 4
 #define BBC_CONFIG_DRIVES 2
 
 typedef enum
@@ -149,3 +150,10 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
                      const bbc_config_io_t *io);
 
 #endif
+
+/* As bbc_config_build, for whichever machine the configuration selects. */
+int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
+                           const bbc_config_io_t *io);
+
+/* The kind of machine a model is. */
+acorn_kind_t bbc_config_model_kind(bbc_model_t model);

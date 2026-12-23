@@ -308,7 +308,11 @@ static void test_machine_and_roms(void)
     CHECK(screen_has("Menu  -  BBC Model B"));
     CHECK(screen_has("changes waiting"));
     press(BBC_MENU_KEY_RIGHT, 1);
+    CHECK(screen_has("< Acorn Electron >"));
+    press(BBC_MENU_KEY_RIGHT, 1);
     CHECK(!screen_has("changes waiting"));
+    press(BBC_MENU_KEY_LEFT, 1);
+    CHECK(screen_has("< Acorn Electron >"));
     press(BBC_MENU_KEY_LEFT, 1);
     CHECK(screen_has("< BBC Master 128 >"));
     press(BBC_MENU_KEY_LEFT, 2);
@@ -331,9 +335,9 @@ static void test_machine_and_roms(void)
     press(BBC_MENU_KEY_DELETE, 1);
     press(BBC_MENU_KEY_BACK, 1);
     press(BBC_MENU_KEY_UP, 7);
-    press(BBC_MENU_KEY_RIGHT, 1);
+    press(BBC_MENU_KEY_RIGHT, 2);
     CHECK(!screen_has("changes waiting"));
-    press(BBC_MENU_KEY_LEFT, 1);
+    press(BBC_MENU_KEY_LEFT, 2);
     press(BBC_MENU_KEY_DOWN, 7);
     CHECK(selected("ROMs and RAM"));
     press(BBC_MENU_KEY_ENTER, 1);

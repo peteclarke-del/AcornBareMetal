@@ -50,7 +50,9 @@ typedef struct {
 typedef enum {
     BBC_MODEL_MASTER128 = 0,
     BBC_MODEL_B,
-    BBC_MODEL_BPLUS
+    BBC_MODEL_BPLUS,
+    /* Not a BBC: selects the Electron in the configuration. */
+    BBC_MODEL_ELECTRON
 } bbc_model_t;
 
 typedef struct bbc_machine bbc_machine_t;

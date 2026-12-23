@@ -545,7 +545,8 @@ static bbc_menu_action_t drive_changed(bbc_menu_t *menu, int drive)
 static void cycle_machine(bbc_menu_t *menu, int step)
 {
     static const bbc_model_t order[BBC_CONFIG_MODELS] = {
-        BBC_MODEL_B, BBC_MODEL_BPLUS, BBC_MODEL_MASTER128};
+        BBC_MODEL_B, BBC_MODEL_BPLUS, BBC_MODEL_MASTER128,
+        BBC_MODEL_ELECTRON};
     int i = 0;
 
     while (i < BBC_CONFIG_MODELS - 1 && order[i] != menu->edit.machine)

@@ -28,4 +28,9 @@ int elk_key_by_name(const char *name);
  * ELK_KEY_NONE for a character with no key (those on FUNC chords). */
 int elk_key_by_char(char ch, int *shift);
 
+/* Electron key for a BBC key number (the numbering the PC keyboard maps use,
+ * with 0x100 for BREAK), by the legend on the key. ELK_KEY_NONE for BBC keys
+ * the Electron lacks. */
+int elk_key_from_bbc_ikn(int ikn);
+
 #endif
