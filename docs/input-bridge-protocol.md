@@ -300,3 +300,274 @@ service manual pin 2). Bits that the profile has no LED for are ignored.
 The boot keyboard's own LED output report is honoured only when no
 `LED_STATE` has arrived for three seconds, so a PC or firmware host drives the
 caps LED without conflict.
+
+## 7. What the Pi does with the reports
+
+### Binding
+
+When the Circle driver sees interface 1 it starts the bridge service: it sends
+`HELLO`, reads the device's capabilities, and starts a receive loop that
+re-queues the interrupt IN request from its completion handler. Frames to the
+device are queued from a ring and sent from the USB context. The emulation
+loop never calls a blocking USB function.
+
+### Keyboard
+
+- A key is down while any keyboard source holds it (AHAL section 3). Each
+  source, the bridge matrix and each USB or Bluetooth keyboard, keeps its own
+  held set and the emulator's key function sees the union, so releasing a key
+  on one source does not lift the same key held on another.
+- The profile in a `MATRIX_STATE` must belong to the emulated machine's family
+  (Electron 1; Model B and B+ 2; Master 3; Compact 4; Atom 5). If it does not,
+  the report is ignored, the log says why, and the boot keyboard path stays in
+  use.
+- When it matches, the host sends `SET_CONFIG` to turn the boot keyboard
+  reports off, so a key is not delivered twice. If the host stops talking, the
+  device turns boot reports back on after three seconds.
+- Each snapshot is compared with the last. For every changed cell the host
+  calls the emulator's key function with the IKN and the new state; the
+  existing key queue keeps a release at least two keyboard scans after the
+  press, as MOS needs (V). An older snapshot (by `seq`, signed 16-bit
+  comparison) is dropped.
+- The BREAK bit's edges become the emulator's BREAK pseudo-key.
+- `links` are written into IKN &02 to &09 of row 0 and held, without raising
+  the keyboard interrupt, as for SHIFT and CTRL on that row (U).
+- On a profile 1 or 5 snapshot the emulator maps cells into its Electron or
+  Atom matrix once those machines exist; until then the bridge's boot keyboard
+  path is the only route.
+- Emulator LED lines are written to `LED_STATE`.
+- With two bridges attached each is a separate source, told apart by the
+  unique ID in the USB serial number. Both feed the union above, both receive
+  `LED_STATE`, and only the one the user selected is used for Bluetooth
+  pairing and audio. `BREAK` from either bridge is a BREAK. Two bridges with
+  the same profile are allowed; the menu lists both.
+
+### Mouse and analogue
+
+Mouse sources (section 8) feed the virtual AMX on the user port that the
+configuration assigns to `mouse` (AHAL section 3). A mouse report adds to the
+accumulated X and Y and sets the button state. The AMX backend turns the
+accumulated motion into quadrature on CB1/PB0 (X) and CB2/PB2 (Y), with the
+buttons on PB5 to PB7 active low, on the BBC AMX wiring (S); the Compact and
+Master 512 wiring moves the directions to PB3 and PB4 and the buttons to PB0
+to PB2. Gamepad sources feed the analogue port: stick axes as ADC channels,
+buttons as the fire buttons.
+
+### Loss and recovery
+
+See section 12.
+
+## 8. Bluetooth sources
+
+Requires a Pico 2 W. The Pico is the Bluetooth host (BTstack, classic HID and
+BLE HID over GATT, V: `hid_host_demo` and `hog_host_demo`). It pairs wireless
+keyboards, mice and gamepads and forwards them as separate sources. It does
+not present itself as a Bluetooth device to anything. The wired keyboard is
+proved first; this section is an optional, later part of the same protocol.
+
+### Source identity
+
+Each bonded device is a source with a `source_id` (1 to 8) assigned by the
+Pico and kept with the bond, and a kind: 1 keyboard, 2 mouse, 3 gamepad.
+Every source report carries both, so the host can tell a Bluetooth keyboard
+from the wired matrix and from a second Bluetooth keyboard.
+
+### Source reports
+
+All three are device to host on endpoint 0x82. Common header after the frame
+header:
+
+| Offset | Size | Field | Meaning |
+| --- | --- | --- | --- |
+| 0 | 1 | source_id | 1 to 8 |
+| 1 | 1 | kind | 1, 2 or 3 |
+| 2 | 1 | flags | Bit 0 `heartbeat` |
+| 3 | 1 | reserved | 0 |
+| 4 | 4 | timestamp | Pico microsecond timer, low 32 bits |
+
+`SOURCE_KEYBOARD` (0x03) adds the 8-byte boot report as received: modifiers,
+reserved, six key usages. It is a full state, sent on change and every 100 ms
+while any key is down. The host feeds it to the same function as a USB boot
+report (V: `bbc_keymap_usb_report` diffs successive reports), with the source
+as the key owner.
+
+`SOURCE_MOUSE` (0x04) adds:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 8 | 1 | buttons, bit 0 left, bit 1 right, bit 2 middle |
+| 9 | 1 | wheel, signed |
+| 10 | 2 | dx, signed, counts since the last report |
+| 12 | 2 | dy, signed, counts since the last report |
+
+Motion is accumulated on the Pico, clamped to the 16-bit range, and sent at
+most once per millisecond. A heartbeat is sent only while a button is held.
+
+`SOURCE_GAMEPAD` (0x05) adds:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 8 | 2 | buttons, bit n is button n |
+| 10 | 1 | hat: 0 centred, 1 up, then clockwise to 8 up-left |
+| 11 | 1 | reserved |
+| 12 | 4 | axes, signed 8-bit: left X, left Y, right X, right Y |
+| 16 | 2 | triggers, unsigned 8-bit: left, right |
+
+The Pico normalises each device's HID report with BTstack's descriptor
+parser. A device whose descriptor it cannot normalise is refused at pairing
+with `NOT_SUPPORTED`. How many real gamepads that excludes is U.
+
+### Pairing and bonds
+
+Pairing is started from the F11 menu over the management channel, or by a
+button on the bridge. Bonds (classic link keys and LE bonds) are kept in the
+Pico's flash and survive power cycles (V: BTstack's default storage). The Pico
+reconnects bonded devices on its own.
+
+| Type | Name | Direction | Payload TLVs |
+| --- | --- | --- | --- |
+| 0x50 | `BT_SCAN` | Request | `bt_duration` (seconds, default 30, 0 stops), `bt_kind` filter |
+| 0x51 | `BT_FOUND` | Event | `bt_addr`, `bt_name`, `bt_kind`, `bt_rssi` |
+| 0x52 | `BT_PAIR` | Request | `bt_addr` |
+| 0x53 | `BT_STATE` | Event | `bt_addr`, `source_id`, `bt_state`, `bt_reason` |
+| 0x54 | `BT_FORGET` | Request | `source_id` |
+| 0x55 | `BT_LIST` | Request | optional `cursor`; the response carries one bonded source per frame (`source_id`, `bt_addr`, `bt_name`, `bt_kind`) and `more` |
+| 0x56 | `BT_PASSKEY` | Event | `bt_addr`, `bt_passkey` |
+
+`BT_STATE` carries `bt_state` 1 pairing, 2 bonded, 3 connected, 4
+disconnected, 5 failed. Keyboards that need a passkey get a `BT_PASSKEY` event;
+the menu shows the number and the user types it on the keyboard. Devices that
+pair without a passkey (most mice and gamepads) need no display. The button
+opens a 30 second window and pairs the first HID device found in pairing mode;
+without a Pi attached it can pair only passkey-free devices.
+
+TLV types for this section and the next (extending the AHAL table):
+
+| Type | Name | Value |
+| --- | --- | --- |
+| 0x70 | `bt_addr` | 6 address bytes, 1 address type |
+| 0x71 | `bt_name` | UTF-8, at most 32 bytes |
+| 0x72 | `bt_kind` | u8: 1 keyboard, 2 mouse, 3 gamepad, 4 audio sink |
+| 0x73 | `source_id` | u8 |
+| 0x74 | `bt_state` | u8 |
+| 0x75 | `bt_reason` | u16, a Bluetooth status code |
+| 0x76 | `bt_rssi` | i8 |
+| 0x77 | `bt_passkey` | u32, six digits |
+| 0x78 | `bt_duration` | u8 seconds |
+
+### Resources
+
+BTstack's stock configuration allows two HCI connections and one HID host
+connection (V). A keyboard, a mouse, a gamepad and a speaker need more, so the
+firmware raises `MAX_NR_HCI_CONNECTIONS`, `MAX_NR_HID_HOST_CONNECTIONS` and
+the link key and LE bond counts. The RAM cost at the raised limits is U; the
+Pico 2 W has 520 KB. The radio uses RP2350 GPIO 23, 24, 25 and 29 and one PIO
+state machine (V: `pico2_w.h`, `cyw43_bus_pio_spi.c`). None of the four is on
+the module's header, so the carrier PCB has nothing to reserve and the firmware
+profiles in section 14 never name them; GPIO 29 also carries the VSYS monitor,
+which the firmware reads only through the radio driver's call.
+
+### Licence
+
+The bridge firmware is MIT licensed. It links BTstack as shipped in the Pico
+SDK, which Raspberry Pi licenses to purchasers of the Pico W, Pico WH, Pico 2 W,
+Pico 2 WH and RM2, for use in those products and in products built on them,
+under `LICENSE.RP` (V: pico-sdk). That licence is
+non-sublicensable, so the MIT licence covers the bridge's own code and BTstack
+stays under `LICENSE.RP`. A build for another board needs BlueKitchen's terms,
+so the Pico and Pico 2 builds have no Bluetooth. The GPLv3 emulator never
+contains BTstack: it sees only this USB protocol. The three conditions are in
+the hardware design notes, section 9.
+
+## 9. Bluetooth audio out
+
+Optional, Pico 2 W only. The Pico is an A2DP source (V: `a2dp_source_demo`,
+SBC through BTstack's bundled encoder) and plays the emulator's sound on
+Bluetooth speakers or headphones. HDMI sound stays the default. A2DP adds
+about 100 to 200 ms (S: quoted end-to-end figures run 100 to 250 ms for SBC),
+so sound lags the picture in games. The menu says so.
+
+The Pi sends PCM to the Pico over the vendor interface. This works on every
+supported board; Circle's USB audio class driver is built for the Pi 4 only
+(V: factory guard `RASPPI >= 4`; Pi 5 untested).
+
+### PCM stream
+
+| Property | Value |
+| --- | --- |
+| Endpoint | 0x03, bulk OUT |
+| Sample rate | 48000 Hz |
+| Format | Signed 16-bit little-endian, stereo, interleaved L then R |
+| Framing | None. A stream of 4-byte sample frames; packets of 64 bytes carry 16 |
+| Rate | 192 000 bytes/s, 192 bytes per 1 ms USB frame, 3840 bytes per 20 ms field |
+
+An interrupt endpoint tops out at 64 bytes per millisecond, so a bulk
+endpoint carries the stream. 192 B/ms is about 13 % of full-speed bandwidth.
+
+48 kHz is one of the two rates every A2DP sink must support (V: the demo
+advertises 44.1 and 48 kHz), so no resampling is needed on the Pico.
+
+### Control
+
+| Type | Name | Direction | Payload TLVs |
+| --- | --- | --- | --- |
+| 0x60 | `AUDIO_SCAN` | Request | `bt_duration` |
+| 0x61 | `AUDIO_FOUND` | Event | `bt_addr`, `bt_name` |
+| 0x62 | `AUDIO_CONNECT` | Request | `bt_addr`; pairs first if needed |
+| 0x63 | `AUDIO_DISCONNECT` | Request | none |
+| 0x64 | `AUDIO_START` | Request | `audio_format`, `audio_target` |
+| 0x65 | `AUDIO_STOP` | Request | none |
+| 0x66 | `AUDIO_STATUS` | Event | `audio_state`, `audio_fill`, `audio_underruns`, `audio_overruns`, `audio_codec` |
+
+| Type | Name | Value |
+| --- | --- | --- |
+| 0x52 | `audio_format` | u32 rate, u8 channels, u8 bits; only 48000, 2, 16 in version 1 |
+| 0x53 | `audio_target` | u16 buffer target in milliseconds, default 40 |
+| 0x54 | `audio_state` | u8: 0 idle, 1 connecting, 2 connected, 3 streaming, 4 failed |
+| 0x55 | `audio_fill` | u32 bytes in the ring buffer |
+| 0x56 | `audio_underruns` | u16 |
+| 0x57 | `audio_overruns` | u16 |
+| 0x58 | `audio_codec` | u8: 1 SBC |
+
+`AUDIO_STATUS` is sent every 100 ms while streaming and on any state change.
+
+### Buffering, flow control and underruns
+
+- The Pico keeps a 16 KiB ring buffer, about 85 ms. It starts the A2DP
+  stream when the fill reaches the target (40 ms, 7680 bytes) and holds the
+  fill near it.
+- The A2DP clock is the sink's pace and the Pi's clock is the vertical
+  sync, so they drift. The Pico removes or repeats one sample frame to pull
+  the fill back toward the target, at most once per 20 ms.
+- Underrun: the Pico plays silence for the missing samples, never stale ones,
+  then refills to the target before resuming. It counts the event in
+  `audio_underruns`.
+- Overrun: the Pico stops accepting packets (bulk NAK) when fewer than 64
+  bytes are free and counts the event in `audio_overruns`.
+- The Pi never waits on this endpoint. It submits each field's 3840 bytes as
+  asynchronous transfers from the audio task. If the previous field's
+  transfers have not completed when the next is ready, the new field is
+  dropped and counted, so the emulation loop keeps its 50 Hz.
+- After a stop, the Pico discards packets until the next `AUDIO_START`.
+
+### Selecting the output
+
+`audio_out = hdmi | bluetooth` in `acorn.ini` and an "Audio output" row in the
+F11 menu, with the sink chosen from the list that `AUDIO_SCAN` builds. The row
+marks Bluetooth as high latency. The change is in the immediate class (AHAL
+section 6). HDMI audio remains the pacing source for the emulator; when
+Bluetooth is selected the same samples are copied to the bridge and HDMI is
+muted. If the sink disconnects the Pi returns to HDMI and logs it.
+
+### Cost of sharing the radio
+
+The CYW43439 has one radio. A2DP streams roughly 330 to 350 kbit/s of SBC
+(bitpool 53) while the HID host holds links at 7.5 to 15 ms intervals. The
+controller schedules both, so a HID report can wait behind an A2DP packet and
+HID latency may rise and become less regular. No source documents the
+combination on this chip (U), and BTstack's cyw43 transport shares one SPI bus
+for all traffic. Mitigations in the design: audio is off unless chosen;
+the firmware prefers 7.5 ms intervals with no peripheral latency for LE HID;
+SBC encoding runs on the second core, away from USB and BTstack; the bridge
+reports HID report jitter in its diagnostics. The Pico 2 W is the only
+supported module for audio; the SBC cost on the RP2040 is unmeasured (U).
