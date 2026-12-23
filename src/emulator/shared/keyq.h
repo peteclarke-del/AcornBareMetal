@@ -33,6 +33,11 @@ int keyq_push(keyq_t *q, uint64_t due, int key, int down);
 /* Pop the oldest event if it is due at now; returns 1 and fills out. */
 int keyq_pop_due(keyq_t *q, uint64_t now, keyq_event_t *out);
 
+static inline int keyq_full(const keyq_t *q)
+{
+    return q->tail - q->head >= q->limit;
+}
+
 static inline int keyq_pending(const keyq_t *q)
 {
     return q->head != q->tail;

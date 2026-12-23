@@ -2,6 +2,7 @@
 
 #include "audio_ring.h"
 #include "elk_exp.h"
+#include "keyq.h"
 #include "elk_tape.h"
 #include "elk_text.h"
 #include "elk_timing.h"
@@ -27,14 +28,6 @@
 #define KEY_HOLD 120000u
 #define KEY_GAP 60000u
 #define KEY_SHIFT_LEAD 60000u
-#define KEY_QUEUE_MASK (KEY_EVENTS - 1)
-
-typedef struct
-{
-    uint64_t due;
-    int8_t key;
-    uint8_t down;
-} key_event_t;
 
 struct elk_machine
 {
@@ -71,9 +64,7 @@ struct elk_machine
     uint8_t plane[ELK_ACTIVE_LINES][ELK_LINE_PIXELS];
 
     uint8_t keys[14];
-    key_event_t events[KEY_EVENTS];
-    unsigned ev_head;
-    unsigned ev_tail;
+    keyq_t keyq;
     uint64_t ev_last_due;
     uint64_t pressed_at[ELK_KEY_COUNT];
 
@@ -159,16 +150,11 @@ static void key_set(elk_machine_t *m, int key, int down)
 
 static void process_keys(elk_machine_t *m)
 {
-    while (m->ev_head != m->ev_tail)
-    {
-        key_event_t *e = &m->events[m->ev_head & KEY_QUEUE_MASK];
+    keyq_event_t e;
 
-        if (e->due > m->cycles)
-        {
-            break;
-        }
-        key_set(m, e->key, e->down);
-        m->ev_head++;
+    while (keyq_pop_due(&m->keyq, m->cycles, &e))
+    {
+        key_set(m, e.key, e.down);
     }
 }
 
@@ -522,6 +508,7 @@ elk_machine_t *elk_machine_create(void)
     elk_exp_init(&m->exp);
     elk_tape_init(&m->tape);
     elk_text_reset(&m->text);
+    keyq_init(&m->keyq, KEY_EVENTS);
     m->last_irq = -1;
     m->last_nmi = -1;
     return m;
@@ -549,7 +536,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
         elk_text_reset(&m->text);
         elk_ula_reset(&m->ula, 1);
         memset(m->keys, 0, sizeof(m->keys));
-        m->ev_head = m->ev_tail = 0;
+        keyq_init(&m->keyq, KEY_EVENTS);
     }
     else
     {
@@ -693,9 +680,7 @@ void elk_machine_set_slot_ram(elk_machine_t *m, int slot)
 
 static void queue_key(elk_machine_t *m, uint64_t due, int key, int down)
 {
-    key_event_t *e;
-
-    if (m->ev_tail - m->ev_head >= KEY_EVENTS)
+    if (keyq_full(&m->keyq))
     {
         return;
     }
@@ -712,11 +697,7 @@ static void queue_key(elk_machine_t *m, uint64_t due, int key, int down)
         due = m->pressed_at[key] + KEY_HOLD;
     }
     m->ev_last_due = due;
-    e = &m->events[m->ev_tail & KEY_QUEUE_MASK];
-    e->due = due;
-    e->key = (int8_t)key;
-    e->down = (uint8_t)(down != 0);
-    m->ev_tail++;
+    (void)keyq_push(&m->keyq, due, key, down);
 }
 
 int elk_machine_key(elk_machine_t *m, int key, int down)
@@ -814,7 +795,7 @@ int elk_machine_type_text(elk_machine_t *m, const char *text)
 
 int elk_machine_keys_pending(const elk_machine_t *m)
 {
-    return m != NULL && m->ev_head != m->ev_tail;
+    return m != NULL && keyq_pending(&m->keyq);
 }
 
 int elk_machine_caps_led(const elk_machine_t *m)

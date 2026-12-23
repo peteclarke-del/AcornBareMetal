@@ -59,7 +59,7 @@ static void test_full_and_wrap(void)
     {
         elk_machine_key(m, KEY_A, i & 1 ? 0 : 1);
     }
-    CHECK(m->ev_tail - m->ev_head == KEY_EVENTS);
+    CHECK(m->keyq.tail - m->keyq.head == KEY_EVENTS);
     for (round = 0; round < 3; round++)
     {
         run(m, (uint64_t)KEY_EVENTS * KEY_HOLD + 10u);

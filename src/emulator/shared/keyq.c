@@ -11,7 +11,7 @@ int keyq_push(keyq_t *q, uint64_t due, int key, int down)
 {
     keyq_event_t *e;
 
-    if (q->tail - q->head >= q->limit)
+    if (keyq_full(q))
     {
         return 0;
     }
