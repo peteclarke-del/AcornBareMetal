@@ -144,9 +144,12 @@ opens the monitor on a Unix socket when `QEMU_MONITOR` names one.
 `make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
 way. It boots a card with the ROMs and a blank DFS disc in `DISCS/`, opens
 the menu with F11, puts the disc in drive 0 from the file browser, saves a
-BASIC program to it, saves the settings and switches to the Master 128,
-following each step in the serial log. Afterwards the card must hold the
-program in the disc image and the settings in `config/acorn.ini`. A
+BASIC program to it, saves the settings, picks a small `TEST.MMB` as the MMC
+card and applies it, saves a program to disc 0 through MMFS in slot 13, and
+switches to the Master 128, following each step in the serial log.
+Afterwards the card must hold the programs in the disc image and in the MMB,
+which must not have changed size, and the settings in `config/acorn.ini`.
+The MMB steps are skipped when the asset index has no MMFS ROM. A
 picture of the open menu goes to `build/qemu-menu.ppm`. The serial log
 reports the field rate every 250 fields. Runs take the shared emulator lock.
 GDB attaches through QEMU's `-s` option.

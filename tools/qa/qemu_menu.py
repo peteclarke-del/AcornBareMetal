@@ -4,7 +4,8 @@
 Boots the live machine from a card holding the ROMs and a blank DFS disc in
 DISCS/, then through the QEMU monitor: opens the menu with F11, puts the
 disc in drive 0 from the file browser, saves a BASIC program to it, saves
-the settings, and switches to the Master 128. The serial log shows each
+the settings, mounts a small MMB from the browser and saves a program to it
+through MMFS, and switches to the Master 128. The serial log shows each
 step; afterwards the card must hold the saved file in the disc image and
 the settings in config/acorn.ini. A picture of the open menu goes to
 build/qemu-menu.ppm.
@@ -25,14 +26,27 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
+sys.path.insert(0, str(ROOT / "tools"))
 
 import fat_image  # noqa: E402
+import make_mmb  # noqa: E402
 
 BUILD = ROOT / "build"
 CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
 DISC = "DISCS/BLANK.SSD"
+MMB = "TEST.MMB"
+
+# The Model B ROM set with MMFS in slot 13, below DFS, so that DFS stays the
+# boot filing system and *MMFS selects the card.
+CONFIG = """[modelb]
+system_rom = OS12.ROM
+font_rom = SAA5050.ROM
+slot15 = BASIC2.ROM
+slot14 = DNFS.ROM
+slot13 = MMFS.ROM
+"""
 
 
 def blank_dfs(title: bytes = b"BLANK") -> bytes:
@@ -130,20 +144,55 @@ class Machine:
             self.process.wait()
 
 
-def make_card(scratch: pathlib.Path) -> bool:
+def make_card(scratch: pathlib.Path) -> tuple[bool, bool]:
+    """Build the card. Returns whether it holds the Master ROM and MMFS."""
     blank = scratch / "blank.ssd"
     blank.write_bytes(blank_dfs())
+    mmb = scratch / MMB
+    mmb.write_bytes(make_mmb.build_mmb([
+        ("MMBDISC0", make_mmb.dfs_disc("MMBDISC0")),
+        ("MMBDISC1", make_mmb.dfs_disc("MMBDISC1"))]))
+    config = scratch / "acorn.ini"
+    config.write_text(CONFIG)
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
-                    "--output", str(CARD), "--file", f"{blank}={DISC}"],
-                   check=True)
+                    "--output", str(CARD), "--file", f"{blank}={DISC}",
+                    "--file", f"{mmb}={MMB}",
+                    "--file", f"{config}=config/acorn.ini"], check=True)
     volume = fat_image.FatVolume(CARD)
     try:
-        return volume.find("MOS320.ROM") is not None
+        return (volume.find("MOS320.ROM") is not None,
+                volume.find("MMFS.ROM") is not None)
     finally:
         volume.close()
 
 
-def drive(machine: Machine, have_master: bool) -> None:
+def mount_mmb(machine: Machine) -> None:
+    """Pick TEST.MMB in the browser, apply, and save a program through
+    MMFS on the Model B."""
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    # The MMC card row; the browser opens in DISCS, so go up to the root.
+    machine.key("down", 6)
+    machine.key("ret")
+    machine.key("ret")
+    machine.key("t")
+    machine.key("ret")
+    machine.key("end")
+    machine.key("up", 4)
+    machine.key("ret")
+    machine.wait_for(f"live: {MMB} on the MMC card")
+    machine.wait_for("menu: apply, BBC Model B running")
+    machine.wait_for("menu: close")
+    time.sleep(3)
+    machine.type('OSCLI"MMFS"\n')
+    time.sleep(3)
+    machine.type('OSCLI"DIN 0"\n')
+    time.sleep(2)
+    machine.type('SAVE "Y"\n')
+    machine.wait_for(f"live: {MMB} saved", timeout=60)
+
+
+def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.wait_for("live: BBC Model B running", timeout=600)
     machine.connect(timeout=30)
     machine.wait_for("live: keyboard attached")
@@ -173,24 +222,33 @@ def drive(machine: Machine, have_master: bool) -> None:
     machine.key("ret")
     machine.wait_for("menu: Saved to config/acorn.ini")
 
+    if have_mmfs:
+        machine.key("esc")
+        machine.wait_for("menu: close")
+        mount_mmb(machine)
+        machine.key("f11")
+        machine.wait_for("menu: open")
+    else:
+        print("note: no MMFS.ROM on the card; MMB not tried")
     if not have_master:
         print("note: no MOS320.ROM on the card; Master switch not tried")
         return
     machine.key("home")
     machine.key("down")
     machine.key("right", 2)
-    machine.key("down", 6)
+    machine.key("down", 8)
     machine.key("ret")
     machine.wait_for(f"live: {DISC} in drive 0")
     machine.wait_for("menu: apply, BBC Master 128 running")
     machine.wait_for("menu: close")
 
 
-def check_card() -> list[str]:
+def check_card(have_mmfs: bool) -> list[str]:
     problems = []
     volume = fat_image.FatVolume(CARD)
     try:
         disc = volume.read_file(DISC)
+        mmb = volume.read_file(MMB)
         config = volume.read_file("CONFIG/ACORN.INI").decode("ascii")
     except FileNotFoundError as error:
         return [f"missing from the card: {error}"]
@@ -198,6 +256,12 @@ def check_card() -> list[str]:
         volume.close()
     if disc[256 + 5] != 8 or disc[8:15] != b"X      ":
         problems.append(f"{DISC} does not list the saved file X")
+    if have_mmfs:
+        start = make_mmb.HEADER_SIZE
+        if mmb[start + 256 + 5] != 8 or mmb[start + 8:start + 15] != b"Y      ":
+            problems.append(f"{MMB} disc 0 does not list the saved file Y")
+        if len(mmb) != make_mmb.HEADER_SIZE + 2 * make_mmb.DISC_SIZE:
+            problems.append(f"{MMB} changed size")
     for line in ("machine = modelb", f"drive0 = {DISC}"):
         if line not in config.splitlines():
             problems.append(f"config/acorn.ini lacks '{line}'")
@@ -211,16 +275,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     with tempfile.TemporaryDirectory() as scratch:
-        have_master = make_card(pathlib.Path(scratch))
+        have_master, have_mmfs = make_card(pathlib.Path(scratch))
         machine = Machine(args.headless, pathlib.Path(scratch) / "monitor")
         try:
-            drive(machine, have_master)
+            drive(machine, have_master, have_mmfs)
         except RuntimeError as error:
             print(f"FAIL: {error}")
             return 1
         finally:
             machine.stop()
-    problems = check_card()
+    problems = check_card(have_mmfs)
     for problem in problems:
         print(f"FAIL: {problem}")
     if problems:
