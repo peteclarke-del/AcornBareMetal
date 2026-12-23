@@ -92,7 +92,11 @@ menu switches between them.
   box on switches. Up and Down move and wrap, a letter jumps to the next row
   that starts with it, Enter or Right opens a row, Left or Backspace goes up
   a page, and Esc or F11 closes the menu from any page. Errors and notices
-  appear in a framed box that any key dismisses.
+  appear in a framed box that any key dismisses. Under ROMs and RAM the menu
+  scans the card (the `roms` folder and the folders below it, the card's root
+  and the folders of the configured ROMs) and lists the system, character and
+  sideways ROM images it finds by their titles; "Sideways ROMs/RAM" shows what
+  each slot holds and which slots take a ROM, RAM or neither.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

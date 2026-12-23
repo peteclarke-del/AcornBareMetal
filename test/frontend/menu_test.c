@@ -531,17 +531,25 @@ static void test_machine_and_roms(void)
     choose("ROMs and RAM");
     CHECK(screen_has("BBC Model B - ROMs and RAM *"));
     CHECK(selected("System ROM") && has_row("System ROM", "MOS320.ROM"));
+    choose("Sideways ROMs/RAM");
+    CHECK(screen_has("sideways ROMs and RAM"));
     CHECK(has_row("Slot 4", "sideways RAM"));
     go("Slot 15");
     CHECK(has_row("Slot 15", "(system ROM)"));
     press('r', 1);
     CHECK(has_row("Slot 15", "sideways RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(screen_has("OS12.ROM") && screen_has("README.TXT"));
+    /* The slot's list: empty, RAM (ticked), and the sideways ROMs found. */
+    CHECK(screen_has("Acorn BBC Model B - sideways ROM"));
+    CHECK(ticked("<sideways RAM>") && !ticked("<empty>"));
+    CHECK(has_row("BASIC 2.00", "16K  BASIC2.ROM"));
+    CHECK(has_row("DFS 2.26", "16K  DFS226.ROM"));
+    CHECK(has_row("View 2.26", "8K  VIEW.ROM"));
+    CHECK(!screen_has("MOS 3.20") && !screen_has("Teletext"));
     press('b', 1);
-    CHECK(selected("BASIC2.ROM"));
+    CHECK(selected("BASIC 2.00"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(selected("Slot 15") && has_row("Slot 15", "BASIC2.ROM"));
+    CHECK(selected("Slot 15") && has_row("Slot 15", "BASIC 2.00  BASIC2.ROM"));
     CHECK(has_row("Slot 14", "(system ROM)"));
     CHECK(has_row("Slot 8", "(empty)"));
     go("Slot 14");
@@ -550,12 +558,32 @@ static void test_machine_and_roms(void)
     CHECK(m->slot[15].kind == BBC_SLOT_ROM &&
           strcmp(m->slot[15].path, "BASIC2.ROM") == 0);
     CHECK(m->slot[14].kind == BBC_SLOT_EMPTY);
-    /* Choosing a file for a slot, then another for it. */
+    /* Another ROM for the same slot, then back to RAM, then empty. */
     go("Slot 15");
     press(BBC_MENU_KEY_ENTER, 1);
-    press('o', 1);
+    CHECK(ticked("BASIC 2.00"));
+    press('d', 1);
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(has_row("Slot 15", "OS12.ROM"));
+    CHECK(has_row("Slot 15", "DFS 2.26  DFS226.ROM"));
+    CHECK(strcmp(m->slot[15].path, "roms/DFS226.ROM") == 0);
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_DOWN, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->slot[15].kind == BBC_SLOT_RAM && has_row("Slot 15", "sideways RAM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_HOME, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->slot[15].kind == BBC_SLOT_EMPTY && m->slot[15].path[0] == '\0');
+    /* A file from the browser lands in the slot too. */
+    press(BBC_MENU_KEY_ENTER, 1);
+    choose("<browse card...>");
+    CHECK(screen_has("Folder: /") && menu.depth == 4);
+    press('b', 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.depth == 2 && has_row("Slot 15", "BASIC2.ROM") &&
+          m->slot[15].kind == BBC_SLOT_ROM);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(selected("Sideways ROMs/RAM"));
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(selected("ROMs and RAM"));
 
@@ -759,6 +787,45 @@ static void test_electron_expansions(void)
     CHECK(selected("Electron AP5") && !selected("Turbo board"));
 }
 
+static void test_electron_slots(void)
+{
+    const bbc_config_model_t *m;
+
+    open_menu();
+    choose("Machine");
+    go("Acorn Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    /* The Electron has no character ROM. */
+    CHECK(has_row("Character ROM", "(not used)"));
+    choose("Sideways ROMs/RAM");
+    m = &menu.edit.model[BBC_MODEL_ELECTRON];
+    CHECK(has_row("Slot 12", "Plus 1"));
+    CHECK(has_row("Slot 10", "BASIC") && has_row("Slot 8", "keyboard and ULA"));
+    /* Slots 8 and 9 take nothing. */
+    go("Slot 9");
+    CHECK(menu.cell[menu.cursor - menu.top + 2][3] == BBC_MENU_CELL_SELECTED_DIM);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.depth == 2);
+    press('r', 1);
+    CHECK(m->slot[9].kind == BBC_SLOT_EMPTY);
+    /* Slots 10 and 11 take a ROM, not RAM. */
+    go("Slot 10");
+    press('r', 1);
+    CHECK(m->slot[10].kind == BBC_SLOT_EMPTY);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("<empty>") && !screen_has("<sideways RAM>"));
+    CHECK(screen_has("View 2.26"));
+    press(BBC_MENU_KEY_BACK, 1);
+    /* Other slots take either. */
+    go("Slot 13");
+    press('r', 1);
+    CHECK(m->slot[13].kind == BBC_SLOT_RAM);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("<sideways RAM>"));
+}
+
 static void test_navigation(void)
 {
     open_menu();
@@ -808,6 +875,7 @@ int main(void)
     test_mmb();
     test_mmb_fault();
     test_electron_expansions();
+    test_electron_slots();
     test_message_box();
     test_usb_keys();
     test_navigation();
