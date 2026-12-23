@@ -397,8 +397,8 @@ The suite covers the full machine, not only boot.
 | `input.platform.*` | USB keyboard/mouse hot-plug and re-enumeration | None | Pi timed, manual-assisted |
 | `storage.dfs.*` | Format, catalogue, save, load, delete, write-back, read-only original | Floppy image | Host |
 | `storage.adfs.*` | ADFS floppy and hard-disc read/write, directories, free space | Floppy and BeebSCSI images | Host |
-| `storage.mmc.*` | `&FE1C` byte exchange, SD commands and timeouts, virtual FAT32 mapping, MMFS boot, `*CAT`/`*LOAD`/`*SAVE`/`*RENAME`/`*DELETE`, disc switching, bad or missing `BEEB.MMB`, original hash check | MMFS Master ROM, `BEEB.MMB`, temp copy | Host and Pi fast |
-| `storage.mmc.platform.*` | `/roms/mmc/BEEB.MMB` read on Pi SD, MMFS boot and transfer under load; no SD access on core 0 | MMFS Master ROM, `BEEB.MMB` | Pi fast and timed |
+| `storage.mmc.*` | user-port SD interface, SD commands and timeouts, virtual FAT32 mapping, MMFS boot, `*CAT`/`*LOAD`/`*SAVE`/`*RENAME`/`*DELETE`, disc switching, bad or missing `BEEB.MMB`, original hash check | MMFS ROMs, `BEEB.MMB`, in-memory copy | Host and Pi fast |
+| `storage.mmc.platform.*` | the MMB read from the Pi SD card, MMFS boot and transfer under load; no SD access on core 0 | MMFS Master ROM, `BEEB.MMB` | Pi fast and timed |
 | `storage.beebscsi.*` | SCSI identify/read/write, multiple LUNs, boot from hard disc, error cases | BeebSCSI `.dat`/`.dsc` | Host and Pi fast |
 | `storage.vfs.*` | VFS volume mount, file read, F-code SCSI data path | VFS ROM, Domesday data volume | Host |
 | `tube.turbo.*` | Tube probes, reset, FIFO sizes, IRQ/NMI/DRQ, Tube language and transfer checks | 65C102 assets | Host and Pi fast |
@@ -494,6 +494,17 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | `storage.dfs.master_save_load` | `test/scenarios/floppy/master_dfs_save_load.scn` | `master128_system_rom`, `dfs_blank_80t_disc` | DFS 2.24 on the WD1770 does the same and shows `MASTER DISC`. |
 | `storage.dfs.bplus_save_load` | `test/scenarios/floppy/bplus_dfs_save_load.scn` | `bplus_system_rom`, `bplus_dfs_rom`, `dfs_blank_80t_disc` | 1770 DFS 2.23 on the B+ interface at `&FE80` does the same and shows `BPLUS DISC`. |
 | `storage.adfs.master_save_load` | `test/scenarios/floppy/master_adfs_save_load.scn` | `master128_system_rom`, `adfs_blank_l_disc` | ADFS 2.03 saves to the blank L disc in double density, `*FREE` shows `2,048 Bytes Used`, and after a cold reset `CHAIN` shows `ADFS ROUNDTRIP`. |
+
+#### MMC and MMFS
+
+`insert mmc ASSET` mounts a copy of the container, held in memory, on the
+User VIA's card socket. After the scenario the runner hashes the asset again
+and fails the run if it changed. `tools/make_mmb.py` builds an MMB from
+`.ssd` images; the `synthetic_mmb` fixture is made with it.
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `storage.mmc.modelb_save_load` | `test/scenarios/mmc/modelb_save_load.scn` | `modelb_mos_rom`, `basic2_rom`, `mmfs_rom`, `synthetic_mmb` | MMFS (slot 14) boots, `*CAT` lists `HELLO` on `MMBDISC0`, `*DIN 1` mounts `MMBDISC1`, `SAVE` writes a program there, and after a cold reset `CHAIN` shows `MMB ROUNDTRIP`. |
 
 #### Sound
 

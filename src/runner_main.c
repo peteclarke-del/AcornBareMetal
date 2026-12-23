@@ -478,6 +478,21 @@ static int run_scenarios(const bbc_platform_t *platform,
                 bbc_scenario_execute(&scenario, scenario_asset_path_cb,
                                      (void *)assets_path, detail,
                                      sizeof(detail));
+            /* A scenario that mounted an MMB must have left the file as it
+             * was. */
+            for (size_t k = 0; status == BBC_SCENARIO_EXEC_PASS &&
+                               k < scenario.step_count; k++) {
+                runner_asset_t asset;
+                const bbc_scenario_step_t *step = &scenario.steps[k];
+
+                if ((step->kind == BBC_SCENARIO_STEP_INSERT_MMC ||
+                     step->kind == BBC_SCENARIO_STEP_REPLACE_MMC) &&
+                    asset_lookup(assets_path, step->name, &asset) &&
+                    scenario_check_asset(&asset, step->name, detail,
+                                         sizeof(detail)) != 0) {
+                    status = BBC_SCENARIO_EXEC_FAIL;
+                }
+            }
             if (status == BBC_SCENARIO_EXEC_PASS) {
                 bbc_test_pass(&ctx, detail);
             } else if (status == BBC_SCENARIO_EXEC_FAIL) {

@@ -90,6 +90,24 @@ static uint8_t *read_asset_file(const char *path, size_t *size_out)
  * asset files stay as they were. */
 static uint8_t *scenario_discs[2];
 
+/* The MMB container on the user port: a memory copy of the asset. */
+static uint8_t *scenario_mmb;
+
+static int mmb_read(void *ctx, uint64_t offset, uint8_t *buf, size_t len)
+{
+    (void)ctx;
+    memcpy(buf, scenario_mmb + offset, len);
+    return 0;
+}
+
+static int mmb_write(void *ctx, uint64_t offset, const uint8_t *buf,
+                     size_t len)
+{
+    (void)ctx;
+    memcpy(scenario_mmb + offset, buf, len);
+    return 0;
+}
+
 /* Cassette captures made by capture_tape, in the capture text format, kept
  * for replay_tape until the scenario ends. */
 #define TAPE_CAPTURE_MAX 4
@@ -108,6 +126,8 @@ static void destroy_machine(bbc_machine_t *machine)
         free(scenario_discs[i]);
         scenario_discs[i] = NULL;
     }
+    free(scenario_mmb);
+    scenario_mmb = NULL;
     for (size_t i = 0; i < TAPE_CAPTURE_MAX; i++)
     {
         free(scenario_tapes[i].text);
@@ -417,6 +437,54 @@ static bbc_scenario_exec_result_t insert_floppy(
                            "read %s",
                            index + 1, step->name);
         return BBC_SCENARIO_EXEC_UNSUPPORTED;
+    }
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
+/* Put a copy of the MMB asset on the user port. The asset file is only
+ * read, so it stays as it was. */
+static bbc_scenario_exec_result_t insert_mmc(
+    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
+    size_t detail_cap)
+{
+    char path[768];
+    uint8_t *image;
+    size_t size = 0;
+    mmc_backing_t backing;
+
+    if (asset_path == NULL ||
+        asset_path(asset_user, step->name, path, sizeof(path)) != 0)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert mmc): cannot resolve %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    image = read_asset_file(path, &size);
+    if (image == NULL)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert mmc): cannot read %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    bbc_machine_detach_mmb(machine);
+    free(scenario_mmb);
+    scenario_mmb = image;
+    memset(&backing, 0, sizeof(backing));
+    backing.read = mmb_read;
+    backing.write = mmb_write;
+    backing.size = size;
+    if (bbc_machine_attach_mmb(machine, &backing, 1) != 0)
+    {
+        free(scenario_mmb);
+        scenario_mmb = NULL;
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert mmc): %s is not a usable MMB "
+                           "size",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
     }
     return BBC_SCENARIO_EXEC_PASS;
 }
@@ -849,6 +917,17 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_REPLACE_FLOPPY:
         return insert_floppy(machine, step, index, asset_path, asset_user,
                              detail, detail_cap);
+
+    case BBC_SCENARIO_STEP_INSERT_MMC:
+    case BBC_SCENARIO_STEP_REPLACE_MMC:
+        return insert_mmc(machine, step, index, asset_path, asset_user,
+                          detail, detail_cap);
+
+    case BBC_SCENARIO_STEP_EJECT_MMC:
+        bbc_machine_detach_mmb(machine);
+        free(scenario_mmb);
+        scenario_mmb = NULL;
+        return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_INSERT_TAPE:
     {

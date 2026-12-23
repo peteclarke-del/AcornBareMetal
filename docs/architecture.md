@@ -436,7 +436,9 @@ that would change the file system itself. The emulated machine never sees the
 Pi's real FAT filesystem or any other file on the card.
 
 The file's backing store is a pair of read and write callbacks, so the
-machine does not care where the bytes live.
+machine does not care where the bytes live. The scenario harness mounts an
+in-memory copy of the asset with `insert mmc` and the runner hashes the
+original again afterwards.
 
 Other MMFS builds in the release package (`M`, `T`, `E`, `P`, `G` and the
 Pi1MHz `1` build) drive other physical interfaces and are not emulated.
