@@ -4,6 +4,7 @@
 /* The BBC machine's private state, shared by the .c files that implement it.
  * Nothing outside src/emulator/bbc includes this header. */
 
+#include "acorn_cpu.h"
 #include "bbc_machine.h"
 #include "i8271.h"
 #include "keyq.h"

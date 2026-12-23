@@ -681,10 +681,9 @@ static void update_irq(bbc_machine_t *m)
     {
         level = 1;
     }
-    if (level != m->last_irq && m->cpu_active != 0)
+    if (m->cpu_active != 0)
     {
-        qe6502_irq_assert(&m->cpu, (uint8_t)level);
-        m->last_irq = level;
+        acorn_cpu_irq_level(&m->cpu, &m->last_irq, level);
     }
 }
 
@@ -708,10 +707,9 @@ static void fdc_tick(bbc_machine_t *m)
         }
         nmi = wd1770_nmi(&m->wdc);
     }
-    if (nmi != m->last_nmi && m->cpu_active != 0)
+    if (m->cpu_active != 0)
     {
-        qe6502_nmi_assert(&m->cpu, (uint8_t)nmi);
-        m->last_nmi = nmi;
+        acorn_cpu_nmi_level(&m->cpu, &m->last_nmi, nmi);
     }
 }
 

@@ -1,5 +1,6 @@
 #include "elk_machine.h"
 
+#include "acorn_cpu.h"
 #include "audio_ring.h"
 #include "elk_exp.h"
 #include "keyq.h"
@@ -417,17 +418,9 @@ static void update_irq(elk_machine_t *m)
     int level = elk_ula_irq(&m->ula) != 0 ||
                 elk_exp_irq(&m->exp, m->cycles) != 0;
 
-    if (level != m->last_irq)
-    {
-        qe6502_irq_assert(&m->cpu, (uint8_t)level);
-        m->last_irq = level;
-    }
-    level = elk_exp_nmi(&m->exp, m->cycles);
-    if (level != m->last_nmi)
-    {
-        qe6502_nmi_assert(&m->cpu, (uint8_t)level);
-        m->last_nmi = level;
-    }
+    acorn_cpu_irq_level(&m->cpu, &m->last_irq, level);
+    acorn_cpu_nmi_level(&m->cpu, &m->last_nmi,
+                        elk_exp_nmi(&m->exp, m->cycles));
 }
 
 /* The routine OSWRCH is vectored to. A program that writes through any of
