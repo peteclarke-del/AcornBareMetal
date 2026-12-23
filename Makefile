@@ -58,6 +58,7 @@ ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
 ELK_TEXT_TEST_BIN := $(BUILD_DIR)/elk-text-test
 ELK_KEYS_TEST_BIN := $(BUILD_DIR)/elk-keys-test
+ELK_MACHINE_TEST_BIN := $(BUILD_DIR)/elk-machine-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
@@ -72,7 +73,7 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/elk_machine.c src/emulator/elk_ula.c src/emulator/elk_timing.c src/emulator/elk_text.c src/emulator/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via acorn elkula elktiming elktext elkkeys fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via acorn elkula elktiming elktext elkkeys elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -95,7 +96,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym canvas fps config menu des rfb fdc sdcard sound via acorn elkula elktiming elktext elkkeys
+unit: video keymap keysym canvas fps config menu des rfb fdc sdcard sound via acorn elkula elktiming elktext elkkeys elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -171,6 +172,13 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 $(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/i8271.c src/emulator/i8271.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/i8271.c -o $@ $(LDFLAGS)
+
+elkmachine: $(ELK_MACHINE_TEST_BIN)
+	$(ELK_MACHINE_TEST_BIN)
+
+$(ELK_MACHINE_TEST_BIN): test/emulator/elk_machine_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_machine_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 elkkeys: $(ELK_KEYS_TEST_BIN)
 	$(ELK_KEYS_TEST_BIN)

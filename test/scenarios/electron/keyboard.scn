@@ -1,0 +1,20 @@
+# Type letters in both cases, digits and shifted symbols through the matrix
+# and read them back from BASIC.
+id: electron.keyboard
+tags: electron, keyboard, basic
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 900
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "PRINT \"Ab:1;2,3.4/5\""
+  press RETURN
+  run_until_text "Ab:1;2,3.4/5"
+  type "PRINT \"!#$%&'()=*+<>?@\""
+  press RETURN
+  run_until_text "!#$%&'()=*+<>?@"
+  expect_text "Ab:1;2,3.4/5"
+  expect_text "!#$%&'()=*+<>?@"

@@ -587,7 +587,21 @@ int elk_machine_key_named(elk_machine_t *m, const char *name, int down)
 {
     int key = elk_key_by_name(name);
 
-    return key == ELK_KEY_NONE ? -1 : elk_machine_key(m, key, down);
+    if (key == ELK_KEY_NONE)
+    {
+        return -1;
+    }
+    if (down != 0 && key != ELK_KEY_BREAK && m != NULL)
+    {
+        /* A named key press from a script is a tap, as on the BBC. */
+        uint64_t at = m->ev_last_due > m->cycles ? m->ev_last_due : m->cycles;
+
+        queue_key(m, at, key, 1);
+        queue_key(m, at + KEY_HOLD, key, 0);
+        m->ev_last_due += KEY_GAP;
+        return 0;
+    }
+    return elk_machine_key(m, key, down);
 }
 
 int elk_machine_type_text(elk_machine_t *m, const char *text)
