@@ -194,4 +194,12 @@ void bbc_rtc_defaults(bbc_machine_t *m);
 void bbc_sound_catch_up(bbc_machine_t *m);
 void bbc_sound_bus_write(bbc_machine_t *m, const via6522_t *v);
 
+/* The 6850 ACIA, in bbc_machine.c: the tape and the serial port feed it. */
+void bbc_acia_set_dcd(bbc_machine_t *m, int level);
+void bbc_acia_receive(bbc_machine_t *m, uint8_t value);
+
+/* bbc_cassette.c: called every cycle while the tape motor runs. */
+void bbc_cassette_tick(bbc_machine_t *m);
+void bbc_cassette_out_tick(bbc_machine_t *m);
+
 #endif
