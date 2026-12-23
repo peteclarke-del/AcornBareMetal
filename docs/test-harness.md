@@ -229,9 +229,9 @@ The counts include the guest's own timer and scheduler work, which grows a
 little with the virtual time a field takes, so they run a few percent above a
 real board's.
 
-The run fails when a scenario's average is more than 5% above the baseline;
-`PERF_MARGIN=8` changes the margin. Two runs of the same scenario agree to
-within about 0.05%, so the margin leaves room for a real regression to show.
+The run fails when a scenario's average is more than 2% above the baseline;
+`PERF_MARGIN=5` changes the margin. Two runs of the same scenario agree to
+within about 0.03%, so the margin leaves room for a real regression to show.
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update

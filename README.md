@@ -312,7 +312,7 @@ image runs per emulated field are exact. It runs an idle MODE 7 prompt, a
 MODE 2 graphics loop, a sound loop, a disc load and an idle Master, prints the
 average, median and worst instructions per field with the busiest functions
 and an estimated time per field on a Pi 3B+ and a Pi 4 (from an assumed IPC,
-so only a guide), and fails when an average is more than 5% over
+so only a guide), and fails when an average is more than 2% over
 `test/perf/baseline.json`. After a change that moves the cost on purpose,
 refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
 

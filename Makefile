@@ -263,7 +263,7 @@ $(PERF_PLUGIN): tools/qemu-plugins/perfprof.c
 
 # Instructions per field under QEMU -icount for fixed scenarios, compared with
 # test/perf/baseline.json. PERF_UPDATE=1 rewrites the baseline; PERF_MARGIN is
-# the allowed growth in percent (default 5); PERF_ARGS adds options such as
+# the allowed growth in percent (default 2); PERF_ARGS adds options such as
 # --scenario NAME.
 qemu-perf: $(PERF_PLUGIN)
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu

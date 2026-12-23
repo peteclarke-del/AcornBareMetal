@@ -409,9 +409,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--window", type=int, default=100,
                         help="fields measured per scenario (default 100)")
     parser.add_argument("--margin", type=float,
-                        default=float(os.environ.get("PERF_MARGIN", 5)),
+                        default=float(os.environ.get("PERF_MARGIN", 2)),
                         help="allowed growth of an average, percent "
-                             "(default 5, or PERF_MARGIN)")
+                             "(default 2, or PERF_MARGIN)")
     parser.add_argument("--update", action="store_true",
                         help="write the results as the new baseline")
     args = parser.parse_args(argv)
