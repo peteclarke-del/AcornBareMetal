@@ -103,6 +103,7 @@ typedef struct
     char status[BBC_MENU_COLS + 1];
     char mmb_fault[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
+    char board_info[BBC_MENU_COLS + 1];
     bbc_menu_list_fn list;
     void *list_context;
 
@@ -125,6 +126,10 @@ void bbc_menu_set_status(bbc_menu_t *menu, const char *text);
  * "On  10.0.2.15:5900" or "On  waiting for network". It is kept until
  * changed. */
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text);
+/* A line about the host board for the foot of the main page, such as
+ * "Board  Raspberry Pi 4 Model B  4096 MB  ARM 1800 MHz". Kept until
+ * changed; empty shows nothing. */
+void bbc_menu_set_board_info(bbc_menu_t *menu, const char *text);
 /* What drive d really holds, as when the host could not make the change
  * the menu asked for. */
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,

@@ -145,6 +145,22 @@ static void test_fps(void)
     CHECK(bbc_menu_config(&menu)->show_fps == 1);
 }
 
+static void test_board_info(void)
+{
+    open_menu();
+    CHECK(!screen_has("Board"));
+    bbc_menu_set_board_info(&menu, "Board  Raspberry Pi 4 Model B  4096 MB");
+    CHECK(screen_has("Board  Raspberry Pi 4 Model B  4096 MB"));
+    /* It is only on the main page, and stays when the menu opens again. */
+    CHECK(press(BBC_MENU_KEY_DOWN, 8) == BBC_MENU_NONE &&
+          selected("ROMs and RAM"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(!screen_has("Board  Raspberry"));
+    CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE);
+    bbc_menu_open(&menu, &menu.running);
+    CHECK(screen_has("Board  Raspberry Pi 4 Model B"));
+}
+
 static void test_remote(void)
 {
     open_menu();
@@ -427,6 +443,7 @@ int main(void)
 {
     test_main_page();
     test_fps();
+    test_board_info();
     test_remote();
     test_disc_browse();
     test_bad_folders();

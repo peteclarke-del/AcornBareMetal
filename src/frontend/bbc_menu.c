@@ -199,6 +199,11 @@ void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
     set_text(menu->remote_info, sizeof(menu->remote_info), text);
 }
 
+void bbc_menu_set_board_info(bbc_menu_t *menu, const char *text)
+{
+    set_text(menu->board_info, sizeof(menu->board_info), text);
+}
+
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
                         const bbc_config_drive_t *now)
 {
@@ -965,6 +970,8 @@ void bbc_menu_render(bbc_menu_t *menu)
         break;
     default:
         draw_main(menu);
+        put_row(menu, BBC_MENU_ROWS - 3, BBC_MENU_CELL_DIM,
+                menu->board_info);
         break;
     }
     put_row(menu, BBC_MENU_ROWS - 2, BBC_MENU_CELL_DIM, menu->status);
