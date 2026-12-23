@@ -361,6 +361,29 @@ static void test_net(void)
     CHECK(bbc_config_parse_ip("", q) == -1);
 }
 
+static void test_slot_rules(void)
+{
+    for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++) {
+        CHECK(bbc_config_slot_rule(BBC_MODEL_B, slot) == BBC_SLOT_RULE_OK);
+        CHECK(bbc_config_slot_rule(BBC_MODEL_BPLUS, slot) == BBC_SLOT_RULE_OK);
+        CHECK(bbc_config_slot_label(BBC_MODEL_B, slot) == NULL);
+    }
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 8) == BBC_SLOT_RULE_LOCKED);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 9) == BBC_SLOT_RULE_LOCKED);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 10) == BBC_SLOT_RULE_ROM_ONLY);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 11) == BBC_SLOT_RULE_ROM_ONLY);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 12) == BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 15) == BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_ELECTRON, 0) == BBC_SLOT_RULE_OK);
+    CHECK(strcmp(bbc_config_slot_label(BBC_MODEL_ELECTRON, 12), "Plus 1") == 0);
+    CHECK(bbc_config_slot_label(BBC_MODEL_ELECTRON, 13) == NULL);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_MASTER128, 0) == BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_MASTER128, 4) == BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_MASTER128, 8) == BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_MASTER128, 9) == BBC_SLOT_RULE_BUILTIN);
+    CHECK(bbc_config_slot_rule(BBC_MODEL_MASTER128, 15) == BBC_SLOT_RULE_BUILTIN);
+}
+
 int main(void)
 {
     test_net();
@@ -369,6 +392,7 @@ int main(void)
     test_parse();
     test_long_lines();
     test_builtin_slots();
+    test_slot_rules();
     test_disc_kind();
     test_build();
     if (failures != 0) {

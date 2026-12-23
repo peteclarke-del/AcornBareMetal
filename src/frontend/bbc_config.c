@@ -81,6 +81,32 @@ const char *bbc_config_slot_builtin(bbc_model_t model, int slot)
     return slot >= 9 && slot <= 15 ? "(system ROM)" : NULL;
 }
 
+bbc_slot_rule_t bbc_config_slot_rule(bbc_model_t model, int slot)
+{
+    if (model == BBC_MODEL_ELECTRON)
+    {
+        return slot == 8 || slot == 9    ? BBC_SLOT_RULE_LOCKED
+               : slot == 10 || slot == 11 ? BBC_SLOT_RULE_ROM_ONLY
+                                          : BBC_SLOT_RULE_OK;
+    }
+    return bbc_config_slot_builtin(model, slot) != NULL &&
+                   (slot < 4 || slot > 7)
+               ? BBC_SLOT_RULE_BUILTIN
+               : BBC_SLOT_RULE_OK;
+}
+
+const char *bbc_config_slot_label(bbc_model_t model, int slot)
+{
+    if (model != BBC_MODEL_ELECTRON)
+    {
+        return NULL;
+    }
+    return slot == 8 || slot == 9    ? "keyboard and ULA"
+           : slot == 10 || slot == 11 ? "BASIC"
+           : slot == 12               ? "Plus 1"
+                                      : NULL;
+}
+
 static int equal_nocase(const char *a, const char *b)
 {
     for (; *a != '\0' && *b != '\0'; a++, b++)

@@ -137,6 +137,24 @@ int bbc_config_model_from_id(const char *id, bbc_model_t *model);
  * to 15. NULL when the slot is truly empty. */
 const char *bbc_config_slot_builtin(bbc_model_t model, int slot);
 
+/* What a sideways slot can take on a model. */
+typedef enum
+{
+    /* A ROM or sideways RAM. */
+    BBC_SLOT_RULE_OK = 0,
+    /* A ROM only. */
+    BBC_SLOT_RULE_ROM_ONLY,
+    /* Holds the system's own ROM; a ROM or RAM may replace it. */
+    BBC_SLOT_RULE_BUILTIN,
+    /* Nothing can be put here. */
+    BBC_SLOT_RULE_LOCKED
+} bbc_slot_rule_t;
+
+bbc_slot_rule_t bbc_config_slot_rule(bbc_model_t model, int slot);
+/* What the hardware calls a slot ("Plus 1", "BASIC", "keyboard and ULA"),
+ * or NULL. */
+const char *bbc_config_slot_label(bbc_model_t model, int slot);
+
 /* Sector image layout and sides from a file name: .ssd and .dsd are DFS,
  * .adf, .adm and .adl ADFS, and .dsd and .adl have two sides. Returns -1
  * for other names. */
