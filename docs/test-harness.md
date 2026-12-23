@@ -204,7 +204,8 @@ file at `/roms/mmc/BEEB.MMB` is never modified by a test.
 
 The index maps logical names used by scenarios, for example
 `master128_system_rom`, `amx_mouse_rom`, `view_disc`, `master512_rom`,
-`dosplus_disc1`, `beebscsi_boot`, `domesday_volume`, `mmfs_master_rom`,
+`dosplus_disc1`, `beebscsi_boot`, `domesday_volume`, `mmfs_rom`,
+`mmfs_master_rom`,
 `mmfs_release_pack` and `mmc_beeb_mmb`. Tests never hard-code a user's local
 path. Open synthetic fixtures and captures in the repository also use logical
 names, for example `synthetic_rs423_rom`, `synthetic_tape_rom`,
@@ -251,7 +252,7 @@ this shape:
   "generated_utc": "2026-12-21T12:00:00+00:00",
   "assets": {
     "mmfs_master_rom": {
-      "path": "roms/mmfs/MMFS/M/MAMMFS.rom",
+      "path": "roms/mmfs/MMFS/U/MAMMFS.rom",
       "kind": "rom",
       "size": 16384,
       "sha256": "..."
@@ -264,8 +265,9 @@ this shape:
 
 Kinds are `rom`, `disc`, `tape`, `hdd`, `dosplus`, `mmc`, `golden` and `other`.
 Paths are relative to the source folder. The helper recognises
-`mmfs_master_rom` from an `MMFS/M/MAMMFS.rom` path and `mmc_beeb_mmb` from a
-`BEEB.MMB` file. Use `--alias NAME=REL_PATH` to map another logical name, for
+`mmfs_rom` and `mmfs_master_rom` from `MMFS/U/MMFS.rom` and
+`MMFS/U/MAMMFS.rom` paths, and `mmc_beeb_mmb` from a `BEEB.MMB` file.
+Use `--alias NAME=REL_PATH` to map another logical name, for
 example `--alias master128_system_rom=roms/mos320.rom`. All other files get a
 lowercase logical name from their relative path; collisions get a numeric
 suffix.

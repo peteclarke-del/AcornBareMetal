@@ -33,12 +33,14 @@ class AssetIndexTest(unittest.TestCase):
 
         self.mos_data = b"MOS private test bytes\x00\xff"
         self.mmfs_data = b"MMFS test ROM"
+        self.mmfs_b_data = b"MMFS test ROM for the Model B"
         self.mmb_data = b"BEEB.MMB test card"
         self.ssd_data = b"floppy test image"
 
         files = {
             "roms/mos320.rom": self.mos_data,
-            "roms/mmfs/MMFS/M/MAMMFS.rom": self.mmfs_data,
+            "roms/mmfs/MMFS/U/MAMMFS.rom": self.mmfs_data,
+            "roms/mmfs/MMFS/U/MMFS.rom": self.mmfs_b_data,
             "roms/mmc/BEEB.MMB": self.mmb_data,
             "media/floppy/demo.ssd": self.ssd_data,
             "notes.txt": b"ignored text",
@@ -57,7 +59,7 @@ class AssetIndexTest(unittest.TestCase):
             "--source", str(self.source),
             "--output", str(self.output),
             "--alias", "master128_system_rom=roms/mos320.rom",
-            "--required", "master128_system_rom, mmfs_master_rom, "
+            "--required", "master128_system_rom, mmfs_master_rom, mmfs_rom, "
                           "mmc_beeb_mmb,media_floppy_demo_ssd,"
                           "master128_system_rom",
         )
@@ -70,7 +72,10 @@ class AssetIndexTest(unittest.TestCase):
         expected_hashes = {
             "master128_system_rom": ("roms/mos320.rom", "rom", self.mos_data),
             "mmfs_master_rom": (
-                "roms/mmfs/MMFS/M/MAMMFS.rom", "rom", self.mmfs_data
+                "roms/mmfs/MMFS/U/MAMMFS.rom", "rom", self.mmfs_data
+            ),
+            "mmfs_rom": (
+                "roms/mmfs/MMFS/U/MMFS.rom", "rom", self.mmfs_b_data
             ),
             "mmc_beeb_mmb": ("roms/mmc/BEEB.MMB", "mmc", self.mmb_data),
             "media_floppy_demo_ssd": (
@@ -88,7 +93,7 @@ class AssetIndexTest(unittest.TestCase):
             )
 
         self.assertEqual(index["missing_required"], [])
-        self.assertEqual(len(index["required"]), 4)
+        self.assertEqual(len(index["required"]), 5)
         self.assertNotIn("notes_txt", index["assets"])
         self.assertNotIn("hidden_rom", index["assets"])
         self.assertNotIn("roms_mos320_rom", index["assets"])
@@ -143,7 +148,8 @@ class AssetIndexTest(unittest.TestCase):
         index = self.read_index()
         self.assertEqual(index["required"], sorted(set(expected)))
         present = {
-            "master128_system_rom", "mmfs_master_rom", "mmc_beeb_mmb"
+            "master128_system_rom", "mmfs_rom", "mmfs_master_rom",
+            "mmc_beeb_mmb"
         }
         self.assertEqual(
             index["missing_required"],

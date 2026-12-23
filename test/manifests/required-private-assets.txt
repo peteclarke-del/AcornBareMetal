@@ -8,5 +8,6 @@ master512_rom
 dosplus_disc1
 beebscsi_boot
 domesday_volume
+mmfs_rom
 mmfs_master_rom
 mmc_beeb_mmb
