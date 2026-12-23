@@ -249,6 +249,11 @@ takes the card out), and "Write protect" below it stops MMFS writing; both
 take effect with "Apply and reset". `tools/make_card.py --mmb BEEB.MMB`
 writes all of the above.
 
+The Electron's user port is on the AP5. Use `MMFS/U/EMMFS.rom`, put it on the
+card as `EMMFS.ROM` and set `[electron]` to `slot4 = EMMFS.ROM` and
+`ap5 = on`; `make_card.py` writes that section when `ELECTRON.ROM` and
+`EMMFS.ROM` are present.
+
 The file is fixed in size and never loaded whole. The Pi reads the 8 KB
 header and each 200 KB disc the first time MMFS touches it, on the second
 core, so the machine keeps its 50 Hz while MMFS waits for the data, and keeps

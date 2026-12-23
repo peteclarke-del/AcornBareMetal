@@ -38,6 +38,7 @@ CARD_ROMS = [
     ("electron_adfs_rom", "ELKADFS.ROM", False),
     ("mmfs_rom", "MMFS.ROM", False),
     ("mmfs_master_rom", "MAMMFS.ROM", False),
+    ("emmfs_rom", "EMMFS.ROM", False),
 ]
 
 MMB_CARD_PATH = "MMC/BEEB.MMB"
@@ -47,7 +48,8 @@ MMB_MAX_BYTES = 0x7FFFFFFF
 
 def mmb_sections(present: set[str]) -> list[str]:
     """Config lines that put MMFS in each machine's sideways slots. MMFS
-    sits above DFS so that it is the filing system at boot; the Master's DFS
+    sits above DFS so that it is the filing system at boot; the Electron
+    gets the AP5 that its user port card needs; the Master's DFS
     is in the system ROM, above slot 8, so there *MMFS selects it. Machines
     whose MMFS ROM is not on the card keep the default ROM set."""
     def slots(entries: list[tuple[int, str]]) -> list[str]:
@@ -70,6 +72,9 @@ def mmb_sections(present: set[str]) -> list[str]:
         lines += ["", f"[{model}]", f"system_rom = {system}",
                   "font_rom = SAA5050.ROM"]
         lines += slots(entries)
+    if "EMMFS.ROM" in present and "ELECTRON.ROM" in present:
+        lines += ["", "[electron]", "system_rom = ELECTRON.ROM",
+                  "slot4 = EMMFS.ROM", "ap5 = on"]
     return lines
 
 

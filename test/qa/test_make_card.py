@@ -104,6 +104,13 @@ class Config(unittest.TestCase):
         self.assertNotIn("slot13 = DNFS.ROM", lines)
         self.assertEqual(make_sd.mmb_config(set()).count("["), 0)
 
+    def test_make_sd_mmb_config_electron(self):
+        lines = make_sd.mmb_config({"EMMFS.ROM", "ELECTRON.ROM"}).splitlines()
+        self.assertIn("[electron]", lines)
+        self.assertIn("slot4 = EMMFS.ROM", lines)
+        self.assertIn("ap5 = on", lines)
+        self.assertNotIn("ap5 = on", make_sd.mmb_config({"EMMFS.ROM"}))
+
     def test_not_wanted_by_default(self):
         self.assertFalse(make_card.wants_config(self.args(), {}))
         self.assertTrue(make_card.wants_config(self.args("--hostname", "x"), {}))
