@@ -954,6 +954,29 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         }
         return require_end(cursor, line, err, errcap);
     }
+    if (strcmp(command, "joystick") == 0) {
+        step->kind = BBC_SCENARIO_STEP_JOYSTICK;
+        if (take_uint(&cursor, 3u, &step->count, "joystick channel", line,
+                      err, errcap) != 0 ||
+            take_uint(&cursor, 255u, &step->count2, "joystick value", line,
+                      err, errcap) != 0) {
+            return -1;
+        }
+        step->has_count = 1;
+        return require_end(cursor, line, err, errcap);
+    }
+    if (strcmp(command, "fire") == 0) {
+        static const char *const actions[] = {"down", "up"};
+        step->kind = BBC_SCENARIO_STEP_FIRE;
+        if (take_uint(&cursor, 1u, &step->count, "joystick button", line,
+                      err, errcap) != 0) {
+            return -1;
+        }
+        step->has_count = 1;
+        return parse_one_option(cursor, step->option, actions,
+                                sizeof(actions) / sizeof(actions[0]),
+                                "fire action", line, err, errcap);
+    }
     if (strcmp(command, "cartridge_mode") == 0) {
         static const char *const modes[] = {"rom", "ram", "absent"};
         step->kind = BBC_SCENARIO_STEP_CARTRIDGE_MODE;

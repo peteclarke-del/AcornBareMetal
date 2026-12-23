@@ -40,6 +40,8 @@ typedef enum {
     BBC_SCENARIO_STEP_SERIAL_RX,
     BBC_SCENARIO_STEP_SERIAL_LINE,
     BBC_SCENARIO_STEP_PRINTER_ACK,
+    BBC_SCENARIO_STEP_JOYSTICK,
+    BBC_SCENARIO_STEP_FIRE,
     BBC_SCENARIO_STEP_VIA_PIN,
     BBC_SCENARIO_STEP_INSERT_CARTRIDGE,
     BBC_SCENARIO_STEP_EJECT_CARTRIDGE,
@@ -69,6 +71,7 @@ typedef struct {
     char name[BBC_SCENARIO_STEP_NAME_MAX];
     char option[BBC_SCENARIO_STEP_OPTION_MAX];
     unsigned count;
+    unsigned count2;
     int has_count;
     long value1;
     long value2;

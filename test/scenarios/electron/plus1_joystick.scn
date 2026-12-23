@@ -1,0 +1,24 @@
+# The Plus 1 ROM reads the analogue ports through the ADC at &FC70. ADVAL(1)
+# and ADVAL(2) are the 16-bit values of channels 1 and 2; ADVAL(0) holds the
+# fire buttons in its low bits.
+id: electron.plus1.joystick
+tags: electron, plus1, joystick
+model: electron
+requires: electron_os_basic_rom, roms_electron_plus_1_v1_1_2_3_19xx_rom
+timeout_fields: 900
+profile: slots=12:roms_electron_plus_1_v1_1_2_3_19xx_rom expansions=plus1
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "PRINT ADVAL(1);\" \";ADVAL(2);\" \";ADVAL(0)"
+  press RETURN
+  run_until_text "32768 32768 768"
+  joystick 0 200
+  joystick 1 10
+  fire 0 down
+  type "PRINT ADVAL(1);\" \";ADVAL(2);\" \";ADVAL(0)"
+  press RETURN
+  run_until_text "51200 2560 769"

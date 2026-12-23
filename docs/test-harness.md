@@ -405,6 +405,8 @@ Step types:
 | `printer_ack on/off` | Enable or disable printer acknowledge pulses |
 | `via_pin user cb1/cb2/ca1/ca2 high/low` | Drive a User VIA external pin for a test |
 | `insert cartridge N asset`, `eject cartridge N` | Load or remove a cartridge in socket 0/1 or 2/3 |
+| `joystick CH VALUE` | Set a Plus 1 ADC channel (0 to 3) to 0 to 255 (Electron) |
+| `fire N down/up` | Press or release a Plus 1 joystick button, 0 or 1 (Electron) |
 | `cartridge_mode N rom/ram/absent` | Set a cartridge bank type before reset |
 | `insert mmc asset`, `replace mmc asset`, `eject mmc` | Attach, swap or remove the MMC backing file |
 | `expect_text "pattern"` | Check the current Mode 7 text snapshot |

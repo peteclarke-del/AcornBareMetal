@@ -871,11 +871,31 @@ static bbc_scenario_exec_result_t run_step(
             return BBC_SCENARIO_EXEC_UNSUPPORTED;
         }
         break;
+    case BBC_SCENARIO_STEP_JOYSTICK:
+    case BBC_SCENARIO_STEP_FIRE:
+        if (acorn_machine_elk(machine) == NULL)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (%s): not supported on this machine",
+                               index + 1, step->command);
+            return BBC_SCENARIO_EXEC_UNSUPPORTED;
+        }
+        break;
     default:
         break;
     }
     switch (step->kind)
     {
+    case BBC_SCENARIO_STEP_JOYSTICK:
+        elk_machine_set_joystick(acorn_machine_elk(machine), (int)step->count,
+                                 (int)step->count2);
+        return BBC_SCENARIO_EXEC_PASS;
+
+    case BBC_SCENARIO_STEP_FIRE:
+        elk_machine_set_fire(acorn_machine_elk(machine), (int)step->count,
+                             strcmp(step->option, "down") == 0);
+        return BBC_SCENARIO_EXEC_PASS;
+
     case BBC_SCENARIO_STEP_RESET:
         if (strcmp(step->option, "cold") == 0)
         {
