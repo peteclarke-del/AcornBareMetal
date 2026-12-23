@@ -88,3 +88,38 @@ int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
     }
     return fired;
 }
+
+int bbc_chord_remote(bbc_keychord_t *state, uint32_t keysym, int down)
+{
+    if (keysym == 0xFFE9u || keysym == 0xFFEAu) {
+        uint8_t bit = keysym == 0xFFE9u ? 1u : 2u;
+
+        state->alt_keys = (uint8_t)(down ? state->alt_keys | bit
+                                         : state->alt_keys & ~bit);
+        return BBC_CHORD_PASS;
+    }
+    if (keysym != 'm' && keysym != 'M') {
+        return BBC_CHORD_PASS;
+    }
+    if (!down) {
+        if (!state->rm_hidden) {
+            return BBC_CHORD_PASS;
+        }
+        state->rm_hidden = 0u;
+        return BBC_CHORD_SWALLOW;
+    }
+    if (state->rm_hidden) {
+        return BBC_CHORD_SWALLOW;
+    }
+    if (state->alt_keys != 0u) {
+        state->rm_hidden = 1u;
+        return BBC_CHORD_TOGGLE;
+    }
+    return BBC_CHORD_PASS;
+}
+
+void bbc_chord_remote_reset(bbc_keychord_t *state)
+{
+    state->alt_keys = 0u;
+    state->rm_hidden = 0u;
+}

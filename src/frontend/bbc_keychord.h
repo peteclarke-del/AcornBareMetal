@@ -30,6 +30,8 @@ typedef struct {
     uint16_t fields;  /* fields held so far */
     uint8_t m_held;   /* M was down in the last report */
     uint8_t m_hidden; /* M was part of Alt+M and is kept from the machine */
+    uint8_t alt_keys; /* viewer Alt keys down */
+    uint8_t rm_hidden; /* viewer M is part of Alt+M */
 } bbc_keychord_t;
 
 /* One source goes down or up. Returns RESET on the release that ends a short
@@ -55,5 +57,16 @@ void bbc_break_clear(bbc_keychord_t *state);
  * with either Alt down. */
 int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
                     const uint8_t keys[6], uint8_t out[6]);
+
+/* A viewer key by keysym. Returns BBC_CHORD_PASS to send it on,
+ * BBC_CHORD_TOGGLE on the press of M with Alt down, and BBC_CHORD_SWALLOW
+ * for that M's repeats and release. */
+#define BBC_CHORD_PASS 0
+#define BBC_CHORD_TOGGLE 1
+#define BBC_CHORD_SWALLOW 2
+int bbc_chord_remote(bbc_keychord_t *state, uint32_t keysym, int down);
+
+/* The viewer went away: forget its Alt and M. */
+void bbc_chord_remote_reset(bbc_keychord_t *state);
 
 #endif

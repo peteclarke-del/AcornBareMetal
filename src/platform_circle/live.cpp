@@ -1386,10 +1386,17 @@ static void drain_remote(void)
     }
     while (s_remote_key_wait == 0u && bbc_remote_take_key(&keysym, &down)) {
         int shift;
+        int chord;
 
         if (keysym == 0u) {
             bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
             bbc_break_drop(&s_chord, BBC_BREAK_SRC_REMOTE);
+            bbc_chord_remote_reset(&s_chord);
+        } else if ((chord = bbc_chord_remote(&s_chord, keysym, down)) !=
+                   BBC_CHORD_PASS) {
+            if (chord == BBC_CHORD_TOGGLE) {
+                toggle_menu();
+            }
         } else if (bbc_keysym_bbc(keysym, &shift) == BBC_KEY_BREAK) {
             break_key(BBC_BREAK_SRC_REMOTE, down);
         } else if (keysym == BBC_KEYSYM_F11) {
@@ -1504,7 +1511,10 @@ static void drain_keys(uint64_t now)
         for (unsigned i = 0; i < 6u; i++) {
             breaking |= bbc_keymap_usb(report.keys[i]) == BBC_KEY_BREAK;
         }
-        break_key(BBC_BREAK_SRC_USB, breaking);
+        /* A rollover report (all keys 0x01) says nothing about BREAK. */
+        if (report.keys[0] != 0x01u) {
+            break_key(BBC_BREAK_SRC_USB, breaking);
+        }
         s_last_report = report;
         if (alt_m || (has_usage(report.keys, BBC_MENU_USB_HOTKEY) &&
                       !has_usage(prev.keys, BBC_MENU_USB_HOTKEY))) {

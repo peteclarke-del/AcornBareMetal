@@ -352,8 +352,9 @@ vncviewer localhost:5900
 Viewer keys map by character, not position: typing `"` gives `"` whatever
 the viewer's layout. F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are
 BREAK, End is COPY, and F11, Alt+M or a two second hold of BREAK opens the
-menu, which works from the viewer as it does on the Pi. Clipboard text pasted into the viewer is typed into the machine, with
-newlines as RETURN. Sound stays on the Pi's HDMI.
+menu, which works from the viewer as it does on the Pi. Clipboard text
+pasted into the viewer is typed into the machine, with newlines as RETURN.
+Sound stays on the Pi's HDMI.
 
 Encoding runs on core 3; the emulation loop only draws the frame into a
 canvas and hands it over, skipping a field when core 3 is still busy, and

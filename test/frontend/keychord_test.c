@@ -118,6 +118,27 @@ static void test_drop(void)
     CHECK(!bbc_break_holding(&s));
 }
 
+static void test_remote_alt_m(void)
+{
+    bbc_keychord_t s;
+
+    memset(&s, 0, sizeof(s));
+    CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'm', 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 0xFFE9u, 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_TOGGLE);
+    CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_SWALLOW);
+    CHECK(bbc_chord_remote(&s, 0xFFE9u, 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'm', 0) == BBC_CHORD_SWALLOW);
+    CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'm', 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 0xFFEAu, 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'M', 1) == BBC_CHORD_TOGGLE);
+    bbc_chord_remote_reset(&s);
+    CHECK(bbc_chord_remote(&s, 'M', 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_PASS);
+}
+
 static void test_alt_m(void)
 {
     bbc_keychord_t s;
@@ -160,6 +181,7 @@ int main(void)
     test_close_by_hold();
     test_drop();
     test_alt_m();
+    test_remote_alt_m();
     if (failures != 0) {
         printf("%d failures\n", failures);
         return 1;
