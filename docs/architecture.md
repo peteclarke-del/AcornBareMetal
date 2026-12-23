@@ -526,8 +526,12 @@ the RAM below the mode 0 screen. In 64K mode it shadows all of `&0000` to
 the MOS still draws on the motherboard RAM; the board is mapped from reset, so
 the Acorn OS gets the speed-up, and a write to `&FC7F` sets or clears the
 mapping with bit 7 (set unmaps). MAME uses the same 12K; no measurement from a
-real board is available. The OSTC covers `&0000` to `&2FFF` while its switch is
-on. `unrestricted_2mhz` is not real hardware: all RAM is fast and never held
+real board is available. The OSTC's static RAM answers `&0000` to `&2FFF`
+whatever the switch, as in its Verilog; with the switch off those accesses stay
+at 1 MHz and held off by the ULA, which never fetches below `&3000`, so the
+model treats the card as absent. The switch is fixed at start, so a mid-run
+change that would swap two RAMs on a real card is not modelled.
+`unrestricted_2mhz` is not real hardware: all RAM is fast and never held
 off. The boards sit in `elk_machine.c` as a RAM redirect plus a cycle class;
 the mode switch and the OSTC switch are configuration, read at start.
 
@@ -554,7 +558,12 @@ bits 5 and 4 the fire buttons, low when pressed. Its ROM is an ordinary
 sideways ROM in slot 12; the cartridge sockets are slots 0 and 1 (rear) and 2
 and 3 (front), and a 16 KB cartridge shows in both slots of its socket. A ROM
 smaller than 16 KB repeats to fill its slot. Bytes sent to the port are
-collected for scenarios.
+collected for scenarios. Bit 6 of the status register follows Elkulator and the
+Plus 1 ROM, which waits on it going low before reading the result; MAME has the
+opposite sense. The ADC ignores the differential and multiplexing bits of the
+channel byte. Nothing on the Pi feeds the joystick yet: `elk_machine_set_joystick`
+and `elk_machine_set_fire` are there for a pad driver, and until one calls them
+the sticks read centre with no fire.
 
 The AP5 (`elk_ap5.c`) has one 6522 at `&FCB0`, run from the 1 MHz bus clock
 (every second tick), with T1, T2, the shift register and its interrupt joined

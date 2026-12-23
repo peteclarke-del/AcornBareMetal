@@ -1,0 +1,53 @@
+# Third-party notices
+
+## MAME Electron driver
+
+The Electron's ULA register map, palette decode, screen address counter, mode
+tables, interrupt timing and keyboard matrix (`src/emulator/elk_ula.c`,
+`elk_ula.h`, `elk_keys.h`) follow the MAME Electron driver
+(`electron.cpp`, `electron_ula.cpp`) and its Plus 1 and Plus 3 slot devices.
+No code is copied; the behaviour and tables are. MAME's files are licensed
+BSD-3-Clause:
+
+> Copyright (c) Wilbert Pol, Nigel Barnes
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the following conditions are met:
+>
+> 1. Redistributions of source code must retain the above copyright notice,
+>    this list of conditions and the following disclaimer.
+> 2. Redistributions in binary form must reproduce the above copyright
+>    notice, this list of conditions and the following disclaimer in the
+>    documentation and/or other materials provided with the distribution.
+> 3. Neither the name of the copyright holder nor the names of its
+>    contributors may be used to endorse or promote products derived from
+>    this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+> IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+> THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+> PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+> CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+> EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+> PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+> OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+> WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+> OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+> ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Electron timing notes
+
+The 2 MHz and 1 MHz access rules, the display-end and RTC interrupt positions
+and the 250 held lines in mode 3 follow the ElectrEm timing notes as quoted in the MAME
+driver. Only the described
+behaviour is used.
+
+## Open Source Turbo Card
+
+The OSTC's address decode (`&0000` to `&2FFF` served from the board's static
+RAM, switch-selected clock stretching) is taken from the card's published
+Verilog by G. Colville (ramtop-retro.uk). No code from it is used.
+
+## Slogger Master RAM Board
+
+The three modes and the `&FC7F` mapping bit follow the MAME driver. No Slogger code or ROM is used.
