@@ -2,8 +2,8 @@
 """Build SD card images for the Pi image under QEMU.
 
 An image is an MBR disc with one FAT32 partition, made by sfdisk and
-mkfs.vfat. Files are written under 8.3 names, in folders when the name has
-'/' in it. Only the standard library is needed, so no root access, loop
+mkfs.vfat. Files are written under 8.3 names, or under long names with a
+generated 8.3 alias, in folders when the name has '/' in it. Only the standard library is needed, so no root access, loop
 mounts or mtools.
 
 Usage:
@@ -59,6 +59,73 @@ def short_name(name: str) -> bytes:
             or not set(base + ext) <= allowed):
         raise ValueError(f"not an 8.3 name: {name}")
     return base.ljust(8).encode("ascii") + ext.ljust(3).encode("ascii")
+
+
+def is_short(name: str) -> bool:
+    try:
+        short_name(name)
+    except ValueError:
+        return False
+    return True
+
+
+LFN_CHARS = 13
+LFN_FIELDS = ((1, 5), (14, 6), (28, 2))
+
+
+def lfn_checksum(short: bytes) -> int:
+    total = 0
+    for byte in short:
+        total = ((total & 1) << 7) + (total >> 1) + byte & 0xFF
+    return total
+
+
+def lfn_entries(name: str, short: bytes) -> list[bytes]:
+    """The long-name slots for name, in directory order (last part first)."""
+    units = list(struct.unpack(f"<{len(name.encode('utf-16-le')) // 2}H",
+                               name.encode("utf-16-le"))) + [0]
+    units += [0xFFFF] * (-len(units) % LFN_CHARS)
+    parts = len(units) // LFN_CHARS
+    check = lfn_checksum(short)
+    entries = []
+    for part in range(parts, 0, -1):
+        chunk = units[(part - 1) * LFN_CHARS:part * LFN_CHARS]
+        entry = bytearray(32)
+        entry[0] = part | (0x40 if part == parts else 0)
+        entry[11] = 0x0F
+        entry[13] = check
+        at = 0
+        for start, count in LFN_FIELDS:
+            struct.pack_into(f"<{count}H", entry, start, *chunk[at:at + count])
+            at += count
+        entries.append(bytes(entry))
+    return entries
+
+
+def lfn_text(entry: bytes) -> str:
+    """The characters of one long-name slot, up to the terminator."""
+    units = []
+    for start, count in LFN_FIELDS:
+        units += struct.unpack_from(f"<{count}H", entry, start)
+    if 0 in units:
+        units = units[:units.index(0)]
+    return struct.pack(f"<{len(units)}H", *units).decode("utf-16-le")
+
+
+def short_alias(name: str, taken: set[bytes]) -> bytes:
+    """A unique 8.3 alias such as BCM271~1.DTB for a long name."""
+    allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-~!#$%&'()@^`{}")
+    base, dot, ext = name.upper().rpartition(".")
+    if not dot:
+        base, ext = ext, ""
+    base = "".join(c for c in base if c in allowed)[:6] or "FILE"
+    ext = "".join(c for c in ext if c in allowed)[:3]
+    for number in range(1, 1000000):
+        tail = f"~{number}"
+        alias = (base[:8 - len(tail)] + tail).ljust(8) + ext.ljust(3)
+        if alias.encode("ascii") not in taken:
+            return alias.encode("ascii")
+    raise RuntimeError("no free 8.3 alias")
 
 
 class FatVolume:
@@ -147,13 +214,33 @@ class FatVolume:
                 yield base + pos, block[pos:pos + 32]
 
     def find_in(self, folder: int, name: str) -> bytes | None:
-        wanted = short_name(name)
+        wanted = short_name(name) if is_short(name) else None
+        long_parts: dict[int, str] = {}
         for _, raw in self.slots(folder):
             if raw[0] == 0:
                 return None
-            if raw[0] != 0xE5 and raw[11] & 0x08 == 0 and raw[:11] == wanted:
+            if raw[0] == 0xE5:
+                long_parts = {}
+                continue
+            if raw[11] == 0x0F:
+                long_parts[raw[0] & 0x3F] = lfn_text(raw)
+                continue
+            full = "".join(long_parts[k] for k in sorted(long_parts))
+            long_parts = {}
+            if raw[11] & 0x08:
+                continue
+            if raw[:11] == wanted or (full and full.lower() == name.lower()):
                 return raw
         return None
+
+    def short_names(self, folder: int) -> set[bytes]:
+        found = set()
+        for _, raw in self.slots(folder):
+            if raw[0] == 0:
+                break
+            if raw[0] != 0xE5 and raw[11] != 0x0F:
+                found.add(bytes(raw[:11]))
+        return found
 
     @staticmethod
     def first_cluster(raw: bytes) -> int:
@@ -183,15 +270,41 @@ class FatVolume:
             return None
         return self.find_in(folder, name)
 
-    def free_slot(self, folder: int) -> int:
+    def free_slots(self, folder: int, count: int) -> list[int]:
+        """Offsets of count consecutive free slots, growing the folder if
+        its end is too short."""
+        run: list[int] = []
         for offset, raw in self.slots(folder):
             if raw[0] in (0x00, 0xE5):
-                return offset
-        last = self.chain(folder)[-1]
-        (new,) = self.allocate(1)
-        self.set_entry(last, new)
-        self.write(self.cluster_offset(new), bytes(self.cluster_bytes))
-        return self.cluster_offset(new)
+                run.append(offset)
+                if len(run) == count:
+                    return run
+            else:
+                run = []
+        while len(run) < count:
+            last = self.chain(folder)[-1]
+            (new,) = self.allocate(1)
+            self.set_entry(last, new)
+            self.write(self.cluster_offset(new), bytes(self.cluster_bytes))
+            base = self.cluster_offset(new)
+            run += [base + pos for pos in range(0, self.cluster_bytes, 32)]
+        return run[:count]
+
+    def add_entry(self, folder: int, name: str, attributes: int, first: int,
+                  size: int) -> None:
+        """Write the directory entry for name, with long-name slots when it
+        is not an 8.3 name."""
+        if is_short(name):
+            slots = self.free_slots(folder, 1)
+            self.write(slots[0], self.dir_entry(short_name(name), attributes,
+                                                first, size))
+            return
+        short = short_alias(name, self.short_names(folder))
+        entries = lfn_entries(name, short)
+        entries.append(self.dir_entry(short, attributes, first, size))
+        for offset, entry in zip(self.free_slots(folder, len(entries)),
+                                 entries):
+            self.write(offset, entry)
 
     @staticmethod
     def dir_entry(name: bytes, attributes: int, first: int,
@@ -211,8 +324,7 @@ class FatVolume:
         block[0:32] = self.dir_entry(b".".ljust(11), 0x10, cluster, 0)
         block[32:64] = self.dir_entry(b"..".ljust(11), 0x10, up, 0)
         self.write(self.cluster_offset(cluster), bytes(block))
-        self.write(self.free_slot(parent),
-                   self.dir_entry(short_name(name), 0x10, cluster, 0))
+        self.add_entry(parent, name, 0x10, cluster, 0)
         return cluster
 
     def add_file(self, path: str, data: bytes) -> None:
@@ -225,8 +337,7 @@ class FatVolume:
                         (index + 1) * self.cluster_bytes]
             self.write(self.cluster_offset(cluster), part)
         first = clusters[0] if clusters else 0
-        self.write(self.free_slot(folder),
-                   self.dir_entry(short_name(name), 0x20, first, len(data)))
+        self.add_entry(folder, name, 0x20, first, len(data))
 
     def read_file(self, path: str) -> bytes:
         raw = self.find(path)

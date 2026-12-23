@@ -54,14 +54,29 @@ class FatImageTest(unittest.TestCase):
         finally:
             volume.close()
 
-    def test_rejects_long_names_and_duplicates(self) -> None:
+    def test_rejects_duplicates(self) -> None:
         volume = fat_image.FatVolume(self.image)
         try:
-            with self.assertRaises(ValueError):
-                volume.add_file("TOOLONGNAME.TXT", b"x")
             volume.add_file("ONCE.TXT", b"x")
             with self.assertRaises(FileExistsError):
                 volume.add_file("once.txt", b"y")
+        finally:
+            volume.close()
+
+    def test_long_names(self) -> None:
+        names = ["bcm2711-rpi-4-b.dtb", "bcm2711-rpi-400.dtb",
+                 "overlays/bcm2712d0.dtbo", "Long Name Here.txt"]
+        volume = fat_image.FatVolume(self.image)
+        for i, name in enumerate(names):
+            volume.add_file(name, bytes([i]) * 700)
+        with self.assertRaises(FileExistsError):
+            volume.add_file("BCM2711-RPI-4-B.DTB", b"x")
+        volume.close()
+
+        volume = fat_image.FatVolume(self.image)
+        try:
+            for i, name in enumerate(names):
+                self.assertEqual(volume.read_file(name), bytes([i]) * 700)
         finally:
             volume.close()
 
@@ -96,6 +111,9 @@ class FatImageTest(unittest.TestCase):
             volume.add_file(f"T{i:02d}.BIN", bytes(1000 * i))
         for i in range(30):
             volume.add_file(f"A/B/F{i:02d}.BIN", bytes(100 * i))
+        for i in range(30):
+            volume.add_file(f"long-folder/a-long-file-name-{i:02d}.bin",
+                            bytes(100 * i))
         volume.close()
         part = pathlib.Path(self._temp.name) / "part.img"
         with open(self.image, "rb") as src, open(part, "wb") as dst:
