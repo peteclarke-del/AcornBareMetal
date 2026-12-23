@@ -54,6 +54,7 @@ SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 KEYSYM_TEST_BIN := $(BUILD_DIR)/keysym-test
+KEYCHORD_TEST_BIN := $(BUILD_DIR)/keychord-test
 CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
@@ -101,7 +102,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -124,7 +125,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym canvas fps config romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
+unit: video keymap keysym keychord canvas fps config romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -139,6 +140,13 @@ keymap: $(KEYMAP_TEST_BIN)
 $(KEYMAP_TEST_BIN): test/frontend/keymap_test.c src/frontend/bbc_keymap.c src/frontend/bbc_keymap.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keymap_test.c src/frontend/bbc_keymap.c -o $@ $(LDFLAGS)
+
+keychord: $(KEYCHORD_TEST_BIN)
+	$(KEYCHORD_TEST_BIN)
+
+$(KEYCHORD_TEST_BIN): test/frontend/keychord_test.c src/frontend/bbc_keychord.c src/frontend/bbc_keychord.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keychord_test.c src/frontend/bbc_keychord.c -o $@ $(LDFLAGS)
 
 keysym: $(KEYSYM_TEST_BIN)
 	$(KEYSYM_TEST_BIN)

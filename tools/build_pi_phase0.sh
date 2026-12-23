@@ -97,6 +97,7 @@ OBJS := \\
 	src/frontend/bbc_canvas.o \\
 	src/frontend/bbc_fps.o \\
 	src/frontend/bbc_keymap.o \\
+	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_config.o \\
 	src/frontend/bbc_menu.o \\
 	src/frontend/bbc_romscan.o \\
