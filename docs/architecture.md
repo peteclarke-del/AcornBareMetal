@@ -440,6 +440,10 @@ machine does not care where the bytes live. The scenario harness mounts an
 in-memory copy of the asset with `insert mmc` and the runner hashes the
 original again afterwards.
 
+The `mmb` and `mmb_protect` keys of `config/acorn.ini` name the file and
+whether MMFS may write. The MMFS ROMs go in sideways slots like any other
+ROM.
+
 Other MMFS builds in the release package (`M`, `T`, `E`, `P`, `G` and the
 Pi1MHz `1` build) drive other physical interfaces and are not emulated.
 
@@ -815,7 +819,8 @@ The SD card holds a text configuration, ROM images and media:
 /config/acorn.ini     saved machine configurations
 /roms/<machine>/      ROM images: ALL, BBC Shared, BBC B, BBC B+, BBC B+ and Master,
                       BBC Master, BBC Master Compact, Electron, Atom
-/roms/mmc/BEEB.MMB    MMFS MMB container, read/written through the emulated MMC card
+/<mmb path>           MMFS MMB container named by `mmb`, read and written in place
+                      through the emulated MMC card
 /media/               floppy, tape and hard-disc images, any folder layout
 /cmos/<model>.bin     persistent RTC/CMOS bytes per model
 ```
@@ -835,6 +840,8 @@ ROM set (`src/frontend/bbc_config.c`):
 machine = master128
 drive0 = discs/games/elite.ssd
 drive0_protect = 1
+mmb = MMC/BEEB.MMB
+mmb_protect = 0
 
 [modelb]
 system_rom = OS12.ROM

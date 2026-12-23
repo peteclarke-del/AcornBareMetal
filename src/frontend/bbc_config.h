@@ -6,6 +6,8 @@
  *   machine = modelb
  *   drive0 = discs/welcome.ssd
  *   drive0_protect = 1
+ *   mmb = BEEB.MMB
+ *   mmb_protect = 0
  *   remote = on
  *   remote_password = secret
  *   hostname = acorn
@@ -61,6 +63,14 @@ typedef struct
     int write_protect;
 } bbc_config_drive_t;
 
+/* The MMC card for MMFS: a BEEB.MMB container on the SD card, empty for no
+ * card. */
+typedef struct
+{
+    char path[BBC_CONFIG_PATH_MAX];
+    int write_protect;
+} bbc_config_mmb_t;
+
 #define BBC_CONFIG_PASSWORD_MAX 8
 #define BBC_CONFIG_HOSTNAME_MAX 31
 
@@ -83,6 +93,7 @@ typedef struct
     bbc_config_net_t net;
     bbc_config_model_t model[BBC_CONFIG_MODELS];
     bbc_config_drive_t drive[BBC_CONFIG_DRIVES];
+    bbc_config_mmb_t mmb;
 } bbc_config_t;
 
 /* A Model B with MOS 1.20, BASIC 2 and DFS, and a Master 128 with MOS 3.20

@@ -37,6 +37,7 @@ static void test_defaults(void)
     CHECK(c.model[BBC_MODEL_BPLUS].slot[15].kind == BBC_SLOT_EMPTY);
     CHECK(bbc_config_slot_builtin(BBC_MODEL_BPLUS, 15) == NULL);
     CHECK(c.drive[0].path[0] == '\0');
+    CHECK(c.mmb.path[0] == '\0' && c.mmb.write_protect == 0);
 }
 
 static void test_round_trip(void)
@@ -49,6 +50,8 @@ static void test_round_trip(void)
     a.machine = BBC_MODEL_MASTER128;
     strcpy(a.drive[1].path, "discs/My Games/elite.dsd");
     a.drive[1].write_protect = 1;
+    strcpy(a.mmb.path, "MMC/BEEB.MMB");
+    a.mmb.write_protect = 1;
     a.model[BBC_MODEL_B].slot[14].kind = BBC_SLOT_EMPTY;
     memset(a.model[BBC_MODEL_B].slot[14].path, 0, BBC_CONFIG_PATH_MAX);
     a.model[BBC_MODEL_B].slot[3].kind = BBC_SLOT_RAM;
@@ -71,6 +74,8 @@ static void test_parse(void)
         "drive0 = discs/a b.ssd\n"
         "drive0_protect = yes\n"
         "drive2 = nope.ssd\n"
+        "mmb = mmc/BEEB.MMB\n"
+        "mmb_protect = yes\n"
         "colour = green\n"
         "\n"
         "[modelb]\n"
@@ -91,6 +96,8 @@ static void test_parse(void)
     CHECK(c.machine == BBC_MODEL_MASTER128);
     CHECK(strcmp(c.drive[0].path, "discs/a b.ssd") == 0);
     CHECK(c.drive[0].write_protect == 1);
+    CHECK(strcmp(c.mmb.path, "mmc/BEEB.MMB") == 0);
+    CHECK(c.mmb.write_protect == 1);
     CHECK(strcmp(b->system_rom, "roms/BBC B/os12.rom") == 0);
     CHECK(strcmp(b->font_rom, "SAA5050.ROM") == 0);
     CHECK(strcmp(b->slot[15].path, "roms/basic2.rom") == 0);

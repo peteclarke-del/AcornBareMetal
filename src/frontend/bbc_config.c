@@ -327,6 +327,15 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_flag(value, &config->drive[drive].write_protect);
     }
+    if (strcmp(key, "mmb") == 0)
+    {
+        set_path(config->mmb.path, value);
+        return 0;
+    }
+    if (strcmp(key, "mmb_protect") == 0)
+    {
+        return parse_flag(value, &config->mmb.write_protect);
+    }
     return net_setting(&config->net, key, value);
 }
 
@@ -493,6 +502,12 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "%s = %s\n", key, config->drive[d].path);
         put(&t, "%s_protect = %s\n", key,
             config->drive[d].write_protect ? "1" : "0");
+    }
+    if (config->mmb.path[0] != '\0')
+    {
+        put(&t, "mmb = %s%s\n", config->mmb.path, "");
+        put(&t, "mmb_protect = %s%s\n",
+            config->mmb.write_protect ? "1" : "0", "");
     }
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
     put(&t, "hostname = %s%s\n", config->net.hostname, "");
