@@ -190,7 +190,9 @@ class Prompts(unittest.TestCase):
             sys.stdin = sys.stdout = Tty()
             self.assertTrue(make_card.should_prompt(card_args()))
             for argv in (["--no-prompt"], ["--machine", "bplus"],
-                         ["--remote", "off"], ["--config", "x.ini"]):
+                         ["--remote", "off"], ["--config", "x.ini"],
+                         ["--hostname", "beeb"], ["--remote-password", "x"],
+                         ["--ip", "10.0.0.2", "--netmask", "255.0.0.0"]):
                 self.assertFalse(make_card.should_prompt(card_args(*argv)))
         finally:
             sys.stdin, sys.stdout = old
@@ -198,6 +200,53 @@ class Prompts(unittest.TestCase):
 
 
 class Image(unittest.TestCase):
+    def build(self, tmp, *extra):
+        fw = tmp / "fw"
+        fw.mkdir()
+        write_firmware(fw, lambda name: b"f")
+        roms = tmp / "roms"
+        roms.mkdir()
+        kernel = tmp / "k.img"
+        kernel.write_bytes(b"k")
+        image = tmp / "card.img"
+        args = make_card.parse_args([
+            "--image", str(image), "--size-mb", "64", "--firmware", str(fw),
+            "--kernel", str(kernel), "--roms", str(roms), *extra])
+        make_card.build_image(args)
+        volume = fat_image.FatVolume(image)
+        try:
+            data = volume.find("config/acorn.ini")
+            return None if data is None else volume.read_file(
+                "config/acorn.ini").decode()
+        finally:
+            volume.close()
+
+    def test_remote_off_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = self.build(pathlib.Path(tmp), "--remote", "off")
+        self.assertIn("remote = off", text)
+
+    def test_prompt_answers_reach_the_card(self):
+        old = make_card.should_prompt, make_card.prompt_settings
+        orig = make_card.prompt_settings
+        try:
+            make_card.should_prompt = lambda a: True
+            make_card.prompt_settings = lambda a, m: orig(
+                a, m, answers("yes", "pw", "beeb"))
+            with tempfile.TemporaryDirectory() as tmp:
+                text = self.build(pathlib.Path(tmp))
+        finally:
+            make_card.should_prompt, make_card.prompt_settings = old
+        for line in ("remote = on", "remote_password = pw",
+                     "hostname = beeb"):
+            self.assertIn(line, text)
+
+    def test_open_remote_warning(self):
+        self.assertTrue(make_card.open_remote(card_args()))
+        for argv in (["--remote", "off"], ["--remote-password", "x"],
+                     ["--config", "x.ini"]):
+            self.assertFalse(make_card.open_remote(card_args(*argv)))
+
     def test_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

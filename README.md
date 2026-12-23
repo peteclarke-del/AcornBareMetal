@@ -244,13 +244,16 @@ otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
 the temperature at which the kernel drops the ARM to its minimum clock
 (Circle's default is 60 C and its limit 78 C).
 
-At a terminal, with none of `--machine`, `--remote` or `--config` given, the
+At a terminal, with none of `--machine`, `--remote`, `--config` or the network
+options (`--remote-password`, `--hostname`, `--ip` and so on) given, the
 writer asks which machine the card starts (only machines whose ROMs are
 present are offered; Model B by default), whether the VNC remote display
 starts at boot (yes by default), and if so an optional password (1 to 8
 characters; without one anyone on the network can connect) and the hostname
 (`acorn`). The answers go into `config/acorn.ini`. `--no-prompt` skips the
-questions, and nothing is asked when input or output is not a terminal.
+questions, and nothing is asked when input or output is not a terminal. A card
+that will serve the remote display without a password gets a warning, asked or
+not; the display is on unless `--remote off` or the configuration says otherwise.
 
 `--device` only accepts a whole, unmounted, removable disk of at most 256 GB,
 asks you to type the device name, then verifies what it wrote. On other

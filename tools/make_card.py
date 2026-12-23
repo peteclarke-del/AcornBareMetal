@@ -363,6 +363,9 @@ def should_prompt(args: argparse.Namespace) -> bool:
     configuration file already settles them."""
     if args.no_prompt or args.machine or args.remote or args.config:
         return False
+    if (args.remote_password or args.hostname or args.ip or args.netmask
+            or args.gateway or args.dns):
+        return False
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
@@ -394,7 +397,6 @@ def prompt_settings(args: argparse.Namespace, machines: list[str],
             args.remote = "off"
             return
         print("  answer yes or no")
-    print("  Without a password anyone on the network can connect.")
     while True:
         args.remote_password = ask(
             "VNC password (1 to 8 characters, empty for none)?", "",
@@ -413,6 +415,12 @@ def prompt_settings(args: argparse.Namespace, machines: list[str],
         except CardError as exc:
             args.hostname = None
             print(f"  {exc}")
+
+
+def open_remote(args: argparse.Namespace) -> bool:
+    """True when the card will serve the remote display without a password."""
+    return (not args.config and args.remote != "off"
+            and not args.remote_password)
 
 
 def generate_config(args: argparse.Namespace, drives: dict[int, str],
@@ -459,6 +467,10 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     roms = find_roms(args)
     if should_prompt(args):
         prompt_settings(args, bootable_machines(roms))
+    if open_remote(args):
+        print("warning: the remote display is on without a password; "
+              "anyone on the network can connect (--remote-password sets "
+              "one, --remote off disables it)", file=sys.stderr)
     if args.mmb:
         if not args.mmb.is_file():
             raise CardError(f"{args.mmb}: no such file")
@@ -744,6 +756,10 @@ def main(argv: list[str] | None = None) -> int:
             print_hint(args.image)
     except CardError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except EOFError:
+        print("error: input closed before the questions were answered",
+              file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
