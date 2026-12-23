@@ -70,8 +70,15 @@ between them.
   back after changes. QEMU has no HDMI audio, so it runs silent there.
 - F11 opens the run-time menu over the paused machine. It picks the machine
   and its ROM and RAM slots, browses the SD card for disc images and an MMB
-  file, sets write protect, presses BREAK or powers the machine off and on, and saves the
-  settings to `config/acorn.ini`.
+  file, sets write protect, presses BREAK or powers the machine off and on,
+  turns the frame rate counter on and off, and saves the settings to
+  `config/acorn.ini`.
+- The frame rate counter ("FPS counter" in the menu, `fps = on` in
+  `config/acorn.ini`) shows the frames presented in the last second at the
+  top right of the picture, such as `50.0`, on HDMI and on the remote
+  display. It turns red for a second in which a field was late. It is drawn
+  over the output after the machine has run, so the emulated machine and the
+  scenarios never see it.
 - The Pi can run headless as a remote machine: a VNC server on the USB
   Ethernet shows the screen and takes the keyboard and pasted text. Core 3
   encodes the updates, so a viewer does not disturb the 50 Hz machine.

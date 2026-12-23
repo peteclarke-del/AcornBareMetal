@@ -7,6 +7,7 @@
 extern "C" {
 #include "bbc_canvas.h"
 #include "bbc_config.h"
+#include "bbc_fps.h"
 #include "bbc_keysym.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
@@ -37,6 +38,9 @@ static const char *const k_legacy_discs[2][2] = {
 #define WRITE_BACK_FIELDS 100u
 
 #define FIELD_US 20000u
+/* A field is late when it starts this long after its time, or when the
+ * loop has to resync, or when it does not reach the screen. */
+#define FIELD_LATE_US 2000u
 #define STATS_FIELDS 250u
 #define MAX_LINE_PIXELS 4096u
 
@@ -84,6 +88,7 @@ static bbc_keysym_state_t s_remote_keys;
 static uint8_t s_net_address[4][4];
 static int s_was_serving;
 static CCharGenerator s_canvas_font;
+static bbc_fps_t s_fps;
 static int s_paste_cr; /* the last pasted byte was CR, across chunks */
 static unsigned s_remote_key_wait; /* fields before the next viewer key */
 
@@ -1272,6 +1277,17 @@ static void remote_canvas(void)
 
     if (serving && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
         bbc_canvas_frame(s_canvas, &s_frame);
+        if (!s_menu_open && s_machine != nullptr &&
+            s_config.show_fps) {
+            bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
+                                         BBC_CANVAS_WIDTH,
+                                         BBC_CANVAS_HEIGHT};
+            bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
+                                     BBC_CANVAS_GLYPH_HEIGHT, 1u,
+                                     canvas_glyph, &s_canvas_font};
+
+            bbc_fps_draw(&surface, &style, &s_fps, BBC_CANVAS_WIDTH, 0u);
+        }
         if (s_menu_open) {
             bbc_menu_render(&s_menu);
             bbc_canvas_menu(s_canvas, &s_menu, canvas_glyph, &s_canvas_font);
@@ -1382,6 +1398,9 @@ static void menu_key(int key)
     case BBC_MENU_SAVE:
         save_config();
         break;
+    case BBC_MENU_FPS:
+        s_config.show_fps = bbc_menu_config(&s_menu)->show_fps;
+        break;
     case BBC_MENU_REMOTE:
         s_config.net = bbc_menu_config(&s_menu)->net;
         remote_apply();
@@ -1455,7 +1474,11 @@ static void drain_keys(uint64_t now)
  * fits. Lines are built in cached memory, then copied to the screen. */
 class presenter {
 public:
-    void draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame)
+    /* Returns 1 if the frame was copied to the screen. With fps set, the
+     * area the reading will cover is left alone, so it does not flicker
+     * while the frame is drawn. */
+    int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
+             const bbc_fps_t *fps)
     {
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -1469,10 +1492,11 @@ public:
         unsigned x0;
         unsigned y0;
         unsigned lines;
+        bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
 
         if ((depth != 16u && depth != 32u) || frame->width == 0u ||
             frame->height == 0u) {
-            return;
+            return 0;
         }
         if (depth != m_depth) {
             set_colours(depth);
@@ -1498,6 +1522,19 @@ public:
         }
         x0 = (width - out_w) / 2u;
         y0 = (height - out_h) / 2u;
+        m_right = x0 + out_w;
+        m_top = y0;
+        m_scale = scale;
+        if (fps != nullptr) {
+            bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
+            bbc_fps_style_t style = fps_style(bytes);
+
+            if (!bbc_fps_panel(&surface, &style, fps, m_right, m_top,
+                               &hole) ||
+                hole.x < x0 || hole.x + hole.w > x0 + out_w) {
+                hole.w = 0u;
+            }
+        }
         if (out_w != m_out_w || out_h != m_out_h) {
             for (unsigned y = 0; y < height; y++) {
                 memset(base + y * pitch, 0, width * bytes);
@@ -1523,9 +1560,34 @@ public:
                 }
             }
             for (unsigned c = 0; c < copies; c++) {
-                memcpy(base + (y0 + y * lines + c) * pitch + x0 * bytes,
-                       s_line, out_w * bytes);
+                unsigned row = y0 + y * lines + c;
+                uint8_t *dst = base + row * pitch;
+
+                if (hole.w != 0u && row >= hole.y &&
+                    row < hole.y + hole.h) {
+                    memcpy(dst + x0 * bytes, s_line, (hole.x - x0) * bytes);
+                    memcpy(dst + (hole.x + hole.w) * bytes,
+                           s_line + (hole.x + hole.w - x0) * bytes,
+                           (x0 + out_w - hole.x - hole.w) * bytes);
+                } else {
+                    memcpy(dst + x0 * bytes, s_line, out_w * bytes);
+                }
             }
+        }
+        return 1;
+    }
+
+    /* The frame rate reading over the top right of the picture. */
+    void draw_fps(CBcmFrameBuffer *fb, const bbc_fps_t *fps)
+    {
+        unsigned bytes = fb->GetDepth() / 8u;
+        bbc_fps_surface_t surface = {(uint8_t *)(uintptr_t)fb->GetBuffer(),
+                                     fb->GetPitch(), bytes, fb->GetWidth(),
+                                     fb->GetHeight()};
+        bbc_fps_style_t style = fps_style(bytes);
+
+        if (bytes == 2u || bytes == 4u) {
+            bbc_fps_draw(&surface, &style, fps, m_right, m_top);
         }
     }
 
@@ -1605,6 +1667,28 @@ public:
     }
 
 private:
+    bbc_fps_style_t fps_style(unsigned bytes)
+    {
+        bbc_fps_style_t style = {pack(0xFFFFFFu, bytes),
+                                 pack(0xFF0000u, bytes),
+                                 pack(0x000000u, bytes),
+                                 m_font.GetCharWidth(),
+                                 m_font.GetCharHeight(), m_scale,
+                                 canvas_glyph, &m_font};
+
+        return style;
+    }
+
+    static uint32_t pack(uint32_t rgb, unsigned bytes)
+    {
+        uint32_t r = (rgb >> 16) & 0xFFu;
+        uint32_t g = (rgb >> 8) & 0xFFu;
+        uint32_t b = rgb & 0xFFu;
+
+        return bytes == 2u ? ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+                           : 0xFF000000u | rgb;
+    }
+
     static void put_pixel(unsigned x, uint32_t rgb, unsigned bytes)
     {
         uint32_t r = (rgb >> 16) & 0xFFu;
@@ -1641,6 +1725,9 @@ private:
     unsigned m_depth = 0;
     unsigned m_out_w = 0;
     unsigned m_out_h = 0;
+    unsigned m_right = 0;
+    unsigned m_top = 0;
+    unsigned m_scale = 1;
 };
 
 static presenter s_presenter;
@@ -1655,6 +1742,9 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t field_start;
     uint64_t worst_busy = 0;
     uint64_t worst_start = 0;
+    int presented;
+    int resynced;
+    int fps_shown = 0;
     live_sound *sound = nullptr;
     size_t audio;
     int have_file;
@@ -1712,6 +1802,8 @@ void bbc_live_run(const bbc_live_devices &dev)
         int was_open = s_menu_open;
 
         field_start = now_us();
+        presented = 0;
+        resynced = 0;
 
         write_back_mmb();
         (void)dev.usb->UpdatePlugAndPlay();
@@ -1740,7 +1832,11 @@ void bbc_live_run(const bbc_live_devices &dev)
                                            AUDIO_RING);
             write_back_discs();
             bbc_machine_render(s_machine, &s_frame);
-            s_presenter.draw(fb, &s_frame);
+            presented = s_presenter.draw(fb, &s_frame,
+                                         s_config.show_fps ? &s_fps : nullptr);
+            if (presented && s_config.show_fps) {
+                s_presenter.draw_fps(fb, &s_fps);
+            }
             remote_canvas();
         }
         if (sound != nullptr) {
@@ -1755,6 +1851,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         if (now > next + 5u * FIELD_US) {
             /* Too far behind to catch up: start timing again from now. */
             late++;
+            resynced = 1;
             next = now;
         }
         /* The remote display's network tasks run while the loop waits,
@@ -1769,6 +1866,18 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
         if (now - next > worst_start) {
             worst_start = now - next;
+        }
+        if (s_config.show_fps != fps_shown) {
+            fps_shown = !fps_shown;
+            log_line("live: frame rate counter %s", fps_shown ? "on" : "off");
+        }
+        /* The counter runs only while the machine is on the screen. */
+        if (s_menu_open || !s_config.show_fps) {
+            bbc_fps_reset(&s_fps);
+        } else {
+            (void)bbc_fps_field(&s_fps, now, presented,
+                                resynced || !presented ||
+                                    now - next > FIELD_LATE_US);
         }
         bbc_circle_cpu_update();
         if (++fields == STATS_FIELDS) {

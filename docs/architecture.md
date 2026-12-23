@@ -908,6 +908,33 @@ ways:
 Named configurations, blank disc images and tapes in the menu are still to
 come.
 
+**Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
+`config/acorn.ini`, off by default) shows a small readout at the top right of
+the picture, on HDMI and on the remote canvas. It applies at once and is not
+held for "Apply and reset". It is drawn over the output after the field has
+been rendered, so the machine never sees it and the scenario harness and
+host/Pi parity are unaffected. While the menu is open it is hidden and its
+count restarts when the menu closes.
+
+Once a second the reading is the fields presented in that second divided by
+the time they took, to one decimal place: `50.0`. A field is presented when
+the live loop has copied it to the frame buffer. The reading is drawn in
+white, or in red if any field in that second was late. A field is late when
+any of these holds:
+
+- it started more than `FIELD_LATE_US` (2 ms) after its scheduled 20 ms
+  boundary, measured when the loop's wait ends;
+- the loop was five or more fields behind and restarted its timing (a
+  resync, counted in the statistics line);
+- it was not presented.
+
+The counter (`src/frontend/bbc_fps.c`) is plain C, tested on the host: it
+turns each field's presented and late flags into a reading, and draws it with
+the menu's font into a surface of 1, 2 or 4 bytes per pixel, the 16 or 32 bit
+frame buffer or the 8 bit remote canvas. The panel is drawn a line at a time
+in cached memory and copied out, a few hundred pixels a field, from the
+system timer that the loop already reads, with no mailbox call.
+
 Removing VideoNuLA at run time makes `&FE22`/`&FE23` mirror `&FE20`/`&FE21`
 again and drops its palette and attribute state, as unplugging it would.
 
