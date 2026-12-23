@@ -117,10 +117,11 @@ python3 tools/qa/run.py --suite scenarios \
     --scenario test/scenarios/boot/master128_basic.scn
 ```
 
-Build the Pi 3B+ image with Circle:
+Build the Pi image with Circle, for one board or for all three:
 
 ```sh
-make pi-phase0 CIRCLEDIR=/path/to/circle
+make pi-phase0 CIRCLEDIR=/path/to/circle   # the board CIRCLEDIR is configured for
+make pi-kernels                            # Pi 3B+, Pi 4 and Pi 5/500, building Circle as needed
 ```
 
 [docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout
@@ -129,8 +130,11 @@ and running the checks on the board.
 ### Making a card
 
 `tools/make_card.py` builds a ready-to-boot SD card image: the Raspberry Pi
-firmware, the kernel, `config.txt`, `cmdline.txt`, the ROMs, and optionally a
-`config/acorn.ini` and disc images. `--mmb BEEB.MMB` adds a container for
+firmware for the Pi 3B+, Pi 4 and Pi 5/500, a kernel for each
+(`kernel8.img`, `kernel8-rpi4.img`, `kernel_2712.img`), the Pi 4 ARM stub,
+`config.txt` with a section per board, `cmdline.txt`, the ROMs, and
+optionally a `config/acorn.ini` and disc images. One card boots all three
+boards. `--mmb BEEB.MMB` adds a container for
 MMFS as `MMC/BEEB.MMB`, the MMFS ROMs, and a configuration that mounts it
 and puts MMFS in the sideways slots; the image grows to hold it. The
 configuration gets a ROM section for each machine whose MMFS ROM is present,
@@ -148,8 +152,15 @@ sudo tools/make_card.py --device /dev/sdX    # build and write the card
 The ROMs come from the asset index unless `--roms DIR` or `--rom
 NAME=PATH` give them, and the run reports which machines have the ROMs to
 boot. The firmware is downloaded once into `build/firmware/` (or use
-`--firmware DIR`), and the kernel is built for the Pi 3 unless `--kernel
-FILE` or `--no-build` is given. `--device` only accepts a whole, unmounted,
+`--firmware DIR`) and the ARM stub is built from Circle's source. The
+kernels are built for each board unless `--no-build` uses the images
+already built; `--kernel`, `--kernel-pi4` and `--kernel-pi5` name kernels
+instead, and the card then boots only the boards named.
+
+`config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
+otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
+the temperature at which the kernel drops the ARM to its minimum clock
+(Circle's default is 60 C and its limit 78 C). `--device` only accepts a whole, unmounted,
 removable disk of at most 256 GB, asks you to type the device name, then
 verifies what it wrote. On other systems write `build/acorn-card.img` with
 Raspberry Pi Imager (custom image) or balenaEtcher.

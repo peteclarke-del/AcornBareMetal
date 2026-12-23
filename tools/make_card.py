@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build a bootable SD card for the Pi and optionally write it to a device.
 
-The card holds the Raspberry Pi firmware, the emulator kernel, config.txt and
-cmdline.txt, the ROMs (from the asset index, a folder, or NAME=PATH pairs), an
+The card boots a Pi 3B+, Pi 4 and Pi 5 or 500. It holds the Raspberry Pi
+firmware for all three, the emulator kernel for each (kernel8.img,
+kernel8-rpi4.img, kernel_2712.img), the Pi 4 ARM stub, config.txt with a
+section per board, cmdline.txt, the ROMs (from the asset index, a folder, or NAME=PATH pairs), an
 optional config/acorn.ini and any disc images. The result is a partitioned
 FAT32 image; with --device it is also written to an SD card.
 
@@ -13,12 +15,15 @@ machine: the sideways slots hold only what the section names.
 
 The firmware comes from --firmware DIR, else from build/firmware/, which is
 filled once from the raspberrypi/firmware repository at the revision pinned
-in external/circle/boot/Makefile. The kernel is built for the Pi 3 unless
---kernel FILE or --no-build is given.
+in external/circle/boot/Makefile; the ARM stub is built from Circle's source.
+The kernels are built for each board unless --no-build is given (use the
+images already built) or --kernel, --kernel-pi4 or --kernel-pi5 name them;
+a card then boots only the boards whose kernel was named.
 
 Usage:
   tools/make_card.py [--image build/acorn-card.img] [--size-mb 512]
-      [--firmware DIR] [--kernel FILE | --no-build]
+      [--firmware DIR] [--no-build]
+      [--kernel FILE] [--kernel-pi4 FILE] [--kernel-pi5 FILE]
       [--roms DIR] [--rom OS12.ROM=PATH] [--asset-index FILE]
       [--machine modelb|bplus|master128] [--remote on|off]
       [--remote-password PW] [--hostname NAME]
@@ -41,6 +46,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 
@@ -55,14 +61,72 @@ import run  # noqa: E402
 CIRCLE_MAKEFILE = ROOT / "external" / "circle" / "boot" / "Makefile"
 DEFAULT_REVISION = "0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68"
 FIRMWARE_URL = "https://github.com/raspberrypi/firmware/raw/{rev}/boot/{name}"
-FIRMWARE_FILES = ["bootcode.bin", "start.elf", "fixup.dat"]
+# Boot files by board: the Pi 3 and earlier use bootcode.bin, start.elf and
+# fixup.dat, the Pi 4 start4.elf and fixup4.dat with its device trees, and the
+# Pi 5 and 500 boot from the EEPROM and need only their device trees and the
+# overlay Circle's own card uses.
+FIRMWARE_FILES = ["bootcode.bin", "start.elf", "fixup.dat",
+                  "start4.elf", "fixup4.dat",
+                  "bcm2711-rpi-4-b.dtb", "bcm2711-rpi-400.dtb",
+                  "bcm2712-rpi-5-b.dtb", "bcm2712d0-rpi-5-b.dtb",
+                  "bcm2712-rpi-500.dtb", "overlays/bcm2712d0.dtbo"]
+# Not in the firmware repository; built from Circle's armstub8.S.
+ARMSTUB = "armstub8-rpi4.bin"
+ARMSTUB_SOURCE = ROOT / "external" / "circle" / "boot" / "armstub" / "armstub8.S"
 FIRMWARE_CACHE = ROOT / "build" / "firmware"
-KERNEL_BUILT = ROOT / "build" / "pi-phase0-pi3" / "kernel8.img"
+# Board, image name on the card, where the build leaves it.
+KERNELS = {
+    "pi3": "kernel8.img",
+    "pi4": "kernel8-rpi4.img",
+    "pi5": "kernel_2712.img",
+}
+KERNEL_BUILT = {b: ROOT / "build" / f"pi-phase0-{b}" / n
+                for b, n in KERNELS.items()}
 TOOLCHAIN = pathlib.Path.home() / "aarch64-toolchain" / "bin"
 
-CONFIG_TXT = ("arm_64bit=1\nkernel=kernel8.img\nhdmi_group=1\nhdmi_mode=19\n"
-              "disable_overscan=1\n")
-CMDLINE_TXT = "width=1280 height=720\n"
+# Modelled on Circle's boot/config64.txt, with the picture mode added. The
+# firmware reads the section for the board it runs on; a Pi 500 matches [pi5].
+CONFIG_HEAD = """arm_64bit=1
+kernel_address=0x80000
+initial_turbo=0
+hdmi_group=1
+hdmi_mode=19
+disable_overscan=1
+"""
+CONFIG_SECTIONS = {
+    "pi3": """
+[pi3]
+kernel=kernel8.img
+
+[pi3+]
+kernel=kernel8.img
+# The firmware holds a 3B+ at 1.2 GHz from 60 C; the kernel's own limit is
+# socmaxtemp in cmdline.txt.
+temp_soft_limit=70
+""",
+    "pi4": """
+[pi4]
+armstub=armstub8-rpi4.bin
+kernel=kernel8-rpi4.img
+""",
+    "pi5": """
+[pi5]
+kernel=kernel_2712.img
+
+[pi500]
+kernel=kernel_2712.img
+""",
+}
+
+
+def config_txt(boards: list[str]) -> str:
+    return (CONFIG_HEAD + "".join(CONFIG_SECTIONS[b] for b in KERNELS
+                                  if b in boards) + "\n[all]\n")
+
+
+# socmaxtemp is the SoC temperature at which Circle drops the ARM to its
+# minimum clock; the default is 60 C. Circle allows 40 to 78.
+CMDLINE_TXT = "width=1280 height=720 socmaxtemp=75\n"
 
 MACHINE_ROM = {"modelb": "OS12.ROM", "bplus": "BPOS2.ROM",
                "master128": "MOS320.ROM"}
@@ -110,10 +174,33 @@ def fetch_firmware(cache: pathlib.Path) -> None:
                 "and pass the folder with --firmware") from exc
         if not data:
             raise CardError(f"{url}: empty reply")
+        target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_suffix(target.suffix + ".part")
         partial.write_bytes(data)
         partial.replace(target)
     stamp.write_text(revision + "\n")
+
+
+def build_armstub(target: pathlib.Path) -> None:
+    """Assemble Circle's Pi 4 ARM stub into target."""
+    env = dict(os.environ)
+    if TOOLCHAIN.is_dir():
+        env["PATH"] = f"{TOOLCHAIN}{os.pathsep}{env.get('PATH', '')}"
+    prefix = env.get("PREFIX64", "aarch64-none-elf-")
+    if shutil.which(f"{prefix}gcc", path=env["PATH"]) is None:
+        raise CardError(f"{prefix}gcc not found; cannot build {ARMSTUB}. "
+                        f"Put a built {ARMSTUB} in the --firmware folder")
+    with tempfile.TemporaryDirectory() as work:
+        obj = pathlib.Path(work) / "armstub.o"
+        elf = pathlib.Path(work) / "armstub.elf"
+        steps = [[f"{prefix}gcc", "-DGIC=1", "-o", str(obj), "-c",
+                  str(ARMSTUB_SOURCE)],
+                 [f"{prefix}ld", "--section-start=.text=0", "-o", str(elf),
+                  str(obj)],
+                 [f"{prefix}objcopy", str(elf), "-O", "binary", str(target)]]
+        for step in steps:
+            if subprocess.run(step, env=env).returncode != 0:
+                raise CardError(f"{step[0]} failed building {ARMSTUB}")
 
 
 def firmware_files(folder: pathlib.Path | None) -> list[tuple[str, pathlib.Path]]:
@@ -126,27 +213,50 @@ def firmware_files(folder: pathlib.Path | None) -> list[tuple[str, pathlib.Path]
         if not path.is_file():
             raise CardError(f"{folder}: {name} not found")
         found.append((name, path))
+    stub = folder / ARMSTUB
+    if not stub.is_file():
+        if folder != FIRMWARE_CACHE:
+            raise CardError(f"{folder}: {ARMSTUB} not found")
+        build_armstub(stub)
+    found.append((ARMSTUB, stub))
     return found
 
 
-# Kernel
+# Kernels
 
-def build_kernel() -> pathlib.Path:
+def build_kernel(board: str) -> pathlib.Path:
     env = dict(os.environ)
     if TOOLCHAIN.is_dir():
         env["PATH"] = f"{TOOLCHAIN}{os.pathsep}{env.get('PATH', '')}"
-    circle = ROOT / "build" / "circle-pi3"
+    circle = ROOT / "build" / f"circle-{board}"
     steps = []
     if not (circle / "lib" / "libcircle.a").is_file():
-        steps.append(["tools/build_circle.sh", "pi3"])
-    steps.append(["tools/build_pi_phase0.sh", "build/circle-pi3"])
+        steps.append(["tools/build_circle.sh", board])
+    steps.append(["tools/build_pi_phase0.sh", f"build/circle-{board}"])
     for step in steps:
         print("running", " ".join(step))
         if subprocess.run(step, cwd=ROOT, env=env).returncode != 0:
             raise CardError(f"{' '.join(step)} failed")
-    if not KERNEL_BUILT.is_file():
-        raise CardError(f"{KERNEL_BUILT} was not produced")
-    return KERNEL_BUILT
+    built = KERNEL_BUILT[board]
+    if not built.is_file():
+        raise CardError(f"{built} was not produced")
+    return built
+
+
+def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
+    """Board -> kernel image. Kernels named on the command line are the only
+    ones used; otherwise there is one for each board, built unless
+    --no-build."""
+    given = {"pi3": args.kernel, "pi4": args.kernel_pi4,
+             "pi5": args.kernel_pi5}
+    chosen = {b: k for b, k in given.items() if k}
+    if not chosen:
+        chosen = {b: (KERNEL_BUILT[b] if args.no_build else build_kernel(b))
+                  for b in KERNELS}
+    for board, kernel in chosen.items():
+        if not kernel.is_file():
+            raise CardError(f"{kernel}: {board} kernel not found")
+    return chosen
 
 
 # ROMs and discs
@@ -262,14 +372,7 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         if disc and disc.suffix.upper() not in (".SSD", ".DSD"):
             raise CardError(f"{disc}: not an .ssd or .dsd image")
     firmware = firmware_files(args.firmware)
-    if args.kernel:
-        kernel = args.kernel
-    elif args.no_build:
-        kernel = KERNEL_BUILT
-    else:
-        kernel = build_kernel()
-    if not kernel.is_file():
-        raise CardError(f"{kernel}: kernel not found")
+    kernels = choose_kernels(args)
     roms = find_roms(args)
     if args.mmb:
         if not args.mmb.is_file():
@@ -279,8 +382,9 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
             raise CardError(f"{args.mmb}: not a usable MMB size")
 
     files: list[tuple[str, bytes]] = [(n, p.read_bytes()) for n, p in firmware]
-    files.append(("kernel8.img", kernel.read_bytes()))
-    files.append(("config.txt", CONFIG_TXT.encode()))
+    for board, kernel in kernels.items():
+        files.append((KERNELS[board], kernel.read_bytes()))
+    files.append(("config.txt", config_txt(list(kernels)).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     files += [(n, p.read_bytes()) for n, p in sorted(roms.items())]
 
@@ -493,10 +597,17 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--mmb", type=pathlib.Path,
                    help="MMB container for the MMC card (MMFS)")
     p.add_argument("--firmware", type=pathlib.Path,
-                   help="folder with bootcode.bin, start.elf, fixup.dat")
-    p.add_argument("--kernel", type=pathlib.Path, help="kernel8.img to use")
+                   help="folder with the boot files (overlays/ inside it) and "
+                   f"{ARMSTUB}")
+    p.add_argument("--kernel", type=pathlib.Path,
+                   help="Pi 3 kernel8.img to use; with --kernel-pi4 and "
+                   "--kernel-pi5, only the kernels named go on the card")
+    p.add_argument("--kernel-pi4", type=pathlib.Path,
+                   help="Pi 4 kernel8-rpi4.img to use")
+    p.add_argument("--kernel-pi5", type=pathlib.Path,
+                   help="Pi 5 and 500 kernel_2712.img to use")
     p.add_argument("--no-build", action="store_true",
-                   help=f"use the existing {KERNEL_BUILT.relative_to(ROOT)}")
+                   help="use the images already under build/pi-phase0-*")
     p.add_argument("--roms", help="folder holding the ROMs by card name")
     p.add_argument("--rom", action="append", default=[], metavar="NAME=PATH",
                    help="one ROM under an 8.3 card name")

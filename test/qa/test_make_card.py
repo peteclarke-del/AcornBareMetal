@@ -120,14 +120,20 @@ class Config(unittest.TestCase):
         fat_image.short_name(c)
 
 
+def write_firmware(folder, content):
+    for name in make_card.FIRMWARE_FILES + [make_card.ARMSTUB]:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content(name))
+
+
 class Image(unittest.TestCase):
     def test_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             fw = tmp / "fw"
             fw.mkdir()
-            for name in make_card.FIRMWARE_FILES:
-                (fw / name).write_bytes(name.encode() * 10)
+            write_firmware(fw, lambda name: name.encode() * 10)
             roms = tmp / "roms"
             roms.mkdir()
             (roms / "os12.rom").write_bytes(b"\x01" * 16384)
@@ -166,13 +172,57 @@ class Image(unittest.TestCase):
             finally:
                 volume.close()
 
+    def test_every_board_boots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            fw = tmp / "fw"
+            write_firmware(fw, lambda name: name.encode())
+            kernels = {}
+            image = tmp / "card.img"
+            argv = ["--image", str(image), "--size-mb", "64",
+                    "--firmware", str(fw), "--roms", str(tmp)]
+            for flag, name in (("--kernel", "kernel8.img"),
+                               ("--kernel-pi4", "kernel8-rpi4.img"),
+                               ("--kernel-pi5", "kernel_2712.img")):
+                kernels[name] = tmp / name
+                kernels[name].write_bytes(name.encode())
+                argv += [flag, str(kernels[name])]
+            make_card.build_image(make_card.parse_args(argv))
+            volume = fat_image.FatVolume(image)
+            try:
+                for name in kernels:
+                    self.assertEqual(volume.read_file(name), name.encode())
+                for name in ("start4.elf", "fixup4.dat", "armstub8-rpi4.bin",
+                             "bcm2711-rpi-4-b.dtb", "bcm2712-rpi-5-b.dtb",
+                             "bcm2712d0-rpi-5-b.dtb", "bcm2712-rpi-500.dtb",
+                             "overlays/bcm2712d0.dtbo"):
+                    self.assertEqual(volume.read_file(name), name.encode())
+                config = volume.read_file("config.txt").decode()
+                for line in ("[pi3+]", "temp_soft_limit=70", "[pi4]",
+                             "armstub=armstub8-rpi4.bin",
+                             "kernel=kernel8-rpi4.img", "[pi5]",
+                             "kernel=kernel_2712.img"):
+                    self.assertIn(line, config.splitlines())
+                self.assertIn(b"socmaxtemp=75", volume.read_file("cmdline.txt"))
+            finally:
+                volume.close()
+
+    def test_only_named_kernels_get_sections(self):
+        text = make_card.config_txt(["pi4"])
+        self.assertIn("[pi4]", text)
+        self.assertNotIn("[pi3]", text)
+        self.assertNotIn("kernel_2712.img", text)
+        self.assertTrue(text.endswith("[all]\n"))
+        full = make_card.config_txt(list(make_card.KERNELS))
+        self.assertLess(full.index("[pi3]"), full.index("[pi4]"))
+        self.assertLess(full.index("[pi4]"), full.index("[pi5]"))
+
     def test_no_config_without_options(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
             fw = tmp / "fw"
             fw.mkdir()
-            for name in make_card.FIRMWARE_FILES:
-                (fw / name).write_bytes(b"f")
+            write_firmware(fw, lambda name: b"f")
             roms = tmp / "roms"
             roms.mkdir()
             kernel = tmp / "k.img"
