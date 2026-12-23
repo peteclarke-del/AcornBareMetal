@@ -17,8 +17,11 @@
 #define BBC_MENU_COLS 56
 #define BBC_MENU_ROWS 28
 #define BBC_MENU_ENTRIES 400
+/* How many pages deep the menu goes. */
+#define BBC_MENU_DEPTH 8
 
-/* Keys: printable ASCII as itself, and these. */
+/* Keys: printable ASCII as itself, and these. Esc closes the menu from any
+ * page; Back goes up one page. */
 enum
 {
     BBC_MENU_KEY_UP = 0x100,
@@ -31,7 +34,8 @@ enum
     BBC_MENU_KEY_PAGE_UP,
     BBC_MENU_KEY_PAGE_DOWN,
     BBC_MENU_KEY_HOME,
-    BBC_MENU_KEY_END
+    BBC_MENU_KEY_END,
+    BBC_MENU_KEY_ESC
 };
 
 /* F11 on a USB keyboard opens and closes the menu. */
@@ -100,6 +104,14 @@ typedef struct
     int page;
     int cursor;
     int top;
+    /* The pages above this one, to come back to. */
+    int depth;
+    struct
+    {
+        int page;
+        int cursor;
+        int top;
+    } parent[BBC_MENU_DEPTH];
     int drive;
 
     /* The file browser: what the chosen file is for, and the folder. */

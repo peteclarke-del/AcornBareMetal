@@ -84,7 +84,11 @@ menu switches between them.
   and its ROM and RAM slots, browses the SD card for disc images and an MMB
   file, sets write protect, presses BREAK or powers the machine off and on,
   turns the frame rate counter on and off, and saves the settings to
-  `config/acorn.ini`.
+  `config/acorn.ini`. It looks and works like the VICE text menu: a title
+  bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
+  box on switches. Up and Down move and wrap, a letter jumps to the next row
+  that starts with it, Enter or Right opens a row, Left or Backspace goes up
+  a page, and Esc or F11 closes the menu from any page.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

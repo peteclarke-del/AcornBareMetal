@@ -1,5 +1,6 @@
 #include "bbc_menu.h"
 
+#include "bbc_canvas.h"
 #include "format.h"
 
 #include <string.h>
@@ -53,8 +54,36 @@ enum
 };
 
 #define LIST_ROW 2
-#define LIST_ROWS (BBC_MENU_ROWS - LIST_ROW - 3)
-#define LABEL_COLS 18
+#define LIST_ROWS (BBC_MENU_ROWS - LIST_ROW - 2)
+
+/* Screen columns of a row: marker, label, submenu arrow, value. */
+#define MARK_COL 1
+#define LABEL_COL 3
+#define ARROW_COL 24
+#define VALUE_COL 26
+
+typedef enum
+{
+    ROW_ITEM = 0,
+    ROW_SUBMENU,
+    ROW_TOGGLE,
+    ROW_RADIO,
+    ROW_HEAD,
+    ROW_BLANK
+} row_kind_t;
+
+/* One row of the page on show, built on demand. */
+typedef struct
+{
+    row_kind_t kind;
+    /* Toggle state, or the chosen radio. */
+    int on;
+    int enabled;
+    /* Left changes the value as Right does. */
+    int cycle;
+    char label[40];
+    char value[BBC_CONFIG_PATH_MAX];
+} row_t;
 
 /* The last '/' in a path, or NULL. Circle's C library has no strrchr. */
 static char *last_slash(const char *path)
@@ -153,7 +182,23 @@ static void board_set(bbc_config_model_t *m, int choice)
     m->ostc_switch = choice == BOARD_OSTC_ON;
 }
 
-static int page_rows(const bbc_menu_t *menu)
+static const char *base_name(const char *path);
+
+static void set_row(row_t *r, row_kind_t kind, const char *label,
+                    const char *value)
+{
+    memset(r, 0, sizeof(*r));
+    r->kind = kind;
+    r->enabled = 1;
+    set_text(r->label, sizeof(r->label), label);
+    set_text(r->value, sizeof(r->value), value);
+}
+
+static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
+static void main_row(const bbc_menu_t *menu, int i, row_t *r);
+static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
+
+static int page_count(const bbc_menu_t *menu)
 {
     switch (menu->page)
     {
@@ -166,6 +211,31 @@ static int page_rows(const bbc_menu_t *menu)
     }
 }
 
+static void page_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    switch (menu->page)
+    {
+    case PAGE_ROMS:
+        roms_row(menu, i, r);
+        break;
+    case PAGE_BROWSE:
+        browse_row(menu, i, r);
+        break;
+    default:
+        main_row(menu, i, r);
+        break;
+    }
+}
+
+static int selectable(const bbc_menu_t *menu, int i)
+{
+    row_t r;
+
+    page_row(menu, i, &r);
+    return r.kind != ROW_HEAD && r.kind != ROW_BLANK;
+}
+
+/* The browser's folder line takes the top row of its list. */
 static int visible_rows(const bbc_menu_t *menu)
 {
     return menu->page == PAGE_BROWSE ? LIST_ROWS - 1 : LIST_ROWS;
@@ -173,7 +243,7 @@ static int visible_rows(const bbc_menu_t *menu)
 
 static void move_cursor(bbc_menu_t *menu, int cursor)
 {
-    int rows = page_rows(menu);
+    int rows = page_count(menu);
     int visible = visible_rows(menu);
 
     if (cursor >= rows)
@@ -195,11 +265,52 @@ static void move_cursor(bbc_menu_t *menu, int cursor)
     }
 }
 
+/* Move one row up or down, past headings, wrapping round the ends. */
+static void step_cursor(bbc_menu_t *menu, int step)
+{
+    int rows = page_count(menu);
+    int at = menu->cursor;
+
+    for (int n = 0; n < rows; n++)
+    {
+        at = (at + step + rows) % rows;
+        if (selectable(menu, at))
+        {
+            move_cursor(menu, at);
+            return;
+        }
+    }
+}
+
 static void go_page(bbc_menu_t *menu, int page, int cursor)
 {
     menu->page = page;
     menu->top = 0;
     move_cursor(menu, cursor);
+}
+
+/* Enter a page below this one; pop_page comes back to where it was. */
+static void push_page(bbc_menu_t *menu, int page, int cursor)
+{
+    if (menu->depth < BBC_MENU_DEPTH)
+    {
+        menu->parent[menu->depth].page = menu->page;
+        menu->parent[menu->depth].cursor = menu->cursor;
+        menu->parent[menu->depth].top = menu->top;
+        menu->depth++;
+    }
+    go_page(menu, page, cursor);
+}
+
+static void pop_page(bbc_menu_t *menu)
+{
+    if (menu->depth > 0)
+    {
+        menu->depth--;
+        menu->page = menu->parent[menu->depth].page;
+        menu->cursor = menu->parent[menu->depth].cursor;
+        menu->top = menu->parent[menu->depth].top;
+    }
 }
 
 void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
@@ -217,6 +328,7 @@ void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
     menu->running = *running;
     menu->edit = *running;
     menu->status[0] = '\0';
+    menu->depth = 0;
     go_page(menu, PAGE_MAIN, M_RESUME);
 }
 
@@ -378,7 +490,14 @@ static int load_folder(bbc_menu_t *menu, const char *folder)
     }
     sort_entries(menu);
     set_text(menu->folder, sizeof(menu->folder), saved);
-    go_page(menu, PAGE_BROWSE, 0);
+    if (menu->page == PAGE_BROWSE)
+    {
+        go_page(menu, PAGE_BROWSE, 0);
+    }
+    else
+    {
+        push_page(menu, PAGE_BROWSE, 0);
+    }
     if (menu->truncated)
     {
         bbc_menu_set_status(menu, "Too many files to list them all");
@@ -435,30 +554,6 @@ static void browse(bbc_menu_t *menu, int target)
     }
 }
 
-static int back_page(const bbc_menu_t *menu)
-{
-    return menu->target <= T_MMB ? PAGE_MAIN : PAGE_ROMS;
-}
-
-static int back_cursor(const bbc_menu_t *menu)
-{
-    if (menu->target <= T_MMB)
-    {
-        return menu->target == T_DRIVE0   ? M_DRIVE0
-               : menu->target == T_DRIVE1 ? M_DRIVE1
-                                          : M_MMB;
-    }
-    if (menu->target == T_SYSTEM)
-    {
-        return R_SYSTEM;
-    }
-    if (menu->target == T_FONT)
-    {
-        return R_FONT;
-    }
-    return 2 + (BBC_MACHINE_SLOT_COUNT - 1 - (menu->target - T_SLOT0));
-}
-
 static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
 {
     const bbc_menu_entry_t *e = &menu->entries[menu->cursor];
@@ -506,7 +601,7 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
         return BBC_MENU_NONE;
     }
     set_text(target_path(menu, menu->target), BBC_CONFIG_PATH_MAX, path);
-    go_page(menu, back_page(menu), back_cursor(menu));
+    pop_page(menu);
     if (menu->target <= T_DRIVE1)
     {
         menu->drive = menu->target - T_DRIVE0;
@@ -520,13 +615,25 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
     return BBC_MENU_NONE;
 }
 
+/* Move to the next row after the cursor whose label starts with key. */
 static void jump_to_letter(bbc_menu_t *menu, int key)
 {
-    for (int i = 1; i <= menu->entry_count; i++)
-    {
-        int at = (menu->cursor + i) % menu->entry_count;
+    int rows = page_count(menu);
 
-        if (lower(menu->entries[at].name[0]) == lower((char)key))
+    for (int i = 1; i <= rows; i++)
+    {
+        int at = (menu->cursor + i) % rows;
+        row_t r;
+        const char *label;
+
+        page_row(menu, at, &r);
+        label = r.label;
+        while (*label == ' ')
+        {
+            label++;
+        }
+        if (r.kind != ROW_HEAD && r.kind != ROW_BLANK &&
+            lower(label[0]) == lower((char)key))
         {
             move_cursor(menu, at);
             return;
@@ -553,6 +660,7 @@ int bbc_menu_usb_key(uint8_t usage, uint8_t modifiers)
     case 0x58u:
         return BBC_MENU_KEY_ENTER;
     case 0x29u:
+        return BBC_MENU_KEY_ESC;
     case 0x2Au:
         return BBC_MENU_KEY_BACK;
     case 0x4Cu:
@@ -603,32 +711,24 @@ static void cycle_machine(bbc_menu_t *menu, int step)
     menu->edit.machine = order[i];
 }
 
-static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
+static bbc_menu_action_t main_key(bbc_menu_t *menu, int key, int *used)
 {
     int item = menu->cursor;
     int drive = item == M_DRIVE1 || item == M_PROTECT1 ? 1 : 0;
 
-    if (key == BBC_MENU_KEY_BACK)
-    {
-        return BBC_MENU_RESUME;
-    }
-    if (item == M_MACHINE &&
-        (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_RIGHT))
+    *used = 1;
+    if (item == M_MACHINE && (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_ENTER))
     {
         cycle_machine(menu, key == BBC_MENU_KEY_LEFT ? -1 : 1);
         return BBC_MENU_NONE;
     }
-    if (item == M_REMOTE &&
-        (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_RIGHT ||
-         key == BBC_MENU_KEY_ENTER))
+    if (item == M_REMOTE && key == BBC_MENU_KEY_ENTER)
     {
         menu->edit.net.remote = !menu->edit.net.remote;
         menu->running.net.remote = menu->edit.net.remote;
         return BBC_MENU_REMOTE;
     }
-    if (item == M_FPS &&
-        (key == BBC_MENU_KEY_LEFT || key == BBC_MENU_KEY_RIGHT ||
-         key == BBC_MENU_KEY_ENTER))
+    if (item == M_FPS && key == BBC_MENU_KEY_ENTER)
     {
         menu->edit.show_fps = !menu->edit.show_fps;
         menu->running.show_fps = menu->edit.show_fps;
@@ -648,15 +748,13 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
     }
     if (key != BBC_MENU_KEY_ENTER)
     {
+        *used = 0;
         return BBC_MENU_NONE;
     }
     switch (item)
     {
     case M_RESUME:
         return BBC_MENU_RESUME;
-    case M_MACHINE:
-        cycle_machine(menu, 1);
-        return BBC_MENU_NONE;
     case M_DRIVE0:
     case M_DRIVE1:
         browse(menu, drive == 0 ? T_DRIVE0 : T_DRIVE1);
@@ -694,7 +792,7 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         }
         return BBC_MENU_NONE;
     case M_ROMS:
-        go_page(menu, PAGE_ROMS, 0);
+        push_page(menu, PAGE_ROMS, 0);
         return BBC_MENU_NONE;
     case M_APPLY:
         menu->running = menu->edit;
@@ -723,26 +821,21 @@ static int row_target(int row)
     return T_SLOT0 + (BBC_MACHINE_SLOT_COUNT - 1 - (row - 2));
 }
 
-static bbc_menu_action_t roms_key(bbc_menu_t *menu, int key)
+static bbc_menu_action_t roms_key(bbc_menu_t *menu, int key, int *used)
 {
     int target = row_target(menu->cursor);
     bbc_config_model_t *m = edit_model(menu);
     bbc_config_slot_t *slot =
         target >= T_SLOT0 ? &m->slot[target - T_SLOT0] : NULL;
 
-    if (key == BBC_MENU_KEY_BACK)
-    {
-        go_page(menu, PAGE_MAIN, M_ROMS);
-    }
-    else if (key == BBC_MENU_KEY_ENTER)
+    *used = 1;
+    if (key == BBC_MENU_KEY_ENTER)
     {
         browse(menu, target);
     }
     else if (key == BBC_MENU_KEY_DELETE)
     {
-        char *path = target_path(menu, target);
-
-        memset(path, 0, BBC_CONFIG_PATH_MAX);
+        memset(target_path(menu, target), 0, BBC_CONFIG_PATH_MAX);
         if (slot != NULL)
         {
             slot->kind = BBC_SLOT_EMPTY;
@@ -754,24 +847,9 @@ static bbc_menu_action_t roms_key(bbc_menu_t *menu, int key)
         slot->kind = slot->kind == BBC_SLOT_RAM ? BBC_SLOT_EMPTY
                                                 : BBC_SLOT_RAM;
     }
-    return BBC_MENU_NONE;
-}
-
-static bbc_menu_action_t browse_key(bbc_menu_t *menu, int key)
-{
-    if (key == BBC_MENU_KEY_BACK)
+    else
     {
-        go_page(menu, back_page(menu), back_cursor(menu));
-        menu->status[0] = '\0';
-        return BBC_MENU_NONE;
-    }
-    if (key == BBC_MENU_KEY_ENTER)
-    {
-        return choose_entry(menu);
-    }
-    if (key > ' ' && key < 0x7F && menu->entry_count > 0)
-    {
-        jump_to_letter(menu, key);
+        *used = 0;
     }
     return BBC_MENU_NONE;
 }
@@ -779,14 +857,17 @@ static bbc_menu_action_t browse_key(bbc_menu_t *menu, int key)
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
 {
     int visible = visible_rows(menu);
+    int used = 0;
+    bbc_menu_action_t action = BBC_MENU_NONE;
+    row_t row;
 
     switch (key)
     {
     case BBC_MENU_KEY_UP:
-        move_cursor(menu, menu->cursor - 1);
+        step_cursor(menu, -1);
         return BBC_MENU_NONE;
     case BBC_MENU_KEY_DOWN:
-        move_cursor(menu, menu->cursor + 1);
+        step_cursor(menu, 1);
         return BBC_MENU_NONE;
     case BBC_MENU_KEY_PAGE_UP:
         move_cursor(menu, menu->cursor - visible);
@@ -798,23 +879,215 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
         move_cursor(menu, 0);
         return BBC_MENU_NONE;
     case BBC_MENU_KEY_END:
-        move_cursor(menu, page_rows(menu) - 1);
+        move_cursor(menu, page_count(menu) - 1);
+        return BBC_MENU_NONE;
+    case BBC_MENU_KEY_ESC:
+        return BBC_MENU_RESUME;
+    case BBC_MENU_KEY_BACK:
+        if (menu->depth == 0)
+        {
+            return BBC_MENU_RESUME;
+        }
+        pop_page(menu);
+        menu->status[0] = '\0';
         return BBC_MENU_NONE;
     default:
         break;
     }
-    switch (menu->page)
+    page_row(menu, menu->cursor, &row);
+    if (key == BBC_MENU_KEY_RIGHT || (key == BBC_MENU_KEY_LEFT && row.kind == ROW_TOGGLE))
     {
-    case PAGE_ROMS:
-        return roms_key(menu, key);
-    case PAGE_BROWSE:
-        return browse_key(menu, key);
-    default:
-        return main_key(menu, key);
+        key = BBC_MENU_KEY_ENTER;
     }
+    else if (key == BBC_MENU_KEY_LEFT && !row.cycle)
+    {
+        return bbc_menu_key(menu, BBC_MENU_KEY_BACK);
+    }
+    if (page_count(menu) == 0)
+    {
+        return BBC_MENU_NONE;
+    }
+    if (row.enabled || key == BBC_MENU_KEY_DELETE)
+    {
+        switch (menu->page)
+        {
+        case PAGE_ROMS:
+            action = roms_key(menu, key, &used);
+            break;
+        case PAGE_BROWSE:
+            if (key == BBC_MENU_KEY_ENTER)
+            {
+                action = choose_entry(menu);
+                used = 1;
+            }
+            break;
+        default:
+            action = main_key(menu, key, &used);
+            break;
+        }
+    }
+    if (!used && key > ' ' && key < 0x7F)
+    {
+        jump_to_letter(menu, key);
+    }
+    return action;
 }
 
 /* ---- Drawing ---- */
+
+static void main_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    int d = i == M_DRIVE1 || i == M_PROTECT1 ? 1 : 0;
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int elk = menu->edit.machine == BBC_MODEL_ELECTRON;
+    char value[BBC_CONFIG_PATH_MAX];
+
+    switch (i)
+    {
+    case M_RESUME:
+        set_row(r, ROW_ITEM, "Resume", "");
+        break;
+    case M_MACHINE:
+        (void)bbc_snprintf(value, sizeof(value), "< %s >",
+                           bbc_config_model_title(menu->edit.machine));
+        set_row(r, ROW_ITEM, "Machine", value);
+        r->cycle = 1;
+        break;
+    case M_DRIVE0:
+    case M_DRIVE1:
+        set_row(r, ROW_SUBMENU, d == 0 ? "Drive 0" : "Drive 1",
+                menu->edit.drive[d].path[0] != '\0'
+                    ? base_name(menu->edit.drive[d].path)
+                    : "(empty)");
+        break;
+    case M_PROTECT0:
+    case M_PROTECT1:
+        set_row(r, ROW_TOGGLE, "  Write protect", "");
+        r->on = menu->edit.drive[d].write_protect;
+        break;
+    case M_MMB:
+        if (menu->edit.mmb.path[0] != '\0' && menu->mmb_fault[0] != '\0')
+        {
+            (void)bbc_snprintf(value, sizeof(value), "%s  (%s)",
+                               base_name(menu->edit.mmb.path),
+                               menu->mmb_fault);
+            set_row(r, ROW_SUBMENU, "MMC card", value);
+            break;
+        }
+        set_row(r, ROW_SUBMENU, "MMC card",
+                menu->edit.mmb.path[0] != '\0' ? base_name(menu->edit.mmb.path)
+                                               : "(none)");
+        break;
+    case M_MMB_PROTECT:
+        set_row(r, ROW_TOGGLE, "  Write protect", "");
+        r->on = menu->edit.mmb.write_protect;
+        break;
+    case M_PLUS1:
+    case M_PLUS3:
+    case M_AP5:
+        set_row(r, ROW_TOGGLE,
+                i == M_PLUS1 ? "Electron Plus 1"
+                : i == M_PLUS3 ? "Electron Plus 3"
+                               : "Electron AP5",
+                elk ? "" : "(Electron only)");
+        r->on = elk && (m->expansions & board_flag(i)) != 0u;
+        r->enabled = elk;
+        break;
+    case M_BOARD:
+    {
+        static const char *const k_names[BOARD_COUNT] = {
+            "None", "Slogger RAM board, normal", "Slogger RAM board, turbo",
+            "Slogger RAM board, 64K", "OSTC, switch off", "OSTC, switch on"};
+
+        set_row(r, ROW_ITEM, "  Turbo board",
+                elk ? k_names[board_choice(m)] : "(Electron only)");
+        r->enabled = elk;
+        break;
+    }
+    case M_UNRESTRICTED:
+        set_row(r, ROW_TOGGLE, "  Unrestricted 2 MHz",
+                !elk ? "(Electron only)"
+                     : m->unrestricted != 0 ? "(not real hardware)" : "");
+        r->on = elk && m->unrestricted != 0;
+        r->enabled = elk;
+        break;
+    case M_ROMS:
+        set_row(r, ROW_SUBMENU, "ROMs and RAM", "");
+        break;
+    case M_APPLY:
+        set_row(r, ROW_ITEM, "Apply and reset",
+                pending(menu) ? "(changes waiting)" : "");
+        break;
+    case M_BREAK:
+        set_row(r, ROW_ITEM, "Press BREAK", "");
+        break;
+    case M_POWER:
+        set_row(r, ROW_ITEM, "Power off and on", "");
+        break;
+    case M_REMOTE:
+        set_row(r, ROW_TOGGLE, "Remote display",
+                menu->edit.net.remote && menu->remote_info[0] != '\0'
+                    ? menu->remote_info
+                    : "");
+        r->on = menu->edit.net.remote;
+        break;
+    case M_FPS:
+        set_row(r, ROW_TOGGLE, "FPS counter", "");
+        r->on = menu->edit.show_fps;
+        break;
+    default:
+        set_row(r, ROW_ITEM, "Save settings", BBC_CONFIG_FILE);
+        break;
+    }
+}
+
+static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int target = row_target(i);
+    char label[24];
+
+    if (target == T_SYSTEM)
+    {
+        set_row(r, ROW_SUBMENU, "System ROM",
+                m->system_rom[0] != '\0' ? m->system_rom : "(none)");
+    }
+    else if (target == T_FONT)
+    {
+        set_row(r, ROW_SUBMENU, "Character ROM",
+                m->font_rom[0] != '\0' ? m->font_rom : "(none)");
+    }
+    else
+    {
+        int slot = target - T_SLOT0;
+        const bbc_config_slot_t *s = &m->slot[slot];
+        const char *builtin = bbc_config_slot_builtin(menu->edit.machine, slot);
+
+        (void)bbc_snprintf(label, sizeof(label), "Slot %d", slot);
+        set_row(r, ROW_SUBMENU, label,
+                s->kind == BBC_SLOT_RAM   ? "sideways RAM"
+                : s->kind == BBC_SLOT_ROM ? s->path
+                : builtin != NULL         ? builtin
+                                          : "(empty)");
+    }
+}
+
+static void browse_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_menu_entry_t *e = &menu->entries[i];
+    char name[BBC_CONFIG_PATH_MAX + 2];
+
+    (void)bbc_snprintf(name, sizeof(name), "%s%s", e->name,
+                       e->is_dir ? "/" : "");
+    set_row(r, ROW_ITEM, name, "");
+}
+
+static const char *base_name(const char *path)
+{
+    const char *slash = last_slash(path);
+
+    return slash != NULL ? slash + 1 : path;
+}
 
 static void put_row(bbc_menu_t *menu, int row, bbc_menu_cell_t cell,
                     const char *text)
@@ -835,248 +1108,130 @@ static void put_row(bbc_menu_t *menu, int row, bbc_menu_cell_t cell,
     memset(menu->cell[row], cell, BBC_MENU_COLS);
 }
 
-/* "label    value", with a long value cut from the left so its end shows. */
-static void put_item(bbc_menu_t *menu, int row, int selected,
-                     const char *label, const char *value)
+/* Put text at col, cut to the width left on the row. */
+static void put_at(bbc_menu_t *menu, int row, int col, const char *text,
+                   size_t room)
 {
-    char line[BBC_MENU_COLS + 1];
-    size_t room = BBC_MENU_COLS - 1 - LABEL_COLS;
+    size_t n = strlen(text);
+
+    if (n > room)
+    {
+        n = room;
+    }
+    memcpy(&menu->text[row][col], text, n);
+}
+
+/* A value too long for its room shows its end, after "...". */
+static void put_value(bbc_menu_t *menu, int row, int col, const char *value)
+{
+    size_t room = (size_t)(BBC_MENU_COLS - 1 - col);
     size_t n = strlen(value);
 
     if (n > room)
     {
-        value += n - room + 3;
-        (void)bbc_snprintf(line, sizeof(line), " %-17s...%s", label, value);
+        put_at(menu, row, col, "...", 3);
+        put_at(menu, row, col + 3, value + n - (room - 3), room - 3);
     }
     else
     {
-        (void)bbc_snprintf(line, sizeof(line), " %-17s%s", label, value);
-    }
-    put_row(menu, row, selected ? BBC_MENU_CELL_SELECTED : BBC_MENU_CELL_TEXT,
-            line);
-}
-
-static const char *base_name(const char *path)
-{
-    const char *slash = last_slash(path);
-
-    return slash != NULL ? slash + 1 : path;
-}
-
-static void draw_main(bbc_menu_t *menu)
-{
-    for (int i = menu->top; i < M_COUNT && i < menu->top + LIST_ROWS; i++)
-    {
-        int row = LIST_ROW + i - menu->top;
-        int sel = i == menu->cursor;
-        char value[64];
-        int d = i == M_DRIVE1 || i == M_PROTECT1 ? 1 : 0;
-
-        switch (i)
-        {
-        case M_RESUME:
-            put_item(menu, row, sel, "Resume", "");
-            break;
-        case M_MACHINE:
-            (void)bbc_snprintf(value, sizeof(value), "< %s >",
-                               bbc_config_model_title(menu->edit.machine));
-            put_item(menu, row, sel, "Machine", value);
-            break;
-        case M_DRIVE0:
-        case M_DRIVE1:
-            put_item(menu, row, sel, d == 0 ? "Drive 0" : "Drive 1",
-                     menu->edit.drive[d].path[0] != '\0'
-                         ? base_name(menu->edit.drive[d].path)
-                         : "(empty)");
-            break;
-        case M_PROTECT0:
-        case M_PROTECT1:
-            put_item(menu, row, sel, "  Write protect",
-                     menu->edit.drive[d].write_protect ? "On" : "Off");
-            break;
-        case M_MMB:
-            if (menu->edit.mmb.path[0] != '\0' && menu->mmb_fault[0] != '\0')
-            {
-                (void)bbc_snprintf(value, sizeof(value), "%s  (%s)",
-                                   base_name(menu->edit.mmb.path),
-                                   menu->mmb_fault);
-                put_item(menu, row, sel, "MMC card", value);
-                break;
-            }
-            put_item(menu, row, sel, "MMC card",
-                     menu->edit.mmb.path[0] != '\0'
-                         ? base_name(menu->edit.mmb.path)
-                         : "(none)");
-            break;
-        case M_MMB_PROTECT:
-            put_item(menu, row, sel, "  Write protect",
-                     menu->edit.mmb.write_protect ? "On" : "Off");
-            break;
-        case M_PLUS1:
-        case M_PLUS3:
-        case M_AP5:
-        {
-            unsigned flag = board_flag(i);
-
-            put_item(menu, row, sel, i == M_PLUS1   ? "Electron Plus 1"
-                                     : i == M_PLUS3 ? "Electron Plus 3"
-                                                    : "Electron AP5",
-                     menu->edit.machine != BBC_MODEL_ELECTRON ? "(Electron only)"
-                     : (edit_model(menu)->expansions & flag) != 0u ? "On"
-                                                                   : "Off");
-            break;
-        }
-        case M_BOARD:
-        {
-            static const char *const k_names[BOARD_COUNT] = {
-                "None", "Slogger RAM board, normal",
-                "Slogger RAM board, turbo", "Slogger RAM board, 64K",
-                "OSTC, switch off", "OSTC, switch on"};
-
-            put_item(menu, row, sel, "  Turbo board",
-                     menu->edit.machine != BBC_MODEL_ELECTRON
-                         ? "(Electron only)"
-                         : k_names[board_choice(edit_model(menu))]);
-            break;
-        }
-        case M_UNRESTRICTED:
-            put_item(menu, row, sel, "  Unrestricted 2 MHz",
-                     menu->edit.machine != BBC_MODEL_ELECTRON
-                         ? "(Electron only)"
-                     : edit_model(menu)->unrestricted != 0
-                         ? "On (not real hardware)"
-                         : "Off");
-            break;
-        case M_ROMS:
-            put_item(menu, row, sel, "ROMs and RAM",
-                     bbc_config_model_title(menu->edit.machine));
-            break;
-        case M_APPLY:
-            put_item(menu, row, sel, "Apply and reset",
-                     pending(menu) ? "(changes waiting)" : "");
-            break;
-        case M_BREAK:
-            put_item(menu, row, sel, "Press BREAK", "");
-            break;
-        case M_POWER:
-            put_item(menu, row, sel, "Power off and on", "");
-            break;
-        case M_REMOTE:
-            put_item(menu, row, sel, "Remote display",
-                     !menu->edit.net.remote            ? "Off"
-                     : menu->remote_info[0] != '\0' ? menu->remote_info
-                                                     : "On");
-            break;
-        case M_FPS:
-            put_item(menu, row, sel, "FPS counter",
-                     menu->edit.show_fps ? "On" : "Off");
-            break;
-        default:
-            put_item(menu, row, sel, "Save settings", BBC_CONFIG_FILE);
-            break;
-        }
+        put_at(menu, row, col, value, room);
     }
 }
 
-static void draw_roms(bbc_menu_t *menu)
+static void draw_row(bbc_menu_t *menu, int screen, const row_t *r, int selected)
 {
-    const bbc_config_model_t *m = edit_model(menu);
+    bbc_menu_cell_t cell = selected ? BBC_MENU_CELL_SELECTED
+                                    : BBC_MENU_CELL_TEXT;
+    bbc_menu_cell_t mark;
 
-    for (int i = menu->top; i < R_COUNT && i < menu->top + LIST_ROWS; i++)
+    if (r->kind == ROW_BLANK)
     {
-        int row = LIST_ROW + i - menu->top;
-        int sel = i == menu->cursor;
-        int target = row_target(i);
-        char label[24];
-
-        if (target == T_SYSTEM)
-        {
-            put_item(menu, row, sel, "System ROM",
-                     m->system_rom[0] != '\0' ? m->system_rom : "(none)");
-        }
-        else if (target == T_FONT)
-        {
-            put_item(menu, row, sel, "Character ROM",
-                     m->font_rom[0] != '\0' ? m->font_rom : "(none)");
-        }
-        else
-        {
-            const bbc_config_slot_t *s = &m->slot[target - T_SLOT0];
-
-            (void)bbc_snprintf(label, sizeof(label), "Slot %d",
-                               target - T_SLOT0);
-            const char *builtin = bbc_config_slot_builtin(
-                menu->edit.machine, target - T_SLOT0);
-
-            put_item(menu, row, sel, label,
-                     s->kind == BBC_SLOT_RAM   ? "sideways RAM"
-                     : s->kind == BBC_SLOT_ROM ? s->path
-                     : builtin != NULL         ? builtin
-                                               : "(empty)");
-        }
+        return;
     }
+    if (r->kind == ROW_HEAD)
+    {
+        size_t n = strlen(r->label);
+
+        put_row(menu, screen, BBC_MENU_CELL_HEAD, "");
+        put_at(menu, screen, (int)(BBC_MENU_COLS - n) / 2, r->label, n);
+        return;
+    }
+    if (!r->enabled)
+    {
+        cell = selected ? BBC_MENU_CELL_SELECTED_DIM : BBC_MENU_CELL_DISABLED;
+    }
+    put_row(menu, screen, cell, "");
+    mark = r->on ? (selected ? BBC_MENU_CELL_SELECTED_ON : BBC_MENU_CELL_ON)
+                 : (selected ? BBC_MENU_CELL_SELECTED_OFF : BBC_MENU_CELL_OFF);
+    if (r->kind == ROW_TOGGLE)
+    {
+        menu->text[screen][MARK_COL] = r->on ? BBC_GLYPH_TICK : BBC_GLYPH_BOX;
+        menu->cell[screen][MARK_COL] = (uint8_t)mark;
+    }
+    else if (r->kind == ROW_RADIO && r->on)
+    {
+        menu->text[screen][MARK_COL] = BBC_GLYPH_TICK;
+        menu->cell[screen][MARK_COL] = (uint8_t)mark;
+    }
+    put_at(menu, screen, LABEL_COL, r->label, ARROW_COL - LABEL_COL - 1);
+    if (r->kind == ROW_SUBMENU)
+    {
+        menu->text[screen][ARROW_COL] = BBC_GLYPH_ARROW;
+    }
+    put_value(menu, screen, VALUE_COL, r->value);
 }
 
-static void draw_browse(bbc_menu_t *menu)
+static const char *page_title(const bbc_menu_t *menu)
 {
-    char line[BBC_MENU_COLS + 1];
-    int visible = visible_rows(menu);
-
-    (void)bbc_snprintf(line, sizeof(line), " Folder: /%s", menu->folder);
-    put_row(menu, LIST_ROW, BBC_MENU_CELL_DIM, line);
-    if (menu->entry_count == 0)
-    {
-        put_row(menu, LIST_ROW + 1, BBC_MENU_CELL_TEXT, "  (nothing here)");
-    }
-    for (int i = menu->top; i < menu->entry_count && i < menu->top + visible;
-         i++)
-    {
-        const bbc_menu_entry_t *e = &menu->entries[i];
-
-        (void)bbc_snprintf(line, sizeof(line), "  %s%s", e->name,
-                           e->is_dir ? "/" : "");
-        put_row(menu, LIST_ROW + 1 + i - menu->top,
-                i == menu->cursor ? BBC_MENU_CELL_SELECTED
-                                  : BBC_MENU_CELL_TEXT,
-                line);
-    }
+    return menu->page == PAGE_ROMS     ? "ROMs and RAM"
+           : menu->page == PAGE_BROWSE ? "choose a file"
+                                       : "main menu";
 }
 
 void bbc_menu_render(bbc_menu_t *menu)
 {
-    static const char *const help[] = {
-        " Enter choose  Esc resume  Del eject  Left/Right change",
-        " Enter choose a file  Del clear  R sideways RAM  Esc back",
-        " Enter open  Esc back  A-Z jump",
-    };
-    static const char *const titles[] = {
-        " Menu",
-        " ROMs and RAM",
-        " Choose a file",
-    };
-    char title[BBC_MENU_COLS + 1];
+    char line[BBC_MENU_COLS + 1];
+    const char *machine = bbc_config_model_title(menu->running.machine);
+    int visible = visible_rows(menu);
+    int first = LIST_ROW;
+    int rows = page_count(menu);
 
     for (int row = 0; row < BBC_MENU_ROWS; row++)
     {
         put_row(menu, row, BBC_MENU_CELL_TEXT, "");
     }
-    (void)bbc_snprintf(title, sizeof(title), "%s  -  %s", titles[menu->page],
-                       bbc_config_model_title(menu->running.machine));
-    put_row(menu, 0, BBC_MENU_CELL_TITLE, title);
-    switch (menu->page)
+    (void)bbc_snprintf(line, sizeof(line), " %s%s - %s%s",
+                       strncmp(machine, "Acorn", 5) == 0 ? "" : "Acorn ",
+                       machine, page_title(menu), pending(menu) ? " *" : "");
+    put_row(menu, 0, BBC_MENU_CELL_TITLE, line);
+    if (menu->page == PAGE_BROWSE)
     {
-    case PAGE_ROMS:
-        draw_roms(menu);
-        break;
-    case PAGE_BROWSE:
-        draw_browse(menu);
-        break;
-    default:
-        draw_main(menu);
-        put_row(menu, BBC_MENU_ROWS - 3, BBC_MENU_CELL_DIM,
-                menu->board_info);
-        break;
+        (void)bbc_snprintf(line, sizeof(line), " Folder: /%s", menu->folder);
+        put_row(menu, first++, BBC_MENU_CELL_DIM, line);
     }
-    put_row(menu, BBC_MENU_ROWS - 2, BBC_MENU_CELL_DIM, menu->status);
-    put_row(menu, BBC_MENU_ROWS - 1, BBC_MENU_CELL_DIM, help[menu->page]);
+    for (int i = menu->top; i < rows && i < menu->top + visible; i++)
+    {
+        row_t r;
+
+        page_row(menu, i, &r);
+        draw_row(menu, first + i - menu->top, &r, i == menu->cursor);
+    }
+    if (rows == 0 && menu->page == PAGE_BROWSE)
+    {
+        put_row(menu, first, BBC_MENU_CELL_TEXT, "  (nothing here)");
+    }
+    if (menu->top > 0)
+    {
+        menu->text[1][BBC_MENU_COLS - 2] = BBC_GLYPH_UP;
+    }
+    if (menu->top + visible < rows)
+    {
+        menu->text[BBC_MENU_ROWS - 1][BBC_MENU_COLS - 2] = BBC_GLYPH_DOWN;
+    }
+    if (menu->page == PAGE_MAIN)
+    {
+        put_row(menu, BBC_MENU_ROWS - 2, BBC_MENU_CELL_DIM, menu->board_info);
+    }
+    put_at(menu, BBC_MENU_ROWS - 1, 1, menu->status, BBC_MENU_COLS - 4);
+    menu->cell[BBC_MENU_ROWS - 1][0] = BBC_MENU_CELL_DIM;
 }
