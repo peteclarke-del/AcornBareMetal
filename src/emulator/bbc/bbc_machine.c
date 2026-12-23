@@ -670,7 +670,8 @@ static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     m->base[addr] = value;
 }
 
-static void update_irq(bbc_machine_t *m)
+/* Runs twice a cycle; the Pi build has no LTO, so keep it in the caller. */
+static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m)
 {
     int level = 0;
 
