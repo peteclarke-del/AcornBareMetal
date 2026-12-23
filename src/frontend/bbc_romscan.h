@@ -27,7 +27,7 @@ typedef struct
 } bbc_romscan_info_t;
 
 /* Classify an image of size bytes from its first `len` bytes (at least
- * 16 KB of them, or all of a smaller image). Always fills out. */
+ * 32 KB of them, or all of a smaller image). Always fills out. */
 void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
                           bbc_romscan_info_t *out);
 

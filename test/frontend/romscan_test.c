@@ -98,10 +98,93 @@ static void test_not_sideways(void)
     CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
 }
 
+/* An operating system image: vectors at the end of the 16 KB at base. */
+static void os_image(size_t base, const char *banner, const char *os)
+{
+    memcpy(&image[base + 0x100u], banner, strlen(banner) + 1u);
+    memcpy(&image[base + 0x200u], os, strlen(os) + 1u);
+    for (size_t v = 0x3FFAu; v < 0x4000u; v += 2u) {
+        image[base + v] = 0x00;
+        image[base + v + 1u] = 0xD9;
+    }
+}
+
+static void test_system(void)
+{
+    bbc_romscan_info_t info;
+
+    memset(image, 0, sizeof(image));
+    os_image(0, "Acorn Electron", "OS 1.00");
+    identify(0x4000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SYSTEM);
+    CHECK(strcmp(info.title, "Electron OS 1.00") == 0);
+
+    memset(image, 0, sizeof(image));
+    os_image(0, "Acorn MOS", "OS 3.20");
+    identify(0x4000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SYSTEM && strcmp(info.title, "MOS 3.20") == 0);
+
+    memset(image, 0, sizeof(image));
+    os_image(0, "Acorn OS", "OS 1.20");
+    identify(0x4000u, &info);
+    CHECK(strcmp(info.title, "OS 1.20") == 0);
+
+    /* BASIC in the low half and the OS above it. */
+    memset(image, 0, sizeof(image));
+    header(0, 0xC2, "BASIC", "2.00");
+    os_image(0x4000u, "Acorn OS", "OS 2.00");
+    bbc_romscan_identify(image, 0x8000u, 0x8000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SYSTEM && strstr(info.title, "OS 2.00") != NULL);
+    CHECK(strcmp(info.version, "with BASIC") == 0);
+
+    /* Vectors below &C000 are not an operating system, and no text still
+     * gives a plain name. */
+    memset(image, 0, sizeof(image));
+    os_image(0, "x", "y");
+    identify(0x4000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SYSTEM && strcmp(info.title, "System ROM") == 0);
+    image[0x3FFD] = 0x80;
+    identify(0x4000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
+
+    memset(image, 0, sizeof(image));
+    identify(0x20000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SYSTEM && strcmp(info.title, "Master 128 ROM image") == 0);
+}
+
+static void test_char_and_cartridge(void)
+{
+    bbc_romscan_info_t info;
+
+    memset(image, 0, sizeof(image));
+    memset(&image[330], 0x18, 10);
+    identify(960u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_CHAR);
+    CHECK(strcmp(info.title, "Teletext font") == 0);
+    image[0] = 1;
+    identify(960u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
+    image[0] = 0;
+    memset(&image[330], 0, 10);
+    identify(960u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
+
+    memset(image, 0, sizeof(image));
+    header(0, 0x82, "Game", "1.0");
+    header(0x4000u, 0x82, "Game", "1.0");
+    bbc_romscan_identify(image, 0x8000u, 0x8000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_CARTRIDGE32);
+    memset(&image[0x4000], 0, 0x4000);
+    bbc_romscan_identify(image, 0x8000u, 0x8000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
+}
+
 int main(void)
 {
     test_sideways();
     test_not_sideways();
+    test_system();
+    test_char_and_cartridge();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
