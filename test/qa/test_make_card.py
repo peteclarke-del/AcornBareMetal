@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "qa"))
 import fat_image  # noqa: E402
 import make_card  # noqa: E402
 import make_sd  # noqa: E402
+import wifi_firmware  # noqa: E402
 
 
 def disk(**over) -> dict:
@@ -199,6 +200,92 @@ class Prompts(unittest.TestCase):
         self.assertFalse(make_card.should_prompt(card_args()))
 
 
+def fake_wifi_cache(folder):
+    names = (list(wifi_firmware.BLOBS) + list(wifi_firmware.LICENCES.values())
+             + ["SOURCE"])
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        (folder / name).write_bytes(name.encode())
+    (folder / "REVISION").write_text(wifi_firmware.REVISION + "\n")
+
+
+class WifiSettings(unittest.TestCase):
+    def test_psk_matches_the_standard_vector(self):
+        self.assertEqual(
+            make_card.wifi_psk("password", "IEEE"),
+            "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e")
+
+    def test_conf_has_the_hash_and_not_the_passphrase(self):
+        text = make_card.wifi_conf("Home Net", "hunter2hunter2", "GB")
+        self.assertTrue(text.startswith("country=GB\nnetwork={\n"))
+        self.assertIn("ssid=" + "Home Net".encode().hex(), text)
+        self.assertIn("psk=" + make_card.wifi_psk("hunter2hunter2",
+                                                   "Home Net"), text)
+        self.assertNotIn("hunter2", text)
+        self.assertIn("key_mgmt=WPA-PSK", text)
+
+    def check(self, *argv):
+        make_card.check_settings(card_args(*argv))
+
+    def test_good_options_pass_and_country_is_upper_cased(self):
+        args = card_args("--wifi-ssid", "net", "--wifi-pass", "password1",
+                         "--wifi-country", "gb")
+        make_card.check_settings(args)
+        self.assertEqual(args.wifi_country, "GB")
+
+    def test_bad_options_refused(self):
+        good = ["--wifi-ssid", "net", "--wifi-pass", "password1",
+                "--wifi-country", "GB"]
+        for change in (["--wifi-country", "GBR"], ["--wifi-pass", "short"],
+                       ["--wifi-pass", "x" * 64], ["--wifi-ssid", ""],
+                       ["--wifi-ssid", "n" * 33],
+                       ["--wifi-pass", "caf\u00e9caf\u00e9"]):
+            argv = good + change
+            with self.subTest(change=change):
+                with self.assertRaises(make_card.CardError):
+                    self.check(*argv)
+
+    def test_incomplete_options_refused(self):
+        for argv in (["--wifi-ssid", "net"],
+                     ["--wifi-ssid", "net", "--wifi-country", "GB"],
+                     ["--wifi-pass", "password1"],
+                     ["--wifi-country", "GB"]):
+            with self.subTest(argv=argv):
+                with self.assertRaises(make_card.CardError):
+                    self.check(*argv)
+
+    def test_passphrase_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "pw"
+            path.write_text("password1\n")
+            args = card_args("--wifi-ssid", "net", "--wifi-country", "GB",
+                             "--wifi-pass-file", str(path))
+            make_card.check_settings(args)
+            self.assertEqual(args.wifi_pass, "password1")
+            both = card_args("--wifi-ssid", "net", "--wifi-country", "GB",
+                             "--wifi-pass-file", str(path),
+                             "--wifi-pass", "password1")
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(both)
+            missing = card_args("--wifi-ssid", "net", "--wifi-country", "GB",
+                                "--wifi-pass-file", str(path) + "x")
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(missing)
+
+    def test_options_settle_the_prompt(self):
+        class Tty:
+            def isatty(self):
+                return True
+        old = sys.stdin, sys.stdout
+        sys.stdin = sys.stdout = Tty()
+        try:
+            for argv in (["--wifi-ssid", "n"], ["--wifi-pass", "p"],
+                         ["--wifi-pass-file", "f"]):
+                self.assertFalse(make_card.should_prompt(card_args(*argv)))
+        finally:
+            sys.stdin, sys.stdout = old
+
+
 class Image(unittest.TestCase):
     def build(self, tmp, *extra):
         fw = tmp / "fw"
@@ -220,6 +307,51 @@ class Image(unittest.TestCase):
                 "config/acorn.ini").decode()
         finally:
             volume.close()
+
+    def wifi_card(self, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            cache = tmp / "wifi"
+            fake_wifi_cache(cache)
+            self.build(tmp, "--wifi-firmware", str(cache), *extra)
+            volume = fat_image.FatVolume(tmp / "card.img")
+            try:
+                def get(name):
+                    found = volume.find(name)
+                    return None if found is None else volume.read_file(name)
+                return {n: get(n) for n in (
+                    "config/wpa_supplicant.conf", "firmware/SOURCE",
+                    "firmware/LICENCE.cypress",
+                    "firmware/brcmfmac43455-sdio.bin",
+                    "firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.bin")}
+            finally:
+                volume.close()
+
+    WIFI = ["--wifi-ssid", "net", "--wifi-pass", "password1",
+            "--wifi-country", "GB"]
+
+    def test_wifi_files_reach_the_card(self):
+        found = self.wifi_card(*self.WIFI)
+        self.assertTrue(all(v is not None for v in found.values()), found)
+        self.assertIn(b"country=GB", found["config/wpa_supplicant.conf"])
+        self.assertNotIn(b"password1", found["config/wpa_supplicant.conf"])
+
+    def test_no_wifi_files_without_a_network_or_with_remote_off(self):
+        for extra in ([], ["--remote", "off", *self.WIFI]):
+            found = self.wifi_card(*extra)
+            self.assertTrue(all(v is None for v in found.values()), extra)
+
+    def test_failed_firmware_fetch_is_a_card_error(self):
+        def refuse(cache):
+            raise wifi_firmware.FirmwareError("no network")
+        old = wifi_firmware.fetch
+        wifi_firmware.fetch = refuse
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(make_card.CardError):
+                    self.build(pathlib.Path(tmp), *self.WIFI)
+        finally:
+            wifi_firmware.fetch = old
 
     def test_remote_off_written(self):
         with tempfile.TemporaryDirectory() as tmp:

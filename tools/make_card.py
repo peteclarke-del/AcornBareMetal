@@ -28,6 +28,8 @@ Usage:
       [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--remote-password PW] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
+      [--wifi-ssid NAME --wifi-country CC
+       (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
       [--mmb BEEB.MMB]
   tools/make_card.py --list
@@ -58,6 +60,7 @@ import fat_image  # noqa: E402
 import gen_romcat  # noqa: E402
 import make_sd  # noqa: E402
 import run  # noqa: E402
+import wifi_firmware  # noqa: E402
 
 CIRCLE_MAKEFILE = ROOT / "external" / "circle" / "boot" / "Makefile"
 DEFAULT_REVISION = "0641c5bf25d185d5bf25d8dcafd1da6dc8fdbf68"
@@ -356,12 +359,60 @@ def check_settings(args: argparse.Namespace) -> None:
                             "192.168.0.7")
     if bool(args.ip) != bool(args.netmask):
         raise CardError("--ip and --netmask go together")
+    check_wifi(args)
+
+
+def check_wifi(args: argparse.Namespace) -> None:
+    """Validate the Wi-Fi options and read the passphrase file into
+    wifi_pass."""
+    if args.wifi_pass_file is not None:
+        if args.wifi_pass is not None:
+            raise CardError("give --wifi-pass or --wifi-pass-file, not both")
+        try:
+            text = args.wifi_pass_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise CardError(f"{args.wifi_pass_file}: {exc}") from exc
+        args.wifi_pass = text.rstrip("\r\n")
+        args.wifi_pass_file = None
+    ssid, passphrase, country = (args.wifi_ssid, args.wifi_pass,
+                                 args.wifi_country)
+    if country is not None:
+        if not re.fullmatch(r"[A-Za-z]{2}", country):
+            raise CardError("--wifi-country must be two letters, such as GB")
+        args.wifi_country = country.upper()
+    if ssid is not None and not 1 <= len(ssid.encode("utf-8")) <= 32:
+        raise CardError("--wifi-ssid must be 1 to 32 bytes")
+    if passphrase is not None and not re.fullmatch(r"[ -~]{8,63}", passphrase):
+        raise CardError("the Wi-Fi passphrase must be 8 to 63 printable "
+                        "ASCII characters")
+    if ssid is None and (passphrase is not None or country is not None):
+        raise CardError("--wifi-ssid is needed with the other Wi-Fi options")
+    if ssid is not None and (passphrase is None or country is None):
+        raise CardError("--wifi-ssid needs --wifi-country and "
+                        "--wifi-pass or --wifi-pass-file")
+
+
+def wifi_psk(passphrase: str, ssid: str) -> str:
+    """The 256-bit WPA2 key as 64 hex digits, as wpa_passphrase makes it."""
+    return hashlib.pbkdf2_hmac("sha1", passphrase.encode("ascii"),
+                               ssid.encode("utf-8"), 4096, 32).hex()
+
+
+def wifi_conf(ssid: str, passphrase: str, country: str) -> str:
+    """The supplicant configuration. The passphrase is stored only as its
+    hash, and the name in hex so that it needs no quoting."""
+    return ("country=" + country + "\nnetwork={\n"
+            "\tssid=" + ssid.encode("utf-8").hex() + "\n"
+            "\tpsk=" + wifi_psk(passphrase, ssid) + "\n"
+            "\tscan_ssid=1\n\tproto=WPA2\n\tkey_mgmt=WPA-PSK\n}\n")
 
 
 def should_prompt(args: argparse.Namespace) -> bool:
     """Ask about the defaults only at a terminal, and only when no option or
     configuration file already settles them."""
     if args.no_prompt or args.machine or args.remote or args.config:
+        return False
+    if args.wifi_ssid or args.wifi_pass or args.wifi_pass_file:
         return False
     if (args.remote_password or args.hostname or args.ip or args.netmask
             or args.gateway or args.dns):
@@ -458,6 +509,25 @@ def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
 
 # Image
 
+def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
+    """The supplicant configuration and the chip firmware with its
+    licences."""
+    cache = args.wifi_firmware or wifi_firmware.CACHE
+    try:
+        wifi_firmware.fetch(cache)
+        blobs = wifi_firmware.card_files(cache)
+    except (wifi_firmware.FirmwareError, OSError) as exc:
+        raise CardError(
+            f"{exc}\nThe Wi-Fi firmware is in debian/config/brcm80211/ of "
+            f"github.com/{wifi_firmware.REPOSITORY} at commit "
+            f"{wifi_firmware.REVISION}; run tools/wifi_firmware.py --cache "
+            "DIR and pass DIR with --wifi-firmware") from exc
+    files = [("config/wpa_supplicant.conf", wifi_conf(
+        args.wifi_ssid, args.wifi_pass, args.wifi_country).encode())]
+    files += [(f"firmware/{n}", d) for n, d in sorted(blobs.items())]
+    return files
+
+
 def build_image(args: argparse.Namespace) -> pathlib.Path:
     for disc in (args.drive0, args.drive1):
         if disc and disc.suffix.upper() not in (".SSD", ".DSD"):
@@ -508,6 +578,11 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         if not {"MMFS.ROM", "MAMMFS.ROM"} & set(roms):
             print("note: no MMFS ROM found; the card has the MMB but no ROM "
                   "to read it")
+
+    if args.wifi_ssid and args.remote == "off":
+        print("note: the remote display is off, so Wi-Fi is not set up")
+    elif args.wifi_ssid:
+        files += wifi_card_files(args)
 
     if args.config:
         files.append(("config/acorn.ini", args.config.read_bytes()))
@@ -720,6 +795,16 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--remote", choices=["on", "off"])
     p.add_argument("--remote-password")
     p.add_argument("--hostname")
+    p.add_argument("--wifi-ssid", help="Wi-Fi network name for the remote "
+                   "display")
+    p.add_argument("--wifi-pass", help="Wi-Fi passphrase (visible in ps; "
+                   "--wifi-pass-file is safer)")
+    p.add_argument("--wifi-pass-file", type=pathlib.Path,
+                   help="file holding the Wi-Fi passphrase")
+    p.add_argument("--wifi-country", help="two-letter Wi-Fi country code")
+    p.add_argument("--wifi-firmware", type=pathlib.Path,
+                   help="folder for the Wi-Fi firmware (default: "
+                   "build/firmware/wifi, fetched when empty)")
     p.add_argument("--no-prompt", action="store_true",
                    help="do not ask about the machine and remote display")
     for key in ("ip", "netmask", "gateway", "dns"):
