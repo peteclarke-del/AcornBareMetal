@@ -284,7 +284,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.key("home")
     machine.key("down")
     machine.key("right", 2)
-    machine.key("down", 8)
+    machine.key("down", 13)  # past the five Electron rows to Apply
     machine.key("ret")
     machine.wait_for(f"live: {DISC} in drive 0")
     machine.wait_for("menu: apply, BBC Master 128 running")
