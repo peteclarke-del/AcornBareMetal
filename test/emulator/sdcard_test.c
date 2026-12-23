@@ -495,6 +495,55 @@ static void test_not_ready(void)
     CHECK(memcmp(s.data, buf, 512) == 0);
 }
 
+/* A write the host gives up on never reaches the store. */
+static void test_abandoned_write(void)
+{
+    sdcard_t c;
+    slow_t s;
+    uint8_t before[512];
+
+    /* Re-initialising after a token that was never sent: the 0xFF 0x7F
+     * pair holds 0xFE at a bit offset, but not as a byte. */
+    slow_init(&c, &s, 0);
+    memcpy(before, s.data, 512);
+    CHECK(cmd(&c, 24, 2) == 0x00);
+    xfer(&c, 0xFF);
+    xfer(&c, 0x7F);
+    for (int i = 0; i < 700; i++)
+        xfer(&c, 0xFF);
+    CHECK(s.writes == 0);
+    CHECK(memcmp(s.data, before, 512) == 0);
+
+    /* The card still answers commands. */
+    CHECK(cmd(&c, 17, 0) == 0x00);
+    CHECK(wait_token(&c) == 0);
+
+    /* A host reset in the middle of a block drops it. */
+    slow_init(&c, &s, 0);
+    memcpy(before, s.data, 512);
+    CHECK(cmd(&c, 24, 2) == 0x00);
+    xfer(&c, 0xFE);
+    for (int i = 0; i < 100; i++)
+        xfer(&c, 0x11);
+    sdcard_abort(&c);
+    for (int i = 0; i < 700; i++)
+        xfer(&c, 0xFF);
+    CHECK(s.writes == 0);
+    CHECK(memcmp(s.data, before, 512) == 0);
+    CHECK(cmd(&c, 17, 0) == 0x00);
+    CHECK(wait_token(&c) == 0);
+
+    /* Bit-granular matching: a token four bits late is not a token. */
+    slow_init(&c, &s, 0);
+    CHECK(cmd(&c, 24, 2) == 0x00);
+    for (int i = 0; i < 4; i++)
+        xfer_bit(&c, 1);
+    xfer(&c, 0xFE);
+    for (int i = 0; i < 700; i++)
+        xfer(&c, 0xFF);
+    CHECK(s.writes == 0);
+}
+
 int main(void)
 {
     test_init_and_reads();
@@ -502,6 +551,7 @@ int main(void)
     test_writes();
     test_multi();
     test_not_ready();
+    test_abandoned_write();
 
     if (failures)
     {

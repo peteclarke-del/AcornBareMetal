@@ -351,6 +351,15 @@ static void rising(sdcard_t *c, int bit)
             out_reset(c);
             out_busy(c);
         }
+        else if ((c->tok & 0xC0u) == 0x40u)
+        {
+            /* A command byte: the host gave up on the write. */
+            c->write_multi = 0;
+            memset(c->cmd, 0, sizeof c->cmd);
+            c->cmd[0] = c->tok;
+            c->cmd_bits = 8;
+            c->in_state = IN_CMD;
+        }
         break;
 
     case IN_BUSY:
