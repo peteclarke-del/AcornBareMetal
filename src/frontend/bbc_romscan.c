@@ -213,3 +213,173 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
         system_info(data, len, out);
     }
 }
+
+void bbc_romscan_clear(bbc_romscan_t *scan)
+{
+    scan->count = 0;
+    scan->truncated = 0;
+}
+
+static char lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+}
+
+static int compare_nocase(const char *a, const char *b)
+{
+    for (; *a != '\0' && lower(*a) == lower(*b); a++, b++)
+    {
+    }
+    return (unsigned char)lower(*a) - (unsigned char)lower(*b);
+}
+
+/* Whether a name looks like a ROM image: no extension, or .rom, .bin, .ic<n>. */
+static int rom_name(const char *name)
+{
+    const char *dot = NULL;
+
+    for (const char *p = name; *p != '\0'; p++)
+    {
+        if (*p == '.')
+        {
+            dot = p;
+        }
+    }
+    if (dot == NULL || dot == name)
+    {
+        return dot == NULL;
+    }
+    return compare_nocase(dot, ".rom") == 0 || compare_nocase(dot, ".bin") == 0 ||
+           (lower(dot[1]) == 'i' && lower(dot[2]) == 'c' && dot[3] != '\0');
+}
+
+static int rom_size(size_t size)
+{
+    return size == 960u || size == 0x1000u || size == 0x2000u ||
+           size == 0x4000u || size == 0x8000u || size == 0x20000u;
+}
+
+#define SUBFOLDERS 40
+#define NAME_MAX_LEN 80
+
+typedef struct
+{
+    bbc_romscan_t *scan;
+    bbc_romscan_read_fn read;
+    void *context;
+    const char *folder;
+    char sub[SUBFOLDERS][NAME_MAX_LEN];
+    int subs;
+} walk_t;
+
+static int join(char *dst, size_t cap, const char *folder, const char *name)
+{
+    return (folder[0] != '\0' ? bbc_snprintf(dst, cap, "%s/%s", folder, name)
+                              : bbc_snprintf(dst, cap, "%s", name)) < (int)cap;
+}
+
+static void add_file(walk_t *w, const char *name, size_t size)
+{
+    bbc_romscan_t *scan = w->scan;
+    bbc_romscan_entry_t *e;
+    size_t got = 0;
+
+    if (!rom_name(name) || !rom_size(size))
+    {
+        return;
+    }
+    if (scan->count == BBC_ROMSCAN_MAX)
+    {
+        scan->truncated = 1;
+        return;
+    }
+    e = &scan->entry[scan->count];
+    if (!join(e->path, sizeof(e->path), w->folder, name))
+    {
+        return;
+    }
+    for (int i = 0; i < scan->count; i++)
+    {
+        if (strcmp(scan->entry[i].path, e->path) == 0)
+        {
+            return;
+        }
+    }
+    if (w->read(w->context, e->path, scan->buffer, BBC_ROMSCAN_READ, &got) != 0)
+    {
+        return;
+    }
+    bbc_romscan_identify(scan->buffer, got, size, &e->info);
+    if (e->info.kind != BBC_ROMSCAN_UNKNOWN)
+    {
+        scan->count++;
+    }
+}
+
+static void walk_add(void *list, const char *name, int is_dir, size_t size)
+{
+    walk_t *w = list;
+
+    if (name[0] == '.' || strlen(name) >= NAME_MAX_LEN)
+    {
+        return;
+    }
+    if (!is_dir)
+    {
+        add_file(w, name, size);
+    }
+    else if (w->subs < SUBFOLDERS)
+    {
+        memcpy(w->sub[w->subs++], name, strlen(name) + 1u);
+    }
+}
+
+int bbc_romscan_folder(bbc_romscan_t *scan, bbc_romscan_list_fn list,
+                       bbc_romscan_read_fn read, void *context,
+                       const char *folder, int depth)
+{
+    walk_t w;
+
+    w.scan = scan;
+    w.read = read;
+    w.context = context;
+    w.folder = folder;
+    w.subs = 0;
+    if (list(context, folder, walk_add, &w) != 0)
+    {
+        return -1;
+    }
+    for (int i = 0; depth > 0 && i < w.subs; i++)
+    {
+        char path[BBC_ROMSCAN_PATH];
+
+        if (join(path, sizeof(path), folder, w.sub[i]))
+        {
+            (void)bbc_romscan_folder(scan, list, read, context, path, depth - 1);
+        }
+    }
+    return 0;
+}
+
+static int entry_before(const bbc_romscan_entry_t *a,
+                        const bbc_romscan_entry_t *b)
+{
+    int c = compare_nocase(a->info.title, b->info.title);
+
+    return c != 0 ? c < 0 : compare_nocase(a->path, b->path) < 0;
+}
+
+void bbc_romscan_sort(bbc_romscan_t *scan)
+{
+    for (int i = 1; i < scan->count; i++)
+    {
+        bbc_romscan_entry_t e = scan->entry[i];
+        int j = i;
+
+        for (; j > 0 && entry_before(&e, &scan->entry[j - 1]); j--)
+        {
+            scan->entry[j] = scan->entry[j - 1];
+        }
+        scan->entry[j] = e;
+    }
+}

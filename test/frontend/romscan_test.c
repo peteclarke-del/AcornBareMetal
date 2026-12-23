@@ -179,12 +179,100 @@ static void test_char_and_cartridge(void)
     CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
 }
 
+typedef struct {
+    const char *folder;
+    const char *name;
+    int is_dir;
+    size_t size;
+    int image; /* 0 sideways ROM, 1 operating system, 2 blank */
+} card_file_t;
+
+static const card_file_t k_card[] = {
+    {"roms", "BASIC.rom", 0, 0x4000, 0},
+    {"roms", "OS12.ROM", 0, 0x4000, 1},
+    {"roms", "notes.txt", 0, 0x4000, 0},
+    {"roms", "huge.rom", 0, 100000, 0},
+    {"roms", "blank.bin", 0, 0x4000, 2},
+    {"roms", ".hidden.rom", 0, 0x4000, 0},
+    {"roms", "tools", 1, 0, 0},
+    {"roms", "nodots", 0, 0x4000, 0},
+    {"roms/tools", "Aaa.ic01", 0, 0x4000, 0},
+    {"roms/tools", "more", 1, 0, 0},
+    {"roms/tools/more", "Deep.rom", 0, 0x4000, 0},
+    {"roms/tools/more", "deeper", 1, 0, 0},
+    {"roms/tools/more/deeper", "TooDeep.rom", 0, 0x4000, 0},
+};
+
+static int fake_list(void *context, const char *folder, bbc_romscan_add_fn add,
+                     void *list)
+{
+    int found = 0;
+
+    (void)context;
+    for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
+        if (strcmp(k_card[i].folder, folder) == 0) {
+            add(list, k_card[i].name, k_card[i].is_dir, k_card[i].size);
+            found = 1;
+        }
+    }
+    return found || strcmp(folder, "empty") == 0 ? 0 : -1;
+}
+
+static int fake_read(void *context, const char *path, uint8_t *buf, size_t cap,
+                     size_t *len)
+{
+    (void)context;
+    for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
+        char full[128];
+
+        snprintf(full, sizeof(full), "%s/%s", k_card[i].folder, k_card[i].name);
+        if (strcmp(full, path) == 0) {
+            memset(image, 0, sizeof(image));
+            if (k_card[i].image == 0) {
+                header(0, 0xC2, "Tool", "1.0");
+            } else if (k_card[i].image == 1) {
+                os_image(0, "Acorn OS", "OS 1.20");
+            }
+            *len = k_card[i].size < cap ? k_card[i].size : cap;
+            memcpy(buf, image, *len > sizeof(image) ? sizeof(image) : *len);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void test_scan(void)
+{
+    static bbc_romscan_t scan;
+
+    bbc_romscan_clear(&scan);
+    CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "roms", 2) == 0);
+    /* BASIC, OS12, nodots, Aaa.ic01 and Deep.rom: not the text file, the
+     * oversize one, the blank one, the hidden one or the third level. */
+    CHECK(scan.count == 5);
+    /* Finding them again adds nothing. */
+    CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "roms", 2) == 0);
+    CHECK(scan.count == 5);
+    bbc_romscan_sort(&scan);
+    CHECK(strcmp(scan.entry[0].info.title, "OS 1.20") == 0);
+    CHECK(scan.entry[0].info.kind == BBC_ROMSCAN_SYSTEM);
+    CHECK(strcmp(scan.entry[1].path, "roms/BASIC.rom") == 0 ||
+          strcmp(scan.entry[1].path, "roms/nodots") == 0);
+    CHECK(strcmp(scan.entry[1].info.title, "Tool") == 0);
+    /* Depth 0 stays in the folder; a missing folder is reported. */
+    bbc_romscan_clear(&scan);
+    CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "roms", 0) == 0);
+    CHECK(scan.count == 3);
+    CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "nothing", 1) == -1);
+}
+
 int main(void)
 {
     test_sideways();
     test_not_sideways();
     test_system();
     test_char_and_cartridge();
+    test_scan();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
