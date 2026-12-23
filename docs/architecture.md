@@ -253,7 +253,7 @@ The renderer applies the auxiliary palette after the original palette, so
 palette writes within a scanline take effect at the right pixel. The
 VideoNuLA support ROM and test discs come from the VideoNuLA pack.
 
-**Sound.** The SN76489 (`src/emulator/sn76489.c`) is written through the
+**Sound.** The SN76489 (`src/emulator/bbc/sn76489.c`) is written through the
 system VIA slow data bus and the addressable latch on Port B: latch bit 0
 going low writes the Port A byte, and Port A writes while it stays low are
 written too. It has three tone generators and one noise generator, clocked
@@ -328,7 +328,7 @@ goes in or Escape is pressed, as on a real Master. Images are stored as
 files on the SD card or read from a real drive through a Greaseweazle
 (section 7.7).
 
-The Model B has an Intel 8271 at `&FE80-&FE9F` instead (`src/emulator/i8271.c`),
+The Model B has an Intel 8271 at `&FE80-&FE9F` instead (`src/emulator/bbc/i8271.c`),
 which DFS 1.20 drives in non-DMA mode: every data byte and the final result
 raise INT, wired to NMI. DFS reads the 8271 status at reset and disables
 itself if the chip is missing. Drive select comes from the command's top two

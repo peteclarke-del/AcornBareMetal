@@ -1,4 +1,4 @@
-#include "../../src/emulator/bbc_machine.c"
+#include "../../../src/emulator/bbc/bbc_machine.c"
 
 #include <stdio.h>
 

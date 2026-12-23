@@ -4,7 +4,7 @@ CFLAGS ?= -std=c17 -O3 -DNDEBUG -flto -Wall -Wextra -Wpedantic
 LDFLAGS ?= -flto
 
 CPPFLAGS += -D_POSIX_C_SOURCE=200809L -DQE6502_NO_ABI=1 \
-            -Isrc/harness -Isrc/platform -Isrc/emulator -Isrc/emulator/shared -Isrc/frontend \
+            -Isrc/harness -Isrc/platform -Isrc/emulator -Isrc/emulator/shared -Isrc/emulator/bbc -Isrc/frontend \
             -Isrc/cpu/qe6502/include -Itest/cpu/klaus2m5
 
 HARNESS_SOURCES := \
@@ -22,14 +22,14 @@ HARNESS_SOURCES := \
 	src/emulator/elk_timing.c \
 	src/emulator/elk_text.c \
 	src/emulator/elk_keys.c \
-	src/emulator/bbc_machine.c \
-	src/emulator/bbc_video.c \
-	src/emulator/i8271.c \
+	src/emulator/bbc/bbc_machine.c \
+	src/emulator/bbc/bbc_video.c \
+	src/emulator/bbc/i8271.c \
 	src/emulator/shared/wd1770.c \
 	src/emulator/shared/sdcard.c \
 	src/emulator/shared/tape.c \
 	src/emulator/shared/mmc_volume.c \
-	src/emulator/sn76489.c src/emulator/shared/audio_ring.c \
+	src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/platform/platform_host.c \
 	src/cpu/qe6502/src/qe6502.c \
 	src/runner_main.c
@@ -69,8 +69,8 @@ RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
 RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
 RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
-MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
-	src/emulator/i8271.c src/emulator/shared/wd1770.c src/emulator/sn76489.c src/emulator/shared/audio_ring.c \
+MACHINE_SOURCES := src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_video.c \
+	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c \
 	src/emulator/elk_machine.c src/emulator/elk_exp.c src/emulator/elk_ap5.c src/emulator/elk_tape.c src/emulator/elk_ula.c src/emulator/elk_timing.c src/emulator/elk_text.c src/emulator/elk_keys.c \
@@ -104,9 +104,9 @@ unit: video keymap keysym canvas fps config menu des rfb fdc sdcard sound via ac
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
 
-$(VIDEO_TEST_BIN): test/video/video_test.c src/emulator/bbc_video.c src/emulator/bbc_video.h Makefile
+$(VIDEO_TEST_BIN): test/video/video_test.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_video.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/video/video_test.c src/emulator/bbc_video.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/video/video_test.c src/emulator/bbc/bbc_video.c -o $@ $(LDFLAGS)
 
 keymap: $(KEYMAP_TEST_BIN)
 	$(KEYMAP_TEST_BIN)
@@ -125,9 +125,9 @@ $(KEYSYM_TEST_BIN): test/frontend/keysym_test.c src/frontend/bbc_keysym.c src/fr
 canvas: $(CANVAS_TEST_BIN)
 	$(CANVAS_TEST_BIN)
 
-$(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_canvas.h src/frontend/bbc_menu.h src/frontend/bbc_config.h src/emulator/bbc_video.c $(HARNESS_HEADERS) Makefile
+$(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_canvas.h src/frontend/bbc_menu.h src/frontend/bbc_config.h src/emulator/bbc/bbc_video.c $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/emulator/bbc_video.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/emulator/bbc/bbc_video.c -o $@ $(LDFLAGS)
 
 fps: $(FPS_TEST_BIN)
 	$(FPS_TEST_BIN)
@@ -172,9 +172,9 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
 	$(WD1770_TEST_BIN)
 
-$(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/i8271.c src/emulator/i8271.h Makefile
+$(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/bbc/i8271.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/i8271.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/bbc/i8271.c -o $@ $(LDFLAGS)
 
 elkap5: $(ELK_AP5_TEST_BIN)
 	$(ELK_AP5_TEST_BIN)
@@ -235,9 +235,9 @@ $(ACORN_TEST_BIN): test/emulator/shared/acorn_machine_test.c $(MACHINE_SOURCES) 
 via: $(VIA_TEST_BIN)
 	$(VIA_TEST_BIN)
 
-$(VIA_TEST_BIN): test/emulator/via_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(VIA_TEST_BIN): test/emulator/bbc/via_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/via_test.c $(filter-out src/emulator/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/via_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 sdcard: $(SDCARD_TEST_BIN)
 	rm -rf $(SDCARD_SCRATCH)
@@ -253,9 +253,9 @@ $(SDCARD_TEST_BIN): test/emulator/shared/sdcard_test.c src/emulator/shared/sdcar
 sound: $(SOUND_TEST_BIN)
 	$(SOUND_TEST_BIN)
 
-$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/shared/audio_ring.c src/emulator/shared/audio_ring.h src/emulator/sn76489.h Makefile
+$(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c src/emulator/shared/audio_ring.h src/emulator/bbc/sn76489.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/sn76489.c src/emulator/shared/audio_ring.c -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c -o $@ $(LDFLAGS) -lm
 
 $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h Makefile
 	mkdir -p $(BUILD_DIR)
