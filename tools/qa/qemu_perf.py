@@ -262,7 +262,7 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
     env = dict(os.environ, QEMU_SD=str(card), QEMU_SERIAL=str(serial),
                QEMU_MONITOR=str(monitor_path),
                QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "1500"),
-               QEMU_EXTRA=f"-icount {ICOUNT} -plugin {plugin}")
+               QEMU_EXTRA=f"-icount {ICOUNT}", QEMU_PLUGIN=plugin)
     trigger.unlink(missing_ok=True)
     shots = []
     started = time.monotonic()

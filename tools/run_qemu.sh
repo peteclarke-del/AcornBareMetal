@@ -24,7 +24,9 @@
 #   QEMU_BIN      qemu-system-aarch64 to run (default: build/qemu from
 #                 tools/build_qemu.sh if present, else the one on PATH)
 #   QEMU_EXTRA    more QEMU arguments, split on spaces (for instance -icount
-#                 and -plugin from tools/qa/qemu_perf.py)
+#                 from tools/qa/qemu_perf.py)
+#   QEMU_PLUGIN   a TCG plugin and its arguments, passed as one -plugin
+#                 argument, so its path may contain spaces
 #   EMU_LOCK      lock file shared by emulator runs on this machine
 #                 (default emu.lock in the system temp folder)
 set -euo pipefail
@@ -77,6 +79,10 @@ MONITOR_OPT=()
 if [ -n "${QEMU_MONITOR:-}" ]; then
     MONITOR_OPT=(-monitor "unix:$QEMU_MONITOR,server,nowait")
 fi
+PLUGIN_OPT=()
+if [ -n "${QEMU_PLUGIN:-}" ]; then
+    PLUGIN_OPT=(-plugin "$QEMU_PLUGIN")
+fi
 NET_OPT=()
 if [ -n "${QEMU_VNC_PORT:-}" ]; then
     NET_OPT=(-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$QEMU_VNC_PORT-:5900"
@@ -96,6 +102,7 @@ flock "$LOCK" timeout "${QEMU_TIMEOUT:-600}" "$QEMU" \
     -semihosting \
     "${MONITOR_OPT[@]}" \
     "${NET_OPT[@]}" \
+    "${PLUGIN_OPT[@]}" \
     ${QEMU_EXTRA:-} \
     -display "$DISPLAY_OPT"
 status=$?
