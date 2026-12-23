@@ -96,7 +96,9 @@ menu switches between them.
   scans the card (the `roms` folder and the folders below it, the card's root
   and the folders of the configured ROMs) and lists the system, character and
   sideways ROM images it finds by their titles; "Sideways ROMs/RAM" shows what
-  each slot holds and which slots take a ROM, RAM or neither.
+  each slot holds and which slots take a ROM, RAM or neither. "Insert a
+  ROM" picks a detected sideways ROM first and then asks which slot to put it
+  in, showing what each slot would replace.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

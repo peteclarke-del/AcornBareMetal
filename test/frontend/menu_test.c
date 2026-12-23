@@ -826,6 +826,66 @@ static void test_electron_slots(void)
     CHECK(screen_has("<sideways RAM>"));
 }
 
+static void test_insert_rom(void)
+{
+    const bbc_config_model_t *m;
+
+    open_menu();
+    m = &menu.edit.model[BBC_MODEL_B];
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    CHECK(selected("Insert a ROM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    /* The sideways ROMs found, and nothing else: not a list for a slot. */
+    CHECK(screen_has("Acorn BBC Model B - insert a ROM"));
+    CHECK(has_row("BASIC 2.00", "BASIC2.ROM") && has_row("DFS 2.26", "DFS226.ROM"));
+    CHECK(has_row("View 2.26", "VIEW.ROM"));
+    CHECK(!screen_has("<empty>") && !screen_has("<browse") &&
+          !screen_has("MOS 3.20"));
+    /* Choosing one asks which slot; the rows say what they would replace. */
+    go("DFS 2.26");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("insert into which slot"));
+    CHECK(has_row("Slot 15", "BASIC 2.00 (replace)"));
+    CHECK(has_row("Slot 4", "empty") && !has_row("Slot 4", "replace"));
+    CHECK(menu.slot_count == BBC_MACHINE_SLOT_COUNT);
+    /* Back cancels without changing a slot. */
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(screen_has("insert a ROM") && m->slot[4].kind == BBC_SLOT_EMPTY);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(go("Slot 4"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    /* It lands in the slot, and the slot page shows it. */
+    CHECK(m->slot[4].kind == BBC_SLOT_ROM &&
+          strcmp(m->slot[4].path, "roms/DFS226.ROM") == 0);
+    CHECK(screen_has("sideways ROMs and RAM") && menu.depth == 2);
+    CHECK(selected("Slot 4") && has_row("Slot 4", "DFS 2.26  DFS226.ROM"));
+    /* A slot with a ROM or RAM is replaced. */
+    go("Insert a ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    go("View 2.26");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(has_row("Slot 4", "DFS 2.26 (replace)"));
+    go("Slot 15");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(strcmp(m->slot[15].path, "roms/Electron/VIEW.ROM") == 0);
+    CHECK(has_row("Slot 15", "View 2.26  VIEW.ROM"));
+
+    /* On the Electron slots 8 and 9 are not offered. */
+    open_menu();
+    choose("Machine");
+    go("Acorn Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.slot_count == BBC_MACHINE_SLOT_COUNT - 2);
+    CHECK(!screen_has("Slot 9") && !screen_has("Slot 8"));
+    CHECK(has_row("Slot 12", "Plus 1") && has_row("Slot 10", "BASIC"));
+}
+
 static void test_navigation(void)
 {
     open_menu();
@@ -876,6 +936,7 @@ int main(void)
     test_mmb_fault();
     test_electron_expansions();
     test_electron_slots();
+    test_insert_rom();
     test_message_box();
     test_usb_keys();
     test_navigation();

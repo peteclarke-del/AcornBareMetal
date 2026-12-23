@@ -138,6 +138,10 @@ typedef struct
     int scanned;
     int pick[BBC_ROMSCAN_MAX];
     int pick_count;
+    /* "Insert a ROM": the scan entry chosen, and the slots that can take it. */
+    int insert_rom;
+    int slot_pick[BBC_MACHINE_SLOT_COUNT];
+    int slot_count;
 
     char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
     uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS];

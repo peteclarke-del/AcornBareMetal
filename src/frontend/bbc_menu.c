@@ -19,6 +19,7 @@ enum
     PAGE_SETTINGS,
     PAGE_BROWSE,
     PAGE_PICK,
+    PAGE_INSERT_SLOT,
     PAGE_COUNT
 };
 
@@ -47,6 +48,7 @@ enum
     I_PICK_EMPTY,
     I_PICK_RAM,
     I_PICK_BROWSE,
+    I_INSERT,
     I_OPEN = 100
 };
 
@@ -64,8 +66,15 @@ enum
     T_MMB,
     T_SYSTEM,
     T_FONT,
-    T_SLOT0
+    T_SLOT0,
+    /* The list of ROMs to insert, which then asks for a slot. */
+    T_INSERT = T_SLOT0 + BBC_MACHINE_SLOT_COUNT
 };
+
+static int target_is_slot(int target)
+{
+    return target >= T_SLOT0 && target < T_INSERT;
+}
 
 #define LIST_ROW 2
 #define LIST_ROWS (BBC_MENU_ROWS - LIST_ROW - 2)
@@ -219,6 +228,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
 static void pick_row(const bbc_menu_t *menu, int i, row_t *r);
 static int pick_extra(const bbc_menu_t *menu);
+static void insert_row(const bbc_menu_t *menu, int i, row_t *r);
 
 /* Rows on the pages built from a fixed list. */
 enum
@@ -243,7 +253,7 @@ static int page_count(const bbc_menu_t *menu)
     case PAGE_ROMS:
         return R_COUNT;
     case PAGE_SLOTS:
-        return BBC_MACHINE_SLOT_COUNT;
+        return 1 + BBC_MACHINE_SLOT_COUNT;
     case PAGE_EXPANSIONS:
         return EXPANSION_ROWS;
     case PAGE_RESET:
@@ -255,7 +265,10 @@ static int page_count(const bbc_menu_t *menu)
     case PAGE_BROWSE:
         return menu->entry_count;
     case PAGE_PICK:
-        return pick_extra(menu) + menu->pick_count + 1;
+        return pick_extra(menu) + menu->pick_count +
+               (menu->target == T_INSERT ? 0 : 1);
+    case PAGE_INSERT_SLOT:
+        return menu->slot_count;
     default:
         return MAIN_ROWS;
     }
@@ -290,6 +303,9 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_PICK:
         pick_row(menu, i, r);
+        break;
+    case PAGE_INSERT_SLOT:
+        insert_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -705,7 +721,7 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
         menu->running.drive[menu->drive] = menu->edit.drive[menu->drive];
         return BBC_MENU_DRIVE;
     }
-    if (menu->target >= T_SLOT0)
+    if (target_is_slot(menu->target))
     {
         edit_model(menu)->slot[menu->target - T_SLOT0].kind = BBC_SLOT_ROM;
     }
@@ -889,7 +905,7 @@ static void open_pick(bbc_menu_t *menu, int target)
 static void choose_rom(bbc_menu_t *menu, const char *path)
 {
     set_text(target_path(menu, menu->target), BBC_CONFIG_PATH_MAX, path);
-    if (menu->target >= T_SLOT0)
+    if (target_is_slot(menu->target))
     {
         edit_model(menu)->slot[menu->target - T_SLOT0].kind =
             path[0] != '\0' ? BBC_SLOT_ROM : BBC_SLOT_EMPTY;
@@ -928,6 +944,33 @@ static bbc_menu_action_t protect(bbc_menu_t *menu, int unit)
     return drive_changed(menu, unit);
 }
 
+/* The slots the chosen ROM can go in, highest first, as a list to pick from. */
+static void open_insert_slots(bbc_menu_t *menu)
+{
+    menu->slot_count = 0;
+    for (int slot = BBC_MACHINE_SLOT_COUNT - 1; slot >= 0; slot--)
+    {
+        if (bbc_config_slot_rule(menu->edit.machine, slot) !=
+            BBC_SLOT_RULE_LOCKED)
+        {
+            menu->slot_pick[menu->slot_count++] = slot;
+        }
+    }
+    push_page(menu, PAGE_INSERT_SLOT, 0);
+}
+
+/* Put the chosen ROM in a slot, and show the sideways page with it there. */
+static void insert_rom(bbc_menu_t *menu, int slot)
+{
+    bbc_config_slot_t *s = &edit_model(menu)->slot[slot];
+
+    set_text(s->path, sizeof(s->path), menu->scan->entry[menu->insert_rom].path);
+    s->kind = BBC_SLOT_ROM;
+    pop_page(menu);
+    pop_page(menu);
+    go_page(menu, PAGE_SLOTS, BBC_MACHINE_SLOT_COUNT - slot);
+}
+
 /* Carry out a row's action for Enter (and Delete, which empties it). *used
  * says whether the key meant anything here. */
 static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
@@ -942,12 +985,12 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         {
             return detach(menu, r->arg);
         }
-        if (r->id == I_ROM)
+        if (r->id == I_ROM && r->arg != T_INSERT)
         {
             int target = r->arg;
 
             memset(target_path(menu, target), 0, BBC_CONFIG_PATH_MAX);
-            if (target >= T_SLOT0)
+            if (target_is_slot(target))
             {
                 m->slot[target - T_SLOT0].kind = BBC_SLOT_EMPTY;
             }
@@ -999,7 +1042,16 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         open_pick(menu, r->arg);
         return BBC_MENU_NONE;
     case I_PICK:
+        if (menu->target == T_INSERT)
+        {
+            menu->insert_rom = r->arg;
+            open_insert_slots(menu);
+            return BBC_MENU_NONE;
+        }
         choose_rom(menu, menu->scan->entry[r->arg].path);
+        return BBC_MENU_NONE;
+    case I_INSERT:
+        insert_rom(menu, r->arg);
         return BBC_MENU_NONE;
     case I_PICK_EMPTY:
         choose_rom(menu, "");
@@ -1037,7 +1089,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
 static int ram_key(bbc_menu_t *menu, int key, const row_t *r)
 {
     if ((key == 'r' || key == 'R') && r->id == I_ROM && r->enabled &&
-        r->arg >= T_SLOT0 &&
+        target_is_slot(r->arg) &&
         bbc_config_slot_rule(menu->edit.machine, r->arg - T_SLOT0) !=
             BBC_SLOT_RULE_ROM_ONLY)
     {
@@ -1352,8 +1404,8 @@ static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
 static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
-    int slot = BBC_MACHINE_SLOT_COUNT - 1 - i;
-    const bbc_config_slot_t *s = &m->slot[slot];
+    int slot = BBC_MACHINE_SLOT_COUNT - i;
+    const bbc_config_slot_t *s;
     const char *hardware = bbc_config_slot_label(menu->edit.machine, slot);
     const char *builtin = bbc_config_slot_builtin(menu->edit.machine, slot);
     bbc_slot_rule_t rule = bbc_config_slot_rule(menu->edit.machine, slot);
@@ -1361,6 +1413,14 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     char label[24];
     char value[BBC_CONFIG_PATH_MAX];
 
+    if (i == 0)
+    {
+        set_row(r, ROW_SUBMENU, "Insert a ROM", "");
+        r->id = I_ROM;
+        r->arg = T_INSERT;
+        return;
+    }
+    s = &m->slot[slot];
     if (hardware != NULL && rule != BBC_SLOT_RULE_LOCKED)
     {
         (void)bbc_snprintf(label, sizeof(label), "Slot %d  %s", slot, hardware);
@@ -1404,7 +1464,7 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
 
 static int pick_extra(const bbc_menu_t *menu)
 {
-    if (menu->target < T_SLOT0)
+    if (!target_is_slot(menu->target))
     {
         return 0;
     }
@@ -1414,12 +1474,55 @@ static int pick_extra(const bbc_menu_t *menu)
                : 2;
 }
 
+static void insert_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    int slot = menu->slot_pick[i];
+    const bbc_config_slot_t *s = &menu->edit.model[menu->edit.machine].slot[slot];
+    const char *builtin = bbc_config_slot_builtin(menu->edit.machine, slot);
+    const char *hardware = bbc_config_slot_label(menu->edit.machine, slot);
+    const bbc_romscan_entry_t *found;
+    char label[24];
+    char value[BBC_CONFIG_PATH_MAX];
+
+    if (hardware != NULL)
+    {
+        (void)bbc_snprintf(label, sizeof(label), "Slot %d  %s", slot, hardware);
+    }
+    else
+    {
+        (void)bbc_snprintf(label, sizeof(label), "Slot %d", slot);
+    }
+    if (s->kind == BBC_SLOT_RAM)
+    {
+        (void)bbc_snprintf(value, sizeof(value), "sideways RAM (replace)");
+    }
+    else if (s->kind == BBC_SLOT_ROM)
+    {
+        found = scan_find(menu, s->path);
+        (void)bbc_snprintf(value, sizeof(value), "%s%s%s (replace)",
+                           found != NULL ? found->info.title : base_name(s->path),
+                           found != NULL ? " " : "",
+                           found != NULL ? found->info.version : "");
+    }
+    else if (builtin != NULL)
+    {
+        (void)bbc_snprintf(value, sizeof(value), "%s (replace)", builtin);
+    }
+    else
+    {
+        (void)bbc_snprintf(value, sizeof(value), "empty");
+    }
+    set_row(r, ROW_ITEM, label, value);
+    r->id = I_INSERT;
+    r->arg = slot;
+}
+
 static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     int extra = pick_extra(menu);
     const bbc_config_slot_t *slot =
-        menu->target >= T_SLOT0 ? &m->slot[menu->target - T_SLOT0] : NULL;
+        target_is_slot(menu->target) ? &m->slot[menu->target - T_SLOT0] : NULL;
 
     if (i < extra)
     {
@@ -1432,7 +1535,8 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
         const bbc_romscan_entry_t *e = &menu->scan->entry[menu->pick[i - extra]];
         const char *current = menu->target == T_SYSTEM  ? m->system_rom
                               : menu->target == T_FONT ? m->font_rom
-                                                       : slot->path;
+                              : slot != NULL           ? slot->path
+                                                       : "";
         char label[48];
         char value[BBC_CONFIG_PATH_MAX];
 
@@ -1451,7 +1555,7 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
         set_row(r, ROW_RADIO, label, value);
         r->id = I_PICK;
         r->arg = menu->pick[i - extra];
-        r->on = strcmp(current, e->path) == 0 &&
+        r->on = current[0] != '\0' && strcmp(current, e->path) == 0 &&
                 (slot == NULL || slot->kind == BBC_SLOT_ROM);
     }
     else
@@ -1579,13 +1683,18 @@ static const char *page_title(const bbc_menu_t *menu)
     static const char *const k_titles[PAGE_COUNT] = {
         "main menu",  "machine", "disc drives",        "ROMs and RAM",
         "sideways ROMs and RAM", "expansions", "reset",
-        "display and remote", "settings", "choose a file"};
+        "display and remote", "settings", "choose a file", "", ""};
 
+    if (menu->page == PAGE_INSERT_SLOT)
+    {
+        return "insert into which slot";
+    }
     if (menu->page == PAGE_PICK)
     {
-        return menu->target == T_SYSTEM ? "system ROM"
-               : menu->target == T_FONT ? "character ROM"
-                                        : "sideways ROM";
+        return menu->target == T_INSERT   ? "insert a ROM"
+               : menu->target == T_SYSTEM ? "system ROM"
+               : menu->target == T_FONT   ? "character ROM"
+                                          : "sideways ROM";
     }
     return k_titles[menu->page];
 }

@@ -38,6 +38,7 @@ SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
+SLOT_PICTURE = BUILD / "qemu-menu-slots.ppm"
 FAIL_PICTURE = BUILD / "qemu-menu-fail.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
@@ -79,7 +80,7 @@ def make_rom(title: bytes = b"QA Test ROM") -> bytes:
     at = 9 + len(title) + 1
     rom[at:at + 4] = b"1.00"
     rom[7] = at + 4
-    rom[at + 5:at + 13] = b"(C)QA"
+    rom[at + 5:at + 10] = b"(C)QA"
     return bytes(rom)
 
 
@@ -219,6 +220,24 @@ def open_page(machine: Machine, page: str) -> None:
     machine.key("ret")
 
 
+def insert_test_rom(machine: Machine) -> None:
+    """Insert the card's QA ROM into slot 4 by choosing the ROM first, then
+    come back to the main menu so the settings can be saved with it."""
+    open_page(machine, "roms")
+    machine.key("down", 2)  # Sideways ROMs/RAM
+    machine.key("ret")
+    machine.key("ret")      # Insert a ROM
+    time.sleep(3)           # the card is scanned
+    machine.key("q")
+    machine.key("ret")
+    machine.key("down", 11)  # slots are listed 15 down to 0
+    machine.key("ret")
+    time.sleep(1)
+    machine.command(f'screendump "{SLOT_PICTURE}"')
+    machine.key("backspace", 2)
+    machine.key("down", MAIN["settings"] - MAIN["roms"])
+
+
 def switch_on_fps(machine: Machine) -> None:
     """Turn the frame rate counter on from the menu and look for it."""
     machine.command(f'screendump "{FPS_BEFORE}"')
@@ -307,8 +326,9 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
 
     machine.key("f11")
     machine.wait_for("menu: open")
-    open_page(machine, "settings")
-    machine.key("ret")
+    insert_test_rom(machine)
+    machine.key("ret")  # the Settings page
+    machine.key("ret")  # Save settings
     machine.wait_for("menu: Saved to config/acorn.ini")
     time.sleep(1)
     machine.command(f'screendump "{BOX_PICTURE}"')
@@ -358,7 +378,8 @@ def check_card(have_mmfs: bool) -> list[str]:
             problems.append(f"{MMB} disc 0 does not list the saved file Y")
         if len(mmb) != make_mmb.HEADER_SIZE + 2 * make_mmb.DISC_SIZE:
             problems.append(f"{MMB} changed size")
-    for line in ("machine = modelb", "fps = on", f"drive0 = {DISC}"):
+    for line in ("machine = modelb", "fps = on", f"drive0 = {DISC}",
+                 "slot4 = roms/QAROM.ROM"):
         if line not in config.splitlines():
             problems.append(f"config/acorn.ini lacks '{line}'")
     return problems
