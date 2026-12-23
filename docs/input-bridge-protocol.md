@@ -145,7 +145,7 @@ into a HID usage and sends 8-byte boot reports. It works on a PC, in firmware,
 and on the Pi without the vendor driver.
 
 The mapping is positional, as the emulator's own keyboard map is (V:
-`bbc_keymap.c` maps a UK keyboard by key position; F12 is BREAK, End is COPY,
+`bbc_keymap.c` maps a UK keyboard by key position; F12 and Pause are BREAK, End is COPY,
 F10 is f0). It is set per keyboard profile in the bridge firmware.
 
 ### Electron
@@ -329,7 +329,11 @@ loop never calls a blocking USB function.
   existing key queue keeps a release at least two keyboard scans after the
   press, as MOS needs (V). An older snapshot (by `seq`, signed 16-bit
   comparison) is dropped.
-- The BREAK bit's edges become the emulator's BREAK pseudo-key.
+- The BREAK bit is a BREAK source like USB F12 and Pause. While it is set
+  the machine stands still; clearing it within 2 s does the BREAK reset, and
+  holding it for 2 s opens the menu (or closes it) with no reset. This is how
+  a real keyboard, which has no F11, reaches the menu. Alt+M does the same
+  on a USB keyboard and needs no bridge support.
 - `links` are written into IKN &02 to &09 of row 0 and held, without raising
   the keyboard interrupt, as for SHIFT and CTRL on that row (U).
 - On a profile 1 or 5 snapshot the emulator maps cells into its Electron or

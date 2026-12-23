@@ -91,7 +91,12 @@ menu switches between them.
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
   box on switches. Up and Down move and wrap, a letter jumps to the next row
   that starts with it, Enter or Right opens a row, Left or Backspace goes up
-  a page, and Esc or F11 closes the menu from any page. Errors and notices
+  a page, and Esc or F11 closes the menu from any page. A keyboard with no
+  F11, such as a real BBC or Electron keyboard, uses Alt+M or holds BREAK
+  for two seconds, which opens the menu and, held again, closes it. BREAK
+  holds the machine still while it is down: a short press resets it on
+  release (SHIFT+BREAK and CTRL+BREAK work), a two second hold resets
+  nothing. Pause is BREAK too. Errors and notices
   appear in a framed box that any key dismisses. Under ROMs and RAM the menu
   scans the card (the `roms` folder, or the one `rom_folder` names in
   `config/acorn.ini`, and the folders below it, the card's root
@@ -345,9 +350,9 @@ vncviewer localhost:5900
 ```
 
 Viewer keys map by character, not position: typing `"` gives `"` whatever
-the viewer's layout. F1 to F9 are f1 to f9, F10 is f0, F12 is BREAK, End is
-COPY and F11 opens the menu, which works from the viewer as it does on the
-Pi. Clipboard text pasted into the viewer is typed into the machine, with
+the viewer's layout. F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are
+BREAK, End is COPY, and F11, Alt+M or a two second hold of BREAK opens the
+menu, which works from the viewer as it does on the Pi. Clipboard text pasted into the viewer is typed into the machine, with
 newlines as RETURN. Sound stays on the Pi's HDMI.
 
 Encoding runs on core 3; the emulation loop only draws the frame into a
@@ -371,7 +376,8 @@ make qemu-perf         # instructions per field in fixed scenarios, against a ba
 
 `make qemu-live` writes `build/live-sd.img` with the ROMs and boots it. The
 keyboard maps by position on a UK layout: F1 to F9 are f1 to f9, F10 is f0,
-F11 opens the menu, F12 is BREAK and End is COPY. QEMU emulates the Pi well
+F11 or Alt+M opens the menu, F12 and Pause are BREAK (held for two seconds
+they open it too) and End is COPY. QEMU emulates the Pi well
 below full speed, so the machine runs slower than a real one there.
 
 `make qemu-vnc` needs a QEMU whose dwc2 USB host controller completes NAKed
