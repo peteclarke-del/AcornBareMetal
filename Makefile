@@ -54,6 +54,8 @@ SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 SDCARD_TEST_BIN := $(BUILD_DIR)/sdcard-test
 SDCARD_SCRATCH ?= $(BUILD_DIR)/sdcard-scratch
 VIA_TEST_BIN := $(BUILD_DIR)/via-test
+VIA_TRACE_BBC_BIN := $(BUILD_DIR)/via-trace-bbc-test
+VIA_TRACE_AP5_BIN := $(BUILD_DIR)/via-trace-ap5-test
 ACORN_TEST_BIN := $(BUILD_DIR)/acorn-test
 ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
@@ -77,7 +79,7 @@ MACHINE_SOURCES := src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_video.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config romscan menu des rfb fdc sound via acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config romscan menu des rfb fdc sound via viatrace acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -100,7 +102,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym canvas fps config romscan menu des rfb fdc sdcard sound via acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
+unit: video keymap keysym canvas fps config romscan menu des rfb fdc sdcard sound via viatrace acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -246,6 +248,18 @@ via: $(VIA_TEST_BIN)
 $(VIA_TEST_BIN): test/emulator/bbc/via_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/via_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+
+viatrace: $(VIA_TRACE_BBC_BIN) $(VIA_TRACE_AP5_BIN)
+	$(VIA_TRACE_BBC_BIN)
+	$(VIA_TRACE_AP5_BIN)
+
+$(VIA_TRACE_BBC_BIN): test/emulator/shared/via_trace_bbc_test.c test/emulator/shared/via_trace.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via_trace_bbc_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+
+$(VIA_TRACE_AP5_BIN): test/emulator/shared/via_trace_ap5_test.c test/emulator/shared/via_trace.h src/emulator/electron/elk_ap5.c src/emulator/electron/elk_ap5.h src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via_trace_ap5_test.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
 
 sdcard: $(SDCARD_TEST_BIN)
 	rm -rf $(SDCARD_SCRATCH)
