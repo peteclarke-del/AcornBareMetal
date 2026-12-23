@@ -123,6 +123,7 @@ static void test_special(void)
     CHECK(bbc(0xFFC8, &shift) == BBC_KEY_NONE);
     CHECK(bbc(0xFFC7, &shift) == 0x20);
     CHECK(bbc(0xFFC9, &shift) == BBC_KEY_BREAK);
+    CHECK(bbc(0xFF13, &shift) == BBC_KEY_BREAK);
     CHECK(bbc(0xFF57, &shift) == 0x69);
     CHECK(bbc(0xFFE1, &shift) == 0 && bbc(0xFFE2, &shift) == 0);
     CHECK(bbc(0xFFE3, &shift) == 1 && bbc(0xFFE4, &shift) == 1);

@@ -7,7 +7,7 @@
  *
  * Keys map by position on a UK PC keyboard: the key in the place of a BBC
  * key presses that key, so shifted symbols follow the BBC legends. The
- * function keys F1 to F9 are f1 to f9, F10 is f0, F12 is BREAK and End is
+ * function keys F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are BREAK and End is
  * COPY. */
 
 #define BBC_KEY_NONE (-1)

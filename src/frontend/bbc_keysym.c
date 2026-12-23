@@ -107,6 +107,8 @@ int bbc_keysym_bbc(uint32_t keysym, int *shift)
         return 0x79; /* right */
     case 0xFF54u:
         return 0x29; /* down */
+    case 0xFF13u:
+        return BBC_KEY_BREAK; /* Pause */
     case 0xFF57u:
         return 0x69; /* COPY */
     case 0xFFE1u:

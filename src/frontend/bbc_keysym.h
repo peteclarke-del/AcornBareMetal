@@ -10,7 +10,7 @@
  * Unlike the USB map, which goes by position, these keys go by character:
  * a keysym for a printable character gives the BBC key whose legend shows
  * that character, and whether the BBC SHIFT key must be down for it. The
- * function keys F1 to F9 are f1 to f9, F10 is f0, F12 is BREAK and End is
+ * function keys F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are BREAK and End is
  * COPY. F11 is the menu hotkey and is no BBC key. */
 
 #define BBC_KEYSYM_F11 0xFFC8u

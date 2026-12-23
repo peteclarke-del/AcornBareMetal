@@ -53,6 +53,7 @@ static void test_mapping(void)
     CHECK(bbc_keymap_usb(0x3A) == 0x71, "f1");
     CHECK(bbc_keymap_usb(0x43) == 0x20, "f0 on F10");
     CHECK(bbc_keymap_usb(0x45) == BBC_KEY_BREAK, "break on F12");
+    CHECK(bbc_keymap_usb(0x48) == BBC_KEY_BREAK, "break on Pause");
     CHECK(bbc_keymap_usb(0x50) == 0x19, "cursor left");
     CHECK(bbc_keymap_usb(0x4D) == 0x69, "copy on End");
     CHECK(bbc_keymap_usb(0x64) == 0x78, "UK backslash");
