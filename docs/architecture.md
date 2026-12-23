@@ -800,7 +800,7 @@ under `test/emulator/` in the same layout:
 | Folder | Holds |
 | --- | --- |
 | `shared/` | code more than one machine uses: the machine handle (`acorn_machine.c`), the 6522 VIA core (`via6522.c`), the WD1770, the SD card and its FAT volume, cassette bit timing and the audio sample ring |
-| `bbc/` | the BBC Micro family (Model B, B+ and Master 128 in one core), its video, the 8271 and the SN76489; `bbc_machine_internal.h` holds the core's private state for the files that implement it, and `bbc_rtc.c` the Master 128 clock and CMOS RAM |
+| `bbc/` | the BBC Micro family (Model B, B+ and Master 128 in one core), its video, the 8271 and the SN76489; `bbc_machine_internal.h` holds the core's private state for the files that implement it, `bbc_rtc.c` the Master 128 clock and CMOS RAM, and `bbc_sound.c` the sound chip catch-up |
 | `electron/` | the Electron core, its ULA, keyboard, cassette and expansions |
 
 A chip or module moves to `shared/` once a second machine uses it. Each folder

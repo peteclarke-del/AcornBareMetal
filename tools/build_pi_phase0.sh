@@ -121,6 +121,7 @@ OBJS := \\
 	src/emulator/electron/elk_keys.o \\
 	src/emulator/bbc/bbc_machine.o \\
 	src/emulator/bbc/bbc_rtc.o \\
+	src/emulator/bbc/bbc_sound.o \\
 	src/emulator/bbc/bbc_video.o \\
 	src/emulator/bbc/i8271.o \\
 	src/emulator/shared/via6522.o \\

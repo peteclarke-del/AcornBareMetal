@@ -141,27 +141,6 @@ static uint8_t system_slow_read(bbc_machine_t *m, const via6522_t *v)
     return v->ora;
 }
 
-/* Run the sound chip up to the current cycle; it ticks every 8 cycles. */
-static void sound_catch_up(bbc_machine_t *m)
-{
-    uint64_t ticks = (m->cycles - m->sound_cycles) / 8u;
-
-    if (ticks != 0u)
-    {
-        m->sound_cycles += ticks * 8u;
-        sn76489_run(&m->sound, (uint32_t)ticks);
-    }
-}
-
-/* The SN76489 takes the slow data bus while latch bit 0 holds its write
- * enable low. */
-static void sound_bus_write(bbc_machine_t *m, const via6522_t *v)
-{
-    sound_catch_up(m);
-    sn76489_write(&m->sound,
-                  (uint8_t)((v->ora & v->ddra) | (uint8_t)~v->ddra));
-}
-
 static void system_via_port_b_write(bbc_machine_t *m, via6522_t *v,
                                     uint8_t value)
 {
@@ -174,7 +153,7 @@ static void system_via_port_b_write(bbc_machine_t *m, via6522_t *v,
     m->via_latch[idx] = (uint8_t)((value >> 3) & 1u);
     if (idx == 0 && was != 0u && m->via_latch[0] == 0u)
     {
-        sound_bus_write(m, v);
+        bbc_sound_bus_write(m, v);
     }
     if (m->model != BBC_MODEL_MASTER128)
     {
@@ -325,7 +304,7 @@ static void via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         if (is_user == 0 && m->system_rom_active != 0 &&
             m->via_latch[0] == 0u)
         {
-            sound_bus_write(m, v);
+            bbc_sound_bus_write(m, v);
         }
         if (is_user == 0 && m->system_rom_active != 0 &&
             m->via_latch[3] == 0u &&
@@ -363,7 +342,7 @@ static void via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
             m->via_latch[0] == 0u &&
             (uint8_t)((v->ora & v->ddra) | (uint8_t)~v->ddra) != old_bus)
         {
-            sound_bus_write(m, v);
+            bbc_sound_bus_write(m, v);
         }
         break;
     }
@@ -2116,18 +2095,7 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     {
         step_cpu(machine);
     }
-    sound_catch_up(machine);
-}
-
-size_t bbc_machine_take_audio(bbc_machine_t *machine, int16_t *out,
-                              size_t cap)
-{
-    if (machine == NULL)
-    {
-        return 0;
-    }
-    sound_catch_up(machine);
-    return sn76489_take(&machine->sound, out, cap);
+    bbc_sound_catch_up(machine);
 }
 
 void bbc_machine_run_field(bbc_machine_t *machine)
