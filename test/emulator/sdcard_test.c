@@ -28,6 +28,7 @@ typedef struct
 {
     uint8_t *data;
     uint64_t size;
+    int fail;
 } mem_t;
 
 typedef struct
@@ -46,17 +47,29 @@ static int ram_read(void *ctx, uint32_t lba, uint8_t *buf)
     return 0;
 }
 
+static int ram_write(void *ctx, uint32_t lba, const uint8_t *buf)
+{
+    mem_t *m = ctx;
+
+    if (m->fail || (uint64_t)(lba + 1u) * 512u > m->size)
+        return -1;
+    memcpy(m->data + (uint64_t)lba * 512u, buf, 512);
+    return 0;
+}
+
 static void rig_init(rig_t *r, uint64_t size)
 {
     sdcard_dev_t dev;
 
     r->mem.data = malloc(size);
     r->mem.size = size;
+    r->mem.fail = 0;
     for (uint64_t i = 0; i < size; i++)
         r->mem.data[i] = pattern(i);
     memset(&dev, 0, sizeof dev);
     dev.ctx = &r->mem;
     dev.read_block = ram_read;
+    dev.write_block = ram_write;
     dev.blocks = (uint32_t)(size / 512u);
     sdcard_init(&r->card, &dev);
 }
@@ -179,6 +192,25 @@ static int read_block(sdcard_t *c, uint32_t lba, uint8_t *buf)
     return read_data(c, buf, 512);
 }
 
+/* Returns the data response byte masked to 5 bits, or -1. */
+static int write_block(sdcard_t *c, uint32_t lba, const uint8_t *buf)
+{
+    int resp;
+
+    if (cmd(c, 24, lba) != 0)
+        return -2;
+    xfer(c, 0xFE);
+    for (int i = 0; i < 512; i++)
+        xfer(c, buf[i]);
+    xfer(c, 0xFF);
+    xfer(c, 0xFF);
+    resp = rd(c) & 0x1F;
+    for (int i = 0; i < 100; i++)
+        if (rd(c) == 0xFF)
+            return resp;
+    return -1;
+}
+
 static uint32_t file_lba(const rig_t *r, uint32_t block)
 {
     (void)r;
@@ -252,6 +284,45 @@ static void test_clock_groups(void)
     free(r.mem.data);
 }
 
+static void test_writes(void)
+{
+    rig_t r;
+    uint8_t blk[512];
+    uint8_t back[512];
+    uint32_t lba;
+
+    rig_init(&r, RAM_SIZE);
+    sdcard_t *c = &r.card;
+    init_card(c);
+    lba = file_lba(&r, 9);
+
+    for (int i = 0; i < 512; i++)
+        blk[i] = (uint8_t)(i * 3 + 1);
+    CHECK(write_block(c, lba, blk) == 0x05);
+    CHECK(memcmp(r.mem.data + 9 * 512, blk, 512) == 0);
+    CHECK(read_block(c, lba, back) == 0 && memcmp(back, blk, 512) == 0);
+
+    /* Neighbours untouched. */
+    for (int i = 0; i < 512; i++)
+        CHECK(r.mem.data[8 * 512 + i] == pattern(8 * 512 + i));
+
+    /* Backend failure. */
+    r.mem.fail = 1;
+    CHECK(write_block(c, lba, back) == 0x0D);
+    r.mem.fail = 0;
+
+    /* Write protect. */
+    r.card.dev.write_protect = 1;
+    memset(blk, 0xA5, sizeof blk);
+    CHECK(write_block(c, lba, blk) == 0x0D);
+    CHECK(memcmp(r.mem.data + 9 * 512, blk, 512) != 0);
+    r.card.dev.write_protect = 0;
+
+    CHECK(cmd(c, 24, RAM_SIZE / 512u) == 0x40);
+
+    free(r.mem.data);
+}
+
 static void test_multi(void)
 {
     rig_t r;
@@ -274,6 +345,28 @@ static void test_multi(void)
         rd(c);
     CHECK(read_block(c, lba, blk) == 0);
 
+    CHECK(cmd(c, 25, lba) == 0);
+    for (int n = 0; n < 2; n++)
+    {
+        int resp;
+
+        xfer(c, 0xFC);
+        for (int i = 0; i < 512; i++)
+            xfer(c, (uint8_t)(n + 0x40));
+        xfer(c, 0xFF);
+        xfer(c, 0xFF);
+        resp = rd(c) & 0x1F;
+        CHECK(resp == 0x05);
+        while (rd(c) != 0xFF)
+            ;
+    }
+    xfer(c, 0xFD);
+    for (int i = 0; i < 10; i++)
+        rd(c);
+    CHECK(r.mem.data[20 * 512] == 0x40 && r.mem.data[21 * 512 + 511] == 0x41);
+    CHECK(r.mem.data[22 * 512] == pattern(22 * 512));
+    CHECK(cmd(c, 17, lba) == 0);
+
     free(r.mem.data);
 }
 
@@ -281,6 +374,7 @@ int main(void)
 {
     test_init_and_reads();
     test_clock_groups();
+    test_writes();
     test_multi();
 
     if (failures)

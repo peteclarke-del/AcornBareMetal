@@ -5,7 +5,9 @@
 enum
 {
     IN_IDLE,
-    IN_CMD
+    IN_CMD,
+    IN_TOKEN,
+    IN_DATA
 };
 
 #define R1_IDLE 0x01
@@ -13,6 +15,12 @@ enum
 #define R1_PARAM 0x40
 
 #define TOKEN_SINGLE 0xFE
+#define TOKEN_MULTI 0xFC
+#define TOKEN_STOP 0xFD
+
+#define DATA_ACCEPTED 0x05
+#define DATA_WRITE_ERROR 0x0D
+
 #define BUSY_BYTES 4u
 
 static uint16_t crc16(const uint8_t *p, size_t n)
@@ -128,6 +136,7 @@ static void command(sdcard_t *c)
 
     c->app = 0;
     c->read_multi = 0;
+    c->write_multi = 0;
     out_reset(c);
     out_put(c, 0xFF);
 
@@ -212,10 +221,66 @@ static void command(sdcard_t *c)
             c->next_lba = arg + 1;
         }
         break;
+    case 24:
+    case 25:
+        if (!ready)
+        {
+            out_put(c, (uint8_t)(R1_ILLEGAL | R1_IDLE));
+            break;
+        }
+        if (arg >= c->dev.blocks)
+        {
+            out_put(c, R1_PARAM);
+            break;
+        }
+        out_put(c, 0x00);
+        c->next_lba = arg;
+        c->write_multi = idx == 25;
+        c->in_state = IN_TOKEN;
+        c->tok_bits = 0;
+        break;
     default:
         out_put(c, (uint8_t)(R1_ILLEGAL | r1(c)));
         break;
     }
+}
+
+/* Commit the received block. */
+static int write_commit(sdcard_t *c)
+{
+    if (c->dev.write_protect || !c->dev.write_block ||
+        c->next_lba >= c->dev.blocks)
+        return -1;
+    return c->dev.write_block(c->dev.ctx, c->next_lba, c->wbuf);
+}
+
+static void write_finish(sdcard_t *c)
+{
+    c->next_lba++;
+    if (c->write_multi)
+    {
+        c->in_state = IN_TOKEN;
+        c->tok_bits = 0;
+    }
+    else
+        c->in_state = IN_IDLE;
+}
+
+static void write_done(sdcard_t *c)
+{
+    int rc = write_commit(c);
+
+    out_reset(c);
+    out_put(c, rc == 0 ? DATA_ACCEPTED : DATA_WRITE_ERROR);
+    out_busy(c);
+    if (rc != 0)
+    {
+        c->write_multi = 0;
+        c->next_lba++;
+        c->in_state = IN_IDLE;
+        return;
+    }
+    write_finish(c);
 }
 
 static void rising(sdcard_t *c, int bit)
@@ -240,6 +305,40 @@ static void rising(sdcard_t *c, int bit)
             command(c);
         }
         break;
+
+    case IN_TOKEN:
+        /* Bytes are framed from the end of the command or the last block. */
+        c->tok = (uint8_t)((c->tok << 1) | bit);
+        if (++c->tok_bits < 8)
+            break;
+        c->tok_bits = 0;
+        if ((c->tok == TOKEN_SINGLE && !c->write_multi) ||
+            (c->tok == TOKEN_MULTI && c->write_multi))
+        {
+            c->in_state = IN_DATA;
+            c->shift = 0;
+            c->shift_bits = 0;
+            c->wcount = 0;
+        }
+        else if (c->tok == TOKEN_STOP && c->write_multi)
+        {
+            c->write_multi = 0;
+            c->in_state = IN_IDLE;
+            out_reset(c);
+            out_busy(c);
+        }
+        break;
+
+    case IN_DATA:
+        c->shift = (uint8_t)((c->shift << 1) | bit);
+        if (++c->shift_bits == 8)
+        {
+            c->shift_bits = 0;
+            c->wbuf[c->wcount++] = c->shift;
+            if (c->wcount == sizeof c->wbuf)
+                write_done(c);
+        }
+        break;
     }
 }
 
@@ -259,6 +358,18 @@ static void falling(sdcard_t *c)
     }
     else
         c->miso = 1;
+}
+
+void sdcard_abort(sdcard_t *c)
+{
+    c->in_state = IN_IDLE;
+    c->read_multi = 0;
+    c->write_multi = 0;
+    c->app = 0;
+    c->wcount = 0;
+    c->tok_bits = 0;
+    out_reset(c);
+    c->miso = 1;
 }
 
 void sdcard_reset(sdcard_t *c)
