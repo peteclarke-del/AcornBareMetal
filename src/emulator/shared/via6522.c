@@ -1,0 +1,310 @@
+#include "via6522.h"
+
+#include <stddef.h>
+
+void via6522_reset(via6522_t *v)
+{
+    v->orb = v->ora = v->ddrb = v->ddra = v->acr = v->pcr = 0;
+    v->ifr = v->ier = 0;
+    v->t1_running = v->t2_running = 0;
+    v->t1_latch = v->t1_counter = v->t2_latch = v->t2_counter = 0xFFFFu;
+    v->sr = v->sr_count = v->sr_run = 0;
+    v->sr_div = v->sr_half = 0;
+    v->cb1_out = 1u;
+    v->cb2_out = 0;
+}
+
+int via6522_sr_mode(const via6522_t *v)
+{
+    return (v->acr >> 2) & 7;
+}
+
+/* CB1 is an output while the shift register runs on an internal clock. */
+static int cb1_driven(const via6522_t *v)
+{
+    int mode = via6522_sr_mode(v);
+
+    return mode == 1 || mode == 2 || (mode >= 4 && mode <= 6);
+}
+
+int via6522_cb1_level(const via6522_t *v)
+{
+    if (cb1_driven(v) != 0)
+    {
+        return v->cb1_out;
+    }
+    if (v->pb1_is_clock != 0 && (v->ddrb & 0x02u) != 0u)
+    {
+        return (v->orb >> 1) & 1;
+    }
+    return v->cb1_ext;
+}
+
+int via6522_cb2_level(const via6522_t *v)
+{
+    return via6522_sr_mode(v) >= 4 ? v->cb2_out : v->cb2_ext;
+}
+
+static void notify(via6522_t *v)
+{
+    if (v->wires != NULL)
+    {
+        v->wires(v->wires_ctx);
+    }
+}
+
+void via6522_set_cb2(via6522_t *v, int level)
+{
+    int old = v->cb2_ext;
+    unsigned mode = (unsigned)((v->pcr >> 5) & 7u);
+
+    v->cb2_ext = (uint8_t)level;
+    if (old != level && level == 0 && (mode == 0u || mode == 2u || mode == 4u))
+    {
+        v->ifr |= 0x08u;
+    }
+    notify(v);
+}
+
+static void sr_in(via6522_t *v, int bit)
+{
+    v->sr = (uint8_t)((v->sr << 1) | (bit != 0 ? 1u : 0u));
+}
+
+static void sr_out(via6522_t *v)
+{
+    v->cb2_out = (uint8_t)(v->sr >> 7);
+    v->sr = (uint8_t)((v->sr << 1) | v->cb2_out);
+}
+
+/* One bit done; after the eighth the flag is set and the clock stops,
+ * except in free-run mode. */
+static void sr_bit_done(via6522_t *v)
+{
+    if (v->sr_count == 0u)
+    {
+        return;
+    }
+    v->sr_count--;
+    if (v->sr_count == 0u)
+    {
+        v->ifr |= 0x04u;
+        if (via6522_sr_mode(v) == 4)
+        {
+            v->sr_count = 8u;
+        }
+        else
+        {
+            v->sr_run = 0;
+        }
+    }
+}
+
+/* A change of the CB1 wire flags the CB1 interrupt when an outside source
+ * moved it and clocks the shift register in the external-clock modes. */
+void via6522_wire_update(via6522_t *v)
+{
+    uint8_t clk = (uint8_t)via6522_cb1_level(v);
+    int rising;
+    int mode;
+
+    notify(v);
+    if (clk == v->clk_seen)
+    {
+        return;
+    }
+    v->clk_seen = clk;
+    rising = clk != 0u;
+    if (cb1_driven(v) == 0 && rising == ((v->pcr & 0x10u) != 0u))
+    {
+        v->ifr |= 0x10u;
+    }
+    mode = via6522_sr_mode(v);
+    if (mode == 0 && rising)
+    {
+        sr_in(v, via6522_cb2_level(v));
+    }
+    else if (mode == 3 && rising && v->sr_count != 0u)
+    {
+        sr_in(v, via6522_cb2_level(v));
+        sr_bit_done(v);
+    }
+    else if (mode == 7 && !rising && v->sr_count != 0u)
+    {
+        sr_out(v);
+        sr_bit_done(v);
+    }
+    notify(v);
+}
+
+/* A read or write of SR starts a group of eight shifts. */
+static void sr_start(via6522_t *v)
+{
+    int mode = via6522_sr_mode(v);
+
+    v->ifr &= (uint8_t)~0x04u;
+    if (mode == 0 || (mode == 4 && v->sr_run != 0u))
+    {
+        return;
+    }
+    v->sr_count = 8u;
+    if (cb1_driven(v) != 0)
+    {
+        v->sr_run = 1u;
+        v->sr_half = (mode == 2 || mode == 6)
+                         ? 1u
+                         : (uint16_t)((v->t2_latch & 0xFFu) + 2u);
+        v->sr_div = 1u;
+    }
+}
+
+void via6522_sr_tick(via6522_t *v)
+{
+    int mode;
+
+    if (--v->sr_div != 0u)
+    {
+        return;
+    }
+    v->sr_div = v->sr_half;
+    mode = via6522_sr_mode(v);
+    if (v->cb1_out != 0u)
+    {
+        v->cb1_out = 0;
+        if (mode >= 4)
+        {
+            sr_out(v);
+        }
+        via6522_wire_update(v);
+    }
+    else
+    {
+        v->cb1_out = 1u;
+        via6522_wire_update(v);
+        if (mode < 4)
+        {
+            sr_in(v, via6522_cb2_level(v));
+        }
+        sr_bit_done(v);
+    }
+}
+
+uint8_t via6522_read(via6522_t *v, unsigned reg, int effects)
+{
+    uint8_t value = 0xFFu;
+
+    switch (reg & 0xFu)
+    {
+    case 0x2: value = v->ddrb; break;
+    case 0x3: value = v->ddra; break;
+    case 0x4:
+        value = (uint8_t)(v->t1_counter & 0xFFu);
+        if (effects != 0)
+        {
+            v->ifr &= (uint8_t)~0x40u;
+        }
+        break;
+    case 0x5: value = (uint8_t)(v->t1_counter >> 8); break;
+    case 0x6: value = (uint8_t)(v->t1_latch & 0xFFu); break;
+    case 0x7: value = (uint8_t)(v->t1_latch >> 8); break;
+    case 0x8:
+        value = (uint8_t)(v->t2_counter & 0xFFu);
+        if (effects != 0)
+        {
+            v->ifr &= (uint8_t)~0x20u;
+        }
+        break;
+    case 0x9: value = (uint8_t)(v->t2_counter >> 8); break;
+    case 0xA:
+        value = v->sr;
+        if (effects != 0)
+        {
+            sr_start(v);
+        }
+        break;
+    case 0xB: value = v->acr; break;
+    case 0xC: value = v->pcr; break;
+    case 0xD:
+        value = (uint8_t)(v->ifr & 0x7Fu);
+        if (via6522_irq(v) != 0)
+        {
+            value |= 0x80u;
+        }
+        break;
+    case 0xE: value = (uint8_t)(v->ier | 0x80u); break;
+    default: break;
+    }
+    return value;
+}
+
+void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
+{
+    switch (reg & 0xFu)
+    {
+    case 0x2:
+        v->ddrb = value;
+        via6522_wire_update(v);
+        break;
+    case 0x3: v->ddra = value; break;
+    case 0x4:
+        v->t1_latch = (uint16_t)((v->t1_latch & 0xFF00u) | value);
+        v->ifr &= (uint8_t)~0x40u;
+        break;
+    case 0x5:
+        v->t1_latch = (uint16_t)((v->t1_latch & 0x00FFu) |
+                                 ((uint16_t)value << 8));
+        v->t1_counter = v->t1_latch;
+        v->t1_running = 1;
+        v->ifr &= (uint8_t)~0x40u;
+        break;
+    case 0x6:
+        v->t1_latch = (uint16_t)((v->t1_latch & 0xFF00u) | value);
+        break;
+    case 0x7:
+        v->t1_latch = (uint16_t)((v->t1_latch & 0x00FFu) |
+                                 ((uint16_t)value << 8));
+        break;
+    case 0x8:
+        v->t2_latch = (uint16_t)((v->t2_latch & 0xFF00u) | value);
+        v->ifr &= (uint8_t)~0x20u;
+        break;
+    case 0x9:
+        v->t2_latch = (uint16_t)((v->t2_latch & 0x00FFu) |
+                                 ((uint16_t)value << 8));
+        v->t2_counter = v->t2_latch;
+        v->t2_running = 1;
+        v->ifr &= (uint8_t)~0x20u;
+        break;
+    case 0xA:
+        v->sr = value;
+        sr_start(v);
+        break;
+    case 0xB:
+        if ((v->acr & 0x40u) != 0u && (value & 0x40u) == 0u)
+        {
+            v->t1_running = 0;
+        }
+        if (((v->acr ^ value) & 0x1Cu) != 0u)
+        {
+            v->sr_run = 0;
+            v->sr_count = 0;
+            v->cb1_out = 1u;
+        }
+        v->acr = value;
+        via6522_wire_update(v);
+        break;
+    case 0xC: v->pcr = value; break;
+    case 0xD: v->ifr &= (uint8_t)~value; break;
+    case 0xE:
+        if ((value & 0x80u) != 0u)
+        {
+            v->ier |= (uint8_t)(value & 0x7Fu);
+        }
+        else
+        {
+            v->ier &= (uint8_t)~(value & 0x7Fu);
+        }
+        break;
+    default: break;
+    }
+}

@@ -1,0 +1,95 @@
+#ifndef VIA6522_H
+#define VIA6522_H
+
+/* A 6522 VIA: registers, the two timers and the shift register, with CB1
+ * and CB2 as a wire the machine can watch.
+ *
+ * Ports A and B, and the handshake that goes with them, differ from board to
+ * board, so registers 0, 1 and F belong to the machine. Everything else is
+ * here. The machine keeps time: it calls via6522_tick once per VIA cycle. */
+
+#include <stdint.h>
+
+typedef struct via6522 via6522_t;
+
+struct via6522
+{
+    uint8_t orb, ora, ddrb, ddra, acr, pcr, ifr, ier;
+    uint16_t t1_latch, t1_counter, t2_latch, t2_counter;
+    uint8_t t1_running, t2_running;
+    /* Shift register: bits left in the current group, VIA cycles to the next
+     * clock edge and per half clock, and the levels the VIA drives on CB1
+     * and CB2 and sees from outside. clk_seen is the last CB1 wire level. */
+    uint8_t sr, sr_count, sr_run;
+    uint16_t sr_div, sr_half;
+    uint8_t cb1_out, cb2_out, cb1_ext, cb2_ext, clk_seen;
+    /* PB1 joins the CB1 wire as the clock when its direction bit is set. */
+    uint8_t pb1_is_clock;
+    /* Called when a level feeding the wires may have changed. */
+    void (*wires)(void *ctx);
+    void *wires_ctx;
+};
+
+/* Register state only: the wiring and the external levels are the machine's. */
+void via6522_reset(via6522_t *v);
+
+int via6522_sr_mode(const via6522_t *v);
+int via6522_cb1_level(const via6522_t *v);
+int via6522_cb2_level(const via6522_t *v);
+static inline int via6522_irq(const via6522_t *v)
+{
+    return (v->ifr & v->ier & 0x7Fu) != 0u;
+}
+
+/* An outside source moves CB2: flags the interrupt on the edge PCR selects. */
+void via6522_set_cb2(via6522_t *v, int level);
+/* Call after anything that may move the wires (ORB, DDRB, ACR, CB1). */
+void via6522_wire_update(via6522_t *v);
+
+/* Registers 2 to 9, A to E. 'effects' 0 reads without side effects. */
+uint8_t via6522_read(via6522_t *v, unsigned reg, int effects);
+void via6522_write(via6522_t *v, unsigned reg, uint8_t value);
+
+/* The shift register while it runs on an internal clock. */
+void via6522_sr_tick(via6522_t *v);
+
+/* One VIA cycle: shift register, then T1 and T2. */
+static inline void via6522_tick(via6522_t *v)
+{
+    if (v->sr_run != 0u)
+    {
+        via6522_sr_tick(v);
+    }
+    if (v->t1_running != 0)
+    {
+        if (v->t1_counter > 0u)
+        {
+            v->t1_counter--;
+        }
+        if (v->t1_counter == 0u)
+        {
+            v->ifr |= 0x40u;
+            if ((v->acr & 0x40u) != 0u)
+            {
+                v->t1_counter = v->t1_latch;
+            }
+            else
+            {
+                v->t1_running = 0;
+            }
+        }
+    }
+    /* ACR bit 5 makes T2 count PB6 pulses, which nothing drives yet.
+     * Otherwise it counts down every cycle, flags once at zero and runs on. */
+    if ((v->acr & 0x20u) == 0u)
+    {
+        v->t2_counter--;
+        if (v->t2_counter == 0u && v->t2_running != 0)
+        {
+            v->ifr |= 0x20u;
+            v->t2_running = 0;
+        }
+    }
+}
+
+#endif

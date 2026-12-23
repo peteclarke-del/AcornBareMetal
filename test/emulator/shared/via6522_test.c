@@ -1,0 +1,192 @@
+#include "via6522.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(cond)                                                     \
+    do                                                                  \
+    {                                                                   \
+        if (!(cond))                                                    \
+        {                                                               \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);      \
+            failures++;                                                 \
+        }                                                               \
+    } while (0)
+
+enum { DDRB = 2, T1CL = 4, T1CH = 5, T1LL = 6, T2CL = 8, T2CH = 9, SR = 10,
+       ACR = 11, PCR = 12, IFR = 13, IER = 14 };
+
+static int hooks;
+
+static void count_wires(void *ctx)
+{
+    (void)ctx;
+    hooks++;
+}
+
+static void fresh(via6522_t *v)
+{
+    memset(v, 0, sizeof(*v));
+    via6522_reset(v);
+    v->cb1_ext = 1;
+}
+
+static void run(via6522_t *v, int n)
+{
+    while (n-- > 0)
+    {
+        via6522_tick(v);
+    }
+}
+
+static void test_t1(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    via6522_write(&v, IER, 0xC0);
+    via6522_write(&v, T1CL, 5);
+    via6522_write(&v, T1CH, 0);
+    run(&v, 4);
+    CHECK(via6522_irq(&v) == 0);
+    run(&v, 1);
+    CHECK(via6522_irq(&v) == 1);
+    CHECK(via6522_read(&v, IFR, 1) == 0xC0);
+    /* One shot: stopped, and a read of T1 low clears the flag. */
+    CHECK(v.t1_running == 0);
+    CHECK(via6522_read(&v, T1CL, 0) == 0 && via6522_irq(&v) == 1);
+    via6522_read(&v, T1CL, 1);
+    CHECK(via6522_irq(&v) == 0);
+    /* Free run reloads from the latch. */
+    via6522_write(&v, ACR, 0x40);
+    via6522_write(&v, T1CL, 3);
+    via6522_write(&v, T1CH, 0);
+    run(&v, 3);
+    CHECK((v.ifr & 0x40u) != 0 && v.t1_counter == 3 && v.t1_running == 1);
+    via6522_write(&v, ACR, 0);
+    CHECK(v.t1_running == 0);
+}
+
+static void test_t2_and_ier(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    via6522_write(&v, IER, 0xA0);
+    CHECK(via6522_read(&v, IER, 1) == 0xA0);
+    via6522_write(&v, IER, 0x20);
+    CHECK(via6522_read(&v, IER, 1) == 0x80);
+    via6522_write(&v, IER, 0xA0);
+    via6522_write(&v, T2CL, 2);
+    via6522_write(&v, T2CH, 0);
+    run(&v, 2);
+    CHECK((via6522_read(&v, IFR, 1) & 0xA0u) == 0xA0u);
+    via6522_write(&v, IFR, 0x20);
+    CHECK(via6522_irq(&v) == 0);
+    /* With PB6 counting selected the timer holds still. */
+    via6522_write(&v, ACR, 0x20);
+    via6522_write(&v, T2CL, 9);
+    via6522_write(&v, T2CH, 0);
+    run(&v, 5);
+    CHECK(v.t2_counter == 9);
+}
+
+static void test_cb1_wire(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    v.pb1_is_clock = 1;
+    CHECK(via6522_cb1_level(&v) == 1);
+    via6522_write(&v, DDRB, 0x02);
+    CHECK(via6522_cb1_level(&v) == 0);
+    v.orb = 0x02;
+    CHECK(via6522_cb1_level(&v) == 1);
+    v.pb1_is_clock = 0;
+    v.orb = 0;
+    CHECK(via6522_cb1_level(&v) == 1);        /* the external level */
+}
+
+static void test_sr_internal_clock(void)
+{
+    via6522_t v;
+    int rises = 0;
+    int last = 1;
+    int i;
+
+    fresh(&v);
+    v.wires = count_wires;
+    hooks = 0;
+    via6522_write(&v, ACR, 0x18);              /* shift out under the system clock */
+    via6522_write(&v, SR, 0xA5);
+    CHECK(v.sr_run == 1);
+    for (i = 0; i < 32; i++)
+    {
+        int level;
+
+        via6522_tick(&v);
+        level = via6522_cb1_level(&v);
+        rises += last == 0 && level == 1;
+        last = level;
+    }
+    CHECK(rises == 8);
+    CHECK((v.ifr & 0x04u) != 0);
+    CHECK(v.sr_run == 0);
+    CHECK(hooks > 0);
+    /* Reading SR clears the flag and starts again. */
+    via6522_read(&v, SR, 1);
+    CHECK((v.ifr & 0x04u) == 0 && v.sr_run == 1);
+}
+
+static void test_sr_external_clock(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    via6522_write(&v, ACR, 0x0C);              /* shift in on CB1 */
+    via6522_read(&v, SR, 1);
+    v.cb2_ext = 1;
+    v.cb1_ext = 0;
+    via6522_wire_update(&v);
+    v.cb1_ext = 1;
+    via6522_wire_update(&v);
+    CHECK(v.sr == 1 && v.sr_count == 7);
+    /* PCR bit 4 clear: the falling edge flagged the CB1 interrupt. */
+    CHECK((v.ifr & 0x10u) != 0);
+}
+
+static void test_cb2_edge(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    v.cb2_ext = 1;
+    via6522_set_cb2(&v, 0);
+    CHECK((v.ifr & 0x08u) != 0);               /* falling edge, PCR mode 0 */
+    v.ifr = 0;
+    via6522_write(&v, PCR, 0x40);              /* mode 2: rising edge */
+    via6522_set_cb2(&v, 1);
+    CHECK((v.ifr & 0x08u) == 0);
+    v.pcr = 0x20;                              /* mode 1: independent */
+    via6522_set_cb2(&v, 0);
+    CHECK((v.ifr & 0x08u) == 0);
+}
+
+int main(void)
+{
+    test_t1();
+    test_t2_and_ier();
+    test_cb1_wire();
+    test_sr_internal_clock();
+    test_sr_external_clock();
+    test_cb2_edge();
+    if (failures != 0)
+    {
+        printf("via6522 test: %d failure(s)\n", failures);
+        return 1;
+    }
+    printf("via6522 test: ok\n");
+    return 0;
+}
