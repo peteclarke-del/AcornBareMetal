@@ -207,6 +207,8 @@ warm-up and then 100 fields counted:
 | `sound` | a BASIC loop queueing notes on all four sound channels with envelopes |
 | `disc-load` | a BASIC loop doing `*LOAD` of a 4 KB file from DFS |
 | `master-idle` | Master 128 at the BASIC prompt |
+| `electron-idle` | Electron at the BASIC prompt |
+| `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |
 
 The three programs are the `!BOOT` file of a generated DFS disc with boot
 option 3 (`*EXEC !BOOT`); the script holds SHIFT+BREAK through QEMU's monitor
@@ -215,8 +217,8 @@ disc, and the warm-up is counted from that key press. Two screendumps inside
 the window must differ by at least 200 pixels for the programs and stay the
 same at idle, and the MODE 2 picture must show at least six colours, so a
 program that did not start fails the run instead of being measured as idle.
-Scenarios that need the Master ROM are skipped when it is not in the asset
-index.
+Scenarios that need the Master or Electron ROM are skipped when it is not in
+the asset index.
 
 The summary lists the average, median and worst instructions per field, the
 change against `test/perf/baseline.json` and the functions that run most of

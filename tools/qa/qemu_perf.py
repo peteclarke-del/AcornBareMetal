@@ -115,13 +115,14 @@ class Skipped(Exception):
 class Scenario:
     def __init__(self, name: str, text: str, program: str | None = None,
                  machine: str | None = None, warm: int = 250,
-                 moving: bool = True):
+                 moving: bool = True, settings: str = ""):
         self.name = name
         self.text = text
         self.program = program
         self.machine = machine
         self.warm = warm
         self.moving = moving
+        self.settings = settings
 
 
 SCENARIOS = [
@@ -135,7 +136,15 @@ SCENARIOS = [
              DISC_PROGRAM),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
+    Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
+             machine="electron", warm=150, moving=False),
+    Scenario("electron-turbo", "Electron with the Slogger board in turbo mode, "
+             "at the BASIC prompt", machine="electron", warm=150, moving=False,
+             settings="[electron]\nboard = mrb\nmrb_mode = turbo\n"),
 ]
+
+# The system ROM each machine needs on the card.
+SYSTEM_ROMS = {"master128": "MOS320.ROM", "electron": "ELECTRON.ROM"}
 
 def boot_disc(program: str) -> bytes:
     """A DFS disc whose !BOOT types the program in, with boot option 3
@@ -201,14 +210,16 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
         command += ["--drive0", str(disc)]
     if scenario.machine is not None:
         config = scratch / "acorn.ini"
-        config.write_text(f"machine = {scenario.machine}\n")
+        config.write_text(f"machine = {scenario.machine}\n"
+                          f"{scenario.settings}")
         command += ["--file", f"{config}=config/acorn.ini"]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL, cwd=ROOT)
-    if scenario.machine == "master128":
+    rom = SYSTEM_ROMS.get(scenario.machine or "")
+    if rom is not None:
         volume = fat_image.FatVolume(card)
         try:
-            if volume.find("MOS320.ROM") is None:
-                raise Skipped("no Master ROM in the asset index")
+            if volume.find(rom) is None:
+                raise Skipped(f"no {rom} in the asset index")
         finally:
             volume.close()
     return card

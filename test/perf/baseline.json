@@ -7,6 +7,8 @@
     "mode2-graphics": 14119269,
     "sound": 16350021,
     "disc-load": 16499538,
-    "master-idle": 16541835
+    "master-idle": 16541835,
+    "electron-idle": 10833204,
+    "electron-turbo": 12542585
   }
 }
