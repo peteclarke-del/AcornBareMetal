@@ -2,7 +2,7 @@
 
 #include "bbc_config.h"
 
-#include "bbc_machine.h"
+#include "acorn_machine.h"
 #include "format.h"
 #include "platform.h"
 
@@ -72,12 +72,12 @@ static int text_match_pattern(const char *text, const char *pattern)
     return strstr(text, pattern) != NULL;
 }
 
-static int text_snapshot_contains(const bbc_machine_t *machine,
+static int text_snapshot_contains(const acorn_machine_t *machine,
                                   const char *pattern)
 {
     char snapshot[SNAPSHOT_SIZE];
 
-    bbc_machine_text_snapshot(machine, snapshot, sizeof(snapshot));
+    acorn_machine_text_snapshot(machine, snapshot, sizeof(snapshot));
     return text_match_pattern(snapshot, pattern);
 }
 
@@ -118,9 +118,9 @@ static struct
     size_t len;
 } scenario_tapes[TAPE_CAPTURE_MAX];
 
-static void destroy_machine(bbc_machine_t *machine)
+static void destroy_machine(acorn_machine_t *machine)
 {
-    bbc_machine_destroy(machine);
+    acorn_machine_destroy(machine);
     for (size_t i = 0; i < 2; i++)
     {
         free(scenario_discs[i]);
@@ -136,13 +136,13 @@ static void destroy_machine(bbc_machine_t *machine)
     }
 }
 
-static int capture_tape(const bbc_machine_t *machine, const char *name)
+static int capture_tape(const acorn_machine_t *machine, const char *name)
 {
     size_t count;
     int level;
     uint64_t duration;
     const uint64_t *edges =
-        bbc_machine_tape_output(machine, &count, &level, &duration);
+        acorn_machine_tape_output(machine, &count, &level, &duration);
     size_t slot = TAPE_CAPTURE_MAX;
     size_t cap = 160u + count * 24u;
     size_t len;
@@ -180,14 +180,14 @@ static int capture_tape(const bbc_machine_t *machine, const char *name)
     return 0;
 }
 
-static int replay_tape(bbc_machine_t *machine, const char *name)
+static int replay_tape(acorn_machine_t *machine, const char *name)
 {
     for (size_t i = 0; i < TAPE_CAPTURE_MAX; i++)
     {
         if (scenario_tapes[i].text != NULL &&
             strcmp(scenario_tapes[i].name, name) == 0)
         {
-            return bbc_machine_load_tape(
+            return acorn_machine_load_tape(
                 machine, (const uint8_t *)scenario_tapes[i].text,
                 scenario_tapes[i].len);
         }
@@ -254,10 +254,10 @@ static int parse_long(const char **p, long *out)
  * key=LO..HI range in the step: rms and freq are measured about the mean,
  * min and max on the raw samples. The samples are consumed. */
 static bbc_scenario_exec_result_t step_expect_audio(
-    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     char *detail, size_t detail_cap)
 {
-    size_t n = bbc_machine_take_audio(machine, audio_samples, AUDIO_TAKE);
+    size_t n = acorn_machine_take_audio(machine, audio_samples, AUDIO_TAKE);
     const int16_t *w = audio_samples;
     int64_t sum = 0;
     uint64_t square = 0;
@@ -378,7 +378,7 @@ static bbc_scenario_exec_result_t step_expect_audio(
 }
 
 static bbc_scenario_exec_result_t insert_floppy(
-    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
     size_t detail_cap)
 {
@@ -425,10 +425,10 @@ static bbc_scenario_exec_result_t insert_floppy(
     }
     memcpy(disc, file, size);
     free(file);
-    bbc_machine_eject_disc(machine, drive);
+    acorn_machine_eject_disc(machine, drive);
     free(scenario_discs[drive]);
     scenario_discs[drive] = disc;
-    if (bbc_machine_insert_disc(machine, drive, disc,
+    if (acorn_machine_insert_disc(machine, drive, disc,
                                 size > full ? size : full, sides, layout,
                                 1) != 0)
     {
@@ -444,7 +444,7 @@ static bbc_scenario_exec_result_t insert_floppy(
 /* Put a copy of the MMB asset on the user port. The asset file is only
  * read, so it stays as it was. */
 static bbc_scenario_exec_result_t insert_mmc(
-    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
     size_t detail_cap)
 {
@@ -469,14 +469,14 @@ static bbc_scenario_exec_result_t insert_mmc(
                            index + 1, step->name);
         return BBC_SCENARIO_EXEC_FAIL;
     }
-    bbc_machine_detach_mmb(machine);
+    acorn_machine_detach_mmb(machine);
     free(scenario_mmb);
     scenario_mmb = image;
     memset(&backing, 0, sizeof(backing));
     backing.read = mmb_read;
     backing.write = mmb_write;
     backing.size = size;
-    if (bbc_machine_attach_mmb(machine, &backing, 1) != 0)
+    if (acorn_machine_attach_mmb(machine, &backing, 1) != 0)
     {
         free(scenario_mmb);
         scenario_mmb = NULL;
@@ -489,7 +489,7 @@ static bbc_scenario_exec_result_t insert_mmc(
     return BBC_SCENARIO_EXEC_PASS;
 }
 
-static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
+static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
                             size_t range_len, const char *spec,
                             bbc_scenario_asset_path_fn asset_path,
                             void *asset_user, char *detail, size_t detail_cap)
@@ -527,7 +527,7 @@ static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
     {
         for (int slot = start; slot <= end; slot++)
         {
-            bbc_machine_set_slot_ram(machine, slot);
+            acorn_machine_set_slot_ram(machine, slot);
         }
         return 0;
     }
@@ -559,7 +559,7 @@ static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
         }
         if (size == BBC_MACHINE_ROM_SIZE && slots == 1)
         {
-            if (bbc_machine_set_slot_rom(machine, start, data, size) != 0)
+            if (acorn_machine_set_slot_rom(machine, start, data, size) != 0)
             {
                 free(data);
                 set_detail(detail, detail_cap, "cannot load ROM image");
@@ -570,7 +570,7 @@ static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
         {
             for (int i = 0; i < slots; i++)
             {
-                if (bbc_machine_set_slot_rom(
+                if (acorn_machine_set_slot_rom(
                         machine, start + i,
                         data + (size_t)i * BBC_MACHINE_ROM_SIZE,
                         BBC_MACHINE_ROM_SIZE) != 0)
@@ -594,7 +594,7 @@ static int load_slots_entry(bbc_machine_t *machine, const char *range_text,
 }
 
 static bbc_scenario_exec_result_t configure_profile(
-    bbc_machine_t *machine, const bbc_scenario_t *scenario,
+    acorn_machine_t *machine, const bbc_scenario_t *scenario,
     bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
     size_t detail_cap)
 {
@@ -698,24 +698,24 @@ static bbc_scenario_exec_result_t configure_profile(
             return BBC_SCENARIO_EXEC_FAIL;
         }
     }
-    if (have_language == 0 && bbc_machine_has_system_rom(machine) == 0)
+    if (have_language == 0 && acorn_machine_has_system_rom(machine) == 0)
     {
         set_detail(detail, detail_cap,
                    "scenario profile has no language entry");
         return BBC_SCENARIO_EXEC_FAIL;
     }
-    if (have_language != 0)
+    if (have_language != 0 && acorn_machine_bbc(machine) != NULL)
     {
-        bbc_machine_set_language_slot(machine, language);
+        bbc_machine_set_language_slot(acorn_machine_bbc(machine), language);
     }
-    if (mode[0] != '\0')
+    if (mode[0] != '\0' && acorn_machine_bbc(machine) != NULL)
     {
-        bbc_machine_set_mode(machine, mode);
+        bbc_machine_set_mode(acorn_machine_bbc(machine), mode);
     }
     return BBC_SCENARIO_EXEC_PASS;
 }
 
-static int step_expect_mem(const bbc_machine_t *machine,
+static int step_expect_mem(const acorn_machine_t *machine,
                            const bbc_scenario_step_t *step)
 {
     const char *addr_text = strstr(step->arg, "addr=");
@@ -735,7 +735,7 @@ static int step_expect_mem(const bbc_machine_t *machine,
         size_t len = strlen(step->text);
         for (size_t i = 0; i < len; i++)
         {
-            if (bbc_machine_peek_memory(machine,
+            if (acorn_machine_peek_memory(machine,
                                         (uint16_t)(addr + i)) !=
                 (uint8_t)step->text[i])
             {
@@ -771,7 +771,7 @@ static int step_expect_mem(const bbc_machine_t *machine,
             {
                 return 0;
             }
-            if (bbc_machine_peek_memory(machine,
+            if (acorn_machine_peek_memory(machine,
                                         (uint16_t)expected_addr) !=
                 (uint8_t)value)
             {
@@ -787,10 +787,10 @@ static int step_expect_mem(const bbc_machine_t *machine,
 /* Run until the keys queued by a type, press or release step have all been
  * delivered, so the next step sees the machine after the typing. */
 static bbc_scenario_exec_result_t finish_keys(
-    bbc_machine_t *machine, size_t index, uint64_t *cycles_used,
+    acorn_machine_t *machine, size_t index, uint64_t *cycles_used,
     uint64_t timeout_cycles, char *detail, size_t detail_cap)
 {
-    while (bbc_machine_keys_pending(machine) != 0)
+    while (acorn_machine_keys_pending(machine) != 0)
     {
         if (*cycles_used >= timeout_cycles)
         {
@@ -798,51 +798,71 @@ static bbc_scenario_exec_result_t finish_keys(
                                "step %zu: timeout while typing", index + 1);
             return BBC_SCENARIO_EXEC_FAIL;
         }
-        bbc_machine_run_cycles(machine, 128u);
+        acorn_machine_run_cycles(machine, 128u);
         *cycles_used += 128u;
     }
     return BBC_SCENARIO_EXEC_PASS;
 }
 
 static bbc_scenario_exec_result_t run_step(
-    bbc_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     const bbc_scenario_t *scenario, uint64_t *cycles_used,
     bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
     size_t detail_cap)
 {
-    uint64_t timeout_cycles =
-        (uint64_t)scenario->timeout_fields * BBC_MACHINE_FIELD_CYCLES;
+    uint64_t timeout_cycles = (uint64_t)scenario->timeout_fields *
+                              acorn_machine_field_cycles(machine);
 
+    switch (step->kind)
+    {
+    case BBC_SCENARIO_STEP_SERIAL_LINE:
+    case BBC_SCENARIO_STEP_SERIAL_RX:
+    case BBC_SCENARIO_STEP_PRINTER_ACK:
+    case BBC_SCENARIO_STEP_VIA_PIN:
+    case BBC_SCENARIO_STEP_EXPECT_PRINTER:
+    case BBC_SCENARIO_STEP_EXPECT_PRINTER_STROBES:
+    case BBC_SCENARIO_STEP_EXPECT_SERIAL_TX:
+        if (acorn_machine_bbc(machine) == NULL)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (%s): not supported on this machine",
+                               index + 1, step->command);
+            return BBC_SCENARIO_EXEC_UNSUPPORTED;
+        }
+        break;
+    default:
+        break;
+    }
     switch (step->kind)
     {
     case BBC_SCENARIO_STEP_RESET:
         if (strcmp(step->option, "cold") == 0)
         {
-            bbc_machine_reset(machine, BBC_MACHINE_RESET_COLD);
+            acorn_machine_reset(machine, BBC_MACHINE_RESET_COLD);
         }
         else if (strcmp(step->option, "break") == 0)
         {
-            bbc_machine_reset(machine, BBC_MACHINE_RESET_BREAK);
+            acorn_machine_reset(machine, BBC_MACHINE_RESET_BREAK);
         }
         else
         {
-            bbc_machine_reset(machine, BBC_MACHINE_RESET_WARM);
+            acorn_machine_reset(machine, BBC_MACHINE_RESET_WARM);
         }
         return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_RUN_FIELDS:
     {
-        uint64_t add = (uint64_t)step->count * BBC_MACHINE_FIELD_CYCLES;
+        uint64_t add = (uint64_t)step->count * acorn_machine_field_cycles(machine);
         if (*cycles_used + add > timeout_cycles)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (%s): timeout after %llu fields",
                                index + 1, step->command,
                                (unsigned long long)((*cycles_used + add) /
-                                                    BBC_MACHINE_FIELD_CYCLES));
+                                                    acorn_machine_field_cycles(machine)));
             return BBC_SCENARIO_EXEC_FAIL;
         }
-        bbc_machine_run_cycles(machine, add);
+        acorn_machine_run_cycles(machine, add);
         *cycles_used += add;
         return BBC_SCENARIO_EXEC_PASS;
     }
@@ -856,7 +876,7 @@ static bbc_scenario_exec_result_t run_step(
                 char snapshot[SNAPSHOT_SIZE];
                 char visible[SNAPSHOT_SIZE];
                 size_t out = 0;
-                bbc_machine_text_snapshot(machine, snapshot,
+                acorn_machine_text_snapshot(machine, snapshot,
                                           sizeof(snapshot));
                 /* One space for each run of blanks, " | " between rows. */
                 for (size_t i = 0; snapshot[i] != '\0'; i++)
@@ -889,7 +909,7 @@ static bbc_scenario_exec_result_t run_step(
                                    "%llu fields waiting for \"%s\" (text: %s)",
                                    index + 1,
                                    (unsigned long long)(*cycles_used /
-                                                        BBC_MACHINE_FIELD_CYCLES),
+                                                        acorn_machine_field_cycles(machine)),
                                    step->text, visible);
                 return BBC_SCENARIO_EXEC_FAIL;
             }
@@ -898,7 +918,7 @@ static bbc_scenario_exec_result_t run_step(
             {
                 chunk = 128u;
             }
-            bbc_machine_run_cycles(machine, chunk);
+            acorn_machine_run_cycles(machine, chunk);
             *cycles_used += chunk;
         }
         return BBC_SCENARIO_EXEC_PASS;
@@ -924,7 +944,7 @@ static bbc_scenario_exec_result_t run_step(
                           detail, detail_cap);
 
     case BBC_SCENARIO_STEP_EJECT_MMC:
-        bbc_machine_detach_mmb(machine);
+        acorn_machine_detach_mmb(machine);
         free(scenario_mmb);
         scenario_mmb = NULL;
         return BBC_SCENARIO_EXEC_PASS;
@@ -946,7 +966,7 @@ static bbc_scenario_exec_result_t run_step(
 
         tape = read_asset_file(path, &tape_size);
         loaded = tape != NULL &&
-                 bbc_machine_load_tape(machine, tape, tape_size) == 0;
+                 acorn_machine_load_tape(machine, tape, tape_size) == 0;
         free(tape);
         if (!loaded)
         {
@@ -997,18 +1017,18 @@ static bbc_scenario_exec_result_t run_step(
         {
             line = BBC_SERIAL_LINE_BREAK;
         }
-        bbc_machine_set_serial_line(machine, line,
+        bbc_machine_set_serial_line(acorn_machine_bbc(machine), line,
                                     strcmp(step->option, "asserted") == 0);
         return BBC_SCENARIO_EXEC_PASS;
     }
 
     case BBC_SCENARIO_STEP_SERIAL_RX:
-        bbc_machine_serial_rx(machine, (const uint8_t *)step->text,
+        bbc_machine_serial_rx(acorn_machine_bbc(machine), (const uint8_t *)step->text,
                               strlen(step->text));
         return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_PRINTER_ACK:
-        bbc_machine_set_printer_ack(machine,
+        bbc_machine_set_printer_ack(acorn_machine_bbc(machine),
                                     strcmp(step->option, "on") == 0);
         return BBC_SCENARIO_EXEC_PASS;
 
@@ -1031,7 +1051,7 @@ static bbc_scenario_exec_result_t run_step(
         {
             pin = BBC_VIA_PIN_CA2;
         }
-        bbc_machine_via_pin(machine, pin,
+        bbc_machine_via_pin(acorn_machine_bbc(machine), pin,
                             strcmp(step->option, "high") == 0);
         return BBC_SCENARIO_EXEC_PASS;
     }
@@ -1039,7 +1059,7 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_EXPECT_PRINTER:
     {
         size_t size = 0;
-        const uint8_t *bytes = bbc_machine_printer_bytes(machine, &size);
+        const uint8_t *bytes = bbc_machine_printer_bytes(acorn_machine_bbc(machine), &size);
         if (!bytes_match_pattern(bytes, size, step->text))
         {
             (void)bbc_snprintf(detail, detail_cap,
@@ -1052,13 +1072,13 @@ static bbc_scenario_exec_result_t run_step(
     }
 
     case BBC_SCENARIO_STEP_EXPECT_PRINTER_STROBES:
-        if (bbc_machine_printer_strobes(machine) != step->count)
+        if (bbc_machine_printer_strobes(acorn_machine_bbc(machine)) != step->count)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (expect_printer_strobes): expected "
                                "%u, got %zu",
                                index + 1, step->count,
-                               bbc_machine_printer_strobes(machine));
+                               bbc_machine_printer_strobes(acorn_machine_bbc(machine)));
             return BBC_SCENARIO_EXEC_FAIL;
         }
         return BBC_SCENARIO_EXEC_PASS;
@@ -1066,7 +1086,7 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_EXPECT_SERIAL_TX:
     {
         size_t size = 0;
-        const uint8_t *bytes = bbc_machine_serial_tx(machine, &size);
+        const uint8_t *bytes = bbc_machine_serial_tx(acorn_machine_bbc(machine), &size);
         if (!bytes_match_pattern(bytes, size, step->text))
         {
             (void)bbc_snprintf(detail, detail_cap,
@@ -1079,7 +1099,7 @@ static bbc_scenario_exec_result_t run_step(
     }
 
     case BBC_SCENARIO_STEP_EXPECT_CASSETTE_MOTOR:
-        if (bbc_machine_cassette_motor(machine) !=
+        if (acorn_machine_cassette_motor(machine) !=
             (strcmp(step->option, "on") == 0 ? 1 : 0))
         {
             (void)bbc_snprintf(detail, detail_cap,
@@ -1103,7 +1123,7 @@ static bbc_scenario_exec_result_t run_step(
         return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_PRESS:
-        if (bbc_machine_key_named(machine, step->name, 1) != 0)
+        if (acorn_machine_key_named(machine, step->name, 1) != 0)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (press): unknown key %s",
@@ -1114,7 +1134,7 @@ static bbc_scenario_exec_result_t run_step(
                            detail, detail_cap);
 
     case BBC_SCENARIO_STEP_RELEASE:
-        if (bbc_machine_key_named(machine, step->name, 0) != 0)
+        if (acorn_machine_key_named(machine, step->name, 0) != 0)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (release): unknown key %s",
@@ -1125,7 +1145,7 @@ static bbc_scenario_exec_result_t run_step(
                            detail, detail_cap);
 
     case BBC_SCENARIO_STEP_TYPE:
-        if (bbc_machine_type_text(machine, step->text) != 0)
+        if (acorn_machine_type_text(machine, step->text) != 0)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (type): cannot queue text",
@@ -1148,7 +1168,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
     const bbc_scenario_t *scenario, bbc_scenario_asset_path_fn asset_path,
     void *asset_user, char *detail, size_t detail_cap)
 {
-    bbc_machine_t *machine;
+    acorn_machine_t *machine;
     bbc_scenario_exec_result_t result = BBC_SCENARIO_EXEC_PASS;
     uint64_t cycles_used = 0;
 
@@ -1157,7 +1177,9 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
         set_detail(detail, detail_cap, "missing scenario");
         return BBC_SCENARIO_EXEC_FAIL;
     }
-    machine = bbc_machine_create();
+    machine = acorn_machine_create(strcmp(scenario->model, "electron") == 0
+                                       ? ACORN_ELECTRON
+                                       : ACORN_BBC);
     if (machine == NULL)
     {
         set_detail(detail, detail_cap, "out of memory creating machine");
@@ -1165,11 +1187,11 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
     }
     if (strcmp(scenario->model, "modelb") == 0)
     {
-        bbc_machine_set_model(machine, BBC_MODEL_B);
+        bbc_machine_set_model(acorn_machine_bbc(machine), BBC_MODEL_B);
     }
     else if (strcmp(scenario->model, "bplus") == 0)
     {
-        bbc_machine_set_model(machine, BBC_MODEL_BPLUS);
+        bbc_machine_set_model(acorn_machine_bbc(machine), BBC_MODEL_BPLUS);
     }
     for (size_t r = 0; r < scenario->require_count; r++)
     {
@@ -1193,7 +1215,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
             }
             rom = read_asset_file(path, &size);
             if (rom == NULL ||
-                bbc_machine_load_system_rom(machine, rom, size) != 0)
+                acorn_machine_load_system_rom(machine, rom, size) != 0)
             {
                 free(rom);
                 set_detail(detail, detail_cap,
@@ -1203,7 +1225,9 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
             }
             free(rom);
             if (size == BBC_MACHINE_ROM_SIZE &&
-                bbc_machine_model(machine) == BBC_MODEL_MASTER128)
+                acorn_machine_bbc(machine) != NULL &&
+                bbc_machine_model(acorn_machine_bbc(machine)) ==
+                    BBC_MODEL_MASTER128)
             {
                 static const struct
                 {
@@ -1230,7 +1254,7 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                     if (part != NULL &&
                         part_size == BBC_MACHINE_ROM_SIZE)
                     {
-                        (void)bbc_machine_set_slot_rom(
+                        (void)acorn_machine_set_slot_rom(
                             machine, partial_slots[i].slot, part, part_size);
                     }
                     free(part);
@@ -1262,8 +1286,8 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
                            "scenario passed (%zu steps, %llu fields)",
                            scenario->step_count,
                            (unsigned long long)((cycles_used +
-                                                 BBC_MACHINE_FIELD_CYCLES - 1u) /
-                                                BBC_MACHINE_FIELD_CYCLES));
+                                                 acorn_machine_field_cycles(machine) - 1u) /
+                                                acorn_machine_field_cycles(machine)));
     }
     destroy_machine(machine);
     return BBC_SCENARIO_EXEC_PASS;

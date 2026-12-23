@@ -111,7 +111,7 @@ static int valid_model(const char *model)
 {
     static const char *const models[] = {
         "master128", "master128_turbo", "master512", "master512_1mb", "aiv",
-        "modelb", "bplus"
+        "modelb", "bplus", "electron"
     };
 
     for (size_t i = 0; i < sizeof(models) / sizeof(models[0]); i++) {
