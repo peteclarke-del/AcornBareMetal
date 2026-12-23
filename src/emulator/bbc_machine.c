@@ -3,6 +3,7 @@
 #include "mmc_volume.h"
 #include "sdcard.h"
 #include "sn76489.h"
+#include "tape.h"
 #include "wd1770.h"
 
 #include <qe6502/qe6502.h>
@@ -2124,52 +2125,14 @@ void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode)
     }
 }
 
-/* Reads the BBC-CASSETTE-CAPTURE 1 text format: header lines, then one
- * "<tick> <level>" line per edge. Only the edge ticks matter here. */
 static int tape_parse(bbc_machine_t *m, const uint8_t *data, size_t size)
 {
-    size_t pos = 0;
-    size_t count = 0;
-    size_t cap = 0;
     uint64_t *edges = NULL;
-    uint64_t last = 0;
+    size_t count = 0;
 
-    while (pos < size)
+    if (tape_parse_edges(data, size, &edges, &count) != 0)
     {
-        size_t start = pos;
-        while (pos < size && data[pos] != '\n')
-        {
-            pos++;
-        }
-        if (data[start] >= '0' && data[start] <= '9')
-        {
-            uint64_t tick = 0;
-            size_t i = start;
-            while (i < pos && data[i] >= '0' && data[i] <= '9')
-            {
-                tick = tick * 10u + (uint64_t)(data[i] - '0');
-                i++;
-            }
-            if (i < pos && data[i] == ' ' && (count == 0 || tick > last))
-            {
-                if (count == cap)
-                {
-                    size_t next_cap = cap != 0 ? cap * 2u : 4096u;
-                    uint64_t *grown = (uint64_t *)realloc(
-                        edges, next_cap * sizeof(*edges));
-                    if (grown == NULL)
-                    {
-                        free(edges);
-                        return -1;
-                    }
-                    edges = grown;
-                    cap = next_cap;
-                }
-                edges[count++] = tick;
-                last = tick;
-            }
-        }
-        pos++;
+        return -1;
     }
     free(m->tape_edges);
     m->tape_edges = edges;

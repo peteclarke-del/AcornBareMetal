@@ -111,6 +111,7 @@ OBJS := \\
 	src/emulator/acorn_machine.o \\
 	src/emulator/elk_machine.o \\
 	src/emulator/elk_exp.o \\
+	src/emulator/tape.o \\
 	src/emulator/elk_ula.o \\
 	src/emulator/elk_timing.o \\
 	src/emulator/elk_text.o \\
