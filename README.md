@@ -34,9 +34,9 @@ emulator design.
 
 ## Current state
 
-Three machines run: the BBC Model B, the default, the B+ 64K and the Master
-128. All run on the PC and in the Pi image, where the run-time menu switches
-between them.
+Four machines run: the BBC Model B, the default, the B+ 64K, the Master 128
+and the Electron. All run on the PC and in the Pi image, where the run-time
+menu switches between them.
 
 - The CPU is the vendored qe6502 core, an NMOS 6502 for the Model B and B+
   and a 65C12 for the Master. The real MOS 1.20, MOS 2.00 and MOS 3.20 boot
@@ -105,10 +105,13 @@ between them.
   720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
   timers.
 
-Not modelled yet: the ADC and joysticks, the AMX mouse, SCSI
-hard discs, the Tube and the 1 MHz bus, the B+ 128K, the Electron's expansions and
-the other machines, UEF tapes, and tapes, named configurations and blank discs in the
-menu.
+Not modelled yet: the BBC's ADC and joysticks, the AMX mouse, SCSI hard
+discs, the Tube and the 1 MHz bus, the B+ 128K, the other machines, UEF tapes,
+and tapes, named configurations and blank discs in the menu.
+
+Planned for a later release, beyond anything Acorn made: a "super Electron"
+with a faster CPU, enhanced video and sound, and perhaps a second processor
+for sound or graphics.
 
 ## Boards
 
