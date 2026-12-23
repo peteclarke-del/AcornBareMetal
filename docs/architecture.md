@@ -1011,9 +1011,19 @@ slot 15 unless the section fills that slot.
 paused machine; F11 or Escape closes it. The menu logic
 (`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into a
 56 by 28 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
-USB keys, reads folders through FatFs and carries out its actions. It selects
-the machine (Model B, B+, Master 128 and Electron so far, stepped through in
-that order with the arrow keys; later the Master Compact and Atom), its ROM and RAM slots and its disc images, and saves the
+USB keys, reads folders through FatFs and carries out its actions. It has the
+look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
+ROMs and RAM, Expansions, Reset, Display and remote, Settings management),
+each built row by row on demand, with a framed message box for errors. Up
+and Down wrap, Left or Backspace goes up a page, Esc or F11 closes the menu.
+The ROMs and RAM pages list what a scan of the card finds
+(`src/frontend/bbc_romscan.c` classifies images by their headers and vectors;
+the scan starts in `rom_folder`, default `roms`), ask which slot a sideways
+ROM goes in using the per-model slot rules in `bbc_config.c`, and show the
+main RAM size of each machine from a table in `bbc_menu.c`. Sizes the
+emulator does not model yet (16K Model B, B+128) show as "(coming)" and
+cannot be chosen. It selects the machine (Model B, B+, Master 128 and
+Electron), its ROM and RAM slots and its disc images, and saves the
 settings. Changes that need a reset are held as pending until "Apply and
 reset", which builds the new machine and powers it on; if the new machine
 cannot start, the old one carries on. Each option applies in one of three
@@ -1084,7 +1094,7 @@ security or VNC authentication (challenges from the hardware RNG), Raw and
 Hextile encodings, any true-colour pixel format and colour-map mode, and it
 sends only the 16x16 tiles that changed. The frame is a 640x512 canvas of
 palette indices (`src/frontend/bbc_canvas.c`): eight BBC colours plus four
-ink and four paper colours for the menu, which the remote viewer sees too.
+five ink and three paper colours for the menu, which the remote viewer sees too.
 
 On the Pi (`src/platform_circle/remote.cpp`) Circle's network stack runs as a
 cooperative task on core 0, which the emulation loop yields to once a field.

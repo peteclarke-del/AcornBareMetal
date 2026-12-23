@@ -13,6 +13,7 @@ enum
     PAGE_DRIVES,
     PAGE_ROMS,
     PAGE_SLOTS,
+    PAGE_RAM,
     PAGE_EXPANSIONS,
     PAGE_RESET,
     PAGE_DISPLAY,
@@ -56,7 +57,7 @@ enum
 #define UNIT_MMB 2
 
 /* ROMs and RAM page rows: system ROM, character ROM, sideways slots. */
-#define R_COUNT 3
+#define R_COUNT 4
 
 /* What a file chosen in the browser is for. */
 enum
@@ -184,6 +185,10 @@ enum
     BOARD_COUNT
 };
 
+static const char *const k_boards[BOARD_COUNT] = {
+    "None", "Slogger RAM board, normal", "Slogger RAM board, turbo",
+    "Slogger RAM board, 64K", "OSTC, switch off", "OSTC, switch on"};
+
 static int board_choice(const bbc_config_model_t *m)
 {
     if (m->board == ELK_BOARD_MRB)
@@ -223,6 +228,8 @@ static void machine_row(const bbc_menu_t *menu, int i, row_t *r);
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
 static void slots_row(const bbc_menu_t *menu, int i, row_t *r);
+static int ram_count(const bbc_menu_t *menu);
+static void ram_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -254,6 +261,8 @@ static int page_count(const bbc_menu_t *menu)
         return R_COUNT;
     case PAGE_SLOTS:
         return 1 + BBC_MACHINE_SLOT_COUNT;
+    case PAGE_RAM:
+        return ram_count(menu);
     case PAGE_EXPANSIONS:
         return EXPANSION_ROWS;
     case PAGE_RESET:
@@ -289,6 +298,9 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_SLOTS:
         slots_row(menu, i, r);
+        break;
+    case PAGE_RAM:
+        ram_row(menu, i, r);
         break;
     case PAGE_EXPANSIONS:
         expansions_row(menu, i, r);
@@ -1294,9 +1306,6 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
 
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
 {
-    static const char *const k_boards[BOARD_COUNT] = {
-        "None", "Slogger RAM board, normal", "Slogger RAM board, turbo",
-        "Slogger RAM board, 64K", "OSTC, switch off", "OSTC, switch on"};
     const bbc_config_model_t *m = &menu->edit.model[BBC_MODEL_ELECTRON];
 
     if (i < 3)
@@ -1380,9 +1389,133 @@ static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
         r->arg = T_FONT;
         r->enabled = menu->edit.machine != BBC_MODEL_ELECTRON;
     }
-    else
+    else if (i == 2)
     {
         open_row(r, "Sideways ROMs/RAM", "", PAGE_SLOTS, 1);
+    }
+    else
+    {
+        open_row(r, "Main RAM", "", PAGE_RAM, 1);
+    }
+}
+
+/* The main RAM sizes a model can be built with. Only the size the emulator
+ * models can be chosen; the others wait for it. Enabling one is a change to
+ * this table. */
+typedef struct
+{
+    const char *label;
+    int supported;
+} ram_size_t;
+
+typedef struct
+{
+    bbc_model_t model;
+    int count;
+    ram_size_t size[2];
+} ram_sizes_t;
+
+static const ram_sizes_t k_ram_sizes[] = {
+    {BBC_MODEL_B, 2, {{"16K", 0}, {"32K", 1}}},
+    {BBC_MODEL_BPLUS, 2, {{"64K, with shadow RAM", 1}, {"128K, B+128", 0}}},
+    {BBC_MODEL_MASTER128, 1, {{"128K, with shadow RAM", 1}}},
+    {BBC_MODEL_ELECTRON, 1, {{"32K", 1}}}};
+
+static const ram_sizes_t *ram_sizes(const bbc_menu_t *menu)
+{
+    for (size_t i = 0; i < sizeof(k_ram_sizes) / sizeof(k_ram_sizes[0]); i++)
+    {
+        if (k_ram_sizes[i].model == menu->edit.machine)
+        {
+            return &k_ram_sizes[i];
+        }
+    }
+    return &k_ram_sizes[0];
+}
+
+/* What each turbo board does, for the line under the RAM page's board row. */
+static const char *board_note(int choice)
+{
+    return choice == BOARD_NONE        ? "Plain Electron, 1 MHz"
+           : choice == BOARD_MRB_NORMAL ? "RAM &0000-&2FFF, 1 MHz"
+           : choice == BOARD_MRB_TURBO  ? "RAM &0000-&2FFF, 2 MHz"
+           : choice == BOARD_MRB_64K    ? "64K RAM, 2 MHz"
+           : choice == BOARD_OSTC_OFF   ? "Board fitted, switch off"
+                                        : "2 MHz with fast RAM";
+}
+
+/* Sideways RAM the model has: slots set to RAM, and the Master's four. */
+static int sideways_ram_slots(const bbc_menu_t *menu)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int n = 0;
+
+    for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
+    {
+        n += m->slot[slot].kind == BBC_SLOT_RAM ||
+             (m->slot[slot].kind == BBC_SLOT_EMPTY &&
+              bbc_config_slot_builtin(menu->edit.machine, slot) != NULL &&
+              slot >= 4 && slot <= 7);
+    }
+    return n;
+}
+
+/* Heading, the sizes, a blank, then the sideways RAM and, on the Electron,
+ * the turbo board. */
+static int ram_count(const bbc_menu_t *menu)
+{
+    int n = ram_sizes(menu)->count;
+
+    return 1 + n + 1 + 2 +
+           (menu->edit.machine == BBC_MODEL_ELECTRON ? 3 : 0);
+}
+
+static void ram_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const ram_sizes_t *sizes = ram_sizes(menu);
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int at = i - (1 + sizes->count + 1);
+    char value[40];
+
+    if (i == 0)
+    {
+        set_row(r, ROW_HEAD, "Main RAM", "");
+    }
+    else if (i <= sizes->count)
+    {
+        const ram_size_t *size = &sizes->size[i - 1];
+
+        set_row(r, ROW_RADIO, size->label, size->supported ? "" : "(coming)");
+        r->on = size->supported;
+        r->enabled = size->supported;
+    }
+    else if (at < 0)
+    {
+        set_row(r, ROW_BLANK, "", "");
+    }
+    else if (at == 0)
+    {
+        set_row(r, ROW_HEAD, "Sideways RAM", "");
+    }
+    else if (at == 1)
+    {
+        (void)bbc_snprintf(value, sizeof(value), "%d x 16K",
+                           sideways_ram_slots(menu));
+        open_row(r, "Sideways ROMs/RAM", value, PAGE_SLOTS, 1);
+    }
+    else if (at == 2)
+    {
+        set_row(r, ROW_HEAD, "Speed-up board", "");
+    }
+    else if (at == 3)
+    {
+        open_row(r, "Turbo board", k_boards[board_choice(m)],
+                 PAGE_EXPANSIONS, 1);
+    }
+    else
+    {
+        set_row(r, ROW_ITEM, board_note(board_choice(m)), "");
+        r->enabled = 0;
     }
 }
 
@@ -1682,7 +1815,7 @@ static const char *page_title(const bbc_menu_t *menu)
 {
     static const char *const k_titles[PAGE_COUNT] = {
         "main menu",  "machine", "disc drives",        "ROMs and RAM",
-        "sideways ROMs and RAM", "expansions", "reset",
+        "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", ""};
 
     if (menu->page == PAGE_INSERT_SLOT)

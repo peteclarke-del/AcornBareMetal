@@ -99,7 +99,9 @@ menu switches between them.
   sideways ROM images it finds by their titles; "Sideways ROMs/RAM" shows what
   each slot holds and which slots take a ROM, RAM or neither. "Insert a
   ROM" picks a detected sideways ROM first and then asks which slot to put it
-  in, showing what each slot would replace.
+  in, showing what each slot would replace. "Main RAM" shows each machine's
+  memory and the Electron's speed-up board; the 16K Model B and the B+128
+  are listed as coming and cannot be chosen yet.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

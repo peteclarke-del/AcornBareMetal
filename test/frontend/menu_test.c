@@ -164,7 +164,8 @@ static int ticked(const char *label)
 static const char *cursor_row(void)
 {
     bbc_menu_render(&menu);
-    return menu.text[menu.cursor - menu.top + 2 + (menu.page == 8 ? 1 : 0)];
+    return menu.text[menu.cursor - menu.top + 2 +
+              (strstr(menu.text[2], "Folder: /") != NULL ? 1 : 0)];
 }
 
 /* The row under the cursor holds text. */
@@ -920,8 +921,73 @@ static void test_navigation(void)
               BBC_MENU_CELL_SELECTED);
 }
 
+static void test_main_ram(void)
+{
+    open_menu();
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(screen_has("Acorn BBC Model B - main RAM"));
+    /* Only the size the emulator models can be chosen. */
+    CHECK(has_row("16K", "(coming)") && !ticked("16K"));
+    CHECK(ticked("32K"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(ticked("32K"));
+    go("16K");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!ticked("16K") && ticked("32K"));
+    CHECK(has_row("Sideways ROMs/RAM", "0 x 16K"));
+    CHECK(!screen_has("Turbo board"));
+
+    choose("Sideways ROMs/RAM");
+    CHECK(screen_has("sideways ROMs and RAM"));
+    press(BBC_MENU_KEY_BACK, 1);
+
+    /* The Master: 128K, and its four built-in sideways RAM slots. */
+    open_menu();
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(ticked("128K, with shadow RAM"));
+    CHECK(has_row("Sideways ROMs/RAM", "4 x 16K"));
+
+    /* The B+ lists B+128 as coming. */
+    open_menu();
+    choose("Machine");
+    go("BBC B+ 64K");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(ticked("64K") && has_row("128K, B+128", "(coming)"));
+
+    /* The Electron: 32K, and the turbo board with what it does. */
+    open_menu();
+    choose("Machine");
+    go("Acorn Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(ticked("32K"));
+    go("Turbo board");
+    CHECK(has_row("Turbo board", "None"));
+    CHECK(screen_has("Plain Electron, 1 MHz"));
+    choose("Turbo board");
+    CHECK(screen_has("expansions"));
+    go("Slogger RAM board, turbo");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    go("Turbo board");
+    CHECK(has_row("Turbo board", "Slogger RAM board, turbo"));
+    CHECK(screen_has("RAM &0000-&2FFF, 2 MHz"));
+}
+
 int main(void)
 {
+    test_main_ram();
     test_main_page();
     test_reset();
     test_settings();
