@@ -148,4 +148,15 @@ include \$(CIRCLEHOME)/Rules.mk
 EOF
 
 make -C "$STAGE" -j"$(nproc)"
-echo "Pi Phase 0 image: $STAGE/$IMAGE"
+
+# Circle halts silently at start-up when the kernel ends past KERNEL_MAX_SIZE,
+# so a kernel that does not fit fails the build instead.
+limit=$(sed -n 's/.*-DKERNEL_MAX_SIZE=\([0-9a-fA-Fx]*\).*/\1/p' "$CIRCLEHOME/Config.mk" | head -n 1)
+limit=$((${limit:-0x200000}))
+used=$("${PREFIX64}size" "$STAGE/${IMAGE%.img}.elf" | awk 'NR == 2 { print $4 }')
+if [ "$used" -gt "$limit" ]; then
+    echo "error: the kernel takes $used bytes, over Circle's KERNEL_MAX_SIZE of $limit;" >&2
+    echo "rebuild Circle with tools/build_circle.sh, which raises it" >&2
+    exit 1
+fi
+echo "Pi Phase 0 image: $STAGE/$IMAGE ($used of $limit bytes)"
