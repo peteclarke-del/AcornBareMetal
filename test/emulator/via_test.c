@@ -23,14 +23,42 @@ enum
     IFR = 0xD
 };
 
-/* Level the test puts on CB2 after each falling clock edge. */
 typedef struct
 {
+    int calls;
+    uint8_t pb;
+    int clk;
+    int cb2;
+    int rises;
+    uint8_t pins;
+    /* Level the stub puts on CB2 after each falling clock edge. */
     uint8_t bits;
     int bit_pos;
     int drive;
-    int rises;
-} feed_t;
+    bbc_machine_t *m;
+} stub_t;
+
+static void stub_lines(void *ctx, uint8_t pb, int clk, int cb2)
+{
+    stub_t *s = (stub_t *)ctx;
+    int fell = s->clk != 0 && clk == 0;
+
+    s->calls++;
+    s->pb = pb;
+    s->rises += s->clk == 0 && clk != 0;
+    s->clk = clk;
+    s->cb2 = cb2;
+    if (fell && s->drive != 0)
+    {
+        bbc_machine_via_pin(s->m, BBC_VIA_PIN_CB2,
+                            (s->bits >> (7 - (s->bit_pos++ & 7))) & 1);
+    }
+}
+
+static uint8_t stub_pins(void *ctx)
+{
+    return ((stub_t *)ctx)->pins;
+}
 
 static uint8_t rd(bbc_machine_t *m, uint8_t reg)
 {
@@ -42,50 +70,53 @@ static void wr(bbc_machine_t *m, uint8_t reg, uint8_t v)
     via_write(m, &m->uservia, reg, v, 1);
 }
 
-static int clock_wire(bbc_machine_t *m)
+static void via_cycles(bbc_machine_t *m, int n)
 {
-    return via_cb1_level(m, &m->uservia);
-}
-
-/* Run n VIA cycles, counting the rising edges of the clock wire. */
-static void via_cycles(bbc_machine_t *m, int n, feed_t *f)
-{
-    int clk = clock_wire(m);
     int i;
 
     for (i = 0; i < n * 2; i++)
     {
-        int now;
-
         machine_tick(m);
-        now = clock_wire(m);
-        f->rises += clk == 0 && now != 0;
-        if (clk != 0 && now == 0 && f->drive != 0)
-        {
-            bbc_machine_via_pin(m, BBC_VIA_PIN_CB2,
-                                (f->bits >> (7 - (f->bit_pos++ & 7))) & 1);
-        }
-        clk = now;
     }
+}
+
+static bbc_machine_t *fresh(stub_t *s)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_user_port_t dev;
+
+    memset(s, 0, sizeof(*s));
+    s->pins = 0xFFu;
+    s->m = m;
+    dev.ctx = s;
+    dev.lines = stub_lines;
+    dev.port_b_in = stub_pins;
+    bbc_machine_set_user_port(m, &dev);
+    return m;
 }
 
 static void test_mode0(void)
 {
-    bbc_machine_t *m = bbc_machine_create();
+    stub_t s;
+    bbc_machine_t *m = fresh(&s);
     int i;
 
+    s.drive = 1;
     wr(m, DDRB, 0x03);
     wr(m, ORB, 3);
+    s.rises = 0;
+    s.bits = 0xA5u;
     for (i = 0; i < 8; i++)
     {
-        bbc_machine_via_pin(m, BBC_VIA_PIN_CB2, (0xA5u >> (7 - i)) & 1);
         wr(m, ORB, 1);
         wr(m, ORB, 3);
     }
     CHECK(rd(m, SR) == 0xA5u);
     CHECK((rd(m, IFR) & 0x04u) == 0);
+    CHECK(s.rises == 8);
     /* One more bit shifts the register left with the new CB2 bit in. */
-    bbc_machine_via_pin(m, BBC_VIA_PIN_CB2, 1);
+    s.bits = 0xFFu;
+    s.bit_pos = 0;
     wr(m, ORB, 1);
     wr(m, ORB, 3);
     CHECK(rd(m, SR) == 0x4Bu);
@@ -95,40 +126,45 @@ static void test_mode0(void)
 
 static void test_mode2(void)
 {
-    bbc_machine_t *m = bbc_machine_create();
-    feed_t f = {0x96u, 0, 1, 0};
+    stub_t s;
+    bbc_machine_t *m = fresh(&s);
 
+    s.drive = 1;
+    s.bits = 0x96u;
     wr(m, DDRB, 0x01);
     wr(m, ACR, 0x08);
-    CHECK(clock_wire(m) == 1);
+    CHECK(s.clk == 1);
+    s.rises = 0;
     CHECK(rd(m, SR) == 0);
     /* 8 bits at 2 VIA cycles each: not done at 15, done at 16. */
-    via_cycles(m, 15, &f);
+    via_cycles(m, 15);
     CHECK((rd(m, IFR) & 0x04u) == 0);
-    via_cycles(m, 1, &f);
+    via_cycles(m, 1);
     CHECK((rd(m, IFR) & 0x04u) != 0);
-    CHECK(f.rises == 8);
-    CHECK(clock_wire(m) == 1);
+    CHECK(s.rises == 8);
+    CHECK(s.clk == 1);
     CHECK(rd(m, SR) == 0x96u);
     CHECK((rd(m, IFR) & 0x04u) == 0);
     /* The SR read started another group; a write restarts it. */
-    via_cycles(m, 8, &f);
+    via_cycles(m, 8);
     wr(m, SR, 0xFF);
     CHECK((rd(m, IFR) & 0x04u) == 0);
-    via_cycles(m, 16, &f);
+    via_cycles(m, 16);
     CHECK((rd(m, IFR) & 0x04u) != 0);
     /* Back to mode 0 before reading: no further shifting. */
+    s.bit_pos = 0;
+    s.bits = 0x00u;
     (void)rd(m, SR);
     wr(m, ACR, 0x00);
-    via_cycles(m, 40, &f);
+    via_cycles(m, 40);
     CHECK((rd(m, IFR) & 0x04u) == 0);
     bbc_machine_destroy(m);
 }
 
 static void test_mode6_out(void)
 {
-    bbc_machine_t *m = bbc_machine_create();
-    feed_t f = {0, 0, 0, 0};
+    stub_t s;
+    bbc_machine_t *m = fresh(&s);
     int seen = 0;
     int i;
 
@@ -136,13 +172,13 @@ static void test_mode6_out(void)
     wr(m, SR, 0xB4);
     for (i = 0; i < 8; i++)
     {
-        int prev = f.rises;
+        int prev = s.rises;
 
-        while (f.rises == prev)
+        while (s.rises == prev)
         {
-            via_cycles(m, 1, &f);
+            via_cycles(m, 1);
         }
-        seen = (int)((seen << 1) | via_cb2_level(&m->uservia));
+        seen = (int)((seen << 1) | s.cb2);
     }
     CHECK(seen == 0xB4);
     CHECK((rd(m, IFR) & 0x04u) != 0);
@@ -151,7 +187,8 @@ static void test_mode6_out(void)
 
 static void test_mode3_external(void)
 {
-    bbc_machine_t *m = bbc_machine_create();
+    stub_t s;
+    bbc_machine_t *m = fresh(&s);
     int i;
 
     wr(m, ACR, 0x0C);
@@ -171,12 +208,43 @@ static void test_mode3_external(void)
     bbc_machine_destroy(m);
 }
 
+static void test_port_b(void)
+{
+    stub_t s;
+    bbc_machine_t *m = fresh(&s);
+
+    /* An open clock wire reads high. */
+    CHECK(rd(m, ORB) == 0xFFu);
+    s.pins = 0x5Au;
+    wr(m, ORB, 0xF0);
+    wr(m, DDRB, 0x0F);
+    /* Low nibble from ORB (zeros), high nibble from the pins; PB1 is the
+     * clock wire, which the VIA drives from ORB bit 1 as an output. */
+    CHECK(rd(m, ORB) == 0x50u);
+    CHECK(s.pb == 0xF0u);
+    wr(m, ORB, 0xF3);
+    CHECK(rd(m, ORB) == 0x53u);
+    CHECK(s.clk == 1);
+    /* PB1 as input follows the external clock. */
+    wr(m, DDRB, 0x01);
+    bbc_machine_via_pin(m, BBC_VIA_PIN_CB1, 0);
+    CHECK((rd(m, ORB) & 0x02u) == 0);
+    bbc_machine_via_pin(m, BBC_VIA_PIN_CB1, 1);
+    CHECK((rd(m, ORB) & 0x02u) != 0);
+    CHECK(s.pb == 0xFFu);
+    /* The system VIA keeps returning its latch. */
+    via_write(m, &m->sysvia, ORB, 0x00, 0);
+    CHECK(via_read(m, &m->sysvia, ORB, 0) == 0x00u);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
     test_mode0();
     test_mode2();
     test_mode6_out();
     test_mode3_external();
+    test_port_b();
     if (failures != 0)
     {
         printf("via test: %d failure(s)\n", failures);

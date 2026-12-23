@@ -34,6 +34,18 @@ typedef enum {
     BBC_VIA_PIN_CA2
 } bbc_via_pin_t;
 
+/* A peripheral on the user port. lines runs whenever the effective PB output
+ * levels (ORB masked by DDRB, undriven pins high), the shared PB1/CB1 clock
+ * wire or the CB2 level changes. port_b_in, if set, gives the levels the
+ * device drives on PB (1 for pins it leaves alone). The device drives CB2,
+ * and CB1 while it is not an output, with bbc_machine_via_pin; lines may call
+ * it. */
+typedef struct {
+    void *ctx;
+    void (*lines)(void *ctx, uint8_t pb, int clk, int cb2);
+    uint8_t (*port_b_in)(void *ctx);
+} bbc_user_port_t;
+
 typedef enum {
     BBC_MODEL_MASTER128 = 0,
     BBC_MODEL_B,
@@ -125,6 +137,9 @@ const uint8_t *bbc_machine_serial_tx(const bbc_machine_t *machine,
 const uint8_t *bbc_machine_printer_bytes(const bbc_machine_t *machine,
                                          size_t *size_out);
 size_t bbc_machine_printer_strobes(const bbc_machine_t *machine);
+/* Attach a user-port device, or detach with NULL. */
+void bbc_machine_set_user_port(bbc_machine_t *machine,
+                               const bbc_user_port_t *device);
 uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr);
 uint16_t bbc_machine_pc(const bbc_machine_t *machine);
 uint8_t bbc_machine_s(const bbc_machine_t *machine);

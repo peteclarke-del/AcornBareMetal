@@ -103,6 +103,12 @@ struct bbc_machine
 
     via_t sysvia;
     via_t uservia;
+    bbc_user_port_t user_dev;
+    uint8_t user_seen_pb;
+    uint8_t user_seen_clk;
+    uint8_t user_seen_cb2;
+    int user_in_notify;
+    int user_cb1_pinned; /* something drives the clock wire */
     int user_ca1;
     int user_ca2;
 
@@ -456,6 +462,51 @@ static int via_cb2_level(const via_t *v)
     return via_sr_mode(v) >= 4 ? v->cb2_out : v->cb2_ext;
 }
 
+/* Take the levels now on the wires as the ones already seen, so that the
+ * edge trackers do not report a change that never happened. */
+static void user_port_sync(bbc_machine_t *m)
+{
+    const via_t *v = &m->uservia;
+
+    m->user_seen_pb = (uint8_t)((v->orb & v->ddrb) | (uint8_t)~v->ddrb);
+    m->user_seen_clk = (uint8_t)via_cb1_level(m, v);
+    m->user_seen_cb2 = (uint8_t)via_cb2_level(v);
+    m->uservia.clk_seen = m->user_seen_clk;
+}
+
+/* Nothing drives the clock line while both ends are inputs; a card socket
+ * holds it high. */
+static void user_port_reset(bbc_machine_t *m)
+{
+    m->user_in_notify = 0;
+    m->user_cb1_pinned = 0;
+    m->uservia.cb1_ext = 0;
+    user_port_sync(m);
+}
+
+static void user_port_notify(bbc_machine_t *m)
+{
+    const via_t *v = &m->uservia;
+    uint8_t pb = (uint8_t)((v->orb & v->ddrb) | (uint8_t)~v->ddrb);
+    uint8_t clk = (uint8_t)via_cb1_level(m, v);
+    uint8_t cb2 = (uint8_t)via_cb2_level(v);
+
+    if (pb == m->user_seen_pb && clk == m->user_seen_clk &&
+        cb2 == m->user_seen_cb2)
+    {
+        return;
+    }
+    m->user_seen_pb = pb;
+    m->user_seen_clk = clk;
+    m->user_seen_cb2 = cb2;
+    if (m->user_dev.lines != NULL && m->user_in_notify == 0)
+    {
+        m->user_in_notify = 1;
+        m->user_dev.lines(m->user_dev.ctx, pb, clk, cb2);
+        m->user_in_notify = 0;
+    }
+}
+
 static void via_sr_in(via_t *v, int bit)
 {
     v->sr = (uint8_t)((v->sr << 1) | (bit != 0 ? 1u : 0u));
@@ -495,11 +546,16 @@ static void via_sr_bit_done(via_t *v)
  * clocks the shift register in the external-clock modes. */
 static void via_wire_update(bbc_machine_t *m, via_t *v)
 {
+    int is_user = v == &m->uservia;
     uint8_t clk = (uint8_t)via_cb1_level(m, v);
     uint8_t old = v->clk_seen;
     int rising;
     int mode;
 
+    if (is_user != 0)
+    {
+        user_port_notify(m);
+    }
     if (clk == old)
     {
         return;
@@ -529,6 +585,10 @@ static void via_wire_update(bbc_machine_t *m, via_t *v)
     {
         via_sr_out(v);
         via_sr_bit_done(v);
+    }
+    if (is_user != 0)
+    {
+        user_port_notify(m);
     }
 }
 
@@ -589,6 +649,26 @@ static void via_sr_tick(bbc_machine_t *m, via_t *v)
     }
 }
 
+/* IRB: driven pins read their latch, the others the outside level. The
+ * clock wire shows on PB1. */
+static uint8_t user_port_b_read(const bbc_machine_t *m, const via_t *v)
+{
+    uint8_t pins = 0xFFu;
+    uint8_t clk;
+
+    if (m->user_dev.port_b_in != NULL)
+    {
+        pins = m->user_dev.port_b_in(m->user_dev.ctx);
+    }
+    /* An open clock wire reads high. */
+    clk = m->user_cb1_pinned != 0 || via_cb1_driven(v) != 0 ||
+                  (v->ddrb & 0x02u) != 0u
+              ? (uint8_t)via_cb1_level(m, v)
+              : 1u;
+    pins = (uint8_t)((pins & ~0x02u) | (uint8_t)(clk << 1));
+    return (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb));
+}
+
 static uint8_t via_read(bbc_machine_t *m, via_t *v, uint8_t offset,
                         int is_user)
 {
@@ -597,9 +677,15 @@ static uint8_t via_read(bbc_machine_t *m, via_t *v, uint8_t offset,
     switch (offset)
     {
     case 0x0:
-        value = (is_user == 0 && m->system_rom_active != 0)
-                    ? (uint8_t)(v->orb | 0x30u)
-                    : v->orb;
+        if (is_user != 0)
+        {
+            value = user_port_b_read(m, v);
+        }
+        else
+        {
+            value = m->system_rom_active != 0 ? (uint8_t)(v->orb | 0x30u)
+                                              : v->orb;
+        }
         v->ifr &= (uint8_t)~0x18u;
         break;
     case 0x1:
@@ -1936,6 +2022,7 @@ bbc_machine_t *bbc_machine_create(void)
     {
         return NULL;
     }
+    user_port_reset(m);
     m->language_slot = 0;
     m->serial_cts = 1;
     m->last_irq = -1;
@@ -2575,6 +2662,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->printer_ack_pending = 0;
         machine->printer_len = 0;
         machine->printer_strobes = 0;
+        user_port_reset(machine);
         machine->user_ca1 = 0;
         machine->user_ca2 = 0;
         machine->cas_rx_active = 0;
@@ -2599,6 +2687,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     {
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));
+        user_port_reset(machine);
         machine->acia_control = 0;
         machine->acia_status = 0;
         machine->acia_pending = 0;
@@ -2728,6 +2817,20 @@ void bbc_machine_set_printer_ack(bbc_machine_t *machine, int enabled)
     }
 }
 
+void bbc_machine_set_user_port(bbc_machine_t *machine,
+                               const bbc_user_port_t *device)
+{
+    if (machine == NULL)
+    {
+        return;
+    }
+    memset(&machine->user_dev, 0, sizeof(machine->user_dev));
+    if (device != NULL)
+    {
+        machine->user_dev = *device;
+    }
+}
+
 void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
 {
     int level = high != 0;
@@ -2740,6 +2843,7 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
     switch (pin)
     {
     case BBC_VIA_PIN_CB1:
+        machine->user_cb1_pinned = 1;
         machine->uservia.cb1_ext = (uint8_t)level;
         via_wire_update(machine, &machine->uservia);
         break;
@@ -2754,6 +2858,7 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
                 machine->uservia.ifr |= 0x08u;
             }
         }
+        user_port_notify(machine);
         break;
     case BBC_VIA_PIN_CA1:
         old = machine->user_ca1;

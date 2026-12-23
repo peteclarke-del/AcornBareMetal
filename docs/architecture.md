@@ -281,7 +281,11 @@ is the BBC B/B+ address). The four ADC channels and joystick inputs are
 modelled; a USB mouse does not use the ADC in AMX mode.
 
 The shift registers implement all eight modes, including the VIA-driven CB1
-clock. On the user VIA, PB1 and CB1 are one wire.
+clock. On the user VIA, PB1 and CB1 are one wire. A user-port peripheral
+(`bbc_user_port_t`) is told whenever the effective PB levels, the clock wire
+or CB2 change, and drives CB2 and an external CB1 through
+`bbc_machine_via_pin`. IRB on the user VIA reads latch bits for outputs and
+pin levels for inputs.
 
 **RS423 serial.** The 6850 ACIA at `&FE08-&FE0F` has status/control and
 transmit/receive data registers, overrun, framing and parity status, and an
