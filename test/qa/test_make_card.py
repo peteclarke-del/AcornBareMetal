@@ -296,6 +296,14 @@ class WifiSettings(unittest.TestCase):
             with self.assertRaises(make_card.CardError):
                 make_card.check_settings(missing)
 
+    def test_link_is_written_only_when_given(self):
+        self.assertNotIn("link", make_card.generate_config(
+            card_args("--hostname", "beeb"), {}))
+        self.assertIn("link = ethernet\n", make_card.generate_config(
+            card_args("--link", "ethernet"), {}))
+        self.assertTrue(make_card.wants_config(card_args("--link", "wifi"),
+                                               {}))
+
     def test_options_settle_the_prompt(self):
         class Tty:
             def isatty(self):

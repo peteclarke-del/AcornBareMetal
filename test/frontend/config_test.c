@@ -316,6 +316,7 @@ static void test_net(void)
     CHECK(strstr(text, "hostname = acorn") != NULL);
     CHECK(strcmp(a.rom_folder, "roms") == 0 && strstr(text, "rom_folder") == NULL);
     CHECK(strstr(text, "remote_password") == NULL && strstr(text, "ip =") == NULL);
+    CHECK(a.net.link == BBC_LINK_AUTO && strstr(text, "link =") == NULL);
 
     a.net.remote = 1;
     a.show_fps = 1;
@@ -325,6 +326,7 @@ static void test_net(void)
     strcpy(a.net.gateway, "192.168.0.1");
     strcpy(a.net.dns, "8.8.8.8");
     strcpy(a.net.hostname, "beeb-1");
+    a.net.link = BBC_LINK_WIFI;
     strcpy(a.rom_folder, "images/acorn");
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(n > 0);
@@ -357,6 +359,11 @@ static void test_net(void)
     CHECK(parse_text(&b, "ip = 1.2.3.256\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3.4.5\n") == 1);
     CHECK(parse_text(&b, "dns = a.b.c.d\n") == 1);
+    CHECK(parse_text(&b, "link = Ethernet\n") == 0 &&
+          b.net.link == BBC_LINK_ETHERNET);
+    CHECK(parse_text(&b, "link = wifi\n") == 0 && b.net.link == BBC_LINK_WIFI);
+    CHECK(parse_text(&b, "link = auto\n") == 0 && b.net.link == BBC_LINK_AUTO);
+    CHECK(parse_text(&b, "link = cable\n") == 1 && b.net.link == BBC_LINK_AUTO);
     CHECK(parse_text(&b, "hostname = my_box\n") == 1);
     CHECK(parse_text(&b, "hostname =\n") == 1);
     CHECK(parse_text(&b, "hostname = 123456789012345678901234567890123\n") == 1);

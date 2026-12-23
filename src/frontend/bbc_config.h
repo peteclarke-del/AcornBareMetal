@@ -13,6 +13,7 @@
  *   remote = on        (the default)
  *   remote_password = secret
  *   hostname = acorn
+ *   link = auto        (or ethernet, wifi)
  *   ip = 192.168.0.7
  *   netmask = 255.255.255.0
  *   gateway = 192.168.0.1
@@ -88,11 +89,21 @@ typedef struct
 #define BBC_CONFIG_PASSWORD_MAX 8
 #define BBC_CONFIG_HOSTNAME_MAX 31
 
+/* Which network the remote display uses. Auto means Wi-Fi when a network
+ * is configured on the card, else Ethernet. */
+typedef enum
+{
+    BBC_LINK_AUTO,
+    BBC_LINK_ETHERNET,
+    BBC_LINK_WIFI
+} bbc_link_t;
+
 /* The remote display. Addresses are dotted quads; all four empty means
  * DHCP. */
 typedef struct
 {
     int remote;
+    bbc_link_t link;
     char password[BBC_CONFIG_PASSWORD_MAX + 1];
     char ip[16];
     char netmask[16];

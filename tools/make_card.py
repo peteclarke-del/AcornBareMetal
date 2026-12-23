@@ -28,6 +28,7 @@ Usage:
       [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--remote-password PW] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
+      [--link auto|ethernet|wifi]
       [--wifi-ssid NAME --wifi-country CC
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
@@ -519,6 +520,8 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"remote_password = {args.remote_password}")
     if args.hostname:
         lines.append(f"hostname = {args.hostname}")
+    if args.link:
+        lines.append(f"link = {args.link}")
     for key in ("ip", "netmask", "gateway", "dns"):
         value = getattr(args, key)
         if value:
@@ -531,7 +534,7 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
 
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
-                or args.hostname or args.ip or args.netmask or args.gateway
+                or args.hostname or args.link or args.ip or args.netmask or args.gateway
                 or args.dns)
 
 
@@ -823,6 +826,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--remote", choices=["on", "off"])
     p.add_argument("--remote-password")
     p.add_argument("--hostname")
+    p.add_argument("--link", choices=["auto", "ethernet", "wifi"],
+                   help="network for the remote display (default auto: "
+                   "Wi-Fi when a network is on the card, else Ethernet)")
     p.add_argument("--wifi-ssid", help="Wi-Fi network name for the remote "
                    "display")
     p.add_argument("--wifi-pass", help="Wi-Fi passphrase (visible in ps; "

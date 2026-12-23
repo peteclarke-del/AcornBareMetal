@@ -327,6 +327,26 @@ static int net_setting(bbc_config_net_t *net, const char *key,
         memcpy(net->hostname, value, strlen(value));
         return 0;
     }
+    if (strcmp(key, "link") == 0)
+    {
+        if (equal_nocase(value, "auto"))
+        {
+            net->link = BBC_LINK_AUTO;
+        }
+        else if (equal_nocase(value, "ethernet"))
+        {
+            net->link = BBC_LINK_ETHERNET;
+        }
+        else if (equal_nocase(value, "wifi"))
+        {
+            net->link = BBC_LINK_WIFI;
+        }
+        else
+        {
+            return -1;
+        }
+        return 0;
+    }
     if (strcmp(key, "ip") == 0)
     {
         return set_ip(net->ip, value);
@@ -608,6 +628,11 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     put(&t, "fps = %s%s\n", config->show_fps ? "on" : "off", "");
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
     put(&t, "hostname = %s%s\n", config->net.hostname, "");
+    if (config->net.link != BBC_LINK_AUTO)
+    {
+        put(&t, "link = %s%s\n",
+            config->net.link == BBC_LINK_WIFI ? "wifi" : "ethernet", "");
+    }
     if (config->net.password[0] != '\0')
     {
         put(&t, "remote_password = %s%s\n", config->net.password, "");
