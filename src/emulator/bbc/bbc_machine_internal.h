@@ -194,9 +194,30 @@ void bbc_rtc_defaults(bbc_machine_t *m);
 void bbc_sound_catch_up(bbc_machine_t *m);
 void bbc_sound_bus_write(bbc_machine_t *m, const via6522_t *v);
 
-/* The 6850 ACIA, in bbc_machine.c: the tape and the serial port feed it. */
+/* bbc_serial.c: the 6850 ACIA and the RS423 port; the tape feeds the ACIA
+ * too. */
 void bbc_acia_set_dcd(bbc_machine_t *m, int level);
 void bbc_acia_receive(bbc_machine_t *m, uint8_t value);
+uint8_t bbc_acia_read(bbc_machine_t *m, uint16_t addr);
+void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value);
+void bbc_serial_rx_run(bbc_machine_t *m);
+
+/* IRQ output: the receive latch, or TDRE while control bits 6-5 are 01. */
+static inline int bbc_acia_irq(const bbc_machine_t *m)
+{
+    return m->acia_irq_line != 0 ||
+           ((m->acia_control & 0x60u) == 0x20u &&
+            (m->acia_status & 0x02u) != 0u);
+}
+
+/* Called every cycle: only a queued received byte needs the body. */
+static inline void bbc_serial_rx_tick(bbc_machine_t *m)
+{
+    if (m->serial_rx_head != m->serial_rx_tail)
+    {
+        bbc_serial_rx_run(m);
+    }
+}
 
 /* bbc_cassette.c: called every cycle while the tape motor runs. */
 void bbc_cassette_tick(bbc_machine_t *m);
