@@ -286,3 +286,269 @@ Which pins can be driven in real time from a bare-metal kernel there is U, and
 Input providers on Board A are physical for precedence but never take part in
 bus cycles; they feed emulator-side input handlers. Only Board B providers
 fall under section 13.
+
+## 5. Resolver
+
+### Modes
+
+| Mode | Behaviour |
+| --- | --- |
+| `emulated` | Physical providers are ignored unless a per-resource `source = physical` asks for one |
+| `hybrid` | Default. A claimable physical provider wins; otherwise the selected or default virtual provider; otherwise the resource is absent |
+| `hardware_first` | As hybrid, but a physical provider that is present and cannot be claimed leaves the resource unbound with a reported conflict; the resolver never emulates over hardware that is there |
+| `hardware_only` | Expansion resources are bound only to physical providers; no virtual replacement is created for missing hardware. Internal resources stay virtual |
+
+Per-device and per-resource overrides apply in every mode. Specificity
+decides: a resource entry beats a device entry beats the global mode.
+
+### Inputs
+
+For each run the resolver takes:
+
+1. The machine's resource list.
+2. The provider set: virtual providers that are enabled and compatible, and
+   physical providers whose device is in state `detected` or better, enabled,
+   not isolated, and compatible with the machine.
+3. Configuration: mode, overrides, port owners, `expects` addresses.
+4. User priorities set per provider.
+
+### Claimability
+
+A physical provider is claimable for resource r when its device is present,
+enabled by the user (section 12), not in a fault state, its capability set
+includes r's kind, and no conflict check below fails.
+
+### Procedure
+
+Resources are processed in a fixed order: internal before expansion;
+`via` before `userport` before `mouse`; then by kind, then by identifier. The
+same inputs always give the same result.
+
+For each resource r:
+
+1. Collect the candidate providers that can supply r.
+2. Take the effective policy for r from the most specific override.
+   `source` is one of `auto`, `physical`, `virtual`, `none` or a provider
+   identifier.
+3. Order the candidates:
+   - `none`: no candidate; r is absent.
+   - A provider identifier: that provider only.
+   - `physical`: physical candidates only. `virtual`: virtual only.
+   - `auto`: per the mode, physical first (hybrid, hardware first), virtual
+     only (emulated), or physical only for expansion (hardware only).
+4. Within the physical class the order is: higher user priority; then the more
+   live class (`passthrough`, `bridged`, `imported`, `input`, `audio_out`); then provenance
+   (identified before inferred before user-declared); then the lower device
+   identifier. Within the virtual class: a selected provider, then the default.
+5. For each candidate in order, run the conflict checks. The first candidate
+   that passes becomes the owner. A candidate that fails is recorded with the
+   reason and the next is tried, except under `hardware_first` for a present
+   physical provider and under an explicit `source`.
+6. Record the decision (below), and mark r bound or absent.
+
+### Conflict checks
+
+| Check | Fails when |
+| --- | --- |
+| Slot | The slot already has an owner |
+| Range | The address range overlaps one with a different owner |
+| VIA | The VIA is owned by a provider that is not the claimant's, and the claim is for a different port of that VIA, and the VIA owner cannot split (section 3) |
+| Line | Two devices on one port need the same line (MMFS and AMX on PB0, CB1, CB2) |
+| Address | A ROM's `expects` address differs from the user port's VIA address |
+| Reserved | The range is blocked: the VIA, Tube and Plus 1 ranges must not be decoded by the 1 MHz bus buffer (S) |
+| Pin | A claimed `gpio` pin already has another owner (section 3) |
+| Safety | The provider is isolated or in fault |
+
+The address check uses the ROM's known address (from a ROM database keyed by
+CRC-32) or the `expects` key. A mismatch is reported with both addresses and
+the claim is refused. AHAL does not patch ROMs.
+
+### User-port assignment
+
+Each user port is assigned in configuration to one owner type. The mouse owner
+runs the virtual AMX on that port's VIA. When a physical provider also
+reports a port at that VIA, the virtual owner wins that port and the physical
+side is marked unavailable for it, with the reason shown. A second port that
+is on a different VIA stays with whoever the resolver gave it to.
+
+On a shared VIA, which is the real AP5 case, the VIA is the ownership unit.
+If the physical provider declares the capability `via.split` (section 11), the
+resolver gives the virtual owner one port's data and direction registers and
+the physical provider the other's, and the VIA's shared registers go to the
+virtual owner. Without that capability the claim for the second port fails the
+VIA check and the other port is shown as unavailable because its VIA is taken.
+No specified hardware declares `via.split`.
+
+### Decision record
+
+Each resource keeps one record.
+
+| Field | Content |
+| --- | --- |
+| resource | Identifier |
+| owner | Provider identifier or none |
+| rule | `forced`, `physical-preferred`, `virtual-selected`, `virtual-default`, `fallback-no-physical`, `fallback-conflict`, `absent-policy`, `hardware-only`, `unbound-conflict` |
+| considered | List of candidates, each with a rejection reason or accepted |
+| inputs | Mode, effective policy, device states and provenance at the time |
+
+The menu and the log are views of these records (section 9).
+
+## 6. When resolution runs
+
+The resolver runs at:
+
+- Configuration load.
+- Reset (power-on and BREAK).
+- Safe hot-plug points: while the F11 menu has the machine paused, and at the
+  next field boundary for a removal.
+
+It never runs per bus access, per instruction or inside a field. The emulator
+holds 50 Hz; resolution cost is paid at points where the machine is stopped or
+where the cost is amortised over one field.
+
+### Classes of change
+
+| Class | Examples | When it applies |
+| --- | --- | --- |
+| Immediate | Mouse scale, audio output, keyboard source (USB, bridge, Bluetooth), LED mapping | At the next safe point; no reset |
+| At reset | ROM or RAM in a slot, any change to the memory map, user-port owner, enabling or disabling a physical provider on a bus, mode | After the next reset; the menu offers "Apply and reset" |
+| Refused | A claim that fails a conflict check; enabling a provider that is isolated and has no user confirmation; a change while a live device transaction is open | Reported with the reason; nothing changes |
+
+Changes affecting ROM or the memory map apply at reset because software has
+already read ROM and probed hardware. Changing them under a running machine
+would give it a memory map it has not seen.
+
+Hot-plug:
+
+- An arriving device is added to the inventory and shown. It is not claimed.
+  If the policy would give it a resource it is shown as pending until reset.
+- A device removed while live is isolated at once by the controller; the
+  resource enters state `lost`, reads return the machine's open-bus value, and
+  the menu shows that a reset is needed. It does not fall back to virtual until
+  reset.
+- A removed input device (keyboard, mouse) falls back at the next field
+  boundary to the next provider in order.
+
+## 7. The fast path
+
+After resolution every bound resource has either direct handlers or a pointer.
+The emulator installs them in its dispatch structures for the resource's
+address range, one handler pair per address, in the style of Pi1MHz's
+one-callback-per-address registration (V). A slot maps to a 16 KB window
+pointer. After that the access path does not consult AHAL.
+
+An `imported` ROM is memory, mapped like any virtual ROM. A `bridged` or
+`passthrough` provider has no handler in the emulator's dispatch: its
+addresses are served on the GPIO side (section 13), and the emulator
+dispatch marks them as external so accesses from the emulated CPU are
+forwarded or elided according to the live-bus design.
+
+Re-resolution replaces handlers. Nothing is changed while a field runs.
+
+## 8. Configuration
+
+Keys live in `config/acorn.ini`. The names are illustrative but concrete: the
+parser follows the existing section and key style. The virtual content of a
+slot still comes from the existing `slotNN` key of the machine section.
+
+```ini
+[hardware]
+mode = hybrid            ; emulated | hybrid | hardware_first | hardware_only
+discovery = on           ; look for controllers on USB
+probe_legacy = off       ; allow probing that writes to legacy hardware
+
+[hardware.slot.13]
+source = physical        ; auto | physical | virtual | none | <provider id>
+
+[hardware.slot.12]
+source = virtual
+
+[hardware.userport.0]
+owner = mouse            ; none | mouse | mmfs | physical | auto
+expects = FCB0           ; optional VIA address the ROM needs
+
+[hardware.userport.1]
+owner = physical
+
+[hardware.device.1209:0001:0001:3f2a]
+enabled = on             ; physical providers start disabled
+priority = 10
+
+[video]
+output = hdmi            ; hdmi | dpi | composite; read at start-up
+dpi_format = 2          ; dpi_output_format value, 2 to 7; sets the pins DPI claims
+
+[hardware.gpio]
+bus_pins =               ; pins a live-bus provider claims, comma separated
+
+[input]
+mouse = usb              ; usb | bluetooth | none
+mouse_impl = amx
+audio_out = hdmi         ; hdmi | bluetooth
+audio_bt_device = 00:11:22:33:44:55
+```
+
+`enabled` is written only by the menu or by editing the file; an update
+message from a device cannot set it.
+
+## 9. Menu and log
+
+The F11 menu gains a "Hardware" page. One row per resource that is bound,
+absent, in conflict or pending:
+
+| Column | Content |
+| --- | --- |
+| Resource | `slot.13`, `userport.0` |
+| Owner | `virtual:amx`, `1209:0001:0001:3f2a/cart0` |
+| State | `bound`, `absent`, `conflict`, `pending`, `lost` |
+| Why | The rule in plain words |
+
+A row opens to the decision record: every candidate considered and why each
+lost. The device list shows each device with its state and the provenance of
+its capabilities. Mode and overrides are editable; changes follow the classes
+in section 6, and the page marks the rows that need a reset.
+
+The log gets one line per decision:
+
+```text
+ahal: slot.13 -> 1209:0001:0001:3f2a/cart0 (imported) [physical-preferred]
+ahal: slot.12 -> virtual:rom-image (SWRAM) [virtual-selected]
+ahal: userport.0 -> virtual:amx [forced]; physical via.ap5 side unavailable
+ahal: userport.0 mmfs refused: via at FE60 owned by virtual:amx [conflict:line PB0 CB1 CB2]
+ahal: userport.0 amx refused: ROM expects FE60, port is at FCB0 [conflict:address]
+```
+
+## 10. Discovery truthfulness
+
+A device is in exactly one of four states.
+
+| State | Meaning |
+| --- | --- |
+| `absent` | Nothing seen |
+| `detected` | Electrical presence or activity observed; no identity |
+| `identified` | Identity established by the device's own descriptor, or by reading its contents and recognising them (a ROM matched by CRC-32) |
+| `inferred` | A likely type derived from observed behaviour or from user configuration |
+
+Rules:
+
+- The resolver and the menu never show `inferred` as `identified`. A state moves
+  to `identified` only on an identity source: a descriptor, an ID EEPROM, a
+  content match.
+- Probing that writes to legacy hardware can only produce `inferred`. Example:
+  writing and reading back the data direction register at &FCB0 shows a
+  register file that behaves like a 6522; it does not show an AP5. Probing is
+  off by default (`probe_legacy`), is opt-in per probe, and needs a user
+  action.
+- Each capability has its own provenance: established, inferred or
+  user-configured. A hand-declared device has only user-configured
+  capabilities.
+- A device reports separately: presence, identity, capabilities with
+  provenance, current bus ownership, and whether it is safe to enable.
+
+Discovery levels by hardware:
+
+| Level | Hardware | Identification |
+| --- | --- | --- |
+| A | New boards designed for this project | An ID EEPROM or controller descriptor: identity, firmware version, machine families, devices, slots, memory resources. State `identified` |
+| B | Legacy hardware a controller can read | Read the ROM or cartridge, transfer it, match by CRC-32. `identified` on a match, otherwise `detected` |
+| C | Legacy hardware with no identification (Plus 1, AP5, third-party boards) | `detected` by activity; `inferred` by user configuration or an opt-in probe |
