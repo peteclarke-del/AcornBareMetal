@@ -152,7 +152,7 @@ static void test_board_info(void)
     bbc_menu_set_board_info(&menu, "Board  Raspberry Pi 4 Model B  4096 MB");
     CHECK(screen_has("Board  Raspberry Pi 4 Model B  4096 MB"));
     /* It is only on the main page, and stays when the menu opens again. */
-    CHECK(press(BBC_MENU_KEY_DOWN, 12) == BBC_MENU_NONE &&
+    CHECK(press(BBC_MENU_KEY_DOWN, 13) == BBC_MENU_NONE &&
           selected("ROMs and RAM"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(!screen_has("Board  Raspberry"));
@@ -321,7 +321,7 @@ static void test_machine_and_roms(void)
 
     /* Choosing a longer name and then the same one again leaves nothing
      * waiting. */
-    press(BBC_MENU_KEY_DOWN, 11);
+    press(BBC_MENU_KEY_DOWN, 12);
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_DOWN, 2);
     press(BBC_MENU_KEY_ENTER, 1);
@@ -334,11 +334,11 @@ static void test_machine_and_roms(void)
     CHECK(selected("Slot 15          OS12.ROM"));
     press(BBC_MENU_KEY_DELETE, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    press(BBC_MENU_KEY_UP, 11);
+    press(BBC_MENU_KEY_UP, 12);
     press(BBC_MENU_KEY_RIGHT, 2);
     CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_LEFT, 2);
-    press(BBC_MENU_KEY_DOWN, 11);
+    press(BBC_MENU_KEY_DOWN, 12);
     CHECK(selected("ROMs and RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("ROMs and RAM  -  BBC Model B"));
@@ -456,6 +456,11 @@ static void test_electron_boards(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(menu.edit.model[BBC_MODEL_ELECTRON].expansions == ELK_EXP_PLUS1);
     press(BBC_MENU_KEY_DOWN, 2);
+    CHECK(selected("Electron AP5"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].expansions ==
+          (ELK_EXP_PLUS1 | ELK_EXP_AP5));
+    press(BBC_MENU_KEY_DOWN, 1);
     CHECK(screen_has("Turbo board"));
     press(BBC_MENU_KEY_ENTER, 3);
     CHECK(screen_has("Slogger RAM board, 64K"));

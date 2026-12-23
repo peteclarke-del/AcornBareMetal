@@ -357,7 +357,8 @@ static const struct
 {
     const char *key;
     unsigned flag;
-} k_boards[] = {{"plus1", ELK_EXP_PLUS1}, {"plus3", ELK_EXP_PLUS3}};
+} k_boards[] = {{"plus1", ELK_EXP_PLUS1}, {"plus3", ELK_EXP_PLUS3},
+  {"ap5", ELK_EXP_AP5}};
 
 static int model_setting(bbc_config_model_t *m, const char *key,
                          const char *value)

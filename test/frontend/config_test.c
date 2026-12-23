@@ -96,6 +96,8 @@ static void test_parse(void)
         "unrestricted_2mhz = off\n"
         "plus3 = on\n"
         "plus3 = off\n"
+        "ap5 = on\n"
+        "ap5 = off\n"
         "no equals here\n";
     bbc_config_t c;
     const bbc_config_model_t *b = &c.model[BBC_MODEL_B];

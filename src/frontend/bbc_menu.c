@@ -23,6 +23,7 @@ enum
     M_MMB_PROTECT,
     M_PLUS1,
     M_PLUS3,
+    M_AP5,
     M_BOARD,
     M_UNRESTRICTED,
     M_ROMS,
@@ -95,6 +96,13 @@ static int compare_nocase(const char *a, const char *b)
     {
     }
     return (unsigned char)lower(*a) - (unsigned char)lower(*b);
+}
+
+static unsigned board_flag(int item)
+{
+    return item == M_PLUS1   ? ELK_EXP_PLUS1
+           : item == M_PLUS3 ? ELK_EXP_PLUS3
+                             : ELK_EXP_AP5;
 }
 
 static bbc_config_model_t *edit_model(bbc_menu_t *menu)
@@ -666,10 +674,10 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         return BBC_MENU_NONE;
     case M_PLUS1:
     case M_PLUS3:
+    case M_AP5:
         if (menu->edit.machine == BBC_MODEL_ELECTRON)
         {
-            edit_model(menu)->expansions ^=
-                item == M_PLUS1 ? ELK_EXP_PLUS1 : ELK_EXP_PLUS3;
+            edit_model(menu)->expansions ^= board_flag(item);
         }
         return BBC_MENU_NONE;
     case M_BOARD:
@@ -906,11 +914,13 @@ static void draw_main(bbc_menu_t *menu)
             break;
         case M_PLUS1:
         case M_PLUS3:
+        case M_AP5:
         {
-            unsigned flag = i == M_PLUS1 ? ELK_EXP_PLUS1 : ELK_EXP_PLUS3;
+            unsigned flag = board_flag(i);
 
-            put_item(menu, row, sel, i == M_PLUS1 ? "Electron Plus 1"
-                                                  : "Electron Plus 3",
+            put_item(menu, row, sel, i == M_PLUS1   ? "Electron Plus 1"
+                                     : i == M_PLUS3 ? "Electron Plus 3"
+                                                    : "Electron AP5",
                      menu->edit.machine != BBC_MODEL_ELECTRON ? "(Electron only)"
                      : (edit_model(menu)->expansions & flag) != 0u ? "On"
                                                                    : "Off");
