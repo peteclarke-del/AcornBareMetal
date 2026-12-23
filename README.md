@@ -398,6 +398,10 @@ upstream changes.
   image on a Pi 3B+.
 - [Synthetic fixtures](docs/synthetic-fixtures.md): the open test ROMs and
   their expected output.
+- [Hardware design notes](docs/hardware-design-notes.md): the input bridge,
+  Bluetooth and expansion boards; [AHAL](docs/ahal.md) is the resource and
+  provider specification and [input bridge protocol](docs/input-bridge-protocol.md)
+  the USB protocol.
 
 ## Licence
 

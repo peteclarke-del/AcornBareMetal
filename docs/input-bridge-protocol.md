@@ -571,3 +571,190 @@ the firmware prefers 7.5 ms intervals with no peripheral latency for LE HID;
 SBC encoding runs on the second core, away from USB and BTstack; the bridge
 reports HID report jitter in its diagnostics. The Pico 2 W is the only
 supported module for audio; the SBC cost on the RP2040 is unmeasured (U).
+
+## 10. Diagnostics and configuration
+
+| Type | Name | Request | Response |
+| --- | --- | --- | --- |
+| 0x70 | `GET_DIAG` | optional `cursor` | up to eight `diag` entries per frame, and `more` |
+| 0x71 | `CLEAR_DIAG` | none | none |
+| 0x72 | `GET_CONFIG` | optional key list | `cfg` entries |
+| 0x73 | `SET_CONFIG` | `cfg` entries | `cfg` entries as applied |
+| 0x74 | `SAVE_CONFIG` | none | none |
+| 0x75 | `REBOOT` | `reboot_mode`, `user_action` | none, then the device resets |
+
+| Type | Name | Value |
+| --- | --- | --- |
+| 0x63 | `cfg` | u8 key, value bytes |
+| 0x64 | `diag` | u8 counter, u32 value |
+| 0x65 | `reboot_mode` | u8: 0 restart, 1 USB boot loader |
+
+Configuration keys:
+
+| Key | Name | Type | Default |
+| --- | --- | --- | --- |
+| 1 | `profile` | u8, the keyboard profile | From the adapter ID, else 1 |
+| 2 | `scan_hz` | u16 | 1000 |
+| 3 | `lockout_ms` | u8 | 5 |
+| 4 | `heartbeat_ms` | u16 | 100 |
+| 5 | `boot_keyboard` | u8: 0 off, 1 on | 1 |
+| 6 | `bt_enable` | u8 | 0 |
+| 7 | `bt_button` | u8: 0 off, 1 pair | 1 |
+
+List responses page as in AHAL section 11: `more` and `cursor`, with the
+cursor counting entries already received.
+
+Counters: 1 scans, 2 reports sent, 3 reports dropped at the USB layer, 4
+longest scan in microseconds, 5 `HELLO` count, 6 frame errors, 7 Bluetooth
+reports per source group, 8 Bluetooth disconnects, 9 HID report jitter
+maximum in microseconds, 10 audio underruns, 11 audio overruns. `SET_CONFIG`
+changes apply at once and persist only after `SAVE_CONFIG`.
+
+## 11. Timing and latency
+
+| Path | Contribution | Typical total |
+| --- | --- | --- |
+| Wired matrix | Scan 1 ms, eager debounce 0, USB interval 1 ms, Circle completion | 2 to 3 ms |
+| Bluetooth HID | Connection interval 7.5 to 15 ms (S), BTstack timer variance (S), USB 1 ms | 10 to 20 ms |
+| Boot keyboard | Scan 1 ms, USB interval 2 ms | 3 to 4 ms |
+| Bluetooth audio | Buffer 40 ms, SBC frame 2.7 ms, A2DP and sink 100 to 200 ms | 150 to 250 ms |
+
+The emulator runs a field every 20 ms and the machine's own keyboard scan is
+100 Hz, so input latency of a few milliseconds is invisible to the emulated
+software. Bluetooth latency of 10 to 20 ms is within one field. The wired
+interface is the reference: about 1 ms against Bluetooth's 7.5 to 15 ms.
+Figures marked S come from specifications and reference designs, not from
+measurements on this device.
+
+## 12. Error handling
+
+- Lost reports. `seq` gaps are counted for diagnostics only. The next
+  snapshot is complete, so nothing is repaired.
+- Out of order. A snapshot older than the last by signed 16-bit `seq`
+  comparison is dropped.
+- Silence. No `MATRIX_STATE` for 300 ms (three heartbeats) releases every
+  key from that source, shows "bridge silent" in the menu and logs it. The
+  next snapshot restores normal operation.
+- Device reset. After a reset the device sends a snapshot at the next
+  `HELLO`; `seq` restarts and the host accepts the drop because a `HELLO`
+  intervened. The host re-sends the LED state and the configuration it holds.
+- USB disconnect. All keys from the bridge are released, Bluetooth sources
+  are dropped, and `keyboard.0` falls back to the next
+  provider at the next field boundary (AHAL section 6). A transfer in flight
+  completes with an error and is not retried: the host drops queued frames,
+  discards a partial `READ_ROM`, counts the PCM of the field in progress as
+  dropped, and cancels the audio route. On re-attach the host starts again
+  from `HELLO`; a Bluetooth sink must be connected again with `AUDIO_CONNECT`
+  and `AUDIO_START`.
+- Bluetooth source loss. A `BT_STATE` disconnect releases that source's
+  keys, buttons and motion. Reconnection is automatic.
+- Bad frames. Version, length and unknown-field handling follow AHAL
+  section 11. A malformed fixed-layout report is discarded and counted.
+- No driver. If the host never binds interface 1, the device behaves as a
+  plain boot keyboard.
+- Watchdog. The device re-enables boot reports and isolates any physical
+  providers after three seconds without any frame from the host.
+
+## 13. The Circle patch
+
+Circle 51.1.1 never offers a vendor-class interface to its device factory:
+`CUSBFunction::GetInterfaceName` returns "unknown" for class 0xFF and the
+factory is then not called (V: `lib/usb/usbfunction.cpp`). The vendor name
+path (`ven<vid>-<pid>`) is tried for function 0 only, so it cannot bind
+interface 1. The patch has three parts, in `tools/circle-patches/`:
+
+1. In `GetInterfaceName`, drop the `!= 0xFF` condition so class 0xFF gives
+   `int<class>-<sub>-<proto>`. For this device the name is `intff-1-1`. Existing
+   vendor devices (CH341, CP210x, PL2303, FT231X, SMSC951x, LAN7800) match on
+   their `ven` name first and are unaffected; other 0xFF interfaces now reach
+   the factory, find no entry and log the same "not supported".
+2. In `CUSBDeviceFactory::GetDevice`, add `intff-1-1` returning a new
+   `CUSBAcornBridgeDevice`, at the "new devices follow" comment.
+3. Add `CUSBAcornBridgeDevice`, a `CUSBFunction` subclass. `Initialize` walks
+   the endpoint descriptors, creates `CUSBEndpoint` objects for 0x82, 0x02 and
+   0x03 as `usbhiddevice.cpp` and `usbprinter.cpp` do, and calls `Configure`.
+   The receive path is a `CUSBRequest` on 0x82 with a completion handler that
+   re-queues itself (as `CUSBHIDDevice::StartRequest`). Sending also uses
+   `CUSBRequest` objects with `SubmitAsyncRequest` on 0x02 and 0x03; the
+   blocking `Transfer` call is not used, because it waits on the scheduler and
+   cannot run from the emulation core or a completion handler. Buffers are
+   `DMA_BUFFER`. The class exposes a frame callback and a post function. The
+   post function copies a frame into a ring and returns; the completion handler
+   of the previous request submits the next one, so the emulation core never
+   blocks.
+
+The alternative of making the vendor interface interface 0 and using the `ven`
+name is rejected: a boot keyboard that is not interface 0 may not be found by
+firmware. The keyboard interface binds to the existing `CUSBKeyboardDevice`
+without change.
+
+The build must not define `NO_USB_SOF_INTR`. Whether Circle accepts an
+interrupt OUT or isochronous endpoint is not needed: the design uses interrupt
+IN and bulk OUT only.
+
+## 14. Hardware interface
+
+The GPIO each profile uses. The allocation is the one in the hardware design
+notes (section 4, pin allocation) and the electrical detail of every line is
+there. All pins on the module's header are 3.3 V logic.
+
+| Function | GPIO | Electron | BBC B, B+ | Master, Compact | Atom |
+| --- | --- | --- | --- | --- | --- |
+| Scan data, shift and latch clocks, enable | 2 to 5 | S0 to S13 (A0 to A13) | S0 to S6 (PA0 to PA6), S7 enable | S0 to S14 (C0 to C14) | S0 to S9 (rows) |
+| Sense data, clock, load | 6 to 8 | R0 to R3 (D0 to D3) | R0 (PA7), R1 (key pressed, CA2) | R0 to R7 | R0 to R5 columns, R6 CTRL, R7 SHIFT |
+| LED0 | 9 | Caps lock | Caps lock | Caps lock | |
+| LED1 | 10 | | Shift lock | Shift lock | |
+| LED2 | 11 | | Cassette motor | Power | |
+| LED3 | 12 | | | | |
+| BREAK | 13 | BREAK | BREAK | BREAK (Master) | BREAK |
+| Adapter ID I2C | 14, 15 | Yes | Yes | Yes | Yes |
+| AUX0 | 16 | | 1 MHz clock | | |
+| AUX1 | 17 | | | | REPT |
+| Pair button | 18 | Pico 2 W | Pico 2 W | Pico 2 W | Pico 2 W |
+| Status LED | 19 | Yes | Yes | Yes | Yes |
+| UART debug | 0, 1 | Yes | Yes | Yes | Yes |
+| Joystick ADC | 26 to 28 | Later | Later | Later | Later |
+
+Notes:
+
+- GPIO 23, 24, 25 and 29 are not on the header and are not used by any profile.
+  On a Pico 2 W they are the radio (V: `pico2_w.h`): GPIO 23 power on, 24 data
+  and interrupt, 25 chip select, 29 clock.
+- The scan and sense lines go through the shift registers, so the firmware
+  clocks them with a PIO program. The Pico 2 W radio driver uses one other PIO
+  state machine.
+- On the Master profile LED2 is the POWER LED. There is no report bit for it:
+  the firmware lights it while the host keeps the link alive.
+- The BBC start-up links come from the `links` byte of the matrix report. They
+  are set from configuration, or from a DIP switch on the adapter that the
+  firmware reads at start-up (U: which, to be decided with the BBC adapter).
+- The adapter identification EEPROM names the profile. The `profile` key in
+  section 10 overrides it for testing; a profile that does not match the
+  EEPROM is refused with a diagnostic counter.
+- The firmware chooses `bMaxPower` as in section 2. It never drives a GPIO to
+  5 V; every 5 V line is on a buffer or FET on the carrier or adapter.
+
+## 15. To verify on real hardware before the firmware is frozen
+
+- The Electron connector pinout, pin order A0 to A4 on pins 18 to 22, diode
+  orientation, pull-ups and caps LED drive, on the physical cable.
+- The printed legends of the Electron's shared keys, the `-` `=` and `;` `:`
+  positions, and the 54 against 56 key count.
+- The Electron matrix polarity as MOS reads it, if the emulator is to match
+  MOS table by table.
+- BBC link bit meanings, fitted polarity and whether the B+ has the links.
+- BBC LED polarity and the Master matrix table.
+- That Circle binds `intff-1-1` on a Pi 3B+, 4, 5 and 500, and holds a 1 ms
+  interval on each.
+- The `bMaxPower` figure with the radio and an adapter attached, and the BBC
+  keyboard board's supply current.
+- The firmware's PIO use for the scan and the sense shift registers alongside
+  the radio driver's state machine.
+- The Electron sense-line margin through the keyboard diode at the 3.3 V input
+  threshold (hardware design notes, section 12).
+- Eager debounce lockout on real switches.
+- Bluetooth: BTstack RAM at the raised connection limits; how many gamepads'
+  descriptors the normaliser accepts; HID latency with and without A2DP
+  streaming; SBC encode load at 48 kHz on the RP2350 second core.
+- Whether a Bluetooth keyboard passkey flow works with the menu display.
+- The audio ring buffer target against real sinks, and the drift correction.
