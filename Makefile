@@ -42,6 +42,7 @@ FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 SDCARD_TEST_BIN := $(BUILD_DIR)/sdcard-test
+SDCARD_SCRATCH ?= $(BUILD_DIR)/sdcard-scratch
 VIA_TEST_BIN := $(BUILD_DIR)/via-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
@@ -155,7 +156,11 @@ $(VIA_TEST_BIN): test/emulator/via_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) 
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/via_test.c $(filter-out src/emulator/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 sdcard: $(SDCARD_TEST_BIN)
-	$(SDCARD_TEST_BIN)
+	rm -rf $(SDCARD_SCRATCH)
+	mkdir -p $(SDCARD_SCRATCH)
+	$(SDCARD_TEST_BIN) $(SDCARD_SCRATCH)
+	python3 test/emulator/check_volume.py $(SDCARD_SCRATCH)
+	rm -rf $(SDCARD_SCRATCH)
 
 $(SDCARD_TEST_BIN): test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/sdcard.h src/emulator/mmc_volume.c src/emulator/mmc_volume.h Makefile
 	mkdir -p $(BUILD_DIR)

@@ -425,6 +425,52 @@ static void test_geometry(void)
     CHECK(mmc_volume_init(&v, &b) != 0);
 }
 
+static int dump(const char *dir, const char *name, uint64_t size, mem_t *mem)
+{
+    char path[512];
+    mmc_volume_t v;
+    mmc_backing_t b;
+    uint8_t blk[512];
+    FILE *f;
+
+    b.ctx = mem;
+    b.read = mem ? mem_read : gen_read;
+    b.write = NULL;
+    b.size = size;
+    if (mmc_volume_init(&v, &b) != 0)
+        return -1;
+
+    snprintf(path, sizeof path, "%s/%s.img", dir, name);
+    f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    for (uint32_t i = 0; i < mmc_volume_blocks(&v); i++)
+    {
+        if (mmc_volume_read_block(&v, i, blk) != 0 ||
+            fwrite(blk, 512, 1, f) != 1)
+        {
+            fclose(f);
+            return -1;
+        }
+    }
+    fclose(f);
+
+    snprintf(path, sizeof path, "%s/%s.mmb", dir, name);
+    f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    for (uint64_t o = 0; o < size; o += 512)
+    {
+        size_t n = size - o < 512 ? (size_t)(size - o) : 512;
+
+        b.read(b.ctx, o, blk, n);
+        fwrite(blk, n, 1, f);
+    }
+    fclose(f);
+    return 0;
+}
+
+
 /* Block store that answers busy a set number of times before each block. */
 typedef struct
 {
@@ -599,7 +645,7 @@ static void test_abandoned_write(void)
     CHECK(s.writes == 0);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     test_init_and_reads();
     test_clock_groups();
@@ -608,6 +654,16 @@ int main(void)
     test_geometry();
     test_not_ready();
     test_abandoned_write();
+
+    if (argc > 1)
+    {
+        rig_t r;
+
+        rig_init(&r, MMB_SMALL);
+        CHECK(dump(argv[1], "small", MMB_SMALL, &r.mem) == 0);
+        free(r.mem.data);
+        CHECK(dump(argv[1], "max", MMB_MAX, NULL) == 0);
+    }
 
     if (failures)
     {
