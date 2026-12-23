@@ -6,6 +6,7 @@
 
 #include "bbc_machine.h"
 #include "i8271.h"
+#include "keyq.h"
 #include "mmc_volume.h"
 #include "sdcard.h"
 #include "sn76489.h"
@@ -32,13 +33,6 @@ enum
     SLOT_ROM = 1,
     SLOT_RAM = 2
 };
-
-typedef struct
-{
-    uint64_t due;
-    uint8_t ikn;
-    uint8_t down;
-} bbc_key_event_t;
 
 struct bbc_machine
 {
@@ -157,9 +151,7 @@ struct bbc_machine
     uint32_t fields;
 
     uint8_t key_matrix[8][16];
-    bbc_key_event_t key_events[4096];
-    size_t key_head;
-    size_t key_tail;
+    keyq_t keyq;
     uint64_t key_next_cycle;
     /* Live key presses: when each key went down, and the latest event. */
     uint64_t key_down_at[128];
@@ -285,7 +277,7 @@ static inline int bbc_key_any_down(const bbc_machine_t *m)
 /* Called every cycle: only a due queued event needs the body. */
 static inline void bbc_key_events_tick(bbc_machine_t *m)
 {
-    if (m->key_head != m->key_tail)
+    if (keyq_pending(&m->keyq))
     {
         bbc_key_events_run(m);
     }

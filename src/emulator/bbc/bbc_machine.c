@@ -830,6 +830,7 @@ bbc_machine_t *bbc_machine_create(void)
         return NULL;
     }
     user_port_reset(m);
+    keyq_init(&m->keyq, KEYQ_SIZE - 1u);
     m->language_slot = 0;
     m->serial_cts = 1;
     m->last_irq = -1;
@@ -990,8 +991,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         memset(machine->video_ula_palette, 0,
                sizeof(machine->video_ula_palette));
         memset(machine->key_matrix, 0, sizeof(machine->key_matrix));
-        machine->key_head = 0;
-        machine->key_tail = 0;
+        keyq_init(&machine->keyq, KEYQ_SIZE - 1u);
         machine->key_next_cycle = 0;
         memset(machine->key_down_at, 0, sizeof(machine->key_down_at));
         machine->key_live_due = 0;

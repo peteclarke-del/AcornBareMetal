@@ -57,14 +57,14 @@ static void test_full_and_wrap(void)
     bbc_machine_t *m = bbc_machine_create();
     int round;
     int i;
-    size_t size = sizeof(m->key_events) / sizeof(m->key_events[0]);
+    size_t size = KEYQ_SIZE;
     size_t held;
 
     for (i = 0; i < (int)size + 100; i++)
     {
         bbc_machine_key(m, KEY_A, i & 1 ? 0 : 1);
     }
-    held = (m->key_tail + size - m->key_head) % size;
+    held = m->keyq.tail - m->keyq.head;
     CHECK(held == size - 1u);
     CHECK(bbc_machine_keys_pending(m) == 1);
     /* Drain and refill several times so the ring indices wrap. */

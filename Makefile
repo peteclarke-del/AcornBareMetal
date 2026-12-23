@@ -16,7 +16,7 @@ HARNESS_SOURCES := \
 	src/harness/trace.c \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
-	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c \
+	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
 	src/emulator/electron/elk_timing.c \
@@ -57,6 +57,7 @@ VIA_TEST_BIN := $(BUILD_DIR)/via-test
 VIA6522_TEST_BIN := $(BUILD_DIR)/via6522-test
 KEYQ_BBC_BIN := $(BUILD_DIR)/keyq-bbc-test
 KEYQ_ELK_BIN := $(BUILD_DIR)/keyq-elk-test
+KEYQ_BIN := $(BUILD_DIR)/keyq-test
 VIA_TRACE_BBC_BIN := $(BUILD_DIR)/via-trace-bbc-test
 VIA_TRACE_AP5_BIN := $(BUILD_DIR)/via-trace-ap5-test
 ACORN_TEST_BIN := $(BUILD_DIR)/acorn-test
@@ -78,7 +79,7 @@ RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_rtc.c src/emulator/bbc/bbc_sound.c src/emulator/bbc/bbc_cassette.c src/emulator/bbc/bbc_serial.c src/emulator/bbc/bbc_keyboard.c src/emulator/bbc/bbc_rom.c src/emulator/bbc/bbc_media.c src/emulator/bbc/bbc_memmap.c src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
-	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c \
+	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
@@ -259,9 +260,14 @@ $(VIA6522_TEST_BIN): test/emulator/shared/via6522_test.c src/emulator/shared/via
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via6522_test.c src/emulator/shared/via6522.c -o $@ $(LDFLAGS)
 
-keyq: $(KEYQ_BBC_BIN) $(KEYQ_ELK_BIN)
+keyq: $(KEYQ_BIN) $(KEYQ_BBC_BIN) $(KEYQ_ELK_BIN)
+	$(KEYQ_BIN)
 	$(KEYQ_BBC_BIN)
 	$(KEYQ_ELK_BIN)
+
+$(KEYQ_BIN): test/emulator/shared/keyq_test.c src/emulator/shared/keyq.c src/emulator/shared/keyq.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/keyq_test.c src/emulator/shared/keyq.c -o $@ $(LDFLAGS)
 
 $(KEYQ_BBC_BIN): test/emulator/shared/keyq_bbc_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)

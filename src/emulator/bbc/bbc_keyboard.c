@@ -4,22 +4,12 @@
 
 void bbc_key_events_run(bbc_machine_t *m)
 {
-    while (m->key_head != m->key_tail)
-    {
-        bbc_key_event_t *event = &m->key_events[m->key_head];
-        int row;
-        int col;
+    keyq_event_t event;
 
-        if (event->due > m->cycles)
-        {
-            break;
-        }
-        row = (event->ikn >> 4) & 7;
-        col = event->ikn & 15;
-        m->key_matrix[row][col] = event->down;
+    while (keyq_pop_due(&m->keyq, m->cycles, &event))
+    {
+        m->key_matrix[(event.key >> 4) & 7][event.key & 15] = event.down;
         m->sysvia.ifr |= 0x01u;
-        m->key_head = (m->key_head + 1u) %
-                      (sizeof(m->key_events) / sizeof(m->key_events[0]));
     }
 }
 
@@ -157,17 +147,7 @@ static int lookup_named_key(const char *name, uint8_t *ikn)
 static void queue_key_abs(bbc_machine_t *m, uint64_t due, uint8_t ikn,
                           int down)
 {
-    size_t next = (m->key_tail + 1u) %
-                  (sizeof(m->key_events) / sizeof(m->key_events[0]));
-
-    if (next == m->key_head)
-    {
-        return;
-    }
-    m->key_events[m->key_tail].due = due;
-    m->key_events[m->key_tail].ikn = ikn;
-    m->key_events[m->key_tail].down = (uint8_t)(down != 0 ? 1u : 0u);
-    m->key_tail = next;
+    (void)keyq_push(&m->keyq, due, ikn, down);
 }
 
 static uint64_t key_next_time(bbc_machine_t *m, uint64_t delay)
@@ -315,6 +295,6 @@ int bbc_machine_keys_pending(const bbc_machine_t *machine)
     {
         return 0;
     }
-    return machine->key_head != machine->key_tail ||
+    return keyq_pending(&machine->keyq) ||
            machine->cycles < machine->key_next_cycle;
 }

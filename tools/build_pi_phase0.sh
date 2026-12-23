@@ -131,6 +131,7 @@ OBJS := \\
 	src/emulator/bbc/bbc_video.o \\
 	src/emulator/bbc/i8271.o \\
 	src/emulator/shared/via6522.o \\
+	src/emulator/shared/keyq.o \\
 	src/emulator/shared/wd1770.o \\
 	src/emulator/shared/sdcard.o \\
 	src/emulator/shared/mmc_volume.o \\
