@@ -271,7 +271,7 @@ static void test_reset(void)
     open_menu();
     CHECK(choose("Reset") == BBC_MENU_NONE);
     CHECK(screen_has("Acorn BBC Model B - reset"));
-    CHECK(selected("Apply changes and reset"));
+    CHECK(selected("Apply and reset"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
     CHECK(press(BBC_MENU_KEY_DOWN, 1) == BBC_MENU_NONE &&
           press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_BREAK);

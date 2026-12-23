@@ -133,7 +133,8 @@ typedef struct
     void *read_context;
 
     /* ROM images found on the card, and the ones a ROM list shows. */
-    bbc_romscan_t scan;
+    /* Allocated by the first scan and freed when the menu opens again. */
+    bbc_romscan_t *scan;
     int scanned;
     int pick[BBC_ROMSCAN_MAX];
     int pick_count;

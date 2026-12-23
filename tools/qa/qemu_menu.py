@@ -38,6 +38,7 @@ SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
+FAIL_PICTURE = BUILD / "qemu-menu-fail.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
@@ -257,6 +258,7 @@ def mount_mmb(machine: Machine) -> None:
     machine.key("backspace")
     machine.key("down", MAIN["reset"] - MAIN["drives"])
     machine.key("ret")
+    machine.key("ret")
     machine.wait_for(f"live: {MMB} on the MMC card")
     machine.wait_for("menu: apply, BBC Model B running")
     machine.wait_for("menu: close")
@@ -375,6 +377,10 @@ def main(argv: list[str] | None = None) -> int:
             drive(machine, have_master, have_mmfs)
         except RuntimeError as error:
             print(f"FAIL: {error}")
+            if machine.monitor is not None:
+                machine.command(f'screendump "{FAIL_PICTURE}"')
+                time.sleep(1)
+                print(f"the screen at the failure is in {FAIL_PICTURE}")
             return 1
         finally:
             machine.stop()

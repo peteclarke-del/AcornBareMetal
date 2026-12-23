@@ -3,6 +3,7 @@
 #include "bbc_canvas.h"
 #include "format.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 enum
@@ -417,6 +418,8 @@ void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
     menu->edit = *running;
     menu->status[0] = '\0';
     menu->depth = 0;
+    free(menu->scan);
+    menu->scan = NULL;
     menu->scanned = 0;
     go_page(menu, PAGE_MAIN, 0);
 }
@@ -817,14 +820,19 @@ static void scan_card(bbc_menu_t *menu)
         return;
     }
     menu->scanned = 1;
-    bbc_romscan_clear(&menu->scan);
     if (menu->list == NULL || menu->read == NULL)
     {
         return;
     }
-    (void)bbc_romscan_folder(&menu->scan, menu->list, menu->read,
+    menu->scan = malloc(sizeof(*menu->scan));
+    if (menu->scan == NULL)
+    {
+        return;
+    }
+    bbc_romscan_clear(menu->scan);
+    (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
                              menu->read_context, rom_root(menu), 2);
-    (void)bbc_romscan_folder(&menu->scan, menu->list, menu->read,
+    (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
                              menu->read_context, "", 0);
     for (int i = 0; i < BBC_CONFIG_MODELS; i++)
     {
@@ -837,11 +845,11 @@ static void scan_card(bbc_menu_t *menu)
 
             memcpy(folder, rom, (size_t)(slash - rom));
             folder[slash - rom] = '\0';
-            (void)bbc_romscan_folder(&menu->scan, menu->list, menu->read,
+            (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
                                      menu->read_context, folder, 0);
         }
     }
-    bbc_romscan_sort(&menu->scan);
+    bbc_romscan_sort(menu->scan);
 }
 
 /* Whether a system ROM image of this size can run the machine. */
@@ -868,9 +876,9 @@ static void open_pick(bbc_menu_t *menu, int target)
     scan_card(menu);
     menu->target = target;
     menu->pick_count = 0;
-    for (int i = 0; i < menu->scan.count; i++)
+    for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
     {
-        if (pick_wanted(menu, &menu->scan.entry[i]))
+        if (pick_wanted(menu, &menu->scan->entry[i]))
         {
             menu->pick[menu->pick_count++] = i;
         }
@@ -991,7 +999,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         open_pick(menu, r->arg);
         return BBC_MENU_NONE;
     case I_PICK:
-        choose_rom(menu, menu->scan.entry[r->arg].path);
+        choose_rom(menu, menu->scan->entry[r->arg].path);
         return BBC_MENU_NONE;
     case I_PICK_EMPTY:
         choose_rom(menu, "");
@@ -1279,7 +1287,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
     if (menu->page == PAGE_RESET)
     {
         set_row(r, ROW_ITEM,
-                i == 0 ? "Apply changes and reset"
+                i == 0 ? "Apply and reset"
                 : i == 1 ? "Press BREAK"
                          : "Power off and on",
                 i == 0 && pending(menu) ? "(changes waiting)" : "");
@@ -1330,11 +1338,11 @@ static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
 static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
                                             const char *path)
 {
-    for (int i = 0; i < menu->scan.count; i++)
+    for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
     {
-        if (strcmp(menu->scan.entry[i].path, path) == 0)
+        if (strcmp(menu->scan->entry[i].path, path) == 0)
         {
-            return &menu->scan.entry[i];
+            return &menu->scan->entry[i];
         }
     }
     return NULL;
@@ -1421,7 +1429,7 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else if (i - extra < menu->pick_count)
     {
-        const bbc_romscan_entry_t *e = &menu->scan.entry[menu->pick[i - extra]];
+        const bbc_romscan_entry_t *e = &menu->scan->entry[menu->pick[i - extra]];
         const char *current = menu->target == T_SYSTEM  ? m->system_rom
                               : menu->target == T_FONT ? m->font_rom
                                                        : slot->path;
