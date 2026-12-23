@@ -62,12 +62,12 @@ static uint8_t stub_pins(void *ctx)
 
 static uint8_t rd(bbc_machine_t *m, uint8_t reg)
 {
-    return via_read(m, &m->uservia, reg, 1);
+    return bbc_via_read(m, &m->uservia, reg, 1);
 }
 
 static void wr(bbc_machine_t *m, uint8_t reg, uint8_t v)
 {
-    via_write(m, &m->uservia, reg, v, 1);
+    bbc_via_write(m, &m->uservia, reg, v, 1);
 }
 
 static void via_cycles(bbc_machine_t *m, int n)
@@ -233,8 +233,8 @@ static void test_port_b(void)
     CHECK((rd(m, ORB) & 0x02u) != 0);
     CHECK(s.pb == 0xFFu);
     /* The system VIA keeps returning its latch. */
-    via_write(m, &m->sysvia, ORB, 0x00, 0);
-    CHECK(via_read(m, &m->sysvia, ORB, 0) == 0x00u);
+    bbc_via_write(m, &m->sysvia, ORB, 0x00, 0);
+    CHECK(bbc_via_read(m, &m->sysvia, ORB, 0) == 0x00u);
     bbc_machine_destroy(m);
 }
 

@@ -30,13 +30,13 @@ static bbc_machine_t *g_m;
 static void a_write(void *ctx, unsigned reg, uint8_t v)
 {
     (void)ctx;
-    via_write(g_m, &g_m->uservia, (uint8_t)reg, v, 1);
+    bbc_via_write(g_m, &g_m->uservia, (uint8_t)reg, v, 1);
 }
 
 static uint8_t a_read(void *ctx, unsigned reg)
 {
     (void)ctx;
-    return via_read(g_m, &g_m->uservia, (uint8_t)reg, 1);
+    return bbc_via_read(g_m, &g_m->uservia, (uint8_t)reg, 1);
 }
 
 static void a_tick(void *ctx, int n)

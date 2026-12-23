@@ -299,4 +299,16 @@ void bbc_setup_system_stubs(bbc_machine_t *m);
 /* bbc_media.c: discs, the MMC card on the user port, the printer capture. */
 void bbc_user_port_sync(bbc_machine_t *m);
 
+/* bbc_machine.c: register paths shared with bbc_memmap.c. */
+uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
+                     int user);
+void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
+                   uint8_t value, int user);
+void bbc_ula_write(bbc_machine_t *m, uint8_t value);
+void bbc_drive_control_write(bbc_machine_t *m, uint8_t value);
+
+/* bbc_memmap.c */
+uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr);
+void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value);
+
 #endif

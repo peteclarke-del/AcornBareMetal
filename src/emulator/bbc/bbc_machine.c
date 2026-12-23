@@ -128,8 +128,8 @@ static uint8_t user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
     return (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb));
 }
 
-static uint8_t via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
-                        int is_user)
+uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
+                     int is_user)
 {
     uint8_t value = 0xFFu;
 
@@ -161,8 +161,8 @@ static uint8_t via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
     return value;
 }
 
-static void via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
-                      uint8_t value, int is_user)
+void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
+                   uint8_t value, int is_user)
 {
     uint8_t old_pcr;
 
@@ -256,7 +256,7 @@ static void via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
     }
 }
 
-static void ula_write(bbc_machine_t *m, uint8_t value)
+void bbc_ula_write(bbc_machine_t *m, uint8_t value)
 {
     m->ula = value;
     int motor_was = m->cassette_motor;
@@ -300,7 +300,7 @@ static int use_lynne(const bbc_machine_t *m, uint16_t addr)
  * The Master's at &FE24 has bit 2 low for reset, bit 4 for the side and
  * bit 5 for single density; Acorn's B+ interface at &FE80 has bit 2 for the
  * side, bit 3 for single density and bit 5 low for reset. */
-static void drive_control_write(bbc_machine_t *m, uint8_t value)
+void bbc_drive_control_write(bbc_machine_t *m, uint8_t value)
 {
     int unit = (value & 1u) != 0u ? 0 : (value & 2u) != 0u ? 1 : -1;
     int bplus = m->model == BBC_MODEL_BPLUS;
@@ -355,9 +355,9 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
     case 0xFE80u:
         return i8271_read(&m->fdc, addr & 7u, m->cycles);
     case 0xFE40u:
-        return via_read(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
+        return bbc_via_read(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
     case 0xFE60u:
-        return via_read(m, &m->uservia, (uint8_t)(addr & 0x0Fu), 1);
+        return bbc_via_read(m, &m->uservia, (uint8_t)(addr & 0x0Fu), 1);
     default:
         return 0xFEu;
     }
@@ -405,7 +405,7 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     case 0xFE10u:
         if (addr < 0xFE18u)
         {
-            ula_write(m, value);
+            bbc_ula_write(m, value);
         }
         return;
     case 0xFE20u:
@@ -423,11 +423,11 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
         return;
     case 0xFE40u:
     case 0xFE50u:
-        via_write(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), value, 0);
+        bbc_via_write(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), value, 0);
         return;
     case 0xFE60u:
     case 0xFE70u:
-        via_write(m, &m->uservia, (uint8_t)(addr & 0x0Fu), value, 1);
+        bbc_via_write(m, &m->uservia, (uint8_t)(addr & 0x0Fu), value, 1);
         return;
     case 0xFE80u:
     case 0xFE90u:
@@ -512,7 +512,7 @@ static void mem_write_bplus(bbc_machine_t *m, uint16_t addr, uint8_t value)
         }
         else
         {
-            drive_control_write(m, value);
+            bbc_drive_control_write(m, value);
         }
     }
     else if ((addr & 0xFFF8u) != 0xFE38u)
@@ -539,59 +539,7 @@ static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr >= 0xFE00u)
     {
-        if (addr == 0xFE00u)
-        {
-            return m->crtc_address;
-        }
-        if (addr == 0xFE01u)
-        {
-            return m->crtc[m->crtc_address & 0x1Fu];
-        }
-        if (addr >= 0xFE08u && addr <= 0xFE0Fu)
-        {
-            return bbc_acia_read(m, addr);
-        }
-        if (addr == 0xFE10u)
-        {
-            return m->ula;
-        }
-        if (addr >= 0xFE18u && addr <= 0xFE1Au)
-        {
-            return 0xFFu;
-        }
-        if (addr >= 0xFE28u && addr <= 0xFE2Fu)
-        {
-            return wd1770_read(&m->wdc, addr & 3u, m->cycles);
-        }
-        if (addr >= 0xFE24u && addr <= 0xFE27u)
-        {
-            return 0xFFu;
-        }
-        if (addr == 0xFE20u)
-        {
-            return m->video_ula_control;
-        }
-        if (addr == 0xFE21u)
-        {
-            return m->video_ula_palette[m->crtc_address & 0x0Fu];
-        }
-        if (addr == 0xFE30u)
-        {
-            return m->romsel;
-        }
-        if (addr == 0xFE34u)
-        {
-            return m->acccon;
-        }
-        if (addr >= 0xFE40u && addr <= 0xFE4Fu)
-        {
-            return via_read(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
-        }
-        if (addr >= 0xFE60u && addr <= 0xFE6Fu)
-        {
-            return via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
-        }
-        return 0xFFu;
+        return bbc_master_sheila_read(m, addr);
     }
     if (addr >= 0xE000u && addr <= 0xFBFFu)
     {
@@ -672,68 +620,7 @@ static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
     if (addr >= 0xFE00u)
     {
-        if (addr == 0xFE00u)
-        {
-            m->crtc_address = value;
-            return;
-        }
-        if (addr == 0xFE01u)
-        {
-            m->crtc[m->crtc_address & 0x1Fu] = value;
-            return;
-        }
-        if (addr >= 0xFE08u && addr <= 0xFE0Fu)
-        {
-            bbc_acia_write(m, addr, value);
-            return;
-        }
-        if (addr == 0xFE10u)
-        {
-            ula_write(m, value);
-            return;
-        }
-        if (addr >= 0xFE28u && addr <= 0xFE2Fu)
-        {
-            wd1770_write(&m->wdc, addr & 3u, value, m->cycles);
-            return;
-        }
-        if (addr >= 0xFE24u && addr <= 0xFE27u)
-        {
-            drive_control_write(m, value);
-            return;
-        }
-        if ((addr & 0xFFF0u) == 0xFE20u)
-        {
-            if ((addr & 1u) == 0u)
-            {
-                m->video_ula_control = value;
-            }
-            else
-            {
-                m->video_ula_palette[(value >> 4) & 0x0Fu] = value;
-            }
-            return;
-        }
-        if (addr == 0xFE30u)
-        {
-            m->romsel = value;
-            return;
-        }
-        if (addr == 0xFE34u)
-        {
-            m->acccon = value;
-            return;
-        }
-        if (addr >= 0xFE40u && addr <= 0xFE4Fu)
-        {
-            via_write(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), value, 0);
-            return;
-        }
-        if (addr >= 0xFE60u && addr <= 0xFE6Fu)
-        {
-            via_write(m, &m->uservia, (uint8_t)(addr - 0xFE60u), value, 1);
-            return;
-        }
+        bbc_master_sheila_write(m, addr, value);
         return;
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
@@ -1169,7 +1056,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->acccon = 0;
     }
     i8271_reset(&machine->fdc);
-    drive_control_write(machine, 0);
+    bbc_drive_control_write(machine, 0);
     start_cpu(machine);
 }
 

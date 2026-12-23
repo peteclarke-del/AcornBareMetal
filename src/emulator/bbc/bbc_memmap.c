@@ -1,0 +1,126 @@
+#include "bbc_machine_internal.h"
+
+/* Master 128 SHEILA (&FE00-&FEFF): reached only for I/O addresses, so the
+ * calls stay out of the per-cycle path. */
+uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
+{
+    if (addr == 0xFE00u)
+    {
+        return m->crtc_address;
+    }
+    if (addr == 0xFE01u)
+    {
+        return m->crtc[m->crtc_address & 0x1Fu];
+    }
+    if (addr >= 0xFE08u && addr <= 0xFE0Fu)
+    {
+        return bbc_acia_read(m, addr);
+    }
+    if (addr == 0xFE10u)
+    {
+        return m->ula;
+    }
+    if (addr >= 0xFE18u && addr <= 0xFE1Au)
+    {
+        return 0xFFu;
+    }
+    if (addr >= 0xFE28u && addr <= 0xFE2Fu)
+    {
+        return wd1770_read(&m->wdc, addr & 3u, m->cycles);
+    }
+    if (addr >= 0xFE24u && addr <= 0xFE27u)
+    {
+        return 0xFFu;
+    }
+    if (addr == 0xFE20u)
+    {
+        return m->video_ula_control;
+    }
+    if (addr == 0xFE21u)
+    {
+        return m->video_ula_palette[m->crtc_address & 0x0Fu];
+    }
+    if (addr == 0xFE30u)
+    {
+        return m->romsel;
+    }
+    if (addr == 0xFE34u)
+    {
+        return m->acccon;
+    }
+    if (addr >= 0xFE40u && addr <= 0xFE4Fu)
+    {
+        return bbc_via_read(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
+    }
+    if (addr >= 0xFE60u && addr <= 0xFE6Fu)
+    {
+        return bbc_via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
+    }
+    return 0xFFu;
+}
+
+void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
+{
+    if (addr == 0xFE00u)
+    {
+        m->crtc_address = value;
+        return;
+    }
+    if (addr == 0xFE01u)
+    {
+        m->crtc[m->crtc_address & 0x1Fu] = value;
+        return;
+    }
+    if (addr >= 0xFE08u && addr <= 0xFE0Fu)
+    {
+        bbc_acia_write(m, addr, value);
+        return;
+    }
+    if (addr == 0xFE10u)
+    {
+        bbc_ula_write(m, value);
+        return;
+    }
+    if (addr >= 0xFE28u && addr <= 0xFE2Fu)
+    {
+        wd1770_write(&m->wdc, addr & 3u, value, m->cycles);
+        return;
+    }
+    if (addr >= 0xFE24u && addr <= 0xFE27u)
+    {
+        bbc_drive_control_write(m, value);
+        return;
+    }
+    if ((addr & 0xFFF0u) == 0xFE20u)
+    {
+        if ((addr & 1u) == 0u)
+        {
+            m->video_ula_control = value;
+        }
+        else
+        {
+            m->video_ula_palette[(value >> 4) & 0x0Fu] = value;
+        }
+        return;
+    }
+    if (addr == 0xFE30u)
+    {
+        m->romsel = value;
+        return;
+    }
+    if (addr == 0xFE34u)
+    {
+        m->acccon = value;
+        return;
+    }
+    if (addr >= 0xFE40u && addr <= 0xFE4Fu)
+    {
+        bbc_via_write(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), value, 0);
+        return;
+    }
+    if (addr >= 0xFE60u && addr <= 0xFE6Fu)
+    {
+        bbc_via_write(m, &m->uservia, (uint8_t)(addr - 0xFE60u), value, 1);
+        return;
+    }
+}
