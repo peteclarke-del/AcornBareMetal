@@ -525,6 +525,15 @@ side, bit 3 single density and bit 5 low resets the chip. INTRQ and DRQ drive
 NMI. Its ADFS ROM goes in a sideways slot; the model reuses `wd1770.c` and the
 disc image paths of the BBC.
 
+The Plus 1 has an ADC at `&FC70` (four channels, two joysticks, a conversion
+takes 160 ticks), a Centronics port at `&FC71` and a status register at
+`&FC72`: bit 7 printer busy (always ready here), bit 6 conversion running,
+bits 5 and 4 the fire buttons, low when pressed. Its ROM is an ordinary
+sideways ROM in slot 12; the cartridge sockets are slots 0 and 1 (rear) and 2
+and 3 (front), and a 16 KB cartridge shows in both slots of its socket. A ROM
+smaller than 16 KB repeats to fill its slot. Bytes sent to the port are
+collected for scenarios.
+
 ## 3. Sideways ROM and RAM design
 
 Sideways support is a memory-controller feature, not a file-loader feature.

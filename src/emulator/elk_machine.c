@@ -539,8 +539,17 @@ int elk_machine_set_slot_rom(elk_machine_t *m, int slot, const uint8_t *data,
         memcpy(m->basic, data, size);
         return 0;
     }
+    /* A smaller ROM leaves its upper address lines unconnected and repeats. */
     memset(m->slot[slot], 0xFF, ELK_ROM_SIZE);
-    memcpy(m->slot[slot], data, size);
+    if (size == ELK_ROM_SIZE / 2u)
+    {
+        memcpy(m->slot[slot], data, size);
+        memcpy(m->slot[slot] + size, data, size);
+    }
+    else
+    {
+        memcpy(m->slot[slot], data, size);
+    }
     m->slot_kind[slot] = 1;
     return 0;
 }
@@ -766,4 +775,54 @@ int elk_machine_take_disc_dirty(elk_machine_t *m, int drive)
     dirty = m->exp.wdc.drive[drive].dirty;
     m->exp.wdc.drive[drive].dirty = 0;
     return dirty;
+}
+
+int elk_machine_set_cartridge(elk_machine_t *m, int socket, const uint8_t *data,
+                              size_t size)
+{
+    int base = socket == 1 ? 2 : 0;
+
+    if (m == NULL || (socket != 0 && socket != 1) ||
+        (size != ELK_ROM_SIZE && size != 2u * ELK_ROM_SIZE))
+    {
+        return -1;
+    }
+    if (elk_machine_set_slot_rom(m, base, data, ELK_ROM_SIZE) != 0)
+    {
+        return -1;
+    }
+    return elk_machine_set_slot_rom(
+        m, base + 1, size == ELK_ROM_SIZE ? data : data + ELK_ROM_SIZE,
+        ELK_ROM_SIZE);
+}
+
+void elk_machine_set_joystick(elk_machine_t *m, int channel, int value)
+{
+    if (m != NULL && channel >= 0 && channel < 4)
+    {
+        m->exp.joy[channel] = (uint8_t)(value < 0 ? 0 : value > 255 ? 255
+                                                                    : value);
+    }
+}
+
+void elk_machine_set_fire(elk_machine_t *m, int stick, int pressed)
+{
+    if (m != NULL && (stick == 0 || stick == 1))
+    {
+        uint8_t bit = (uint8_t)(1u << stick);
+
+        m->exp.buttons = (uint8_t)(pressed != 0 ? (m->exp.buttons | bit)
+                                                : (m->exp.buttons & ~bit));
+    }
+}
+
+const uint8_t *elk_machine_printer_bytes(const elk_machine_t *m, size_t *size)
+{
+    *size = m != NULL ? m->exp.printer_size : 0;
+    return m != NULL ? m->exp.printer : NULL;
+}
+
+size_t elk_machine_printer_strobes(const elk_machine_t *m)
+{
+    return m != NULL ? m->exp.printer_strobes : 0;
 }

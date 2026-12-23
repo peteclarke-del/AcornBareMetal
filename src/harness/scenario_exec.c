@@ -681,6 +681,10 @@ static bbc_scenario_exec_result_t configure_profile(
         {
             unsigned flags = 0;
 
+            if (strstr(equals, "plus1") != NULL)
+            {
+                flags |= ELK_EXP_PLUS1;
+            }
             if (strstr(equals, "plus3") != NULL)
             {
                 flags |= ELK_EXP_PLUS3;
@@ -830,8 +834,6 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_SERIAL_RX:
     case BBC_SCENARIO_STEP_PRINTER_ACK:
     case BBC_SCENARIO_STEP_VIA_PIN:
-    case BBC_SCENARIO_STEP_EXPECT_PRINTER:
-    case BBC_SCENARIO_STEP_EXPECT_PRINTER_STROBES:
     case BBC_SCENARIO_STEP_EXPECT_SERIAL_TX:
         if (acorn_machine_bbc(machine) == NULL)
         {
@@ -1070,7 +1072,7 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_EXPECT_PRINTER:
     {
         size_t size = 0;
-        const uint8_t *bytes = bbc_machine_printer_bytes(acorn_machine_bbc(machine), &size);
+        const uint8_t *bytes = acorn_machine_printer_bytes(machine, &size);
         if (!bytes_match_pattern(bytes, size, step->text))
         {
             (void)bbc_snprintf(detail, detail_cap,
@@ -1083,13 +1085,13 @@ static bbc_scenario_exec_result_t run_step(
     }
 
     case BBC_SCENARIO_STEP_EXPECT_PRINTER_STROBES:
-        if (bbc_machine_printer_strobes(acorn_machine_bbc(machine)) != step->count)
+        if (acorn_machine_printer_strobes(machine) != step->count)
         {
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (expect_printer_strobes): expected "
                                "%u, got %zu",
                                index + 1, step->count,
-                               bbc_machine_printer_strobes(acorn_machine_bbc(machine)));
+                               acorn_machine_printer_strobes(machine));
             return BBC_SCENARIO_EXEC_FAIL;
         }
         return BBC_SCENARIO_EXEC_PASS;

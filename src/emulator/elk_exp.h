@@ -3,6 +3,14 @@
 
 /* Devices on the Electron's 1 MHz expansion bus, &FC00 to &FDFF.
  *
+ * The Plus 1 has an ADC at &FC70 for two analogue joysticks, a Centronics
+ * printer port at &FC71 and a status register at &FC72: bit 7 printer busy,
+ * bit 6 ADC conversion in progress, bits 5 and 4 the fire buttons (low when
+ * pressed). Its ROM and the two cartridge sockets page in as sideways ROM
+ * (slot 12, slots 2 and 3 for the front socket and 0 and 1 for the rear), so
+ * the machine loads them as slot images. The printer is always ready; the
+ * bytes written are collected.
+ *
  * The Plus 3 puts a WD1770 at &FCC4 with a drive control latch at &FCC0, the
  * same bits as the B+'s disc interface: bits 0 and 1 select the drive, bit 2
  * the side, bit 3 single density and bit 5 low resets the chip. The chip's
@@ -13,13 +21,24 @@
 
 #include "wd1770.h"
 
+#define ELK_EXP_PLUS1 0x01u
 #define ELK_EXP_PLUS3 0x02u
+
+#define ELK_EXP_PRINTER_MAX 4096u
 
 typedef struct
 {
     unsigned flags;
     wd1770_t wdc;
     uint8_t drive_control;
+
+    uint8_t joy[4];         /* ADC channels, 128 at the centre */
+    uint8_t buttons;        /* bit 0 and 1: fire 1 and 2 pressed */
+    uint8_t adc_data;
+    uint64_t adc_done;      /* tick the conversion ends */
+    uint8_t printer[ELK_EXP_PRINTER_MAX];
+    size_t printer_size;
+    size_t printer_strobes;
 } elk_exp_t;
 
 void elk_exp_init(elk_exp_t *e);

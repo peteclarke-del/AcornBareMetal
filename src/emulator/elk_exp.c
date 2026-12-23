@@ -2,6 +2,12 @@
 
 #include <string.h>
 
+#define PLUS1_ADC 0xFC70u
+#define PLUS1_PRINTER 0xFC71u
+#define PLUS1_STATUS 0xFC72u
+/* An ADC0844 conversion takes about 80 us. */
+#define ADC_TICKS 160u
+
 #define PLUS3_CONTROL 0xFCC0u
 #define PLUS3_FDC 0xFCC4u
 
@@ -9,6 +15,7 @@ void elk_exp_init(elk_exp_t *e)
 {
     memset(e, 0, sizeof(*e));
     wd1770_init(&e->wdc);
+    memset(e->joy, 128, sizeof(e->joy));
 }
 
 static void plus3_control(elk_exp_t *e, uint8_t value, uint64_t now)
@@ -26,6 +33,8 @@ static void plus3_control(elk_exp_t *e, uint8_t value, uint64_t now)
 void elk_exp_reset(elk_exp_t *e, int cold)
 {
     (void)cold;
+    e->adc_done = 0;
+    e->adc_data = 0;
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
     {
         wd1770_reset(&e->wdc);
@@ -36,6 +45,21 @@ void elk_exp_reset(elk_exp_t *e, int cold)
 int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
                  uint8_t *value)
 {
+    if ((e->flags & ELK_EXP_PLUS1) != 0u)
+    {
+        if (addr == PLUS1_ADC)
+        {
+            *value = e->adc_data;
+            return 1;
+        }
+        if (addr == PLUS1_STATUS)
+        {
+            *value = (uint8_t)(0x3Fu | (now < e->adc_done ? 0x40u : 0u));
+            *value &= (uint8_t)~((e->buttons & 1u) != 0u ? 0x10u : 0u);
+            *value &= (uint8_t)~((e->buttons & 2u) != 0u ? 0x20u : 0u);
+            return 1;
+        }
+    }
     if ((e->flags & ELK_EXP_PLUS3) != 0u && addr >= PLUS3_FDC &&
         addr < PLUS3_FDC + 4u)
     {
@@ -54,6 +78,22 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
 
 void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
 {
+    if ((e->flags & ELK_EXP_PLUS1) != 0u)
+    {
+        if (addr == PLUS1_ADC)
+        {
+            e->adc_data = e->joy[value & 3u];
+            e->adc_done = now + ADC_TICKS;
+        }
+        else if (addr == PLUS1_PRINTER)
+        {
+            if (e->printer_size < ELK_EXP_PRINTER_MAX)
+            {
+                e->printer[e->printer_size++] = value;
+            }
+            e->printer_strobes++;
+        }
+    }
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
     {
         if (addr == PLUS3_CONTROL)

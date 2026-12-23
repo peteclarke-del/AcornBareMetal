@@ -59,6 +59,19 @@ int elk_machine_insert_disc(elk_machine_t *machine, int drive, uint8_t *data,
 void elk_machine_eject_disc(elk_machine_t *machine, int drive);
 int elk_machine_take_disc_dirty(elk_machine_t *machine, int drive);
 
+/* Plus 1: cartridge sockets 0 (rear) and 1 (front) take a 16 KB or 32 KB
+ * ROM image, as sideways ROM slots 0 and 1, or 2 and 3. A 16 KB image shows
+ * in both slots of its socket. Joystick channels 0 to 3 are X and Y of the
+ * two sticks, 0 to 255 with 128 at the centre. Bytes sent to the printer
+ * port are collected. */
+int elk_machine_set_cartridge(elk_machine_t *machine, int socket,
+                              const uint8_t *data, size_t size);
+void elk_machine_set_joystick(elk_machine_t *machine, int channel, int value);
+void elk_machine_set_fire(elk_machine_t *machine, int stick, int pressed);
+const uint8_t *elk_machine_printer_bytes(const elk_machine_t *machine,
+                                         size_t *size);
+size_t elk_machine_printer_strobes(const elk_machine_t *machine);
+
 int elk_machine_key(elk_machine_t *machine, int key, int down);
 int elk_machine_key_named(elk_machine_t *machine, const char *name, int down);
 int elk_machine_type_text(elk_machine_t *machine, const char *text);

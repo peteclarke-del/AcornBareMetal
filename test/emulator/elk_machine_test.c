@@ -124,12 +124,44 @@ static void test_plus3_registers(void)
     elk_machine_destroy(m);
 }
 
+static void test_plus1(void)
+{
+    /* Start a conversion of channel 2, read the status at once and after a
+     * delay, then the result and the fire buttons. */
+    static const uint8_t code[] = {
+        0xA9, 0x02, 0x8D, 0x70, 0xFC,       /* LDA #2, STA &FC70 */
+        0xAD, 0x72, 0xFC, 0x8D, 0x00, 0x03, /* status into &0300 */
+        0xA2, 0x00, 0xCA, 0xD0, 0xFD,       /* delay: DEX, BNE */
+        0xAD, 0x72, 0xFC, 0x8D, 0x01, 0x03, /* status into &0301 */
+        0xAD, 0x70, 0xFC, 0x8D, 0x02, 0x03, /* result into &0302 */
+        0xA9, 0x8A, 0x8D, 0x71, 0xFC};      /* printer byte */
+    uint8_t cart[16384] = {0x77};
+    elk_machine_t *m = elk_machine_create();
+    size_t n = 0;
+
+    load(m, code, sizeof code);
+    elk_machine_set_expansions(m, ELK_EXP_PLUS1);
+    elk_machine_set_joystick(m, 2, 200);
+    elk_machine_set_fire(m, 0, 1);
+    elk_machine_run_cycles(m, 4000);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0x6F);
+    CHECK(elk_machine_peek_memory(m, 0x0301) == 0x2F);
+    CHECK(elk_machine_peek_memory(m, 0x0302) == 200);
+    CHECK(elk_machine_printer_bytes(m, &n)[0] == 0x8A && n == 1);
+    CHECK(elk_machine_printer_strobes(m) == 1);
+
+    CHECK(elk_machine_set_cartridge(m, 1, cart, sizeof cart) == 0);
+    CHECK(elk_machine_set_cartridge(m, 2, cart, sizeof cart) == -1);
+    elk_machine_destroy(m);
+}
+
 int main(void)
 {
     test_sound();
     test_keyboard_read();
     test_rom_paging();
     test_plus3_registers();
+    test_plus1();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

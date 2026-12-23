@@ -1,0 +1,20 @@
+# The Plus 1 ROM sends VDU 2 output to the Centronics port.
+id: electron.plus1.printer
+tags: electron, plus1, printer
+model: electron
+requires: electron_os_basic_rom, roms_electron_plus_1_v1_1_2_3_19xx_rom
+timeout_fields: 400
+profile: slots=12:roms_electron_plus_1_v1_1_2_3_19xx_rom expansions=plus1
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*FX5,1"
+  press RETURN
+  type "VDU 2,1,67,3"
+  press RETURN
+  run_fields 20
+  expect_printer "C"
+  expect_printer_strobes 1

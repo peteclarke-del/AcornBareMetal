@@ -81,6 +81,11 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
 /* Fit Electron expansion boards (ELK_EXP_* flags); ignored on the BBC. */
 void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
 
+/* Printer port bytes and strobes: the BBC's user port or the Plus 1. */
+const uint8_t *acorn_machine_printer_bytes(acorn_machine_t *machine,
+                                           size_t *size);
+size_t acorn_machine_printer_strobes(acorn_machine_t *machine);
+
 int acorn_machine_attach_mmb(acorn_machine_t *machine,
                              const mmc_backing_t *backing, int writable);
 void acorn_machine_detach_mmb(acorn_machine_t *machine);

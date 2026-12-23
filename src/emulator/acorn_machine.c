@@ -299,3 +299,15 @@ void acorn_machine_set_expansions(acorn_machine_t *m, unsigned flags)
         elk_machine_set_expansions(m->elk, flags);
     }
 }
+
+const uint8_t *acorn_machine_printer_bytes(acorn_machine_t *m, size_t *size)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_printer_bytes(m->bbc, size)
+                                : elk_machine_printer_bytes(m->elk, size);
+}
+
+size_t acorn_machine_printer_strobes(acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_printer_strobes(m->bbc)
+                                : elk_machine_printer_strobes(m->elk);
+}
