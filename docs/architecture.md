@@ -440,10 +440,22 @@ machine does not care where the bytes live. The scenario harness mounts an
 in-memory copy of the asset with `insert mmc` and the runner hashes the
 original again afterwards. On the Pi (`src/platform_circle/live.cpp`) the file,
 which can be 100 MB, is opened in place on the SD card and never loaded whole,
-read-only. The 8 KB header and each 200 KB disc are read on first access into
-a cache of twelve, evicting the least recently used. Card access is one job
-at a time on the emulation core, in steps of 32 KB; the file has a fragment
-table, so seeks do not walk the FAT.
+read-only when `mmb_protect` is set. The 8 KB header and each 200 KB disc are
+read on first access into a cache of twelve, evicting the least recently used
+clean one. Card access is one job at a time on the emulation core, in steps
+of 32 KB; the file has a fragment table, so seeks do not walk the FAT.
+
+Writes land in the cache and mark the 512-byte blocks they touch. Once no
+write has come for 100 fields (two seconds), the marked blocks of that slot
+are written back into the file and synced, one slot per field at most; the
+file never changes size, so a failed write cannot damage the rest. Opening
+the menu, resetting the machine and applying a new one bring the write-back
+forward to the next fields. A failed save is logged and tried again later
+with the data kept in memory. A full cache of unsaved slots saves the oldest
+one first. Changing the card waits for the writes to reach it, and a card
+whose writes cannot be saved stays in place and stays attached to the new
+machine. Power taken away before the write-back leaves the last changes
+unsaved.
 
 The `mmb` and `mmb_protect` keys of `config/acorn.ini` name the file and
 whether MMFS may write; the menu's "MMC card" and "Write protect" rows edit

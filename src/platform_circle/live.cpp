@@ -64,6 +64,7 @@ static bbc_config_t s_config;
 static bbc_menu_t s_menu;
 static int s_menu_open;
 static int s_menu_dirty;
+static void flush_mmb(void);
 static unsigned char s_repeat_usage;
 static int s_repeat_key;
 static uint64_t s_repeat_at;
@@ -253,6 +254,7 @@ static void machine_key(void *context, int key, int down)
     } else if (down != 0) {
         /* The matrix survives, so SHIFT+BREAK works. */
         bbc_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
+        flush_mmb();
     }
 }
 
@@ -449,12 +451,22 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
 /* ---- MMC card ---- */
 
 /* The MMB file can be 100 MB, so it stays on the card. Its 8 KB header and
- * the 200 KB disc slots are read on first use into a small cache, one job at
- * a time on the calling core. The card is write protected. */
+ * the 200 KB disc slots are read on first use into a small cache and written
+ * back in place once quiet. Only the 512-byte blocks MMFS changed are
+ * written, and the file never changes size, so a failed write cannot damage
+ * the rest.
+ *
+ * Card access is one job at a time, on the calling core. At most one slot is
+ * written back per field.
+ *
+ * A save reaches the card WRITE_BACK_FIELDS after the last write to its slot
+ * (about 2 s), sooner when the menu opens or the machine resets. */
 #define MMB_HEADER 8192u
 #define MMB_SLOT 204800u
+#define MMB_BLOCK 512u
 #define MMB_CACHE 12
 #define MMB_STEP 32768u
+#define MMB_DRAIN_US 10000000u
 #define MMB_NONE 0xFFFFFFFFu
 
 enum { CH_EMPTY, CH_LOADING, CH_READY };
@@ -466,6 +478,10 @@ struct mmb_chunk {
     uint32_t index; /* 0 is the header, n is slot n - 1 */
     uint32_t len;
     int state;
+    int saving;
+    int has_dirty;
+    uint8_t dirty[MMB_SLOT / MMB_BLOCK / 8u];
+    unsigned quiet; /* fields until the dirty blocks are written */
     unsigned used;  /* when last touched, for eviction */
 };
 
@@ -475,6 +491,7 @@ struct mmb_job {
     int state;
     int kind;
     mmb_chunk *chunk;
+    uint8_t dirty[MMB_SLOT / MMB_BLOCK / 8u];
 };
 
 struct live_mmb {
@@ -482,6 +499,7 @@ struct live_mmb {
     uint64_t size;
     char path[BBC_CONFIG_PATH_MAX];
     int write_protect;
+    int writable; /* opened for writing */
     unsigned stamp;
     uint32_t load_failed; /* slot whose read failed, until reported */
     mmb_chunk chunk[MMB_CACHE];
@@ -495,10 +513,51 @@ static uint64_t chunk_start(uint32_t index)
     return index == 0u ? 0u : MMB_HEADER + (uint64_t)(index - 1u) * MMB_SLOT;
 }
 
+static int dirty_at(const uint8_t *map, uint32_t b)
+{
+    return (map[b / 8u] & (1u << (b % 8u))) != 0;
+}
+
+/* Read or write the file in steps, so the card is never held for long. */
+static int mmb_save_run(const mmb_chunk *c, const uint8_t *map)
+{
+    uint32_t blocks = (c->len + MMB_BLOCK - 1u) / MMB_BLOCK;
+    uint32_t b = 0;
+
+    while (b < blocks) {
+        uint32_t run;
+        uint32_t from;
+        uint32_t end;
+
+        if (!dirty_at(map, b)) {
+            b++;
+            continue;
+        }
+        for (run = b; run < blocks && dirty_at(map, run); run++) {
+        }
+        from = b * MMB_BLOCK;
+        end = run * MMB_BLOCK > c->len ? c->len : run * MMB_BLOCK;
+        while (from < end) {
+            uint32_t n = end - from < MMB_STEP ? end - from : MMB_STEP;
+
+            if (bbc_circle_file_write(s_mmb.file, chunk_start(c->index) + from,
+                                      c->data + from, n) != 0) {
+                return -1;
+            }
+            from += n;
+        }
+        b = run;
+    }
+    return bbc_circle_file_sync(s_mmb.file);
+}
+
 static int mmb_run_job(void)
 {
     mmb_chunk *c = s_job.chunk;
 
+    if (s_job.kind == JOB_SAVE) {
+        return mmb_save_run(c, s_job.dirty);
+    }
     for (uint32_t at = 0; at < c->len; at += MMB_STEP) {
         uint32_t n = c->len - at < MMB_STEP ? c->len - at : MMB_STEP;
 
@@ -525,6 +584,19 @@ static void mmb_job_finish(void)
             log_line("live: %s not read at %u", s_mmb.path,
                      (unsigned)chunk_start(c->index));
         }
+    } else {
+        c->saving = 0;
+        if (ok) {
+            log_line("live: %s saved", s_mmb.path);
+        } else {
+            for (size_t i = 0; i < sizeof(c->dirty); i++) {
+                c->dirty[i] |= s_job.dirty[i];
+            }
+            c->has_dirty = 1;
+            c->quiet = WRITE_BACK_FIELDS;
+            log_line("live: %s not saved at %u", s_mmb.path,
+                     (unsigned)chunk_start(c->index));
+        }
     }
     __atomic_store_n(&s_job.state, JOB_IDLE, __ATOMIC_RELAXED);
 }
@@ -544,6 +616,12 @@ static void mmb_job_start(int kind, mmb_chunk *c)
 {
     s_job.kind = kind;
     s_job.chunk = c;
+    if (kind == JOB_SAVE) {
+        memcpy(s_job.dirty, c->dirty, sizeof(c->dirty));
+        memset(c->dirty, 0, sizeof(c->dirty));
+        c->has_dirty = 0;
+        c->saving = 1;
+    }
     s_job.state = mmb_run_job() == 0 ? JOB_OK : JOB_FAILED;
     mmb_job_finish();
 }
@@ -553,6 +631,7 @@ static void mmb_job_start(int kind, mmb_chunk *c)
 static mmb_chunk *mmb_chunk_free(int *failed)
 {
     mmb_chunk *victim = nullptr;
+    mmb_chunk *dirty = nullptr;
 
     for (int i = 0; i < MMB_CACHE; i++) {
         mmb_chunk *c = &s_mmb.chunk[i];
@@ -560,17 +639,26 @@ static mmb_chunk *mmb_chunk_free(int *failed)
         if (c->state == CH_EMPTY) {
             return c;
         }
-        if (c->state != CH_READY) {
+        if (c->state != CH_READY || c->saving) {
             continue;
         }
-        if (victim == nullptr || c->used < victim->used) {
-            victim = c;
+        if (!c->has_dirty) {
+            if (victim == nullptr || c->used < victim->used) {
+                victim = c;
+            }
+        } else if ((dirty == nullptr || c->used < dirty->used)) {
+            dirty = c;
         }
     }
     if (victim != nullptr) {
         return victim;
     }
-    *failed = 1;
+    /* Everything left waits to be saved: save the oldest now. */
+    if (dirty != nullptr) {
+        mmb_job_start(JOB_SAVE, dirty);
+    } else {
+        *failed = 1;
+    }
     return nullptr;
 }
 
@@ -618,6 +706,10 @@ static int mmb_chunk_get(uint32_t index, mmb_chunk **out)
     c->index = index;
     c->len = s_mmb.size - start < cap ? (uint32_t)(s_mmb.size - start) : cap;
     c->state = CH_LOADING;
+    c->saving = 0;
+    c->has_dirty = 0;
+    c->quiet = 0;
+    memset(c->dirty, 0, sizeof(c->dirty));
     c->used = ++s_mmb.stamp;
     mmb_job_start(JOB_LOAD, c);
     if (c->state == CH_READY) {
@@ -632,9 +724,9 @@ static int mmb_chunk_get(uint32_t index, mmb_chunk **out)
     return SDCARD_BUSY;
 }
 
-/* Copy from the file at offset into buf, through the cache. Returns 0,
+/* Copy between buf and the file at offset, through the cache. Returns 0,
  * SDCARD_BUSY to be called again with the same arguments, or -1. */
-static int mmb_transfer(uint64_t offset, uint8_t *buf, size_t len)
+static int mmb_transfer(uint64_t offset, uint8_t *buf, size_t len, int write)
 {
     if (offset > s_mmb.size || len > s_mmb.size - offset) {
         return -1;
@@ -653,7 +745,17 @@ static int mmb_transfer(uint64_t offset, uint8_t *buf, size_t len)
         }
         at = (uint32_t)(offset - chunk_start(index));
         n = c->len - at < len ? c->len - at : len;
-        memcpy(buf, c->data + at, n);
+        if (write) {
+            memcpy(c->data + at, buf, n);
+            for (uint32_t b = at / MMB_BLOCK; b <= (at + n - 1u) / MMB_BLOCK;
+                 b++) {
+                c->dirty[b / 8u] |= (uint8_t)(1u << (b % 8u));
+            }
+            c->has_dirty = 1;
+            c->quiet = WRITE_BACK_FIELDS;
+        } else {
+            memcpy(buf, c->data + at, n);
+        }
         offset += n;
         buf += n;
         len -= n;
@@ -664,7 +766,81 @@ static int mmb_transfer(uint64_t offset, uint8_t *buf, size_t len)
 static int mmb_read(void *context, uint64_t offset, uint8_t *buf, size_t len)
 {
     (void)context;
-    return mmb_transfer(offset, buf, len);
+    return mmb_transfer(offset, buf, len, 0);
+}
+
+static int mmb_write(void *context, uint64_t offset, const uint8_t *buf,
+                     size_t len)
+{
+    (void)context;
+    return mmb_transfer(offset, (uint8_t *)buf, len, 1);
+}
+
+/* Once a field: count down the quiet time and start the save of one slot
+ * that is due. */
+static void write_back_mmb(void)
+{
+    mmb_chunk *due = nullptr;
+
+    if (s_mmb.file == nullptr) {
+        return;
+    }
+    for (int i = 0; i < MMB_CACHE; i++) {
+        mmb_chunk *c = &s_mmb.chunk[i];
+
+        if (c->state != CH_READY || !c->has_dirty) {
+            continue;
+        }
+        if (c->quiet != 0u) {
+            c->quiet--;
+        }
+        if (c->quiet == 0u && !c->saving && due == nullptr) {
+            due = c;
+        }
+    }
+    if (due != nullptr && !mmb_job_active()) {
+        mmb_job_start(JOB_SAVE, due);
+    } else {
+        (void)mmb_job_active();
+    }
+}
+
+/* Have every slot with unsaved writes saved by the next fields, as when the
+ * menu opens or the machine resets. */
+static void flush_mmb(void)
+{
+    for (int i = 0; i < MMB_CACHE; i++) {
+        s_mmb.chunk[i].quiet = 0;
+    }
+}
+
+/* Wait for the card to take the writes. 0 if the file on the card is up to
+ * date. */
+static int drain_mmb(void)
+{
+    uint64_t end = now_us() + MMB_DRAIN_US;
+    int result = 0;
+
+    for (int i = 0; i < MMB_CACHE; i++) {
+        mmb_chunk *c = &s_mmb.chunk[i];
+
+        while (mmb_job_active() && now_us() < end) {
+            CScheduler::Get()->Yield();
+        }
+        if (mmb_job_active()) {
+            return -1;
+        }
+        if (c->state == CH_READY && c->has_dirty) {
+            mmb_job_start(JOB_SAVE, c);
+            while (mmb_job_active() && now_us() < end) {
+                CScheduler::Get()->Yield();
+            }
+            if (mmb_job_active() || c->has_dirty) {
+                result = -1;
+            }
+        }
+    }
+    return result;
 }
 
 /* Close the file, unless its writes cannot be saved. */
@@ -672,6 +848,9 @@ static int close_mmb(void)
 {
     if (s_mmb.file == nullptr) {
         return 0;
+    }
+    if (drain_mmb() != 0) {
+        return -1;
     }
     for (int i = 0; i < MMB_CACHE; i++) {
         free(s_mmb.chunk[i].data);
@@ -706,7 +885,8 @@ static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
     mmc_backing_t backing;
     int result = 0;
 
-    if (s_mmb.file == nullptr || strcmp(s_mmb.path, cfg->path) != 0) {
+    if (s_mmb.file == nullptr || strcmp(s_mmb.path, cfg->path) != 0 ||
+        (!cfg->write_protect && !s_mmb.writable)) {
         uint64_t size = 0;
         bbc_circle_file_t *file;
 
@@ -717,7 +897,7 @@ static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
             detach_mmb_machine();
             return 0;
         } else {
-            file = bbc_circle_file_open(cfg->path, &size, 0);
+            file = bbc_circle_file_open(cfg->path, &size, !cfg->write_protect);
             if (file == nullptr) {
                 bbc_snprintf(err, cap, "Cannot open %s", cfg->path);
                 detach_mmb_machine();
@@ -731,21 +911,22 @@ static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
             }
             s_mmb.file = file;
             s_mmb.size = size;
+            s_mmb.writable = !cfg->write_protect;
             s_mmb.load_failed = MMB_NONE;
             bbc_snprintf(s_mmb.path, sizeof(s_mmb.path), "%s", cfg->path);
         }
     }
     if (result == 0) {
-        s_mmb.write_protect = 1;
+        s_mmb.write_protect = cfg->write_protect;
     }
     if (s_machine == nullptr) {
         return result;
     }
     backing.ctx = &s_mmb;
     backing.read = mmb_read;
-    backing.write = nullptr;
+    backing.write = mmb_write;
     backing.size = s_mmb.size;
-    if (bbc_machine_attach_mmb(s_machine, &backing, 0) != 0) {
+    if (bbc_machine_attach_mmb(s_machine, &backing, !s_mmb.write_protect) != 0) {
         bbc_snprintf(err, cap, "Cannot use %s as an MMC card", s_mmb.path);
         (void)close_mmb();
         return -1;
@@ -878,6 +1059,7 @@ static void open_menu(void)
     s_menu_open = 1;
     s_menu_dirty = 1;
     s_repeat_usage = 0;
+    flush_mmb();
     log_line("menu: open");
 }
 
@@ -907,6 +1089,7 @@ static void apply_config(const bbc_config_t *config)
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
         (void)flush_disc(drive);
     }
+    (void)flush_mmb();
     bbc_machine_destroy(s_machine);
     s_machine = machine;
     s_config = *config;
@@ -915,6 +1098,7 @@ static void apply_config(const bbc_config_t *config)
         discs_ok = 0;
     }
     bbc_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+    flush_mmb();
     log_line("menu: apply, %s running",
              bbc_config_model_title(s_config.machine));
     if (!discs_ok) {
@@ -1119,6 +1303,7 @@ static void menu_key(int key)
             bbc_machine_reset(s_machine, action == BBC_MENU_BREAK
                                              ? BBC_MACHINE_RESET_BREAK
                                              : BBC_MACHINE_RESET_COLD);
+            flush_mmb();
         }
         close_menu();
         break;
@@ -1457,7 +1642,8 @@ void bbc_live_run(const bbc_live_devices &dev)
 
         field_start = now_us();
 
-            (void)dev.usb->UpdatePlugAndPlay();
+        write_back_mmb();
+        (void)dev.usb->UpdatePlugAndPlay();
         attach_keyboard(dev);
         drain_keys(now_us());
         drain_remote();

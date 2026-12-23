@@ -167,8 +167,12 @@ take effect with "Apply and reset".
 
 The file is fixed in size and never loaded whole. The Pi reads the 8 KB
 header and each 200 KB disc the first time MMFS touches it and keeps up to
-twelve in memory. The card is write protected: MMFS can read it, not change
-it.
+twelve in memory. A file on a protected card is opened read-only.
+
+Changes reach the SD card about two seconds after the last write to a disc,
+the changed 512-byte blocks only, and sooner when you open the menu or reset.
+Switching the Pi off before then loses the last save. If a write fails the
+log names it, and the Pi keeps trying. A card that cannot be saved stays in place until it can be.
 
 ### Remote display
 
