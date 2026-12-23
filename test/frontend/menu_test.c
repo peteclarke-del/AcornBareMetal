@@ -76,7 +76,7 @@ static int screen_has(const char *text)
 static int has_row(const char *label, const char *value)
 {
     bbc_menu_render(&menu);
-    for (int row = 0; row < BBC_MENU_ROWS; row++) {
+    for (int row = 1; row < BBC_MENU_ROWS; row++) {
         if (strstr(menu.text[row], label) != NULL) {
             return strstr(menu.text[row], value) != NULL;
         }
@@ -88,7 +88,7 @@ static int has_row(const char *label, const char *value)
 static int ticked(const char *label)
 {
     bbc_menu_render(&menu);
-    for (int row = 0; row < BBC_MENU_ROWS; row++) {
+    for (int row = 1; row < BBC_MENU_ROWS; row++) {
         if (strstr(menu.text[row], label) != NULL) {
             return menu.text[row][1] == BBC_GLYPH_TICK;
         }
@@ -96,11 +96,30 @@ static int ticked(const char *label)
     return 0;
 }
 
+/* The text of the row under the cursor. */
+static const char *cursor_row(void)
+{
+    bbc_menu_render(&menu);
+    return menu.text[menu.cursor - menu.top + 2 + (menu.page == 8 ? 1 : 0)];
+}
+
+/* The row under the cursor holds text. */
+static int on_row(const char *text)
+{
+    return strstr(cursor_row(), text) != NULL;
+}
+
+/* The marker column of the row under the cursor. */
+static char cursor_mark(void)
+{
+    return cursor_row()[1];
+}
+
 /* The row holding text is drawn selected. */
 static int selected(const char *text)
 {
     bbc_menu_render(&menu);
-    for (int row = 0; row < BBC_MENU_ROWS; row++) {
+    for (int row = 1; row < BBC_MENU_ROWS; row++) {
         if (strstr(menu.text[row], text) != NULL) {
             return menu.cell[row][0] == BBC_MENU_CELL_SELECTED ||
                    menu.cell[row][0] == BBC_MENU_CELL_SELECTED_DIM;
@@ -128,42 +147,92 @@ static void open_menu(void)
     bbc_menu_open(&menu, &config);
 }
 
+/* Move the cursor to the nth row (from 1) holding label, from the top. */
+static int go_nth(const char *label, int nth)
+{
+    press(BBC_MENU_KEY_HOME, 1);
+    for (int i = 0; i < 60; i++) {
+        if (on_row(label) && --nth == 0) {
+            return 1;
+        }
+        press(BBC_MENU_KEY_DOWN, 1);
+    }
+    return 0;
+}
+
+static int go(const char *label)
+{
+    return go_nth(label, 1);
+}
+
+/* Move to a row and press Enter on it. */
+static bbc_menu_action_t choose(const char *label)
+{
+    if (!go(label)) {
+        printf("FAIL: no row %s\n", label);
+        failures++;
+        return BBC_MENU_NONE;
+    }
+    return press(BBC_MENU_KEY_ENTER, 1);
+}
+
+
+
 static void test_main_page(void)
 {
     open_menu();
     CHECK(screen_has("Acorn BBC Model B - main menu"));
     CHECK(selected("Resume"));
+    CHECK(has_row("Machine", "BBC Model B"));
+    CHECK(has_row("Expansions", "(Electron only)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_RESUME);
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_RESUME);
-    /* Up from the top wraps to the bottom. */
-    CHECK(press(BBC_MENU_KEY_UP, 3) == BBC_MENU_NONE &&
-          selected("Remote display"));
-    CHECK(press(BBC_MENU_KEY_DOWN, 3) == BBC_MENU_NONE && selected("Resume"));
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
+    /* Up from the top wraps to the bottom, Down from it to the top. */
+    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
+          selected("Settings management"));
+    CHECK(press(BBC_MENU_KEY_DOWN, 1) == BBC_MENU_NONE && selected("Resume"));
     CHECK(press(BBC_MENU_KEY_END, 1) == BBC_MENU_NONE &&
-          selected("Save settings"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SAVE);
-    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
-          selected("FPS counter"));
-    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
-          selected("Remote display"));
-    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
-          press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_POWER);
-    CHECK(press(BBC_MENU_KEY_UP, 1) == BBC_MENU_NONE &&
+          selected("Settings management"));
+    CHECK(press(BBC_MENU_KEY_HOME, 1) == BBC_MENU_NONE && selected("Resume"));
+    /* The Expansions row is grey and does nothing off the Electron. */
+    go("Expansions");
+    CHECK(menu.cell[menu.cursor + 2][3] == BBC_MENU_CELL_SELECTED_DIM);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE && menu.depth == 0);
+}
+
+static void test_reset(void)
+{
+    open_menu();
+    CHECK(choose("Reset") == BBC_MENU_NONE);
+    CHECK(screen_has("Acorn BBC Model B - reset"));
+    CHECK(selected("Apply changes and reset"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
+    CHECK(press(BBC_MENU_KEY_DOWN, 1) == BBC_MENU_NONE &&
           press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_BREAK);
-    CHECK(has_row("Drive 0", "(empty)"));
+    CHECK(press(BBC_MENU_KEY_DOWN, 1) == BBC_MENU_NONE &&
+          press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_POWER);
+}
+
+static void test_settings(void)
+{
+    open_menu();
+    choose("Settings management");
+    CHECK(has_row("Save settings", "config/acorn.ini"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SAVE);
+    CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE &&
+          selected("Settings management"));
 }
 
 static void test_fps(void)
 {
     open_menu();
-    press(BBC_MENU_KEY_END, 1);
-    press(BBC_MENU_KEY_UP, 1);
+    choose("Display and remote");
     CHECK(selected("FPS counter") && !ticked("FPS counter"));
     CHECK(bbc_menu_config(&menu)->show_fps == 0);
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FPS);
     CHECK(bbc_menu_config(&menu)->show_fps == 1 && menu.running.show_fps == 1);
     CHECK(ticked("FPS counter"));
-    CHECK(!screen_has("changes waiting"));
     CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_FPS);
     CHECK(bbc_menu_config(&menu)->show_fps == 0);
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_FPS);
@@ -171,6 +240,8 @@ static void test_fps(void)
     /* Opening the menu again shows the running setting. */
     bbc_menu_open(&menu, &menu.running);
     CHECK(bbc_menu_config(&menu)->show_fps == 1);
+    choose("Display and remote");
+    CHECK(ticked("FPS counter"));
 }
 
 static void test_board_info(void)
@@ -180,11 +251,10 @@ static void test_board_info(void)
     bbc_menu_set_board_info(&menu, "Board  Raspberry Pi 4 Model B  4096 MB");
     CHECK(screen_has("Board  Raspberry Pi 4 Model B  4096 MB"));
     /* It is only on the main page, and stays when the menu opens again. */
-    CHECK(press(BBC_MENU_KEY_DOWN, 13) == BBC_MENU_NONE &&
-          selected("ROMs and RAM"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    choose("ROMs and RAM");
     CHECK(!screen_has("Board  Raspberry"));
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("Board  Raspberry Pi 4 Model B"));
     bbc_menu_open(&menu, &menu.running);
     CHECK(screen_has("Board  Raspberry Pi 4 Model B"));
 }
@@ -192,9 +262,9 @@ static void test_board_info(void)
 static void test_remote(void)
 {
     open_menu();
-    press(BBC_MENU_KEY_END, 1);
-    press(BBC_MENU_KEY_UP, 2);
-    CHECK(selected("Remote display") && !ticked("Remote display"));
+    choose("Display and remote");
+    go("Remote display");
+    CHECK(!ticked("Remote display"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
     CHECK(menu.running.net.remote == 1);
@@ -210,17 +280,22 @@ static void test_remote(void)
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
     CHECK(screen_has("10.0.2.15:5900"));
     /* A machine change still counts as waiting, with the remote on. */
-    press(BBC_MENU_KEY_HOME, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Machine");
     press(BBC_MENU_KEY_DOWN, 1);
-    press(BBC_MENU_KEY_RIGHT, 1);
-    CHECK(screen_has("changes waiting"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Reset", "(changes waiting)"));
 }
 
 static void test_disc_browse(void)
 {
     open_menu();
-    press(BBC_MENU_KEY_DOWN, 2);
-    CHECK(selected("Drive 0"));
+    choose("Disc drives");
+    CHECK(screen_has("Acorn BBC Model B - disc drives"));
+    CHECK(screen_has("Disc drive 0") && screen_has("MMC card"));
+    CHECK(selected("Attach disc image") &&
+          has_row("Attach disc image", "(none)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(screen_has("Folder: /"));
     CHECK(menu.entry_count == 5);
@@ -244,7 +319,8 @@ static void test_disc_browse(void)
     CHECK(bbc_menu_drive(&menu) == 0);
     CHECK(strcmp(bbc_menu_config(&menu)->drive[0].path, "discs/elite.ssd") ==
           0);
-    CHECK(selected("Drive 0") && has_row("Drive 0", "elite.ssd"));
+    CHECK(selected("Attach disc image") &&
+          has_row("Attach disc image", "elite.ssd"));
 
     /* Browsing again starts in the disc's folder; .. goes up. */
     press(BBC_MENU_KEY_ENTER, 1);
@@ -256,30 +332,52 @@ static void test_disc_browse(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Folder: /discs") && !screen_has("Folder: /discs/"));
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE);
-    CHECK(selected("Drive 0"));
+    CHECK(selected("Attach disc image"));
     CHECK(strcmp(bbc_menu_config(&menu)->drive[0].path, "discs/elite.ssd") ==
           0);
 
-    press(BBC_MENU_KEY_DOWN, 1);
+    CHECK(go_nth("Write protect", 1));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DRIVE);
     CHECK(bbc_menu_config(&menu)->drive[0].write_protect == 1);
     CHECK(ticked("Write protect"));
-    press(BBC_MENU_KEY_UP, 1);
-    CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_DRIVE);
+    /* Detach and Delete on the attach row both eject. */
+    CHECK(choose("Detach") == BBC_MENU_DRIVE);
     CHECK(bbc_menu_config(&menu)->drive[0].path[0] == '\0');
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    go("Attach disc image");
     CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_NONE);
-    /* Disc changes are not pending: they are already in the machine. */
-    CHECK(!screen_has("changes waiting"));
+    press(BBC_MENU_KEY_ESC, 1);
+    open_menu();
+    {
+        bbc_config_t config;
+
+        bbc_config_defaults(&config);
+        strcpy(config.drive[0].path, "discs/elite.ssd");
+        bbc_menu_open(&menu, &config);
+        choose("Disc drives");
+        go("Attach disc image");
+        CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_DRIVE);
+        CHECK(bbc_menu_config(&menu)->drive[0].path[0] == '\0');
+        /* Disc changes are not pending: they are already in the machine. */
+        press(BBC_MENU_KEY_BACK, 1);
+        CHECK(!screen_has("changes waiting"));
+        choose("Disc drives");
+    }
 
     /* The host could not change the disc, so the old one stays. */
     {
         bbc_config_drive_t now = {"discs/elite.ssd", 1};
 
         bbc_menu_set_drive(&menu, 0, &now);
-        CHECK(has_row("Drive 0", "elite.ssd"));
+        CHECK(has_row("Attach disc image", "elite.ssd"));
         CHECK(ticked("Write protect"));
         CHECK(bbc_menu_config(&menu)->drive[0].write_protect == 1);
     }
+
+    /* The second drive is separate. */
+    CHECK(go_nth("Attach disc image", 2));
+    CHECK(on_row("(none)"));
+    CHECK(go_nth("Write protect", 2) && cursor_mark() == BBC_GLYPH_BOX);
 }
 
 static void test_bad_folders(void)
@@ -290,8 +388,9 @@ static void test_bad_folders(void)
     strcpy(config.drive[1].path, "broken/x.ssd");
     bbc_menu_init(&menu, &config, fake_list, NULL);
     bbc_menu_open(&menu, &config);
-    press(BBC_MENU_KEY_DOWN, 4);
-    CHECK(selected("Drive 1") && has_row("Drive 1", "x.ssd"));
+    choose("Disc drives");
+    CHECK(go_nth("Attach disc image", 2));
+    CHECK(on_row("x.ssd"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Folder: /") && menu.folder[0] == '\0');
     /* A folder that fails to list leaves the browser where it was. */
@@ -334,52 +433,37 @@ static void test_machine_and_roms(void)
     const bbc_config_model_t *m;
 
     open_menu();
-    press(BBC_MENU_KEY_DOWN, 1);
-    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_NONE);
-    CHECK(screen_has("< BBC B+ 64K >"));
-    press(BBC_MENU_KEY_RIGHT, 1);
-    CHECK(screen_has("< BBC Master 128 >"));
-    CHECK(screen_has("BBC Model B - main menu *"));
-    CHECK(screen_has("changes waiting"));
-    press(BBC_MENU_KEY_RIGHT, 1);
-    CHECK(screen_has("< Acorn Electron >"));
-    press(BBC_MENU_KEY_RIGHT, 1);
-    CHECK(!screen_has("changes waiting"));
-    press(BBC_MENU_KEY_LEFT, 1);
-    CHECK(screen_has("< Acorn Electron >"));
-    press(BBC_MENU_KEY_LEFT, 1);
-    CHECK(screen_has("< BBC Master 128 >"));
-    press(BBC_MENU_KEY_LEFT, 2);
-    CHECK(!screen_has("changes waiting"));
-    press(BBC_MENU_KEY_ENTER, 2);
-
-    /* Choosing a longer name and then the same one again leaves nothing
-     * waiting. */
-    press(BBC_MENU_KEY_DOWN, 12);
+    choose("Machine");
+    CHECK(screen_has("Acorn BBC Model B - machine"));
+    CHECK(ticked("BBC Model B") && !ticked("BBC B+ 64K"));
+    CHECK(press(BBC_MENU_KEY_DOWN, 1) == BBC_MENU_NONE);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(ticked("BBC B+ 64K") && !ticked("BBC Model B"));
+    CHECK(screen_has("BBC Model B - machine *"));
+    CHECK(press(BBC_MENU_KEY_DOWN, 1) == BBC_MENU_NONE);
     press(BBC_MENU_KEY_ENTER, 1);
-    press(BBC_MENU_KEY_DOWN, 2);
-    press(BBC_MENU_KEY_ENTER, 1);
-    press('r', 1);
-    press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(selected("Slot 15") && has_row("Slot 15", "README.TXT"));
-    press(BBC_MENU_KEY_ENTER, 1);
-    press('o', 1);
-    press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(has_row("Slot 15", "OS12.ROM"));
-    press(BBC_MENU_KEY_DELETE, 1);
+    CHECK(ticked("BBC Master 128"));
     press(BBC_MENU_KEY_BACK, 1);
-    press(BBC_MENU_KEY_UP, 12);
-    press(BBC_MENU_KEY_RIGHT, 2);
-    CHECK(!screen_has("changes waiting"));
-    press(BBC_MENU_KEY_LEFT, 2);
-    press(BBC_MENU_KEY_DOWN, 12);
-    CHECK(selected("ROMs and RAM"));
+    CHECK(has_row("Machine", "BBC Master 128"));
+    CHECK(has_row("Reset", "(changes waiting)"));
+    /* Choosing the running machine again leaves nothing waiting. */
+    choose("Machine");
+    go("BBC Model B");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(screen_has("BBC Model B - ROMs and RAM"));
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(!has_row("Reset", "(changes waiting)"));
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+
+    /* The Master's ROMs: slots 9 to 15 are the system's until changed. */
+    choose("ROMs and RAM");
+    CHECK(screen_has("BBC Model B - ROMs and RAM *"));
     CHECK(selected("System ROM") && has_row("System ROM", "MOS320.ROM"));
     CHECK(has_row("Slot 4", "sideways RAM"));
-    press(BBC_MENU_KEY_DOWN, 2);
-    CHECK(selected("Slot 15") && has_row("Slot 15", "(system ROM)"));
+    go("Slot 15");
+    CHECK(has_row("Slot 15", "(system ROM)"));
     press('r', 1);
     CHECK(has_row("Slot 15", "sideways RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
@@ -387,23 +471,28 @@ static void test_machine_and_roms(void)
     press('b', 1);
     CHECK(selected("BASIC2.ROM"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(has_row("Slot 15", "BASIC2.ROM"));
+    CHECK(selected("Slot 15") && has_row("Slot 15", "BASIC2.ROM"));
     CHECK(has_row("Slot 14", "(system ROM)"));
     CHECK(has_row("Slot 8", "(empty)"));
-    press(BBC_MENU_KEY_DOWN, 1);
+    go("Slot 14");
     press(BBC_MENU_KEY_DELETE, 1);
     m = &bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128];
     CHECK(m->slot[15].kind == BBC_SLOT_ROM &&
           strcmp(m->slot[15].path, "BASIC2.ROM") == 0);
     CHECK(m->slot[14].kind == BBC_SLOT_EMPTY);
+    /* Choosing a file for a slot, then another for it. */
+    go("Slot 15");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press('o', 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(has_row("Slot 15", "OS12.ROM"));
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(selected("ROMs and RAM"));
-    CHECK(screen_has("changes waiting"));
 
-    press(BBC_MENU_KEY_DOWN, 1);
+    choose("Reset");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
     CHECK(bbc_menu_config(&menu)->machine == BBC_MODEL_MASTER128);
-    CHECK(screen_has("BBC Master 128 - main menu"));
+    CHECK(screen_has("BBC Master 128 - reset"));
     CHECK(!screen_has("changes waiting"));
 
     /* Opening again starts from what is running. */
@@ -412,7 +501,7 @@ static void test_machine_and_roms(void)
 
         running.machine = BBC_MODEL_B;
         bbc_menu_open(&menu, &running);
-        CHECK(selected("Resume") && screen_has("< BBC Model B >"));
+        CHECK(selected("Resume") && has_row("Machine", "BBC Model B"));
     }
 }
 
@@ -421,9 +510,8 @@ static void test_mmb(void)
     const bbc_config_t *c;
 
     open_menu();
-    CHECK(has_row("MMC card", "(none)"));
-    press(BBC_MENU_KEY_DOWN, 6);
-    CHECK(selected("MMC card"));
+    choose("Disc drives");
+    CHECK(go("Attach MMB container") && has_row("Attach MMB", "(none)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     /* Only .MMB files, in any case, and folders are listed. */
     CHECK(screen_has("BEEB.MMB") && !screen_has("game.ssd") &&
@@ -433,22 +521,30 @@ static void test_mmb(void)
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     c = bbc_menu_config(&menu);
     CHECK(strcmp(c->mmb.path, "BEEB.MMB") == 0);
-    CHECK(selected("MMC card") && has_row("MMC card", "BEEB.MMB"));
-    CHECK(screen_has("(changes waiting)"));
-    press(BBC_MENU_KEY_DOWN, 1);
+    CHECK(selected("Attach MMB container") &&
+          has_row("Attach MMB container", "BEEB.MMB"));
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Reset", "(changes waiting)"));
+    choose("Disc drives");
+    CHECK(go_nth("Write protect", 3));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(c->mmb.write_protect == 1);
+    CHECK(c->mmb.write_protect == 1 &&
+          cursor_mark() == BBC_GLYPH_TICK);
     /* Applying makes the card part of the running configuration. */
-    press(BBC_MENU_KEY_END, 1);
-    press(BBC_MENU_KEY_UP, 5);
-    CHECK(selected("Apply and reset"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Reset");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
     CHECK(strcmp(menu.running.mmb.path, "BEEB.MMB") == 0);
     CHECK(!screen_has("changes waiting"));
-    press(BBC_MENU_KEY_HOME, 1);
-    press(BBC_MENU_KEY_DOWN, 6);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Disc drives");
+    go("Attach MMB container");
     CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_NONE);
-    CHECK(c->mmb.path[0] == '\0' && screen_has("changes waiting"));
+    CHECK(c->mmb.path[0] == '\0');
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Reset", "(changes waiting)"));
+    choose("Disc drives");
+    CHECK(go("Detach"));
 }
 
 static void test_mmb_fault(void)
@@ -456,13 +552,15 @@ static void test_mmb_fault(void)
     bbc_config_mmb_t card;
 
     open_menu();
+    choose("Disc drives");
     memset(&card, 0, sizeof(card));
     snprintf(card.path, sizeof(card.path), "%s", "discs/BEEB.MMB");
     bbc_menu_set_mmb(&menu, &card);
     bbc_menu_set_mmb_fault(&menu, "NOT SAVED");
-    CHECK(has_row("MMC card", "BEEB.MMB  (NOT SAVED)"));
+    CHECK(has_row("Attach MMB container", "BEEB.MMB  (NOT SAVED)"));
     bbc_menu_set_mmb_fault(&menu, "");
-    CHECK(has_row("MMC card", "BEEB.MMB") && !screen_has("NOT SAVED"));
+    CHECK(has_row("Attach MMB container", "BEEB.MMB") &&
+          !screen_has("NOT SAVED"));
 }
 
 static void test_usb_keys(void)
@@ -478,49 +576,56 @@ static void test_usb_keys(void)
     CHECK(bbc_menu_usb_key(BBC_MENU_USB_HOTKEY, 0) == 0);
 }
 
-static void test_electron_boards(void)
+static void test_electron_expansions(void)
 {
+    const bbc_config_model_t *m;
+
     open_menu();
-    press(BBC_MENU_KEY_DOWN, 8);
-    CHECK(selected("Electron Plus 1"));
-    CHECK(screen_has("(Electron only)"));
-    press(BBC_MENU_KEY_UP, 7);
-    press(BBC_MENU_KEY_RIGHT, 3);
-    CHECK(screen_has("< Acorn Electron >"));
-    press(BBC_MENU_KEY_DOWN, 7);
+    choose("Machine");
+    go("Acorn Electron");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].expansions == ELK_EXP_PLUS1);
-    press(BBC_MENU_KEY_DOWN, 2);
-    CHECK(selected("Electron AP5"));
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Expansions", "") && !has_row("Expansions", "Electron only"));
+    choose("Expansions");
+    m = &menu.edit.model[BBC_MODEL_ELECTRON];
+    CHECK(selected("Electron Plus 1") && !ticked("Electron Plus 1"));
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].expansions ==
-          (ELK_EXP_PLUS1 | ELK_EXP_AP5));
-    press(BBC_MENU_KEY_DOWN, 1);
-    CHECK(screen_has("Turbo board"));
-    press(BBC_MENU_KEY_ENTER, 3);
-    CHECK(screen_has("Slogger RAM board, 64K"));
-    press(BBC_MENU_KEY_ENTER, 2);
-    CHECK(screen_has("OSTC, switch on"));
-    press(BBC_MENU_KEY_DOWN, 1);
+    CHECK(ticked("Electron Plus 1") && m->expansions == ELK_EXP_PLUS1);
+    go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(has_row("Unrestricted", "(not real hardware)"));
-    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].board == ELK_BOARD_OSTC);
-    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].ostc_switch == 1);
+    CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->expansions == ELK_EXP_PLUS1);
+    /* The turbo boards are radios under a heading. */
+    CHECK(screen_has("Turbo board") && ticked("None"));
+    choose("Slogger RAM board, 64K");
+    CHECK(ticked("Slogger RAM board, 64K") && !ticked("None"));
+    CHECK(m->board == ELK_BOARD_MRB && m->mrb_mode == 2);
+    choose("OSTC, switch on");
+    CHECK(m->board == ELK_BOARD_OSTC && m->ostc_switch == 1);
+    CHECK(!ticked("Slogger RAM board, 64K"));
+    choose("Unrestricted 2 MHz");
+    CHECK(has_row("Unrestricted", "(not real hardware)") && ticked("Unrestricted"));
+    CHECK(m->unrestricted == 1);
+    /* Tick marks and headings: a heading is skipped by the cursor. */
+    go("None");
+    press(BBC_MENU_KEY_UP, 1);
+    CHECK(selected("Electron AP5") && !selected("Turbo board"));
 }
 
 static void test_navigation(void)
 {
     open_menu();
     /* Letters jump to the next row that starts with one. */
-    press('p', 1);
-    CHECK(selected("Press BREAK"));
-    press('p', 1);
-    CHECK(selected("Power off and on"));
-    press('p', 1);
-    CHECK(selected("Press BREAK"));
+    press('r', 1);
+    CHECK(selected("ROMs and RAM"));
+    press('r', 1);
+    CHECK(selected("Reset"));
+    press('r', 1);
+    CHECK(selected("Resume"));
+    press('r', 1);
+    CHECK(selected("ROMs and RAM"));
     /* Esc closes the menu from any page; Back goes up one. */
-    press(BBC_MENU_KEY_HOME, 1);
-    press(BBC_MENU_KEY_DOWN, 13);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("BBC Model B - ROMs and RAM") && menu.depth == 1);
     press(BBC_MENU_KEY_ENTER, 1);
@@ -533,19 +638,20 @@ static void test_navigation(void)
     /* Right enters a submenu as Enter does. */
     press(BBC_MENU_KEY_RIGHT, 1);
     CHECK(menu.depth == 1);
-    /* A row that opens a page shows an arrow. */
     press(BBC_MENU_KEY_BACK, 1);
+    /* A row that opens a page shows an arrow. */
     bbc_menu_render(&menu);
     CHECK(menu.text[menu.cursor + 2][24] == BBC_GLYPH_ARROW);
-    CHECK(menu.text[1][BBC_MENU_COLS - 2] == ' ');
     CHECK(menu.cell[0][0] == BBC_MENU_CELL_TITLE &&
-          menu.cell[menu.cursor - menu.top + 2][BBC_MENU_COLS - 1] ==
+          menu.cell[menu.cursor + 2][BBC_MENU_COLS - 1] ==
               BBC_MENU_CELL_SELECTED);
 }
 
 int main(void)
 {
     test_main_page();
+    test_reset();
+    test_settings();
     test_fps();
     test_board_info();
     test_remote();
@@ -554,7 +660,7 @@ int main(void)
     test_machine_and_roms();
     test_mmb();
     test_mmb_fault();
-    test_electron_boards();
+    test_electron_expansions();
     test_usb_keys();
     test_navigation();
     if (failures != 0) {

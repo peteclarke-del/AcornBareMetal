@@ -82,9 +82,12 @@ menu switches between them.
   back after changes. QEMU has no HDMI audio, so it runs silent there.
 - F11 opens the run-time menu over the paused machine. It picks the machine
   and its ROM and RAM slots, browses the SD card for disc images and an MMB
-  file, sets write protect, presses BREAK or powers the machine off and on,
-  turns the frame rate counter on and off, and saves the settings to
-  `config/acorn.ini`. It looks and works like the VICE text menu: a title
+  file, sets write protect, turns on the Electron's expansions and turbo
+  boards, presses BREAK or powers the machine off and on, turns the frame
+  rate counter and the remote display on and off, and saves the settings to
+  `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
+  drives, ROMs and RAM, Expansions, Reset, Display and remote, and Settings
+  management. It looks and works like the VICE text menu: a title
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
   box on switches. Up and Down move and wrap, a letter jumps to the next row
   that starts with it, Enter or Right opens a row, Left or Backspace goes up

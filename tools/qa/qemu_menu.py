@@ -39,6 +39,11 @@ PICTURE = BUILD / "qemu-menu.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
+
+# Rows of the main menu, counted from Resume, so a path is a number of Down
+# presses and then Enter.
+MAIN = {"machine": 1, "drives": 2, "roms": 3, "expansions": 4, "reset": 5,
+        "display": 6, "settings": 7}
 MMB = "TEST.MMB"
 
 # The Model B ROM set with MMFS in slot 13, below DFS, so that DFS stays the
@@ -189,6 +194,12 @@ def corner_pixels(path: pathlib.Path) -> int:
     return count
 
 
+def open_page(machine: Machine, page: str) -> None:
+    """From the top of the main menu, open one of its pages."""
+    machine.key("down", MAIN[page])
+    machine.key("ret")
+
+
 def switch_on_fps(machine: Machine) -> None:
     """Turn the frame rate counter on from the menu and look for it."""
     machine.command(f'screendump "{FPS_BEFORE}"')
@@ -197,8 +208,7 @@ def switch_on_fps(machine: Machine) -> None:
         raise RuntimeError("the top right is not empty before the counter")
     machine.key("f11")
     machine.wait_for("menu: open")
-    machine.key("end")
-    machine.key("up")
+    open_page(machine, "display")
     machine.key("ret")
     machine.wait_for("live: frame rate counter on")
     machine.key("esc")
@@ -218,14 +228,16 @@ def mount_mmb(machine: Machine) -> None:
     MMFS on the Model B."""
     machine.key("f11")
     machine.wait_for("menu: open")
-    # The MMC card row; the browser opens in DISCS, so go up to the root.
+    # The MMC card's Attach row is the sixth selectable row of the drives
+    # page; the browser opens in DISCS, so go up to the root.
+    open_page(machine, "drives")
     machine.key("down", 6)
     machine.key("ret")
     machine.key("ret")
     machine.key("t")
     machine.key("ret")
-    machine.key("end")
-    machine.key("up", 5)
+    machine.key("backspace")
+    machine.key("down", MAIN["reset"] - MAIN["drives"])
     machine.key("ret")
     machine.wait_for(f"live: {MMB} on the MMC card")
     machine.wait_for("menu: apply, BBC Model B running")
@@ -250,8 +262,8 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.wait_for("menu: open")
     time.sleep(1)
     machine.command(f'screendump "{PICTURE}"')
-    # Drive 0, then the DISCS folder, past "..", to the disc.
-    machine.key("down", 2)
+    # Drive 0's Attach row, then the DISCS folder, past "..", to the disc.
+    open_page(machine, "drives")
     machine.key("ret")
     machine.key("d")
     machine.key("ret")
@@ -266,7 +278,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
 
     machine.key("f11")
     machine.wait_for("menu: open")
-    machine.key("end")
+    open_page(machine, "settings")
     machine.key("ret")
     machine.wait_for("menu: Saved to config/acorn.ini")
 
@@ -281,10 +293,14 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     if not have_master:
         print("note: no MOS320.ROM on the card; Master switch not tried")
         return
-    machine.key("home")
-    machine.key("down")
-    machine.key("right", 2)
-    machine.key("down", 13)  # past the five Electron rows to Apply
+    # Machine page: Master 128 is the third radio; Reset follows Machine by
+    # four rows once back on the main page.
+    open_page(machine, "machine")
+    machine.key("down", 2)
+    machine.key("ret")
+    machine.key("backspace")
+    machine.key("down", MAIN["reset"] - MAIN["machine"])
+    machine.key("ret")
     machine.key("ret")
     machine.wait_for(f"live: {DISC} in drive 0")
     machine.wait_for("menu: apply, BBC Master 128 running")
