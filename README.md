@@ -292,6 +292,7 @@ make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
 make qemu-live         # the Model B in a QEMU window, ROMs from the asset index
 make qemu-menu         # drive the run-time menu with keys sent through QEMU
 make qemu-vnc          # log in over VNC, type, paste and open the menu
+make qemu-perf         # instructions per field in fixed scenarios, against a baseline
 ```
 
 `make qemu-live` writes `build/live-sd.img` with the ROMs and boots it. The
@@ -304,6 +305,16 @@ transfers, as Circle expects; with stock QEMU 10.2 the USB Ethernet never
 gets a reply. `tools/build_qemu.sh` builds one into `build/qemu` (about ten
 minutes; it needs glib, SDL2, ninja and a C compiler), and `run_qemu.sh`
 uses it from then on. `QEMU_BIN` names another build.
+
+`make qemu-perf` is the speed check that works without a Pi. QEMU's frame
+rate is not a measure of the Pi, but under `-icount` the instructions the
+image runs per emulated field are exact. It runs an idle MODE 7 prompt, a
+MODE 2 graphics loop, a sound loop, a disc load and an idle Master, prints the
+average, median and worst instructions per field with the busiest functions
+and an estimated time per field on a Pi 3B+ and a Pi 4 (from an assumed IPC,
+so only a guide), and fails when an average is more than 5% over
+`test/perf/baseline.json`. After a change that moves the cost on purpose,
+refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".

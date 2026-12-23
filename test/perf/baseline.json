@@ -1,0 +1,12 @@
+{
+  "note": "average AArch64 instructions per field; see docs/test-harness.md",
+  "icount": "shift=3,sleep=off",
+  "window_fields": 100,
+  "average": {
+    "mode7-idle": 16498838,
+    "mode2-graphics": 14327258,
+    "sound": 16589547,
+    "disc-load": 16747182,
+    "master-idle": 16784750
+  }
+}

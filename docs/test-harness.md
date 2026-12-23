@@ -187,6 +187,55 @@ Pi 3B+'s LAN7800 has its own driver, which also sends no zero-length packet;
 the chip finds frame boundaries from its transmit header, but this is
 unproven on the board.
 
+`make qemu-perf` (`tools/qa/qemu_perf.py`) measures how heavy the emulator is
+in the Pi image. QEMU's wall-clock speed says nothing about a Pi: it is a
+function of the PC, its load and the plugin. Under `-icount` the guest's
+instruction count is exact, so the number of AArch64 instructions the image
+runs per emulated field is stable, and a change in it is a change in the code.
+The live loop calls `bbc_perf_mark` once at the start of every field, and
+`tools/qemu-plugins/perfprof.c` (built to `build/qemu-plugins`) adds up the
+instructions of every translated block between two calls. Each scenario is
+one QEMU run (`-icount shift=3,sleep=off`, so a field never waits for its
+time) on a card the script generates, with the machine left to settle for a
+warm-up and then 100 fields counted:
+
+| Scenario | What runs |
+|---|---|
+| `mode7-idle` | Model B at the BASIC prompt, no disc |
+| `mode2-graphics` | a MODE 2 BASIC loop filling random triangles |
+| `sound` | a BASIC loop queueing notes on all four sound channels with envelopes |
+| `disc-load` | a BASIC loop doing `*LOAD` of a 4 KB file from DFS |
+| `master-idle` | Master 128 at the BASIC prompt |
+
+The three programs are the `!BOOT` file of a generated DFS disc with boot
+option 3 (`*EXEC !BOOT`); the script holds SHIFT+BREAK through QEMU's monitor
+once the keyboard has attached and the machine has settled, which boots the
+disc, and the warm-up is counted from that key press. Two screendumps inside
+the window must differ by at least 200 pixels for the programs and stay the
+same at idle, and the MODE 2 picture must show at least six colours, so a
+program that did not start fails the run instead of being measured as idle.
+Scenarios that need the Master ROM are skipped when it is not in the asset
+index.
+
+The summary lists the average, median and worst instructions per field, the
+change against `test/perf/baseline.json` and the functions that run most of
+the instructions, and `build/qemu-perf.json` holds the same with the
+per-field detail. It also prints an estimated time per field for a Pi 3B+ at
+1.4 GHz and a Pi 4 at 1.5 and 1.8 GHz, from instructions divided by clock and
+an assumed IPC (0.8 for the Cortex-A53, 1.5 for the A72). That is a guess for
+orientation, not a measurement; only a run on the board shows the real time.
+The counts include the guest's own timer and scheduler work, which grows a
+little with the virtual time a field takes, so they run a few percent above a
+real board's.
+
+The run fails when a scenario's average is more than 5% above the baseline;
+`PERF_MARGIN=8` changes the margin. Two runs of the same scenario agree to
+within about 0.05%, so the margin leaves room for a real regression to show.
+After a change that is meant to make the emulator heavier or lighter, rewrite
+the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
+change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
+then replaces only that scenario's entry. A full run takes a few minutes.
+
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
 input, SD and screen output. Pi timed mode on real hardware remains the only
 proof of 50 Hz pacing, audio and performance.
