@@ -508,6 +508,7 @@ and fails the run if it changed. `tools/make_mmb.py` builds an MMB from
 | `storage.mmc.bplus_save_load` | `test/scenarios/mmc/bplus_save_load.scn` | `bplus_system_rom`, `mmfs_rom`, `synthetic_mmb` | The same on the B+. |
 | `storage.mmc.master_save_load` | `test/scenarios/mmc/master_save_load.scn` | `master128_system_rom`, `mmfs_master_rom`, `synthetic_mmb` | The same with MAMMFS in slot 8, selected with `*MMFS` because the Master's DFS sits above it. |
 | `storage.mmc.modelb_dfs_coexist` | `test/scenarios/mmc/modelb_dfs_coexist.scn` | `modelb_mos_rom`, `basic2_rom`, `dnfs120_rom`, `mmfs_rom`, `synthetic_mmb` | With DFS in slot 13 below MMFS in slot 14, MMFS is the boot filing system; `*DISC` then `*MMFS` switches to DFS and back. |
+| `storage.mmc.real_mmb_catalogue` | `test/scenarios/mmc/real_mmb_catalogue.scn` | `modelb_mos_rom`, `basic2_rom`, `mmfs_rom`, `mmc_beeb_mmb` | `*DCAT` on the private 100 MB `BEEB.MMB` lists `MENU`. Host only: the file does not fit the QEMU card. |
 
 #### Sound
 

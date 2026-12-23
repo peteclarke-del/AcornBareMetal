@@ -1,0 +1,19 @@
+# Read the user's own BEEB.MMB through MMFS on the Model B: *DCAT lists the
+# discs, and *DIN with the first title mounts it. The file is only read.
+id: storage.mmc.real_mmb_catalogue
+tags: storage, mmc, mmfs, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, mmfs_rom, mmc_beeb_mmb
+timeout_fields: 3000
+profile: slots=15:basic2_rom,14:mmfs_rom
+run_in: host
+
+steps:
+  insert mmc mmc_beeb_mmb
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  type "*DCAT"
+  press RETURN
+  run_until_text "MENU"
+  expect_text "MENU"
