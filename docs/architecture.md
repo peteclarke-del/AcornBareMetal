@@ -518,16 +518,18 @@ system ROM is `ELECTRON.ROM`, the 32 KB image holding BASIC 2 and OS 1.00
 (BASIC in the first 16 KB). Sideways ROM and RAM go in slots 0 to 7 and 12 to
 15; slots 8 to 11 are the keyboard and BASIC.
 
-Turbo boards give the CPU static RAM that the ULA cannot see, so those
-accesses run at 2 MHz and are never held off, and a screen cannot live in the
-shadowed range. The Slogger Master RAM Board in turbo mode shadows `&0000` to
-`&1FFF`. In 64K mode it shadows all of `&0000` to `&7FFF` except while the CPU
-is fetching from the MOS in `&C000` to `&DFFF`, so the MOS still draws on the
-motherboard RAM; a write to `&FC7F` with bit 7 clear maps the board and it is
-unmapped by reset. The OSTC covers `&0000` to `&2FFF` while its switch is on.
-`unrestricted_2mhz` is not real hardware: all RAM is fast and never held off.
-The boards sit in `elk_machine.c` as a RAM redirect plus a cycle class; the
-mode switch and the OSTC switch are configuration, read at start.
+Turbo boards give the CPU static RAM that the ULA cannot see, so those accesses
+run at 2 MHz and are never held off, and a screen cannot live in the shadowed
+range. The Slogger Master RAM Board in turbo mode shadows `&0000` to `&2FFF`,
+the RAM below the mode 0 screen. In 64K mode it shadows all of `&0000` to
+`&7FFF` except while the CPU is fetching from the MOS in `&C000` to `&DFFF`, so
+the MOS still draws on the motherboard RAM; the board is mapped from reset, so
+the Acorn OS gets the speed-up, and a write to `&FC7F` sets or clears the
+mapping with bit 7 (set unmaps). MAME uses the same 12K; no measurement from a
+real board is available. The OSTC covers `&0000` to `&2FFF` while its switch is
+on. `unrestricted_2mhz` is not real hardware: all RAM is fast and never held
+off. The boards sit in `elk_machine.c` as a RAM redirect plus a cycle class;
+the mode switch and the OSTC switch are configuration, read at start.
 
 Cassette is the ULA's own 1200 baud interface (`elk_tape.c`). It frames the
 bytes itself: a start bit, eight data bits and a stop bit, a 0 as one cycle of

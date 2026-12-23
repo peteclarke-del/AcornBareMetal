@@ -246,7 +246,8 @@ static void advance(elk_machine_t *m, unsigned n)
 
 /* Whether the CPU's RAM access goes to a turbo board's static RAM, which the
  * ULA cannot see and which runs at 2 MHz without being held off. The
- * Slogger board in turbo mode shadows &0000 to &1FFF; in 64K mode all RAM is
+ * Slogger board in turbo mode shadows &0000 to &2FFF, the RAM below the
+ * mode 0 screen; in 64K mode all RAM is
  * shadowed except while the CPU runs the MOS in &C000 to &DFFF, whose screen
  * writes must reach the motherboard RAM. The OSTC covers &0000 to &2FFF
  * while its switch is on. */
@@ -258,7 +259,7 @@ static int sram_at(const elk_machine_t *m, uint16_t a)
         {
             return 0;
         }
-        return a < 0x2000u || (m->mrb_mode == 2 && m->fetch_in_mos == 0);
+        return a < 0x3000u || (m->mrb_mode == 2 && m->fetch_in_mos == 0);
     }
     return m->board == ELK_BOARD_OSTC && m->ostc_on != 0 && a < 0x3000u;
 }
@@ -547,7 +548,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->last_irq = -1;
     m->last_nmi = -1;
     elk_exp_reset(&m->exp, kind == BBC_MACHINE_RESET_COLD);
-    m->mrb_mapped = 0;
+    m->mrb_mapped = 1;
     m->fetch_in_mos = 1;
 }
 

@@ -208,13 +208,16 @@ static void test_ap5(void)
     elk_machine_destroy(m);
 }
 
-/* Ticks to run 100 passes of INC counter, DEY, BNE in mode 6, after mapping
- * a Slogger board if one is fitted. */
+/* Value written to &FC7F before the loop: bit 7 set unmaps a Slogger board. */
+static uint8_t mrb_map_value;
+
+/* Ticks to run 100 passes of INC counter, DEY, BNE in mode 6, after writing
+ * &FC7F. */
 static uint64_t loop_ticks(elk_board_t board, int option, int unrestricted,
                            uint16_t counter, uint16_t origin)
 {
     const uint8_t code[] = {0xA9, 0x30, 0x8D, 0x07, 0xFE, /* mode 6 */
-                            0xA9, 0x00, 0x8D, 0x7F, 0xFC, /* map the board */
+                            0xA9, mrb_map_value, 0x8D, 0x7F, 0xFC, /* &FC7F */
                             0xA0, 0x64,                   /* LDY #100 */
                             0xEE, (uint8_t)counter, (uint8_t)(counter >> 8),
                             0x88, 0xD0, 0xFA,             /* DEY, BNE */
@@ -252,10 +255,14 @@ static void test_turbo_boards(void)
     uint64_t fast = loop_ticks(ELK_BOARD_NONE, 0, 1, 0x10, 0xC000);
 
     CHECK(base > fast + 300u);
-    /* Slogger turbo: &0000 to &1FFF only. */
+    /* Slogger turbo: &0000 to &2FFF, mapped from reset. */
     CHECK(near(loop_ticks(ELK_BOARD_MRB, 1, 0, 0x10, 0xC000), fast));
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 1, 0, 0x2FFF, 0xC000), fast));
     CHECK(near(loop_ticks(ELK_BOARD_MRB, 1, 0, 0x3000, 0xC000), base));
     CHECK(near(loop_ticks(ELK_BOARD_MRB, 0, 0, 0x10, 0xC000), base));
+    mrb_map_value = 0x80;
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 1, 0, 0x10, 0xC000), base));
+    mrb_map_value = 0;
     /* 64K shadow covers the rest of RAM, but not for code in the MOS. */
     CHECK(near(loop_ticks(ELK_BOARD_MRB, 2, 0, 0x5000, 0xE000), fast));
     CHECK(near(loop_ticks(ELK_BOARD_MRB, 2, 0, 0x5000, 0xC000), base));
