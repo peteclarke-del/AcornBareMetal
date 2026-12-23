@@ -37,6 +37,7 @@ CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
+ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
@@ -66,6 +67,19 @@ def blank_dfs(title: bytes = b"BLANK") -> bytes:
     disc[256 + 6] = 800 >> 8
     disc[256 + 7] = 800 & 0xFF
     return bytes(disc)
+
+
+def make_rom(title: bytes = b"QA Test ROM") -> bytes:
+    """A 16 KB sideways ROM with a valid header, for the ROM lists."""
+    rom = bytearray(16384)
+    rom[0:3] = b"\x4c\x00\x80"
+    rom[6] = 0x82
+    rom[9:9 + len(title)] = title
+    at = 9 + len(title) + 1
+    rom[at:at + 4] = b"1.00"
+    rom[7] = at + 4
+    rom[at + 5:at + 13] = b"(C)QA"
+    return bytes(rom)
 
 
 # BBC characters as QEMU key names: the keyboard maps by position, and
@@ -161,11 +175,14 @@ def make_card(scratch: pathlib.Path) -> tuple[bool, bool]:
     mmb.write_bytes(make_mmb.build_mmb([
         ("MMBDISC0", make_mmb.dfs_disc("MMBDISC0")),
         ("MMBDISC1", make_mmb.dfs_disc("MMBDISC1"))]))
+    rom = scratch / "QAROM.ROM"
+    rom.write_bytes(make_rom())
     config = scratch / "acorn.ini"
     config.write_text(CONFIG)
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD), "--file", f"{blank}={DISC}",
                     "--file", f"{mmb}={MMB}",
+                    "--file", f"{rom}=roms/QAROM.ROM",
                     "--file", f"{config}=config/acorn.ini"], check=True)
     volume = fat_image.FatVolume(CARD)
     try:
@@ -263,6 +280,15 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.wait_for("menu: open")
     time.sleep(1)
     machine.command(f'screendump "{PICTURE}"')
+    # The ROM list: the card is scanned for ROM images on the way in.
+    open_page(machine, "roms")
+    machine.key("ret")
+    time.sleep(3)
+    machine.command(f'screendump "{ROM_PICTURE}"')
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    machine.key("f11")
+    machine.wait_for("menu: open")
     # Drive 0's Attach row, then the DISCS folder, past "..", to the disc.
     open_page(machine, "drives")
     machine.key("ret")

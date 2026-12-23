@@ -154,9 +154,9 @@ $(ROMSCAN_TEST_BIN): test/frontend/romscan_test.c src/frontend/bbc_romscan.c src
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)
 
-$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 des: $(DES_TEST_BIN)
 	$(DES_TEST_BIN)

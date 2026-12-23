@@ -16,6 +16,7 @@ enum
     PAGE_DISPLAY,
     PAGE_SETTINGS,
     PAGE_BROWSE,
+    PAGE_PICK,
     PAGE_COUNT
 };
 
@@ -40,6 +41,10 @@ enum
     I_FPS,
     I_SAVE,
     I_ROM,
+    I_PICK,
+    I_PICK_EMPTY,
+    I_PICK_RAM,
+    I_PICK_BROWSE,
     I_OPEN = 100
 };
 
@@ -211,6 +216,8 @@ static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
+static void pick_row(const bbc_menu_t *menu, int i, row_t *r);
+static int pick_extra(const bbc_menu_t *menu);
 
 /* Rows on the pages built from a fixed list. */
 enum
@@ -244,6 +251,8 @@ static int page_count(const bbc_menu_t *menu)
         return SETTINGS_ROWS;
     case PAGE_BROWSE:
         return menu->entry_count;
+    case PAGE_PICK:
+        return pick_extra(menu) + menu->pick_count + 1;
     default:
         return MAIN_ROWS;
     }
@@ -272,6 +281,9 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_BROWSE:
         browse_row(menu, i, r);
+        break;
+    case PAGE_PICK:
+        pick_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -387,12 +399,20 @@ void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
     menu->list_context = list_context;
 }
 
+void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
+                         void *context)
+{
+    menu->read = read;
+    menu->read_context = context;
+}
+
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
 {
     menu->running = *running;
     menu->edit = *running;
     menu->status[0] = '\0';
     menu->depth = 0;
+    menu->scanned = 0;
     go_page(menu, PAGE_MAIN, 0);
 }
 
@@ -455,13 +475,14 @@ static int has_mmb_suffix(const char *name)
            lower(name[n - 2]) == 'm' && lower(name[n - 1]) == 'b';
 }
 
-static void add_entry(void *list, const char *name, int is_dir)
+static void add_entry(void *list, const char *name, int is_dir, size_t size)
 {
     bbc_menu_t *menu = list;
     bbc_menu_entry_t *e;
     bbc_disc_layout_t layout;
     int sides;
 
+    (void)size;
     if (name[0] == '.' || strlen(name) >= BBC_CONFIG_PATH_MAX)
     {
         return;
@@ -666,6 +687,10 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
     }
     set_text(target_path(menu, menu->target), BBC_CONFIG_PATH_MAX, path);
     pop_page(menu);
+    if (menu->page == PAGE_PICK)
+    {
+        pop_page(menu);
+    }
     if (menu->target <= T_DRIVE1)
     {
         menu->drive = menu->target - T_DRIVE0;
@@ -769,6 +794,96 @@ static bbc_model_t machine_order(int i)
     return order[i];
 }
 
+/* ---- ROM lists ---- */
+
+/* The folder the scan starts in. */
+static const char *rom_root(const bbc_menu_t *menu)
+{
+    (void)menu;
+    return "roms";
+}
+
+/* Find the ROM images on the card: below the ROM folder, in the root of the
+ * card, and beside each ROM the configuration names. Once per opening. */
+static void scan_card(bbc_menu_t *menu)
+{
+    if (menu->scanned)
+    {
+        return;
+    }
+    menu->scanned = 1;
+    bbc_romscan_clear(&menu->scan);
+    if (menu->list == NULL || menu->read == NULL)
+    {
+        return;
+    }
+    (void)bbc_romscan_folder(&menu->scan, menu->list, menu->read,
+                             menu->read_context, rom_root(menu), 2);
+    (void)bbc_romscan_folder(&menu->scan, menu->list, menu->read,
+                             menu->read_context, "", 0);
+    for (int i = 0; i < BBC_CONFIG_MODELS; i++)
+    {
+        const char *rom = menu->edit.model[i].system_rom;
+        const char *slash = last_slash(rom);
+
+        if (slash != NULL && slash - rom < BBC_ROMSCAN_PATH)
+        {
+            char folder[BBC_CONFIG_PATH_MAX];
+
+            memcpy(folder, rom, (size_t)(slash - rom));
+            folder[slash - rom] = '\0';
+            (void)bbc_romscan_folder(&menu->scan, menu->list, menu->read,
+                                     menu->read_context, folder, 0);
+        }
+    }
+    bbc_romscan_sort(&menu->scan);
+}
+
+/* Whether a system ROM image of this size can run the machine. */
+static int system_fits(bbc_model_t machine, size_t size)
+{
+    return machine == BBC_MODEL_MASTER128 ? size == 0x4000u || size == 0x20000u
+                                          : size == 0x4000u || size == 0x8000u;
+}
+
+static int pick_wanted(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
+{
+    if (menu->target == T_SYSTEM)
+    {
+        return e->info.kind == BBC_ROMSCAN_SYSTEM &&
+               system_fits(menu->edit.machine, e->info.size);
+    }
+    return menu->target == T_FONT ? e->info.kind == BBC_ROMSCAN_CHAR
+                                  : e->info.kind == BBC_ROMSCAN_SIDEWAYS;
+}
+
+/* Open the list of detected ROMs for what target is a ROM for. */
+static void open_pick(bbc_menu_t *menu, int target)
+{
+    scan_card(menu);
+    menu->target = target;
+    menu->pick_count = 0;
+    for (int i = 0; i < menu->scan.count; i++)
+    {
+        if (pick_wanted(menu, &menu->scan.entry[i]))
+        {
+            menu->pick[menu->pick_count++] = i;
+        }
+    }
+    push_page(menu, PAGE_PICK, 0);
+}
+
+static void choose_rom(bbc_menu_t *menu, const char *path)
+{
+    set_text(target_path(menu, menu->target), BBC_CONFIG_PATH_MAX, path);
+    if (menu->target >= T_SLOT0)
+    {
+        edit_model(menu)->slot[menu->target - T_SLOT0].kind =
+            path[0] != '\0' ? BBC_SLOT_ROM : BBC_SLOT_EMPTY;
+    }
+    pop_page(menu);
+}
+
 static int unit_target(int unit)
 {
     return unit == UNIT_MMB ? T_MMB : T_DRIVE0 + unit;
@@ -866,7 +981,27 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         m->unrestricted = !m->unrestricted;
         return BBC_MENU_NONE;
     case I_ROM:
-        browse(menu, row_target(r->arg));
+        if (row_target(r->arg) >= T_SLOT0)
+        {
+            browse(menu, row_target(r->arg));
+        }
+        else
+        {
+            open_pick(menu, row_target(r->arg));
+        }
+        return BBC_MENU_NONE;
+    case I_PICK:
+        choose_rom(menu, menu->scan.entry[r->arg].path);
+        return BBC_MENU_NONE;
+    case I_PICK_EMPTY:
+        choose_rom(menu, "");
+        return BBC_MENU_NONE;
+    case I_PICK_RAM:
+        choose_rom(menu, "");
+        edit_model(menu)->slot[menu->target - T_SLOT0].kind = BBC_SLOT_RAM;
+        return BBC_MENU_NONE;
+    case I_PICK_BROWSE:
+        browse(menu, menu->target);
         return BBC_MENU_NONE;
     case I_APPLY:
         menu->running = menu->edit;
@@ -1189,7 +1324,10 @@ static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
     else if (target == T_FONT)
     {
         set_row(r, ROW_SUBMENU, "Character ROM",
-                m->font_rom[0] != '\0' ? m->font_rom : "(none)");
+                menu->edit.machine == BBC_MODEL_ELECTRON ? "(not used)"
+                : m->font_rom[0] != '\0'                ? m->font_rom
+                                                         : "(none)");
+        r->enabled = menu->edit.machine != BBC_MODEL_ELECTRON;
     }
     else
     {
@@ -1206,6 +1344,58 @@ static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     r->id = I_ROM;
     r->arg = i;
+}
+
+static int pick_extra(const bbc_menu_t *menu)
+{
+    return menu->target >= T_SLOT0 ? 2 : 0;
+}
+
+static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int extra = pick_extra(menu);
+    const bbc_config_slot_t *slot =
+        menu->target >= T_SLOT0 ? &m->slot[menu->target - T_SLOT0] : NULL;
+
+    if (i < extra)
+    {
+        set_row(r, ROW_RADIO, i == 0 ? "<empty>" : "<sideways RAM>", "");
+        r->id = i == 0 ? I_PICK_EMPTY : I_PICK_RAM;
+        r->on = slot->kind == (i == 0 ? BBC_SLOT_EMPTY : BBC_SLOT_RAM);
+    }
+    else if (i - extra < menu->pick_count)
+    {
+        const bbc_romscan_entry_t *e = &menu->scan.entry[menu->pick[i - extra]];
+        const char *current = menu->target == T_SYSTEM  ? m->system_rom
+                              : menu->target == T_FONT ? m->font_rom
+                                                       : slot->path;
+        char label[48];
+        char value[BBC_CONFIG_PATH_MAX];
+
+        if (e->info.version[0] != '\0' && e->info.kind == BBC_ROMSCAN_SIDEWAYS)
+        {
+            (void)bbc_snprintf(label, sizeof(label), "%s %s", e->info.title,
+                               e->info.version);
+        }
+        else
+        {
+            (void)bbc_snprintf(label, sizeof(label), "%s", e->info.title);
+        }
+        (void)bbc_snprintf(value, sizeof(value), "%uK  %s",
+                           (unsigned)((e->info.size + 1023u) / 1024u),
+                           base_name(e->path));
+        set_row(r, ROW_RADIO, label, value);
+        r->id = I_PICK;
+        r->arg = menu->pick[i - extra];
+        r->on = strcmp(current, e->path) == 0 &&
+                (slot == NULL || slot->kind == BBC_SLOT_ROM);
+    }
+    else
+    {
+        set_row(r, ROW_ITEM, "<browse card...>", "");
+        r->id = I_PICK_BROWSE;
+    }
 }
 
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r)
@@ -1324,10 +1514,16 @@ static void draw_row(bbc_menu_t *menu, int screen, const row_t *r, int selected)
 static const char *page_title(const bbc_menu_t *menu)
 {
     static const char *const k_titles[PAGE_COUNT] = {
-        "main menu", "machine",    "disc drives",    "ROMs and RAM",
-        "expansions", "reset",     "display and remote",
-        "settings",  "choose a file"};
+        "main menu",  "machine", "disc drives",        "ROMs and RAM",
+        "expansions", "reset",   "display and remote", "settings",
+        "choose a file"};
 
+    if (menu->page == PAGE_PICK)
+    {
+        return menu->target == T_SYSTEM ? "system ROM"
+               : menu->target == T_FONT ? "character ROM"
+                                        : "sideways ROM";
+    }
     return k_titles[menu->page];
 }
 

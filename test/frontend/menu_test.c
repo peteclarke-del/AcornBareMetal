@@ -15,21 +15,34 @@ static int failures;
         }                                                                 \
     } while (0)
 
+enum { IMG_NONE = 0, IMG_BASIC, IMG_DFS, IMG_VIEW, IMG_OS12, IMG_MOS320,
+       IMG_ELKOS, IMG_FONT };
+
 typedef struct {
     const char *folder;
     const char *name;
     int is_dir;
+    size_t size;
+    int image;
 } fake_entry_t;
 
 static const fake_entry_t k_card[] = {
-    {"", "discs", 1},          {"", "OS12.ROM", 0},
-    {"", "BASIC2.ROM", 0},     {"", "README.TXT", 0},
-    {"", "game.ssd", 0},       {"", "Zed.dsd", 0},
-    {"", ".hidden", 1},        {"", "many", 1},
-    {"", "broken", 1},         {"discs", "games", 1},
-    {"", "BEEB.MMB", 0},       {"discs", "spare.mmb", 0},
-    {"discs", "elite.ssd", 0}, {"discs", "b.adl", 0},
-    {"discs/games", "chuckie.ssd", 0},
+    {"", "discs", 1, 0, 0},          {"", "OS12.ROM", 0, 16384, IMG_OS12},
+    {"", "BASIC2.ROM", 0, 16384, IMG_BASIC}, {"", "README.TXT", 0, 0, 0},
+    {"", "game.ssd", 0, 0, 0},       {"", "Zed.dsd", 0, 0, 0},
+    {"", ".hidden", 1, 0, 0},        {"", "many", 1, 0, 0},
+    {"", "broken", 1, 0, 0},         {"discs", "games", 1, 0, 0},
+    {"", "BEEB.MMB", 0, 0, 0},       {"discs", "spare.mmb", 0, 0, 0},
+    {"discs", "elite.ssd", 0, 0, 0}, {"discs", "b.adl", 0, 0, 0},
+    {"discs/games", "chuckie.ssd", 0, 0, 0},
+    {"", "roms", 1, 0, 0},
+    {"roms", "DFS226.ROM", 0, 16384, IMG_DFS},
+    {"roms", "MOS320.ROM", 0, 16384, IMG_MOS320},
+    {"roms", "SAA5050.ROM", 0, 960, IMG_FONT},
+    {"roms", "notes.txt", 0, 100, 0},
+    {"roms", "Electron", 1, 0, 0},
+    {"roms/Electron", "ELKOS.ROM", 0, 16384, IMG_ELKOS},
+    {"roms/Electron", "VIEW.ROM", 0, 8192, IMG_VIEW},
 };
 
 static int lists;
@@ -47,16 +60,67 @@ static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
             char name[16];
 
             snprintf(name, sizeof(name), "d%03d.ssd", i);
-            add(list, name, 0);
+            add(list, name, 0, 0);
         }
         return 0;
     }
     for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
         if (strcmp(k_card[i].folder, folder) == 0) {
-            add(list, k_card[i].name, k_card[i].is_dir);
+            add(list, k_card[i].name, k_card[i].is_dir, k_card[i].size);
         }
     }
     return 0;
+}
+
+/* A sideways ROM header, and an operating system, as the scan knows them. */
+static void fake_image(int image, uint8_t *buf, size_t cap)
+{
+    const char *title = image == IMG_BASIC ? "BASIC" : image == IMG_DFS ? "DFS"
+                                                                       : "View";
+    const char *version = image == IMG_BASIC ? "2.00" : "2.26";
+    size_t at = 9;
+
+    memset(buf, 0, cap);
+    if (image == IMG_FONT) {
+        memset(buf + 330, 0x18, 10);
+    } else if (image == IMG_BASIC || image == IMG_DFS || image == IMG_VIEW) {
+        buf[6] = image == IMG_BASIC ? 0xC2 : 0x82;
+        memcpy(buf + at, title, strlen(title) + 1);
+        at += strlen(title) + 1;
+        memcpy(buf + at, version, strlen(version) + 1);
+        at += strlen(version) + 1;
+        buf[7] = (uint8_t)(at - 1);
+        memcpy(buf + at, "(C)Acorn", 8);
+    } else if (image != IMG_NONE) {
+        const char *banner = image == IMG_ELKOS ? "Acorn Electron"
+                             : image == IMG_MOS320 ? "Acorn MOS" : "Acorn OS";
+        const char *os = image == IMG_MOS320 ? "OS 3.20"
+                         : image == IMG_ELKOS ? "OS 1.00" : "OS 1.20";
+
+        memcpy(buf + 0x100, banner, strlen(banner));
+        memcpy(buf + 0x200, os, strlen(os));
+        for (size_t v = 0x3FFC; v < 0x4000; v += 2) {
+            buf[v + 1] = 0xD9;
+        }
+    }
+}
+
+static int fake_read(void *context, const char *path, uint8_t *buf,
+                     size_t cap, size_t *len)
+{
+    (void)context;
+    for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
+        char full[128];
+
+        snprintf(full, sizeof(full), "%s%s%s", k_card[i].folder,
+                 k_card[i].folder[0] != '\0' ? "/" : "", k_card[i].name);
+        if (strcmp(full, path) == 0 && k_card[i].image != IMG_NONE) {
+            fake_image(k_card[i].image, buf, cap);
+            *len = k_card[i].size < cap ? k_card[i].size : cap;
+            return 0;
+        }
+    }
+    return -1;
 }
 
 static bbc_menu_t menu;
@@ -144,6 +208,7 @@ static void open_menu(void)
 
     bbc_config_defaults(&config);
     bbc_menu_init(&menu, &config, fake_list, NULL);
+    bbc_menu_set_reader(&menu, fake_read, NULL);
     bbc_menu_open(&menu, &config);
 }
 
@@ -298,11 +363,11 @@ static void test_disc_browse(void)
           has_row("Attach disc image", "(none)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(screen_has("Folder: /"));
-    CHECK(menu.entry_count == 5);
+    CHECK(menu.entry_count == 6);
     CHECK(strcmp(menu.entries[0].name, "broken") == 0);
     CHECK(strcmp(menu.entries[2].name, "many") == 0);
-    CHECK(strcmp(menu.entries[3].name, "game.ssd") == 0);
-    CHECK(strcmp(menu.entries[4].name, "Zed.dsd") == 0);
+    CHECK(strcmp(menu.entries[4].name, "game.ssd") == 0);
+    CHECK(strcmp(menu.entries[5].name, "Zed.dsd") == 0);
     CHECK(!screen_has("README") && !screen_has("hidden") &&
           !screen_has("OS12"));
     /* d jumps to discs, the first entry after the cursor. */
@@ -398,7 +463,7 @@ static void test_bad_folders(void)
     CHECK(screen_has("Cannot read that folder"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(!screen_has("Cannot read") && screen_has("Folder: /"));
-    CHECK(menu.folder[0] == '\0' && menu.entry_count == 5);
+    CHECK(menu.folder[0] == '\0' && menu.entry_count == 6);
 
     press(BBC_MENU_KEY_DOWN, 2);
     press(BBC_MENU_KEY_ENTER, 1);
@@ -508,6 +573,54 @@ static void test_machine_and_roms(void)
         bbc_menu_open(&menu, &running);
         CHECK(selected("Resume") && has_row("Machine", "BBC Model B"));
     }
+}
+
+static void test_rom_pickers(void)
+{
+    const bbc_config_model_t *m;
+
+    open_menu();
+    choose("ROMs and RAM");
+    /* The system ROMs that fit a Model B: both 16 KB operating systems, with
+     * the one in use ticked. The 128 KB-class and other kinds are not. */
+    CHECK(selected("System ROM") && has_row("System ROM", "OS12.ROM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Acorn BBC Model B - system ROM"));
+    CHECK(has_row("OS 1.20", "16K  OS12.ROM"));
+    CHECK(has_row("MOS 3.20", "16K  MOS320.ROM"));
+    CHECK(!screen_has("DFS") && !screen_has("Teletext"));
+    CHECK(screen_has("<browse card...>"));
+    CHECK(ticked("OS 1.20"));
+    /* The Electron's operating system is found below roms/ too. */
+    CHECK(has_row("Electron OS 1.00", "roms/Electron") == 0);
+    CHECK(has_row("Electron OS 1.00", "ELKOS.ROM"));
+    go("MOS 3.20");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    m = &bbc_menu_config(&menu)->model[BBC_MODEL_B];
+    CHECK(strcmp(m->system_rom, "roms/MOS320.ROM") == 0);
+    CHECK(menu.depth == 1 && selected("System ROM") &&
+          has_row("System ROM", "MOS320.ROM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(ticked("MOS 3.20") && !ticked("OS 1.20"));
+    /* A file the scan did not find comes from the browser. */
+    choose("<browse card...>");
+    CHECK(screen_has("Folder: /roms") && menu.depth == 3);
+    press(BBC_MENU_KEY_HOME, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /") && !screen_has("Folder: /roms"));
+    press('o', 1);
+    CHECK(selected("OS12.ROM"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.depth == 1 && has_row("System ROM", "OS12.ROM"));
+    CHECK(strcmp(m->system_rom, "OS12.ROM") == 0);
+
+    /* The character ROM list holds the font only. */
+    go("Character ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("character ROM") && has_row("Teletext font", "SAA5050.ROM"));
+    CHECK(!screen_has("OS 1.20") && !screen_has("DFS"));
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(selected("Character ROM"));
 }
 
 static void test_mmb(void)
@@ -662,7 +775,7 @@ static void test_navigation(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("BBC Model B - ROMs and RAM") && menu.depth == 1);
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(menu.depth == 2 && screen_has("Folder: /"));
+    CHECK(menu.depth == 2 && screen_has("system ROM"));
     CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 1);
     CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE && menu.depth == 0);
@@ -691,6 +804,7 @@ int main(void)
     test_disc_browse();
     test_bad_folders();
     test_machine_and_roms();
+    test_rom_pickers();
     test_mmb();
     test_mmb_fault();
     test_electron_expansions();

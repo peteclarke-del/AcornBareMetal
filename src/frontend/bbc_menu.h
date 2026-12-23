@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "bbc_config.h"
+#include "bbc_romscan.h"
 
 #define BBC_MENU_COLS 56
 #define BBC_MENU_ROWS 28
@@ -85,11 +86,12 @@ typedef enum
     BBC_MENU_CELL_DISABLED = BBC_MENU_CELL_DIM
 } bbc_menu_cell_t;
 
-/* Folder listing: call add for each entry and return 0, or -1 if the
- * folder cannot be read. */
-typedef void (*bbc_menu_add_fn)(void *list, const char *name, int is_dir);
-typedef int (*bbc_menu_list_fn)(void *context, const char *folder,
-                                bbc_menu_add_fn add, void *list);
+/* Folder listing: call add for each entry (with its size) and return 0, or -1
+ * if the folder cannot be read. Reading a file's first bytes lets the menu
+ * tell ROM images apart; see bbc_romscan.h. */
+typedef bbc_romscan_add_fn bbc_menu_add_fn;
+typedef bbc_romscan_list_fn bbc_menu_list_fn;
+typedef bbc_romscan_read_fn bbc_menu_read_fn;
 
 typedef struct
 {
@@ -127,6 +129,14 @@ typedef struct
     char board_info[BBC_MENU_COLS + 1];
     bbc_menu_list_fn list;
     void *list_context;
+    bbc_menu_read_fn read;
+    void *read_context;
+
+    /* ROM images found on the card, and the ones a ROM list shows. */
+    bbc_romscan_t scan;
+    int scanned;
+    int pick[BBC_ROMSCAN_MAX];
+    int pick_count;
 
     char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
     uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS];
@@ -134,6 +144,9 @@ typedef struct
 
 void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
                    bbc_menu_list_fn list, void *list_context);
+/* Let the menu read ROM images, so it can list the ones on the card. */
+void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
+                         void *context);
 /* Open on the main page with the running machine's configuration. */
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);

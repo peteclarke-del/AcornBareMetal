@@ -1112,8 +1112,7 @@ static void dir_entry(void *context, const char *name, int is_dir,
 {
     void **pair = (void **)context;
 
-    (void)size;
-    ((bbc_menu_add_fn)pair[0])(pair[1], name, is_dir);
+    ((bbc_menu_add_fn)pair[0])(pair[1], name, is_dir, size);
 }
 
 static int card_list(void *context, const char *folder, bbc_menu_add_fn add,
@@ -1123,6 +1122,23 @@ static int card_list(void *context, const char *folder, bbc_menu_add_fn add,
 
     (void)context;
     return bbc_circle_list_dir(folder, dir_entry, pair) < 0 ? -1 : 0;
+}
+
+/* The first bytes of a file, for telling ROM images apart. */
+static int card_read(void *context, const char *path, uint8_t *buf,
+                     size_t cap, size_t *len)
+{
+    size_t size = 0;
+    uint8_t *file = bbc_circle_read_file(path, &size);
+
+    (void)context;
+    if (file == nullptr) {
+        return -1;
+    }
+    *len = size < cap ? size : cap;
+    memcpy(buf, file, *len);
+    free(file);
+    return 0;
 }
 
 static void menu_status(const char *text)
@@ -1786,6 +1802,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_canvas_palette(s_canvas_palette);
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
+    bbc_menu_set_reader(&s_menu, card_read, nullptr);
     board_info();
     s_machine = build_machine(&s_config);
     if (s_machine == nullptr && !have_file) {
