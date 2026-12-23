@@ -266,7 +266,7 @@ void bbc_ula_write(bbc_machine_t *m, uint8_t value)
     {
         /* Recording restarts at each motor-on edge. */
         m->tape_out_level0 = m->tape_out_level;
-        m->tape_out_count = 0;
+        m->tape_out.count = 0;
         m->tape_out_u = 0;
         m->tape_out_next_u = 0;
         m->tape_out_recorded = 1;
@@ -847,7 +847,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
     if (machine != NULL)
     {
         free(machine->tape_edges);
-        free(machine->tape_out_edges);
+        tape_edges_free(&machine->tape_out);
     }
     free(machine);
 }
@@ -1158,10 +1158,10 @@ const uint64_t *bbc_machine_tape_output(const bbc_machine_t *machine,
         *duration_ticks = 0;
         return NULL;
     }
-    *count = machine->tape_out_count;
+    *count = machine->tape_out.count;
     *initial_level = machine->tape_out_level0;
     *duration_ticks = machine->tape_out_u / 3u;
-    return machine->tape_out_edges;
+    return machine->tape_out.v;
 }
 
 int bbc_machine_cassette_motor(const bbc_machine_t *machine)

@@ -120,9 +120,7 @@ struct bbc_machine
     int tape_out_level0;
     uint64_t tape_out_u;
     uint64_t tape_out_next_u;
-    uint64_t *tape_out_edges;
-    size_t tape_out_count;
-    size_t tape_out_cap;
+    tape_edges_t tape_out;
     int tape_out_recorded;
 
     uint8_t serial_tx[SERIAL_TX_MAX];

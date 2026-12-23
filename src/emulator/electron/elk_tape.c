@@ -20,7 +20,7 @@ void elk_tape_init(elk_tape_t *t)
 void elk_tape_free(elk_tape_t *t)
 {
     free(t->edges);
-    free(t->out);
+    tape_edges_free(&t->out);
     memset(t, 0, sizeof(*t));
 }
 
@@ -61,7 +61,7 @@ void elk_tape_idle(elk_tape_t *t)
 void elk_tape_record_start(elk_tape_t *t)
 {
     t->out_level0 = t->out_level;
-    t->out_count = 0;
+    t->out.count = 0;
     t->out_time = 0;
     t->out_next = 0;
     t->out_recorded = 1;
@@ -154,23 +154,6 @@ unsigned elk_tape_rx_tick(elk_tape_t *t)
 
 /* Transmit -----------------------------------------------------------------*/
 
-static void out_edge(elk_tape_t *t, uint64_t at)
-{
-    if (t->out_count == t->out_cap)
-    {
-        size_t cap = t->out_cap != 0 ? t->out_cap * 2u : 8192u;
-        uint64_t *grown = (uint64_t *)realloc(t->out, cap * sizeof(*grown));
-
-        if (grown == NULL)
-        {
-            return;
-        }
-        t->out = grown;
-        t->out_cap = cap;
-    }
-    t->out[t->out_count++] = at;
-}
-
 void elk_tape_tx_write(elk_tape_t *t, uint8_t value)
 {
     t->tx_hold = value;
@@ -211,7 +194,7 @@ unsigned elk_tape_tx_tick(elk_tape_t *t, int motor)
             t->out_level ^= 1;
             if (motor != 0)
             {
-                out_edge(t, t->out_next);
+                tape_edges_push(&t->out, t->out_next);
             }
         }
         if (t->tx_halves == 0u)
@@ -235,8 +218,8 @@ const uint64_t *elk_tape_output(const elk_tape_t *t, size_t *count,
         *duration = 0;
         return NULL;
     }
-    *count = t->out_count;
+    *count = t->out.count;
     *initial_level = t->out_level0;
     *duration = t->out_time;
-    return t->out;
+    return t->out.v;
 }

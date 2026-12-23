@@ -13,6 +13,8 @@
  * tone and records the transition times for the harness. Time is counted in
  * 2 MHz ticks and the edges in 16 MHz units. */
 
+#include "tape.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -37,9 +39,7 @@ typedef struct
     unsigned bits;
     uint8_t rx_byte;
 
-    uint64_t *out;
-    size_t out_count;
-    size_t out_cap;
+    tape_edges_t out;
     int out_level0;
     int out_level;
     int out_recorded;

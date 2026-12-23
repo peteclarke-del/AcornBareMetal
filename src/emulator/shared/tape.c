@@ -52,3 +52,29 @@ int tape_parse_edges(const uint8_t *data, size_t size, uint64_t **out_edges,
     *out_count = count;
     return 0;
 }
+
+void tape_edges_push(tape_edges_t *list, uint64_t tick)
+{
+    if (list->count == list->cap)
+    {
+        size_t next_cap = list->cap != 0 ? list->cap * 2u : 8192u;
+        uint64_t *grown = (uint64_t *)realloc(list->v,
+                                              next_cap * sizeof(*grown));
+
+        if (grown == NULL)
+        {
+            return;
+        }
+        list->v = grown;
+        list->cap = next_cap;
+    }
+    list->v[list->count++] = tick;
+}
+
+void tape_edges_free(tape_edges_t *list)
+{
+    free(list->v);
+    list->v = NULL;
+    list->count = 0;
+    list->cap = 0;
+}

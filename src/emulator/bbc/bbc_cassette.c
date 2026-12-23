@@ -86,23 +86,6 @@ void bbc_cassette_tick(bbc_machine_t *m)
     }
 }
 
-static void tape_out_edge(bbc_machine_t *m, uint64_t tick)
-{
-    if (m->tape_out_count == m->tape_out_cap)
-    {
-        size_t next_cap = m->tape_out_cap != 0 ? m->tape_out_cap * 2u : 8192u;
-        uint64_t *grown = (uint64_t *)realloc(
-            m->tape_out_edges, next_cap * sizeof(*grown));
-        if (grown == NULL)
-        {
-            return;
-        }
-        m->tape_out_edges = grown;
-        m->tape_out_cap = next_cap;
-    }
-    m->tape_out_edges[m->tape_out_count++] = tick;
-}
-
 /* Next output bit: the frame being shifted, else a byte waiting in TDR,
  * else idle mark. TDR empties at the bit boundary that loads it. */
 static int cassette_next_bit(bbc_machine_t *m)
@@ -164,7 +147,7 @@ void bbc_cassette_out_tick(bbc_machine_t *m)
             m->tape_out_level ^= 1;
             if (m->cassette_motor != 0)
             {
-                tape_out_edge(m, (m->tape_out_next_u + 1u) / 3u);
+                tape_edges_push(&m->tape_out, (m->tape_out_next_u + 1u) / 3u);
             }
         }
         if (m->cas_tx_halves == 0u)
