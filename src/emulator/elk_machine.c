@@ -2,6 +2,7 @@
 
 #include "audio_ring.h"
 #include "elk_exp.h"
+#include "elk_tape.h"
 #include "elk_text.h"
 #include "elk_timing.h"
 #include "elk_ula.h"
@@ -45,7 +46,15 @@ struct elk_machine
 
     elk_ula_t ula;
     elk_exp_t exp;
+    elk_tape_t tape;
     uint8_t ram[0x8000];
+    uint8_t sram[0x8000];       /* turbo board RAM, as the CPU sees it */
+    elk_board_t board;
+    int mrb_mode;               /* 0 normal, 1 turbo, 2 64K */
+    int mrb_mapped;
+    int ostc_on;
+    int unrestricted;
+    int fetch_in_mos;           /* last opcode fetch was in &C000 to &DFFF */
     uint8_t os[ELK_ROM_SIZE];
     uint8_t basic[ELK_ROM_SIZE];
     int have_os;
@@ -177,6 +186,36 @@ static void line_start(elk_machine_t *m)
     process_keys(m);
 }
 
+static void tape_tick(elk_machine_t *m)
+{
+    unsigned ev = 0;
+
+    if (m->ula.comms == ELK_COMMS_CASSETTE_IN)
+    {
+        if (m->ula.motor != 0 && elk_tape_loaded(&m->tape) != 0)
+        {
+            ev = elk_tape_rx_tick(&m->tape);
+        }
+    }
+    else if (m->ula.comms == ELK_COMMS_CASSETTE_OUT)
+    {
+        ev = elk_tape_tx_tick(&m->tape, m->ula.motor);
+    }
+    if ((ev & ELK_TAPE_EV_RX_BYTE) != 0u)
+    {
+        m->ula.tape_byte = m->tape.rx_byte;
+        elk_ula_raise(&m->ula, ELK_INT_RECEIVE_FULL);
+    }
+    if ((ev & ELK_TAPE_EV_HIGH_TONE) != 0u)
+    {
+        elk_ula_raise(&m->ula, ELK_INT_HIGH_TONE);
+    }
+    if ((ev & ELK_TAPE_EV_TX_EMPTY) != 0u)
+    {
+        elk_ula_raise(&m->ula, ELK_INT_TRANSMIT_EMPTY);
+    }
+}
+
 /* Run the machine for 'n' ticks with the CPU held. */
 static void advance(elk_machine_t *m, unsigned n)
 {
@@ -184,6 +223,7 @@ static void advance(elk_machine_t *m, unsigned n)
     {
         m->cycles++;
         sound_tick(m);
+        tape_tick(m);
         if (++m->lt == ELK_LINE_TICKS)
         {
             m->lt = 0;
@@ -204,11 +244,31 @@ static void advance(elk_machine_t *m, unsigned n)
 
 /* Memory ------------------------------------------------------------------*/
 
+/* Whether the CPU's RAM access goes to a turbo board's static RAM, which the
+ * ULA cannot see and which runs at 2 MHz without being held off. The
+ * Slogger board in turbo mode shadows &0000 to &1FFF; in 64K mode all RAM is
+ * shadowed except while the CPU runs the MOS in &C000 to &DFFF, whose screen
+ * writes must reach the motherboard RAM. The OSTC covers &0000 to &2FFF
+ * while its switch is on. */
+static int sram_at(const elk_machine_t *m, uint16_t a)
+{
+    if (m->board == ELK_BOARD_MRB)
+    {
+        if (m->mrb_mapped == 0 || m->mrb_mode == 0)
+        {
+            return 0;
+        }
+        return a < 0x2000u || (m->mrb_mode == 2 && m->fetch_in_mos == 0);
+    }
+    return m->board == ELK_BOARD_OSTC && m->ostc_on != 0 && a < 0x3000u;
+}
+
 static elk_class_t classify(const elk_machine_t *m, uint16_t a)
 {
     if (a < 0x8000u)
     {
-        return ELK_CLASS_RAM;
+        return sram_at(m, a) != 0 || m->unrestricted != 0 ? ELK_CLASS_FAST
+                                                          : ELK_CLASS_RAM;
     }
     if (a < 0xC000u)
     {
@@ -246,7 +306,7 @@ static uint8_t mem_read(elk_machine_t *m, uint16_t a, int effects)
 {
     if (a < 0x8000u)
     {
-        return m->ram[a];
+        return sram_at(m, a) != 0 ? m->sram[a] : m->ram[a];
     }
     if (a < 0xC000u)
     {
@@ -300,7 +360,14 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 {
     if (a < 0x8000u)
     {
-        m->ram[a] = v;
+        if (sram_at(m, a) != 0)
+        {
+            m->sram[a] = v;
+        }
+        else
+        {
+            m->ram[a] = v;
+        }
     }
     else if (a < 0xC000u)
     {
@@ -314,15 +381,41 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
     }
     else if (a >= 0xFC00u && a < 0xFE00u)
     {
+        if (a == 0xFC7Fu && m->board == ELK_BOARD_MRB)
+        {
+            m->mrb_mapped = (v & 0x80u) == 0u;
+        }
         elk_exp_write(&m->exp, a, v, m->cycles);
     }
     else if (a >= 0xFE00u && a < 0xFF00u)
     {
         unsigned reg = a & 0x0Fu;
+        unsigned comms = m->ula.comms;
+        unsigned motor = m->ula.motor;
 
+        if (reg == 4u && comms == ELK_COMMS_CASSETTE_OUT)
+        {
+            elk_tape_tx_write(&m->tape, v);
+        }
         if (elk_ula_write(&m->ula, reg, v) != 0)
         {
             sound_update(m, reg);
+        }
+        if (reg == 7u)
+        {
+            if (m->ula.comms != comms || m->ula.motor != motor)
+            {
+                elk_tape_idle(&m->tape);
+            }
+            if (m->ula.motor != 0 && motor == 0)
+            {
+                elk_tape_record_start(&m->tape);
+            }
+            if (m->ula.comms == ELK_COMMS_CASSETTE_OUT &&
+                comms != ELK_COMMS_CASSETTE_OUT)
+            {
+                elk_ula_raise(&m->ula, ELK_INT_TRANSMIT_EMPTY);
+            }
         }
     }
 }
@@ -365,6 +458,10 @@ static void step_cpu(elk_machine_t *m)
         advance(m, 1);
         return;
     }
+    if (qe6502_is_fetch(tick) != 0u)
+    {
+        m->fetch_in_mos = (tick.address & 0xE000u) == 0xC000u;
+    }
     cost = elk_cycle_ticks(m->ula.mode, m->line, m->lt,
                            classify(m, tick.address));
     if (cost > 1u)
@@ -404,6 +501,7 @@ elk_machine_t *elk_machine_create(void)
     memset(m->basic, 0xFF, sizeof(m->basic));
     elk_ula_reset(&m->ula, 1);
     elk_exp_init(&m->exp);
+    elk_tape_init(&m->tape);
     elk_text_reset(&m->text);
     m->last_irq = -1;
     m->last_nmi = -1;
@@ -412,6 +510,10 @@ elk_machine_t *elk_machine_create(void)
 
 void elk_machine_destroy(elk_machine_t *machine)
 {
+    if (machine != NULL)
+    {
+        elk_tape_free(&machine->tape);
+    }
     free(machine);
 }
 
@@ -424,6 +526,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     if (kind == BBC_MACHINE_RESET_COLD)
     {
         memset(m->ram, 0, sizeof(m->ram));
+        memset(m->sram, 0, sizeof(m->sram));
         elk_text_reset(&m->text);
         elk_ula_reset(&m->ula, 1);
         memset(m->keys, 0, sizeof(m->keys));
@@ -443,6 +546,8 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->last_irq = -1;
     m->last_nmi = -1;
     elk_exp_reset(&m->exp, kind == BBC_MACHINE_RESET_COLD);
+    m->mrb_mapped = 0;
+    m->fetch_in_mos = 1;
 }
 
 void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
@@ -825,4 +930,47 @@ const uint8_t *elk_machine_printer_bytes(const elk_machine_t *m, size_t *size)
 size_t elk_machine_printer_strobes(const elk_machine_t *m)
 {
     return m != NULL ? m->exp.printer_strobes : 0;
+}
+
+/* Cassette ----------------------------------------------------------------*/
+
+int elk_machine_load_tape(elk_machine_t *m, const uint8_t *data, size_t size)
+{
+    return m != NULL && data != NULL ? elk_tape_load(&m->tape, data, size)
+                                     : -1;
+}
+
+int elk_machine_cassette_motor(const elk_machine_t *m)
+{
+    return m != NULL && m->ula.motor != 0;
+}
+
+const uint64_t *elk_machine_tape_output(const elk_machine_t *m, size_t *count,
+                                        int *initial_level,
+                                        uint64_t *duration_ticks)
+{
+    return elk_tape_output(&m->tape, count, initial_level, duration_ticks);
+}
+
+/* Turbo boards ------------------------------------------------------------*/
+
+void elk_machine_set_board(elk_machine_t *m, elk_board_t board, int option)
+{
+    if (m == NULL)
+    {
+        return;
+    }
+    m->board = board;
+    m->mrb_mode = board == ELK_BOARD_MRB ? (option < 0 ? 0 : option > 2 ? 2
+                                                                        : option)
+                                         : 0;
+    m->ostc_on = board == ELK_BOARD_OSTC && option != 0;
+}
+
+void elk_machine_set_unrestricted(elk_machine_t *m, int on)
+{
+    if (m != NULL)
+    {
+        m->unrestricted = on != 0;
+    }
 }

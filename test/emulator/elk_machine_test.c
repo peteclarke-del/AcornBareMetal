@@ -18,17 +18,25 @@ static int failures;
 static uint8_t os[ELK_ROM_SIZE];
 
 /* An OS image whose reset code is 'code', ending in JMP to itself. */
-static void load(elk_machine_t *m, const uint8_t *code, size_t len)
+static void load_at(elk_machine_t *m, const uint8_t *code, size_t len,
+                    uint16_t origin)
 {
+    const size_t at = origin - 0xC000u;
+
     memset(os, 0xEA, sizeof os);
-    memcpy(os, code, len);
-    os[len] = 0x4C;
-    os[len + 1] = (uint8_t)(0xC000 + len);
-    os[len + 2] = 0xC0;
-    os[0x3FFC] = 0x00;
-    os[0x3FFD] = 0xC0;
+    memcpy(os + at, code, len);
+    os[at + len] = 0x4C;
+    os[at + len + 1] = (uint8_t)(origin + len);
+    os[at + len + 2] = (uint8_t)((origin + len) >> 8);
+    os[0x3FFC] = (uint8_t)origin;
+    os[0x3FFD] = (uint8_t)(origin >> 8);
     CHECK(elk_machine_load_system_rom(m, os, sizeof os) == 0);
     elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+}
+
+static void load(elk_machine_t *m, const uint8_t *code, size_t len)
+{
+    load_at(m, code, len, 0xC000u);
 }
 
 static void test_sound(void)
@@ -155,6 +163,63 @@ static void test_plus1(void)
     elk_machine_destroy(m);
 }
 
+/* Ticks to run 100 passes of INC counter, DEY, BNE in mode 6, after mapping
+ * a Slogger board if one is fitted. */
+static uint64_t loop_ticks(elk_board_t board, int option, int unrestricted,
+                           uint16_t counter, uint16_t origin)
+{
+    const uint8_t code[] = {0xA9, 0x30, 0x8D, 0x07, 0xFE, /* mode 6 */
+                            0xA9, 0x00, 0x8D, 0x7F, 0xFC, /* map the board */
+                            0xA0, 0x64,                   /* LDY #100 */
+                            0xEE, (uint8_t)counter, (uint8_t)(counter >> 8),
+                            0x88, 0xD0, 0xFA,             /* DEY, BNE */
+                            0xA9, 0x55, 0x8D, 0x01, 0x03};  /* done flag */
+    elk_machine_t *m = elk_machine_create();
+    uint64_t ticks;
+
+    elk_machine_set_board(m, board, option);
+    elk_machine_set_unrestricted(m, unrestricted);
+    load_at(m, code, sizeof code, origin);
+    while (elk_machine_peek_memory(m, 0x0301) != 0x55u &&
+           elk_machine_cycles(m) < 100000u)
+    {
+        elk_machine_run_cycles(m, 1);
+    }
+    ticks = elk_machine_cycles(m);
+    if (board == ELK_BOARD_MRB && option == 1 && counter == 0x10u)
+    {
+        CHECK(elk_machine_peek_memory(m, 0x10) == 100);
+    }
+    printf("t %d %d %d %04X -> %llu\n", board, option, unrestricted, counter, (unsigned long long)ticks);
+    elk_machine_destroy(m);
+    return ticks;
+}
+
+/* Within the ticks the setup takes while mode 0 still holds the CPU. */
+static int near(uint64_t a, uint64_t b)
+{
+    return (a > b ? a - b : b - a) <= 120u;
+}
+
+static void test_turbo_boards(void)
+{
+    uint64_t base = loop_ticks(ELK_BOARD_NONE, 0, 0, 0x10, 0xC000);
+    uint64_t fast = loop_ticks(ELK_BOARD_NONE, 0, 1, 0x10, 0xC000);
+
+    CHECK(base > fast + 300u);
+    /* Slogger turbo: &0000 to &1FFF only. */
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 1, 0, 0x10, 0xC000), fast));
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 1, 0, 0x3000, 0xC000), base));
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 0, 0, 0x10, 0xC000), base));
+    /* 64K shadow covers the rest of RAM, but not for code in the MOS. */
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 2, 0, 0x5000, 0xE000), fast));
+    CHECK(near(loop_ticks(ELK_BOARD_MRB, 2, 0, 0x5000, 0xC000), base));
+    /* OSTC: &0000 to &2FFF with the switch on. */
+    CHECK(near(loop_ticks(ELK_BOARD_OSTC, 1, 0, 0x2FFF, 0xC000), fast));
+    CHECK(near(loop_ticks(ELK_BOARD_OSTC, 1, 0, 0x3000, 0xC000), base));
+    CHECK(near(loop_ticks(ELK_BOARD_OSTC, 0, 0, 0x10, 0xC000), base));
+}
+
 int main(void)
 {
     test_sound();
@@ -162,6 +227,7 @@ int main(void)
     test_rom_paging();
     test_plus3_registers();
     test_plus1();
+    test_turbo_boards();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

@@ -13,6 +13,7 @@
 
 #include "bbc_machine.h"
 #include "bbc_video.h"
+#include "elk_machine.h"
 #include "mmc_volume.h"
 
 typedef enum
@@ -80,6 +81,11 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
 
 /* Fit Electron expansion boards (ELK_EXP_* flags); ignored on the BBC. */
 void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
+
+/* Electron turbo boards (elk_machine.h); ignored on the BBC. */
+void acorn_machine_set_board(acorn_machine_t *machine, elk_board_t board,
+                             int option);
+void acorn_machine_set_unrestricted(acorn_machine_t *machine, int on);
 
 /* Printer port bytes and strobes: the BBC's user port or the Plus 1. */
 const uint8_t *acorn_machine_printer_bytes(acorn_machine_t *machine,

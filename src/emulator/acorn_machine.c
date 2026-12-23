@@ -192,12 +192,14 @@ void acorn_machine_set_slot_ram(acorn_machine_t *m, int slot)
 int acorn_machine_load_tape(acorn_machine_t *m, const uint8_t *data,
                             size_t size)
 {
-    return BBC_ONLY(m, bbc_machine_load_tape(m->bbc, data, size), -1);
+    return EITHER(m, bbc_machine_load_tape(m->bbc, data, size),
+                  elk_machine_load_tape(m->elk, data, size));
 }
 
 int acorn_machine_cassette_motor(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_cassette_motor(m->bbc), 0);
+    return EITHER(m, bbc_machine_cassette_motor(m->bbc),
+                  elk_machine_cassette_motor(m->elk));
 }
 
 const uint64_t *acorn_machine_tape_output(const acorn_machine_t *m,
@@ -209,10 +211,8 @@ const uint64_t *acorn_machine_tape_output(const acorn_machine_t *m,
         return bbc_machine_tape_output(m->bbc, count, initial_level,
                                        duration_ticks);
     }
-    *count = 0;
-    *initial_level = 0;
-    *duration_ticks = 0;
-    return NULL;
+    return elk_machine_tape_output(m->elk, count, initial_level,
+                                   duration_ticks);
 }
 
 int acorn_machine_insert_disc(acorn_machine_t *m, int drive, uint8_t *data,
@@ -310,4 +310,20 @@ size_t acorn_machine_printer_strobes(acorn_machine_t *m)
 {
     return m->kind == ACORN_BBC ? bbc_machine_printer_strobes(m->bbc)
                                 : elk_machine_printer_strobes(m->elk);
+}
+
+void acorn_machine_set_board(acorn_machine_t *m, elk_board_t board, int option)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        elk_machine_set_board(m->elk, board, option);
+    }
+}
+
+void acorn_machine_set_unrestricted(acorn_machine_t *m, int on)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        elk_machine_set_unrestricted(m->elk, on);
+    }
 }

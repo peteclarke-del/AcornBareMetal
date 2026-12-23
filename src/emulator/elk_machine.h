@@ -52,6 +52,27 @@ void elk_machine_set_slot_ram(elk_machine_t *machine, int slot);
 /* Fit expansion boards: a mask of ELK_EXP_* flags. */
 void elk_machine_set_expansions(elk_machine_t *machine, unsigned flags);
 
+/* Turbo boards. All of them give the CPU RAM that runs at 2 MHz and that the
+ * ULA does not see, so a screen cannot live in the shadowed range.
+ *   Slogger Master RAM Board: option 0 normal (transparent), 1 turbo (static
+ *     RAM over &0000 to &1FFF), 2 64K shadow (static RAM over all of &0000 to
+ *     &7FFF except while the MOS runs). The CPU maps the board with a write
+ *     to &FC7F, bit 7 clear.
+ *   OSTC: option non-zero when the switch is on; static RAM over &0000 to
+ *     &2FFF.
+ * Unrestricted 2 MHz is not real hardware: all RAM is fast and never held
+ * off, whatever the board. */
+typedef enum
+{
+    ELK_BOARD_NONE = 0,
+    ELK_BOARD_MRB,
+    ELK_BOARD_OSTC
+} elk_board_t;
+
+void elk_machine_set_board(elk_machine_t *machine, elk_board_t board,
+                           int option);
+void elk_machine_set_unrestricted(elk_machine_t *machine, int on);
+
 /* Plus 3 drives. The image buffer belongs to the caller. */
 int elk_machine_insert_disc(elk_machine_t *machine, int drive, uint8_t *data,
                             size_t size, int sides, bbc_disc_layout_t layout,
@@ -76,6 +97,15 @@ int elk_machine_key(elk_machine_t *machine, int key, int down);
 int elk_machine_key_named(elk_machine_t *machine, const char *name, int down);
 int elk_machine_type_text(elk_machine_t *machine, const char *text);
 int elk_machine_keys_pending(const elk_machine_t *machine);
+
+/* Cassette: a capture in the text edge format of tape.h, the motor relay
+ * and the output recorded since the last motor-on edge (16 MHz units). */
+int elk_machine_load_tape(elk_machine_t *machine, const uint8_t *data,
+                          size_t size);
+int elk_machine_cassette_motor(const elk_machine_t *machine);
+const uint64_t *elk_machine_tape_output(const elk_machine_t *machine,
+                                        size_t *count, int *initial_level,
+                                        uint64_t *duration_ticks);
 
 /* Caps lock LED. */
 int elk_machine_caps_led(const elk_machine_t *machine);

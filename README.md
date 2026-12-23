@@ -69,7 +69,10 @@ between them.
   `ELECTRON.ROM` and choose "Acorn Electron" in the menu. The Plus 3's
   WD1770 runs ADFS on .adf and .adl images. The Plus 1 gives
   the analogue joystick ADC, the printer port and two cartridge sockets.
-  Cassette, the AP5 and the turbo boards are not modelled yet.
+  Cassette loads and saves through the ULA at 1200 baud. The Slogger
+  Master RAM Board (normal, turbo and 64K shadow) and the OSTC give 2 MHz RAM
+  as the real boards do; "Unrestricted 2 MHz" in the menu is not real
+  hardware. The AP5 is not modelled yet.
 - The three BBC models have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to
