@@ -2570,9 +2570,113 @@ def build_synthetic_mmb() -> bytes:
     return make_mmb.build_mmb(discs)
 
 
+def build_elk_contention_os() -> bytes:
+    """Electron OS image that counts a tight RAM loop over one field in each
+    display mode and prints the counts, so the ULA's RAM contention shows up
+    as different numbers. Needs no BASIC and no keyboard."""
+    source = """
+reset:
+    SEI
+    CLD
+    LDX #$FF
+    TXS
+    LDA #0
+    STA $FE00
+    STA $72
+next:
+    LDA $72
+    ASL A
+    ASL A
+    ASL A
+    STA $FE07
+    LDA #$20
+    STA $FE05
+sync:
+    LDA $FE00
+    AND #$08
+    BEQ sync
+    LDA #$20
+    STA $FE05
+    LDA #0
+    STA $70
+    STA $71
+loop:
+    INC $70
+    BNE poll
+    INC $71
+poll:
+    LDA $FE00
+    AND #$08
+    BEQ loop
+    LDA #$4D
+    JSR $FFEE
+    LDA $72
+    CLC
+    ADC #$30
+    JSR $FFEE
+    LDA #$3D
+    JSR $FFEE
+    LDA $71
+    JSR hex
+    LDA $70
+    JSR hex
+    LDA #13
+    JSR $FFEE
+    LDA #10
+    JSR $FFEE
+    INC $72
+    LDA $72
+    CMP #7
+    BNE next
+    LDX #0
+done_text:
+    LDA done_str,X
+    BEQ halt
+    JSR $FFEE
+    INX
+    JMP done_text
+halt:
+    JMP halt
+hex:
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAX
+    LDA digits,X
+    JSR $FFEE
+    PLA
+    AND #$0F
+    TAX
+    LDA digits,X
+    JSR $FFEE
+    RTS
+digits:
+    .ascii "0123456789ABCDEF"
+done_str:
+    .ascii "ELK-CONTENTION-DONE"
+    .byte 0
+irq:
+    RTI
+"""
+    assembler = Assembler(0xC000)
+    code = assembler.assemble(source, "elk_contention")
+    image = bytearray(b"\xFF" * 16384)
+    image[0:len(code)] = code
+    image[0x3FEE] = 0x60
+    for offset, label in ((0x3FFA, "irq"), (0x3FFC, "reset"),
+                          (0x3FFE, "irq")):
+        addr = assembler.symbols[label]
+        image[offset] = addr & 0xFF
+        image[offset + 1] = addr >> 8
+    return bytes(image)
+
+
 def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     rom_builders = {
         "synthetic_memory_paging_rom": build_memory_paging_rom,
+        "synthetic_elk_contention_os_rom": build_elk_contention_os,
         "synthetic_rs423_rom": build_rs423_rom,
         "synthetic_tape_rom": build_tape_rom,
         "synthetic_printer_rom": build_printer_rom,

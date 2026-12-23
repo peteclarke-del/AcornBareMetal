@@ -109,6 +109,11 @@ OBJS := \\
 	src/harness/scenario_exec.o \\
 	src/harness/sha256.o \\
 	src/emulator/acorn_machine.o \\
+	src/emulator/elk_machine.o \\
+	src/emulator/elk_ula.o \\
+	src/emulator/elk_timing.o \\
+	src/emulator/elk_text.o \\
+	src/emulator/elk_keys.o \\
 	src/emulator/bbc_machine.o \\
 	src/emulator/bbc_video.o \\
 	src/emulator/i8271.o \\

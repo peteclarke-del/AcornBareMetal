@@ -1,0 +1,22 @@
+# A tight RAM loop counted over one field in each display mode. The OS
+# image is synthetic and prints the count of loop passes between two real
+# time clock interrupts. Modes 0 to 3 lose the first 80 ticks of each line
+# with pixels to the screen fetch, modes 4 to 6 only run at 1 MHz. The counts
+# agree with the independent model in tools/qa/elk_cycles.py.
+id: electron.contention
+tags: electron, synthetic, timing
+model: electron
+requires: synthetic_elk_contention_os_rom
+timeout_fields: 20
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "ELK-CONTENTION-DONE"
+  expect_text "M0=03C3"
+  expect_text "M1=03C3"
+  expect_text "M2=03C3"
+  expect_text "M3=03D7"
+  expect_text "M4=0714"
+  expect_text "M5=0714"
+  expect_text "M6=0714"

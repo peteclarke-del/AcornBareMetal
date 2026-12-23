@@ -1,9 +1,12 @@
 #include "acorn_machine.h"
 
+#include "elk_machine.h"
+
 #include <stdlib.h>
 
 #define BBC_ONLY(m, call, fail) \
     ((m)->kind == ACORN_BBC ? (call) : (fail))
+#define EITHER(m, bbc, elk) ((m)->kind == ACORN_BBC ? (bbc) : (elk))
 
 acorn_machine_t *acorn_machine_create(acorn_kind_t kind)
 {
@@ -22,6 +25,14 @@ acorn_machine_t *acorn_machine_create(acorn_kind_t kind)
             return m;
         }
     }
+    else
+    {
+        m->elk = elk_machine_create();
+        if (m->elk != NULL)
+        {
+            return m;
+        }
+    }
     free(m);
     return NULL;
 }
@@ -33,6 +44,7 @@ void acorn_machine_destroy(acorn_machine_t *m)
         return;
     }
     bbc_machine_destroy(m->bbc);
+    elk_machine_destroy(m->elk);
     free(m);
 }
 
@@ -53,8 +65,7 @@ elk_machine_t *acorn_machine_elk(acorn_machine_t *m)
 
 uint32_t acorn_machine_field_cycles(const acorn_machine_t *m)
 {
-    (void)m;
-    return BBC_MACHINE_FIELD_CYCLES;
+    return m->kind == ACORN_BBC ? BBC_MACHINE_FIELD_CYCLES : ELK_FIELD_CYCLES;
 }
 
 void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
@@ -62,6 +73,10 @@ void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
     if (m->kind == ACORN_BBC)
     {
         bbc_machine_reset(m->bbc, kind);
+    }
+    else
+    {
+        elk_machine_reset(m->elk, kind);
     }
 }
 
@@ -71,6 +86,10 @@ void acorn_machine_run_cycles(acorn_machine_t *m, uint64_t cycles)
     {
         bbc_machine_run_cycles(m->bbc, cycles);
     }
+    else
+    {
+        elk_machine_run_cycles(m->elk, cycles);
+    }
 }
 
 void acorn_machine_run_field(acorn_machine_t *m)
@@ -79,16 +98,21 @@ void acorn_machine_run_field(acorn_machine_t *m)
     {
         bbc_machine_run_field(m->bbc);
     }
+    else
+    {
+        elk_machine_run_field(m->elk);
+    }
 }
 
 uint64_t acorn_machine_cycles(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_cycles(m->bbc), 0);
+    return EITHER(m, bbc_machine_cycles(m->bbc), elk_machine_cycles(m->elk));
 }
 
 uint32_t acorn_machine_field_count(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_field_count(m->bbc), 0);
+    return EITHER(m, bbc_machine_field_count(m->bbc),
+                  elk_machine_field_count(m->elk));
 }
 
 void acorn_machine_render(const acorn_machine_t *m, bbc_frame_t *frame)
@@ -97,48 +121,60 @@ void acorn_machine_render(const acorn_machine_t *m, bbc_frame_t *frame)
     {
         bbc_machine_render(m->bbc, frame);
     }
+    else
+    {
+        elk_machine_render(m->elk, frame);
+    }
 }
 
 size_t acorn_machine_take_audio(acorn_machine_t *m, int16_t *out, size_t cap)
 {
-    return BBC_ONLY(m, bbc_machine_take_audio(m->bbc, out, cap), 0);
+    return EITHER(m, bbc_machine_take_audio(m->bbc, out, cap),
+                  elk_machine_take_audio(m->elk, out, cap));
 }
 
 int acorn_machine_key(acorn_machine_t *m, int key, int down)
 {
-    return BBC_ONLY(m, bbc_machine_key(m->bbc, key, down), -1);
+    return EITHER(m, bbc_machine_key(m->bbc, key, down),
+                  elk_machine_key(m->elk, key, down));
 }
 
 int acorn_machine_key_named(acorn_machine_t *m, const char *name, int down)
 {
-    return BBC_ONLY(m, bbc_machine_key_named(m->bbc, name, down), -1);
+    return EITHER(m, bbc_machine_key_named(m->bbc, name, down),
+                  elk_machine_key_named(m->elk, name, down));
 }
 
 int acorn_machine_type_text(acorn_machine_t *m, const char *text)
 {
-    return BBC_ONLY(m, bbc_machine_type_text(m->bbc, text), -1);
+    return EITHER(m, bbc_machine_type_text(m->bbc, text),
+                  elk_machine_type_text(m->elk, text));
 }
 
 int acorn_machine_keys_pending(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_keys_pending(m->bbc), 0);
+    return EITHER(m, bbc_machine_keys_pending(m->bbc),
+                  elk_machine_keys_pending(m->elk));
 }
 
 int acorn_machine_load_system_rom(acorn_machine_t *m, const uint8_t *data,
                                   size_t size)
 {
-    return BBC_ONLY(m, bbc_machine_load_system_rom(m->bbc, data, size), -1);
+    return EITHER(m, bbc_machine_load_system_rom(m->bbc, data, size),
+                  elk_machine_load_system_rom(m->elk, data, size));
 }
 
 int acorn_machine_has_system_rom(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_has_system_rom(m->bbc), 0);
+    return EITHER(m, bbc_machine_has_system_rom(m->bbc),
+                  elk_machine_has_system_rom(m->elk));
 }
 
 int acorn_machine_set_slot_rom(acorn_machine_t *m, int slot,
                                const uint8_t *data, size_t size)
 {
-    return BBC_ONLY(m, bbc_machine_set_slot_rom(m->bbc, slot, data, size), -1);
+    return EITHER(m, bbc_machine_set_slot_rom(m->bbc, slot, data, size),
+                  elk_machine_set_slot_rom(m->elk, slot, data, size));
 }
 
 void acorn_machine_set_slot_ram(acorn_machine_t *m, int slot)
@@ -146,6 +182,10 @@ void acorn_machine_set_slot_ram(acorn_machine_t *m, int slot)
     if (m->kind == ACORN_BBC)
     {
         bbc_machine_set_slot_ram(m->bbc, slot);
+    }
+    else
+    {
+        elk_machine_set_slot_ram(m->elk, slot);
     }
 }
 
@@ -217,28 +257,30 @@ void acorn_machine_text_snapshot(const acorn_machine_t *m, char *out,
     {
         bbc_machine_text_snapshot(m->bbc, out, cap);
     }
-    else if (cap > 0)
+    else
     {
-        out[0] = '\0';
+        elk_machine_text_snapshot(m->elk, out, cap);
     }
 }
 
 int acorn_machine_text_contains(const acorn_machine_t *m, const char *text)
 {
-    return BBC_ONLY(m, bbc_machine_text_contains(m->bbc, text), 0);
+    return EITHER(m, bbc_machine_text_contains(m->bbc, text),
+                  elk_machine_text_contains(m->elk, text));
 }
 
 uint8_t acorn_machine_peek_memory(const acorn_machine_t *m, uint16_t addr)
 {
-    return BBC_ONLY(m, bbc_machine_peek_memory(m->bbc, addr), 0xFF);
+    return EITHER(m, bbc_machine_peek_memory(m->bbc, addr),
+                  elk_machine_peek_memory(m->elk, addr));
 }
 
 uint16_t acorn_machine_pc(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_pc(m->bbc), 0);
+    return EITHER(m, bbc_machine_pc(m->bbc), elk_machine_pc(m->elk));
 }
 
 uint8_t acorn_machine_s(const acorn_machine_t *m)
 {
-    return BBC_ONLY(m, bbc_machine_s(m->bbc), 0);
+    return EITHER(m, bbc_machine_s(m->bbc), elk_machine_s(m->elk));
 }

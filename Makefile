@@ -17,6 +17,11 @@ HARNESS_SOURCES := \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
 	src/emulator/acorn_machine.c \
+	src/emulator/elk_machine.c \
+	src/emulator/elk_ula.c \
+	src/emulator/elk_timing.c \
+	src/emulator/elk_text.c \
+	src/emulator/elk_keys.c \
 	src/emulator/bbc_machine.c \
 	src/emulator/bbc_video.c \
 	src/emulator/i8271.c \
@@ -51,6 +56,8 @@ VIA_TEST_BIN := $(BUILD_DIR)/via-test
 ACORN_TEST_BIN := $(BUILD_DIR)/acorn-test
 ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
+ELK_TEXT_TEST_BIN := $(BUILD_DIR)/elk-text-test
+ELK_KEYS_TEST_BIN := $(BUILD_DIR)/elk-keys-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
@@ -62,9 +69,10 @@ MACHINE_SOURCES := src/emulator/bbc_machine.c src/emulator/bbc_video.c \
 	src/emulator/i8271.c src/emulator/wd1770.c src/emulator/sn76489.c src/emulator/audio_ring.c \
 	src/emulator/sdcard.c src/emulator/mmc_volume.c \
 	src/emulator/acorn_machine.c \
+	src/emulator/elk_machine.c src/emulator/elk_ula.c src/emulator/elk_timing.c src/emulator/elk_text.c src/emulator/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via acorn elkula elktiming fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym canvas fps config menu des rfb fdc sound via acorn elkula elktiming elktext elkkeys fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -87,7 +95,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym canvas fps config menu des rfb fdc sdcard sound via acorn elkula elktiming
+unit: video keymap keysym canvas fps config menu des rfb fdc sdcard sound via acorn elkula elktiming elktext elkkeys
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -163,6 +171,20 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 $(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/i8271.c src/emulator/i8271.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/i8271.c -o $@ $(LDFLAGS)
+
+elkkeys: $(ELK_KEYS_TEST_BIN)
+	$(ELK_KEYS_TEST_BIN)
+
+$(ELK_KEYS_TEST_BIN): test/emulator/elk_keys_test.c src/emulator/elk_keys.c src/emulator/elk_keys.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_keys_test.c src/emulator/elk_keys.c -o $@ $(LDFLAGS)
+
+elktext: $(ELK_TEXT_TEST_BIN)
+	$(ELK_TEXT_TEST_BIN)
+
+$(ELK_TEXT_TEST_BIN): test/emulator/elk_text_test.c src/emulator/elk_text.c src/emulator/elk_text.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/elk_text_test.c src/emulator/elk_text.c -o $@ $(LDFLAGS)
 
 elktiming: $(ELK_TIMING_TEST_BIN)
 	$(ELK_TIMING_TEST_BIN)
