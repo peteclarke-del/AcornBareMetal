@@ -236,6 +236,9 @@ class Image(unittest.TestCase):
             try:
                 self.assertIsNone(volume.find("config/acorn.ini"))
                 self.assertEqual(make_card.bootable_machines({}), [])
+                self.assertEqual(
+                    make_card.bootable_machines(
+                        {"ELECTRON.ROM": pathlib.Path("x")}), ["electron"])
             finally:
                 volume.close()
 

@@ -33,6 +33,9 @@ CARD_ROMS = [
     ("master128_system_rom", "MOS320.ROM", False),
     ("bplus_system_rom", "BPOS2.ROM", False),
     ("bplus_dfs_rom", "DFS223.ROM", False),
+    ("electron_os_basic_rom", "ELECTRON.ROM", False),
+    ("electron_plus1_rom", "PLUS1.ROM", False),
+    ("electron_adfs_rom", "ELKADFS.ROM", False),
     ("mmfs_rom", "MMFS.ROM", False),
     ("mmfs_master_rom", "MAMMFS.ROM", False),
 ]

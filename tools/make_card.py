@@ -25,7 +25,7 @@ Usage:
       [--firmware DIR] [--no-build]
       [--kernel FILE] [--kernel-pi4 FILE] [--kernel-pi5 FILE]
       [--roms DIR] [--rom OS12.ROM=PATH] [--asset-index FILE]
-      [--machine modelb|bplus|master128] [--remote on|off]
+      [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--remote-password PW] [--hostname NAME]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
@@ -129,7 +129,7 @@ def config_txt(boards: list[str]) -> str:
 CMDLINE_TXT = "width=1280 height=720 socmaxtemp=75\n"
 
 MACHINE_ROM = {"modelb": "OS12.ROM", "bplus": "BPOS2.ROM",
-               "master128": "MOS320.ROM"}
+               "master128": "MOS320.ROM", "electron": "ELECTRON.ROM"}
 MAX_DEVICE_BYTES = 256 * 1000 ** 3
 BLOCK = 4 * 1024 * 1024
 

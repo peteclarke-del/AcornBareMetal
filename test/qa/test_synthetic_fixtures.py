@@ -21,6 +21,7 @@ EXPECTED_SIZES = {
     "synthetic_rs423_rom": (16384, "rom"),
     "synthetic_tape_rom": (16384, "rom"),
     "synthetic_printer_rom": (16384, "rom"),
+    "synthetic_elk_contention_os_rom": (16384, "rom"),
     "synthetic_user_via_rom": (16384, "rom"),
     "synthetic_cart_ram_rom": (16384, "rom"),
     "synthetic_cart_ifj_rom": (16384, "rom"),
