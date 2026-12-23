@@ -1678,6 +1678,17 @@ public:
         }
         x0 = (width - panel_w) / 2u;
         y0 = (height - panel_h) / 2u;
+        /* The menu takes the whole screen: black behind the panel. */
+        for (unsigned x = 0; x < panel_w; x++) {
+            put_pixel(x, 0u, bytes);
+        }
+        for (unsigned y = 0; y < height; y++) {
+            for (unsigned x = 0; x < width; x += panel_w) {
+                unsigned n = width - x < panel_w ? width - x : panel_w;
+
+                memcpy(base + y * pitch + x * bytes, s_line, n * bytes);
+            }
+        }
         for (unsigned y = 0; y < panel_h; y++) {
             unsigned py = y / scale;
             int row = (int)((py - border) / ch);
