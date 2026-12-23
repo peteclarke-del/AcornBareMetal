@@ -535,6 +535,11 @@ change that would swap two RAMs on a real card is not modelled.
 off. The boards sit in `elk_machine.c` as a RAM redirect plus a cycle class;
 the mode switch and the OSTC switch are configuration, read at start.
 
+The keyboard has no FUNC chord path from text input: pasted or scripted text
+drops `{`, `}`, `~`, `` ` `` and `\`, which need FUNC with another key, and
+nothing is reported. Keys are ORed per column, so matrix ghosting is not
+modelled.
+
 Cassette is the ULA's own 1200 baud interface (`elk_tape.c`). It frames the
 bytes itself: a start bit, eight data bits and a stop bit, a 0 as one cycle of
 1200 Hz and a 1 as two cycles of 2400 Hz. The receiver follows a capture's

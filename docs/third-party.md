@@ -39,8 +39,7 @@ BSD-3-Clause:
 
 The 2 MHz and 1 MHz access rules, the display-end and RTC interrupt positions
 and the 250 held lines in mode 3 follow the ElectrEm timing notes as quoted in the MAME
-driver. Only the described
-behaviour is used.
+driver. Only the described behaviour is used.
 
 ## Open Source Turbo Card
 
