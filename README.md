@@ -115,10 +115,10 @@ menu, and tags the statistics line with the Pi family.
 
 Circle picks the Ethernet driver for the board, so the remote display needs
 no setting. Circle's HDMI sound drives HDMI0 only, the connector beside the
-USB-C power socket on the Pi 4, so use that one. The picture is drawn straight into the 16-bit frame buffer the
-firmware gives, at whatever size it grants, and timed by the emulator's own
-50 Hz clock, so it needs neither the frame buffer's palette, page flipping
-nor vertical sync.
+USB-C power socket on the Pi 4, so use that one. The picture is drawn
+straight into the 16-bit frame buffer the firmware gives, at whatever size
+it grants, and timed by the emulator's own 50 Hz clock, so it needs neither
+the frame buffer's palette, page flipping nor vertical sync.
 
 Tested so far:
 
@@ -174,9 +174,9 @@ firmware for the Pi 3B+, Pi 4 and Pi 5/500, a kernel for each
 (`kernel8.img`, `kernel8-rpi4.img`, `kernel_2712.img`), the Pi 4 ARM stub,
 `config.txt` with a section per board, `cmdline.txt`, the ROMs, and
 optionally a `config/acorn.ini` and disc images. One card boots all three
-boards. `--mmb BEEB.MMB` adds a container for
-MMFS as `MMC/BEEB.MMB`, the MMFS ROMs, and a configuration that mounts it
-and puts MMFS in the sideways slots; the image grows to hold it. The
+boards. `--mmb BEEB.MMB` adds a container for MMFS as `MMC/BEEB.MMB`, the
+MMFS ROMs, and a configuration that mounts it and puts MMFS in the sideways
+slots; the image grows to hold it. The
 configuration gets a ROM section for each machine whose MMFS ROM is present,
 and that section replaces the machine's default ROM set.
 
@@ -200,10 +200,12 @@ instead, and the card then boots only the boards named.
 `config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
 otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
 the temperature at which the kernel drops the ARM to its minimum clock
-(Circle's default is 60 C and its limit 78 C). `--device` only accepts a whole, unmounted,
-removable disk of at most 256 GB, asks you to type the device name, then
-verifies what it wrote. On other systems write `build/acorn-card.img` with
-Raspberry Pi Imager (custom image) or balenaEtcher.
+(Circle's default is 60 C and its limit 78 C).
+
+`--device` only accepts a whole, unmounted, removable disk of at most 256 GB,
+asks you to type the device name, then verifies what it wrote. On other
+systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
+or balenaEtcher.
 
 ### MMFS
 

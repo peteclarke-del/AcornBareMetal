@@ -3,8 +3,8 @@
 
 An image is an MBR disc with one FAT32 partition, made by sfdisk and
 mkfs.vfat. Files are written under 8.3 names, or under long names with a
-generated 8.3 alias, in folders when the name has '/' in it. Only the standard library is needed, so no root access, loop
-mounts or mtools.
+generated 8.3 alias, in folders when the name has '/' in it. Only the standard
+library is needed, so no root access, loop mounts or mtools.
 
 Usage:
     fat_image.py IMAGE --size-mb 128 FILE[=NAME] ...

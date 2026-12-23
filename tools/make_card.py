@@ -4,8 +4,8 @@
 The card boots a Pi 3B+, Pi 4 and Pi 5 or 500. It holds the Raspberry Pi
 firmware for all three, the emulator kernel for each (kernel8.img,
 kernel8-rpi4.img, kernel_2712.img), the Pi 4 ARM stub, config.txt with a
-section per board, cmdline.txt, the ROMs (from the asset index, a folder, or NAME=PATH pairs), an
-optional config/acorn.ini and any disc images. The result is a partitioned
+section per board, cmdline.txt, the ROMs (from the asset index, a folder, or
+NAME=PATH pairs), an optional config/acorn.ini and any disc images. The result is a partitioned
 FAT32 image; with --device it is also written to an SD card.
 
 --mmb adds an MMB container for MMFS as MMC/BEEB.MMB, with the MMFS ROMs and a

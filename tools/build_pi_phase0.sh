@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the shared Phase 0 C17 runner as a Circle image for the Pi 3B+, 4 or 5, whichever board
-# the Circle tree was configured for (tools/build_circle.sh).
+# Build the shared Phase 0 C17 runner as a Circle image for the Pi 3B+, 4 or 5,
+# whichever board the Circle tree was configured for (tools/build_circle.sh).
 # Usage: tools/build_pi_phase0.sh /path/to/circle
 set -euo pipefail
 
