@@ -456,8 +456,10 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
  * written, and the file never changes size, so a failed write cannot damage
  * the rest.
  *
- * Card access is one job at a time, on the calling core. At most one slot is
- * written back per field.
+ * Card access runs on core 3 as one job at a time. While a slot loads, the
+ * emulated SD card answers 0xFF where MMFS polls for the data token, so the
+ * emulation never waits on the card. At most one slot is written back per
+ * field. With no worker the same jobs run on the calling core.
  *
  * A save reaches the card WRITE_BACK_FIELDS after the last write to its slot
  * (about 2 s), sooner when the menu opens or the machine resets. */
@@ -470,7 +472,7 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
 #define MMB_NONE 0xFFFFFFFFu
 
 enum { CH_EMPTY, CH_LOADING, CH_READY };
-enum { JOB_IDLE, JOB_OK, JOB_FAILED };
+enum { JOB_IDLE, JOB_REQUESTED, JOB_RUNNING, JOB_OK, JOB_FAILED };
 enum { JOB_LOAD, JOB_SAVE };
 
 struct mmb_chunk {
@@ -507,6 +509,7 @@ struct live_mmb {
 
 static live_mmb s_mmb;
 static mmb_job s_job;
+static int s_mmb_async;
 
 static uint64_t chunk_start(uint32_t index)
 {
@@ -569,6 +572,20 @@ static int mmb_run_job(void)
     return 0;
 }
 
+/* Core 3. */
+static int mmb_worker(void)
+{
+    int ok;
+
+    if (__atomic_load_n(&s_job.state, __ATOMIC_ACQUIRE) != JOB_REQUESTED) {
+        return 0;
+    }
+    __atomic_store_n(&s_job.state, JOB_RUNNING, __ATOMIC_RELAXED);
+    ok = mmb_run_job() == 0;
+    __atomic_store_n(&s_job.state, ok ? JOB_OK : JOB_FAILED, __ATOMIC_RELEASE);
+    return 1;
+}
+
 /* Core 0: take in the result of a finished job. */
 static void mmb_job_finish(void)
 {
@@ -621,6 +638,11 @@ static void mmb_job_start(int kind, mmb_chunk *c)
         memset(c->dirty, 0, sizeof(c->dirty));
         c->has_dirty = 0;
         c->saving = 1;
+    }
+    if (s_mmb_async) {
+        __atomic_store_n(&s_job.state, JOB_REQUESTED, __ATOMIC_RELEASE);
+        bbc_circle_wake_worker();
+        return;
     }
     s_job.state = mmb_run_job() == 0 ? JOB_OK : JOB_FAILED;
     mmb_job_finish();
@@ -692,6 +714,9 @@ static int mmb_chunk_get(uint32_t index, mmb_chunk **out)
         c = mmb_chunk_free(&failed);
         if (c != nullptr || failed) {
             break;
+        }
+        if (s_mmb_async) {
+            return SDCARD_BUSY;
         }
     }
     if (c == nullptr) {
@@ -1591,6 +1616,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     int have_file;
 
     s_serial = dev.serial;
+    s_mmb_async = bbc_circle_add_worker(mmb_worker) == 0;
+    log_line("live: MMC card access on core %s", s_mmb_async ? "3" : "0");
     bbc_canvas_palette(s_canvas_palette);
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);

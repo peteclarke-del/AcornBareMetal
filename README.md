@@ -166,8 +166,9 @@ takes the card out), and "Write protect" below it stops MMFS writing; both
 take effect with "Apply and reset".
 
 The file is fixed in size and never loaded whole. The Pi reads the 8 KB
-header and each 200 KB disc the first time MMFS touches it and keeps up to
-twelve in memory. A file on a protected card is opened read-only.
+header and each 200 KB disc the first time MMFS touches it, on the second
+core, so the machine keeps its 50 Hz while MMFS waits for the data, and keeps
+up to twelve in memory. A file on a protected card is opened read-only.
 
 Changes reach the SD card about two seconds after the last write to a disc,
 the changed 512-byte blocks only, and sooner when you open the menu or reset.

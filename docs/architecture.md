@@ -438,12 +438,15 @@ Pi's real FAT filesystem or any other file on the card.
 The file's backing store is a pair of read and write callbacks, so the
 machine does not care where the bytes live. The scenario harness mounts an
 in-memory copy of the asset with `insert mmc` and the runner hashes the
-original again afterwards. On the Pi (`src/platform_circle/live.cpp`) the file,
-which can be 100 MB, is opened in place on the SD card and never loaded whole,
-read-only when `mmb_protect` is set. The 8 KB header and each 200 KB disc are
-read on first access into a cache of twelve, evicting the least recently used
-clean one. Card access is one job at a time on the emulation core, in steps
-of 32 KB; the file has a fragment table, so seeks do not walk the FAT.
+original again afterwards. On the Pi (`src/platform_circle/live.cpp`) the
+file, which can be 100 MB, is opened in place on the SD card and never loaded
+whole, read-only when `mmb_protect` is set. The 8 KB header and each 200 KB
+disc are read on first access into a cache of twelve, evicting the least
+recently used clean one. Card access is one job at a time on core 3, in steps
+of 32 KB, through the worker hook that the VNC encoder also uses; the file has
+a fragment table, so seeks do not walk the FAT. While a slot loads, the card
+model answers not ready and the emulation core carries on. Without a worker
+the same jobs run on the emulation core.
 
 Writes land in the cache and mark the 512-byte blocks they touch. Once no
 write has come for 100 fields (two seconds), the marked blocks of that slot
