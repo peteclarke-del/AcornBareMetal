@@ -326,6 +326,15 @@ this shape:
 }
 ```
 
+MAME ROM sets are zip files, which the helper does not read. The Electron
+scenarios need three members, `electron/os_basic.ic2`,
+`electron_plus1/plus1.rom` and `electron_plus3/adfs.rom`; unpack them first,
+next to the zips, then index:
+
+```sh
+python3 tools/qa/unpack_mame.py roms/Electron/MAME electron electron_plus1 electron_plus3
+```
+
 Kinds are `rom`, `disc`, `tape`, `hdd`, `dosplus`, `mmc`, `golden` and `other`.
 Paths are relative to the source folder. The helper recognises
 `mmfs_rom` and `mmfs_master_rom` from `MMFS/U/MMFS.rom` and
