@@ -223,4 +223,56 @@ static inline void bbc_serial_rx_tick(bbc_machine_t *m)
 void bbc_cassette_tick(bbc_machine_t *m);
 void bbc_cassette_out_tick(bbc_machine_t *m);
 
+/* bbc_keyboard.c: the key matrix, the timed key queue and typed text. */
+
+/* MOS latches a key on one 100 Hz keyboard scan and reads it on the next,
+ * so a tap shorter than two scans could be missed. */
+#define BBC_KEY_MIN_HOLD 50000u
+void bbc_key_events_run(bbc_machine_t *m);
+
+static inline int bbc_key_is_down(const bbc_machine_t *m, int ikn)
+{
+    int row = (ikn >> 4) & 7;
+    int col = ikn & 15;
+
+    return m->key_matrix[row][col] != 0u;
+}
+
+static inline int bbc_key_any_in_column(const bbc_machine_t *m, int col)
+{
+    int row;
+
+    for (row = 1; row < 8; row++)
+    {
+        if (m->key_matrix[row][col & 15] != 0u)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static inline int bbc_key_any_down(const bbc_machine_t *m)
+{
+    int col;
+
+    for (col = 0; col < 16; col++)
+    {
+        if (bbc_key_any_in_column(m, col) != 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Called every cycle: only a due queued event needs the body. */
+static inline void bbc_key_events_tick(bbc_machine_t *m)
+{
+    if (m->key_head != m->key_tail)
+    {
+        bbc_key_events_run(m);
+    }
+}
+
 #endif
