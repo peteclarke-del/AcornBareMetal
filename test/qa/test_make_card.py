@@ -179,6 +179,25 @@ class Image(unittest.TestCase):
             finally:
                 volume.close()
 
+    def test_rom_tree_keeps_machine_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            boot = tmp / "boot.rom"
+            boot.write_bytes(b"\x01" * 16384)
+            for folder, name, fill in (
+                    ("Electron", "Plus 1 v1.0.rom", 5),
+                    ("BBC Shared", "BASIC2 (1982).rom", 6),
+                    ("BBC Shared", "BOOT.rom", 1),
+                    ("Elsewhere", "Other.rom", 7)):
+                (tmp / "tree" / folder).mkdir(parents=True, exist_ok=True)
+                (tmp / "tree" / folder / name).write_bytes(
+                    bytes([fill]) * 16384)
+            (tmp / "tree" / "Electron" / "notes.txt").write_text("x")
+            found = make_card.tree_roms(tmp / "tree", {"OS12.ROM": boot})
+            self.assertEqual([n for n, _ in found], [
+                "roms/BBC Shared/BASIC2 (1982).rom",
+                "roms/Electron/Plus 1 v1.0.rom"])
+
     def test_every_board_boots(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

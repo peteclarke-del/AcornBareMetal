@@ -77,4 +77,5 @@ def main():
     print("%d images" % len(known))
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -229,7 +229,11 @@ sudo tools/make_card.py --device /dev/sdX    # build and write the card
 
 The ROMs come from the asset index unless `--roms DIR` or `--rom
 NAME=PATH` give them, and the run reports which machines have the ROMs to
-boot. The firmware is downloaded once into `build/firmware/` (or use
+boot. `--rom-tree DIR` adds a ROM collection sorted into the machine
+folders the menu knows (`BBC B`, `BBC B+`, `BBC Master`, `BBC Master
+Compact`, `Electron`, `BBC B+ and Master`, `BBC Shared`, `ALL`, `Atom`),
+copied to `roms/` on the card with the same folders; the menu offers a ROM
+only on the machines its folder or its hash names. The firmware is downloaded once into `build/firmware/` (or use
 `--firmware DIR`) and the ARM stub is built from Circle's source. The
 kernels are built for each board unless `--no-build` uses the images
 already built; `--kernel`, `--kernel-pi4` and `--kernel-pi5` name kernels

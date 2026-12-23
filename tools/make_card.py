@@ -55,6 +55,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
 import fat_image  # noqa: E402
+import gen_romcat  # noqa: E402
 import make_sd  # noqa: E402
 import run  # noqa: E402
 
@@ -289,6 +290,31 @@ def find_roms(args: argparse.Namespace) -> dict[str, pathlib.Path]:
     return roms
 
 
+def tree_roms(tree: pathlib.Path,
+              boot: dict[str, pathlib.Path]) -> list[tuple[str, pathlib.Path]]:
+    """ROM images in a tree sorted into the menu's machine folders ("BBC B",
+    "Electron", "ALL" and so on), as (card path, source). They are laid out
+    under roms/ with the same folders, which is how the menu tells which
+    machine a ROM is for. Images the card already holds as boot ROMs are
+    left out, so the menu does not list them twice."""
+    if not tree.is_dir():
+        raise CardError(f"{tree}: not a folder")
+    held = {hashlib.sha256(p.read_bytes()).digest() for p in boot.values()}
+    found = []
+    for path in sorted(tree.rglob("*")):
+        rel = path.relative_to(tree)
+        if (not path.is_file() or len(rel.parts) < 2
+                or rel.parts[0].lower() not in gen_romcat.FOLDERS
+                or any(part.startswith(".") for part in rel.parts)
+                or not gen_romcat.rom_name(path.name)
+                or path.stat().st_size not in gen_romcat.SIZES):
+            continue
+        if hashlib.sha256(path.read_bytes()).digest() in held:
+            continue
+        found.append(("roms/" + "/".join(rel.parts), path))
+    return found
+
+
 def bootable_machines(roms: dict[str, pathlib.Path]) -> list[str]:
     return [m for m, rom in MACHINE_ROM.items() if rom in roms]
 
@@ -387,6 +413,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     files.append(("config.txt", config_txt(list(kernels)).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     files += [(n, p.read_bytes()) for n, p in sorted(roms.items())]
+    if args.rom_tree:
+        files += [(n, p.read_bytes()) for n, p in tree_roms(args.rom_tree, roms)]
 
     taken: set[str] = set()
     drives: dict[int, str] = {}
@@ -611,6 +639,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--roms", help="folder holding the ROMs by card name")
     p.add_argument("--rom", action="append", default=[], metavar="NAME=PATH",
                    help="one ROM under an 8.3 card name")
+    p.add_argument("--rom-tree", type=pathlib.Path,
+                   help="folder of ROMs sorted into BBC B, BBC B+, BBC Master, "
+                   "BBC Master Compact, Electron, BBC B+ and Master, BBC "
+                   "Shared, ALL and Atom folders, copied to roms/ on the card")
     p.add_argument("--asset-index")
     p.add_argument("--asset-root")
     p.add_argument("--machine", choices=sorted(MACHINE_ROM))
