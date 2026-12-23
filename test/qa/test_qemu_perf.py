@@ -43,5 +43,11 @@ class ScreenTests(unittest.TestCase):
             self.assertEqual(qemu_perf.colours(b), 3)
 
 
+class EstimateTests(unittest.TestCase):
+    def test_time_per_field(self) -> None:
+        # 14M instructions at 1.4 GHz and IPC 0.8 take 12.5 ms.
+        self.assertEqual(qemu_perf.estimates(14e6)["Pi 3B+ 1.4 GHz"], 12.5)
+
+
 if __name__ == "__main__":
     unittest.main()

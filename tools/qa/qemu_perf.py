@@ -7,6 +7,14 @@ measure of how heavy the emulator is. Each scenario boots the live image
 from a generated card in its own QEMU run, lets the machine reach a steady
 state, and counts the instructions between the field markers over a fixed
 window. The plugin is tools/qemu-plugins/perfprof.c.
+
+The summary goes to stdout and a JSON report to build/qemu-perf.json. The
+per-scenario averages are compared with test/perf/baseline.json; the run
+fails when one has grown by more than the margin. --update rewrites the
+baseline.
+
+Usage: tools/qa/qemu_perf.py [--scenario NAME ...] [--margin PERCENT]
+                             [--update] [--window FIELDS] [--list]
 """
 
 from __future__ import annotations
@@ -206,3 +214,290 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
     return card
 
 
+def read_progress(path: pathlib.Path) -> tuple[int, int]:
+    """Fields seen, and fields since the trigger or -1."""
+    try:
+        seen, since = path.read_text().split()
+        return int(seen), int(since)
+    except (OSError, ValueError):
+        return 0, -1
+
+
+class Monitor:
+    def __init__(self, path: pathlib.Path, process: subprocess.Popen):
+        end = time.monotonic() + 600
+        while True:
+            if process.poll() is not None:
+                raise RuntimeError("QEMU stopped before its monitor opened")
+            if time.monotonic() > end:
+                raise RuntimeError("no QEMU monitor")
+            try:
+                self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.sock.connect(str(path))
+                self.sock.settimeout(1.0)
+                break
+            except OSError:
+                time.sleep(0.5)
+
+    def command(self, text: str) -> None:
+        self.sock.sendall(text.encode() + b"\n")
+        time.sleep(0.1)
+        try:
+            while self.sock.recv(4096):
+                pass
+        except (socket.timeout, BlockingIOError):
+            pass
+
+
+def run_scenario(scenario: Scenario, window: int, mark: str,
+                 scratch: pathlib.Path) -> dict:
+    card = make_card(scenario, scratch)
+    out = scratch / "perf.txt"
+    progress = scratch / "progress.txt"
+    trigger = scratch / "trigger"
+    serial = scratch / "serial.log"
+    monitor_path = scratch / "monitor"
+    plugin = (f"{PLUGIN},mark={mark},warm={scenario.warm},window={window},"
+              f"trigger={trigger},out={out},progress={progress}")
+    env = dict(os.environ, QEMU_SD=str(card), QEMU_SERIAL=str(serial),
+               QEMU_MONITOR=str(monitor_path),
+               QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "1500"),
+               QEMU_EXTRA=f"-icount {ICOUNT} -plugin {plugin}")
+    trigger.unlink(missing_ok=True)
+    shots = []
+    started = time.monotonic()
+    process = subprocess.Popen(
+        [str(ROOT / "tools" / "run_qemu.sh"), "--headless", str(KERNEL)],
+        env=env, stdout=subprocess.DEVNULL, start_new_session=True)
+    try:
+        monitor = Monitor(monitor_path, process)
+        # A program is started by BREAK with SHIFT held, which boots the
+        # disc; the warm-up is counted from there. A scenario without a
+        # program starts counting at once and needs no key.
+        waiting = scenario.program is not None
+        attached = None
+        if not waiting:
+            trigger.touch()
+        shot_at = [scenario.warm + window // 10,
+                   scenario.warm + 9 * window // 10]
+        while process.poll() is None:
+            seen, reached = read_progress(progress)
+            if waiting and attached is None and serial.exists() and \
+                    b"keyboard attached" in serial.read_bytes():
+                attached = seen
+            if waiting and attached is not None and \
+                    seen >= attached + SETTLE_FIELDS:
+                # SHIFT stays down for the boot; QEMU's hold time is in
+                # guest milliseconds.
+                monitor.command(f"sendkey shift-f12 {SHIFT_HOLD_MS}")
+                trigger.touch()
+                waiting = False
+            if shot_at and reached >= shot_at[0]:
+                shot = scratch / f"shot{len(shots)}.ppm"
+                monitor.command(f'screendump "{shot}"')
+                shots.append(shot)
+                shot_at.pop(0)
+            time.sleep(0.2)
+    finally:
+        if process.poll() is None:
+            # The script, flock, timeout and QEMU share one process group.
+            os.killpg(process.pid, signal.SIGTERM)
+        process.wait()
+    wall = time.monotonic() - started
+    if not out.exists():
+        tail = serial.read_text(errors="replace")[-300:] \
+            if serial.exists() else "no serial log"
+        raise RuntimeError(f"QEMU ended without a result; serial log "
+                           f"ends: {tail}")
+
+    fields, blocks = [], []
+    for line in out.read_text().splitlines():
+        parts = line.split()
+        if parts[0] == "F":
+            fields.append(int(parts[2]))
+        else:
+            blocks.append((int(parts[1], 16), int(parts[2]), int(parts[3])))
+    addresses, names = symbols(KERNEL.with_suffix(".elf"))
+    share: collections.Counter = collections.Counter()
+    for pc, size, runs in blocks:
+        i = bisect.bisect_right(addresses, pc) - 1
+        share[names[i] if i >= 0 else "?"] += size * runs
+    total = sum(share.values())
+    result = {
+        "description": scenario.text,
+        "fields": len(fields),
+        "average": round(sum(fields) / len(fields)),
+        "median": round(statistics.median(fields)),
+        "worst": max(fields),
+        "best": min(fields),
+        "top": [{"function": name[:100], "percent": round(100 * v / total, 1)}
+                for name, v in share.most_common(8)],
+        "wall_seconds": round(wall),
+    }
+    result["alive"] = check_alive(scenario, shots, result)
+    return result
+
+
+def check_alive(scenario: Scenario, shots: list[pathlib.Path],
+                result: dict) -> str:
+    """Empty when the scenario did what it should, else the problem."""
+    if len(shots) < 2:
+        return "no screendumps"
+    moved = differing_pixels(shots[0], shots[1])
+    result["screen_change_pixels"] = moved
+    if scenario.moving and moved < MOVING_PIXELS:
+        return f"the screen did not change ({moved} pixels)"
+    if not scenario.moving and moved >= MOVING_PIXELS:
+        return f"the screen changed at idle ({moved} pixels)"
+    if scenario.name == "mode2-graphics":
+        count = colours(shots[1])
+        result["screen_colours"] = count
+        if count < 6:
+            return f"only {count} colours on screen"
+    return ""
+
+
+def estimates(instructions: float) -> dict:
+    return {name: round(instructions / (mhz * 1e6 * ipc) * 1000, 1)
+            for name, mhz, ipc in BOARDS}
+
+
+def report_table(results: dict, baseline: dict, margin: float) -> list[str]:
+    lines = []
+    head = (f"{'scenario':16} {'average':>10} {'median':>10} {'worst':>10} "
+            f"{'baseline':>10} {'change':>7}")
+    lines.append(head)
+    for name, r in results.items():
+        base = baseline.get(name)
+        change = ""
+        if base:
+            change = f"{(r['average'] / base - 1) * 100:+.1f}%"
+        lines.append(f"{name:16} {r['average']:>10,} {r['median']:>10,} "
+                     f"{r['worst']:>10,} {base or '':>10,} {change:>7}"
+                     if base else
+                     f"{name:16} {r['average']:>10,} {r['median']:>10,} "
+                     f"{r['worst']:>10,} {'-':>10} {'-':>7}")
+    lines.append("")
+    lines.append("Estimated time per field in ms (field budget "
+                 f"{FIELD_MS:.0f}), average / worst. An estimate from an "
+                 "assumed IPC, not a measurement: "
+                 + ", ".join(f"{n} at IPC {i}" for n, _, i in BOARDS) + ".")
+    lines.append(f"{'scenario':16} "
+                 + " ".join(f"{n:>22}" for n, _, _ in BOARDS))
+    for name, r in results.items():
+        avg, worst = estimates(r["average"]), estimates(r["worst"])
+        lines.append(f"{name:16} " + " ".join(
+            f"{avg[n]:>10.1f} /{worst[n]:>9.1f}" for n, _, _ in BOARDS))
+    for name, r in results.items():
+        lines.append("")
+        lines.append(f"{name}: top functions by share of instructions")
+        for entry in r["top"][:6]:
+            lines.append(f"  {entry['percent']:5.1f}%  {entry['function']}")
+    return lines
+
+
+def stop_on_signal(signum: int, frame: object) -> None:
+    raise SystemExit(128 + signum)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--scenario", action="append", default=[],
+                        help="run only this scenario (repeatable)")
+    parser.add_argument("--list", action="store_true",
+                        help="list the scenarios and stop")
+    parser.add_argument("--window", type=int, default=100,
+                        help="fields measured per scenario (default 100)")
+    parser.add_argument("--margin", type=float,
+                        default=float(os.environ.get("PERF_MARGIN", 5)),
+                        help="allowed growth of an average, percent "
+                             "(default 5, or PERF_MARGIN)")
+    parser.add_argument("--update", action="store_true",
+                        help="write the results as the new baseline")
+    args = parser.parse_args(argv)
+    # A stopped run must stop its QEMU: SystemExit runs the cleanup.
+    signal.signal(signal.SIGTERM, stop_on_signal)
+
+    if args.list:
+        for s in SCENARIOS:
+            print(f"{s.name:16} {s.text}")
+        return 0
+    chosen = [s for s in SCENARIOS if not args.scenario
+              or s.name in args.scenario]
+    unknown = set(args.scenario) - {s.name for s in SCENARIOS}
+    if unknown:
+        print(f"error: unknown scenario {', '.join(sorted(unknown))}",
+              file=sys.stderr)
+        return 2
+    for need in (KERNEL, PLUGIN):
+        if not need.exists():
+            print(f"error: {need} not found; run make qemu-perf",
+                  file=sys.stderr)
+            return 2
+
+    mark = mark_address(KERNEL.with_suffix(".elf"))
+    baseline = {}
+    if BASELINE.exists():
+        baseline = json.loads(BASELINE.read_text())["average"]
+    results: dict = {}
+    problems: list[str] = []
+    started = time.monotonic()
+    for scenario in chosen:
+        with tempfile.TemporaryDirectory() as scratch:
+            print(f"running {scenario.name} ...", flush=True)
+            try:
+                result = run_scenario(scenario, args.window, mark,
+                                      pathlib.Path(scratch))
+            except Skipped as why:
+                print(f"  skipped: {why}")
+                continue
+            except (RuntimeError, subprocess.CalledProcessError) as error:
+                problems.append(f"{scenario.name}: {error}")
+                continue
+        results[scenario.name] = result
+        if result["alive"]:
+            problems.append(f"{scenario.name}: {result['alive']}")
+    total = round(time.monotonic() - started)
+
+    print()
+    for line in report_table(results, baseline, args.margin):
+        print(line)
+    print(f"\nwall-clock time {total} s (QEMU speed is not a measure of "
+          "the Pi)")
+
+    REPORT.parent.mkdir(exist_ok=True)
+    REPORT.write_text(json.dumps({
+        "icount": ICOUNT, "window_fields": args.window,
+        "assumed_ipc": {n: i for n, _, i in BOARDS},
+        "scenarios": results}, indent=2) + "\n")
+
+    if not args.update:
+        for name, r in results.items():
+            base = baseline.get(name)
+            if base and r["average"] > base * (1 + args.margin / 100):
+                problems.append(
+                    f"{name}: average {r['average']:,} is "
+                    f"{(r['average'] / base - 1) * 100:.1f}% over the "
+                    f"baseline {base:,} (margin {args.margin:g}%)")
+            elif base is None:
+                problems.append(f"{name}: no baseline; run with --update")
+    elif not problems:
+        merged = dict(baseline)
+        merged.update({n: r["average"] for n, r in results.items()})
+        BASELINE.parent.mkdir(parents=True, exist_ok=True)
+        BASELINE.write_text(json.dumps({
+            "note": "average AArch64 instructions per field; "
+                    "see docs/test-harness.md",
+            "icount": ICOUNT, "window_fields": args.window,
+            "average": merged}, indent=2) + "\n")
+        print(f"baseline written to {BASELINE.relative_to(ROOT)}")
+    for problem in problems:
+        print(f"FAIL: {problem}")
+    if problems:
+        return 1
+    print("qemu-perf: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
