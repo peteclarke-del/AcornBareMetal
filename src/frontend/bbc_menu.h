@@ -4,10 +4,10 @@
 /* The run-time menu: a text screen drawn over the paused machine.
  *
  * The menu edits a copy of the configuration. Disc changes take effect at
- * once; the machine and its ROMs are held as pending until "Apply and
- * reset". Each key press may return an action for the host to carry out,
- * after which the host reads the configuration back from the menu. The
- * menu reads folders on the SD card through the host's list function. */
+ * once; the machine, its ROMs and the MMC card are held as pending until
+ * "Apply and reset". Each key press may return an action for the host to
+ * carry out, after which the host reads the configuration back from the
+ * menu. The menu reads folders on the SD card through the host's list function. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -125,6 +125,10 @@ void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text);
  * the menu asked for. */
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
                         const bbc_config_drive_t *now);
+
+/* What the MMC card really holds, as when the host could not open the file
+ * the menu asked for. */
+void bbc_menu_set_mmb(bbc_menu_t *menu, const bbc_config_mmb_t *now);
 
 /* Fill text and cell with the current page. */
 void bbc_menu_render(bbc_menu_t *menu);

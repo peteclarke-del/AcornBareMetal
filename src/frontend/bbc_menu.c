@@ -19,6 +19,8 @@ enum
     M_PROTECT0,
     M_DRIVE1,
     M_PROTECT1,
+    M_MMB,
+    M_MMB_PROTECT,
     M_ROMS,
     M_APPLY,
     M_BREAK,
@@ -38,6 +40,7 @@ enum
 {
     T_DRIVE0 = 0,
     T_DRIVE1,
+    T_MMB,
     T_SYSTEM,
     T_FONT,
     T_SLOT0
@@ -97,6 +100,8 @@ static bbc_config_model_t *edit_model(bbc_menu_t *menu)
 static int pending(const bbc_menu_t *menu)
 {
     return menu->edit.machine != menu->running.machine ||
+           memcmp(&menu->edit.mmb, &menu->running.mmb,
+                  sizeof(menu->edit.mmb)) != 0 ||
            memcmp(menu->edit.model, menu->running.model,
                   sizeof(menu->edit.model)) != 0;
 }
@@ -200,7 +205,22 @@ void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
     }
 }
 
+void bbc_menu_set_mmb(bbc_menu_t *menu, const bbc_config_mmb_t *now)
+{
+    set_text(menu->edit.mmb.path, BBC_CONFIG_PATH_MAX, now->path);
+    menu->edit.mmb.write_protect = now->write_protect;
+    menu->running.mmb = menu->edit.mmb;
+}
+
 /* ---- File browser ---- */
+
+static int has_mmb_suffix(const char *name)
+{
+    size_t n = strlen(name);
+
+    return n > 4 && lower(name[n - 4]) == '.' && lower(name[n - 3]) == 'm' &&
+           lower(name[n - 2]) == 'm' && lower(name[n - 1]) == 'b';
+}
 
 static void add_entry(void *list, const char *name, int is_dir)
 {
@@ -215,6 +235,10 @@ static void add_entry(void *list, const char *name, int is_dir)
     }
     if (!is_dir && menu->target <= T_DRIVE1 &&
         bbc_config_disc_kind(name, &layout, &sides) != 0)
+    {
+        return;
+    }
+    if (!is_dir && menu->target == T_MMB && !has_mmb_suffix(name))
     {
         return;
     }
@@ -318,6 +342,8 @@ static char *target_path(bbc_menu_t *menu, int target)
     case T_DRIVE0:
     case T_DRIVE1:
         return menu->edit.drive[target - T_DRIVE0].path;
+    case T_MMB:
+        return menu->edit.mmb.path;
     case T_SYSTEM:
         return m->system_rom;
     case T_FONT:
@@ -354,14 +380,16 @@ static void browse(bbc_menu_t *menu, int target)
 
 static int back_page(const bbc_menu_t *menu)
 {
-    return menu->target <= T_DRIVE1 ? PAGE_MAIN : PAGE_ROMS;
+    return menu->target <= T_MMB ? PAGE_MAIN : PAGE_ROMS;
 }
 
 static int back_cursor(const bbc_menu_t *menu)
 {
-    if (menu->target <= T_DRIVE1)
+    if (menu->target <= T_MMB)
     {
-        return menu->target == T_DRIVE0 ? M_DRIVE0 : M_DRIVE1;
+        return menu->target == T_DRIVE0   ? M_DRIVE0
+               : menu->target == T_DRIVE1 ? M_DRIVE1
+                                          : M_MMB;
     }
     if (menu->target == T_SYSTEM)
     {
@@ -540,6 +568,11 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         menu->running.net.remote = menu->edit.net.remote;
         return BBC_MENU_REMOTE;
     }
+    if (key == BBC_MENU_KEY_DELETE && item == M_MMB)
+    {
+        set_text(menu->edit.mmb.path, BBC_CONFIG_PATH_MAX, "");
+        return BBC_MENU_NONE;
+    }
     if (key == BBC_MENU_KEY_DELETE &&
         (item == M_DRIVE0 || item == M_DRIVE1) &&
         menu->edit.drive[drive].path[0] != '\0')
@@ -567,6 +600,12 @@ static bbc_menu_action_t main_key(bbc_menu_t *menu, int key)
         menu->edit.drive[drive].write_protect =
             !menu->edit.drive[drive].write_protect;
         return drive_changed(menu, drive);
+    case M_MMB:
+        browse(menu, T_MMB);
+        return BBC_MENU_NONE;
+    case M_MMB_PROTECT:
+        menu->edit.mmb.write_protect = !menu->edit.mmb.write_protect;
+        return BBC_MENU_NONE;
     case M_ROMS:
         go_page(menu, PAGE_ROMS, 0);
         return BBC_MENU_NONE;
@@ -767,6 +806,16 @@ static void draw_main(bbc_menu_t *menu)
         case M_PROTECT1:
             put_item(menu, row, sel, "  Write protect",
                      menu->edit.drive[d].write_protect ? "On" : "Off");
+            break;
+        case M_MMB:
+            put_item(menu, row, sel, "MMC card",
+                     menu->edit.mmb.path[0] != '\0'
+                         ? base_name(menu->edit.mmb.path)
+                         : "(none)");
+            break;
+        case M_MMB_PROTECT:
+            put_item(menu, row, sel, "  Write protect",
+                     menu->edit.mmb.write_protect ? "On" : "Off");
             break;
         case M_ROMS:
             put_item(menu, row, sel, "ROMs and RAM",

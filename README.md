@@ -69,8 +69,8 @@ between them.
   the screen with its sound on HDMI, and disc images on the card are written
   back after changes. QEMU has no HDMI audio, so it runs silent there.
 - F11 opens the run-time menu over the paused machine. It picks the machine
-  and its ROM and RAM slots, browses the SD card for disc images, sets write
-  protect, presses BREAK or powers the machine off and on, and saves the
+  and its ROM and RAM slots, browses the SD card for disc images and an MMB
+  file, sets write protect, presses BREAK or powers the machine off and on, and saves the
   settings to `config/acorn.ini`.
 - The Pi can run headless as a remote machine: a VNC server on the USB
   Ethernet shows the screen and takes the keyboard and pasted text. Core 3

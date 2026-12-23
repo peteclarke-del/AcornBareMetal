@@ -441,8 +441,10 @@ in-memory copy of the asset with `insert mmc` and the runner hashes the
 original again afterwards.
 
 The `mmb` and `mmb_protect` keys of `config/acorn.ini` name the file and
-whether MMFS may write. The MMFS ROMs go in sideways slots like any other
-ROM.
+whether MMFS may write; the menu's "MMC card" and "Write protect" rows edit
+them, and a change takes effect with "Apply and reset", which rebuilds the
+machine and reattaches the card. The MMFS ROMs go in sideways slots like any
+other ROM.
 
 Other MMFS builds in the release package (`M`, `T`, `E`, `P`, `G` and the
 Pi1MHz `1` build) drive other physical interfaces and are not emulated.
