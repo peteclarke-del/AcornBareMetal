@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Tests for tools/make_mmb.py."""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+TOOL = REPO_ROOT / "tools" / "make_mmb.py"
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+import make_mmb  # noqa: E402
+
+
+class BuildMmbTests(unittest.TestCase):
+    def test_header_and_disc_placement(self) -> None:
+        a = make_mmb.dfs_disc("ALPHA")
+        b = make_mmb.dfs_disc("BRAVO",
+                              [("$.FILE", 0x1900, 0x8023, b"x" * 300)])
+        data = make_mmb.build_mmb([("ALPHA", a), ("BRAVO", b)], total=3)
+
+        self.assertEqual(len(data), 8192 + 3 * 204800)
+        self.assertEqual(data[0:8], bytes([0, 1, 2, 0, 0, 0, 0, 0]))
+        self.assertEqual(data[16:28], b"ALPHA\0\0\0\0\0\0\0")
+        self.assertEqual(data[16 + 15], make_mmb.UNLOCKED)
+        self.assertEqual(data[32:37], b"BRAVO")
+        self.assertEqual(data[48 + 15], make_mmb.UNFORMATTED)
+        self.assertEqual(data[8192:8192 + 204800], a)
+        self.assertEqual(data[8192 + 204800:8192 + 2 * 204800], b)
+        self.assertEqual(data[8192 + 2 * 204800:], bytes(204800))
+
+    def test_dfs_catalogue_of_a_file(self) -> None:
+        disc = make_mmb.dfs_disc("T", [("W.NAME", 0x30000 | 0x1900,
+                                        0x20000 | 0x8023, b"y" * 513)])
+        self.assertEqual(disc[256 + 5], 8)
+        self.assertEqual(disc[8:15], b"NAME   ")
+        self.assertEqual(disc[15], ord("W"))
+        info = disc[256 + 8:256 + 16]
+        self.assertEqual(info[0:2], (0x1900).to_bytes(2, "little"))
+        self.assertEqual(info[2:4], (0x8023).to_bytes(2, "little"))
+        self.assertEqual(info[4:6], (513).to_bytes(2, "little"))
+        self.assertEqual(info[7], 2)
+        self.assertEqual(info[6] >> 6, 2)
+        self.assertEqual((info[6] >> 2) & 3, 3)
+        self.assertEqual(disc[2 * 256:2 * 256 + 513], b"y" * 513)
+
+    def test_rejects_bad_sizes(self) -> None:
+        with self.assertRaises(ValueError):
+            make_mmb.build_mmb([])
+        with self.assertRaises(ValueError):
+            make_mmb.build_mmb([("A", bytes(204801))])
+        with self.assertRaises(ValueError):
+            make_mmb.build_mmb([("A", b"")] * 3, total=2)
+
+    def test_command_line(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "one.ssd").write_bytes(make_mmb.dfs_disc("ONE"))
+            (root / "two.ssd").write_bytes(bytes(204800))
+            out = root / "out.mmb"
+            proc = subprocess.run(
+                [sys.executable, str(TOOL), "-o", str(out), "--discs", "4",
+                 str(root / "one.ssd"), str(root / "two.ssd")],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = out.read_bytes()
+            self.assertEqual(len(data), 8192 + 4 * 204800)
+            self.assertEqual(data[16:19], b"ONE")
+            self.assertEqual(data[32:36], b"two\0")
+
+    def run_tool(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(TOOL), *args],
+                              capture_output=True, text=True, check=False)
+
+    def test_existing_output_needs_force(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "one.ssd").write_bytes(make_mmb.dfs_disc("ONE"))
+            out = root / "out.mmb"
+            out.write_bytes(b"precious")
+            proc = self.run_tool("-o", str(out), str(root / "one.ssd"))
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("--force", proc.stderr)
+            self.assertEqual(out.read_bytes(), b"precious")
+            proc = self.run_tool("-o", str(out), "--force",
+                                 str(root / "one.ssd"))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(out.read_bytes()), 8192 + 204800)
+            self.assertEqual(sorted(p.name for p in root.iterdir()),
+                             ["one.ssd", "out.mmb"])
+
+    def test_output_may_not_be_an_input(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            image = root / "one.ssd"
+            image.write_bytes(make_mmb.dfs_disc("ONE"))
+            before = image.read_bytes()
+            proc = self.run_tool("-o", str(image), "--force", str(image))
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("also an input", proc.stderr)
+            self.assertEqual(image.read_bytes(), before)
+
+    def test_failed_build_leaves_no_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "big.ssd").write_bytes(bytes(204801))
+            proc = self.run_tool("-o", str(root / "out.mmb"),
+                                 str(root / "big.ssd"))
+            self.assertEqual(proc.returncode, 1)
+            self.assertEqual([p.name for p in root.iterdir()], ["big.ssd"])
+
+
+if __name__ == "__main__":
+    unittest.main()
