@@ -185,4 +185,9 @@ struct bbc_machine
     int lynne_col;
 };
 
+/* bbc_rtc.c */
+uint8_t bbc_rtc_read(bbc_machine_t *m);
+void bbc_rtc_write(bbc_machine_t *m, uint8_t value);
+void bbc_rtc_defaults(bbc_machine_t *m);
+
 #endif

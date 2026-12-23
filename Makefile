@@ -22,7 +22,7 @@ HARNESS_SOURCES := \
 	src/emulator/electron/elk_timing.c \
 	src/emulator/electron/elk_text.c \
 	src/emulator/electron/elk_keys.c \
-	src/emulator/bbc/bbc_machine.c \
+	src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_rtc.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c \
 	src/emulator/shared/wd1770.c \
@@ -75,7 +75,7 @@ RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
 RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
 RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
-MACHINE_SOURCES := src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_video.c \
+MACHINE_SOURCES := src/emulator/bbc/bbc_machine.c src/emulator/bbc/bbc_rtc.c src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c \

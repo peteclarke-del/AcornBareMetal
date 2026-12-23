@@ -121,44 +121,12 @@ static int key_any_down(const bbc_machine_t *m)
     return 0;
 }
 
-static uint8_t rtc_read_reg(bbc_machine_t *m)
-{
-    uint8_t addr = (uint8_t)(m->rtc_address & 0x3Fu);
-
-    if (addr == 0x0Cu)
-    {
-        uint8_t value = m->rtc[0x0Cu];
-        m->rtc[0x0Cu] = 0;
-        return value;
-    }
-    if (addr == 0x0Du)
-    {
-        return (uint8_t)(m->rtc[0x0Du] | 0x80u);
-    }
-    if (addr == 0x0Au)
-    {
-        return (uint8_t)(m->rtc[0x0Au] & (uint8_t)~0x80u);
-    }
-    return m->rtc[addr];
-}
-
-static void rtc_write_reg(bbc_machine_t *m, uint8_t value)
-{
-    uint8_t addr = (uint8_t)(m->rtc_address & 0x3Fu);
-
-    if (addr == 0x0Cu || addr == 0x0Du)
-    {
-        return;
-    }
-    m->rtc[addr] = value;
-}
-
 static uint8_t system_slow_read(bbc_machine_t *m, const via6522_t *v)
 {
     if (m->rtc_ce != 0 && m->via_latch[2] != 0u &&
         m->via_latch[1] != 0u)
     {
-        return rtc_read_reg(m);
+        return bbc_rtc_read(m);
     }
     if (m->via_latch[3] == 0u)
     {
@@ -369,7 +337,7 @@ static void via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
             m->rtc_ce != 0 && m->via_latch[2] != 0u &&
             m->via_latch[1] == 0u)
         {
-            rtc_write_reg(m, value);
+            bbc_rtc_write(m, value);
         }
         if (is_user == 0 && m->system_rom_active != 0 &&
             m->via_latch[3] == 0u)
@@ -1481,26 +1449,6 @@ static void step_cpu(bbc_machine_t *m)
     machine_tick(m);
 }
 
-/* Battery-backed configuration bytes of a Master 128 with MOS 3.20. They
- * sit in the MC146818 RAM from register &0E and are read and written by
- * *CONFIGURE and OSBYTE &A1/&A2. MOS 3.20 has no default table: its R-reset
- * clears them and marks the ROM slots present, which leaves no language or
- * filing system. These are the settings of a configured machine:
- *   5      &C9  LANG 12 (BASIC), FILE 9 (DFS)
- *   6, 7   &FF  every ROM slot inserted
- *   10     &17  MODE 7, TV 0,1
- *   11     &0A  FDRIVE 2, SHCAPS
- *   12, 13      DELAY 30, REPEAT 5
- *   15     &35  TUBE, BAUD 5 (9600), PRINT 1 (parallel)
- *   16     &A6  LOUD, EXTUBE, SCROLL, NOBOOT, DATA 5 (8N1)
- * TUBE only makes the MOS look for a co-processor at reset. */
-#define CMOS_USER_BASE 0x0Eu
-static const uint8_t k_master128_cmos[BBC_MACHINE_CMOS_SIZE - CMOS_USER_BASE] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0xC9, 0xFF, 0xFF,
-    0x12, 0x00, 0x17, 0x0A, 0x1E, 0x05, 0x00, 0x35,
-    0xA6, 0x00
-};
-
 bbc_machine_t *bbc_machine_create(void)
 {
     bbc_machine_t *m = (bbc_machine_t *)calloc(1, sizeof(*m));
@@ -1516,11 +1464,7 @@ bbc_machine_t *bbc_machine_create(void)
     i8271_init(&m->fdc);
     wd1770_init(&m->wdc);
     sn76489_reset(&m->sound);
-    m->rtc[0x0Au] = 0x26u;
-    m->rtc[0x0Bu] = 0x06u;
-    m->rtc[0x0Du] = 0x80u;
-    memcpy(&m->rtc[CMOS_USER_BASE], k_master128_cmos,
-           sizeof(k_master128_cmos));
+    bbc_rtc_defaults(m);
     setup_system_stubs(m);
     return m;
 }
