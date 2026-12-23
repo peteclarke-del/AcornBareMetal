@@ -127,14 +127,14 @@ static void fill_random(void *context, uint8_t *out, size_t len)
     }
 }
 
-static void encode_worker(void)
+static int encode_worker(void)
 {
     if (__atomic_load_n(&s_job, __ATOMIC_ACQUIRE) != 1) {
-        WaitForEvent();
-        return;
+        return 0;
     }
     (void)rfb_server_update(s_job_server, s_job_canvas, s_job_palette);
     __atomic_store_n(&s_job, 2, __ATOMIC_RELEASE);
+    return 1;
 }
 
 /* Core 3 still owns the server. */
@@ -185,7 +185,7 @@ public:
         rfb_server_set_random(rfb, fill_random, nullptr);
         s_job_canvas = new uint8_t[(size_t)s_width * s_height];
         s_worker = s_job_canvas != nullptr &&
-                   bbc_circle_set_worker(encode_worker) == 0;
+                   bbc_circle_add_worker(encode_worker) == 0;
         log_text("remote: updates encoded on core %s", s_worker ? "3" : "0");
         {
             char line[80];

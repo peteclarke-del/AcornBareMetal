@@ -54,15 +54,17 @@ int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
 int bbc_circle_make_dir(const char *path);
 int bbc_circle_delete_file(const char *path);
 
-/* Run one platform proof hook.
- * Return 1 for PASS, 0 for FAIL and -1 for NOT RUN. */
-/* Run fn on core 3, called repeatedly, until the image finishes. -1 when
- * the secondary cores are not running. fn should wait for events between
- * jobs; bbc_circle_wake_worker sends one. */
-typedef void (*bbc_circle_worker_fn)(void);
-int bbc_circle_set_worker(bbc_circle_worker_fn fn);
+/* Run fn on core 3 while the live machine runs. It is called repeatedly
+ * until the image finishes and returns non-zero when it found work, so that
+ * core 3 sleeps once every worker is idle; bbc_circle_wake_worker sends the
+ * event that wakes it. Up to four workers. -1 when the secondary cores are
+ * not running. */
+typedef int (*bbc_circle_worker_fn)(void);
+int bbc_circle_add_worker(bbc_circle_worker_fn fn);
 void bbc_circle_wake_worker(void);
 
+/* Run one platform proof hook.
+ * Return 1 for PASS, 0 for FAIL and -1 for NOT RUN. */
 int bbc_circle_check_proof(const char *proof_id, char *detail, size_t cap);
 
 #ifdef __cplusplus

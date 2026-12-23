@@ -608,9 +608,12 @@ static int check_usb_hid(char *detail, size_t cap)
     return 1;
 }
 
-/* Work for core 3 while the live machine runs: the function is called over
- * and over until the cores are released, and waits for its own events. */
-static bbc_circle_worker_fn s_worker;
+/* Work for core 3 while the live machine runs: each function is called over
+ * and over until the cores are released; core 3 waits for an event when
+ * none of them had anything to do. */
+#define WORKERS_MAX 4
+static bbc_circle_worker_fn s_workers[WORKERS_MAX];
+static volatile int s_worker_count;
 
 #ifdef ARM_ALLOW_MULTI_CORE
 static volatile int s_mc_go = 0;
@@ -635,13 +638,16 @@ public:
         }
         AtomicIncrement(&s_mc_entered);
         while (AtomicGet(&s_mc_go) == 0) {
-            bbc_circle_worker_fn fn =
-                nCore == 3u ? __atomic_load_n(&s_worker, __ATOMIC_ACQUIRE)
-                            : nullptr;
+            int busy = 0;
 
-            if (fn != nullptr) {
-                fn();
-            } else {
+            if (nCore == 3u) {
+                int count = __atomic_load_n(&s_worker_count, __ATOMIC_ACQUIRE);
+
+                for (int i = 0; i < count; i++) {
+                    busy |= s_workers[i]();
+                }
+            }
+            if (!busy) {
                 WaitForEvent();
             }
         }
@@ -659,13 +665,16 @@ public:
 static CProofMultiCore *s_pMultiCore = nullptr;
 #endif
 
-extern "C" int bbc_circle_set_worker(bbc_circle_worker_fn fn)
+extern "C" int bbc_circle_add_worker(bbc_circle_worker_fn fn)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
-    if (!s_mc_ok) {
+    int count = s_worker_count;
+
+    if (!s_mc_ok || count >= WORKERS_MAX) {
         return -1;
     }
-    __atomic_store_n(&s_worker, fn, __ATOMIC_RELEASE);
+    s_workers[count] = fn;
+    __atomic_store_n(&s_worker_count, count + 1, __ATOMIC_RELEASE);
     DataSyncBarrier();
     SendEvent();
     return 0;
