@@ -55,6 +55,9 @@ struct elk_machine
     int ostc_on;
     int unrestricted;
     int fetch_in_mos;           /* last opcode fetch was in &C000 to &DFFF */
+    int text_pending;           /* a fetch at WRCHV awaits its second cycle */
+    uint8_t text_char;
+    uint16_t text_pc;
     uint8_t os[ELK_ROM_SIZE];
     uint8_t basic[ELK_ROM_SIZE];
     int have_os;
@@ -460,6 +463,16 @@ static void step_cpu(elk_machine_t *m)
         advance(m, 1);
         return;
     }
+    if (m->text_pending != 0)
+    {
+        /* An interrupt turns the fetched opcode into a BRK-like sequence that
+         * reads the same address again; only a real instruction moves on. */
+        m->text_pending = 0;
+        if (tick.address == (uint16_t)(m->text_pc + 1u))
+        {
+            elk_text_put(&m->text, m->text_char);
+        }
+    }
     if (qe6502_is_fetch(tick) != 0u)
     {
         m->fetch_in_mos = (tick.address & 0xE000u) == 0xC000u;
@@ -482,7 +495,9 @@ static void step_cpu(elk_machine_t *m)
         if (qe6502_is_fetch(tick) != 0u && tick.address >= 0xC000u &&
             tick.address < 0xFC00u && tick.address == wrchv(m))
         {
-            elk_text_put(&m->text, qe6502_get_a(&m->cpu));
+            m->text_pending = 1;
+            m->text_char = qe6502_get_a(&m->cpu);
+            m->text_pc = tick.address;
         }
     }
     m->tick = qe6502_tick(&m->cpu, data);
@@ -549,6 +564,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->last_nmi = -1;
     elk_exp_reset(&m->exp, kind == BBC_MACHINE_RESET_COLD);
     m->mrb_mapped = 1;
+    m->text_pending = 0;
     m->fetch_in_mos = 1;
 }
 

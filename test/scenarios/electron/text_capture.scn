@@ -1,0 +1,23 @@
+# The text grid follows OSWRCH exactly: an interrupt that lands on the first
+# instruction of the routine must not print a character twice.
+id: electron.text.capture
+tags: electron, basic, text
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 900
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "MODE 1"
+  press RETURN
+  run_fields 50
+  type "PRINT \"HELLO 123\""
+  press RETURN
+  run_fields 50
+  type "PRINT \"ABC 456\""
+  press RETURN
+  run_fields 50
+  expect_text "\nHELLO 123\n"
+  expect_text "\nABC 456\n"
