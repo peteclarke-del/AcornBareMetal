@@ -39,6 +39,8 @@ PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
 SLOT_PICTURE = BUILD / "qemu-menu-slots.ppm"
+LIST_PICTURE = BUILD / "qemu-menu-insert.ppm"
+RAM_PICTURE = BUILD / "qemu-menu-ram.ppm"
 FAIL_PICTURE = BUILD / "qemu-menu-fail.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
@@ -179,12 +181,18 @@ def make_card(scratch: pathlib.Path) -> tuple[bool, bool]:
         ("MMBDISC1", make_mmb.dfs_disc("MMBDISC1"))]))
     rom = scratch / "QAROM.ROM"
     rom.write_bytes(make_rom())
+    elk = scratch / "QAELK.ROM"
+    elk.write_bytes(make_rom(b"QA Electron ROM"))
+    unknown = scratch / "QAUNK.ROM"
+    unknown.write_bytes(make_rom(b"QA Unknown ROM"))
     config = scratch / "acorn.ini"
     config.write_text(CONFIG)
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD), "--file", f"{blank}={DISC}",
                     "--file", f"{mmb}={MMB}",
-                    "--file", f"{rom}=roms/QAROM.ROM",
+                    "--file", f"{rom}=roms/BBC Shared/QAROM.ROM",
+                    "--file", f"{elk}=roms/Electron/QAELK.ROM",
+                    "--file", f"{unknown}=roms/misc/QAUNK.ROM",
                     "--file", f"{config}=config/acorn.ini"], check=True)
     volume = fat_image.FatVolume(CARD)
     try:
@@ -220,6 +228,22 @@ def open_page(machine: Machine, page: str) -> None:
     machine.key("ret")
 
 
+def check_rom_list(machine: Machine) -> None:
+    """The Model B's list holds the shared QA ROM, not the Electron's or the
+    one in no known folder, which is counted as unknown."""
+    log = SERIAL.read_bytes().decode("latin-1")
+    line = log[log.rindex("menu: rom list for Model B:"):].splitlines()[0]
+    if "[QAROM.ROM]" not in line:
+        raise RuntimeError(f"the shared ROM is not offered: {line}")
+    if "QAELK" in line or "QAUNK" in line:
+        raise RuntimeError(f"a ROM for another machine is offered: {line}")
+    if ", 0 unknown" in line:
+        raise RuntimeError(f"the unknown ROM is not counted: {line}")
+    print(f"ok: {line[6:]}")
+    time.sleep(1)
+    machine.command(f'screendump "{LIST_PICTURE}"')
+
+
 def insert_test_rom(machine: Machine) -> None:
     """Insert the card's QA ROM into slot 4 by choosing the ROM first, then
     come back to the main menu so the settings can be saved with it."""
@@ -227,7 +251,8 @@ def insert_test_rom(machine: Machine) -> None:
     machine.key("down", 2)  # Sideways ROMs/RAM
     machine.key("ret")
     machine.key("ret")      # Insert a ROM
-    time.sleep(3)           # the card is scanned
+    machine.wait_for("menu: rom list for Model B:")
+    check_rom_list(machine)
     machine.key("q")
     machine.key("ret")
     machine.key("down", 11)  # slots are listed 15 down to 0
@@ -304,8 +329,14 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     # The ROM list: the card is scanned for ROM images on the way in.
     open_page(machine, "roms")
     machine.key("ret")
-    time.sleep(3)
+    machine.wait_for("menu: rom list for Model B:")
+    time.sleep(1)
     machine.command(f'screendump "{ROM_PICTURE}"')
+    machine.key("backspace")
+    machine.key("down", 3)  # Main RAM
+    machine.key("ret")
+    time.sleep(1)
+    machine.command(f'screendump "{RAM_PICTURE}"')
     machine.key("esc")
     machine.wait_for("menu: close")
     machine.key("f11")
@@ -379,7 +410,7 @@ def check_card(have_mmfs: bool) -> list[str]:
         if len(mmb) != make_mmb.HEADER_SIZE + 2 * make_mmb.DISC_SIZE:
             problems.append(f"{MMB} changed size")
     for line in ("machine = modelb", "fps = on", f"drive0 = {DISC}",
-                 "slot4 = roms/QAROM.ROM"):
+                 "slot4 = roms/BBC Shared/QAROM.ROM"):
         if line not in config.splitlines():
             problems.append(f"config/acorn.ini lacks '{line}'")
     return problems

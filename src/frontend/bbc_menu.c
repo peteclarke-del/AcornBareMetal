@@ -953,7 +953,7 @@ static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
     return NULL;
 }
 
-/* Why a configured ROM cannot be used on the machine edited: "unknown ROM" or
+/* Why a configured ROM cannot be used on the machine edited: "not a known ROM" or
  * "not for <machine>", or NULL if it can, or the scan did not find it. */
 static const char *rom_problem(const bbc_menu_t *menu, const char *path,
                                char *text, size_t cap)
@@ -966,7 +966,7 @@ static const char *rom_problem(const bbc_menu_t *menu, const char *path,
     }
     if (e->info.machines == 0u)
     {
-        return "unknown ROM";
+        return "not a known ROM";
     }
     (void)bbc_snprintf(text, cap, "not for %s", machine_name(menu->edit.machine));
     return text;
@@ -997,6 +997,37 @@ static const char *first_bad_rom(const bbc_menu_t *menu, char *text, size_t cap,
     return why;
 }
 
+/* Describe the ROM list for the log: what is offered and what is unknown. */
+static void log_pick(bbc_menu_t *menu)
+{
+    size_t at;
+
+    at = (size_t)bbc_snprintf(menu->log, sizeof(menu->log),
+                              "rom list for %s: %d offered",
+                              machine_name(menu->edit.machine),
+                              menu->pick_count);
+    for (int i = 0; i < menu->pick_count && at + 24u < sizeof(menu->log); i++)
+    {
+        at += (size_t)bbc_snprintf(
+            menu->log + at, sizeof(menu->log) - at, " [%s]",
+            base_name(menu->scan->entry[menu->pick[i]].path));
+    }
+    (void)bbc_snprintf(menu->log + at, sizeof(menu->log) - at,
+                       ", %d unknown", menu->unknown_count);
+    menu->log_pending = 1;
+}
+
+const char *bbc_menu_take_log(bbc_menu_t *menu)
+{
+    if (!menu->log_pending)
+    {
+        return NULL;
+    }
+    menu->log_pending = 0;
+    menu->log[sizeof(menu->log) - 1u] = '\0';
+    return menu->log;
+}
+
 /* Open the list of detected ROMs for what target is a ROM for: the ones that
  * work on the machine, then the ones nothing is known about. */
 static void open_pick(bbc_menu_t *menu, int target)
@@ -1019,6 +1050,7 @@ static void open_pick(bbc_menu_t *menu, int target)
         }
     }
     push_page(menu, PAGE_PICK, 0);
+    log_pick(menu);
     if (menu->scan == NULL && menu->list != NULL)
     {
         bbc_menu_set_status(menu, "Not enough memory to list the ROMs");
@@ -1189,12 +1221,14 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_NONE;
     case I_APPLY:
     {
-        char why[32];
+        char buffer[32];
         char text[BBC_MENU_COLS + 1];
         const char *name;
+        const char *why;
 
         scan_card(menu);
-        if (first_bad_rom(menu, why, sizeof(why), &name) != NULL)
+        why = first_bad_rom(menu, buffer, sizeof(buffer), &name);
+        if (why != NULL)
         {
             (void)bbc_snprintf(text, sizeof(text),
                                "Not loaded: %s is %s. Choose another ROM.",

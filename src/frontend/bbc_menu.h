@@ -136,11 +136,14 @@ typedef struct
     /* Allocated by the first scan and freed when the menu opens again. */
     bbc_romscan_t *scan;
     int scanned;
-    int pick[BBC_ROMSCAN_MAX];
+    int16_t pick[BBC_ROMSCAN_MAX];
     int pick_count;
     /* ROMs of the right kind that nothing is known about, shown greyed. */
-    int unknown[BBC_ROMSCAN_MAX];
+    int16_t unknown[BBC_ROMSCAN_MAX];
     int unknown_count;
+    /* A line describing the ROM list last opened, for the log. */
+    char log[140];
+    int log_pending;
     /* "Insert a ROM": the scan entry chosen, and the slots that can take it. */
     int insert_rom;
     int slot_pick[BBC_MACHINE_SLOT_COUNT];
@@ -165,6 +168,8 @@ int bbc_menu_drive(const bbc_menu_t *menu);
 /* A message to show in a box over the page, such as an error from the host.
  * The next key dismisses it. */
 void bbc_menu_set_status(bbc_menu_t *menu, const char *text);
+/* The line describing the ROM list just opened, once, or NULL. */
+const char *bbc_menu_take_log(bbc_menu_t *menu);
 /* What the Remote display row shows while it is on, such as
  * "On  10.0.2.15:5900" or "On  waiting for network". It is kept until
  * changed. */

@@ -1415,7 +1415,11 @@ static void drain_remote(void)
 static void menu_key(int key)
 {
     bbc_menu_action_t action = bbc_menu_key(&s_menu, key);
+    const char *note = bbc_menu_take_log(&s_menu);
 
+    if (note != nullptr) {
+        log_line("menu: %s", note);
+    }
     s_menu_dirty = 1;
     switch (action) {
     case BBC_MENU_RESUME:

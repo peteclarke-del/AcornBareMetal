@@ -894,6 +894,15 @@ static void test_compatibility(void)
     /* A Model B is offered the shared ROMs, not the Electron's. */
     CHECK(has_row("BASIC 2.00", "BASIC2.ROM") && has_row("DFS 2.26", "DFS226.ROM"));
     CHECK(!screen_has("View 2.26") && !screen_has("Plus 3"));
+    {
+        const char *note = bbc_menu_take_log(&menu);
+
+        CHECK(note != NULL && strstr(note, "Model B: 2 offered") != NULL &&
+              strstr(note, "[DFS226.ROM]") != NULL &&
+              strstr(note, "VIEW.ROM") == NULL &&
+              strstr(note, "1 unknown") != NULL);
+        CHECK(bbc_menu_take_log(&menu) == NULL);
+    }
     /* A ROM in no known folder is listed below, greyed, and not loaded. */
     CHECK(go("Mystery"));
     CHECK(screen_has("Unknown ROMs") &&
@@ -945,6 +954,14 @@ static void test_incompatible_configured(void)
     CHECK(screen_has("Not loaded") && screen_has("not for Master"));
     CHECK(strcmp(menu.running.model[BBC_MODEL_MASTER128].system_rom,
                  "roms/BBC B/OS12.ROM") != 0);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!screen_has("Not loaded"));
+    /* A ROM nothing is known about is refused too, with that reason. */
+    strcpy(menu.edit.model[BBC_MODEL_MASTER128].system_rom,
+           "roms/misc/MYSTERY.ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Not loaded") && screen_has("MYSTERY.ROM is"));
+    CHECK(screen_has("not a known ROM"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(!screen_has("Not loaded"));
 }
