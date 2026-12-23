@@ -280,6 +280,9 @@ a file. The uPD7002 ADC is at `&FE18-&FE1A` on the Master (not `&FEC0`, which
 is the BBC B/B+ address). The four ADC channels and joystick inputs are
 modelled; a USB mouse does not use the ADC in AMX mode.
 
+The shift registers implement all eight modes, including the VIA-driven CB1
+clock. On the user VIA, PB1 and CB1 are one wire.
+
 **RS423 serial.** The 6850 ACIA at `&FE08-&FE0F` has status/control and
 transmit/receive data registers, overrun, framing and parity status, and an
 IRQ output. The write-only serial ULA at `&FE10` selects RS423 or cassette,

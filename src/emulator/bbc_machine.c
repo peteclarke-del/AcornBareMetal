@@ -46,6 +46,19 @@ typedef struct
     uint16_t t2_latch;
     uint16_t t2_counter;
     int t2_running;
+    /* Shift register: bits left in the current group, VIA cycles to the next
+     * clock edge and per half clock, and the levels the VIA drives on CB1
+     * and CB2 and sees from outside. clk_seen is the last CB1 wire level. */
+    uint8_t sr;
+    uint8_t sr_count;
+    uint8_t sr_run;
+    uint16_t sr_div;
+    uint16_t sr_half;
+    uint8_t cb1_out;
+    uint8_t cb2_out;
+    uint8_t cb1_ext;
+    uint8_t cb2_ext;
+    uint8_t clk_seen;
 } via_t;
 
 struct bbc_machine
@@ -90,8 +103,6 @@ struct bbc_machine
 
     via_t sysvia;
     via_t uservia;
-    int user_cb1;
-    int user_cb2;
     int user_ca1;
     int user_ca2;
 
@@ -413,6 +424,171 @@ static void system_via_port_b_write(bbc_machine_t *m, via_t *v,
     m->rtc_as = as;
 }
 
+static int via_sr_mode(const via_t *v)
+{
+    return (v->acr >> 2) & 7;
+}
+
+/* CB1 is an output while the shift register runs on an internal clock. */
+static int via_cb1_driven(const via_t *v)
+{
+    int mode = via_sr_mode(v);
+
+    return mode == 1 || mode == 2 || (mode >= 4 && mode <= 6);
+}
+
+/* The clock wire joins CB1 and, on the user VIA, PB1. */
+static int via_cb1_level(const bbc_machine_t *m, const via_t *v)
+{
+    if (via_cb1_driven(v) != 0)
+    {
+        return v->cb1_out;
+    }
+    if (v == &m->uservia && (v->ddrb & 0x02u) != 0u)
+    {
+        return (v->orb >> 1) & 1;
+    }
+    return v->cb1_ext;
+}
+
+static int via_cb2_level(const via_t *v)
+{
+    return via_sr_mode(v) >= 4 ? v->cb2_out : v->cb2_ext;
+}
+
+static void via_sr_in(via_t *v, int bit)
+{
+    v->sr = (uint8_t)((v->sr << 1) | (bit != 0 ? 1u : 0u));
+}
+
+static void via_sr_out(via_t *v)
+{
+    v->cb2_out = (uint8_t)(v->sr >> 7);
+    v->sr = (uint8_t)((v->sr << 1) | v->cb2_out);
+}
+
+/* One bit done; after the eighth the flag is set and the clock stops,
+ * except in free-run mode. */
+static void via_sr_bit_done(via_t *v)
+{
+    if (v->sr_count == 0u)
+    {
+        return;
+    }
+    v->sr_count--;
+    if (v->sr_count == 0u)
+    {
+        v->ifr |= 0x04u;
+        if (via_sr_mode(v) == 4)
+        {
+            v->sr_count = 8u;
+        }
+        else
+        {
+            v->sr_run = 0;
+        }
+    }
+}
+
+/* Called whenever a level feeding the wires may have changed. A change of
+ * the CB1 wire flags the CB1 interrupt when an outside source moved it and
+ * clocks the shift register in the external-clock modes. */
+static void via_wire_update(bbc_machine_t *m, via_t *v)
+{
+    uint8_t clk = (uint8_t)via_cb1_level(m, v);
+    uint8_t old = v->clk_seen;
+    int rising;
+    int mode;
+
+    if (clk == old)
+    {
+        return;
+    }
+    v->clk_seen = clk;
+    rising = clk != 0u;
+    if (via_cb1_driven(v) == 0)
+    {
+        int positive = (v->pcr & 0x10u) != 0u;
+
+        if (rising == positive)
+        {
+            v->ifr |= 0x10u;
+        }
+    }
+    mode = via_sr_mode(v);
+    if (mode == 0 && rising)
+    {
+        via_sr_in(v, via_cb2_level(v));
+    }
+    else if (mode == 3 && rising && v->sr_count != 0u)
+    {
+        via_sr_in(v, via_cb2_level(v));
+        via_sr_bit_done(v);
+    }
+    else if (mode == 7 && !rising && v->sr_count != 0u)
+    {
+        via_sr_out(v);
+        via_sr_bit_done(v);
+    }
+}
+
+/* A read or write of SR starts a group of eight shifts. */
+static void via_sr_start(via_t *v)
+{
+    int mode = via_sr_mode(v);
+
+    v->ifr &= (uint8_t)~0x04u;
+    if (mode == 0)
+    {
+        return;
+    }
+    if (mode == 4 && v->sr_run != 0u)
+    {
+        return;
+    }
+    v->sr_count = 8u;
+    if (via_cb1_driven(v) != 0)
+    {
+        v->sr_run = 1u;
+        v->sr_half = (mode == 2 || mode == 6)
+                         ? 1u
+                         : (uint16_t)((v->t2_latch & 0xFFu) + 2u);
+        v->sr_div = 1u;
+    }
+}
+
+/* One VIA cycle of the internally clocked shift register. */
+static void via_sr_tick(bbc_machine_t *m, via_t *v)
+{
+    int mode;
+
+    if (v->sr_run == 0u || --v->sr_div != 0u)
+    {
+        return;
+    }
+    v->sr_div = v->sr_half;
+    mode = via_sr_mode(v);
+    if (v->cb1_out != 0u)
+    {
+        v->cb1_out = 0;
+        if (mode >= 4)
+        {
+            via_sr_out(v);
+        }
+        via_wire_update(m, v);
+    }
+    else
+    {
+        v->cb1_out = 1u;
+        via_wire_update(m, v);
+        if (mode < 4)
+        {
+            via_sr_in(v, via_cb2_level(v));
+        }
+        via_sr_bit_done(v);
+    }
+}
+
 static uint8_t via_read(bbc_machine_t *m, via_t *v, uint8_t offset,
                         int is_user)
 {
@@ -459,6 +635,10 @@ static uint8_t via_read(bbc_machine_t *m, via_t *v, uint8_t offset,
     case 0x9:
         value = (uint8_t)(v->t2_counter >> 8);
         break;
+    case 0xA:
+        value = v->sr;
+        via_sr_start(v);
+        break;
     case 0xB:
         value = v->acr;
         break;
@@ -498,6 +678,7 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
             v->orb = value;
         }
         v->ifr &= (uint8_t)~0x18u;
+        via_wire_update(m, v);
         break;
     case 0x1:
     case 0xF:
@@ -534,6 +715,7 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
         break;
     case 0x2:
         v->ddrb = value;
+        via_wire_update(m, v);
         break;
     case 0x3:
     {
@@ -580,13 +762,22 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
         v->ifr &= (uint8_t)~0x20u;
         break;
     case 0xA:
+        v->sr = value;
+        via_sr_start(v);
         break;
     case 0xB:
         if ((v->acr & 0x40u) != 0u && (value & 0x40u) == 0u)
         {
             v->t1_running = 0;
         }
+        if (((v->acr ^ value) & 0x1Cu) != 0u)
+        {
+            v->sr_run = 0;
+            v->sr_count = 0;
+            v->cb1_out = 1u;
+        }
         v->acr = value;
+        via_wire_update(m, v);
         break;
     case 0xC:
         old_pcr = v->pcr;
@@ -628,8 +819,9 @@ static void via_write(bbc_machine_t *m, via_t *v, uint8_t offset,
     }
 }
 
-static void via_tick(via_t *v)
+static void via_tick(bbc_machine_t *m, via_t *v)
 {
+    via_sr_tick(m, v);
     if (v->t1_running != 0)
     {
         if (v->t1_counter > 0u)
@@ -1628,8 +1820,8 @@ static void machine_tick(bbc_machine_t *m)
     }
     if ((m->cycles & 1u) == 0u)
     {
-        via_tick(&m->sysvia);
-        via_tick(&m->uservia);
+        via_tick(m, &m->sysvia);
+        via_tick(m, &m->uservia);
     }
     if (m->tape_attached != 0 && m->cassette_motor != 0 &&
         (m->ula & 0x40u) == 0u)
@@ -2383,8 +2575,6 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->printer_ack_pending = 0;
         machine->printer_len = 0;
         machine->printer_strobes = 0;
-        machine->user_cb1 = 0;
-        machine->user_cb2 = 0;
         machine->user_ca1 = 0;
         machine->user_ca2 = 0;
         machine->cas_rx_active = 0;
@@ -2550,20 +2740,12 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
     switch (pin)
     {
     case BBC_VIA_PIN_CB1:
-        old = machine->user_cb1;
-        machine->user_cb1 = level;
-        if (old != level)
-        {
-            int positive = (machine->uservia.pcr & 0x10u) != 0u;
-            if ((level && positive) || (!level && !positive))
-            {
-                machine->uservia.ifr |= 0x10u;
-            }
-        }
+        machine->uservia.cb1_ext = (uint8_t)level;
+        via_wire_update(machine, &machine->uservia);
         break;
     case BBC_VIA_PIN_CB2:
-        old = machine->user_cb2;
-        machine->user_cb2 = level;
+        old = machine->uservia.cb2_ext;
+        machine->uservia.cb2_ext = (uint8_t)level;
         if (old != level && !level)
         {
             unsigned mode = (unsigned)((machine->uservia.pcr >> 5) & 0x07u);
