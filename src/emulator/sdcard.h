@@ -1,0 +1,60 @@
+#ifndef SDCARD_H
+#define SDCARD_H
+
+/* SDHC card in SPI mode, driven one clock edge at a time.
+ *
+ * The caller reports the SCLK and MOSI levels with sdcard_clock() whenever
+ * either changes and gets the MISO level back. MOSI is sampled on the
+ * rising edge and MISO changes on the falling edge (SPI mode 0). Commands
+ * are found by their start bit and responses are a bit stream, so any mix of
+ * 1-bit, 7-bit and 8-bit clock groups works. Chip select is always active.
+ * CRCs are not checked.
+ *
+ * Supported: CMD0, 1 (rejected), 8, 16, 55, 58
+ * and ACMD41. Anything else answers R1 with the illegal-command bit.
+ * Block addresses are block numbers. There is no clock or randomness: the
+ * card leaves idle on the second ACMD41. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define SDCARD_BLOCK 512u
+#define SDCARD_OUT_MAX 528u
+
+/* Block store behind the card. read_block returns 0 on success or -1. */
+typedef struct
+{
+    void *ctx;
+    int (*read_block)(void *ctx, uint32_t lba, uint8_t *buf);
+    uint32_t blocks;
+} sdcard_dev_t;
+
+typedef struct
+{
+    sdcard_dev_t dev;
+
+    int sclk;
+    int miso;
+
+    int in_state;
+    uint8_t cmd[6];
+    unsigned cmd_bits;
+
+    int idle;
+    int app;
+    int acmd41_count;
+
+    uint8_t out[SDCARD_OUT_MAX];
+    unsigned out_len;
+    unsigned out_pos;
+} sdcard_t;
+
+/* Power-up state: idle, nothing queued, clock low. The device is kept. */
+void sdcard_reset(sdcard_t *card);
+void sdcard_init(sdcard_t *card, const sdcard_dev_t *dev);
+
+/* Apply new SCLK and MOSI levels (0 or non-zero); returns MISO. */
+int sdcard_clock(sdcard_t *card, int sclk, int mosi);
+int sdcard_miso(const sdcard_t *card);
+
+#endif

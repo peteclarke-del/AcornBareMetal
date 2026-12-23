@@ -41,6 +41,7 @@ CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
+SDCARD_TEST_BIN := $(BUILD_DIR)/sdcard-test
 VIA_TEST_BIN := $(BUILD_DIR)/via-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
@@ -76,7 +77,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym canvas config menu des rfb fdc sound via
+unit: video keymap keysym canvas config menu des rfb fdc sdcard sound via
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -152,6 +153,13 @@ via: $(VIA_TEST_BIN)
 $(VIA_TEST_BIN): test/emulator/via_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/via_test.c $(filter-out src/emulator/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+
+sdcard: $(SDCARD_TEST_BIN)
+	$(SDCARD_TEST_BIN)
+
+$(SDCARD_TEST_BIN): test/emulator/sdcard_test.c src/emulator/sdcard.c src/emulator/sdcard.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/sdcard_test.c src/emulator/sdcard.c -o $@ $(LDFLAGS)
 
 sound: $(SOUND_TEST_BIN)
 	$(SOUND_TEST_BIN)
