@@ -8,6 +8,9 @@
 #include "bbc_machine.h"
 #include "i8271.h"
 #include "keyq.h"
+
+/* Pending key events; the ring keeps one slot free. */
+#define BBC_KEY_EVENTS 4096u
 #include "mmc_volume.h"
 #include "sdcard.h"
 #include "sn76489.h"
@@ -151,6 +154,7 @@ struct bbc_machine
 
     uint8_t key_matrix[8][16];
     keyq_t keyq;
+    keyq_event_t keyq_ev[BBC_KEY_EVENTS];
     uint64_t key_next_cycle;
     /* Live key presses: when each key went down, and the latest event. */
     uint64_t key_down_at[128];
@@ -287,7 +291,7 @@ void bbc_stub_output_char(bbc_machine_t *m, uint8_t c);
 void bbc_stub_osbyte(bbc_machine_t *m);
 void bbc_setup_system_stubs(bbc_machine_t *m);
 
-/* bbc_media.c: discs, the MMC card on the user port, the printer capture. */
+/* bbc_machine.c: user port edge trackers. */
 void bbc_user_port_sync(bbc_machine_t *m);
 
 /* bbc_machine.c: register paths shared with bbc_memmap.c. */

@@ -61,8 +61,6 @@ void bbc_user_port_sync(bbc_machine_t *m)
     m->uservia.clk_seen = m->user_seen_clk;
 }
 
-/* Nothing drives the clock line while both ends are inputs; a card socket
- * holds it high. */
 static void user_port_notify(bbc_machine_t *m);
 
 static void user_port_wires(void *ctx)
@@ -70,6 +68,8 @@ static void user_port_wires(void *ctx)
     user_port_notify((bbc_machine_t *)ctx);
 }
 
+/* Nothing drives the clock line while both ends are inputs; a card socket
+ * holds it high. */
 static void user_port_reset(bbc_machine_t *m)
 {
     m->uservia.pb1_is_clock = 1;
@@ -829,7 +829,7 @@ bbc_machine_t *bbc_machine_create(void)
         return NULL;
     }
     user_port_reset(m);
-    keyq_init(&m->keyq, KEYQ_SIZE - 1u);
+    keyq_init(&m->keyq, m->keyq_ev, BBC_KEY_EVENTS, BBC_KEY_EVENTS - 1u);
     m->language_slot = 0;
     m->serial_cts = 1;
     m->last_irq = -1;
@@ -990,7 +990,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         memset(machine->video_ula_palette, 0,
                sizeof(machine->video_ula_palette));
         memset(machine->key_matrix, 0, sizeof(machine->key_matrix));
-        keyq_init(&machine->keyq, KEYQ_SIZE - 1u);
+        keyq_init(&machine->keyq, machine->keyq_ev, BBC_KEY_EVENTS,
+                  BBC_KEY_EVENTS - 1u);
         machine->key_next_cycle = 0;
         memset(machine->key_down_at, 0, sizeof(machine->key_down_at));
         machine->key_live_due = 0;

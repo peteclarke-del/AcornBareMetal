@@ -57,7 +57,7 @@ static void test_full_and_wrap(void)
     bbc_machine_t *m = bbc_machine_create();
     int round;
     int i;
-    size_t size = KEYQ_SIZE;
+    size_t size = BBC_KEY_EVENTS;
     size_t held;
 
     for (i = 0; i < (int)size + 100; i++)

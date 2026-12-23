@@ -7,8 +7,6 @@
  * cycle counter passes each due time. Each machine decides when an event
  * falls due; the ring only keeps them in order. */
 
-#define KEYQ_SIZE 4096u
-
 typedef struct
 {
     uint64_t due;
@@ -18,14 +16,16 @@ typedef struct
 
 typedef struct
 {
-    keyq_event_t ev[KEYQ_SIZE];
+    keyq_event_t *ev;
+    unsigned mask;
     unsigned head;
     unsigned tail;
     unsigned limit;
 } keyq_t;
 
-/* Empty the ring and cap it at limit events (at most KEYQ_SIZE). */
-void keyq_init(keyq_t *q, unsigned limit);
+/* Empty the ring over the caller's storage of size events (a power of two)
+ * and cap it at limit events (at most size). */
+void keyq_init(keyq_t *q, keyq_event_t *storage, unsigned size, unsigned limit);
 
 /* Append an event; returns 0 when the ring already holds limit events. */
 int keyq_push(keyq_t *q, uint64_t due, int key, int down);

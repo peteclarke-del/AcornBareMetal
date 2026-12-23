@@ -3,11 +3,11 @@
 #include "acorn_cpu.h"
 #include "audio_ring.h"
 #include "elk_exp.h"
-#include "keyq.h"
 #include "elk_tape.h"
 #include "elk_text.h"
 #include "elk_timing.h"
 #include "elk_ula.h"
+#include "keyq.h"
 
 #include <qe6502/qe6502.h>
 
@@ -66,6 +66,7 @@ struct elk_machine
 
     uint8_t keys[14];
     keyq_t keyq;
+    keyq_event_t keyq_ev[KEY_EVENTS];
     uint64_t ev_last_due;
     uint64_t pressed_at[ELK_KEY_COUNT];
 
@@ -501,7 +502,7 @@ elk_machine_t *elk_machine_create(void)
     elk_exp_init(&m->exp);
     elk_tape_init(&m->tape);
     elk_text_reset(&m->text);
-    keyq_init(&m->keyq, KEY_EVENTS);
+    keyq_init(&m->keyq, m->keyq_ev, KEY_EVENTS, KEY_EVENTS);
     m->last_irq = -1;
     m->last_nmi = -1;
     return m;
@@ -529,7 +530,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
         elk_text_reset(&m->text);
         elk_ula_reset(&m->ula, 1);
         memset(m->keys, 0, sizeof(m->keys));
-        keyq_init(&m->keyq, KEY_EVENTS);
+        keyq_init(&m->keyq, m->keyq_ev, KEY_EVENTS, KEY_EVENTS);
     }
     else
     {
