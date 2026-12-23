@@ -130,6 +130,8 @@ int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
     {
         return wd1770_take_dirty(&machine->wdc, drive);
     }
+    /* The 8271 keeps its flag in its own drive state, not behind the shared
+     * WD1770 helper. */
     dirty = machine->fdc.drive[drive].dirty;
     machine->fdc.drive[drive].dirty = 0;
     return dirty;
