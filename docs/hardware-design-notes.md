@@ -190,3 +190,281 @@ board has 27 ohm series resistors on the USB lines; the RP2350 requires them
 serial lead on the test bench, so the firmware writes diagnostics to the
 USB vendor interface (the emulator stores them on the SD card), and the GP0 and
 GP1 header remains for a lead if one is ever fitted.
+
+## 4. Board A: the universal input bridge
+
+### Requirements
+
+| Item | Decision |
+| --- | --- |
+| Controller module | Socket for Pico, Pico 2 or Pico 2 W |
+| First target | Pico 2 W |
+| Keyboard | Original, unmodified machine keyboard on its original cable |
+| Machines | Electron first; BBC B, Master 128, Master Compact and Atom later |
+| Pi connection | USB device to the Pi's USB host, on the module's micro-USB |
+| USB shape | Composite: boot-protocol HID keyboard plus a vendor interface |
+| Bluetooth | Pico 2 W only: HID host for keyboards, mice and gamepads |
+| Bluetooth audio | Pico 2 W only; optional, high latency |
+| Mouse circuit | None on revision 1; a USB or Bluetooth mouse goes through the Pi |
+| Joystick | Later adapter, on the spare ADC pins |
+| Mounting | Compact PCB inside the Electron case |
+| Expansion | A reserved connector for a future controller |
+
+The wired keyboard path is built and proved first. Bluetooth is a later,
+optional part of the same protocol.
+
+### USB shape
+
+The Pico is a USB device and the Pi is the host. Circle on the Pi has no
+Bluetooth, so everything wireless reaches the Pi through this one link. The
+device is composite: a boot-protocol HID keyboard that works on any host with
+no driver, and a vendor interface (class 0xFF) that carries the matrix state,
+LED state, Bluetooth sources, audio and the AHAL management messages. Circle
+needs a small patch to bind a driver to the vendor interface; the shape is in
+the [bridge protocol](input-bridge-protocol.md).
+
+### Block diagram
+
+```text
+ Pi USB-A                                   original keyboard
+    | micro-USB cable                        (22-way ribbon etc.)
+    v                                              ^
++---+-----------+                                  |
+| Pico module   |  VBUS 5 V    +----------+    +---+--------------+
+| RP2040/RP2350 +------------->| polyfuse |--->| machine adapter  |
+|               |              +----------+    | (connector,      |
+|  GPIO 0..22   |                              |  pull-ups, FETs) |
+|  GPIO 26..28  |  3.3 V logic                 +---+--------------+
+|               |      |                           ^   ^
+|  radio (2 W)  |      v                           |   | 40-way
++---+-----------+  +---------+  +---------+  +-----+-+ | standard
+    |              | 74HC    |  | 74LVC   |  | BSS138| | adapter
+    | PIO / GPIO   | 595 x2  |  | 245 +   |  | x4    | | connector
+    +------------->| scan    |  | 74HC165 |  | LED   | |
+    |              | drive   |  | sense   |  | sink  | |
+    |              +----+----+  +----+----+  +---+---+ |
+    |                   |            ^           |     |
+    |                   +------------+-----------+-----+
+    |   BREAK, AUX0, AUX1, ID I2C, BOOTSEL button, status LED
+    +--> direct to the 40-way connector or board features
+```
+
+### Pin allocation
+
+The Pico module's header exposes 26 GPIOs on every variant. The table is the
+allocation intent; the firmware profile may use a spare differently, and the
+protocol document lists the GPIO each profile drives (section 14 of the
+[bridge protocol](input-bridge-protocol.md)).
+
+| GPIO | Function | Direction | Notes |
+| --- | --- | --- | --- |
+| 0 | UART TX | Out | Debug header, the stdio default (V) |
+| 1 | UART RX | In | Debug header |
+| 2 | SCAN_SER | Out | Serial data to the scan shift registers |
+| 3 | SCAN_SRCLK | Out | Shift clock |
+| 4 | SCAN_RCLK | Out | Latch clock |
+| 5 | SCAN_OE_N | Out | Output enable; external pull-up so scan lines are off at power-up |
+| 6 | SENSE_DATA | In | Serial data from the sense shift register |
+| 7 | SENSE_CLK | Out | Shift clock |
+| 8 | SENSE_LOAD_N | Out | Parallel load |
+| 9 | LED0 | Out | Through a FET to connector pin LED0 (Electron caps lock) |
+| 10 | LED1 | Out | Through a FET (BBC and Master shift lock) |
+| 11 | LED2 | Out | Through a FET (BBC cassette motor, Master power) |
+| 12 | LED3 | Out | Through a FET, spare |
+| 13 | BRK | In | BREAK; external 10 kohm pull-up to 3.3 V |
+| 14 | ID_SDA | In/out | I2C to the adapter's identification EEPROM |
+| 15 | ID_SCL | Out | I2C clock |
+| 16 | AUX0 | In/out | Direct 3.3 V; the BBC 1 MHz clock (PIO) |
+| 17 | AUX1 | In/out | Direct 3.3 V |
+| 18 | PAIR | In | Pairing button to ground, with an external pull-up |
+| 19 | STATUS | Out | Status LED |
+| 20 to 22 | Spare | | Test points |
+| 26 to 28 | ADC0 to ADC2 | In | Reserved for a joystick adapter; not 5 V tolerant (V) |
+| 23, 24, 25, 29 | Internal | | Not on the header. The Pico 2 W radio: power, data and interrupt, chip select, clock |
+
+Everything on GP0 to GP22 is a 3.3 V signal. The buffers and FETs
+sit between these pins and every 5 V line. Two pins are the debug UART, eighteen
+carry the interface, three are spare and three are held for the joystick.
+
+### Standard adapter connector
+
+A 40-way, 2 by 20, 0.1 inch shrouded and keyed header on Board A, with a ribbon
+to a machine adapter (or the adapter plugs straight on). It is sized for the
+most demanding keyboard, the Master 128 raw matrix (section 5), which needs 15
+scan lines, 8 sense lines, 3 LEDs and BREAK (V: Master Series Service Manual).
+The pin order is design intent and is fixed when the first PCB is laid out.
+
+| Pins | Signal | Direction (Board A) | Level | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | +5V | Out | 5 V | From VBUS through a 0.5 A resettable fuse; keyboard supply only |
+| 2 | +3V3 | Out | 3.3 V | For adapter logic and the ID EEPROM; under 50 mA |
+| 3, 12, 21, 30, 38 | GND | | 0 V | One close to each group |
+| 4 to 11 | S0 to S7 | Out | Open drain, 5 V pull-up on the adapter or keyboard | Scan lines, active low |
+| 13 to 20 | S8 to S15 | Out | As above | Scan lines |
+| 22 to 29 | R0 to R7 | In | 5 V in, buffered to 3.3 V | Sense lines, normally pulled up by the keyboard or adapter |
+| 31 to 34 | LED0 to LED3 | Out | Open drain, sinks to ground | LED cathode side; the supply is on the keyboard or adapter |
+| 35 | BRK | In | 3.3 V | Adapter pulls it low through the BREAK switch; the pull-up is on Board A |
+| 36, 37 | AUX0, AUX1 | In/out | 3.3 V | Direct from GPIO 16 and 17 through 100 ohm series resistors |
+| 39, 40 | ID_SDA, ID_SCL | In/out | 3.3 V | Adapter identification EEPROM (a 24-series I2C part); Board A pulls both up |
+
+The adapter identification lets the firmware choose the profile without a
+setting and refuse a profile that does not match the adapter. EEPROM contents
+and I2C address are specified before the first adapter is built.
+
+### Circuits
+
+Scan drive. Two 74HC595 shift registers at 3.3 V hold the 16 scan bits. Each
+output goes to an open-drain buffer (a 74LVC07 class part, U: not read), so a
+line is either pulled low or released, and the 5 V pull-up sits with the
+keyboard or on the adapter. Open drain is the safe choice for every machine:
+the Electron matrix is diode isolated and does not mind, and the Master's raw
+matrix has no diodes, where a push-pull high line and a low line through two
+pressed keys would fight. The 595's output enable is held off by a pull-up
+until the firmware starts.
+
+Sense. Eight sense lines go through a 74LVC245 at 3.3 V, whose inputs accept
+5.5 V (V: TI SN74LVC245A), into a 74HC165 parallel-in shift register at 3.3 V.
+The firmware clocks the pair with PIO at 5 MHz, 24 bits in about 5 us (D). The
+74HC595 and 74HC165 datasheets guarantee 5 MHz at a 2 V supply and 25 MHz at
+4.5 V and give no figure at 3.3 V (V: TI SN74HC595, SN74HC165), so 5 MHz is the
+safe start and a faster clock is tried on the built board. A full matrix scan
+is under a millisecond, and the first target is about 1 kHz for the whole
+matrix (to be measured once the circuit exists).
+
+The Electron sense margin is thin (D). A pressed key pulls the row low through
+the series diode: the driver's low level plus one diode drop is about 0.1 V
+plus 0.6 V at 0.33 mA of pull-up current, against a 0.8 V VIL for both a 3.3 V
+74LVC and a 5 V 74AHCT input (V: TI datasheets). Diode orientation and drop are
+U. If the margin proves too small on a real keyboard, the option is a
+comparator or Schmitt-trigger input on the sense lines. This is item 3 of
+section 12.
+
+LED sink. Each LED line is a BSS138 or similar logic-level N-channel FET
+(U: part not chosen) with its gate on a GPIO and its drain on the connector
+pin. The Electron caps LED is 470 ohm from +5 V, so the sink current is about
+6 mA for a red LED (D).
+
+BREAK. The Electron BREAK pin is a switch to 0 V with no pull-up on the keyboard
+(V: Electron Service Manual). Board A supplies a 10 kohm pull-up to 3.3 V, so
+the line never reaches 5 V.
+
+Fixed-direction buffers only. Auto-direction translators fit these lines
+badly: the TXB0108 requires external resistors above 50 kohm and the Electron
+keyboard has 15 kohm pull-ups (V: TI TXB0108 datasheet, section 7.3.5), and
+the TXS0108E's edge accelerators misbehave on resistive pull-ups (D from the
+TI text). An MCP23017 I2C expander is not used: its logic high is 0.8 times VDD,
+so at 5 V it would not accept 3.3 V I2C, and at 3.3 V its inputs are not 5 V
+tolerant (V: Microchip DS20001952).
+
+### Candidate parts
+
+| Function | Candidate | Reason | Status |
+| --- | --- | --- | --- |
+| Controller | Pico 2 W (RP2350 plus CYW43439) | One footprint covers Pico, Pico 2 and Pico 2 W; Bluetooth on one module | V |
+| Scan register | 74HC595, two | 16 outputs from 3 GPIO, 2 V to 6 V supply (V: TI SN74HC595) | V |
+| Scan driver | 74LVC07 or 74AHC07, three | Open-drain outputs for diode-free matrices | U |
+| Sense buffer | 74LVC245, one | 5.5 V tolerant inputs at 3.3 V (V: TI SN74LVC245A) | V |
+| Sense register | 74HC165, one | Parallel in, serial out, 2 V to 6 V (V: TI SN74HC165) | V |
+| LED sink | BSS138 or 2N7002, four | Logic-level FET | U |
+| Adapter ID | 24-series I2C EEPROM | Holds profile and revision | U |
+| Fuse | 0.5 A hold resettable fuse | Keyboard supply | D |
+| Protection | Low-capacitance TVS array, one per connector | ESD from the cable | U |
+| Connector | 2 by 20 shrouded keyed header, 0.1 inch | Reversal proof ribbon | D |
+
+A 3.3 V push-pull output has VOH of at least 2.62 V (V: RP2350 datasheet,
+table 1683), which a 74AHCT input accepts (VIH 2 V, V: TI SN74AHCT245). An
+AHCT part at 5 V is the choice wherever a 3.3 V GPIO must drive a 5 V device
+with a push-pull line. HC parts at 5 V are not safe from 3.3 V (VIH is 0.7
+times VCC), and HC parts at 3.3 V have inputs that are not 5 V tolerant.
+
+### Power and protection
+
+| Load | Current |
+| --- | --- |
+| Pico 2 W module, estimate until measured | 150 mA peak (U) |
+| Electron keyboard: four 15 kohm pull-ups plus the caps LED | about 8 mA (D) |
+| Master 128 keyboard: eight row pull-ups and three LEDs | about 20 mA (U) |
+| BBC keyboard board: Schottky TTL, three LEDs | 30 to 90 mA (U) |
+| Board A logic | a few mA |
+
+The total from the Pi's USB port stays below 250 mA in every case (D, pending
+measurement of the radio and of the BBC keyboard board). That is inside the
+500 mA nominal per USB 2.0 port and the Pi's total limits: 1.2 A on the Pi 3B+
+and 4, 1.6 A on the Pi 5 and Pi 500 with a 5 A supply and 600 mA with a 3 A
+supply (V: Raspberry Pi documentation, power supplies). The bridge's USB
+descriptor declares `bMaxPower` 250 mA, which covers this budget; the protocol
+document explains the value.
+
+Protection, all design practice and to be reviewed:
+
+- A 0.5 A resettable fuse on the 5 V feed to the keyboard connector.
+- A 100 ohm to 330 ohm series resistor on every line that leaves the board.
+- A TVS array or clamp diodes at each connector.
+- 100 nF at every chip and 10 uF per supply branch.
+- A keyed shrouded header so the ribbon cannot be inserted reversed.
+- No GPIO sees 5 V, so a wiring fault on the keyboard side cannot reach the
+  module through a pad that is only 5 V tolerant with power on.
+
+### Bluetooth host and audio source (Pico 2 W)
+
+The Pico 2 W is a Bluetooth host for wireless keyboards, mice and gamepads and
+forwards them over USB as separate tagged sources. It does not act as a
+Bluetooth keyboard to anything. Pairing starts from the F11 menu over the
+management channel, or from the PAIR button on GPIO 18. Bonds are kept in the
+Pico's flash.
+
+A Bluetooth HID link runs at connection intervals of 7.5 to 15 ms against about
+1 ms for the wired keyboard (S), so wireless input is usable but is not the
+reference path.
+
+The Pico 2 W can also act as an A2DP source and play the emulator's sound on
+Bluetooth speakers or headphones. The Pi sends PCM over the vendor interface,
+which works on every supported board (Circle's own USB audio driver is built
+for the Pi 4 only, V). The Pico encodes SBC and streams it. A2DP typically adds
+100 to 250 ms (S), so sound lags the picture; HDMI sound stays the default and
+the menu marks the Bluetooth choice as high latency. Running A2DP and the HID
+host on one radio may raise HID latency; that is measured, not assumed.
+
+The radio and the metal around it. The module's antenna must sit at a board
+edge with the 14 mm by 9 mm keep-out clear of copper, and the datasheet says
+not to enclose the board in metal (V: Pico 2 W datasheet, section 2.2.1). The
+carrier PCB places the module on an edge, with no ground pour or components
+under the keep-out.
+
+### Mechanical notes for the Electron case
+
+- The Electron is about 343 mm wide, 160 mm deep and 60 mm high outside
+  (S: museum catalogue entries). The motherboard is about 254 mm by 143 mm.
+  The internal cavity is not published, so every internal dimension is U and is
+  measured on the machine.
+- The case has two mouldings joined by four screws, with the keyboard on the top
+  half and the circuit boards in the base, connected by a short ribbon cable
+  (V: Electron Service Manual, section 4). Board A takes the place of the
+  main board at the keyboard end of that cable.
+- The service manual's parts list has no metal radio-frequency screen, so a
+  metal shield over the board is unconfirmed (U). If one exists, or the keyboard
+  has a metal plate, the antenna end of the Pico 2 W must project outside it.
+- The Pi 500 is 286 mm by 122 mm and cannot go inside an Electron case; the
+  Pi 4 (about 85 mm by 56 mm, U for the exact outline) might. The Pico module
+  footprint is 21 mm by 51 mm.
+- Board A keeps the original 22-way pin 1 to 22 order, so the original ribbon plug
+  fits and the machine can be restored.
+
+### Bill of materials
+
+| Item | Qty | Notes |
+| --- | --- | --- |
+| Pico 2 W (or Pico, Pico 2) | 1 | 2 by 20 socket, or castellated pads |
+| 74HC595 | 2 | SOIC or TSSOP |
+| 74LVC07 class open-drain buffer | 3 | U: part not read |
+| 74LVC245 | 1 | |
+| 74HC165 | 1 | |
+| Logic-level N-FET | 4 | U |
+| 2 by 20 shrouded header | 1 | Standard adapter connector |
+| 22-way keyboard connector | 1 per Electron adapter | U: maker, pitch and mating plug measured on the cable |
+| Resettable fuse 0.5 A | 1 | |
+| TVS array | 1 to 2 | U |
+| Pull-ups, series resistors, capacitors | 30 or so | Values set at layout |
+| Tact switch | 1 | Pairing |
+| LED | 1 | Status |
+| Pin header, 2 by 3 | 1 | Debug UART and spare |
