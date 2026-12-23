@@ -1,4 +1,4 @@
-/* Unit tests for the frame rate counter. */
+/* Unit tests for the frame rate counter and its overlay. */
 #include "bbc_fps.h"
 
 #include <stdio.h>
@@ -77,9 +77,115 @@ static void test_rate(void)
     CHECK(run(&fps, &t, 25, 1, 0) == 1 && strcmp(fps.text, "50.0") == 0);
 }
 
+#define CELL_W 8
+#define CELL_H 16
+
+static char seen[16];
+static unsigned seen_n;
+
+/* Every pixel is ink except the cell's first column. */
+static int glyph(void *context, char c, unsigned x, unsigned y)
+{
+    (void)context;
+    if (x == 0 && y == 0 && seen_n < sizeof(seen) - 1) {
+        seen[seen_n++] = c;
+    }
+    return x != 0;
+}
+
+#define PAPER 0x00u
+#define INK 0x07u
+#define LATE 0x01u
+
+static void test_draw(unsigned bytes, unsigned scale)
+{
+    enum { W = 640, H = 512 };
+    static uint8_t px[W * H * 4];
+    bbc_fps_surface_t s = {px, W * bytes, bytes, W, H};
+    bbc_fps_style_t st = {INK, LATE, PAPER, CELL_W, CELL_H, scale, glyph,
+                          NULL};
+    bbc_fps_t fps;
+    unsigned panel_w = (4 * CELL_W + 4) * scale;
+    unsigned panel_h = (CELL_H + 4) * scale;
+    unsigned x0 = W - 4 * scale - panel_w;
+    unsigned y0 = 4 * scale;
+    unsigned ink = 0;
+    unsigned paper = 0;
+    unsigned outside = 0;
+    uint64_t t = 0;
+
+    bbc_fps_reset(&fps);
+    memset(px, 0xAA, sizeof(px));
+    bbc_fps_draw(&s, &st, &fps, W, 0);
+    CHECK(px[0] == 0xAA && px[(W - 1) * bytes] == 0xAA);
+
+    (void)bbc_fps_field(&fps, t, 1, 0);
+    run(&fps, &t, 50, 1, 0);
+    seen_n = 0;
+    memset(seen, 0, sizeof(seen));
+    bbc_fps_draw(&s, &st, &fps, W, 0);
+    CHECK(strcmp(seen, "50.0") == 0);
+    for (unsigned y = 0; y < H; y++) {
+        for (unsigned x = 0; x < W; x++) {
+            uint32_t v = px[((size_t)y * W + x) * bytes];
+            int in = x >= x0 && x < x0 + panel_w && y >= y0 &&
+                     y < y0 + panel_h;
+
+            if (!in) {
+                outside += v != 0xAA;
+            } else if (v == INK) {
+                ink++;
+            } else if (v == PAPER) {
+                paper++;
+            } else {
+                outside++;
+            }
+        }
+    }
+    CHECK(outside == 0);
+    /* Seven of every eight columns of each cell are ink. */
+    CHECK(ink == 4u * 7u * CELL_H * scale * scale);
+    CHECK(ink + paper == panel_w * panel_h);
+    /* Nothing else was touched, and the panel sits at the top right. */
+    CHECK(px[((size_t)y0 * W + x0) * bytes] == PAPER);
+    CHECK(px[((size_t)(y0 + panel_h - 1) * W + x0 + panel_w - 1) * bytes] ==
+          PAPER);
+    CHECK(px[((size_t)(y0 + 2 * scale) * W + x0 + 3 * scale) * bytes] == INK);
+
+    /* The panel area is what draw() covers. */
+    {
+        bbc_fps_rect_t r = {0};
+
+        CHECK(bbc_fps_panel(&s, &st, &fps, W, 0, &r) == 1);
+        CHECK(r.x == x0 && r.y == y0 && r.w == panel_w && r.h == panel_h);
+    }
+
+    /* A late second draws in the other colour. */
+    run(&fps, &t, 50, 1, 1);
+    CHECK(fps.red == 1);
+    bbc_fps_draw(&s, &st, &fps, W, 0);
+    CHECK(px[((size_t)(y0 + 2 * scale) * W + x0 + 3 * scale) * bytes] ==
+          LATE);
+    CHECK(px[((size_t)y0 * W + x0) * bytes] == PAPER);
+
+    /* A panel that does not fit is not drawn. */
+    memset(px, 0xAA, sizeof(px));
+    bbc_fps_draw(&s, &st, &fps, 20, 0);
+    CHECK(px[0] == 0xAA);
+    {
+        bbc_fps_rect_t r;
+
+        CHECK(bbc_fps_panel(&s, &st, &fps, 20, 0, &r) == 0);
+    }
+}
+
 int main(void)
 {
     test_rate();
+    for (unsigned bytes = 1; bytes <= 4; bytes *= 2) {
+        test_draw(bytes, 1);
+        test_draw(bytes, 2);
+    }
     if (failures != 0) {
         printf("fps: %d failures\n", failures);
         return 1;
