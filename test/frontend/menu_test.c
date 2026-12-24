@@ -1148,7 +1148,17 @@ static void test_settings_management(void)
     CHECK(screen_has("Save settings") && screen_has("Load saved settings") &&
           screen_has("Restore defaults"));
     go("Restore defaults");
+    snprintf(menu.edit.net.hostname, sizeof(menu.edit.net.hostname), "kept");
+    snprintf(menu.edit.net.password, sizeof(menu.edit.net.password), "secret");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("Enter again to confirm"));
+    press(BBC_MENU_KEY_DOWN, 1);
+    press(BBC_MENU_KEY_UP, 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Enter again to confirm"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(strcmp(menu.edit.net.hostname, "kept") == 0 &&
+          strcmp(menu.edit.net.password, "secret") == 0);
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(has_row("Machine", "BBC Model B"));

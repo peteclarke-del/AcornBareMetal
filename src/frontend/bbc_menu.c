@@ -1693,8 +1693,18 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_LOAD:
         return BBC_MENU_LOAD;
     case I_DEFAULTS:
-        bbc_config_defaults(&menu->edit);
-        bbc_menu_set_status(menu, "Defaults restored. Apply to use them, Save to keep them.");
+        if (!menu->defaults_armed)
+        {
+            menu->defaults_pending = 1;
+            return BBC_MENU_NONE;
+        }
+        {
+            bbc_config_net_t net = menu->edit.net;
+
+            bbc_config_defaults(&menu->edit);
+            menu->edit.net = net;
+        }
+        bbc_menu_set_status(menu, "Defaults restored; network settings kept. Apply to use them, Save to keep them.");
         return BBC_MENU_NONE;
     case I_REMOTE:
         menu->edit.net.remote = !menu->edit.net.remote;
@@ -1742,6 +1752,8 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
         menu->status[0] = '\0';
         return BBC_MENU_NONE;
     }
+    menu->defaults_armed = menu->defaults_pending;
+    menu->defaults_pending = 0;
     switch (key)
     {
     case BBC_MENU_KEY_UP:
@@ -2051,7 +2063,8 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else
     {
-        set_row(r, ROW_ITEM, "Restore defaults", "");
+        set_row(r, ROW_ITEM, "Restore defaults",
+                menu->defaults_pending ? "Enter again to confirm; network kept" : "");
         r->id = I_DEFAULTS;
     }
 }

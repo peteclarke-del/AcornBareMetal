@@ -131,6 +131,8 @@ typedef struct
     int truncated;
 
     char status[BBC_MENU_COLS + 1];
+    /* Restore defaults was chosen once: the next Enter on it does it. */
+    int defaults_pending, defaults_armed;
     char mmb_fault[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
     char board_info[BBC_MENU_COLS + 1];
