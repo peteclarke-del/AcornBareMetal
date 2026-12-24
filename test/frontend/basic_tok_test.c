@@ -101,7 +101,7 @@ static void test_text(void)
     TEXT("PRINT\"PRINT\"", 0xF1, 0x22, 'P', 'R', 'I', 'N', 'T', 0x22);
     TEXT("REM PRINT:X", 0xF4, ' ', 'P', 'R', 'I', 'N', 'T', ':', 'X');
     TEXT("DATA A,\"B:\":PRINT", 0xDC, ' ', 'A', ',', '"', 'B', ':', '"', ':',
-         0xF1);
+         'P', 'R', 'I', 'N', 'T');
     TEXT("ENDPROC", 0xE1);
     TEXT("END", 0xE0);
     TEXT("COUNT", 0x9C);

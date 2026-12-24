@@ -243,14 +243,8 @@ static int tokenise_raw(basic_version_t version, const uint8_t *t, size_t n,
             i += used;
             if (kw->flags & BASIC_KF_LITERAL)
             {
-                int quoted = 0;
-
-                while (i < n && (quoted || t[i] != ':' || kw->token == 0xF4))
-                {
-                    if (t[i] == '"')
-                        quoted = !quoted;
+                while (i < n)
                     put(s, t[i++]);
-                }
             }
             else if (kw->flags & BASIC_KF_FNPROC)
             {
@@ -487,13 +481,13 @@ static int detokenise_line(basic_version_t version, unsigned options,
 {
     size_t i = 0;
     int in_string = 0;
-    int literal = 0; /* 1 after REM, 2 in DATA */
+    int literal = 0; /* after REM or DATA */
 
     while (i < n)
     {
         uint8_t b = t[i++];
 
-        if (literal == 1 || in_string || (literal == 2 && b != ':'))
+        if (literal || in_string)
         {
             if (b == '"')
                 in_string = !in_string;
@@ -505,11 +499,6 @@ static int detokenise_line(basic_version_t version, unsigned options,
         {
             in_string = 1;
             emit(s, '"');
-        }
-        else if (b == ':')
-        {
-            literal = 0;
-            emit(s, ':');
         }
         else if (b == LINE_MARKER)
         {
@@ -532,10 +521,8 @@ static int detokenise_line(basic_version_t version, unsigned options,
             if (!name)
                 return BASIC_E_FORMAT;
             emit_str(s, name);
-            if (b == 0xF4)
+            if (b == 0xF4 || b == 0xDC)
                 literal = 1;
-            else if (b == 0xDC)
-                literal = 2;
         }
         else
             emit_byte(s, options, b, b == '{' && i < n && t[i] == '&');

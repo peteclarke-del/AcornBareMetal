@@ -21,7 +21,7 @@ typedef enum
 #define BASIC_KF_START 0x04   /* the next word is at statement start */
 #define BASIC_KF_FNPROC 0x08  /* the name that follows is not tokenised */
 #define BASIC_KF_LINENO 0x10  /* line numbers follow */
-#define BASIC_KF_LITERAL 0x20 /* REM and DATA: the rest is not tokenised */
+#define BASIC_KF_LITERAL 0x20 /* REM and DATA: the rest of the line is text */
 #define BASIC_KF_PSEUDO 0x40  /* statement form at statement start */
 
 typedef struct
