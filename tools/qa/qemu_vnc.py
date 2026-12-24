@@ -6,7 +6,8 @@ on QEMU's user network with the Pi's port 5900 forwarded to the host. A VNC
 client then checks that a wrong password is refused, logs in, reads the
 screen, types MODE 1 and a red CLS and sees the screen turn red, pastes a
 yellow CLS through the clipboard, opens and closes the run-time menu with
-F11 and Escape, and disconnects. Pictures of each step go to
+F11 and Escape, shows and closes the keyboard overlay with Scroll Lock, and
+disconnects. Pictures of each step go to
 build/qemu-vnc-*.ppm.
 
 Usage: tools/qa/qemu_vnc.py [--headless]
@@ -39,6 +40,7 @@ YELLOW = 0xFFFF00
 MENU_PAPER = 0x000000
 F11 = 0xFFC8
 ESCAPE = 0xFF1B
+SCROLL_LOCK = 0xFF14
 
 
 def descendants(root: int) -> list[int]:
@@ -129,7 +131,7 @@ class Machine:
 
 def make_card(scratch: pathlib.Path) -> None:
     config = scratch / "acorn.ini"
-    config.write_text("machine = modelb\nremote = on\n"
+    config.write_text("machine = modelb\nremote = on\nkeyboard = on\n"
                       f"remote_password = {PASSWORD}\n")
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD),
@@ -218,6 +220,16 @@ def drive(machine: Machine, port: int) -> None:
         client.tap(ESCAPE)
         machine.wait_for("menu: close")
         wait_screen(client, "yellow again",
+                    lambda c: share(c, YELLOW) > 0.8)
+        # Scroll Lock shows the keyboard over the picture; a key closes it.
+        client.tap(SCROLL_LOCK)
+        machine.wait_for("keyboard overlay open")
+        wait_screen(client, "the keyboard",
+                    lambda c: share(c, MENU_PAPER) > 0.05)
+        save(client, "keyboard")
+        client.tap(ord("a"))
+        machine.wait_for("keyboard overlay closed")
+        wait_screen(client, "yellow after the keyboard",
                     lambda c: share(c, YELLOW) > 0.8)
         # A stranger with the wrong password, or none, does not drop the
         # connected viewer.

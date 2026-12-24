@@ -41,6 +41,7 @@ ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
 SLOT_PICTURE = BUILD / "qemu-menu-slots.ppm"
 LIST_PICTURE = BUILD / "qemu-menu-insert.ppm"
 RAM_PICTURE = BUILD / "qemu-menu-ram.ppm"
+OVERLAY_PICTURE = BUILD / "qemu-menu-keys.ppm"
 FAIL_PICTURE = BUILD / "qemu-menu-fail.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
@@ -296,13 +297,33 @@ def change_notices(machine: Machine) -> None:
     machine.key("f11")
     machine.wait_for("menu: open")
     open_page(machine, "display")
-    machine.key("down", 5)
+    machine.key("down", 7)
     machine.key("ret")
     machine.key("ret")
     machine.wait_for("live: notice levels changed")
     machine.key("esc")
     machine.wait_for("menu: close")
     print("ok: a notice level changed from the menu")
+
+
+def check_keyboard_overlay(machine: Machine) -> None:
+    """The Display page switches the overlay on, Scroll Lock shows it and
+    any key closes it."""
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    open_page(machine, "display")
+    machine.key("down", 8)
+    machine.key("ret")
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    machine.key("scroll_lock")
+    machine.wait_for("live: keyboard overlay open")
+    time.sleep(1)
+    machine.command(f'screendump "{OVERLAY_PICTURE}"')
+    time.sleep(1)
+    machine.key("spc")
+    machine.wait_for("live: keyboard overlay closed")
+    print("ok: Scroll Lock shows the keyboard and a key closes it")
 
 
 def count_breaks() -> int:
@@ -370,6 +391,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     time.sleep(3)
     switch_on_fps(machine)
     change_notices(machine)
+    check_keyboard_overlay(machine)
     check_menu_keys(machine)
 
     machine.key("f11")

@@ -2392,6 +2392,7 @@ static void open_overlay(void)
     memset(s_overlay_cell, BBC_MENU_CELL_TEXT, sizeof(s_overlay_cell));
     memset(s_overlay_cell[0], BBC_MENU_CELL_TITLE, BBC_MENU_COLS);
     s_overlay_open = 1;
+    log_notice(BBC_NOTICE_INPUT, "live: keyboard overlay open");
     present_overlay_now();
 }
 
@@ -2401,6 +2402,7 @@ static void close_overlay(void)
     s_usb_keys.modifiers = s_last_report.modifiers;
     memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
     s_overlay_open = 0;
+    log_notice(BBC_NOTICE_INPUT, "live: keyboard overlay closed");
     s_presenter.invalidate();
 }
 
