@@ -1121,6 +1121,34 @@ display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
 is not supported there.
 
+**Cost of the display options.** `src/frontend/bbc_host.c` describes the
+board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges
+whether it holds 50 Hz with an option on. Units are thousands of AArch64
+instructions per 20 ms field. A board's budget is 85% of one core
+(`clock x IPC x 20 ms`); an option fits when `16000 + 1.3 x cost` is within
+it, where 16000 is the busiest option-free machine (Master at the BASIC
+prompt, measured) and 1.3 is the margin on the option's own cost. Options
+that cost nothing are never held back.
+
+| Board | Clock, IPC | Budget | Source |
+| --- | --- | --- | --- |
+| Zero 2 W, unknown | 1.0 GHz, 0.8 | 13.6M | scaled |
+| Pi 3A+, 3B, 3B+ | 1.4 GHz, 0.8 | 19.0M | scaled |
+| Pi 4, 400, CM4 | 1.8 GHz, 1.5 | 45.9M | scaled |
+| Pi 5, 500, CM5 | 2.4 GHz, 2.0 | 81.6M | scaled |
+
+| Option | Cost | Source |
+| --- | --- | --- |
+| Stretch | 10.8M | 4.8M measured at 720p (MODE 7), x2.25 for 1080p |
+| Whole number | 5.4M | 2.38M measured at 720p (MODE 7), x2.25 |
+| Scanlines, light or strong | 1.0M | 0.24M measured at 720p (MODE 2), x4 |
+| Stretch with scanlines | the sum | stretch dims no extra rows at 720p |
+
+The IPC figures are assumptions: only a Pi 4 and a Pi 500 are available to
+test. The 1080p scaling is not measured either, since QEMU draws at 720p.
+Stretch and whole numbers therefore need a Pi 4 or later, scanlines a Pi 3 or
+later, and 4:3 any board.
+
 **Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
 B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no
 key for it) and finds the PC label of a BBC key by searching
