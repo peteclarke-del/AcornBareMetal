@@ -107,6 +107,11 @@ int bbc_romscan_folder(bbc_romscan_t *scan, bbc_romscan_list_fn list,
                        bbc_romscan_read_fn read, void *context,
                        const char *folder, int depth);
 
+/* Add one file by its path, as the folder scan would, without listing
+ * anything. Returns -1 if it cannot be read or is not a ROM image. */
+int bbc_romscan_add_path(bbc_romscan_t *scan, bbc_romscan_read_fn read,
+                         void *context, const char *path);
+
 /* Order the entries by title, then by path. */
 void bbc_romscan_sort(bbc_romscan_t *scan);
 

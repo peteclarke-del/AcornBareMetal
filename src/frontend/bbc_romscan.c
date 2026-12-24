@@ -456,6 +456,34 @@ static void walk_add(void *list, const char *name, int is_dir, size_t size)
     }
 }
 
+int bbc_romscan_add_path(bbc_romscan_t *scan, bbc_romscan_read_fn read,
+                         void *context, const char *path)
+{
+    bbc_romscan_entry_t *e;
+    size_t got = 0;
+
+    if (scan->count == BBC_ROMSCAN_MAX)
+    {
+        scan->truncated = 1;
+        return -1;
+    }
+    e = &scan->entry[scan->count];
+    if (bbc_snprintf(e->path, sizeof(e->path), "%s", path) >=
+            (int)sizeof(e->path) ||
+        read(context, path, scan->buffer, BBC_ROMSCAN_READ, &got) != 0)
+    {
+        return -1;
+    }
+    bbc_romscan_identify(scan->buffer, got, got, &e->info);
+    if (e->info.kind == BBC_ROMSCAN_UNKNOWN)
+    {
+        return -1;
+    }
+    bbc_romscan_classify(e->path, scan->buffer, got, &e->info);
+    scan->count++;
+    return 0;
+}
+
 int bbc_romscan_folder(bbc_romscan_t *scan, bbc_romscan_list_fn list,
                        bbc_romscan_read_fn read, void *context,
                        const char *folder, int depth)

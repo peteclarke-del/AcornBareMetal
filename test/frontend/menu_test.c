@@ -969,6 +969,29 @@ static void test_compatibility(void)
 }
 
 /* A ROM chosen for one machine is flagged on another, and Apply refuses it. */
+/* Apply straight from the main menu reads only the configured ROMs: it
+ * lists no folder, yet still refuses one that does not suit the machine. */
+static void test_apply_without_scan(void)
+{
+    int before;
+
+    open_menu();
+    strcpy(menu.edit.model[BBC_MODEL_MASTER128].system_rom, "roms/BBC B/OS12.ROM");
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    before = lists;
+    choose("Reset");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("Not loaded") && screen_has("not for Master"));
+    CHECK(lists == before);
+    press(BBC_MENU_KEY_ENTER, 1);
+    strcpy(menu.edit.model[BBC_MODEL_MASTER128].system_rom,
+           "roms/BBC Master/MOS320.ROM");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY && lists == before);
+}
+
 static void test_incompatible_configured(void)
 {
     open_menu();
@@ -1214,6 +1237,7 @@ int main(void)
     test_electron_slots();
     test_insert_rom();
     test_compatibility();
+    test_apply_without_scan();
     test_incompatible_configured();
     test_message_box();
     test_usb_keys();

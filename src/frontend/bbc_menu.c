@@ -1036,6 +1036,52 @@ static const char *first_bad_rom(const bbc_menu_t *menu, char *text, size_t cap,
     return why;
 }
 
+/* first_bad_rom for Apply. Without a scan of the card from this opening,
+ * only the configured ROMs are read: scanning the whole card takes tens of
+ * seconds on a large ROM tree. */
+static const char *check_roms(bbc_menu_t *menu, char *text, size_t cap,
+                              const char **name)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    bbc_romscan_t *scan;
+    const char *why;
+
+    if (menu->scanned || menu->read == NULL)
+    {
+        return first_bad_rom(menu, text, cap, name);
+    }
+    scan = malloc(sizeof(*scan));
+    if (scan == NULL)
+    {
+        return NULL;
+    }
+    bbc_romscan_clear(scan);
+    if (m->system_rom[0] != '\0')
+    {
+        (void)bbc_romscan_add_path(scan, menu->read, menu->read_context,
+                                   m->system_rom);
+    }
+    if (m->font_rom[0] != '\0')
+    {
+        (void)bbc_romscan_add_path(scan, menu->read, menu->read_context,
+                                   m->font_rom);
+    }
+    for (int s = 0; s < BBC_MACHINE_SLOT_COUNT; s++)
+    {
+        if (m->slot[s].kind == BBC_SLOT_ROM && m->slot[s].path[0] != '\0')
+        {
+            (void)bbc_romscan_add_path(scan, menu->read, menu->read_context,
+                                       m->slot[s].path);
+        }
+    }
+    menu->scan = scan;
+    why = first_bad_rom(menu, text, cap, name);
+    /* A reason in text outlives the scan; name points into the config. */
+    menu->scan = NULL;
+    free(scan);
+    return why;
+}
+
 /* Describe the ROM list for the log: what is offered and what is unknown. */
 static void log_pick(bbc_menu_t *menu)
 {
@@ -1317,8 +1363,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         const char *name;
         const char *why;
 
-        scan_card(menu);
-        why = first_bad_rom(menu, buffer, sizeof(buffer), &name);
+        why = check_roms(menu, buffer, sizeof(buffer), &name);
         if (why != NULL)
         {
             (void)bbc_snprintf(text, sizeof(text),
