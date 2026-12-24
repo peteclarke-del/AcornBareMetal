@@ -178,6 +178,32 @@ class Client:
             raise CtlError(10, "crc mismatch")
         return crc
 
+    # BASIC -------------------------------------------------------------
+
+    def basic_info(self) -> dict[str, str]:
+        return fields(self.command("basic", "info"))
+
+    def basic_get(self, lines: str | None = None, raw: bool = False) -> bytes:
+        words = ["basic", "get"]
+        if lines:
+            words.append(lines)
+        if raw:
+            words.append("raw")
+        return self.payload(*words)
+
+    def basic_put(self, listing: bytes, force: bool = False, run: bool = False,
+                  raw: bool = False) -> dict[str, str]:
+        """Load a text listing as the program; returns the page, top and size."""
+        words = ["basic", "put", str(len(listing))]
+        for name, on in (("force", force), ("run", run), ("raw", raw)):
+            if on:
+                words.append(name)
+        reply = self.command(*words)
+        if reply == "ok go":
+            self.sock.sendall(listing)
+            reply = self._check(self.line())
+        return fields(reply)
+
     def crc(self, remote: str) -> int:
         return int(fields(self.command("crc", remote))["crc"], 16)
 

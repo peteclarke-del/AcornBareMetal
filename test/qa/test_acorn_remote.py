@@ -94,6 +94,29 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(self.cli("rm", "docs/a.txt").returncode, 0)
         self.assertEqual(self.cli("get", "docs/a.txt").returncode, 1)
 
+    def test_basic(self) -> None:
+        listing = self.root / "prog.bas"
+        listing.write_bytes(b'10PRINT"HI"\n20GOTO10\n')
+        for command in ("pause", "poke 18 0E", "poke 06 00 80"):
+            self.cli(*command.split())
+        for _ in range(50):
+            if "state=paused" in self.cli("status").stdout:
+                break
+            time.sleep(0.05)
+        r = self.cli("basic", "put", str(listing))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "20 bytes at 0E00")
+        self.assertIn("top=0E14", self.cli("basic", "info").stdout)
+        out = self.root / "back.bas"
+        self.assertEqual(self.cli("basic", "get", str(out)).returncode, 0)
+        self.assertEqual(out.read_bytes(), b'10PRINT"HI"\n20GOTO10\n')
+        r = self.cli("basic", "get", "--lines", "20-20", "-")
+        self.assertEqual(r.stdout, "20GOTO10\n")
+        listing.write_bytes(b"10PRINT\n5X\n")
+        r = self.cli("basic", "put", str(listing))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("line 2", r.stderr)
+
     def test_sync(self) -> None:
         src = self.root / "src"
         (src / "sub").mkdir(parents=True)

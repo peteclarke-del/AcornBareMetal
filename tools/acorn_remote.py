@@ -11,6 +11,8 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | sync LOCALDIR REMOTEDIR
+  basic info | basic put FILE [--force] [--run] [--raw]
+  basic get [FILE] [--lines A-B] [--raw] | basic new | basic run
 """
 
 from __future__ import annotations
@@ -94,6 +96,36 @@ def sync(ctl: acorn_ctl.Client, local: pathlib.Path, remote: str) -> int:
     return sent
 
 
+def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    sub = args[0] if args else ""
+    rest = args[1:]
+    flags = {a for a in rest if a.startswith("--") and a != "--lines"}
+    if "--lines" in rest:
+        at = rest.index("--lines")
+        lines = rest[at + 1]
+        rest = rest[:at] + rest[at + 2:]
+    else:
+        lines = None
+    files = [a for a in rest if not a.startswith("--")]
+    if sub == "info":
+        print(" ".join(f"{k}={v}" for k, v in ctl.basic_info().items()))
+    elif sub == "put":
+        done = ctl.basic_put(pathlib.Path(files[0]).read_bytes(),
+                             force="--force" in flags, run="--run" in flags,
+                             raw="--raw" in flags)
+        print(f"{done['bytes']} bytes at {done['page']}")
+    elif sub == "get":
+        text = ctl.basic_get(lines, raw="--raw" in flags)
+        if files and files[0] != "-":
+            pathlib.Path(files[0]).write_bytes(text)
+        else:
+            sys.stdout.buffer.write(text)
+    elif sub in ("new", "run"):
+        print(ctl.command("basic", sub))
+    else:
+        raise acorn_ctl.CtlError(2, "basic info|put|get|new|run")
+
+
 def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
     if command in SIMPLE:
         print(ctl.command(command, *args))
@@ -110,6 +142,8 @@ def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
         run_peek(ctl, args)
     elif command == "dis":
         run_dis(ctl, args)
+    elif command == "basic":
+        run_basic(ctl, args)
     elif command == "sync":
         print(f"{sync(ctl, pathlib.Path(args[0]), args[1])} files sent")
     else:

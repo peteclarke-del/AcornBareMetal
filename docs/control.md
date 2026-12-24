@@ -48,6 +48,9 @@ tools/acorn_remote.py dis C000 8
 tools/acorn_remote.py bp add 0E00
 tools/acorn_remote.py put game.ssd discs/game.ssd
 tools/acorn_remote.py sync ./discs discs
+tools/acorn_remote.py pause
+tools/acorn_remote.py basic put game.bas --run
+tools/acorn_remote.py basic get game.bas
 ```
 
 `sync` sends the files under a local folder that differ in size or CRC from
@@ -116,6 +119,40 @@ While the machine is stopped the picture stays as it was, the sound is silent,
 and the menu and the remote display keep working. Switching the control port
 off, or changing the machine, clears all breakpoints and releases a stopped
 machine.
+
+## BBC BASIC
+
+The Pi tokenises and detokenises BBC BASIC itself, so any client can send a
+plain text listing.
+
+| Command | Reply |
+| --- | --- |
+| `basic info [ii\|iv]` | `ok basic=2\|4 page=HHHH top=HHHH lomem=HHHH vartop=HHHH himem=HHHH` |
+| `basic get [A-B] [ii\|iv] [raw]` | `data N`, the listing, a newline. |
+| `basic put SIZE [force] [run] [ii\|iv] [raw]` | `ok go`; send SIZE bytes of listing; then `ok page=HHHH top=HHHH bytes=N`. |
+| `basic type TEXT` | Type TEXT and Return, as key presses. |
+| `basic new`, `basic run` | Type `NEW` or `RUN` and Return. |
+
+A listing has one numbered line per line, ending in LF, CR LF or CR. REM and
+DATA keep the rest of the line as written, as BASIC stores them. Blank
+lines and a number with no text are skipped. Line numbers must rise and stay
+at or below 32767, and a line may hold 251 bytes once tokenised. The text
+after the number is kept as written, so `10PRINT` and `10 PRINT` list
+differently, as on the machine. BASIC IV (the Master) is the default on the
+Master 128 and BASIC II elsewhere; `ii` and `iv` override it.
+
+`get` and `put` carry bytes a text file cannot hold, those below `&20` and
+above `&7E`, as `{&NN}` and a `{` before `&` as `{&7B}`. `raw` turns that
+off.
+
+`put` writes the program at PAGE, sets TOP, LOMEM, VARTOP and the BASIC stack
+and clears the variable heads, so the machine must be stopped (`pause`) or the
+client must say `force`. The program is refused if it would come within 256
+bytes of HIMEM. `get` reads PAGE to TOP and refuses memory that does not hold
+a program ending in `&0D &FF`.
+
+`make basictok` builds `build/basictool tok|detok IN OUT`, the same
+tokeniser for use without a Pi.
 
 ## Cost
 

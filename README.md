@@ -172,7 +172,8 @@ menu switches between them.
   once it has passed the password check when one is set.
 - A control port (off by default, password protected) lets a client on the
   network stop the machine, step it, set breakpoints and watchpoints, and read
-  and write registers and memory, and move files on the SD card; see
+  and write registers and memory, move files on the SD card, and load or
+  read back a BBC BASIC program as text; see
   [docs/control.md](docs/control.md).
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
