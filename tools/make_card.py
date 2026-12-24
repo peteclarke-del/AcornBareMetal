@@ -17,13 +17,18 @@ machine: the sideways slots hold only what the section names.
 The firmware comes from --firmware DIR, else from build/firmware/, which is
 filled once from the raspberrypi/firmware repository at the revision pinned
 in external/circle/boot/Makefile; the ARM stub is built from Circle's source.
-The kernels are built for each board unless --no-build is given (use the
-images already built) or --kernel, --kernel-pi4 or --kernel-pi5 name them;
-a card then boots only the boards whose kernel was named.
+A board's kernel is built only when it is missing or older than what it is
+built from (src/, the build script, that board's Circle libraries);
+--rebuild builds it anyway, and --no-build uses the images already built.
+--kernel, --kernel-pi4 or --kernel-pi5 name kernels to use instead; a card
+then boots only the boards whose kernel was named.
+
+With --device, the questions and the confirmation come first and the build
+after, so nothing long runs before the card is agreed.
 
 Usage:
   tools/make_card.py [--image build/acorn-card.img] [--size-mb 512]
-      [--firmware DIR] [--no-build] [--no-wifi-driver]
+      [--firmware DIR] [--no-build | --rebuild] [--no-wifi-driver]
       [--kernel FILE] [--kernel-pi4 FILE] [--kernel-pi5 FILE]
       [--roms DIR] [--rom OS12.ROM=PATH] [--rom-tree DIR | --no-rom-tree]
       [--asset-index FILE]
@@ -250,6 +255,35 @@ def kernel_has_driver(kernel: pathlib.Path) -> bool:
     return check_wifi_driver.marker_state(kernel.read_bytes()) != "out"
 
 
+# What a board kernel is built from, besides that board's Circle tree.
+KERNEL_INPUTS = ("src", "test/cpu/klaus2m5", "tools/build_pi_phase0.sh")
+CIRCLE_INPUTS = ("Config.mk", "lib/libcircle.a", "addon/wlan/libwlan.a",
+                 "addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a")
+
+
+def newest_input(board: str) -> float:
+    newest = 0.0
+    for name in KERNEL_INPUTS:
+        path = ROOT / name
+        paths = path.rglob("*") if path.is_dir() else [path]
+        for item in paths:
+            if item.is_file():
+                newest = max(newest, item.stat().st_mtime)
+    circle = ROOT / "build" / f"circle-{board}"
+    for name in CIRCLE_INPUTS:
+        item = circle / name
+        if item.is_file():
+            newest = max(newest, item.stat().st_mtime)
+    return newest
+
+
+def kernel_current(board: str, driver: bool = True) -> bool:
+    """Whether the board's built kernel is newer than everything it is
+    built from."""
+    built = (KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI)[board]
+    return built.is_file() and built.stat().st_mtime >= newest_input(board)
+
+
 def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
     env = dict(os.environ)
     env["WIFI_DRIVER"] = "1" if driver else "0"
@@ -280,8 +314,15 @@ def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
     if not chosen:
         driver = not args.no_wifi_driver
         built = KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI
-        chosen = {b: (built[b] if args.no_build else build_kernel(b, driver))
-                  for b in KERNELS}
+        chosen = {}
+        for board in KERNELS:
+            if args.no_build:
+                chosen[board] = built[board]
+            elif not args.rebuild and kernel_current(board, driver):
+                print(f"{board} kernel is up to date: {built[board]}")
+                chosen[board] = built[board]
+            else:
+                chosen[board] = build_kernel(board, driver)
     for board, kernel in chosen.items():
         if not kernel.is_file():
             raise CardError(f"{kernel}: {board} kernel not found")
@@ -598,11 +639,22 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         if disc and disc.suffix.upper() not in (".SSD", ".DSD"):
             raise CardError(f"{disc}: not an .ssd or .dsd image")
     firmware = firmware_files(args.firmware)
-    kernels = choose_kernels(args)
-    driver = any(kernel_has_driver(k) for k in kernels.values())
+    given = [k for k in (args.kernel, args.kernel_pi4, args.kernel_pi5) if k]
+    if given:
+        for kernel in given:
+            if not kernel.is_file():
+                raise CardError(f"{kernel}: kernel not found")
+        driver = any(kernel_has_driver(k) for k in given)
+    else:
+        driver = not args.no_wifi_driver
     roms = find_roms(args)
     if should_prompt(args):
         prompt_settings(args, bootable_machines(roms), wifi=driver)
+    if args.device and not args.yes:
+        node = find_device(args.device, args.force_large)[1]
+        confirm_device(node)
+        args.yes = True
+    kernels = choose_kernels(args)
     if open_remote(args):
         print("warning: the remote display is on without a password; "
               "anyone on the network can connect (--remote-password sets "
@@ -787,6 +839,23 @@ def find_device(device: str, force_large: bool,
     return resolved, node
 
 
+def confirm_device(node: dict) -> None:
+    """Ask before the card is erased. "yes" or the device path agrees;
+    anything else asks again, three times at most."""
+    path = str(node.get("path", ""))
+    print(f"target: {describe(node)}")
+    print("everything on it will be erased")
+    for _ in range(3):
+        typed = input(f"erase {path}? type yes to go on, no to stop: ")
+        typed = typed.strip()
+        if typed.lower() in ("yes", "y") or typed == path:
+            return
+        if typed.lower() in ("no", "n", ""):
+            break
+        print(f"'{typed}' is not yes or no")
+    raise CardError("not confirmed; nothing was written")
+
+
 def write_device(image: pathlib.Path, device: str, yes: bool,
                  force_large: bool, devices: list[dict] | None = None) -> None:
     if not image.is_file():
@@ -796,12 +865,10 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
     size = image.stat().st_size
     if size > int(node.get("size") or 0):
         raise CardError(f"{device} is smaller than the image")
-    print(f"target: {describe(node)}")
-    print("everything on it will be erased")
     if not yes:
-        typed = input(f"type {resolved} to confirm: ").strip()
-        if typed != str(resolved):
-            raise CardError("not confirmed")
+        confirm_device(node)
+    else:
+        print(f"target: {describe(node)}")
     # The card may have been swapped or mounted while the prompt waited:
     # check it again, open it exclusively (which fails while anything has
     # it mounted) and make sure it is still the same device.
@@ -899,6 +966,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="Pi 5 and 500 kernel_2712.img to use")
     p.add_argument("--no-build", action="store_true",
                    help="use the images already under build/pi-phase0-*")
+    p.add_argument("--rebuild", action="store_true",
+                   help="build the kernels even when they are up to date")
     p.add_argument("--no-wifi-driver", action="store_true",
                    help="build the kernels without Circle's Wi-Fi driver "
                    "(GPL-2-only), so the card can be shared; no Wi-Fi setup")

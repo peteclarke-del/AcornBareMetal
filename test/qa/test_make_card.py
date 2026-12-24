@@ -396,7 +396,7 @@ class WifiDriverChoice(unittest.TestCase):
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     chosen = make_card.choose_kernels(
-                        card_args("--no-wifi-driver"))
+                        card_args("--no-wifi-driver", "--rebuild"))
                     kept = make_card.choose_kernels(
                         card_args("--no-wifi-driver", "--no-build"))
             finally:
@@ -430,6 +430,112 @@ class WifiDriverChoice(unittest.TestCase):
                 make_card.subprocess.run, make_card.KERNEL_BUILT["pi4"] = saved
         self.assertTrue(calls)
         self.assertTrue(all(w == "1" for w in calls), calls)
+
+
+class KernelReuse(unittest.TestCase):
+    """A kernel is rebuilt only when something it is built from is newer."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = pathlib.Path(self.tmp.name)
+        self.source = root / "src"
+        self.source.mkdir()
+        (self.source / "a.c").write_text("int a;\n")
+        self.kernel = root / "kernel8-rpi4.img"
+        self.kernel.write_bytes(DRIVER_OUT)
+        self.saved = (make_card.KERNEL_INPUTS, make_card.CIRCLE_INPUTS,
+                      dict(make_card.KERNEL_BUILT))
+        make_card.KERNEL_INPUTS = (str(self.source),)
+        make_card.CIRCLE_INPUTS = ()
+        make_card.KERNEL_BUILT["pi4"] = self.kernel
+
+    def tearDown(self):
+        (make_card.KERNEL_INPUTS, make_card.CIRCLE_INPUTS, built) = self.saved
+        make_card.KERNEL_BUILT.clear()
+        make_card.KERNEL_BUILT.update(built)
+        self.tmp.cleanup()
+
+    def age(self, path, seconds):
+        when = path.stat().st_mtime - seconds
+        os.utime(path, (when, when))
+
+    def test_a_kernel_newer_than_its_sources_is_current(self):
+        self.age(self.source / "a.c", 60)
+        self.assertTrue(make_card.kernel_current("pi4"))
+
+    def test_a_changed_source_makes_it_stale(self):
+        self.age(self.kernel, 60)
+        self.assertFalse(make_card.kernel_current("pi4"))
+
+    def test_a_missing_kernel_is_stale(self):
+        self.kernel.unlink()
+        self.assertFalse(make_card.kernel_current("pi4"))
+
+    def test_choose_kernels_builds_only_stale_boards(self):
+        built = []
+        with mock.patch.object(make_card, "kernel_current",
+                               side_effect=lambda b, d: b != "pi3"), \
+                mock.patch.object(make_card, "build_kernel",
+                                  side_effect=lambda b, d: built.append(b)
+                                  or self.kernel), \
+                contextlib.redirect_stdout(io.StringIO()):
+            make_card.choose_kernels(card_args())
+        self.assertEqual(built, ["pi3"])
+
+    def test_rebuild_builds_every_board(self):
+        built = []
+        with mock.patch.object(make_card, "kernel_current",
+                               return_value=True), \
+                mock.patch.object(make_card, "build_kernel",
+                                  side_effect=lambda b, d: built.append(b)
+                                  or self.kernel), \
+                contextlib.redirect_stdout(io.StringIO()):
+            make_card.choose_kernels(card_args("--rebuild"))
+        self.assertEqual(sorted(built), ["pi3", "pi4", "pi5"])
+
+
+class Confirm(unittest.TestCase):
+    NODE = disk(path="/dev/sdx")
+
+    def confirm(self, *answers):
+        with mock.patch("builtins.input", side_effect=list(answers)) as asked, \
+                contextlib.redirect_stdout(io.StringIO()):
+            try:
+                make_card.confirm_device(self.NODE)
+                return True, asked.call_count
+            except make_card.CardError:
+                return False, asked.call_count
+
+    def test_yes_goes_on(self):
+        self.assertEqual(self.confirm("yes"), (True, 1))
+        self.assertEqual(self.confirm("Y"), (True, 1))
+
+    def test_the_device_path_goes_on(self):
+        self.assertEqual(self.confirm("/dev/sdx"), (True, 1))
+
+    def test_a_typo_asks_again(self):
+        self.assertEqual(self.confirm("syes", "yes"), (True, 2))
+
+    def test_no_or_enter_stops_at_once(self):
+        self.assertEqual(self.confirm("no"), (False, 1))
+        self.assertEqual(self.confirm(""), (False, 1))
+
+    def test_three_wrong_answers_stop(self):
+        self.assertEqual(self.confirm("a", "b", "c"), (False, 3))
+
+    def test_the_card_is_agreed_before_the_build(self):
+        args = card_args("--device", "/dev/sdx", "--no-prompt")
+        with mock.patch.object(make_card, "firmware_files", return_value=[]), \
+                mock.patch.object(make_card, "find_roms", return_value={}), \
+                mock.patch.object(make_card, "find_device",
+                                  return_value=("/dev/sdx", self.NODE)), \
+                mock.patch("builtins.input", return_value="no"), \
+                mock.patch.object(make_card, "choose_kernels") as kernels, \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(make_card.CardError):
+                make_card.build_image(args)
+        kernels.assert_not_called()
 
 
 class WifiSettings(unittest.TestCase):

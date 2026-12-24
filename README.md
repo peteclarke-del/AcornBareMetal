@@ -252,10 +252,12 @@ only on the machines its folder or its hash names. Without `--rom-tree`, the
 `roms/` folder of the repository is used when it exists; `--no-rom-tree`
 leaves it out. Likewise `mmc/BEEB.MMB` is added when it exists and
 `--no-mmb` leaves it out. The firmware is downloaded once into `build/firmware/` (or use
-`--firmware DIR`) and the ARM stub is built from Circle's source. The
-kernels are built for each board unless `--no-build` uses the images
-already built; `--kernel`, `--kernel-pi4` and `--kernel-pi5` name kernels
-instead, and the card then boots only the boards named.
+`--firmware DIR`) and the ARM stub is built from Circle's source. A
+board's kernel is built only when it is missing or older than what it is
+built from (`src/`, the build script and that board's Circle libraries), so
+a second card takes seconds; `--rebuild` builds them anyway and `--no-build`
+uses the images already built. `--kernel`, `--kernel-pi4` and `--kernel-pi5`
+name kernels instead, and the card then boots only the boards named.
 
 `config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
 otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
@@ -280,12 +282,14 @@ nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
 
-`--device` only accepts a whole, unmounted, removable disk of at most 256 GB,
-and checks that before it builds anything. The build runs as you, so nothing
-under `build/` becomes root's; sudo is asked for only when the card is
-written, which `--write-image IMAGE --device DEV` does alone for an image
-already built. It asks you to type the device name, then verifies what it
-wrote. On other
+`--device` only accepts a whole, unmounted, removable disk of at most 256 GB.
+It checks the disk, asks the questions, then names the disk and asks you to
+type `yes` before anything is built, so nothing long runs before the card is
+agreed; `--yes` skips that. The build runs as you, so nothing under `build/`
+becomes root's; sudo is asked for only when the card is written, which
+`--write-image IMAGE --device DEV` does alone for an image already built. It
+checks the disk again just before writing, then verifies what it wrote. On
+other
 systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
 or balenaEtcher.
 
