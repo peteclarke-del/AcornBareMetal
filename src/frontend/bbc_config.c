@@ -1568,9 +1568,13 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             note(io, "%s not loaded: a cartridge is there", where);
             continue;
         }
-        if ((edge & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
+        if ((edge & (1u << slot)) != 0u && s->kind != BBC_SLOT_EMPTY)
         {
-            note(io, "%s not loaded: its bank is board RAM", s->path);
+            /* The board already made it RAM, with its own locks. */
+            if (s->kind == BBC_SLOT_ROM)
+            {
+                note(io, "%s not loaded: its bank is board RAM", s->path);
+            }
             continue;
         }
         if (s->kind == BBC_SLOT_ROM &&

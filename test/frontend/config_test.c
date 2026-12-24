@@ -470,6 +470,21 @@ static void test_cart_build(void)
     CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
     CHECK(strstr(notes.last, "its bank is board RAM") != NULL);
     acorn_machine_destroy(m);
+
+    /* An ElkSD128 powers on with bank 7 locked, and a RAM slot line for a
+     * bank it provides does not undo that. */
+    m = acorn_machine_create(ACORN_ELECTRON);
+    strcpy(e->fitted[0].id, "elksd128");
+    e->slot[13].kind = BBC_SLOT_EMPTY;
+    e->slot[6].kind = BBC_SLOT_RAM;
+    e->slot[7].kind = BBC_SLOT_RAM;
+    notes.notes = 0;
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(elk_machine_slot_locked(acorn_machine_elk(m), 7));
+    CHECK(!elk_machine_slot_locked(acorn_machine_elk(m), 6));
+    acorn_machine_destroy(m);
+    e->slot[6].kind = BBC_SLOT_EMPTY;
+    e->slot[7].kind = BBC_SLOT_EMPTY;
 }
 
 /* The Master's cartridge slots hold banks 0,1 and 2,3 and take no Plus 1. */
