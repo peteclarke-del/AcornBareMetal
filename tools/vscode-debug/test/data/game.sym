@@ -1,0 +1,5 @@
+; plain symbols
+oswrch = &FFEE
+page   equ $1900
+rom_entry = 0x8000 ; bank=4
+count = 6400
