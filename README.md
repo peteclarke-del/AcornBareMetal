@@ -205,8 +205,16 @@ Build the Pi image with Circle, for one board or for all three:
 ```sh
 make pi-phase0 CIRCLEDIR=/path/to/circle   # the board CIRCLEDIR is configured for
 make pi-kernels                            # Pi 3B+, Pi 4 and Pi 5/500, building Circle as needed
+make release-kernels                       # the same three, without the Wi-Fi driver, in build/release/
 make qemu-pi4                              # start the Pi 4 image in QEMU's raspi4b
 ```
+
+`make pi-kernels` and `make card` build kernels that include Circle's Wi-Fi
+driver, which is GPL-2-only code (see [Licence](#licence)). Those kernels and
+any card built from them are for your own use. For a kernel or card to give to
+others, use `make release-kernels` or `tools/make_card.py --no-wifi-driver`;
+both leave the driver out and check the result. Every kernel logs
+`network: Wi-Fi driver built in` or `not built in` at start-up.
 
 [docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout
 and running the checks on the board.
@@ -261,8 +269,9 @@ characters; without one anyone on the network can connect), the hostname
 (`acorn`) and whether to use Wi-Fi, and if so the network name, the
 passphrase and the country code. The answers go into `config/acorn.ini`; the
 Wi-Fi network goes into `config/wpa_supplicant.conf` as a key hash, never the
-passphrase, with the chip's firmware under `firmware/`. `--no-prompt` skips the
-questions, and nothing is asked when input or output is not a terminal. A card
+passphrase, with the chip's firmware under `firmware/`. The Wi-Fi questions and
+firmware are left out when the kernels have no Wi-Fi driver (`--no-wifi-driver`,
+or prebuilt kernels without it). `--no-prompt` skips the questions, and nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
 
@@ -478,3 +487,9 @@ upstream changes.
 
 The project is intended for release under GPLv3, since Circle is GPLv3. The
 vendored qe6502 core is MIT.
+
+The exception is Circle's Wi-Fi chip driver (`addon/wlan`), which is GPL
+version 2 only or the Lucent Public License. A kernel built with it is for your
+own use only. Kernels and cards meant for sharing are built without it, and
+stay that way until its author's permission is recorded in
+[docs/third-party.md](docs/third-party.md).
