@@ -169,6 +169,8 @@ typedef struct
     bbc_picture_t picture;
     /* A CRT look for the HDMI picture. */
     bbc_scanlines_t scanlines;
+    /* Scroll Lock shows the keyboard overlay. */
+    int keyboard;
     /* What happens to each kind of notice. */
     bbc_notice_levels_t notice;
     bbc_config_net_t net;

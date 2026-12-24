@@ -481,6 +481,10 @@ static int global_setting(bbc_config_t *config, const char *key,
         return bbc_notice_set(&config->notice, (bbc_notice_kind_t)kind,
                               (bbc_notice_level_t)level);
     }
+    if (strcmp(key, "keyboard") == 0)
+    {
+        return parse_remote(value, &config->keyboard);
+    }
     if (strcmp(key, "scanlines") == 0)
     {
         if (equal_nocase(value, "off"))
@@ -844,6 +848,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         : config->picture == BBC_PICTURE_WHOLE ? "whole"
                                                : "4:3",
         "");
+    put(&t, "keyboard = %s%s\n", config->keyboard ? "on" : "off", "");
     put(&t, "scanlines = %s%s\n",
         config->scanlines == BBC_SCANLINES_LIGHT    ? "light"
         : config->scanlines == BBC_SCANLINES_STRONG ? "strong"

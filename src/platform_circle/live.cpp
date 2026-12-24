@@ -16,6 +16,7 @@ extern "C" {
 #include "bbc_toast.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
+#include "bbc_kbdlay.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
 #include "bbc_wifi.h"
@@ -77,6 +78,11 @@ static bbc_config_t s_config;
 static bbc_menu_t s_menu;
 static int s_menu_open;
 static int s_menu_dirty;
+/* The keyboard overlay: the panel is drawn once over the stale picture. */
+static int s_overlay_open;
+static int s_overlay_remote_dirty;
+static char s_overlay_text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
+static uint8_t s_overlay_cell[BBC_MENU_ROWS][BBC_MENU_COLS];
 static void flush_mmb(void);
 static unsigned char s_repeat_usage;
 static int s_repeat_key;
@@ -1330,6 +1336,7 @@ static void open_menu(void)
     if (s_machine == nullptr) {
         bbc_menu_set_status(&s_menu, s_build_note);
     }
+    s_overlay_open = 0;
     s_menu_open = 1;
     s_menu_dirty = 1;
     s_repeat_usage = 0;
@@ -1576,6 +1583,17 @@ static void remote_canvas(void)
 {
     int serving = bbc_remote_serving();
 
+    if (s_overlay_open) {
+        if (serving && (s_overlay_remote_dirty || !s_was_serving)) {
+            bbc_canvas_frame(s_canvas, &s_frame);
+            bbc_canvas_panel(s_canvas, s_overlay_text, s_overlay_cell,
+                             canvas_glyph, &s_canvas_font);
+            bbc_remote_frame();
+            s_overlay_remote_dirty = 0;
+        }
+        s_was_serving = serving;
+        return;
+    }
     if (serving && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
         bbc_canvas_frame(s_canvas, &s_frame);
         if (!s_menu_open && s_machine != nullptr &&
@@ -1614,6 +1632,8 @@ static void remote_canvas(void)
 }
 
 static void menu_key(int key);
+static void open_overlay(void);
+static void close_overlay(void);
 
 static void toggle_menu(void)
 {
@@ -1652,6 +1672,16 @@ static void drain_remote(void)
                    BBC_CHORD_PASS) {
             if (chord == BBC_CHORD_TOGGLE) {
                 toggle_menu();
+            }
+        } else if (s_overlay_open) {
+            /* Any key closes the overlay and is not passed on. */
+            if (down) {
+                close_overlay();
+            }
+        } else if (keysym == BBC_KEYSYM_SCROLL_LOCK) {
+            if (down && s_config.keyboard && !s_menu_open &&
+                s_machine != nullptr) {
+                open_overlay();
             }
         } else if (bbc_keysym_bbc(keysym, &shift) == BBC_KEY_BREAK) {
             break_key(BBC_BREAK_SRC_REMOTE, down);
@@ -1768,6 +1798,9 @@ static void menu_key(int key)
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
                                                          : "4:3");
         break;
+    case BBC_MENU_KEYBOARD:
+        s_config.keyboard = bbc_menu_config(&s_menu)->keyboard;
+        break;
     case BBC_MENU_NOTICES:
         s_config.notice = bbc_menu_config(&s_menu)->notice;
         s_levels = s_config.notice;
@@ -1829,6 +1862,21 @@ static void drain_keys(uint64_t now)
             break_key(BBC_BREAK_SRC_USB, breaking);
         }
         s_last_report = report;
+        if (s_overlay_open) {
+            for (unsigned i = 0; i < 6u; i++) {
+                if (report.keys[i] > 1u && !has_usage(prev.keys, report.keys[i])) {
+                    close_overlay();
+                    break;
+                }
+            }
+            continue;
+        }
+        if (s_config.keyboard && !s_menu_open && s_machine != nullptr &&
+            has_usage(report.keys, BBC_KBDLAY_USB_HOTKEY) &&
+            !has_usage(prev.keys, BBC_KBDLAY_USB_HOTKEY)) {
+            open_overlay();
+            continue;
+        }
         if (alt_m || (has_usage(report.keys, BBC_MENU_USB_HOTKEY) &&
                       !has_usage(prev.keys, BBC_MENU_USB_HOTKEY))) {
             if (s_menu_open) {
@@ -2058,6 +2106,17 @@ public:
      * whole scale of the font that fits. */
     void draw_menu(CBcmFrameBuffer *fb, const bbc_menu_t *menu)
     {
+        draw_panel(fb, menu->text, menu->cell, 1);
+    }
+
+    /* Any text and cell grid of the menu's size as that panel. With clear
+     * set the rest of the screen goes black; otherwise the panel is drawn
+     * over the picture. */
+    void draw_panel(CBcmFrameBuffer *fb,
+                    const char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
+                    const uint8_t cells[BBC_MENU_ROWS][BBC_MENU_COLS],
+                    int clear)
+    {
         uint32_t palette[BBC_CANVAS_COLOURS];
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -2092,15 +2151,17 @@ public:
         }
         x0 = (width - panel_w) / 2u;
         y0 = (height - panel_h) / 2u;
-        /* The menu takes the whole screen: black behind the panel. */
-        for (unsigned x = 0; x < panel_w; x++) {
-            put_pixel(x, 0u, bytes);
-        }
-        for (unsigned y = 0; y < height; y++) {
-            for (unsigned x = 0; x < width; x += panel_w) {
-                unsigned n = width - x < panel_w ? width - x : panel_w;
+        if (clear) {
+            /* The menu takes the whole screen: black behind the panel. */
+            for (unsigned x = 0; x < panel_w; x++) {
+                put_pixel(x, 0u, bytes);
+            }
+            for (unsigned y = 0; y < height; y++) {
+                for (unsigned x = 0; x < width; x += panel_w) {
+                    unsigned n = width - x < panel_w ? width - x : panel_w;
 
-                memcpy(base + y * pitch + x * bytes, s_line, n * bytes);
+                    memcpy(base + y * pitch + x * bytes, s_line, n * bytes);
+                }
             }
         }
         for (unsigned y = 0; y < panel_h; y++) {
@@ -2115,8 +2176,8 @@ public:
                 uint32_t rgb = palette[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)];
 
                 if (in_text && px >= border && col < BBC_MENU_COLS) {
-                    unsigned cell = menu->cell[row][col] & 0x1Fu;
-                    char c = menu->text[row][col];
+                    unsigned cell = cells[row][col] & 0x1Fu;
+                    char c = text[row][col];
 
                     rgb = bbc_canvas_menu_glyph(canvas_glyph, &m_font, c,
                                                 (px - border) % cw, line_y)
@@ -2242,6 +2303,49 @@ static void present_menu_now(void)
     s_menu_dirty = 1;
 }
 
+static int overlay_has(int ikn)
+{
+    return elk_key_from_bbc_ikn(ikn) != ELK_KEY_NONE;
+}
+
+static void present_overlay_now(void)
+{
+    if (s_screen != nullptr) {
+        s_presenter.draw_panel(s_screen, s_overlay_text, s_overlay_cell, 0);
+    }
+    s_overlay_remote_dirty = 1;
+    remote_canvas();
+}
+
+/* The Acorn keyboard with the PC key for each key, over the picture. The
+ * machine keeps running; the picture below stays as it was. */
+static void open_overlay(void)
+{
+    static const unsigned char none[6] = {0, 0, 0, 0, 0, 0};
+
+    bbc_keymap_usb_report(&s_usb_keys, 0, none, machine_key, nullptr);
+    bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
+    bbc_break_clear(&s_chord);
+    if (acorn_machine_kind(s_machine) == ACORN_ELECTRON) {
+        bbc_kbdlay_render(s_overlay_text, overlay_has, "Electron keyboard");
+    } else {
+        bbc_kbdlay_render(s_overlay_text, nullptr, "BBC keyboard");
+    }
+    memset(s_overlay_cell, BBC_MENU_CELL_TEXT, sizeof(s_overlay_cell));
+    memset(s_overlay_cell[0], BBC_MENU_CELL_TITLE, BBC_MENU_COLS);
+    s_overlay_open = 1;
+    present_overlay_now();
+}
+
+static void close_overlay(void)
+{
+    /* Keys still held are not pressed on the machine. */
+    s_usb_keys.modifiers = s_last_report.modifiers;
+    memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
+    s_overlay_open = 0;
+    s_presenter.invalidate();
+}
+
 /* Called once at the start of every field. It does nothing; the QEMU speed
  * check (tools/qemu-plugins/perfprof.c) counts instructions between its
  * calls. */
@@ -2330,6 +2434,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     for (;;) {
         uint64_t now;
         int was_open = s_menu_open;
+        int was_overlay = s_overlay_open;
 
         bbc_perf_mark();
         field_start = now_us();
@@ -2370,7 +2475,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                 bbc_control_tick();
             }
         } else {
-            if (was_open) {
+            if (was_open || (was_overlay && !s_overlay_open)) {
                 s_presenter.invalidate();
                 stop_drawn = 0;
             }
@@ -2393,7 +2498,10 @@ void bbc_live_run(const bbc_live_devices &dev)
                        AUDIO_FIELD * sizeof(s_field_audio[0]));
                 audio = AUDIO_FIELD;
             }
-            if (ran || !stop_drawn) {
+            if (s_overlay_open) {
+                /* The picture below the overlay stays as it was. */
+                remote_canvas();
+            } else if (ran || !stop_drawn) {
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
                 const char *toast = bbc_notice_current(&s_toasts, now_us());

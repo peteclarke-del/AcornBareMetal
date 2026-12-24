@@ -15,6 +15,9 @@
 
 #define BBC_KEYSYM_F11 0xFFC8u
 
+/* Scroll Lock shows the keyboard overlay; it is no BBC key either. */
+#define BBC_KEYSYM_SCROLL_LOCK 0xFF14u
+
 /* A BBC internal key number (row << 4 | column), BBC_KEY_BREAK or
  * BBC_KEY_NONE. *shift is set to 1 if the key needs SHIFT down, 0 if it
  * needs SHIFT up and -1 if the user's own SHIFT is kept. */

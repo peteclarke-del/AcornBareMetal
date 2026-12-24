@@ -361,6 +361,18 @@ static void test_scanlines(void)
     CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
 }
 
+static void test_keyboard_row(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Keyboard overlay") && !bbc_menu_config(&menu)->keyboard);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_KEYBOARD);
+    CHECK(bbc_menu_config(&menu)->keyboard == 1);
+    CHECK(menu.running.keyboard == 1);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_KEYBOARD);
+    CHECK(bbc_menu_config(&menu)->keyboard == 0);
+}
+
 static void test_notices(void)
 {
     open_menu();
@@ -1706,6 +1718,7 @@ int main(void)
     test_fps();
     test_picture();
     test_scanlines();
+    test_keyboard_row();
     test_notices();
     test_board_info();
     test_remote();

@@ -65,4 +65,10 @@ int bbc_canvas_menu_glyph(bbc_canvas_glyph_fn glyph, void *context, char c,
 void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
                      bbc_canvas_glyph_fn glyph, void *context);
 
+/* The same for any text and cell grid of the menu's size. */
+void bbc_canvas_panel(uint8_t *canvas,
+                      const char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
+                      const uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS],
+                      bbc_canvas_glyph_fn glyph, void *context);
+
 #endif

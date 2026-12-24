@@ -171,6 +171,13 @@ menu switches between them.
   rows per source line: a 50 Hz mode with doubled lines, or any picture at a
   scale of 2 or more. At one row per line they do nothing. The remote
   display is not affected.
+- The keyboard overlay ("Keyboard overlay" on the Display page, `keyboard =
+  on`, off by default) lets Scroll Lock, on a USB keyboard or from a remote
+  viewer, show the running machine's keyboard over the picture, each key with
+  the PC key that presses it. The PC keys come from the live key map, so the
+  overlay stays right when the map changes. Any key closes it and is not
+  passed to the machine. The machine keeps running; the picture under the
+  overlay is not redrawn until it closes.
 - The boot screen is a text-art owl with one status line under it, shown
   from the moment the screen starts until the machine runs. Console text
   while it is up (the board line, reading settings, building the machine,

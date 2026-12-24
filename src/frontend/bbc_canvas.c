@@ -80,6 +80,14 @@ int bbc_canvas_menu_glyph(bbc_canvas_glyph_fn glyph, void *context, char c,
 void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
                      bbc_canvas_glyph_fn glyph, void *context)
 {
+    bbc_canvas_panel(canvas, menu->text, menu->cell, glyph, context);
+}
+
+void bbc_canvas_panel(uint8_t *canvas,
+                      const char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
+                      const uint8_t cells[BBC_MENU_ROWS][BBC_MENU_COLS],
+                      bbc_canvas_glyph_fn glyph, void *context)
+{
     enum
     {
         CW = BBC_CANVAS_GLYPH_WIDTH,
@@ -103,8 +111,8 @@ void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
     {
         for (int col = 0; col < BBC_MENU_COLS; col++)
         {
-            unsigned cell = menu->cell[row][col] & 0x1Fu;
-            char c = menu->text[row][col];
+            unsigned cell = cells[row][col] & 0x1Fu;
+            char c = text[row][col];
             unsigned left = x0 + B + (unsigned)col * CW;
             unsigned top = y0 + B + (unsigned)row * CH;
 

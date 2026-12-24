@@ -52,6 +52,7 @@ enum
     I_FPS,
     I_PICTURE,
     I_SCANLINES,
+    I_KEYBOARD,
     I_NOTICE, /* arg is the notice kind */
     I_SAVE,
     I_LOAD,
@@ -283,7 +284,7 @@ enum
     DRIVES_ROWS = 14,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 8,
+    DISPLAY_ROWS = 9,
     SETTINGS_ROWS = 3
 };
 
@@ -1790,6 +1791,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->running.notice = menu->edit.notice;
         return BBC_MENU_NOTICES;
     }
+    case I_KEYBOARD:
+        menu->edit.keyboard = !menu->edit.keyboard;
+        menu->running.keyboard = menu->edit.keyboard;
+        return BBC_MENU_KEYBOARD;
     case I_SCANLINES:
         menu->edit.scanlines = (bbc_scanlines_t)((menu->edit.scanlines + 1) %
                                                  BBC_SCANLINES_COUNT);
@@ -2137,6 +2142,13 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                     : menu->edit.picture == BBC_PICTURE_WHOLE ? "Whole numbers"
                                                               : "4:3");
             r->id = I_PICTURE;
+            return;
+        }
+        if (i == 8)
+        {
+            set_row(r, ROW_TOGGLE, "Keyboard overlay", "");
+            r->id = I_KEYBOARD;
+            r->on = menu->edit.keyboard;
             return;
         }
         if (i == 7)

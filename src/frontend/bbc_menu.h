@@ -77,6 +77,9 @@ typedef enum
     /* A notice level changed: bbc_menu_config()->notice. It applies at
      * once. */
     BBC_MENU_NOTICES,
+    /* The keyboard overlay was switched: bbc_menu_config()->keyboard. It
+     * applies at once. */
+    BBC_MENU_KEYBOARD,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */

@@ -8,6 +8,9 @@
 #define BBC_KBDLAY_COLS 80
 #define BBC_KBDLAY_ROWS 32
 
+/* USB usage of the key that shows the overlay (Scroll Lock). */
+#define BBC_KBDLAY_USB_HOTKEY 0x47u
+
 typedef struct {
     int ikn;            /* BBC key number, 0x100 for BREAK */
     unsigned char x;    /* text column of the left edge */
