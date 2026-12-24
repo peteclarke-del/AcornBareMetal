@@ -228,6 +228,25 @@ def corner_pixels(path: pathlib.Path) -> int:
     return count
 
 
+def title_bar_pixels(path: pathlib.Path) -> int:
+    """Light pixels in the band where the overlay's title bar sits, 640
+    pixels wide and centred, 56 rows down on a 720 line screen. The BASIC
+    prompt leaves that band black."""
+    data = path.read_bytes()
+    fields = data.split(None, 4)
+    width, height = int(fields[1]), int(fields[2])
+    pixels = data[len(data) - width * height * 3:]
+    left = (width - 640) // 2
+    top = (height - 720) // 2 + 56
+    count = 0
+    for y in range(top, top + 18):
+        for x in range(left, left + 640):
+            at = (y * width + x) * 3
+            if min(pixels[at:at + 3]) > 200:
+                count += 1
+    return count
+
+
 def open_page(machine: Machine, page: str) -> None:
     """From the top of the main menu, open one of its pages."""
     machine.key("down", MAIN[page])
@@ -321,6 +340,10 @@ def check_keyboard_overlay(machine: Machine) -> None:
     time.sleep(1)
     machine.command(f'screendump "{OVERLAY_PICTURE}"')
     time.sleep(1)
+    lit = title_bar_pixels(OVERLAY_PICTURE)
+    if lit < 8000:
+        raise RuntimeError(f"the keyboard overlay is not on the screen "
+                           f"({lit} title bar pixels)")
     machine.key("spc")
     machine.wait_for("live: keyboard overlay closed")
     print("ok: Scroll Lock shows the keyboard and a key closes it")

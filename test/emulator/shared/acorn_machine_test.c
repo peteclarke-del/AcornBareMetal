@@ -1,4 +1,5 @@
 #include "acorn_machine.h"
+#include "bbc_machine_internal.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +35,20 @@ static void test_bbc(void)
     CHECK(acorn_machine_keys_pending(m) == 0);
     acorn_machine_destroy(m);
     acorn_machine_destroy(NULL);
+}
+
+/* An empty image takes the tape out; a capture puts it back. */
+static void test_bbc_tape(void)
+{
+    static const uint8_t none[1] = {0};
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    bbc_machine_t *bbc = acorn_machine_bbc(m);
+
+    CHECK(acorn_machine_load_tape(m, (const uint8_t *)"1000 1\n", 7) == 0);
+    CHECK(bbc->tape_attached != 0);
+    CHECK(acorn_machine_load_tape(m, none, 0) == 0);
+    CHECK(bbc->tape_attached == 0);
+    acorn_machine_destroy(m);
 }
 
 static void test_electron(void)
@@ -163,6 +178,7 @@ static void test_io_peek(acorn_kind_t kind, bbc_model_t model)
 int main(void)
 {
     test_bbc();
+    test_bbc_tape();
     test_electron();
     test_spaces(ACORN_BBC, BBC_MODEL_B, 0);
     test_spaces(ACORN_BBC, BBC_MODEL_BPLUS, 1);
