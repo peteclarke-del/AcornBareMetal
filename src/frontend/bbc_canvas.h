@@ -42,7 +42,7 @@
 
 #define BBC_CANVAS_GLYPH_WIDTH 8
 #define BBC_CANVAS_GLYPH_HEIGHT 16
-#define BBC_CANVAS_MENU_BORDER 8
+#define BBC_CANVAS_MENU_BORDER 0
 
 /* Draw the rendered field centred on black. A bitmap mode line is shown
  * twice; a field larger than the canvas is cut. */

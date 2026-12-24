@@ -1057,6 +1057,8 @@ look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
 ROMs and RAM, Expansions, Reset, Display and remote, Settings management),
 each built row by row on demand, with a framed message box for errors. Up
 and Down wrap, Left or Backspace goes up a page, Esc or F11 closes the menu.
+The menu is 80 columns by 32 rows of 8 by 16 pixel glyphs, which fills the
+640 by 512 remote canvas and fits 720p at one-to-one.
 The ROMs and RAM pages list what a scan of the card finds
 (`src/frontend/bbc_romscan.c` classifies images by their headers and vectors;
 the scan starts in `rom_folder`, default `roms`, and takes files whose path

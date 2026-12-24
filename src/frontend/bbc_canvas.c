@@ -88,6 +88,8 @@ void bbc_canvas_menu(uint8_t *canvas, const bbc_menu_t *menu,
         PANEL_W = BBC_MENU_COLS * CW + 2 * B,
         PANEL_H = BBC_MENU_ROWS * CH + 2 * B
     };
+    _Static_assert(PANEL_W <= BBC_CANVAS_WIDTH && PANEL_H <= BBC_CANVAS_HEIGHT,
+                   "the menu must fit the remote canvas");
     unsigned x0 = (BBC_CANVAS_WIDTH - PANEL_W) / 2u;
     unsigned y0 = (BBC_CANVAS_HEIGHT - PANEL_H) / 2u;
 

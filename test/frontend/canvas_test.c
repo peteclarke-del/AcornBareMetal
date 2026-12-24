@@ -83,8 +83,11 @@ static void test_menu(void)
     static uint8_t canvas[BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT];
     static bbc_menu_t menu;
     int calls = 0;
-    unsigned x0 = (BBC_CANVAS_WIDTH - (BBC_MENU_COLS * 8 + 16)) / 2;
-    unsigned y0 = (BBC_CANVAS_HEIGHT - (BBC_MENU_ROWS * 16 + 16)) / 2;
+    unsigned b = BBC_CANVAS_MENU_BORDER;
+    unsigned x0 = (BBC_CANVAS_WIDTH - (BBC_MENU_COLS * 8 + 2 * b)) / 2;
+    unsigned y0 = (BBC_CANVAS_HEIGHT - (BBC_MENU_ROWS * 16 + 2 * b)) / 2;
+    unsigned cx = x0 + b;
+    unsigned cy = y0 + b;
 
     memset(menu.text, ' ', sizeof(menu.text));
     for (int r = 0; r < BBC_MENU_ROWS; r++) {
@@ -98,23 +101,21 @@ static void test_menu(void)
     menu.cell[2][2] = BBC_MENU_CELL_DIM;
     bbc_canvas_menu(canvas, &menu, fake_glyph, &calls);
     CHECK(calls == BBC_MENU_COLS * BBC_MENU_ROWS * 128);
-    CHECK(AT(canvas, 0, 0) == 0 && AT(canvas, 639, 511) == 0);
-    CHECK(AT(canvas, x0 - 1, y0) == 0 && AT(canvas, x0, y0) ==
-          BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT));
-    CHECK(AT(canvas, x0 + 7, y0 + 7) == BBC_CANVAS_PAPER(0));
+    /* The panel fills the canvas; any border is paper too. */
+    CHECK(AT(canvas, x0, y0) == (b == 0 ? BBC_CANVAS_INK(BBC_MENU_CELL_TITLE)
+                                        : BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)));
+    CHECK(x0 + BBC_MENU_COLS * 8 + 2 * b <= BBC_CANVAS_WIDTH);
     /* The first cell: title ink on its top row, paper below. */
-    CHECK(AT(canvas, x0 + 8, y0 + 8) == BBC_CANVAS_INK(BBC_MENU_CELL_TITLE));
-    CHECK(AT(canvas, x0 + 15, y0 + 8) == BBC_CANVAS_INK(BBC_MENU_CELL_TITLE));
-    CHECK(AT(canvas, x0 + 8, y0 + 9) == BBC_CANVAS_PAPER(BBC_MENU_CELL_TITLE));
-    CHECK(AT(canvas, x0 + 16, y0 + 8) == BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT));
+    CHECK(AT(canvas, cx, cy) == BBC_CANVAS_INK(BBC_MENU_CELL_TITLE));
+    CHECK(AT(canvas, cx + 7, cy) == BBC_CANVAS_INK(BBC_MENU_CELL_TITLE));
+    CHECK(AT(canvas, cx, cy + 1) == BBC_CANVAS_PAPER(BBC_MENU_CELL_TITLE));
+    CHECK(AT(canvas, cx + 8, cy) == BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT));
     /* Row 2, column 1 is selected; its neighbour is a dim space. */
-    CHECK(AT(canvas, x0 + 8 + 8, y0 + 8 + 32) ==
+    CHECK(AT(canvas, cx + 8, cy + 32) ==
           BBC_CANVAS_INK(BBC_MENU_CELL_SELECTED));
-    CHECK(AT(canvas, x0 + 8 + 16, y0 + 8 + 32) ==
+    CHECK(AT(canvas, cx + 16, cy + 32) ==
           BBC_CANVAS_PAPER(BBC_MENU_CELL_DIM));
-    CHECK(AT(canvas, x0 + 8 + 447, y0 + 8 + 447) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, x0 + 8 + 448, y0 + 8 + 447) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, x0 + 16 + 448, y0 + 8 + 447) == 0);
+    CHECK(AT(canvas, cx + BBC_MENU_COLS * 8 - 1, cy + BBC_MENU_ROWS * 16 - 1) == BBC_CANVAS_PAPER(0));
 
     /* The menu's own glyphs are drawn without asking the font. */
     menu.text[3][0] = BBC_GLYPH_TICK;
@@ -122,9 +123,9 @@ static void test_menu(void)
     calls = 0;
     bbc_canvas_menu(canvas, &menu, fake_glyph, &calls);
     CHECK(calls == (BBC_MENU_COLS * BBC_MENU_ROWS - 1) * 128);
-    CHECK(AT(canvas, x0 + 8, y0 + 8 + 48) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, x0 + 8, y0 + 8 + 48 + 4) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, x0 + 8 + 7, y0 + 8 + 48 + 4) ==
+    CHECK(AT(canvas, cx, cy + 48) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, cx, cy + 48 + 4) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, cx + 7, cy + 48 + 4) ==
           BBC_CANVAS_INK(BBC_MENU_CELL_ON));
 }
 

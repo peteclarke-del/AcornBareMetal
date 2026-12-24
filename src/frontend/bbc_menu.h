@@ -15,8 +15,8 @@
 #include "bbc_config.h"
 #include "bbc_romscan.h"
 
-#define BBC_MENU_COLS 56
-#define BBC_MENU_ROWS 28
+#define BBC_MENU_COLS 80
+#define BBC_MENU_ROWS 32
 #define BBC_MENU_ENTRIES 1000
 /* How many pages deep the menu goes. */
 #define BBC_MENU_DEPTH 8
