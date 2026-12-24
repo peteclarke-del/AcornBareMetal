@@ -24,6 +24,20 @@ void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
     }
 }
 
+void ctl_session_release(ctl_session_t *s)
+{
+    if (s->debug != NULL)
+    {
+        acorn_debug_clear(s->debug);
+        acorn_debug_resume(s->debug);
+    }
+    if (s->paused != 0)
+    {
+        s->paused = 0;
+        ctl_hub_resumed(&s->hub);
+    }
+}
+
 int ctl_session_paused(const ctl_session_t *s)
 {
     return s->paused;

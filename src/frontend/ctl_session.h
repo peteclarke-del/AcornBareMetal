@@ -26,6 +26,10 @@ void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps);
 void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
                              const char *name);
 
+/* Clear every breakpoint and watchpoint and release a stopped machine, as
+ * when the control port is switched off. */
+void ctl_session_release(ctl_session_t *s);
+
 /* Fill every operation but now_ms and shot; user is the session. */
 void ctl_session_fill_ops(ctl_ops_t *ops);
 

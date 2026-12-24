@@ -121,6 +121,14 @@ OBJS := \\
 	src/platform_circle/live.o \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\
+	src/platform_circle/control.o \\
+	src/frontend/ctl_proto.o \\
+	src/frontend/ctl_auth.o \\
+	src/frontend/ctl_machine.o \\
+	src/frontend/ctl_run.o \\
+	src/frontend/ctl_debug.o \\
+	src/frontend/ctl_session.o \\
+	src/frontend/dis6502.o \\
 	src/frontend/rfb_server.o \\
 	src/frontend/vnc_des.o \\
 	src/frontend/bbc_keysym.o \\

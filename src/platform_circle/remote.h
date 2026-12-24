@@ -35,6 +35,9 @@ void bbc_net_require(const bbc_remote_settings &settings,
 CNetSubSystem *bbc_net_subsystem(void);
 const char *bbc_net_hostname(void);
 
+/* Random bytes from the hardware generator. */
+void bbc_net_random(uint8_t *out, size_t len);
+
 /* Switch the server on or off. Off drops the viewer and refuses new ones.
  * The first time it is switched on, a task brings the network up (and the
  * Wi-Fi chip when that is the link), so nothing here waits for it. The

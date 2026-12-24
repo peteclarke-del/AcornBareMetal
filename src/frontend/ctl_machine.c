@@ -1,4 +1,4 @@
-#include <stdio.h>
+#include "format.h"
 #include <string.h>
 
 #include "ctl_proto.h"
@@ -178,10 +178,10 @@ static int cmd_watched(ctl_proto_t *p, int argc, char **argv)
         return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
     }
     n = p->ops->watched(p->user, hits, &total);
-    at = snprintf(line, sizeof line, "%u", (unsigned)total);
+    at = bbc_snprintf(line, sizeof line, "%u", (unsigned)total);
     for (int i = 0; i < n; i++)
     {
-        at += snprintf(line + at, sizeof line - (size_t)at, " %04X:%04X:%02X",
+        at += bbc_snprintf(line + at, sizeof line - (size_t)at, " %04X:%04X:%02X",
                        hits[i].addr, hits[i].pc, hits[i].value);
     }
     return ctl_reply(p, "%s", line);

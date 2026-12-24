@@ -47,6 +47,7 @@ enum
     I_BREAK,
     I_POWER,
     I_REMOTE,
+    I_CONTROL,
     I_FPS,
     I_SAVE,
     I_LOAD,
@@ -277,7 +278,7 @@ enum
     DRIVES_ROWS = 14,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 3,
+    DISPLAY_ROWS = 5,
     SETTINGS_ROWS = 3
 };
 
@@ -580,6 +581,11 @@ void bbc_menu_set_status(bbc_menu_t *menu, const char *text)
 void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->mmb_fault, sizeof(menu->mmb_fault), text);
+}
+
+void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text)
+{
+    set_text(menu->control_info, sizeof(menu->control_info), text);
 }
 
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
@@ -1750,6 +1756,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.net.remote = !menu->edit.net.remote;
         menu->running.net.remote = menu->edit.net.remote;
         return BBC_MENU_REMOTE;
+    case I_CONTROL:
+        menu->edit.control.on = !menu->edit.control.on;
+        menu->running.control.on = menu->edit.control.on;
+        return BBC_MENU_CONTROL;
     case I_FPS:
         menu->edit.show_fps = !menu->edit.show_fps;
         menu->running.show_fps = menu->edit.show_fps;
@@ -2079,17 +2089,24 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else if (menu->page == PAGE_DISPLAY)
     {
-        if (i == 2)
+        if (i == 2 || i == 4)
         {
             /* The link and its address, across the whole row. */
             set_row(r, ROW_ITEM,
-                    menu->edit.net.remote ? menu->remote_info : "", "");
+                    i == 2 ? (menu->edit.net.remote ? menu->remote_info : "")
+                           : menu->control_info,
+                    "");
             r->enabled = 0;
             return;
         }
-        set_row(r, ROW_TOGGLE, i == 0 ? "FPS counter" : "Remote display", "");
-        r->id = i == 0 ? I_FPS : I_REMOTE;
-        r->on = i == 0 ? menu->edit.show_fps : menu->edit.net.remote;
+        set_row(r, ROW_TOGGLE,
+                i == 0 ? "FPS counter" : i == 1 ? "Remote display"
+                                                : "Control port",
+                "");
+        r->id = i == 0 ? I_FPS : i == 1 ? I_REMOTE : I_CONTROL;
+        r->on = i == 0   ? menu->edit.show_fps
+                : i == 1 ? menu->edit.net.remote
+                         : menu->edit.control.on;
     }
     else if (i == 0)
     {

@@ -1,0 +1,41 @@
+#ifndef BBC_CIRCLE_CONTROL_H
+#define BBC_CIRCLE_CONTROL_H
+
+/* The control port: a text protocol on TCP port 6500 for debugging the
+ * running machine, moving files on the card and sending BASIC. It is off
+ * unless the settings switch it on and give a password (or allow open
+ * access). Connections are scheduler tasks beside the live loop, which
+ * runs the machine through bbc_control_field. */
+
+extern "C" {
+#include "acorn_machine.h"
+#include "bbc_config.h"
+}
+
+#include "remote.h"
+
+#define BBC_CONTROL_PORT 6500u
+
+/* Apply the settings: opens the listener once the network is up, or says
+ * why it will not. Safe to call again after a change. */
+void bbc_control_configure(const bbc_config_control_t &control,
+                           const bbc_remote_settings &net);
+
+/* The machine the control port works on; NULL while there is none. */
+void bbc_control_set_machine(acorn_machine_t *machine, const char *name);
+
+/* The control port is switched on, so the live loop must run the machine
+ * through bbc_control_field. */
+int bbc_control_enabled(void);
+
+/* Run one field, unless a client has stopped the machine. Returns 1 when
+ * the machine ran. */
+int bbc_control_field(void);
+
+/* A client holds the machine stopped. */
+int bbc_control_stopped(void);
+
+/* One line for the menu. */
+void bbc_control_describe(char *out, size_t cap);
+
+#endif

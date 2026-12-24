@@ -62,6 +62,9 @@ typedef enum
     /* Start or stop the remote display as bbc_menu_config()->net.remote
      * says. It applies at once, so the running configuration follows. */
     BBC_MENU_REMOTE,
+    /* Open or close the control port as bbc_menu_config()->control.on
+     * says. It applies at once. */
+    BBC_MENU_CONTROL,
     /* Show or hide the frame rate counter as bbc_menu_config()->show_fps
      * says. It applies at once, so the running configuration follows. */
     BBC_MENU_FPS,
@@ -138,6 +141,7 @@ typedef struct
     char fitted[2][BBC_CONFIG_PATH_MAX];
     char mmb_fault[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
+    char control_info[BBC_MENU_COLS + 1];
     char board_info[BBC_MENU_COLS + 1];
     bbc_menu_list_fn list;
     void *list_context;
@@ -205,6 +209,8 @@ const char *bbc_menu_take_log(bbc_menu_t *menu);
  * "On  10.0.2.15:5900" or "On  waiting for network". It is kept until
  * changed. */
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text);
+/* The control port's state line, shown under its switch. */
+void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text);
 /* A line about the host board for the foot of the main page, such as
  * "Board  Raspberry Pi 4 Model B  4096 MB  ARM 1800 MHz". Kept until
  * changed; empty shows nothing. */

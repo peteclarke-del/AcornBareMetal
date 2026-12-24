@@ -1,0 +1,361 @@
+#include "control.h"
+
+#include "circle_hal.h"
+#include "format.h"
+
+extern "C" {
+#include "ctl_auth.h"
+#include "ctl_proto.h"
+#include "ctl_session.h"
+}
+
+#include <circle/logger.h>
+#include <circle/net/in.h>
+#include <circle/net/ipaddress.h>
+#include <circle/net/mdnspublisher.h>
+#include <circle/net/netsubsystem.h>
+#include <circle/net/socket.h>
+#include <circle/sched/scheduler.h>
+#include <circle/sched/task.h>
+
+#include <string.h>
+
+#define MAX_CONNECTIONS CTL_MAX_CLIENTS
+#define LOGIN_MS 5000u
+#define LINE_MS 30000u
+#define RECEIVE_SIZE 512u
+#define SEND_CHUNK 1400u
+
+static bbc_config_control_t s_cfg;
+static bbc_remote_settings s_net_settings;
+static char s_password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
+static ctl_session_t s_session;
+static ctl_ops_t s_ops;
+static ctl_authfail_t s_fails;
+static const char *s_state = "off";
+static int s_ready_registered;
+static int s_listening;
+static int s_enabled;
+
+class control_conn;
+static control_conn *s_conns[MAX_CONNECTIONS];
+
+static uint32_t now_ms(void)
+{
+    return (uint32_t)(bbc_circle_now_ns() / 1000000u);
+}
+
+static uint32_t op_now_ms(void *user)
+{
+    (void)user;
+    return now_ms();
+}
+
+static void log_text(const char *fmt, const char *arg)
+{
+    char line[120];
+    int n = bbc_snprintf(line, sizeof(line) - 2u, fmt, arg);
+
+    if (n < 0) {
+        return;
+    }
+    if ((size_t)n > sizeof(line) - 3u) {
+        n = (int)(sizeof(line) - 3u);
+    }
+    line[n] = '\0';
+    CLogger::Get()->Write("acorn", LogNotice, "%s", line);
+    line[n++] = '\r';
+    line[n++] = '\n';
+    bbc_circle_write(line, (size_t)n);
+}
+
+static uint32_t address_key(const CIPAddress &ip)
+{
+    const u8 *b = ip.Get();
+
+    return ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
+           ((uint32_t)b[2] << 8) | b[3];
+}
+
+static void hex_nonce(char out[CTL_NONCE_HEX + 1])
+{
+    uint8_t raw[CTL_NONCE_HEX / 2];
+
+    bbc_net_random(raw, sizeof(raw));
+    for (unsigned i = 0; i < sizeof(raw); i++) {
+        out[2u * i] = "0123456789abcdef"[raw[i] >> 4];
+        out[2u * i + 1u] = "0123456789abcdef"[raw[i] & 15u];
+    }
+    out[CTL_NONCE_HEX] = '\0';
+}
+
+/* One client. The task reads without blocking and yields on every pass, so
+ * a slow or silent peer holds nothing but its own slot. */
+class control_conn : public CTask {
+public:
+    control_conn(CSocket *socket, uint32_t address)
+        : CTask(0x10000u), m_socket(socket), m_address(address)
+    {
+    }
+
+    int unauthenticated(void) const
+    {
+        return m_proto.password_required != 0 && m_proto.authed == 0;
+    }
+
+    uint32_t address(void) const { return m_address; }
+
+    void Run(void) override
+    {
+        CScheduler *sched = CScheduler::Get();
+        char nonce[CTL_NONCE_HEX + 1];
+        uint8_t pending[RECEIVE_SIZE];
+        size_t pending_len = 0;
+        uint32_t born = now_ms();
+        uint32_t line_since = born;
+        int was_authed = 0;
+
+        hex_nonce(nonce);
+        ctl_proto_init(&m_proto, &s_ops, &s_session,
+                       s_cfg.open ? 0 : 1, nonce);
+        ctl_proto_set_password(&m_proto, s_password);
+        ctl_hub_add(&s_session.hub, &m_proto);
+        for (;;) {
+            const uint8_t *out;
+            size_t out_len;
+            uint32_t now;
+            int failures = m_proto.auth_failures;
+
+            sched->Yield();
+            now = now_ms();
+            if (pending_len < sizeof(pending)) {
+                int n = m_socket->Receive(pending + pending_len,
+                                          (unsigned)(sizeof(pending) -
+                                                     pending_len),
+                                          MSG_DONTWAIT);
+
+                if (n < 0) {
+                    break;
+                }
+                pending_len += (size_t)n;
+            }
+            if (pending_len > 0) {
+                size_t used = ctl_proto_receive(&m_proto, pending, pending_len);
+
+                memmove(pending, pending + used, pending_len - used);
+                pending_len -= used;
+            }
+            if (m_proto.auth_failures != failures) {
+                ctl_authfail_record(&s_fails, m_address, now);
+                log_text("control: login failed from %s", address_text());
+            }
+            if (!was_authed && !unauthenticated()) {
+                was_authed = 1;
+                ctl_authfail_clear(&s_fails, m_address);
+                log_text("control: client %s logged in", address_text());
+            }
+            out = ctl_proto_pending(&m_proto, &out_len);
+            if (out_len > 0) {
+                unsigned len = out_len > SEND_CHUNK ? SEND_CHUNK
+                                                    : (unsigned)out_len;
+
+                if (m_socket->Send(out, len, 0) < 0) {
+                    break;
+                }
+                ctl_proto_sent(&m_proto, len);
+                continue;
+            }
+            if (ctl_proto_done(&m_proto)) {
+                break;
+            }
+            if (m_proto.line_len == 0) {
+                line_since = now;
+            }
+            if ((unauthenticated() && now - born > LOGIN_MS) ||
+                now - line_since > LINE_MS) {
+                break;
+            }
+            if (!s_enabled || ctl_authfail_blocked(&s_fails, m_address, now)) {
+                break;
+            }
+        }
+        ctl_hub_remove(&s_session.hub, &m_proto);
+        for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
+            if (s_conns[i] == this) {
+                s_conns[i] = nullptr;
+            }
+        }
+        log_text("control: client %s gone", address_text());
+        delete m_socket;
+    }
+
+private:
+    const char *address_text(void)
+    {
+        bbc_snprintf(m_text, sizeof(m_text), "%u.%u.%u.%u",
+                     (m_address >> 24) & 255u, (m_address >> 16) & 255u,
+                     (m_address >> 8) & 255u, m_address & 255u);
+        return m_text;
+    }
+
+    CSocket *m_socket;
+    uint32_t m_address;
+    char m_text[16];
+    ctl_proto_t m_proto;
+};
+
+static bool may_accept(uint32_t address)
+{
+    unsigned used = 0;
+
+    if (ctl_authfail_blocked(&s_fails, address, now_ms())) {
+        return false;
+    }
+    for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
+        if (s_conns[i] == nullptr) {
+            continue;
+        }
+        used++;
+        if (s_conns[i]->unauthenticated() && s_conns[i]->address() == address) {
+            return false;
+        }
+    }
+    return used < MAX_CONNECTIONS;
+}
+
+class control_listener : public CTask {
+public:
+    control_listener() : CTask(0x10000u) {}
+
+    void Run(void) override
+    {
+        CScheduler *sched = CScheduler::Get();
+        CNetSubSystem *net = bbc_net_subsystem();
+        CSocket listener(net, IPPROTO_TCP);
+        CmDNSPublisher *mdns;
+
+        while (!net->IsRunning()) {
+            sched->MsSleep(100);
+        }
+        if (listener.Bind(BBC_CONTROL_PORT) < 0 || listener.Listen() < 0) {
+            s_state = "cannot listen";
+            log_text("control: %s", s_state);
+            return;
+        }
+        mdns = new CmDNSPublisher(net);
+        if (mdns != nullptr) {
+            (void)mdns->PublishService(bbc_net_hostname(), "_acorn-ctl._tcp",
+                                       BBC_CONTROL_PORT);
+        }
+        s_listening = 1;
+        s_state = "listening";
+        log_text("control: listening on port %s", "6500");
+        if (s_cfg.open) {
+            log_text("control: %s", "WARNING: no password, anyone on the "
+                                    "network has full access");
+        }
+        for (;;) {
+            CIPAddress from;
+            u16 port;
+            CSocket *client = listener.Accept(&from, &port);
+            uint32_t key;
+
+            if (client == nullptr) {
+                sched->MsSleep(100);
+                continue;
+            }
+            key = address_key(from);
+            if (!s_enabled || !may_accept(key)) {
+                delete client;
+                continue;
+            }
+            for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
+                if (s_conns[i] == nullptr) {
+                    s_conns[i] = new control_conn(client, key);
+                    client = nullptr;
+                    break;
+                }
+            }
+            delete client;
+        }
+    }
+};
+
+static void start_listener(void)
+{
+    new control_listener;
+}
+
+/* The machine can be set before the settings are applied. */
+static void init_once(void)
+{
+    static int initialised;
+
+    if (!initialised) {
+        initialised = 1;
+        ctl_session_init(&s_session, "1", "debug");
+        ctl_session_fill_ops(&s_ops);
+        s_ops.now_ms = op_now_ms;
+    }
+}
+
+void bbc_control_configure(const bbc_config_control_t &control,
+                           const bbc_remote_settings &net)
+{
+    init_once();
+    s_cfg = control;
+    s_net_settings = net;
+    bbc_snprintf(s_password, sizeof(s_password), "%s", control.password);
+    s_enabled = 0;
+    if (!control.on) {
+        s_state = "off";
+        ctl_session_release(&s_session);
+        return;
+    }
+    if (!control.open && !ctl_password_valid(control.password)) {
+        s_state = "set a password";
+        log_text("control: %s", s_state);
+        return;
+    }
+    s_enabled = 1;
+    s_state = s_listening ? "listening" : "starting";
+    if (!s_ready_registered) {
+        s_ready_registered = 1;
+        bbc_net_require(s_net_settings, start_listener);
+    }
+}
+
+void bbc_control_set_machine(acorn_machine_t *machine, const char *name)
+{
+    init_once();
+    ctl_session_set_machine(&s_session, machine, name);
+}
+
+int bbc_control_enabled(void)
+{
+    return s_enabled;
+}
+
+int bbc_control_field(void)
+{
+    int ran = ctl_session_field(&s_session);
+
+    ctl_hub_poll(&s_session.hub, now_ms());
+    return ran;
+}
+
+int bbc_control_stopped(void)
+{
+    return s_enabled && s_session.paused;
+}
+
+void bbc_control_describe(char *out, size_t cap)
+{
+    if (!s_enabled) {
+        bbc_snprintf(out, cap, "control: %s", s_state);
+    } else {
+        bbc_snprintf(out, cap, "control: %s, port %u%s", s_state,
+                     (unsigned)BBC_CONTROL_PORT,
+                     s_cfg.open ? ", open" : "");
+    }
+}

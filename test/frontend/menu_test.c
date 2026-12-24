@@ -402,6 +402,16 @@ static void test_remote(void)
     CHECK(bbc_menu_config(&menu)->net.remote == 0);
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
+    /* The control port is a switch of its own, off until chosen. */
+    go("Control port");
+    CHECK(!ticked("Control port"));
+    bbc_menu_set_control_info(&menu, "control: set a password");
+    CHECK(screen_has("control: set a password"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_CONTROL);
+    CHECK(bbc_menu_config(&menu)->control.on == 1 && ticked("Control port"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_CONTROL);
+    CHECK(bbc_menu_config(&menu)->control.on == 0);
+    go("Remote display");
     /* A machine change still counts as waiting, with the remote on. */
     press(BBC_MENU_KEY_BACK, 1);
     choose("Machine");

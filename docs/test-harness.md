@@ -172,6 +172,10 @@ picture of the open menu goes to `build/qemu-menu.ppm`. The serial log
 reports the field rate every 250 fields. Runs take the shared emulator lock.
 GDB attaches through QEMU's `-s` option.
 
+`make qemu-ctl` (`tools/qa/qemu_ctl.py`) boots the live Model B with the
+control port on, forwards port 6500, logs in with a wrong and a right
+password, reads registers, stops the machine, steps it and resumes it.
+
 `make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to
 end. It boots a Model B card with `remote = on` and a password, forwards a
 host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`), and

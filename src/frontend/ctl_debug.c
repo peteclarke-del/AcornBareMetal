@@ -1,4 +1,4 @@
-#include <stdio.h>
+#include "format.h"
 #include <string.h>
 
 #include "ctl_proto.h"
@@ -187,14 +187,14 @@ static int cmd_dis(ctl_proto_t *p, int argc, char **argv)
         {
             len = got;
         }
-        used += (size_t)snprintf(out + used, sizeof out - used, "%04X\t",
+        used += (size_t)bbc_snprintf(out + used, sizeof out - used, "%04X\t",
                                  (unsigned)(base + addr) & 0xFFFFu);
         for (int k = 0; k < len; k++)
         {
-            used += (size_t)snprintf(out + used, sizeof out - used, "%s%02X",
+            used += (size_t)bbc_snprintf(out + used, sizeof out - used, "%s%02X",
                                      k > 0 ? " " : "", bytes[k]);
         }
-        used += (size_t)snprintf(out + used, sizeof out - used, "\t%s\n", text);
+        used += (size_t)bbc_snprintf(out + used, sizeof out - used, "\t%s\n", text);
         addr += (uint32_t)len;
     }
     if (used > 0)
@@ -288,16 +288,16 @@ static int bp_list(ctl_proto_t *p, acorn_debug_t *d)
         {
             break;
         }
-        used += (size_t)snprintf(out + used, sizeof out - used, "id=%d addr=%04X", b->id, b->addr);
+        used += (size_t)bbc_snprintf(out + used, sizeof out - used, "id=%d addr=%04X", b->id, b->addr);
         if (b->bank >= 0)
         {
-            used += (size_t)snprintf(out + used, sizeof out - used, " bank=%d", b->bank);
+            used += (size_t)bbc_snprintf(out + used, sizeof out - used, " bank=%d", b->bank);
         }
         if (b->has_cond != 0)
         {
-            used += (size_t)snprintf(out + used, sizeof out - used, " cond=%s", b->cond);
+            used += (size_t)bbc_snprintf(out + used, sizeof out - used, " cond=%s", b->cond);
         }
-        used += (size_t)snprintf(out + used, sizeof out - used, " hits=%u on=%d\n",
+        used += (size_t)bbc_snprintf(out + used, sizeof out - used, " hits=%u on=%d\n",
                                  (unsigned)b->hits, b->enabled != 0);
     }
     return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
@@ -403,7 +403,7 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
             {
                 break;
             }
-            used += (size_t)snprintf(
+            used += (size_t)bbc_snprintf(
                 out + used, sizeof out - used,
                 "id=%d addr=%04X len=%u kind=%s%s%s hits=%u on=%d\n", w->id,
                 w->addr, w->len,

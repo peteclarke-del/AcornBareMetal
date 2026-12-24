@@ -1,6 +1,7 @@
 #include "live.h"
 
 #include "circle_hal.h"
+#include "control.h"
 #include "format.h"
 #include "remote.h"
 
@@ -1351,6 +1352,7 @@ static void apply_config(const bbc_config_t *config)
     }
     (void)flush_mmb();
     (void)flush_nvram();
+    bbc_control_set_machine(machine, bbc_config_model_id(config->machine));
     acorn_machine_destroy(s_machine);
     s_machine = machine;
     nvram_rebase();
@@ -1415,9 +1417,22 @@ static void board_info(void)
     bbc_menu_set_board_info(&s_menu, text);
 }
 
+static void control_info(void)
+{
+    char text[BBC_MENU_COLS + 1];
+
+    bbc_control_describe(text, sizeof(text));
+    if (strcmp(text, s_menu.control_info) != 0) {
+        bbc_menu_set_control_info(&s_menu, text);
+        s_menu_dirty = 1;
+    }
+}
+
 static void remote_info(void)
 {
     char text[BBC_MENU_COLS + 1];
+
+    control_info();
 
     if (!s_config.net.remote) {
         bbc_menu_set_remote_info(&s_menu, "");
@@ -1459,6 +1474,7 @@ static void remote_apply(void)
     bbc_remote_enable(settings, net->remote, s_canvas, BBC_CANVAS_WIDTH,
                       BBC_CANVAS_HEIGHT, s_canvas_palette);
     log_line("remote: %s", net->remote ? "on" : "off");
+    bbc_control_configure(s_config.control, settings);
     remote_info();
 }
 
@@ -1646,6 +1662,10 @@ static void menu_key(int key)
         break;
     case BBC_MENU_REMOTE:
         s_config.net = bbc_menu_config(&s_menu)->net;
+        remote_apply();
+        break;
+    case BBC_MENU_CONTROL:
+        s_config.control = bbc_menu_config(&s_menu)->control;
         remote_apply();
         break;
     default:
@@ -2049,6 +2069,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     s_screen = fb;
     board_info();
     s_machine = build_machine(&s_config);
+    bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */
         return;
@@ -2070,7 +2091,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         open_menu();
     }
 
-    if (s_config.net.remote) {
+    if (s_config.net.remote || s_config.control.on) {
         remote_apply();
     }
 
@@ -2091,6 +2112,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
     next = now_us();
     stats_start = next;
+    int stop_drawn = 0;
     for (;;) {
         uint64_t now;
         int was_open = s_menu_open;
@@ -2131,18 +2153,35 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (was_open) {
                 s_presenter.invalidate();
             }
-            acorn_machine_run_field(s_machine);
-            audio = acorn_machine_take_audio(s_machine, s_field_audio,
-                                           AUDIO_RING);
-            write_back_discs();
-            write_back_nvram();
-            acorn_machine_render(s_machine, &s_frame);
-            presented = s_presenter.draw(fb, &s_frame,
-                                         s_config.show_fps ? &s_fps : nullptr);
-            if (presented && s_config.show_fps) {
-                s_presenter.draw_fps(fb, &s_fps);
+            int ran = 1;
+
+            if (bbc_control_enabled()) {
+                ran = bbc_control_field();
+            } else {
+                acorn_machine_run_field(s_machine);
             }
-            remote_canvas();
+            if (ran) {
+                audio = acorn_machine_take_audio(s_machine, s_field_audio,
+                                                 AUDIO_RING);
+                write_back_discs();
+                write_back_nvram();
+            } else {
+                /* A debugger holds the machine: silent, and the screen
+                 * shows where it stopped. */
+                memset(s_field_audio, 0,
+                       AUDIO_FIELD * sizeof(s_field_audio[0]));
+                audio = AUDIO_FIELD;
+            }
+            if (ran || !stop_drawn) {
+                stop_drawn = !ran;
+                acorn_machine_render(s_machine, &s_frame);
+                presented = s_presenter.draw(
+                    fb, &s_frame, s_config.show_fps ? &s_fps : nullptr);
+                if (presented && s_config.show_fps) {
+                    s_presenter.draw_fps(fb, &s_fps);
+                }
+                remote_canvas();
+            }
         }
         if (sound != nullptr) {
             sound->push(s_field_audio, audio);

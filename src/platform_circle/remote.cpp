@@ -150,6 +150,11 @@ static void fill_random(void *context, uint8_t *out, size_t len)
     }
 }
 
+void bbc_net_random(uint8_t *out, size_t len)
+{
+    fill_random(nullptr, out, len);
+}
+
 static int encode_worker(void)
 {
     if (__atomic_load_n(&s_job, __ATOMIC_ACQUIRE) != 1) {

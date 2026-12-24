@@ -21,6 +21,8 @@
 #                 adds a USB network adapter on QEMU's user network. Circle's
 #                 USB networking needs a QEMU with its dwc2 fix (see
 #                 docs/test-harness.md)
+#   QEMU_CTL_PORT host port forwarded to the control port 6500 the same way;
+#                 usable with or without QEMU_VNC_PORT
 #   QEMU_PCAP     with QEMU_VNC_PORT, record the Pi's network traffic to
 #                 this pcap file
 #   QEMU_BIN      qemu-system-aarch64 to run (default: build/qemu from
@@ -89,8 +91,15 @@ if [ -n "${QEMU_PLUGIN:-}" ]; then
     PLUGIN_OPT=(-plugin "$QEMU_PLUGIN")
 fi
 NET_OPT=()
-if [ -n "${QEMU_VNC_PORT:-}" ]; then
-    NET_OPT=(-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$QEMU_VNC_PORT-:5900"
+if [ -n "${QEMU_VNC_PORT:-}${QEMU_CTL_PORT:-}" ]; then
+    FORWARDS=""
+    if [ -n "${QEMU_VNC_PORT:-}" ]; then
+        FORWARDS+=",hostfwd=tcp:127.0.0.1:$QEMU_VNC_PORT-:5900"
+    fi
+    if [ -n "${QEMU_CTL_PORT:-}" ]; then
+        FORWARDS+=",hostfwd=tcp:127.0.0.1:$QEMU_CTL_PORT-:6500"
+    fi
+    NET_OPT=(-netdev "user,id=net0$FORWARDS"
              -device usb-net,netdev=net0)
     if [ -n "${QEMU_PCAP:-}" ]; then
         NET_OPT+=(-object "filter-dump,id=dump0,netdev=net0,file=$QEMU_PCAP")

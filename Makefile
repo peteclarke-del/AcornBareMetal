@@ -112,7 +112,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 ctl debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 ctl debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 clean
 
 all: host
 
@@ -220,14 +220,14 @@ dis6502: $(DIS6502_TEST_BIN)
 
 $(DIS6502_TEST_BIN): test/frontend/dis6502_test.c src/frontend/dis6502.c src/frontend/dis6502.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/dis6502_test.c src/frontend/dis6502.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/dis6502_test.c src/frontend/dis6502.c src/harness/format.c -o $@ $(LDFLAGS)
 
 ctl: $(CTL_TEST_BIN)
 	$(CTL_TEST_BIN)
 
 $(CTL_TEST_BIN): test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/emulator/shared/acorn_debug.c src/harness/format.c -o $@ $(LDFLAGS)
 
 debugtab: $(DEBUGTAB_TEST_BIN)
 	$(DEBUGTAB_TEST_BIN)
@@ -493,6 +493,11 @@ qemu-vnc:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/qemu_vnc.py $(QEMU_FLAGS)
+
+qemu-ctl:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	python3 tools/qa/qemu_ctl.py $(QEMU_FLAGS)
 
 # Boots the Pi 4 image in QEMU's raspi4b and checks its board line.
 qemu-pi4:

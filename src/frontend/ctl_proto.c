@@ -3,7 +3,7 @@
 #include "ctl_auth.h"
 
 #include <stdarg.h>
-#include <stdio.h>
+#include "format.h"
 #include <string.h>
 
 #define PROTO_VERSION 1
@@ -137,7 +137,7 @@ int ctl_out_put(ctl_out_t *o, const void *data, size_t len)
 static int out_vprintf(ctl_out_t *o, const char *fmt, va_list ap)
 {
     char tmp[CTL_REPLY_RESERVE];
-    int n = vsnprintf(tmp, sizeof tmp, fmt, ap);
+    int n = bbc_vsnprintf(tmp, sizeof tmp, fmt, ap);
 
     if (n < 0 || (size_t)n >= sizeof tmp)
     {
@@ -175,7 +175,7 @@ int ctl_reply(ctl_proto_t *p, const char *fmt, ...)
 int ctl_reply_data(ctl_proto_t *p, const void *data, size_t len)
 {
     char head[32];
-    int n = snprintf(head, sizeof head, "data %zu\n", len);
+    int n = bbc_snprintf(head, sizeof head, "data %zu\n", len);
 
     if (len + (size_t)n + 1 > ctl_out_space(&p->out))
     {
@@ -458,16 +458,16 @@ static const char *reason_name(acorn_stop_reason_t r)
 /* "reason=R pc=PPPP [id=N] [addr=.. wpc=.. val=..]" */
 int ctl_stop_text(const acorn_stop_t *stop, char *out, size_t cap)
 {
-    int n = snprintf(out, cap, "reason=%s pc=%04X", reason_name(stop->reason),
+    int n = bbc_snprintf(out, cap, "reason=%s pc=%04X", reason_name(stop->reason),
                      stop->pc);
 
     if (n > 0 && stop->id != 0)
     {
-        n += snprintf(out + n, cap - (size_t)n, " id=%d", stop->id);
+        n += bbc_snprintf(out + n, cap - (size_t)n, " id=%d", stop->id);
     }
     if (n > 0 && stop->reason == ACORN_STOP_WATCH)
     {
-        n += snprintf(out + n, cap - (size_t)n, " addr=%04X wpc=%04X val=%02X",
+        n += bbc_snprintf(out + n, cap - (size_t)n, " addr=%04X wpc=%04X val=%02X",
                       stop->addr, stop->wpc, stop->value);
     }
     return n;

@@ -170,6 +170,9 @@ menu switches between them.
   encodes the updates, so a viewer does not disturb the 50 Hz machine. One
   viewer is served at a time; a new one takes over from the one connected,
   once it has passed the password check when one is set.
+- A control port (off by default, password protected) lets a client on the
+  network stop the machine, step it, set breakpoints and watchpoints, and read
+  and write registers and memory; see [docs/control.md](docs/control.md).
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
   generated FAT32 volume. The scenario harness mounts one with `insert mmc`;
@@ -449,6 +452,15 @@ card row of the menu shows "NOT SAVED", the log names it, and the Pi keeps
 trying. A card that cannot be saved stays in place until it can be.
 `tools/make_mmb.py` builds a container from `.ssd` images; it will not
 replace an existing file without `--force`.
+
+### Control port
+
+`control = on` and a `control_password` of at least 8 characters in
+`config/acorn.ini` open a text protocol on port 6500 for debugging the running
+machine; the Display and remote page of the menu has a switch for it. The
+port stays shut without a password. [docs/control.md](docs/control.md) has the
+settings, the login and the commands. `make qemu-ctl` logs in to the Pi image
+in QEMU, stops and steps it.
 
 ### Remote display
 

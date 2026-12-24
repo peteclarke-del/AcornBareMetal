@@ -1,6 +1,6 @@
 #include "dis6502.h"
 
-#include <stdio.h>
+#include "format.h"
 
 typedef enum
 {
@@ -573,7 +573,7 @@ int dis6502(dis_cpu_t cpu, uint16_t pc, const uint8_t *bytes, char *out,
 
     if (op->name == NULL)
     {
-        snprintf(out, cap, "???");
+        bbc_snprintf(out, cap, "???");
         if (info != NULL)
         {
             *info = di;
@@ -582,23 +582,23 @@ int dis6502(dis_cpu_t cpu, uint16_t pc, const uint8_t *bytes, char *out,
     }
     switch ((addr_mode_t)op->mode)
     {
-    case M_ACC: snprintf(operand, sizeof operand, " A"); break;
-    case M_IMM: snprintf(operand, sizeof operand, " #&%02X", lo); break;
-    case M_ZP: snprintf(operand, sizeof operand, " &%02X", lo); break;
-    case M_ZPX: snprintf(operand, sizeof operand, " &%02X,X", lo); break;
-    case M_ZPY: snprintf(operand, sizeof operand, " &%02X,Y", lo); break;
-    case M_ABS: snprintf(operand, sizeof operand, " &%04X", abs); break;
-    case M_ABX: snprintf(operand, sizeof operand, " &%04X,X", abs); break;
-    case M_ABY: snprintf(operand, sizeof operand, " &%04X,Y", abs); break;
-    case M_IND: snprintf(operand, sizeof operand, " (&%04X)", abs); break;
-    case M_IZX: snprintf(operand, sizeof operand, " (&%02X,X)", lo); break;
-    case M_IZY: snprintf(operand, sizeof operand, " (&%02X),Y", lo); break;
-    case M_IZP: snprintf(operand, sizeof operand, " (&%02X)", lo); break;
-    case M_IAX: snprintf(operand, sizeof operand, " (&%04X,X)", abs); break;
+    case M_ACC: bbc_snprintf(operand, sizeof operand, " A"); break;
+    case M_IMM: bbc_snprintf(operand, sizeof operand, " #&%02X", lo); break;
+    case M_ZP: bbc_snprintf(operand, sizeof operand, " &%02X", lo); break;
+    case M_ZPX: bbc_snprintf(operand, sizeof operand, " &%02X,X", lo); break;
+    case M_ZPY: bbc_snprintf(operand, sizeof operand, " &%02X,Y", lo); break;
+    case M_ABS: bbc_snprintf(operand, sizeof operand, " &%04X", abs); break;
+    case M_ABX: bbc_snprintf(operand, sizeof operand, " &%04X,X", abs); break;
+    case M_ABY: bbc_snprintf(operand, sizeof operand, " &%04X,Y", abs); break;
+    case M_IND: bbc_snprintf(operand, sizeof operand, " (&%04X)", abs); break;
+    case M_IZX: bbc_snprintf(operand, sizeof operand, " (&%02X,X)", lo); break;
+    case M_IZY: bbc_snprintf(operand, sizeof operand, " (&%02X),Y", lo); break;
+    case M_IZP: bbc_snprintf(operand, sizeof operand, " (&%02X)", lo); break;
+    case M_IAX: bbc_snprintf(operand, sizeof operand, " (&%04X,X)", abs); break;
     case M_REL:
         di.target = (int)(uint16_t)(pc + 2 + (int8_t)bytes[1]);
         di.flow = DIS_FLOW_BRANCH;
-        snprintf(operand, sizeof operand, " &%04X", (unsigned)di.target);
+        bbc_snprintf(operand, sizeof operand, " &%04X", (unsigned)di.target);
         break;
     default: break;
     }
@@ -625,7 +625,7 @@ int dis6502(dis_cpu_t cpu, uint16_t pc, const uint8_t *bytes, char *out,
         break;
     default: break;
     }
-    snprintf(out, cap, "%s%s", op->name, operand);
+    bbc_snprintf(out, cap, "%s%s", op->name, operand);
     if (info != NULL)
     {
         *info = di;

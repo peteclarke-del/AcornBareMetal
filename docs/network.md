@@ -1,6 +1,6 @@
 # Network
 
-The remote display (VNC, port 5900) runs over Ethernet or Wi-Fi. The network
+The remote display (VNC, port 5900) and the control port (6500, `control.md`) run over Ethernet or Wi-Fi. The network
 comes up in a background task, so the emulation and the menu start at once
 and a Pi with no cable and no Wi-Fi still boots; the remote display begins
 when the link comes up.
