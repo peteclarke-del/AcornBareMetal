@@ -53,6 +53,9 @@ static const char *const k_legacy_discs[2][2] = {
  * loop has to resync, or when it does not reach the screen. */
 #define FIELD_LATE_US 2000u
 #define STATS_FIELDS 250u
+/* ACORN.LOG is saved 10 s and 60 s after the machine starts. */
+#define LOG_SAVE_FIRST 500u
+#define LOG_SAVE_SECOND 3000u
 #define MAX_LINE_PIXELS 4096u
 
 /* USB keyboard reports from the interrupt handler, read by the loop. */
@@ -1361,6 +1364,15 @@ static void menu_status(const char *text)
     log_notice(BBC_NOTICE_MENU, "menu: %s", text);
 }
 
+/* Circle's log and the notices, with the network state, to ACORN.LOG. */
+static void save_log(void)
+{
+    char state[96];
+
+    bbc_remote_describe(state, sizeof(state));
+    bbc_circle_save_log("ACORN.LOG", state);
+}
+
 static void open_menu(void)
 {
     static const unsigned char none[6] = {0, 0, 0, 0, 0, 0};
@@ -1378,12 +1390,7 @@ static void open_menu(void)
     s_menu_dirty = 1;
     s_repeat_usage = 0;
     flush_mmb();
-    {
-        char state[96];
-
-        bbc_remote_describe(state, sizeof(state));
-        bbc_circle_save_log("ACORN.LOG", state);
-    }
+    save_log();
     log_notice(BBC_NOTICE_MENU, "menu: open");
 }
 
@@ -2455,6 +2462,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t next;
     uint64_t stats_start;
     unsigned fields = 0;
+    unsigned log_fields = 0; /* fields since boot, for the timed log saves */
     unsigned late = 0;
     uint64_t field_start;
     uint64_t worst_busy = 0;
@@ -2543,6 +2551,11 @@ void bbc_live_run(const bbc_live_devices &dev)
         resynced = 0;
 
         write_back_mmb();
+        if (log_fields <= LOG_SAVE_SECOND && (++log_fields == LOG_SAVE_FIRST ||
+                                              log_fields == LOG_SAVE_SECOND)) {
+            /* A card pulled from a Pi with no keyboard still has a log. */
+            save_log();
+        }
         if (dev.usb != nullptr) {
             (void)dev.usb->UpdatePlugAndPlay();
         }
