@@ -949,6 +949,57 @@ static void test_insert_rom(void)
 }
 
 /* ROMs are offered only for the machines they work on. */
+/* The B+'s BASIC lives in its 32 KB system ROM, and a 32 KB image needs a
+ * pair of slots. */
+static void test_slot_image_rules(void)
+{
+    bbc_romscan_entry_t *os = NULL;
+    bbc_romscan_entry_t *dfs = NULL;
+
+    open_menu();
+    choose("ROMs and RAM");
+    press(BBC_MENU_KEY_BACK, 1);
+    for (int i = 0; menu.scan != NULL && i < menu.scan->count; i++) {
+        bbc_romscan_entry_t *e = &menu.scan->entry[i];
+
+        if (strstr(e->path, "OS12.ROM") != NULL) {
+            os = e;
+        } else if (strstr(e->path, "DFS226.ROM") != NULL) {
+            dfs = e;
+        }
+    }
+    CHECK(os != NULL && dfs != NULL);
+    if (os == NULL || dfs == NULL) {
+        return;
+    }
+    menu.edit.machine = BBC_MODEL_BPLUS;
+    strcpy(menu.edit.model[BBC_MODEL_BPLUS].system_rom, os->path);
+    os->info.size = 0x8000u;
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    CHECK(has_row("Slot 15", "BASIC (in the system ROM)"));
+    go("Insert a ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    go("DFS 2.26");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(has_row("Slot 15", "in the system ROM"));
+
+    /* A 32 KB cartridge image goes only in the lower slot of a pair. */
+    open_menu();
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    go("Insert a ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    go("DFS 2.26");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(menu.insert_rom >= 0);
+    menu.scan->entry[menu.insert_rom].info.kind = BBC_ROMSCAN_CARTRIDGE32;
+    CHECK(has_row("Slot 5", "lower slot of a pair"));
+    CHECK(has_row("Slot 4", "empty"));
+    /* A ROM with no title shows its file name. */
+    CHECK(has_row("Slot 14", "DNFS.ROM (replace)"));
+}
+
 static void test_compatibility(void)
 {
     const bbc_config_model_t *m;
@@ -1423,6 +1474,7 @@ int main(void)
     test_apply_without_scan();
     test_software_folder();
     test_every_page_keys();
+    test_slot_image_rules();
     test_cursor_on_choice();
     test_expansion_rom();
     test_settings_management();
