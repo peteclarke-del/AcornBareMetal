@@ -102,8 +102,10 @@ trailing dot or space, or ends in `.part`.
 | `df` | `ok free=BYTES` |
 | `sync` | `ok` once pending card writes are done. |
 
-`put` writes `PATH.part` and renames it over the old file when the sizes and
-the optional CRC match, so a dropped or bad transfer leaves the old file whole.
+`put` writes `PATH.part` and, when the sizes and the optional CRC match,
+renames the old file to `PATH.old`, the new one into place and deletes the old
+one, so a dropped transfer or a power cut leaves a whole file: the old one,
+the new one, or the old one under its `.old` name.
 One put runs at a time. A disc image mounted in a drive, or the MMB, cannot be
 replaced, removed or renamed (error 6): eject it first. `get` of a mounted
 disc saves its pending writes first. `config/wpa_supplicant.conf` and
@@ -181,4 +183,6 @@ sent as `! stopped` events, so the adapter does not poll a running machine.
 
 With nothing armed the machine runs the same loop as without the port. The
 port itself is a few scheduler tasks that sleep until a client sends
-something.
+something. `make qemu-perf` measures a logged-in idle client (no cost),
+armed breakpoints and watchpoints (about 5%) and a looping `get` of a large
+file (about 2% on average).

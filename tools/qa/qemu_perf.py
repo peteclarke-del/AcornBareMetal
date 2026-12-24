@@ -31,6 +31,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -39,6 +40,8 @@ sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
 import fat_image  # noqa: E402
 import make_mmb  # noqa: E402
+import qemu_ctl  # noqa: E402
+import qemu_vnc  # noqa: E402
 
 BUILD = ROOT / "build"
 KERNEL = BUILD / "pi-phase0-qemu" / "kernel8.img"
@@ -118,7 +121,7 @@ class Skipped(Exception):
 class Scenario:
     def __init__(self, name: str, text: str, program: str | None = None,
                  machine: str | None = None, warm: int = 250,
-                 moving: bool = True, settings: str = ""):
+                 moving: bool = True, settings: str = "", client: str = ""):
         self.name = name
         self.text = text
         self.program = program
@@ -126,7 +129,17 @@ class Scenario:
         self.warm = warm
         self.moving = moving
         self.settings = settings
+        self.client = client
 
+
+CONTROL_PASSWORD = "perf-password"
+CONTROL_SETTINGS = f"control = on\ncontrol_password = {CONTROL_PASSWORD}\n"
+BLOB_SIZE = 256 * 1024
+# Allowed growth over mode7-idle, percent, for the runs that do real work: a
+# breakpoint and a watchpoint armed (the checked run loop), and a card file
+# being read over the network.
+ARMED_MARGIN = 8.0
+TRANSFER_MARGIN = 5.0
 
 SCENARIOS = [
     Scenario("mode7-idle", "Model B at the MODE 7 BASIC prompt", warm=150,
@@ -139,7 +152,17 @@ SCENARIOS = [
              DISC_PROGRAM),
     Scenario("control-idle", "Model B at the MODE 7 BASIC prompt with the "
              "control port on and no client", warm=150, moving=False,
-             settings="control = on\ncontrol_password = perf-password\n"),
+             settings=CONTROL_SETTINGS),
+    Scenario("control-client", "Model B at the MODE 7 BASIC prompt with a "
+             "client logged in and idle", warm=150, moving=False,
+             settings=CONTROL_SETTINGS, client="idle"),
+    Scenario("control-armed", "Model B at the MODE 7 BASIC prompt with a "
+             "client logged in, a breakpoint and a watchpoint armed",
+             warm=150, moving=False, settings=CONTROL_SETTINGS,
+             client="armed"),
+    Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
+             "client reads a 256 KB card file over and over", warm=150,
+             moving=False, settings=CONTROL_SETTINGS, client="get"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
@@ -219,6 +242,10 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
         machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
         config.write_text(machine + scenario.settings)
         command += ["--file", f"{config}=config/acorn.ini"]
+    if scenario.client == "get":
+        blob = scratch / "blob.bin"
+        blob.write_bytes(bytes((i * 7 + 1) & 0xFF for i in range(BLOB_SIZE)))
+        command += ["--file", f"{blob}=BLOB.BIN"]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL, cwd=ROOT)
     rom = SYSTEM_ROMS.get(scenario.machine or "")
     if rom is not None:
@@ -282,6 +309,56 @@ class Qmp(Monitor):
                                  "arguments": {"events": events}}))
 
 
+class Client:
+    """A logged-in control port client for the scenarios that need one. The
+    measuring window opens once it is in, so the setup is not counted."""
+
+    def __init__(self, port: int, mode: str):
+        self.port = port
+        self.mode = mode
+        self.ctl = None
+        self.stop = threading.Event()
+        self.thread = None
+        self.error = ""
+
+    def try_connect(self) -> bool:
+        try:
+            ctl = qemu_ctl.Ctl(self.port, timeout=5.0)
+            if ctl.login(CONTROL_PASSWORD) != "ok":
+                ctl.close()
+                return False
+        except (OSError, EOFError):
+            return False
+        ctl.sock.settimeout(60.0)
+        if self.mode == "armed":
+            for line in ("bp add 0120", "watch add 0900 4 rw"):
+                if not ctl.ask(line).startswith("ok"):
+                    self.error = f"{line} refused"
+        self.ctl = ctl
+        if self.mode == "get":
+            self.thread = threading.Thread(target=self.read_loop, daemon=True)
+            self.thread.start()
+        return True
+
+    def read_loop(self) -> None:
+        try:
+            while not self.stop.is_set():
+                head = self.ctl.ask("get BLOB.BIN")
+                if head != f"data {BLOB_SIZE}":
+                    self.error = f"get: {head}"
+                    return
+                self.ctl.exact(BLOB_SIZE + 1)
+        except (OSError, EOFError):
+            pass  # the run ended and QEMU went away
+
+    def close(self) -> None:
+        self.stop.set()
+        if self.ctl is not None:
+            self.ctl.close()
+        if self.thread is not None:
+            self.thread.join(timeout=5)
+
+
 def run_scenario(scenario: Scenario, window: int, mark: str,
                  scratch: pathlib.Path) -> dict:
     card = make_card(scenario, scratch)
@@ -297,6 +374,11 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
                QEMU_MONITOR=str(monitor_path), QEMU_QMP=str(qmp_path),
                QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "1500"),
                QEMU_EXTRA=f"-icount {ICOUNT}", QEMU_PLUGIN=plugin)
+    client = None
+    if scenario.client:
+        port = qemu_vnc.free_port()
+        env["QEMU_CTL_PORT"] = str(port)
+        client = Client(port, scenario.client)
     trigger.unlink(missing_ok=True)
     shots = []
     started = time.monotonic()
@@ -312,12 +394,19 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
         waiting = scenario.program is not None
         attached = None
         break_up = shift_up = None
-        if not waiting:
+        if not waiting and client is None:
             trigger.touch()
         shot_at = [scenario.warm + window // 10,
                    scenario.warm + 9 * window // 10]
         while process.poll() is None:
             seen, reached = read_progress(progress)
+            if client is not None and client.ctl is None and \
+                    serial.exists() and \
+                    b"control: listening" in serial.read_bytes():
+                if client.try_connect():
+                    trigger.touch()
+                else:
+                    time.sleep(1)
             if waiting and attached is None and serial.exists() and \
                     b"keyboard attached" in serial.read_bytes():
                 attached = seen
@@ -341,11 +430,15 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
                 shot_at.pop(0)
             time.sleep(0.2)
     finally:
+        if client is not None:
+            client.close()
         if process.poll() is None:
             # The script, flock, timeout and QEMU share one process group.
             os.killpg(process.pid, signal.SIGTERM)
         process.wait()
     wall = time.monotonic() - started
+    if client is not None and client.error:
+        raise RuntimeError(client.error)
     if not out.exists():
         tail = serial.read_text(errors="replace")[-300:] \
             if serial.exists() else "no serial log"
@@ -513,6 +606,20 @@ def main(argv: list[str] | None = None) -> int:
         "assumed_ipc": {n: i for n, _, i in BOARDS},
         "scenarios": results}, indent=2) + "\n")
 
+    # What a connected client costs is judged against the plain idle run of
+    # the same build, so a stale baseline cannot hide it.
+    plain = results.get("mode7-idle")
+    for name, margin in (("control-idle", args.margin),
+                         ("control-client", args.margin),
+                         ("control-armed", ARMED_MARGIN),
+                         ("control-transfer", TRANSFER_MARGIN)):
+        r = results.get(name)
+        if plain and r and r["average"] > plain["average"] * (
+                1 + margin / 100):
+            problems.append(
+                f"{name}: average {r['average']:,} is "
+                f"{(r['average'] / plain['average'] - 1) * 100:.1f}% over "
+                f"mode7-idle {plain['average']:,} (margin {margin:g}%)")
     if not args.update:
         for name, r in results.items():
             base = baseline.get(name)

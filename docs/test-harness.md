@@ -223,9 +223,16 @@ warm-up and then 100 fields counted:
 | `sound` | a BASIC loop queueing notes on all four sound channels with envelopes |
 | `disc-load` | a BASIC loop doing `*LOAD` of a 4 KB file from DFS |
 | `control-idle` | Model B at the BASIC prompt with the control port on and no client connected |
+| `control-client` | the same with a client logged in and idle |
+| `control-armed` | the same with a client logged in and a breakpoint and a watchpoint armed, so the checked run loop runs |
+| `control-transfer` | the same with a client reading a 256 KB card file in a loop |
 | `master-idle` | Master 128 at the BASIC prompt |
 | `electron-idle` | Electron at the BASIC prompt |
 | `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |
+
+The `control-client`, `control-armed` and `control-transfer` runs forward the
+control port from the host, connect once it is listening and open the
+measuring window only after the login.
 
 The three programs are the `!BOOT` file of a generated DFS disc with boot
 option 3 (`*EXEC !BOOT`). Once the keyboard has attached and the machine has
@@ -252,6 +259,10 @@ real board's.
 The run fails when a scenario's average is more than 2% above the baseline;
 `PERF_MARGIN=5` changes the margin. Two runs of the same scenario agree to
 within about 0.03%, so the margin leaves room for a real regression to show.
+The control scenarios are also judged against `mode7-idle` from the same run,
+so a stale baseline cannot hide their cost: `control-idle` and
+`control-client` within the margin, `control-armed` within 8% and
+`control-transfer` within 5%.
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
