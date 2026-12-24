@@ -468,6 +468,26 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_remote(value, &config->show_fps);
     }
+    if (strcmp(key, "picture") == 0)
+    {
+        if (equal_nocase(value, "4:3"))
+        {
+            config->picture = BBC_PICTURE_4_3;
+        }
+        else if (equal_nocase(value, "stretch"))
+        {
+            config->picture = BBC_PICTURE_STRETCH;
+        }
+        else if (equal_nocase(value, "whole"))
+        {
+            config->picture = BBC_PICTURE_WHOLE;
+        }
+        else
+        {
+            return -1;
+        }
+        return 0;
+    }
     {
         int r = control_setting(&config->control, key, value);
 
@@ -786,6 +806,11 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "rom_folder = %s%s\n", config->rom_folder, "");
     }
     put(&t, "fps = %s%s\n", config->show_fps ? "on" : "off", "");
+    put(&t, "picture = %s%s\n",
+        config->picture == BBC_PICTURE_STRETCH ? "stretch"
+        : config->picture == BBC_PICTURE_WHOLE ? "whole"
+                                               : "4:3",
+        "");
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
     put(&t, "hostname = %s%s\n", config->net.hostname, "");
     if (config->net.link != BBC_LINK_AUTO)

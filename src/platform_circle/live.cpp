@@ -1718,6 +1718,13 @@ static void menu_key(int key)
     case BBC_MENU_FPS:
         s_config.show_fps = bbc_menu_config(&s_menu)->show_fps;
         break;
+    case BBC_MENU_PICTURE:
+        s_config.picture = bbc_menu_config(&s_menu)->picture;
+        log_line("live: picture size %s",
+                 s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
+                 : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
+                                                         : "4:3");
+        break;
     case BBC_MENU_REMOTE:
         s_config.net = bbc_menu_config(&s_menu)->net;
         remote_apply();

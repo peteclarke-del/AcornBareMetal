@@ -331,6 +331,21 @@ static void test_settings(void)
           selected("Settings management"));
 }
 
+static void test_picture(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Picture size"));
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_PICTURE);
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
+    CHECK(menu.running.picture == BBC_PICTURE_STRETCH);
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_PICTURE);
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_WHOLE);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_PICTURE);
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
+}
+
 static void test_fps(void)
 {
     open_menu();
@@ -1642,6 +1657,7 @@ int main(void)
     test_reset();
     test_settings();
     test_fps();
+    test_picture();
     test_board_info();
     test_remote();
     test_disc_browse();

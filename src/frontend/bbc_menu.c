@@ -49,6 +49,7 @@ enum
     I_REMOTE,
     I_CONTROL,
     I_FPS,
+    I_PICTURE,
     I_SAVE,
     I_LOAD,
     I_DEFAULTS,
@@ -278,7 +279,7 @@ enum
     DRIVES_ROWS = 14,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 5,
+    DISPLAY_ROWS = 6,
     SETTINGS_ROWS = 3
 };
 
@@ -1764,6 +1765,11 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.show_fps = !menu->edit.show_fps;
         menu->running.show_fps = menu->edit.show_fps;
         return BBC_MENU_FPS;
+    case I_PICTURE:
+        menu->edit.picture = (bbc_picture_t)((menu->edit.picture + 1) %
+                                             BBC_PICTURE_COUNT);
+        menu->running.picture = menu->edit.picture;
+        return BBC_MENU_PICTURE;
     default:
         return BBC_MENU_NONE;
     }
@@ -2097,6 +2103,15 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                            : menu->control_info,
                     "");
             r->enabled = 0;
+            return;
+        }
+        if (i == 5)
+        {
+            set_row(r, ROW_ITEM, "Picture size",
+                    menu->edit.picture == BBC_PICTURE_STRETCH ? "Stretch to fill"
+                    : menu->edit.picture == BBC_PICTURE_WHOLE ? "Whole numbers"
+                                                              : "4:3");
+            r->id = I_PICTURE;
             return;
         }
         set_row(r, ROW_TOGGLE,

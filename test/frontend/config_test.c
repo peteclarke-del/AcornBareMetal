@@ -625,6 +625,19 @@ static void test_net(void)
     CHECK(n > 0 && strstr(text, "fps = on") != NULL);
     CHECK(parse_text(&b, "fps = off\n") == 0 && b.show_fps == 0);
     CHECK(parse_text(&b, "fps = sometimes\n") == 1);
+    CHECK(a.picture == BBC_PICTURE_4_3 && strstr(text, "picture = 4:3"));
+    for (int m = 0; m < BBC_PICTURE_COUNT; m++) {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        c.picture = (bbc_picture_t)m;
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(parse_text(&b, t2) == 0 && b.picture == c.picture);
+    }
+    CHECK(parse_text(&b, "picture = STRETCH\n") == 0 &&
+          b.picture == BBC_PICTURE_STRETCH);
+    CHECK(parse_text(&b, "picture = wide\n") == 1);
     CHECK(parse_text(&b, "remote_password = 123456789\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3\n") == 1);
     /* The control port is off until switched on, and wants a real password. */

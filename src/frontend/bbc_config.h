@@ -40,6 +40,7 @@
  * relative to the root of the card. Lines starting '#' or ';' are
  * comments. */
 
+#include "bbc_scale.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -163,6 +164,8 @@ typedef struct
     bbc_model_t machine;
     /* Show the frame rate over the picture. */
     int show_fps;
+    /* How the picture fills the HDMI screen. */
+    bbc_picture_t picture;
     bbc_config_net_t net;
     bbc_config_control_t control;
     /* Where the menu looks for ROM images first. */

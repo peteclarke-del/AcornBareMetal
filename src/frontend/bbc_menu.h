@@ -68,6 +68,9 @@ typedef enum
     /* Show or hide the frame rate counter as bbc_menu_config()->show_fps
      * says. It applies at once, so the running configuration follows. */
     BBC_MENU_FPS,
+    /* The picture size changed: bbc_menu_config()->picture. It applies at
+     * once, so the running configuration follows. */
+    BBC_MENU_PICTURE,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */
