@@ -474,3 +474,12 @@ qemu-perf: $(PERF_PLUGIN)
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# Graphical installer: logic tests, then the window tests when a display is
+# available (xvfb-run -a make installer-test).
+.PHONY: installer installer-test
+installer:
+	installer/acorn-pi-installer
+
+installer-test:
+	python3 -m unittest discover -s installer/tests -t installer
