@@ -391,6 +391,11 @@ def bootable_machines(roms: dict[str, pathlib.Path]) -> list[str]:
     return [m for m, rom in MACHINE_ROM.items() if rom in roms]
 
 
+def available_machines(args: argparse.Namespace) -> list[str]:
+    """Machines whose boot ROM is present, as the prompt offers them."""
+    return bootable_machines(find_roms(args))
+
+
 def disc_card_name(path: pathlib.Path, taken: set[str]) -> str:
     """An 8.3 name under DISCS for a disc image, unique among taken."""
     ext = path.suffix.upper().lstrip(".")[:3]
@@ -808,11 +813,16 @@ def describe(node: dict) -> str:
     return f"{node.get('path')}  {size:.1f} GB  {model}"
 
 
+def disks(devices: list[dict] | None = None) -> list[tuple[dict, list[str]]]:
+    """Every whole disk with the reasons it is refused (none when it may be
+    written)."""
+    nodes = devices if devices is not None else lsblk_devices()
+    return [(node, check_device(node)) for node in nodes
+            if node.get("type") == "disk"]
+
+
 def list_devices() -> int:
-    for node in lsblk_devices():
-        if node.get("type") != "disk":
-            continue
-        reasons = check_device(node)
+    for node, reasons in disks():
         status = "ok" if not reasons else "refused: " + "; ".join(reasons)
         print(f"{describe(node)}  [{status}]")
     return 0

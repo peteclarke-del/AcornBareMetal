@@ -89,6 +89,38 @@ class DeviceChecks(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"")
 
 
+class DiskList(unittest.TestCase):
+    def test_disks_gives_reasons_and_list_prints_them(self):
+        system = disk(path="/dev/sda", rm=False, tran="sata")
+        part = {"name": "sdc1", "path": "/dev/sdc1", "type": "part"}
+        nodes = [disk(), system, part]
+        found = make_card.disks(nodes)
+        self.assertEqual([n["path"] for n, _ in found],
+                         ["/dev/sdb", "/dev/sda"])
+        self.assertEqual(found[0][1], [])
+        self.assertTrue(found[1][1])
+        out = io.StringIO()
+        with mock.patch.object(make_card, "lsblk_devices",
+                               return_value=nodes), \
+                contextlib.redirect_stdout(out):
+            make_card.list_devices()
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], "/dev/sdb  32.0 GB  SD Reader  [ok]")
+        self.assertIn("[refused: ", lines[1])
+        self.assertEqual(len(lines), 2)
+
+    def test_available_machines_follows_the_boot_roms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "OS12.ROM").write_bytes(b"x")
+            args = make_card.parse_args(["--roms", str(tmp)])
+            self.assertEqual(make_card.available_machines(args),
+                             make_card.bootable_machines(
+                                 make_card.find_roms(args)))
+            self.assertIn("modelb", make_card.available_machines(args))
+            self.assertNotIn("master", make_card.available_machines(args))
+
+
 class DeviceFlow(unittest.TestCase):
     """The command line around --device: what is refused before a build, and
     which process does the write."""
