@@ -115,6 +115,12 @@ menu switches between them.
   upper half of its RAM mirrors the lower, as on the real board) or 32K, and
   the B+ 64K or a B+128, which adds sideways RAM in banks 0, 1, 12 and 13
   (`ram = 16` in `config/acorn.ini`).
+  Sideways RAM boards for the Model B and B+ (Solidisk SWR 16K to 128K,
+  Ramamp, ATPL Sidewise, the Watford ROM boards, Peartree MR3000, MR4200
+  and MR4300) are fitted with `board1` to `board4` keys, with `,wp` for a
+  write-protect link. Boards with a battery keep their banks over a cold
+  reset. A board that does not suit the machine or clashes with another is
+  left out with a note.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

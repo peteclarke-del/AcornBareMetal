@@ -321,6 +321,42 @@ static void test_ram(void)
     CHECK(bbc_config_parse(&c, "[bplus]\nram = 32\n", 17) == 1);
 }
 
+static void test_board_build(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_config_model_t *b;
+
+    bbc_config_defaults(&c);
+    b = &c.model[BBC_MODEL_B];
+    b->font_rom[0] = '\0';
+    b->slot[14].kind = BBC_SLOT_EMPTY;
+    strcpy(b->fitted[0].id, "ramamp");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
+
+    /* A second board over the same banks is left out, and a ROM aimed at a
+     * bank the board makes RAM is not loaded. */
+    strcpy(b->fitted[1].id, "swr64");
+    strcpy(b->slot[13].path, "half.rom");
+    b->slot[13].kind = BBC_SLOT_ROM;
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 2);
+    CHECK(strstr(notes.last, "half.rom not loaded") != NULL);
+    bbc_machine_destroy(m);
+
+    /* A board for another machine is dropped with a note. */
+    m = bbc_machine_create();
+    notes.notes = 0;
+    memset(b->fitted, 0, sizeof(b->fitted));
+    strcpy(c.model[BBC_MODEL_BPLUS].fitted[0].id, "ramamp");
+    c.machine = BBC_MODEL_BPLUS;
+    c.model[BBC_MODEL_BPLUS].font_rom[0] = '\0';
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "not for this machine") != NULL);
+    bbc_machine_destroy(m);
+}
+
 static void test_boards(void)
 {
     bbc_config_t c;
@@ -462,6 +498,7 @@ int main(void)
     test_net();
     test_ram();
     test_boards();
+    test_board_build();
     test_defaults();
     test_round_trip();
     test_parse();

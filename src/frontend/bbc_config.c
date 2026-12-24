@@ -912,10 +912,83 @@ static int load_slot(bbc_machine_t *machine, int slot, uint8_t *data,
     return bbc_machine_set_slot_rom(machine, slot, data, size);
 }
 
+/* The boards of the model that fit together, in the order listed; the rest
+ * are noted and left out. Returns how many are kept. */
+static int boards_that_fit(const bbc_config_t *config,
+                           const bbc_config_io_t *io,
+                           const bbc_board_t **kept)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    const char *ids[BBC_BOARD_MAX];
+    int n = 0;
+
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        bbc_board_set_t set = {config->machine,
+                               bbc_config_ram_kb(m, config->machine),
+                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
+        const bbc_board_t *b = bbc_board_find(m->fitted[i].id);
+        bbc_board_fit_t fit;
+
+        if (b == NULL)
+        {
+            continue;
+        }
+        fit = bbc_board_fits(&set, b);
+        if (fit != BBC_BOARD_FITS)
+        {
+            char why[BBC_CONFIG_PATH_MAX];
+
+            (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
+                               bbc_board_why(fit));
+            note(io, "board not fitted: %s", why);
+            continue;
+        }
+        ids[n] = b->id;
+        kept[n] = b;
+        n++;
+    }
+    return n;
+}
+
+/* Sideways RAM from the boards, with their battery and write-protect
+ * settings. */
+static void apply_banks(bbc_machine_t *machine, const bbc_config_model_t *m,
+                        const bbc_board_t *const *kept, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        int wp = 0;
+
+        for (int j = 0; j < BBC_BOARD_MAX; j++)
+        {
+            if (strcmp(m->fitted[j].id, kept[i]->id) == 0)
+            {
+                wp = m->fitted[j].wp;
+            }
+        }
+        for (int bank = 0; bank < BBC_MACHINE_SLOT_COUNT; bank++)
+        {
+            if (kept[i]->kind != BBC_BOARD_BANKS ||
+                (kept[i]->ram & (1u << bank)) == 0u)
+            {
+                continue;
+            }
+            bbc_machine_set_slot_ram(machine, bank);
+            bbc_machine_set_slot_nv(machine, bank,
+                                    (kept[i]->nv & (1u << bank)) != 0u);
+            bbc_machine_set_slot_lock(machine, bank, wp);
+        }
+    }
+}
+
 int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
                      const bbc_config_io_t *io)
 {
     const bbc_config_model_t *m = &config->model[config->machine];
+    const bbc_board_t *kept[BBC_BOARD_MAX];
+    uint16_t board_ram = 0;
+    int nboards;
     uint8_t *data;
     size_t size = 0;
     int ok;
@@ -937,10 +1010,20 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         return -1;
     }
     bbc_machine_set_ram_kb(machine, m->ram_kb);
+    nboards = boards_that_fit(config, io, kept);
+    for (int i = 0; i < nboards; i++)
+    {
+        board_ram |= kept[i]->kind == BBC_BOARD_BANKS ? kept[i]->ram : 0u;
+    }
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         const bbc_config_slot_t *s = &m->slot[slot];
 
+        if ((board_ram & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
+        {
+            note(io, "%s not loaded: its bank is board RAM", s->path);
+            continue;
+        }
         if (s->kind == BBC_SLOT_RAM)
         {
             bbc_machine_set_slot_ram(machine, slot);
@@ -962,6 +1045,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         }
         free(data);
     }
+    apply_banks(machine, m, kept, nboards);
     if (m->font_rom[0] != '\0')
     {
         data = io->read(io->context, m->font_rom, &size);
