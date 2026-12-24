@@ -71,7 +71,7 @@ by hand, or rebuild the card. A hidden network works (the file sets
   for. The Pi 500 uses the Pi 5 kernel and so the same names, and reads its
   MAC address from the same device tree node.
 - A wrong passphrase or an out-of-range network leaves the link `Wi-Fi,
-  connecting`; the supplicant keeps scanning and logs the reason. The link
+  connecting`; the supplicant keeps scanning and nothing is logged. The link
   stays Wi-Fi until the Pi is reset. A card with a stale Wi-Fi config and a
   cable therefore gets no remote display: delete `config/wpa_supplicant.conf`
   or set `link = ethernet`.

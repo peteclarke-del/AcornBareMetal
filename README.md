@@ -298,7 +298,9 @@ or balenaEtcher.
 2. Choose the network. With the Wi-Fi answer left at no, the Pi uses its
    Ethernet cable. Answering yes sets `link = auto` with a network on the
    card, which uses Wi-Fi even with the cable in; a wrong passphrase does
-   not fall back to the cable (`--link ethernet` forces the cable).
+   not fall back to the cable (`--link ethernet` forces the cable). The
+   network must be WPA2-PSK, 2.4 or 5 GHz; not WPA3-only, and not one that
+   requires protected management frames.
 3. Connect a display to HDMI0, the socket beside the USB-C power input, and
    power up. The Pi 4 is forced to 720p50 (`hdmi_group=1`, `hdmi_mode=19`);
    a TV takes that, some PC monitors show nothing, and then those two lines
