@@ -643,6 +643,10 @@ fit are noted and left out of the build.
   built and written back by the live loop a couple of seconds after a bank
   changes and before a menu reset, never on the memory path. Pulling the
   power can lose the last interval of changes, as with discs.
+- **Master cartridges.** The Master takes the cartridges as plain RAM or ROM
+  banks 0 to 3. It has no ABR lock registers (&FCDC to &FCDF), the MasterSD
+  has no SD interface, and the IFJ routing of FRED and JIM to a cartridge is
+  absent.
 - **Elkulator.** The user's Elkulator fork can force RAM into any bank
   (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
   control channel can peek the paged bank, so plain RAM banks can be
