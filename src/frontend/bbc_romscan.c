@@ -240,11 +240,22 @@ static int make_room(bbc_romscan_t *scan)
     return 1;
 }
 
+int bbc_romscan_push(bbc_romscan_t *scan, const bbc_romscan_entry_t *entry)
+{
+    if (!make_room(scan))
+    {
+        return -1;
+    }
+    scan->entry[scan->count++] = *entry;
+    return 0;
+}
+
 void bbc_romscan_clear(bbc_romscan_t *scan)
 {
     scan->count = 0;
     scan->truncated = 0;
     scan->reads = 0;
+    scan->fresh = 0;
 }
 
 static char lower(char c)
@@ -439,6 +450,22 @@ static void note_read(bbc_romscan_t *scan)
     }
 }
 
+/* The index entry for a path, if it holds that file at this size. */
+static const bbc_romscan_entry_t *indexed(const bbc_romscan_t *index,
+                                          const char *path, size_t size)
+{
+    for (int i = 0; i < index->count; i++)
+    {
+        const bbc_romscan_entry_t *e = &index->entry[i];
+
+        if (e->info.size == size && strcmp(e->path, path) == 0)
+        {
+            return e;
+        }
+    }
+    return NULL;
+}
+
 static void add_file(walk_t *w, const char *name, size_t size)
 {
     bbc_romscan_t *scan = w->scan;
@@ -465,6 +492,16 @@ static void add_file(walk_t *w, const char *name, size_t size)
             return;
         }
     }
+    if (scan->index != NULL)
+    {
+        const bbc_romscan_entry_t *known = indexed(scan->index, e->path, size);
+
+        if (known != NULL)
+        {
+            scan->entry[scan->count++] = *known;
+            return;
+        }
+    }
     if (w->read(w->context, e->path, scan->buffer, BBC_ROMSCAN_READ, &got) != 0)
     {
         return;
@@ -475,6 +512,7 @@ static void add_file(walk_t *w, const char *name, size_t size)
     {
         bbc_romscan_classify(e->path, scan->buffer, got, &e->info);
         scan->count++;
+        scan->fresh++;
     }
 }
 

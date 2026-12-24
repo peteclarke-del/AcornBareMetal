@@ -87,12 +87,17 @@ typedef struct
     bbc_romscan_info_t info;
 } bbc_romscan_entry_t;
 
-typedef struct
+typedef struct bbc_romscan
 {
     /* Grown as ROMs are found. */
     bbc_romscan_entry_t *entry;
     int count;
     int capacity;
+    /* A scan to take already-known ROMs from, so the files are not read
+     * again: an entry whose path and size match the listing is copied. */
+    const struct bbc_romscan *index;
+    /* ROMs identified by reading a file, not copied from the index. */
+    int fresh;
     /* No memory for more ROMs. */
     int truncated;
     /* Called after each file read, with the number read so far. */
@@ -106,6 +111,8 @@ typedef struct
  * found and keeps the storage; free releases it. */
 void bbc_romscan_clear(bbc_romscan_t *scan);
 void bbc_romscan_free(bbc_romscan_t *scan);
+/* Append a copy of an entry. Returns -1 when there is no memory. */
+int bbc_romscan_push(bbc_romscan_t *scan, const bbc_romscan_entry_t *entry);
 
 /* Add the ROM images in a folder, and in the folders below it down to
  * depth levels. A name with no extension, or .rom, .bin or .ic<n>, and a

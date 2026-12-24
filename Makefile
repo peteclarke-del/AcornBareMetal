@@ -198,9 +198,9 @@ $(WIFI_TEST_BIN): test/frontend/wifi_test.c src/frontend/bbc_wifi.c src/frontend
 romscan: $(ROMSCAN_TEST_BIN)
 	$(ROMSCAN_TEST_BIN)
 
-$(ROMSCAN_TEST_BIN): test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/harness/format.c Makefile
+$(ROMSCAN_TEST_BIN): test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romindex.c src/frontend/bbc_romindex.h src/frontend/bbc_romcat.inc src/harness/format.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
 
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)

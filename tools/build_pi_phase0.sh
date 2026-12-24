@@ -133,6 +133,7 @@ OBJS := \\
 	src/frontend/bbc_board.o \\
 	src/frontend/bbc_menu.o \\
 	src/frontend/bbc_romscan.o \\
+	src/frontend/bbc_romindex.o \\
 	src/platform/platform_pi.o \\
 	src/runner_main.o \\
 	src/harness/bbc_harness.o \\

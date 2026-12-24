@@ -1,4 +1,5 @@
 /* Unit tests for telling ROM images apart. */
+#include "bbc_romindex.h"
 #include "bbc_romscan.h"
 
 #include <stdio.h>
@@ -296,6 +297,70 @@ static void test_many(void)
     bbc_romscan_free(&scan);
 }
 
+static int counted_reads;
+
+static int counting_read(void *context, const char *path, uint8_t *buf,
+                         size_t cap, size_t *len)
+{
+    counted_reads++;
+    return fake_read(context, path, buf, cap, len);
+}
+
+static void test_index(void)
+{
+    static bbc_romscan_t scan;
+    static bbc_romscan_t known;
+    static char text[8192];
+    size_t n;
+
+    bbc_romscan_clear(&scan);
+    CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "roms", 2) == 0);
+    n = bbc_romindex_format(&scan, text, sizeof(text));
+    CHECK(n > 0 && n < sizeof(text));
+    CHECK(strncmp(text, "ACORN ROM INDEX 1\n", 18) == 0);
+    /* It reads back as the same ROMs. */
+    CHECK(bbc_romindex_parse(&known, text, n) == 0 && known.count == scan.count);
+    for (int i = 0; i < scan.count; i++) {
+        CHECK(strcmp(known.entry[i].path, scan.entry[i].path) == 0);
+        CHECK(known.entry[i].info.kind == scan.entry[i].info.kind);
+        CHECK(known.entry[i].info.size == scan.entry[i].info.size);
+        CHECK(known.entry[i].info.machines == scan.entry[i].info.machines);
+        CHECK(known.entry[i].info.basis == scan.entry[i].info.basis);
+        CHECK(known.entry[i].info.lang == scan.entry[i].info.lang);
+        CHECK(strcmp(known.entry[i].info.title, scan.entry[i].info.title) == 0);
+        CHECK(strcmp(known.entry[i].info.version,
+                     scan.entry[i].info.version) == 0);
+    }
+    /* A scan with the index reads only what it does not hold. */
+    bbc_romscan_clear(&scan);
+    scan.index = &known;
+    counted_reads = 0;
+    CHECK(bbc_romscan_folder(&scan, fake_list, counting_read, NULL, "roms", 2) == 0);
+    CHECK(scan.count == known.count && scan.fresh == 0);
+    CHECK(counted_reads <= 2); /* the files that are not ROMs */
+    /* An entry that has gone is dropped, a changed size is read again, and a
+     * new file is read. */
+    known.count--;
+    known.entry[0].info.size = 0x8000u;
+    bbc_romscan_clear(&scan);
+    counted_reads = 0;
+    CHECK(bbc_romscan_folder(&scan, fake_list, counting_read, NULL, "roms", 2) == 0);
+    CHECK(scan.count == 5 && scan.fresh == 2);
+    /* Not an index, or one of another version. */
+    CHECK(bbc_romindex_parse(&known, "nonsense\n", 9) == -1 && known.count == 0);
+    CHECK(bbc_romindex_parse(&known, "ACORN ROM INDEX 2\nx\n", 21) == -1);
+    /* Bad lines are skipped. */
+    snprintf(text, sizeof(text), "ACORN ROM INDEX 1\nshort\tline\n"
+             "a.rom\t16384\t3\t1\t1\t3\tT\tV\n"
+             "b.rom\t16384\t9\t1\t1\t3\tT\tV\n");
+    CHECK(bbc_romindex_parse(&known, text, strlen(text)) == 0 && known.count == 1);
+    CHECK(known.entry[0].info.lang && known.entry[0].info.service);
+    /* It says how much room it needs. */
+    CHECK(bbc_romindex_format(&scan, text, 10) > 10);
+    bbc_romscan_free(&known);
+    bbc_romscan_free(&scan);
+}
+
 static int progress_calls;
 static int progress_last;
 
@@ -404,6 +469,7 @@ int main(void)
     test_char_and_cartridge();
     test_scan();
     test_progress();
+    test_index();
     test_many();
     test_folder_rule();
     test_catalogue();
