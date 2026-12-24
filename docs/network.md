@@ -1,0 +1,106 @@
+# Network
+
+The remote display (VNC, port 5900) runs over Ethernet or Wi-Fi. The network
+comes up in a background task, so the emulation and the menu start at once
+and a Pi with no cable and no Wi-Fi still boots; the remote display begins
+when the link comes up.
+
+## Choosing the link
+
+`link` in `config/acorn.ini` picks the link:
+
+| Value | Meaning |
+| --- | --- |
+| `auto` (default) | Wi-Fi when the card holds a Wi-Fi network (`config/wpa_supplicant.conf` with an `ssid` and a `country`) and the Wi-Fi chip starts, else Ethernet. |
+| `ethernet` | Ethernet only. The Wi-Fi chip is never started. |
+| `wifi` | Wi-Fi only. If it cannot start, the remote display stays off and the menu says why. |
+
+The choice is made once at start-up and cannot change while the Pi runs: the
+network stack binds to one device. With `auto`, a card that holds a Wi-Fi
+network uses it even when a cable is plugged in; set `link = ethernet` (or
+`tools/make_card.py --link ethernet`, or do not give the card a network) to
+prefer the cable.
+
+The Display and remote page of the F11 menu shows the link in use and its
+state: `Wi-Fi 192.168.1.5:5900`, `Wi-Fi, connecting`, `Wi-Fi, getting an
+address`, `Ethernet, waiting for the network`, or the reason there is none
+(`Wi-Fi: no firmware on the card`, `Wi-Fi: no network device`, `Wi-Fi: no
+network configured`). The serial log has the same reasons.
+
+## Setting up Wi-Fi
+
+`tools/make_card.py` asks, after the VNC questions, whether to use Wi-Fi, and
+if so for the network name, the passphrase (not echoed) and the two-letter
+country code (such as `GB` or `US`). The country is required: the radio will
+not scan without it. Without a terminal, or to skip the questions:
+
+```sh
+tools/make_card.py --wifi-ssid "Home" --wifi-country GB \
+    --wifi-pass-file ~/.wifi-pass --device /dev/sdX
+```
+
+`--wifi-pass PASSPHRASE` also works but shows in the process list. The
+passphrase is 8 to 63 printable ASCII characters and the name 1 to 32 bytes.
+`--link auto|ethernet|wifi` writes the `link` setting.
+
+The card gets:
+
+- `config/wpa_supplicant.conf`, with the network name in hex and the key as
+  the 64-digit hash `wpa_passphrase` would print (PBKDF2-HMAC-SHA1, 4096
+  rounds, salted with the name). The passphrase itself is never written. The
+  hash still lets anyone with the card join that network, so treat the card
+  like the passphrase.
+- `firmware/`, the Wi-Fi chip's firmware with its licences (`LICENCE.cypress`,
+  `LICENCE.synaptics`) and a `SOURCE` note. `tools/wifi_firmware.py` fetches
+  it once into `build/firmware/wifi/` from RPi-Distro/firmware-nonfree at the
+  commit Circle's own firmware makefile pins, and checks each file against
+  its SHA-256. `--wifi-firmware DIR` names another cache folder, for
+  fetching ahead of time. The firmware is not free software and is never
+  committed; see [third-party notices](third-party.md).
+
+To change the network on a written card, edit `config/wpa_supplicant.conf`
+by hand, or rebuild the card. A hidden network works (the file sets
+`scan_ssid=1`).
+
+## What works
+
+- WPA2-PSK (CCMP) networks, including WPA2/WPA3 transition networks. WPA3-only
+  networks and open or enterprise networks are not supported.
+- Pi 4 and 400, Pi 5 and Pi 500 share the 43455 chip; the firmware for the
+  Pi 5 is on the card under the `raspberrypi,5-model-b` names Circle asks
+  for. The Pi 500 uses the Pi 5 kernel and so the same names, and reads its
+  MAC address from the same device tree node.
+- A wrong passphrase or an out-of-range network leaves the link `Wi-Fi,
+  connecting`; the supplicant keeps scanning and logs the reason. The link
+  stays Wi-Fi until the Pi is reset.
+- The card carries the firmware for the 43455 (Pi 3B+, 4, 5, 500), 43430
+  (Pi 3B) and 43456 chips. The Pi 3 build has the driver, and its SD card already uses the
+  SDHOST controller the Wi-Fi chip needs, but Wi-Fi on the Pi 3 has not been
+  tested on hardware. Use Ethernet there if it does not come up.
+- QEMU has no Wi-Fi chip, so the Wi-Fi path is built and linked in the tests
+  but runs only on a real Pi. The raspi3b QEMU kernel does not include the
+  driver.
+
+## Timing
+
+The driver, the supplicant and the network stack run as cooperative tasks on
+core 0 beside the emulation loop, which yields once a field. A small patch to
+Circle's Wi-Fi addon (`tools/circle-patches/wlan-sleep.patch`) makes its waits
+of a millisecond or more sleep in the scheduler, so firmware load and the
+chip's reset delays do not hold the 50 Hz machine. The serial statistics line
+reports the worst start delay of a field; compare it with Ethernet during
+connection if a field drops.
+
+## Building
+
+`tools/build_circle.sh` builds Circle's Wi-Fi driver and the wpa_supplicant
+port for every target except the QEMU raspi3b one. The supplicant sources are
+Circle's `addon/wlan/hostap` submodule; the script fetches it when it is
+empty, and when that fails it prints the command to run:
+
+```sh
+git -C external/circle submodule update --init addon/wlan/hostap
+```
+
+The Wi-Fi libraries add about 0.45 MB to each kernel, well inside Circle's
+4 MB limit.

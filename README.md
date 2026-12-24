@@ -119,8 +119,8 @@ menu switches between them.
   display. It turns red for a second in which a field was late. It is drawn
   over the output after the machine has run, so the emulated machine and the
   scenarios never see it.
-- The Pi can run headless as a remote machine: a VNC server on the USB
-  Ethernet shows the screen and takes the keyboard and pasted text. Core 3
+- The Pi can run headless as a remote machine: a VNC server over Ethernet
+  or Wi-Fi shows the screen and takes the keyboard and pasted text. Core 3
   encodes the updates, so a viewer does not disturb the 50 Hz machine.
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
@@ -157,7 +157,8 @@ menu, and tags the statistics line with the Pi family.
 | Pi 5 and 500 | `kernel_2712.img` | MACB, on the board | xHCI through the RP1 |
 
 Circle picks the Ethernet driver for the board, so the remote display needs
-no setting. Circle's HDMI sound drives HDMI0 only, the connector beside the
+no setting. The boards' Wi-Fi works as the link too (see
+[docs/network.md](docs/network.md)). Circle's HDMI sound drives HDMI0 only, the connector beside the
 USB-C power socket on the Pi 4, so use that one. The picture is drawn
 straight into the 16-bit frame buffer the firmware gives, at whatever size
 it grants, and timed by the emulator's own 50 Hz clock, so it needs neither
@@ -249,13 +250,18 @@ otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
 the temperature at which the kernel drops the ARM to its minimum clock
 (Circle's default is 60 C and its limit 78 C).
 
-At a terminal, with none of `--machine`, `--remote`, `--config` or the network
-options (`--remote-password`, `--hostname`, `--ip` and so on) given, the
+At a terminal, with none of `--machine`, `--remote`, `--config`, the network
+options (`--remote-password`, `--hostname`, `--ip` and so on) or the Wi-Fi
+options (`--wifi-ssid`, `--wifi-pass`, `--wifi-pass-file`, `--wifi-country`)
+given, the
 writer asks which machine the card starts (only machines whose ROMs are
 present are offered; Model B by default), whether the VNC remote display
 starts at boot (yes by default), and if so an optional password (1 to 8
-characters; without one anyone on the network can connect) and the hostname
-(`acorn`). The answers go into `config/acorn.ini`. `--no-prompt` skips the
+characters; without one anyone on the network can connect), the hostname
+(`acorn`) and whether to use Wi-Fi, and if so the network name, the
+passphrase and the country code. The answers go into `config/acorn.ini`; the
+Wi-Fi network goes into `config/wpa_supplicant.conf` as a key hash, never the
+passphrase, with the chip's firmware under `firmware/`. `--no-prompt` skips the
 questions, and nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
@@ -269,7 +275,8 @@ or balenaEtcher.
 
 1. Build and write the card: `sudo tools/make_card.py --device /dev/sdX`, and
    answer the questions (the remote display is on by default).
-2. Connect the Pi 4's Ethernet to the network.
+2. Connect the Pi 4's Ethernet to the network, or give the card a Wi-Fi
+   network when you build it.
 3. Connect a display to HDMI0, the socket beside the USB-C power input, and
    power up.
 4. Point a VNC viewer at `<hostname>.local:5900` (`acorn.local` by default),
@@ -277,8 +284,8 @@ or balenaEtcher.
    the password if you set one.
 5. F11 opens the menu.
 
-A Pi with no cable still boots; the remote display starts when the link
-comes up.
+A Pi with no cable and no Wi-Fi network still boots; the remote display
+starts when the link comes up.
 
 ### MMFS
 
@@ -332,14 +339,17 @@ replace an existing file without `--force`.
 
 The remote display is on by default. With `remote = off` in `config/acorn.ini`
 (or "Remote display" in the menu, or `--remote off` to `make_card.py`) it stays
-off. When it is on the Pi brings up its Ethernet and serves
-the screen over VNC (RFB 3.3 to 3.8) on port 5900, through the USB Ethernet of
-the 3B+ or the on-board Ethernet of the Pi 4, 5 and 500. Set `remote_password` (1
+off. When it is on the Pi brings up its network in a background task and
+serves the screen over VNC (RFB 3.3 to 3.8) on port 5900, through Wi-Fi when
+the card holds a network (WPA2-PSK), else through the USB Ethernet of the 3B+
+or the on-board Ethernet of the Pi 4, 5 and 500; `link = auto|ethernet|wifi`
+chooses (see [docs/network.md](docs/network.md), which also covers setting
+up Wi-Fi and what is untested). Set `remote_password` (1
 to 8 characters) to require VNC authentication; without one any viewer on
 the network gets in. The address comes from DHCP unless `ip`, `netmask`,
 `gateway` and `dns` are set, and the machine announces itself by mDNS as
-`acorn.local` (change it with `hostname`). The menu row shows the address
-once the network is up.
+`acorn.local` (change it with `hostname`). The Display and remote page shows
+the link in use and its address once the network is up.
 
 VNC traffic is not encrypted, so reach the Pi from elsewhere through an SSH
 tunnel to a host on its network:
