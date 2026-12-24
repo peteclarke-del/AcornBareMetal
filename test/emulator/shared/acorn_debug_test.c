@@ -1,4 +1,5 @@
 #include "bbc_machine.h"
+#include "acorn_machine.h"
 #include "elk_machine.h"
 
 #include <stdio.h>
@@ -378,6 +379,84 @@ static void test_elk_jam(void)
     elk_machine_destroy(m);
 }
 
+/* Step over and out, through the common handle on both machines.
+ *   C000 LDX #0   C002 JSR &C010   C005 INX   C006 JMP &C002
+ *   C010 LDA #5   C012 PHA   C013 JSR &C020   C016 PLA   C017 RTS
+ *   C020 NOP      C021 RTS */
+static acorn_machine_t *routine_machine(acorn_kind_t kind)
+{
+    static const uint8_t code[] = {0xA2, 0x00, 0x20, 0x10, 0xC0, 0xE8, 0x4C,
+                                   0x02, 0xC0};
+    static const uint8_t sub[] = {0xA9, 0x05, 0x48, 0x20, 0x20, 0xC0, 0x68,
+                                  0x60, 0, 0, 0, 0, 0, 0, 0, 0,
+                                  0xEA, 0x60};
+    static uint8_t rom[0x4000];
+    acorn_machine_t *m = acorn_machine_create(kind);
+
+    synthetic_os(rom);
+    memcpy(rom, code, sizeof code);
+    memcpy(rom + 0x10, sub, sizeof sub);
+    CHECK(acorn_machine_load_system_rom(m, rom, sizeof rom) == 0);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    return m;
+}
+
+static acorn_stop_t machine_stop(acorn_machine_t *m)
+{
+    acorn_stop_t stop;
+
+    acorn_machine_run_debug(m, 100000, &stop);
+    return stop;
+}
+
+static void test_step_over_out(acorn_kind_t kind)
+{
+    acorn_machine_t *m = routine_machine(kind);
+    acorn_debug_t *d = acorn_machine_debug_enable(m);
+    acorn_stop_t s;
+
+    acorn_debug_bp_add(d, 0xC002, -1, NULL, 1, 0);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC002);
+    /* Over the JSR lands after it, with the callee's own JSR run through. */
+    acorn_machine_step_over(m);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC005);
+    acorn_machine_step_over(m);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC006);
+    acorn_debug_step(d, 2);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC010);
+    /* Out of the routine, past its inner call, to the caller. */
+    acorn_machine_step_out(m);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC005);
+    /* Out from inside the inner routine stops in the outer one. */
+    acorn_debug_step(d, 3);
+    s = machine_stop(m);
+    CHECK(s.pc == 0xC010);
+    acorn_debug_bp_add(d, 0xC020, -1, NULL, 1, 0);
+    acorn_debug_resume(d);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC020);
+    acorn_machine_step_out(m);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC016);
+    /* A breakpoint inside a step over wins, and says so. */
+    acorn_debug_step(d, 4);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC002);
+    {
+        int id = acorn_debug_bp_add(d, 0xC020, -1, NULL, 0, 0);
+
+        acorn_machine_step_over(m);
+        s = machine_stop(m);
+        CHECK(s.reason == ACORN_STOP_BP && s.id == id && s.pc == 0xC020);
+    }
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_disarmed_matches();
@@ -390,6 +469,8 @@ int main(void)
     test_elk_watch();
     test_elk_field_resume();
     test_elk_jam();
+    test_step_over_out(ACORN_BBC);
+    test_step_over_out(ACORN_ELECTRON);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

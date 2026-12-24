@@ -413,6 +413,7 @@ static void recount(acorn_debug_t *d)
     }
     d->run_requests = (d->skip_once != 0) + (d->stepping != 0) +
                       (d->pause_request != 0) + (d->watch_pending != 0) +
+                      (d->until_kind != 0) +
                       d->extra_requests;
     d->active = n + d->run_requests;
 }
@@ -685,6 +686,35 @@ void acorn_debug_step(acorn_debug_t *d, uint32_t count)
     run_state_changed(d);
 }
 
+void acorn_debug_step_over(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+{
+    if (ctx->peek(ctx->user, ctx->pc) != 0x20u)
+    {
+        acorn_debug_step(d, 1);
+        return;
+    }
+    acorn_debug_resume(d);
+    d->until_kind = ACORN_UNTIL_OVER;
+    d->until_pc = (uint16_t)(ctx->pc + 3u);
+    d->until_s = ctx->s;
+    run_state_changed(d);
+}
+
+void acorn_debug_step_out(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+{
+    uint8_t op = ctx->peek(ctx->user, ctx->pc);
+
+    if (op == 0x60u || op == 0x40u)
+    {
+        acorn_debug_step(d, 1);
+        return;
+    }
+    acorn_debug_resume(d);
+    d->until_kind = ACORN_UNTIL_OUT;
+    d->until_s = ctx->s;
+    run_state_changed(d);
+}
+
 void acorn_debug_request_pause(acorn_debug_t *d)
 {
     d->pause_request = 1;
@@ -695,6 +725,7 @@ void acorn_debug_on_reset(acorn_debug_t *d)
 {
     d->skip_once = 0;
     d->stepping = 0;
+    d->until_kind = 0;
     d->pause_request = 0;
     d->jam_reported = 0;
     d->watch_pending = 0;
@@ -709,6 +740,7 @@ static int stop_at(acorn_debug_t *d, acorn_stop_reason_t reason, int id,
     d->stop.id = id;
     d->stop.pc = pc;
     d->stepping = 0;
+    d->until_kind = 0;
     d->pause_request = 0;
     d->skip_once = 0;
     run_state_changed(d);
@@ -749,6 +781,26 @@ int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
     if (id != 0)
     {
         return stop_at(d, ACORN_STOP_BP, id, ctx->pc);
+    }
+    if (d->until_kind == ACORN_UNTIL_OVER)
+    {
+        if (ctx->pc == d->until_pc && ctx->s >= d->until_s)
+        {
+            return stop_at(d, ACORN_STOP_STEP, 0, ctx->pc);
+        }
+    }
+    else if (d->until_kind == ACORN_UNTIL_OUT && ctx->s >= d->until_s)
+    {
+        uint8_t op = ctx->peek(ctx->user, ctx->pc);
+
+        if (op == 0x60u || op == 0x40u)
+        {
+            /* This fetch is the return; the next one is in the caller. */
+            d->until_kind = 0;
+            d->stepping = 1;
+            d->step_left = 1;
+            run_state_changed(d);
+        }
     }
     if (d->stepping != 0)
     {

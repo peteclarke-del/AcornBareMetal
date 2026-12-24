@@ -1297,6 +1297,11 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     bbc_sound_catch_up(machine);
 }
 
+void bbc_machine_debug_context(const bbc_machine_t *m, acorn_debug_ctx_t *ctx)
+{
+    debug_context(m, m->tick.address, ctx);
+}
+
 acorn_debug_t *bbc_machine_debug_enable(bbc_machine_t *machine)
 {
     if (machine != NULL && machine->dbg == NULL)

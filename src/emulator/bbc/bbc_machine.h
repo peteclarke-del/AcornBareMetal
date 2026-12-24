@@ -191,6 +191,9 @@ int bbc_machine_poke(bbc_machine_t *machine, acorn_space_t space, int bank,
  * runs its ordinary loop. */
 acorn_debug_t *bbc_machine_debug_enable(bbc_machine_t *machine);
 void bbc_machine_debug_disable(bbc_machine_t *machine);
+/* The registers and memory view at the instruction the machine stopped before. */
+void bbc_machine_debug_context(const bbc_machine_t *machine,
+                                acorn_debug_ctx_t *ctx);
 acorn_debug_t *bbc_machine_debug(const bbc_machine_t *machine);
 /* Run up to cycles bus cycles with the debug loop, stopping before the
  * instruction a breakpoint, watch, step count, pause request or jam names.

@@ -53,6 +53,10 @@ void acorn_machine_run_field(acorn_machine_t *machine);
  * allocates them; nothing runs differently until something is armed. */
 acorn_debug_t *acorn_machine_debug_enable(acorn_machine_t *machine);
 acorn_debug_t *acorn_machine_debug(const acorn_machine_t *machine);
+/* Step over a JSR or out of the current routine from where the machine is
+ * stopped; see acorn_debug.h. */
+void acorn_machine_step_over(acorn_machine_t *machine);
+void acorn_machine_step_out(acorn_machine_t *machine);
 /* Run up to cycles bus cycles, stopping before an instruction the debugger
  * names. Returns the cycles run; stop->reason says whether it stopped. */
 uint64_t acorn_machine_run_debug(acorn_machine_t *machine, uint64_t cycles,

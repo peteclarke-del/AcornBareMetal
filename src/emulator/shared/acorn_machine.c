@@ -115,6 +115,32 @@ acorn_debug_t *acorn_machine_debug(const acorn_machine_t *m)
     return EITHER(m, bbc_machine_debug(m->bbc), elk_machine_debug(m->elk));
 }
 
+void acorn_machine_step_over(acorn_machine_t *m)
+{
+    acorn_debug_ctx_t ctx;
+    acorn_debug_t *d = acorn_machine_debug(m);
+
+    if (d != NULL)
+    {
+        EITHER(m, bbc_machine_debug_context(m->bbc, &ctx),
+               elk_machine_debug_context(m->elk, &ctx));
+        acorn_debug_step_over(d, &ctx);
+    }
+}
+
+void acorn_machine_step_out(acorn_machine_t *m)
+{
+    acorn_debug_ctx_t ctx;
+    acorn_debug_t *d = acorn_machine_debug(m);
+
+    if (d != NULL)
+    {
+        EITHER(m, bbc_machine_debug_context(m->bbc, &ctx),
+               elk_machine_debug_context(m->elk, &ctx));
+        acorn_debug_step_out(d, &ctx);
+    }
+}
+
 uint64_t acorn_machine_run_debug(acorn_machine_t *m, uint64_t cycles,
                                  acorn_stop_t *stop)
 {

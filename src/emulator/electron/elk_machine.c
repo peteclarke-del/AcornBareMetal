@@ -745,6 +745,11 @@ uint64_t elk_machine_run_debug(elk_machine_t *m, uint64_t cycles,
     return m->cycles - start;
 }
 
+void elk_machine_debug_context(const elk_machine_t *m, acorn_debug_ctx_t *ctx)
+{
+    debug_context(m, m->tick.address, ctx);
+}
+
 acorn_debug_t *elk_machine_debug_enable(elk_machine_t *m)
 {
     if (m != NULL && m->dbg == NULL)

@@ -128,6 +128,12 @@ typedef struct
     uint8_t value; /* watch: the byte written, or read */
 } acorn_stop_t;
 
+enum
+{
+    ACORN_UNTIL_OVER = 1,
+    ACORN_UNTIL_OUT = 2
+};
+
 typedef struct acorn_debug
 {
     uint8_t exec_bits[8192]; /* one bit per address: some breakpoint here */
@@ -149,6 +155,9 @@ typedef struct acorn_debug
     uint32_t step_left;
     uint8_t pause_request;
     uint8_t jam_reported;
+    uint8_t until_kind;     /* 0, or UNTIL_OVER / UNTIL_OUT while it runs */
+    uint16_t until_pc;      /* over: the instruction after the JSR */
+    uint8_t until_s;        /* the stack pointer the frame was entered with */
     uint8_t watch_pending;  /* a watch hit waits for the next fetch */
     acorn_stop_t pending;   /* the waiting watch hit */
     acorn_stop_t stop;      /* the last stop */
@@ -209,6 +218,7 @@ static inline int acorn_debug_fetch_maybe(const acorn_debug_t *d, uint16_t a)
 {
     return d->skip_once != 0 || d->watch_pending != 0 ||
            d->pause_request != 0 || d->stepping != 0 ||
+           d->until_kind != 0 ||
            acorn_debug_exec_maybe(d, a) != 0;
 }
 
@@ -226,6 +236,14 @@ int acorn_debug_at_jam(acorn_debug_t *d, uint16_t pc);
  * instructions (count 0 is a plain resume). */
 void acorn_debug_resume(acorn_debug_t *d);
 void acorn_debug_step(acorn_debug_t *d, uint32_t count);
+/* Step over: one instruction, or a whole JSR, stopping with reason STEP when
+ * control is back at the instruction after it with the stack as it was. Step
+ * out: run until the frame the machine is in returns (an RTS or RTI with the
+ * stack at or above where it is now) and stop after one more instruction, in
+ * the caller. ctx describes the stopped instruction. A breakpoint or watch
+ * hit inside ends either one with its own reason. */
+void acorn_debug_step_over(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
+void acorn_debug_step_out(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
 /* Stop at the next instruction boundary. */
 void acorn_debug_request_pause(acorn_debug_t *d);
 /* A reset starts a new run: forget what was pending. */
