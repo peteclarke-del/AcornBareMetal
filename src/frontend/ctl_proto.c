@@ -304,7 +304,8 @@ void ctl_proto_init(ctl_proto_t *p, const ctl_ops_t *ops, void *user,
 
 static const ctl_command_t *const tables[] = {session_commands,
                                               ctl_machine_commands, ctl_run_commands,
-                                              ctl_debug_commands, NULL};
+                                              ctl_debug_commands, ctl_files_commands,
+                                              NULL};
 
 /* Arguments --------------------------------------------------------------*/
 
@@ -601,6 +602,15 @@ size_t ctl_proto_receive(ctl_proto_t *p, const uint8_t *data, size_t len)
         {
             return len;
         }
+        if (p->xfer.kind == CTL_XFER_PUT)
+        {
+            i += ctl_files_put_data(p, data + i, len - i) - 1u;
+            continue;
+        }
+        if (p->xfer.kind != CTL_XFER_NONE)
+        {
+            return i;
+        }
         if (c != '\n')
         {
             if (p->overflow == 0)
@@ -636,6 +646,11 @@ size_t ctl_proto_receive(ctl_proto_t *p, const uint8_t *data, size_t len)
         p->overflow = 0;
     }
     return len;
+}
+
+int ctl_proto_transferring(const ctl_proto_t *p)
+{
+    return p->xfer.kind != CTL_XFER_NONE;
 }
 
 const uint8_t *ctl_proto_pending(const ctl_proto_t *p, size_t *len)

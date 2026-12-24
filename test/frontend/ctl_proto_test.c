@@ -353,6 +353,11 @@ static void test_auth(void)
     CHECK(!ctl_authfail_blocked(&t, 119, 2001));
 }
 
+static void test_crc(void)
+{
+    CHECK(ctl_crc32_update(0, "123456789", 9) == 0xCBF43926u);
+}
+
 /* A reader that stops sending makes the connection stop reading. */
 /* The Elkulator replies, byte for byte. */
 static void test_elkulator(void)
@@ -573,6 +578,7 @@ int main(void)
     test_session();
     test_login();
     test_auth();
+    test_crc();
     test_backpressure();
     test_elkulator();
     test_run_control();

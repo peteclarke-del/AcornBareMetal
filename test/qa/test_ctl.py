@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hmac
+import zlib
 import pathlib
 import shutil
 import socket
@@ -36,6 +37,15 @@ class Client:
             self.buf += self.sock.recv(4096)
         text, self.buf = self.buf[:size], self.buf[size + 1:]
         return text.decode().splitlines()
+
+    def exact(self, size: int) -> bytes:
+        while len(self.buf) < size:
+            data = self.sock.recv(65536)
+            if not data:
+                raise EOFError("connection closed")
+            self.buf += data
+        out, self.buf = self.buf[:size], self.buf[size:]
+        return out
 
     def line(self) -> str:
         while b"\n" not in self.buf:
@@ -102,6 +112,58 @@ class ControlTests(unittest.TestCase):
         mac = hmac.new(b"secret", nonce.encode(), "sha256").hexdigest()
         self.assertEqual(c.ask("auth " + mac), "ok")
         self.assertTrue(c.ask("regs").split()[0])
+
+    def test_card_files(self) -> None:
+        port, root = self.start()
+        c = self.client(port)
+        (root / "discs").mkdir()
+        payload = bytes(range(256)) * 40
+        crc = "%08x" % (zlib.crc32(payload) & 0xFFFFFFFF)
+        c.sock.sendall(b"put discs/a.ssd %d %s\n" % (len(payload), crc.encode()))
+        self.assertEqual(c.line(), "ok go")
+        c.sock.sendall(payload)
+        self.assertEqual(c.line(), "ok size=%d crc=%s" % (len(payload), crc.upper()))
+        self.assertEqual((root / "discs" / "a.ssd").read_bytes(), payload)
+        self.assertFalse((root / "discs" / "a.ssd.part").exists())
+        self.assertEqual(c.ask("stat discs/a.ssd"), "ok size=%d type=f" % len(payload))
+        self.assertEqual(c.ask("crc discs/a.ssd"),
+                         "ok crc=%s size=%d" % (crc.upper(), len(payload)))
+        self.assertEqual(c.ask("get discs/a.ssd 100 5"), "data 5")
+        self.assertEqual(c.exact(6), bytes(range(100, 105)) + b"\n")
+        c.sock.sendall(b"get discs/a.ssd\n")
+        self.assertEqual(c.line(), "data %d" % len(payload))
+        self.assertEqual(c.exact(len(payload) + 1), payload + b"\n")
+        listing = c.ask("ls discs")
+        self.assertTrue(listing.startswith("data "), listing)
+        text = c.exact(int(listing.split()[1]) + 1).decode()
+        self.assertIn("a.ssd\t%d\tf" % len(payload), text)
+        self.assertIn("# next=0", text)
+        self.assertEqual(c.ask("mkdir sub"), "ok")
+        self.assertEqual(c.ask("mv discs/a.ssd sub/b.ssd"), "ok")
+        self.assertTrue((root / "sub" / "b.ssd").exists())
+        self.assertTrue(c.ask("df").startswith("ok free="))
+        self.assertEqual(c.ask("rm sub/b.ssd"), "ok")
+        self.assertEqual(c.ask("rmdir sub"), "ok")
+        self.assertEqual(c.ask("stat sub"), "err 7 not found")
+
+    def test_card_refusals(self) -> None:
+        port, root = self.start()
+        c = self.client(port)
+        for line in ("get ../x", "get /etc/passwd", "ls ..", "put a~1 1",
+                     "get config/wpa_supplicant.conf", "put kernel8.img 1",
+                     "mv config/wpa_supplicant.conf x", "rm x.part"):
+            self.assertTrue(c.ask(line).startswith("err 10"), line)
+        self.assertTrue(c.ask("put discs/mounted.ssd 1").startswith("err 6"))
+        # A bad checksum leaves the old file alone and no temporary behind.
+        (root / "f.txt").write_bytes(b"old")
+        c.sock.sendall(b"put f.txt 3 00000001\n")
+        self.assertEqual(c.line(), "ok go")
+        c.sock.sendall(b"new")
+        self.assertEqual(c.line(), "err 10 crc mismatch")
+        self.assertEqual((root / "f.txt").read_bytes(), b"old")
+        self.assertFalse((root / "f.txt.part").exists())
+        # Commands still work after a refused put.
+        self.assertEqual(c.ask("ping"), "ok")
 
     def test_registers_and_memory(self) -> None:
         port, _ = self.start()

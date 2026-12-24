@@ -19,6 +19,7 @@
  * a command never has to wait half way through. */
 #define CTL_REPLY_RESERVE 4096
 #define CTL_NONCE_HEX 32
+#define CTL_PATH_MAX_TEXT 200
 
 /* Error numbers in "err N text" replies. */
 enum
@@ -64,6 +65,27 @@ int ctl_out_printf(ctl_out_t *o, const char *fmt, ...)
 
 typedef struct ctl_proto ctl_proto_t;
 
+/* A file transfer that spans several passes. */
+enum
+{
+    CTL_XFER_NONE,
+    CTL_XFER_GET,
+    CTL_XFER_CRC,
+    CTL_XFER_PUT
+};
+
+typedef struct
+{
+    uint8_t kind;
+    uint8_t have_expect;
+    uint32_t crc;
+    uint32_t expect;
+    uint64_t remaining;
+    uint64_t offset;
+    uint64_t total;
+    char path[CTL_PATH_MAX_TEXT + 1];
+} ctl_xfer_t;
+
 #define CTL_MAX_CLIENTS 4
 
 /* The connections of one server, so a stop or a resume reaches every client
@@ -86,6 +108,7 @@ typedef struct
 extern const ctl_command_t ctl_machine_commands[];
 extern const ctl_command_t ctl_run_commands[];
 extern const ctl_command_t ctl_debug_commands[];
+extern const ctl_command_t ctl_files_commands[];
 
 /* watch add|del|list|clear, called by the Elkulator watch command. */
 int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv);
@@ -103,6 +126,7 @@ struct ctl_proto
     uint8_t events;    /* events on */
     uint8_t closing;   /* quit seen: close once the output is sent */
     uint8_t waiting;   /* a wait command is parked */
+    ctl_xfer_t xfer;
     uint8_t auth_failures; /* failed logins on this connection */
     const char *password;  /* checked by auth; not copied */
     uint32_t wait_until; /* now_ms value at which it gives up */
@@ -135,6 +159,18 @@ void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
 void ctl_hub_resumed(ctl_hub_t *hub);
 /* Give up waits that ran out. */
 void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms);
+
+/* Move a chunk of a running get or crc; the transport calls this each pass.
+ * While one runs, ctl_proto_receive takes no new commands. */
+void ctl_proto_pump(ctl_proto_t *p);
+/* The connection ended: drop a half-received put. */
+void ctl_files_abort(ctl_proto_t *p);
+/* True while a file transfer is running. */
+int ctl_proto_transferring(const ctl_proto_t *p);
+
+uint32_t ctl_crc32_update(uint32_t crc, const void *data, size_t len);
+void ctl_files_finish_put(ctl_proto_t *p);
+size_t ctl_files_put_data(ctl_proto_t *p, const uint8_t *data, size_t len);
 
 /* Consume received bytes. Returns how many were taken: fewer than len when
  * the output buffer is too full to run another line; offer the rest again

@@ -1,0 +1,528 @@
+/* Card file commands: ls stat get crc put rm mv mkdir rmdir df sync. The
+ * card is reached through ctl_card_ops_t; transfers move one chunk per
+ * ctl_proto_pump or received buffer so the machine's next field is never
+ * far away. */
+#include <string.h>
+
+#include "ctl_path.h"
+#include "ctl_proto.h"
+#include "format.h"
+
+#define CHUNK 2048
+
+static uint32_t crc_table[256];
+static int crc_ready;
+
+uint32_t ctl_crc32_update(uint32_t crc, const void *data, size_t len)
+{
+    const uint8_t *p = data;
+
+    if (!crc_ready)
+    {
+        for (uint32_t i = 0; i < 256; i++)
+        {
+            uint32_t c = i;
+
+            for (int k = 0; k < 8; k++)
+            {
+                c = (c & 1u) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+            crc_table[i] = c;
+        }
+        crc_ready = 1;
+    }
+    crc = ~crc;
+    for (size_t i = 0; i < len; i++)
+    {
+        crc = crc_table[(crc ^ p[i]) & 0xFF] ^ (crc >> 8);
+    }
+    return ~crc;
+}
+
+static const ctl_card_ops_t *card(ctl_proto_t *p)
+{
+    return p->ops != NULL ? p->ops->card : NULL;
+}
+
+static int need_card(ctl_proto_t *p)
+{
+    if (card(p) == NULL)
+    {
+        ctl_reply_err(p, CTL_E_UNSUPPORTED, "no card");
+        return -1;
+    }
+    if (p->xfer.kind != CTL_XFER_NONE)
+    {
+        ctl_reply_err(p, CTL_E_BUSY, "transfer in progress");
+        return -1;
+    }
+    return 0;
+}
+
+static int error_reply(ctl_proto_t *p, int err)
+{
+    return ctl_reply_err(p, err, NULL);
+}
+
+static int check_path(ctl_proto_t *p, const char *path, int allow_root)
+{
+    if (ctl_path_check(path, allow_root) != 0)
+    {
+        ctl_reply_err(p, CTL_E_REFUSED, "path refused");
+        return -1;
+    }
+    return 0;
+}
+
+/* Firmware files are guarded unless the card ops say otherwise. */
+static int may_change(ctl_proto_t *p, const char *path)
+{
+    if (ctl_path_class(path) == CTL_PATH_FIRMWARE && card(p)->firmware_ok == 0)
+    {
+        ctl_reply_err(p, CTL_E_REFUSED, "firmware files are guarded");
+        return 0;
+    }
+    if (card(p)->held != NULL)
+    {
+        const char *why = card(p)->held(p->user, path);
+
+        if (why != NULL)
+        {
+            ctl_reply_err(p, CTL_E_BUSY, why);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* ls ------------------------------------------------------------------ */
+
+typedef struct
+{
+    char buf[CTL_REPLY_RESERVE - 128];
+    size_t used;
+    uint32_t skip;
+    uint32_t index;
+    uint32_t next; /* index of the first entry that did not fit, or 0 */
+} ls_t;
+
+static int ls_emit(void *ctx, const ctl_dirent_t *e)
+{
+    ls_t *l = ctx;
+    char line[96];
+    int n;
+
+    if (l->index++ < l->skip)
+    {
+        return 0;
+    }
+    n = bbc_snprintf(line, sizeof line, "%s\t%u\t%s\n", e->name,
+                     (unsigned)e->size, e->is_dir != 0 ? "d" : "f");
+    if (l->next != 0 || l->used + (size_t)n >= sizeof l->buf)
+    {
+        l->next = l->index - 1u;
+        return 1;
+    }
+    memcpy(l->buf + l->used, line, (size_t)n);
+    l->used += (size_t)n;
+    return 0;
+}
+
+static int cmd_ls(ctl_proto_t *p, int argc, char **argv)
+{
+    static ls_t l;
+    const char *path = argc > 1 ? argv[1] : "";
+    int err;
+    char head[32];
+    int hn;
+
+    if (need_card(p) != 0 || check_path(p, path, 1) != 0)
+    {
+        return 0;
+    }
+    memset(&l, 0, sizeof l);
+    if (argc > 2 && ctl_parse_dec(argv[2], &l.skip) != 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "ls [PATH [SKIP]]");
+    }
+    err = card(p)->list(p->user, path, ls_emit, &l);
+    if (err != 0)
+    {
+        return error_reply(p, err);
+    }
+    hn = bbc_snprintf(head, sizeof head, "# next=%u\n", (unsigned)l.next);
+    if (ctl_out_printf(&p->out, "data %u\n", (unsigned)(l.used + (size_t)hn)) < 0)
+    {
+        return -1;
+    }
+    ctl_out_put(&p->out, head, (size_t)hn);
+    ctl_out_put(&p->out, l.buf, l.used);
+    return ctl_out_put(&p->out, "\n", 1);
+}
+
+static int cmd_stat(ctl_proto_t *p, int argc, char **argv)
+{
+    ctl_dirent_t e;
+    int err;
+
+    if (argc != 2)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "stat PATH");
+    }
+    if (need_card(p) != 0 || check_path(p, argv[1], 1) != 0)
+    {
+        return 0;
+    }
+    err = card(p)->stat(p->user, argv[1], &e);
+    if (err != 0)
+    {
+        return error_reply(p, err);
+    }
+    return ctl_reply(p, "ok size=%u type=%s", (unsigned)e.size,
+                     e.is_dir != 0 ? "d" : "f");
+}
+
+/* get, crc ------------------------------------------------------------ */
+
+static int start_read(ctl_proto_t *p, int argc, char **argv, int kind)
+{
+    ctl_dirent_t e;
+    uint32_t off = 0;
+    uint32_t len;
+    int err;
+
+    if (argc < 2 || argc > (kind == CTL_XFER_GET ? 4 : 2))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, kind == CTL_XFER_GET
+                                                ? "get PATH [OFFSET [LENGTH]]"
+                                                : "crc PATH");
+    }
+    if (need_card(p) != 0 || check_path(p, argv[1], 0) != 0)
+    {
+        return 0;
+    }
+    if (ctl_path_class(argv[1]) == CTL_PATH_WIFI ||
+        ctl_path_class(argv[1]) == CTL_PATH_CONFIG)
+    {
+        return ctl_reply_err(p, CTL_E_REFUSED, "use config show");
+    }
+    if (card(p)->flush != NULL)
+    {
+        card(p)->flush(p->user, argv[1]);
+    }
+    err = card(p)->stat(p->user, argv[1], &e);
+    if (err != 0)
+    {
+        return error_reply(p, err);
+    }
+    if (e.is_dir != 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "is a directory");
+    }
+    if (argc > 2 && ctl_parse_dec(argv[2], &off) != 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "bad offset");
+    }
+    if (off > e.size)
+    {
+        off = e.size;
+    }
+    len = e.size - off;
+    if (argc > 3)
+    {
+        uint32_t want;
+
+        if (ctl_parse_dec(argv[3], &want) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "bad length");
+        }
+        if (want < len)
+        {
+            len = want;
+        }
+    }
+    memset(&p->xfer, 0, sizeof p->xfer);
+    p->xfer.kind = (uint8_t)kind;
+    p->xfer.remaining = len;
+    p->xfer.total = len;
+    p->xfer.offset = off;
+    bbc_snprintf(p->xfer.path, sizeof p->xfer.path, "%s", argv[1]);
+    if (kind == CTL_XFER_GET)
+    {
+        return ctl_out_printf(&p->out, "data %u\n", (unsigned)len);
+    }
+    return 0;
+}
+
+static int cmd_get(ctl_proto_t *p, int argc, char **argv)
+{
+    return start_read(p, argc, argv, CTL_XFER_GET);
+}
+
+static int cmd_crc(ctl_proto_t *p, int argc, char **argv)
+{
+    return start_read(p, argc, argv, CTL_XFER_CRC);
+}
+
+/* put ----------------------------------------------------------------- */
+
+static int cmd_put(ctl_proto_t *p, int argc, char **argv)
+{
+    uint32_t size;
+    uint32_t expect = 0;
+    uint64_t space = 0;
+    int err;
+
+    if (argc < 3 || argc > 4 || ctl_parse_dec(argv[2], &size) != 0 ||
+        (argc == 4 && ctl_parse_hex(argv[3], &expect) != 0))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "put PATH SIZE [CRC32]");
+    }
+    if (need_card(p) != 0 || check_path(p, argv[1], 0) != 0 ||
+        !may_change(p, argv[1]))
+    {
+        return 0;
+    }
+    if (card(p)->free_space != NULL &&
+        card(p)->free_space(p->user, &space) == 0 && space < size)
+    {
+        return ctl_reply_err(p, CTL_E_CARD, "not enough space");
+    }
+    err = card(p)->write_open(p->user, argv[1], size);
+    if (err != 0)
+    {
+        return error_reply(p, err);
+    }
+    memset(&p->xfer, 0, sizeof p->xfer);
+    p->xfer.kind = CTL_XFER_PUT;
+    p->xfer.remaining = size;
+    p->xfer.total = size;
+    p->xfer.expect = expect;
+    p->xfer.have_expect = argc == 4;
+    bbc_snprintf(p->xfer.path, sizeof p->xfer.path, "%s", argv[1]);
+    if (size == 0)
+    {
+        ctl_files_finish_put(p);
+        return 0;
+    }
+    return ctl_reply(p, "ok go");
+}
+
+void ctl_files_finish_put(ctl_proto_t *p)
+{
+    uint32_t crc = p->xfer.crc;
+    int match = p->xfer.have_expect == 0 || p->xfer.expect == crc;
+    int err = card(p)->write_close(p->user, match);
+    uint32_t total = (uint32_t)p->xfer.total;
+
+    p->xfer.kind = CTL_XFER_NONE;
+    if (!match)
+    {
+        ctl_reply_err(p, CTL_E_REFUSED, "crc mismatch");
+    }
+    else if (err != 0)
+    {
+        error_reply(p, err);
+    }
+    else
+    {
+        ctl_reply(p, "ok size=%u crc=%08X", (unsigned)total, (unsigned)crc);
+    }
+}
+
+size_t ctl_files_put_data(ctl_proto_t *p, const uint8_t *data, size_t len)
+{
+    size_t n = len;
+    int err;
+
+    if (n > p->xfer.remaining)
+    {
+        n = (size_t)p->xfer.remaining;
+    }
+    if (n > CHUNK)
+    {
+        n = CHUNK;
+    }
+    err = card(p)->write(p->user, data, n);
+    if (err != 0)
+    {
+        card(p)->write_close(p->user, 0);
+        p->xfer.kind = CTL_XFER_NONE;
+        error_reply(p, err);
+        return len;
+    }
+    p->xfer.crc = ctl_crc32_update(p->xfer.crc, data, n);
+    p->xfer.remaining -= n;
+    if (p->xfer.remaining == 0)
+    {
+        ctl_files_finish_put(p);
+    }
+    return n;
+}
+
+void ctl_files_abort(ctl_proto_t *p)
+{
+    if (p->xfer.kind == CTL_XFER_PUT && card(p) != NULL)
+    {
+        card(p)->write_close(p->user, 0);
+    }
+    p->xfer.kind = CTL_XFER_NONE;
+}
+
+/* Called by the transport each pass: moves one chunk of a get or crc. */
+void ctl_proto_pump(ctl_proto_t *p)
+{
+    uint8_t buf[CHUNK];
+    size_t n;
+    int got;
+
+    if ((p->xfer.kind != CTL_XFER_GET && p->xfer.kind != CTL_XFER_CRC) ||
+        card(p) == NULL)
+    {
+        return;
+    }
+    if (p->xfer.remaining > 0)
+    {
+        if (p->xfer.kind == CTL_XFER_GET && ctl_out_space(&p->out) < CHUNK + 8)
+        {
+            return;
+        }
+        n = p->xfer.remaining < CHUNK ? (size_t)p->xfer.remaining : CHUNK;
+        got = card(p)->read(p->user, p->xfer.path, p->xfer.offset, buf, n);
+        if (got <= 0)
+        {
+            /* The file shrank or the card failed: the count already sent
+             * cannot be honoured, so the connection must go. */
+            p->xfer.kind = CTL_XFER_NONE;
+            p->closing = 1;
+            return;
+        }
+        p->xfer.offset += (uint64_t)got;
+        p->xfer.remaining -= (uint64_t)got;
+        p->xfer.crc = ctl_crc32_update(p->xfer.crc, buf, (size_t)got);
+        if (p->xfer.kind == CTL_XFER_GET)
+        {
+            ctl_out_put(&p->out, buf, (size_t)got);
+        }
+    }
+    if (p->xfer.remaining == 0 && ctl_out_space(&p->out) >= 64)
+    {
+        if (p->xfer.kind == CTL_XFER_GET)
+        {
+            ctl_out_put(&p->out, "\n", 1);
+        }
+        else
+        {
+            ctl_reply(p, "ok crc=%08X size=%u", (unsigned)p->xfer.crc,
+                      (unsigned)p->xfer.total);
+        }
+        p->xfer.kind = CTL_XFER_NONE;
+    }
+}
+
+/* Changes ------------------------------------------------------------- */
+
+static int cmd_rm(ctl_proto_t *p, int argc, char **argv)
+{
+    int err;
+
+    if (argc != 2)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "rm PATH");
+    }
+    if (need_card(p) != 0 || check_path(p, argv[1], 0) != 0 ||
+        !may_change(p, argv[1]))
+    {
+        return 0;
+    }
+    err = card(p)->remove(p->user, argv[1]);
+    return err != 0 ? error_reply(p, err) : ctl_reply_ok(p);
+}
+
+static int cmd_mv(ctl_proto_t *p, int argc, char **argv)
+{
+    int err;
+
+    if (argc != 3)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "mv FROM TO");
+    }
+    if (need_card(p) != 0 || check_path(p, argv[1], 0) != 0 ||
+        check_path(p, argv[2], 0) != 0)
+    {
+        return 0;
+    }
+    if (ctl_path_class(argv[1]) == CTL_PATH_WIFI ||
+        ctl_path_class(argv[2]) == CTL_PATH_WIFI)
+    {
+        return ctl_reply_err(p, CTL_E_REFUSED, "path refused");
+    }
+    if (!may_change(p, argv[1]) || !may_change(p, argv[2]))
+    {
+        return 0;
+    }
+    err = card(p)->rename(p->user, argv[1], argv[2]);
+    return err != 0 ? error_reply(p, err) : ctl_reply_ok(p);
+}
+
+static int cmd_mkdir(ctl_proto_t *p, int argc, char **argv)
+{
+    int err;
+
+    if (argc != 2)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "mkdir PATH");
+    }
+    if (need_card(p) != 0 || check_path(p, argv[1], 0) != 0 ||
+        !may_change(p, argv[1]))
+    {
+        return 0;
+    }
+    err = card(p)->make_dir(p->user, argv[1]);
+    return err != 0 ? error_reply(p, err) : ctl_reply_ok(p);
+}
+
+static int cmd_df(ctl_proto_t *p, int argc, char **argv)
+{
+    uint64_t bytes = 0;
+    int err;
+
+    (void)argc;
+    (void)argv;
+    if (need_card(p) != 0)
+    {
+        return 0;
+    }
+    err = card(p)->free_space != NULL ? card(p)->free_space(p->user, &bytes)
+                                      : CTL_E_UNSUPPORTED;
+    return err != 0 ? error_reply(p, err)
+                    : ctl_reply(p, "ok free=%u", (unsigned)(bytes > 0xFFFFFFFFu
+                                                                ? 0xFFFFFFFFu
+                                                                : bytes));
+}
+
+static int cmd_sync(ctl_proto_t *p, int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    if (need_card(p) != 0)
+    {
+        return 0;
+    }
+    if (card(p)->sync != NULL)
+    {
+        int err = card(p)->sync(p->user);
+
+        if (err != 0)
+        {
+            return error_reply(p, err);
+        }
+    }
+    return ctl_reply_ok(p);
+}
+
+const ctl_command_t ctl_files_commands[] = {
+    {"ls", cmd_ls, 0},       {"stat", cmd_stat, 0}, {"get", cmd_get, 0},
+    {"crc", cmd_crc, 0},     {"put", cmd_put, 0},   {"rm", cmd_rm, 0},
+    {"rmdir", cmd_rm, 0},    {"mv", cmd_mv, 0},     {"mkdir", cmd_mkdir, 0},
+    {"df", cmd_df, 0},       {"sync", cmd_sync, 0}, {NULL, NULL, 0}};

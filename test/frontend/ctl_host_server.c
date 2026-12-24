@@ -5,6 +5,7 @@
  * directory standing in for the card. The server runs until it is killed. */
 #include "acorn_machine.h"
 #include "ctl_bmp.h"
+#include "ctl_host_card.h"
 #include "ctl_proto.h"
 #include "ctl_session.h"
 
@@ -134,6 +135,7 @@ static int send_all(int fd, const uint8_t *data, size_t len)
 
 static void drop(client_t *c)
 {
+    ctl_files_abort(&c->proto);
     ctl_hub_remove(&session.hub, &c->proto);
     close(c->fd);
     c->fd = -1;
@@ -150,9 +152,15 @@ static void serve(client_t *c)
 
         memmove(c->pending, c->pending + used, c->pending_len - used);
         c->pending_len -= used;
+        ctl_proto_pump(&c->proto);
         out = ctl_proto_pending(&c->proto, &out_len);
         if (out_len == 0)
         {
+            if (c->proto.xfer.kind == CTL_XFER_GET ||
+                c->proto.xfer.kind == CTL_XFER_CRC)
+            {
+                continue;
+            }
             break;
         }
         if (send_all(c->fd, out, out_len) != 0)
@@ -161,7 +169,7 @@ static void serve(client_t *c)
             return;
         }
         ctl_proto_sent(&c->proto, out_len);
-        if (c->pending_len == 0)
+        if (c->pending_len == 0 && !ctl_proto_transferring(&c->proto))
         {
             break;
         }
@@ -202,6 +210,8 @@ int main(int argc, char **argv)
     ctl_session_fill_ops(&ops);
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;
+    ctl_host_card_root(root);
+    ops.card = &ctl_host_card;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
     load_rom();
     for (int i = 0; i < MAX_CLIENTS; i++)

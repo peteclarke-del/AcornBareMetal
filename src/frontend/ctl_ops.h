@@ -51,6 +51,43 @@ typedef enum
     CTL_RUN_OUT
 } ctl_run_t;
 
+typedef struct
+{
+    char name[64];
+    uint32_t size;
+    uint8_t is_dir;
+} ctl_dirent_t;
+
+/* Return nonzero to stop the listing. */
+typedef int (*ctl_dir_emit_t)(void *ctx, const ctl_dirent_t *entry);
+
+/* The card, as the file commands see it. Paths are relative to the card root
+ * and have passed ctl_path_check. Calls return 0 or a CTL_E_* number; read
+ * returns the bytes read, or 0 or less on failure. One write is open at a
+ * time. */
+typedef struct ctl_card_ops
+{
+    int firmware_ok; /* firmware files may be changed */
+    int (*list)(void *user, const char *path, ctl_dir_emit_t emit, void *ctx);
+    int (*stat)(void *user, const char *path, ctl_dirent_t *out);
+    int (*read)(void *user, const char *path, uint64_t offset, void *buf,
+                size_t len);
+    /* Starts a file under a temporary name; write_close with commit set
+     * puts it in place of the old one, without it removes the temporary. */
+    int (*write_open)(void *user, const char *path, uint64_t size);
+    int (*write)(void *user, const void *data, size_t len);
+    int (*write_close)(void *user, int commit);
+    int (*remove)(void *user, const char *path);
+    int (*rename)(void *user, const char *from, const char *to);
+    int (*make_dir)(void *user, const char *path);
+    int (*free_space)(void *user, uint64_t *bytes);
+    /* NULL, or text saying why the machine holds the path. */
+    const char *(*held)(void *user, const char *path);
+    /* Bring the card up to date with the running machine before a read. */
+    void (*flush)(void *user, const char *path);
+    int (*sync)(void *user);
+} ctl_card_ops_t;
+
 typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
@@ -81,6 +118,8 @@ typedef struct ctl_ops
     uint32_t (*now_ms)(void *user);
     /* Write the screen as a BMP to a card path. */
     int (*shot)(void *user, const char *path);
+    /* The card, or NULL when the file commands are not offered. */
+    const ctl_card_ops_t *card;
 } ctl_ops_t;
 
 #endif
