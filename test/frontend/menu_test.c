@@ -611,8 +611,8 @@ static void test_machine_and_roms(void)
     /* The slot's list: empty, RAM (ticked), and the sideways ROMs found. */
     CHECK(screen_has("Acorn BBC Model B - sideways ROM"));
     CHECK(ticked("<sideways RAM>") && !ticked("<empty>"));
-    CHECK(has_row("BASIC 2.00", "16K  BASIC2.ROM"));
-    CHECK(has_row("DFS 2.26", "16K  DFS226.ROM"));
+    CHECK(has_row("BASIC 2.00", "BASIC2.ROM  16K"));
+    CHECK(has_row("DFS 2.26", "DFS226.ROM  16K"));
     CHECK(!screen_has("View 2.26") && !screen_has("Plus 3"));
     CHECK(!screen_has("MOS 3.20") && !screen_has("Teletext"));
     press('b', 1);
@@ -636,7 +636,7 @@ static void test_machine_and_roms(void)
     CHECK(has_row("Slot 15", "DFS 2.26  DFS226.ROM"));
     CHECK(strcmp(m->slot[15].path, "roms/BBC Shared/DFS226.ROM") == 0);
     press(BBC_MENU_KEY_ENTER, 1);
-    press(BBC_MENU_KEY_DOWN, 1);
+    go("<sideways RAM>");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->slot[15].kind == BBC_SLOT_RAM && has_row("Slot 15", "sideways RAM"));
     press(BBC_MENU_KEY_ENTER, 1);
@@ -676,7 +676,7 @@ static void test_rom_pickers(void)
     CHECK(selected("System ROM") && has_row("System ROM", "OS12.ROM"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Acorn BBC Model B - system ROM"));
-    CHECK(has_row("OS 1.20", "16K  OS12.ROM"));
+    CHECK(has_row("OS 1.20", "OS12.ROM  16K"));
     CHECK(!screen_has("MOS 3.20") && !screen_has("Electron OS"));
     CHECK(!screen_has("DFS") && !screen_has("Teletext"));
     CHECK(!screen_has("<browse card...>") && !screen_has("Unknown ROMs"));
@@ -906,7 +906,7 @@ static void test_insert_rom(void)
     go("DFS 2.26");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("insert into which slot"));
-    CHECK(has_row("Slot 15", "BASIC 2.00 (replace)"));
+    CHECK(has_row("Slot 15", "BASIC 2.00  BASIC2.ROM (replace)"));
     CHECK(has_row("Slot 4", "empty") && !has_row("Slot 4", "replace"));
     CHECK(menu.slot_count == BBC_MACHINE_SLOT_COUNT);
     /* Back cancels without changing a slot. */
@@ -925,7 +925,7 @@ static void test_insert_rom(void)
     press(BBC_MENU_KEY_ENTER, 1);
     go("BASIC 2.00");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(has_row("Slot 4", "DFS 2.26 (replace)"));
+    CHECK(has_row("Slot 4", "DFS 2.26  DFS226.ROM (replace)"));
     go("Slot 4");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(strcmp(m->slot[4].path, "roms/BBC Shared/BASIC2.ROM") == 0);
@@ -973,7 +973,7 @@ static void test_compatibility(void)
     /* A ROM in no known folder is listed below, greyed, and not loaded. */
     CHECK(go("Mystery"));
     CHECK(screen_has("Unknown ROMs") &&
-          has_row("Mystery", "not known  MYSTERY.ROM"));
+          has_row("Mystery", "(not known)"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Not loaded"));
     press(BBC_MENU_KEY_ENTER, 1);

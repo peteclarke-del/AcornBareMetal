@@ -1894,6 +1894,23 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
     }
 }
 
+/* How a ROM is named in a list: its title and version, or its file name when
+ * it has no title; then the file, so the same ROM reads the same everywhere. */
+static void rom_text(char *out, size_t cap, const bbc_romscan_entry_t *e,
+                     const char *path)
+{
+    if (e == NULL || e->info.title[0] == '\0')
+    {
+        (void)bbc_snprintf(out, cap, "%s", base_name(path));
+    }
+    else
+    {
+        (void)bbc_snprintf(out, cap, "%s%s%s  %s", e->info.title,
+                           e->info.version[0] != '\0' ? " " : "",
+                           e->info.version, base_name(path));
+    }
+}
+
 /* A configured ROM's path for a row, or why it cannot be used. */
 static void rom_value(const bbc_menu_t *menu, const char *path, row_t *r)
 {
@@ -2366,9 +2383,7 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
         }
         else if (found != NULL)
         {
-            (void)bbc_snprintf(value, sizeof(value), "%s %s  %s",
-                               found->info.title, found->info.version,
-                               base_name(s->path));
+            rom_text(value, sizeof(value), found, s->path);
         }
         else
         {
@@ -2424,11 +2439,11 @@ static void insert_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else if (s->kind == BBC_SLOT_ROM)
     {
+        char name[BBC_CONFIG_PATH_MAX - 16];
+
         found = scan_find(menu, s->path);
-        (void)bbc_snprintf(value, sizeof(value), "%s%s%s (replace)",
-                           found != NULL ? found->info.title : base_name(s->path),
-                           found != NULL ? " " : "",
-                           found != NULL ? found->info.version : "");
+        rom_text(name, sizeof(name), found, s->path);
+        (void)bbc_snprintf(value, sizeof(value), "%s (replace)", name);
     }
     else if (builtin != NULL)
     {
@@ -2464,13 +2479,12 @@ static void unknown_row(const bbc_menu_t *menu, int i, row_t *r)
     else
     {
         const bbc_romscan_entry_t *e = &menu->scan->entry[menu->unknown[i - 1]];
-        char label[48];
-        char value[BBC_CONFIG_PATH_MAX];
+        char label[BBC_MENU_COLS + 1];
+        char text[BBC_MENU_COLS + 1];
 
-        (void)bbc_snprintf(label, sizeof(label), "%s", e->info.title);
-        (void)bbc_snprintf(value, sizeof(value), "not known  %s",
-                           base_name(e->path));
-        set_row(r, ROW_ITEM, label, value);
+        rom_text(text, sizeof(text), e, e->path);
+        (void)bbc_snprintf(label, sizeof(label), "%s  (not known)", text);
+        set_row(r, ROW_ITEM, label, "");
         r->id = I_UNKNOWN;
         r->arg = menu->unknown[i - 1];
         r->enabled = 0;
@@ -2499,22 +2513,13 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
                               : menu->target >= T_CART0
                                   ? m->cart[menu->target - T_CART0].rom
                                   : "";
-        char label[48];
-        char value[BBC_CONFIG_PATH_MAX];
+        char label[BBC_MENU_COLS + 1];
+        char text[BBC_MENU_COLS + 1];
 
-        if (e->info.version[0] != '\0' && e->info.kind == BBC_ROMSCAN_SIDEWAYS)
-        {
-            (void)bbc_snprintf(label, sizeof(label), "%s %s", e->info.title,
-                               e->info.version);
-        }
-        else
-        {
-            (void)bbc_snprintf(label, sizeof(label), "%s", e->info.title);
-        }
-        (void)bbc_snprintf(value, sizeof(value), "%uK  %s",
-                           (unsigned)((e->info.size + 1023u) / 1024u),
-                           base_name(e->path));
-        set_row(r, ROW_RADIO, label, value);
+        rom_text(text, sizeof(text), e, e->path);
+        (void)bbc_snprintf(label, sizeof(label), "%s  %uK", text,
+                           (unsigned)((e->info.size + 1023u) / 1024u));
+        set_row(r, ROW_RADIO, label, "");
         r->id = I_PICK;
         r->arg = menu->pick[i - extra];
         r->on = current[0] != '\0' && strcmp(current, e->path) == 0 &&
