@@ -490,6 +490,10 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_remote(value, &config->keyboard);
     }
+    if (strcmp(key, "host") == 0)
+    {
+        return bbc_host_parse(value, &config->host);
+    }
     if (strcmp(key, "scanlines") == 0)
     {
         if (equal_nocase(value, "off"))
@@ -853,6 +857,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         : config->picture == BBC_PICTURE_WHOLE ? "whole"
                                                : "4:3",
         "");
+    if (config->host != BBC_HOST_UNKNOWN)
+    {
+        put(&t, "host = %s%s\n", bbc_host_key(config->host), "");
+    }
     put(&t, "keyboard = %s%s\n", config->keyboard ? "on" : "off", "");
     if (config->tape[0] != '\0')
     {

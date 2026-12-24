@@ -174,6 +174,9 @@ menu switches between them.
   rows per source line: a 50 Hz mode with doubled lines, or any picture at a
   scale of 2 or more. At one row per line they do nothing. The remote
   display is not affected.
+- `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
+  emulator treat the board as that one when it decides which display options
+  it can offer. It is a test setting and is not on any menu page.
 - The keyboard overlay ("Keyboard overlay" on the Display page, `keyboard =
   on`, off by default) lets Scroll Lock, on a USB keyboard or from a remote
   viewer, show the running machine's keyboard over the picture, each key with

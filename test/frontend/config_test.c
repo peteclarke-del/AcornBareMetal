@@ -649,6 +649,18 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.scanlines == c.scanlines);
     }
     CHECK(parse_text(&b, "scanlines = heavy\n") == 1);
+    CHECK(a.host == BBC_HOST_UNKNOWN && !strstr(text, "host ="));
+    {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        c.host = BBC_HOST_PI3;
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(strstr(t2, "host = pi3"));
+        CHECK(parse_text(&b, t2) == 0 && b.host == BBC_HOST_PI3);
+    }
+    CHECK(parse_text(&b, "host = pi9\n") == 1);
     CHECK(a.keyboard == 0 && strstr(text, "keyboard = off"));
     {
         bbc_config_t c;

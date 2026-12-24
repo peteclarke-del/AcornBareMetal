@@ -18,6 +18,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_config.c \
 	src/frontend/bbc_notice.c \
 	src/frontend/bbc_board.c \
+	src/frontend/bbc_host.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
@@ -243,7 +244,7 @@ config: $(CONFIG_TEST_BIN)
 
 $(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)
@@ -318,7 +319,7 @@ menu: $(MENU_TEST_BIN)
 
 $(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 des: $(DES_TEST_BIN)
 	$(DES_TEST_BIN)

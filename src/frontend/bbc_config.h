@@ -40,6 +40,7 @@
  * relative to the root of the card. Lines starting '#' or ';' are
  * comments. */
 
+#include "bbc_host.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
 #include <stddef.h>
@@ -169,6 +170,9 @@ typedef struct
     bbc_picture_t picture;
     /* A CRT look for the HDMI picture. */
     bbc_scanlines_t scanlines;
+    /* Test setting: act as this board instead of the one detected.
+     * BBC_HOST_UNKNOWN means use the detected board. */
+    bbc_host_family_t host;
     /* Scroll Lock shows the keyboard overlay. */
     int keyboard;
     /* The cassette image in the tape deck, or empty. */

@@ -37,6 +37,9 @@ unsigned bbc_host_capacity_k(const bbc_host_t *host);
 /* "Pi 4", "Zero 2 W" and so on; "unknown board" for BBC_HOST_UNKNOWN. */
 const char *bbc_host_name(bbc_host_family_t family);
 
+/* The key bbc_host_parse reads back: "pi4" and so on. */
+const char *bbc_host_key(bbc_host_family_t family);
+
 /* Read a family from "zero2w", "pi3", "pi4" or "pi5" (any case). Returns 0
  * on success, -1 if the text is none of them. */
 int bbc_host_parse(const char *text, bbc_host_family_t *family);

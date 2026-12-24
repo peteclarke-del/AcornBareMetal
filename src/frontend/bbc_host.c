@@ -53,6 +53,12 @@ const char *bbc_host_name(bbc_host_family_t family)
                                                 : k_family[0].name;
 }
 
+const char *bbc_host_key(bbc_host_family_t family)
+{
+    return (unsigned)family < BBC_HOST_FAMILIES ? k_family[family].key
+                                                : k_family[0].key;
+}
+
 int bbc_host_parse(const char *text, bbc_host_family_t *family)
 {
     for (unsigned i = 1; i < BBC_HOST_FAMILIES; i++)
