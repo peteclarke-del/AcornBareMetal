@@ -1117,8 +1117,42 @@ static void test_ram_boards(void)
     CHECK(ticked("Write-protect link"));
 }
 
+/* Cartridges are for the Electron with its Plus 1. */
+static void test_cartridges(void)
+{
+    open_menu();
+    choose("Machine");
+    go("Acorn Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(screen_has("Cartridges"));
+    CHECK(screen_has("Fit the Plus 1 to use cartridges"));
+    CHECK(!screen_has("Front cartridge"));
+    press(BBC_MENU_KEY_BACK, 2);
+    choose("Expansions");
+    go("Electron Plus 1");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(has_row("Front cartridge", "empty"));
+    choose("Front cartridge");
+    CHECK(has_row("Retro Hardware ABR", "2 x 16K RAM"));
+    CHECK(has_row("ROM cartridge", "ROM"));
+    CHECK(!screen_has("Solidisk"));
+    choose("Retro Hardware ABR");
+    CHECK(has_row("Front cartridge", "Retro Hardware ABR"));
+    choose("Front cartridge");
+    CHECK(screen_has("Write-protect link"));
+    choose("Take the cartridge out");
+    CHECK(has_row("Front cartridge", "empty"));
+}
+
 int main(void)
 {
+    test_cartridges();
     test_ram_boards();
     test_main_ram();
     test_main_page();

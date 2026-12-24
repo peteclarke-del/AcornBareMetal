@@ -981,6 +981,32 @@ int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
     return n;
 }
 
+int bbc_config_carts_offered(const bbc_config_model_t *m, bbc_model_t model,
+                             int socket, const bbc_board_t **out, int max)
+{
+    const char *ids[1];
+    int fitted = 0;
+    int n = 0;
+
+    if (m->cart[1 - socket].id[0] != '\0')
+    {
+        ids[fitted++] = m->cart[1 - socket].id;
+    }
+    for (int i = 0; i < bbc_board_count() && n < max; i++)
+    {
+        const bbc_board_t *b = bbc_board_at(i);
+        bbc_board_set_t set = {model, 0,
+                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids,
+                               fitted};
+
+        if (b->kind == BBC_BOARD_CART && bbc_board_fits(&set, b) == BBC_BOARD_FITS)
+        {
+            out[n++] = b;
+        }
+    }
+    return n;
+}
+
 int bbc_config_board_add(bbc_config_model_t *m, const char *id)
 {
     for (int i = 0; i < BBC_BOARD_MAX; i++)
@@ -1168,12 +1194,85 @@ acorn_kind_t bbc_config_model_kind(bbc_model_t model)
     return model == BBC_MODEL_ELECTRON ? ACORN_ELECTRON : ACORN_BBC;
 }
 
+/* The first of a cartridge socket's two banks: the Electron's front socket
+ * is 2 and 3, its rear 0 and 1. */
+static int electron_cart_base(int cart)
+{
+    return cart == 0 ? 2 : 0;
+}
+
+/* Fit the Electron's cartridges: RAM banks with their battery and
+ * write-protect settings, and the images of ROM cartridges. Returns the
+ * banks the cartridges hold. */
+static uint16_t apply_carts(const bbc_config_model_t *m,
+                            acorn_machine_t *machine,
+                            const bbc_config_io_t *io)
+{
+    const char *ids[BBC_CONFIG_CARTS];
+    uint16_t held = 0;
+    int n = 0;
+
+    for (int c = 0; c < BBC_CONFIG_CARTS; c++)
+    {
+        const bbc_board_t *b = bbc_board_find(m->cart[c].id);
+        bbc_board_set_t set = {BBC_MODEL_ELECTRON, 0,
+                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
+        int base = electron_cart_base(c);
+        bbc_board_fit_t fit;
+
+        if (b == NULL)
+        {
+            continue;
+        }
+        fit = bbc_board_fits(&set, b);
+        if (fit != BBC_BOARD_FITS)
+        {
+            char why[BBC_CONFIG_PATH_MAX];
+
+            (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
+                               bbc_board_why(fit));
+            note(io, "cartridge not fitted: %s", why);
+            continue;
+        }
+        ids[n++] = b->id;
+        held |= (uint16_t)(3u << base);
+        for (int i = 0; i < 2; i++)
+        {
+            if ((b->ram & (1u << i)) != 0u)
+            {
+                acorn_machine_set_slot_ram(machine, base + i);
+                acorn_machine_set_slot_nv(machine, base + i,
+                                          (b->nv & (1u << i)) != 0u);
+                acorn_machine_set_slot_lock(machine, base + i, m->cart[c].wp);
+            }
+        }
+        if (b->ram == 0u && m->cart[c].rom[0] != '\0')
+        {
+            size_t size = 0;
+            uint8_t *data = io->read(io->context, m->cart[c].rom, &size);
+
+            if (data == NULL)
+            {
+                note(io, "cannot read ROM %s", m->cart[c].rom);
+            }
+            else if (acorn_machine_set_cartridge(machine, base / 2, data,
+                                                 size) != 0)
+            {
+                note(io, "%s is not a 16 or 32 KB ROM", m->cart[c].rom);
+            }
+            free(data);
+        }
+    }
+    return held;
+}
+
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *io)
 {
     const bbc_config_model_t *m = &config->model[config->machine];
     uint8_t *data;
     size_t size = 0;
+    uint16_t held;
     int ok;
 
     if (acorn_machine_kind(machine) == ACORN_BBC)
@@ -1200,10 +1299,19 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                             m->board == ELK_BOARD_MRB ? m->mrb_mode
                                                       : m->ostc_switch);
     acorn_machine_set_unrestricted(machine, m->unrestricted);
+    held = apply_carts(m, machine, io);
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         const bbc_config_slot_t *s = &m->slot[slot];
 
+        if ((held & (1u << slot)) != 0u && s->kind != BBC_SLOT_EMPTY)
+        {
+            char where[BBC_CONFIG_PATH_MAX];
+
+            (void)bbc_snprintf(where, sizeof(where), "slot %d", slot);
+            note(io, "%s not loaded: a cartridge is there", where);
+            continue;
+        }
         if (s->kind == BBC_SLOT_RAM)
         {
             acorn_machine_set_slot_ram(machine, slot);

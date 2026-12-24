@@ -191,6 +191,10 @@ const char *bbc_config_slot_builtin(bbc_model_t model, int slot);
  * model's fitted ones, in catalogue order. Returns how many, at most max. */
 int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
                               const bbc_board_t **out, int max);
+/* The cartridges that may go in socket 0 or 1 of the Electron, given what
+ * is in the other. Empty unless the Plus 1 is fitted. */
+int bbc_config_carts_offered(const bbc_config_model_t *m, bbc_model_t model,
+                             int socket, const bbc_board_t **out, int max);
 /* Fit a board in the first free place, or take one out and close the gap.
  * Add returns -1 when there is no place. */
 int bbc_config_board_add(bbc_config_model_t *m, const char *id);

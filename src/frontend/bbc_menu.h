@@ -150,6 +150,9 @@ typedef struct
     int slot_count;
     /* The fitted RAM board the board page is about. */
     int board_sel;
+    /* 0 when the board pages are about RAM boards, else the cartridge socket
+     * plus 1. */
+    int board_cart;
 
     char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
     uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS];

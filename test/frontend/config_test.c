@@ -390,6 +390,42 @@ static void test_nvram_build(void)
     bbc_machine_destroy(m);
 }
 
+/* Electron cartridges need the Plus 1, take their sockets' banks from a
+ * ROM aimed there, and load a ROM cartridge's image. */
+static void test_cart_build(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
+    bbc_config_model_t *e;
+
+    bbc_config_defaults(&c);
+    c.machine = BBC_MODEL_ELECTRON;
+    e = &c.model[BBC_MODEL_ELECTRON];
+    strcpy(e->system_rom, "OS12.ROM");
+    e->expansions = 0;
+    for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        e->slot[i].kind = BBC_SLOT_EMPTY;
+    }
+    strcpy(e->cart[0].id, "emram32");
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "needs the Plus 1") != NULL);
+    acorn_machine_destroy(m);
+
+    m = acorn_machine_create(ACORN_ELECTRON);
+    notes.notes = 0;
+    e->expansions = ELK_EXP_PLUS1;
+    strcpy(e->cart[1].id, "romcart");
+    strcpy(e->cart[1].rom, "BASIC2.ROM");
+    strcpy(e->slot[3].path, "half.rom");
+    e->slot[3].kind = BBC_SLOT_ROM;
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "slot 3 not loaded") != NULL);
+    acorn_machine_destroy(m);
+}
+
 static void test_boards(void)
 {
     bbc_config_t c;
@@ -531,6 +567,7 @@ int main(void)
     test_net();
     test_ram();
     test_nvram_build();
+    test_cart_build();
     test_boards();
     test_board_build();
     test_defaults();

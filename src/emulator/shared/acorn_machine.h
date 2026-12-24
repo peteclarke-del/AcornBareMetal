@@ -71,6 +71,10 @@ size_t acorn_machine_nv_read(const acorn_machine_t *machine, uint8_t *out,
                              size_t cap);
 int acorn_machine_nv_write(acorn_machine_t *machine, const uint8_t *data,
                            size_t size);
+/* Electron cartridge socket 0 (banks 0, 1) or 1 (banks 2, 3): a 16 or 32 KB
+ * ROM image. */
+int acorn_machine_set_cartridge(acorn_machine_t *machine, int socket,
+                                const uint8_t *data, size_t size);
 void acorn_machine_set_main_ram(acorn_machine_t *machine, int latch);
 void acorn_machine_set_slot_lock(acorn_machine_t *machine, int slot,
                                  int locked);

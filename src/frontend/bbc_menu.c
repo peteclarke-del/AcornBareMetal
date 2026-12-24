@@ -54,6 +54,8 @@ enum
     I_INSERT,
     I_RAM_SIZE,
     I_BOARD_OPEN,
+    I_CART_OPEN,
+    I_CART_ADD,
     I_BOARD_ADD,
     I_BOARD_WP,
     I_BOARD_REMOVE,
@@ -238,6 +240,9 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r);
 static int ram_count(const bbc_menu_t *menu);
 static int board_rows(const bbc_menu_t *menu);
 static void fitted_row(const bbc_menu_t *menu, int i, row_t *r);
+static void cart_row(const bbc_menu_t *menu, int i, row_t *r);
+static bbc_config_board_t *sel_board(bbc_menu_t *menu);
+static int boards_offered(const bbc_menu_t *menu, const bbc_board_t **out);
 static void ram_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -1240,16 +1245,26 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         insert_rom(menu, r->arg);
         return BBC_MENU_NONE;
     case I_BOARD_OPEN:
+    case I_CART_OPEN:
+    case I_CART_ADD:
+        menu->board_cart = r->id == I_BOARD_OPEN ? 0 : r->arg + 1;
         menu->board_sel = r->arg;
-        push_page(menu, PAGE_BOARD, 0);
+        push_page(menu, r->id == I_CART_ADD ? PAGE_BOARD_ADD : PAGE_BOARD, 0);
         return BBC_MENU_NONE;
     case I_BOARD_ADD:
     {
         const bbc_board_t *offered[BOARD_OFFER_MAX];
-        int n = bbc_config_boards_offered(m, menu->edit.machine, offered,
-                                          BOARD_OFFER_MAX);
+        int n = boards_offered(menu, offered);
 
-        if (r->arg < n)
+        if (r->arg < n && menu->board_cart != 0)
+        {
+            bbc_config_board_t *cart = &m->cart[menu->board_cart - 1];
+
+            memset(cart, 0, sizeof(*cart));
+            (void)bbc_snprintf(cart->id, sizeof(cart->id), "%s",
+                               offered[r->arg]->id);
+        }
+        else if (r->arg < n)
         {
             (void)bbc_config_board_add(m, offered[r->arg]->id);
         }
@@ -1257,10 +1272,17 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_NONE;
     }
     case I_BOARD_WP:
-        m->fitted[menu->board_sel].wp = !m->fitted[menu->board_sel].wp;
+        sel_board(menu)->wp = !sel_board(menu)->wp;
         return BBC_MENU_NONE;
     case I_BOARD_REMOVE:
-        bbc_config_board_remove(m, menu->board_sel);
+        if (menu->board_cart != 0)
+        {
+            memset(sel_board(menu), 0, sizeof(*sel_board(menu)));
+        }
+        else
+        {
+            bbc_config_board_remove(m, menu->board_sel);
+        }
         pop_page(menu);
         return BBC_MENU_NONE;
     case I_PICK_EMPTY:
@@ -1717,6 +1739,10 @@ static int board_rows(const bbc_menu_t *menu)
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     int n = 0;
 
+    if (menu->edit.machine == BBC_MODEL_ELECTRON)
+    {
+        return (m->expansions & ELK_EXP_PLUS1) != 0u ? 3 : 2;
+    }
     if (menu->edit.machine != BBC_MODEL_B &&
         menu->edit.machine != BBC_MODEL_BPLUS)
     {
@@ -1740,6 +1766,11 @@ static void board_where(const bbc_board_t *b, char *out, size_t cap)
         (void)bbc_snprintf(out, cap, "&3000-&7FFF");
         return;
     }
+    if (b->kind == BBC_BOARD_CART)
+    {
+        (void)bbc_snprintf(out, cap, "%s", b->ram != 0u ? "2 x 16K RAM" : "ROM");
+        return;
+    }
     for (int bank = 0; bank < BBC_MACHINE_SLOT_COUNT; bank++)
     {
         if ((b->ram & (1u << bank)) != 0u)
@@ -1758,11 +1789,43 @@ static void board_where(const bbc_board_t *b, char *out, size_t cap)
     }
 }
 
+/* The Electron's cartridge sockets, which need the Plus 1. */
+static void cart_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int socket = i - 1;
+
+    if (i == 0)
+    {
+        set_row(r, ROW_HEAD, "Cartridges", "");
+    }
+    else if ((m->expansions & ELK_EXP_PLUS1) == 0u)
+    {
+        set_row(r, ROW_ITEM, "Fit the Plus 1 to use cartridges", "");
+        r->enabled = 0;
+    }
+    else
+    {
+        const bbc_board_t *b = bbc_board_find(m->cart[socket].id);
+
+        open_row(r, socket == 0 ? "Front cartridge" : "Rear cartridge",
+                 b != NULL ? b->title : "empty",
+                 b != NULL ? PAGE_BOARD : PAGE_BOARD_ADD, 1);
+        r->id = b != NULL ? I_CART_OPEN : I_CART_ADD;
+        r->arg = socket;
+    }
+}
+
 static void fitted_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     int at = 0;
 
+    if (menu->edit.machine == BBC_MODEL_ELECTRON)
+    {
+        cart_row(menu, i, r);
+        return;
+    }
     if (i == 0)
     {
         set_row(r, ROW_HEAD, "RAM boards", "");
@@ -1795,18 +1858,38 @@ static void fitted_row(const bbc_menu_t *menu, int i, row_t *r)
     }
 }
 
+/* The boards or cartridges the add page lists. */
+static int boards_offered(const bbc_menu_t *menu, const bbc_board_t **out)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+
+    return menu->board_cart != 0
+               ? bbc_config_carts_offered(m, menu->edit.machine,
+                                          menu->board_cart - 1, out,
+                                          BOARD_OFFER_MAX)
+               : bbc_config_boards_offered(m, menu->edit.machine, out,
+                                           BOARD_OFFER_MAX);
+}
+
+/* The fitted board or cartridge the board page is about. */
+static bbc_config_board_t *sel_board(bbc_menu_t *menu)
+{
+    bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+
+    return menu->board_cart != 0 ? &m->cart[menu->board_cart - 1]
+                                 : &m->fitted[menu->board_sel];
+}
+
 /* The boards that fit, to pick one. */
 static void board_add_row(const bbc_menu_t *menu, int i, row_t *r)
 {
-    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     const bbc_board_t *offered[BOARD_OFFER_MAX];
-    int n = bbc_config_boards_offered(m, menu->edit.machine, offered,
-                                      BOARD_OFFER_MAX);
+    int n = boards_offered(menu, offered);
     char value[40];
 
     if (i >= n)
     {
-        set_row(r, ROW_ITEM, "(no board fits)", "");
+        set_row(r, ROW_ITEM, "(nothing fits)", "");
         r->enabled = 0;
         return;
     }
@@ -1819,18 +1902,20 @@ static void board_add_row(const bbc_menu_t *menu, int i, row_t *r)
 /* One fitted board: its write-protect link, and taking it out. */
 static int board_page_count(const bbc_menu_t *menu)
 {
-    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     const bbc_board_t *offered[BOARD_OFFER_MAX];
 
     if (menu->page == PAGE_BOARD_ADD)
     {
-        int n = bbc_config_boards_offered(m, menu->edit.machine, offered,
-                                          BOARD_OFFER_MAX);
+        int n = boards_offered(menu, offered);
 
         return n > 0 ? n : 1;
     }
     {
-        const bbc_board_t *b = bbc_board_find(m->fitted[menu->board_sel].id);
+        const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+        const bbc_config_board_t *f = menu->board_cart != 0
+                                          ? &m->cart[menu->board_cart - 1]
+                                          : &m->fitted[menu->board_sel];
+        const bbc_board_t *b = bbc_board_find(f->id);
 
         return b != NULL && b->has_wp ? 2 : 1;
     }
@@ -1839,16 +1924,20 @@ static int board_page_count(const bbc_menu_t *menu)
 static void board_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
-    const bbc_board_t *b = bbc_board_find(m->fitted[menu->board_sel].id);
+    const bbc_config_board_t *f = menu->board_cart != 0
+                                      ? &m->cart[menu->board_cart - 1]
+                                      : &m->fitted[menu->board_sel];
+    const bbc_board_t *b = bbc_board_find(f->id);
 
     if (b != NULL && b->has_wp && i == 0)
     {
         set_row(r, ROW_TOGGLE, "Write-protect link", "");
         r->id = I_BOARD_WP;
-        r->on = m->fitted[menu->board_sel].wp;
+        r->on = f->wp;
         return;
     }
-    set_row(r, ROW_ITEM, "Remove the board", "");
+    set_row(r, ROW_ITEM, menu->board_cart != 0 ? "Take the cartridge out"
+                                                : "Remove the board", "");
     r->id = I_BOARD_REMOVE;
 }
 
