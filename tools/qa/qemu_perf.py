@@ -175,6 +175,12 @@ SCENARIOS = [
     Scenario("mode2-stretch", "Model B, MODE 2 triangle fill loop in BASIC, "
              "picture stretched to fill the screen", MODE2_PROGRAM,
              settings="picture = stretch\n"),
+    Scenario("mode2-scan-light", "Model B, MODE 2 triangle fill loop in BASIC, "
+             "light scanlines at the default picture (two rows to a line "
+             "at 720p)", MODE2_PROGRAM, settings="scanlines = light\n"),
+    Scenario("mode2-scan-strong", "Model B, MODE 2 triangle fill loop in "
+             "BASIC, strong scanlines at the default picture", MODE2_PROGRAM,
+             settings="scanlines = strong\n"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",

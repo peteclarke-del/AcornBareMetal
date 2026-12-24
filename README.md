@@ -177,8 +177,9 @@ menu switches between them.
 - The keyboard overlay ("Keyboard overlay" on the Display page, `keyboard =
   on`, off by default) lets Scroll Lock, on a USB keyboard or from a remote
   viewer, show the running machine's keyboard over the picture, each key with
-  the PC key that presses it. The PC keys come from the live key map, so the
-  overlay stays right when the map changes. Any key closes it and is not
+  the USB keyboard key that presses it, from the live USB key map (the first
+  key that sends it; Shift and Ctrl are fixed labels). A viewer maps by
+  character, so its keys can differ from the labels. Any key closes it and is not
   passed to the machine. The machine keeps running; the picture under the
   overlay is not redrawn until it closes.
 - The boot screen is a text-art owl with one status line under it, shown
@@ -581,9 +582,11 @@ Stretching the picture to fill the 720p screen costs about 4.8 million
 instructions a field more than the 4:3 picture, 31% at the MODE 7 prompt and
 16% in the MODE 2 loop (`mode7-stretch`, `mode2-stretch`), so a Pi 3B+ has
 little room left with it on; 4:3 and whole numbers cost the same as before.
-Scanlines add nothing in QEMU, which is 1280x720: a stretched MODE 7 picture
-has 1.4 rows to a source line there and scanlines need two. On a 1080p screen
-they add one pass over each source line.
+Scanlines cost about 236 thousand instructions a field (1.7%) in the MODE 2
+loop at the default picture, which has two rows to a source line at 720p
+(`mode2-scan-light`, `mode2-scan-strong`; light and strong cost the same). A
+stretched MODE 7 picture has 1.4 rows to a source line, so scanlines darken
+nothing there and add nothing (`mode7-scan-light`).
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".

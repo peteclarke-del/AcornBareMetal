@@ -229,6 +229,8 @@ warm-up and then 100 fields counted:
 | `mode7-stretch` | the MODE 7 prompt with the picture stretched to fill the screen |
 | `mode7-scan-light` | the MODE 7 prompt, stretched, with light scanlines (at 720p no line has two rows, so none is dimmed) |
 | `mode7-scan-strong` | the same with strong scanlines |
+| `mode2-scan-light` | the MODE 2 triangle loop at the default picture with light scanlines (two rows to a line at 720p, so they darken) |
+| `mode2-scan-strong` | the same with strong scanlines |
 | `mode2-stretch` | the MODE 2 triangle loop with the picture stretched |
 | `master-idle` | Master 128 at the BASIC prompt |
 | `electron-idle` | Electron at the BASIC prompt |
