@@ -219,6 +219,14 @@ def drive(machine: Machine, port: int) -> None:
         machine.wait_for("menu: close")
         wait_screen(client, "yellow again",
                     lambda c: share(c, YELLOW) > 0.8)
+        # A second viewer takes over from the first instead of waiting.
+        second = login(port, PASSWORD)
+        try:
+            machine.wait_for("viewer replaced")
+            wait_screen(second, "yellow for the new viewer",
+                        lambda c: share(c, YELLOW) > 0.8)
+        finally:
+            second.close()
     finally:
         client.close()
     machine.wait_for("gone")

@@ -164,7 +164,8 @@ menu switches between them.
   scenarios never see it.
 - The Pi can run headless as a remote machine: a VNC server over Ethernet
   or Wi-Fi shows the screen and takes the keyboard and pasted text. Core 3
-  encodes the updates, so a viewer does not disturb the 50 Hz machine.
+  encodes the updates, so a viewer does not disturb the 50 Hz machine. One
+  viewer is served at a time; a new one takes over from the one connected.
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
   generated FAT32 volume. The scenario harness mounts one with `insert mmc`;

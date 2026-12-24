@@ -182,6 +182,37 @@ static void start_job(rfb_server_t *rfb)
     bbc_circle_wake_worker();
 }
 
+/* The newest viewer that has connected and not yet been served. A viewer
+ * that arrives while another is connected replaces it: the old one is
+ * dropped as soon as the server notices. */
+static CSocket *s_pending;
+static CSocket *s_listener;
+
+class accept_task : public CTask {
+public:
+    void Run(void) override
+    {
+        for (;;) {
+            CIPAddress from;
+            u16 port;
+            CSocket *client = s_listener->Accept(&from, &port);
+
+            if (client == nullptr) {
+                CScheduler::Get()->MsSleep(100);
+                continue;
+            }
+            {
+                CString who;
+
+                from.Format(&who);
+                log_text("remote: viewer %s connected", (const char *)who);
+            }
+            delete s_pending;
+            s_pending = client;
+        }
+    }
+};
+
 class remote_task : public CTask {
 public:
     void Run(void) override
@@ -218,22 +249,19 @@ public:
             (void)mdns->PublishService(s_hostname, "_rfb._tcp",
                                        BBC_REMOTE_PORT);
         }
+        s_listener = &listener;
+        new accept_task;
         for (;;) {
-            CIPAddress from;
-            u16 port;
-            CSocket *client = listener.Accept(&from, &port);
+            CSocket *client = s_pending;
 
             if (client == nullptr) {
-                sched->MsSleep(100);
+                sched->MsSleep(50);
                 continue;
             }
+            s_pending = nullptr;
             if (s_on) {
-                CString who;
-
-                from.Format(&who);
-                log_text("remote: viewer %s connected", (const char *)who);
                 serve(rfb, client);
-                log_text("remote: viewer %s gone", (const char *)who);
+                log_text("remote: %s", "viewer gone");
             }
             delete client;
         }
@@ -258,6 +286,10 @@ private:
             int n = 0;
 
             sched->Yield();
+            if (s_pending != nullptr) {
+                log_text("remote: %s", "viewer replaced");
+                break;
+            }
             if (job_busy()) {
                 continue;
             }
