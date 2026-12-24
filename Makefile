@@ -87,6 +87,7 @@ BOARD_TEST_BIN := $(BUILD_DIR)/board-test
 ROMSCAN_TEST_BIN := $(BUILD_DIR)/romscan-test
 DIS6502_TEST_BIN := $(BUILD_DIR)/dis6502-test
 CTL_TEST_BIN := $(BUILD_DIR)/ctl-test
+CTLPATH_TEST_BIN := $(BUILD_DIR)/ctlpath-test
 DEBUGTAB_TEST_BIN := $(BUILD_DIR)/debugtab-test
 DEBUG_TEST_BIN := $(BUILD_DIR)/debug-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
@@ -112,7 +113,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 ctl debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 clean
 
 all: host
 
@@ -135,7 +136,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps config wifi board romscan dis6502 ctl debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
+unit: video keymap keysym keychord canvas fps config wifi board romscan dis6502 ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -221,6 +222,13 @@ dis6502: $(DIS6502_TEST_BIN)
 $(DIS6502_TEST_BIN): test/frontend/dis6502_test.c src/frontend/dis6502.c src/frontend/dis6502.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/dis6502_test.c src/frontend/dis6502.c src/harness/format.c -o $@ $(LDFLAGS)
+
+ctlpath: $(CTLPATH_TEST_BIN)
+	$(CTLPATH_TEST_BIN)
+
+$(CTLPATH_TEST_BIN): test/frontend/ctl_path_test.c src/frontend/ctl_path.c src/frontend/ctl_path.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_path_test.c src/frontend/ctl_path.c -o $@ $(LDFLAGS)
 
 ctl: $(CTL_TEST_BIN)
 	$(CTL_TEST_BIN)
