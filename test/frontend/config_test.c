@@ -436,6 +436,44 @@ static void test_cart_build(void)
     acorn_machine_destroy(m);
 }
 
+/* The Master's cartridge slots hold banks 0,1 and 2,3 and take no Plus 1. */
+static void test_master_cart_build(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_config_model_t *mm;
+
+    bbc_config_defaults(&c);
+    c.machine = BBC_MODEL_MASTER128;
+    mm = &c.model[BBC_MODEL_MASTER128];
+    strcpy(mm->system_rom, "BPOS2.ROM");
+    mm->font_rom[0] = '\0';
+    for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        mm->slot[i].kind = BBC_SLOT_EMPTY;
+    }
+    strcpy(mm->cart[0].id, "emram32");
+    strcpy(mm->cart[1].id, "abr");
+    strcpy(mm->slot[1].path, "half.rom");
+    mm->slot[1].kind = BBC_SLOT_ROM;
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "slot 1 not loaded") != NULL);
+    CHECK(bbc_machine_nv_read(m, NULL, 0) == 2u * 16384u);
+    bbc_machine_destroy(m);
+
+    /* A ROM cartridge fills its two banks; a third cartridge has no slot. */
+    m = bbc_machine_create();
+    notes.notes = 0;
+    memset(mm->cart, 0, sizeof(mm->cart));
+    mm->slot[1].kind = BBC_SLOT_EMPTY;
+    strcpy(mm->cart[1].id, "romcart");
+    strcpy(mm->cart[1].rom, "BASIC2.ROM");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
+    bbc_machine_destroy(m);
+}
+
 static void test_boards(void)
 {
     bbc_config_t c;
@@ -578,6 +616,7 @@ int main(void)
     test_ram();
     test_nvram_build();
     test_cart_build();
+    test_master_cart_build();
     test_boards();
     test_board_build();
     test_defaults();

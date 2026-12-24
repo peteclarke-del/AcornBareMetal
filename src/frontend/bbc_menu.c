@@ -1743,6 +1743,10 @@ static int board_rows(const bbc_menu_t *menu)
     {
         return (m->expansions & ELK_EXP_PLUS1) != 0u ? 3 : 2;
     }
+    if (menu->edit.machine == BBC_MODEL_MASTER128)
+    {
+        return 3;
+    }
     if (menu->edit.machine != BBC_MODEL_B &&
         menu->edit.machine != BBC_MODEL_BPLUS)
     {
@@ -1789,7 +1793,8 @@ static void board_where(const bbc_board_t *b, char *out, size_t cap)
     }
 }
 
-/* The Electron's cartridge sockets, which need the Plus 1. */
+/* The cartridge sockets: the Electron's need the Plus 1, the Master's are
+ * built in. */
 static void cart_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
@@ -1799,7 +1804,8 @@ static void cart_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         set_row(r, ROW_HEAD, "Cartridges", "");
     }
-    else if ((m->expansions & ELK_EXP_PLUS1) == 0u)
+    else if (menu->edit.machine == BBC_MODEL_ELECTRON &&
+             (m->expansions & ELK_EXP_PLUS1) == 0u)
     {
         set_row(r, ROW_ITEM, "Fit the Plus 1 to use cartridges", "");
         r->enabled = 0;
@@ -1808,7 +1814,11 @@ static void cart_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         const bbc_board_t *b = bbc_board_find(m->cart[socket].id);
 
-        open_row(r, socket == 0 ? "Front cartridge" : "Rear cartridge",
+        static const char *const names[2][2] = {
+            {"Cartridge slot 1", "Cartridge slot 2"},
+            {"Front cartridge", "Rear cartridge"}};
+
+        open_row(r, names[menu->edit.machine == BBC_MODEL_ELECTRON][socket],
                  b != NULL ? b->title : "empty",
                  b != NULL ? PAGE_BOARD : PAGE_BOARD_ADD, 1);
         r->id = b != NULL ? I_CART_OPEN : I_CART_ADD;
@@ -1821,7 +1831,8 @@ static void fitted_row(const bbc_menu_t *menu, int i, row_t *r)
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     int at = 0;
 
-    if (menu->edit.machine == BBC_MODEL_ELECTRON)
+    if (menu->edit.machine == BBC_MODEL_ELECTRON ||
+        menu->edit.machine == BBC_MODEL_MASTER128)
     {
         cart_row(menu, i, r);
         return;

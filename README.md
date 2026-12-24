@@ -133,6 +133,9 @@ menu switches between them.
   `cart1_rom` or `cart2_rom` setting), Ramtop EMRAM32, ARA III Just RAM or
   Retro Hardware ABR, whose banks keep their contents in `nvram/electron.bin`
   and lock and unlock through &FCDC to &FCDF. A ROM already put in one of those banks is left out.
+  The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
+  and 2 (banks 2 and 3), with no Plus 1 needed; its battery-backed banks are
+  kept in `nvram/master128.bin`.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

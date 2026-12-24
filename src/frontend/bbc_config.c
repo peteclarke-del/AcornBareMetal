@@ -1079,6 +1079,98 @@ static void load_nvram(const bbc_config_t *config, size_t want,
     free(data);
 }
 
+/* The first of a cartridge socket's two banks: the Electron's front socket
+ * is 2 and 3, its rear 0 and 1; the Master's slot 1 is 0 and 1, slot 2 is 2
+ * and 3. */
+static int cart_base(bbc_model_t model, int cart)
+{
+    return (cart == 0) == (model == BBC_MODEL_ELECTRON) ? 2 : 0;
+}
+
+/* The cartridge in socket c if it fits with the ones before it, else NULL
+ * with a note. */
+static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
+                                         bbc_model_t model, int c,
+                                         const char **ids, int n,
+                                         const bbc_config_io_t *io)
+{
+    const bbc_board_t *b = bbc_board_find(m->cart[c].id);
+    bbc_board_set_t set = {model, 0, (m->expansions & ELK_EXP_PLUS1) != 0u,
+                           ids, n};
+    bbc_board_fit_t fit;
+
+    if (b == NULL)
+    {
+        return NULL;
+    }
+    fit = bbc_board_fits(&set, b);
+    if (fit != BBC_BOARD_FITS)
+    {
+        char why[BBC_CONFIG_PATH_MAX];
+
+        (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
+                           bbc_board_why(fit));
+        note(io, "cartridge not fitted: %s", why);
+        return NULL;
+    }
+    return b;
+}
+
+/* The Master's two cartridge slots: banks 0,1 and 2,3. Returns the banks the
+ * cartridges hold. */
+static uint16_t apply_master_carts(const bbc_config_model_t *m,
+                                   bbc_machine_t *machine,
+                                   const bbc_config_io_t *io)
+{
+    const char *ids[BBC_CONFIG_CARTS];
+    uint16_t held = 0;
+    int n = 0;
+
+    for (int c = 0; c < BBC_CONFIG_CARTS; c++)
+    {
+        const bbc_board_t *b =
+            cart_that_fits(m, BBC_MODEL_MASTER128, c, ids, n, io);
+        int base = cart_base(BBC_MODEL_MASTER128, c);
+
+        if (b == NULL)
+        {
+            continue;
+        }
+        ids[n++] = b->id;
+        held |= (uint16_t)(3u << base);
+        for (int i = 0; i < 2; i++)
+        {
+            if ((b->ram & (1u << i)) != 0u)
+            {
+                bbc_machine_set_slot_ram(machine, base + i);
+                bbc_machine_set_slot_nv(machine, base + i,
+                                        (b->nv & (1u << i)) != 0u);
+                bbc_machine_set_slot_lock(machine, base + i, m->cart[c].wp);
+            }
+        }
+        if (b->ram == 0u && m->cart[c].rom[0] != '\0')
+        {
+            size_t size = 0;
+            uint8_t *data = io->read(io->context, m->cart[c].rom, &size);
+            size_t half = BBC_MACHINE_ROM_SIZE;
+
+            if (data == NULL)
+            {
+                note(io, "cannot read ROM %s", m->cart[c].rom);
+            }
+            else if ((size != half && size != 2u * half) ||
+                     load_slot(machine, base, data, half) != 0 ||
+                     load_slot(machine, base + 1,
+                               size > half ? data + half : data, half) != 0)
+            {
+                note(io, "%s is not a 16 or 32 KB ROM", m->cart[c].rom);
+            }
+            free(data);
+        }
+    }
+    return held;
+}
+
 static bbc_xram_latch_t main_ram_latch(const char *id)
 {
     if (strcmp(id, "we32kram") == 0)
@@ -1129,6 +1221,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
     const bbc_config_model_t *m = &config->model[config->machine];
     const bbc_board_t *kept[BBC_BOARD_MAX];
     uint16_t board_ram = 0;
+    uint16_t cart_banks = 0;
     int nboards;
     uint8_t *data;
     size_t size = 0;
@@ -1156,10 +1249,22 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
     {
         board_ram |= kept[i]->kind == BBC_BOARD_BANKS ? kept[i]->ram : 0u;
     }
+    if (config->machine == BBC_MODEL_MASTER128)
+    {
+        cart_banks = apply_master_carts(m, machine, io);
+    }
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         const bbc_config_slot_t *s = &m->slot[slot];
 
+        if ((cart_banks & (1u << slot)) != 0u && s->kind != BBC_SLOT_EMPTY)
+        {
+            char where[BBC_CONFIG_PATH_MAX];
+
+            (void)bbc_snprintf(where, sizeof(where), "slot %d", slot);
+            note(io, "%s not loaded: a cartridge is there", where);
+            continue;
+        }
         if ((board_ram & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
         {
             note(io, "%s not loaded: its bank is board RAM", s->path);
@@ -1207,13 +1312,6 @@ acorn_kind_t bbc_config_model_kind(bbc_model_t model)
     return model == BBC_MODEL_ELECTRON ? ACORN_ELECTRON : ACORN_BBC;
 }
 
-/* The first of a cartridge socket's two banks: the Electron's front socket
- * is 2 and 3, its rear 0 and 1. */
-static int electron_cart_base(int cart)
-{
-    return cart == 0 ? 2 : 0;
-}
-
 /* Fit the Electron's cartridges: RAM banks with their battery and
  * write-protect settings, and the images of ROM cartridges. Returns the
  * banks the cartridges hold. */
@@ -1227,24 +1325,12 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
 
     for (int c = 0; c < BBC_CONFIG_CARTS; c++)
     {
-        const bbc_board_t *b = bbc_board_find(m->cart[c].id);
-        bbc_board_set_t set = {BBC_MODEL_ELECTRON, 0,
-                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
-        int base = electron_cart_base(c);
-        bbc_board_fit_t fit;
+        const bbc_board_t *b =
+            cart_that_fits(m, BBC_MODEL_ELECTRON, c, ids, n, io);
+        int base = cart_base(BBC_MODEL_ELECTRON, c);
 
         if (b == NULL)
         {
-            continue;
-        }
-        fit = bbc_board_fits(&set, b);
-        if (fit != BBC_BOARD_FITS)
-        {
-            char why[BBC_CONFIG_PATH_MAX];
-
-            (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
-                               bbc_board_why(fit));
-            note(io, "cartridge not fitted: %s", why);
             continue;
         }
         ids[n++] = b->id;

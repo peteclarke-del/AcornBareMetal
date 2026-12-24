@@ -1148,6 +1148,18 @@ static void test_cartridges(void)
     CHECK(screen_has("Write-protect link"));
     choose("Take the cartridge out");
     CHECK(has_row("Front cartridge", "empty"));
+    press(BBC_MENU_KEY_BACK, 2);
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(has_row("Cartridge slot 1", "empty"));
+    CHECK(has_row("Cartridge slot 2", "empty"));
+    choose("Cartridge slot 2");
+    CHECK(has_row("Ramtop EMRAM32", "2 x 16K RAM"));
+    CHECK(!screen_has("Solidisk"));
 }
 
 int main(void)
