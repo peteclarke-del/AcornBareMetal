@@ -165,6 +165,12 @@ menu switches between them.
   Whole numbers scales each axis by its own whole multiple and so changes the
   shape. Stretch fills the screen with nearest-neighbour sampling. The remote
   display always sends the 640x512 canvas and the viewer scales it.
+- Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
+  `strong`, off by default) darken the lower half of each source line's rows
+  on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
+  rows per source line: a 50 Hz mode with doubled lines, or any picture at a
+  scale of 2 or more. At one row per line they do nothing. The remote
+  display is not affected.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

@@ -346,6 +346,21 @@ static void test_picture(void)
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
 }
 
+static void test_scanlines(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Scanlines") && has_row("Scanlines", "Off"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
+    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_LIGHT);
+    CHECK(has_row("Scanlines", "Light"));
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_SCANLINES);
+    CHECK(menu.running.scanlines == BBC_SCANLINES_STRONG);
+    CHECK(has_row("Scanlines", "Strong"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
+    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
+}
+
 static void test_fps(void)
 {
     open_menu();
@@ -1658,6 +1673,7 @@ int main(void)
     test_settings();
     test_fps();
     test_picture();
+    test_scanlines();
     test_board_info();
     test_remote();
     test_disc_browse();

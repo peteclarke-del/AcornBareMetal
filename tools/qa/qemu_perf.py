@@ -163,6 +163,18 @@ SCENARIOS = [
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
              moving=False, settings=CONTROL_SETTINGS, client="get"),
+    Scenario("mode7-stretch", "Model B at the MODE 7 BASIC prompt, picture "
+             "stretched to fill the screen", warm=150, moving=False,
+             settings="picture = stretch\n"),
+    Scenario("mode7-scan-light", "Model B at the MODE 7 BASIC prompt, light "
+             "scanlines", warm=150, moving=False,
+             settings="scanlines = light\n"),
+    Scenario("mode7-scan-strong", "Model B at the MODE 7 BASIC prompt, strong "
+             "scanlines", warm=150, moving=False,
+             settings="scanlines = strong\n"),
+    Scenario("mode2-stretch", "Model B, MODE 2 triangle fill loop in BASIC, "
+             "picture stretched to fill the screen", MODE2_PROGRAM,
+             settings="picture = stretch\n"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",

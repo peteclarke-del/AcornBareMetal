@@ -82,6 +82,7 @@ static uint64_t s_repeat_at;
 static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
 static uint16_t s_xmap[MAX_LINE_PIXELS];
+static uint32_t s_dim[MAX_LINE_PIXELS];
 
 static CSerialDevice *s_serial;
 
@@ -1727,6 +1728,13 @@ static void menu_key(int key)
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
                                                          : "4:3");
         break;
+    case BBC_MENU_SCANLINES:
+        s_config.scanlines = bbc_menu_config(&s_menu)->scanlines;
+        log_line("live: scanlines %s",
+                 s_config.scanlines == BBC_SCANLINES_LIGHT    ? "light"
+                 : s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
+                                                              : "off");
+        break;
     case BBC_MENU_REMOTE:
         s_config.net = bbc_menu_config(&s_menu)->net;
         remote_apply();
@@ -1825,7 +1833,8 @@ public:
      * area the reading will cover is left alone, so it does not flicker
      * while the frame is drawn. */
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
-             const bbc_fps_t *fps, bbc_picture_t picture)
+             const bbc_fps_t *fps, bbc_picture_t picture,
+             bbc_scanlines_t scanlines)
     {
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -1889,6 +1898,7 @@ public:
             m_map_src = frame->width;
         }
         unsigned built = ~0u;
+        unsigned dimmed = ~0u;
 
         for (unsigned row_y = 0; row_y < out_h;) {
             unsigned sy;
@@ -1912,16 +1922,31 @@ public:
             for (unsigned c = 0; c < copies; c++) {
                 unsigned row = y0 + row_y + c;
                 uint8_t *dst = base + row * pitch;
+                const uint8_t *line = (const uint8_t *)s_line;
+
+                if (scanlines != BBC_SCANLINES_OFF &&
+                    bbc_scale_row_dark(&plan, row_y + c, frame->height)) {
+                    if (dimmed != sy) {
+                        if (bytes == 2u) {
+                            bbc_scale_dim16((uint16_t *)s_dim,
+                                            (const uint16_t *)s_line, out_w,
+                                            scanlines);
+                        } else {
+                            bbc_scale_dim32(s_dim, s_line, out_w, scanlines);
+                        }
+                        dimmed = sy;
+                    }
+                    line = (const uint8_t *)s_dim;
+                }
 
                 if (hole.w != 0u && row >= hole.y &&
                     row < hole.y + hole.h) {
-                    memcpy(dst + x0 * bytes, s_line, (hole.x - x0) * bytes);
+                    memcpy(dst + x0 * bytes, line, (hole.x - x0) * bytes);
                     memcpy(dst + (hole.x + hole.w) * bytes,
-                           (const uint8_t *)s_line +
-                               (hole.x + hole.w - x0) * bytes,
+                           line + (hole.x + hole.w - x0) * bytes,
                            (x0 + out_w - hole.x - hole.w) * bytes);
                 } else {
-                    memcpy(dst + x0 * bytes, s_line, out_w * bytes);
+                    memcpy(dst + x0 * bytes, line, out_w * bytes);
                 }
             }
             row_y += copies;
@@ -2290,7 +2315,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                 acorn_machine_render(s_machine, &s_frame);
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_config.picture);
+                    s_config.picture, s_config.scanlines);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }

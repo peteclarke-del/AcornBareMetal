@@ -71,6 +71,9 @@ typedef enum
     /* The picture size changed: bbc_menu_config()->picture. It applies at
      * once, so the running configuration follows. */
     BBC_MENU_PICTURE,
+    /* The scanline level changed: bbc_menu_config()->scanlines. It applies
+     * at once. */
+    BBC_MENU_SCANLINES,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */

@@ -1101,6 +1101,19 @@ picks the source line for each output row, so the per-pixel work is one table
 load. The line buffer caps the width at 4096 pixels. The remote display is
 not affected: its canvas is a fixed 640x512 and the viewer does the scaling.
 
+**Scanlines.** "Scanlines" on the Display page (`scanlines = off`, `light` or
+`strong`, default off) applies at once on HDMI only. A source line is shown
+in `lines` output rows (its line repeat times the scale); the lower half of
+those rows is dark, so the bright part stays centred on the line, and a
+doubled-line picture at scale 1 alternates bright and dark rows.
+`bbc_scale_row_dark()` decides per output row and `bbc_scale_dim16/32()`
+build one dimmed copy of the line per source line, with shifts and masks:
+light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. With scanlines off
+the presenter does one extra compare per row and no other work. The remote
+display sends 8-bit palette indices that a viewer scales itself, so dimmed
+rows would need extra palette entries and would be blurred by the viewer: it
+is not supported there.
+
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of
 the picture, on HDMI and on the remote canvas. It applies at once and is not

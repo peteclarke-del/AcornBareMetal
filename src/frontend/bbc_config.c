@@ -468,6 +468,26 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_remote(value, &config->show_fps);
     }
+    if (strcmp(key, "scanlines") == 0)
+    {
+        if (equal_nocase(value, "off"))
+        {
+            config->scanlines = BBC_SCANLINES_OFF;
+        }
+        else if (equal_nocase(value, "light"))
+        {
+            config->scanlines = BBC_SCANLINES_LIGHT;
+        }
+        else if (equal_nocase(value, "strong"))
+        {
+            config->scanlines = BBC_SCANLINES_STRONG;
+        }
+        else
+        {
+            return -1;
+        }
+        return 0;
+    }
     if (strcmp(key, "picture") == 0)
     {
         if (equal_nocase(value, "4:3"))
@@ -810,6 +830,11 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         config->picture == BBC_PICTURE_STRETCH ? "stretch"
         : config->picture == BBC_PICTURE_WHOLE ? "whole"
                                                : "4:3",
+        "");
+    put(&t, "scanlines = %s%s\n",
+        config->scanlines == BBC_SCANLINES_LIGHT    ? "light"
+        : config->scanlines == BBC_SCANLINES_STRONG ? "strong"
+                                                    : "off",
         "");
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
     put(&t, "hostname = %s%s\n", config->net.hostname, "");

@@ -166,6 +166,8 @@ typedef struct
     int show_fps;
     /* How the picture fills the HDMI screen. */
     bbc_picture_t picture;
+    /* A CRT look for the HDMI picture. */
+    bbc_scanlines_t scanlines;
     bbc_config_net_t net;
     bbc_config_control_t control;
     /* Where the menu looks for ROM images first. */

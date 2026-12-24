@@ -638,6 +638,17 @@ static void test_net(void)
     CHECK(parse_text(&b, "picture = STRETCH\n") == 0 &&
           b.picture == BBC_PICTURE_STRETCH);
     CHECK(parse_text(&b, "picture = wide\n") == 1);
+    CHECK(a.scanlines == BBC_SCANLINES_OFF && strstr(text, "scanlines = off"));
+    for (int m = 0; m < BBC_SCANLINES_COUNT; m++) {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        c.scanlines = (bbc_scanlines_t)m;
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(parse_text(&b, t2) == 0 && b.scanlines == c.scanlines);
+    }
+    CHECK(parse_text(&b, "scanlines = heavy\n") == 1);
     CHECK(parse_text(&b, "remote_password = 123456789\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3\n") == 1);
     /* The control port is off until switched on, and wants a real password. */

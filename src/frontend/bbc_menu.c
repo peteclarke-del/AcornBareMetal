@@ -50,6 +50,7 @@ enum
     I_CONTROL,
     I_FPS,
     I_PICTURE,
+    I_SCANLINES,
     I_SAVE,
     I_LOAD,
     I_DEFAULTS,
@@ -279,7 +280,7 @@ enum
     DRIVES_ROWS = 14,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 6,
+    DISPLAY_ROWS = 7,
     SETTINGS_ROWS = 3
 };
 
@@ -1770,6 +1771,11 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
                                              BBC_PICTURE_COUNT);
         menu->running.picture = menu->edit.picture;
         return BBC_MENU_PICTURE;
+    case I_SCANLINES:
+        menu->edit.scanlines = (bbc_scanlines_t)((menu->edit.scanlines + 1) %
+                                                 BBC_SCANLINES_COUNT);
+        menu->running.scanlines = menu->edit.scanlines;
+        return BBC_MENU_SCANLINES;
     default:
         return BBC_MENU_NONE;
     }
@@ -2112,6 +2118,15 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                     : menu->edit.picture == BBC_PICTURE_WHOLE ? "Whole numbers"
                                                               : "4:3");
             r->id = I_PICTURE;
+            return;
+        }
+        if (i == 6)
+        {
+            set_row(r, ROW_ITEM, "Scanlines",
+                    menu->edit.scanlines == BBC_SCANLINES_LIGHT    ? "Light"
+                    : menu->edit.scanlines == BBC_SCANLINES_STRONG ? "Strong"
+                                                                   : "Off");
+            r->id = I_SCANLINES;
             return;
         }
         set_row(r, ROW_TOGGLE,
