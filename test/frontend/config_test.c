@@ -649,6 +649,29 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.scanlines == c.scanlines);
     }
     CHECK(parse_text(&b, "scanlines = heavy\n") == 1);
+    /* Notice levels: defaults are not written, changes round-trip. */
+    CHECK(strstr(text, "notice.") == NULL);
+    {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        CHECK(c.notice.level[BBC_NOTICE_VIEWER] == BBC_NOTICE_SHOW);
+        CHECK(c.notice.level[BBC_NOTICE_TIMING] == BBC_NOTICE_LOG);
+        bbc_notice_set(&c.notice, BBC_NOTICE_VIEWER, BBC_NOTICE_QUIET);
+        bbc_notice_set(&c.notice, BBC_NOTICE_MENU, BBC_NOTICE_SHOW);
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(strstr(t2, "notice.viewer = quiet") != NULL);
+        CHECK(strstr(t2, "notice.menu = show") != NULL);
+        CHECK(strstr(t2, "notice.disc") == NULL);
+        CHECK(parse_text(&b, t2) == 0);
+        CHECK(memcmp(&b.notice, &c.notice, sizeof(b.notice)) == 0);
+    }
+    CHECK(parse_text(&b, "notice.viewer = loud\n") == 1);
+    CHECK(parse_text(&b, "notice.gizmo = show\n") == 1);
+    CHECK(parse_text(&b, "notice.error = quiet\n") == 1);
+    CHECK(parse_text(&b, "notice.error = show\n") == 0);
+    CHECK(b.notice.level[BBC_NOTICE_ERROR] == BBC_NOTICE_SHOW);
     CHECK(parse_text(&b, "remote_password = 123456789\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3\n") == 1);
     /* The control port is off until switched on, and wants a real password. */

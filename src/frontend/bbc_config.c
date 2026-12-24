@@ -50,6 +50,7 @@ void bbc_config_defaults(bbc_config_t *config)
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
     config->net.remote = 1;
+    bbc_notice_defaults(&config->notice);
     set_path(config->net.hostname, "acorn");
     set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
     set_standard(b->system_rom, "OS12.ROM");
@@ -468,6 +469,18 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_remote(value, &config->show_fps);
     }
+    if (strncmp(key, "notice.", 7) == 0)
+    {
+        int kind = bbc_notice_kind_parse(key + 7);
+        int level = bbc_notice_level_parse(value);
+
+        if (kind < 0 || level < 0)
+        {
+            return -1;
+        }
+        return bbc_notice_set(&config->notice, (bbc_notice_kind_t)kind,
+                              (bbc_notice_level_t)level);
+    }
     if (strcmp(key, "scanlines") == 0)
     {
         if (equal_nocase(value, "off"))
@@ -836,6 +849,21 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         : config->scanlines == BBC_SCANLINES_STRONG ? "strong"
                                                     : "off",
         "");
+    {
+        bbc_notice_levels_t standard;
+
+        bbc_notice_defaults(&standard);
+        for (int k = 0; k < BBC_NOTICE_KINDS; k++)
+        {
+            if (config->notice.level[k] != standard.level[k])
+            {
+                put(&t, "notice.%s = %s\n",
+                    bbc_notice_kind_name((bbc_notice_kind_t)k),
+                    bbc_notice_level_name(
+                        (bbc_notice_level_t)config->notice.level[k]));
+            }
+        }
+    }
     put(&t, "remote = %s%s\n", config->net.remote ? "on" : "off", "");
     put(&t, "hostname = %s%s\n", config->net.hostname, "");
     if (config->net.link != BBC_LINK_AUTO)

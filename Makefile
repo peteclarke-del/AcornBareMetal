@@ -16,6 +16,7 @@ HARNESS_SOURCES := \
 	src/harness/trace.c \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
+	src/frontend/bbc_notice.c \
 	src/frontend/bbc_board.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c \
@@ -59,6 +60,7 @@ KEYCHORD_TEST_BIN := $(BUILD_DIR)/keychord-test
 CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 SCALE_TEST_BIN := $(BUILD_DIR)/scale-test
+NOTICE_TEST_BIN := $(BUILD_DIR)/notice-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
@@ -116,7 +118,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale notice config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -139,7 +141,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
+unit: video keymap keysym keychord canvas fps scale notice config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -183,6 +185,13 @@ $(SCALE_TEST_BIN): test/frontend/scale_test.c src/frontend/bbc_scale.c src/front
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/scale_test.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
 
+notice: $(NOTICE_TEST_BIN)
+	$(NOTICE_TEST_BIN)
+
+$(NOTICE_TEST_BIN): test/frontend/notice_test.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/notice_test.c src/frontend/bbc_notice.c -o $@ $(LDFLAGS)
+
 fps: $(FPS_TEST_BIN)
 	$(FPS_TEST_BIN)
 
@@ -200,9 +209,9 @@ $(BOARD_TEST_BIN): test/frontend/board_test.c src/frontend/bbc_board.c src/front
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)
 
-$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)
@@ -277,7 +286,7 @@ menu: $(MENU_TEST_BIN)
 
 $(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 des: $(DES_TEST_BIN)
 	$(DES_TEST_BIN)

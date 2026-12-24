@@ -1114,6 +1114,17 @@ display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
 is not supported there.
 
+**Notices.** Every message about what the machine and its surroundings are
+doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,
+`card`, `network`, `menu`, `timing`, `input`, `machine` and `error`. Each
+kind has a level in `config/acorn.ini` as `notice.<kind> = show`, `log` or
+`quiet`. Show puts a line over the picture and in ACORN.LOG, log only writes
+the log, quiet does neither. The defaults show `viewer`, `control`, `disc`
+and `network` and log the rest. `error` is always shown and the parser
+refuses any other level for it. Only the levels that differ from the default
+are written. Shown notices wait in a queue of four and each stays up for four
+seconds.
+
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of
 the picture, on HDMI and on the remote canvas. It applies at once and is not

@@ -40,6 +40,7 @@
  * relative to the root of the card. Lines starting '#' or ';' are
  * comments. */
 
+#include "bbc_notice.h"
 #include "bbc_scale.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -168,6 +169,8 @@ typedef struct
     bbc_picture_t picture;
     /* A CRT look for the HDMI picture. */
     bbc_scanlines_t scanlines;
+    /* What happens to each kind of notice. */
+    bbc_notice_levels_t notice;
     bbc_config_net_t net;
     bbc_config_control_t control;
     /* Where the menu looks for ROM images first. */
