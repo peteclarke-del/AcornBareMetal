@@ -50,7 +50,8 @@ enum
     BASIC_E_NUMBER = -3,    /* the line number is missing or above 32767 */
     BASIC_E_ORDER = -4,     /* line numbers are not increasing */
     BASIC_E_SPACE = -5,     /* the output buffer is full */
-    BASIC_E_ESCAPE = -6     /* a bad {&NN} escape */
+    BASIC_E_ESCAPE = -6,    /* a bad {&NN} escape */
+    BASIC_E_FORMAT = -7     /* not a tokenised program */
 };
 
 const char *basic_error_text(int error);
@@ -76,5 +77,19 @@ long basic_tokenise_program(basic_version_t version, unsigned options,
                             const char *source, size_t length, int auto_start,
                             int auto_step, uint8_t *out, size_t cap,
                             basic_error_t *err);
+
+/* Detokenise options. */
+#define BASIC_DETOK_ESCAPES 0x01 /* bytes below &20 and above &7E, and a "{"
+                                    before "&", come out as {&NN} */
+
+/* Turn a tokenised program into a listing, one "<number><text>" line each,
+ * the text exactly as stored. Only lines from first to last are written
+ * (pass 0 and 65535 for all). The output ends in a NUL that is not counted.
+ * Returns the length, or a negative error; *bad_offset then says where the
+ * program stopped making sense. */
+long basic_detokenise_program(basic_version_t version, unsigned options,
+                              const uint8_t *program, size_t length,
+                              unsigned first, unsigned last, char *out,
+                              size_t cap, size_t *bad_offset);
 
 #endif

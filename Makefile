@@ -87,6 +87,7 @@ BOARD_TEST_BIN := $(BUILD_DIR)/board-test
 ROMSCAN_TEST_BIN := $(BUILD_DIR)/romscan-test
 DIS6502_TEST_BIN := $(BUILD_DIR)/dis6502-test
 BASIC_TOK_TEST_BIN := $(BUILD_DIR)/basic-tok-test
+BASICTOOL_BIN := $(BUILD_DIR)/basictool
 CTL_TEST_BIN := $(BUILD_DIR)/ctl-test
 CTLPATH_TEST_BIN := $(BUILD_DIR)/ctlpath-test
 DEBUGTAB_TEST_BIN := $(BUILD_DIR)/debugtab-test
@@ -217,12 +218,16 @@ $(ROMINDEX_BIN): tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_r
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_romscan.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
 
-basictok: $(BASIC_TOK_TEST_BIN)
+basictok: $(BASIC_TOK_TEST_BIN) $(BASICTOOL_BIN)
 	$(BASIC_TOK_TEST_BIN)
 
 $(BASIC_TOK_TEST_BIN): test/frontend/basic_tok_test.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/basic_tok.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/basic_tok_test.c src/frontend/basic_tok.c src/frontend/basic_tokens.c -o $@ $(LDFLAGS)
+
+$(BASICTOOL_BIN): tools/basictool.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/basic_tok.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) tools/basictool.c src/frontend/basic_tok.c src/frontend/basic_tokens.c -o $@ $(LDFLAGS)
 
 dis6502: $(DIS6502_TEST_BIN)
 	$(DIS6502_TEST_BIN)

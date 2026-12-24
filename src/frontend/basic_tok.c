@@ -45,6 +45,8 @@ const char *basic_error_text(int error)
         return "program too large";
     case BASIC_E_ESCAPE:
         return "bad {&NN} escape";
+    case BASIC_E_FORMAT:
+        return "not a tokenised program";
     default:
         return "error";
     }
@@ -426,4 +428,165 @@ fail:
         err->error = rc;
     }
     return -1;
+}
+
+typedef struct
+{
+    char *out;
+    size_t cap;
+    size_t len;
+    int full;
+} text_sink_t;
+
+static void emit(text_sink_t *s, char c)
+{
+    if (s->len + 1 >= s->cap)
+        s->full = 1;
+    else
+        s->out[s->len++] = c;
+}
+
+static void emit_str(text_sink_t *s, const char *str)
+{
+    while (*str)
+        emit(s, *str++);
+}
+
+static void emit_byte(text_sink_t *s, unsigned options, uint8_t b, int brace)
+{
+    static const char hex[] = "0123456789ABCDEF";
+
+    if ((options & BASIC_DETOK_ESCAPES) &&
+        (b < 0x20 || b > 0x7E || brace))
+    {
+        emit_str(s, "{&");
+        emit(s, hex[b >> 4]);
+        emit(s, hex[b & 15]);
+        emit(s, '}');
+    }
+    else
+        emit(s, (char)b);
+}
+
+static void emit_number(text_sink_t *s, unsigned n)
+{
+    char digits[6];
+    int k = 0;
+
+    do
+    {
+        digits[k++] = (char)('0' + n % 10);
+        n /= 10;
+    } while (n);
+    while (k)
+        emit(s, digits[--k]);
+}
+
+static int detokenise_line(basic_version_t version, unsigned options,
+                           const uint8_t *t, size_t n, text_sink_t *s)
+{
+    size_t i = 0;
+    int in_string = 0;
+    int literal = 0; /* 1 after REM, 2 in DATA */
+
+    while (i < n)
+    {
+        uint8_t b = t[i++];
+
+        if (literal == 1 || in_string || (literal == 2 && b != ':'))
+        {
+            if (b == '"')
+                in_string = !in_string;
+            emit_byte(s, options, b,
+                      b == '{' && i < n && t[i] == '&');
+            continue;
+        }
+        if (b == '"')
+        {
+            in_string = 1;
+            emit(s, '"');
+        }
+        else if (b == ':')
+        {
+            literal = 0;
+            emit(s, ':');
+        }
+        else if (b == LINE_MARKER)
+        {
+            unsigned lo;
+            unsigned hi;
+
+            if (i + 3 > n)
+                return BASIC_E_FORMAT;
+            lo = (unsigned)((t[i] ^ 0x54) << 2) & 0xC0;
+            hi = (unsigned)((t[i] ^ 0x54) << 4) & 0xC0;
+            lo |= t[i + 1] & 0x3F;
+            hi |= t[i + 2] & 0x3F;
+            emit_number(s, hi << 8 | lo);
+            i += 3;
+        }
+        else if (b >= 0x80)
+        {
+            const char *name = basic_token_name(version, b);
+
+            if (!name)
+                return BASIC_E_FORMAT;
+            emit_str(s, name);
+            if (b == 0xF4)
+                literal = 1;
+            else if (b == 0xDC)
+                literal = 2;
+        }
+        else
+            emit_byte(s, options, b, b == '{' && i < n && t[i] == '&');
+    }
+    return 0;
+}
+
+long basic_detokenise_program(basic_version_t version, unsigned options,
+                              const uint8_t *program, size_t length,
+                              unsigned first, unsigned last, char *out,
+                              size_t cap, size_t *bad_offset)
+{
+    text_sink_t s;
+    size_t o = 0;
+    int rc = BASIC_E_FORMAT;
+
+    s.out = out;
+    s.cap = cap;
+    s.len = 0;
+    s.full = 0;
+    while (o < length)
+    {
+        unsigned number;
+        unsigned len;
+
+        if (program[o] != 0x0D || o + 1 >= length)
+            goto bad;
+        if (program[o + 1] == 0xFF)
+        {
+            if (cap)
+                out[s.len] = 0;
+            return s.full ? BASIC_E_SPACE : (long)s.len;
+        }
+        if (o + 4 > length)
+            goto bad;
+        number = (unsigned)program[o + 1] << 8 | program[o + 2];
+        len = program[o + 3];
+        if (len < 4 || o + len > length)
+            goto bad;
+        if (number >= first && number <= last)
+        {
+            emit_number(&s, number);
+            rc = detokenise_line(version, options, program + o + 4, len - 4, &s);
+            if (rc)
+                goto bad;
+            emit(&s, '\n');
+        }
+        o += len;
+    }
+bad:
+    if (bad_offset)
+        *bad_offset = o;
+    return BASIC_E_FORMAT;
 }

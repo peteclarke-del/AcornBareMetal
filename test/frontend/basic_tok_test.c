@@ -1,6 +1,7 @@
 #include "basic_tok.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -217,6 +218,96 @@ static void test_program_errors(void)
     CHECK(err.error == BASIC_E_LONG && err.line == 1);
 }
 
+
+static void roundtrip(basic_version_t v, unsigned opt, const char *listing)
+{
+    static uint8_t prog[4096];
+    static char text[4096];
+    basic_error_t err;
+    size_t bad;
+    long n = basic_tokenise_program(v, opt, listing, strlen(listing), 0, 0,
+                                    prog, sizeof prog, &err);
+    long m;
+
+    CHECK(n > 2);
+    if (n < 0)
+        return;
+    m = basic_detokenise_program(v, opt ? BASIC_DETOK_ESCAPES : 0, prog,
+                                 (size_t)n, 0, 65535, text, sizeof text, &bad);
+    if (m != (long)strlen(listing) || strcmp(text, listing) != 0)
+    {
+        printf("FAIL round trip:\n%s---\n%s\n", listing, text);
+        failures++;
+    }
+}
+
+static void test_detokenise(void)
+{
+    static const uint8_t prog[] = {0x0D, 0x00, 0x0A, 0x09, 0xF1, 0x22, 'H',
+                                   'I',  0x22, 0x0D, 0x00, 0x14, 0x05, 0xE0,
+                                   0x0D, 0xFF};
+    char text[256];
+    size_t bad = 99;
+    unsigned n;
+
+    CHECK(basic_detokenise_program(BASIC_II, 0, prog, sizeof prog, 0, 65535,
+                                   text, sizeof text, &bad) == 18);
+    CHECK(strcmp(text, "10PRINT\"HI\"\n20END\n") == 0);
+    CHECK(basic_detokenise_program(BASIC_II, 0, prog, sizeof prog, 15, 20,
+                                   text, sizeof text, &bad) == 6);
+    CHECK(strcmp(text, "20END\n") == 0);
+    CHECK(basic_detokenise_program(BASIC_II, 0, prog, sizeof prog - 1, 0,
+                                   65535, text, sizeof text, &bad) < 0);
+    CHECK(bad == sizeof prog - 2);
+    CHECK(basic_detokenise_program(BASIC_II, 0, prog, sizeof prog, 0, 65535,
+                                   text, 10, &bad) == BASIC_E_SPACE);
+
+    for (n = 0; n <= 65535; n++)
+    {
+        uint8_t out[32];
+        char want[32];
+        uint8_t line[32];
+        int t;
+        char listing[32];
+
+        sprintf(listing, "GOTO %u", n);
+        t = basic_tokenise_text(BASIC_II, 0, (const uint8_t *)listing,
+                                strlen(listing), line, sizeof line);
+        CHECK(t == 6);
+        out[0] = 0x0D;
+        out[1] = 0;
+        out[2] = 1;
+        out[3] = (uint8_t)(4 + t);
+        memcpy(out + 4, line, (size_t)t);
+        out[4 + t] = 0x0D;
+        out[5 + t] = 0xFF;
+        CHECK(basic_detokenise_program(BASIC_II, 0, out, (size_t)t + 6, 0,
+                                       65535, text, sizeof text, &bad) > 0);
+        sprintf(want, "1GOTO %u\n", n);
+        if (strcmp(text, want) != 0)
+        {
+            printf("FAIL line number %u: %s\n", n, text);
+            failures++;
+            break;
+        }
+    }
+
+    roundtrip(BASIC_II, 0,
+              "10REM PRINT:GOTO 20\n"
+              "20 DATA A,\"B:C\":PRINT\n"
+              "30FORI=1TO10STEP2:PRINT I:NEXT\n"
+              "40IF A THEN 10 ELSE 20\n"
+              "50PAGE=&1900:A=PAGE:TIME=0\n"
+              "60ON X GOTO 10,20,30\n"
+              "70PROCtotal(1):DEFFNx=ENDPROC\n"
+              "80*FX 15\n"
+              "90 PRINT\"TO\";LEFT$(A$,2);TOTAL\n");
+    roundtrip(BASIC_IV, BASIC_TOK_ESCAPES,
+              "10EDIT 20\n"
+              "20PRINT\"{&E0}{&0D}{&7B}&41\":REM {&80}x\n"
+              "30DATA {&FF},{&7B}&\n");
+}
+
 int main(void)
 {
     test_keywords();
@@ -224,6 +315,7 @@ int main(void)
     test_escapes();
     test_program();
     test_program_errors();
+    test_detokenise();
     if (failures)
         printf("%d failures\n", failures);
     else
