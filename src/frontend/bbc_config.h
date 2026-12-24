@@ -16,7 +16,6 @@
  *   control_password = at-least-8
  *   control_open = off  (on accepts no password)
  *   control_firmware = off
- *   control_log = off
  *   hostname = acorn
  *   link = auto        (or ethernet, wifi)
  *   ip = 192.168.0.7
@@ -156,7 +155,6 @@ typedef struct
     int on;
     int open;     /* accept clients without a password */
     int firmware; /* allow access to firmware files on the card */
-    int log;      /* write log/control.log */
     char password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
 } bbc_config_control_t;
 

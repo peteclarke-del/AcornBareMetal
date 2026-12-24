@@ -20,7 +20,6 @@ control_password = at-least-8-characters
 | `control_password` | At least 8 characters, stored in clear like the VNC one. |
 | `control_open` | `on` accepts clients with no password. The serial log warns about it. |
 | `control_firmware` | `on` lets clients touch firmware files on the card. |
-| `control_log` | `on` writes connects and stops to `log/control.log`. |
 
 The Display and remote page of the F11 menu has a Control port switch and a
 line saying what the port is doing. Without a password (and without
@@ -30,7 +29,8 @@ password`. The password is set in `acorn.ini` only.
 Anyone who logs in can read all emulated memory and stop the machine. The
 traffic is not encrypted, so use it on a network you trust. The password never
 crosses the network: `hello` returns a random nonce and `auth` sends
-HMAC-SHA256 of the nonce keyed with the password. Five failed logins from one
+HMAC-SHA256 of the nonce keyed with the password, but anyone who captures
+the handshake can guess the password offline, so pick a long one. Five failed logins from one
 address close the connection and refuse that address for a minute. An
 unauthenticated connection has five seconds to log in.
 
@@ -107,7 +107,8 @@ the optional CRC match, so a dropped or bad transfer leaves the old file whole.
 One put runs at a time. A disc image mounted in a drive, or the MMB, cannot be
 replaced, removed or renamed (error 6): eject it first. `get` of a mounted
 disc saves its pending writes first. `config/wpa_supplicant.conf` and
-`config/acorn.ini` cannot be read; the Wi-Fi file cannot be moved. Boot files
+`config/acorn.ini`, and the `config` folder itself, cannot be read, written,
+moved or removed over the port. Boot files
 (`kernel*.img`, `config.txt`, `cmdline.txt`, `*.bin`, `*.dat`, `*.dtb`,
 `armstub*`, `overlays/`, `firmware/`) cannot be changed unless
 `control_firmware = on`.

@@ -351,10 +351,6 @@ static int control_setting(bbc_config_control_t *c, const char *key,
     {
         return parse_remote(value, &c->firmware);
     }
-    if (strcmp(key, "control_log") == 0)
-    {
-        return parse_remote(value, &c->log);
-    }
     if (strcmp(key, "control_password") == 0)
     {
         size_t n = strlen(value);
@@ -816,10 +812,6 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     if (config->control.firmware)
     {
         put(&t, "control_firmware = on%s%s\n", "", "");
-    }
-    if (config->control.log)
-    {
-        put(&t, "control_log = on%s%s\n", "", "");
     }
     if (config->net.ip[0] != '\0')
     {
