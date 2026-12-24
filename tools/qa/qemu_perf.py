@@ -132,6 +132,9 @@ class Scenario:
         self.client = client
 
 
+# QEMU's raspi3b reports a Pi 3B; the display scenarios act as a Pi 4 so the
+# options under test are not held back.
+HOST_PI4 = "host = pi4\n"
 CONTROL_PASSWORD = "perf-password"
 CONTROL_SETTINGS = f"control = on\ncontrol_password = {CONTROL_PASSWORD}\n"
 BLOB_SIZE = 256 * 1024
@@ -165,22 +168,35 @@ SCENARIOS = [
              moving=False, settings=CONTROL_SETTINGS, client="get"),
     Scenario("mode7-stretch", "Model B at the MODE 7 BASIC prompt, picture "
              "stretched to fill the screen", warm=150, moving=False,
-             settings="picture = stretch\n"),
+             settings=HOST_PI4 + "picture = stretch\n"),
     Scenario("mode7-scan-light", "Model B at the MODE 7 BASIC prompt, light "
              "scanlines", warm=150, moving=False,
-             settings="picture = stretch\nscanlines = light\n"),
+             settings=HOST_PI4 + "picture = stretch\nscanlines = light\n"),
     Scenario("mode7-scan-strong", "Model B at the MODE 7 BASIC prompt, strong "
              "scanlines", warm=150, moving=False,
-             settings="picture = stretch\nscanlines = strong\n"),
+             settings=HOST_PI4 + "picture = stretch\nscanlines = strong\n"),
     Scenario("mode2-stretch", "Model B, MODE 2 triangle fill loop in BASIC, "
              "picture stretched to fill the screen", MODE2_PROGRAM,
-             settings="picture = stretch\n"),
+             settings=HOST_PI4 + "picture = stretch\n"),
     Scenario("mode2-scan-light", "Model B, MODE 2 triangle fill loop in BASIC, "
              "light scanlines at the default picture (two rows to a line "
-             "at 720p)", MODE2_PROGRAM, settings="scanlines = light\n"),
+             "at 720p)", MODE2_PROGRAM, settings=HOST_PI4 + "scanlines = light\n"),
     Scenario("mode2-scan-strong", "Model B, MODE 2 triangle fill loop in "
              "BASIC, strong scanlines at the default picture", MODE2_PROGRAM,
-             settings="scanlines = strong\n"),
+             settings=HOST_PI4 + "scanlines = strong\n"),
+    Scenario("mode7-whole", "Model B at the MODE 7 BASIC prompt, picture at "
+             "a whole-number scale", warm=150, moving=False,
+             settings=HOST_PI4 + "picture = whole\n"),
+    Scenario("mode7-scan-light-43", "Model B at the MODE 7 BASIC prompt, "
+             "light scanlines at the default picture", warm=150,
+             moving=False, settings=HOST_PI4 + "scanlines = light\n"),
+    Scenario("master-stretch", "Master 128 at the MODE 7 BASIC prompt, "
+             "picture stretched to fill the screen", machine="master128",
+             warm=150, moving=False,
+             settings=HOST_PI4 + "picture = stretch\n"),
+    Scenario("fps-on", "Model B at the MODE 7 BASIC prompt with the frame "
+             "rate counter on", warm=150, moving=False,
+             settings="fps = on\n"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",

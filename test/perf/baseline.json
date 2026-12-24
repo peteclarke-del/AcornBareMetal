@@ -19,6 +19,10 @@
     "mode7-scan-strong": 20431627,
     "mode2-stretch": 15706886,
     "mode2-scan-light": 13722641,
-    "mode2-scan-strong": 13722641
+    "mode2-scan-strong": 13722641,
+    "mode7-whole": 18002491,
+    "mode7-scan-light-43": 15628452,
+    "master-stretch": 20806407,
+    "fps-on": 15687599
   }
 }

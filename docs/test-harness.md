@@ -232,9 +232,16 @@ warm-up and then 100 fields counted:
 | `mode2-scan-light` | the MODE 2 triangle loop at the default picture with light scanlines (two rows to a line at 720p, so they darken) |
 | `mode2-scan-strong` | the same with strong scanlines |
 | `mode2-stretch` | the MODE 2 triangle loop with the picture stretched |
+| `mode7-whole` | the MODE 7 prompt with the picture at a whole-number scale on each axis |
+| `mode7-scan-light-43` | the MODE 7 prompt at the default picture with light scanlines (one row to a line at 720p, so none is dimmed) |
+| `master-stretch` | Master 128 at the BASIC prompt with the picture stretched |
+| `fps-on` | the MODE 7 prompt with the frame rate counter on |
 | `master-idle` | Master 128 at the BASIC prompt |
 | `electron-idle` | Electron at the BASIC prompt |
 | `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |
+
+The display scenarios set `host = pi4` in `acorn.ini`: QEMU's board reports a
+Pi 3B, which would hold back the options being measured.
 
 The `control-client`, `control-armed` and `control-transfer` runs forward the
 control port from the host, connect once it is listening and open the
