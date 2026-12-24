@@ -21,6 +21,7 @@ from .branding import (  # noqa: E402
     HOMEPAGE,
 )
 from .card import make_card  # noqa: E402
+from .help_view import HelpWindow  # noqa: E402
 from .run import Outcome, Run  # noqa: E402
 from .run_pages import DonePage, SummaryPage, WorkingPage  # noqa: E402
 from .settings import Settings  # noqa: E402
@@ -62,6 +63,7 @@ class MainWindow(Adw.ApplicationWindow):
                                      subtitle=APPLICATION_SUBTITLE)
         header = Adw.HeaderBar(title_widget=self.title)
         menu = Gio.Menu()
+        menu.append("Help", "win.help")
         menu.append("About", "win.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
 
@@ -298,10 +300,14 @@ class MainWindow(Adw.ApplicationWindow):
     # Menu
 
     def _create_actions(self) -> None:
-        for name, callback in (("about", self._show_about), ("quit", self.close)):
+        for name, callback in (("help", self._show_help), ("about", self._show_about),
+                               ("quit", self.close)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, cb=callback: cb())
             self.add_action(action)
+
+    def _show_help(self) -> None:
+        HelpWindow(self).present()
 
     def _show_about(self) -> None:
         about = Adw.AboutWindow(

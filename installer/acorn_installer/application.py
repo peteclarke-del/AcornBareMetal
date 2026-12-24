@@ -32,6 +32,7 @@ class InstallerApplication(Adw.Application):
         GLib.set_application_name(APPLICATION_NAME)
         super().__init__(application_id=application_id, flags=flags)
         self.set_accels_for_action("win.quit", ["<Control>q"])
+        self.set_accels_for_action("win.help", ["F1"])
 
     def do_startup(self) -> None:
         Adw.Application.do_startup(self)
