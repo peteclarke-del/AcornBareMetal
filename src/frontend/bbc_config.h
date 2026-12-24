@@ -24,6 +24,12 @@
  *   font_rom = SAA5050.ROM
  *   slot15 = BASIC2.ROM
  *   slot4 = ram
+ *   board1 = swr64
+ *   board2 = ramamp,wp
+ *
+ * boardN names a RAM board from the catalogue in bbc_board.c, with ,wp for
+ * its write-protect link; cart1 and cart2 (and cartN_rom for a ROM
+ * cartridge) are the cartridge sockets of the Electron and the Master.
  *
  * Each model keeps its own ROM set, so switching machine and back loses
  * nothing. The disc drives belong to the whole configuration. Paths are
@@ -34,6 +40,7 @@
 #include <stdint.h>
 
 #include "acorn_machine.h"
+#include "bbc_board.h"
 #include "bbc_machine.h"
 #include "elk_exp.h"
 
@@ -56,6 +63,19 @@ typedef struct
     char path[BBC_CONFIG_PATH_MAX];
 } bbc_config_slot_t;
 
+#define BBC_CONFIG_BOARD_ID_MAX 16
+#define BBC_CONFIG_CARTS 2
+
+/* A fitted board or cartridge: an id from the board catalogue, whether its
+ * write-protect link is on, and for a cartridge with ROM sockets the image
+ * in them. */
+typedef struct
+{
+    char id[BBC_CONFIG_BOARD_ID_MAX];
+    int wp;
+    char rom[BBC_CONFIG_PATH_MAX];
+} bbc_config_board_t;
+
 typedef struct
 {
     char system_rom[BBC_CONFIG_PATH_MAX];
@@ -66,6 +86,11 @@ typedef struct
     /* Main RAM in KB: 16 or 32 on the Model B, 64 or 128 on the B+; 0 is the
      * model's usual size. */
     int ram_kb;
+    /* Boards in the machine or on its edge connector, and the cartridges in
+     * its two sockets (the Electron's front and rear, the Master's 1 and
+     * 2). An empty id is nothing fitted. */
+    bbc_config_board_t fitted[BBC_BOARD_MAX];
+    bbc_config_board_t cart[BBC_CONFIG_CARTS];
     /* Electron turbo board: elk_board_t, the Slogger board's mode (0 normal,
      * 1 turbo, 2 64K), the OSTC's switch, and the unrestricted 2 MHz option
      * that real hardware cannot do. */

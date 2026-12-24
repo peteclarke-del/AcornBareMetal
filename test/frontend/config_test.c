@@ -321,6 +321,42 @@ static void test_ram(void)
     CHECK(bbc_config_parse(&c, "[bplus]\nram = 32\n", 17) == 1);
 }
 
+static void test_boards(void)
+{
+    bbc_config_t c;
+    bbc_config_t d;
+    const bbc_config_model_t *b = &c.model[BBC_MODEL_B];
+    const bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
+    const char *ini =
+        "[modelb]\nboard1 = swr64\nboard2 = ramamp,wp\nboard3 = we32kram\n"
+        "[electron]\ncart1 = abr,wp\ncart2 = romcart\n"
+        "cart2_rom = ara.rom\nboard1 = elksd128\n";
+
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_parse(&c, ini, strlen(ini)) == 0);
+    CHECK(strcmp(b->fitted[0].id, "swr64") == 0 && b->fitted[0].wp == 0);
+    CHECK(strcmp(b->fitted[1].id, "ramamp") == 0 && b->fitted[1].wp == 1);
+    CHECK(strcmp(e->cart[0].id, "abr") == 0 && e->cart[0].wp == 1);
+    CHECK(strcmp(e->cart[1].rom, "ara.rom") == 0);
+    CHECK(strcmp(e->fitted[0].id, "elksd128") == 0);
+
+    CHECK(bbc_config_format(&c, text, sizeof(text)) > 0);
+    CHECK(strstr(text, "board2 = ramamp,wp\n") != NULL);
+    CHECK(strstr(text, "cart1 = abr,wp\n") != NULL);
+    bbc_config_defaults(&d);
+    CHECK(bbc_config_parse(&d, text, strlen(text)) == 0);
+    CHECK(memcmp(&c, &d, sizeof(c)) == 0);
+
+    /* Unknown boards, boards for another machine, a link a board does not
+     * have and a cartridge in a board line are not understood. */
+    CHECK(parse_text(&c, "[modelb]\nboard1 = nothing\n") == 1);
+    CHECK(parse_text(&c, "[modelb]\nboard1 = abr\n") == 1);
+    CHECK(parse_text(&c, "[modelb]\ncart1 = abr\n") == 1);
+    CHECK(parse_text(&c, "[modelb]\nboard1 = swr64,wp\n") == 1);
+    CHECK(parse_text(&c, "[master128]\ncart1 = abr\nboard1 = swr64\n") == 1);
+    CHECK(parse_text(&c, "[modelb]\nboard5 = swr64\n") == 1);
+}
+
 static void test_net(void)
 {
     bbc_config_t a;
@@ -425,6 +461,7 @@ int main(void)
 {
     test_net();
     test_ram();
+    test_boards();
     test_defaults();
     test_round_trip();
     test_parse();

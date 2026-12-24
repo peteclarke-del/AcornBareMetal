@@ -433,6 +433,58 @@ static const struct
 } k_boards[] = {{"plus1", ELK_EXP_PLUS1}, {"plus3", ELK_EXP_PLUS3},
   {"ap5", ELK_EXP_AP5}};
 
+/* "id" or "id,wp": a board of the catalogue that suits the model, or for a
+ * cartridge socket a cartridge. Empty or "none" clears it. Whether it fits
+ * with the other boards is decided when the machine is built. */
+static int board_setting(bbc_model_t model, bbc_config_board_t *b,
+                         const char *value, int cart)
+{
+    char id[BBC_CONFIG_PATH_MAX];
+    const bbc_board_t *board;
+    const char *comma = strchr(value, ',');
+    size_t n = comma != NULL ? (size_t)(comma - value) : strlen(value);
+
+    if (n >= sizeof(id))
+    {
+        return -1;
+    }
+    memcpy(id, value, n);
+    id[n] = '\0';
+    while (n > 0 && id[n - 1] == ' ')
+    {
+        id[--n] = '\0';
+    }
+    memset(b->id, 0, sizeof(b->id));
+    b->wp = 0;
+    if (id[0] == '\0' || equal_nocase(id, "none"))
+    {
+        return 0;
+    }
+    board = bbc_board_find(id);
+    if (board == NULL || (board->kind == BBC_BOARD_CART) != (cart != 0) ||
+        (board->models & bbc_board_model_bit(model)) == 0u ||
+        n >= sizeof(b->id))
+    {
+        return -1;
+    }
+    memcpy(b->id, id, n + 1);
+    if (comma != NULL)
+    {
+        const char *flag = comma + 1;
+
+        while (*flag == ' ')
+        {
+            flag++;
+        }
+        if (!equal_nocase(flag, "wp") || !board->has_wp)
+        {
+            return -1;
+        }
+        b->wp = 1;
+    }
+    return 0;
+}
+
 static int model_setting(bbc_model_t model, bbc_config_model_t *m,
                          const char *key, const char *value)
 {
@@ -454,6 +506,26 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
 
         bbc_config_set_ram_kb(m, model, kb);
         return bbc_config_ram_valid(model, kb) ? 0 : -1;
+    }
+    if (strncmp(key, "board", 5) == 0 && key[5] >= '1' &&
+        key[5] <= '0' + BBC_BOARD_MAX && key[6] == '\0')
+    {
+        return board_setting(model, &m->fitted[key[5] - '1'], value, 0);
+    }
+    if (strncmp(key, "cart", 4) == 0 && key[4] >= '1' &&
+        key[4] <= '0' + BBC_CONFIG_CARTS)
+    {
+        bbc_config_board_t *cart = &m->cart[key[4] - '1'];
+
+        if (key[5] == '\0')
+        {
+            return board_setting(model, cart, value, 1);
+        }
+        if (strcmp(key + 5, "_rom") == 0)
+        {
+            set_path(cart->rom, value);
+            return 0;
+        }
     }
     if (strcmp(key, "board") == 0)
     {
@@ -572,6 +644,8 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
                     /* A section lists every filled slot. */
                     section = &config->model[model];
                     memset(section->slot, 0, sizeof(section->slot));
+                    memset(section->fitted, 0, sizeof(section->fitted));
+                    memset(section->cart, 0, sizeof(section->cart));
                 }
                 else
                 {
@@ -719,6 +793,34 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
                 "");
             put(&t, "unrestricted_2mhz = %s%s\n",
                 m->unrestricted != 0 ? "on" : "off", "");
+        }
+        for (int b = 0; b < BBC_BOARD_MAX; b++)
+        {
+            if (m->fitted[b].id[0] != '\0')
+            {
+                char key[16];
+
+                (void)bbc_snprintf(key, sizeof(key), "board%d", b + 1);
+                put(&t, "%s = %s", key, m->fitted[b].id);
+                put(&t, "%s%s\n", m->fitted[b].wp != 0 ? ",wp" : "", "");
+            }
+        }
+        for (int c = 0; c < BBC_CONFIG_CARTS; c++)
+        {
+            char key[16];
+
+            if (m->cart[c].id[0] == '\0')
+            {
+                continue;
+            }
+            (void)bbc_snprintf(key, sizeof(key), "cart%d", c + 1);
+            put(&t, "%s = %s", key, m->cart[c].id);
+            put(&t, "%s%s\n", m->cart[c].wp != 0 ? ",wp" : "", "");
+            if (m->cart[c].rom[0] != '\0')
+            {
+                (void)bbc_snprintf(key, sizeof(key), "cart%d_rom", c + 1);
+                put(&t, "%s = %s\n", key, m->cart[c].rom);
+            }
         }
         for (int slot = BBC_MACHINE_SLOT_COUNT - 1; slot >= 0; slot--)
         {
