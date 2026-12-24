@@ -66,7 +66,9 @@ typedef enum
      * says. It applies at once, so the running configuration follows. */
     BBC_MENU_FPS,
     /* Write bbc_menu_config() to the card. */
-    BBC_MENU_SAVE
+    BBC_MENU_SAVE,
+    /* Read the saved settings and give them to bbc_menu_replace_edit(). */
+    BBC_MENU_LOAD
 } bbc_menu_action_t;
 
 /* Cell attributes: ink in bits 0-2 (white, grey, green, red, black) and
@@ -179,6 +181,9 @@ void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context);
  * lists are gone, the index as it should now read, in memory from malloc, and
  * its path; the host writes it back and frees it. Otherwise NULL. */
 char *bbc_menu_take_index(bbc_menu_t *menu, size_t *len, const char **path);
+/* Make config the settings being edited, as when the saved ones are loaded.
+ * They take effect on Apply. */
+void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config);
 /* Open on the main page with the running machine's configuration. */
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);

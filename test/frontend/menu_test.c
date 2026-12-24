@@ -1070,6 +1070,48 @@ static void note_busy(void *context, const char *text)
     }
 }
 
+static void test_cursor_on_choice(void)
+{
+    open_menu();
+    choose("Machine");
+    CHECK(selected("BBC Model B"));
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    /* The page opens on what is running, or chosen, not at the top. */
+    choose("Machine");
+    CHECK(selected("BBC Master 128"));
+}
+
+static void test_settings_management(void)
+{
+    bbc_config_t saved;
+
+    open_menu();
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Machine", "BBC Master 128"));
+    choose("Settings management");
+    CHECK(screen_has("Save settings") && screen_has("Load saved settings") &&
+          screen_has("Restore defaults"));
+    go("Restore defaults");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Machine", "BBC Model B"));
+    choose("Settings management");
+    go("Load saved settings");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_LOAD);
+    bbc_config_defaults(&saved);
+    saved.machine = BBC_MODEL_BPLUS;
+    bbc_menu_replace_edit(&menu, &saved);
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(has_row("Machine", "BBC B+ 64K"));
+}
+
 static void test_busy(void)
 {
     open_menu();
@@ -1334,6 +1376,8 @@ int main(void)
     test_compatibility();
     test_apply_without_scan();
     test_software_folder();
+    test_cursor_on_choice();
+    test_settings_management();
     test_busy();
     test_rom_index();
     test_incompatible_configured();

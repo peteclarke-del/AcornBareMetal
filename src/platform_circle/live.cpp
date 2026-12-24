@@ -1621,6 +1621,16 @@ static void menu_key(int key)
     case BBC_MENU_SAVE:
         save_config();
         break;
+    case BBC_MENU_LOAD: {
+        bbc_config_t saved;
+
+        if (read_config(&saved)) {
+            bbc_menu_replace_edit(&s_menu, &saved);
+        } else {
+            menu_status("No saved settings on the card");
+        }
+        break;
+    }
     case BBC_MENU_FPS:
         s_config.show_fps = bbc_menu_config(&s_menu)->show_fps;
         break;

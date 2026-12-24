@@ -49,6 +49,8 @@ enum
     I_REMOTE,
     I_FPS,
     I_SAVE,
+    I_LOAD,
+    I_DEFAULTS,
     I_ROM,
     I_PICK,
     I_PICK_EMPTY,
@@ -276,7 +278,7 @@ enum
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 3,
-    SETTINGS_ROWS = 1
+    SETTINGS_ROWS = 3
 };
 
 static int page_count(const bbc_menu_t *menu)
@@ -429,10 +431,38 @@ static void step_cursor(bbc_menu_t *menu, int step)
     }
 }
 
+/* The row of a list of choices that is the current one, or 0. */
+static int current_choice(const bbc_menu_t *menu)
+{
+    int count = page_count(menu);
+
+    if (menu->page != PAGE_MACHINE && menu->page != PAGE_PICK)
+    {
+        return 0;
+    }
+    for (int i = 0; i < count; i++)
+    {
+        row_t r;
+
+        page_row(menu, i, &r);
+        if (r.kind == ROW_RADIO && r.on && r.enabled)
+        {
+            return i;
+        }
+    }
+    return 0;
+}
+
+/* Open a page with the cursor on cursor, or, when that is the top, on the
+ * current choice if the page is a list of them. */
 static void go_page(bbc_menu_t *menu, int page, int cursor)
 {
     menu->page = page;
     menu->top = 0;
+    if (cursor == 0)
+    {
+        cursor = current_choice(menu);
+    }
     move_cursor(menu, cursor);
     settle_cursor(menu);
 }
@@ -476,6 +506,12 @@ void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
 {
     menu->read = read;
     menu->read_context = context;
+}
+
+void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config)
+{
+    menu->edit = *config;
+    bbc_menu_set_status(menu, "Saved settings loaded. Apply to use them.");
 }
 
 void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context)
@@ -1544,6 +1580,12 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_POWER;
     case I_SAVE:
         return BBC_MENU_SAVE;
+    case I_LOAD:
+        return BBC_MENU_LOAD;
+    case I_DEFAULTS:
+        bbc_config_defaults(&menu->edit);
+        bbc_menu_set_status(menu, "Defaults restored. Apply to use them, Save to keep them.");
+        return BBC_MENU_NONE;
     case I_REMOTE:
         menu->edit.net.remote = !menu->edit.net.remote;
         menu->running.net.remote = menu->edit.net.remote;
@@ -1887,10 +1929,20 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
         r->id = i == 0 ? I_FPS : I_REMOTE;
         r->on = i == 0 ? menu->edit.show_fps : menu->edit.net.remote;
     }
-    else
+    else if (i == 0)
     {
         set_row(r, ROW_ITEM, "Save settings", BBC_CONFIG_FILE);
         r->id = I_SAVE;
+    }
+    else if (i == 1)
+    {
+        set_row(r, ROW_ITEM, "Load saved settings", BBC_CONFIG_FILE);
+        r->id = I_LOAD;
+    }
+    else
+    {
+        set_row(r, ROW_ITEM, "Restore defaults", "");
+        r->id = I_DEFAULTS;
     }
 }
 
