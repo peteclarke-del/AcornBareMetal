@@ -8,7 +8,7 @@
   "engines": {
     "vscode": "^1.90.0"
   },
-  "main": "./out/extension.js",
+  "main": "./out/src/extension.js",
   "scripts": {
     "build": "tsc -p .",
     "test": "tsc -p . && node --test \"out/test/*.test.js\""
@@ -21,5 +21,183 @@
   "dependencies": {
     "@vscode/debugadapter": "^1.68.0",
     "@vscode/debugprotocol": "^1.68.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "activationEvents": [
+    "onDebugResolve:acorn-pi"
+  ],
+  "keywords": [
+    "acorn",
+    "bbc micro",
+    "6502",
+    "debugger"
+  ],
+  "contributes": {
+    "breakpoints": [
+      {
+        "language": "asm"
+      },
+      {
+        "language": "ca65"
+      },
+      {
+        "language": "6502"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "acorn-pi",
+        "label": "Acorn Pi",
+        "runtime": "node",
+        "program": "./out/src/main.js",
+        "languages": [
+          "asm",
+          "ca65",
+          "6502"
+        ],
+        "configurationAttributes": {
+          "attach": {
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "Host name or address of the Pi.",
+                "default": "acorn.local"
+              },
+              "port": {
+                "type": "number",
+                "description": "Control port.",
+                "default": 6500
+              },
+              "passwordFile": {
+                "type": "string",
+                "description": "File holding the control port password. Without it ACORN_PASSWORD or a prompt is used."
+              },
+              "symbols": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "ld65 .dbg or label files and plain name = &ADDR files."
+              },
+              "sourceRoot": {
+                "type": "string",
+                "description": "Folder that relative symbol and source paths start from.",
+                "default": "${workspaceFolder}"
+              },
+              "stopOnAttach": {
+                "type": "boolean",
+                "description": "Pause the machine when the debugger attaches.",
+                "default": true
+              }
+            }
+          },
+          "launch": {
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "Host name or address of the Pi.",
+                "default": "acorn.local"
+              },
+              "port": {
+                "type": "number",
+                "description": "Control port.",
+                "default": 6500
+              },
+              "passwordFile": {
+                "type": "string",
+                "description": "File holding the control port password. Without it ACORN_PASSWORD or a prompt is used."
+              },
+              "symbols": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "ld65 .dbg or label files and plain name = &ADDR files."
+              },
+              "sourceRoot": {
+                "type": "string",
+                "description": "Folder that relative symbol and source paths start from.",
+                "default": "${workspaceFolder}"
+              },
+              "stopOnAttach": {
+                "type": "boolean",
+                "description": "Pause the machine when the debugger attaches.",
+                "default": true
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "acorn-pi",
+            "request": "attach",
+            "name": "Acorn Pi",
+            "host": "acorn.local",
+            "port": 6500,
+            "passwordFile": "~/.config/acorn/password",
+            "symbols": [],
+            "stopOnAttach": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Acorn Pi: attach",
+            "description": "Attach to the emulator on a Pi.",
+            "body": {
+              "type": "acorn-pi",
+              "request": "attach",
+              "name": "Acorn Pi",
+              "host": "acorn.local",
+              "port": 6500,
+              "passwordFile": "~/.config/acorn/password",
+              "symbols": [
+                "^\"build/game.dbg\""
+              ],
+              "stopOnAttach": true
+            }
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "acornPi.sendBasic",
+        "title": "Acorn: Send BASIC program"
+      },
+      {
+        "command": "acornPi.fetchBasic",
+        "title": "Acorn: Fetch BASIC program"
+      },
+      {
+        "command": "acornPi.uploadFile",
+        "title": "Acorn: Upload file to card"
+      },
+      {
+        "command": "acornPi.uploadDisc",
+        "title": "Acorn: Upload disc image to card"
+      }
+    ],
+    "configuration": {
+      "title": "Acorn Pi",
+      "properties": {
+        "acornPi.host": {
+          "type": "string",
+          "default": "acorn.local",
+          "description": "Host of the Pi for the Acorn commands outside a debug session."
+        },
+        "acornPi.port": {
+          "type": "number",
+          "default": 6500,
+          "description": "Control port."
+        },
+        "acornPi.passwordFile": {
+          "type": "string",
+          "default": "",
+          "description": "File holding the control port password."
+        }
+      }
+    }
   }
 }

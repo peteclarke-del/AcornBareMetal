@@ -1,0 +1,76 @@
+# Acorn Pi debugger
+
+A VS Code debugger for the program running on the Acorn emulator on a
+Raspberry Pi. It speaks the emulator's control port (see `docs/control.md`), so
+the machine keeps running at full speed until you stop it.
+
+## Setup
+
+The control port is off by default. Turn it on in `acorn.ini` with a password
+(`control = on`, `control_password = ...`) or from the menu, then check the
+Pi's address. `docs/control.md` has the settings.
+
+Build the extension from this folder:
+
+    npm ci
+    npm run build
+
+Run it from VS Code with F5 in this folder, or package it by hand with
+`npx @vscode/vsce package` and install the `.vsix`. Nothing here publishes
+anything.
+
+## Debugging
+
+Add a launch configuration:
+
+    {
+      "type": "acorn-pi",
+      "request": "attach",
+      "name": "Acorn Pi",
+      "host": "acorn.local",
+      "port": 6500,
+      "passwordFile": "~/.config/acorn/password",
+      "symbols": ["build/game.dbg", "build/game.lbl"],
+      "sourceRoot": "${workspaceFolder}",
+      "stopOnAttach": true
+    }
+
+The password is never a property of the configuration. Without `passwordFile`
+or the `ACORN_PASSWORD` environment variable, VS Code asks for it.
+
+Symbols come from ld65 `--dbgfile` files (labels and source lines), ld65 `-Ln`
+label files, and plain files with `name = &1900` lines. A label in a sideways
+ROM bank carries `bank=N` in the plain format. `launch` is the same as
+`attach`.
+
+Supported: line, function, instruction and data breakpoints, with conditions
+(`A == 5 && @count != 0`, labels allowed) and hit counts; continue, pause and
+steps by line or instruction (step in, over and out); a stack built from the
+`JSR` return addresses on the stack; registers, flags, zero page and symbols as
+variables, all editable; evaluate in watches, hovers and the debug console
+(`peek`, `poke`, `regs`, `dis`, `type`, `basic`); disassembly with backward
+stepping; the hex editor over memory. The exception filter `CPU jam` reports a
+jammed CPU.
+
+A bare number in an expression is hex, `&`, `$` and `0x` are hex, and `#` is
+decimal.
+
+Disconnecting removes the session's breakpoints and lets the machine run.
+
+## Commands
+
+All commands connect to the host in the `acornPi.host` and `acornPi.port`
+settings, or to the active debug session's target.
+
+- Acorn: Send BASIC program. Sends the open listing; the Pi tokenises it and
+  loads it into the running BASIC, optionally running it.
+- Acorn: Fetch BASIC program. Opens the program in memory as text.
+- Acorn: Upload file to card, and Acorn: Upload disc image to card (defaults
+  to the `discs/` folder; mount it from the machine's menu).
+
+## Tests
+
+    make test-vscode
+
+from the repository root builds the host control server, compiles the
+extension and runs the tests against it. No VS Code or display is needed.
