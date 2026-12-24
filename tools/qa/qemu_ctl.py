@@ -5,6 +5,8 @@ Boots the live Model B with the control port on and a password, on QEMU's
 user network with the Pi's port 6500 forwarded to the host. A client checks
 that a wrong password is refused, logs in, reads registers and memory,
 stops the machine, steps it, sets a breakpoint that is hit, and resumes it.
+It then runs the command line client (card files and BASIC) and the VS Code
+adapter's test over the same port.
 
 Usage: tools/qa/qemu_ctl.py [--headless]
 """
@@ -123,7 +125,58 @@ def files(ctl: Ctl) -> None:
     expect("rmdir", ctl.ask("rmdir SCRATCH") == "ok")
 
 
-def drive(machine: qemu_vnc.Machine, port: int) -> None:
+def cli(port: int, *args: str) -> str:
+    """Run the command line client against the forwarded port."""
+    env = dict(os.environ, ACORN_PASSWORD=PASSWORD)
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "acorn_remote.py"),
+         "--host", "127.0.0.1", "--port", str(port), *args],
+        env=env, capture_output=True, text=True, timeout=120)
+    if done.returncode != 0:
+        raise RuntimeError(f"acorn_remote {' '.join(args)}: "
+                           f"{done.stderr.strip() or done.stdout.strip()}")
+    return done.stdout
+
+
+def command_line(port: int, scratch: pathlib.Path) -> None:
+    expect("cli status", "state=" in cli(port, "status"))
+    expect("cli registers", len(cli(port, "regs").split()) >= 5)
+    local = scratch / "up.bin"
+    local.write_bytes(bytes(range(256)) * 20)
+    cli(port, "put", str(local), "UP.DSK")
+    back = scratch / "down.bin"
+    cli(port, "get", "UP.DSK", str(back))
+    expect("cli put and get", back.read_bytes() == local.read_bytes())
+    cli(port, "rm", "UP.DSK")
+    cli(port, "pause")
+    listing = scratch / "hello.bas"
+    listing.write_text('10 PRINT "HELLO"\n20 GOTO 10\n')
+    cli(port, "basic", "put", str(listing), "--force")
+    text = cli(port, "basic", "get")
+    expect("cli basic round trip", 'PRINT "HELLO"' in text and "GOTO 10" in text,
+           text)
+    cli(port, "resume")
+
+
+def adapter(port: int) -> None:
+    """The VS Code adapter's headless test, against this machine."""
+    folder = ROOT / "tools" / "vscode-debug"
+    if not (folder / "node_modules").is_dir():
+        print("skip: the adapter test needs `make vscode-deps`")
+        return
+    env = dict(os.environ, ACORN_CTL_PORT=str(port),
+               ACORN_CTL_PASSWORD=PASSWORD)
+    subprocess.run(["npx", "tsc", "-p", "."], cwd=folder, check=True,
+                   timeout=300)
+    done = subprocess.run(
+        ["node", "--test", "out/test/qemu.test.js"], cwd=folder, env=env,
+        capture_output=True, text=True, timeout=300)
+    expect("adapter attach, step, read, disconnect", done.returncode == 0,
+           done.stdout[-800:])
+
+
+def drive(machine: qemu_vnc.Machine, port: int,
+          scratch: pathlib.Path) -> None:
     machine.wait_for("live: BBC Model B running", timeout=600)
     machine.wait_for("control: listening", timeout=120)
 
@@ -162,6 +215,8 @@ def drive(machine: qemu_vnc.Machine, port: int) -> None:
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()
+    command_line(port, scratch)
+    adapter(port)
     machine.wait_for("gone")
 
 
@@ -180,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         machine = qemu_vnc.Machine(args.headless, qemu_vnc.free_port(),
                                    pathlib.Path(scratch) / "monitor")
         try:
-            drive(machine, port)
+            drive(machine, port, pathlib.Path(scratch))
         except (RuntimeError, OSError, EOFError) as error:
             print(f"FAIL: {error}")
             return 1
