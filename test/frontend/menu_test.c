@@ -802,6 +802,8 @@ static void test_electron_expansions(void)
     press(BBC_MENU_KEY_ENTER, 1);
     choose("Ramtop ElkSD64");
     CHECK(ticked("Ramtop ElkSD64") && strcmp(m->fitted[0].id, "elksd64") == 0);
+    /* The Plus 1 cannot be put back while it is there. */
+    CHECK(has_row("Electron Plus 1", "(not with an ElkSD)"));
     choose("Ramtop ElkSD64");
     CHECK(!ticked("Ramtop ElkSD64") && m->fitted[0].id[0] == '\0');
     choose("Ramtop ElkSD64");

@@ -961,6 +961,53 @@ static int boards_that_fit(const bbc_config_t *config,
                       kept);
 }
 
+static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
+                                         bbc_model_t model, int c,
+                                         const char **ids, int n,
+                                         const bbc_config_io_t *io);
+
+int bbc_config_drop_unfit(bbc_config_model_t *m, bbc_model_t model)
+{
+    const char *ids[BBC_BOARD_MAX];
+    int n = 0;
+    int dropped = 0;
+
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        bbc_board_set_t set = {model, bbc_config_ram_kb(m, model),
+                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
+        const bbc_board_t *b = bbc_board_find(m->fitted[i].id);
+
+        if (m->fitted[i].id[0] == '\0')
+        {
+            continue;
+        }
+        if (b != NULL && bbc_board_fits(&set, b) == BBC_BOARD_FITS)
+        {
+            ids[n++] = b->id;
+            continue;
+        }
+        memset(&m->fitted[i], 0, sizeof(m->fitted[i]));
+        dropped++;
+    }
+    n = 0;
+    for (int c = 0; c < BBC_CONFIG_CARTS; c++)
+    {
+        const bbc_board_t *b = cart_that_fits(m, model, c, ids, n, NULL);
+
+        if (b != NULL)
+        {
+            ids[n++] = b->id;
+        }
+        else if (m->cart[c].id[0] != '\0')
+        {
+            memset(&m->cart[c], 0, sizeof(m->cart[c]));
+            dropped++;
+        }
+    }
+    return dropped;
+}
+
 int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
                               const bbc_board_t **out, int max)
 {

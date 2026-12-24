@@ -1223,6 +1223,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_PLUS3:
     case I_AP5:
         m->expansions ^= board_flag(r->id);
+        (void)bbc_config_drop_unfit(m, menu->edit.machine);
         return BBC_MENU_NONE;
     case I_ELKSD64:
         edge_toggle(m, "elksd64", "elksd128");
@@ -1250,6 +1251,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_NONE;
     case I_RAM_SIZE:
         bbc_config_set_ram_kb(m, menu->edit.machine, r->arg);
+        (void)bbc_config_drop_unfit(m, menu->edit.machine);
         return BBC_MENU_NONE;
     case I_INSERT:
         insert_rom(menu, r->arg);
@@ -1601,6 +1603,12 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
                 "");
         r->id = k_ids[i];
         r->on = (m->expansions & board_flag(k_ids[i])) != 0u;
+        if (i == 0 && !r->on && (edge_index(m, "elksd64") >= 0 ||
+                                 edge_index(m, "elksd128") >= 0))
+        {
+            set_text(r->value, sizeof(r->value), "(not with an ElkSD)");
+            r->enabled = 0;
+        }
     }
     else if (i == 4)
     {

@@ -641,6 +641,29 @@ static void test_net(void)
     CHECK(bbc_config_parse_ip("", q) == -1);
 }
 
+/* A change of RAM size or of the Plus 1 takes out what no longer fits. */
+static void test_drop_unfit(void)
+{
+    bbc_config_t c;
+    bbc_config_model_t *bp = &c.model[BBC_MODEL_BPLUS];
+    bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
+
+    bbc_config_defaults(&c);
+    strcpy(bp->fitted[0].id, "mr4300");
+    CHECK(bbc_config_drop_unfit(bp, BBC_MODEL_BPLUS) == 0);
+    bbc_config_set_ram_kb(bp, BBC_MODEL_BPLUS, 128);
+    CHECK(bbc_config_drop_unfit(bp, BBC_MODEL_BPLUS) == 1 &&
+          bp->fitted[0].id[0] == '\0');
+
+    e->expansions = ELK_EXP_PLUS1;
+    strcpy(e->cart[1].id, "abr");
+    e->cart[1].wp = 1;
+    CHECK(bbc_config_drop_unfit(e, BBC_MODEL_ELECTRON) == 0);
+    e->expansions = 0;
+    CHECK(bbc_config_drop_unfit(e, BBC_MODEL_ELECTRON) == 1 &&
+          e->cart[1].id[0] == '\0' && e->cart[1].wp == 0);
+}
+
 static void test_slot_rule_for(void)
 {
     bbc_config_t c;
@@ -725,6 +748,7 @@ int main(void)
     test_builtin_slots();
     test_slot_rules();
     test_slot_rule_for();
+    test_drop_unfit();
     test_disc_kind();
     test_build();
     if (failures != 0) {
