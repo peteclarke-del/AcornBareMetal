@@ -1,0 +1,48 @@
+--- a/addon/wlan/p9arch.cpp
++++ b/addon/wlan/p9arch.cpp
+@@ -1,5 +1,6 @@
+ #include "p9arch.h"
+ #include <circle/timer.h>
++#include <circle/sched/scheduler.h>
+ #include <circle/synchronize.h>
+ #include <circle/machineinfo.h>
+ #include <circle/interrupt.h>
+@@ -154,14 +155,36 @@
+ #endif
+ }
+ 
++// A wait of a millisecond or more gives the CPU to the other tasks when
++// the caller is a task, so it does not stall the scheduler's core.
++
++static boolean InTask (void)
++{
++	return CScheduler::IsActive () && CScheduler::Get ()->GetCurrentTask ();
++}
++
+ void delay (unsigned msecs)
+ {
+-	CTimer::Get ()->MsDelay (msecs);
++	if (msecs >= 1 && InTask ())
++	{
++		CScheduler::Get ()->MsSleep (msecs);
++	}
++	else
++	{
++		CTimer::Get ()->MsDelay (msecs);
++	}
+ }
+ 
+ void microdelay (unsigned usecs)
+ {
+-	CTimer::Get ()->usDelay (usecs);
++	if (usecs >= 1000 && InTask ())
++	{
++		CScheduler::Get ()->usSleep (usecs);
++	}
++	else
++	{
++		CTimer::Get ()->usDelay (usecs);
++	}
+ }
+ 
+ void coherence (void)

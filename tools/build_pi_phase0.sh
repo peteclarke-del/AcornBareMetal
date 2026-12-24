@@ -56,6 +56,23 @@ else
     VARIANT_DEFINE=
 fi
 RASPPI=$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")
+
+# Every board image carries the Wi-Fi driver; QEMU's raspi3b has no chip.
+WIFI_LIBS=
+WIFI_DEFINE=
+if [ "$VARIANT" != qemu ]; then
+    for need in addon/wlan/libwlan.a addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a; do
+        if [ ! -e "$CIRCLEHOME/$need" ]; then
+            echo "error: missing $CIRCLEHOME/$need; rebuild Circle with tools/build_circle.sh" >&2
+            echo "(it fetches the hostap submodule: git -C external/circle submodule update --init addon/wlan/hostap)" >&2
+            exit 2
+        fi
+    done
+    WIFI_LIBS='$(CIRCLEHOME)/addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a \
+	$(CIRCLEHOME)/addon/wlan/libwlan.a \
+	'
+    WIFI_DEFINE=-DBBC_WIFI=1
+fi
 case $VARIANT in
     pi4|qemu-pi4) IMAGE=kernel8-rpi4.img ;;
     pi5) IMAGE=kernel_2712.img ;;
@@ -99,6 +116,7 @@ OBJS := \\
 	src/frontend/bbc_keymap.o \\
 	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_config.o \\
+	src/frontend/bbc_wifi.o \\
 	src/frontend/bbc_menu.o \\
 	src/frontend/bbc_romscan.o \\
 	src/platform/platform_pi.o \\
@@ -141,7 +159,7 @@ OBJS := \\
 	src/cpu/qe6502/src/qe6502.o
 
 LIBS := \\
-	\$(CIRCLEHOME)/addon/SDCard/libsdcard.a \\
+	${WIFI_LIBS}\$(CIRCLEHOME)/addon/SDCard/libsdcard.a \\
 	\$(CIRCLEHOME)/addon/fatfs/libfatfs.a \\
 	\$(CIRCLEHOME)/lib/net/libnet.a \\
 	\$(CIRCLEHOME)/lib/sched/libsched.a \\
@@ -151,7 +169,7 @@ LIBS := \\
 	\$(CIRCLEHOME)/lib/fs/libfs.a \\
 	\$(CIRCLEHOME)/lib/libcircle.a
 
-DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE $VARIANT_DEFINE
+DEFINE += -DBBC_PI_TARGET=1 -DQE6502_NO_ABI=1 -DARM_ALLOW_MULTI_CORE $VARIANT_DEFINE $WIFI_DEFINE
 CFLAGS += -I src/harness -I src/platform -I src/platform_circle -I src/emulator/shared -I src/emulator/bbc -I src/emulator/electron -I src/frontend \\
 	-I src/cpu/qe6502/include -I test/cpu/klaus2m5
 

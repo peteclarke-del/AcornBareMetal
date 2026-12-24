@@ -8,6 +8,9 @@
 # The QEMU build exits QEMU on halt (start QEMU with -semihosting) and applies
 # Circle's USB fix for QEMU; neither may go on a real board.
 # Every build gets the fixes in tools/circle-patches.
+# Every target except qemu (QEMU's raspi3b has no Wi-Fi chip) also builds
+# Circle's Wi-Fi driver and the wpa_supplicant port from its hostap
+# submodule, which this script fetches when it is empty.
 #
 # KERNEL_MAX_SIZE is the room Circle leaves for the kernel image and its BSS
 # before the core 0 stack; Circle halts at start-up, with nothing on screen,
@@ -39,6 +42,18 @@ if ! command -v "${prefix}gcc" >/dev/null 2>&1; then
     exit 2
 fi
 
+wifi=1
+[ "$target" = qemu ] && wifi=0
+hostap=$src/addon/wlan/hostap
+if [ $wifi = 1 ] && [ ! -f "$hostap/wpa_supplicant/Makefile.circle" ]; then
+    echo "fetching Circle's hostap submodule"
+    if ! git -C "$src" submodule update --init addon/wlan/hostap; then
+        echo "error: cannot fetch $hostap; run:" >&2
+        echo "  git -C $src submodule update --init addon/wlan/hostap" >&2
+        exit 2
+    fi
+fi
+
 mkdir -p "$top/build"
 if [ -d "$dest" ]; then
     rm -r "$dest"
@@ -52,4 +67,7 @@ done
 ./makeall --nosample -j"$(nproc)" >/dev/null
 make -C addon/SDCard -j"$(nproc)" >/dev/null
 make -C addon/fatfs -j"$(nproc)" >/dev/null
+if [ $wifi = 1 ]; then
+    (cd addon/wlan && ./makeall --nosample -j"$(nproc)" >/dev/null)
+fi
 echo "Circle for $target: $dest"

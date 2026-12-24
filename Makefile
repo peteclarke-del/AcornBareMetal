@@ -180,9 +180,9 @@ $(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/fr
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)
 
-$(WIFI_TEST_BIN): test/frontend/wifi_test.c src/frontend/bbc_wifi.c src/frontend/bbc_wifi.h src/frontend/bbc_config.h Makefile
+$(WIFI_TEST_BIN): test/frontend/wifi_test.c src/frontend/bbc_wifi.c src/frontend/bbc_wifi.h src/frontend/bbc_config.h src/harness/format.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/wifi_test.c src/frontend/bbc_wifi.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/wifi_test.c src/frontend/bbc_wifi.c src/harness/format.c -o $@ $(LDFLAGS)
 
 romscan: $(ROMSCAN_TEST_BIN)
 	$(ROMSCAN_TEST_BIN)

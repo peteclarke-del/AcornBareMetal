@@ -1,6 +1,7 @@
 #include "bbc_wifi.h"
 
-#include <stdio.h>
+#include "format.h"
+
 #include <string.h>
 
 static const char *skip_blanks(const char *p, const char *end)
@@ -41,10 +42,15 @@ int bbc_wifi_parse_conf(const char *text, size_t len, bbc_wifi_conf_t *out)
     memset(out, 0, sizeof(*out));
     while (p < end)
     {
-        const char *eol = memchr(p, '\n', (size_t)(end - p));
-        const char *line_end = eol != NULL ? eol : end;
+        const char *eol = p;
+        const char *line_end;
         const char *value;
 
+        while (eol < end && *eol != '\n')
+        {
+            eol++;
+        }
+        line_end = eol;
         while (line_end > p && (line_end[-1] == '\r' || line_end[-1] == ' ' ||
                                 line_end[-1] == '\t'))
         {
@@ -60,7 +66,7 @@ int bbc_wifi_parse_conf(const char *text, size_t len, bbc_wifi_conf_t *out)
             out->country[0] = value[0];
             out->country[1] = value[1];
         }
-        p = eol != NULL ? eol + 1 : end;
+        p = eol < end ? eol + 1 : end;
     }
     return out->has_ssid && out->country[0] != '\0';
 }
@@ -83,28 +89,28 @@ void bbc_net_describe(char *out, size_t cap, bbc_link_t link,
     switch (state)
     {
     case BBC_NET_STARTING:
-        snprintf(out, cap, "%s", "starting the network");
+        bbc_snprintf(out, cap, "%s", "starting the network");
         break;
     case BBC_NET_ETHERNET_WAITING:
-        snprintf(out, cap, "%s", "Ethernet, waiting for the network");
+        bbc_snprintf(out, cap, "%s", "Ethernet, waiting for the network");
         break;
     case BBC_NET_WIFI_NO_NETWORK:
-        snprintf(out, cap, "%s", "Wi-Fi: no network configured");
+        bbc_snprintf(out, cap, "%s", "Wi-Fi: no network configured");
         break;
     case BBC_NET_WIFI_NO_FIRMWARE:
-        snprintf(out, cap, "%s", "Wi-Fi: no firmware on the card");
+        bbc_snprintf(out, cap, "%s", "Wi-Fi: no firmware on the card");
         break;
     case BBC_NET_WIFI_NO_DEVICE:
-        snprintf(out, cap, "%s", "Wi-Fi: no network device");
+        bbc_snprintf(out, cap, "%s", "Wi-Fi: no network device");
         break;
     case BBC_NET_WIFI_CONNECTING:
-        snprintf(out, cap, "%s", "Wi-Fi, connecting");
+        bbc_snprintf(out, cap, "%s", "Wi-Fi, connecting");
         break;
     case BBC_NET_WIFI_ADDRESS:
-        snprintf(out, cap, "%s", "Wi-Fi, getting an address");
+        bbc_snprintf(out, cap, "%s", "Wi-Fi, getting an address");
         break;
     case BBC_NET_UP:
-        snprintf(out, cap, "%s %s:%u%s", name, ip != NULL ? ip : "?", port,
+        bbc_snprintf(out, cap, "%s %s:%u%s", name, ip != NULL ? ip : "?", port,
                  viewer ? ", viewer connected" : "");
         break;
     }
