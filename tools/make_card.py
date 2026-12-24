@@ -57,6 +57,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -159,6 +160,35 @@ class CardError(Exception):
 
 
 # Firmware
+
+PROGRESS_JSON = False
+
+
+def emit(kind: str, value: object) -> None:
+    """One JSON event line for a front end, when --progress-json is given.
+    The leading carriage return ends any percentage printed without a
+    newline, so a reader splits lines on either."""
+    if PROGRESS_JSON:
+        print("\r" + json.dumps({"type": kind, "value": value}), flush=True)
+
+
+def run_step(command: list[str], **kwargs) -> int:
+    """Run a build command; with --progress-json its output is passed on
+    through our stdout so a front end can show it."""
+    if not PROGRESS_JSON:
+        return subprocess.run(command, **kwargs).returncode
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, **kwargs)
+    try:
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+    finally:
+        proc.stdout.close()
+        if proc.poll() is None:
+            proc.terminate()
+        proc.wait()
+    return proc.returncode
+
 
 def firmware_revision() -> str:
     try:
@@ -285,6 +315,7 @@ def kernel_current(board: str, driver: bool = True) -> bool:
 
 
 def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
+    emit("step", f"kernel {board}")
     env = dict(os.environ)
     env["WIFI_DRIVER"] = "1" if driver else "0"
     if TOOLCHAIN.is_dir():
@@ -296,7 +327,7 @@ def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
     steps.append(["tools/build_pi_phase0.sh", f"build/circle-{board}"])
     for step in steps:
         print("running", " ".join(step))
-        if subprocess.run(step, cwd=ROOT, env=env).returncode != 0:
+        if run_step(step, cwd=ROOT, env=env) != 0:
             raise CardError(f"{' '.join(step)} failed")
     built = (KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI)[board]
     if not built.is_file():
@@ -643,6 +674,7 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     for disc in (args.drive0, args.drive1):
         if disc and disc.suffix.upper() not in (".SSD", ".DSD"):
             raise CardError(f"{disc}: not an .ssd or .dsd image")
+    emit("step", "firmware")
     firmware = firmware_files(args.firmware)
     given = [k for k in (args.kernel, args.kernel_pi4, args.kernel_pi5) if k]
     if given:
@@ -720,18 +752,24 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     elif wants_config(args, drives):
         files.append(("config/acorn.ini", generate_config(args, drives, roms).encode()))
 
+    emit("step", "image")
     image = args.image
     image.parent.mkdir(parents=True, exist_ok=True)
     size_mb = args.size_mb or 512
     if args.mmb and args.size_mb is None:
         size_mb += args.mmb.stat().st_size // (1 << 20) + 1
-    fat_image.create_image(image, size_mb)
-    volume = fat_image.FatVolume(image)
     try:
-        for name, data in files:
-            volume.add_file(name, data)
-    finally:
-        volume.close()
+        fat_image.create_image(image, size_mb)
+        volume = fat_image.FatVolume(image)
+        try:
+            for name, data in files:
+                volume.add_file(name, data)
+        finally:
+            volume.close()
+    except BaseException:
+        # An interrupted build leaves no half-made card image behind.
+        image.unlink(missing_ok=True)
+        raise
 
     print(f"card image: {image} ({size_mb} MB)")
     if driver:
@@ -875,6 +913,7 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
     size = image.stat().st_size
     if size > int(node.get("size") or 0):
         raise CardError(f"{device} is smaller than the image")
+    emit("step", "write")
     if not yes:
         confirm_device(node)
     else:
@@ -913,11 +952,13 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
                 view = view[target.write(view):]
             done += len(block)
             print(f"\rwriting {done * 100 // size}%", end="", flush=True)
+            emit("fraction", done / size)
         target.flush()
         os.fsync(target.fileno())
         # Read back from the card, not from the page cache.
         os.posix_fadvise(target.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
     print("\nverifying")
+    emit("step", "verify")
     check = hashlib.sha256()
     left = size
     with open(resolved, "rb") as readback:
@@ -927,6 +968,7 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
                 break
             check.update(block)
             left -= len(block)
+            emit("fraction", (size - left) / size)
     if left or check.digest() != digest.digest():
         raise CardError("verification failed: the card does not match the image")
     print(f"written and verified: {resolved}\n"
@@ -1027,6 +1069,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--write-image", type=pathlib.Path, metavar="IMAGE",
                    help="write an image already built to --device, without "
                    "building (what the build runs under sudo)")
+    p.add_argument("--progress-json", action="store_true",
+                   help="also print one JSON event per line (step, fraction) "
+                   "for a front end, and pass build output through")
     p.add_argument("--yes", action="store_true", help="skip the confirmation")
     p.add_argument("--force-large", action="store_true",
                    help="allow devices over 256 GB")
@@ -1034,7 +1079,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global PROGRESS_JSON
     args = parse_args(argv)
+    PROGRESS_JSON = args.progress_json
+    if PROGRESS_JSON:
+        # A front end cancels with SIGTERM: unwind like Ctrl-C.
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         if args.list:
             return list_devices()

@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -87,6 +89,94 @@ class DeviceChecks(unittest.TestCase):
                     make_card.write_device(image, device, True, False,
                                            devices=[disk()])
             self.assertEqual(target.read_bytes(), b"")
+
+
+JSON_LINE = re.compile(r'\r\{"type": .*\}\n')
+
+
+def events(text: str) -> list[dict]:
+    return [json.loads(m[1:]) for m in JSON_LINE.findall(text)]
+
+
+class ProgressEvents(unittest.TestCase):
+    def tearDown(self):
+        make_card.PROGRESS_JSON = False
+
+    def write(self, flag):
+        make_card.PROGRESS_JSON = flag
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            image = tmp / "card.img"
+            image.write_bytes(os.urandom(9 * 1024 * 1024))
+            target = tmp / "target"
+            target.write_bytes(b"\0" * (10 * 1024 * 1024))
+            out = io.StringIO()
+            node = disk(path=str(target))
+            with mock.patch.object(make_card, "find_device",
+                                   return_value=(target, node)), \
+                    contextlib.redirect_stdout(out):
+                make_card.write_device(image, str(target), True, False,
+                                       devices=[node])
+            self.assertEqual(target.read_bytes()[:image.stat().st_size],
+                             image.read_bytes())
+        return out.getvalue()
+
+    def test_write_events_and_unchanged_text(self):
+        plain = self.write(False)
+        text = self.write(True)
+        self.assertEqual(events(plain), [])
+        self.assertTrue(plain.startswith("target: "))
+        seen = events(text)
+        self.assertEqual([e["value"] for e in seen if e["type"] == "step"],
+                         ["write", "verify"])
+        for step in ("write", "verify"):
+            fractions = []
+            current = None
+            for e in seen:
+                if e["type"] == "step":
+                    current = e["value"]
+                elif current == step:
+                    fractions.append(e["value"])
+            self.assertEqual(fractions, sorted(fractions))
+            self.assertEqual(fractions[-1], 1.0)
+        stripped = JSON_LINE.sub("", text)
+        norm = lambda t: re.sub(r"/\S*/target", "T", t)  # noqa: E731
+        self.assertEqual(norm(stripped), norm(plain))
+
+    def test_build_steps_and_partial_image_removed(self):
+        make_card.PROGRESS_JSON = True
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            fw = tmp / "fw"
+            fw.mkdir()
+            write_firmware(fw, lambda name: b"f")
+            kernel = tmp / "k.img"
+            kernel.write_bytes(b"k")
+            image = tmp / "card.img"
+            args = make_card.parse_args([
+                "--image", str(image), "--size-mb", "64", "--firmware",
+                str(fw), "--kernel", str(kernel), "--roms", str(tmp),
+                "--no-prompt"])
+            with contextlib.redirect_stdout(out):
+                make_card.build_image(args)
+            self.assertTrue(image.is_file())
+            with mock.patch.object(make_card.fat_image.FatVolume, "add_file",
+                                   side_effect=KeyboardInterrupt), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt):
+                    make_card.build_image(args)
+            self.assertFalse(image.exists())
+        self.assertEqual([e["value"] for e in events(out.getvalue())],
+                         ["firmware", "image"])
+
+    def test_kernel_output_is_passed_on(self):
+        make_card.PROGRESS_JSON = True
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = make_card.run_step(["echo", "building"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), "building\n")
 
 
 class DiskList(unittest.TestCase):
