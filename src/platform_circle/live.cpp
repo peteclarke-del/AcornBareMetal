@@ -301,6 +301,61 @@ static int has_usage(const unsigned char keys[6], unsigned char usage)
     return 0;
 }
 
+/* ---- Battery-backed RAM ---- */
+
+/* The banks are compared with the last copy saved to the card about every
+ * WRITE_BACK_FIELDS, so a save follows a change by at most that long. */
+#define NVRAM_MAX 0x20000u
+
+static uint8_t s_nv_now[NVRAM_MAX];
+static uint8_t s_nv_saved[NVRAM_MAX];
+static size_t s_nv_size;
+static unsigned s_nv_poll;
+
+/* Take the machine's banks as already saved. */
+static void nvram_rebase(void)
+{
+    s_nv_size = s_machine != nullptr
+                    ? acorn_machine_nv_read(s_machine, s_nv_saved, NVRAM_MAX)
+                    : 0;
+    if (s_nv_size > NVRAM_MAX) {
+        s_nv_size = 0;
+    }
+    s_nv_poll = 0;
+}
+
+/* Write the banks if they changed. A failed save is tried again at the next
+ * poll. */
+static int flush_nvram(void)
+{
+    char path[BBC_CONFIG_PATH_MAX];
+
+    if (s_nv_size == 0 || s_machine == nullptr ||
+        acorn_machine_nv_read(s_machine, s_nv_now, NVRAM_MAX) != s_nv_size) {
+        return 0;
+    }
+    if (memcmp(s_nv_now, s_nv_saved, s_nv_size) == 0) {
+        return 0;
+    }
+    (void)bbc_circle_make_dir("nvram");
+    bbc_config_nvram_path(s_config.machine, path, sizeof(path));
+    if (bbc_circle_replace_file(path, s_nv_now, s_nv_size) != 0) {
+        log_line("live: %s not saved", path);
+        return -1;
+    }
+    memcpy(s_nv_saved, s_nv_now, s_nv_size);
+    log_line("live: %s saved", path);
+    return 0;
+}
+
+static void write_back_nvram(void)
+{
+    if (s_nv_size != 0 && ++s_nv_poll >= WRITE_BACK_FIELDS) {
+        s_nv_poll = 0;
+        (void)flush_nvram();
+    }
+}
+
 /* ---- Disc images ---- */
 
 struct live_disc {
@@ -1217,8 +1272,10 @@ static void apply_config(const bbc_config_t *config)
         (void)flush_disc(drive);
     }
     (void)flush_mmb();
+    (void)flush_nvram();
     acorn_machine_destroy(s_machine);
     s_machine = machine;
+    nvram_rebase();
     s_config = *config;
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
     if (load_mmb(&s_config, err, sizeof(err)) != 0) {
@@ -1878,6 +1935,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         (void)load_mmb(&s_config, err, sizeof(err));
         bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }
+    nvram_rebase();
     if (s_machine != nullptr) {
         acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
         log_line("live: %s running, screen %ux%u depth %u",
@@ -1952,6 +2010,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             audio = acorn_machine_take_audio(s_machine, s_field_audio,
                                            AUDIO_RING);
             write_back_discs();
+            write_back_nvram();
             acorn_machine_render(s_machine, &s_frame);
             presented = s_presenter.draw(fb, &s_frame,
                                          s_config.show_fps ? &s_fps : nullptr);

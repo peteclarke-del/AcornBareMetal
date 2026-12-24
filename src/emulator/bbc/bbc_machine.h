@@ -87,6 +87,13 @@ void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot);
 void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked);
 /* A battery-backed bank keeps its contents over a cold reset. */
 void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv);
+/* The contents of the battery-backed banks, in bank order, for saving. Returns
+ * their size, copying only if it fits in cap (out may be NULL to ask). */
+size_t bbc_machine_nv_read(const bbc_machine_t *machine, uint8_t *out,
+                           size_t cap);
+/* Put saved contents back. Returns -1 if size is not what the banks hold. */
+int bbc_machine_nv_write(bbc_machine_t *machine, const uint8_t *data,
+                         size_t size);
 void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
                           size_t size);

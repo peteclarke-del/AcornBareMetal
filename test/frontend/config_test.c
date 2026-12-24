@@ -213,6 +213,7 @@ static const fake_file_t k_files[] = {
     {"BPOS2.ROM", 32768, 0xB0},
     {"DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
+    {"nvram/modelb.bin", 16384, 0x5A},
 };
 
 typedef struct {
@@ -357,6 +358,38 @@ static void test_board_build(void)
     bbc_machine_destroy(m);
 }
 
+/* A battery-backed board starts from the file on the card, and a file of
+ * the wrong size is noted and ignored. */
+static void test_nvram_build(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_config_model_t *b;
+    uint8_t out[16384];
+
+    bbc_config_defaults(&c);
+    b = &c.model[BBC_MODEL_B];
+    b->font_rom[0] = '\0';
+    for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        b->slot[i].kind = BBC_SLOT_EMPTY;
+    }
+    strcpy(b->fitted[0].id, "atpl");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(bbc_machine_nv_read(m, out, sizeof(out)) == sizeof(out));
+    CHECK(out[0] == 0x5A && out[sizeof(out) - 1] == 0x5A);
+    bbc_machine_destroy(m);
+
+    /* Two boards with battery banks: the 16K file no longer fits. */
+    m = bbc_machine_create();
+    strcpy(b->fitted[0].id, "mr4300");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "does not match") != NULL);
+    bbc_machine_destroy(m);
+}
+
 static void test_boards(void)
 {
     bbc_config_t c;
@@ -497,6 +530,7 @@ int main(void)
 {
     test_net();
     test_ram();
+    test_nvram_build();
     test_boards();
     test_board_build();
     test_defaults();

@@ -66,6 +66,11 @@ int acorn_machine_set_slot_rom(acorn_machine_t *machine, int slot,
                                const uint8_t *data, size_t size);
 void acorn_machine_set_slot_ram(acorn_machine_t *machine, int slot);
 void acorn_machine_set_ram_kb(acorn_machine_t *machine, int kb);
+/* Battery-backed RAM contents, as bbc_machine_nv_read and _write. */
+size_t acorn_machine_nv_read(const acorn_machine_t *machine, uint8_t *out,
+                             size_t cap);
+int acorn_machine_nv_write(acorn_machine_t *machine, const uint8_t *data,
+                           size_t size);
 void acorn_machine_set_main_ram(acorn_machine_t *machine, int latch);
 void acorn_machine_set_slot_lock(acorn_machine_t *machine, int slot,
                                  int locked);

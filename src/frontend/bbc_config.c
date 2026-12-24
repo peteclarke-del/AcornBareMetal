@@ -1011,6 +1011,36 @@ void bbc_config_board_remove(bbc_config_model_t *m, int index)
     }
 }
 
+void bbc_config_nvram_path(bbc_model_t model, char *out, size_t cap)
+{
+    (void)bbc_snprintf(out, cap, "nvram/%s.bin", bbc_config_model_id(model));
+}
+
+/* Battery-backed banks start from what the card last saved. */
+static void load_nvram(const bbc_config_t *config, bbc_machine_t *machine,
+                       const bbc_config_io_t *io)
+{
+    char path[BBC_CONFIG_PATH_MAX];
+    size_t size = 0;
+    uint8_t *data;
+
+    if (bbc_machine_nv_read(machine, NULL, 0) == 0)
+    {
+        return;
+    }
+    bbc_config_nvram_path(config->machine, path, sizeof(path));
+    data = io->read(io->context, path, &size);
+    if (data == NULL)
+    {
+        return;
+    }
+    if (bbc_machine_nv_write(machine, data, size) != 0)
+    {
+        note(io, "%s does not match the battery-backed RAM fitted", path);
+    }
+    free(data);
+}
+
 static bbc_xram_latch_t main_ram_latch(const char *id)
 {
     if (strcmp(id, "we32kram") == 0)
@@ -1119,6 +1149,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         free(data);
     }
     apply_banks(machine, m, kept, nboards);
+    load_nvram(config, machine, io);
     if (m->font_rom[0] != '\0')
     {
         data = io->read(io->context, m->font_rom, &size);

@@ -197,6 +197,17 @@ void acorn_machine_set_ram_kb(acorn_machine_t *m, int kb)
     }
 }
 
+size_t acorn_machine_nv_read(const acorn_machine_t *m, uint8_t *out,
+                             size_t cap)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_nv_read(m->bbc, out, cap) : 0;
+}
+
+int acorn_machine_nv_write(acorn_machine_t *m, const uint8_t *data, size_t size)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_nv_write(m->bbc, data, size) : -1;
+}
+
 void acorn_machine_set_main_ram(acorn_machine_t *m, int latch)
 {
     if (m->kind == ACORN_BBC)

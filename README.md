@@ -125,7 +125,9 @@ menu switches between them.
   all 32K) when the program writes their switch address; the screen keeps
   reading the motherboard RAM. The Main RAM page of the Model B and B+
   lists the fitted boards, adds only boards that fit with the others
-  already there, and sets a write-protect link or removes one.
+  already there, and sets a write-protect link or removes one. Battery-backed
+  banks are read from `nvram/<model>.bin` on the card when the machine is
+  built and written back about two seconds after they change.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote
