@@ -1192,6 +1192,16 @@ static void test_expansion_rom(void)
     /* The Plus 3's ROM is found on the card and put in its bank. */
     CHECK(m->slot[13].kind == BBC_SLOT_ROM &&
           strstr(m->slot[13].path, "PLUS3.ROM") != NULL);
+    /* Switching the board off takes that ROM out again. */
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->slot[13].kind == BBC_SLOT_EMPTY);
+    /* A board already on with its bank unset is fitted when applied. */
+    press(BBC_MENU_KEY_BACK, 1);
+    menu.edit.model[BBC_MODEL_ELECTRON].expansions |= ELK_EXP_PLUS3;
+    choose("Reset");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
+    CHECK(menu.running.model[BBC_MODEL_ELECTRON].slot[13].kind ==
+          BBC_SLOT_ROM);
 }
 
 static void test_busy(void)

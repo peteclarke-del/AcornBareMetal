@@ -133,6 +133,9 @@ typedef struct
     char status[BBC_MENU_COLS + 1];
     /* Restore defaults was chosen once: the next Enter on it does it. */
     int defaults_pending, defaults_armed;
+    /* The ROM the Plus 1 and Plus 3 switches last fitted, so switching off
+     * takes out that one and no other. */
+    char fitted[2][BBC_CONFIG_PATH_MAX];
     char mmb_fault[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
     char board_info[BBC_MENU_COLS + 1];

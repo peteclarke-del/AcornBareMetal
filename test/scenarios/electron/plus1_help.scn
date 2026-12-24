@@ -1,0 +1,17 @@
+# *HELP lists the Plus 1 ROM when it sits in bank 12.
+id: electron.plus1.help
+tags: electron, plus1, help
+model: electron
+requires: electron_os_basic_rom, roms_electron_plus_1_v1_1_2_3_19xx_rom
+timeout_fields: 400
+profile: slots=12:roms_electron_plus_1_v1_1_2_3_19xx_rom expansions=plus1
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*HELP"
+  press RETURN
+  run_fields 20
+  expect_text "Plus 1"

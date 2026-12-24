@@ -1438,7 +1438,25 @@ static void fit_expansion_rom(bbc_menu_t *menu, int item)
     {
         m->slot[slot].kind = BBC_SLOT_ROM;
         set_text(m->slot[slot].path, sizeof(m->slot[slot].path), best->path);
+        set_text(menu->fitted[item == I_PLUS1 ? 0 : 1],
+                 sizeof(menu->fitted[0]), best->path);
     }
+}
+
+/* Switching a board off takes out the ROM its switch fitted. */
+static void unfit_expansion_rom(bbc_menu_t *menu, int item)
+{
+    bbc_config_model_t *m = edit_model(menu);
+    int slot = item == I_PLUS1 ? 12 : 13;
+    char *fitted = menu->fitted[item == I_PLUS1 ? 0 : 1];
+
+    if (fitted[0] != '\0' && m->slot[slot].kind == BBC_SLOT_ROM &&
+        strcmp(m->slot[slot].path, fitted) == 0)
+    {
+        m->slot[slot].kind = BBC_SLOT_EMPTY;
+        m->slot[slot].path[0] = '\0';
+    }
+    fitted[0] = '\0';
 }
 
 static bbc_menu_action_t protect(bbc_menu_t *menu, int unit)
@@ -1581,9 +1599,16 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_AP5:
         m->expansions ^= board_flag(r->id);
         (void)bbc_config_drop_unfit(m, menu->edit.machine);
-        if ((m->expansions & board_flag(r->id)) != 0u && r->id != I_AP5)
+        if (r->id != I_AP5)
         {
-            fit_expansion_rom(menu, r->id);
+            if ((m->expansions & board_flag(r->id)) != 0u)
+            {
+                fit_expansion_rom(menu, r->id);
+            }
+            else
+            {
+                unfit_expansion_rom(menu, r->id);
+            }
         }
         return BBC_MENU_NONE;
     case I_ELKSD64:
@@ -1680,6 +1705,21 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
                                base_name(name), why);
             bbc_menu_set_status(menu, text);
             return BBC_MENU_NONE;
+        }
+        /* A board switched on in a saved configuration with its bank unset
+         * gets its ROM now, as if it had been switched on here. */
+        if (menu->edit.machine == BBC_MODEL_ELECTRON)
+        {
+            bbc_config_model_t *em = edit_model(menu);
+
+            if ((em->expansions & ELK_EXP_PLUS1) != 0u)
+            {
+                fit_expansion_rom(menu, I_PLUS1);
+            }
+            if ((em->expansions & ELK_EXP_PLUS3) != 0u)
+            {
+                fit_expansion_rom(menu, I_PLUS3);
+            }
         }
         menu->running = menu->edit;
         return BBC_MENU_APPLY;
