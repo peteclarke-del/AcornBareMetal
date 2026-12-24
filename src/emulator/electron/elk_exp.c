@@ -49,12 +49,15 @@ void elk_exp_reset(elk_exp_t *e, int cold)
 int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
                  uint8_t *value)
 {
-    if (e->sd.kind != ELK_SD_NONE && elk_sd_read(&e->sd, addr, value) != 0)
+    if (e->sd.kind != ELK_SD_NONE &&
+        elk_sd_read(&e->sd, addr, now, effects, value) != 0)
     {
         return 1;
     }
-    if ((e->flags & ELK_EXP_PLUS1) != 0u)
+    if ((e->flags & ELK_EXP_PLUS1) != 0u || e->sd.kind == ELK_SD_128)
     {
+        int plus1 = (e->flags & ELK_EXP_PLUS1) != 0u;
+
         if (addr == PLUS1_ADC)
         {
             *value = e->adc_data;
@@ -62,11 +65,18 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
         }
         if (addr == PLUS1_STATUS)
         {
-            *value = (uint8_t)(0x3Fu | (now < e->adc_done ? 0x40u : 0u));
+            *value = plus1 ? (uint8_t)(0x3Fu | (now < e->adc_done ? 0x40u : 0u))
+                           : 0xBFu;
             *value &= (uint8_t)~((e->buttons & 1u) != 0u ? 0x10u : 0u);
-            *value &= (uint8_t)~((e->buttons & 2u) != 0u ? 0x20u : 0u);
+            *value &= (uint8_t)~((e->buttons & 2u) != 0u && plus1 ? 0x20u : 0u);
             return 1;
         }
+    }
+    if (e->sd.kind == ELK_SD_128 && (e->flags & ELK_EXP_PLUS3) == 0u &&
+        (addr == 0xFCC0u || addr == 0xFCD0u))
+    {
+        *value = (uint8_t)(0xFFu & ~((e->buttons & 1u) != 0u ? 0x10u : 0u));
+        return 1;
     }
     if ((e->flags & ELK_EXP_AP5) != 0u && addr >= ELK_AP5_VIA &&
         addr < ELK_AP5_VIA + 16u)
@@ -95,16 +105,16 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
 {
     if (e->sd.kind != ELK_SD_NONE)
     {
-        elk_sd_write(&e->sd, addr, value);
+        elk_sd_write(&e->sd, addr, value, now);
     }
-    if ((e->flags & ELK_EXP_PLUS1) != 0u)
+    if ((e->flags & ELK_EXP_PLUS1) != 0u || e->sd.kind == ELK_SD_128)
     {
         if (addr == PLUS1_ADC)
         {
             e->adc_data = e->joy[value & 3u];
             e->adc_done = now + ADC_TICKS;
         }
-        else if (addr == PLUS1_PRINTER)
+        else if (addr == PLUS1_PRINTER && (e->flags & ELK_EXP_PLUS1) != 0u)
         {
             if (e->printer_size < ELK_EXP_PRINTER_MAX)
             {

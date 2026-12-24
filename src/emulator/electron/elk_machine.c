@@ -365,6 +365,15 @@ static void abr_lock(elk_machine_t *m, uint16_t a)
     }
 }
 
+/* The ElkSD128's lock register: bank 6 is read-only when bit 6 is set and
+ * bank 7 when bit 7 is clear. Above &3600 a locked bank still takes writes,
+ * for the workspace the interface keeps at the top. */
+static void sd128_lock(elk_machine_t *m)
+{
+    elk_machine_set_slot_lock(m, 6, (m->exp.sd.lock & 0x40u) != 0u);
+    elk_machine_set_slot_lock(m, 7, (m->exp.sd.lock & 0x80u) == 0u);
+}
+
 static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 {
     if (a < 0x8000u)
@@ -387,6 +396,11 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         {
             m->slot[page][a & 0x3FFFu] = v;
         }
+        else if (m->slot_kind[page] == 3u && (a & 0x3FFFu) > 0x3600u &&
+                 m->exp.sd.kind == ELK_SD_128 && (page == 6u || page == 7u))
+        {
+            m->slot[page][a & 0x3FFFu] = v;
+        }
     }
     else if (a >= 0xFC00u && a < 0xFE00u)
     {
@@ -399,6 +413,10 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
             abr_lock(m, a);
         }
         elk_exp_write(&m->exp, a, v, m->cycles);
+        if (a == 0xFC82u && m->exp.sd.kind == ELK_SD_128)
+        {
+            sd128_lock(m);
+        }
     }
     else if (a >= 0xFE00u && a < 0xFF00u)
     {
@@ -972,6 +990,10 @@ void elk_machine_set_sd(elk_machine_t *m, int kind)
     if (m != NULL)
     {
         m->exp.sd.kind = (elk_sd_kind_t)kind;
+        if (m->exp.sd.kind == ELK_SD_128)
+        {
+            sd128_lock(m);
+        }
     }
 }
 

@@ -191,6 +191,32 @@ static void abr_locks(void)
     acorn_machine_destroy(m);
 }
 
+/* ElkSD128: bank 7 starts locked and &FC82 bit 7 opens it; the top of a
+ * locked bank still takes writes. */
+static void sd128_locks(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
+    const uint8_t code[] = {0xA9, 0x00, 0x85, 0x70, 0x85, 0x71, 0x85, 0x72,
+                            0xA9, 0x07, 0x8D, 0x05, 0xFE,
+                            0xA9, 0x11, 0x8D, 0x00, 0x80,
+                            0xAD, 0x00, 0x80, 0x85, 0x70,
+                            0xA9, 0x33, 0x8D, 0x00, 0xB7,
+                            0xAD, 0x00, 0xB7, 0x85, 0x72,
+                            0xA9, 0x80, 0x8D, 0x82, 0xFC,
+                            0xA9, 0x22, 0x8D, 0x00, 0x80,
+                            0xAD, 0x00, 0x80, 0x85, 0x71};
+
+    acorn_machine_set_slot_ram(m, 7);
+    acorn_machine_set_sd(m, 2);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0x00);
+    CHECK(acorn_machine_peek_memory(m, 0x72) == 0x33);
+    CHECK(acorn_machine_peek_memory(m, 0x71) == 0x22);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
@@ -220,6 +246,7 @@ int main(void)
     we32k_whole();
 
     abr_locks();
+    sd128_locks();
     m = acorn_machine_create(ACORN_ELECTRON);
     locked_bank(m, 0xFE05);
     acorn_machine_destroy(m);

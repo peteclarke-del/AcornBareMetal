@@ -139,7 +139,9 @@ menu switches between them.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14
-  and 15 like any other ROM.
+  and 15 like any other ROM. The ElkSD128 (one or the other) has 128 KB of
+  RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
+  7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

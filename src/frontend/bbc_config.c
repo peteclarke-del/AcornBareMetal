@@ -1397,6 +1397,10 @@ static uint16_t apply_edge(const bbc_config_t *config, acorn_machine_t *machine,
         {
             acorn_machine_set_sd(machine, ELK_SD_64);
         }
+        else if (strcmp(kept[i]->id, "elksd128") == 0)
+        {
+            acorn_machine_set_sd(machine, ELK_SD_128);
+        }
     }
     return held;
 }

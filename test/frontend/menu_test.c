@@ -804,6 +804,11 @@ static void test_electron_expansions(void)
     CHECK(ticked("Ramtop ElkSD64") && strcmp(m->fitted[0].id, "elksd64") == 0);
     choose("Ramtop ElkSD64");
     CHECK(!ticked("Ramtop ElkSD64") && m->fitted[0].id[0] == '\0');
+    choose("Ramtop ElkSD64");
+    choose("Ramtop ElkSD128");
+    CHECK(ticked("Ramtop ElkSD128") && !ticked("Ramtop ElkSD64") &&
+          strcmp(m->fitted[0].id, "elksd128") == 0 &&
+          m->fitted[1].id[0] == '\0');
 }
 
 static void test_electron_slots(void)
