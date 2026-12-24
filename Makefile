@@ -103,7 +103,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -365,6 +365,21 @@ pi-kernels:
 	  test -f build/circle-$$b/lib/libcircle.a || tools/build_circle.sh $$b || exit 1; \
 	  tools/build_pi_phase0.sh build/circle-$$b || exit 1; \
 	done
+
+# The kernels to share: every board without the Wi-Fi driver, whose Plan 9
+# part is GPL-2-only (docs/third-party.md). Copies them to build/release/ and
+# fails if any holds the driver. Anything that packages kernels takes them
+# from here.
+release-kernels:
+	rm -f build/release/*.img
+	for b in pi3 pi4 pi5; do \
+	  test -f build/circle-$$b/lib/libcircle.a || tools/build_circle.sh $$b || exit 1; \
+	  WIFI_DRIVER=0 tools/build_pi_phase0.sh build/circle-$$b || exit 1; \
+	done
+	python3 tools/check_wifi_driver.py --expect out --copy-to build/release \
+	  build/pi-phase0-pi3-nowifi/kernel8.elf build/pi-phase0-pi3-nowifi/kernel8.img \
+	  build/pi-phase0-pi4-nowifi/kernel8-rpi4.elf build/pi-phase0-pi4-nowifi/kernel8-rpi4.img \
+	  build/pi-phase0-pi5-nowifi/kernel_2712.elf build/pi-phase0-pi5-nowifi/kernel_2712.img
 
 # Builds the Pi image and a bootable SD card image, build/acorn-card.img.
 # Extra options go in CARD_FLAGS; see tools/make_card.py.
