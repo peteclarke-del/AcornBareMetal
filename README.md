@@ -613,11 +613,12 @@ refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
 
 Stretching the picture to fill the 720p screen costs about 4.8 million
 instructions a field more than the 4:3 picture, 31% at the MODE 7 prompt and
-16% in the MODE 2 loop (`mode7-stretch`, `mode2-stretch`), so a Pi 3B+ has
-little room left with it on. Whole numbers cost about 2.4 million a field
-at MODE 7 (+15%, `mode7-whole`); 4:3 costs nothing extra. Stretch costs the
-same on a Master (`master-stretch`), and the frame rate counter 0.4%
-(`fps-on`).
+16% in the MODE 2 loop (`mode7-stretch`, `mode2-stretch`), so a board
+with little room left cannot hold it at 50 Hz, and the Display page does not
+offer it there (see "Display options and boards" for which boards get which options).
+Whole numbers cost about 2.4 million a field at MODE 7 (+15%,
+`mode7-whole`); 4:3 costs nothing extra. Stretch costs the same on a Master
+(`master-stretch`), and the frame rate counter 0.4% (`fps-on`).
 Scanlines cost about 236 thousand instructions a field (1.7%) in the MODE 2
 loop at the default picture, which has two rows to a source line at 720p
 (`mode2-scan-light`, `mode2-scan-strong`; light and strong cost the same). A
