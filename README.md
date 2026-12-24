@@ -227,7 +227,7 @@ firmware for the Pi 3B+, Pi 4 and Pi 5/500, a kernel for each
 (`kernel8.img`, `kernel8-rpi4.img`, `kernel_2712.img`), the Pi 4 ARM stub,
 `config.txt` with a section per board, `cmdline.txt`, the ROMs, and
 optionally a `config/acorn.ini` and disc images. One card boots all three
-boards. `--mmb BEEB.MMB` adds a container for MMFS as `MMC/BEEB.MMB`, the
+boards. `--mmb FILE` adds a container for MMFS as `MMC/BEEB.MMB`, the
 MMFS ROMs, and a configuration that mounts it and puts MMFS in the sideways
 slots; the image grows to hold it. The
 configuration gets a ROM section for each machine whose MMFS ROM is present,
@@ -237,7 +237,7 @@ and that section replaces the machine's default ROM set.
 make card                                    # writes build/acorn-card.img
 tools/make_card.py --machine bplus --remote on --hostname beeb \
     --disc elite.ssd --drive0 game.ssd --roms path/to/roms
-tools/make_card.py --mmb BEEB.MMB            # card with MMFS and a container
+tools/make_card.py --mmb other.MMB           # a container other than mmc/BEEB.MMB
 tools/make_card.py --list                    # candidate SD card devices
 tools/make_card.py --device /dev/sdX         # build, then write with sudo
 ```
@@ -250,7 +250,8 @@ Compact`, `Electron`, `BBC B+ and Master`, `BBC Shared`, `ALL`, `Atom`),
 copied to `roms/` on the card with the same folders; the menu offers a ROM
 only on the machines its folder or its hash names. Without `--rom-tree`, the
 `roms/` folder of the repository is used when it exists; `--no-rom-tree`
-leaves it out. The firmware is downloaded once into `build/firmware/` (or use
+leaves it out. Likewise `mmc/BEEB.MMB` is added when it exists and
+`--no-mmb` leaves it out. The firmware is downloaded once into `build/firmware/` (or use
 `--firmware DIR`) and the ARM stub is built from Circle's source. The
 kernels are built for each board unless `--no-build` uses the images
 already built; `--kernel`, `--kernel-pi4` and `--kernel-pi5` name kernels
@@ -288,22 +289,30 @@ wrote. On other
 systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
 or balenaEtcher.
 
-### Testing on a Pi 4
+### Testing on a Pi 4 and a Pi 500
 
-1. Build and write the card: `tools/make_card.py --device /dev/sdX` (not
-   under sudo; it asks for your password when it writes), and answer the
-   questions (the remote display is on by default).
-2. Connect the Pi 4's Ethernet to the network, or give the card a Wi-Fi
-   network when you build it.
+1. Find the card with `tools/make_card.py --list`, then build and write it:
+   `tools/make_card.py --device /dev/sdX` (not under sudo; it asks for your
+   password when it writes). If the desktop has mounted the card, unmount it
+   as the message says, and eject it after the write.
+2. Choose the network. With the Wi-Fi answer left at no, the Pi uses its
+   Ethernet cable. Answering yes sets `link = auto` with a network on the
+   card, which uses Wi-Fi even with the cable in; a wrong passphrase does
+   not fall back to the cable (`--link ethernet` forces the cable).
 3. Connect a display to HDMI0, the socket beside the USB-C power input, and
-   power up.
-4. Point a VNC viewer at `<hostname>.local:5900` (`acorn.local` by default),
-   or at the address the menu shows on the Display and remote page. Enter
-   the password if you set one.
-5. F11 opens the menu.
+   power up. The Pi 4 is forced to 720p50 (`hdmi_group=1`, `hdmi_mode=19`);
+   a TV takes that, some PC monitors show nothing, and then those two lines
+   in `config.txt` can go. The Pi 5 and 500 use the display's own mode.
+4. Nothing is drawn at boot. Point a VNC viewer at `<hostname>.local:5900`
+   (`acorn.local` by default), or at the address in the router's lease list
+   (host `acorn`), or at the one the menu shows on the Display and remote
+   page. Enter the password if you set one.
+5. F11 opens the menu; it needs a USB keyboard, which on the Pi 500 is
+   behind its RP1 USB controller (untested). The Pi 500 has not been tried.
 
 A Pi with no cable and no Wi-Fi network still boots; the remote display
-starts when the link comes up.
+starts when the link comes up. The card is built with the GPL-2-only Wi-Fi
+driver, so it is for your own use.
 
 ### MMFS
 
@@ -332,8 +341,8 @@ and B+ it takes slot 14 and DFS moves to 13. On the Master 128 the DFS in
 the system ROM is above slot 8, where `MAMMFS.ROM` goes, so type `*MMFS`.
 The menu's "MMC card" row browses the SD card for a file ending `.MMB` (Delete
 takes the card out), and "Write protect" below it stops MMFS writing; both
-take effect with "Apply and reset". `tools/make_card.py --mmb BEEB.MMB`
-writes all of the above.
+take effect with "Apply and reset". `tools/make_card.py` writes all of the
+above for `mmc/BEEB.MMB`, or `--mmb FILE` for another container.
 
 The Electron's user port is on the AP5. Use `MMFS/U/EMMFS.rom`, put it on the
 card as `EMMFS.ROM` and set `[electron]` to `slot4 = EMMFS.ROM` and

@@ -8,7 +8,8 @@ section per board, cmdline.txt, the ROMs (from the asset index, a folder, or
 NAME=PATH pairs), an optional config/acorn.ini and any disc images. The result is a partitioned
 FAT32 image; with --device it is also written to an SD card.
 
---mmb adds an MMB container for MMFS as MMC/BEEB.MMB, with the MMFS ROMs and a
+The MMB container mmc/BEEB.MMB is added by default (--mmb FILE names another,
+--no-mmb leaves it out) as MMC/BEEB.MMB, with the MMFS ROMs and a
 configuration that mounts it. It writes a ROM section for each machine whose
 MMFS ROM is present, and those sections replace the default ROM set of that
 machine: the sideways slots hold only what the section names.
@@ -33,7 +34,7 @@ Usage:
       [--wifi-ssid NAME --wifi-country CC
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
-      [--mmb BEEB.MMB]
+      [--mmb FILE | --no-mmb]
   tools/make_card.py --list
   tools/make_card.py --device /dev/sdX [--yes] [--force-large]
       (builds as you, then runs sudo for the write alone)
@@ -85,6 +86,7 @@ ARMSTUB = "armstub8-rpi4.bin"
 ARMSTUB_SOURCE = ROOT / "external" / "circle" / "boot" / "armstub" / "armstub8.S"
 FIRMWARE_CACHE = ROOT / "build" / "firmware"
 ROM_TREE = ROOT / "roms"
+MMB_DEFAULT = ROOT / "mmc" / "BEEB.MMB"
 # Board, image name on the card, where the build leaves it.
 KERNELS = {
     "pi3": "kernel8.img",
@@ -605,6 +607,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         print("warning: the remote display is on without a password; "
               "anyone on the network can connect (--remote-password sets "
               "one, --remote off disables it)", file=sys.stderr)
+    if args.mmb is None and not args.no_mmb and MMB_DEFAULT.is_file():
+        args.mmb = MMB_DEFAULT
     if args.mmb:
         if not args.mmb.is_file():
             raise CardError(f"{args.mmb}: no such file")
@@ -697,6 +701,16 @@ def mountpoints(node: dict) -> list[str]:
     return found
 
 
+def mounted_nodes(node: dict) -> list[str]:
+    """Device paths of the node and its children that are mounted."""
+    found = [node["path"]] if node.get("path") and (
+        [m for m in node.get("mountpoints") or [] if m]
+        or node.get("mountpoint")) else []
+    for child in node.get("children") or []:
+        found += mounted_nodes(child)
+    return found
+
+
 def check_device(node: dict, force_large: bool = False) -> list[str]:
     """Return the reasons the lsblk node must not be written; empty if safe."""
     reasons = []
@@ -709,12 +723,16 @@ def check_device(node: dict, force_large: bool = False) -> list[str]:
     if system:
         reasons.append("it holds the running system (" + ", ".join(system) + ")")
     elif mounts:
+        unmount = "; ".join(f"udisksctl unmount -b {p}"
+                            for p in mounted_nodes(node))
         reasons.append("it has mounted partitions (" + ", ".join(mounts)
-                       + "); unmount them first")
+                       + "); unmount them first, with: " + unmount)
     if not (_flag(node.get("rm")) or node.get("tran") == "usb"
             or str(node.get("name", "")).startswith("mmcblk")):
         reasons.append("it is not removable, USB or an MMC card")
     size = int(node.get("size") or 0)
+    if size == 0:
+        reasons.append("it has no medium (an empty card reader)")
     if size > MAX_DEVICE_BYTES and not force_large:
         reasons.append(f"it is {size / 1e9:.0f} GB, over 256 GB "
                        "(--force-large to override)")
@@ -834,12 +852,14 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
             left -= len(block)
     if left or check.digest() != digest.digest():
         raise CardError("verification failed: the card does not match the image")
-    print(f"written and verified: {resolved}")
+    print(f"written and verified: {resolved}\n"
+          "Eject the card from the desktop before pulling it; the desktop "
+          "may have mounted it again.")
 
 
 def write_with_sudo(args: argparse.Namespace) -> int:
     """Write the built image with sudo, which only the write needs."""
-    command = ["sudo", sys.executable, str(pathlib.Path(__file__).resolve()),
+    command = ["sudo", sys.executable, "-B", str(pathlib.Path(__file__).resolve()),
                "--write-image", str(args.image), "--device", args.device]
     if args.yes:
         command.append("--yes")
@@ -863,7 +883,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--size-mb", type=int,
                    help="image size (default: 512, plus the MMB)")
     p.add_argument("--mmb", type=pathlib.Path,
-                   help="MMB container for the MMC card (MMFS)")
+                   help="MMB container for the MMC card (MMFS); default: "
+                   "mmc/BEEB.MMB when it exists")
+    p.add_argument("--no-mmb", action="store_true",
+                   help="leave the MMB container off the card")
     p.add_argument("--firmware", type=pathlib.Path,
                    help="folder with the boot files (overlays/ inside it) and "
                    f"{ARMSTUB}")

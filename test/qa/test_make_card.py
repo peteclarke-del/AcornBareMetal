@@ -23,6 +23,7 @@ import wifi_firmware  # noqa: E402
 
 # The repository's own roms/ must not leak into the images these tests build.
 make_card.ROM_TREE = pathlib.Path("/nonexistent/roms")
+make_card.MMB_DEFAULT = pathlib.Path("/nonexistent/BEEB.MMB")
 
 
 def disk(**over) -> dict:
@@ -124,6 +125,16 @@ class DeviceFlow(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(calls, [])
         self.assertIn("unmount", err)
+        self.assertIn("udisksctl unmount -b", err)
+
+    def test_empty_reader_is_refused(self):
+        self.assertTrue(make_card.check_device(disk(size=0)))
+
+    def test_sudo_python_writes_no_bytecode(self):
+        _, calls, _ = self.run_main(
+            ["--device", "/dev/null", "--yes", "--no-prompt"],
+            devices=[disk(path="/dev/null")])
+        self.assertIn("-B", calls[1][:3])
 
     def test_user_builds_then_sudo_writes(self):
         code, calls, _ = self.run_main(
@@ -719,6 +730,30 @@ class Image(unittest.TestCase):
                 volume = fat_image.FatVolume(image)
                 try:
                     found = volume.find("roms/Electron/Plus 1 v1.0.rom")
+                    self.assertEqual(found is not None, wanted)
+                finally:
+                    volume.close()
+
+    def test_repository_mmb_is_the_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            mmb = tmp / "BEEB.MMB"
+            mmb.write_bytes(b"\0" * 4096)
+            fw = tmp / "fw"
+            write_firmware(fw, lambda name: name.encode())
+            kernel = tmp / "kernel8.img"
+            kernel.write_bytes(b"k")
+            for extra, wanted in (([], True), (["--no-mmb"], False)):
+                image = tmp / "card.img"
+                argv = ["--image", str(image), "--size-mb", "64",
+                        "--firmware", str(fw), "--roms", str(tmp),
+                        "--kernel", str(kernel), "--no-prompt"] + extra
+                with mock.patch.object(make_card, "MMB_DEFAULT", mmb), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    make_card.build_image(make_card.parse_args(argv))
+                volume = fat_image.FatVolume(image)
+                try:
+                    found = volume.find("MMC/BEEB.MMB")
                     self.assertEqual(found is not None, wanted)
                 finally:
                     volume.close()
