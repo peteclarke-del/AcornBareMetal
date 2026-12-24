@@ -92,7 +92,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.nav.add(page)
         self.nav.connect("popped", self._popped)
 
-        self.back_button = Gtk.Button(label="Back")
+        self.back_button = Gtk.Button(label="_Back", use_underline=True)
         self.next_button = Gtk.Button(label="Next",
                                       css_classes=["suggested-action"])
         self.back_button.connect("clicked", lambda _b: self.back())
@@ -182,8 +182,18 @@ class MainWindow(Adw.ApplicationWindow):
         else:
             self._show(flow.ORDER[flow.ORDER.index(step) + 1])
 
+    def _popover_has_focus(self) -> bool:
+        """True while a drop-down list or similar is open: Escape closes it
+        and must not also go back a page."""
+        widget = self.get_focus()
+        while widget is not None:
+            if isinstance(widget, Gtk.Popover):
+                return True
+            widget = widget.get_parent()
+        return False
+
     def _key(self, _controller, keyval, _code, _state) -> bool:
-        if self.confirm is not None:
+        if self.confirm is not None or self._popover_has_focus():
             return False
         if keyval == Gdk.KEY_Escape and self.back_button.get_sensitive() \
                 and self.bar.get_visible():

@@ -81,7 +81,7 @@ class NetworkTests(Base):
 
     def test_driver_note_is_shown(self) -> None:
         page = steps.NetworkPage(self.settings, self.changed)
-        self.assertIn("GPL-2-only", page.driver_row.get_subtitle())
+        self.assertIn("GPL-2-only", page.notice.get_description())
 
     def test_remote_off_explains_instead_of_offering_wifi(self) -> None:
         self.settings.remote = False

@@ -96,8 +96,13 @@ class StepPage(Adw.PreferencesPage):
         """Copy the widgets into the settings."""
 
     @staticmethod
-    def button(label: str, callback: Callable[[], None]) -> Gtk.Button:
+    def button(label: str, callback: Callable[[], None],
+               name: str = "") -> Gtk.Button:
+        """A button; name is what a screen reader says when the visible text
+        alone would not tell two of them apart."""
         button = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+        if name:
+            button.update_property([Gtk.AccessibleProperty.LABEL], [name])
         button.connect("clicked", lambda _b: callback())
         return button
 
@@ -120,6 +125,8 @@ class MachinePage(StepPage):
                 first = radio
             else:
                 radio.set_group(first)
+            radio.update_property([Gtk.AccessibleProperty.LABEL],
+                                  [MACHINE_NAMES.get(machine, machine)])
             radio.connect("toggled", self.changed)
             row = Adw.ActionRow(
                 title=MACHINE_NAMES.get(machine, machine),
@@ -190,10 +197,9 @@ class NetworkPage(StepPage):
     intro = "How the Pi reaches your network. Ethernet needs nothing more."
 
     def build(self) -> None:
+        self.notice = notice = Adw.PreferencesGroup(title="Wi-Fi driver", description=DRIVER_NOTE)
         group = Adw.PreferencesGroup()
-        self.driver_row = Adw.SwitchRow(
-            title="Include the Wi-Fi driver", subtitle=DRIVER_NOTE
-        )
+        self.driver_row = Adw.SwitchRow(title="Include the Wi-Fi driver")
         self.connect_row = Adw.ComboRow(
             title="Connect with", model=Gtk.StringList.new(["Ethernet", "Wi-Fi"])
         )
@@ -208,9 +214,11 @@ class NetworkPage(StepPage):
         self.connect_row.connect("notify::selected", self.changed)
         for row in (self.ssid_row, self.passphrase_row, self.country_row):
             row.connect("changed", self.changed)
+        notice.add(self.driver_row)
         for row in (self.connect_row, self.remote_note, self.ssid_row,
-                    self.passphrase_row, self.country_row, self.driver_row):
+                    self.passphrase_row, self.country_row):
             group.add(row)
+        self.add(notice)
         self.add(group)
 
     def sync_from_settings(self) -> None:
@@ -255,12 +263,14 @@ class ContentsPage(StepPage):
     def build(self) -> None:
         group = Adw.PreferencesGroup()
         self.roms_row = Adw.ActionRow(title="ROMs", subtitle_lines=1)
-        self.roms_row.add_suffix(self.button("Change…", self._pick_roms))
-        self.roms_row.add_suffix(self.button("Reset", self._reset_roms))
+        self.roms_row.add_suffix(self.button("Change…", self._pick_roms, "Change ROM folder"))
+        self.roms_row.add_suffix(self.button("Reset", self._reset_roms, "Use the default ROM folder"))
         self.mmb_row = Adw.ActionRow(title="MMB disc collection", subtitle_lines=1)
         self.mmb_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.mmb_switch.update_property([Gtk.AccessibleProperty.LABEL],
+                                        ["Put the MMB disc collection on the card"])
         self.mmb_switch.connect("notify::active", self.changed)
-        self.mmb_row.add_suffix(self.button("Change…", self._pick_mmb))
+        self.mmb_row.add_suffix(self.button("Change…", self._pick_mmb, "Change MMB file"))
         self.mmb_row.add_suffix(self.mmb_switch)
         self.built_row = Adw.SwitchRow(
             title="Use the kernels already built",
@@ -330,12 +340,13 @@ class CardPage(StepPage):
         self.target_row = Adw.ComboRow(title="SD card", use_subtitle=True,
                                        model=Gtk.StringList.new([]))
         self.target_row.connect("notify::selected", self.changed)
-        self.target_row.add_suffix(self.button("Refresh", self.refresh_disks))
+        self.target_row.add_suffix(self.button("Refresh", self.refresh_disks,
+                                                   "Refresh the list of cards"))
         self.refused_row = Adw.ExpanderRow(
             title="Not offered", subtitle="Disks that cannot be written, and why"
         )
         self.image_row = Adw.ActionRow(title="Image file", subtitle_lines=1)
-        self.image_row.add_suffix(self.button("Choose…", self._pick_image))
+        self.image_row.add_suffix(self.button("Choose…", self._pick_image, "Choose the image file"))
         for row in (self.image_switch, self.target_row, self.refused_row,
                     self.image_row):
             group.add(row)

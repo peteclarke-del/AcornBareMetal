@@ -175,7 +175,7 @@ class WindowTests(unittest.TestCase):
         win.next()
         win.next()
         page = win.pages["network"]
-        self.assertIn("GPL-2-only", page.driver_row.get_subtitle())
+        self.assertIn("GPL-2-only", page.notice.get_description())
         page.driver_row.set_active(False)
         self.assertFalse(page.connect_row.get_visible())
 
@@ -209,6 +209,24 @@ class WindowTests(unittest.TestCase):
         win.settings.machine = None
         win._update()
         self.assertFalse(win._key(None, Gdk.KEY_Return, 0, 0))
+
+    def test_escape_in_an_open_drop_down_does_not_go_back(self) -> None:
+        from unittest import mock
+        from gi.repository import Gdk, Gtk
+        win = self.make()
+        win.next()
+        popover = Gtk.Popover(child=Gtk.Label(label="choice"))
+        with mock.patch.object(win, "get_focus",
+                               return_value=popover.get_child()):
+            self.assertFalse(win._key(None, Gdk.KEY_Escape, 0, 0))
+        self.assertEqual(win.step, "remote")
+
+    def test_driver_note_comes_before_the_wi_fi_rows(self) -> None:
+        win = self.make()
+        page = win.pages["network"]
+        order = [w for w in gs.walk(page)
+                 if w in (page.notice, page.ssid_row)]
+        self.assertEqual(order[0], page.notice)
 
     def test_close_while_building_cancels_and_while_writing_refuses(self) -> None:
         win = self.make()
