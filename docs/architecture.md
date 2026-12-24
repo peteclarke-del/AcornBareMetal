@@ -470,8 +470,10 @@ other ROM.
 Other MMFS builds in the release package (`M`, `T`, `E`, `P`, `G` and the
 Pi1MHz `1` build) drive other physical interfaces and are not emulated.
 
-MMFS needs a slot above DFS to become the default filing system at boot. With
-DFS in a higher slot, as on the Master, `*MMFS` selects it.
+MMFS in a slot above DFS is the filing system at boot, but it also claims
+`*DISC`, `*DISK` and `*DRIVE`, so DFS can no longer be reached. The cards
+`make_card.py` writes keep DFS above MMFS, as on the Master: the machine boots
+to DFS and `*MMFS` selects the card.
 
 ### 2.9 Electron
 

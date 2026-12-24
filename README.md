@@ -338,13 +338,15 @@ mmb_protect = 0
 system_rom = OS12.ROM
 font_rom = SAA5050.ROM
 slot15 = BASIC2.ROM
-slot14 = MMFS.ROM
-slot13 = DNFS.ROM
+slot14 = DNFS.ROM
+slot13 = MMFS.ROM
 ```
 
-MMFS must sit above DFS to be the filing system at boot, so on the Model B
-and B+ it takes slot 14 and DFS moves to 13. On the Master 128 the DFS in
-the system ROM is above slot 8, where `MAMMFS.ROM` goes, so type `*MMFS`.
+The machine boots to DFS and `*MMFS` selects the card; `*DISC` goes back to
+the disc drives. MMFS in a slot above DFS would be the filing system at boot
+but would also take `*DISC`, `*DISK` and `*DRIVE`, leaving disc images in the
+drives unreadable. On the Master 128 the DFS in the system ROM is above slot
+8, where `MAMMFS.ROM` goes, so it works the same way.
 The menu's "MMC card" row browses the SD card for a file ending `.MMB` (Delete
 takes the card out), and "Write protect" below it stops MMFS writing; both
 take effect with "Apply and reset". `tools/make_card.py` writes all of the

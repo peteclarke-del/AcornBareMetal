@@ -47,20 +47,22 @@ MMB_MAX_BYTES = 0x7FFFFFFF
 
 
 def mmb_sections(present: set[str]) -> list[str]:
-    """Config lines that put MMFS in each machine's sideways slots. MMFS
-    sits above DFS so that it is the filing system at boot; the Electron
-    gets the AP5 that its user port card needs; the Master's DFS
-    is in the system ROM, above slot 8, so there *MMFS selects it. Machines
-    whose MMFS ROM is not on the card keep the default ROM set."""
+    """Config lines that put MMFS in each machine's sideways slots. DFS
+    stays above MMFS, so the machine boots to DFS with the disc drives
+    usable and *MMFS selects the card; MMFS above DFS would take *DISC as
+    well and leave the drives unreachable. The Master's DFS is in the system
+    ROM, above slot 8. The Electron gets the AP5 that its user port card
+    needs. Machines whose MMFS ROM is not on the card keep the default ROM
+    set."""
     def slots(entries: list[tuple[int, str]]) -> list[str]:
         return [f"slot{n} = {name}" for n, name in entries
                 if name == "ram" or name in present]
 
     lines: list[str] = []
     sections = [
-        ("modelb", "OS12.ROM", [(15, "BASIC2.ROM"), (14, "MMFS.ROM"),
-                                (13, "DNFS.ROM")], "MMFS.ROM"),
-        ("bplus", "BPOS2.ROM", [(14, "MMFS.ROM"), (13, "DFS223.ROM")],
+        ("modelb", "OS12.ROM", [(15, "BASIC2.ROM"), (14, "DNFS.ROM"),
+                                (13, "MMFS.ROM")], "MMFS.ROM"),
+        ("bplus", "BPOS2.ROM", [(14, "DFS223.ROM"), (13, "MMFS.ROM")],
          "MMFS.ROM"),
         ("master128", "MOS320.ROM", [(7, "ram"), (6, "ram"), (5, "ram"),
                                      (4, "ram"), (8, "MAMMFS.ROM")],

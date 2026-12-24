@@ -1,5 +1,5 @@
-# MMFS in a higher slot than DFS takes the filing system at boot; *DISC
-# switches to DFS and *MMFS back.
+# MMFS in a higher slot than DFS takes the filing system at boot. It also
+# answers *DISC, so DFS cannot be reached; *MMFS keeps MMFS selected.
 id: storage.mmc.modelb_dfs_coexist
 tags: storage, mmc, mmfs, dfs, modelb
 model: modelb
