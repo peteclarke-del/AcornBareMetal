@@ -213,7 +213,8 @@ make qemu-pi4                              # start the Pi 4 image in QEMU's rasp
 driver, which is GPL-2-only code (see [Licence](#licence)). Those kernels and
 any card built from them are for your own use. For a kernel or card to give to
 others, use `make release-kernels` or `tools/make_card.py --no-wifi-driver`;
-both leave the driver out and check the result. Every kernel logs
+both leave the driver out. `make release-kernels` also checks the
+built ELF for the driver's symbols. Every kernel logs
 `network: Wi-Fi driver built in` or `not built in` at start-up.
 
 [docs/pi-phase0.md](docs/pi-phase0.md) covers the toolchain, SD card layout
@@ -271,7 +272,8 @@ passphrase and the country code. The answers go into `config/acorn.ini`; the
 Wi-Fi network goes into `config/wpa_supplicant.conf` as a key hash, never the
 passphrase, with the chip's firmware under `firmware/`. The Wi-Fi questions and
 firmware are left out when the kernels have no Wi-Fi driver (`--no-wifi-driver`,
-or prebuilt kernels without it). `--no-prompt` skips the questions, and nothing is asked when input or output is not a terminal. A card
+or prebuilt kernels without it). `--no-prompt` skips the questions, and
+nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
 

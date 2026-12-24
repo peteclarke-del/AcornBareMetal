@@ -123,7 +123,7 @@ tools/make_card.py --no-wifi-driver  # a card image built from such kernels
 ```
 
 `WIFI_DRIVER=0 tools/build_pi_phase0.sh build/circle-pi4` builds one kernel
-this way. Kernels without the driver are staged in
+this way (the setting is 0 or 1; anything else is an error). Kernels without the driver are staged in
 `build/pi-phase0-<board>-nowifi/`, apart from the others. `make
 release-kernels` then runs `tools/check_wifi_driver.py`, which fails if a
 kernel carries the driver's symbols or a marker saying it is built in. Every
@@ -135,4 +135,5 @@ A kernel without the driver runs the remote display over Ethernet. With
 Wi-Fi network is ignored. `make_card.py` reads the marker of kernels given
 with `--kernel*`, and asks the Wi-Fi questions and copies the firmware only
 when the driver is in; `--no-wifi-driver` refuses the Wi-Fi options and any
-kernel that has the driver.
+kernel whose marker says the driver is in. It trusts the marker, so give it
+kernels from `make release-kernels`.
