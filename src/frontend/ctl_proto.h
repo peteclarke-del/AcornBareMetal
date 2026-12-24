@@ -71,13 +71,16 @@ enum
     CTL_XFER_NONE,
     CTL_XFER_GET,
     CTL_XFER_CRC,
-    CTL_XFER_PUT
+    CTL_XFER_PUT,
+    CTL_XFER_BASIC_GET,
+    CTL_XFER_BASIC_PUT
 };
 
 typedef struct
 {
     uint8_t kind;
     uint8_t have_expect;
+    uint8_t options; /* basic put: version, escapes, run */
     uint32_t crc;
     uint32_t expect;
     uint64_t remaining;
@@ -109,6 +112,7 @@ extern const ctl_command_t ctl_machine_commands[];
 extern const ctl_command_t ctl_run_commands[];
 extern const ctl_command_t ctl_debug_commands[];
 extern const ctl_command_t ctl_files_commands[];
+extern const ctl_command_t ctl_basic_commands[];
 
 /* watch add|del|list|clear, called by the Elkulator watch command. */
 int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv);
@@ -167,6 +171,10 @@ void ctl_proto_pump(ctl_proto_t *p);
 void ctl_files_abort(ctl_proto_t *p);
 /* True while a file transfer is running. */
 int ctl_proto_transferring(const ctl_proto_t *p);
+
+void ctl_basic_pump(ctl_proto_t *p);
+size_t ctl_basic_put_data(ctl_proto_t *p, const uint8_t *data, size_t len);
+void ctl_basic_abort(ctl_proto_t *p);
 
 uint32_t ctl_crc32_update(uint32_t crc, const void *data, size_t len);
 void ctl_files_finish_put(ctl_proto_t *p);

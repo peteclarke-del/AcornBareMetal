@@ -91,6 +91,58 @@ class ControlTests(unittest.TestCase):
         self.addCleanup(c.close)
         return c
 
+    def basic_ready(self, c: Client) -> None:
+        """Fake the BASIC zero page: PAGE &0E00, HIMEM &8000."""
+        self.assertEqual(c.ask("pause"), "ok")
+        for _ in range(100):
+            if c.ask("status").split()[2] == "state=paused":
+                break
+            time.sleep(0.02)
+        self.assertEqual(c.ask("poke 18 0E"), "ok")
+        self.assertEqual(c.ask("poke 06 00 80"), "ok")
+        self.assertEqual(c.ask("poke 480 FF FF"), "ok")
+
+    def send_basic(self, c: Client, text: bytes, *options: str) -> str:
+        reply = c.ask(" ".join(("basic put", str(len(text)), *options)))
+        if reply != "ok go":
+            return reply
+        c.sock.sendall(text)
+        return c.line()
+
+    def test_basic_put_and_get(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        listing = b'10PRINT"HI"\r\n20GOTO10\r\n'
+        self.assertEqual(c.ask("basic put 5"), "err 5 pause the machine first, or use force")
+        self.basic_ready(c)
+        self.assertEqual(self.send_basic(c, listing), "ok page=0E00 top=0E14 bytes=20")
+        self.assertEqual(c.ask("peek 0E00 20"),
+                         "0D000A09F122484922" "0D001409E58D544A40" "0DFF")
+        info = c.ask("basic info").split()
+        self.assertEqual(info[:3], ["ok", "basic=2", "page=0E00"])
+        self.assertIn("top=0E14", info)
+        self.assertIn("lomem=0E14", info)
+        self.assertEqual(c.ask("peek 480 2"), "0000")
+        self.assertEqual(c.ask("basic get"), "data 21")
+        text = c.exact(22)
+        self.assertEqual(text, b'10PRINT"HI"\n20GOTO10\n\n')
+        self.assertEqual(c.ask("basic get 20-20"), "data 9")
+        self.assertEqual(c.exact(10), b"20GOTO10\n\n")
+        self.assertEqual(c.ask("basic new"), "ok")
+        self.assertEqual(c.ask("ping"), "ok")
+
+    def test_basic_errors(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.basic_ready(c)
+        reply = self.send_basic(c, b"10PRINT\n32768X\n")
+        self.assertEqual(reply, "err 2 line 2: bad or missing line number")
+        self.assertEqual(self.send_basic(c, b"10X\n", "force", "raw"),
+                         "ok page=0E00 top=0E07 bytes=7")
+        self.assertEqual(c.ask("poke 06 10 0E"), "ok")
+        self.assertEqual(self.send_basic(c, b"10PRINT\n"), "err 4 program too large")
+        self.assertEqual(c.ask("basic frob"), "err 2 basic info|get|put|type|new|run")
+
     def test_hello_and_session(self) -> None:
         port, _ = self.start()
         c = self.client(port)

@@ -1,7 +1,9 @@
 /* Serves a synthetic machine over the control protocol on 127.0.0.1, for the
  * protocol tests: the same ctl_proto.c as the firmware, with its operations
  * filled from an acorn_machine. The ROM is a small loop that counts into &70.
- * Usage: ctl_host_server PORT ROOT [--electron] [--password PW]. ROOT is the
+ * Usage: ctl_host_server PORT ROOT [--electron] [--password PW] [--os FILE]
+ * [--rom SLOT:FILE] [--speed N]. --os and --rom load real ROM images in place of
+ * the loop and run N fields for each 20 ms. ROOT is the
  * directory standing in for the card. The server runs until it is killed. */
 #include "acorn_machine.h"
 #include "ctl_bmp.h"
@@ -38,6 +40,49 @@ static const char *root;
 static const char *password;
 static int is_electron;
 static client_t clients[MAX_CLIENTS];
+static const char *os_path;
+static const char *rom_args[16];
+static int rom_count;
+static int speed = 1;
+
+static size_t read_file(const char *path, uint8_t *buf, size_t cap)
+{
+    FILE *f = fopen(path, "rb");
+    size_t n;
+
+    if (f == NULL)
+    {
+        perror(path);
+        exit(1);
+    }
+    n = fread(buf, 1, cap, f);
+    fclose(f);
+    return n;
+}
+
+/* Real images: the OS, then each sideways ROM as SLOT:FILE. */
+static void load_images(void)
+{
+    static uint8_t image[0x8000];
+    int i;
+
+    acorn_machine_load_system_rom(machine, image,
+                                  read_file(os_path, image, sizeof image));
+    for (i = 0; i < rom_count; i++)
+    {
+        int slot = atoi(rom_args[i]);
+        const char *colon = strchr(rom_args[i], ':');
+        size_t n;
+
+        if (colon == NULL)
+        {
+            exit(2);
+        }
+        n = read_file(colon + 1, image, sizeof image);
+        acorn_machine_set_slot_rom(machine, slot, image, n);
+    }
+    acorn_machine_reset(machine, BBC_MACHINE_RESET_COLD);
+}
 
 /* OS: LDX #0; loop: INX; STX &70; LDA &70; JMP loop. */
 static void load_rom(void)
@@ -200,20 +245,39 @@ int main(int argc, char **argv)
         {
             is_electron = 1;
         }
+        else if (strcmp(argv[i], "--os") == 0 && i + 1 < argc)
+        {
+            os_path = argv[++i];
+        }
+        else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc && rom_count < 16)
+        {
+            rom_args[rom_count++] = argv[++i];
+        }
+        else if (strcmp(argv[i], "--speed") == 0 && i + 1 < argc)
+        {
+            speed = atoi(argv[++i]);
+        }
         else if (strcmp(argv[i], "--password") == 0 && i + 1 < argc)
         {
             password = argv[++i];
         }
     }
     machine = acorn_machine_create(is_electron ? ACORN_ELECTRON : ACORN_BBC);
-    ctl_session_init(&session, "host", "debug");
+    ctl_session_init(&session, "host", "debug,basic");
     ctl_session_fill_ops(&ops);
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;
     ctl_host_card_root(root);
     ops.card = &ctl_host_card;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
-    load_rom();
+    if (os_path != NULL)
+    {
+        load_images();
+    }
+    else
+    {
+        load_rom();
+    }
     for (int i = 0; i < MAX_CLIENTS; i++)
     {
         clients[i].fd = -1;
@@ -295,7 +359,10 @@ int main(int argc, char **argv)
         if (elapsed >= FIELD_MS)
         {
             last = now;
-            ctl_session_field(&session);
+            for (int f = 0; f < speed; f++)
+            {
+                ctl_session_field(&session);
+            }
         }
         ctl_hub_poll(&session.hub, op_now_ms(NULL));
         for (int i = 0; i < MAX_CLIENTS; i++)

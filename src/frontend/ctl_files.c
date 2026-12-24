@@ -362,6 +362,7 @@ size_t ctl_files_put_data(ctl_proto_t *p, const uint8_t *data, size_t len)
 
 void ctl_files_abort(ctl_proto_t *p)
 {
+    ctl_basic_abort(p);
     if (p->xfer.kind == CTL_XFER_PUT && card(p) != NULL)
     {
         card(p)->write_close(p->user, 0);
@@ -376,6 +377,11 @@ void ctl_proto_pump(ctl_proto_t *p)
     size_t n;
     int got;
 
+    if (p->xfer.kind == CTL_XFER_BASIC_GET)
+    {
+        ctl_basic_pump(p);
+        return;
+    }
     if ((p->xfer.kind != CTL_XFER_GET && p->xfer.kind != CTL_XFER_CRC) ||
         card(p) == NULL)
     {

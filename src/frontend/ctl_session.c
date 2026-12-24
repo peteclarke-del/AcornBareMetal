@@ -150,6 +150,17 @@ static int op_key(void *user, const char *name, int down)
     return acorn_machine_key_named(s->machine, name, down) == 0 ? 0 : CTL_E_ARG;
 }
 
+static int op_type_text(void *user, const char *text)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_type_text(s->machine, text) == 0 ? 0 : CTL_E_ARG;
+}
+
 static int op_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
 {
     ctl_session_t *s = user;
@@ -239,6 +250,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->peek = op_peek;
     ops->poke = op_poke;
     ops->key = op_key;
+    ops->type_text = op_type_text;
     ops->watch_set = op_watch_set;
     ops->watched = op_watched;
     ops->pause = op_pause;

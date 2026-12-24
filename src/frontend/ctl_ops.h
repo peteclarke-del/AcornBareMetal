@@ -116,6 +116,8 @@ typedef struct ctl_ops
     /* The breakpoint and watchpoint tables, or NULL without a machine. */
     acorn_debug_t *(*debug)(void *user);
     uint32_t (*now_ms)(void *user);
+    /* Type text as key presses: CR is Return. Queues; does not wait. */
+    int (*type_text)(void *user, const char *text);
     /* Write the screen as a BMP to a card path. */
     int (*shot)(void *user, const char *path);
     /* The card, or NULL when the file commands are not offered. */

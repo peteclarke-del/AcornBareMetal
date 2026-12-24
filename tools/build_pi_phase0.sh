@@ -130,6 +130,9 @@ OBJS := \\
 	src/frontend/ctl_session.o \\
 	src/frontend/ctl_path.o \\
 	src/frontend/ctl_files.o \\
+	src/frontend/ctl_basic.o \\
+	src/frontend/basic_tok.o \\
+	src/frontend/basic_tokens.o \\
 	src/frontend/dis6502.o \\
 	src/frontend/rfb_server.o \\
 	src/frontend/vnc_des.o \\

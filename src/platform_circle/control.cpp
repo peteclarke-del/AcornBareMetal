@@ -411,7 +411,7 @@ static void init_once(void)
 
     if (!initialised) {
         initialised = 1;
-        ctl_session_init(&s_session, "1", "debug");
+        ctl_session_init(&s_session, "1", "debug,basic");
         ctl_session_fill_ops(&s_ops);
         s_ops.now_ms = op_now_ms;
         card_init();
