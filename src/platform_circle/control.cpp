@@ -1,5 +1,7 @@
 #include "control.h"
 
+#include "live.h"
+
 #include "circle_hal.h"
 #include "format.h"
 
@@ -23,7 +25,7 @@ extern "C" {
 #define MAX_CONNECTIONS CTL_MAX_CLIENTS
 #define LOGIN_MS 5000u
 #define LINE_MS 30000u
-#define RECEIVE_SIZE 512u
+#define RECEIVE_SIZE 2048u
 #define SEND_CHUNK 1400u
 
 static bbc_config_control_t s_cfg;
@@ -39,6 +41,120 @@ static int s_enabled;
 
 class control_conn;
 static control_conn *s_conns[MAX_CONNECTIONS];
+
+/* The card, for the file commands. Each call touches the card once, so a
+ * transfer costs the live loop one short wait per pass. */
+struct list_context {
+    ctl_dir_emit_t emit;
+    void *ctx;
+};
+
+static void list_entry(void *context, const char *name, int is_dir,
+                       uint32_t size)
+{
+    list_context *l = (list_context *)context;
+    ctl_dirent_t e;
+    size_t n = strlen(name);
+
+    if (n >= sizeof(e.name)) {
+        return;
+    }
+    memset(&e, 0, sizeof(e));
+    memcpy(e.name, name, n);
+    e.size = size;
+    e.is_dir = is_dir ? 1 : 0;
+    (void)l->emit(l->ctx, &e);
+}
+
+static int card_list(void *, const char *path, ctl_dir_emit_t emit, void *ctx)
+{
+    list_context l = {emit, ctx};
+
+    return bbc_circle_list_dir(path, list_entry, &l) >= 0 ? 0 : CTL_E_NOT_FOUND;
+}
+
+static int card_stat(void *, const char *path, ctl_dirent_t *out)
+{
+    uint64_t size;
+    int dir;
+
+    if (bbc_circle_stat(path, &size, &dir) != 0) {
+        return CTL_E_NOT_FOUND;
+    }
+    memset(out, 0, sizeof(*out));
+    out->size = size > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)size;
+    out->is_dir = dir ? 1 : 0;
+    return 0;
+}
+
+static int card_read(void *, const char *path, uint64_t offset, void *buf,
+                     size_t len)
+{
+    return bbc_circle_read_at(path, offset, buf, len);
+}
+
+static int card_write_open(void *, const char *path, uint64_t)
+{
+    return bbc_circle_wopen(path) == 0 ? 0 : CTL_E_BUSY;
+}
+
+static int card_write(void *, const void *data, size_t len)
+{
+    return bbc_circle_wwrite(data, len) == 0 ? 0 : CTL_E_CARD;
+}
+
+static int card_write_close(void *, int commit)
+{
+    return bbc_circle_wclose(commit) == 0 ? 0 : CTL_E_CARD;
+}
+
+static int card_remove(void *, const char *path)
+{
+    return bbc_circle_delete_file(path) == 0 ? 0 : CTL_E_NOT_FOUND;
+}
+
+static int card_rename(void *, const char *from, const char *to)
+{
+    return bbc_circle_rename(from, to) == 0 ? 0 : CTL_E_NOT_FOUND;
+}
+
+static int card_make_dir(void *, const char *path)
+{
+    return bbc_circle_make_dir(path) == 0 ? 0 : CTL_E_CARD;
+}
+
+static int card_free(void *, uint64_t *bytes)
+{
+    return bbc_circle_free_space(bytes) == 0 ? 0 : CTL_E_CARD;
+}
+
+static const char *card_held(void *, const char *path)
+{
+    return bbc_live_holds(path);
+}
+
+static void card_flush(void *, const char *path)
+{
+    bbc_live_flush(path);
+}
+
+static ctl_card_ops_t s_card = {};
+
+static void card_init(void)
+{
+    s_card.list = card_list;
+    s_card.stat = card_stat;
+    s_card.read = card_read;
+    s_card.write_open = card_write_open;
+    s_card.write = card_write;
+    s_card.write_close = card_write_close;
+    s_card.remove = card_remove;
+    s_card.rename = card_rename;
+    s_card.make_dir = card_make_dir;
+    s_card.free_space = card_free;
+    s_card.held = card_held;
+    s_card.flush = card_flush;
+}
 
 static uint32_t now_ms(void)
 {
@@ -145,6 +261,7 @@ public:
                 memmove(pending, pending + used, pending_len - used);
                 pending_len -= used;
             }
+            ctl_proto_pump(&m_proto);
             if (m_proto.auth_failures != failures) {
                 ctl_authfail_record(&s_fails, m_address, now);
                 log_text("control: login failed from %s", address_text());
@@ -179,6 +296,7 @@ public:
                 break;
             }
         }
+        ctl_files_abort(&m_proto);
         ctl_hub_remove(&s_session.hub, &m_proto);
         for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
             if (s_conns[i] == this) {
@@ -296,6 +414,8 @@ static void init_once(void)
         ctl_session_init(&s_session, "1", "debug");
         ctl_session_fill_ops(&s_ops);
         s_ops.now_ms = op_now_ms;
+        card_init();
+        s_ops.card = &s_card;
     }
 }
 
@@ -304,6 +424,7 @@ void bbc_control_configure(const bbc_config_control_t &control,
 {
     init_once();
     s_cfg = control;
+    s_card.firmware_ok = control.firmware;
     s_net_settings = net;
     bbc_snprintf(s_password, sizeof(s_password), "%s", control.password);
     s_enabled = 0;

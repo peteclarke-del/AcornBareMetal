@@ -60,6 +60,38 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 Conditions use `A X Y S PC P`, `@ADDR`, numbers (bare digits are hex, `#` is
 decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 
+## Card files
+
+`ls`, `stat`, `get`, `crc`, `put`, `rm`, `rmdir`, `mv`, `mkdir`, `df` and `sync`
+work on the SD card. Paths are relative to the card root with `/`
+separators. A path is refused (error 10) if it has a leading `/`, a drive
+letter, `..` or `.` components, a backslash, control characters, `~`, a
+trailing dot or space, or ends in `.part`.
+
+| Command | Reply |
+| --- | --- |
+| `ls [PATH [SKIP]]` | A payload of `NAME<TAB>SIZE<TAB>f\|d` lines after a `# next=N` line; N is the SKIP to ask for more, or 0. |
+| `stat PATH` | `ok size=N type=f\|d` |
+| `get PATH [OFFSET [LENGTH]]` | `data N`, the bytes, a newline. |
+| `crc PATH` | `ok crc=HHHHHHHH size=N` (CRC-32). |
+| `put PATH SIZE [CRC]` | `ok go`; send SIZE bytes; then `ok size=N crc=HHHHHHHH`. |
+| `mv FROM TO`, `rm PATH`, `rmdir PATH`, `mkdir PATH` | `ok` |
+| `df` | `ok free=BYTES` |
+| `sync` | `ok` once pending card writes are done. |
+
+`put` writes `PATH.part` and renames it over the old file when the sizes and
+the optional CRC match, so a dropped or bad transfer leaves the old file whole.
+One put runs at a time. A disc image mounted in a drive, or the MMB, cannot be
+replaced, removed or renamed (error 6): eject it first. `get` of a mounted
+disc saves its pending writes first. `config/wpa_supplicant.conf` and
+`config/acorn.ini` cannot be read; the Wi-Fi file cannot be moved. Boot files
+(`kernel*.img`, `config.txt`, `cmdline.txt`, `*.bin`, `*.dat`, `*.dtb`,
+`armstub*`, `overlays/`, `firmware/`) cannot be changed unless
+`control_firmware = on`.
+
+Each pass of a transfer reads or writes at most 2 KB, between the machine's
+fields, so a transfer never holds the machine up for more than one card access.
+
 While the machine is stopped the picture stays as it was, the sound is silent,
 and the menu and the remote display keep working. Switching the control port
 off, or changing the machine, clears all breakpoints and releases a stopped

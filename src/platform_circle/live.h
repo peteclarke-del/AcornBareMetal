@@ -21,4 +21,9 @@ struct bbc_live_devices {
  * the card has no MOS ROM. */
 void bbc_live_run(const bbc_live_devices &devices);
 
+/* The control port asks which card path the machine holds (text saying why,
+ * or null) and has a disc or the MMB saved before the file is read. */
+const char *bbc_live_holds(const char *path);
+void bbc_live_flush(const char *path);
+
 #endif

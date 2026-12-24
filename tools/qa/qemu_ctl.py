@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
@@ -47,6 +48,15 @@ class Ctl:
             self.buf += data
         text, self.buf = self.buf.split(b"\n", 1)
         return text.decode()
+
+    def exact(self, size: int) -> bytes:
+        while len(self.buf) < size:
+            data = self.sock.recv(65536)
+            if not data:
+                raise EOFError("connection closed")
+            self.buf += data
+        out, self.buf = self.buf[:size], self.buf[size:]
+        return out
 
     def ask(self, command: str) -> str:
         self.sock.sendall(command.encode() + b"\n")
@@ -92,6 +102,27 @@ def expect(what: str, ok: bool, got: str = "") -> None:
     print(f"ok: {what}")
 
 
+def files(ctl: Ctl) -> None:
+    data = bytes((i * 7 + 1) & 0xFF for i in range(20000))
+    crc = "%08X" % (zlib.crc32(data) & 0xFFFFFFFF)
+    expect("mkdir", ctl.ask("mkdir SCRATCH") == "ok")
+    ctl.sock.sendall(b"put SCRATCH/DATA.BIN %d %s\n" % (len(data), crc.encode()))
+    expect("put accepted", ctl.line() == "ok go")
+    ctl.sock.sendall(data)
+    reply = ctl.line()
+    expect("put checked", reply == f"ok size={len(data)} crc={crc}", reply)
+    expect("stat", ctl.ask("stat SCRATCH/DATA.BIN") ==
+           f"ok size={len(data)} type=f")
+    reply = ctl.ask("crc SCRATCH/DATA.BIN")
+    expect("crc", reply == f"ok crc={crc} size={len(data)}", reply)
+    head = ctl.ask("get SCRATCH/DATA.BIN")
+    expect("get header", head == f"data {len(data)}", head)
+    expect("get bytes", ctl.exact(len(data) + 1) == data + b"\n")
+    expect("refused path", ctl.ask("get ../x").startswith("err 10"))
+    expect("rm", ctl.ask("rm SCRATCH/DATA.BIN") == "ok")
+    expect("rmdir", ctl.ask("rmdir SCRATCH") == "ok")
+
+
 def drive(machine: qemu_vnc.Machine, port: int) -> None:
     machine.wait_for("live: BBC Model B running", timeout=600)
     machine.wait_for("control: listening", timeout=120)
@@ -127,6 +158,7 @@ def drive(machine: qemu_vnc.Machine, port: int) -> None:
         expect("a resume event", got == "! resumed", got)
         time.sleep(1)
         expect("the machine runs again", "state=running" in ctl.ask("status"))
+        files(ctl)
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()

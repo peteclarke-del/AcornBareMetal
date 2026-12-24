@@ -1445,6 +1445,58 @@ static void remote_info(void)
     }
 }
 
+/* Card paths the running machine holds open, for the control port. */
+static int same_path(const char *a, const char *b)
+{
+    while (*a == '/') {
+        a++;
+    }
+    while (*b == '/') {
+        b++;
+    }
+    for (; *a != '\0' && *b != '\0'; a++, b++) {
+        char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a;
+        char y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+
+        if (x != y) {
+            return 0;
+        }
+    }
+    return *a == *b;
+}
+
+const char *bbc_live_holds(const char *path)
+{
+    static char text[48];
+
+    for (int d = 0; d < BBC_CONFIG_DRIVES; d++) {
+        if (s_config.drive[d].path[0] != '\0' &&
+            same_path(path, s_config.drive[d].path)) {
+            bbc_snprintf(text, sizeof(text), "mounted in drive %d; eject first",
+                         d);
+            return text;
+        }
+    }
+    if (s_config.mmb.path[0] != '\0' && same_path(path, s_config.mmb.path)) {
+        return "in use as the MMB; detach it first";
+    }
+    return nullptr;
+}
+
+void bbc_live_flush(const char *path)
+{
+    for (int d = 0; d < BBC_CONFIG_DRIVES; d++) {
+        if (s_config.drive[d].path[0] != '\0' &&
+            same_path(path, s_config.drive[d].path)) {
+            (void)flush_disc(d);
+        }
+    }
+    if (s_config.mmb.path[0] != '\0' && same_path(path, s_config.mmb.path)) {
+        flush_mmb();
+        (void)drain_mmb();
+    }
+}
+
 /* Start or stop the remote display as the running settings say. A static
  * address needs the address and netmask; the gateway and DNS server are
  * optional. */

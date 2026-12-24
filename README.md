@@ -172,7 +172,8 @@ menu switches between them.
   once it has passed the password check when one is set.
 - A control port (off by default, password protected) lets a client on the
   network stop the machine, step it, set breakpoints and watchpoints, and read
-  and write registers and memory; see [docs/control.md](docs/control.md).
+  and write registers and memory, and move files on the SD card; see
+  [docs/control.md](docs/control.md).
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
   generated FAT32 volume. The scenario harness mounts one with `insert mmc`;

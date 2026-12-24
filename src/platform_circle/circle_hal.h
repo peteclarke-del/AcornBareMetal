@@ -96,6 +96,21 @@ int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
 int bbc_circle_make_dir(const char *path);
 int bbc_circle_delete_file(const char *path);
 
+/* Size and kind of a file or folder; 0 on success. */
+int bbc_circle_stat(const char *path, uint64_t *size, int *is_dir);
+int bbc_circle_rename(const char *from, const char *to);
+/* Free bytes on the card; 0 on success. */
+int bbc_circle_free_space(uint64_t *bytes);
+/* Read len bytes at offset of a file; the bytes read, or -1. */
+int bbc_circle_read_at(const char *path, uint64_t offset, void *buf,
+                       size_t len);
+/* One streaming writer: bbc_circle_wopen starts a new file (replacing it
+ * only at bbc_circle_wclose with commit set), bbc_circle_wwrite appends.
+ * Each call touches the card once. 0 on success. */
+int bbc_circle_wopen(const char *path);
+int bbc_circle_wwrite(const void *data, size_t len);
+int bbc_circle_wclose(int commit);
+
 /* Run fn on core 3 while the live machine runs. It is called repeatedly
  * until the image finishes and returns non-zero when it found work, so that
  * core 3 sleeps once every worker is idle; bbc_circle_wake_worker sends the

@@ -334,6 +334,117 @@ extern "C" int bbc_circle_delete_file(const char *path)
     return f_unlink(full) == FR_OK ? 0 : -1;
 }
 
+extern "C" int bbc_circle_stat(const char *path, uint64_t *size, int *is_dir)
+{
+    char full[BBC_CIRCLE_PATH_MAX + 8];
+    FILINFO info;
+
+    if (*path == '\0') {
+        *size = 0;
+        *is_dir = 1;
+        return bbc_circle_sd_mount() ? 0 : -1;
+    }
+    if (ready_path(path, full, sizeof(full)) != 0 ||
+        f_stat(full, &info) != FR_OK) {
+        return -1;
+    }
+    *size = info.fsize;
+    *is_dir = (info.fattrib & AM_DIR) != 0;
+    return 0;
+}
+
+extern "C" int bbc_circle_rename(const char *from, const char *to)
+{
+    char a[BBC_CIRCLE_PATH_MAX + 8];
+    char b[BBC_CIRCLE_PATH_MAX + 8];
+
+    if (ready_path(from, a, sizeof(a)) != 0 ||
+        volume_path(to, b, sizeof(b)) != 0) {
+        return -1;
+    }
+    return f_rename(a, b) == FR_OK ? 0 : -1;
+}
+
+extern "C" int bbc_circle_free_space(uint64_t *bytes)
+{
+    DWORD clusters = 0;
+    FATFS *fs = nullptr;
+
+    if (!bbc_circle_sd_mount() || f_getfree("SD:", &clusters, &fs) != FR_OK) {
+        return -1;
+    }
+    *bytes = (uint64_t)clusters * fs->csize * 512u;
+    return 0;
+}
+
+extern "C" int bbc_circle_read_at(const char *path, uint64_t offset, void *buf,
+                                  size_t len)
+{
+    char full[BBC_CIRCLE_PATH_MAX + 8];
+    FIL file;
+    UINT got = 0;
+    int ok;
+
+    if (ready_path(path, full, sizeof(full)) != 0 ||
+        f_open(&file, full, FA_READ) != FR_OK) {
+        return -1;
+    }
+    ok = f_lseek(&file, (FSIZE_t)offset) == FR_OK &&
+         f_read(&file, buf, (UINT)len, &got) == FR_OK;
+    (void)f_close(&file);
+    return ok ? (int)got : -1;
+}
+
+static FIL s_wr;
+static int s_wr_open;
+static char s_wr_temp[BBC_CIRCLE_PATH_MAX + 12];
+static char s_wr_final[BBC_CIRCLE_PATH_MAX + 8];
+
+extern "C" int bbc_circle_wopen(const char *path)
+{
+    if (s_wr_open || ready_path(path, s_wr_final, sizeof(s_wr_final)) != 0) {
+        return -1;
+    }
+    bbc_snprintf(s_wr_temp, sizeof(s_wr_temp), "%s.part", s_wr_final);
+    if (f_open(&s_wr, s_wr_temp, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+        return -1;
+    }
+    s_wr_open = 1;
+    return 0;
+}
+
+extern "C" int bbc_circle_wwrite(const void *data, size_t len)
+{
+    UINT put = 0;
+
+    return s_wr_open && f_write(&s_wr, data, (UINT)len, &put) == FR_OK &&
+                   put == (UINT)len
+               ? 0
+               : -1;
+}
+
+extern "C" int bbc_circle_wclose(int commit)
+{
+    FRESULT r;
+    int ok;
+
+    if (!s_wr_open) {
+        return 0;
+    }
+    s_wr_open = 0;
+    ok = f_close(&s_wr) == FR_OK;
+    if (!commit || !ok) {
+        (void)f_unlink(s_wr_temp);
+        return ok ? 0 : -1;
+    }
+    r = f_unlink(s_wr_final);
+    if (r != FR_OK && r != FR_NO_FILE) {
+        (void)f_unlink(s_wr_temp);
+        return -1;
+    }
+    return f_rename(s_wr_temp, s_wr_final) == FR_OK ? 0 : -1;
+}
+
 extern "C" void bbc_circle_report_finish(void)
 {
     if (s_out_open) {
