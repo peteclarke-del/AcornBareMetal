@@ -905,8 +905,10 @@ static void test_insert_rom(void)
     choose("Sideways ROMs/RAM");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(menu.slot_count == BBC_MACHINE_SLOT_COUNT - 2);
-    CHECK(!screen_has("Slot 9") && !screen_has("Slot 8"));
+    /* Nor are 0 to 3, which only a cartridge provides. */
+    CHECK(menu.slot_count == BBC_MACHINE_SLOT_COUNT - 6);
+    CHECK(!screen_has("Slot 9") && !screen_has("Slot 8") &&
+          !screen_has("Slot 3"));
     CHECK(has_row("Slot 12", "Plus 1") && has_row("Slot 10", "BASIC"));
 }
 

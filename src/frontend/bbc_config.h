@@ -217,6 +217,12 @@ typedef enum
 } bbc_slot_rule_t;
 
 bbc_slot_rule_t bbc_config_slot_rule(bbc_model_t model, int slot);
+/* The rule with what is fitted taken into account: a slot nothing provides
+ * (the Electron's banks 0 to 3 with no cartridge, the B+'s 0 and 1 without
+ * the 128K) or that a board holds as RAM is LOCKED, and *why says so. */
+bbc_slot_rule_t bbc_config_slot_rule_for(const bbc_config_model_t *m,
+                                         bbc_model_t model, int slot,
+                                         const char **why);
 /* What the hardware calls a slot ("Plus 1", "BASIC", "keyboard and ULA"),
  * or NULL. */
 const char *bbc_config_slot_label(bbc_model_t model, int slot);

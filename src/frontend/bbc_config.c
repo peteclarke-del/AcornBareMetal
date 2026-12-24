@@ -883,7 +883,7 @@ static void note(const bbc_config_io_t *io, const char *fmt, const char *a)
 {
     char text[BBC_CONFIG_PATH_MAX + 48];
 
-    if (io->note != NULL)
+    if (io != NULL && io->note != NULL)
     {
         (void)bbc_snprintf(text, sizeof(text), fmt, a);
         io->note(io->context, text);
@@ -915,18 +915,15 @@ static int load_slot(bbc_machine_t *machine, int slot, uint8_t *data,
 
 /* The boards of the model that fit together, in the order listed; the rest
  * are noted and left out. Returns how many are kept. */
-static int boards_that_fit(const bbc_config_t *config,
-                           const bbc_config_io_t *io,
-                           const bbc_board_t **kept)
+static int fit_boards(const bbc_config_model_t *m, bbc_model_t model,
+                      const bbc_config_io_t *io, const bbc_board_t **kept)
 {
-    const bbc_config_model_t *m = &config->model[config->machine];
     const char *ids[BBC_BOARD_MAX];
     int n = 0;
 
     for (int i = 0; i < BBC_BOARD_MAX; i++)
     {
-        bbc_board_set_t set = {config->machine,
-                               bbc_config_ram_kb(m, config->machine),
+        bbc_board_set_t set = {model, bbc_config_ram_kb(m, model),
                                (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
         const bbc_board_t *b = bbc_board_find(m->fitted[i].id);
         bbc_board_fit_t fit;
@@ -950,6 +947,14 @@ static int boards_that_fit(const bbc_config_t *config,
         n++;
     }
     return n;
+}
+
+static int boards_that_fit(const bbc_config_t *config,
+                           const bbc_config_io_t *io,
+                           const bbc_board_t **kept)
+{
+    return fit_boards(&config->model[config->machine], config->machine, io,
+                      kept);
 }
 
 int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
@@ -1117,6 +1122,80 @@ static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
     return b;
 }
 
+/* Why nothing can be put in a slot on this machine as it is fitted, or
+ * NULL. The Electron's and the Master's banks 0 to 3 exist only in a
+ * cartridge, the B+ has no banks 0 and 1 without the 128K, and a board's
+ * RAM banks are not ROM sockets. */
+static const char *slot_blocked(const bbc_config_model_t *m, bbc_model_t model,
+                                int slot)
+{
+    const bbc_board_t *kept[BBC_BOARD_MAX];
+    const char *ids[BBC_CONFIG_CARTS];
+    uint16_t carts = 0;
+    int n = 0;
+
+    if (model == BBC_MODEL_ELECTRON || model == BBC_MODEL_MASTER128)
+    {
+        for (int c = 0; c < BBC_CONFIG_CARTS; c++)
+        {
+            const bbc_board_t *b = cart_that_fits(m, model, c, ids, n, NULL);
+
+            if (b != NULL)
+            {
+                ids[n++] = b->id;
+                carts |= (uint16_t)(3u << cart_base(model, c));
+            }
+        }
+        if (slot < 4)
+        {
+            return (carts & (1u << slot)) != 0u ? "cartridge" : "no cartridge";
+        }
+    }
+    if (model == BBC_MODEL_BPLUS && slot < 2 &&
+        bbc_config_ram_kb(m, model) != 128)
+    {
+        return "no socket";
+    }
+    n = fit_boards(m, model, NULL, kept);
+    for (int i = 0; i < n; i++)
+    {
+        if ((kept[i]->kind == BBC_BOARD_BANKS ||
+             kept[i]->kind == BBC_BOARD_EDGE) &&
+            (kept[i]->ram & (1u << slot)) != 0u)
+        {
+            return "board RAM";
+        }
+    }
+    return NULL;
+}
+
+bbc_slot_rule_t bbc_config_slot_rule_for(const bbc_config_model_t *m,
+                                         bbc_model_t model, int slot,
+                                         const char **why)
+{
+    bbc_slot_rule_t rule = bbc_config_slot_rule(model, slot);
+    const char *reason;
+
+    if (why != NULL)
+    {
+        *why = NULL;
+    }
+    if (rule == BBC_SLOT_RULE_LOCKED)
+    {
+        return rule;
+    }
+    reason = slot_blocked(m, model, slot);
+    if (reason == NULL)
+    {
+        return rule;
+    }
+    if (why != NULL)
+    {
+        *why = reason;
+    }
+    return BBC_SLOT_RULE_LOCKED;
+}
+
 /* The Master's two cartridge slots: banks 0,1 and 2,3. Returns the banks the
  * cartridges hold. */
 static uint16_t apply_master_carts(const bbc_config_model_t *m,
@@ -1269,6 +1348,12 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         if ((board_ram & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
         {
             note(io, "%s not loaded: its bank is board RAM", s->path);
+            continue;
+        }
+        if (s->kind == BBC_SLOT_ROM &&
+            slot_blocked(m, config->machine, slot) != NULL)
+        {
+            note(io, "%s not loaded: nowhere to fit it", s->path);
             continue;
         }
         if (s->kind == BBC_SLOT_RAM)
@@ -1486,6 +1571,12 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
         if ((edge & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
         {
             note(io, "%s not loaded: its bank is board RAM", s->path);
+            continue;
+        }
+        if (s->kind == BBC_SLOT_ROM &&
+            slot_blocked(m, BBC_MODEL_ELECTRON, slot) != NULL)
+        {
+            note(io, "%s not loaded: nowhere to fit it", s->path);
             continue;
         }
         if (s->kind == BBC_SLOT_RAM)

@@ -1142,8 +1142,8 @@ static void open_insert_slots(bbc_menu_t *menu)
     menu->slot_count = 0;
     for (int slot = BBC_MACHINE_SLOT_COUNT - 1; slot >= 0; slot--)
     {
-        if (bbc_config_slot_rule(menu->edit.machine, slot) !=
-            BBC_SLOT_RULE_LOCKED)
+        if (bbc_config_slot_rule_for(edit_model(menu), menu->edit.machine,
+                                     slot, NULL) != BBC_SLOT_RULE_LOCKED)
         {
             menu->slot_pick[menu->slot_count++] = slot;
         }
@@ -1346,7 +1346,8 @@ static int ram_key(bbc_menu_t *menu, int key, const row_t *r)
 {
     if ((key == 'r' || key == 'R') && r->id == I_ROM && r->enabled &&
         target_is_slot(r->arg) &&
-        bbc_config_slot_rule(menu->edit.machine, r->arg - T_SLOT0) !=
+        bbc_config_slot_rule_for(edit_model(menu), menu->edit.machine,
+                                 r->arg - T_SLOT0, NULL) !=
             BBC_SLOT_RULE_ROM_ONLY)
     {
         bbc_config_slot_t *slot =
@@ -2084,7 +2085,9 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     const bbc_config_slot_t *s;
     const char *hardware = bbc_config_slot_label(menu->edit.machine, slot);
     const char *builtin = bbc_config_slot_builtin(menu->edit.machine, slot);
-    bbc_slot_rule_t rule = bbc_config_slot_rule(menu->edit.machine, slot);
+    const char *locked = NULL;
+    bbc_slot_rule_t rule =
+        bbc_config_slot_rule_for(m, menu->edit.machine, slot, &locked);
     const bbc_romscan_entry_t *found;
     char label[24];
     char why[32];
@@ -2108,7 +2111,8 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     if (rule == BBC_SLOT_RULE_LOCKED)
     {
-        (void)bbc_snprintf(value, sizeof(value), "(%s)", hardware);
+        (void)bbc_snprintf(value, sizeof(value), "(%s)",
+                           locked != NULL ? locked : hardware);
     }
     else if (s->kind == BBC_SLOT_RAM)
     {
@@ -2150,7 +2154,9 @@ static int pick_extra(const bbc_menu_t *menu)
     {
         return 0;
     }
-    return bbc_config_slot_rule(menu->edit.machine, menu->target - T_SLOT0) ==
+    return bbc_config_slot_rule_for(&menu->edit.model[menu->edit.machine],
+                                    menu->edit.machine,
+                                    menu->target - T_SLOT0, NULL) ==
                    BBC_SLOT_RULE_ROM_ONLY
                ? 1
                : 2;

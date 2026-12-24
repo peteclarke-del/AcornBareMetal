@@ -623,6 +623,51 @@ static void test_net(void)
     CHECK(bbc_config_parse_ip("", q) == -1);
 }
 
+static void test_slot_rule_for(void)
+{
+    bbc_config_t c;
+    bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
+    bbc_config_model_t *bp = &c.model[BBC_MODEL_BPLUS];
+    bbc_config_model_t *ma = &c.model[BBC_MODEL_MASTER128];
+    bbc_config_model_t *b = &c.model[BBC_MODEL_B];
+    const char *why = NULL;
+
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_slot_rule_for(e, BBC_MODEL_ELECTRON, 3, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strcmp(why, "no cartridge") == 0);
+    CHECK(bbc_config_slot_rule_for(e, BBC_MODEL_ELECTRON, 13, &why) ==
+              BBC_SLOT_RULE_OK &&
+          why == NULL);
+    e->expansions = ELK_EXP_PLUS1;
+    strcpy(e->cart[0].id, "emram32");
+    CHECK(bbc_config_slot_rule_for(e, BBC_MODEL_ELECTRON, 2, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strcmp(why, "cartridge") == 0);
+    CHECK(bbc_config_slot_rule_for(e, BBC_MODEL_ELECTRON, 1, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strcmp(why, "no cartridge") == 0);
+    CHECK(bbc_config_slot_rule_for(bp, BBC_MODEL_BPLUS, 0, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strcmp(why, "no socket") == 0);
+    bbc_config_set_ram_kb(bp, BBC_MODEL_BPLUS, 128);
+    CHECK(bbc_config_slot_rule_for(bp, BBC_MODEL_BPLUS, 0, &why) ==
+          BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_rule_for(ma, BBC_MODEL_MASTER128, 0, &why) ==
+          BBC_SLOT_RULE_LOCKED);
+    strcpy(ma->cart[1].id, "abr");
+    CHECK(bbc_config_slot_rule_for(ma, BBC_MODEL_MASTER128, 3, &why) ==
+          BBC_SLOT_RULE_LOCKED);
+    CHECK(bbc_config_slot_rule_for(ma, BBC_MODEL_MASTER128, 8, &why) ==
+          BBC_SLOT_RULE_OK);
+    strcpy(b->fitted[0].id, "ramamp");
+    CHECK(bbc_config_slot_rule_for(b, BBC_MODEL_B, 10, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strcmp(why, "board RAM") == 0);
+    CHECK(bbc_config_slot_rule_for(b, BBC_MODEL_B, 15, &why) ==
+          BBC_SLOT_RULE_OK);
+}
+
 static void test_slot_rules(void)
 {
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++) {
@@ -661,6 +706,7 @@ int main(void)
     test_long_lines();
     test_builtin_slots();
     test_slot_rules();
+    test_slot_rule_for();
     test_disc_kind();
     test_build();
     if (failures != 0) {
