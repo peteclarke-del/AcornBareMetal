@@ -2495,6 +2495,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     next = now_us();
     stats_start = next;
     int stop_drawn = 0;
+    int toast_up = 0;
     for (;;) {
         uint64_t now;
         int was_open = s_menu_open;
@@ -2565,10 +2566,13 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (s_overlay_open) {
                 /* The picture below the overlay stays as it was. */
                 remote_canvas();
-            } else if (ran || !stop_drawn) {
+            } else if (ran || !stop_drawn || toast_up ||
+                       bbc_notice_current(&s_toasts, now_us()) != nullptr) {
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
                 const char *toast = bbc_notice_current(&s_toasts, now_us());
+
+                toast_up = toast != nullptr;
 
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
