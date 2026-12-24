@@ -267,6 +267,35 @@ static void test_scan(void)
     CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "nothing", 1) == -1);
 }
 
+static int any_read(void *context, const char *path, uint8_t *buf, size_t cap,
+                    size_t *len)
+{
+    (void)context;
+    (void)path;
+    memset(image, 0, sizeof(image));
+    header(0, 0xC2, "Many", "1.0");
+    *len = cap < 0x4000u ? cap : 0x4000u;
+    memcpy(buf, image, *len);
+    return 0;
+}
+
+static void test_many(void)
+{
+    static bbc_romscan_t scan;
+
+    for (int i = 0; i < 1500; i++) {
+        char path[32];
+
+        snprintf(path, sizeof(path), "roms/R%d.rom", i);
+        CHECK(bbc_romscan_add_path(&scan, any_read, NULL, path) == 0);
+    }
+    CHECK(scan.count == 1500 && !scan.truncated);
+    CHECK(strcmp(scan.entry[1499].path, "roms/R1499.rom") == 0);
+    bbc_romscan_clear(&scan);
+    CHECK(scan.count == 0 && scan.capacity >= 1500);
+    bbc_romscan_free(&scan);
+}
+
 static int progress_calls;
 static int progress_last;
 
@@ -375,6 +404,7 @@ int main(void)
     test_char_and_cartridge();
     test_scan();
     test_progress();
+    test_many();
     test_folder_rule();
     test_catalogue();
     if (failures != 0) {

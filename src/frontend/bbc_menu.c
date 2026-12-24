@@ -498,15 +498,30 @@ static void scan_progress(void *context, int reads)
     }
 }
 
+static void release_scan(bbc_menu_t *menu)
+{
+    if (menu->scan != NULL)
+    {
+        bbc_romscan_free(menu->scan);
+    }
+    free(menu->scan);
+    free(menu->pick);
+    free(menu->unknown);
+    menu->scan = NULL;
+    menu->pick = NULL;
+    menu->unknown = NULL;
+    menu->pick_count = 0;
+    menu->unknown_count = 0;
+    menu->scanned = 0;
+}
+
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
 {
     menu->running = *running;
     menu->edit = *running;
     menu->status[0] = '\0';
     menu->depth = 0;
-    free(menu->scan);
-    menu->scan = NULL;
-    menu->scanned = 0;
+    release_scan(menu);
     go_page(menu, PAGE_MAIN, 0);
 }
 
@@ -929,7 +944,7 @@ static void scan_card(bbc_menu_t *menu)
     {
         return;
     }
-    menu->scan = malloc(sizeof(*menu->scan));
+    menu->scan = calloc(1, sizeof(*menu->scan));
     if (menu->scan == NULL)
     {
         return;
@@ -1082,7 +1097,7 @@ static const char *check_roms(bbc_menu_t *menu, char *text, size_t cap,
     {
         return first_bad_rom(menu, text, cap, name);
     }
-    scan = malloc(sizeof(*scan));
+    scan = calloc(1, sizeof(*scan));
     if (scan == NULL)
     {
         return NULL;
@@ -1110,6 +1125,7 @@ static const char *check_roms(bbc_menu_t *menu, char *text, size_t cap,
     why = first_bad_rom(menu, text, cap, name);
     /* A reason in text outlives the scan; name points into the config. */
     menu->scan = NULL;
+    bbc_romscan_free(scan);
     free(scan);
     return why;
 }
@@ -1153,7 +1169,25 @@ static void open_pick(bbc_menu_t *menu, int target)
     menu->target = target;
     menu->pick_count = 0;
     menu->unknown_count = 0;
-    for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
+    free(menu->pick);
+    free(menu->unknown);
+    menu->pick = NULL;
+    menu->unknown = NULL;
+    if (menu->scan != NULL && menu->scan->count > 0)
+    {
+        size_t n = (size_t)menu->scan->count;
+
+        menu->pick = malloc(n * sizeof(*menu->pick));
+        menu->unknown = malloc(n * sizeof(*menu->unknown));
+        if (menu->pick == NULL || menu->unknown == NULL)
+        {
+            free(menu->pick);
+            free(menu->unknown);
+            menu->pick = menu->unknown = NULL;
+            menu->scan->truncated = 1;
+        }
+    }
+    for (int i = 0; menu->pick != NULL && i < menu->scan->count; i++)
     {
         const bbc_romscan_entry_t *e = &menu->scan->entry[i];
 
@@ -1174,7 +1208,7 @@ static void open_pick(bbc_menu_t *menu, int target)
     }
     else if (menu->scan != NULL && menu->scan->truncated)
     {
-        bbc_menu_set_status(menu, "Too many ROMs: only some are listed");
+        bbc_menu_set_status(menu, "Not enough memory to list every ROM");
     }
 }
 

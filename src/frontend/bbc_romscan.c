@@ -1,5 +1,7 @@
 #include "bbc_romscan.h"
 
+#include <stdlib.h>
+
 #include "format.h"
 #include "sha256.h"
 
@@ -208,6 +210,34 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
     {
         system_info(data, len, out);
     }
+}
+
+void bbc_romscan_free(bbc_romscan_t *scan)
+{
+    free(scan->entry);
+    scan->entry = NULL;
+    scan->capacity = 0;
+    scan->count = 0;
+}
+
+/* Room for one more entry, or 0 with truncated set. */
+static int make_room(bbc_romscan_t *scan)
+{
+    if (scan->count == scan->capacity)
+    {
+        int capacity = scan->capacity != 0 ? scan->capacity * 2 : 256;
+        bbc_romscan_entry_t *grown =
+            realloc(scan->entry, (size_t)capacity * sizeof(*grown));
+
+        if (grown == NULL)
+        {
+            scan->truncated = 1;
+            return 0;
+        }
+        scan->entry = grown;
+        scan->capacity = capacity;
+    }
+    return 1;
 }
 
 void bbc_romscan_clear(bbc_romscan_t *scan)
@@ -419,9 +449,8 @@ static void add_file(walk_t *w, const char *name, size_t size)
     {
         return;
     }
-    if (scan->count == BBC_ROMSCAN_MAX)
+    if (!make_room(scan))
     {
-        scan->truncated = 1;
         return;
     }
     e = &scan->entry[scan->count];
@@ -473,9 +502,8 @@ int bbc_romscan_add_path(bbc_romscan_t *scan, bbc_romscan_read_fn read,
     bbc_romscan_entry_t *e;
     size_t got = 0;
 
-    if (scan->count == BBC_ROMSCAN_MAX)
+    if (!make_room(scan))
     {
-        scan->truncated = 1;
         return -1;
     }
     e = &scan->entry[scan->count];

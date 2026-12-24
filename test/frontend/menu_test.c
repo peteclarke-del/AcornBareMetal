@@ -63,10 +63,10 @@ static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
         return -1;
     }
     if (strcmp(folder, "many") == 0) {
-        for (int i = 0; i < 450; i++) {
+        for (int i = 0; i < BBC_MENU_ENTRIES + 50; i++) {
             char name[16];
 
-            snprintf(name, sizeof(name), "d%03d.ssd", i);
+            snprintf(name, sizeof(name), "d%04d.ssd", i);
             add(list, name, 0, 0);
         }
         return 0;
@@ -528,7 +528,7 @@ static void test_bad_folders(void)
     CHECK(menu.cursor > menu.top && menu.top > 0);
     CHECK(selected(menu.entries[menu.cursor].name));
     press(BBC_MENU_KEY_END, 1);
-    CHECK(selected("d398.ssd"));
+    CHECK(selected("d0998.ssd"));
     CHECK(menu.text[1][BBC_MENU_COLS - 2] == BBC_GLYPH_UP);
     CHECK(menu.text[BBC_MENU_ROWS - 1][BBC_MENU_COLS - 2] == ' ');
 }

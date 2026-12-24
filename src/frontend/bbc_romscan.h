@@ -78,7 +78,6 @@ typedef int (*bbc_romscan_list_fn)(void *context, const char *folder,
 typedef int (*bbc_romscan_read_fn)(void *context, const char *path,
                                    uint8_t *buf, size_t cap, size_t *len);
 
-#define BBC_ROMSCAN_MAX 600
 #define BBC_ROMSCAN_PATH 192
 #define BBC_ROMSCAN_READ 0x8000u
 
@@ -90,9 +89,11 @@ typedef struct
 
 typedef struct
 {
-    bbc_romscan_entry_t entry[BBC_ROMSCAN_MAX];
+    /* Grown as ROMs are found. */
+    bbc_romscan_entry_t *entry;
     int count;
-    /* More ROMs were found than fit. */
+    int capacity;
+    /* No memory for more ROMs. */
     int truncated;
     /* Called after each file read, with the number read so far. */
     void (*progress)(void *context, int reads);
@@ -101,7 +102,10 @@ typedef struct
     uint8_t buffer[BBC_ROMSCAN_READ];
 } bbc_romscan_t;
 
+/* A scan must start zeroed (static, or from calloc). Clear forgets the ROMs
+ * found and keeps the storage; free releases it. */
 void bbc_romscan_clear(bbc_romscan_t *scan);
+void bbc_romscan_free(bbc_romscan_t *scan);
 
 /* Add the ROM images in a folder, and in the folders below it down to
  * depth levels. A name with no extension, or .rom, .bin or .ic<n>, and a

@@ -17,7 +17,7 @@
 
 #define BBC_MENU_COLS 56
 #define BBC_MENU_ROWS 28
-#define BBC_MENU_ENTRIES 400
+#define BBC_MENU_ENTRIES 1000
 /* How many pages deep the menu goes. */
 #define BBC_MENU_DEPTH 8
 
@@ -143,10 +143,11 @@ typedef struct
     int scanned;
     bbc_menu_busy_fn busy;
     void *busy_context;
-    int16_t pick[BBC_ROMSCAN_MAX];
+    /* Indexes into the scan, allocated when a ROM list opens. */
+    int16_t *pick;
     int pick_count;
     /* ROMs of the right kind that nothing is known about, shown greyed. */
-    int16_t unknown[BBC_ROMSCAN_MAX];
+    int16_t *unknown;
     int unknown_count;
     /* A line describing the ROM list last opened, for the log. */
     char log[140];
