@@ -378,6 +378,7 @@ int main(int argc, char **argv)
                     ctl_proto_init(&clients[i].proto, &ops, NULL,
                                    password != NULL,
                                    "00112233445566778899aabbccddeeff");
+                    ctl_proto_set_password(&clients[i].proto, password);
                     ctl_hub_add(&hub, &clients[i].proto);
                     fd = -1;
                 }

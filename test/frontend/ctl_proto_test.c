@@ -1,5 +1,7 @@
 #include "ctl_proto.h"
 
+#include "ctl_auth.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -279,6 +281,78 @@ static void test_login(void)
     CHECK(strcmp(talk(&p, "events on\n"), "ok\n") == 0);
 }
 
+static void test_auth(void)
+{
+    ctl_proto_t p;
+    ctl_authfail_t t;
+    unsigned char mac[32];
+    char hex[65];
+    char cmd[100];
+    const char *nonce = "00112233445566778899aabbccddeeff";
+
+    /* RFC 4231 test case 2. */
+    ctl_hmac_sha256("Jefe", 4, "what do ya want for nothing?", 28, mac);
+    CHECK(mac[0] == 0x5b && mac[1] == 0xdc && mac[2] == 0xc1 && mac[31] == 0x43);
+    /* A key longer than a block is hashed first (RFC 4231 test case 6). */
+    {
+        unsigned char key[131];
+
+        memset(key, 0xaa, sizeof key);
+        ctl_hmac_sha256(key, sizeof key,
+                        "Test Using Larger Than Block-Size Key - Hash Key First",
+                        54, mac);
+        CHECK(mac[0] == 0x60 && mac[1] == 0xe4 && mac[2] == 0x31 && mac[31] == 0x54);
+    }
+    CHECK(ctl_password_valid("12345678"));
+    CHECK(!ctl_password_valid("1234567"));
+    CHECK(!ctl_password_valid(NULL));
+
+    ctl_auth_response("hunter22", nonce, hex);
+    CHECK(ctl_auth_verify("hunter22", nonce, hex));
+    CHECK(!ctl_auth_verify("hunter23", nonce, hex));
+    CHECK(!ctl_auth_verify("hunter22", nonce, "abc"));
+
+    ctl_proto_init(&p, &ops, NULL, 1, nonce);
+    ctl_proto_set_password(&p, "hunter22");
+    CHECK(strcmp(talk(&p, "auth 00\n"), "err 11 login failed\n") == 0);
+    CHECK(strcmp(talk(&p, "regs\n"), "err 11 auth required\n") == 0);
+    snprintf(cmd, sizeof cmd, "auth %s\n", hex);
+    CHECK(strcmp(talk(&p, cmd), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "events on\n"), "ok\n") == 0);
+
+    /* Five failures close the connection. */
+    ctl_proto_init(&p, &ops, NULL, 1, nonce);
+    ctl_proto_set_password(&p, "hunter22");
+    for (int i = 0; i < CTL_AUTH_FAIL_LIMIT; i++)
+    {
+        CHECK(!ctl_proto_done(&p));
+        talk(&p, "auth bad\n");
+    }
+    CHECK(ctl_proto_done(&p));
+
+    memset(&t, 0, sizeof t);
+    for (int i = 0; i < CTL_AUTH_FAIL_LIMIT - 1; i++)
+    {
+        ctl_authfail_record(&t, 7, 1000);
+    }
+    CHECK(!ctl_authfail_blocked(&t, 7, 1000));
+    ctl_authfail_record(&t, 7, 1000);
+    CHECK(ctl_authfail_blocked(&t, 7, 1000 + CTL_AUTH_BLOCK_MS - 1));
+    CHECK(!ctl_authfail_blocked(&t, 8, 1000));
+    CHECK(!ctl_authfail_blocked(&t, 7, 1000 + CTL_AUTH_BLOCK_MS));
+    /* More addresses than slots still records the newest. */
+    for (uint32_t a = 100; a < 120; a++)
+    {
+        for (int i = 0; i < CTL_AUTH_FAIL_LIMIT; i++)
+        {
+            ctl_authfail_record(&t, a, 2000);
+        }
+    }
+    CHECK(ctl_authfail_blocked(&t, 119, 2001));
+    ctl_authfail_clear(&t, 119);
+    CHECK(!ctl_authfail_blocked(&t, 119, 2001));
+}
+
 /* A reader that stops sending makes the connection stop reading. */
 /* The Elkulator replies, byte for byte. */
 static void test_elkulator(void)
@@ -498,6 +572,7 @@ int main(void)
     test_framing();
     test_session();
     test_login();
+    test_auth();
     test_backpressure();
     test_elkulator();
     test_run_control();

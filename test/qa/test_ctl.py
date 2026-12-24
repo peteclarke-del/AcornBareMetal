@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hmac
 import pathlib
 import shutil
 import socket
@@ -96,6 +97,11 @@ class ControlTests(unittest.TestCase):
         c = self.client(port)
         self.assertIn("auth=required", c.ask("hello"))
         self.assertEqual(c.ask("regs"), "err 11 auth required")
+        self.assertEqual(c.ask("auth " + "0" * 64), "err 11 login failed")
+        nonce = "00112233445566778899aabbccddeeff"
+        mac = hmac.new(b"secret", nonce.encode(), "sha256").hexdigest()
+        self.assertEqual(c.ask("auth " + mac), "ok")
+        self.assertTrue(c.ask("regs").split()[0])
 
     def test_registers_and_memory(self) -> None:
         port, _ = self.start()

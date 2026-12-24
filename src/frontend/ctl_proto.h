@@ -103,6 +103,8 @@ struct ctl_proto
     uint8_t events;    /* events on */
     uint8_t closing;   /* quit seen: close once the output is sent */
     uint8_t waiting;   /* a wait command is parked */
+    uint8_t auth_failures; /* failed logins on this connection */
+    const char *password;  /* checked by auth; not copied */
     uint32_t wait_until; /* now_ms value at which it gives up */
     ctl_hub_t *hub;
     char nonce[CTL_NONCE_HEX + 1];
@@ -113,6 +115,10 @@ struct ctl_proto
  * logged in. */
 void ctl_proto_init(ctl_proto_t *p, const ctl_ops_t *ops, void *user,
                     int password_required, const char *nonce);
+
+/* The password a client must prove; the string must outlive the connection.
+ * A transport reads auth_failures to feed its per-address table. */
+void ctl_proto_set_password(ctl_proto_t *p, const char *password);
 
 /* "reason=R pc=PPPP [id=N] [addr=.. wpc=.. val=..]" for a stop. */
 int ctl_stop_text(const acorn_stop_t *stop, char *out, size_t cap);

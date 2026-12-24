@@ -1,5 +1,7 @@
 #include "ctl_proto.h"
 
+#include "ctl_auth.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -255,7 +257,33 @@ static int cmd_events(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_ok(p);
 }
 
+static int cmd_auth(ctl_proto_t *p, int argc, char **argv)
+{
+    if (p->password_required == 0 || p->authed != 0)
+    {
+        return ctl_reply_ok(p);
+    }
+    if (argc == 2 && p->password != NULL &&
+        ctl_auth_verify(p->password, p->nonce, argv[1]))
+    {
+        p->authed = 1;
+        return ctl_reply_ok(p);
+    }
+    p->auth_failures++;
+    if (p->auth_failures >= CTL_AUTH_FAIL_LIMIT)
+    {
+        p->closing = 1;
+    }
+    return ctl_reply_err(p, CTL_E_AUTH, "login failed");
+}
+
+void ctl_proto_set_password(ctl_proto_t *p, const char *password)
+{
+    p->password = password;
+}
+
 static const ctl_command_t session_commands[] = {
+    {"auth", cmd_auth, 1},
     {"hello", cmd_hello, 1}, {"version", cmd_hello, 0},
     {"ping", cmd_ping, 1},   {"quit", cmd_quit, 1},
     {"events", cmd_events, 0}, {NULL, NULL, 0}};
