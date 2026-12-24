@@ -1,0 +1,599 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import {
+  ContinuedEvent,
+  OutputEvent,
+  InitializedEvent,
+  Scope,
+  Source,
+  StackFrame,
+  StoppedEvent,
+  TerminatedEvent,
+  Thread,
+  DebugSession,
+  Handles,
+} from "@vscode/debugadapter";
+import { DebugProtocol } from "@vscode/debugprotocol";
+
+import { Client, CtlError, fields } from "./client.js";
+import { Symbols } from "./symbols/index.js";
+import { loadSymbolFiles } from "./symbols/load.js";
+
+export interface AcornLaunchArguments extends DebugProtocol.AttachRequestArguments {
+  host?: string;
+  port?: number;
+  password?: string;
+  passwordFile?: string;
+  symbols?: string[];
+  sourceRoot?: string;
+  stopOnAttach?: boolean;
+}
+
+interface Stop {
+  reason: string;
+  pc: number;
+  id?: number;
+  fields: Record<string, string>;
+}
+
+const THREAD = 1;
+const REGISTERS = 1;
+const FLAGS = 2;
+const ZERO_PAGE = 3;
+const SYMBOLS = 4;
+const MAX_STATEMENT_STEPS = 2000;
+const MAX_FRAMES = 16;
+const FLAG_NAMES = ["C", "Z", "I", "D", "B", "-", "V", "N"];
+
+export function hex(value: number, digits: number): string {
+  return value.toString(16).toUpperCase().padStart(digits, "0");
+}
+
+/** A DAP debug adapter for the text protocol of the emulator's control port. */
+export class AcornSession extends DebugSession {
+  protected client!: Client;
+  protected symbols = new Symbols();
+  protected sourceRoot = "";
+  protected paused = false;
+  protected cpu = "6502";
+  private lastStop: Stop | undefined;
+  private stopWaiters: ((stop: Stop) => void)[] = [];
+  private foreignResume = true;
+  private nextBreakpointId = 1;
+  /** DAP breakpoint id for each server id. */
+  protected readonly dapIds = new Map<number, number>();
+  /** Server ids set from each source file, by path. */
+  private readonly sourceBreakpoints = new Map<string, number[]>();
+  private functionBreakpoints: number[] = [];
+  private instructionBreakpoints: number[] = [];
+  protected readonly variableHandles = new Handles<string>(10);
+
+  constructor() {
+    super();
+    this.setDebuggerLinesStartAt1(true);
+    this.setDebuggerColumnsStartAt1(true);
+  }
+
+  protected initializeRequest(
+    response: DebugProtocol.InitializeResponse,
+  ): void {
+    response.body = {
+      supportsConfigurationDoneRequest: true,
+      supportsFunctionBreakpoints: true,
+      supportsInstructionBreakpoints: true,
+      supportsSteppingGranularity: true,
+      supportTerminateDebuggee: false,
+    };
+    this.sendResponse(response);
+  }
+
+  protected async attachRequest(
+    response: DebugProtocol.AttachResponse,
+    args: AcornLaunchArguments,
+  ): Promise<void> {
+    try {
+      await this.connect(args);
+      this.sendResponse(response);
+      this.sendEvent(new InitializedEvent());
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async launchRequest(
+    response: DebugProtocol.LaunchResponse,
+    args: AcornLaunchArguments,
+  ): Promise<void> {
+    await this.attachRequest(response, args);
+  }
+
+  protected async configurationDoneRequest(
+    response: DebugProtocol.ConfigurationDoneResponse,
+  ): Promise<void> {
+    this.sendResponse(response);
+    if (this.stopAtAttach) {
+      try {
+        await this.client.command("pause");
+      } catch (error) {
+        this.sendErrorResponse(response, 1000, String(error));
+      }
+    }
+  }
+
+  private stopAtAttach = false;
+
+  /** Open the connection, log in, subscribe to events and read symbols. */
+  protected async connect(args: AcornLaunchArguments): Promise<void> {
+    let password = args.password ?? process.env.ACORN_PASSWORD;
+    if (password === undefined && args.passwordFile) {
+      const file = args.passwordFile.replace(/^~(?=\/|$)/, os.homedir());
+      password = fs.readFileSync(file, "utf8").trim();
+    }
+    this.sourceRoot = args.sourceRoot ?? "";
+    this.stopAtAttach = args.stopOnAttach ?? false;
+    this.client = await Client.connect(
+      args.host ?? "127.0.0.1",
+      args.port,
+      password,
+    );
+    this.client.on("event", (line: string) => this.onEvent(line));
+    this.client.on("close", () => this.sendEvent(new TerminatedEvent()));
+    const hello = fields(await this.client.command("hello"));
+    this.cpu = hello.cpu ?? "6502";
+    await this.client.command("events on");
+    const status = fields(await this.client.command("status"));
+    this.paused = status.state === "paused";
+    this.symbols = loadSymbolFiles(args.symbols ?? [], this.sourceRoot);
+  }
+
+  private fail(response: DebugProtocol.Response, error: unknown): void {
+    const text = error instanceof CtlError ? error.message : String(error);
+    this.sendErrorResponse(response, 1000, text);
+  }
+
+  // Stop and run events.
+
+  private onEvent(line: string): void {
+    const words = line.slice(2).split(" ");
+    const kind = words[0];
+    const data = fields(line);
+    if (kind === "stopped") {
+      const stop: Stop = {
+        reason: data.reason ?? "pause",
+        pc: parseInt(data.pc ?? "0", 16),
+        id: data.id === undefined ? undefined : parseInt(data.id, 10),
+        fields: data,
+      };
+      this.paused = true;
+      this.lastStop = stop;
+      const waiters = this.stopWaiters.splice(0);
+      if (waiters.length > 0) {
+        waiters.forEach((w) => w(stop));
+      } else {
+        this.announceStop(stop);
+      }
+    } else if (kind === "resumed") {
+      this.paused = false;
+      if (this.foreignResume) {
+        this.sendEvent(new ContinuedEvent(THREAD, true));
+      }
+    }
+  }
+
+  protected announceStop(stop: Stop): void {
+    const event = new StoppedEvent(this.dapReason(stop), THREAD) as
+      DebugProtocol.StoppedEvent;
+    if (stop.reason === "jam") {
+      event.body.text = "CPU jam";
+    }
+    if (stop.id !== undefined && this.dapIds.has(stop.id)) {
+      event.body.hitBreakpointIds = [this.dapIds.get(stop.id)!];
+    }
+    this.sendEvent(event);
+  }
+
+  protected dapReason(stop: Stop): string {
+    switch (stop.reason) {
+      case "bp":
+        return "breakpoint";
+      case "watch":
+        return "data breakpoint";
+      case "jam":
+        return "exception";
+      default:
+        return stop.reason;
+    }
+  }
+
+  private nextStop(): Promise<Stop> {
+    return new Promise((resolve) => this.stopWaiters.push(resolve));
+  }
+
+  /** Release the machine with `command` and wait for the stop it ends in. */
+  private async runTo(command: string): Promise<Stop> {
+    const stop = this.nextStop();
+    this.foreignResume = false;
+    try {
+      await this.client.command(command);
+    } finally {
+      this.foreignResume = true;
+    }
+    return stop;
+  }
+
+  protected async continueRequest(
+    response: DebugProtocol.ContinueResponse,
+  ): Promise<void> {
+    try {
+      this.foreignResume = false;
+      await this.client.command("resume");
+      response.body = { allThreadsContinued: true };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    } finally {
+      this.foreignResume = true;
+    }
+  }
+
+  protected async pauseRequest(
+    response: DebugProtocol.PauseResponse,
+  ): Promise<void> {
+    try {
+      await this.client.command("pause");
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  /**
+   * Run one step command. With statement granularity and a line table the
+   * command repeats until the source line changes, up to a bound.
+   */
+  private async step(
+    command: string,
+    granularity: string | undefined,
+    response: DebugProtocol.Response,
+  ): Promise<void> {
+    const from = this.lastStop?.pc;
+    const before = from === undefined ? undefined : this.symbols.lineForAddress(from);
+    this.sendResponse(response);
+    try {
+      let stop = await this.runTo(command);
+      if (before && granularity !== "instruction" && command !== "stepout") {
+        for (let i = 0; i < MAX_STATEMENT_STEPS; i++) {
+          const here = this.symbols.lineForAddress(stop.pc);
+          if (stop.reason !== "step" || !here || !sameLine(here, before)) {
+            break;
+          }
+          stop = await this.runTo(command);
+        }
+      }
+      this.announceStop(stop);
+    } catch (error) {
+      this.sendEvent(new OutputEvent(`${error}\n`, "stderr"));
+    }
+  }
+
+  protected async nextRequest(
+    response: DebugProtocol.NextResponse,
+    args: DebugProtocol.NextArguments,
+  ): Promise<void> {
+    await this.step("stepover", args.granularity, response);
+  }
+
+  protected async stepInRequest(
+    response: DebugProtocol.StepInResponse,
+    args: DebugProtocol.StepInArguments,
+  ): Promise<void> {
+    await this.step("step", args.granularity, response);
+  }
+
+  protected async stepOutRequest(
+    response: DebugProtocol.StepOutResponse,
+    args: DebugProtocol.StepOutArguments,
+  ): Promise<void> {
+    await this.step("stepout", args.granularity, response);
+  }
+
+  // Breakpoints.
+
+  private async addBreakpoint(
+    address: number,
+    bank: number | undefined,
+    extra = "",
+  ): Promise<number> {
+    const bankText = bank === undefined ? "" : ` bank=${bank}`;
+    const reply = await this.client.command(
+      `bp add ${hex(address, 4)}${bankText}${extra}`,
+    );
+    const id = parseInt(fields(reply).id, 10);
+    this.dapIds.set(id, this.nextBreakpointId++);
+    return id;
+  }
+
+  private async deleteAll(ids: number[]): Promise<void> {
+    await Promise.all(
+      ids.map((id) => {
+        this.dapIds.delete(id);
+        return this.client.command(`bp del ${id}`).catch(() => "");
+      }),
+    );
+  }
+
+  protected async setBreakPointsRequest(
+    response: DebugProtocol.SetBreakpointsResponse,
+    args: DebugProtocol.SetBreakpointsArguments,
+  ): Promise<void> {
+    try {
+      const path = args.source.path ?? "";
+      await this.deleteAll(this.sourceBreakpoints.get(path) ?? []);
+      const ids: number[] = [];
+      const breakpoints: DebugProtocol.Breakpoint[] = [];
+      for (const bp of args.breakpoints ?? []) {
+        const addrs = this.symbols.addressesForLine(path, bp.line);
+        if (addrs.length === 0) {
+          breakpoints.push({
+            verified: false,
+            line: bp.line,
+            message: "no code at this line in the symbol files",
+          });
+          continue;
+        }
+        const id = await this.addBreakpoint(addrs[0], undefined);
+        ids.push(id);
+        breakpoints.push({
+          id: this.dapIds.get(id),
+          verified: true,
+          line: bp.line,
+        });
+      }
+      this.sourceBreakpoints.set(path, ids);
+      response.body = { breakpoints };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async setFunctionBreakPointsRequest(
+    response: DebugProtocol.SetFunctionBreakpointsResponse,
+    args: DebugProtocol.SetFunctionBreakpointsArguments,
+  ): Promise<void> {
+    try {
+      await this.deleteAll(this.functionBreakpoints);
+      this.functionBreakpoints = [];
+      const breakpoints: DebugProtocol.Breakpoint[] = [];
+      for (const bp of args.breakpoints) {
+        const label = this.symbols.byName(bp.name);
+        if (!label) {
+          breakpoints.push({ verified: false, message: `no label ${bp.name}` });
+          continue;
+        }
+        const id = await this.addBreakpoint(label.addr, label.bank);
+        this.functionBreakpoints.push(id);
+        breakpoints.push({ id: this.dapIds.get(id), verified: true });
+      }
+      response.body = { breakpoints };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async setInstructionBreakpointsRequest(
+    response: DebugProtocol.SetInstructionBreakpointsResponse,
+    args: DebugProtocol.SetInstructionBreakpointsArguments,
+  ): Promise<void> {
+    try {
+      await this.deleteAll(this.instructionBreakpoints);
+      this.instructionBreakpoints = [];
+      const breakpoints: DebugProtocol.Breakpoint[] = [];
+      for (const bp of args.breakpoints) {
+        const address =
+          (parseInt(bp.instructionReference.replace(/^(0x|&|\$)/i, ""), 16) +
+            (bp.offset ?? 0)) &
+          0xffff;
+        const id = await this.addBreakpoint(address, undefined);
+        this.instructionBreakpoints.push(id);
+        breakpoints.push({ id: this.dapIds.get(id), verified: true });
+      }
+      response.body = { breakpoints };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  // Threads, stack, variables.
+
+  protected threadsRequest(response: DebugProtocol.ThreadsResponse): void {
+    response.body = { threads: [new Thread(THREAD, this.cpu.toUpperCase())] };
+    this.sendResponse(response);
+  }
+
+  protected async readBytes(address: number, length: number): Promise<Buffer> {
+    const reply = await this.client.command(
+      `peek ${hex(address & 0xffff, 4)} ${length}`,
+    );
+    return Buffer.from(reply, "hex");
+  }
+
+  protected async registers(): Promise<Record<string, number>> {
+    const f = fields(await this.client.command("regs full"));
+    const out: Record<string, number> = {};
+    for (const name of ["pc", "a", "x", "y", "s", "p"]) {
+      out[name] = parseInt(f[name] ?? "0", 16);
+    }
+    return out;
+  }
+
+  private frameName(pc: number): string {
+    const near = this.symbols.nearest(pc);
+    if (!near) {
+      return `&${hex(pc, 4)}`;
+    }
+    return near.offset === 0
+      ? near.label.name
+      : `${near.label.name}+${near.offset}`;
+  }
+
+  private makeFrame(id: number, pc: number, hint?: string): StackFrame {
+    const line = this.symbols.lineForAddress(pc);
+    const source = line
+      ? new Source(
+          line.file.split("/").pop() ?? line.file,
+          this.resolveSource(line.file),
+        )
+      : undefined;
+    const frame = new StackFrame(
+      id,
+      this.frameName(pc),
+      source,
+      line?.line ?? 0,
+      0,
+    ) as DebugProtocol.StackFrame;
+    frame.instructionPointerReference = `0x${hex(pc, 4)}`;
+    if (hint) {
+      frame.presentationHint = hint as "subtle";
+    }
+    return frame;
+  }
+
+  private resolveSource(file: string): string {
+    if (file.startsWith("/") || !this.sourceRoot) {
+      return file;
+    }
+    return `${this.sourceRoot}/${file}`;
+  }
+
+  protected async stackTraceRequest(
+    response: DebugProtocol.StackTraceResponse,
+  ): Promise<void> {
+    try {
+      const regs = await this.registers();
+      const frames = [this.makeFrame(0, regs.pc)];
+      const top = regs.s + 1;
+      const length = Math.min(0x100 - top, 128);
+      if (length >= 2) {
+        const stack = await this.readBytes(0x100 + top, length);
+        const returns: number[] = [];
+        for (let i = 0; i + 1 < stack.length; i++) {
+          returns.push(((stack[i + 1] << 8) | stack[i]) + 1);
+        }
+        const opcodes = await Promise.all(
+          returns.map((ret) =>
+            this.readBytes(ret - 3, 1).then((b) => b[0], () => -1),
+          ),
+        );
+        for (let i = 0; i < returns.length && frames.length < MAX_FRAMES; ) {
+          if (opcodes[i] === 0x20) {
+            frames.push(this.makeFrame(frames.length, (returns[i] - 3) & 0xffff, "subtle"));
+            i += 2;
+          } else {
+            i += 1;
+          }
+        }
+      }
+      response.body = { stackFrames: frames, totalFrames: frames.length };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected scopesRequest(response: DebugProtocol.ScopesResponse): void {
+    response.body = {
+      scopes: [
+        new Scope("Registers", REGISTERS, false),
+        new Scope("Flags", FLAGS, false),
+        new Scope("Zero page", ZERO_PAGE, true),
+        new Scope("Symbols", SYMBOLS, true),
+      ],
+    };
+    this.sendResponse(response);
+  }
+
+  protected async variablesRequest(
+    response: DebugProtocol.VariablesResponse,
+    args: DebugProtocol.VariablesArguments,
+  ): Promise<void> {
+    try {
+      response.body = { variables: await this.variables(args.variablesReference) };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async variables(reference: number): Promise<DebugProtocol.Variable[]> {
+    if (reference === REGISTERS || reference === FLAGS) {
+      const regs = await this.registers();
+      if (reference === REGISTERS) {
+        return [
+          this.variable("A", `&${hex(regs.a, 2)}`),
+          this.variable("X", `&${hex(regs.x, 2)}`),
+          this.variable("Y", `&${hex(regs.y, 2)}`),
+          this.variable("S", `&${hex(regs.s, 2)}`),
+          this.variable("PC", `&${hex(regs.pc, 4)}`),
+          this.variable("P", `&${hex(regs.p, 2)}`),
+        ];
+      }
+      return FLAG_NAMES.map((name, bit) => name === "-"
+        ? undefined
+        : this.variable(name, String(((regs.p >> bit) & 1) === 1)),
+      ).filter((v): v is DebugProtocol.Variable => v !== undefined).reverse();
+    }
+    if (reference === ZERO_PAGE) {
+      const bytes = await this.readBytes(0, 256);
+      return Array.from(bytes, (b, i) => this.variable(`&${hex(i, 2)}`, `&${hex(b, 2)}`));
+    }
+    if (reference === SYMBOLS) {
+      const labels = this.symbols.labels.slice(0, 500);
+      const values = await Promise.all(
+        labels.map((l) => this.readBytes(l.addr, 2).catch(() => Buffer.alloc(0))),
+      );
+      return labels.map((l, i) => {
+        const v = values[i];
+        const text = v.length < 2 ? "?" : `&${hex(v[0], 2)} (&${hex(v[0] | (v[1] << 8), 4)})`;
+        const item = this.variable(l.name, text) as DebugProtocol.Variable;
+        item.memoryReference = `0x${hex(l.addr, 4)}`;
+        return item;
+      });
+    }
+    return [];
+  }
+
+  protected variable(name: string, value: string): DebugProtocol.Variable {
+    return { name, value, variablesReference: 0 };
+  }
+
+  protected async disconnectRequest(
+    response: DebugProtocol.DisconnectResponse,
+  ): Promise<void> {
+    try {
+      const all = [
+        ...this.sourceBreakpoints.values(),
+        this.functionBreakpoints,
+        this.instructionBreakpoints,
+      ].flat();
+      await this.deleteAll(all);
+      if (this.paused) {
+        this.foreignResume = false;
+        await this.client.command("resume");
+      }
+    } catch {
+      // The machine is left as it is when the link is already gone.
+    }
+    this.client?.close();
+    this.sendResponse(response);
+  }
+}
+
+function sameLine(
+  a: { file: string; line: number },
+  b: { file: string; line: number } | undefined,
+): boolean {
+  return b !== undefined && a.file === b.file && a.line === b.line;
+}

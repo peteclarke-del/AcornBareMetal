@@ -1,59 +1,24 @@
 import assert from "node:assert/strict";
-import { ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
-import * as net from "node:net";
-import * as os from "node:os";
 import * as path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { Client, CtlError, fields } from "../src/client.js";
-
-const SERVER = path.resolve(__dirname, "../../../../build/ctl-host-server");
-
-function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const s = net.createServer();
-    s.listen(0, "127.0.0.1", () => {
-      const port = (s.address() as net.AddressInfo).port;
-      s.close(() => resolve(port));
-    });
-  });
-}
-
-async function waitListening(port: number): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    const ok = await new Promise<boolean>((resolve) => {
-      const s = net.createConnection({ host: "127.0.0.1", port });
-      s.once("connect", () => (s.destroy(), resolve(true)));
-      s.once("error", () => resolve(false));
-    });
-    if (ok) {
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error("server did not start");
-}
+import { HostServer, SERVER } from "./support.js";
 
 describe("client", { skip: !fs.existsSync(SERVER) }, () => {
-  let proc: ChildProcess;
+  const server = new HostServer();
   let port = 0;
   let root = "";
 
   before(async () => {
-    port = await freePort();
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-client-"));
+    await server.start("swordfish1");
+    port = server.port;
+    root = server.root;
     fs.writeFileSync(path.join(root, "hello.txt"), "hello card\n");
-    proc = spawn(SERVER, [String(port), root, "--password", "swordfish1"], {
-      stdio: "ignore",
-    });
-    await waitListening(port);
   });
 
-  after(() => {
-    proc.kill();
-    fs.rmSync(root, { recursive: true, force: true });
-  });
+  after(() => server.stop());
 
   it("parses key=value fields", () => {
     assert.deepEqual(fields("ok a=1 b=two c"), { a: "1", b: "two" });
