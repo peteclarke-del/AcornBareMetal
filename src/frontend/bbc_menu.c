@@ -1901,11 +1901,16 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_FPS;
     case I_PICTURE:
     {
-        int skipped = -1;
+        /* A saved choice the board cannot hold shows as 4:3, so cycling
+         * starts from 4:3 and leaves the saved key alone until a choice that
+         * fits is made. The note names the saved choice then. */
+        int held = picture_ok(menu, menu->edit.picture);
+        bbc_picture_t from = held ? menu->edit.picture : BBC_PICTURE_4_3;
+        int skipped = held ? -1 : (int)menu->edit.picture;
 
         for (int n = 1; n < BBC_PICTURE_COUNT; n++)
         {
-            bbc_picture_t next = (bbc_picture_t)((menu->edit.picture + n) %
+            bbc_picture_t next = (bbc_picture_t)((from + n) %
                                                  BBC_PICTURE_COUNT);
 
             if (picture_ok(menu, next))

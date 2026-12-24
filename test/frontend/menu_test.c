@@ -398,8 +398,8 @@ static void test_host_gate(void)
           has_row("Picture size", "4:3 (saved: Stretch to fill)"));
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_PICTURE);
-    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
-    CHECK(screen_has("Whole numbers needs") && screen_has("Pi 4 or later"));
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
+    CHECK(screen_has("Stretch to fill needs"));
 
     /* The test setting in the configuration overrides the board. */
     open_menu();
