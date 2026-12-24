@@ -613,6 +613,39 @@ Sideways support is a memory-controller feature, not a file-loader feature.
   vectors, User VIA interrupts and the real User VIA port. No special case is
   added for AMX beyond the mouse signal model.
 
+### 3.1 RAM boards, cartridges and SD interfaces
+
+`bbc_board.c` is the catalogue: each board has the models it fits, a kind,
+the banks it provides as RAM and which of them keep a battery. One rule
+(`bbc_board_fits`) decides what the menu offers and what the build accepts,
+so a config file cannot fit what the menu would refuse. Boards that do not
+fit are noted and left out of the build.
+
+- **Model B and B+ boards.** Sideways boards (Solidisk, Ramamp, ATPL, Watford,
+  Peartree and others) make banks RAM, optionally write protected or battery
+  backed. Main-RAM boards (Watford 32K, Aries B20, Memex, Raven-20) replace
+  &3000 to &7FFF through a latch; they use the `bx` memory path, which only
+  those machines take, so the stock path keeps its speed. The 16K Model B
+  mirrors its two 16K halves.
+- **Cartridges.** The Electron's two sockets need the Plus 1: rear is banks 0
+  and 1, front 2 and 3. The Master's slots 1 and 2 are banks 0, 1 and 2, 3.
+  Each cartridge holds two banks. The ABR keeps both on battery and locks them
+  through &FCDC to &FCDF; the ElkSD Plus 1 keeps its ROM in the first bank
+  with RAM from &B600 up (`open_from`).
+- **Edge boards.** The ElkSD64 is 32 KB of RAM in banks 12 and 13 and a
+  bit-banged SD card on &FC71 and &FC72. The ElkSD128 is 128 KB in banks 0 to 7
+  with a byte engine at &FC80 and &FC81 and a lock at &FC82 (bank 6 locks on a
+  set bit, bank 7 on a clear one, opposite polarities as the hardware has
+  them). The cards use `sdcard_t` and `mmc_volume`, as the BBC user-port MMC
+  does; the engine runs lazily from the cycle count when a register is touched.
+- **Battery RAM.** `nvram/<model>.bin` on the card is loaded when the machine
+  is built and written back by the live loop a couple of seconds after a bank
+  changes, never on the memory path.
+- **Elkulator.** The user's Elkulator fork can force RAM into any bank
+  (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
+  control channel can peek the paged bank, so plain RAM banks can be
+  compared byte for byte; it has no locks or cartridge registers.
+
 ## 4. Tube and coprocessors
 
 The Tube ULA has four byte registers in each direction, each with status and
