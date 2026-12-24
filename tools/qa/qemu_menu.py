@@ -251,6 +251,10 @@ def open_page(machine: Machine, page: str) -> None:
     """From the top of the main menu, open one of its pages."""
     machine.key("down", MAIN[page])
     machine.key("ret")
+    if page == "roms":
+        # The card is scanned on the way in, and keys sent meanwhile are
+        # dropped.
+        machine.wait_for("menu: card scanned:")
 
 
 def check_rom_list(machine: Machine) -> None:

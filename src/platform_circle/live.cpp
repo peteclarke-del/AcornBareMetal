@@ -2558,8 +2558,10 @@ void bbc_live_run(const bbc_live_devices &dev)
 
         write_back_mmb();
         if (log_fields <= LOG_SAVE_SECOND && (++log_fields == LOG_SAVE_FIRST ||
-                                              log_fields == LOG_SAVE_SECOND)) {
-            /* A card pulled from a Pi with no keyboard still has a log. */
+                                              log_fields == LOG_SAVE_SECOND) &&
+            !s_menu_open) {
+            /* A card pulled from a Pi with no keyboard still has a log.
+             * Not while the menu is open: opening it saved the log. */
             save_log();
         }
         if (dev.usb != nullptr) {

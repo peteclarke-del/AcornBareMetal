@@ -1129,6 +1129,9 @@ static void scan_card(bbc_menu_t *menu)
     {
         menu->busy(menu->busy_context, NULL);
     }
+    (void)bbc_snprintf(menu->log, sizeof(menu->log), "card scanned: %d ROMs",
+                       menu->scan->count);
+    menu->log_pending = 1;
 }
 
 /* Whether a system ROM image of this size can run the machine. */
