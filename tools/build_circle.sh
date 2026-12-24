@@ -55,10 +55,15 @@ if [ $wifi = 1 ] && [ ! -f "$hostap/wpa_supplicant/Makefile.circle" ]; then
 fi
 
 mkdir -p "$top/build"
-if [ -d "$dest" ]; then
+# A symlink at dest is removed, not followed; src may itself be a symlink, so
+# its contents are copied rather than the link.
+if [ -L "$dest" ]; then
+    rm "$dest"
+elif [ -e "$dest" ]; then
     rm -r "$dest"
 fi
-cp -R "$src" "$dest"
+mkdir "$dest"
+cp -R "$src/." "$dest"
 cd "$dest"
 for p in "$top"/tools/circle-patches/*.patch; do
     patch -p1 --quiet < "$p"
