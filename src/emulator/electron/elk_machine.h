@@ -50,6 +50,8 @@ int elk_machine_set_slot_rom(elk_machine_t *machine, int slot,
 void elk_machine_set_slot_ram(elk_machine_t *machine, int slot);
 /* A locked RAM bank reads as RAM and ignores writes. */
 void elk_machine_set_slot_lock(elk_machine_t *machine, int slot, int locked);
+/* Whether a sideways RAM bank is write protected. */
+int elk_machine_slot_locked(const elk_machine_t *machine, int slot);
 /* A ROM bank whose RAM starts at offset 'from' and runs to the top; the ROM
  * below it is not written. An empty bank is made a blank ROM first. */
 void elk_machine_set_top_ram(elk_machine_t *machine, int slot, unsigned from);

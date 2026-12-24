@@ -59,6 +59,7 @@ struct elk_machine
     uint16_t open_from[ELK_SLOT_COUNT]; /* writes from this offset pass */
     uint8_t slot_kind[ELK_SLOT_COUNT]; /* 0 empty, 1 ROM, 2 RAM, 3 locked */
     uint16_t slot_nv;                  /* banks kept over a cold reset */
+    uint16_t lock_on;                  /* banks locked at power on */
     uint8_t abr[2];                    /* first bank of each ABR cartridge, plus 1 */
 
     uint64_t cycles;
@@ -351,6 +352,19 @@ static uint8_t mem_read(elk_machine_t *m, uint16_t a, int effects)
     return m->os[a & 0x3FFFu];
 }
 
+/* Write protect a sideways RAM bank, or release it. */
+static void lock_bank(elk_machine_t *m, int slot, int locked)
+{
+    if (m->slot_kind[slot] == 2u && locked != 0)
+    {
+        m->slot_kind[slot] = 3u;
+    }
+    else if (m->slot_kind[slot] == 3u && locked == 0)
+    {
+        m->slot_kind[slot] = 2u;
+    }
+}
+
 /* ABR cartridges: a write to &FCDC to &FCDF unlocks or locks one of the 16K
  * banks of every ABR fitted. The state survives a reset. */
 static void abr_lock(elk_machine_t *m, uint16_t a)
@@ -361,7 +375,7 @@ static void abr_lock(elk_machine_t *m, uint16_t a)
 
         if (m->abr[i] != 0u)
         {
-            elk_machine_set_slot_lock(m, slot, (int)(a & 1u));
+            lock_bank(m, slot, (int)(a & 1u));
         }
     }
 }
@@ -373,8 +387,8 @@ static void sd128_lock(elk_machine_t *m)
 {
     m->open_from[6] = 0x3601u;
     m->open_from[7] = 0x3601u;
-    elk_machine_set_slot_lock(m, 6, (m->exp.sd.lock & 0x40u) != 0u);
-    elk_machine_set_slot_lock(m, 7, (m->exp.sd.lock & 0x80u) == 0u);
+    lock_bank(m, 6, (m->exp.sd.lock & 0x40u) != 0u);
+    lock_bank(m, 7, (m->exp.sd.lock & 0x80u) == 0u);
 }
 
 static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
@@ -575,6 +589,11 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
         memset(m->sram, 0, sizeof(m->sram));
         for (int i = 0; i < ELK_SLOT_COUNT; i++)
         {
+            if (m->slot_kind[i] >= 2u)
+            {
+                /* Lock registers do not survive power off. */
+                m->slot_kind[i] = (m->lock_on & (1u << i)) != 0u ? 3u : 2u;
+            }
             if (m->slot_kind[i] >= 2u && (m->slot_nv & (1u << i)) == 0u)
             {
                 memset(m->slot[i], 0, ELK_ROM_SIZE);
@@ -604,6 +623,11 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->last_irq = -1;
     m->last_nmi = -1;
     elk_exp_reset(&m->exp, kind == BBC_MACHINE_RESET_COLD);
+    if (kind == BBC_MACHINE_RESET_COLD && m->exp.sd.kind == ELK_SD_128)
+    {
+        m->exp.sd.lock = 0;
+        sd128_lock(m);
+    }
     m->mrb_mapped = 1;
     m->text_pending = 0;
     m->fetch_in_mos = 1;
@@ -734,14 +758,21 @@ void elk_machine_set_slot_lock(elk_machine_t *m, int slot, int locked)
     {
         return;
     }
-    if (m->slot_kind[slot] == 2u && locked != 0)
+    lock_bank(m, slot, locked);
+    if (locked != 0)
     {
-        m->slot_kind[slot] = 3u;
+        m->lock_on |= (uint16_t)(1u << slot);
     }
-    else if (m->slot_kind[slot] == 3u && locked == 0)
+    else
     {
-        m->slot_kind[slot] = 2u;
+        m->lock_on &= (uint16_t)~(1u << slot);
     }
+}
+
+int elk_machine_slot_locked(const elk_machine_t *m, int slot)
+{
+    return m != NULL && slot >= 0 && slot < ELK_SLOT_COUNT &&
+           m->slot_kind[slot] == 3u;
 }
 
 void elk_machine_set_abr(elk_machine_t *m, int socket, int first_slot)

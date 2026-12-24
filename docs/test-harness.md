@@ -570,6 +570,7 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | `cartridge.ifj.route` | `test/scenarios/cartridge/ifj_route.scn` | `synthetic_cart_ifj_rom` | IFJ and `OSBYTE 107` route FRED/JIM to the cartridge at 2 MHz and away from the 1 MHz bus; screen shows `CART IFJ PASS`. |
 | `electron.sideways_ram` | `test/scenarios/electron/sideways_ram.scn` | `synthetic_elk_ram_rom` | Service ROM pages RAM bank 2 and leaves `55 AA` at `&A8`; the Elkulator cross-check runs the same ROM. |
 | `electron.abr_lock` | `test/scenarios/electron/abr_lock.scn` | none | BASIC machine code writes the ABR cartridge RAM, locks it through `&FCDD`, unlocks through `&FCDC`; the bytes at `&A8` are `55 55 AA`. |
+| `electron.abr_power_cycle` | `test/scenarios/electron/abr_power_cycle.scn` | none | A program locks the ABR bank through `&FCDD`; after a cold reset a second program writes `AA` to it and reads `AA` back, so the lock did not survive. |
 | `cartridge.romfs.catalog` | `test/scenarios/cartridge/romfs_catalog.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*ROM` selects ROMFS and `*CAT` lists `README` and `HELLO`. |
 | `cartridge.romfs.read` | `test/scenarios/cartridge/romfs_read.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*LOAD "README"` puts `ROMFS-README-OK` at `&2100`; `*LOAD "HELLO"` puts `ROMFS-HELLO-OK` at `&2000`. |
 | `cartridge.romfs.run` | `test/scenarios/cartridge/romfs_run.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*RUN "RUNME"` executes from the cartridge ROMFS and shows `ROMFS-RUN-OK`. |
