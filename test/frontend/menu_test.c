@@ -361,6 +361,38 @@ static void test_scanlines(void)
     CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
 }
 
+static void test_notices(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Notices"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE && menu.depth == 2);
+    CHECK(has_row("Remote viewers", "Show"));
+    CHECK(has_row("Late fields", "Log only"));
+    CHECK(has_row("Errors", "Always shown"));
+    CHECK(go("Remote viewers"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NOTICES);
+    CHECK(has_row("Remote viewers", "Log only"));
+    CHECK(bbc_menu_config(&menu)->notice.level[BBC_NOTICE_VIEWER] ==
+          BBC_NOTICE_LOG);
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_NOTICES);
+    CHECK(has_row("Remote viewers", "Quiet"));
+    CHECK(menu.running.notice.level[BBC_NOTICE_VIEWER] == BBC_NOTICE_QUIET);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NOTICES);
+    CHECK(has_row("Remote viewers", "Show"));
+    /* A quiet kind turns up again after a log only one. */
+    CHECK(go("Late fields"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NOTICES);
+    CHECK(has_row("Late fields", "Quiet"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NOTICES);
+    CHECK(has_row("Late fields", "Show"));
+    /* The error row cannot be changed. */
+    CHECK(go("Errors"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->notice.level[BBC_NOTICE_ERROR] ==
+          BBC_NOTICE_SHOW);
+}
+
 static void test_fps(void)
 {
     open_menu();
@@ -1674,6 +1706,7 @@ int main(void)
     test_fps();
     test_picture();
     test_scanlines();
+    test_notices();
     test_board_info();
     test_remote();
     test_disc_browse();

@@ -24,6 +24,7 @@ enum
     PAGE_INSERT_SLOT,
     PAGE_BOARD_ADD,
     PAGE_BOARD,
+    PAGE_NOTICES,
     PAGE_COUNT
 };
 
@@ -51,6 +52,7 @@ enum
     I_FPS,
     I_PICTURE,
     I_SCANLINES,
+    I_NOTICE, /* arg is the notice kind */
     I_SAVE,
     I_LOAD,
     I_DEFAULTS,
@@ -244,6 +246,7 @@ static void set_row(row_t *r, row_kind_t kind, const char *label,
 }
 
 static void main_row(const bbc_menu_t *menu, int i, row_t *r);
+static void notice_row(const bbc_menu_t *menu, int i, row_t *r);
 static void machine_row(const bbc_menu_t *menu, int i, row_t *r);
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -280,7 +283,7 @@ enum
     DRIVES_ROWS = 14,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 7,
+    DISPLAY_ROWS = 8,
     SETTINGS_ROWS = 3
 };
 
@@ -315,6 +318,8 @@ static int page_count(const bbc_menu_t *menu)
     case PAGE_BOARD_ADD:
     case PAGE_BOARD:
         return board_page_count(menu);
+    case PAGE_NOTICES:
+        return BBC_NOTICE_KINDS;
     default:
         return MAIN_ROWS;
     }
@@ -361,6 +366,9 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_BOARD:
         board_row(menu, i, r);
+        break;
+    case PAGE_NOTICES:
+        notice_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -1771,6 +1779,17 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
                                              BBC_PICTURE_COUNT);
         menu->running.picture = menu->edit.picture;
         return BBC_MENU_PICTURE;
+    case I_NOTICE:
+    {
+        bbc_notice_level_t level = bbc_notice_level(&menu->edit.notice,
+                                                    (bbc_notice_kind_t)r->arg);
+
+        (void)bbc_notice_set(&menu->edit.notice, (bbc_notice_kind_t)r->arg,
+                             (bbc_notice_level_t)((level + 1) %
+                                                  BBC_NOTICE_LEVELS));
+        menu->running.notice = menu->edit.notice;
+        return BBC_MENU_NOTICES;
+    }
     case I_SCANLINES:
         menu->edit.scanlines = (bbc_scanlines_t)((menu->edit.scanlines + 1) %
                                                  BBC_SCANLINES_COUNT);
@@ -2120,6 +2139,11 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             r->id = I_PICTURE;
             return;
         }
+        if (i == 7)
+        {
+            open_row(r, "Notices", "", PAGE_NOTICES, 1);
+            return;
+        }
         if (i == 6)
         {
             set_row(r, ROW_ITEM, "Scanlines",
@@ -2154,6 +2178,27 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                 menu->defaults_pending ? "Enter again to confirm; network kept" : "");
         r->id = I_DEFAULTS;
     }
+}
+
+/* One row for each kind of notice: what it covers and what happens to it. */
+static void notice_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    static const char *const k_what[BBC_NOTICE_KINDS] = {
+        "Remote viewers",     "Control port clients", "Discs and MMC card",
+        "Card and settings",  "Network",              "Menu",
+        "Late fields",        "Keyboard and BREAK",   "Machine and sound",
+        "Errors"};
+    static const char *const k_level[BBC_NOTICE_LEVELS] = {
+        "Show", "Log only", "Quiet"};
+    bbc_notice_level_t level = bbc_notice_level(&menu->edit.notice,
+                                                (bbc_notice_kind_t)i);
+
+    set_row(r, ROW_ITEM, k_what[i],
+            i == BBC_NOTICE_ERROR ? "Always shown" : k_level[level]);
+    r->id = I_NOTICE;
+    r->arg = i;
+    /* Errors are always shown, so there is nothing to choose. */
+    r->enabled = i != BBC_NOTICE_ERROR;
 }
 
 /* How a ROM is named in a list: its title and version, or its file name when
@@ -2932,7 +2977,7 @@ static const char *page_title(const bbc_menu_t *menu)
         "main menu",  "machine", "disc drives",        "ROMs and RAM",
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", "",
-        "add a RAM board", "RAM board"};
+        "add a RAM board", "RAM board", "notices"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {

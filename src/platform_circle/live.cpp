@@ -1767,6 +1767,12 @@ static void menu_key(int key)
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
                                                          : "4:3");
         break;
+    case BBC_MENU_NOTICES:
+        s_config.notice = bbc_menu_config(&s_menu)->notice;
+        s_levels = s_config.notice;
+        s_levels_set = 1;
+        log_notice(BBC_NOTICE_MENU, "live: notice levels changed");
+        break;
     case BBC_MENU_SCANLINES:
         s_config.scanlines = bbc_menu_config(&s_menu)->scanlines;
         log_notice(BBC_NOTICE_MENU, "live: scanlines %s",
@@ -2280,7 +2286,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     {
         char err[BBC_MENU_COLS + 1];
 
-        (void)load_discs(&s_config, err, sizeof(err));
+            (void)load_discs(&s_config, err, sizeof(err));
         (void)load_mmb(&s_config, err, sizeof(err));
         bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }

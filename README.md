@@ -171,6 +171,15 @@ menu switches between them.
   rows per source line: a 50 Hz mode with doubled lines, or any picture at a
   scale of 2 or more. At one row per line they do nothing. The remote
   display is not affected.
+- Notices are the short messages about a remote viewer or control client
+  arriving or leaving, discs and the MMC card being saved, the network
+  coming up, and the like. Each belongs to a kind, and the Notices page under
+  Display and remote sets each kind to Show (a line over the bottom of the
+  picture for four seconds, and in ACORN.LOG), Log only (ACORN.LOG alone) or
+  Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
+  `config/acorn.ini`. Viewer, control, disc and network notices show by
+  default; card, menu, timing, keyboard and machine notices are logged only.
+  Errors are always shown. The serial console still prints every line.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

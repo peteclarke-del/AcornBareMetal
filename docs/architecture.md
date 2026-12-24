@@ -1129,7 +1129,8 @@ presenter leaves the line's area out of the frame copy, so it does not
 flicker. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
 layer's log lines, the remote display and the control port all post through
 it, and ACORN.LOG gets every notice that is not quiet. The serial console
-is not filtered. Shown notices wait in a queue of four and each stays up for four
+is not filtered. The Notices page under Display and remote cycles each kind and applies at
+once. Shown notices wait in a queue of four and each stays up for four
 seconds.
 
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in

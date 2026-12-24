@@ -291,6 +291,20 @@ def switch_on_fps(machine: Machine) -> None:
     print(f"ok: frame rate counter top right ({found} px)")
 
 
+def change_notices(machine: Machine) -> None:
+    """The Notices page opens from the Display page and a row cycles."""
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    open_page(machine, "display")
+    machine.key("down", 5)
+    machine.key("ret")
+    machine.key("ret")
+    machine.wait_for("live: notice levels changed")
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    print("ok: a notice level changed from the menu")
+
+
 def count_breaks() -> int:
     return SERIAL.read_bytes().decode("latin-1").count("live: BREAK")
 
@@ -355,6 +369,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.wait_for("live: keyboard attached")
     time.sleep(3)
     switch_on_fps(machine)
+    change_notices(machine)
     check_menu_keys(machine)
 
     machine.key("f11")

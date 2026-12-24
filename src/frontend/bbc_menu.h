@@ -74,6 +74,9 @@ typedef enum
     /* The scanline level changed: bbc_menu_config()->scanlines. It applies
      * at once. */
     BBC_MENU_SCANLINES,
+    /* A notice level changed: bbc_menu_config()->notice. It applies at
+     * once. */
+    BBC_MENU_NOTICES,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */
