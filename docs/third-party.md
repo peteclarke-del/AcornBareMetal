@@ -50,3 +50,27 @@ Verilog by G. Colville (ramtop-retro.uk). No code from it is used.
 ## Slogger Master RAM Board
 
 The three modes and the `&FC7F` mapping bit follow the MAME driver. No Slogger code or ROM is used.
+
+## Wi-Fi firmware
+
+The Wi-Fi chip's firmware is fetched at card-build time from
+RPi-Distro/firmware-nonfree (`tools/wifi_firmware.py`, pinned commit and
+SHA-256 sums) and is not part of this repository. It is not free software.
+The Cypress files (43430, 43455) and the Synaptics files (43456) are licensed
+for binary redistribution only, for use with those vendors' chips, without
+modification and with the licence notice kept. The card carries the two
+licence texts (`firmware/LICENCE.cypress`, `firmware/LICENCE.synaptics`), cut
+from the repository's `debian/copyright`, beside the firmware. The NVRAM
+`.txt` files are in part GPL-2 (Linaro and Raspberry Pi).
+
+## Circle Wi-Fi addon and wpa_supplicant
+
+The Wi-Fi link uses Circle's `addon/wlan` and its `hostap` submodule
+(rsta2/hostap, a port of wpa_supplicant and hostapd, BSD licensed, copyright
+Jouni Malinen and contributors). The chip driver in `addon/wlan`
+(`ether4330.c`, `emmc.c` and their headers) is Plan 9 code under Circle's
+`addon/wlan/Plan9License`, which grants GPL version 2 only or the Lucent
+Public License 1.02. GPL version 2 only does not combine with this project's
+GPL version 3 in a distributed binary, so a kernel image built with the Wi-Fi
+driver is for building and running a card yourself, not for redistribution,
+until that is settled.
