@@ -505,8 +505,12 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     {
         int kb = atoi(value);
 
+        if (!bbc_config_ram_valid(model, kb))
+        {
+            return -1;
+        }
         bbc_config_set_ram_kb(m, model, kb);
-        return bbc_config_ram_valid(model, kb) ? 0 : -1;
+        return 0;
     }
     if (strncmp(key, "board", 5) == 0 && key[5] >= '1' &&
         key[5] <= '0' + BBC_BOARD_MAX && key[6] == '\0')

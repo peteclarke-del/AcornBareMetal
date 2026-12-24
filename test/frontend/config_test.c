@@ -320,6 +320,9 @@ static void test_ram(void)
     CHECK(bbc_config_parse(&c, "[modelb]\nram = 64\n", 18) == 1);
     CHECK(bbc_config_parse(&c, "[master128]\nram = 32\n", 21) == 1);
     CHECK(bbc_config_parse(&c, "[bplus]\nram = 32\n", 17) == 1);
+    CHECK(bbc_config_parse(&c, "[modelb]\nram = 12\n", 18) == 1);
+    CHECK(c.model[BBC_MODEL_B].ram_kb == 16 &&
+          c.model[BBC_MODEL_BPLUS].ram_kb == 128);
 }
 
 static void test_board_build(void)
