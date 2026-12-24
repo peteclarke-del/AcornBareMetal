@@ -248,7 +248,9 @@ boot. `--rom-tree DIR` adds a ROM collection sorted into the machine
 folders the menu knows (`BBC B`, `BBC B+`, `BBC Master`, `BBC Master
 Compact`, `Electron`, `BBC B+ and Master`, `BBC Shared`, `ALL`, `Atom`),
 copied to `roms/` on the card with the same folders; the menu offers a ROM
-only on the machines its folder or its hash names. The firmware is downloaded once into `build/firmware/` (or use
+only on the machines its folder or its hash names. Without `--rom-tree`, the
+`roms/` folder of the repository is used when it exists; `--no-rom-tree`
+leaves it out. The firmware is downloaded once into `build/firmware/` (or use
 `--firmware DIR`) and the ARM stub is built from Circle's source. The
 kernels are built for each board unless `--no-build` uses the images
 already built; `--kernel`, `--kernel-pi4` and `--kernel-pi5` name kernels

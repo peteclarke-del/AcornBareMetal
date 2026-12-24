@@ -24,7 +24,8 @@ Usage:
   tools/make_card.py [--image build/acorn-card.img] [--size-mb 512]
       [--firmware DIR] [--no-build] [--no-wifi-driver]
       [--kernel FILE] [--kernel-pi4 FILE] [--kernel-pi5 FILE]
-      [--roms DIR] [--rom OS12.ROM=PATH] [--asset-index FILE]
+      [--roms DIR] [--rom OS12.ROM=PATH] [--rom-tree DIR | --no-rom-tree]
+      [--asset-index FILE]
       [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--remote-password PW] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
@@ -83,6 +84,7 @@ FIRMWARE_FILES = ["bootcode.bin", "start.elf", "fixup.dat",
 ARMSTUB = "armstub8-rpi4.bin"
 ARMSTUB_SOURCE = ROOT / "external" / "circle" / "boot" / "armstub" / "armstub8.S"
 FIRMWARE_CACHE = ROOT / "build" / "firmware"
+ROM_TREE = ROOT / "roms"
 # Board, image name on the card, where the build leaves it.
 KERNELS = {
     "pi3": "kernel8.img",
@@ -616,8 +618,12 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     files.append(("config.txt", config_txt(list(kernels)).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     files += [(n, p.read_bytes()) for n, p in sorted(roms.items())]
-    if args.rom_tree:
-        files += [(n, p.read_bytes()) for n, p in tree_roms(args.rom_tree, roms)]
+    tree = args.rom_tree
+    if tree is None and not args.no_rom_tree and ROM_TREE.is_dir():
+        tree = ROM_TREE
+        print(f"ROM tree: {tree}")
+    if tree:
+        files += [(n, p.read_bytes()) for n, p in tree_roms(tree, roms)]
 
     taken: set[str] = set()
     drives: dict[int, str] = {}
@@ -879,7 +885,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--rom-tree", type=pathlib.Path,
                    help="folder of ROMs sorted into BBC B, BBC B+, BBC Master, "
                    "BBC Master Compact, Electron, BBC B+ and Master, BBC "
-                   "Shared, ALL and Atom folders, copied to roms/ on the card")
+                   "Shared, ALL and Atom folders, copied to roms/ on the card "
+                   "(default: roms/ in the repository, when it exists)")
+    p.add_argument("--no-rom-tree", action="store_true",
+                   help="leave out the roms/ folder of the repository, which "
+                   "is used when --rom-tree is not given")
     p.add_argument("--asset-index")
     p.add_argument("--asset-root")
     p.add_argument("--machine", choices=sorted(MACHINE_ROM))

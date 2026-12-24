@@ -21,6 +21,9 @@ import make_card  # noqa: E402
 import make_sd  # noqa: E402
 import wifi_firmware  # noqa: E402
 
+# The repository's own roms/ must not leak into the images these tests build.
+make_card.ROM_TREE = pathlib.Path("/nonexistent/roms")
+
 
 def disk(**over) -> dict:
     node = {"name": "sdb", "path": "/dev/sdb", "size": 32_000_000_000,
@@ -694,6 +697,31 @@ class Image(unittest.TestCase):
             self.assertEqual([n for n, _ in found], [
                 "roms/BBC Shared/BASIC2 (1982).rom",
                 "roms/Electron/Plus 1 v1.0.rom"])
+
+    def test_repository_rom_tree_is_the_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "tree" / "Electron").mkdir(parents=True)
+            (tmp / "tree" / "Electron" / "Plus 1 v1.0.rom").write_bytes(
+                b"\x05" * 16384)
+            fw = tmp / "fw"
+            write_firmware(fw, lambda name: name.encode())
+            kernel = tmp / "kernel8.img"
+            kernel.write_bytes(b"k")
+            for extra, wanted in (([], True), (["--no-rom-tree"], False)):
+                image = tmp / "card.img"
+                argv = ["--image", str(image), "--size-mb", "64",
+                        "--firmware", str(fw), "--roms", str(tmp),
+                        "--kernel", str(kernel)] + extra
+                with mock.patch.object(make_card, "ROM_TREE", tmp / "tree"), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    make_card.build_image(make_card.parse_args(argv))
+                volume = fat_image.FatVolume(image)
+                try:
+                    found = volume.find("roms/Electron/Plus 1 v1.0.rom")
+                    self.assertEqual(found is not None, wanted)
+                finally:
+                    volume.close()
 
     def test_every_board_boots(self):
         with tempfile.TemporaryDirectory() as tmp:
