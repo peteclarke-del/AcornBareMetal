@@ -5,6 +5,8 @@
 #include <circle/chargenerator.h>
 #include <circle/screen.h>
 #include <circle/bcmframebuffer.h>
+#include <circle/sched/scheduler.h>
+#include <circle/timer.h>
 
 #include <stddef.h>
 #include <stdint.h>
@@ -22,6 +24,7 @@ static unsigned s_y0;
 static unsigned s_status_y;
 static unsigned s_cols; /* characters that fit across the screen */
 static int s_active;
+static uint64_t s_shown; /* clock ticks when the owl went up */
 
 static uint32_t pack(uint32_t rgb, unsigned depth)
 {
@@ -139,6 +142,7 @@ void bbc_boot_show(CScreenDevice *screen)
         }
     }
     s_active = 1;
+    s_shown = CTimer::GetClockTicks64();
     draw_status("Starting");
 }
 
@@ -146,6 +150,15 @@ void bbc_boot_status(const char *text)
 {
     if (s_active && text != nullptr) {
         draw_status(text);
+    }
+}
+
+void bbc_boot_hold(unsigned ms)
+{
+    uint64_t until = s_shown + (uint64_t)ms * (CLOCKHZ / 1000u);
+
+    while (s_active && CTimer::GetClockTicks64() < until) {
+        CScheduler::Get()->MsSleep(20);
     }
 }
 

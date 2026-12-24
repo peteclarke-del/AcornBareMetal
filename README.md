@@ -191,7 +191,8 @@ menu switches between them.
   passed to the machine. The machine keeps running; the picture under the
   overlay is not redrawn until it closes.
 - The boot screen is a text-art owl with one status line under it, shown
-  from the moment the screen starts until the machine runs. Console text
+  from the moment the screen starts until the machine runs, and for at least
+  four seconds so a display has time to lock on. Console text
   while it is up (the board line, reading settings, building the machine,
   loading discs) replaces the status line. A card with no live machine, and
   any error that stops the boot, still get the plain text console.

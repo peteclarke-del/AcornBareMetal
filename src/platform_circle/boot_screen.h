@@ -14,6 +14,11 @@ void bbc_boot_show(CScreenDevice *screen);
 /* Replace the status line with the first line of text. */
 void bbc_boot_status(const char *text);
 
+/* Wait until the owl has been up for ms milliseconds, letting other tasks
+ * run. A display takes a few seconds to lock to a new mode, and a fast boot
+ * would otherwise finish before the owl is seen. */
+void bbc_boot_hold(unsigned ms);
+
 /* Whether the owl is on screen. */
 int bbc_boot_active(void);
 

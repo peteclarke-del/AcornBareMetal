@@ -56,6 +56,8 @@ static const char *const k_legacy_discs[2][2] = {
 /* ACORN.LOG is saved 10 s and 60 s after the machine starts. */
 #define LOG_SAVE_FIRST 500u
 #define LOG_SAVE_SECOND 3000u
+/* The least time the boot owl stays up, from when it is drawn. */
+#define BOOT_OWL_MS 4000u
 #define MAX_LINE_PIXELS 4096u
 
 /* USB keyboard reports from the interrupt handler, read by the loop. */
@@ -2520,6 +2522,10 @@ void bbc_live_run(const bbc_live_devices &dev)
         remote_apply();
     }
 
+#ifndef BBC_QEMU
+    /* Before the sound starts, so its queue does not run dry meanwhile. */
+    bbc_boot_hold(BOOT_OWL_MS);
+#endif
 #ifdef BBC_QEMU
     log_notice(BBC_NOTICE_MACHINE, "live: QEMU has no HDMI sound; running silent");
 #else
