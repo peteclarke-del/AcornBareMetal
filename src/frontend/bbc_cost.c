@@ -65,6 +65,52 @@ void bbc_cost_effective(const bbc_host_t *host, bbc_picture_t picture,
     *scanlines_out = scanlines;
 }
 
+void bbc_cost_latch_init(bbc_cost_latch_t *latch)
+{
+    latch->picture = -1;
+    latch->scanlines = -1;
+}
+
+unsigned bbc_cost_resolve(const bbc_host_t *board, bbc_host_family_t override,
+                          bbc_picture_t picture, bbc_scanlines_t scanlines,
+                          bbc_cost_latch_t *latch, bbc_picture_t *picture_out,
+                          bbc_scanlines_t *scanlines_out)
+{
+    bbc_host_t host = *board;
+    unsigned due = 0u;
+
+    if (override != BBC_HOST_UNKNOWN)
+    {
+        bbc_host_make(&host, override, 0u);
+    }
+    bbc_cost_effective(&host, picture, scanlines, picture_out, scanlines_out);
+    if (*picture_out != picture)
+    {
+        if (latch->picture != (int)picture)
+        {
+            due |= BBC_COST_DROPPED_PICTURE;
+        }
+        latch->picture = (int)picture;
+    }
+    else
+    {
+        latch->picture = -1;
+    }
+    if (*scanlines_out != scanlines)
+    {
+        if (latch->scanlines != (int)scanlines)
+        {
+            due |= BBC_COST_DROPPED_SCANLINES;
+        }
+        latch->scanlines = (int)scanlines;
+    }
+    else
+    {
+        latch->scanlines = -1;
+    }
+    return due;
+}
+
 const char *bbc_cost_needs(bbc_picture_t picture, bbc_scanlines_t scanlines)
 {
     static const char *const k_text[BBC_HOST_FAMILIES] = {

@@ -36,6 +36,27 @@ void bbc_cost_effective(const bbc_host_t *host, bbc_picture_t picture,
                         bbc_scanlines_t scanlines, bbc_picture_t *picture_out,
                         bbc_scanlines_t *scanlines_out);
 
+/* What display_options last reported, so a drop is logged once, not on every
+ * call. Start it with bbc_cost_latch_init. */
+typedef struct
+{
+    int picture;
+    int scanlines;
+} bbc_cost_latch_t;
+
+/* Bits of bbc_cost_resolve's result: a line is due for each. */
+#define BBC_COST_DROPPED_PICTURE 1
+#define BBC_COST_DROPPED_SCANLINES 2
+
+void bbc_cost_latch_init(bbc_cost_latch_t *latch);
+
+/* bbc_cost_effective for the board, or for the family named by "override"
+ * when that is not unknown. Returns the drops not yet reported. */
+unsigned bbc_cost_resolve(const bbc_host_t *board, bbc_host_family_t override,
+                          bbc_picture_t picture, bbc_scanlines_t scanlines,
+                          bbc_cost_latch_t *latch, bbc_picture_t *picture_out,
+                          bbc_scanlines_t *scanlines_out);
+
 /* The weakest family that holds the options, as "a Pi 4 or later", or
  * "any board" when they cost nothing. */
 const char *bbc_cost_needs(bbc_picture_t picture, bbc_scanlines_t scanlines);

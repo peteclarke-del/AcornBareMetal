@@ -110,12 +110,49 @@ static void test_needs(void)
                  "a Pi 4 or later") == 0);
 }
 
+static void test_resolve(void)
+{
+    bbc_host_t pi3, pi4;
+    bbc_cost_latch_t latch;
+    bbc_picture_t p;
+    bbc_scanlines_t s;
+
+    bbc_host_make(&pi3, BBC_HOST_PI3, 0);
+    bbc_host_make(&pi4, BBC_HOST_PI4, 0);
+    bbc_cost_latch_init(&latch);
+
+    /* Stretch on a Pi 3 drops to 4:3 and is reported once. */
+    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
+                           BBC_SCANLINES_OFF, &latch, &p, &s) ==
+          BBC_COST_DROPPED_PICTURE);
+    CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
+    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
+                           BBC_SCANLINES_OFF, &latch, &p, &s) == 0u);
+    /* A fitting choice resets the latch, so a later drop reports again. */
+    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
+                           BBC_SCANLINES_OFF, &latch, &p, &s) == 0u);
+    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
+                           BBC_SCANLINES_OFF, &latch, &p, &s) ==
+          BBC_COST_DROPPED_PICTURE);
+    /* The override acts as another board; a strong one keeps the choice. */
+    bbc_cost_latch_init(&latch);
+    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_PI4, BBC_PICTURE_STRETCH,
+                           BBC_SCANLINES_OFF, &latch, &p, &s) == 0u);
+    CHECK(p == BBC_PICTURE_STRETCH);
+    /* And a weak override on a strong board drops it. */
+    CHECK(bbc_cost_resolve(&pi4, BBC_HOST_ZERO2W, BBC_PICTURE_STRETCH,
+                           BBC_SCANLINES_OFF, &latch, &p, &s) ==
+          BBC_COST_DROPPED_PICTURE);
+    CHECK(p == BBC_PICTURE_4_3);
+}
+
 int main(void)
 {
     test_free_options();
     test_each_family();
     test_combinations();
     test_effective();
+    test_resolve();
     test_needs();
     if (failures == 0) {
         printf("cost tests passed\n");

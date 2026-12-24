@@ -1492,42 +1492,24 @@ static bbc_circle_board_t s_board;
 static bbc_host_t s_host;
 static bbc_picture_t s_picture = BBC_PICTURE_4_3;
 static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
-static int s_dropped_picture = -1;
-static int s_dropped_scan = -1;
+static bbc_cost_latch_t s_latch = {-1, -1};
 
 static void display_options(void)
 {
-    bbc_host_t host = s_host;
     bbc_picture_t want_picture = s_config.picture;
     bbc_scanlines_t want_scan = s_config.scanlines;
+    unsigned due = bbc_cost_resolve(&s_host, s_config.host, want_picture,
+                                    want_scan, &s_latch, &s_picture, &s_scan);
 
-    if (s_config.host != BBC_HOST_UNKNOWN) {
-        bbc_host_make(&host, s_config.host, 0u);
+    if ((due & BBC_COST_DROPPED_PICTURE) != 0u) {
+        log_notice(BBC_NOTICE_MACHINE, "live: picture %s needs %s, using 4:3",
+                   want_picture == BBC_PICTURE_STRETCH ? "stretch" : "whole",
+                   bbc_cost_needs(want_picture, BBC_SCANLINES_OFF));
     }
-    bbc_cost_effective(&host, want_picture, want_scan, &s_picture, &s_scan);
-    /* One line for each thing dropped, not one for every call. */
-    if (s_picture != want_picture) {
-        if (s_dropped_picture != (int)want_picture) {
-            log_notice(BBC_NOTICE_MACHINE,
-                       "live: picture %s needs %s, using 4:3",
-                       want_picture == BBC_PICTURE_STRETCH ? "stretch"
-                                                           : "whole",
-                       bbc_cost_needs(want_picture, BBC_SCANLINES_OFF));
-        }
-        s_dropped_picture = (int)want_picture;
-    } else {
-        s_dropped_picture = -1;
-    }
-    if (s_scan != want_scan) {
-        if (s_dropped_scan != (int)want_scan) {
-            log_notice(BBC_NOTICE_MACHINE,
-                       "live: scanlines %s need %s, using none",
-                       want_scan == BBC_SCANLINES_LIGHT ? "light" : "strong",
-                       bbc_cost_needs(s_picture, want_scan));
-        }
-        s_dropped_scan = (int)want_scan;
-    } else {
-        s_dropped_scan = -1;
+    if ((due & BBC_COST_DROPPED_SCANLINES) != 0u) {
+        log_notice(BBC_NOTICE_MACHINE, "live: scanlines %s need %s, using none",
+                   want_scan == BBC_SCANLINES_LIGHT ? "light" : "strong",
+                   bbc_cost_needs(s_picture, want_scan));
     }
 }
 
