@@ -160,6 +160,21 @@ void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv)
     }
 }
 
+uint16_t bbc_machine_nv_banks(const bbc_machine_t *machine)
+{
+    uint16_t banks = 0;
+
+    for (int slot = 0; machine != NULL && slot < BBC_MACHINE_SLOT_COUNT; slot++)
+    {
+        if ((machine->slot_nv & (1u << slot)) != 0u &&
+            machine->slot_kind[slot] >= SLOT_RAM)
+        {
+            banks |= (uint16_t)(1u << slot);
+        }
+    }
+    return banks;
+}
+
 size_t bbc_machine_nv_read(const bbc_machine_t *machine, uint8_t *out,
                            size_t cap)
 {

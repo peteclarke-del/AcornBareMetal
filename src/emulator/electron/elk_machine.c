@@ -783,6 +783,20 @@ void elk_machine_set_abr(elk_machine_t *m, int socket, int first_slot)
     }
 }
 
+uint16_t elk_machine_nv_banks(const elk_machine_t *m)
+{
+    uint16_t banks = 0;
+
+    for (int slot = 0; m != NULL && slot < ELK_SLOT_COUNT; slot++)
+    {
+        if ((m->slot_nv & (1u << slot)) != 0u && m->slot_kind[slot] >= 2u)
+        {
+            banks |= (uint16_t)(1u << slot);
+        }
+    }
+    return banks;
+}
+
 size_t elk_machine_nv_read(const elk_machine_t *m, uint8_t *out, size_t cap)
 {
     size_t n = 0;

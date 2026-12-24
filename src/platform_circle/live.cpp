@@ -338,7 +338,8 @@ static int flush_nvram(void)
         return 0;
     }
     (void)bbc_circle_make_dir("nvram");
-    bbc_config_nvram_path(s_config.machine, path, sizeof(path));
+    bbc_config_nvram_path(s_config.machine, acorn_machine_nv_banks(s_machine),
+                          path, sizeof(path));
     if (bbc_circle_replace_file(path, s_nv_now, s_nv_size) != 0) {
         log_line("live: %s not saved", path);
         return -1;
@@ -1522,6 +1523,7 @@ static void menu_key(int key)
     case BBC_MENU_BREAK:
     case BBC_MENU_POWER:
         if (s_machine != nullptr) {
+            (void)flush_nvram();
             acorn_machine_reset(s_machine, action == BBC_MENU_BREAK
                                              ? BBC_MACHINE_RESET_BREAK
                                              : BBC_MACHINE_RESET_COLD);

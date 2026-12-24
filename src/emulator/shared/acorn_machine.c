@@ -197,6 +197,12 @@ void acorn_machine_set_ram_kb(acorn_machine_t *m, int kb)
     }
 }
 
+uint16_t acorn_machine_nv_banks(const acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_nv_banks(m->bbc)
+                                : elk_machine_nv_banks(m->elk);
+}
+
 size_t acorn_machine_nv_read(const acorn_machine_t *m, uint8_t *out,
                              size_t cap)
 {

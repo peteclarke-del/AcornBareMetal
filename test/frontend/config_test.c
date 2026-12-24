@@ -213,7 +213,7 @@ static const fake_file_t k_files[] = {
     {"BPOS2.ROM", 32768, 0xB0},
     {"DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
-    {"nvram/modelb.bin", 16384, 0x5A},
+    {"nvram/modelb-8000.bin", 16384, 0x5A},
 };
 
 typedef struct {
@@ -361,8 +361,8 @@ static void test_board_build(void)
     bbc_machine_destroy(m);
 }
 
-/* A battery-backed board starts from the file on the card, and a file of
- * the wrong size is noted and ignored. */
+/* A battery-backed board starts from the file on the card kept for its set
+ * of banks. */
 static void test_nvram_build(void)
 {
     bbc_config_t c;
@@ -385,12 +385,19 @@ static void test_nvram_build(void)
     CHECK(out[0] == 0x5A && out[sizeof(out) - 1] == 0x5A);
     bbc_machine_destroy(m);
 
-    /* Two boards with battery banks: the 16K file no longer fits. */
+    /* Another board with battery banks has its own file: nothing is loaded
+     * from the first board's. */
     m = bbc_machine_create();
-    strcpy(b->fitted[0].id, "mr4300");
-    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 1);
-    CHECK(strstr(notes.last, "does not match") != NULL);
+    strcpy(b->fitted[0].id, "weromram");
+    notes.notes = 0;
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(bbc_machine_nv_banks(m) == 0x4000u);
+    CHECK(bbc_machine_nv_read(m, out, sizeof(out)) == sizeof(out));
+    CHECK(out[0] == 0 && out[sizeof(out) - 1] == 0);
     bbc_machine_destroy(m);
+
+    bbc_config_nvram_path(BBC_MODEL_ELECTRON, 0x000Cu, (char *)out, sizeof(out));
+    CHECK(strcmp((char *)out, "nvram/electron-000c.bin") == 0);
 }
 
 /* Electron cartridges need the Plus 1, take their sockets' banks from a

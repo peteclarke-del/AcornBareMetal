@@ -61,6 +61,7 @@ void elk_machine_set_slot_nv(elk_machine_t *machine, int slot, int nv);
  * lock registers at &FCDC to &FCDF act on them. */
 void elk_machine_set_abr(elk_machine_t *machine, int socket, int first_slot);
 /* Battery-backed banks, as bbc_machine_nv_read and _write. */
+uint16_t elk_machine_nv_banks(const elk_machine_t *machine);
 size_t elk_machine_nv_read(const elk_machine_t *machine, uint8_t *out,
                            size_t cap);
 int elk_machine_nv_write(elk_machine_t *machine, const uint8_t *data,

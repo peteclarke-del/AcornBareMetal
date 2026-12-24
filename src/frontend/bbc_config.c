@@ -1094,9 +1094,11 @@ void bbc_config_board_remove(bbc_config_model_t *m, int index)
     }
 }
 
-void bbc_config_nvram_path(bbc_model_t model, char *out, size_t cap)
+void bbc_config_nvram_path(bbc_model_t model, unsigned banks, char *out,
+                           size_t cap)
 {
-    (void)bbc_snprintf(out, cap, "nvram/%s.bin", bbc_config_model_id(model));
+    (void)bbc_snprintf(out, cap, "nvram/%s-%04x.bin",
+                       bbc_config_model_id(model), banks & 0xFFFFu);
 }
 
 /* Battery-backed banks start from what the card last saved. */
@@ -1110,8 +1112,10 @@ static int nv_put_acorn(void *machine, const uint8_t *data, size_t size)
     return acorn_machine_nv_write(machine, data, size);
 }
 
-/* want is how many bytes the fitted battery-backed banks hold. */
-static void load_nvram(const bbc_config_t *config, size_t want,
+/* banks is the mask of the fitted battery-backed banks and want the bytes
+ * they hold. Each set of banks has its own file, so changing boards never
+ * loads one board's contents into another. */
+static void load_nvram(const bbc_config_t *config, unsigned banks, size_t want,
                        int (*put)(void *, const uint8_t *, size_t),
                        void *machine, const bbc_config_io_t *io)
 {
@@ -1123,7 +1127,7 @@ static void load_nvram(const bbc_config_t *config, size_t want,
     {
         return;
     }
-    bbc_config_nvram_path(config->machine, path, sizeof(path));
+    bbc_config_nvram_path(config->machine, banks, path, sizeof(path));
     data = io->read(io->context, path, &size);
     if (data == NULL)
     {
@@ -1429,8 +1433,8 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         free(data);
     }
     apply_banks(machine, m, kept, nboards);
-    load_nvram(config, bbc_machine_nv_read(machine, NULL, 0), nv_put_bbc,
-               machine, io);
+    load_nvram(config, bbc_machine_nv_banks(machine),
+               bbc_machine_nv_read(machine, NULL, 0), nv_put_bbc, machine, io);
     if (m->font_rom[0] != '\0')
     {
         data = io->read(io->context, m->font_rom, &size);
@@ -1653,7 +1657,8 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             free(data);
         }
     }
-    load_nvram(config, acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn,
-               machine, io);
+    load_nvram(config, acorn_machine_nv_banks(machine),
+               acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,
+               io);
     return 0;
 }

@@ -126,19 +126,23 @@ menu switches between them.
   reading the motherboard RAM. The Main RAM page of the Model B and B+
   lists the fitted boards, adds only boards that fit with the others
   already there, and sets a write-protect link or removes one. Battery-backed
-  banks are read from `nvram/<model>.bin` on the card when the machine is
-  built and written back about two seconds after they change.
+  banks are read from `nvram/<model>-<banks>.bin` on the card when the machine
+  is built (one file for each set of banks, so changing the board never loads
+  another board's contents) and written back about two seconds after they
+  change, and when the menu resets or applies.
   The Electron with its Plus 1 has two cartridge sockets, front (banks 2 and
   3) and rear (0 and 1), on the same page: a ROM cartridge (its image is the
   `cart1_rom` or `cart2_rom` setting, or the ROM image row on its page), Ramtop EMRAM32, ARA III Just RAM or
-  Retro Hardware ABR, whose banks keep their contents in `nvram/electron.bin`
-  and lock and unlock through &FCDC to &FCDF. A ROM already put in one of those banks is left out.
+  Retro Hardware ABR, whose banks keep their contents in `nvram/electron-<banks>.bin`
+  and lock and unlock through &FCDC to &FCDF; a power cycle clears the locks.
+  A ROM already put in one of those banks is left out, and the sideways ROM
+  lists offer banks 0 to 3 only where a cartridge is fitted.
   The Ramtop ElkSD Plus 1 cartridge (ROM image from `cart1_rom` or `cart2_rom`)
   keeps the ROM in its first bank with RAM from &B600 up, 16 KB of RAM in the
   second and an SD card on the same SPI engine as the ElkSD128; only one fits.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
   and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
-  kept in `nvram/master128.bin`.
+  kept in `nvram/master128-<banks>.bin`.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14
