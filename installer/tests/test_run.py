@@ -1,0 +1,138 @@
+import pathlib
+import tempfile
+import unittest
+
+from acorn_installer import job
+from acorn_installer.devices import Disk
+from acorn_installer.run import Run
+from acorn_installer.settings import Settings
+
+CARD = Disk("/dev/sdb", 31_900_000_000, "SD Reader")
+
+
+class Fake:
+    """A job that records being run and replays a result."""
+
+    def __init__(self, result, touch=None):
+        self.result, self.touch = result, touch
+        self.ran = False
+
+    def run(self, on_event):
+        self.ran = True
+        if self.touch:
+            self.touch.write_bytes(b"image")
+        on_event(job.Event("log", "line"))
+        return self.result
+
+    def cancel(self):
+        pass
+
+
+class RunTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.image = pathlib.Path(self.dir.name) / "sub" / "card.img"
+        self.addCleanup(self.dir.cleanup)
+        self.events = []
+        self.argv = None
+        self.write_args = None
+
+    def run_with(self, settings, disk, build, write=None, recheck=lambda p: CARD):
+        def make_build(argv):
+            self.argv = argv
+            return build
+
+        def make_write(image, device):
+            self.write_args = (image, device)
+            return write
+
+        run = Run(settings, disk, image=self.image, make_build=make_build,
+                  make_write=make_write, recheck=recheck)
+        return run, run.execute(self.events.append)
+
+    def settings(self, **kw):
+        return Settings(machine="modelb", device="/dev/sdb", **kw)
+
+    def test_image_mode_builds_to_the_chosen_file(self) -> None:
+        s = self.settings(to_image=True, image=self.image)
+        _, out = self.run_with(s, None, Fake(job.Result(0), touch=self.image))
+        self.assertTrue(out.ok)
+        self.assertEqual(out.image, self.image)
+        self.assertIsNone(self.write_args)
+        self.assertTrue(self.image.exists())
+        self.assertEqual(self.argv[self.argv.index("--image") + 1], str(self.image))
+
+    def test_card_mode_builds_then_writes_then_removes_the_image(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        write = Fake(job.Result(0, verified=True))
+        _, out = self.run_with(self.settings(), CARD, build, write)
+        self.assertTrue(out.ok)
+        self.assertEqual(out.message, "Card written and verified")
+        self.assertEqual(self.write_args, (self.image, "/dev/sdb"))
+        self.assertFalse(self.image.exists())
+        self.assertIn(job.Event("step", "write"), self.events)
+
+    def test_unverified_write_is_a_failure(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        write = Fake(job.Result(0, verified=False, last_error="odd"))
+        _, out = self.run_with(self.settings(), CARD, build, write)
+        self.assertFalse(out.ok)
+        self.assertEqual(out.detail, "odd")
+
+    def test_build_failure_does_not_write(self) -> None:
+        build = Fake(job.Result(2, last_error="error: no toolchain"),
+                     touch=self.image)
+        _, out = self.run_with(self.settings(), CARD, build, Fake(job.Result(0)))
+        self.assertFalse(out.ok)
+        self.assertEqual(out.detail, "error: no toolchain")
+        self.assertIsNone(self.write_args)
+        self.assertFalse(self.image.exists())
+
+    def test_refused_disk_is_not_written(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        _, out = self.run_with(self.settings(), CARD, build, Fake(job.Result(0)),
+                               recheck=lambda p: None)
+        self.assertFalse(out.ok)
+        self.assertIn("no longer available", out.message)
+        self.assertIsNone(self.write_args)
+        self.assertFalse(self.image.exists())
+
+    def test_cancel_before_the_build_starts(self) -> None:
+        build = Fake(job.Result(130, cancelled=True))
+        run = Run(self.settings(), CARD, image=self.image,
+                  make_build=lambda a: build)
+        self.assertTrue(run.cancel())
+        out = run.execute(lambda e: None)
+        self.assertTrue(out.cancelled)
+        self.assertFalse(build.ran)
+
+    def test_cancel_refused_while_writing(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        holder = {}
+
+        class Writer(Fake):
+            def run(inner, on_event):
+                holder["writing"] = holder["run"].writing
+                holder["cancel"] = holder["run"].cancel()
+                return job.Result(0, verified=True)
+
+        run = Run(self.settings(), CARD, image=self.image,
+                  make_build=lambda a: build,
+                  make_write=lambda i, d: Writer(None), recheck=lambda p: CARD)
+        holder["run"] = run
+        out = run.execute(lambda e: None)
+        self.assertTrue(holder["writing"])
+        self.assertFalse(holder["cancel"])
+        self.assertTrue(out.ok)
+
+    def test_wifi_passphrase_is_removed_after_the_run(self) -> None:
+        s = self.settings(wifi=True, ssid="Home", passphrase="hunter22hunter",
+                          country="GB", to_image=True, image=self.image)
+        self.run_with(s, None, Fake(job.Result(0), touch=self.image))
+        name = self.argv[self.argv.index("--wifi-pass-file") + 1]
+        self.assertFalse(pathlib.Path(name).exists())
+        self.assertNotIn("hunter22hunter", " ".join(self.argv))
+
+
+if __name__ == "__main__":
+    unittest.main()
