@@ -274,7 +274,7 @@ public:
             ctl_proto_pump(&m_proto);
             if (m_proto.auth_failures != failures) {
                 ctl_authfail_record(&s_fails, m_address, now);
-                log_text(BBC_NOTICE_CONTROL, "control: login failed from %s", address_text());
+                log_text(BBC_NOTICE_ERROR, "control: login failed from %s", address_text());
             }
             if (!was_authed && !unauthenticated()) {
                 was_authed = 1;
@@ -379,7 +379,7 @@ public:
         s_state = "listening";
         log_text(BBC_NOTICE_CONTROL, "control: listening on port %s", "6500");
         if (s_cfg.open) {
-            log_text(BBC_NOTICE_CONTROL, "control: %s", "WARNING: no password, anyone on the "
+            log_text(BBC_NOTICE_ERROR, "control: %s", "WARNING: no password, anyone on the "
                                     "network has full access");
         }
         for (;;) {
