@@ -334,6 +334,34 @@ other
 systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
 or balenaEtcher.
 
+### Graphical installer
+
+`installer/acorn-pi-installer` (or `make installer`) is a small GTK 4 window
+for the same job, one question at a time: the machine that starts at boot
+(only machines whose ROMs are present), the remote display, the network
+(Ethernet or Wi-Fi), the ROMs and MMB disc collection, and the card. A summary
+follows, then the build with its log and the result. Back and Next are on every
+page; Next stays off until the page is valid and says why. Enter is Next and
+Escape is Back. The last answers are remembered, except passwords and the card.
+
+![The machine page](docs/images/installer-machine.png)
+
+Disks that cannot be written are listed under "Not offered" with the reason and
+cannot be chosen, and the card can be left alone by saving an image file
+instead. The network page carries the GPL-2-only note for Circle's Wi-Fi driver;
+turning the driver off builds kernels that can be shared and leaves Wi-Fi out.
+
+![The network page](docs/images/installer-network.png)
+
+Before writing, the window names the disk, its size and its model and asks for
+confirmation. The build runs as you; only the write runs as root, through
+`pkexec` and a small helper that makes the same checks as `--device` and then
+verifies the card. See [docs/installer.md](docs/installer.md). `make
+install-installer` adds a launcher entry for your user. It needs `python3-gi`,
+GTK 4 and libadwaita.
+
+![The confirmation before a card is erased](docs/images/installer-confirm.png)
+
 ### Testing on a Pi 4 and a Pi 500
 
 1. Find the card with `tools/make_card.py --list`, then build and write it:
@@ -544,6 +572,8 @@ upstream changes.
   Tube, 1 MHz bus, input mapping and emulator design.
 - [Test harness](docs/test-harness.md): runners, asset pack, scenario format,
   test catalog and reports.
+- [Card installer](docs/installer.md): the graphical installer, its event
+  stream and its privileged helper.
 - [Pi platform checks](docs/pi-phase0.md): building and running the Circle
   image on a Pi 3B+.
 - [Synthetic fixtures](docs/synthetic-fixtures.md): the open test ROMs and
