@@ -171,6 +171,11 @@ menu switches between them.
   rows per source line: a 50 Hz mode with doubled lines, or any picture at a
   scale of 2 or more. At one row per line they do nothing. The remote
   display is not affected.
+- The boot screen is a text-art owl with one status line under it, shown
+  from the moment the screen starts until the machine runs. Console text
+  while it is up (the board line, reading settings, building the machine,
+  loading discs) replaces the status line. A card with no live machine, and
+  any error that stops the boot, still get the plain text console.
 - Notices are the short messages about a remote viewer or control client
   arriving or leaving, discs and the MMC card being saved, the network
   coming up, and the like. Each belongs to a kind, and the Notices page under

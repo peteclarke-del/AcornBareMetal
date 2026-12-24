@@ -1,5 +1,6 @@
 #include "kernel.h"
 
+#include "boot_screen.h"
 #include "circle_hal.h"
 #include "format.h"
 #include "live.h"
@@ -47,6 +48,11 @@ static void write_all_console(const char *text, size_t len)
     }
     if (s_pSerial != nullptr) {
         (void)s_pSerial->Write(text, len);
+    }
+    if (bbc_boot_active()) {
+        /* The owl is up: the text becomes its status line. */
+        bbc_boot_status(text);
+        return;
     }
     if (s_pScreen != nullptr) {
         (void)s_pScreen->Write(text, len);
@@ -1189,6 +1195,9 @@ boolean CKernel::Initialize(void)
     }
     if (bOK) {
         bOK = m_Screen.Initialize();
+        if (bOK) {
+            bbc_boot_show(&m_Screen);
+        }
         if (!bOK) {
             static const char msg[] = "screen: no frame buffer; is a display "
                                       "connected?\r\n";
@@ -1305,6 +1314,8 @@ TShutdownMode CKernel::Run(void)
                                     &m_Interrupt};
         bbc_live_run(devices);
     }
+    /* Not a live card: the runner's text goes to the plain console. */
+    bbc_boot_end();
     report = sd_argc == 0 && can_write_report();
     int argc = report ? 5 : 3;
     char **argv = report ? argv_report : argv_console;

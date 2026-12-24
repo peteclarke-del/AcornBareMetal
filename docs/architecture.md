@@ -1114,6 +1114,16 @@ display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
 is not supported there.
 
+**Boot screen.** `src/platform_circle/boot_screen.cpp` draws the owl
+(`src/frontend/bbc_owl.c`, 28 by 18 plain characters, symmetrical, checked by
+a host test) with the console font straight into the frame buffer as soon as
+the screen starts, at the largest whole scale that fits, and keeps one status
+line below it. While it is up `write_all_console()` sends text to the status
+line instead of the screen; the serial port still gets everything.
+`bbc_boot_end()` clears the screen. It is called before the first frame is
+drawn, and when the live loop returns for a card with no live machine, so
+the runner's and any fatal error's text starts on a clean console.
+
 **Notices.** Every message about what the machine and its surroundings are
 doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,
 `card`, `network`, `menu`, `timing`, `input`, `machine` and `error`. Each

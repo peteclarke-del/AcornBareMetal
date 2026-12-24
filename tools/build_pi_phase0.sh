@@ -119,6 +119,7 @@ OBJS := \\
 	src/platform_circle/kernel.o \\
 	src/platform_circle/board.o \\
 	src/platform_circle/live.o \\
+	src/platform_circle/boot_screen.o \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\
 	src/platform_circle/control.o \\
@@ -142,6 +143,7 @@ OBJS := \\
 	src/frontend/bbc_scale.o \\
 	src/frontend/bbc_notice.o \\
 	src/frontend/bbc_toast.o \\
+	src/frontend/bbc_owl.o \\
 	src/frontend/bbc_keymap.o \\
 	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_config.o \\

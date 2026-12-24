@@ -4,6 +4,7 @@
 #include "control.h"
 #include "format.h"
 #include "remote.h"
+#include "boot_screen.h"
 
 extern "C" {
 #include "acorn_machine.h"
@@ -2271,12 +2272,14 @@ void bbc_live_run(const bbc_live_devices &dev)
     log_notice(BBC_NOTICE_MACHINE, "live: MMC card access on core %s", s_mmb_async ? "3" : "0");
     log_notice(BBC_NOTICE_NETWORK, "%s", bbc_wifi_driver_line());
     bbc_canvas_palette(s_canvas_palette);
+    bbc_boot_status("Reading settings");
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
     s_screen = fb;
     board_info();
+    bbc_boot_status("Building the machine");
     s_machine = build_machine(&s_config);
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     if (s_machine == nullptr && !have_file) {
@@ -2286,7 +2289,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     {
         char err[BBC_MENU_COLS + 1];
 
-            (void)load_discs(&s_config, err, sizeof(err));
+        bbc_boot_status("Loading discs");
+        (void)load_discs(&s_config, err, sizeof(err));
         (void)load_mmb(&s_config, err, sizeof(err));
         bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }
@@ -2319,6 +2323,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     }
 #endif
 
+    bbc_boot_end();
     next = now_us();
     stats_start = next;
     int stop_drawn = 0;
