@@ -16,6 +16,7 @@ HARNESS_SOURCES := \
 	src/harness/trace.c \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
+	src/frontend/bbc_board.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
@@ -81,6 +82,7 @@ ELK_AP5_TEST_BIN := $(BUILD_DIR)/elk-ap5-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 WIFI_TEST_BIN := $(BUILD_DIR)/wifi-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
+BOARD_TEST_BIN := $(BUILD_DIR)/board-test
 ROMSCAN_TEST_BIN := $(BUILD_DIR)/romscan-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
 RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
@@ -104,7 +106,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -127,7 +129,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine
+unit: video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -171,12 +173,19 @@ $(FPS_TEST_BIN): test/frontend/fps_test.c src/frontend/bbc_fps.c src/frontend/bb
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/fps_test.c src/frontend/bbc_fps.c -o $@ $(LDFLAGS)
 
+board: $(BOARD_TEST_BIN)
+	$(BOARD_TEST_BIN)
+
+$(BOARD_TEST_BIN): test/frontend/board_test.c src/frontend/bbc_board.c src/frontend/bbc_board.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/board_test.c src/frontend/bbc_board.c -o $@ $(LDFLAGS)
+
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)
 
-$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)
@@ -195,9 +204,9 @@ $(ROMSCAN_TEST_BIN): test/frontend/romscan_test.c src/frontend/bbc_romscan.c src
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)
 
-$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/harness/sha256.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_board.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 des: $(DES_TEST_BIN)
 	$(DES_TEST_BIN)

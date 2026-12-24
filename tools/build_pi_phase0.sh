@@ -130,6 +130,7 @@ OBJS := \\
 	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_config.o \\
 	src/frontend/bbc_wifi.o \\
+	src/frontend/bbc_board.o \\
 	src/frontend/bbc_menu.o \\
 	src/frontend/bbc_romscan.o \\
 	src/platform/platform_pi.o \\
