@@ -104,6 +104,24 @@ void acorn_machine_run_field(acorn_machine_t *m)
     }
 }
 
+acorn_debug_t *acorn_machine_debug_enable(acorn_machine_t *m)
+{
+    return EITHER(m, bbc_machine_debug_enable(m->bbc),
+                  elk_machine_debug_enable(m->elk));
+}
+
+acorn_debug_t *acorn_machine_debug(const acorn_machine_t *m)
+{
+    return EITHER(m, bbc_machine_debug(m->bbc), elk_machine_debug(m->elk));
+}
+
+uint64_t acorn_machine_run_debug(acorn_machine_t *m, uint64_t cycles,
+                                 acorn_stop_t *stop)
+{
+    return EITHER(m, bbc_machine_run_debug(m->bbc, cycles, stop),
+                  elk_machine_run_debug(m->elk, cycles, stop));
+}
+
 uint64_t acorn_machine_cycles(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_cycles(m->bbc), elk_machine_cycles(m->elk));

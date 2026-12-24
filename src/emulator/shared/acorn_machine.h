@@ -48,6 +48,15 @@ uint32_t acorn_machine_field_cycles(const acorn_machine_t *machine);
 void acorn_machine_reset(acorn_machine_t *machine, bbc_machine_reset_t kind);
 void acorn_machine_run_cycles(acorn_machine_t *machine, uint64_t cycles);
 void acorn_machine_run_field(acorn_machine_t *machine);
+
+/* The debugger tables of whichever machine is behind the handle. Enabling
+ * allocates them; nothing runs differently until something is armed. */
+acorn_debug_t *acorn_machine_debug_enable(acorn_machine_t *machine);
+acorn_debug_t *acorn_machine_debug(const acorn_machine_t *machine);
+/* Run up to cycles bus cycles, stopping before an instruction the debugger
+ * names. Returns the cycles run; stop->reason says whether it stopped. */
+uint64_t acorn_machine_run_debug(acorn_machine_t *machine, uint64_t cycles,
+                                 acorn_stop_t *stop);
 uint64_t acorn_machine_cycles(const acorn_machine_t *machine);
 uint32_t acorn_machine_field_count(const acorn_machine_t *machine);
 void acorn_machine_render(const acorn_machine_t *machine, bbc_frame_t *frame);

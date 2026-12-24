@@ -64,6 +64,8 @@ struct elk_machine
 
     uint64_t cycles;
     uint32_t field_count;
+    uint32_t field_goal;        /* field a stopped debug run is finishing, or 0 */
+    acorn_debug_t *dbg;
     unsigned line;
     unsigned lt;
     uint8_t plane[ELK_ACTIVE_LINES][ELK_LINE_PIXELS];
@@ -212,7 +214,7 @@ static void tape_tick(elk_machine_t *m)
 }
 
 /* Run the machine for 'n' ticks with the CPU held. */
-static void advance(elk_machine_t *m, unsigned n)
+static inline __attribute__((always_inline)) void advance(elk_machine_t *m, unsigned n)
 {
     while (n-- != 0u)
     {
@@ -298,7 +300,8 @@ static uint8_t keyboard_read(const elk_machine_t *m, uint16_t a)
     return v & 0x0Fu;
 }
 
-static uint8_t mem_read(elk_machine_t *m, uint16_t a, int effects)
+static inline __attribute__((always_inline)) uint8_t
+mem_read(elk_machine_t *m, uint16_t a, int effects)
 {
     if (a < 0x8000u)
     {
@@ -391,7 +394,8 @@ static void sd128_lock(elk_machine_t *m)
     lock_bank(m, 7, (m->exp.sd.lock & 0x80u) == 0u);
 }
 
-static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
+static inline __attribute__((always_inline)) void
+mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 {
     if (a < 0x8000u)
     {
@@ -470,7 +474,7 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 
 /* CPU ---------------------------------------------------------------------*/
 
-static void update_irq(elk_machine_t *m)
+static inline __attribute__((always_inline)) void update_irq(elk_machine_t *m)
 {
     int level = elk_ula_irq(&m->ula) != 0 ||
                 elk_exp_irq(&m->exp, m->cycles) != 0;
@@ -490,7 +494,7 @@ static uint16_t wrchv(const elk_machine_t *m)
     return (uint16_t)(page[0x020E] | (page[0x020F] << 8));
 }
 
-static void step_cpu(elk_machine_t *m)
+static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m)
 {
     qe6502_tick_t tick = m->tick;
     unsigned cost;
@@ -573,6 +577,7 @@ void elk_machine_destroy(elk_machine_t *machine)
     if (machine != NULL)
     {
         elk_tape_free(&machine->tape);
+        free(machine->dbg);
     }
     free(machine);
 }
@@ -631,6 +636,141 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->mrb_mapped = 1;
     m->text_pending = 0;
     m->fetch_in_mos = 1;
+    m->field_goal = 0;
+    if (m->dbg != NULL)
+    {
+        acorn_debug_on_reset(m->dbg);
+    }
+}
+
+static uint8_t debug_peek(void *user, uint16_t addr)
+{
+    return elk_machine_peek_memory((const elk_machine_t *)user, addr);
+}
+
+static void debug_context(const elk_machine_t *m, uint16_t pc,
+                          acorn_debug_ctx_t *c)
+{
+    c->pc = pc;
+    c->a = qe6502_get_a(&m->cpu);
+    c->x = qe6502_get_x(&m->cpu);
+    c->y = qe6502_get_y(&m->cpu);
+    c->s = qe6502_get_s(&m->cpu);
+    c->p = qe6502_get_p(&m->cpu);
+    c->rom_slot = m->ula.rompage & 0x0F;
+    c->user = (void *)m;
+    c->peek = debug_peek;
+}
+
+/* The ordinary loop with the debugger's tests around each step. It runs until
+ * the cycle count reaches end, or, when goal is non-zero, the field count
+ * reaches goal. A stop leaves m->tick at the fetch of the instruction it
+ * stopped before. Returns 1 on a stop. */
+static int debug_loop(elk_machine_t *m, uint64_t end, uint32_t goal,
+                      acorn_stop_t *stop)
+{
+    acorn_debug_t *d = m->dbg;
+    acorn_debug_ctx_t ctx;
+
+    for (;;)
+    {
+        int stopped = 0;
+        qe6502_tick_t tick = m->tick;
+
+        if (goal != 0u ? (int32_t)(m->field_count - goal) >= 0
+                       : m->cycles >= end)
+        {
+            return 0;
+        }
+        if (qe6502_is_jammed(tick) != 0u)
+        {
+            debug_context(m, qe6502_get_pc(&m->cpu), &ctx);
+            stopped = acorn_debug_at_jam(d, ctx.pc);
+        }
+        else if (qe6502_is_fetch(tick) != 0u)
+        {
+            d->last_fetch_pc = tick.address;
+            if (acorn_debug_fetch_maybe(d, tick.address) != 0)
+            {
+                debug_context(m, tick.address, &ctx);
+                stopped = acorn_debug_at_fetch(d, &ctx);
+            }
+        }
+        else if (qe6502_is_write(tick) != 0u)
+        {
+            if (acorn_debug_write_maybe(d, tick.address) != 0)
+            {
+                debug_context(m, d->last_fetch_pc, &ctx);
+                acorn_debug_watch_hit(d, &ctx, tick.address, 1, tick.bus);
+            }
+        }
+        else if (acorn_debug_read_maybe(d, tick.address) != 0)
+        {
+            debug_context(m, d->last_fetch_pc, &ctx);
+            acorn_debug_watch_hit(d, &ctx, tick.address, 0,
+                                  elk_machine_peek_memory(m, tick.address));
+        }
+        if (stopped != 0)
+        {
+            if (stop != NULL)
+            {
+                *stop = d->stop;
+            }
+            return 1;
+        }
+        step_cpu(m);
+    }
+}
+
+uint64_t elk_machine_run_debug(elk_machine_t *m, uint64_t cycles,
+                               acorn_stop_t *stop)
+{
+    uint64_t start;
+
+    if (stop != NULL)
+    {
+        stop->reason = ACORN_STOP_NONE;
+    }
+    if (m == NULL || m->cpu_active == 0)
+    {
+        return 0;
+    }
+    start = m->cycles;
+    if (m->dbg == NULL)
+    {
+        elk_machine_run_cycles(m, cycles);
+        return m->cycles - start;
+    }
+    debug_loop(m, start + cycles, 0, stop);
+    return m->cycles - start;
+}
+
+acorn_debug_t *elk_machine_debug_enable(elk_machine_t *m)
+{
+    if (m != NULL && m->dbg == NULL)
+    {
+        m->dbg = (acorn_debug_t *)malloc(sizeof(*m->dbg));
+        if (m->dbg != NULL)
+        {
+            acorn_debug_init(m->dbg);
+        }
+    }
+    return m != NULL ? m->dbg : NULL;
+}
+
+void elk_machine_debug_disable(elk_machine_t *m)
+{
+    if (m != NULL)
+    {
+        free(m->dbg);
+        m->dbg = NULL;
+        m->field_goal = 0;
+    }
+}
+
+acorn_debug_t *elk_machine_debug(const elk_machine_t *m)
+{
+    return m != NULL ? m->dbg : NULL;
 }
 
 void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
@@ -642,6 +782,11 @@ void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
         return;
     }
     end = m->cycles + cycles;
+    if (m->dbg != NULL && acorn_debug_armed(m->dbg))
+    {
+        debug_loop(m, end, 0, NULL);
+        return;
+    }
     while (m->cycles < end)
     {
         step_cpu(m);
@@ -656,6 +801,21 @@ void elk_machine_run_field(elk_machine_t *m)
     {
         return;
     }
+    if (m->dbg != NULL && acorn_debug_armed(m->dbg))
+    {
+        acorn_stop_t stop;
+
+        if (m->field_goal == 0u)
+        {
+            m->field_goal = m->field_count + 1u;
+        }
+        if (debug_loop(m, 0, m->field_goal, &stop) == 0)
+        {
+            m->field_goal = 0;
+        }
+        return;
+    }
+    m->field_goal = 0;
     field = m->field_count;
     while (m->field_count == field)
     {

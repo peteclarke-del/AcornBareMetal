@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "acorn_debug.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "elk_exp.h"
@@ -145,6 +146,13 @@ int elk_machine_peek(const elk_machine_t *machine, acorn_space_t space,
                      int bank, uint32_t addr, uint8_t *out, size_t len);
 int elk_machine_poke(elk_machine_t *machine, acorn_space_t space, int bank,
                      uint32_t addr, const uint8_t *in, size_t len);
+/* The debugger, as for the BBC: with none armed the ordinary loop runs. A
+ * stop inside run_field is resumed by the next run_field call. */
+acorn_debug_t *elk_machine_debug_enable(elk_machine_t *machine);
+void elk_machine_debug_disable(elk_machine_t *machine);
+acorn_debug_t *elk_machine_debug(const elk_machine_t *machine);
+uint64_t elk_machine_run_debug(elk_machine_t *machine, uint64_t cycles,
+                               acorn_stop_t *stop);
 uint16_t elk_machine_pc(const elk_machine_t *machine);
 uint8_t elk_machine_s(const elk_machine_t *machine);
 

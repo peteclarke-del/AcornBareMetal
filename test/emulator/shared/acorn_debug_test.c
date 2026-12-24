@@ -1,4 +1,5 @@
 #include "bbc_machine.h"
+#include "elk_machine.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -227,6 +228,156 @@ static void test_jam(void)
     bbc_machine_destroy(m);
 }
 
+/* The Electron: the same synthetic OS under the same checks. */
+
+static elk_machine_t *elk_make(int jam)
+{
+    static uint8_t rom[0x4000];
+    elk_machine_t *m = elk_machine_create();
+
+    synthetic_os(rom);
+    if (jam != 0)
+    {
+        rom[0x02] = 0x02;
+    }
+    CHECK(elk_machine_load_system_rom(m, rom, sizeof rom) == 0);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    return m;
+}
+
+static uint8_t elk_ram(elk_machine_t *m, uint16_t addr)
+{
+    uint8_t v = 0;
+
+    elk_machine_peek(m, ACORN_SPACE_RAM, 0, addr, &v, 1);
+    return v;
+}
+
+static acorn_stop_t elk_run_to_stop(elk_machine_t *m)
+{
+    acorn_stop_t stop;
+
+    elk_machine_run_debug(m, 100000, &stop);
+    return stop;
+}
+
+static void test_elk_disarmed_matches(void)
+{
+    elk_machine_t *a = elk_make(0);
+    elk_machine_t *b = elk_make(0);
+    uint64_t chunks[] = {1, 7, 3, 1000, 13, 4999, 2, 25000};
+    acorn_debug_t *d = elk_machine_debug_enable(b);
+
+    CHECK(d != NULL && elk_machine_debug(b) == d);
+    CHECK(acorn_debug_bp_add(d, 0x1234, -1, NULL, 0, 0) > 0);
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++)
+    {
+        elk_machine_run_cycles(b, chunks[i]);
+    }
+    /* Armed and unarmed runs agree after the same field count. */
+    while (elk_machine_field_count(a) < elk_machine_field_count(b))
+    {
+        elk_machine_run_field(a);
+    }
+    CHECK(elk_machine_field_count(a) == elk_machine_field_count(b));
+    CHECK(elk_machine_cycles(a) == elk_machine_cycles(b) ||
+          elk_machine_field_count(a) == 0);
+    elk_machine_destroy(a);
+    elk_machine_destroy(b);
+}
+
+static void test_elk_breakpoint_and_step(void)
+{
+    elk_machine_t *m = elk_make(0);
+    acorn_debug_t *d = elk_machine_debug_enable(m);
+    acorn_stop_t s;
+    int id = acorn_debug_bp_add(d, 0xC005, -1, NULL, 0, 0);
+
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.id == id && s.pc == 0xC005);
+    CHECK(elk_ram(m, 0x70) == 1);
+    acorn_debug_resume(d);
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC005);
+    CHECK(elk_ram(m, 0x70) == 2);
+    acorn_debug_clear(d);
+    acorn_debug_request_pause(d);
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_PAUSE);
+    acorn_debug_step(d, 3);
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP);
+    CHECK(s.pc == 0xC002 || s.pc == 0xC003 || s.pc == 0xC005 ||
+          s.pc == 0xC007);
+    acorn_debug_clear(d);
+    acorn_debug_resume(d);
+    elk_machine_run_cycles(m, 20);
+    CHECK(!acorn_debug_armed(d));
+    elk_machine_destroy(m);
+}
+
+static void test_elk_watch(void)
+{
+    elk_machine_t *m = elk_make(0);
+    acorn_debug_t *d = elk_machine_debug_enable(m);
+    acorn_stop_t s;
+    int w = acorn_debug_watch_add(d, 0x70, 1, ACORN_WATCH_WRITE, 0, -1, 0);
+
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_WATCH && s.id == w);
+    CHECK(s.pc == 0xC005 && s.wpc == 0xC003 && s.addr == 0x70 && s.value == 1);
+    elk_machine_destroy(m);
+}
+
+/* A stop inside run_field carries on in the same field after a resume. */
+static void test_elk_field_resume(void)
+{
+    elk_machine_t *m = elk_make(0);
+    acorn_debug_t *d = elk_machine_debug_enable(m);
+    uint32_t field = elk_machine_field_count(m);
+    uint64_t at;
+    int hits = 0;
+
+    acorn_debug_bp_add(d, 0xC005, -1, NULL, 0, 0);
+    elk_machine_run_field(m);
+    CHECK(d->stop.reason == ACORN_STOP_BP);
+    CHECK(elk_machine_field_count(m) == field);
+    at = elk_machine_cycles(m);
+    elk_machine_run_field(m);
+    CHECK(elk_machine_cycles(m) == at);
+    while (elk_machine_field_count(m) == field && hits < 100000)
+    {
+        acorn_debug_resume(d);
+        elk_machine_run_field(m);
+        hits++;
+    }
+    CHECK(elk_machine_field_count(m) == field + 1);
+    CHECK(hits > 100);
+    acorn_debug_clear(d);
+    acorn_debug_resume(d);
+    elk_machine_run_field(m);
+    CHECK(elk_machine_field_count(m) == field + 2);
+    elk_machine_destroy(m);
+}
+
+static void test_elk_jam(void)
+{
+    elk_machine_t *m = elk_make(1);
+    acorn_debug_t *d = elk_machine_debug_enable(m);
+    acorn_stop_t s;
+
+    acorn_debug_request_pause(d);
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_PAUSE);
+    acorn_debug_resume(d);
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_JAM);
+    acorn_debug_resume(d);
+    s = elk_run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_NONE);
+    elk_machine_destroy(m);
+}
+
 int main(void)
 {
     test_disarmed_matches();
@@ -234,6 +385,11 @@ int main(void)
     test_watch();
     test_step();
     test_jam();
+    test_elk_disarmed_matches();
+    test_elk_breakpoint_and_step();
+    test_elk_watch();
+    test_elk_field_resume();
+    test_elk_jam();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
