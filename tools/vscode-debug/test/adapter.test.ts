@@ -223,6 +223,44 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     await dap.request("setDataBreakpoints", { breakpoints: [] });
   });
 
+  it("disassembles forwards and backwards", async () => {
+    const fwd = await dap.request("disassemble", {
+      memoryReference: "0x1000", instructionOffset: 0, instructionCount: 3,
+    });
+    assert.deepEqual(
+      fwd.instructions.map((i: any) => [i.address, i.instruction]),
+      [["0x1000", "LDA #&05"], ["0x1002", "JSR &1010"], ["0x1005", "JMP &1005"]],
+    );
+    assert.equal(fwd.instructions[0].symbol, "start");
+    assert.equal(fwd.instructions[0].line, 10);
+    const back = await dap.request("disassemble", {
+      memoryReference: "0x1005", instructionOffset: -2, instructionCount: 3,
+    });
+    assert.deepEqual(back.instructions.map((i: any) => i.address), ["0x1000", "0x1002", "0x1005"]);
+    const both = await dap.request("disassemble", {
+      memoryReference: "0x1002", offset: 0, instructionOffset: -1, instructionCount: 3,
+    });
+    assert.deepEqual(both.instructions.map((i: any) => i.address), ["0x1000", "0x1002", "0x1005"]);
+    const ahead = await dap.request("disassemble", {
+      memoryReference: "0x1000", instructionOffset: 1, instructionCount: 2,
+    });
+    assert.deepEqual(ahead.instructions.map((i: any) => i.address), ["0x1002", "0x1005"]);
+  });
+
+  it("reads and writes memory", async () => {
+    const read = await dap.request("readMemory", { memoryReference: "0x1010", count: 3 });
+    assert.equal(read.address, "0x1010");
+    assert.equal(Buffer.from(read.data, "base64").toString("hex"), "a20760");
+    const wrote = await dap.request("writeMemory", {
+      memoryReference: "0x3000", offset: 2, data: Buffer.from([1, 2, 3]).toString("base64"),
+    });
+    assert.equal(wrote.bytesWritten, 3);
+    assert.equal(await raw.command("peek 3002 3"), "010203");
+    const wide = await dap.request("readMemory", { memoryReference: "0x2000", count: 5000 });
+    assert.equal(Buffer.from(wide.data, "base64").length, 5000);
+    await assert.rejects(dap.request("readMemory", { memoryReference: "zzz", count: 1 }));
+  });
+
   it("pauses a running machine", async () => {
     await dap.request("continue", { threadId: 1 });
     await dap.request("pause", { threadId: 1 });

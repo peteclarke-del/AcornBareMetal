@@ -16,6 +16,7 @@ import {
 import { DebugProtocol } from "@vscode/debugprotocol";
 
 import { Client, CtlError, fields } from "./client.js";
+import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate } from "./expr.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
@@ -86,6 +87,9 @@ export class AcornSession extends DebugSession {
       supportsInstructionBreakpoints: true,
       supportsSteppingGranularity: true,
       supportTerminateDebuggee: false,
+      supportsDisassembleRequest: true,
+      supportsReadMemoryRequest: true,
+      supportsWriteMemoryRequest: true,
       supportsConditionalBreakpoints: true,
       supportsHitConditionalBreakpoints: true,
       supportsDataBreakpoints: true,
@@ -766,6 +770,111 @@ export class AcornSession extends DebugSession {
         throw new Error("this value cannot be changed");
       }
       response.body = { value: `&${hex(value, args.name === "PC" ? 4 : 2)}` };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  // Disassembly and raw memory.
+
+  private static reference(ref: string, offset = 0): number {
+    const value = parseInt(ref.replace(/^(0x|&|\$)/i, ""), 16);
+    if (Number.isNaN(value)) {
+      throw new Error(`bad memory reference ${ref}`);
+    }
+    return (value + offset) & 0xffff;
+  }
+
+  private readonly disLines = async (address: number, count: number): Promise<Line[]> =>
+    parseLines(
+      (await this.client.payload(`dis ${hex(address, 4)} ${count}`)).toString("latin1"),
+    );
+
+  protected async disassembleRequest(
+    response: DebugProtocol.DisassembleResponse,
+    args: DebugProtocol.DisassembleArguments,
+  ): Promise<void> {
+    try {
+      const base = AcornSession.reference(args.memoryReference, args.offset ?? 0);
+      const skip = args.instructionOffset ?? 0;
+      let lines: Line[] = [];
+      if (skip < 0) {
+        lines = await before(this.disLines, this.symbols, base, -skip);
+      }
+      const need = args.instructionCount - lines.length;
+      if (need > 0) {
+        const drop = Math.max(skip, 0);
+        const fetched = await this.disLines(base, Math.min(need + drop, 64));
+        lines = lines.concat(fetched.slice(drop, drop + need));
+      }
+      const resolve = args.resolveSymbols !== false;
+      response.body = {
+        instructions: lines.slice(0, args.instructionCount).map((l) => {
+          const item: DebugProtocol.DisassembledInstruction = {
+            address: `0x${hex(l.address, 4)}`,
+            instructionBytes: l.bytes,
+            instruction: l.text,
+          };
+          const label = resolve ? this.symbols.nearest(l.address) : undefined;
+          if (label && label.offset === 0) {
+            item.symbol = label.label.name;
+          }
+          const src = this.symbols.lineForAddress(l.address);
+          if (src) {
+            item.location = new Source(src.file.split("/").pop() ?? src.file, this.resolveSource(src.file));
+            item.line = src.line;
+          }
+          if (l.guessed) {
+            item.presentationHint = "invalid";
+          }
+          return item;
+        }),
+      };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async readMemoryRequest(
+    response: DebugProtocol.ReadMemoryResponse,
+    args: DebugProtocol.ReadMemoryArguments,
+  ): Promise<void> {
+    try {
+      const start = AcornSession.reference(args.memoryReference, args.offset ?? 0);
+      const count = Math.min(args.count, 0x10000 - start);
+      const parts: Buffer[] = [];
+      for (let done = 0; done < count; done += 4096) {
+        parts.push(await this.readBytes(start + done, Math.min(4096, count - done)));
+      }
+      const data = Buffer.concat(parts);
+      response.body = {
+        address: `0x${hex(start, 4)}`,
+        data: data.toString("base64"),
+        unreadableBytes: args.count - data.length,
+      };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async writeMemoryRequest(
+    response: DebugProtocol.WriteMemoryResponse,
+    args: DebugProtocol.WriteMemoryArguments,
+  ): Promise<void> {
+    try {
+      const start = AcornSession.reference(args.memoryReference, args.offset ?? 0);
+      const data = Buffer.from(args.data, "base64");
+      if (start + data.length > 0x10000) {
+        throw new Error("the write runs past &FFFF");
+      }
+      for (let done = 0; done < data.length; done += 100) {
+        const chunk = data.subarray(done, done + 100);
+        await this.client.command(`poke ${hex(start + done, 4)} ${chunk.toString("hex")}`);
+      }
+      response.body = { bytesWritten: data.length };
       this.sendResponse(response);
     } catch (error) {
       this.fail(response, error);
