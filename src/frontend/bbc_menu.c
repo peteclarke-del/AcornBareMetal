@@ -960,6 +960,11 @@ static void scan_card(bbc_menu_t *menu)
         }
     }
     bbc_romscan_sort(menu->scan);
+    menu->scan->progress = NULL;
+    if (menu->busy != NULL)
+    {
+        menu->busy(menu->busy_context, NULL);
+    }
 }
 
 /* Whether a system ROM image of this size can run the machine. */

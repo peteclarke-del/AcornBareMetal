@@ -1023,12 +1023,14 @@ static void test_incompatible_configured(void)
 }
 
 static int busy_calls;
+static int busy_done;
 static char busy_first[48];
 
 static void note_busy(void *context, const char *text)
 {
     (void)context;
-    if (busy_calls++ == 0)
+    busy_done += text == NULL;
+    if (text != NULL && busy_calls++ == 0)
     {
         snprintf(busy_first, sizeof(busy_first), "%s", text);
     }
@@ -1043,6 +1045,7 @@ static void test_busy(void)
     choose("Insert a ROM");
     CHECK(busy_calls >= 1);
     CHECK(strncmp(busy_first, "Looking for ROMs", 16) == 0);
+    CHECK(busy_done == 1);
 }
 
 static void test_navigation(void)

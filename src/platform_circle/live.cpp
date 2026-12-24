@@ -1214,6 +1214,40 @@ static int card_read(void *context, const char *path, uint8_t *buf,
     return 0;
 }
 
+/* Draw the menu now, ahead of the field loop's own redraw. */
+static void present_menu_now(void);
+
+/* Slow menu work calls this with a line saying what it is doing: it is shown
+ * in a box and the scheduler runs, so a viewer is served meanwhile. */
+static void busy_note(void *context, const char *text)
+{
+    (void)context;
+    bbc_menu_set_status(&s_menu, text != nullptr ? text : "");
+    if (text == nullptr) {
+        return;
+    }
+    present_menu_now();
+    CScheduler::Get()->Yield();
+}
+
+/* Drop the keys that arrived while the menu was busy, so a held or
+ * repeated key does not act on what it never saw. Keys still held are
+ * not new presses afterwards. */
+static void discard_input(void)
+{
+    uint32_t keysym;
+    int down;
+
+    if (s_report_head != s_report_tail) {
+        s_last_report = s_reports[(s_report_tail + REPORT_RING - 1u) %
+                                  REPORT_RING];
+        s_report_head = s_report_tail;
+    }
+    s_repeat_usage = 0;
+    while (bbc_remote_take_key(&keysym, &down)) {
+    }
+}
+
 static void menu_status(const char *text)
 {
     bbc_menu_set_status(&s_menu, text);
@@ -1261,9 +1295,15 @@ static void close_menu(void)
 
 static void apply_config(const bbc_config_t *config)
 {
-    acorn_machine_t *machine = build_machine(config);
     char err[BBC_MENU_COLS + 1];
+    acorn_machine_t *machine;
     int discs_ok;
+
+    (void)bbc_snprintf(err, sizeof(err), "Starting %s",
+                       bbc_config_model_title(config->machine));
+    busy_note(nullptr, err);
+    machine = build_machine(config);
+    busy_note(nullptr, nullptr);
 
     if (machine == nullptr) {
         menu_status(s_build_note);
@@ -1506,6 +1546,7 @@ static void drain_remote(void)
 
 static void menu_key(int key)
 {
+    uint64_t started = now_us();
     bbc_menu_action_t action = bbc_menu_key(&s_menu, key);
     const char *note = bbc_menu_take_log(&s_menu);
 
@@ -1546,6 +1587,10 @@ static void menu_key(int key)
         break;
     default:
         break;
+    }
+    /* Keys queued during slow work are not meant for what follows. */
+    if (now_us() - started > FIELD_US) {
+        discard_input();
     }
 }
 
@@ -1890,6 +1935,18 @@ private:
 };
 
 static presenter s_presenter;
+static CBcmFrameBuffer *s_screen;
+
+static void present_menu_now(void)
+{
+    s_menu_dirty = 1;
+    bbc_menu_render(&s_menu);
+    if (s_screen != nullptr) {
+        s_presenter.draw_menu(s_screen, &s_menu);
+    }
+    remote_canvas();
+    s_menu_dirty = 1;
+}
 
 /* Called once at the start of every field. It does nothing; the QEMU speed
  * check (tools/qemu-plugins/perfprof.c) counts instructions between its
@@ -1924,6 +1981,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
+    bbc_menu_set_busy(&s_menu, busy_note, nullptr);
+    s_screen = fb;
     board_info();
     s_machine = build_machine(&s_config);
     if (s_machine == nullptr && !have_file) {

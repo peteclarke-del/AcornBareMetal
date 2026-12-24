@@ -94,7 +94,8 @@ typedef bbc_romscan_list_fn bbc_menu_list_fn;
 typedef bbc_romscan_read_fn bbc_menu_read_fn;
 
 /* Called during slow work, such as reading the ROMs on the card, with a line
- * saying how far it has got. The host draws it and may yield. */
+ * saying how far it has got, and with NULL when that work is done. The host
+ * draws the line and may yield. */
 typedef void (*bbc_menu_busy_fn)(void *context, const char *text);
 
 typedef struct
