@@ -63,6 +63,15 @@ class StageFolders(unittest.TestCase):
     def makefile(self, name):
         return (self.build / name / "generated.mk").read_text()
 
+    def test_unknown_setting_is_refused(self):
+        env = dict(os.environ, WIFI_DRIVER="off", BUILD_DIR=str(self.build),
+                   PREFIX64="fake-",
+                   PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
+        done = subprocess.run([str(SCRIPT), str(self.circle)], env=env,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("WIFI_DRIVER must be 0 or 1", done.stderr)
+
     def test_each_setting_has_its_own_stage(self):
         self.run_build()
         self.run_build("0")

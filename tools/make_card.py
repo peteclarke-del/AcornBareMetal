@@ -246,8 +246,7 @@ def kernel_has_driver(kernel: pathlib.Path) -> bool:
 
 def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
     env = dict(os.environ)
-    if not driver:
-        env["WIFI_DRIVER"] = "0"
+    env["WIFI_DRIVER"] = "1" if driver else "0"
     if TOOLCHAIN.is_dir():
         env["PATH"] = f"{TOOLCHAIN}{os.pathsep}{env.get('PATH', '')}"
     circle = ROOT / "build" / f"circle-{board}"

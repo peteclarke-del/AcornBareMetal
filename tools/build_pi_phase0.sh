@@ -67,6 +67,10 @@ RASPPI=$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")
 WIFI_LIBS=
 WIFI_DEFINE=
 WIFI_SUFFIX=
+case "${WIFI_DRIVER:-1}" in
+    0|1) ;;
+    *) echo "error: WIFI_DRIVER must be 0 or 1, not '$WIFI_DRIVER'" >&2; exit 2 ;;
+esac
 if [ "$VARIANT" != qemu ] && [ "${WIFI_DRIVER:-1}" = 0 ]; then
     WIFI_SUFFIX=-nowifi
 elif [ "$VARIANT" != qemu ]; then

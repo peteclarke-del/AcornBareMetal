@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
@@ -311,6 +313,31 @@ class WifiDriverChoice(unittest.TestCase):
         self.assertEqual(kept, built)
         self.assertTrue(calls)
         self.assertTrue(all(w == "0" for _, w in calls), calls)
+
+    def test_driver_build_overrides_an_inherited_setting(self):
+        calls = []
+
+        def run(step, cwd=None, env=None):
+            calls.append(env.get("WIFI_DRIVER"))
+
+            class Done:
+                returncode = 0
+            return Done()
+
+        saved = (make_card.subprocess.run, make_card.KERNEL_BUILT["pi4"])
+        with tempfile.TemporaryDirectory() as tmp:
+            kernel = pathlib.Path(tmp) / "kernel.img"
+            kernel.write_bytes(DRIVER_OUT)
+            make_card.KERNEL_BUILT["pi4"] = kernel
+            make_card.subprocess.run = run
+            try:
+                with mock.patch.dict(os.environ, {"WIFI_DRIVER": "0"}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    make_card.build_kernel("pi4", True)
+            finally:
+                make_card.subprocess.run, make_card.KERNEL_BUILT["pi4"] = saved
+        self.assertTrue(calls)
+        self.assertTrue(all(w == "1" for w in calls), calls)
 
 
 class WifiSettings(unittest.TestCase):
