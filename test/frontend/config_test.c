@@ -434,6 +434,25 @@ static void test_cart_build(void)
     CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
     CHECK(acorn_machine_nv_read(m, NULL, 0) == 2u * 16384u);
     acorn_machine_destroy(m);
+
+    /* An ElkSD64 holds banks 12 and 13, and cannot go with the Plus 1. */
+    m = acorn_machine_create(ACORN_ELECTRON);
+    memset(e->cart, 0, sizeof(e->cart));
+    strcpy(e->fitted[0].id, "elksd64");
+    strcpy(e->slot[13].path, "half.rom");
+    e->slot[13].kind = BBC_SLOT_ROM;
+    notes.notes = 0;
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "needs the Plus 1") == NULL);
+    CHECK(strstr(notes.last, "not fitted") != NULL);
+    acorn_machine_destroy(m);
+
+    m = acorn_machine_create(ACORN_ELECTRON);
+    e->expansions = 0;
+    notes.notes = 0;
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "its bank is board RAM") != NULL);
+    acorn_machine_destroy(m);
 }
 
 /* The Master's cartridge slots hold banks 0,1 and 2,3 and take no Plus 1. */

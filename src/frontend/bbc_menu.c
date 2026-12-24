@@ -36,6 +36,7 @@ enum
     I_DETACH,
     I_PROTECT,
     I_PLUS1,
+    I_ELKSD64,
     I_PLUS3,
     I_AP5,
     I_BOARD,
@@ -245,6 +246,7 @@ static bbc_config_board_t *sel_board(bbc_menu_t *menu);
 static int boards_offered(const bbc_menu_t *menu, const bbc_board_t **out);
 static void ram_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
+static void edge_toggle(bbc_config_model_t *m, const char *id);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
 static void pick_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -265,7 +267,7 @@ enum
     MAIN_ROWS = 8,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
     DRIVES_ROWS = 14,
-    EXPANSION_ROWS = 13,
+    EXPANSION_ROWS = 16,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 3,
     SETTINGS_ROWS = 1
@@ -1220,6 +1222,9 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_AP5:
         m->expansions ^= board_flag(r->id);
         return BBC_MENU_NONE;
+    case I_ELKSD64:
+        edge_toggle(m, "elksd64");
+        return BBC_MENU_NONE;
     case I_BOARD:
         board_set(m, r->arg);
         return BBC_MENU_NONE;
@@ -1544,6 +1549,33 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
     r->arg = unit;
 }
 
+/* The board with this id on the Electron's edge connector, or -1. */
+static int edge_index(const bbc_config_model_t *m, const char *id)
+{
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        if (strcmp(m->fitted[i].id, id) == 0)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void edge_toggle(bbc_config_model_t *m, const char *id)
+{
+    int at = edge_index(m, id);
+
+    if (at >= 0)
+    {
+        bbc_config_board_remove(m, at);
+    }
+    else
+    {
+        (void)bbc_config_board_add(m, id);
+    }
+}
+
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[BBC_MODEL_ELECTRON];
@@ -1576,6 +1608,20 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
                 m->unrestricted != 0 ? "(not real hardware)" : "");
         r->id = I_UNRESTRICTED;
         r->on = m->unrestricted != 0;
+    }
+    else if (i == 14)
+    {
+        set_row(r, ROW_HEAD, "SD card interface", "");
+    }
+    else if (i == 15)
+    {
+        int plus1 = (m->expansions & ELK_EXP_PLUS1) != 0u;
+
+        set_row(r, ROW_TOGGLE, "Ramtop ElkSD64",
+                plus1 ? "(not with the Plus 1)" : "");
+        r->id = I_ELKSD64;
+        r->on = edge_index(m, "elksd64") >= 0;
+        r->enabled = !plus1;
     }
     else
     {

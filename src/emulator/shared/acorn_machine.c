@@ -394,6 +394,14 @@ void acorn_machine_set_board(acorn_machine_t *m, elk_board_t board, int option)
     }
 }
 
+void acorn_machine_set_sd(acorn_machine_t *m, int kind)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        elk_machine_set_sd(m->elk, kind);
+    }
+}
+
 void acorn_machine_set_unrestricted(acorn_machine_t *m, int on)
 {
     if (m->kind == ACORN_ELECTRON)

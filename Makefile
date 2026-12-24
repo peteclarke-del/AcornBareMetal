@@ -18,7 +18,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_config.c \
 	src/frontend/bbc_board.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
-	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c \
+	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
 	src/emulator/electron/elk_timing.c \
 	src/emulator/electron/elk_text.c \
@@ -79,6 +79,7 @@ ELK_KEYS_TEST_BIN := $(BUILD_DIR)/elk-keys-test
 ELK_TAPE_TEST_BIN := $(BUILD_DIR)/elk-tape-test
 ELK_MACHINE_TEST_BIN := $(BUILD_DIR)/elk-machine-test
 ELK_AP5_TEST_BIN := $(BUILD_DIR)/elk-ap5-test
+ELK_SD_TEST_BIN := $(BUILD_DIR)/elk-sd-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 WIFI_TEST_BIN := $(BUILD_DIR)/wifi-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
@@ -103,10 +104,10 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
-	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
+	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -129,7 +130,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine
+unit: video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -240,6 +241,13 @@ elkap5: $(ELK_AP5_TEST_BIN)
 $(ELK_AP5_TEST_BIN): test/emulator/electron/elk_ap5_test.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_ap5.h src/emulator/shared/via6522.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_ap5_test.c src/emulator/electron/elk_ap5.c src/emulator/shared/via6522.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
+
+elksd: $(ELK_SD_TEST_BIN)
+	$(ELK_SD_TEST_BIN)
+
+$(ELK_SD_TEST_BIN): test/emulator/electron/elk_sd_test.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_sd.h src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_sd_test.c src/emulator/electron/elk_sd.c src/emulator/shared/sdcard.c src/emulator/shared/mmc_volume.c -o $@ $(LDFLAGS)
 
 elkmachine: $(ELK_MACHINE_TEST_BIN)
 	$(ELK_MACHINE_TEST_BIN)

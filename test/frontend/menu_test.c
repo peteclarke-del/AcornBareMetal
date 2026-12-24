@@ -796,6 +796,14 @@ static void test_electron_expansions(void)
     go("None");
     press(BBC_MENU_KEY_UP, 1);
     CHECK(selected("Electron AP5") && !selected("Turbo board"));
+    /* The SD interface is out while the Plus 1 is fitted. */
+    CHECK(has_row("Ramtop ElkSD64", "(not with the Plus 1)"));
+    go("Electron Plus 1");
+    press(BBC_MENU_KEY_ENTER, 1);
+    choose("Ramtop ElkSD64");
+    CHECK(ticked("Ramtop ElkSD64") && strcmp(m->fitted[0].id, "elksd64") == 0);
+    choose("Ramtop ElkSD64");
+    CHECK(!ticked("Ramtop ElkSD64") && m->fitted[0].id[0] == '\0');
 }
 
 static void test_electron_slots(void)

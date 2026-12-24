@@ -949,9 +949,13 @@ void elk_machine_set_expansions(elk_machine_t *m, unsigned flags)
 int elk_machine_attach_mmb(elk_machine_t *m, const mmc_backing_t *backing,
                            int writable)
 {
-    return m != NULL && backing != NULL
-               ? elk_ap5_attach_card(&m->exp.ap5, backing, writable)
-               : -1;
+    if (m == NULL || backing == NULL)
+    {
+        return -1;
+    }
+    return m->exp.sd.kind != ELK_SD_NONE
+               ? elk_sd_attach_card(&m->exp.sd, backing, writable)
+               : elk_ap5_attach_card(&m->exp.ap5, backing, writable);
 }
 
 void elk_machine_detach_mmb(elk_machine_t *m)
@@ -959,6 +963,15 @@ void elk_machine_detach_mmb(elk_machine_t *m)
     if (m != NULL)
     {
         elk_ap5_detach_card(&m->exp.ap5);
+        elk_sd_detach_card(&m->exp.sd);
+    }
+}
+
+void elk_machine_set_sd(elk_machine_t *m, int kind)
+{
+    if (m != NULL)
+    {
+        m->exp.sd.kind = (elk_sd_kind_t)kind;
     }
 }
 

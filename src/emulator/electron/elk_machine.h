@@ -63,6 +63,9 @@ int elk_machine_nv_write(elk_machine_t *machine, const uint8_t *data,
 
 /* Fit expansion boards: a mask of ELK_EXP_* flags. */
 void elk_machine_set_expansions(elk_machine_t *machine, unsigned flags);
+/* Fit an SD interface on the edge connector (an elk_sd_kind_t); card images
+ * attach through elk_machine_attach_mmb. */
+void elk_machine_set_sd(elk_machine_t *machine, int kind);
 
 /* The SD card on the AP5 user port; the AP5 must be fitted to use it. */
 int elk_machine_attach_mmb(elk_machine_t *machine,

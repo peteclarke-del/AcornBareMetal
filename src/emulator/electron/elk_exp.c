@@ -16,6 +16,7 @@ void elk_exp_init(elk_exp_t *e)
     memset(e, 0, sizeof(*e));
     wd1770_init(&e->wdc);
     elk_ap5_init(&e->ap5);
+    elk_sd_init(&e->sd);
     memset(e->joy, 128, sizeof(e->joy));
 }
 
@@ -35,6 +36,7 @@ void elk_exp_reset(elk_exp_t *e, int cold)
 {
     (void)cold;
     elk_ap5_reset(&e->ap5);
+    elk_sd_reset(&e->sd);
     e->adc_done = 0;
     e->adc_data = 0;
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
@@ -47,6 +49,10 @@ void elk_exp_reset(elk_exp_t *e, int cold)
 int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
                  uint8_t *value)
 {
+    if (e->sd.kind != ELK_SD_NONE && elk_sd_read(&e->sd, addr, value) != 0)
+    {
+        return 1;
+    }
     if ((e->flags & ELK_EXP_PLUS1) != 0u)
     {
         if (addr == PLUS1_ADC)
@@ -87,6 +93,10 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
 
 void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
 {
+    if (e->sd.kind != ELK_SD_NONE)
+    {
+        elk_sd_write(&e->sd, addr, value);
+    }
     if ((e->flags & ELK_EXP_PLUS1) != 0u)
     {
         if (addr == PLUS1_ADC)

@@ -1,4 +1,5 @@
 #include "bbc_config.h"
+#include "elk_sd.h"
 
 #include "format.h"
 
@@ -1369,6 +1370,37 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
     return held;
 }
 
+/* The edge-connector boards that fit: their RAM banks and the SD interface.
+ * Returns the banks they hold. */
+static uint16_t apply_edge(const bbc_config_t *config, acorn_machine_t *machine,
+                           const bbc_config_io_t *io)
+{
+    const bbc_board_t *kept[BBC_BOARD_MAX];
+    int n = boards_that_fit(config, io, kept);
+    uint16_t held = 0;
+
+    for (int i = 0; i < n; i++)
+    {
+        if (kept[i]->kind != BBC_BOARD_EDGE)
+        {
+            continue;
+        }
+        for (int bank = 0; bank < BBC_MACHINE_SLOT_COUNT; bank++)
+        {
+            if ((kept[i]->ram & (1u << bank)) != 0u)
+            {
+                acorn_machine_set_slot_ram(machine, bank);
+                held |= (uint16_t)(1u << bank);
+            }
+        }
+        if (strcmp(kept[i]->id, "elksd64") == 0)
+        {
+            acorn_machine_set_sd(machine, ELK_SD_64);
+        }
+    }
+    return held;
+}
+
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *io)
 {
@@ -1376,6 +1408,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
     uint8_t *data;
     size_t size = 0;
     uint16_t held;
+    uint16_t edge;
     int ok;
 
     if (acorn_machine_kind(machine) == ACORN_BBC)
@@ -1403,6 +1436,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                                                       : m->ostc_switch);
     acorn_machine_set_unrestricted(machine, m->unrestricted);
     held = apply_carts(m, machine, io);
+    edge = apply_edge(config, machine, io);
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         const bbc_config_slot_t *s = &m->slot[slot];
@@ -1413,6 +1447,11 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
 
             (void)bbc_snprintf(where, sizeof(where), "slot %d", slot);
             note(io, "%s not loaded: a cartridge is there", where);
+            continue;
+        }
+        if ((edge & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
+        {
+            note(io, "%s not loaded: its bank is board RAM", s->path);
             continue;
         }
         if (s->kind == BBC_SLOT_RAM)

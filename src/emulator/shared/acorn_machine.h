@@ -101,6 +101,8 @@ void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
 void acorn_machine_set_board(acorn_machine_t *machine, elk_board_t board,
                              int option);
 void acorn_machine_set_unrestricted(acorn_machine_t *machine, int on);
+/* An SD interface on the Electron's edge connector (elk_sd_kind_t). */
+void acorn_machine_set_sd(acorn_machine_t *machine, int kind);
 
 /* Printer port bytes and strobes: the BBC's user port or the Plus 1. */
 const uint8_t *acorn_machine_printer_bytes(acorn_machine_t *machine,

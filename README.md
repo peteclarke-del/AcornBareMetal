@@ -136,6 +136,10 @@ menu switches between them.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
   and 2 (banks 2 and 3), with no Plus 1 needed; its battery-backed banks are
   kept in `nvram/master128.bin`.
+  The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
+  32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
+  by the same card image as the AP5's user port. Its flash ROMs go in banks 14
+  and 15 like any other ROM.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote
