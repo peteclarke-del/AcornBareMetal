@@ -87,7 +87,8 @@ menu switches between them.
   rate counter and the remote display on and off, and saves the settings to
   `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
   drives, ROMs and RAM, Expansions, Reset, Display and remote, and Settings
-  management. It looks and works like the VICE text menu: a title
+  management, which saves the settings, loads the saved ones again, or
+  restores the defaults on a second Enter and keeps the network settings. It looks and works like the VICE text menu: a title
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
   box on switches. Up and Down move and wrap, a letter jumps to the next row
   that starts with it, Enter or Right opens a row or flips a switch, Left or
@@ -167,7 +168,8 @@ menu switches between them.
 - The Pi can run headless as a remote machine: a VNC server over Ethernet
   or Wi-Fi shows the screen and takes the keyboard and pasted text. Core 3
   encodes the updates, so a viewer does not disturb the 50 Hz machine. One
-  viewer is served at a time; a new one takes over from the one connected.
+  viewer is served at a time; a new one takes over from the one connected,
+  once it has passed the password check when one is set.
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
   generated FAT32 volume. The scenario harness mounts one with `insert mmc`;
@@ -409,7 +411,7 @@ index finds them in an unpacked release) and in a sideways slot of the
 machine, as with any ROM:
 
 ```
-mmb = MMC/BEEB.MMB
+mmb = software/mmc/BEEB.MMB
 mmb_protect = 0
 
 [modelb]
@@ -567,7 +569,10 @@ choose the turbo hardware. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
 drives when there is no configuration; otherwise the menu puts images from
 any folder in them. Changes are written back two seconds after the last
-write. `tools/make_sd.py` builds a card from the asset index; `--drive0
+write. `tools/make_card.py` builds the release card layout (ROMs under `roms/`,
+discs under `software/discs/`, the MMB at `software/mmc/BEEB.MMB`).
+`tools/make_sd.py` builds a card from the asset index in the older flat
+layout, which the QEMU runs keep to exercise the fallback; `--drive0
 disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file. Cards made with ROMs at the
 root still work: a ROM not found in `roms/` is looked for at the root.
 With `RUNNER.TXT` on the card the image runs that test suite instead, and

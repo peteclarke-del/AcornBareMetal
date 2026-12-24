@@ -159,7 +159,7 @@ missing. Elkulator has no cartridge lock registers, so the check covers plain
 RAM in a bank only.
 
 `make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
-way. It boots a card with the ROMs and a blank DFS disc in `DISCS/`, opens
+way. It boots a card with the ROMs and a blank DFS disc in `DISCS/` (the flat layout `make_sd.py` writes), opens
 the menu with F11, turns the frame rate counter on and looks for it at the
 top right of the picture, puts the disc in drive 0 from the file browser, saves a
 BASIC program to it, saves the settings, picks a small `TEST.MMB` as the MMC
@@ -273,7 +273,7 @@ $BBC_TEST_ASSETS/
 ```
 
 On the bare-metal SD card the MMB is wherever `mmb` in `config/acorn.ini`
-names it (`tools/make_card.py` puts it at `MMC/BEEB.MMB`) and the MMFS ROMs
+names it (`tools/make_card.py` puts it at `software/mmc/BEEB.MMB`, `tools/make_sd.py` at `MMC/BEEB.MMB`) and the MMFS ROMs
 are in the root as `MMFS.ROM` and `MAMMFS.ROM`. Tests copy the assets and
 never write to the original.
 
@@ -592,7 +592,7 @@ and fails the run if it changed. `tools/make_mmb.py` builds an MMB from
 `.ssd` images; the `synthetic_mmb` fixture is made with it.
 
 `tools/make_sd.py --mmb FILE` and `tools/make_card.py --mmb FILE` put a
-container on a card as `MMC/BEEB.MMB` with the MMFS ROMs and a configuration
+container on a card (`software/mmc/BEEB.MMB` from `make_card.py`, `MMC/BEEB.MMB` from `make_sd.py`) with the MMFS ROMs and a configuration
 that mounts it. QEMU runs leave assets over 32 MB off the card, so the 100 MB
 real container is tested on the host only.
 
