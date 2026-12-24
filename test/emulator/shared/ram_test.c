@@ -217,6 +217,29 @@ static void sd128_locks(void)
     acorn_machine_destroy(m);
 }
 
+/* ElkSD Plus 1: ROM below &B600, RAM above, kept clear over a cold reset. */
+static void top_ram(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
+    uint8_t rom[0x4000];
+    const uint8_t code[] = {0xA9, 0x00, 0x85, 0x70, 0x85, 0x71,
+                            0xA9, 0x03, 0x8D, 0x05, 0xFE,
+                            0xA9, 0x11, 0x8D, 0x00, 0x80,
+                            0xAD, 0x00, 0x80, 0x85, 0x70,
+                            0xA9, 0x22, 0x8D, 0x00, 0xB6,
+                            0xAD, 0x00, 0xB6, 0x85, 0x71};
+
+    memset(rom, 0x42, sizeof rom);
+    CHECK(acorn_machine_set_slot_rom(m, 3, rom, sizeof rom) == 0);
+    acorn_machine_set_top_ram(m, 3, 0x3600u);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0x42);
+    CHECK(acorn_machine_peek_memory(m, 0x71) == 0x22);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
@@ -247,6 +270,7 @@ int main(void)
 
     abr_locks();
     sd128_locks();
+    top_ram();
     m = acorn_machine_create(ACORN_ELECTRON);
     locked_bank(m, 0xFE05);
     acorn_machine_destroy(m);

@@ -36,7 +36,8 @@ static const bbc_board_t k_boards[] = {
     {"abr", "Retro Hardware ABR", MA | EL, BBC_BOARD_CART, 0x3u, 0x3u, 1},
     {"elksd64", "Ramtop ElkSD64", EL, BBC_BOARD_EDGE, 0x3000u, 0, 0},
     {"elksd128", "Ramtop ElkSD128", EL, BBC_BOARD_EDGE, 0x00FFu, 0, 0},
-    {"elksdp1", "Ramtop ElkSD Plus 1", EL, BBC_BOARD_CART, 0x3u, 0, 0}};
+    {"elksdp1", "Ramtop ElkSD Plus 1", EL, BBC_BOARD_CART, 0x3u, 0, 0},
+    {"mastersd", "Ramtop MasterSD", MA, BBC_BOARD_CART, 0x1u, 0, 0}};
 
 int bbc_board_count(void)
 {
@@ -117,7 +118,8 @@ bbc_board_fit_t bbc_board_fits(const bbc_board_set_t *set,
         {
             continue;
         }
-        if (f == b && b->kind != BBC_BOARD_CART)
+        if (f == b && (b->kind != BBC_BOARD_CART ||
+                       strcmp(b->id, "elksdp1") == 0))
         {
             return BBC_BOARD_ALREADY;
         }

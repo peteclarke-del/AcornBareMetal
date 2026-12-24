@@ -67,7 +67,7 @@ int elk_sd_read(elk_sd_t *sd, uint16_t addr, uint64_t now, int effects,
         *value = sd->miso;
         return 1;
     }
-    if (sd->kind != ELK_SD_128)
+    if (sd->kind != ELK_SD_128 && sd->kind != ELK_SD_P1)
     {
         return 0;
     }
@@ -85,7 +85,7 @@ int elk_sd_read(elk_sd_t *sd, uint16_t addr, uint64_t now, int effects,
         return 1;
     case SD128_ID:
         *value = 0x80u;
-        return 1;
+        return sd->kind == ELK_SD_128;
     default:
         return 0;
     }
@@ -100,7 +100,7 @@ void elk_sd_write(elk_sd_t *sd, uint16_t addr, uint8_t value, uint64_t now)
 
         sd->miso = (uint8_t)(miso != 0 ? 0x80u : 0u);
     }
-    else if (sd->kind == ELK_SD_128)
+    else if (sd->kind == ELK_SD_128 || sd->kind == ELK_SD_P1)
     {
         run(sd, now);
         if (addr == SD128_DATA)
@@ -114,7 +114,7 @@ void elk_sd_write(elk_sd_t *sd, uint16_t addr, uint8_t value, uint64_t now)
         {
             sd->fast = value & 1u;
         }
-        else if (addr == SD128_LOCK)
+        else if (addr == SD128_LOCK && sd->kind == ELK_SD_128)
         {
             sd->lock = value;
         }

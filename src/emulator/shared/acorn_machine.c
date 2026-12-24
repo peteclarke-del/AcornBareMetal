@@ -394,6 +394,14 @@ void acorn_machine_set_board(acorn_machine_t *m, elk_board_t board, int option)
     }
 }
 
+void acorn_machine_set_top_ram(acorn_machine_t *m, int slot, unsigned from)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        elk_machine_set_top_ram(m->elk, slot, from);
+    }
+}
+
 void acorn_machine_set_sd(acorn_machine_t *m, int kind)
 {
     if (m->kind == ACORN_ELECTRON)

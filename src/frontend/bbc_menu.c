@@ -1828,7 +1828,9 @@ static void board_where(const bbc_board_t *b, char *out, size_t cap)
     }
     if (b->kind == BBC_BOARD_CART)
     {
-        (void)bbc_snprintf(out, cap, "%s", b->ram != 0u ? "2 x 16K RAM" : "ROM");
+        (void)bbc_snprintf(out, cap, "%s",
+                           b->ram == 0u ? "ROM" : b->ram == 1u ? "16K RAM"
+                                                               : "2 x 16K RAM");
         return;
     }
     for (int bank = 0; bank < BBC_MACHINE_SLOT_COUNT; bank++)

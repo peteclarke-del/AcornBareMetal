@@ -13,7 +13,8 @@
  * set) or 250 kHz; the byte read back from &FC80 is what the card sent. Bit
  * 0 of &FC81 reads high while the byte is in flight. &FC82 is the lock for
  * its sideways RAM banks 6 and 7 and &FC83 reads &80. Time is counted in
- * 2 MHz ticks and the engine runs when a register is touched. */
+ * 2 MHz ticks and the engine runs when a register is touched. The ElkSD
+ * Plus 1 cartridge has the same engine without the lock and the ID. */
 
 #include <stdint.h>
 
@@ -24,7 +25,8 @@ typedef enum
 {
     ELK_SD_NONE,
     ELK_SD_64,
-    ELK_SD_128
+    ELK_SD_128,
+    ELK_SD_P1
 } elk_sd_kind_t;
 
 typedef struct

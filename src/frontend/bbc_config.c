@@ -1313,6 +1313,32 @@ acorn_kind_t bbc_config_model_kind(bbc_model_t model)
     return model == BBC_MODEL_ELECTRON ? ACORN_ELECTRON : ACORN_BBC;
 }
 
+/* The ElkSD Plus 1: its ROM image in the first bank with RAM over the top
+ * &A00, 16 KB of RAM in the second, and the SD card. Runs after the
+ * catalogue's RAM banks are set up. */
+static void fit_elksd_plus1(const bbc_config_model_t *m,
+                            acorn_machine_t *machine,
+                            const bbc_config_io_t *io, int c, int base)
+{
+    size_t size = 0;
+    uint8_t *data = m->cart[c].rom[0] != '\0'
+                        ? io->read(io->context, m->cart[c].rom, &size)
+                        : NULL;
+
+    if (data != NULL &&
+        acorn_machine_set_slot_rom(machine, base, data, size) != 0)
+    {
+        note(io, "%s is not a 16 KB ROM", m->cart[c].rom);
+    }
+    else if (data == NULL && m->cart[c].rom[0] != '\0')
+    {
+        note(io, "cannot read ROM %s", m->cart[c].rom);
+    }
+    free(data);
+    acorn_machine_set_top_ram(machine, base, 0x3600u);
+    acorn_machine_set_sd(machine, ELK_SD_P1);
+}
+
 /* Fit the Electron's cartridges: RAM banks with their battery and
  * write-protect settings, and the images of ROM cartridges. Returns the
  * banks the cartridges hold. */
@@ -1349,6 +1375,10 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
                                           (b->nv & (1u << i)) != 0u);
                 acorn_machine_set_slot_lock(machine, base + i, m->cart[c].wp);
             }
+        }
+        if (strcmp(b->id, "elksdp1") == 0)
+        {
+            fit_elksd_plus1(m, machine, io, c, base);
         }
         if (b->ram == 0u && m->cart[c].rom[0] != '\0')
         {

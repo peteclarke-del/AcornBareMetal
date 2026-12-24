@@ -133,8 +133,11 @@ menu switches between them.
   `cart1_rom` or `cart2_rom` setting), Ramtop EMRAM32, ARA III Just RAM or
   Retro Hardware ABR, whose banks keep their contents in `nvram/electron.bin`
   and lock and unlock through &FCDC to &FCDF. A ROM already put in one of those banks is left out.
+  The Ramtop ElkSD Plus 1 cartridge (ROM image from `cart1_rom` or `cart2_rom`)
+  keeps the ROM in its first bank with RAM from &B600 up, 16 KB of RAM in the
+  second and an SD card on the same SPI engine as the ElkSD128; only one fits.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
-  and 2 (banks 2 and 3), with no Plus 1 needed; its battery-backed banks are
+  and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
   kept in `nvram/master128.bin`.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed

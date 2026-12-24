@@ -56,6 +56,7 @@ struct elk_machine
     uint8_t basic[ELK_ROM_SIZE];
     int have_os;
     uint8_t slot[ELK_SLOT_COUNT][ELK_ROM_SIZE];
+    uint16_t open_from[ELK_SLOT_COUNT]; /* writes from this offset pass */
     uint8_t slot_kind[ELK_SLOT_COUNT]; /* 0 empty, 1 ROM, 2 RAM, 3 locked */
     uint16_t slot_nv;                  /* banks kept over a cold reset */
     uint8_t abr[2];                    /* first bank of each ABR cartridge, plus 1 */
@@ -370,6 +371,8 @@ static void abr_lock(elk_machine_t *m, uint16_t a)
  * for the workspace the interface keeps at the top. */
 static void sd128_lock(elk_machine_t *m)
 {
+    m->open_from[6] = 0x3601u;
+    m->open_from[7] = 0x3601u;
     elk_machine_set_slot_lock(m, 6, (m->exp.sd.lock & 0x40u) != 0u);
     elk_machine_set_slot_lock(m, 7, (m->exp.sd.lock & 0x80u) == 0u);
 }
@@ -396,8 +399,8 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         {
             m->slot[page][a & 0x3FFFu] = v;
         }
-        else if (m->slot_kind[page] == 3u && (a & 0x3FFFu) > 0x3600u &&
-                 m->exp.sd.kind == ELK_SD_128 && (page == 6u || page == 7u))
+        else if (m->slot_kind[page] != 0u &&
+                 (a & 0x3FFFu) >= m->open_from[page])
         {
             m->slot[page][a & 0x3FFFu] = v;
         }
@@ -535,6 +538,10 @@ elk_machine_t *elk_machine_create(void)
     {
         return NULL;
     }
+    for (int i = 0; i < ELK_SLOT_COUNT; i++)
+    {
+        m->open_from[i] = 0xFFFFu;
+    }
     memset(m->os, 0xFF, sizeof(m->os));
     memset(m->basic, 0xFF, sizeof(m->basic));
     elk_ula_reset(&m->ula, 1);
@@ -571,6 +578,11 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
             if (m->slot_kind[i] >= 2u && (m->slot_nv & (1u << i)) == 0u)
             {
                 memset(m->slot[i], 0, ELK_ROM_SIZE);
+            }
+            else if (m->open_from[i] < ELK_ROM_SIZE)
+            {
+                memset(m->slot[i] + m->open_from[i], 0,
+                       ELK_ROM_SIZE - m->open_from[i]);
             }
         }
         elk_text_reset(&m->text);
@@ -982,6 +994,19 @@ void elk_machine_detach_mmb(elk_machine_t *m)
     {
         elk_ap5_detach_card(&m->exp.ap5);
         elk_sd_detach_card(&m->exp.sd);
+    }
+}
+
+void elk_machine_set_top_ram(elk_machine_t *m, int slot, unsigned from)
+{
+    if (m != NULL && slot >= 0 && slot < ELK_SLOT_COUNT && from < ELK_ROM_SIZE)
+    {
+        if (m->slot_kind[slot] == 0u)
+        {
+            memset(m->slot[slot], 0xFF, ELK_ROM_SIZE);
+            m->slot_kind[slot] = 1u;
+        }
+        m->open_from[slot] = (uint16_t)from;
     }
 }
 

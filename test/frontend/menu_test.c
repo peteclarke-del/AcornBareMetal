@@ -1172,6 +1172,8 @@ static void test_cartridges(void)
     CHECK(has_row("Cartridge slot 2", "empty"));
     choose("Cartridge slot 2");
     CHECK(has_row("Ramtop EMRAM32", "2 x 16K RAM"));
+    CHECK(has_row("Ramtop MasterSD", "16K RAM"));
+    CHECK(!screen_has("ElkSD"));
     CHECK(!screen_has("Solidisk"));
 }
 

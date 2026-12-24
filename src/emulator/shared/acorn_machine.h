@@ -101,6 +101,9 @@ void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
 void acorn_machine_set_board(acorn_machine_t *machine, elk_board_t board,
                              int option);
 void acorn_machine_set_unrestricted(acorn_machine_t *machine, int on);
+/* A ROM bank with RAM from offset 'from' up (Electron only). */
+void acorn_machine_set_top_ram(acorn_machine_t *machine, int slot,
+                               unsigned from);
 /* An SD interface on the Electron's edge connector (elk_sd_kind_t). */
 void acorn_machine_set_sd(acorn_machine_t *machine, int kind);
 

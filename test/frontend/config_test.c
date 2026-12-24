@@ -435,6 +435,23 @@ static void test_cart_build(void)
     CHECK(acorn_machine_nv_read(m, NULL, 0) == 2u * 16384u);
     acorn_machine_destroy(m);
 
+    /* The ElkSD Plus 1 takes its ROM in the first bank; a second one is
+     * refused. */
+    m = acorn_machine_create(ACORN_ELECTRON);
+    e->expansions = ELK_EXP_PLUS1;
+    memset(e->fitted, 0, sizeof(e->fitted));
+    memset(e->cart, 0, sizeof(e->cart));
+    e->slot[13].kind = BBC_SLOT_EMPTY;
+    strcpy(e->cart[0].id, "elksdp1");
+    strcpy(e->cart[0].rom, "BASIC2.ROM");
+    strcpy(e->cart[1].id, "elksdp1");
+    notes.notes = 0;
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "already fitted") != NULL ||
+          strstr(notes.last, "not fitted") != NULL);
+    acorn_machine_destroy(m);
+    memset(e->cart, 0, sizeof(e->cart));
+
     /* An ElkSD64 holds banks 12 and 13, and cannot go with the Plus 1. */
     m = acorn_machine_create(ACORN_ELECTRON);
     memset(e->cart, 0, sizeof(e->cart));
