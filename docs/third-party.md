@@ -73,4 +73,4 @@ Jouni Malinen and contributors). The chip driver in `addon/wlan`
 Public License 1.02. GPL version 2 only does not combine with this project's
 GPL version 3 in a distributed binary, so a kernel image built with the Wi-Fi
 driver is for building and running a card yourself, not for redistribution,
-until that is settled.
+until that is settled. Build with `WIFI_DRIVER=0` to leave it out.

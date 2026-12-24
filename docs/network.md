@@ -72,7 +72,9 @@ by hand, or rebuild the card. A hidden network works (the file sets
   MAC address from the same device tree node.
 - A wrong passphrase or an out-of-range network leaves the link `Wi-Fi,
   connecting`; the supplicant keeps scanning and logs the reason. The link
-  stays Wi-Fi until the Pi is reset.
+  stays Wi-Fi until the Pi is reset. A card with a stale Wi-Fi config and a
+  cable therefore gets no remote display: delete `config/wpa_supplicant.conf`
+  or set `link = ethernet`.
 - The card carries the firmware for the 43455 (Pi 3B+, 4, 5, 500), 43430
   (Pi 3B) and 43456 chips. The Pi 3 build has the driver, and its SD card already uses the
   SDHOST controller the Wi-Fi chip needs, but Wi-Fi on the Pi 3 has not been
@@ -104,3 +106,9 @@ git -C external/circle submodule update --init addon/wlan/hostap
 
 The Wi-Fi libraries add about 0.45 MB to each kernel, well inside Circle's
 4 MB limit.
+
+`WIFI_DRIVER=0 tools/build_pi_phase0.sh build/circle-pi4` builds a kernel
+without the Wi-Fi driver (the remote then runs over Ethernet only and the menu
+reports no network device for Wi-Fi). Use it for a kernel that is to be
+redistributed: the chip driver in `addon/wlan` is GPL-2-only (see
+`docs/third-party.md`).

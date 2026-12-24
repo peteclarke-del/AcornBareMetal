@@ -57,10 +57,11 @@ else
 fi
 RASPPI=$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")
 
-# Every board image carries the Wi-Fi driver; QEMU's raspi3b has no chip.
+# Board images carry the Wi-Fi driver unless WIFI_DRIVER=0 (its Plan 9 part is
+# GPL-2-only, see docs/third-party.md); QEMU's raspi3b has no chip.
 WIFI_LIBS=
 WIFI_DEFINE=
-if [ "$VARIANT" != qemu ]; then
+if [ "$VARIANT" != qemu ] && [ "${WIFI_DRIVER:-1}" != 0 ]; then
     for need in addon/wlan/libwlan.a addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a; do
         if [ ! -e "$CIRCLEHOME/$need" ]; then
             echo "error: missing $CIRCLEHOME/$need; rebuild Circle with tools/build_circle.sh" >&2
