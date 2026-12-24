@@ -2,6 +2,7 @@
 #include "bbc_scale.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -75,6 +76,84 @@ static void test_stretch(void)
     CHECK(p.out_w == 3000 && p.x0 == 420);
 }
 
+/* Every pixel value: each channel keeps its share and none leaks. */
+static void test_dim(void)
+{
+    uint16_t in16[65536];
+    uint16_t out16[65536];
+    uint32_t in32[3] = {0xFFFFFFFFu, 0xFF102030u, 0xFF000000u};
+    uint32_t out32[3];
+
+    for (unsigned i = 0; i < 65536; i++) {
+        in16[i] = (uint16_t)i;
+    }
+    for (int lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG; lv++) {
+        int bad = 0;
+
+        bbc_scale_dim16(out16, in16, 65536, (bbc_scanlines_t)lv);
+        for (unsigned i = 0; i < 65536; i++) {
+            unsigned c[3] = {i >> 11, (i >> 5) & 63u, i & 31u};
+            unsigned o[3] = {out16[i] >> 11, (out16[i] >> 5) & 63u,
+                             out16[i] & 31u};
+
+            for (int k = 0; k < 3; k++) {
+                unsigned e = lv == BBC_SCANLINES_LIGHT
+                                 ? (c[k] >> 1) + (c[k] >> 2)
+                                 : (c[k] >> 2) + (c[k] >> 3);
+                bad += o[k] != e;
+            }
+        }
+        CHECK(bad == 0);
+        bbc_scale_dim32(out32, in32, 3, (bbc_scanlines_t)lv);
+        CHECK((out32[0] >> 24) == 0xFF && (out32[2] >> 24) == 0xFF);
+        CHECK(out32[2] == 0xFF000000u);
+        CHECK(lv != BBC_SCANLINES_LIGHT || out32[0] == 0xFFBEBEBEu);
+        CHECK(lv != BBC_SCANLINES_STRONG || out32[0] == 0xFF5E5E5Eu);
+        CHECK(lv != BBC_SCANLINES_LIGHT || out32[1] == 0xFF0C1824u);
+    }
+    /* In place works too. */
+    bbc_scale_dim16(in16, in16, 65536, BBC_SCANLINES_LIGHT);
+    CHECK(in16[0xFFFF] == 0xB5D6);
+}
+
+static void rows(const bbc_scale_plan_t *p, unsigned src_h, char *out)
+{
+    for (unsigned y = 0; y < p->out_h; y++) {
+        out[y] = bbc_scale_row_dark(p, y, src_h) ? 'd' : 'b';
+    }
+    out[p->out_h] = '\0';
+}
+
+static void test_rows(void)
+{
+    bbc_scale_plan_t p;
+    char r[64];
+
+    /* One row per line: nothing to dim. */
+    bbc_scale_plan(BBC_PICTURE_4_3, 640, 4, 1, 640, 512, MAXW, &p);
+    rows(&p, 4, r);
+    CHECK(strcmp(r, "bbbb") == 0);
+    /* Doubled lines: the lower row is dark. */
+    bbc_scale_plan(BBC_PICTURE_4_3, 640, 4, 2, 640, 512, MAXW, &p);
+    rows(&p, 4, r);
+    CHECK(strcmp(r, "bdbdbdbd") == 0);
+    /* Doubled lines at scale 2: the lower half of each group. */
+    bbc_scale_plan(BBC_PICTURE_4_3, 640, 2, 2, 1280, 1024, MAXW, &p);
+    rows(&p, 2, r);
+    CHECK(strcmp(r, "bbddbbdd") == 0);
+    /* Single lines at scale 2. */
+    bbc_scale_plan(BBC_PICTURE_4_3, 640, 3, 1, 1280, 1024, MAXW, &p);
+    rows(&p, 3, r);
+    CHECK(strcmp(r, "bdbdbd") == 0);
+    /* Stretched: only with room for two rows a line. */
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 8, MAXW, &p);
+    rows(&p, 4, r);
+    CHECK(strcmp(r, "bdbdbdbd") == 0);
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 6, MAXW, &p);
+    rows(&p, 4, r);
+    CHECK(strcmp(r, "bbbbbb") == 0);
+}
+
 static void test_empty(void)
 {
     bbc_scale_plan_t p;
@@ -90,6 +169,8 @@ int main(void)
     test_4_3();
     test_whole();
     test_stretch();
+    test_dim();
+    test_rows();
     test_empty();
     if (failures != 0) {
         printf("scale: %d failures\n", failures);

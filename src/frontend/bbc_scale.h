@@ -17,6 +17,14 @@ typedef enum
     BBC_PICTURE_COUNT
 } bbc_picture_t;
 
+typedef enum
+{
+    BBC_SCANLINES_OFF = 0,
+    BBC_SCANLINES_LIGHT,  /* dark rows at 3/4 brightness */
+    BBC_SCANLINES_STRONG, /* dark rows at 3/8 brightness */
+    BBC_SCANLINES_COUNT
+} bbc_scanlines_t;
+
 typedef struct
 {
     unsigned out_w;
@@ -41,5 +49,20 @@ void bbc_scale_xmap(uint16_t *map, unsigned out_w, unsigned src_w);
 /* The source line for output row y of a stretched picture. */
 unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
                           unsigned src_h);
+
+/* Whether output row y (counted from the top of the picture) is one of the
+ * dark rows between scanlines. The lower half of each source line's rows is
+ * dark, so the bright part stays centred on the line. A line with one row,
+ * or a stretched picture with fewer than two rows per source line, has none.
+ * The test is made per row, so nothing is built when scanlines are off. */
+int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
+                       unsigned src_h);
+
+/* Darken n pixels. The 16 bit form is RGB565, the 32 bit form 0xAARRGGBB
+ * with alpha kept. Shifts and masks only, no multiplies. */
+void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
+                     bbc_scanlines_t level);
+void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,
+                     bbc_scanlines_t level);
 
 #endif

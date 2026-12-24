@@ -64,3 +64,52 @@ unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
 {
     return (unsigned)((uint64_t)y * src_h / plan->out_h);
 }
+
+int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
+                       unsigned src_h)
+{
+    if (plan->lines != 0u) {
+        return plan->lines >= 2u &&
+               y % plan->lines >= plan->lines - plan->lines / 2u;
+    }
+    if (plan->out_h < 2u * src_h) {
+        return 0;
+    }
+    return (uint64_t)y * src_h % plan->out_h * 2u >= plan->out_h;
+}
+
+/* Light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. The masks keep
+ * the bits a shift would carry into the next channel out of it. */
+void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
+                     bbc_scanlines_t level)
+{
+    if (level == BBC_SCANLINES_STRONG) {
+        for (unsigned i = 0; i < n; i++) {
+            dst[i] = (uint16_t)(((src[i] >> 2) & 0x39E7u) +
+                                ((src[i] >> 3) & 0x18E3u));
+        }
+    } else {
+        for (unsigned i = 0; i < n; i++) {
+            dst[i] = (uint16_t)(((src[i] >> 1) & 0x7BEFu) +
+                                ((src[i] >> 2) & 0x39E7u));
+        }
+    }
+}
+
+void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,
+                     bbc_scanlines_t level)
+{
+    if (level == BBC_SCANLINES_STRONG) {
+        for (unsigned i = 0; i < n; i++) {
+            dst[i] = (src[i] & 0xFF000000u) +
+                     ((src[i] >> 2) & 0x003F3F3Fu) +
+                     ((src[i] >> 3) & 0x001F1F1Fu);
+        }
+    } else {
+        for (unsigned i = 0; i < n; i++) {
+            dst[i] = (src[i] & 0xFF000000u) +
+                     ((src[i] >> 1) & 0x007F7F7Fu) +
+                     ((src[i] >> 2) & 0x003F3F3Fu);
+        }
+    }
+}
