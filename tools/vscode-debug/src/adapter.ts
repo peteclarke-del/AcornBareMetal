@@ -16,6 +16,7 @@ import {
 import { DebugProtocol } from "@vscode/debugprotocol";
 
 import { Client, CtlError, fields } from "./client.js";
+import { ExprError, bareLabel, translate } from "./expr.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
 
@@ -65,6 +66,8 @@ export class AcornSession extends DebugSession {
   /** Server ids set from each source file, by path. */
   private readonly sourceBreakpoints = new Map<string, number[]>();
   private functionBreakpoints: number[] = [];
+  private dataBreakpoints: number[] = [];
+  private breakOnJam = true;
   private instructionBreakpoints: number[] = [];
   protected readonly variableHandles = new Handles<string>(10);
 
@@ -83,6 +86,14 @@ export class AcornSession extends DebugSession {
       supportsInstructionBreakpoints: true,
       supportsSteppingGranularity: true,
       supportTerminateDebuggee: false,
+      supportsConditionalBreakpoints: true,
+      supportsHitConditionalBreakpoints: true,
+      supportsDataBreakpoints: true,
+      supportsEvaluateForHovers: true,
+      supportsSetVariable: true,
+      exceptionBreakpointFilters: [
+        { filter: "jam", label: "CPU jam", default: true },
+      ],
     };
     this.sendResponse(response);
   }
@@ -185,6 +196,12 @@ export class AcornSession extends DebugSession {
       DebugProtocol.StoppedEvent;
     if (stop.reason === "jam") {
       event.body.text = "CPU jam";
+      if (!this.breakOnJam) {
+        event.body.reason = "pause";
+      }
+    } else if (stop.reason === "watch") {
+      const f = stop.fields;
+      event.body.text = `&${f.addr} written to &${f.val} by the instruction at &${f.wpc}`;
     }
     if (stop.id !== undefined && this.dapIds.has(stop.id)) {
       event.body.hitBreakpointIds = [this.dapIds.get(stop.id)!];
@@ -302,15 +319,38 @@ export class AcornSession extends DebugSession {
   private async addBreakpoint(
     address: number,
     bank: number | undefined,
-    extra = "",
+    spec: { condition?: string; hitCondition?: string } = {},
   ): Promise<number> {
     const bankText = bank === undefined ? "" : ` bank=${bank}`;
+    const hits = /^\s*(\d+)\s*$/.exec(spec.hitCondition ?? "");
+    const ignore = hits ? ` ignore=${Math.max(parseInt(hits[1], 10) - 1, 0)}` : "";
+    const cond = spec.condition?.trim()
+      ? ` if ${translate(spec.condition, this.symbols)}`
+      : "";
     const reply = await this.client.command(
-      `bp add ${hex(address, 4)}${bankText}${extra}`,
+      `bp add ${hex(address, 4)}${bankText}${ignore}${cond}`,
     );
     const id = parseInt(fields(reply).id, 10);
     this.dapIds.set(id, this.nextBreakpointId++);
     return id;
+  }
+
+  /** Add a breakpoint, or record an unverified one when its condition is bad. */
+  private async tryAdd(
+    address: number,
+    bank: number | undefined,
+    spec: { condition?: string; hitCondition?: string },
+    into: DebugProtocol.Breakpoint[],
+  ): Promise<number | undefined> {
+    try {
+      return await this.addBreakpoint(address, bank, spec);
+    } catch (error) {
+      if (error instanceof ExprError) {
+        into.push({ verified: false, message: error.message });
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   private async deleteAll(ids: number[]): Promise<void> {
@@ -341,7 +381,10 @@ export class AcornSession extends DebugSession {
           });
           continue;
         }
-        const id = await this.addBreakpoint(addrs[0], undefined);
+        const id = await this.tryAdd(addrs[0], undefined, bp, breakpoints);
+        if (id === undefined) {
+          continue;
+        }
         ids.push(id);
         breakpoints.push({
           id: this.dapIds.get(id),
@@ -371,7 +414,10 @@ export class AcornSession extends DebugSession {
           breakpoints.push({ verified: false, message: `no label ${bp.name}` });
           continue;
         }
-        const id = await this.addBreakpoint(label.addr, label.bank);
+        const id = await this.tryAdd(label.addr, label.bank, bp, breakpoints);
+        if (id === undefined) {
+          continue;
+        }
         this.functionBreakpoints.push(id);
         breakpoints.push({ id: this.dapIds.get(id), verified: true });
       }
@@ -395,7 +441,10 @@ export class AcornSession extends DebugSession {
           (parseInt(bp.instructionReference.replace(/^(0x|&|\$)/i, ""), 16) +
             (bp.offset ?? 0)) &
           0xffff;
-        const id = await this.addBreakpoint(address, undefined);
+        const id = await this.tryAdd(address, undefined, bp, breakpoints);
+        if (id === undefined) {
+          continue;
+        }
         this.instructionBreakpoints.push(id);
         breakpoints.push({ id: this.dapIds.get(id), verified: true });
       }
@@ -569,6 +618,160 @@ export class AcornSession extends DebugSession {
     return { name, value, variablesReference: 0 };
   }
 
+  // Data breakpoints, exceptions, evaluate and register edits.
+
+  /** The address an expression names, evaluated on the machine. */
+  protected async addressOf(expression: string): Promise<number> {
+    const text = translate(expression, this.symbols);
+    const value = fields(await this.client.command(`eval ${text}`)).value;
+    return parseInt(value, 16) & 0xffff;
+  }
+
+  protected async dataBreakpointInfoRequest(
+    response: DebugProtocol.DataBreakpointInfoResponse,
+    args: DebugProtocol.DataBreakpointInfoArguments,
+  ): Promise<void> {
+    try {
+      const addr = await this.addressOf(args.name);
+      response.body = {
+        dataId: hex(addr, 4),
+        description: `&${hex(addr, 4)}`,
+        accessTypes: ["read", "write", "readWrite"],
+        canPersist: false,
+      };
+    } catch (error) {
+      response.body = {
+        dataId: null,
+        description: error instanceof Error ? error.message : String(error),
+      };
+    }
+    this.sendResponse(response);
+  }
+
+  protected async setDataBreakpointsRequest(
+    response: DebugProtocol.SetDataBreakpointsResponse,
+    args: DebugProtocol.SetDataBreakpointsArguments,
+  ): Promise<void> {
+    try {
+      await Promise.all(
+        this.dataBreakpoints.map((id) => {
+          this.dapIds.delete(id);
+          return this.client.command(`watch del ${id}`);
+        }),
+      );
+      this.dataBreakpoints = [];
+      const breakpoints: DebugProtocol.Breakpoint[] = [];
+      for (const bp of args.breakpoints) {
+        const kind = bp.accessType === "read" ? "r" : bp.accessType === "write" ? "w" : "rw";
+        const reply = await this.client.command(`watch add ${bp.dataId} 1 ${kind}`);
+        const id = parseInt(fields(reply).id, 10);
+        this.dapIds.set(id, this.nextBreakpointId++);
+        this.dataBreakpoints.push(id);
+        breakpoints.push({ id: this.dapIds.get(id), verified: true });
+      }
+      response.body = { breakpoints };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected setExceptionBreakPointsRequest(
+    response: DebugProtocol.SetExceptionBreakpointsResponse,
+    args: DebugProtocol.SetExceptionBreakpointsArguments,
+  ): void {
+    this.breakOnJam = args.filters.includes("jam");
+    this.sendResponse(response);
+  }
+
+  private static readonly SHORTCUTS = ["peek", "poke", "regs", "dis", "type", "basic", "status"];
+
+  protected async evaluateRequest(
+    response: DebugProtocol.EvaluateResponse,
+    args: DebugProtocol.EvaluateArguments,
+  ): Promise<void> {
+    try {
+      const text = args.expression.trim();
+      const word = text.split(/\s+/)[0];
+      if (args.context === "repl" && AcornSession.SHORTCUTS.includes(word)) {
+        response.body = { result: await this.shortcut(text), variablesReference: 0 };
+      } else {
+        const label = bareLabel(text, this.symbols);
+        if (label) {
+          const v = await this.readBytes(label.addr, 2);
+          response.body = {
+            result: `&${hex(v[0], 2)} (&${hex(v[0] | (v[1] << 8), 4)})`,
+            memoryReference: `0x${hex(label.addr, 4)}`,
+            variablesReference: 0,
+          };
+        } else {
+          const value = fields(
+            await this.client.command(`eval ${translate(text, this.symbols)}`),
+          ).value;
+          response.body = {
+            result: `&${value} (${parseInt(value, 16)})`,
+            variablesReference: 0,
+          };
+        }
+      }
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  /** A server command typed in the debug console, with labels resolved. */
+  private async shortcut(text: string): Promise<string> {
+    const [word, ...rest] = text.split(/\s+/);
+    const resolved = rest.map((w) => {
+      try {
+        return bareLabel(w, this.symbols) ? translate(w, this.symbols).slice(1) : w;
+      } catch {
+        return w;
+      }
+    });
+    const line = [word, ...resolved].join(" ");
+    if (word === "dis") {
+      return (await this.client.payload(line)).toString("latin1").trimEnd();
+    }
+    if (word === "peek" && resolved.length === 1) {
+      return this.client.command(`${line} 1`);
+    }
+    return this.client.command(line);
+  }
+
+  protected async setVariableRequest(
+    response: DebugProtocol.SetVariableResponse,
+    args: DebugProtocol.SetVariableArguments,
+  ): Promise<void> {
+    try {
+      const word = args.value.trim().toLowerCase();
+      const value =
+        word === "true" ? 1 : word === "false" ? 0 : await this.addressOf(args.value);
+      if (args.variablesReference === REGISTERS) {
+        await this.client.command(`reg ${args.name} ${hex(value, 4)}`);
+      } else if (args.variablesReference === FLAGS) {
+        const regs = await this.registers();
+        const bit = FLAG_NAMES.indexOf(args.name);
+        const on = value !== 0;
+        const p = on ? regs.p | (1 << bit) : regs.p & ~(1 << bit);
+        await this.client.command(`reg P ${hex(p & 0xff, 2)}`);
+        response.body = { value: String(on) };
+        this.sendResponse(response);
+        return;
+      } else if (args.variablesReference === ZERO_PAGE) {
+        const addr = parseInt(args.name.replace("&", ""), 16);
+        await this.client.command(`poke ${hex(addr, 4)} ${hex(value & 0xff, 2)}`);
+      } else {
+        throw new Error("this value cannot be changed");
+      }
+      response.body = { value: `&${hex(value, args.name === "PC" ? 4 : 2)}` };
+      this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
   protected async disconnectRequest(
     response: DebugProtocol.DisconnectResponse,
   ): Promise<void> {
@@ -579,6 +782,9 @@ export class AcornSession extends DebugSession {
         this.instructionBreakpoints,
       ].flat();
       await this.deleteAll(all);
+      await Promise.all(
+        this.dataBreakpoints.map((id) => this.client.command(`watch del ${id}`)),
+      );
       if (this.paused) {
         this.foreignResume = false;
         await this.client.command("resume");

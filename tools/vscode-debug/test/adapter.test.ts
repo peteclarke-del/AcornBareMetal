@@ -154,6 +154,75 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     assert.deepEqual(s.hitBreakpointIds, [lines.breakpoints[0].id]);
   });
 
+  it("honours conditions and hit counts", async () => {
+    await dap.request("setFunctionBreakpoints", { breakpoints: [] });
+    await dap.request("setInstructionBreakpoints", { breakpoints: [] });
+    const src = { path: "/work/prog.s" };
+    const bad = await dap.request("setBreakpoints", {
+      source: src,
+      breakpoints: [{ line: 12, condition: "nosuch == 1" }],
+    });
+    assert.equal(bad.breakpoints[0].verified, false);
+    assert.match(bad.breakpoints[0].message, /unknown symbol nosuch/);
+    const set = await dap.request("setBreakpoints", {
+      source: src,
+      breakpoints: [{ line: 21, condition: "X == 7" }],
+    });
+    assert.equal(set.breakpoints[0].verified, true);
+    await restart();
+    await dap.request("continue", { threadId: 1 });
+    const s = await stopped();
+    assert.deepEqual(s.hitBreakpointIds, [set.breakpoints[0].id]);
+    const { stackFrames } = await dap.request("stackTrace", { threadId: 1 });
+    assert.equal(stackFrames[0].line, 21);
+    await dap.request("setBreakpoints", { source: src, breakpoints: [] });
+  });
+
+  it("evaluates expressions and edits registers", async () => {
+    let r = await dap.request("evaluate", { expression: "start + 2", context: "watch" });
+    assert.equal(r.result, "&1002 (4098)");
+    r = await dap.request("evaluate", { expression: "sub", context: "hover" });
+    assert.equal(r.result, "&A2 (&07A2)");
+    assert.equal(r.memoryReference, "0x1010");
+    r = await dap.request("evaluate", { expression: "peek sub 3", context: "repl" });
+    assert.equal(r.result, "A20760");
+    r = await dap.request("evaluate", { expression: "dis start 2", context: "repl" });
+    assert.match(r.result, /^1000\tA9 05\tLDA #&05\n1002\t20 10 10\tJSR &1010$/);
+    await assert.rejects(dap.request("evaluate", { expression: "nosuch", context: "watch" }));
+
+    const { scopes } = await dap.request("scopes", { frameId: 0 });
+    let set = await dap.request("setVariable", {
+      variablesReference: scopes[0].variablesReference, name: "A", value: "&22" });
+    assert.equal(set.value, "&22");
+    set = await dap.request("setVariable", {
+      variablesReference: scopes[1].variablesReference, name: "C", value: "true" });
+    assert.equal(set.value, "true");
+    set = await dap.request("setVariable", {
+      variablesReference: scopes[2].variablesReference, name: "&10", value: "&5A" });
+    assert.equal(set.value, "&5A");
+    const regs = await dap.request("variables", { variablesReference: scopes[0].variablesReference });
+    assert.equal(regs.variables[0].value, "&22");
+    assert.equal(parseInt(regs.variables[5].value.slice(1), 16) & 1, 1);
+    assert.equal(await raw.command("peek 10 1"), "5A");
+  });
+
+  it("stops on a data breakpoint", async () => {
+    await raw.command("poke 1020 A9 01 8D 00 20 4C 20 10");
+    const info = await dap.request("dataBreakpointInfo", { name: "&2000" });
+    assert.equal(info.dataId, "2000");
+    const set = await dap.request("setDataBreakpoints", {
+      breakpoints: [{ dataId: info.dataId, accessType: "write" }],
+    });
+    assert.equal(set.breakpoints[0].verified, true);
+    await raw.command("reg PC 1020");
+    await dap.request("continue", { threadId: 1 });
+    const s = await stopped();
+    assert.equal(s.reason, "data breakpoint");
+    assert.deepEqual(s.hitBreakpointIds, [set.breakpoints[0].id]);
+    assert.match(s.text, /^&2000 written to &01 by the instruction at &1022/);
+    await dap.request("setDataBreakpoints", { breakpoints: [] });
+  });
+
   it("pauses a running machine", async () => {
     await dap.request("continue", { threadId: 1 });
     await dap.request("pause", { threadId: 1 });
