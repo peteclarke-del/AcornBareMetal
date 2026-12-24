@@ -72,6 +72,9 @@ typedef struct
 void wd1770_init(wd1770_t *fdc);
 void wd1770_reset(wd1770_t *fdc);
 uint8_t wd1770_read(wd1770_t *fdc, unsigned reg, uint64_t now);
+/* The register as stored: no catch-up, no flag cleared. The type I index and
+ * track 0 bits, derived from the drive on a real read, are not filled in. */
+uint8_t wd1770_peek(const wd1770_t *fdc, unsigned reg);
 void wd1770_write(wd1770_t *fdc, unsigned reg, uint8_t value, uint64_t now);
 void wd1770_run(wd1770_t *fdc, uint64_t now);
 

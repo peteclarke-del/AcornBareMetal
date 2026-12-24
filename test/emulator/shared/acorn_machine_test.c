@@ -112,6 +112,54 @@ static void test_spaces(acorn_kind_t kind, bbc_model_t model, int plus)
     acorn_machine_destroy(m);
 }
 
+static acorn_machine_t *make_io_machine(acorn_kind_t kind, bbc_model_t model)
+{
+    acorn_machine_t *m = acorn_machine_create(kind);
+
+    if (kind == ACORN_BBC)
+    {
+        bbc_machine_set_model(acorn_machine_bbc(m), model);
+    }
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    acorn_machine_run_field(m);
+    return m;
+}
+
+/* Reading the I/O space must not change the machine: a twin that was read
+ * every which way runs on exactly as one that was not. */
+static void test_io_peek(acorn_kind_t kind, bbc_model_t model)
+{
+    acorn_machine_t *a = make_io_machine(kind, model);
+    acorn_machine_t *b = make_io_machine(kind, model);
+    uint8_t io1[0x300];
+    uint8_t io2[0x300];
+    uint8_t va[0x10000];
+    uint8_t vb[0x10000];
+
+    CHECK(acorn_machine_peek(a, ACORN_SPACE_IO, 0, 0xFBFF, io1, 1) == -1);
+    CHECK(acorn_machine_peek(a, ACORN_SPACE_IO, 0, 0xFC00, io1, 0x301) == -1);
+    CHECK(acorn_machine_peek(a, ACORN_SPACE_IO, 1, 0xFC00, io1, 1) == -1);
+    CHECK(acorn_machine_poke(a, ACORN_SPACE_IO, 0, 0xFE00, io1, 1) == -1);
+    for (int pass = 0; pass < 3; pass++)
+    {
+        CHECK(acorn_machine_peek(a, ACORN_SPACE_IO, 0, 0xFC00, io1,
+                                 sizeof io1) == 0);
+        CHECK(acorn_machine_peek(a, ACORN_SPACE_IO, 0, 0xFC00, io2,
+                                 sizeof io2) == 0);
+        CHECK(memcmp(io1, io2, sizeof io1) == 0);
+    }
+    acorn_machine_run_field(a);
+    acorn_machine_run_field(b);
+    CHECK(acorn_machine_peek(a, ACORN_SPACE_CPU, 0, 0, va, sizeof va) == 0);
+    CHECK(acorn_machine_peek(b, ACORN_SPACE_CPU, 0, 0, vb, sizeof vb) == 0);
+    CHECK(memcmp(va, vb, sizeof va) == 0);
+    CHECK(acorn_machine_pc(a) == acorn_machine_pc(b));
+    CHECK(acorn_machine_cycles(a) == acorn_machine_cycles(b));
+    acorn_machine_destroy(a);
+    acorn_machine_destroy(b);
+}
+
 int main(void)
 {
     test_bbc();
@@ -120,6 +168,10 @@ int main(void)
     test_spaces(ACORN_BBC, BBC_MODEL_BPLUS, 1);
     test_spaces(ACORN_BBC, BBC_MODEL_MASTER128, 1);
     test_spaces(ACORN_ELECTRON, BBC_MODEL_B, 0);
+    test_io_peek(ACORN_BBC, BBC_MODEL_B);
+    test_io_peek(ACORN_BBC, BBC_MODEL_BPLUS);
+    test_io_peek(ACORN_BBC, BBC_MODEL_MASTER128);
+    test_io_peek(ACORN_ELECTRON, BBC_MODEL_B);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

@@ -508,6 +508,24 @@ uint8_t i8271_read(i8271_t *fdc, unsigned reg, uint64_t now)
     }
 }
 
+uint8_t i8271_peek(const i8271_t *fdc, unsigned reg)
+{
+    switch (reg & 7u)
+    {
+    case 0:
+        return fdc->status;
+    case 1:
+        return fdc->result;
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+        return fdc->data;
+    default:
+        return 0u;
+    }
+}
+
 void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
 {
     i8271_run(fdc, now);

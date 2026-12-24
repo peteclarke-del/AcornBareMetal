@@ -1059,6 +1059,18 @@ int elk_machine_peek(const elk_machine_t *m, acorn_space_t space, int bank,
         }
         return 0;
     }
+    if (space == ACORN_SPACE_IO)
+    {
+        if (bank != 0 || addr < 0xFC00u || (size_t)addr + len > 0xFF00u)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            out[i] = elk_machine_peek_memory(m, (uint16_t)(addr + i));
+        }
+        return 0;
+    }
     array = elk_space_array(m, space, bank, &size, &rom);
     if (array == NULL || (size_t)addr + len > size)
     {

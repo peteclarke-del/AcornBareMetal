@@ -811,6 +811,21 @@ uint8_t wd1770_read(wd1770_t *f, unsigned reg, uint64_t now)
     }
 }
 
+uint8_t wd1770_peek(const wd1770_t *f, unsigned reg)
+{
+    switch (reg & 3u)
+    {
+    case 0:
+        return (uint8_t)(f->status | (f->motor != 0 ? ST_MOTOR : 0u));
+    case 1:
+        return f->track;
+    case 2:
+        return f->sector;
+    default:
+        return f->data;
+    }
+}
+
 void wd1770_write(wd1770_t *f, unsigned reg, uint8_t value, uint64_t now)
 {
     wd1770_run(f, now);

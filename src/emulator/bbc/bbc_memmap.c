@@ -2,7 +2,7 @@
 
 /* Master 128 SHEILA (&FE00-&FEFF): reached only for I/O addresses, so the
  * calls stay out of the per-cycle path. */
-uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
+uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects)
 {
     if (addr == 0xFE00u)
     {
@@ -14,7 +14,7 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr >= 0xFE08u && addr <= 0xFE0Fu)
     {
-        return bbc_acia_read(m, addr);
+        return effects != 0 ? bbc_acia_read(m, addr) : bbc_acia_peek(m, addr);
     }
     if (addr == 0xFE10u)
     {
@@ -26,7 +26,8 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr >= 0xFE28u && addr <= 0xFE2Fu)
     {
-        return wd1770_read(&m->wdc, addr & 3u, m->cycles);
+        return effects != 0 ? wd1770_read(&m->wdc, addr & 3u, m->cycles)
+                           : wd1770_peek(&m->wdc, addr & 3u);
     }
     if (addr >= 0xFE24u && addr <= 0xFE27u)
     {
@@ -50,13 +51,48 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr >= 0xFE40u && addr <= 0xFE4Fu)
     {
-        return bbc_via_read(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
+        return effects != 0
+                   ? bbc_via_read(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0)
+                   : bbc_via_peek(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
     }
     if (addr >= 0xFE60u && addr <= 0xFE6Fu)
     {
-        return bbc_via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
+        return effects != 0
+                   ? bbc_via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1)
+                   : bbc_via_peek(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
     }
     return 0xFFu;
+}
+
+/* The Model B and B+ map of mem_read_b, without effects. */
+uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr)
+{
+    if (m->model == BBC_MODEL_MASTER128)
+    {
+        return bbc_master_sheila_read((bbc_machine_t *)m, addr, 0);
+    }
+    switch (addr & 0xFFE0u)
+    {
+    case 0xFE00u:
+        if (addr < 0xFE08u)
+        {
+            return (addr & 1u) == 0u ? m->crtc_address
+                                     : m->crtc[m->crtc_address & 0x1Fu];
+        }
+        return addr < 0xFE10u ? bbc_acia_peek(m, addr) : 0xFEu;
+    case 0xFE80u:
+        if (m->model == BBC_MODEL_BPLUS)
+        {
+            return (addr & 4u) != 0u ? wd1770_peek(&m->wdc, addr & 3u) : 0xFEu;
+        }
+        return i8271_peek(&m->fdc, addr & 7u);
+    case 0xFE40u:
+        return bbc_via_peek(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
+    case 0xFE60u:
+        return bbc_via_peek(m, &m->uservia, (uint8_t)(addr & 0x0Fu), 1);
+    default:
+        return 0xFEu;
+    }
 }
 
 void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)

@@ -60,6 +60,8 @@ typedef struct
 void i8271_init(i8271_t *fdc);
 void i8271_reset(i8271_t *fdc);
 uint8_t i8271_read(i8271_t *fdc, unsigned reg, uint64_t now);
+/* The register as the last read or run left it: no catch-up, no flag cleared. */
+uint8_t i8271_peek(const i8271_t *fdc, unsigned reg);
 void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now);
 void i8271_run(i8271_t *fdc, uint64_t now);
 

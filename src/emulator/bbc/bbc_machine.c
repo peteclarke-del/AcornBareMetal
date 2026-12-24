@@ -161,6 +161,27 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
     return value;
 }
 
+/* The registers as stored. Port B and A are the output latches (system VIA
+ * port A is not the keyboard and RTC bus), so nothing is scanned or cleared. */
+uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
+                     uint8_t offset, int is_user)
+{
+    switch (offset)
+    {
+    case 0x0:
+        if (is_user != 0)
+        {
+            return user_port_b_read(m, v);
+        }
+        return m->system_rom_active != 0 ? (uint8_t)(v->orb | 0x30u) : v->orb;
+    case 0x1:
+    case 0xF:
+        return v->ora;
+    default:
+        return via6522_read((via6522_t *)v, offset, 0);
+    }
+}
+
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int is_user)
 {
@@ -594,7 +615,7 @@ static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr >= 0xFE00u)
     {
-        return bbc_master_sheila_read(m, addr);
+        return bbc_master_sheila_read(m, addr, 1);
     }
     if (addr >= 0xE000u && addr <= 0xFBFFu)
     {
@@ -1374,6 +1395,21 @@ int bbc_machine_peek(const bbc_machine_t *m, acorn_space_t space, int bank,
         }
         return 0;
     }
+    if (space == ACORN_SPACE_IO)
+    {
+        if (bank != 0 || addr < 0xFC00u || (size_t)addr + len > 0xFF00u)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            uint16_t a = (uint16_t)(addr + i);
+
+            out[i] = a >= 0xFE00u ? bbc_peek_io(m, a)
+                                  : bbc_machine_peek_memory(m, a);
+        }
+        return 0;
+    }
     array = bbc_space_array(m, space, bank, &size, &rom);
     if (array == NULL || (size_t)addr + len > size)
     {
@@ -1448,23 +1484,7 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     if (addr >= 0xFE00u)
     {
-        if (addr == 0xFE00u)
-        {
-            return machine->crtc_address;
-        }
-        if (addr == 0xFE01u)
-        {
-            return machine->crtc[machine->crtc_address & 0x1Fu];
-        }
-        if (addr == 0xFE30u)
-        {
-            return machine->romsel;
-        }
-        if (addr == 0xFE34u)
-        {
-            return machine->acccon;
-        }
-        return 0;
+        return bbc_peek_io(machine, addr);
     }
     if (addr >= 0xE000u && addr <= 0xFBFFu)
     {

@@ -29,6 +29,11 @@ uint8_t bbc_acia_read(bbc_machine_t *m, uint16_t addr)
     return m->acia_rx_data;
 }
 
+uint8_t bbc_acia_peek(const bbc_machine_t *m, uint16_t addr)
+{
+    return (addr & 1u) == 0u ? acia_status_value(m) : m->acia_rx_data;
+}
+
 void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
     if ((addr & 1u) == 0u)

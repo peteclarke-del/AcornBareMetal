@@ -204,6 +204,7 @@ void bbc_sound_bus_write(bbc_machine_t *m, const via6522_t *v);
 void bbc_acia_set_dcd(bbc_machine_t *m, int level);
 void bbc_acia_receive(bbc_machine_t *m, uint8_t value);
 uint8_t bbc_acia_read(bbc_machine_t *m, uint16_t addr);
+uint8_t bbc_acia_peek(const bbc_machine_t *m, uint16_t addr);
 void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value);
 void bbc_serial_rx_run(bbc_machine_t *m);
 
@@ -307,13 +308,17 @@ void bbc_user_port_sync(bbc_machine_t *m);
 /* bbc_machine.c: register paths shared with bbc_memmap.c. */
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                      int user);
+uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
+                     uint8_t offset, int user);
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int user);
 void bbc_ula_write(bbc_machine_t *m, uint8_t value);
 void bbc_drive_control_write(bbc_machine_t *m, uint8_t value);
 
 /* bbc_memmap.c */
-uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr);
+uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects);
+/* &FE00-&FEFF as the CPU would read it, changing nothing, on any model. */
+uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr);
 void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value);
 
 #endif

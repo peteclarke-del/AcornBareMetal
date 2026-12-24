@@ -14,7 +14,8 @@ typedef enum
     ACORN_SPACE_ANDY,   /* B+ and Master ANDY, 4 KB */
     ACORN_SPACE_HAZEL,  /* B+ and Master HAZEL, 8 KB */
     ACORN_SPACE_ROM,    /* sideways slot 0-15, 16 KB, bank = slot */
-    ACORN_SPACE_MOS     /* operating system ROM, 16 KB */
+    ACORN_SPACE_MOS,    /* operating system ROM, 16 KB */
+    ACORN_SPACE_IO      /* &FC00-&FEFF read without side effects, peek only */
 } acorn_space_t;
 
 #endif
