@@ -12,6 +12,11 @@
  *   rom_folder = roms
  *   remote = on        (the default)
  *   remote_password = secret
+ *   control = off       (on opens the control port, 6500)
+ *   control_password = at-least-8
+ *   control_open = off  (on accepts no password)
+ *   control_firmware = off
+ *   control_log = off
  *   hostname = acorn
  *   link = auto        (or ethernet, wifi)
  *   ip = 192.168.0.7
@@ -142,12 +147,26 @@ typedef struct
     char hostname[BBC_CONFIG_HOSTNAME_MAX + 1];
 } bbc_config_net_t;
 
+/* The control port: remote debugging and file access. Off by default; it
+ * does not open without a password unless open is set. */
+#define BBC_CONFIG_CONTROL_PASSWORD_MAX 32
+
+typedef struct
+{
+    int on;
+    int open;     /* accept clients without a password */
+    int firmware; /* allow access to firmware files on the card */
+    int log;      /* write log/control.log */
+    char password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
+} bbc_config_control_t;
+
 typedef struct
 {
     bbc_model_t machine;
     /* Show the frame rate over the picture. */
     int show_fps;
     bbc_config_net_t net;
+    bbc_config_control_t control;
     /* Where the menu looks for ROM images first. */
     char rom_folder[BBC_CONFIG_PATH_MAX];
     bbc_config_model_t model[BBC_CONFIG_MODELS];

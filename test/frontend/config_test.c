@@ -627,6 +627,20 @@ static void test_net(void)
     CHECK(parse_text(&b, "fps = sometimes\n") == 1);
     CHECK(parse_text(&b, "remote_password = 123456789\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3\n") == 1);
+    /* The control port is off until switched on, and wants a real password. */
+    CHECK(b.control.on == 0 && b.control.open == 0);
+    CHECK(parse_text(&b, "control_password = short\n") == 1);
+    CHECK(parse_text(&b, "control_password = long-enough\n") == 0 &&
+          strcmp(b.control.password, "long-enough") == 0);
+    CHECK(parse_text(&b, "control = on\ncontrol_log = on\n") == 0 &&
+          b.control.on == 1 && b.control.log == 1);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "control = on") != NULL &&
+          strstr(text, "control_password = long-enough") != NULL &&
+          strstr(text, "control_firmware") == NULL);
+    CHECK(parse_text(&b, "control = maybe\n") == 1);
+    CHECK(parse_text(&b, "control = off\ncontrol_password =\n") == 0 &&
+          b.control.on == 0 && b.control.password[0] == '\0');
     CHECK(parse_text(&b, "ip = 1.2.3.256\n") == 1);
     CHECK(parse_text(&b, "ip = 1.2.3.4.5\n") == 1);
     CHECK(parse_text(&b, "dns = a.b.c.d\n") == 1);

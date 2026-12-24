@@ -336,6 +336,40 @@ static int valid_hostname(const char *name)
     return 1;
 }
 
+static int control_setting(bbc_config_control_t *c, const char *key,
+                           const char *value)
+{
+    if (strcmp(key, "control") == 0)
+    {
+        return parse_remote(value, &c->on);
+    }
+    if (strcmp(key, "control_open") == 0)
+    {
+        return parse_remote(value, &c->open);
+    }
+    if (strcmp(key, "control_firmware") == 0)
+    {
+        return parse_remote(value, &c->firmware);
+    }
+    if (strcmp(key, "control_log") == 0)
+    {
+        return parse_remote(value, &c->log);
+    }
+    if (strcmp(key, "control_password") == 0)
+    {
+        size_t n = strlen(value);
+
+        if (n > BBC_CONFIG_CONTROL_PASSWORD_MAX || (n > 0 && n < 8))
+        {
+            return -1;
+        }
+        memset(c->password, 0, sizeof(c->password));
+        memcpy(c->password, value, n);
+        return 0;
+    }
+    return 1;
+}
+
 static int net_setting(bbc_config_net_t *net, const char *key,
                        const char *value)
 {
@@ -437,6 +471,14 @@ static int global_setting(bbc_config_t *config, const char *key,
     if (strcmp(key, "fps") == 0)
     {
         return parse_remote(value, &config->show_fps);
+    }
+    {
+        int r = control_setting(&config->control, key, value);
+
+        if (r <= 0)
+        {
+            return r;
+        }
     }
     return net_setting(&config->net, key, value);
 }
@@ -758,6 +800,26 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     if (config->net.password[0] != '\0')
     {
         put(&t, "remote_password = %s%s\n", config->net.password, "");
+    }
+    if (config->control.on || config->control.password[0] != '\0')
+    {
+        put(&t, "control = %s%s\n", config->control.on ? "on" : "off", "");
+    }
+    if (config->control.password[0] != '\0')
+    {
+        put(&t, "control_password = %s%s\n", config->control.password, "");
+    }
+    if (config->control.open)
+    {
+        put(&t, "control_open = on%s%s\n", "", "");
+    }
+    if (config->control.firmware)
+    {
+        put(&t, "control_firmware = on%s%s\n", "", "");
+    }
+    if (config->control.log)
+    {
+        put(&t, "control_log = on%s%s\n", "", "");
     }
     if (config->net.ip[0] != '\0')
     {
