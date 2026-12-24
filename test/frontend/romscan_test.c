@@ -267,6 +267,26 @@ static void test_scan(void)
     CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "nothing", 1) == -1);
 }
 
+static int progress_calls;
+static int progress_last;
+
+static void note_progress(void *context, int reads)
+{
+    (void)context;
+    progress_calls++;
+    progress_last = reads;
+}
+
+static void test_progress(void)
+{
+    static bbc_romscan_t scan;
+
+    bbc_romscan_clear(&scan);
+    scan.progress = note_progress;
+    CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "roms", 2) == 0);
+    CHECK(progress_calls >= scan.count && progress_last == scan.reads);
+}
+
 static unsigned folder_of(const char *path)
 {
     bbc_romscan_info_t info;
@@ -354,6 +374,7 @@ int main(void)
     test_system();
     test_char_and_cartridge();
     test_scan();
+    test_progress();
     test_folder_rule();
     test_catalogue();
     if (failures != 0) {

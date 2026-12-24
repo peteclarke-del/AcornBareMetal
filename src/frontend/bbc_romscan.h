@@ -94,6 +94,10 @@ typedef struct
     int count;
     /* More ROMs were found than fit. */
     int truncated;
+    /* Called after each file read, with the number read so far. */
+    void (*progress)(void *context, int reads);
+    void *progress_context;
+    int reads;
     uint8_t buffer[BBC_ROMSCAN_READ];
 } bbc_romscan_t;
 

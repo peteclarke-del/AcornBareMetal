@@ -477,6 +477,27 @@ void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
     menu->read_context = context;
 }
 
+void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context)
+{
+    menu->busy = busy;
+    menu->busy_context = context;
+}
+
+/* Every few files read, tell the host how far the scan is. */
+#define BUSY_EVERY 16
+
+static void scan_progress(void *context, int reads)
+{
+    bbc_menu_t *menu = context;
+    char line[48];
+
+    if (menu->busy != NULL && reads % BUSY_EVERY == 0)
+    {
+        bbc_snprintf(line, sizeof(line), "Looking for ROMs: %d files", reads);
+        menu->busy(menu->busy_context, line);
+    }
+}
+
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
 {
     menu->running = *running;
@@ -914,6 +935,12 @@ static void scan_card(bbc_menu_t *menu)
         return;
     }
     bbc_romscan_clear(menu->scan);
+    menu->scan->progress = scan_progress;
+    menu->scan->progress_context = menu;
+    if (menu->busy != NULL)
+    {
+        menu->busy(menu->busy_context, "Looking for ROMs");
+    }
     (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
                              menu->read_context, rom_root(menu), 2);
     (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,

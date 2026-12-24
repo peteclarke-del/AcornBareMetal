@@ -1022,6 +1022,29 @@ static void test_incompatible_configured(void)
     CHECK(!screen_has("Not loaded"));
 }
 
+static int busy_calls;
+static char busy_first[48];
+
+static void note_busy(void *context, const char *text)
+{
+    (void)context;
+    if (busy_calls++ == 0)
+    {
+        snprintf(busy_first, sizeof(busy_first), "%s", text);
+    }
+}
+
+static void test_busy(void)
+{
+    open_menu();
+    bbc_menu_set_busy(&menu, note_busy, NULL);
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    choose("Insert a ROM");
+    CHECK(busy_calls >= 1);
+    CHECK(strncmp(busy_first, "Looking for ROMs", 16) == 0);
+}
+
 static void test_navigation(void)
 {
     open_menu();
@@ -1238,6 +1261,7 @@ int main(void)
     test_insert_rom();
     test_compatibility();
     test_apply_without_scan();
+    test_busy();
     test_incompatible_configured();
     test_message_box();
     test_usb_keys();

@@ -93,6 +93,10 @@ typedef bbc_romscan_add_fn bbc_menu_add_fn;
 typedef bbc_romscan_list_fn bbc_menu_list_fn;
 typedef bbc_romscan_read_fn bbc_menu_read_fn;
 
+/* Called during slow work, such as reading the ROMs on the card, with a line
+ * saying how far it has got. The host draws it and may yield. */
+typedef void (*bbc_menu_busy_fn)(void *context, const char *text);
+
 typedef struct
 {
     char name[BBC_CONFIG_PATH_MAX];
@@ -136,6 +140,8 @@ typedef struct
     /* Allocated by the first scan and freed when the menu opens again. */
     bbc_romscan_t *scan;
     int scanned;
+    bbc_menu_busy_fn busy;
+    void *busy_context;
     int16_t pick[BBC_ROMSCAN_MAX];
     int pick_count;
     /* ROMs of the right kind that nothing is known about, shown greyed. */
@@ -163,6 +169,7 @@ void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
 /* Let the menu read ROM images, so it can list the ones on the card. */
 void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
                          void *context);
+void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context);
 /* Open on the main page with the running machine's configuration. */
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);

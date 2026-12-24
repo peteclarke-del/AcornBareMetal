@@ -214,6 +214,7 @@ void bbc_romscan_clear(bbc_romscan_t *scan)
 {
     scan->count = 0;
     scan->truncated = 0;
+    scan->reads = 0;
 }
 
 static char lower(char c)
@@ -399,6 +400,15 @@ static int join(char *dst, size_t cap, const char *folder, const char *name)
                               : bbc_snprintf(dst, cap, "%s", name)) < (int)cap;
 }
 
+static void note_read(bbc_romscan_t *scan)
+{
+    scan->reads++;
+    if (scan->progress != NULL)
+    {
+        scan->progress(scan->progress_context, scan->reads);
+    }
+}
+
 static void add_file(walk_t *w, const char *name, size_t size)
 {
     bbc_romscan_t *scan = w->scan;
@@ -430,6 +440,7 @@ static void add_file(walk_t *w, const char *name, size_t size)
     {
         return;
     }
+    note_read(scan);
     bbc_romscan_identify(scan->buffer, got, size, &e->info);
     if (e->info.kind != BBC_ROMSCAN_UNKNOWN)
     {
@@ -474,6 +485,7 @@ int bbc_romscan_add_path(bbc_romscan_t *scan, bbc_romscan_read_fn read,
     {
         return -1;
     }
+    note_read(scan);
     bbc_romscan_identify(scan->buffer, got, got, &e->info);
     if (e->info.kind == BBC_ROMSCAN_UNKNOWN)
     {
