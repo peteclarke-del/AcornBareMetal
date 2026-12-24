@@ -220,9 +220,9 @@ $(ROMINDEX_BIN): tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_r
 basictok: $(BASIC_TOK_TEST_BIN)
 	$(BASIC_TOK_TEST_BIN)
 
-$(BASIC_TOK_TEST_BIN): test/frontend/basic_tok_test.c src/frontend/basic_tokens.c src/frontend/basic_tok.h Makefile
+$(BASIC_TOK_TEST_BIN): test/frontend/basic_tok_test.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/basic_tok.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/basic_tok_test.c src/frontend/basic_tokens.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/basic_tok_test.c src/frontend/basic_tok.c src/frontend/basic_tokens.c -o $@ $(LDFLAGS)
 
 dis6502: $(DIS6502_TEST_BIN)
 	$(DIS6502_TEST_BIN)

@@ -40,4 +40,41 @@ extern const int basic_keyword_count;
  * when the version has no such token. */
 const char *basic_token_name(basic_version_t version, uint8_t token);
 
+/* Tokenise options. */
+#define BASIC_TOK_ESCAPES 0x01 /* {&NN} stands for the byte NN */
+
+enum
+{
+    BASIC_E_LONG = -1,      /* the line is over 251 bytes once tokenised */
+    BASIC_E_HIGH = -2,      /* a byte of &80 or more outside a string or REM */
+    BASIC_E_NUMBER = -3,    /* the line number is missing or above 32767 */
+    BASIC_E_ORDER = -4,     /* line numbers are not increasing */
+    BASIC_E_SPACE = -5,     /* the output buffer is full */
+    BASIC_E_ESCAPE = -6     /* a bad {&NN} escape */
+};
+
+const char *basic_error_text(int error);
+
+/* Tokenise one line of text (no line number, no end of line). Returns the
+ * tokenised length, or a negative error. */
+int basic_tokenise_text(basic_version_t version, unsigned options,
+                        const uint8_t *text, size_t length, uint8_t *out,
+                        size_t cap);
+
+typedef struct
+{
+    int line;     /* 1-based line of the source listing, 0 when none */
+    int error;    /* BASIC_E_* */
+} basic_error_t;
+
+/* Tokenise a listing. Lines end in LF, CR LF or CR. A line holds a number and
+ * text; a blank line is skipped and a number with no text is skipped. When
+ * auto_step is above zero, lines without numbers are numbered auto_start,
+ * auto_start + auto_step, ... Returns the program length in bytes, or -1 with
+ * err filled in. */
+long basic_tokenise_program(basic_version_t version, unsigned options,
+                            const char *source, size_t length, int auto_start,
+                            int auto_step, uint8_t *out, size_t cap,
+                            basic_error_t *err);
+
 #endif
