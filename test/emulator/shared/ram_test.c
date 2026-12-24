@@ -117,6 +117,54 @@ static void bplus_128(acorn_machine_t *m, int kb)
     CHECK(acorn_machine_peek_memory(m, 0x71) != 0x77);
 }
 
+/* A main-RAM board switched on at 'on' and off at 'off': &3000 and up
+ * change with the latch, &2FFF does not. latch 0 is no board. */
+static void main_ram(int latch, uint16_t on, uint16_t off, int expect)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    const uint8_t code[] = {0xA9, 0x11, 0x8D, 0x00, 0x30,
+                            0x8D, (uint8_t)on, (uint8_t)(on >> 8),
+                            0xA9, 0x22, 0x8D, 0x00, 0x30,
+                            0xA9, 0x33, 0x8D, 0xFF, 0x2F,
+                            0xAD, 0x00, 0x30, 0x85, 0x70,
+                            0x8D, (uint8_t)off, (uint8_t)(off >> 8),
+                            0xAD, 0x00, 0x30, 0x85, 0x71,
+                            0xAD, 0xFF, 0x2F, 0x85, 0x72};
+
+    bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
+    acorn_machine_set_main_ram(m, latch);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0x22);
+    CHECK(acorn_machine_peek_memory(m, 0x71) == (expect ? 0x11 : 0x22));
+    CHECK(acorn_machine_peek_memory(m, 0x72) == 0x33);
+    acorn_machine_destroy(m);
+}
+
+/* The Watford card's &FFFC swaps the whole 32K, zero page included. */
+static void we32k_whole(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    const uint8_t code[] = {0xA9, 0x44, 0x85, 0x80,
+                            0x8D, 0xFC, 0xFF,
+                            0xA9, 0x55, 0x85, 0x80,
+                            0x8D, 0xFE, 0xFF,
+                            0xA5, 0x80, 0x8D, 0x00, 0x09,
+                            0x8D, 0xFC, 0xFF,
+                            0xA5, 0x80, 0x8D, 0x01, 0x09};
+
+    bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
+    acorn_machine_set_main_ram(m, BBC_XRAM_WE32K);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x0901) == 0x55);
+    acorn_machine_set_main_ram(m, BBC_XRAM_NONE);
+    CHECK(acorn_machine_peek_memory(m, 0x0900) == 0x44);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
@@ -138,6 +186,12 @@ int main(void)
         bplus_128(m, kb);
         acorn_machine_destroy(m);
     }
+
+    main_ram(BBC_XRAM_NONE, 0xFFFF, 0xFFFE, 0);
+    main_ram(BBC_XRAM_WE32K, 0xFFFF, 0xFFFE, 1);
+    main_ram(BBC_XRAM_ARIES, 0xFFFF, 0xFFFE, 1);
+    main_ram(BBC_XRAM_MEMEX, 0xD000, 0xC000, 1);
+    we32k_whole();
 
     m = acorn_machine_create(ACORN_ELECTRON);
     locked_bank(m, 0xFE05);

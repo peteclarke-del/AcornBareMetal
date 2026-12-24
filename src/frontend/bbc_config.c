@@ -951,6 +951,15 @@ static int boards_that_fit(const bbc_config_t *config,
     return n;
 }
 
+static bbc_xram_latch_t main_ram_latch(const char *id)
+{
+    if (strcmp(id, "we32kram") == 0)
+    {
+        return BBC_XRAM_WE32K;
+    }
+    return strcmp(id, "ariesb20") == 0 ? BBC_XRAM_ARIES : BBC_XRAM_MEMEX;
+}
+
 /* Sideways RAM from the boards, with their battery and write-protect
  * settings. */
 static void apply_banks(bbc_machine_t *machine, const bbc_config_model_t *m,
@@ -966,6 +975,10 @@ static void apply_banks(bbc_machine_t *machine, const bbc_config_model_t *m,
             {
                 wp = m->fitted[j].wp;
             }
+        }
+        if (kept[i]->kind == BBC_BOARD_MAIN_RAM)
+        {
+            bbc_machine_set_main_ram(machine, main_ram_latch(kept[i]->id));
         }
         for (int bank = 0; bank < BBC_MACHINE_SLOT_COUNT; bank++)
         {

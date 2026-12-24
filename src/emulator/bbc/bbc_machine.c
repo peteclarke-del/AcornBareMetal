@@ -325,6 +325,10 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
 {
     if (addr < 0x8000u)
     {
+        if (m->xmode != 0 && (addr >= 0x3000u || m->xmode == 2))
+        {
+            return m->xram[addr];
+        }
         return m->base[addr];
     }
     if (addr < 0xC000u)
@@ -363,15 +367,58 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
     }
 }
 
+/* The writes a plain base[addr] store does not cover: 16K mirroring and a
+ * main-RAM board. */
+static void mem_write_bx(bbc_machine_t *m, uint16_t addr, uint8_t value)
+{
+    if (m->xmode != 0 && (addr >= 0x3000u || m->xmode == 2))
+    {
+        m->xram[addr] = value;
+        return;
+    }
+    m->base[addr] = value;
+    if (m->ram16 != 0)
+    {
+        m->base[addr ^ 0x4000u] = value;
+    }
+}
+
+/* A write to ROM space that a main-RAM board decodes as its switch. */
+static void xram_latch(bbc_machine_t *m, uint16_t addr)
+{
+    switch (m->xlatch)
+    {
+    case BBC_XRAM_WE32K:
+        if (addr >= 0xFFFCu)
+        {
+            m->xmode = addr == 0xFFFCu ? 2 : addr == 0xFFFFu ? 1 : 0;
+        }
+        break;
+    case BBC_XRAM_ARIES:
+        if (addr >= 0xFFFEu)
+        {
+            m->xmode = addr == 0xFFFFu ? 1 : 0;
+        }
+        break;
+    default:
+        if (addr == 0xD000u || addr == 0xC000u)
+        {
+            m->xmode = addr == 0xD000u ? 1 : 0;
+        }
+        break;
+    }
+}
+
 static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
     if (addr < 0x8000u)
     {
-        m->base[addr] = value;
-        if (m->ram16 != 0)
+        if (m->bx != 0)
         {
-            m->base[addr ^ 0x4000u] = value;
+            mem_write_bx(m, addr, value);
+            return;
         }
+        m->base[addr] = value;
         return;
     }
     if (addr < 0xC000u)
@@ -385,6 +432,10 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
     if (addr < 0xFE00u || addr >= 0xFF00u)
     {
+        if (m->xlatch != 0)
+        {
+            xram_latch(m, addr);
+        }
         return;
     }
     switch (addr & 0xFFF0u)
@@ -861,7 +912,20 @@ void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model)
     {
         machine->model = model;
         machine->ram16 = 0;
+        machine->xlatch = 0;
+        machine->bx = 0;
     }
+}
+
+void bbc_machine_set_main_ram(bbc_machine_t *machine, bbc_xram_latch_t latch)
+{
+    if (machine == NULL)
+    {
+        return;
+    }
+    machine->xlatch = machine->model == BBC_MODEL_B ? (int)latch : 0;
+    machine->xmode = 0;
+    machine->bx = machine->ram16 != 0 || machine->xlatch != 0;
 }
 
 /* The Model B's 16K leaves A14 unconnected, so each half of &0000 to &7FFF
@@ -875,6 +939,7 @@ void bbc_machine_set_ram_kb(bbc_machine_t *machine, int kb)
         return;
     }
     machine->ram16 = machine->model == BBC_MODEL_B && kb == 16;
+    machine->bx = machine->ram16 != 0 || machine->xlatch != 0;
     if (machine->model == BBC_MODEL_BPLUS && kb == 128)
     {
         for (int i = 0; i < 4; i++)
@@ -992,6 +1057,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     {
         memset(machine->base, 0, sizeof(machine->base));
         memset(machine->base + 0x7C00u, 0x20, 1024u);
+        memset(machine->xram, 0, sizeof(machine->xram));
+        machine->xmode = 0;
         memset(machine->lynne, 0, sizeof(machine->lynne));
         memset(machine->lynne + 0x4C00u, 0x20, 1024u);
         memset(machine->andy, 0, sizeof(machine->andy));
@@ -1260,6 +1327,11 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     /* Only the Master's ACCCON bits change the map seen by user code. */
     acccon = machine->model == BBC_MODEL_MASTER128 ? machine->acccon : 0u;
+    if (machine->xmode != 0 && addr < 0x8000u &&
+        (addr >= 0x3000u || machine->xmode == 2))
+    {
+        return machine->xram[addr];
+    }
     if (addr >= 0xFF00u)
     {
         return machine->system_rom_active != 0

@@ -66,6 +66,7 @@ int acorn_machine_set_slot_rom(acorn_machine_t *machine, int slot,
                                const uint8_t *data, size_t size);
 void acorn_machine_set_slot_ram(acorn_machine_t *machine, int slot);
 void acorn_machine_set_ram_kb(acorn_machine_t *machine, int kb);
+void acorn_machine_set_main_ram(acorn_machine_t *machine, int latch);
 void acorn_machine_set_slot_lock(acorn_machine_t *machine, int slot,
                                  int locked);
 void acorn_machine_set_slot_nv(acorn_machine_t *machine, int slot, int nv);

@@ -120,7 +120,10 @@ menu switches between them.
   and MR4300) are fitted with `board1` to `board4` keys, with `,wp` for a
   write-protect link. Boards with a battery keep their banks over a cold
   reset. A board that does not suit the machine or clashes with another is
-  left out with a note.
+  left out with a note. The Watford 32K RAM card, Aries B20, Memex B20 and
+  Raven-20 replace the Model B's RAM from &3000 (the Watford card can swap
+  all 32K) when the program writes their switch address; the screen keeps
+  reading the motherboard RAM.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

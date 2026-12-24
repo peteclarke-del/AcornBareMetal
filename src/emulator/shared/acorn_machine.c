@@ -197,6 +197,14 @@ void acorn_machine_set_ram_kb(acorn_machine_t *m, int kb)
     }
 }
 
+void acorn_machine_set_main_ram(acorn_machine_t *m, int latch)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_main_ram(m->bbc, (bbc_xram_latch_t)latch);
+    }
+}
+
 void acorn_machine_set_slot_lock(acorn_machine_t *m, int slot, int locked)
 {
     if (m->kind == ACORN_BBC)

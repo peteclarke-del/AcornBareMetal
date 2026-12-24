@@ -49,6 +49,13 @@ struct bbc_machine
     uint8_t slots[BBC_MACHINE_SLOT_COUNT][BBC_MACHINE_ROM_SIZE];
     uint8_t slot_kind[BBC_MACHINE_SLOT_COUNT];
     int ram16; /* Model B with 16K: &4000 to &7FFF mirrors &0000 to &3FFF */
+    /* A main-RAM board on the Model B replaces &3000 to &7FFF (or all of
+     * &0000 to &7FFF) while xmode is set. bx is non-zero when either that or
+     * ram16 changes the plain RAM write. */
+    int bx;
+    int xlatch; /* bbc_xram_latch_t, 0 when no board is fitted */
+    int xmode;  /* 0 board off, 1 &3000 up, 2 whole 32K */
+    uint8_t xram[BASE_RAM_SIZE];
     uint16_t slot_nv; /* banks whose RAM survives a cold reset */
     uint8_t stub[STUB_SIZE];
 
