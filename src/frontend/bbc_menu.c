@@ -1387,6 +1387,47 @@ static bbc_menu_action_t protect(bbc_menu_t *menu, int unit)
     return drive_changed(menu, unit);
 }
 
+/* The B+'s 32 KB system ROM holds BASIC, which answers in slot 15. */
+static int slot_in_system_rom(const bbc_menu_t *menu, int slot)
+{
+    const bbc_romscan_entry_t *e;
+
+    if (menu->edit.machine != BBC_MODEL_BPLUS || slot != 15)
+    {
+        return 0;
+    }
+    e = scan_find(menu, menu->edit.model[menu->edit.machine].system_rom);
+    return e != NULL && e->info.size == 0x8000u;
+}
+
+/* Why the ROM being inserted cannot go in a slot, or NULL if it can. */
+static const char *insert_blocked(const bbc_menu_t *menu, int slot)
+{
+    const bbc_romscan_entry_t *image =
+        menu->insert_rom >= 0 && menu->scan != NULL &&
+                menu->insert_rom < menu->scan->count
+            ? &menu->scan->entry[menu->insert_rom]
+            : NULL;
+
+    if (slot_in_system_rom(menu, slot))
+    {
+        return "BASIC is in the system ROM";
+    }
+    if (image != NULL && image->info.kind == BBC_ROMSCAN_CARTRIDGE32)
+    {
+        if ((slot & 1) != 0)
+        {
+            return "a 32K image goes in the lower slot of a pair";
+        }
+        if (bbc_config_slot_rule_for(&menu->edit.model[menu->edit.machine],
+                                     menu->edit.machine, slot + 1, NULL) == BBC_SLOT_RULE_LOCKED)
+        {
+            return "no slot beside it for the other half";
+        }
+    }
+    return NULL;
+}
+
 /* The slots the chosen ROM can go in, highest first, as a list to pick from. */
 static void open_insert_slots(bbc_menu_t *menu)
 {
@@ -2421,6 +2462,10 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
         (void)bbc_snprintf(value, sizeof(value), "(%s)",
                            locked != NULL ? locked : hardware);
     }
+    else if (slot_in_system_rom(menu, slot))
+    {
+        (void)bbc_snprintf(value, sizeof(value), "BASIC (in the system ROM)");
+    }
     else if (s->kind == BBC_SLOT_RAM)
     {
         (void)bbc_snprintf(value, sizeof(value), "sideways RAM");
@@ -2450,7 +2495,7 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     set_row(r, ROW_SUBMENU, label, value);
     r->id = I_ROM;
     r->arg = T_SLOT0 + slot;
-    r->enabled = rule != BBC_SLOT_RULE_LOCKED;
+    r->enabled = rule != BBC_SLOT_RULE_LOCKED && !slot_in_system_rom(menu, slot);
 }
 
 static int pick_extra(const bbc_menu_t *menu)
@@ -2474,6 +2519,7 @@ static void insert_row(const bbc_menu_t *menu, int i, row_t *r)
     const char *builtin = bbc_config_slot_builtin(menu->edit.machine, slot);
     const char *hardware = bbc_config_slot_label(menu->edit.machine, slot);
     const bbc_romscan_entry_t *found;
+    const char *why;
     char label[24];
     char value[BBC_CONFIG_PATH_MAX];
 
@@ -2505,9 +2551,15 @@ static void insert_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         (void)bbc_snprintf(value, sizeof(value), "empty");
     }
+    why = insert_blocked(menu, slot);
+    if (why != NULL)
+    {
+        (void)bbc_snprintf(value, sizeof(value), "(%s)", why);
+    }
     set_row(r, ROW_ITEM, label, value);
     r->id = I_INSERT;
     r->arg = slot;
+    r->enabled = why == NULL;
 }
 
 /* Rows for the ROMs that work here, or one saying there are none. */

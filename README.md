@@ -107,7 +107,9 @@ menu switches between them.
   status line and keep the remote display served; "Sideways ROMs/RAM" shows what
   each slot holds and which slots take a ROM, RAM or neither. "Insert a
   ROM" picks a detected sideways ROM first and then asks which slot to put it
-  in, showing what each slot would replace. Only ROMs known to work on the
+  in, showing what each slot would replace and greying the slots the ROM cannot
+  take (the B+'s slot 15 holds BASIC in its 32 KB system ROM, and a 32 KB
+  cartridge image needs the lower slot of a pair). Only ROMs known to work on the
   machine being edited are offered: a ROM is known by its SHA-256 in a
   built-in catalogue, or by the folder it sits in (`BBC B`, `BBC B+`,
   `BBC Master`, `BBC Master Compact`, `Electron`, `BBC B+ and Master`,
