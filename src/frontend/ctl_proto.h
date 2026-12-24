@@ -90,6 +90,8 @@ typedef struct
 } ctl_xfer_t;
 
 #define CTL_MAX_CLIENTS 4
+#define CTL_OWED_MAX 4
+#define CTL_OWED_LINE 144
 
 /* The connections of one server, so a stop or a resume reaches every client
  * that asked for events and every client waiting for a stop. */
@@ -136,6 +138,10 @@ struct ctl_proto
     uint32_t wait_until; /* now_ms value at which it gives up */
     ctl_hub_t *hub;
     char nonce[CTL_NONCE_HEX + 1];
+    /* Wait replies and events that could not be written yet: the output was
+     * full, or a transfer was running and the lines would split its data. */
+    char owed[CTL_OWED_MAX][CTL_OWED_LINE];
+    uint8_t owed_n;
 };
 
 /* nonce is CTL_NONCE_HEX hex digits chosen by the transport for this
@@ -161,6 +167,9 @@ void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
                      const ctl_regs_t *regs);
 /* The machine was released: send "! resumed" to event clients. */
 void ctl_hub_resumed(ctl_hub_t *hub);
+/* Write queued wait replies and events once the output has room and no
+ * transfer is running. The transport calls this each pass, via the pump. */
+void ctl_proto_flush_owed(ctl_proto_t *p);
 /* Give up waits that ran out. */
 void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms);
 

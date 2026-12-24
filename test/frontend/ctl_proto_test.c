@@ -474,6 +474,47 @@ static void test_run_control(void)
     CHECK(strcmp(talk(&b, "\n"), "ok state=running\n") == 0);
 }
 
+/* A stop or a wait reply is never lost to a full output or split a transfer. */
+static void test_owed_events(void)
+{
+    ctl_proto_t a;
+    ctl_hub_t hub;
+    acorn_stop_t stop = {ACORN_STOP_BP, 1, 0x0E23, 0, 0, 0};
+    ctl_regs_t regs;
+    static uint8_t fill[CTL_OUT_SIZE];
+    size_t n;
+    const uint8_t *out;
+
+    memset(&hub, 0, sizeof hub);
+    ctl_proto_init(&a, &ops, NULL, 0, NULL);
+    ctl_hub_add(&hub, &a);
+    m_regs(NULL, &regs);
+    CHECK(strcmp(talk(&a, "events on\n"), "ok\n") == 0);
+    a.waiting = 1;
+    CHECK(ctl_out_put(&a.out, fill, ctl_out_space(&a.out) - 10) == 0);
+    ctl_hub_stopped(&hub, &stop, &regs);
+    CHECK(a.owed_n == 2);
+    ctl_proto_flush_owed(&a);
+    CHECK(a.owed_n == 2);
+    ctl_proto_pending(&a, &n);
+    ctl_proto_sent(&a, n);
+    ctl_proto_flush_owed(&a);
+    CHECK(a.owed_n == 0);
+    out = ctl_proto_pending(&a, &n);
+    CHECK(n > 0 && strncmp((const char *)out, "ok state=paused reason=bp", 25) == 0);
+    ctl_proto_sent(&a, n);
+    /* During a transfer the lines wait until it ends. */
+    a.xfer.kind = CTL_XFER_GET;
+    ctl_hub_resumed(&hub);
+    CHECK(a.owed_n == 1);
+    ctl_proto_pending(&a, &n);
+    CHECK(n == 0);
+    a.xfer.kind = CTL_XFER_NONE;
+    ctl_proto_flush_owed(&a);
+    out = ctl_proto_pending(&a, &n);
+    CHECK(n == 10 && memcmp(out, "! resumed\n", 10) == 0);
+}
+
 static void test_debugger(void)
 {
     ctl_proto_t p;
@@ -582,6 +623,7 @@ int main(void)
     test_backpressure();
     test_elkulator();
     test_run_control();
+    test_owed_events();
     test_debugger();
     if (failures != 0)
     {

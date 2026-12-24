@@ -501,10 +501,64 @@ void ctl_hub_remove(ctl_hub_t *hub, ctl_proto_t *p)
     p->hub = NULL;
 }
 
+/* Write a line now, or queue it. The queue keeps order; when it is full the
+ * oldest event goes, never a wait reply. */
+static void emit_line(ctl_proto_t *p, const char *line)
+{
+    size_t n = strlen(line);
+
+    if (p->owed_n == 0 && p->xfer.kind == CTL_XFER_NONE &&
+        n + 1 <= ctl_out_space(&p->out))
+    {
+        ctl_out_put(&p->out, line, n);
+        ctl_out_put(&p->out, "\n", 1);
+        return;
+    }
+    if (p->owed_n == CTL_OWED_MAX)
+    {
+        int drop = -1;
+
+        for (int i = 0; i < CTL_OWED_MAX && drop < 0; i++)
+        {
+            if (p->owed[i][0] == '!')
+            {
+                drop = i;
+            }
+        }
+        if (drop < 0)
+        {
+            return;
+        }
+        memmove(p->owed[drop], p->owed[drop + 1],
+                (size_t)(CTL_OWED_MAX - 1 - drop) * CTL_OWED_LINE);
+        p->owed_n--;
+    }
+    bbc_snprintf(p->owed[p->owed_n++], CTL_OWED_LINE, "%s", line);
+}
+
+void ctl_proto_flush_owed(ctl_proto_t *p)
+{
+    while (p->owed_n > 0 && p->xfer.kind == CTL_XFER_NONE)
+    {
+        size_t n = strlen(p->owed[0]);
+
+        if (n + 1 > ctl_out_space(&p->out))
+        {
+            return;
+        }
+        ctl_out_put(&p->out, p->owed[0], n);
+        ctl_out_put(&p->out, "\n", 1);
+        memmove(p->owed[0], p->owed[1],
+                (size_t)(CTL_OWED_MAX - 1) * CTL_OWED_LINE);
+        p->owed_n--;
+    }
+}
+
 void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
                      const ctl_regs_t *regs)
 {
     char text[96];
+    char line[CTL_OWED_LINE];
 
     ctl_stop_text(stop, text, sizeof text);
     for (int i = 0; i < CTL_MAX_CLIENTS; i++)
@@ -518,12 +572,15 @@ void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
         if (p->waiting != 0)
         {
             p->waiting = 0;
-            ctl_reply(p, "ok state=paused %s", text);
+            bbc_snprintf(line, sizeof line, "ok state=paused %s", text);
+            emit_line(p, line);
         }
         if (p->events != 0)
         {
-            ctl_reply(p, "! stopped %s a=%02X x=%02X y=%02X s=%02X p=%02X", text,
-                      regs->a, regs->x, regs->y, regs->s, regs->p);
+            bbc_snprintf(line, sizeof line,
+                         "! stopped %s a=%02X x=%02X y=%02X s=%02X p=%02X", text,
+                         regs->a, regs->x, regs->y, regs->s, regs->p);
+            emit_line(p, line);
         }
     }
 }
@@ -534,7 +591,7 @@ void ctl_hub_resumed(ctl_hub_t *hub)
     {
         if (hub->client[i] != NULL && hub->client[i]->events != 0)
         {
-            ctl_reply(hub->client[i], "! resumed");
+            emit_line(hub->client[i], "! resumed");
         }
     }
 }
@@ -549,7 +606,7 @@ void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms)
             (int32_t)(now_ms - p->wait_until) >= 0)
         {
             p->waiting = 0;
-            ctl_reply(p, "ok state=running");
+            emit_line(p, "ok state=running");
         }
     }
 }
