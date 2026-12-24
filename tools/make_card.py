@@ -33,7 +33,7 @@ Usage:
       [--roms DIR] [--rom OS12.ROM=PATH] [--rom-tree DIR | --no-rom-tree]
       [--asset-index FILE]
       [--machine modelb|bplus|master128|electron] [--remote on|off]
-      [--remote-password PW] [--hostname NAME] [--no-prompt]
+      [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi]
       [--wifi-ssid NAME --wifi-country CC
@@ -449,6 +449,16 @@ QUAD = re.compile(r"^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
 def check_settings(args: argparse.Namespace) -> None:
     """Refuse values the machine would ignore, which could leave the
     remote display open without its password."""
+    if args.remote_password_file is not None:
+        if args.remote_password is not None:
+            raise CardError("give --remote-password or "
+                            "--remote-password-file, not both")
+        try:
+            text = args.remote_password_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise CardError(f"{args.remote_password_file}: {exc}") from exc
+        args.remote_password = text.rstrip("\r\n")
+        args.remote_password_file = None
     password = args.remote_password
     if password is not None and not re.fullmatch(r"[!-~]{1,8}", password):
         raise CardError("--remote-password must be 1 to 8 printable "
@@ -524,7 +534,8 @@ def should_prompt(args: argparse.Namespace) -> bool:
         return False
     if args.wifi_ssid or args.wifi_pass or args.wifi_pass_file:
         return False
-    if (args.remote_password or args.hostname or args.ip or args.netmask
+    if (args.remote_password or args.remote_password_file or args.hostname
+            or args.ip or args.netmask
             or args.gateway or args.dns):
         return False
     return sys.stdin.isatty() and sys.stdout.isatty()
@@ -1038,7 +1049,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--asset-root")
     p.add_argument("--machine", choices=sorted(MACHINE_ROM))
     p.add_argument("--remote", choices=["on", "off"])
-    p.add_argument("--remote-password")
+    p.add_argument("--remote-password", help="password for the remote "
+                   "display (visible in ps; --remote-password-file is safer)")
+    p.add_argument("--remote-password-file", type=pathlib.Path,
+                   help="file holding the remote display password")
     p.add_argument("--hostname")
     p.add_argument("--link", choices=["auto", "ethernet", "wifi"],
                    help="network for the remote display (default auto: "

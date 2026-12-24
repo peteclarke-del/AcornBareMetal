@@ -725,6 +725,26 @@ class WifiSettings(unittest.TestCase):
             with self.assertRaises(make_card.CardError):
                 make_card.check_settings(missing)
 
+    def test_remote_password_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "pw"
+            path.write_text("secret\n")
+            args = card_args("--remote", "on", "--remote-password-file",
+                             str(path))
+            make_card.check_settings(args)
+            self.assertEqual(args.remote_password, "secret")
+            path.write_text("too long a password")
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(card_args(
+                    "--remote-password-file", str(path)))
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(card_args(
+                    "--remote-password-file", str(path),
+                    "--remote-password", "x"))
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(card_args(
+                    "--remote-password-file", str(path) + "x"))
+
     def test_link_is_written_only_when_given(self):
         self.assertNotIn("link", make_card.generate_config(
             card_args("--hostname", "beeb"), {}))
