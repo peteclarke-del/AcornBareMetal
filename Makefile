@@ -477,9 +477,19 @@ clean:
 
 # Graphical installer: logic tests, then the window tests when a display is
 # available (xvfb-run -a make installer-test).
-.PHONY: installer installer-test
+.PHONY: installer installer-test install-installer
 installer:
 	installer/acorn-pi-installer
+
+# A launcher entry and icon for this user, pointing at this checkout.
+install-installer:
+	install -d $(HOME)/.local/share/applications \
+	    $(HOME)/.local/share/icons/hicolor/scalable/apps
+	sed 's|@LAUNCHER@|$(CURDIR)/installer/acorn-pi-installer|' \
+	    installer/data/com.github.pclarke.AcornPiInstaller.desktop.in \
+	    > $(HOME)/.local/share/applications/com.github.pclarke.AcornPiInstaller.desktop
+	install -m 644 installer/acorn_installer/data/icons/hicolor/scalable/apps/com.github.pclarke.AcornPiInstaller.svg \
+	    $(HOME)/.local/share/icons/hicolor/scalable/apps/
 
 installer-test:
 	python3 -m unittest discover -s installer/tests -t installer

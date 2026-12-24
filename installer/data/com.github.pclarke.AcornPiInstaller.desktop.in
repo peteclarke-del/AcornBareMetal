@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Acorn Pi Installer
+GenericName=for linux
+Comment=Build a bootable SD card for the Acorn emulator on the Raspberry Pi
+Exec=@LAUNCHER@
+Icon=com.github.pclarke.AcornPiInstaller
+Terminal=false
+Type=Application
+Categories=Utility;
+Keywords=Acorn;BBC Micro;Raspberry Pi;SD card;installer;
+StartupNotify=true

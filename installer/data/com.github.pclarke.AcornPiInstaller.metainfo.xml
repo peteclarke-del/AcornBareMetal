@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.github.pclarke.AcornPiInstaller</id>
+  <name>Acorn Pi Installer</name>
+  <summary>for linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="github.com.peteclarke-del">
+    <name>Pete Clarke</name>
+  </developer>
+  <url type="homepage">https://github.com/peteclarke-del/AcornBareMetal</url>
+  <launchable type="desktop-id">com.github.pclarke.AcornPiInstaller.desktop</launchable>
+  <description>
+    <p>
+      Builds a bootable SD card for the bare-metal Acorn emulator on the
+      Raspberry Pi, one question at a time: the machine that starts at boot,
+      the remote display, the network, the ROMs and discs, and the card. The
+      card is written with a password prompt for the write only, then read
+      back and checked.
+    </p>
+  </description>
+</component>
