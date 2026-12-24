@@ -1124,13 +1124,15 @@ is not supported there.
 **Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
 B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no
 key for it) and finds the PC label of a BBC key by searching
-`bbc_keymap_usb()` for the usage that sends it. `bbc_kbdlay_render()` writes
+`bbc_keymap_usb()` for the first usage that sends it (Shift and Ctrl are fixed
+labels). A remote viewer maps by character, so its keys can differ from the
+labels. `bbc_kbdlay_render()` writes
 an 80 by 32 text grid, dropping keys the Electron lacks through
 `elk_key_from_bbc_ikn()`. With `keyboard = on`, Scroll Lock (USB 0x47, or the
 X11 keysym 0xFF14 from a viewer) in `live.cpp` renders the grid and draws it
 as a menu-sized panel without blacking the screen (`presenter::draw_panel`);
-the remote canvas gets the same panel over the last frame. While it is open the
-presenter, counter and toasts are skipped and every key is swallowed: the
+the remote canvas gets the same panel on a cleared canvas, which it nearly
+fills. While it is open the presenter, counter and toasts are skipped and every key is swallowed: the
 first new press closes it. Held keys are released on opening and ignored on
 closing, as for the menu.
 

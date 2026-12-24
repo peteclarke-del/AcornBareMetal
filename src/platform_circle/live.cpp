@@ -1624,7 +1624,6 @@ static void remote_canvas(void)
 
     if (s_overlay_open) {
         if (serving && (s_overlay_remote_dirty || !s_was_serving)) {
-            bbc_canvas_frame(s_canvas, &s_frame);
             bbc_canvas_panel(s_canvas, s_overlay_text, s_overlay_cell,
                              canvas_glyph, &s_canvas_font);
             bbc_remote_frame();
