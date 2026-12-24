@@ -320,14 +320,40 @@ static int wifi_configured(void)
 #ifdef BBC_WIFI
 static CBcm4343Device *s_wlan;
 
+/* The driver picks one of these sets by chip and fails inside the Plan 9
+ * layer when a file of the set is missing, so check them first. A set counts
+ * when its .bin is present; every counted set needs its other two files. */
+static int wifi_firmware_complete(void)
+{
+    static const char *const bases[] = {
+        "brcmfmac43430-sdio", "brcmfmac43455-sdio", "brcmfmac43456-sdio"};
+    static const char *const others[] = {".clm_blob", ".txt"};
+    FILINFO info;
+    CString path;
+    int found = 0;
+
+    for (size_t b = 0; b < sizeof bases / sizeof *bases; b++) {
+        path.Format("SD:/" BBC_WIFI_FIRMWARE_DIR "/%s.bin", bases[b]);
+        if (f_stat(path, &info) != FR_OK) {
+            continue;
+        }
+        found = 1;
+        for (size_t o = 0; o < sizeof others / sizeof *others; o++) {
+            path.Format("SD:/" BBC_WIFI_FIRMWARE_DIR "/%s%s", bases[b],
+                        others[o]);
+            if (f_stat(path, &info) != FR_OK) {
+                return 0;
+            }
+        }
+    }
+    return found;
+}
+
 /* Load the chip's firmware from the card. Returns BBC_NET_STARTING when the
  * device is up, else the reason it is not. */
 static bbc_net_state_t wifi_device_start(void)
 {
-    FILINFO info;
-
-    if (!bbc_circle_sd_mount() ||
-        f_stat("SD:/" BBC_WIFI_FIRMWARE_DIR, &info) != FR_OK) {
+    if (!bbc_circle_sd_mount() || !wifi_firmware_complete()) {
         return BBC_NET_WIFI_NO_FIRMWARE;
     }
     s_wlan = new CBcm4343Device("SD:/" BBC_WIFI_FIRMWARE_DIR "/");

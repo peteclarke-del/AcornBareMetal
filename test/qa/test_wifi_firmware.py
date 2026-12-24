@@ -119,5 +119,17 @@ class WifiFirmwareTest(unittest.TestCase):
         self.assertIn("FIRMWARE ?= " + wf.REVISION, makefile.read_text())
 
 
+class DeviceCheckTests(unittest.TestCase):
+    """remote.cpp checks these sets on the card before starting the driver."""
+
+    def test_every_set_is_complete_and_known_to_the_device_code(self):
+        source = (ROOT / "src/platform_circle/remote.cpp").read_text()
+        bases = {n[:-4] for n in wf.BLOBS if n.endswith(".bin")}
+        for base in bases:
+            self.assertIn(f'"{base}"', source)
+            self.assertIn(base + ".clm_blob", wf.BLOBS)
+            self.assertIn(base + ".txt", wf.BLOBS)
+
+
 if __name__ == "__main__":
     unittest.main()
