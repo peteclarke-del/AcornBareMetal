@@ -13,6 +13,7 @@ extern "C" {
 #include "bbc_keychord.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
+#include "bbc_wifi.h"
 #include "elk_keys.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
@@ -1853,6 +1854,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     s_serial = dev.serial;
     s_mmb_async = bbc_circle_add_worker(mmb_worker) == 0;
     log_line("live: MMC card access on core %s", s_mmb_async ? "3" : "0");
+    log_line("%s", bbc_wifi_driver_line());
     bbc_canvas_palette(s_canvas_palette);
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);

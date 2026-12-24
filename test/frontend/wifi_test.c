@@ -53,7 +53,8 @@ static void test_describe(void)
     static const bbc_net_state_t states[] = {
         BBC_NET_STARTING, BBC_NET_ETHERNET_WAITING, BBC_NET_WIFI_NO_NETWORK,
         BBC_NET_WIFI_NO_FIRMWARE, BBC_NET_WIFI_NO_DEVICE,
-        BBC_NET_WIFI_CONNECTING, BBC_NET_WIFI_ADDRESS, BBC_NET_UP};
+        BBC_NET_WIFI_CONNECTING, BBC_NET_WIFI_ADDRESS,
+        BBC_NET_WIFI_NOT_BUILT, BBC_NET_UP};
 
     bbc_net_describe(line, sizeof(line), BBC_LINK_WIFI, BBC_NET_UP,
                      "192.168.1.5", 5900, 0);
@@ -67,6 +68,9 @@ static void test_describe(void)
     bbc_net_describe(line, sizeof(line), BBC_LINK_ETHERNET,
                      BBC_NET_ETHERNET_WAITING, NULL, 5900, 0);
     CHECK(strcmp(line, "Ethernet, waiting for the network") == 0);
+    bbc_net_describe(line, sizeof(line), BBC_LINK_WIFI, BBC_NET_WIFI_NOT_BUILT,
+                     NULL, 5900, 0);
+    CHECK(strcmp(line, "Wi-Fi: not in this build") == 0);
     for (size_t i = 0; i < sizeof(states) / sizeof(states[0]); i++)
     {
         bbc_net_describe(line, sizeof(line), BBC_LINK_WIFI, states[i],
@@ -75,8 +79,22 @@ static void test_describe(void)
     }
 }
 
+static void test_marker(void)
+{
+#ifdef BBC_WIFI
+    CHECK(bbc_wifi_driver_built() == 1);
+    CHECK(strcmp(bbc_wifi_driver_line(),
+                 "network: Wi-Fi driver built in") == 0);
+#else
+    CHECK(bbc_wifi_driver_built() == 0);
+    CHECK(strcmp(bbc_wifi_driver_line(),
+                 "network: Wi-Fi driver not built in") == 0);
+#endif
+}
+
 int main(void)
 {
+    test_marker();
     test_parse();
     test_choose();
     test_describe();

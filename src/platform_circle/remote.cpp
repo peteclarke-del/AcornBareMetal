@@ -394,10 +394,16 @@ public:
     void Run(void) override
     {
         bbc_link_t setting = (bbc_link_t)s_settings.link;
-        int configured = setting != BBC_LINK_ETHERNET && wifi_configured();
+        int built = bbc_wifi_driver_built();
+        int configured =
+            setting != BBC_LINK_ETHERNET && built && wifi_configured();
         bbc_net_state_t device = BBC_NET_STARTING;
         bbc_link_t chosen;
 
+        if (setting == BBC_LINK_WIFI && !built) {
+            fail(BBC_NET_WIFI_NOT_BUILT, "Wi-Fi: not in this build");
+            return;
+        }
         if (setting == BBC_LINK_WIFI && !configured) {
             fail(BBC_NET_WIFI_NO_NETWORK, "Wi-Fi: no network configured");
             return;

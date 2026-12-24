@@ -109,9 +109,32 @@ void bbc_net_describe(char *out, size_t cap, bbc_link_t link,
     case BBC_NET_WIFI_ADDRESS:
         bbc_snprintf(out, cap, "%s", "Wi-Fi, getting an address");
         break;
+    case BBC_NET_WIFI_NOT_BUILT:
+        bbc_snprintf(out, cap, "%s", "Wi-Fi: not in this build");
+        break;
     case BBC_NET_UP:
         bbc_snprintf(out, cap, "%s %s:%u%s", name, ip != NULL ? ip : "?", port,
                  viewer ? ", viewer connected" : "");
         break;
     }
+}
+
+#ifdef BBC_WIFI
+#define DRIVER_STATE "IN"
+#else
+#define DRIVER_STATE "OUT"
+#endif
+
+__attribute__((used)) const char bbc_wifi_marker[] =
+    "ACORN-WIFI-DRIVER:" DRIVER_STATE;
+
+int bbc_wifi_driver_built(void)
+{
+    return bbc_wifi_marker[sizeof("ACORN-WIFI-DRIVER:") - 1] == 'I';
+}
+
+const char *bbc_wifi_driver_line(void)
+{
+    return bbc_wifi_driver_built() ? "network: Wi-Fi driver built in"
+                                   : "network: Wi-Fi driver not built in";
 }

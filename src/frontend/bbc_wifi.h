@@ -38,6 +38,7 @@ typedef enum
     BBC_NET_WIFI_NO_DEVICE,
     BBC_NET_WIFI_CONNECTING,
     BBC_NET_WIFI_ADDRESS,
+    BBC_NET_WIFI_NOT_BUILT,
     BBC_NET_UP
 } bbc_net_state_t;
 
@@ -48,5 +49,13 @@ typedef enum
 void bbc_net_describe(char *out, size_t cap, bbc_link_t link,
                       bbc_net_state_t state, const char *ip, unsigned port,
                       int viewer);
+
+/* Whether this build includes Circle's Wi-Fi driver. The answer comes from a
+ * marker string in the image, "ACORN-WIFI-DRIVER:IN" or ":OUT", which
+ * tools/make_card.py and tools/check_wifi_driver.py read. */
+int bbc_wifi_driver_built(void);
+
+/* The boot log line that says whether the driver is built in. */
+const char *bbc_wifi_driver_line(void);
 
 #endif
