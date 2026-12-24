@@ -78,6 +78,7 @@ ELK_TAPE_TEST_BIN := $(BUILD_DIR)/elk-tape-test
 ELK_MACHINE_TEST_BIN := $(BUILD_DIR)/elk-machine-test
 ELK_AP5_TEST_BIN := $(BUILD_DIR)/elk-ap5-test
 CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
+WIFI_TEST_BIN := $(BUILD_DIR)/wifi-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
 ROMSCAN_TEST_BIN := $(BUILD_DIR)/romscan-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
@@ -102,7 +103,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -125,7 +126,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps config romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
+unit: video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -175,6 +176,13 @@ config: $(CONFIG_TEST_BIN)
 $(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_config.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+
+wifi: $(WIFI_TEST_BIN)
+	$(WIFI_TEST_BIN)
+
+$(WIFI_TEST_BIN): test/frontend/wifi_test.c src/frontend/bbc_wifi.c src/frontend/bbc_wifi.h src/frontend/bbc_config.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/wifi_test.c src/frontend/bbc_wifi.c -o $@ $(LDFLAGS)
 
 romscan: $(ROMSCAN_TEST_BIN)
 	$(ROMSCAN_TEST_BIN)

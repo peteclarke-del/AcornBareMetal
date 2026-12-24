@@ -1,0 +1,111 @@
+#include "bbc_wifi.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static const char *skip_blanks(const char *p, const char *end)
+{
+    while (p < end && (*p == ' ' || *p == '\t'))
+    {
+        p++;
+    }
+    return p;
+}
+
+/* True when the line, after blanks, starts with key and '=' follows. The
+ * value start is returned in *value, up to end of line. */
+static int key_value(const char *line, const char *end, const char *key,
+                     const char **value)
+{
+    size_t len = strlen(key);
+    const char *p = skip_blanks(line, end);
+
+    if ((size_t)(end - p) <= len || memcmp(p, key, len) != 0)
+    {
+        return 0;
+    }
+    p = skip_blanks(p + len, end);
+    if (p >= end || *p != '=')
+    {
+        return 0;
+    }
+    *value = skip_blanks(p + 1, end);
+    return 1;
+}
+
+int bbc_wifi_parse_conf(const char *text, size_t len, bbc_wifi_conf_t *out)
+{
+    const char *p = text;
+    const char *end = text + len;
+
+    memset(out, 0, sizeof(*out));
+    while (p < end)
+    {
+        const char *eol = memchr(p, '\n', (size_t)(end - p));
+        const char *line_end = eol != NULL ? eol : end;
+        const char *value;
+
+        while (line_end > p && (line_end[-1] == '\r' || line_end[-1] == ' ' ||
+                                line_end[-1] == '\t'))
+        {
+            line_end--;
+        }
+        if (key_value(p, line_end, "ssid", &value) && value < line_end)
+        {
+            out->has_ssid = 1;
+        }
+        else if (key_value(p, line_end, "country", &value) &&
+                 line_end - value == 2)
+        {
+            out->country[0] = value[0];
+            out->country[1] = value[1];
+        }
+        p = eol != NULL ? eol + 1 : end;
+    }
+    return out->has_ssid && out->country[0] != '\0';
+}
+
+bbc_link_t bbc_wifi_choose(bbc_link_t setting, int configured, int device_up)
+{
+    if (setting != BBC_LINK_AUTO)
+    {
+        return setting;
+    }
+    return configured && device_up ? BBC_LINK_WIFI : BBC_LINK_ETHERNET;
+}
+
+void bbc_net_describe(char *out, size_t cap, bbc_link_t link,
+                      bbc_net_state_t state, const char *ip, unsigned port,
+                      int viewer)
+{
+    const char *name = link == BBC_LINK_WIFI ? "Wi-Fi" : "Ethernet";
+
+    switch (state)
+    {
+    case BBC_NET_STARTING:
+        snprintf(out, cap, "%s", "starting the network");
+        break;
+    case BBC_NET_ETHERNET_WAITING:
+        snprintf(out, cap, "%s", "Ethernet, waiting for the network");
+        break;
+    case BBC_NET_WIFI_NO_NETWORK:
+        snprintf(out, cap, "%s", "Wi-Fi: no network configured");
+        break;
+    case BBC_NET_WIFI_NO_FIRMWARE:
+        snprintf(out, cap, "%s", "Wi-Fi: no firmware on the card");
+        break;
+    case BBC_NET_WIFI_NO_DEVICE:
+        snprintf(out, cap, "%s", "Wi-Fi: no network device");
+        break;
+    case BBC_NET_WIFI_CONNECTING:
+        snprintf(out, cap, "%s", "Wi-Fi, connecting");
+        break;
+    case BBC_NET_WIFI_ADDRESS:
+        snprintf(out, cap, "%s", "Wi-Fi, getting an address");
+        break;
+    case BBC_NET_UP:
+        snprintf(out, cap, "%s %s:%u%s", name, ip != NULL ? ip : "?", port,
+                 viewer ? ", viewer connected" : "");
+        break;
+    }
+}
