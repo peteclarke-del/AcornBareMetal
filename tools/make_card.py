@@ -418,6 +418,34 @@ def tree_roms(tree: pathlib.Path,
     return found
 
 
+ROMINDEX = ROOT / "build" / "romindex"
+ROM_INDEX_FILE = "roms/INDEX.TXT"
+
+
+def rom_index(sources: list[tuple[str, pathlib.Path]]) -> bytes | None:
+    """The text index of the ROMs the card holds, which the menu reads
+    instead of opening every file. The same C code that reads the ROMs on the
+    Pi builds it. None if it cannot be built here: the Pi then makes its own
+    on first use."""
+    if not sources:
+        return None
+    if subprocess.run(["make", "-s", str(ROMINDEX.relative_to(ROOT))],
+                      cwd=ROOT, stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL).returncode != 0:
+        print("note: could not build the ROM index tool; the Pi will index "
+              "the ROMs when it first looks for them", file=sys.stderr)
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        manifest = pathlib.Path(tmp) / "manifest"
+        manifest.write_text("".join(f"{n}\t{p}\n" for n, p in sources),
+                            encoding="utf-8")
+        done = subprocess.run([str(ROMINDEX), str(manifest)],
+                              capture_output=True)
+    if done.returncode != 0:
+        raise CardError("romindex: " + done.stderr.decode(errors="replace"))
+    return done.stdout
+
+
 def bootable_machines(roms: dict[str, pathlib.Path]) -> list[str]:
     return [m for m, rom in MACHINE_ROM.items() if rom in roms]
 
@@ -722,12 +750,18 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     files.append(("config.txt", config_txt(list(kernels)).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     files += [(n, p.read_bytes()) for n, p in sorted(roms.items())]
+    on_card = sorted(roms.items())
     tree = args.rom_tree
     if tree is None and not args.no_rom_tree and ROM_TREE.is_dir():
         tree = ROM_TREE
         print(f"ROM tree: {tree}")
     if tree:
-        files += [(n, p.read_bytes()) for n, p in tree_roms(tree, roms)]
+        found = tree_roms(tree, roms)
+        files += [(n, p.read_bytes()) for n, p in found]
+        on_card += found
+    index = rom_index(on_card)
+    if index is not None:
+        files.append((ROM_INDEX_FILE, index))
 
     taken: set[str] = set()
     drives: dict[int, str] = {}

@@ -107,7 +107,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -201,6 +201,14 @@ romscan: $(ROMSCAN_TEST_BIN)
 $(ROMSCAN_TEST_BIN): test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romindex.c src/frontend/bbc_romindex.h src/frontend/bbc_romcat.inc src/harness/format.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
+
+ROMINDEX_BIN := $(BUILD_DIR)/romindex
+
+romindex: $(ROMINDEX_BIN)
+
+$(ROMINDEX_BIN): tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_romindex.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/harness/format.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_romscan.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
 
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)

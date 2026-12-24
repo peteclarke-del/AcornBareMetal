@@ -984,6 +984,50 @@ class Image(unittest.TestCase):
                 finally:
                     volume.close()
 
+    def test_card_holds_an_index_of_its_roms(self):
+        def sideways(title: str, version: str) -> bytes:
+            image = bytearray(16384)
+            image[0] = image[3] = 0x4C
+            image[6] = 0xC2
+            image[8] = 3
+            text = title.encode() + b"\0" + version.encode() + b"\0"
+            image[9:9 + len(text)] = text
+            end = 9 + len(text)
+            image[7] = end - 1
+            image[end:end + 8] = b"(C)Acorn"
+            return bytes(image)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "tree" / "Electron").mkdir(parents=True)
+            (tmp / "tree" / "Electron" / "Tool.rom").write_bytes(
+                sideways("Tool", "1.00"))
+            (tmp / "tree" / "Electron" / "Junk.rom").write_bytes(
+                b"\x05" * 16384)
+            fw = tmp / "fw"
+            write_firmware(fw, lambda name: name.encode())
+            kernel = tmp / "kernel8.img"
+            kernel.write_bytes(b"k")
+            image = tmp / "card.img"
+            argv = ["--image", str(image), "--size-mb", "64",
+                    "--firmware", str(fw), "--roms", str(tmp),
+                    "--kernel", str(kernel), "--no-mmb"]
+            with mock.patch.object(make_card, "ROM_TREE", tmp / "tree"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                make_card.build_image(make_card.parse_args(argv))
+            volume = fat_image.FatVolume(image)
+            try:
+                text = volume.read_file("roms/INDEX.TXT").decode()
+            finally:
+                volume.close()
+            lines = text.splitlines()
+            self.assertEqual(lines[0], "ACORN ROM INDEX 1")
+            self.assertEqual(len(lines), 2)
+            fields = lines[1].split("\t")
+            self.assertEqual(fields[0], "roms/Electron/Tool.rom")
+            self.assertEqual(fields[1:3], ["16384", "3"])
+            self.assertEqual(fields[6:], ["Tool", "1.00"])
+
     def test_repository_mmb_is_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
