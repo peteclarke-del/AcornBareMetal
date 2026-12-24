@@ -2438,6 +2438,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_canvas_palette(s_canvas_palette);
     bbc_boot_status("Reading settings");
     have_file = read_config(&s_config);
+    s_levels = s_config.notice;
+    s_levels_set = 1;
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
