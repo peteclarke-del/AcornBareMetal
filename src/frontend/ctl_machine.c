@@ -1,0 +1,332 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "ctl_proto.h"
+
+/* Machine commands, first the ones the Elkulator control channel has: regs,
+ * peek, poke, watch, watched, key and shot, with the same arguments and
+ * replies. */
+
+#define PEEK_MAX 4096
+#define POKE_MAX 120
+
+static int cmd_regs(ctl_proto_t *p, int argc, char **argv)
+{
+    ctl_regs_t r;
+    int err;
+
+    if (argc > 2 || (argc == 2 && !ctl_streq(argv[1], "full")))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "regs [full]");
+    }
+    if (p->ops->regs == NULL || (err = p->ops->regs(p->user, &r)) != 0)
+    {
+        return ctl_reply_err(p, p->ops->regs == NULL ? CTL_E_NO_MACHINE : err,
+                             NULL);
+    }
+    if (argc == 2)
+    {
+        return ctl_reply(p,
+                         "ok pc=%04X a=%02X x=%02X y=%02X s=%02X p=%02X "
+                         "cycles=%llu irq=%d rom=%d",
+                         r.pc, r.a, r.x, r.y, r.s, r.p,
+                         (unsigned long long)r.cycles, r.irq, r.rom);
+    }
+    return ctl_reply(p, "%04X %02X %02X %02X %02X", r.pc, r.a, r.x, r.y, r.s);
+}
+
+static int cmd_peek(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_space_t space;
+    uint32_t addr;
+    uint32_t len;
+    int bank;
+    int err;
+    uint8_t buf[PEEK_MAX];
+    char hex[PEEK_MAX * 2 + 2];
+
+    if (argc != 3 || ctl_parse_dec(argv[2], &len) != 0 || len == 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "peek ADDR LEN");
+    }
+    if (len > PEEK_MAX)
+    {
+        return ctl_reply_err(p, CTL_E_LONG, NULL);
+    }
+    err = ctl_parse_address(argv[1], &space, &bank, &addr);
+    if (err == 0 && p->ops->peek == NULL)
+    {
+        err = CTL_E_NO_MACHINE;
+    }
+    if (err == 0)
+    {
+        err = p->ops->peek(p->user, space, bank, addr, buf, len);
+    }
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    for (uint32_t i = 0; i < len; i++)
+    {
+        static const char digits[] = "0123456789ABCDEF";
+
+        hex[i * 2] = digits[buf[i] >> 4];
+        hex[i * 2 + 1] = digits[buf[i] & 15];
+    }
+    hex[len * 2] = '\n';
+    hex[len * 2 + 1] = '\0';
+    return ctl_out_put(&p->out, hex, len * 2 + 1);
+}
+
+static int cmd_poke(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_space_t space;
+    uint32_t addr;
+    int bank;
+    int err;
+    uint8_t buf[POKE_MAX];
+    size_t n = 0;
+
+    if (argc < 3)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "poke ADDR HEX...");
+    }
+    /* A word of one or two digits is a byte; a longer word is a run of bytes. */
+    for (int i = 2; i < argc; i++)
+    {
+        const char *w = argv[i];
+        size_t len = strlen(w);
+        uint32_t v;
+        char pair[3] = {0, 0, 0};
+
+        if (len > 2 && (len & 1u) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "odd hex digits");
+        }
+        for (size_t k = 0; k < (len > 2 ? len : 1); k += 2)
+        {
+            pair[0] = w[k];
+            pair[1] = len > 1 ? w[k + 1] : '\0';
+            if (n == sizeof buf || ctl_parse_hex(pair, &v) != 0 || v > 255u ||
+                pair[0] == '&' || pair[0] == '$')
+            {
+                return ctl_reply_err(p, CTL_E_ARG, "bad byte");
+            }
+            buf[n++] = (uint8_t)v;
+        }
+    }
+    err = ctl_parse_address(argv[1], &space, &bank, &addr);
+    if (err == 0 && p->ops->poke == NULL)
+    {
+        err = CTL_E_NO_MACHINE;
+    }
+    if (err == 0)
+    {
+        err = p->ops->poke(p->user, space, bank, addr, buf, n);
+    }
+    return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
+}
+
+static int cmd_watch(ctl_proto_t *p, int argc, char **argv)
+{
+    uint32_t addr;
+    uint32_t len = 1;
+    int rom = 0;
+    int err;
+
+    if (argc >= 2 && ctl_parse_hex(argv[1], &addr) == 0 && addr <= 0xFFFFu)
+    {
+        if (argc > 2 && ctl_streq(argv[argc - 1], "rom"))
+        {
+            rom = 1;
+            argc--;
+        }
+        if (argc == 3 && (ctl_parse_dec(argv[2], &len) != 0 || len == 0 ||
+                          addr + len > 0x10000u))
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "bad length");
+        }
+        if (argc <= 3)
+        {
+            err = p->ops->watch_set == NULL
+                      ? CTL_E_NO_MACHINE
+                      : p->ops->watch_set(p->user, (uint16_t)addr,
+                                          (uint16_t)len, rom);
+            return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
+        }
+    }
+    return ctl_reply_err(p, CTL_E_ARG, "watch ADDR [LEN] [rom]");
+}
+
+static int cmd_watched(ctl_proto_t *p, int argc, char **argv)
+{
+    ctl_watch_hit_t hits[CTL_WATCH_HITS];
+    uint32_t total = 0;
+    int n;
+    char line[CTL_WATCH_HITS * 16 + 16];
+    int at;
+
+    (void)argc;
+    (void)argv;
+    if (p->ops->watched == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    n = p->ops->watched(p->user, hits, &total);
+    at = snprintf(line, sizeof line, "%u", (unsigned)total);
+    for (int i = 0; i < n; i++)
+    {
+        at += snprintf(line + at, sizeof line - (size_t)at, " %04X:%04X:%02X",
+                       hits[i].addr, hits[i].pc, hits[i].value);
+    }
+    return ctl_reply(p, "%s", line);
+}
+
+/* Allegro 4 key codes, as the Elkulator control channel takes them, mapped
+ * to the machine's key names. */
+static const char *allegro_name(uint32_t code)
+{
+    static const char *const fkeys[] = {"f1", "f2", "f3", "f4", "f5", "f6",
+                                        "f7", "f8", "f9", "f10", "f11", "f12"};
+    static char one[2];
+
+    if (code >= 1 && code <= 26)
+    {
+        one[0] = (char)('a' + code - 1);
+    }
+    else if (code >= 27 && code <= 36)
+    {
+        one[0] = (char)('0' + code - 27);
+    }
+    else if (code >= 37 && code <= 46)
+    {
+        one[0] = (char)('0' + code - 37);
+    }
+    else if (code >= 47 && code <= 58)
+    {
+        return fkeys[code - 47];
+    }
+    else
+    {
+        static const struct
+        {
+            uint8_t code;
+            const char *name;
+        } named[] = {{59, "escape"}, {63, "delete"}, {64, "tab"},
+                     {67, "return"}, {75, "space"},  {82, "left"},
+                     {83, "right"},  {84, "up"},     {85, "down"},
+                     {91, "return"}, {115, "shift"}, {116, "shift"},
+                     {117, "ctrl"},  {118, "ctrl"},  {126, "caps_lock"}};
+        static const struct
+        {
+            uint8_t code;
+            char ch;
+        } punct[] = {{60, '`'}, {61, '-'}, {62, '='}, {65, '['}, {66, ']'},
+                     {68, ';'}, {69, '\''}, {70, '\\'}, {71, '\\'}, {72, ','},
+                     {73, '.'}, {74, '/'}};
+
+        for (size_t i = 0; i < sizeof named / sizeof named[0]; i++)
+        {
+            if (named[i].code == code)
+            {
+                return named[i].name;
+            }
+        }
+        for (size_t i = 0; i < sizeof punct / sizeof punct[0]; i++)
+        {
+            if (punct[i].code == code)
+            {
+                one[0] = punct[i].ch;
+                one[1] = '\0';
+                return one;
+            }
+        }
+        return NULL;
+    }
+    one[1] = '\0';
+    return one;
+}
+
+static int cmd_key(ctl_proto_t *p, int argc, char **argv)
+{
+    uint32_t code;
+    uint32_t down;
+    const char *name;
+    char lower[24];
+    int err;
+
+    if (argc != 3 || ctl_parse_dec(argv[2], &down) != 0 || down > 1u)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "key CODE|NAME 0|1");
+    }
+    if (ctl_parse_dec(argv[1], &code) == 0)
+    {
+        name = allegro_name(code);
+    }
+    else
+    {
+        size_t n = strlen(argv[1]);
+
+        if (n >= sizeof lower)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "bad key");
+        }
+        for (size_t i = 0; i <= n; i++)
+        {
+            char c = argv[1][i];
+
+            lower[i] = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        }
+        name = lower;
+    }
+    if (name == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "unknown key");
+    }
+    err = p->ops->key == NULL ? CTL_E_NO_MACHINE
+                              : p->ops->key(p->user, name, (int)down);
+    return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
+}
+
+static int cmd_shot(ctl_proto_t *p, int argc, char **argv)
+{
+    int err;
+
+    if (argc != 2)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "shot FILE");
+    }
+    err = p->ops->shot == NULL ? CTL_E_UNSUPPORTED
+                               : p->ops->shot(p->user, argv[1]);
+    return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
+}
+
+static int cmd_status(ctl_proto_t *p, int argc, char **argv)
+{
+    ctl_info_t info;
+    ctl_regs_t r;
+
+    (void)argc;
+    (void)argv;
+    memset(&info, 0, sizeof info);
+    info.machine = "none";
+    if (p->ops->info != NULL)
+    {
+        p->ops->info(p->user, &info);
+    }
+    memset(&r, 0, sizeof r);
+    if (p->ops->regs != NULL)
+    {
+        (void)p->ops->regs(p->user, &r);
+    }
+    return ctl_reply(p, "ok model=%s state=%s pc=%04X fields=%u", info.machine,
+                     info.paused != 0 ? "paused" : "running", r.pc,
+                     (unsigned)info.fields);
+}
+
+const ctl_command_t ctl_machine_commands[] = {
+    {"status", cmd_status, 0}, {"regs", cmd_regs, 0},
+    {"peek", cmd_peek, 0},     {"poke", cmd_poke, 0},
+    {"watch", cmd_watch, 0},   {"watched", cmd_watched, 0},
+    {"key", cmd_key, 0},       {"shot", cmd_shot, 0},
+    {NULL, NULL, 0}};

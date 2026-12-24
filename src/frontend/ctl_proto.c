@@ -252,13 +252,136 @@ void ctl_proto_init(ctl_proto_t *p, const ctl_ops_t *ops, void *user,
     memset(p, 0, sizeof *p);
     p->ops = ops;
     p->user = user;
-    p->table = session_commands;
     p->password_required = password_required != 0;
     p->authed = !p->password_required;
     if (nonce != NULL)
     {
         strncpy(p->nonce, nonce, CTL_NONCE_HEX);
     }
+}
+
+static const ctl_command_t *const tables[] = {session_commands,
+                                              ctl_machine_commands, NULL};
+
+/* Arguments --------------------------------------------------------------*/
+
+static int digit_value(char c)
+{
+    if (c >= '0' && c <= '9')
+    {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f')
+    {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F')
+    {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+int ctl_parse_hex(const char *text, uint32_t *out)
+{
+    uint32_t v = 0;
+    int digits = 0;
+
+    if (text[0] == '&' || text[0] == '$')
+    {
+        text++;
+    }
+    else if (text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
+    {
+        text += 2;
+    }
+    for (; *text != '\0'; text++, digits++)
+    {
+        int d = digit_value(*text);
+
+        if (d < 0 || v > 0x0FFFFFFFu)
+        {
+            return -1;
+        }
+        v = (v << 4) | (uint32_t)d;
+    }
+    *out = v;
+    return digits > 0 ? 0 : -1;
+}
+
+int ctl_parse_dec(const char *text, uint32_t *out)
+{
+    uint32_t v = 0;
+    int digits = 0;
+
+    for (; *text != '\0'; text++, digits++)
+    {
+        if (*text < '0' || *text > '9' || v > 429496728u)
+        {
+            return -1;
+        }
+        v = v * 10u + (uint32_t)(*text - '0');
+    }
+    *out = v;
+    return digits > 0 ? 0 : -1;
+}
+
+int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
+                      uint32_t *addr)
+{
+    static const struct
+    {
+        const char *name;
+        acorn_space_t space;
+    } names[] = {{"ram", ACORN_SPACE_RAM},     {"shadow", ACORN_SPACE_SHADOW},
+                 {"andy", ACORN_SPACE_ANDY},   {"hazel", ACORN_SPACE_HAZEL},
+                 {"mos", ACORN_SPACE_MOS},     {"io", ACORN_SPACE_IO}};
+    const char *colon = strchr(text, ':');
+    char prefix[16];
+    size_t n;
+
+    *space = ACORN_SPACE_CPU;
+    *bank = -1;
+    if (colon == NULL)
+    {
+        return ctl_parse_hex(text, addr) == 0 ? 0 : CTL_E_ADDR;
+    }
+    n = (size_t)(colon - text);
+    if (n == 0 || n >= sizeof prefix)
+    {
+        return CTL_E_ADDR;
+    }
+    memcpy(prefix, text, n);
+    prefix[n] = '\0';
+    if (ctl_parse_hex(colon + 1, addr) != 0)
+    {
+        return CTL_E_ADDR;
+    }
+    if (prefix[0] == '@' ||
+        ((prefix[0] | 0x20) == 'r' && (prefix[1] | 0x20) == 'o' &&
+         (prefix[2] | 0x20) == 'm' && prefix[3] != '\0'))
+    {
+        uint32_t slot;
+        int is_cpu = prefix[0] == '@';
+
+        if (ctl_parse_dec(prefix + (is_cpu ? 1 : 3), &slot) != 0 || slot > 15u)
+        {
+            return CTL_E_BANK;
+        }
+        *bank = (int)slot;
+        *space = is_cpu ? ACORN_SPACE_CPU : ACORN_SPACE_ROM;
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+    {
+        if (ctl_streq(prefix, names[i].name))
+        {
+            *space = names[i].space;
+            *bank = 0;
+            return 0;
+        }
+    }
+    return CTL_E_ADDR;
 }
 
 /* Framing ----------------------------------------------------------------*/
@@ -279,17 +402,20 @@ static void run_line(ctl_proto_t *p)
     {
         return;
     }
-    for (const ctl_command_t *c = p->table; c->name != NULL; c++)
+    for (int t = 0; tables[t] != NULL; t++)
     {
-        if (ctl_streq(argv[0], c->name))
+        for (const ctl_command_t *c = tables[t]; c->name != NULL; c++)
         {
-            if (c->open == 0 && p->authed == 0)
+            if (ctl_streq(argv[0], c->name))
             {
-                ctl_reply_err(p, CTL_E_AUTH, NULL);
+                if (c->open == 0 && p->authed == 0)
+                {
+                    ctl_reply_err(p, CTL_E_AUTH, NULL);
+                    return;
+                }
+                c->fn(p, argc, argv);
                 return;
             }
-            c->fn(p, argc, argv);
-            return;
         }
     }
     ctl_reply_err(p, CTL_E_UNKNOWN, NULL);

@@ -73,11 +73,13 @@ typedef struct
     uint8_t open; /* usable before login */
 } ctl_command_t;
 
+/* Command tables, each ended by a NULL name. */
+extern const ctl_command_t ctl_machine_commands[];
+
 struct ctl_proto
 {
     const ctl_ops_t *ops;
     void *user;
-    const ctl_command_t *table; /* command table, ended by a NULL name */
     ctl_out_t out;
     char line[CTL_LINE_MAX + 1];
     size_t line_len;
@@ -103,6 +105,17 @@ const uint8_t *ctl_proto_pending(const ctl_proto_t *p, size_t *len);
 void ctl_proto_sent(ctl_proto_t *p, size_t len);
 /* True once the connection should close: quit was sent and the reply is out. */
 int ctl_proto_done(const ctl_proto_t *p);
+
+/* Argument parsing for handlers. All return 0, or -1 for text that is not
+ * a number or overflows. ctl_parse_hex takes an optional &, $ or 0x prefix;
+ * ctl_parse_dec takes plain digits. */
+int ctl_parse_hex(const char *text, uint32_t *out);
+int ctl_parse_dec(const char *text, uint32_t *out);
+/* [SPACE:|@SLOT:]HEX: ram: shadow: andy: hazel: mos: io: romN: or @N: for
+ * the CPU view with sideways slot N paged in. No prefix is the CPU view.
+ * Returns 0 or CTL_E_ADDR. */
+int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
+                      uint32_t *addr);
 
 /* Reply helpers for handlers. */
 int ctl_reply(ctl_proto_t *p, const char *fmt, ...)

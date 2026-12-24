@@ -23,7 +23,94 @@ static void info(void *user, ctl_info_t *out)
     out->caps = "debug,files";
 }
 
-static const ctl_ops_t ops = {info};
+static uint8_t mem[65536];
+static char last_key[32];
+static int last_down = -1;
+static uint16_t watch_addr, watch_len;
+static int watch_rom;
+static char shot_path[64];
+
+static int m_regs(void *user, ctl_regs_t *r)
+{
+    (void)user;
+    r->pc = 0xE1A2;
+    r->a = 0x0A;
+    r->x = 0xFF;
+    r->y = 0;
+    r->s = 0xF3;
+    r->p = 0x24;
+    r->cycles = 123456789012ull;
+    r->irq = 1;
+    r->rom = 12;
+    return 0;
+}
+
+static int m_peek(void *user, acorn_space_t space, int bank, uint32_t addr,
+                  uint8_t *out, size_t len)
+{
+    (void)user;
+    (void)bank;
+    if (space == ACORN_SPACE_MOS && addr + len > 0x4000)
+    {
+        return CTL_E_ADDR;
+    }
+    if (addr + len > sizeof mem)
+    {
+        return CTL_E_ADDR;
+    }
+    memcpy(out, mem + addr, len);
+    return 0;
+}
+
+static int m_poke(void *user, acorn_space_t space, int bank, uint32_t addr,
+                  const uint8_t *in, size_t len)
+{
+    (void)user;
+    (void)space;
+    (void)bank;
+    if (addr + len > sizeof mem)
+    {
+        return CTL_E_ADDR;
+    }
+    memcpy(mem + addr, in, len);
+    return 0;
+}
+
+static int m_key(void *user, const char *name, int down)
+{
+    (void)user;
+    snprintf(last_key, sizeof last_key, "%s", name);
+    last_down = down;
+    return 0;
+}
+
+static int m_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
+{
+    (void)user;
+    watch_addr = addr;
+    watch_len = len;
+    watch_rom = rom;
+    return 0;
+}
+
+static int m_watched(void *user, ctl_watch_hit_t *out, uint32_t *total)
+{
+    (void)user;
+    out[0] = (ctl_watch_hit_t){0x0070, 0xC003, 0x01};
+    out[1] = (ctl_watch_hit_t){0x0071, 0xC9A0, 0xFF};
+    *total = 12;
+    return 2;
+}
+
+static int m_shot(void *user, const char *path)
+{
+    (void)user;
+    snprintf(shot_path, sizeof shot_path, "%s", path);
+    return 0;
+}
+
+static const ctl_ops_t ops = {info,  m_regs,      m_peek, m_poke,
+                              m_key, m_watch_set, m_watched, m_shot};
 
 /* Feeds text, returns the reply drained from the connection. */
 static char reply[CTL_OUT_SIZE + 1];
@@ -118,6 +205,56 @@ static void test_login(void)
 }
 
 /* A reader that stops sending makes the connection stop reading. */
+/* The Elkulator replies, byte for byte. */
+static void test_elkulator(void)
+{
+    ctl_proto_t p;
+
+    ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    CHECK(strcmp(talk(&p, "regs\n"), "E1A2 0A FF 00 F3\n") == 0);
+    CHECK(strcmp(talk(&p, "regs full\n"),
+                 "ok pc=E1A2 a=0A x=FF y=00 s=F3 p=24 cycles=123456789012 "
+                 "irq=1 rom=12\n") == 0);
+    CHECK(strcmp(talk(&p, "poke 1000 DE AD be\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "peek 1000 4\n"), "DEADBE00\n") == 0);
+    CHECK(strcmp(talk(&p, "poke &2000 0102 03\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "peek $2000 3\n"), "010203\n") == 0);
+    CHECK(strcmp(talk(&p, "peek 0x2001 2\n"), "0203\n") == 0);
+    CHECK(strcmp(talk(&p, "peek ram:2001 1\n"), "02\n") == 0);
+    CHECK(strcmp(talk(&p, "peek rom3:0 1\n"), "00\n") == 0);
+    CHECK(strcmp(talk(&p, "peek @3:8000 1\n"), "00\n") == 0);
+    CHECK(strcmp(talk(&p, "peek mos:4000 1\n"), "err 3 bad address or space\n") == 0);
+    CHECK(strcmp(talk(&p, "peek rom16:0 1\n"), "err 8 no such bank\n") == 0);
+    CHECK(strcmp(talk(&p, "peek zz 1\n"), "err 3 bad address or space\n") == 0);
+    CHECK(strcmp(talk(&p, "peek 0 4097\n"), "err 4 too long\n") == 0);
+    CHECK(strncmp(talk(&p, "peek 0\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "peek 0 0\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "poke 0\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "poke 0 123\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "poke 0 100 5\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "poke 0 zz\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "watch 70\n"), "ok\n") == 0);
+    CHECK(watch_addr == 0x70 && watch_len == 1 && watch_rom == 0);
+    CHECK(strcmp(talk(&p, "watch 2000 16 rom\n"), "ok\n") == 0);
+    CHECK(watch_addr == 0x2000 && watch_len == 16 && watch_rom == 1);
+    CHECK(strcmp(talk(&p, "watch 70 rom\n"), "ok\n") == 0 && watch_rom == 1);
+    CHECK(strncmp(talk(&p, "watch\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "watched\n"), "12 0070:C003:01 0071:C9A0:FF\n") == 0);
+    CHECK(strcmp(talk(&p, "key 1 1\n"), "ok\n") == 0);
+    CHECK(strcmp(last_key, "a") == 0 && last_down == 1);
+    CHECK(strcmp(talk(&p, "key 67 0\n"), "ok\n") == 0);
+    CHECK(strcmp(last_key, "return") == 0 && last_down == 0);
+    CHECK(strcmp(talk(&p, "key 47 1\n"), "ok\n") == 0 && strcmp(last_key, "f1") == 0);
+    CHECK(strcmp(talk(&p, "key 28 1\n"), "ok\n") == 0 && strcmp(last_key, "1") == 0);
+    CHECK(strcmp(talk(&p, "key SHIFT 1\n"), "ok\n") == 0 && strcmp(last_key, "shift") == 0);
+    CHECK(strncmp(talk(&p, "key 9999 1\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "key 1 2\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "shot /shots/a.bmp\n"), "ok\n") == 0);
+    CHECK(strcmp(shot_path, "/shots/a.bmp") == 0);
+    CHECK(strcmp(talk(&p, "status\n"),
+                 "ok model=modelb state=running pc=E1A2 fields=0\n") == 0);
+}
+
 static void test_backpressure(void)
 {
     ctl_proto_t p;
@@ -153,6 +290,7 @@ int main(void)
     test_session();
     test_login();
     test_backpressure();
+    test_elkulator();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
