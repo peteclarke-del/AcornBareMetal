@@ -115,3 +115,17 @@ ctl_path_class_t ctl_path_class(const char *path)
     }
     return CTL_PATH_PLAIN;
 }
+
+/* Files that hold secrets, and the folder that contains them. */
+int ctl_path_protected(const char *path)
+{
+    char f[CTL_PATH_MAX + 1];
+    ctl_path_class_t c = ctl_path_class(path);
+
+    if (c == CTL_PATH_WIFI || c == CTL_PATH_CONFIG)
+    {
+        return 1;
+    }
+    ctl_path_fold(path, f, sizeof f);
+    return strcmp(f, "config") == 0;
+}

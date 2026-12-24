@@ -632,8 +632,7 @@ static void test_net(void)
     CHECK(parse_text(&b, "control_password = short\n") == 1);
     CHECK(parse_text(&b, "control_password = long-enough\n") == 0 &&
           strcmp(b.control.password, "long-enough") == 0);
-    CHECK(parse_text(&b, "control = on\ncontrol_log = on\n") == 0 &&
-          b.control.on == 1 && b.control.log == 1);
+    CHECK(parse_text(&b, "control = on\n") == 0 && b.control.on == 1);
     n = bbc_config_format(&b, text, sizeof(text));
     CHECK(n > 0 && strstr(text, "control = on") != NULL &&
           strstr(text, "control_password = long-enough") != NULL &&

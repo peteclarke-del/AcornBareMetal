@@ -24,6 +24,7 @@ typedef enum
 int ctl_path_check(const char *path, int allow_root);
 
 ctl_path_class_t ctl_path_class(const char *path);
+int ctl_path_protected(const char *path);
 
 /* The path with letters folded to lower case, for comparing with names the
  * machine holds. */

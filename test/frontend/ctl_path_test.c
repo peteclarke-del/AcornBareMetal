@@ -41,6 +41,10 @@ static void test_paths(void)
     CHECK(ctl_path_class("config.txt") == CTL_PATH_FIRMWARE);
     CHECK(ctl_path_class("discs/kernel8.img") == CTL_PATH_PLAIN);
     CHECK(ctl_path_class("roms/os.rom") == CTL_PATH_PLAIN);
+    CHECK(ctl_path_protected("config/acorn.ini") == 1);
+    CHECK(ctl_path_protected("CONFIG") == 1);
+    CHECK(ctl_path_protected("config/other.txt") == 0);
+    CHECK(ctl_path_protected("configs") == 0);
 }
 
 int main(void)

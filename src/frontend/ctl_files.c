@@ -77,6 +77,11 @@ static int check_path(ctl_proto_t *p, const char *path, int allow_root)
 /* Firmware files are guarded unless the card ops say otherwise. */
 static int may_change(ctl_proto_t *p, const char *path)
 {
+    if (ctl_path_protected(path))
+    {
+        ctl_reply_err(p, CTL_E_REFUSED, "protected file");
+        return 0;
+    }
     if (ctl_path_class(path) == CTL_PATH_FIRMWARE && card(p)->firmware_ok == 0)
     {
         ctl_reply_err(p, CTL_E_REFUSED, "firmware files are guarded");
@@ -201,10 +206,9 @@ static int start_read(ctl_proto_t *p, int argc, char **argv, int kind)
     {
         return 0;
     }
-    if (ctl_path_class(argv[1]) == CTL_PATH_WIFI ||
-        ctl_path_class(argv[1]) == CTL_PATH_CONFIG)
+    if (ctl_path_protected(argv[1]))
     {
-        return ctl_reply_err(p, CTL_E_REFUSED, "use config show");
+        return ctl_reply_err(p, CTL_E_REFUSED, "protected file");
     }
     if (card(p)->flush != NULL)
     {
@@ -457,11 +461,6 @@ static int cmd_mv(ctl_proto_t *p, int argc, char **argv)
         check_path(p, argv[2], 0) != 0)
     {
         return 0;
-    }
-    if (ctl_path_class(argv[1]) == CTL_PATH_WIFI ||
-        ctl_path_class(argv[2]) == CTL_PATH_WIFI)
-    {
-        return ctl_reply_err(p, CTL_E_REFUSED, "path refused");
     }
     if (!may_change(p, argv[1]) || !may_change(p, argv[2]))
     {

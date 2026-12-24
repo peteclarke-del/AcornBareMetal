@@ -203,7 +203,10 @@ class ControlTests(unittest.TestCase):
         c = self.client(port)
         for line in ("get ../x", "get /etc/passwd", "ls ..", "put a~1 1",
                      "get config/wpa_supplicant.conf", "put kernel8.img 1",
-                     "mv config/wpa_supplicant.conf x", "rm x.part"):
+                     "mv config/wpa_supplicant.conf x", "rm x.part",
+                     "get config/acorn.ini", "mv config/acorn.ini leak.txt",
+                     "mv x config/acorn.ini", "put config/acorn.ini 1",
+                     "rm config/acorn.ini", "mv config cfg", "rm config"):
             self.assertTrue(c.ask(line).startswith("err 10"), line)
         self.assertTrue(c.ask("put discs/mounted.ssd 1").startswith("err 6"))
         # A bad checksum leaves the old file alone and no temporary behind.
