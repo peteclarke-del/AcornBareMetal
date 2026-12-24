@@ -1250,11 +1250,19 @@ static void present_menu_now(void);
  * in a box and the scheduler runs, so a viewer is served meanwhile. */
 static void busy_note(void *context, const char *text)
 {
+    static int shown;
+
     (void)context;
-    bbc_menu_set_status(&s_menu, text != nullptr ? text : "");
     if (text == nullptr) {
+        /* Clear only the note this function put up. */
+        if (shown) {
+            bbc_menu_set_status(&s_menu, "");
+        }
+        shown = 0;
         return;
     }
+    bbc_menu_set_status(&s_menu, text);
+    shown = 1;
     present_menu_now();
     CScheduler::Get()->Yield();
 }

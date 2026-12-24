@@ -4,6 +4,7 @@
 #include <fatfs/ff.h>
 
 #include <circle/alloc.h>
+#include <circle/sched/scheduler.h>
 
 #include <string.h>
 
@@ -130,6 +131,8 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
     return f_rename(temp, full) == FR_OK ? 0 : -1;
 }
 
+#define READ_PIECE 65536u
+
 extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
 {
     char full[BBC_CIRCLE_PATH_MAX + 8];
@@ -146,11 +149,24 @@ extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
     }
     size = (size_t)f_size(&file);
     buffer = (uint8_t *)malloc(size + 1u);
-    if (buffer == nullptr ||
-        f_read(&file, buffer, (UINT)size, &got) != FR_OK || got != size) {
-        free(buffer);
+    if (buffer == nullptr) {
         (void)f_close(&file);
         return nullptr;
+    }
+    /* Read in pieces and let the other tasks run between them, so a large
+     * disc image does not hold up the remote display. */
+    for (size_t at = 0; at < size; at += got) {
+        size_t want = size - at < READ_PIECE ? size - at : READ_PIECE;
+
+        if (f_read(&file, buffer + at, (UINT)want, &got) != FR_OK ||
+            got != want) {
+            free(buffer);
+            (void)f_close(&file);
+            return nullptr;
+        }
+        if (CScheduler::IsActive()) {
+            CScheduler::Get()->Yield();
+        }
     }
     (void)f_close(&file);
     buffer[size] = 0;
