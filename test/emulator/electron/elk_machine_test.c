@@ -272,8 +272,23 @@ static void test_turbo_boards(void)
     CHECK(near(loop_ticks(ELK_BOARD_OSTC, 0, 0, 0x10, 0xC000), base));
 }
 
+/* The picture is the 640 by 256 display area, doubled in height, so it
+ * fills the 640 by 512 canvas with no offset, as the BBC's modes 0 to 2 do. */
+static void test_picture_size(void)
+{
+    static bbc_frame_t frame;
+    elk_machine_t *m = elk_machine_create();
+
+    elk_machine_render(m, &frame);
+    CHECK(frame.width == 640u);
+    CHECK(frame.height == 256u);
+    CHECK(frame.line_repeat == 2u);
+    elk_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_picture_size();
     test_sound();
     test_keyboard_read();
     test_rom_paging();
