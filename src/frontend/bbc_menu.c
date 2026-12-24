@@ -37,6 +37,7 @@ enum
     I_ATTACH,
     I_DETACH,
     I_PROTECT,
+    I_REWIND,
     I_PLUS1,
     I_ELKSD64,
     I_ELKSD128,
@@ -75,6 +76,7 @@ enum
 
 /* Units of the drives page: disc drives 0 and 1, then the MMC card. */
 #define UNIT_MMB 2
+#define UNIT_TAPE 3
 
 /* ROMs and RAM page rows: system ROM, character ROM, sideways slots. */
 #define R_COUNT 4
@@ -92,7 +94,9 @@ enum
     T_INSERT = T_SLOT0 + BBC_MACHINE_SLOT_COUNT,
     /* The ROM image of the cartridge in socket 0 or 1. */
     T_CART0,
-    T_CART1
+    T_CART1,
+    /* The cassette image. */
+    T_TAPE
 };
 
 static int target_is_slot(int target)
@@ -281,7 +285,7 @@ enum
 {
     MAIN_ROWS = 8,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
-    DRIVES_ROWS = 14,
+    DRIVES_ROWS = 19,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 9,
@@ -757,6 +761,12 @@ static int load_folder(bbc_menu_t *menu, const char *folder)
     return 0;
 }
 
+static bbc_menu_action_t tape_changed(bbc_menu_t *menu)
+{
+    set_text(menu->running.tape, BBC_CONFIG_PATH_MAX, menu->edit.tape);
+    return BBC_MENU_TAPE;
+}
+
 static char *target_path(bbc_menu_t *menu, int target)
 {
     bbc_config_model_t *m = edit_model(menu);
@@ -768,6 +778,8 @@ static char *target_path(bbc_menu_t *menu, int target)
         return menu->edit.drive[target - T_DRIVE0].path;
     case T_MMB:
         return menu->edit.mmb.path;
+    case T_TAPE:
+        return menu->edit.tape;
     case T_SYSTEM:
         return m->system_rom;
     case T_FONT:
@@ -804,7 +816,9 @@ static void browse(bbc_menu_t *menu, int target)
         /* The first time: where the card keeps this kind of file. */
         (void)bbc_snprintf(folder, sizeof(folder), "%s/%s",
                            BBC_CONFIG_SOFTWARE_FOLDER,
-                           target == T_MMB ? "mmc" : "discs");
+                           target == T_MMB    ? "mmc"
+                           : target == T_TAPE ? "tapes"
+                                              : "discs");
     }
     if (load_folder(menu, folder) != 0 && load_folder(menu, "") != 0)
     {
@@ -863,6 +877,10 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
     if (menu->page == PAGE_PICK)
     {
         pop_page(menu);
+    }
+    if (menu->target == T_TAPE)
+    {
+        return tape_changed(menu);
     }
     if (menu->target <= T_DRIVE1)
     {
@@ -1375,11 +1393,20 @@ static void choose_rom(bbc_menu_t *menu, const char *path)
 
 static int unit_target(int unit)
 {
-    return unit == UNIT_MMB ? T_MMB : T_DRIVE0 + unit;
+    return unit == UNIT_TAPE ? T_TAPE : unit == UNIT_MMB ? T_MMB : T_DRIVE0 + unit;
 }
 
 static bbc_menu_action_t detach(bbc_menu_t *menu, int unit)
 {
+    if (unit == UNIT_TAPE)
+    {
+        if (menu->edit.tape[0] == '\0')
+        {
+            return BBC_MENU_NONE;
+        }
+        set_text(menu->edit.tape, BBC_CONFIG_PATH_MAX, "");
+        return tape_changed(menu);
+    }
     if (unit == UNIT_MMB)
     {
         set_text(menu->edit.mmb.path, BBC_CONFIG_PATH_MAX, "");
@@ -1611,6 +1638,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return detach(menu, r->arg);
     case I_PROTECT:
         return protect(menu, r->arg);
+    case I_REWIND:
+        return BBC_MENU_TAPE_REWIND;
     case I_PLUS1:
     case I_PLUS3:
     case I_AP5:
@@ -1973,17 +2002,24 @@ static void machine_row(const bbc_menu_t *menu, int i, row_t *r)
 
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
 {
-    int unit = i < 5 ? 0 : i < 10 ? 1 : UNIT_MMB;
-    int k = i - (unit < UNIT_MMB ? unit * 5 : 10);
-    const char *path = unit == UNIT_MMB ? menu->edit.mmb.path
-                                        : menu->edit.drive[unit].path;
+    int unit = i < 5 ? 0 : i < 10 ? 1 : i < 14 ? UNIT_MMB : UNIT_TAPE;
+    int k = i - (unit < UNIT_MMB ? unit * 5 : unit == UNIT_MMB ? 10 : 15);
+    const char *path = unit == UNIT_TAPE  ? menu->edit.tape
+                       : unit == UNIT_MMB ? menu->edit.mmb.path
+                                          : menu->edit.drive[unit].path;
     char value[BBC_CONFIG_PATH_MAX];
 
+    if (i == 14)
+    {
+        set_row(r, ROW_BLANK, "", "");
+        return;
+    }
     if (k == 0)
     {
         set_row(r, ROW_HEAD, unit == 0   ? "Disc drive 0"
                              : unit == 1 ? "Disc drive 1"
-                                         : "MMC card",
+                             : unit == UNIT_MMB ? "MMC card"
+                                                : "Cassette tape",
                 "");
     }
     else if (k == 1)
@@ -1996,15 +2032,22 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
                                menu->mmb_fault);
             name = value;
         }
-        set_row(r, ROW_SUBMENU, unit == UNIT_MMB ? "Attach MMB container"
-                                                 : "Attach disc image",
+        set_row(r, ROW_SUBMENU, unit == UNIT_MMB    ? "Attach MMB container"
+                                : unit == UNIT_TAPE ? "Insert tape image"
+                                                    : "Attach disc image",
                 name);
         r->id = I_ATTACH;
     }
     else if (k == 2)
     {
-        set_row(r, ROW_ITEM, "Detach", "");
+        set_row(r, ROW_ITEM, unit == UNIT_TAPE ? "Eject" : "Detach", "");
         r->id = I_DETACH;
+        r->enabled = path[0] != '\0';
+    }
+    else if (k == 3 && unit == UNIT_TAPE)
+    {
+        set_row(r, ROW_ITEM, "Rewind", "");
+        r->id = I_REWIND;
         r->enabled = path[0] != '\0';
     }
     else if (k == 3)

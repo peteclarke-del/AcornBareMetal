@@ -102,6 +102,8 @@ void acorn_machine_set_slot_lock(acorn_machine_t *machine, int slot,
                                  int locked);
 void acorn_machine_set_slot_nv(acorn_machine_t *machine, int slot, int nv);
 
+/* Put a capture in the tape deck, wound to its start; a size of 0 takes the
+ * tape out. */
 int acorn_machine_load_tape(acorn_machine_t *machine, const uint8_t *data,
                             size_t size);
 int acorn_machine_cassette_motor(const acorn_machine_t *machine);

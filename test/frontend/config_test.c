@@ -660,6 +660,18 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.keyboard == 1);
     }
     CHECK(parse_text(&b, "keyboard = maybe\n") == 1);
+    CHECK(a.tape[0] == '\0' && strstr(text, "tape =") == NULL);
+    CHECK(parse_text(&b, "tape = software/tapes/game.txt\n") == 0 &&
+          strcmp(b.tape, "software/tapes/game.txt") == 0);
+    {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        strcpy(c.tape, "software/tapes/a b.txt");
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(parse_text(&b, t2) == 0 && strcmp(b.tape, c.tape) == 0);
+    }
     /* Notice levels: defaults are not written, changes round-trip. */
     CHECK(strstr(text, "notice.") == NULL);
     {

@@ -80,6 +80,10 @@ typedef enum
     /* The keyboard overlay was switched: bbc_menu_config()->keyboard. It
      * applies at once. */
     BBC_MENU_KEYBOARD,
+    /* The tape in the deck changed (or was ejected): bbc_menu_config()->tape. */
+    BBC_MENU_TAPE,
+    /* Wind the tape back to its start. */
+    BBC_MENU_TAPE_REWIND,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */

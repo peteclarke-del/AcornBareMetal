@@ -78,9 +78,24 @@ static void test_loopback(void)
     elk_tape_free(&rx);
 }
 
+/* An empty image takes the tape out. */
+static void test_eject(void)
+{
+    static const uint8_t none[1] = {0};
+    elk_tape_t t;
+
+    elk_tape_init(&t);
+    CHECK(elk_tape_load(&t, (const uint8_t *)"1000 1\n", 7) == 0);
+    CHECK(elk_tape_loaded(&t) != 0);
+    CHECK(elk_tape_load(&t, none, 0) == 0);
+    CHECK(elk_tape_loaded(&t) == 0);
+    elk_tape_free(&t);
+}
+
 int main(void)
 {
     test_loopback();
+    test_eject();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

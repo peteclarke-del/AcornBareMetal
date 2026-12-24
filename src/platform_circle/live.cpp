@@ -1143,6 +1143,42 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
     return result;
 }
 
+/* Put the cassette image in the tape deck, wound to its start, or take the
+ * tape out if the path is empty. Returns 0, or -1 with the problem in err. */
+static int load_tape(const char *path, char *err, size_t cap)
+{
+    static const uint8_t empty[1] = {0};
+    static const char magic[] = "BBC-CASSETTE-CAPTURE";
+    uint8_t *file = nullptr;
+    size_t size = 0;
+    int result;
+
+    if (s_machine == nullptr) {
+        return 0;
+    }
+    if (path[0] != '\0') {
+        file = bbc_circle_read_file(path, &size);
+        if (file == nullptr) {
+            bbc_snprintf(err, cap, "Cannot read %s", path);
+            return -1;
+        }
+        if (size < sizeof(magic) - 1u ||
+            memcmp(file, magic, sizeof(magic) - 1u) != 0) {
+            free(file);
+            bbc_snprintf(err, cap, "Not a tape capture: %s", path);
+            return -1;
+        }
+    }
+    result = acorn_machine_load_tape(s_machine, file != nullptr ? file : empty,
+                                     size);
+    free(file);
+    if (result != 0) {
+        bbc_snprintf(err, cap, "Cannot use the tape %s", path);
+        return -1;
+    }
+    return 0;
+}
+
 /* ---- Building the machine ---- */
 
 static char s_build_note[BBC_MENU_COLS + 1];
@@ -1394,6 +1430,9 @@ static void apply_config(const bbc_config_t *config)
     s_levels_set = 1;
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
     if (load_mmb(&s_config, err, sizeof(err)) != 0) {
+        discs_ok = 0;
+    }
+    if (load_tape(s_config.tape, err, sizeof(err)) != 0) {
         discs_ok = 0;
     }
     acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
@@ -1775,6 +1814,25 @@ static void menu_key(int key)
     case BBC_MENU_DRIVE:
         change_drive(bbc_menu_drive(&s_menu));
         break;
+    case BBC_MENU_TAPE:
+    case BBC_MENU_TAPE_REWIND: {
+        char err[BBC_MENU_COLS + 1];
+
+        if (action == BBC_MENU_TAPE) {
+            memcpy(s_config.tape, bbc_menu_config(&s_menu)->tape,
+                   sizeof(s_config.tape));
+        }
+        if (load_tape(s_config.tape, err, sizeof(err)) != 0) {
+            menu_status(err);
+        } else if (s_config.tape[0] == '\0') {
+            log_notice(BBC_NOTICE_DISC, "menu: tape ejected");
+        } else {
+            log_notice(BBC_NOTICE_DISC, "menu: tape %s %s",
+                       action == BBC_MENU_TAPE ? "inserted" : "rewound",
+                       s_config.tape);
+        }
+        break;
+    }
     case BBC_MENU_SAVE:
         save_config();
         break;
@@ -2396,6 +2454,9 @@ void bbc_live_run(const bbc_live_devices &dev)
         bbc_boot_status("Loading discs");
         (void)load_discs(&s_config, err, sizeof(err));
         (void)load_mmb(&s_config, err, sizeof(err));
+        if (load_tape(s_config.tape, err, sizeof(err)) != 0) {
+            log_notice(BBC_NOTICE_ERROR, "live: %s", err);
+        }
         bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }
     nvram_rebase();

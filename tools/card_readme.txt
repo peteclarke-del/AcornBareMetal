@@ -11,8 +11,8 @@ Where things are on this card:
   software/    Your own files.
     discs/     Disc images (.ssd, .dsd, and the other formats the emulator
                reads) for the disc drives.
-    tapes/     Cassette images. The menu cannot insert a tape yet; the
-               folder is where they will go.
+    tapes/     Cassette images, in the BBC-CASSETTE-CAPTURE text format.
+               The menu inserts, rewinds and ejects them (Disc drives).
     mmc/       The MMB container (BEEB.MMB) for the MMC card.
   config/      acorn.ini, the saved settings.
   nvram/       Battery-backed RAM kept between runs.

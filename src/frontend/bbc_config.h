@@ -171,6 +171,8 @@ typedef struct
     bbc_scanlines_t scanlines;
     /* Scroll Lock shows the keyboard overlay. */
     int keyboard;
+    /* The cassette image in the tape deck, or empty. */
+    char tape[BBC_CONFIG_PATH_MAX];
     /* What happens to each kind of notice. */
     bbc_notice_levels_t notice;
     bbc_config_net_t net;

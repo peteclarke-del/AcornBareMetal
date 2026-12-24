@@ -1084,11 +1084,18 @@ ways:
 
 | Applies | Options |
 | --- | --- |
-| Immediately | Disc insert/eject, write protect; later tape, VideoNuLA, mouse and joystick mapping, display scaling, audio volume |
+| Immediately | Disc and tape insert/eject, tape rewind, write protect; later VideoNuLA, mouse and joystick mapping, display scaling, audio volume |
 | Apply and reset | Machine, sideways ROM and RAM slots; later coprocessor type and clock, RAM size, 1 MHz bus devices |
 
-Named configurations, blank disc images and tapes in the menu are still to
-come.
+Named configurations and blank disc images in the menu are still to come.
+
+**Tape.** The Disc drives page ends with a Cassette tape block: insert
+(file browser on `software/tapes`), eject and rewind. `tape` in
+`bbc_config_t` holds the path; `BBC_MENU_TAPE` and `BBC_MENU_TAPE_REWIND`
+reach `load_tape()` in `live.cpp`, which reads the file, checks for the
+`BBC-CASSETTE-CAPTURE` header and calls `acorn_machine_load_tape()`. That call
+restarts the tape at its first edge, so rewind is a reload; an empty image
+ejects. Apply and the first build load the saved path as they load discs.
 
 **Picture size.** "Picture size" on the Display page (`picture = 4:3`,
 `stretch` or `whole`, default 4:3) applies at once. `bbc_scale_plan()`

@@ -598,6 +598,38 @@ static void test_software_folder(void)
     software_folders = 0;
 }
 
+static void test_tape(void)
+{
+    open_menu();
+    software_folders = 1;
+    choose("Disc drives");
+    CHECK(screen_has("Cassette tape"));
+    CHECK(go("Insert tape image") && has_row("Insert tape image", "(none)"));
+    /* Nothing to rewind or eject yet. */
+    CHECK(choose("Rewind") == BBC_MENU_NONE);
+    CHECK(choose("Eject") == BBC_MENU_NONE);
+    CHECK(go("Insert tape image"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("Folder: /software/tapes"));
+    press('x', 1);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_TAPE);
+    CHECK(strcmp(bbc_menu_config(&menu)->tape, "software/tapes/x.ssd") == 0);
+    CHECK(strcmp(menu.running.tape, "software/tapes/x.ssd") == 0);
+    CHECK(has_row("Insert tape image", "x.ssd"));
+    CHECK(choose("Rewind") == BBC_MENU_TAPE_REWIND);
+    CHECK(choose("Eject") == BBC_MENU_TAPE);
+    CHECK(bbc_menu_config(&menu)->tape[0] == '\0');
+    CHECK(has_row("Insert tape image", "(none)"));
+    /* Delete on the insert row ejects too. */
+    CHECK(go("Insert tape image") && press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    press('x', 1);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_TAPE);
+    CHECK(go("Insert tape image"));
+    CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_TAPE);
+    CHECK(bbc_menu_config(&menu)->tape[0] == '\0');
+    software_folders = 0;
+}
+
 static void test_bad_folders(void)
 {
     bbc_config_t config;
@@ -1723,6 +1755,7 @@ int main(void)
     test_board_info();
     test_remote();
     test_disc_browse();
+    test_tape();
     test_bad_folders();
     test_machine_and_roms();
     test_rom_pickers();

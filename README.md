@@ -49,7 +49,10 @@ menu switches between them.
   filing system work.
 - Cassette tapes load and save at 1200 and 300 baud through the serial ULA
   and ACIA, with carrier detect and motor control. Tapes are the project's
-  own text capture; UEF is still to come.
+  own text capture; UEF is still to come. The menu (Disc drives, Cassette
+  tape) inserts an image from `software/tapes/`, rewinds it and ejects it
+  at once on all four machines; `tape = path` in `acorn.ini` keeps it between
+  runs and an applied machine starts with it in the deck.
 - RS423 runs through the 6850 ACIA at the line rate, with interrupts and
   flow control.
 - The User VIA drives the printer port (strobe, acknowledge and busy) and the
@@ -222,7 +225,7 @@ menu switches between them.
 
 Not modelled yet: the BBC's ADC and joysticks, the AMX mouse, SCSI hard
 discs, the Tube and the 1 MHz bus, the B+ 128K, the other machines, UEF tapes,
-and tapes, named configurations and blank discs in the menu.
+named configurations and blank discs in the menu.
 
 Planned for a later release, beyond anything Acorn made: a "super Electron"
 with a faster CPU, enhanced video and sound, and perhaps a second processor

@@ -1032,7 +1032,8 @@ int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
     {
         return -1;
     }
-    machine->tape_attached = 1;
+    /* An empty image is an ejected tape. */
+    machine->tape_attached = size != 0u;
     return 0;
 }
 
