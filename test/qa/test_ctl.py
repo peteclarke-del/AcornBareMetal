@@ -129,6 +129,48 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(int.from_bytes(data[2:6], "little"), len(data))
         self.assertEqual(c.ask("shot ../x.bmp"), "err 10 refused")
 
+    def test_pause_step_resume(self) -> None:
+        for extra in ((), ("--electron",)):
+            port, _ = self.start(*extra)
+            a, b = self.client(port), self.client(port)
+            self.assertEqual(a.ask("events on"), "ok")
+            self.assertEqual(a.ask("step"), "err 5 not paused")
+            self.assertEqual(a.ask("pause"), "ok")
+            stopped = a.line()
+            self.assertTrue(stopped.startswith("! stopped reason=pause pc="), stopped)
+            self.assertEqual(b.ask("status").split()[2], "state=paused")
+            pc = a.ask("regs").split()[0]
+            self.assertEqual(a.ask("step"), "ok")
+            self.assertEqual(a.line(), "! resumed")
+            self.assertTrue(a.line().startswith("! stopped reason=step"))
+            self.assertNotEqual(a.ask("regs").split()[0], pc)
+            # The machine stays where it stopped.
+            before = a.ask("regs full")
+            time.sleep(0.15)
+            self.assertEqual(a.ask("regs full"), before)
+            self.assertEqual(a.ask("step 3"), "ok")
+            a.line()
+            self.assertIn("reason=step", a.line())
+            self.assertEqual(a.ask("run C005"), "ok")
+            a.line()
+            self.assertIn("reason=bp pc=C005", a.line())
+            self.assertEqual(a.ask("resume"), "ok")
+            self.assertEqual(a.line(), "! resumed")
+            self.assertEqual(b.ask("status").split()[2], "state=running")
+
+    def test_wait(self) -> None:
+        port, _ = self.start()
+        a, b = self.client(port), self.client(port)
+        self.assertEqual(a.ask("wait 100"), "ok state=running")
+        self.assertEqual(a.ask("pause"), "ok")
+        self.assertTrue(a.ask("wait").startswith("ok state=paused reason=pause"))
+        self.assertEqual(a.ask("resume"), "ok")
+        # A parked wait ends when another client pauses the machine.
+        a.sock.sendall(b"wait 5000\n")
+        time.sleep(0.1)
+        self.assertEqual(b.ask("pause"), "ok")
+        self.assertTrue(a.line().startswith("ok state=paused reason=pause"))
+
     def test_two_clients_and_electron(self) -> None:
         port, _ = self.start("--electron")
         a, b = self.client(port), self.client(port)

@@ -70,6 +70,7 @@ uint32_t acorn_machine_field_cycles(const acorn_machine_t *m)
 
 void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
 {
+    m->field_left = 0;
     if (m->kind == ACORN_BBC)
     {
         bbc_machine_reset(m->bbc, kind);
@@ -139,6 +140,36 @@ void acorn_machine_step_out(acorn_machine_t *m)
                elk_machine_debug_context(m->elk, &ctx));
         acorn_debug_step_out(d, &ctx);
     }
+}
+
+int acorn_machine_run_field_debug(acorn_machine_t *m, acorn_stop_t *stop)
+{
+    uint64_t left;
+    uint64_t ran;
+    acorn_debug_t *d = acorn_machine_debug(m);
+
+    if (stop != NULL)
+    {
+        stop->reason = ACORN_STOP_NONE;
+    }
+    if (m->kind == ACORN_ELECTRON)
+    {
+        return elk_machine_run_field_debug(m->elk, stop);
+    }
+    if (d == NULL || (!acorn_debug_armed(d) && m->field_left == 0))
+    {
+        bbc_machine_run_field(m->bbc);
+        return 1;
+    }
+    left = m->field_left != 0 ? m->field_left : BBC_MACHINE_FIELD_CYCLES;
+    ran = bbc_machine_run_debug(m->bbc, left, stop);
+    if (ran < left)
+    {
+        m->field_left = left - ran;
+        return 0;
+    }
+    m->field_left = 0;
+    return 1;
 }
 
 uint64_t acorn_machine_run_debug(acorn_machine_t *m, uint64_t cycles,

@@ -183,6 +183,33 @@ static void test_watch_log(void)
     acorn_machine_destroy(m);
 }
 
+/* Stopping and resuming inside a field changes nothing about the field. */
+static void test_field_resume(acorn_kind_t kind)
+{
+    acorn_machine_t *a = routine_machine(kind);
+    acorn_machine_t *b = routine_machine(kind);
+    acorn_debug_t *d = acorn_machine_debug_enable(b);
+    acorn_stop_t s;
+    int stops = 0;
+
+    acorn_debug_bp_add(d, 0xC005, -1, NULL, 0, 0);
+    for (int field = 0; field < 3; field++)
+    {
+        acorn_machine_run_field(a);
+        while (acorn_machine_run_field_debug(b, &s) == 0)
+        {
+            CHECK(s.reason == ACORN_STOP_BP);
+            stops++;
+            acorn_debug_resume(d);
+        }
+        CHECK(acorn_machine_field_count(a) == acorn_machine_field_count(b));
+        CHECK(acorn_machine_cycles(a) == acorn_machine_cycles(b));
+    }
+    CHECK(stops > 100);
+    acorn_machine_destroy(a);
+    acorn_machine_destroy(b);
+}
+
 static void test_step(void)
 {
     bbc_machine_t *m = make();
@@ -497,6 +524,8 @@ int main(void)
     test_elk_watch();
     test_elk_field_resume();
     test_elk_jam();
+    test_field_resume(ACORN_BBC);
+    test_field_resume(ACORN_ELECTRON);
     test_step_over_out(ACORN_BBC);
     test_step_over_out(ACORN_ELECTRON);
     if (failures != 0)

@@ -156,6 +156,9 @@ void elk_machine_debug_context(const elk_machine_t *machine,
 acorn_debug_t *elk_machine_debug(const elk_machine_t *machine);
 uint64_t elk_machine_run_debug(elk_machine_t *machine, uint64_t cycles,
                                acorn_stop_t *stop);
+/* Run the rest of the current field. Returns 1 when the field is complete, 0
+ * when the debugger stopped it, with stop filled; the next call carries on. */
+int elk_machine_run_field_debug(elk_machine_t *machine, acorn_stop_t *stop);
 uint16_t elk_machine_pc(const elk_machine_t *machine);
 uint8_t elk_machine_s(const elk_machine_t *machine);
 

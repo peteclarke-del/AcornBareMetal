@@ -64,6 +64,15 @@ int ctl_out_printf(ctl_out_t *o, const char *fmt, ...)
 
 typedef struct ctl_proto ctl_proto_t;
 
+#define CTL_MAX_CLIENTS 4
+
+/* The connections of one server, so a stop or a resume reaches every client
+ * that asked for events and every client waiting for a stop. */
+typedef struct
+{
+    ctl_proto_t *client[CTL_MAX_CLIENTS];
+} ctl_hub_t;
+
 typedef int (*ctl_handler_t)(ctl_proto_t *p, int argc, char **argv);
 
 typedef struct
@@ -75,6 +84,7 @@ typedef struct
 
 /* Command tables, each ended by a NULL name. */
 extern const ctl_command_t ctl_machine_commands[];
+extern const ctl_command_t ctl_run_commands[];
 
 struct ctl_proto
 {
@@ -88,6 +98,9 @@ struct ctl_proto
     uint8_t password_required;
     uint8_t events;    /* events on */
     uint8_t closing;   /* quit seen: close once the output is sent */
+    uint8_t waiting;   /* a wait command is parked */
+    uint32_t wait_until; /* now_ms value at which it gives up */
+    ctl_hub_t *hub;
     char nonce[CTL_NONCE_HEX + 1];
 };
 
@@ -96,6 +109,22 @@ struct ctl_proto
  * logged in. */
 void ctl_proto_init(ctl_proto_t *p, const ctl_ops_t *ops, void *user,
                     int password_required, const char *nonce);
+
+/* "reason=R pc=PPPP [id=N] [addr=.. wpc=.. val=..]" for a stop. */
+int ctl_stop_text(const acorn_stop_t *stop, char *out, size_t cap);
+
+/* Join a hub; ctl_hub_remove when the connection closes. Returns 0, or -1
+ * when the hub is full. */
+int ctl_hub_add(ctl_hub_t *hub, ctl_proto_t *p);
+void ctl_hub_remove(ctl_hub_t *hub, ctl_proto_t *p);
+/* The machine stopped: send "! stopped" to event clients and answer every
+ * parked wait. */
+void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
+                     const ctl_regs_t *regs);
+/* The machine was released: send "! resumed" to event clients. */
+void ctl_hub_resumed(ctl_hub_t *hub);
+/* Give up waits that ran out. */
+void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms);
 
 /* Consume received bytes. Returns how many were taken: fewer than len when
  * the output buffer is too full to run another line; offer the rest again

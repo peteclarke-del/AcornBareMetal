@@ -15,12 +15,15 @@ static int failures;
         }                                                               \
     } while (0)
 
+static int is_paused;
+
 static void info(void *user, ctl_info_t *out)
 {
     (void)user;
     out->machine = "modelb";
     out->fw = "v1";
     out->caps = "debug,files";
+    out->paused = is_paused;
 }
 
 static uint8_t mem[65536];
@@ -114,8 +117,63 @@ static int m_shot(void *user, const char *path)
     return 0;
 }
 
-static const ctl_ops_t ops = {info,  m_regs,      m_peek, m_poke,
-                              m_key, m_watch_set, m_watched, m_shot};
+static ctl_run_t run_how;
+static uint32_t run_count;
+static int pause_calls;
+static uint32_t clock_ms;
+static acorn_debug_t dbg;
+
+static int m_pause(void *user)
+{
+    (void)user;
+    pause_calls++;
+    return 0;
+}
+
+static int m_run(void *user, ctl_run_t how, uint32_t count)
+{
+    (void)user;
+    run_how = how;
+    run_count = count;
+    is_paused = 0;
+    return 0;
+}
+
+static int m_stop_info(void *user, acorn_stop_t *stop, ctl_regs_t *regs)
+{
+    (void)user;
+    memset(stop, 0, sizeof *stop);
+    stop->reason = ACORN_STOP_BP;
+    stop->id = 3;
+    stop->pc = 0x0E23;
+    return m_regs(NULL, regs);
+}
+
+static acorn_debug_t *m_debug(void *user)
+{
+    (void)user;
+    return &dbg;
+}
+
+static uint32_t m_now(void *user)
+{
+    (void)user;
+    return clock_ms;
+}
+
+static const ctl_ops_t ops = {.info = info,
+                              .pause = m_pause,
+                              .run = m_run,
+                              .stop_info = m_stop_info,
+                              .debug = m_debug,
+                              .now_ms = m_now,
+                              .regs = m_regs,
+                              .peek = m_peek,
+                              .poke = m_poke,
+                              .key = m_key,
+                              .watch_set = m_watch_set,
+                              .watched = m_watched,
+                              .shot = m_shot};
 
 /* Feeds text, returns the reply drained from the connection. */
 static char reply[CTL_OUT_SIZE + 1];
@@ -263,6 +321,68 @@ static void test_elkulator(void)
                  "ok model=modelb state=running pc=E1A2 fields=0\n") == 0);
 }
 
+static void test_run_control(void)
+{
+    ctl_proto_t a;
+    ctl_proto_t b;
+    ctl_hub_t hub;
+    acorn_stop_t stop = {ACORN_STOP_WATCH, 2, 0x0E23, 0x0070, 0x0E20, 0x55};
+    ctl_regs_t regs;
+
+    memset(&hub, 0, sizeof hub);
+    acorn_debug_init(&dbg);
+    ctl_proto_init(&a, &ops, NULL, 0, NULL);
+    ctl_proto_init(&b, &ops, NULL, 0, NULL);
+    ctl_hub_add(&hub, &a);
+    ctl_hub_add(&hub, &b);
+    m_regs(NULL, &regs);
+    is_paused = 0;
+    CHECK(strcmp(talk(&a, "step\n"), "err 5 not paused\n") == 0);
+    CHECK(strcmp(talk(&a, "resume\n"), "err 5 not paused\n") == 0);
+    CHECK(strcmp(talk(&a, "pause\n"), "ok\n") == 0 && pause_calls == 1);
+    CHECK(strcmp(talk(&a, "events on\n"), "ok\n") == 0);
+    /* A stop reaches the client that asked for events, and not the other. */
+    is_paused = 1;
+    ctl_hub_stopped(&hub, &stop, &regs);
+    CHECK(strcmp(talk(&a, "\n"),
+                 "! stopped reason=watch pc=0E23 id=2 addr=0070 wpc=0E20 "
+                 "val=55 a=0A x=FF y=00 s=F3 p=24\n") == 0);
+    CHECK(strcmp(talk(&b, "\n"), "") == 0);
+    CHECK(strcmp(talk(&a, "pause\n"), "ok\n") == 0 && pause_calls == 1);
+    CHECK(strcmp(talk(&a, "step 5\n"), "ok\n! resumed\n") == 0);
+    CHECK(run_how == CTL_RUN_STEP && run_count == 5);
+    is_paused = 1;
+    CHECK(strcmp(talk(&a, "stepover\n"), "ok\n! resumed\n") == 0 &&
+          run_how == CTL_RUN_OVER);
+    is_paused = 1;
+    CHECK(strcmp(talk(&a, "finish\n"), "ok\n! resumed\n") == 0 &&
+          run_how == CTL_RUN_OUT);
+    is_paused = 1;
+    CHECK(strncmp(talk(&a, "step 0\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&a, "run 3000\n"), "ok\n! resumed\n") == 0);
+    CHECK(run_how == CTL_RUN_RESUME);
+    CHECK(acorn_debug_bp_at(&dbg, 0) != NULL &&
+          acorn_debug_bp_at(&dbg, 0)->addr == 0x3000 &&
+          acorn_debug_bp_at(&dbg, 0)->temp == 1);
+    /* wait: already stopped answers at once; running parks until a stop. */
+    is_paused = 1;
+    CHECK(strcmp(talk(&b, "wait\n"), "ok state=paused reason=bp pc=0E23 id=3\n") == 0);
+    is_paused = 0;
+    clock_ms = 1000;
+    CHECK(strcmp(talk(&b, "wait 200\n"), "") == 0 && b.waiting);
+    ctl_hub_poll(&hub, 1100);
+    CHECK(b.waiting == 1);
+    ctl_hub_stopped(&hub, &stop, &regs);
+    CHECK(b.waiting == 0);
+    CHECK(strncmp(talk(&b, "\n"), "ok state=paused reason=watch pc=0E23", 36) == 0);
+    is_paused = 0;
+    CHECK(strcmp(talk(&b, "wait 100\n"), "") == 0);
+    ctl_hub_poll(&hub, 1050);
+    CHECK(b.waiting == 1);
+    ctl_hub_poll(&hub, 1100);
+    CHECK(strcmp(talk(&b, "\n"), "ok state=running\n") == 0);
+}
+
 static void test_backpressure(void)
 {
     ctl_proto_t p;
@@ -299,6 +419,7 @@ int main(void)
     test_login();
     test_backpressure();
     test_elkulator();
+    test_run_control();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

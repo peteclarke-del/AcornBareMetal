@@ -261,7 +261,7 @@ void ctl_proto_init(ctl_proto_t *p, const ctl_ops_t *ops, void *user,
 }
 
 static const ctl_command_t *const tables[] = {session_commands,
-                                              ctl_machine_commands, NULL};
+                                              ctl_machine_commands, ctl_run_commands, NULL};
 
 /* Arguments --------------------------------------------------------------*/
 
@@ -397,6 +397,118 @@ int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
     return CTL_E_ADDR;
 }
 
+/* Events and waits -------------------------------------------------------*/
+
+static const char *reason_name(acorn_stop_reason_t r)
+{
+    switch (r)
+    {
+    case ACORN_STOP_PAUSE: return "pause";
+    case ACORN_STOP_STEP: return "step";
+    case ACORN_STOP_BP: return "bp";
+    case ACORN_STOP_WATCH: return "watch";
+    case ACORN_STOP_JAM: return "jam";
+    default: return "none";
+    }
+}
+
+/* "reason=R pc=PPPP [id=N] [addr=.. wpc=.. val=..]" */
+int ctl_stop_text(const acorn_stop_t *stop, char *out, size_t cap)
+{
+    int n = snprintf(out, cap, "reason=%s pc=%04X", reason_name(stop->reason),
+                     stop->pc);
+
+    if (n > 0 && stop->id != 0)
+    {
+        n += snprintf(out + n, cap - (size_t)n, " id=%d", stop->id);
+    }
+    if (n > 0 && stop->reason == ACORN_STOP_WATCH)
+    {
+        n += snprintf(out + n, cap - (size_t)n, " addr=%04X wpc=%04X val=%02X",
+                      stop->addr, stop->wpc, stop->value);
+    }
+    return n;
+}
+
+int ctl_hub_add(ctl_hub_t *hub, ctl_proto_t *p)
+{
+    for (int i = 0; i < CTL_MAX_CLIENTS; i++)
+    {
+        if (hub->client[i] == NULL)
+        {
+            hub->client[i] = p;
+            p->hub = hub;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+void ctl_hub_remove(ctl_hub_t *hub, ctl_proto_t *p)
+{
+    for (int i = 0; i < CTL_MAX_CLIENTS; i++)
+    {
+        if (hub->client[i] == p)
+        {
+            hub->client[i] = NULL;
+        }
+    }
+    p->hub = NULL;
+}
+
+void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
+                     const ctl_regs_t *regs)
+{
+    char text[96];
+
+    ctl_stop_text(stop, text, sizeof text);
+    for (int i = 0; i < CTL_MAX_CLIENTS; i++)
+    {
+        ctl_proto_t *p = hub->client[i];
+
+        if (p == NULL)
+        {
+            continue;
+        }
+        if (p->waiting != 0)
+        {
+            p->waiting = 0;
+            ctl_reply(p, "ok state=paused %s", text);
+        }
+        if (p->events != 0)
+        {
+            ctl_reply(p, "! stopped %s a=%02X x=%02X y=%02X s=%02X p=%02X", text,
+                      regs->a, regs->x, regs->y, regs->s, regs->p);
+        }
+    }
+}
+
+void ctl_hub_resumed(ctl_hub_t *hub)
+{
+    for (int i = 0; i < CTL_MAX_CLIENTS; i++)
+    {
+        if (hub->client[i] != NULL && hub->client[i]->events != 0)
+        {
+            ctl_reply(hub->client[i], "! resumed");
+        }
+    }
+}
+
+void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms)
+{
+    for (int i = 0; i < CTL_MAX_CLIENTS; i++)
+    {
+        ctl_proto_t *p = hub->client[i];
+
+        if (p != NULL && p->waiting != 0 &&
+            (int32_t)(now_ms - p->wait_until) >= 0)
+        {
+            p->waiting = 0;
+            ctl_reply(p, "ok state=running");
+        }
+    }
+}
+
 /* Framing ----------------------------------------------------------------*/
 
 static void run_line(ctl_proto_t *p)
@@ -461,7 +573,7 @@ size_t ctl_proto_receive(ctl_proto_t *p, const uint8_t *data, size_t len)
             }
             continue;
         }
-        if (ctl_out_space(&p->out) < CTL_REPLY_RESERVE)
+        if (p->waiting != 0 || ctl_out_space(&p->out) < CTL_REPLY_RESERVE)
         {
             return i;
         }

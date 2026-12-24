@@ -30,6 +30,7 @@ typedef struct
     acorn_kind_t kind;
     bbc_machine_t *bbc;
     elk_machine_t *elk;
+    uint64_t field_left; /* BBC: cycles left of a field the debugger stopped */
 } acorn_machine_t;
 
 /* Machine key number that asks for a BREAK instead of a matrix key. */
@@ -61,6 +62,10 @@ void acorn_machine_step_out(acorn_machine_t *machine);
  * names. Returns the cycles run; stop->reason says whether it stopped. */
 uint64_t acorn_machine_run_debug(acorn_machine_t *machine, uint64_t cycles,
                                  acorn_stop_t *stop);
+/* Run the rest of the current field with the debugger's tests. Returns 1
+ * when the field is complete, 0 when it stopped (stop says why); the next call
+ * carries on from the stop. With nothing armed it is run_field. */
+int acorn_machine_run_field_debug(acorn_machine_t *machine, acorn_stop_t *stop);
 uint64_t acorn_machine_cycles(const acorn_machine_t *machine);
 uint32_t acorn_machine_field_count(const acorn_machine_t *machine);
 void acorn_machine_render(const acorn_machine_t *machine, bbc_frame_t *frame);

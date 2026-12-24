@@ -798,6 +798,33 @@ void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
     }
 }
 
+int elk_machine_run_field_debug(elk_machine_t *m, acorn_stop_t *stop)
+{
+    if (stop != NULL)
+    {
+        stop->reason = ACORN_STOP_NONE;
+    }
+    if (m == NULL || m->cpu_active == 0)
+    {
+        return 1;
+    }
+    if (m->dbg == NULL || (!acorn_debug_armed(m->dbg) && m->field_goal == 0u))
+    {
+        elk_machine_run_field(m);
+        return 1;
+    }
+    if (m->field_goal == 0u)
+    {
+        m->field_goal = m->field_count + 1u;
+    }
+    if (debug_loop(m, 0, m->field_goal, stop) != 0)
+    {
+        return 0;
+    }
+    m->field_goal = 0;
+    return 1;
+}
+
 void elk_machine_run_field(elk_machine_t *m)
 {
     uint32_t field;
@@ -808,16 +835,7 @@ void elk_machine_run_field(elk_machine_t *m)
     }
     if (m->dbg != NULL && acorn_debug_armed(m->dbg))
     {
-        acorn_stop_t stop;
-
-        if (m->field_goal == 0u)
-        {
-            m->field_goal = m->field_count + 1u;
-        }
-        if (debug_loop(m, 0, m->field_goal, &stop) == 0)
-        {
-            m->field_goal = 0;
-        }
+        (void)elk_machine_run_field_debug(m, NULL);
         return;
     }
     m->field_goal = 0;

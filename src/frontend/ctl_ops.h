@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "acorn_debug.h"
 #include "acorn_space.h"
 
 typedef struct
@@ -42,6 +43,14 @@ typedef struct
 
 #define CTL_WATCH_HITS 8
 
+typedef enum
+{
+    CTL_RUN_RESUME,
+    CTL_RUN_STEP, /* count instructions */
+    CTL_RUN_OVER,
+    CTL_RUN_OUT
+} ctl_run_t;
+
 typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
@@ -58,6 +67,16 @@ typedef struct ctl_ops
     /* The last CTL_WATCH_HITS hits, oldest first; total counts all since the
      * watch was set. Returns how many were written. */
     int (*watched)(void *user, ctl_watch_hit_t *out, uint32_t *total);
+    /* Ask the machine to stop at the next instruction. The stop itself is
+     * reported later, by the code that runs the machine, to the hub. */
+    int (*pause)(void *user);
+    /* Release a stopped machine. CTL_E_NOT_PAUSED when it is running. */
+    int (*run)(void *user, ctl_run_t how, uint32_t count);
+    /* Why the machine last stopped and where its registers stood. */
+    int (*stop_info)(void *user, acorn_stop_t *stop, ctl_regs_t *regs);
+    /* The breakpoint and watchpoint tables, or NULL without a machine. */
+    acorn_debug_t *(*debug)(void *user);
+    uint32_t (*now_ms)(void *user);
     /* Write the screen as a BMP to a card path. */
     int (*shot)(void *user, const char *path);
 } ctl_ops_t;
