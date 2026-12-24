@@ -161,7 +161,19 @@ static uint32_t m_now(void *user)
     return clock_ms;
 }
 
+static int last_reg = -1;
+static uint16_t last_reg_value;
+
+static int m_set_reg(void *user, int reg, uint16_t value)
+{
+    (void)user;
+    last_reg = reg;
+    last_reg_value = value;
+    return 0;
+}
+
 static const ctl_ops_t ops = {.info = info,
+                              .set_reg = m_set_reg,
                               .pause = m_pause,
                               .run = m_run,
                               .stop_info = m_stop_info,
@@ -383,6 +395,75 @@ static void test_run_control(void)
     CHECK(strcmp(talk(&b, "\n"), "ok state=running\n") == 0);
 }
 
+static void test_debugger(void)
+{
+    ctl_proto_t p;
+    const char *r;
+
+    ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    acorn_debug_init(&dbg);
+    /* eval reads the registers and memory: A is 0A, X FF, S F3. */
+    CHECK(strcmp(talk(&p, "eval A + 1\n"), "ok value=B\n") == 0);
+    CHECK(strcmp(talk(&p, "eval X == 0FF && S == 0F3\n"), "ok value=1\n") == 0);
+    mem[0x70] = 0x42;
+    CHECK(strcmp(talk(&p, "eval @70 + 1\n"), "ok value=43\n") == 0);
+    CHECK(strncmp(talk(&p, "eval A +\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "eval\n"), "err 2", 5) == 0);
+    /* Breakpoints. */
+    CHECK(strcmp(talk(&p, "bp add E23\n"), "ok id=1\n") == 0);
+    CHECK(strcmp(talk(&p, "bp add C000 if A == 5 && X == 1\n"), "ok id=2\n") == 0);
+    CHECK(strcmp(talk(&p, "bp add 8000 bank=3 temp ignore=2\n"), "ok id=3\n") == 0);
+    CHECK(strncmp(talk(&p, "bp add zz\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "bp add 1000 if A ==\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "bp add 1000 bank=16\n"), "err 2", 5) == 0);
+    r = talk(&p, "bp list\n");
+    CHECK(strstr(r, "data ") == r);
+    CHECK(strstr(r, "id=1 addr=0E23 hits=0 on=1\n") != NULL);
+    CHECK(strstr(r, "id=2 addr=C000 cond=A == 5 && X == 1 hits=0 on=1\n") != NULL);
+    CHECK(strstr(r, "id=3 addr=8000 bank=3 hits=0 on=1") != NULL);
+    CHECK(strcmp(talk(&p, "bp disable 1\n"), "ok\n") == 0);
+    CHECK(strstr(talk(&p, "bp list\n"), "id=1 addr=0E23 hits=0 on=0") != NULL);
+    CHECK(strcmp(talk(&p, "bp enable 1\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "bp del 2\n"), "ok\n") == 0);
+    CHECK(strncmp(talk(&p, "bp del 2\n"), "err 7", 5) == 0);
+    CHECK(strcmp(talk(&p, "bp del all\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "bp list\n"), "data 0\n\n") == 0);
+    /* Watches: the extended forms keep several, the Elkulator form logs. */
+    CHECK(strcmp(talk(&p, "watch add 70 2 rw\n"), "ok id=4\n") == 0);
+    CHECK(strcmp(talk(&p, "watch add 2000 w rom bank=3\n"), "ok id=5\n") == 0);
+    CHECK(strncmp(talk(&p, "watch add 70\n"), "err 2", 5) == 0);
+    r = talk(&p, "watch list\n");
+    CHECK(strstr(r, "id=4 addr=0070 len=2 kind=rw hits=0 on=1") != NULL);
+    CHECK(strstr(r, "id=5 addr=2000 len=1 kind=w rom=1 hits=0 on=1") != NULL);
+    CHECK(strcmp(talk(&p, "watch del 4\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "watch clear\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "watch list\n"), "data 0\n\n") == 0);
+    /* Registers: only while stopped. */
+    is_paused = 0;
+    CHECK(strcmp(talk(&p, "reg A 12\n"), "err 5 not paused\n") == 0);
+    is_paused = 1;
+    CHECK(strcmp(talk(&p, "reg a 12\n"), "ok\n") == 0);
+    CHECK(last_reg == ACORN_REG_A && last_reg_value == 0x12);
+    CHECK(strcmp(talk(&p, "reg PC C100\n"), "ok\n") == 0 && last_reg == ACORN_REG_PC);
+    CHECK(strncmp(talk(&p, "reg A 100\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "reg Q 1\n"), "err 2", 5) == 0);
+    is_paused = 0;
+    /* Disassembly. */
+    mem[0xC000] = 0xA9;
+    mem[0xC001] = 0x01;
+    mem[0xC002] = 0x20;
+    mem[0xC003] = 0x10;
+    mem[0xC004] = 0xC0;
+    {
+        const char *lines = "C000\tA9 01\tLDA #&01\nC002\t20 10 C0\tJSR &C010";
+        char want[128];
+
+        snprintf(want, sizeof want, "data %zu\n%s\n", strlen(lines), lines);
+        CHECK(strcmp(talk(&p, "dis C000 2\n"), want) == 0);
+    }
+    CHECK(strncmp(talk(&p, "dis C000 65\n"), "err 2", 5) == 0);
+}
+
 static void test_backpressure(void)
 {
     ctl_proto_t p;
@@ -420,6 +501,7 @@ int main(void)
     test_backpressure();
     test_elkulator();
     test_run_control();
+    test_debugger();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

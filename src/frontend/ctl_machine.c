@@ -134,6 +134,11 @@ static int cmd_watch(ctl_proto_t *p, int argc, char **argv)
     int rom = 0;
     int err;
 
+    if (argc >= 2 && (ctl_streq(argv[1], "add") || ctl_streq(argv[1], "del") ||
+                      ctl_streq(argv[1], "list") || ctl_streq(argv[1], "clear")))
+    {
+        return ctl_watch_extended(p, argc, argv);
+    }
     if (argc >= 2 && ctl_parse_hex(argv[1], &addr) == 0 && addr <= 0xFFFFu)
     {
         if (argc > 2 && ctl_streq(argv[argc - 1], "rom"))

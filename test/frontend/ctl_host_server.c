@@ -88,6 +88,12 @@ static int op_regs(void *user, ctl_regs_t *out)
     return 0;
 }
 
+static int op_set_reg(void *user, int reg, uint16_t value)
+{
+    (void)user;
+    return acorn_machine_set_reg(machine, reg, value) == 0 ? 0 : CTL_E_ARG;
+}
+
 static int op_peek(void *user, acorn_space_t space, int bank, uint32_t addr,
                    uint8_t *out, size_t len)
 {
@@ -229,6 +235,7 @@ static uint32_t op_now_ms(void *user)
 
 static const ctl_ops_t ops = {.info = op_info,
                               .regs = op_regs,
+                              .set_reg = op_set_reg,
                               .peek = op_peek,
                               .poke = op_poke,
                               .key = op_key,

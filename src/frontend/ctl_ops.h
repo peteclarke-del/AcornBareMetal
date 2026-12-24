@@ -55,6 +55,8 @@ typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
     int (*regs)(void *user, ctl_regs_t *out);
+    /* Write a register: A X Y S P PC. Only while stopped. */
+    int (*set_reg)(void *user, int reg, uint16_t value);
     int (*peek)(void *user, acorn_space_t space, int bank, uint32_t addr,
                 uint8_t *out, size_t len);
     int (*poke)(void *user, acorn_space_t space, int bank, uint32_t addr,

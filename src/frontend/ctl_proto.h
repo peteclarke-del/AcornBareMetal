@@ -17,7 +17,7 @@
 #define CTL_OUT_SIZE 16384
 /* Room kept free before a line is run: every ordinary reply fits in it, so
  * a command never has to wait half way through. */
-#define CTL_REPLY_RESERVE 1024
+#define CTL_REPLY_RESERVE 4096
 #define CTL_NONCE_HEX 32
 
 /* Error numbers in "err N text" replies. */
@@ -85,6 +85,10 @@ typedef struct
 /* Command tables, each ended by a NULL name. */
 extern const ctl_command_t ctl_machine_commands[];
 extern const ctl_command_t ctl_run_commands[];
+extern const ctl_command_t ctl_debug_commands[];
+
+/* watch add|del|list|clear, called by the Elkulator watch command. */
+int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv);
 
 struct ctl_proto
 {
@@ -150,6 +154,8 @@ int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
 /* Reply helpers for handlers. */
 int ctl_reply(ctl_proto_t *p, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
+/* "data N", then N raw bytes, then a newline. */
+int ctl_reply_data(ctl_proto_t *p, const void *data, size_t len);
 int ctl_reply_ok(ctl_proto_t *p);
 int ctl_reply_err(ctl_proto_t *p, int number, const char *text);
 

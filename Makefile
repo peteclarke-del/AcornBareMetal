@@ -225,9 +225,9 @@ $(DIS6502_TEST_BIN): test/frontend/dis6502_test.c src/frontend/dis6502.c src/fro
 ctl: $(CTL_TEST_BIN)
 	$(CTL_TEST_BIN)
 
-$(CTL_TEST_BIN): test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h Makefile
+$(CTL_TEST_BIN): test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_proto_test.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 debugtab: $(DEBUGTAB_TEST_BIN)
 	$(DEBUGTAB_TEST_BIN)
@@ -268,9 +268,9 @@ $(RFB_HOST_SERVER): test/frontend/rfb_host_server.c $(RFB_SOURCES) $(RFB_HEADERS
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/rfb_host_server.c $(RFB_SOURCES) -o $@ $(LDFLAGS)
 
-$(CTL_HOST_SERVER): test/frontend/ctl_host_server.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_bmp.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h src/frontend/ctl_bmp.h $(MACHINE_SOURCES) Makefile
+$(CTL_HOST_SERVER): test/frontend/ctl_host_server.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h src/frontend/ctl_bmp.h $(MACHINE_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_bmp.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)

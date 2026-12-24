@@ -26,6 +26,16 @@ class Client:
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.buf = b""
 
+    def data(self) -> list[str]:
+        """Read a `data N` payload and return its lines."""
+        head = self.line()
+        assert head.startswith("data "), head
+        size = int(head.split()[1])
+        while len(self.buf) < size + 1:
+            self.buf += self.sock.recv(4096)
+        text, self.buf = self.buf[:size], self.buf[size + 1:]
+        return text.decode().splitlines()
+
     def line(self) -> str:
         while b"\n" not in self.buf:
             data = self.sock.recv(4096)
@@ -157,6 +167,32 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(a.ask("resume"), "ok")
             self.assertEqual(a.line(), "! resumed")
             self.assertEqual(b.ask("status").split()[2], "state=running")
+
+    def test_breakpoint_and_registers(self) -> None:
+        for extra in ((), ("--electron",)):
+            loop = "C005"
+            port, _ = self.start(*extra)
+            c = self.client(port)
+            self.assertEqual(c.ask("events on"), "ok")
+            self.assertEqual(c.ask("pause"), "ok")
+            c.line()
+            self.assertEqual(c.ask(f"bp add {loop} if @70 == 5"), "ok id=1")
+            self.assertEqual(c.ask("resume"), "ok")
+            self.assertEqual(c.line(), "! resumed")
+            stop = c.line()
+            self.assertIn(f"reason=bp pc={loop} id=1", stop)
+            self.assertEqual(c.ask("peek 70 1"), "05")
+            self.assertEqual(c.ask("eval @70 + 1"), "ok value=6")
+            c.sock.sendall(b"bp list\n")
+            self.assertEqual(c.data()[0].split()[:2], ["id=1", f"addr={loop}"])
+            self.assertEqual(c.ask("reg X 7"), "ok")
+            self.assertEqual(c.ask("regs").split()[2], "07")
+            self.assertEqual(c.ask("reg PC C002"), "ok")
+            self.assertEqual(c.ask("regs").split()[0], "C002")
+            self.assertEqual(c.ask("bp del all"), "ok")
+            c.sock.sendall(b"dis C000 3\n")
+            self.assertEqual(c.data(), ["C000\tA2 00\tLDX #&00", "C002\tE8\tINX",
+                                       "C003\t86 70\tSTX &70"])
 
     def test_wait(self) -> None:
         port, _ = self.start()

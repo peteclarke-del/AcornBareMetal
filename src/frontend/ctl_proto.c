@@ -170,6 +170,20 @@ int ctl_reply(ctl_proto_t *p, const char *fmt, ...)
     return r;
 }
 
+int ctl_reply_data(ctl_proto_t *p, const void *data, size_t len)
+{
+    char head[32];
+    int n = snprintf(head, sizeof head, "data %zu\n", len);
+
+    if (len + (size_t)n + 1 > ctl_out_space(&p->out))
+    {
+        return -1;
+    }
+    ctl_out_put(&p->out, head, (size_t)n);
+    ctl_out_put(&p->out, data, len);
+    return ctl_out_put(&p->out, "\n", 1);
+}
+
 int ctl_reply_ok(ctl_proto_t *p)
 {
     return ctl_reply(p, "ok");
@@ -261,7 +275,8 @@ void ctl_proto_init(ctl_proto_t *p, const ctl_ops_t *ops, void *user,
 }
 
 static const ctl_command_t *const tables[] = {session_commands,
-                                              ctl_machine_commands, ctl_run_commands, NULL};
+                                              ctl_machine_commands, ctl_run_commands,
+                                              ctl_debug_commands, NULL};
 
 /* Arguments --------------------------------------------------------------*/
 

@@ -1,0 +1,459 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "ctl_proto.h"
+#include "dis6502.h"
+
+/* Debugger commands: eval, reg, dis, bp and the extended watch. */
+
+#define DIS_DEFAULT 16
+#define DIS_MAX 64
+#define LIST_MAX 3072
+
+static uint8_t eval_peek(void *user, uint16_t addr)
+{
+    ctl_proto_t *p = (ctl_proto_t *)user;
+    uint8_t v = 0;
+
+    if (p->ops->peek != NULL)
+    {
+        (void)p->ops->peek(p->user, ACORN_SPACE_CPU, 0, addr, &v, 1);
+    }
+    return v;
+}
+
+static int eval_context(ctl_proto_t *p, acorn_debug_ctx_t *c)
+{
+    ctl_regs_t r;
+
+    memset(c, 0, sizeof *c);
+    if (p->ops->regs == NULL || p->ops->regs(p->user, &r) != 0)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    c->pc = r.pc;
+    c->a = r.a;
+    c->x = r.x;
+    c->y = r.y;
+    c->s = r.s;
+    c->p = r.p;
+    c->rom_slot = r.rom;
+    c->user = p;
+    c->peek = eval_peek;
+    return 0;
+}
+
+static int join(char **argv, int from, int argc, char *out, size_t cap)
+{
+    size_t n = 0;
+
+    out[0] = '\0';
+    for (int i = from; i < argc; i++)
+    {
+        size_t len = strlen(argv[i]);
+
+        if (n + len + 2 > cap)
+        {
+            return -1;
+        }
+        if (i > from)
+        {
+            out[n++] = ' ';
+        }
+        memcpy(out + n, argv[i], len + 1);
+        n += len;
+    }
+    return 0;
+}
+
+static int cmd_eval(ctl_proto_t *p, int argc, char **argv)
+{
+    char text[ACORN_DEBUG_MAX_COND + 1];
+    acorn_expr_t e;
+    acorn_debug_ctx_t c;
+    int err;
+
+    if (argc < 2 || join(argv, 1, argc, text, sizeof text) != 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "eval EXPR");
+    }
+    if (acorn_expr_parse(text, &e) != 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "bad expression");
+    }
+    err = eval_context(p, &c);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    return ctl_reply(p, "ok value=%X", (unsigned)acorn_expr_eval(&e, &c));
+}
+
+static int cmd_reg(ctl_proto_t *p, int argc, char **argv)
+{
+    static const struct
+    {
+        const char *name;
+        int reg;
+    } regs[] = {{"a", ACORN_REG_A}, {"x", ACORN_REG_X}, {"y", ACORN_REG_Y},
+                {"s", ACORN_REG_S}, {"p", ACORN_REG_P}, {"pc", ACORN_REG_PC}};
+    uint32_t value;
+    ctl_info_t info;
+    int err;
+
+    if (argc != 3 || ctl_parse_hex(argv[2], &value) != 0 || value > 0xFFFFu)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "reg A|X|Y|S|P|PC VALUE");
+    }
+    memset(&info, 0, sizeof info);
+    if (p->ops->info != NULL)
+    {
+        p->ops->info(p->user, &info);
+    }
+    if (info.paused == 0)
+    {
+        return ctl_reply_err(p, CTL_E_NOT_PAUSED, NULL);
+    }
+    for (size_t i = 0; i < sizeof regs / sizeof regs[0]; i++)
+    {
+        if (ctl_streq(argv[1], regs[i].name))
+        {
+            if (regs[i].reg != ACORN_REG_PC && value > 0xFFu)
+            {
+                return ctl_reply_err(p, CTL_E_ARG, "value too big");
+            }
+            err = p->ops->set_reg == NULL
+                      ? CTL_E_NO_MACHINE
+                      : p->ops->set_reg(p->user, regs[i].reg, (uint16_t)value);
+            return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
+        }
+    }
+    return ctl_reply_err(p, CTL_E_ARG, "unknown register");
+}
+
+static int cmd_dis(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_space_t space;
+    int bank;
+    uint32_t addr;
+    uint32_t count = DIS_DEFAULT;
+    uint32_t base = 0;
+    char out[DIS_MAX * 48];
+    size_t used = 0;
+    ctl_info_t info;
+    int err;
+
+    if (argc < 2 || argc > 3 ||
+        (argc == 3 && (ctl_parse_dec(argv[2], &count) != 0 || count == 0 ||
+                       count > DIS_MAX)))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "dis [SPACE:]ADDR [N]");
+    }
+    err = ctl_parse_address(argv[1], &space, &bank, &addr);
+    if (err != 0 || p->ops->peek == NULL)
+    {
+        return ctl_reply_err(p, err != 0 ? err : CTL_E_NO_MACHINE, NULL);
+    }
+    memset(&info, 0, sizeof info);
+    info.cpu = "6502";
+    if (p->ops->info != NULL)
+    {
+        p->ops->info(p->user, &info);
+    }
+    base = space == ACORN_SPACE_ROM ? 0x8000u : space == ACORN_SPACE_MOS ? 0xC000u : 0;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uint8_t bytes[3] = {0, 0, 0};
+        char text[40];
+        int len;
+        int got = 0;
+
+        for (int want = 3; want > 0 && got == 0; want--)
+        {
+            if (p->ops->peek(p->user, space, bank, addr, bytes, (size_t)want) == 0)
+            {
+                got = want;
+            }
+        }
+        if (got == 0)
+        {
+            break;
+        }
+        len = dis6502(info.cpu != NULL && ctl_streq(info.cpu, "65c02")
+                          ? DIS_65C12
+                          : DIS_NMOS,
+                      (uint16_t)(base + addr), bytes, text, sizeof text, NULL);
+        if (len > got)
+        {
+            len = got;
+        }
+        used += (size_t)snprintf(out + used, sizeof out - used, "%04X\t",
+                                 (unsigned)(base + addr) & 0xFFFFu);
+        for (int k = 0; k < len; k++)
+        {
+            used += (size_t)snprintf(out + used, sizeof out - used, "%s%02X",
+                                     k > 0 ? " " : "", bytes[k]);
+        }
+        used += (size_t)snprintf(out + used, sizeof out - used, "\t%s\n", text);
+        addr += (uint32_t)len;
+    }
+    if (used > 0)
+    {
+        used--; /* the payload's own trailing newline ends the last line */
+    }
+    return ctl_reply_data(p, out, used);
+}
+
+/* Breakpoints and watches -------------------------------------------------*/
+
+static int debug_error(ctl_proto_t *p, int code)
+{
+    switch (code)
+    {
+    case ACORN_DEBUG_E_FULL: return ctl_reply_err(p, CTL_E_BUSY, "table full");
+    case ACORN_DEBUG_E_EXPR: return ctl_reply_err(p, CTL_E_ARG, "bad condition");
+    case ACORN_DEBUG_E_NONE: return ctl_reply_err(p, CTL_E_NOT_FOUND, "no such id");
+    default: return ctl_reply_err(p, CTL_E_ARG, NULL);
+    }
+}
+
+static acorn_debug_t *table(ctl_proto_t *p)
+{
+    return p->ops->debug != NULL ? p->ops->debug(p->user) : NULL;
+}
+
+/* key=N options: returns 1 and the number when arg starts with key=. */
+static int option(const char *arg, const char *key, uint32_t *out)
+{
+    size_t n = strlen(key);
+
+    return strncmp(arg, key, n) == 0 && arg[n] == '=' &&
+           ctl_parse_dec(arg + n + 1, out) == 0;
+}
+
+static int bp_add(ctl_proto_t *p, acorn_debug_t *d, int argc, char **argv)
+{
+    uint32_t addr;
+    uint32_t n;
+    uint32_t bank = (uint32_t)-1;
+    uint32_t ignore = 0;
+    int temp = 0;
+    char cond[ACORN_DEBUG_MAX_COND + 1] = "";
+    int id;
+
+    if (argc < 3 || ctl_parse_hex(argv[2], &addr) != 0 || addr > 0xFFFFu)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "bp add ADDR [bank=N] [temp] [ignore=N] [if EXPR]");
+    }
+    for (int i = 3; i < argc; i++)
+    {
+        if (ctl_streq(argv[i], "if"))
+        {
+            if (join(argv, i + 1, argc, cond, sizeof cond) != 0)
+            {
+                return ctl_reply_err(p, CTL_E_LONG, "condition too long");
+            }
+            break;
+        }
+        if (ctl_streq(argv[i], "temp"))
+        {
+            temp = 1;
+        }
+        else if (option(argv[i], "bank", &n) && n < 16u)
+        {
+            bank = n;
+        }
+        else if (option(argv[i], "ignore", &ignore))
+        {
+        }
+        else
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "bad option");
+        }
+    }
+    id = acorn_debug_bp_add(d, (uint16_t)addr, (int)bank, cond, temp, ignore);
+    return id > 0 ? ctl_reply(p, "ok id=%d", id) : debug_error(p, id);
+}
+
+static int bp_list(ctl_proto_t *p, acorn_debug_t *d)
+{
+    char out[LIST_MAX];
+    size_t used = 0;
+
+    for (int i = 0;; i++)
+    {
+        const acorn_breakpoint_t *b = acorn_debug_bp_at(d, i);
+
+        if (b == NULL || used + 160 > sizeof out)
+        {
+            break;
+        }
+        used += (size_t)snprintf(out + used, sizeof out - used, "id=%d addr=%04X", b->id, b->addr);
+        if (b->bank >= 0)
+        {
+            used += (size_t)snprintf(out + used, sizeof out - used, " bank=%d", b->bank);
+        }
+        if (b->has_cond != 0)
+        {
+            used += (size_t)snprintf(out + used, sizeof out - used, " cond=%s", b->cond);
+        }
+        used += (size_t)snprintf(out + used, sizeof out - used, " hits=%u on=%d\n",
+                                 (unsigned)b->hits, b->enabled != 0);
+    }
+    return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+}
+
+static int delete_all(acorn_debug_t *d, int watches)
+{
+    for (;;)
+    {
+        const acorn_breakpoint_t *b = watches ? NULL : acorn_debug_bp_at(d, 0);
+        const acorn_watchpoint_t *w = watches ? acorn_debug_watch_at(d, 0) : NULL;
+
+        if (b == NULL && w == NULL)
+        {
+            return 0;
+        }
+        acorn_debug_delete(d, b != NULL ? b->id : w->id);
+    }
+}
+
+static int enable_or_delete(ctl_proto_t *p, acorn_debug_t *d, int argc,
+                            char **argv, int watches)
+{
+    uint32_t id;
+    int r;
+
+    if (argc != 3)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "ID");
+    }
+    if (ctl_streq(argv[1], "del") && ctl_streq(argv[2], "all"))
+    {
+        delete_all(d, watches);
+        return ctl_reply_ok(p);
+    }
+    if (ctl_parse_dec(argv[2], &id) != 0 || id == 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "bad id");
+    }
+    r = ctl_streq(argv[1], "del") ? acorn_debug_delete(d, (int)id)
+                                  : acorn_debug_enable(d, (int)id, ctl_streq(argv[1], "enable"));
+    return r == 0 ? ctl_reply_ok(p) : debug_error(p, r);
+}
+
+static int cmd_bp(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_debug_t *d = table(p);
+
+    if (d == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    if (argc >= 2 && ctl_streq(argv[1], "add"))
+    {
+        return bp_add(p, d, argc, argv);
+    }
+    if (argc == 2 && ctl_streq(argv[1], "list"))
+    {
+        return bp_list(p, d);
+    }
+    if (argc >= 2 && (ctl_streq(argv[1], "del") || ctl_streq(argv[1], "enable") ||
+                      ctl_streq(argv[1], "disable")))
+    {
+        return enable_or_delete(p, d, argc, argv, 0);
+    }
+    return ctl_reply_err(p, CTL_E_ARG, "bp add|del|list|enable|disable");
+}
+
+int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_debug_t *d = table(p);
+    uint32_t addr;
+    uint32_t len = 1;
+    uint32_t n;
+    uint32_t bank = (uint32_t)-1;
+    int kind = 0;
+    int rom = 0;
+    int id;
+
+    if (d == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    if (ctl_streq(argv[1], "clear"))
+    {
+        delete_all(d, 1);
+        return ctl_reply_ok(p);
+    }
+    if (ctl_streq(argv[1], "del"))
+    {
+        return enable_or_delete(p, d, argc, argv, 1);
+    }
+    if (ctl_streq(argv[1], "list"))
+    {
+        char out[LIST_MAX];
+        size_t used = 0;
+
+        for (int i = 0;; i++)
+        {
+            const acorn_watchpoint_t *w = acorn_debug_watch_at(d, i);
+
+            if (w == NULL || used + 160 > sizeof out)
+            {
+                break;
+            }
+            used += (size_t)snprintf(
+                out + used, sizeof out - used,
+                "id=%d addr=%04X len=%u kind=%s%s%s hits=%u on=%d\n", w->id,
+                w->addr, w->len,
+                w->kind == (ACORN_WATCH_READ | ACORN_WATCH_WRITE) ? "rw"
+                : w->kind == ACORN_WATCH_READ                     ? "r"
+                                                                  : "w",
+                w->rom_only != 0 ? " rom=1" : "", w->log_only != 0 ? " log=1" : "",
+                (unsigned)w->hits, w->enabled != 0);
+        }
+        return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+    }
+    if (argc < 4 || ctl_parse_hex(argv[2], &addr) != 0 || addr > 0xFFFFu)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "watch add ADDR [LEN] r|w|rw [rom] [bank=N]");
+    }
+    for (int i = 3; i < argc; i++)
+    {
+        if (ctl_streq(argv[i], "r"))
+        {
+            kind = ACORN_WATCH_READ;
+        }
+        else if (ctl_streq(argv[i], "w"))
+        {
+            kind = ACORN_WATCH_WRITE;
+        }
+        else if (ctl_streq(argv[i], "rw"))
+        {
+            kind = ACORN_WATCH_READ | ACORN_WATCH_WRITE;
+        }
+        else if (ctl_streq(argv[i], "rom"))
+        {
+            rom = 1;
+        }
+        else if (option(argv[i], "bank", &n) && n < 16u)
+        {
+            bank = n;
+        }
+        else if (ctl_parse_dec(argv[i], &len) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "bad option");
+        }
+    }
+    if (kind == 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "say r, w or rw");
+    }
+    id = acorn_debug_watch_add(d, (uint16_t)addr, (uint16_t)len, kind, rom, (int)bank, 0);
+    return id > 0 ? ctl_reply(p, "ok id=%d", id) : debug_error(p, id);
+}
+
+const ctl_command_t ctl_debug_commands[] = {
+    {"eval", cmd_eval, 0}, {"reg", cmd_reg, 0}, {"dis", cmd_dis, 0},
+    {"bp", cmd_bp, 0},     {NULL, NULL, 0}};
