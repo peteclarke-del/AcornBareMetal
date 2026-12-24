@@ -1228,6 +1228,12 @@ boolean CKernel::Initialize(void)
         }
     }
 #endif
+    if (!bOK && bbc_boot_active()) {
+        static const char msg[] = "kernel: start-up failed\r\n";
+
+        bbc_boot_end();
+        write_all_console(msg, sizeof(msg) - 1u);
+    }
     return bOK;
 }
 
@@ -1286,6 +1292,8 @@ static void log_board(void)
                    board.arm_min_mhz, board.arm_max_mhz, board.usb,
                    board.network);
     if (!board.matches_build) {
+        /* A fault: the whole text, not a status line. */
+        bbc_boot_end();
         console_printf("board: this image is built for the Pi %u but the SoC "
                        "is %s; use the kernel for this board",
                        board.build, board.soc);
