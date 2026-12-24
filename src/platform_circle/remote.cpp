@@ -321,12 +321,19 @@ static int wifi_configured(void)
 static CBcm4343Device *s_wlan;
 
 /* The driver picks one of these sets by chip and fails inside the Plan 9
- * layer when a file of the set is missing, so check them first. A set counts
+ * layer when a file of the set is missing, so check them first. The 43455
+ * set has its own names on the Pi 5 and Pi 500. A set counts
  * when its .bin is present; every counted set needs its other two files. */
 static int wifi_firmware_complete(void)
 {
     static const char *const bases[] = {
-        "brcmfmac43430-sdio", "brcmfmac43455-sdio", "brcmfmac43456-sdio"};
+        "brcmfmac43430-sdio",
+#if RASPPI <= 4
+        "brcmfmac43455-sdio",
+#else
+        "brcmfmac43455-sdio.raspberrypi,5-model-b",
+#endif
+        "brcmfmac43456-sdio"};
     static const char *const others[] = {".clm_blob", ".txt"};
     FILINFO info;
     CString path;
