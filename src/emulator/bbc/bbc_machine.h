@@ -191,6 +191,9 @@ int bbc_machine_poke(bbc_machine_t *machine, acorn_space_t space, int bank,
  * runs its ordinary loop. */
 acorn_debug_t *bbc_machine_debug_enable(bbc_machine_t *machine);
 void bbc_machine_debug_disable(bbc_machine_t *machine);
+/* Write a CPU register (ACORN_REG_*) while the machine is stopped before an
+ * instruction. Returns 0, or -1 for an unknown register. */
+int bbc_machine_set_reg(bbc_machine_t *machine, int reg, uint16_t value);
 /* The registers and memory view at the instruction the machine stopped before. */
 void bbc_machine_debug_context(const bbc_machine_t *machine,
                                 acorn_debug_ctx_t *ctx);

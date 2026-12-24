@@ -1297,6 +1297,28 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     bbc_sound_catch_up(machine);
 }
 
+int bbc_machine_set_reg(bbc_machine_t *m, int reg, uint16_t value)
+{
+    if (m == NULL)
+    {
+        return -1;
+    }
+    switch (reg)
+    {
+    case ACORN_REG_A: qe6502_set_a(&m->cpu, (uint8_t)value); break;
+    case ACORN_REG_X: qe6502_set_x(&m->cpu, (uint8_t)value); break;
+    case ACORN_REG_Y: qe6502_set_y(&m->cpu, (uint8_t)value); break;
+    case ACORN_REG_S: qe6502_set_s(&m->cpu, (uint8_t)value); break;
+    case ACORN_REG_P: qe6502_set_p(&m->cpu, (uint8_t)value); break;
+    case ACORN_REG_PC:
+        /* Restart the fetch at the new address. */
+        m->tick = qe6502_goto(&m->cpu, value);
+        break;
+    default: return -1;
+    }
+    return 0;
+}
+
 void bbc_machine_debug_context(const bbc_machine_t *m, acorn_debug_ctx_t *ctx)
 {
     debug_context(m, m->tick.address, ctx);

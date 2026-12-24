@@ -210,6 +210,32 @@ static void test_field_resume(acorn_kind_t kind)
     acorn_machine_destroy(b);
 }
 
+/* Registers written at a stop are what the next instruction sees. */
+static void test_set_reg(acorn_kind_t kind)
+{
+    acorn_machine_t *m = routine_machine(kind);
+    acorn_debug_t *d = acorn_machine_debug_enable(m);
+    acorn_debug_ctx_t r;
+    acorn_stop_t s;
+
+    acorn_debug_bp_add(d, 0xC002, -1, NULL, 1, 0);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP);
+    CHECK(acorn_machine_set_reg(m, ACORN_REG_X, 0x42) == 0);
+    CHECK(acorn_machine_set_reg(m, ACORN_REG_A, 0x11) == 0);
+    acorn_machine_regs(m, &r);
+    CHECK(r.x == 0x42 && r.a == 0x11 && r.pc == 0xC002);
+    /* Jump over the JSR: the next stop is the INX. */
+    CHECK(acorn_machine_set_reg(m, ACORN_REG_PC, 0xC005) == 0);
+    acorn_debug_step(d, 1);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC006);
+    acorn_machine_regs(m, &r);
+    CHECK(r.x == 0x43);
+    CHECK(acorn_machine_set_reg(m, 99, 0) != 0);
+    acorn_machine_destroy(m);
+}
+
 static void test_step(void)
 {
     bbc_machine_t *m = make();
@@ -526,6 +552,8 @@ int main(void)
     test_elk_jam();
     test_field_resume(ACORN_BBC);
     test_field_resume(ACORN_ELECTRON);
+    test_set_reg(ACORN_BBC);
+    test_set_reg(ACORN_ELECTRON);
     test_step_over_out(ACORN_BBC);
     test_step_over_out(ACORN_ELECTRON);
     if (failures != 0)

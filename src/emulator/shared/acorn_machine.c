@@ -521,3 +521,9 @@ void acorn_machine_regs(const acorn_machine_t *m, acorn_debug_ctx_t *regs)
            elk_machine_debug_context(m->elk, regs));
     regs->pc = acorn_machine_pc(m);
 }
+
+int acorn_machine_set_reg(acorn_machine_t *m, int reg, uint16_t value)
+{
+    return EITHER(m, bbc_machine_set_reg(m->bbc, reg, value),
+                  elk_machine_set_reg(m->elk, reg, value));
+}

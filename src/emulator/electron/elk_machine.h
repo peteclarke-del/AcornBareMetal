@@ -150,6 +150,9 @@ int elk_machine_poke(elk_machine_t *machine, acorn_space_t space, int bank,
  * stop inside run_field is resumed by the next run_field call. */
 acorn_debug_t *elk_machine_debug_enable(elk_machine_t *machine);
 void elk_machine_debug_disable(elk_machine_t *machine);
+/* Write a CPU register (ACORN_REG_*) while the machine is stopped before an
+ * instruction. Returns 0, or -1 for an unknown register. */
+int elk_machine_set_reg(elk_machine_t *machine, int reg, uint16_t value);
 /* The registers and memory view at the instruction the machine stopped before. */
 void elk_machine_debug_context(const elk_machine_t *machine,
                                 acorn_debug_ctx_t *ctx);

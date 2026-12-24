@@ -129,6 +129,17 @@ typedef struct
     uint8_t value; /* watch: the byte written, or read */
 } acorn_stop_t;
 
+/* CPU registers a debugger can write. */
+enum
+{
+    ACORN_REG_A,
+    ACORN_REG_X,
+    ACORN_REG_Y,
+    ACORN_REG_S,
+    ACORN_REG_P,
+    ACORN_REG_PC
+};
+
 enum
 {
     ACORN_UNTIL_OVER = 1,
