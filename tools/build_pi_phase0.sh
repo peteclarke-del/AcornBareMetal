@@ -146,6 +146,7 @@ OBJS := \\
 	src/emulator/electron/elk_machine.o \\
 	src/emulator/electron/elk_exp.o \\
 	src/emulator/electron/elk_ap5.o \\
+	src/emulator/electron/elk_sd.o \\
 	src/emulator/shared/tape.o \\
 	src/emulator/electron/elk_ula.o \\
 	src/emulator/electron/elk_tape.o \\
