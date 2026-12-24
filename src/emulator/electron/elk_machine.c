@@ -1001,6 +1001,105 @@ uint8_t elk_machine_peek_memory(const elk_machine_t *m, uint16_t addr)
     return m != NULL ? mem_read((elk_machine_t *)m, addr, 0) : 0xFFu;
 }
 
+static uint8_t *elk_space_array(const elk_machine_t *m, acorn_space_t space,
+                                int bank, size_t *size, int *rom)
+{
+    *rom = 0;
+    *size = ELK_ROM_SIZE;
+    switch (space)
+    {
+    case ACORN_SPACE_RAM:
+        *size = sizeof(m->ram);
+        return bank == 0 ? (uint8_t *)m->ram
+                         : bank == 1 ? (uint8_t *)m->sram : NULL;
+    case ACORN_SPACE_ROM:
+        if (bank < 0 || bank >= ELK_SLOT_COUNT)
+        {
+            return NULL;
+        }
+        if (bank == 10 || bank == 11)
+        {
+            *rom = 1;
+            return (uint8_t *)m->basic;
+        }
+        if (m->slot_kind[bank] == 0u)
+        {
+            return NULL;
+        }
+        *rom = m->slot_kind[bank] != 2u;
+        return (uint8_t *)m->slot[bank];
+    case ACORN_SPACE_MOS:
+        *rom = 1;
+        return bank == 0 ? (uint8_t *)m->os : NULL;
+    default:
+        return NULL;
+    }
+}
+
+int elk_machine_peek(const elk_machine_t *m, acorn_space_t space, int bank,
+                     uint32_t addr, uint8_t *out, size_t len)
+{
+    size_t size;
+    int rom;
+    const uint8_t *array;
+
+    if (m == NULL || out == NULL)
+    {
+        return -1;
+    }
+    if (space == ACORN_SPACE_CPU)
+    {
+        if (bank != 0 || (size_t)addr + len > 0x10000u)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            out[i] = elk_machine_peek_memory(m, (uint16_t)(addr + i));
+        }
+        return 0;
+    }
+    array = elk_space_array(m, space, bank, &size, &rom);
+    if (array == NULL || (size_t)addr + len > size)
+    {
+        return -1;
+    }
+    memcpy(out, array + addr, len);
+    return 0;
+}
+
+int elk_machine_poke(elk_machine_t *m, acorn_space_t space, int bank,
+                     uint32_t addr, const uint8_t *in, size_t len)
+{
+    size_t size;
+    int rom;
+    uint8_t *array;
+
+    if (m == NULL || in == NULL)
+    {
+        return -1;
+    }
+    if (space == ACORN_SPACE_CPU)
+    {
+        if (bank != 0 || (size_t)addr + len > 0x10000u)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            mem_write(m, (uint16_t)(addr + i), in[i]);
+        }
+        return 0;
+    }
+    array = elk_space_array(m, space, bank, &size, &rom);
+    if (array == NULL || rom != 0 || (size_t)addr + len > size)
+    {
+        return -1;
+    }
+    memcpy(array + addr, in, len);
+    return 0;
+}
+
 uint16_t elk_machine_pc(const elk_machine_t *m)
 {
     return m != NULL ? qe6502_get_pc(&m->cpu) : 0;

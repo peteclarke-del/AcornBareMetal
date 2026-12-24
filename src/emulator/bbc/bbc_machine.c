@@ -1312,6 +1312,109 @@ uint32_t bbc_machine_field_count(const bbc_machine_t *machine)
     return machine != NULL ? machine->fields : 0u;
 }
 
+/* The array behind a memory space, or NULL; *size is its length. */
+static uint8_t *bbc_space_array(const bbc_machine_t *m, acorn_space_t space,
+                                int bank, size_t *size, int *rom)
+{
+    int plus = m->model == BBC_MODEL_BPLUS || m->model == BBC_MODEL_MASTER128;
+
+    *rom = 0;
+    switch (space)
+    {
+    case ACORN_SPACE_RAM:
+        *size = sizeof(m->base);
+        return bank == 0 ? (uint8_t *)m->base : NULL;
+    case ACORN_SPACE_SHADOW:
+        *size = sizeof(m->lynne);
+        return plus && bank == 0 ? (uint8_t *)m->lynne : NULL;
+    case ACORN_SPACE_ANDY:
+        *size = sizeof(m->andy);
+        return plus && bank == 0 ? (uint8_t *)m->andy : NULL;
+    case ACORN_SPACE_HAZEL:
+        *size = sizeof(m->hazel);
+        return plus && bank == 0 ? (uint8_t *)m->hazel : NULL;
+    case ACORN_SPACE_ROM:
+        *size = BBC_MACHINE_ROM_SIZE;
+        if (bank < 0 || bank >= BBC_MACHINE_SLOT_COUNT ||
+            m->slot_kind[bank] == SLOT_ABSENT)
+        {
+            return NULL;
+        }
+        *rom = m->slot_kind[bank] != SLOT_RAM;
+        return (uint8_t *)m->slots[bank];
+    case ACORN_SPACE_MOS:
+        *size = BBC_MACHINE_ROM_SIZE;
+        *rom = 1;
+        return bank == 0 ? (uint8_t *)m->system_rom : NULL;
+    default:
+        return NULL;
+    }
+}
+
+int bbc_machine_peek(const bbc_machine_t *m, acorn_space_t space, int bank,
+                     uint32_t addr, uint8_t *out, size_t len)
+{
+    size_t size;
+    int rom;
+    const uint8_t *array;
+
+    if (m == NULL || out == NULL)
+    {
+        return -1;
+    }
+    if (space == ACORN_SPACE_CPU)
+    {
+        if (bank != 0 || (size_t)addr + len > 0x10000u)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            out[i] = bbc_machine_peek_memory(m, (uint16_t)(addr + i));
+        }
+        return 0;
+    }
+    array = bbc_space_array(m, space, bank, &size, &rom);
+    if (array == NULL || (size_t)addr + len > size)
+    {
+        return -1;
+    }
+    memcpy(out, array + addr, len);
+    return 0;
+}
+
+int bbc_machine_poke(bbc_machine_t *m, acorn_space_t space, int bank,
+                     uint32_t addr, const uint8_t *in, size_t len)
+{
+    size_t size;
+    int rom;
+    uint8_t *array;
+
+    if (m == NULL || in == NULL)
+    {
+        return -1;
+    }
+    if (space == ACORN_SPACE_CPU)
+    {
+        if (bank != 0 || (size_t)addr + len > 0x10000u)
+        {
+            return -1;
+        }
+        for (size_t i = 0; i < len; i++)
+        {
+            mem_write(m, (uint16_t)(addr + i), in[i]);
+        }
+        return 0;
+    }
+    array = bbc_space_array(m, space, bank, &size, &rom);
+    if (array == NULL || rom != 0 || (size_t)addr + len > size)
+    {
+        return -1;
+    }
+    memcpy(array + addr, in, len);
+    return 0;
+}
+
 uint16_t bbc_machine_pc(const bbc_machine_t *machine)
 {
     return machine != NULL ? qe6502_get_pc(&machine->cpu) : 0;

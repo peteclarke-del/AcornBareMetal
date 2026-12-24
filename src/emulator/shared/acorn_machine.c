@@ -362,6 +362,22 @@ uint8_t acorn_machine_peek_memory(const acorn_machine_t *m, uint16_t addr)
                   elk_machine_peek_memory(m->elk, addr));
 }
 
+int acorn_machine_peek(const acorn_machine_t *m, acorn_space_t space,
+                       int bank, uint32_t addr, uint8_t *out, size_t len)
+{
+    return m != NULL ? EITHER(m, bbc_machine_peek(m->bbc, space, bank, addr, out, len),
+                              elk_machine_peek(m->elk, space, bank, addr, out, len))
+                     : -1;
+}
+
+int acorn_machine_poke(acorn_machine_t *m, acorn_space_t space, int bank,
+                       uint32_t addr, const uint8_t *in, size_t len)
+{
+    return m != NULL ? EITHER(m, bbc_machine_poke(m->bbc, space, bank, addr, in, len),
+                              elk_machine_poke(m->elk, space, bank, addr, in, len))
+                     : -1;
+}
+
 uint16_t acorn_machine_pc(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_pc(m->bbc), elk_machine_pc(m->elk));

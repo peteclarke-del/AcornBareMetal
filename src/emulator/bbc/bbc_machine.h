@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "acorn_space.h"
 #include "bbc_video.h"
 #include "mmc_volume.h"
 
@@ -178,6 +179,13 @@ int bbc_machine_attach_mmb(bbc_machine_t *machine,
                            const mmc_backing_t *backing, int writable);
 void bbc_machine_detach_mmb(bbc_machine_t *machine);
 uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr);
+/* Memory access by space (acorn_space.h). Return 0, or -1 when the space,
+ * bank or range does not exist. Writes to a ROM slot succeed only for RAM
+ * slots; the CPU space writes through the normal bus path. */
+int bbc_machine_peek(const bbc_machine_t *machine, acorn_space_t space,
+                     int bank, uint32_t addr, uint8_t *out, size_t len);
+int bbc_machine_poke(bbc_machine_t *machine, acorn_space_t space, int bank,
+                     uint32_t addr, const uint8_t *in, size_t len);
 uint16_t bbc_machine_pc(const bbc_machine_t *machine);
 uint8_t bbc_machine_s(const bbc_machine_t *machine);
 

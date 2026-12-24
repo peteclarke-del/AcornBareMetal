@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "acorn_space.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "elk_machine.h"
@@ -124,6 +125,13 @@ int acorn_machine_text_contains(const acorn_machine_t *machine,
                                 const char *text);
 uint8_t acorn_machine_peek_memory(const acorn_machine_t *machine,
                                   uint16_t addr);
+/* Read or write a run of bytes in one memory space (acorn_space.h). Returns 0,
+ * or -1 for a space, bank or range the machine does not have. The CPU space
+ * is the view acorn_machine_peek_memory gives; its writes take the bus path. */
+int acorn_machine_peek(const acorn_machine_t *machine, acorn_space_t space,
+                       int bank, uint32_t addr, uint8_t *out, size_t len);
+int acorn_machine_poke(acorn_machine_t *machine, acorn_space_t space,
+                       int bank, uint32_t addr, const uint8_t *in, size_t len);
 uint16_t acorn_machine_pc(const acorn_machine_t *machine);
 uint8_t acorn_machine_s(const acorn_machine_t *machine);
 

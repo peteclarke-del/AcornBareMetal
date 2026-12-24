@@ -141,6 +141,10 @@ void elk_machine_text_snapshot(const elk_machine_t *machine, char *out,
 int elk_machine_text_contains(const elk_machine_t *machine, const char *text);
 
 uint8_t elk_machine_peek_memory(const elk_machine_t *machine, uint16_t addr);
+int elk_machine_peek(const elk_machine_t *machine, acorn_space_t space,
+                     int bank, uint32_t addr, uint8_t *out, size_t len);
+int elk_machine_poke(elk_machine_t *machine, acorn_space_t space, int bank,
+                     uint32_t addr, const uint8_t *in, size_t len);
 uint16_t elk_machine_pc(const elk_machine_t *machine);
 uint8_t elk_machine_s(const elk_machine_t *machine);
 
