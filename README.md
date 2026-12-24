@@ -101,7 +101,10 @@ menu switches between them.
   scans the card (the `roms` folder, or the one `rom_folder` names in
   `config/acorn.ini`, and the folders below it, the card's root
   and the folders of the configured ROMs) and lists the system, character and
-  sideways ROM images it finds by their titles; "Sideways ROMs/RAM" shows what
+  sideways ROM images it finds by their titles. `roms/INDEX.TXT`, which the
+  card builder writes, holds what is known about each ROM, so only files not in
+  it are read; the Pi rewrites it when it finds new ones. Long scans show a
+  status line and keep the remote display served; "Sideways ROMs/RAM" shows what
   each slot holds and which slots take a ROM, RAM or neither. "Insert a
   ROM" picks a detected sideways ROM first and then asks which slot to put it
   in, showing what each slot would replace. Only ROMs known to work on the

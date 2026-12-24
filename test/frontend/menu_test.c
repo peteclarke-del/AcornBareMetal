@@ -3,6 +3,7 @@
 #include "bbc_menu.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -116,10 +117,24 @@ static void fake_image(int image, uint8_t *buf, size_t cap)
     }
 }
 
+/* The ROM index the card holds, if any, and how many files were read. */
+static char *index_file;
+static size_t index_size;
+static int image_reads;
+
 static int fake_read(void *context, const char *path, uint8_t *buf,
                      size_t cap, size_t *len)
 {
     (void)context;
+    if (strcmp(path, "roms/INDEX.TXT") == 0) {
+        if (index_file == NULL) {
+            return -1;
+        }
+        *len = index_size < cap ? index_size : cap;
+        memcpy(buf, index_file, *len);
+        return 0;
+    }
+    image_reads++;
     for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
         char full[128];
 
@@ -1048,6 +1063,41 @@ static void test_busy(void)
     CHECK(busy_done == 1);
 }
 
+static void test_rom_index(void)
+{
+    char *text;
+    size_t len = 0;
+    const char *path = NULL;
+    int first;
+
+    /* With no index, the scan reads the ROMs and asks for one to be written. */
+    open_menu();
+    image_reads = 0;
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    choose("Insert a ROM");
+    first = image_reads;
+    CHECK(first > 0);
+    text = bbc_menu_take_index(&menu, &len, &path);
+    CHECK(text != NULL && len > 20 && strcmp(path, "roms/INDEX.TXT") == 0);
+    CHECK(strncmp(text, "ACORN ROM INDEX 1\n", 18) == 0);
+    CHECK(bbc_menu_take_index(&menu, &len, &path) == NULL);
+    /* With the index on the card, only what it does not hold is read, and
+     * nothing is written. */
+    index_file = text;
+    index_size = len;
+    open_menu();
+    image_reads = 0;
+    choose("ROMs and RAM");
+    choose("Sideways ROMs/RAM");
+    choose("Insert a ROM");
+    CHECK(image_reads < first);
+    CHECK(has_row("DFS 2.26", "DFS226.ROM"));
+    CHECK(bbc_menu_take_index(&menu, &len, &path) == NULL);
+    index_file = NULL;
+    free(text);
+}
+
 static void test_navigation(void)
 {
     open_menu();
@@ -1265,6 +1315,7 @@ int main(void)
     test_compatibility();
     test_apply_without_scan();
     test_busy();
+    test_rom_index();
     test_incompatible_configured();
     test_message_box();
     test_usb_keys();

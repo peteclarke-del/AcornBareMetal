@@ -13,6 +13,8 @@
 
 #include <stddef.h>
 
+/* Its file name, in the ROM folder. */
+#define BBC_ROMINDEX_FILE "INDEX.TXT"
 #define BBC_ROMINDEX_HEADER "ACORN ROM INDEX 1"
 
 /* Replace the entries of scan with those in text. Returns 0, or -1 if text

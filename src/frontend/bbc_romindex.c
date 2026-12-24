@@ -146,8 +146,12 @@ int bbc_romindex_parse(bbc_romscan_t *scan, const char *text, size_t len)
     while (pos < len)
     {
         char line[BBC_ROMSCAN_PATH + 160];
-        const char *end = memchr(text + pos, '\n', len - pos);
-        size_t n = end != NULL ? (size_t)(end - (text + pos)) : len - pos;
+        size_t n = 0;
+
+        while (pos + n < len && text[pos + n] != '\n')
+        {
+            n++;
+        }
 
         if (n < sizeof(line))
         {

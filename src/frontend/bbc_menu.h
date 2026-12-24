@@ -141,6 +141,9 @@ typedef struct
     /* Allocated by the first scan and freed when the menu opens again. */
     bbc_romscan_t *scan;
     int scanned;
+    /* The ROM index on the card has changed and is to be written back. */
+    int index_dirty;
+    char index_path[BBC_CONFIG_PATH_MAX];
     bbc_menu_busy_fn busy;
     void *busy_context;
     /* Indexes into the scan, allocated when a ROM list opens. */
@@ -172,6 +175,10 @@ void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
 void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
                          void *context);
 void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context);
+/* If the last scan found ROMs the card's index does not hold, or some it
+ * lists are gone, the index as it should now read, in memory from malloc, and
+ * its path; the host writes it back and frees it. Otherwise NULL. */
+char *bbc_menu_take_index(bbc_menu_t *menu, size_t *len, const char **path);
 /* Open on the main page with the running machine's configuration. */
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);

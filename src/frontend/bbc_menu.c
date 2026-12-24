@@ -1,6 +1,7 @@
 #include "bbc_menu.h"
 
 #include "bbc_canvas.h"
+#include "bbc_romindex.h"
 #include "format.h"
 
 #include <stdlib.h>
@@ -933,8 +934,58 @@ static void scan_beside(bbc_menu_t *menu, const char *rom)
 
 /* Find the ROM images on the card: below the ROM folder, in the root of the
  * card, and beside each ROM the configuration names. Once per opening. */
+/* The index of ROMs on the card, or NULL if there is none this version
+ * reads. */
+static bbc_romscan_t *load_index(bbc_menu_t *menu)
+{
+    bbc_romscan_t *known = calloc(1, sizeof(*known));
+    size_t cap = 1u << 20;
+    uint8_t *text = malloc(cap);
+    size_t got = 0;
+    int ok = 0;
+
+    (void)bbc_snprintf(menu->index_path, sizeof(menu->index_path),
+                       "%s/" BBC_ROMINDEX_FILE, rom_root(menu));
+    if (known != NULL && text != NULL &&
+        menu->read(menu->read_context, menu->index_path, text, cap, &got) == 0)
+    {
+        ok = bbc_romindex_parse(known, (const char *)text, got) == 0;
+    }
+    free(text);
+    if (!ok && known != NULL)
+    {
+        bbc_romscan_free(known);
+        free(known);
+        known = NULL;
+    }
+    return known;
+}
+
+char *bbc_menu_take_index(bbc_menu_t *menu, size_t *len, const char **path)
+{
+    size_t need;
+    char *text;
+
+    if (!menu->index_dirty || menu->scan == NULL)
+    {
+        return NULL;
+    }
+    menu->index_dirty = 0;
+    need = bbc_romindex_format(menu->scan, NULL, 0);
+    text = malloc(need + 1u);
+    if (text == NULL)
+    {
+        return NULL;
+    }
+    *len = bbc_romindex_format(menu->scan, text, need + 1u);
+    *path = menu->index_path;
+    return text;
+}
+
 static void scan_card(bbc_menu_t *menu)
 {
+    bbc_romscan_t *known;
+
     if (menu->scanned)
     {
         return;
@@ -950,6 +1001,8 @@ static void scan_card(bbc_menu_t *menu)
         return;
     }
     bbc_romscan_clear(menu->scan);
+    known = load_index(menu);
+    menu->scan->index = known;
     menu->scan->progress = scan_progress;
     menu->scan->progress_context = menu;
     if (menu->busy != NULL)
@@ -976,6 +1029,17 @@ static void scan_card(bbc_menu_t *menu)
     }
     bbc_romscan_sort(menu->scan);
     menu->scan->progress = NULL;
+    menu->scan->index = NULL;
+    /* New ROMs, or ROMs the index lists that are gone, mean a new index. */
+    menu->index_dirty = known == NULL ? menu->scan->count > 0
+                                      : menu->scan->fresh > 0 ||
+                                        menu->scan->count - menu->scan->fresh <
+                                            known->count;
+    if (known != NULL)
+    {
+        bbc_romscan_free(known);
+        free(known);
+    }
     if (menu->busy != NULL)
     {
         menu->busy(menu->busy_context, NULL);

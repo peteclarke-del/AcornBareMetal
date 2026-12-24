@@ -1544,6 +1544,22 @@ static void drain_remote(void)
     }
 }
 
+/* The menu found ROMs its index did not hold: keep the index on the card. */
+static void write_rom_index(void)
+{
+    size_t len = 0;
+    const char *path = nullptr;
+    char *text = bbc_menu_take_index(&s_menu, &len, &path);
+
+    if (text == nullptr) {
+        return;
+    }
+    if (bbc_circle_replace_file(path, text, len) != 0) {
+        log_line("menu: could not write %s", path);
+    }
+    free(text);
+}
+
 static void menu_key(int key)
 {
     uint64_t started = now_us();
@@ -1588,6 +1604,7 @@ static void menu_key(int key)
     default:
         break;
     }
+    write_rom_index();
     /* Keys queued during slow work are not meant for what follows. */
     if (now_us() - started > FIELD_US) {
         discard_input();
