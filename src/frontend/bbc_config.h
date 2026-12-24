@@ -187,6 +187,15 @@ int bbc_config_model_from_id(const char *id, bbc_model_t *model);
  * to 15. NULL when the slot is truly empty. */
 const char *bbc_config_slot_builtin(bbc_model_t model, int slot);
 
+/* The RAM boards (not cartridges or edge devices) that may be added to the
+ * model's fitted ones, in catalogue order. Returns how many, at most max. */
+int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
+                              const bbc_board_t **out, int max);
+/* Fit a board in the first free place, or take one out and close the gap.
+ * Add returns -1 when there is no place. */
+int bbc_config_board_add(bbc_config_model_t *m, const char *id);
+void bbc_config_board_remove(bbc_config_model_t *m, int index);
+
 /* What a sideways slot can take on a model. */
 typedef enum
 {

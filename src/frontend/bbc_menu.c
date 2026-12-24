@@ -21,6 +21,8 @@ enum
     PAGE_BROWSE,
     PAGE_PICK,
     PAGE_INSERT_SLOT,
+    PAGE_BOARD_ADD,
+    PAGE_BOARD,
     PAGE_COUNT
 };
 
@@ -51,6 +53,10 @@ enum
     I_UNKNOWN,
     I_INSERT,
     I_RAM_SIZE,
+    I_BOARD_OPEN,
+    I_BOARD_ADD,
+    I_BOARD_WP,
+    I_BOARD_REMOVE,
     I_OPEN = 100
 };
 
@@ -230,6 +236,8 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
 static void slots_row(const bbc_menu_t *menu, int i, row_t *r);
 static int ram_count(const bbc_menu_t *menu);
+static int board_rows(const bbc_menu_t *menu);
+static void fitted_row(const bbc_menu_t *menu, int i, row_t *r);
 static void ram_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -239,6 +247,12 @@ static int pick_extra(const bbc_menu_t *menu);
 static int pick_offered(const bbc_menu_t *menu);
 static int pick_unknown_rows(const bbc_menu_t *menu);
 static void insert_row(const bbc_menu_t *menu, int i, row_t *r);
+static int board_page_count(const bbc_menu_t *menu);
+static void board_add_row(const bbc_menu_t *menu, int i, row_t *r);
+static void board_row(const bbc_menu_t *menu, int i, row_t *r);
+
+/* Most boards the add page can list. */
+#define BOARD_OFFER_MAX 32
 
 /* Rows on the pages built from a fixed list. */
 enum
@@ -280,6 +294,9 @@ static int page_count(const bbc_menu_t *menu)
         return pick_extra(menu) + pick_offered(menu) + pick_unknown_rows(menu);
     case PAGE_INSERT_SLOT:
         return menu->slot_count;
+    case PAGE_BOARD_ADD:
+    case PAGE_BOARD:
+        return board_page_count(menu);
     default:
         return MAIN_ROWS;
     }
@@ -320,6 +337,12 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_INSERT_SLOT:
         insert_row(menu, i, r);
+        break;
+    case PAGE_BOARD_ADD:
+        board_add_row(menu, i, r);
+        break;
+    case PAGE_BOARD:
+        board_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -1216,6 +1239,30 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_INSERT:
         insert_rom(menu, r->arg);
         return BBC_MENU_NONE;
+    case I_BOARD_OPEN:
+        menu->board_sel = r->arg;
+        push_page(menu, PAGE_BOARD, 0);
+        return BBC_MENU_NONE;
+    case I_BOARD_ADD:
+    {
+        const bbc_board_t *offered[BOARD_OFFER_MAX];
+        int n = bbc_config_boards_offered(m, menu->edit.machine, offered,
+                                          BOARD_OFFER_MAX);
+
+        if (r->arg < n)
+        {
+            (void)bbc_config_board_add(m, offered[r->arg]->id);
+        }
+        pop_page(menu);
+        return BBC_MENU_NONE;
+    }
+    case I_BOARD_WP:
+        m->fitted[menu->board_sel].wp = !m->fitted[menu->board_sel].wp;
+        return BBC_MENU_NONE;
+    case I_BOARD_REMOVE:
+        bbc_config_board_remove(m, menu->board_sel);
+        pop_page(menu);
+        return BBC_MENU_NONE;
     case I_PICK_EMPTY:
         choose_rom(menu, "");
         return BBC_MENU_NONE;
@@ -1663,13 +1710,155 @@ static int sideways_ram_slots(const bbc_menu_t *menu)
     return n;
 }
 
+/* The rows of the RAM boards fitted to a Model B or B+: a heading, one per
+ * board, and the one that adds another. Other models have none. */
+static int board_rows(const bbc_menu_t *menu)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int n = 0;
+
+    if (menu->edit.machine != BBC_MODEL_B &&
+        menu->edit.machine != BBC_MODEL_BPLUS)
+    {
+        return 0;
+    }
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        n += m->fitted[i].id[0] != '\0';
+    }
+    return 2 + n;
+}
+
+/* Where a board puts its RAM: "banks 8-15", or the main RAM it replaces. */
+static void board_where(const bbc_board_t *b, char *out, size_t cap)
+{
+    int lo = -1;
+    int hi = -1;
+
+    if (b->kind == BBC_BOARD_MAIN_RAM)
+    {
+        (void)bbc_snprintf(out, cap, "&3000-&7FFF");
+        return;
+    }
+    for (int bank = 0; bank < BBC_MACHINE_SLOT_COUNT; bank++)
+    {
+        if ((b->ram & (1u << bank)) != 0u)
+        {
+            lo = lo < 0 ? bank : lo;
+            hi = bank;
+        }
+    }
+    if (lo == hi)
+    {
+        (void)bbc_snprintf(out, cap, "bank %d", lo);
+    }
+    else
+    {
+        (void)bbc_snprintf(out, cap, "banks %d-%d", lo, hi);
+    }
+}
+
+static void fitted_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int at = 0;
+
+    if (i == 0)
+    {
+        set_row(r, ROW_HEAD, "RAM boards", "");
+        return;
+    }
+    for (int k = 0; k < BBC_BOARD_MAX; k++)
+    {
+        const bbc_board_t *b = bbc_board_find(m->fitted[k].id);
+        char value[40];
+
+        if (b == NULL)
+        {
+            continue;
+        }
+        if (++at == i)
+        {
+            board_where(b, value, sizeof(value));
+            open_row(r, b->title, value, PAGE_BOARD, 1);
+            r->id = I_BOARD_OPEN;
+            r->arg = k;
+            return;
+        }
+    }
+    {
+        const bbc_board_t *offered[BOARD_OFFER_MAX];
+
+        open_row(r, "Add a board...", "", PAGE_BOARD_ADD,
+                 bbc_config_boards_offered(m, menu->edit.machine, offered,
+                                           BOARD_OFFER_MAX) > 0);
+    }
+}
+
+/* The boards that fit, to pick one. */
+static void board_add_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    const bbc_board_t *offered[BOARD_OFFER_MAX];
+    int n = bbc_config_boards_offered(m, menu->edit.machine, offered,
+                                      BOARD_OFFER_MAX);
+    char value[40];
+
+    if (i >= n)
+    {
+        set_row(r, ROW_ITEM, "(no board fits)", "");
+        r->enabled = 0;
+        return;
+    }
+    board_where(offered[i], value, sizeof(value));
+    set_row(r, ROW_ITEM, offered[i]->title, value);
+    r->id = I_BOARD_ADD;
+    r->arg = i;
+}
+
+/* One fitted board: its write-protect link, and taking it out. */
+static int board_page_count(const bbc_menu_t *menu)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    const bbc_board_t *offered[BOARD_OFFER_MAX];
+
+    if (menu->page == PAGE_BOARD_ADD)
+    {
+        int n = bbc_config_boards_offered(m, menu->edit.machine, offered,
+                                          BOARD_OFFER_MAX);
+
+        return n > 0 ? n : 1;
+    }
+    {
+        const bbc_board_t *b = bbc_board_find(m->fitted[menu->board_sel].id);
+
+        return b != NULL && b->has_wp ? 2 : 1;
+    }
+}
+
+static void board_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    const bbc_board_t *b = bbc_board_find(m->fitted[menu->board_sel].id);
+
+    if (b != NULL && b->has_wp && i == 0)
+    {
+        set_row(r, ROW_TOGGLE, "Write-protect link", "");
+        r->id = I_BOARD_WP;
+        r->on = m->fitted[menu->board_sel].wp;
+        return;
+    }
+    set_row(r, ROW_ITEM, "Remove the board", "");
+    r->id = I_BOARD_REMOVE;
+}
+
 /* Heading, the sizes, a blank, then the sideways RAM and, on the Electron,
  * the turbo board. */
 static int ram_count(const bbc_menu_t *menu)
 {
     int n = ram_sizes(menu)->count;
 
-    return 1 + n + 1 + 2 +
+    return 1 + n + 1 + 2 + board_rows(menu) +
            (menu->edit.machine == BBC_MODEL_ELECTRON ? 3 : 0);
 }
 
@@ -1678,6 +1867,7 @@ static void ram_row(const bbc_menu_t *menu, int i, row_t *r)
     const ram_sizes_t *sizes = ram_sizes(menu);
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     int at = i - (1 + sizes->count + 1);
+    int boards = board_rows(menu);
     char value[40];
 
     if (i == 0)
@@ -1708,11 +1898,15 @@ static void ram_row(const bbc_menu_t *menu, int i, row_t *r)
                            sideways_ram_slots(menu));
         open_row(r, "Sideways ROMs/RAM", value, PAGE_SLOTS, 1);
     }
-    else if (at == 2)
+    else if (at < 2 + boards)
+    {
+        fitted_row(menu, at - 2, r);
+    }
+    else if (at == 2 + boards)
     {
         set_row(r, ROW_HEAD, "Speed-up board", "");
     }
-    else if (at == 3)
+    else if (at == 3 + boards)
     {
         open_row(r, "Turbo board", k_boards[board_choice(m)],
                  PAGE_EXPANSIONS, 1);
@@ -2055,7 +2249,8 @@ static const char *page_title(const bbc_menu_t *menu)
     static const char *const k_titles[PAGE_COUNT] = {
         "main menu",  "machine", "disc drives",        "ROMs and RAM",
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
-        "display and remote", "settings", "choose a file", "", ""};
+        "display and remote", "settings", "choose a file", "", "",
+        "add a RAM board", "RAM board"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {

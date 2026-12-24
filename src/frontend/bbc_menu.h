@@ -148,6 +148,8 @@ typedef struct
     int insert_rom;
     int slot_pick[BBC_MACHINE_SLOT_COUNT];
     int slot_count;
+    /* The fitted RAM board the board page is about. */
+    int board_sel;
 
     char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
     uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS];

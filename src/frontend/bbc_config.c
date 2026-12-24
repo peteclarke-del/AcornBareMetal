@@ -951,6 +951,66 @@ static int boards_that_fit(const bbc_config_t *config,
     return n;
 }
 
+int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
+                              const bbc_board_t **out, int max)
+{
+    const char *ids[BBC_BOARD_MAX];
+    int fitted = 0;
+    int n = 0;
+
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        if (m->fitted[i].id[0] != '\0')
+        {
+            ids[fitted++] = m->fitted[i].id;
+        }
+    }
+    for (int i = 0; i < bbc_board_count() && n < max; i++)
+    {
+        const bbc_board_t *b = bbc_board_at(i);
+        bbc_board_set_t set = {model, bbc_config_ram_kb(m, model),
+                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids,
+                               fitted};
+
+        if ((b->kind == BBC_BOARD_BANKS || b->kind == BBC_BOARD_MAIN_RAM) &&
+            bbc_board_fits(&set, b) == BBC_BOARD_FITS)
+        {
+            out[n++] = b;
+        }
+    }
+    return n;
+}
+
+int bbc_config_board_add(bbc_config_model_t *m, const char *id)
+{
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        if (m->fitted[i].id[0] == '\0')
+        {
+            memset(&m->fitted[i], 0, sizeof(m->fitted[i]));
+            (void)bbc_snprintf(m->fitted[i].id, sizeof(m->fitted[i].id), "%s",
+                               id);
+            return i;
+        }
+    }
+    return -1;
+}
+
+void bbc_config_board_remove(bbc_config_model_t *m, int index)
+{
+    for (int i = index; i >= 0 && i < BBC_BOARD_MAX; i++)
+    {
+        if (i + 1 < BBC_BOARD_MAX)
+        {
+            m->fitted[i] = m->fitted[i + 1];
+        }
+        else
+        {
+            memset(&m->fitted[i], 0, sizeof(m->fitted[i]));
+        }
+    }
+}
+
 static bbc_xram_latch_t main_ram_latch(const char *id)
 {
     if (strcmp(id, "we32kram") == 0)

@@ -1082,8 +1082,44 @@ static void test_main_ram(void)
     CHECK(screen_has("RAM &0000-&2FFF, 2 MHz"));
 }
 
+static void test_ram_boards(void)
+{
+    open_menu();
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    CHECK(screen_has("RAM boards"));
+    choose("Add a board...");
+    CHECK(screen_has("add a RAM board"));
+    CHECK(has_row("Solidisk SWR 128K", "banks 8-15"));
+    CHECK(has_row("Aries B20", "&3000-&7FFF"));
+    choose("Solidisk SWR 128K");
+    CHECK(screen_has("main RAM"));
+    CHECK(has_row("Solidisk SWR 128K", "banks 8-15"));
+
+    /* Boards over the same banks are no longer offered. */
+    choose("Add a board...");
+    CHECK(!screen_has("Ramamp"));
+    CHECK(!screen_has("Solidisk SWR 64K"));
+    CHECK(screen_has("Aries B20"));
+    press(BBC_MENU_KEY_BACK, 1);
+
+    choose("Solidisk SWR 128K");
+    CHECK(screen_has("RAM board"));
+    CHECK(!screen_has("Write-protect link"));
+    choose("Remove the board");
+    CHECK(!has_row("Solidisk SWR 128K", "banks 8-15"));
+
+    choose("Add a board...");
+    choose("Ramamp");
+    choose("Ramamp");
+    CHECK(screen_has("Write-protect link"));
+    choose("Write-protect link");
+    CHECK(ticked("Write-protect link"));
+}
+
 int main(void)
 {
+    test_ram_boards();
     test_main_ram();
     test_main_page();
     test_reset();
