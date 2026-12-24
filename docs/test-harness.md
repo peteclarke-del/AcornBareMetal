@@ -174,7 +174,10 @@ GDB attaches through QEMU's `-s` option.
 
 `make qemu-ctl` (`tools/qa/qemu_ctl.py`) boots the live Model B with the
 control port on, forwards port 6500, logs in with a wrong and a right
-password, reads registers, stops the machine, steps it and resumes it.
+password, reads registers, stops the machine, steps it and resumes it. It
+then runs `tools/acorn_remote.py` for card files and BASIC, and the VS Code
+adapter's test (`tools/vscode-debug/test/qemu.test.ts`, when `make
+vscode-deps` has been run) against the same forwarded port.
 
 `make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to
 end. It boots a Model B card with `remote = on` and a password, forwards a
@@ -219,6 +222,7 @@ warm-up and then 100 fields counted:
 | `mode2-graphics` | a MODE 2 BASIC loop filling random triangles |
 | `sound` | a BASIC loop queueing notes on all four sound channels with envelopes |
 | `disc-load` | a BASIC loop doing `*LOAD` of a 4 KB file from DFS |
+| `control-idle` | Model B at the BASIC prompt with the control port on and no client connected |
 | `master-idle` | Master 128 at the BASIC prompt |
 | `electron-idle` | Electron at the BASIC prompt |
 | `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |

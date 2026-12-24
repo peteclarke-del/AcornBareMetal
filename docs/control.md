@@ -154,6 +154,28 @@ a program ending in `&0D &FF`.
 `make basictok` builds `build/basictool tok|detok IN OUT`, the same
 tokeniser for use without a Pi.
 
+## VS Code
+
+`tools/vscode-debug` is a VS Code extension with a debug type `acorn-pi`. Its
+adapter speaks this protocol, so a program can be debugged in the editor:
+line, function, instruction and data breakpoints with conditions and hit
+counts, step in, over and out, registers, flags, zero page and labels as
+editable variables, a call stack from the `JSR` return addresses, disassembly
+and a hex view of memory. Symbols come from ld65 debug and label files and
+from plain `name = &ADDR` files. The extension also sends the open BASIC
+listing to the machine, opens the program in memory as text, and uploads files
+and disc images to the card.
+
+```sh
+make vscode-deps   # npm ci in tools/vscode-debug
+make test-vscode   # builds and tests the adapter against the host server
+```
+
+The extension's README has the launch configuration. The password is read from
+a file, `ACORN_PASSWORD` or a prompt, never from the configuration. Stops are
+sent as `! stopped` events, so the adapter does not poll a running machine.
+`make qemu-ctl` attaches the adapter to the Pi image in QEMU.
+
 ## Cost
 
 With nothing armed the machine runs the same loop as without the port. The

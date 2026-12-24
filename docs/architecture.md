@@ -1185,6 +1185,34 @@ The Master's system ROM is mandatory for boot. Without it the firmware shows a
 clear diagnostic on screen and serial console; it does not pretend to be a
 Master with missing ROMs.
 
+### Control port and debugger
+
+The control port is a line protocol for stopping, stepping, inspecting and
+editing the running machine, moving files on the card and loading BBC BASIC.
+It is C17 with no sockets, so the host tests drive it over a fake transport.
+
+- `src/emulator/shared/acorn_debug.c` holds the breakpoint, watchpoint and
+  stop state. While nothing is armed the machines run their ordinary loops;
+  arming selects a second loop that checks at each instruction fetch, so the
+  idle cost is a pointer test per field.
+- `src/frontend/ctl_proto.c` parses lines and frames replies; `ctl_machine.c`,
+  `ctl_debug.c`, `ctl_files.c` and `ctl_basic.c` register the commands, and
+  `ctl_auth.c` checks the HMAC-SHA256 login. `ctl_session.c` runs the machine
+  operations and the pause state, and is shared by the Pi and the host server
+  `build/ctl-host-server`.
+- `src/platform_circle/control.cpp` is the listener task and one task per
+  connection. The live loop runs the paused-field routine instead of
+  `acorn_machine_run_field` while the port is on, so a stopped machine redraws
+  once and stays silent.
+- `src/frontend/basic_tok.c` and `basic_tokens.c` tokenise and detokenise
+  listings, and `ctl_basic.c` loads the program into the machine's memory
+  directly.
+- `tools/acorn_ctl.py` and `tools/acorn_remote.py` are the Python client and
+  command line; `tools/vscode-debug` is a VS Code extension whose debug adapter
+  speaks the same protocol and reads ld65 and plain symbol files.
+
+[docs/control.md](control.md) has the commands and the settings.
+
 ### 7.8 Language and runtime efficiency
 
 The main language is C17. Circle is C++17, so C++ is used only for the platform

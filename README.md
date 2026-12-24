@@ -173,7 +173,8 @@ menu switches between them.
 - A control port (off by default, password protected) lets a client on the
   network stop the machine, step it, set breakpoints and watchpoints, and read
   and write registers and memory, move files on the SD card, and load or
-  read back a BBC BASIC program as text; see
+  read back a BBC BASIC program as text. A command line client and a VS Code
+  debugger extension (`tools/vscode-debug`) use it; see
   [docs/control.md](docs/control.md).
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
@@ -462,7 +463,8 @@ replace an existing file without `--force`.
 machine; the Display and remote page of the menu has a switch for it. The
 port stays shut without a password. [docs/control.md](docs/control.md) has the
 settings, the login and the commands. `make qemu-ctl` logs in to the Pi image
-in QEMU, stops and steps it.
+in QEMU, stops and steps it, moves files and BASIC with the command line
+client, and attaches the VS Code adapter.
 
 ### Remote display
 
