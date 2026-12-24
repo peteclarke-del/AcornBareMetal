@@ -86,8 +86,9 @@ class Run:
         s.image.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if s.image == cache_image():
             s.image.parent.chmod(0o700)
-        with settings.passphrase_file(s) as secret:
-            build = self._make_build(settings.to_argv(s, secret))
+        with settings.passphrase_file(s) as secret, \
+                settings.password_file(s) as password:
+            build = self._make_build(settings.to_argv(s, secret, password))
             with self._lock:
                 if self._cancelled:
                     return Outcome(False, "Cancelled", cancelled=True)

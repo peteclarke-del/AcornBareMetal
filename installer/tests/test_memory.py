@@ -17,10 +17,14 @@ class MemoryTests(unittest.TestCase):
         s = Settings(machine="master128", remote=False, hostname="beeb",
                      wifi=True, ssid="Home", country="GB", wifi_driver=False,
                      rom_tree=pathlib.Path("/r"), mmb=pathlib.Path("/m.mmb"),
-                     use_mmb=False, use_built=True, to_image=True,
+                     use_mmb=False, to_image=True,
                      image=pathlib.Path("/i.img"))
         memory.save(s, self.path)
         self.assertEqual(memory.load(self.path), s)
+
+    def test_skipping_the_kernel_build_is_not_remembered(self) -> None:
+        memory.save(Settings(use_built=True), self.path)
+        self.assertFalse(memory.load(self.path).use_built)
 
     def test_secrets_and_card_are_not_saved(self) -> None:
         s = Settings(password="topsecret", passphrase="hunter22hunter",

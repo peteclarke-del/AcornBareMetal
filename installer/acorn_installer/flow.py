@@ -32,7 +32,7 @@ OWNS = {
     "machine": ("machine",),
     "remote": ("password", "hostname"),
     "network": ("wifi",),
-    "contents": ("rom_tree", "mmb"),
+    "contents": ("rom_tree", "mmb", "built"),
     "card": ("target",),
 }
 

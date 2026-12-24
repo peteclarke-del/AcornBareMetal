@@ -1,5 +1,6 @@
 """The last answers, kept between runs. Passwords, the Wi-Fi passphrase and
-the chosen card are never saved: the card has to be chosen again each time."""
+the chosen card are never saved: the card has to be chosen again each time.
+Nor is the choice to skip the kernel build, which would hide a source change."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import pathlib
 from .settings import Settings
 
 REMEMBERED = ("machine", "remote", "hostname", "wifi", "ssid", "country",
-              "wifi_driver", "rom_tree", "mmb", "use_mmb", "use_built",
+              "wifi_driver", "rom_tree", "mmb", "use_mmb",
               "to_image", "image")
 PATHS = ("rom_tree", "mmb", "image")
 

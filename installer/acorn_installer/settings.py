@@ -49,17 +49,18 @@ class Settings:
         return self.wifi and self.remote and self.wifi_driver
 
 
-def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None) -> list[str]:
+def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
+            password_file: pathlib.Path | None = None) -> list[str]:
     """The make_card command line that builds the image for these settings.
-    The Wi-Fi passphrase is passed in a file, never as an argument, which
-    ps would show."""
+    The Wi-Fi passphrase and the remote password are passed in files, never
+    as arguments, which ps would show."""
     argv = ["--no-prompt", "--image", str(s.image)]
     if s.machine:
         argv += ["--machine", s.machine]
     argv += ["--remote", "on" if s.remote else "off"]
     if s.remote:
-        if s.password:
-            argv += ["--remote-password", s.password]
+        if s.password and password_file is not None:
+            argv += ["--remote-password-file", str(password_file)]
         if s.hostname:
             argv += ["--hostname", s.hostname]
     if not s.wifi_driver:
@@ -80,20 +81,29 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None) -> list[st
 
 
 @contextlib.contextmanager
-def passphrase_file(s: Settings) -> Iterator[pathlib.Path | None]:
-    """A private file holding the Wi-Fi passphrase for the length of a run."""
-    if not s.wifi_wanted:
+def _secret_file(prefix: str, text: str | None) -> Iterator[pathlib.Path | None]:
+    if not text:
         yield None
         return
     folder = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
-    fd, name = tempfile.mkstemp(prefix="acorn-wifi-", dir=folder)
+    fd, name = tempfile.mkstemp(prefix=prefix, dir=folder)
     path = pathlib.Path(name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(s.passphrase)
+            handle.write(text)
         yield path
     finally:
         path.unlink(missing_ok=True)
+
+
+def passphrase_file(s: Settings) -> contextlib.AbstractContextManager:
+    """A private file holding the Wi-Fi passphrase for the length of a run."""
+    return _secret_file("acorn-wifi-", s.passphrase if s.wifi_wanted else None)
+
+
+def password_file(s: Settings) -> contextlib.AbstractContextManager:
+    """A private file holding the remote display password for a run."""
+    return _secret_file("acorn-remote-", s.password if s.remote else None)
 
 
 def _refusal(args) -> str | None:
@@ -102,6 +112,14 @@ def _refusal(args) -> str | None:
     except make_card.CardError as exc:
         return str(exc)
     return None
+
+
+def _plain(message: str) -> str:
+    """make_card's wording without the names of its options."""
+    for flag, words in (("--wifi-country", "the country"),
+                        ("--wifi-ssid", "the network name")):
+        message = message.replace(flag, words)
+    return message[:1].upper() + message[1:]
 
 
 def problems(s: Settings, machines: list[str]) -> dict[str, str]:
@@ -115,14 +133,14 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     if s.remote:
         probe = make_card.parse_args([])
         probe.remote_password = s.password or None
-        message = _refusal(probe)
-        if message:
-            found["password"] = message
+        if _refusal(probe):
+            found["password"] = ("the password must be 1 to 8 letters, "
+                                 "digits or symbols, with no spaces")
         probe = make_card.parse_args([])
         probe.hostname = s.hostname or None
-        message = _refusal(probe)
-        if message:
-            found["hostname"] = message
+        if _refusal(probe):
+            found["hostname"] = ("the name must be letters, digits and "
+                                 "hyphens, at most 31")
     if s.wifi_wanted:
         probe = make_card.parse_args([])
         probe.wifi_ssid = s.ssid or None
@@ -134,11 +152,19 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
         else:
             message = _refusal(probe)
             if message:
-                found["wifi"] = message
+                found["wifi"] = _plain(message)
     if s.rom_tree is not None and not s.rom_tree.is_dir():
         found["rom_tree"] = f"{s.rom_tree}: not a folder"
     if s.use_mmb and s.mmb is not None and not s.mmb.is_file():
         found["mmb"] = f"{s.mmb}: no such file"
+    if s.use_built:
+        built = (make_card.KERNEL_BUILT if s.wifi_driver
+                 else make_card.KERNEL_BUILT_NOWIFI)
+        if not all(k.is_file() for k in built.values()):
+            found["built"] = "the kernels have not been built yet"
+        elif s.wifi_wanted and not all(
+                make_card.kernel_has_driver(k) for k in built.values()):
+            found["built"] = "the kernels already built have no Wi-Fi driver"
     if s.to_image:
         if not str(s.image).strip() or s.image.is_dir():
             found["target"] = "choose a file to save the image as"

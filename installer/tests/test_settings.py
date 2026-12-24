@@ -5,11 +5,13 @@ import pathlib
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 from acorn_installer.card import make_card
 from acorn_installer.settings import (
     Settings,
     passphrase_file,
+    password_file,
     problems,
     to_argv,
 )
@@ -36,9 +38,21 @@ class Argv(unittest.TestCase):
         self.assertTrue(args.no_prompt)
         self.assertEqual(args.machine, "modelb")
         self.assertEqual(args.remote, "on")
-        self.assertEqual(args.remote_password, "secret")
+        self.assertNotIn("secret", argv)
         self.assertEqual(args.hostname, "acorn")
         self.assertFalse(args.no_build)
+
+    def test_remote_password_goes_in_a_file_not_the_arguments(self) -> None:
+        s = good()
+        with password_file(s) as path:
+            argv = to_argv(s, None, path)
+            self.assertNotIn("secret", " ".join(argv))
+            self.assertEqual(flag(argv, "--remote-password-file"), str(path))
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            args = make_card.parse_args(argv)
+            make_card.check_settings(args)
+            self.assertEqual(args.remote_password, "secret")
+        self.assertFalse(path.exists())
 
     def test_wifi_passphrase_goes_in_a_file_not_the_arguments(self) -> None:
         s = good(wifi=True, ssid="Home", passphrase="hunter2hunter2",
@@ -96,8 +110,10 @@ class Problems(unittest.TestCase):
     def test_messages_are_make_cards(self) -> None:
         found = problems(good(password="way too long", hostname="-x"),
                          MACHINES)
-        self.assertIn("--remote-password must be 1 to 8", found["password"])
-        self.assertIn("--hostname must be", found["hostname"])
+        self.assertIn("1 to 8", found["password"])
+        self.assertIn("at most 31", found["hostname"])
+        for text in found.values():
+            self.assertNotIn("--", text)
         found = problems(good(wifi=True, ssid="Home", passphrase="short",
                               country="GB"), MACHINES)
         self.assertIn("8 to 63", found["wifi"])
@@ -105,6 +121,14 @@ class Problems(unittest.TestCase):
                               passphrase="longenough1", country="G"),
                          MACHINES)
         self.assertIn("two letters", found["wifi"])
+        self.assertNotIn("--", found["wifi"])
+
+    def test_built_kernels_must_exist(self) -> None:
+        missing = pathlib.Path("/nonexistent/kernel8.img")
+        with mock.patch.dict(make_card.KERNEL_BUILT,
+                             {b: missing for b in make_card.KERNEL_BUILT}):
+            self.assertIn("built", problems(good(use_built=True), MACHINES))
+            self.assertNotIn("built", problems(good(), MACHINES))
 
     def test_wifi_and_password_ignored_when_not_used(self) -> None:
         s = good(remote=False, password="far too long for it", wifi=True)
