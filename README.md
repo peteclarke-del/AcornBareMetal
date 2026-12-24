@@ -239,7 +239,7 @@ tools/make_card.py --machine bplus --remote on --hostname beeb \
     --disc elite.ssd --drive0 game.ssd --roms path/to/roms
 tools/make_card.py --mmb BEEB.MMB            # card with MMFS and a container
 tools/make_card.py --list                    # candidate SD card devices
-sudo tools/make_card.py --device /dev/sdX    # build and write the card
+tools/make_card.py --device /dev/sdX         # build, then write with sudo
 ```
 
 The ROMs come from the asset index unless `--roms DIR` or `--rom
@@ -278,14 +278,19 @@ that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
 
 `--device` only accepts a whole, unmounted, removable disk of at most 256 GB,
-asks you to type the device name, then verifies what it wrote. On other
+and checks that before it builds anything. The build runs as you, so nothing
+under `build/` becomes root's; sudo is asked for only when the card is
+written, which `--write-image IMAGE --device DEV` does alone for an image
+already built. It asks you to type the device name, then verifies what it
+wrote. On other
 systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
 or balenaEtcher.
 
 ### Testing on a Pi 4
 
-1. Build and write the card: `sudo tools/make_card.py --device /dev/sdX`, and
-   answer the questions (the remote display is on by default).
+1. Build and write the card: `tools/make_card.py --device /dev/sdX` (not
+   under sudo; it asks for your password when it writes), and answer the
+   questions (the remote display is on by default).
 2. Connect the Pi 4's Ethernet to the network, or give the card a Wi-Fi
    network when you build it.
 3. Connect a display to HDMI0, the socket beside the USB-C power input, and

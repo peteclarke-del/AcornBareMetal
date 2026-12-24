@@ -85,6 +85,84 @@ class DeviceChecks(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"")
 
 
+class DeviceFlow(unittest.TestCase):
+    """The command line around --device: what is refused before a build, and
+    which process does the write."""
+
+    def run_main(self, argv, euid=1000, env=None, devices=None):
+        calls = []
+        err = io.StringIO()
+        patches = [
+            mock.patch.object(make_card, "build_image",
+                              side_effect=lambda a: calls.append("build")),
+            mock.patch.object(make_card, "lsblk_devices",
+                              return_value=devices or [disk()]),
+            mock.patch.object(pathlib.Path, "is_block_device",
+                              return_value=True),
+            mock.patch.object(make_card.os, "geteuid", return_value=euid),
+            mock.patch.dict(make_card.os.environ, env or {}, clear=False),
+            mock.patch.object(
+                make_card.subprocess, "run",
+                side_effect=lambda c, **k: calls.append(c) or
+                mock.Mock(returncode=0)),
+            contextlib.redirect_stderr(err),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            code = make_card.main(argv)
+        return code, calls, err.getvalue()
+
+    def test_bad_device_is_refused_before_the_build(self):
+        mounted = disk(path="/dev/null")
+        mounted["children"][0]["mountpoints"] = ["/media/card"]
+        code, calls, err = self.run_main(
+            ["--device", "/dev/null", "--no-prompt"], devices=[mounted])
+        self.assertEqual(code, 2)
+        self.assertEqual(calls, [])
+        self.assertIn("unmount", err)
+
+    def test_user_builds_then_sudo_writes(self):
+        code, calls, _ = self.run_main(
+            ["--device", "/dev/null", "--yes", "--no-prompt"],
+            devices=[disk(path="/dev/null")])
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[0], "build")
+        command = calls[1]
+        self.assertEqual(command[0], "sudo")
+        self.assertIn("--write-image", command)
+        self.assertEqual(command[command.index("--device") + 1], "/dev/null")
+        self.assertIn("--yes", command)
+
+    def test_sudo_is_not_used_to_build(self):
+        code, calls, err = self.run_main(
+            ["--device", "/dev/null", "--no-prompt"], euid=0,
+            env={"SUDO_USER": "someone"}, devices=[disk(path="/dev/null")])
+        self.assertEqual(code, 2)
+        self.assertEqual(calls, [])
+        self.assertIn("without sudo", err)
+
+    def test_write_image_needs_a_device(self):
+        code, calls, err = self.run_main(["--write-image", "card.img"])
+        self.assertEqual(code, 2)
+        self.assertIn("needs --device", err)
+
+    def test_write_waits_for_the_device_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = pathlib.Path(tmp) / "card.img"
+            image.write_bytes(b"x" * 1024)
+            with mock.patch.object(pathlib.Path, "is_block_device",
+                                   return_value=True), \
+                    mock.patch("builtins.input", return_value="/dev/sdx"), \
+                    mock.patch.object(make_card.os, "open") as opened, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(make_card.CardError) as caught:
+                    make_card.write_device(image, "/dev/null", False, False,
+                                           devices=[disk(path="/dev/null")])
+            self.assertIn("not confirmed", str(caught.exception))
+            opened.assert_not_called()
+
+
 class Config(unittest.TestCase):
     def args(self, *extra: str):
         return make_card.parse_args(list(extra))

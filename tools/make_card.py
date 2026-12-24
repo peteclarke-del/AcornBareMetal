@@ -34,7 +34,9 @@ Usage:
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
       [--mmb BEEB.MMB]
   tools/make_card.py --list
-  tools/make_card.py --device /dev/sdX [--yes] [--force-large]   (as root)
+  tools/make_card.py --device /dev/sdX [--yes] [--force-large]
+      (builds as you, then runs sudo for the write alone)
+  tools/make_card.py --write-image IMAGE --device /dev/sdX   (as root)
 """
 
 from __future__ import annotations
@@ -740,10 +742,10 @@ def list_devices() -> int:
     return 0
 
 
-def write_device(image: pathlib.Path, device: str, yes: bool,
-                 force_large: bool, devices: list[dict] | None = None) -> None:
-    if not image.is_file():
-        raise CardError(f"{image}: no such image")
+def find_device(device: str, force_large: bool,
+                devices: list[dict] | None = None) -> tuple[pathlib.Path, dict]:
+    """The resolved path and lsblk node of a device that may be written;
+    raises CardError for anything else."""
     path = pathlib.Path(device)
     if not device.startswith("/dev/"):
         raise CardError(f"{device}: not a device path under /dev")
@@ -758,6 +760,14 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
     reasons = check_device(node, force_large)
     if reasons:
         raise CardError(f"refusing {device}: " + "; ".join(reasons))
+    return resolved, node
+
+
+def write_device(image: pathlib.Path, device: str, yes: bool,
+                 force_large: bool, devices: list[dict] | None = None) -> None:
+    if not image.is_file():
+        raise CardError(f"{image}: no such image")
+    resolved, node = find_device(device, force_large, devices)
     checked = os.stat(resolved).st_rdev
     size = image.stat().st_size
     if size > int(node.get("size") or 0):
@@ -819,6 +829,20 @@ def write_device(image: pathlib.Path, device: str, yes: bool,
     if left or check.digest() != digest.digest():
         raise CardError("verification failed: the card does not match the image")
     print(f"written and verified: {resolved}")
+
+
+def write_with_sudo(args: argparse.Namespace) -> int:
+    """Write the built image with sudo, which only the write needs."""
+    command = ["sudo", sys.executable, str(pathlib.Path(__file__).resolve()),
+               "--write-image", str(args.image), "--device", args.device]
+    if args.yes:
+        command.append("--yes")
+    if args.force_large:
+        command.append("--force-large")
+    try:
+        return subprocess.run(command).returncode
+    except OSError as exc:
+        raise CardError(f"cannot run sudo: {exc}") from exc
 
 
 def print_hint(image: pathlib.Path) -> None:
@@ -888,6 +912,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--list", action="store_true",
                    help="list devices that can be written")
     p.add_argument("--device", help="write the image to this SD card device")
+    p.add_argument("--write-image", type=pathlib.Path, metavar="IMAGE",
+                   help="write an image already built to --device, without "
+                   "building (what the build runs under sudo)")
     p.add_argument("--yes", action="store_true", help="skip the confirmation")
     p.add_argument("--force-large", action="store_true",
                    help="allow devices over 256 GB")
@@ -899,14 +926,27 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.list:
             return list_devices()
+        if args.write_image:
+            if not args.device:
+                raise CardError("--write-image needs --device")
+            write_device(args.write_image, args.device, args.yes,
+                         args.force_large)
+            return 0
         check_settings(args)
         if args.device:
             # Refuse bad targets before spending time on a build.
-            if not args.device.startswith("/dev/"):
-                raise CardError(f"{args.device}: not a device path under /dev")
+            find_device(args.device, args.force_large)
+            if os.geteuid() == 0 and os.environ.get("SUDO_USER"):
+                raise CardError(
+                    "run without sudo: the build belongs to your own user, "
+                    "and sudo is asked for when the card is written")
         build_image(args)
         if args.device:
-            write_device(args.image, args.device, args.yes, args.force_large)
+            if os.geteuid() == 0:
+                write_device(args.image, args.device, args.yes,
+                             args.force_large)
+            else:
+                return write_with_sudo(args)
         else:
             print_hint(args.image)
     except CardError as exc:
