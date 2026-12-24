@@ -1180,6 +1180,31 @@ static void test_rom_index(void)
     free(text);
 }
 
+/* Every page opened from the main page takes the same keys: Enter and Right
+ * open it, Left and Backspace go back, Esc closes the menu. */
+static void test_every_page_keys(void)
+{
+    static const char *const k_pages[] = {
+        "Machine", "Disc drives", "ROMs and RAM", "Reset",
+        "Display and remote", "Settings management"};
+
+    for (size_t i = 0; i < sizeof(k_pages) / sizeof(k_pages[0]); i++) {
+        open_menu();
+        CHECK(go(k_pages[i]));
+        CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE && menu.depth == 1);
+        CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE && menu.depth == 0);
+        CHECK(selected(k_pages[i]));
+        CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_NONE && menu.depth == 1);
+        CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 0);
+        CHECK(selected(k_pages[i]));
+        press(BBC_MENU_KEY_ENTER, 1);
+        CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
+        if (failures != 0) {
+            fprintf(stderr, "page %s\n", k_pages[i]);
+        }
+    }
+}
+
 static void test_navigation(void)
 {
     open_menu();
@@ -1397,6 +1422,7 @@ int main(void)
     test_compatibility();
     test_apply_without_scan();
     test_software_folder();
+    test_every_page_keys();
     test_cursor_on_choice();
     test_expansion_rom();
     test_settings_management();
