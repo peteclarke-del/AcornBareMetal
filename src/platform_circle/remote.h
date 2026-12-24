@@ -18,10 +18,13 @@ struct bbc_remote_settings {
     const uint8_t *dns;
     const char *hostname;
     const char *password; /* empty for none */
+    int link;             /* a bbc_link_t: auto, Ethernet or Wi-Fi */
 };
 
 /* Switch the server on or off. Off drops the viewer and refuses new ones.
- * The canvas and palette stay owned by the caller and are read by the task
+ * The first time it is switched on, a task brings the network up (and the
+ * Wi-Fi chip when that is the link), so nothing here waits for it. The
+ * canvas and palette stay owned by the caller and are read by the task
  * between fields. */
 void bbc_remote_enable(const bbc_remote_settings &settings, int on,
                        const uint8_t *canvas, unsigned width, unsigned height,
@@ -41,7 +44,8 @@ int bbc_remote_take_key(uint32_t *keysym, int *down);
 /* Text pasted in the viewer, Latin-1. Returns the length copied. */
 size_t bbc_remote_take_text(char *out, size_t cap);
 
-/* One line for the menu: the address and port, or what it waits for. */
+/* One line for the menu: the link in use with the address and port, or
+ * what it waits for. */
 void bbc_remote_describe(char *out, size_t cap);
 
 #endif

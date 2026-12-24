@@ -1317,6 +1317,7 @@ static void remote_apply(void)
     settings.dns = quad[3];
     settings.hostname = net->hostname;
     settings.password = net->password;
+    settings.link = (int)net->link;
     bbc_remote_enable(settings, net->remote, s_canvas, BBC_CANVAS_WIDTH,
                       BBC_CANVAS_HEIGHT, s_canvas_palette);
     log_line("remote: %s", net->remote ? "on" : "off");

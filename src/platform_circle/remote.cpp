@@ -4,9 +4,11 @@
 #include "format.h"
 
 extern "C" {
+#include "bbc_wifi.h"
 #include "rfb_server.h"
 }
 
+#include <circle/alloc.h>
 #include <circle/bcmrandom.h>
 #include <circle/net/in.h>
 #include <circle/net/ipaddress.h>
@@ -17,6 +19,12 @@ extern "C" {
 #include <circle/sched/task.h>
 #include <circle/string.h>
 #include <circle/synchronize.h>
+
+#ifdef BBC_WIFI
+#include <fatfs/ff.h>
+#include <wlan/bcm4343.h>
+#include <wlan/hostap/wpa_supplicant/wpasupplicant.h>
+#endif
 
 #include <string.h>
 
@@ -55,6 +63,10 @@ static int s_worker;
 static CBcmRandomNumberGenerator *s_random;
 
 static CNetSubSystem *s_net;
+static int s_started;
+static bbc_remote_settings s_settings;
+static bbc_link_t s_link = BBC_LINK_AUTO; /* the link in use, once chosen */
+static bbc_net_state_t s_fail = BBC_NET_STARTING; /* why there is no network */
 static int s_on;
 static int s_serving;
 static unsigned s_frame_seq;
@@ -283,6 +295,124 @@ private:
     }
 };
 
+static void fail(bbc_net_state_t state, const char *what)
+{
+    s_fail = state;
+    log_text("remote: %s", what);
+}
+
+/* Read config/wpa_supplicant.conf; 1 when it names a network. */
+static int wifi_configured(void)
+{
+    bbc_wifi_conf_t conf;
+    size_t size = 0;
+    uint8_t *text = bbc_circle_read_file(BBC_WIFI_CONF_FILE, &size);
+    int configured;
+
+    if (text == nullptr) {
+        return 0;
+    }
+    configured = bbc_wifi_parse_conf((const char *)text, size, &conf);
+    free(text);
+    return configured;
+}
+
+#ifdef BBC_WIFI
+static CBcm4343Device *s_wlan;
+
+/* Load the chip's firmware from the card. Returns BBC_NET_STARTING when the
+ * device is up, else the reason it is not. */
+static bbc_net_state_t wifi_device_start(void)
+{
+    FILINFO info;
+
+    if (!bbc_circle_sd_mount() ||
+        f_stat("SD:/" BBC_WIFI_FIRMWARE_DIR, &info) != FR_OK) {
+        return BBC_NET_WIFI_NO_FIRMWARE;
+    }
+    s_wlan = new CBcm4343Device("SD:/" BBC_WIFI_FIRMWARE_DIR "/");
+    if (s_wlan == nullptr || !s_wlan->Initialize()) {
+        s_wlan = nullptr; /* the driver keeps its own state; do not free */
+        return BBC_NET_WIFI_NO_DEVICE;
+    }
+    return BBC_NET_STARTING;
+}
+
+static int wifi_supplicant_start(void)
+{
+    CWPASupplicant *supplicant =
+        new CWPASupplicant("SD:/" BBC_WIFI_CONF_FILE);
+
+    return supplicant != nullptr && supplicant->Initialize();
+}
+#else
+static bbc_net_state_t wifi_device_start(void)
+{
+    return BBC_NET_WIFI_NO_DEVICE;
+}
+
+static int wifi_supplicant_start(void)
+{
+    return 0;
+}
+#endif
+
+/* Brings the network up in the background: chooses the link, starts the
+ * Wi-Fi chip and its supplicant when needed, then the viewer task. Nothing
+ * on the way blocks the other tasks for long, and every failure leaves the
+ * remote off with a reason for the menu. */
+class net_task : public CTask {
+public:
+    net_task() : CTask(0x20000u) {}
+
+    void Run(void) override
+    {
+        bbc_link_t setting = (bbc_link_t)s_settings.link;
+        int configured = setting != BBC_LINK_ETHERNET && wifi_configured();
+        bbc_net_state_t device = BBC_NET_STARTING;
+        bbc_link_t chosen;
+
+        if (setting == BBC_LINK_WIFI && !configured) {
+            fail(BBC_NET_WIFI_NO_NETWORK, "Wi-Fi: no network configured");
+            return;
+        }
+        if (configured) {
+            device = wifi_device_start();
+            if (device != BBC_NET_STARTING) {
+                log_text("remote: Wi-Fi cannot start (%s)",
+                         device == BBC_NET_WIFI_NO_FIRMWARE
+                             ? "no firmware on the card"
+                             : "no network device");
+            }
+        }
+        chosen = bbc_wifi_choose(setting, configured,
+                                 device == BBC_NET_STARTING);
+        if (chosen == BBC_LINK_WIFI && device != BBC_NET_STARTING) {
+            s_fail = device;
+            return;
+        }
+        s_net = new CNetSubSystem(
+            s_settings.ip, s_settings.netmask, s_settings.gateway,
+            s_settings.dns, s_hostname,
+            chosen == BBC_LINK_WIFI ? NetDeviceTypeWLAN
+                                    : NetDeviceTypeEthernet);
+        if (s_net == nullptr || !s_net->Initialize(FALSE)) {
+            s_net = nullptr;
+            fail(BBC_NET_WIFI_NO_DEVICE, "no network device");
+            return;
+        }
+        if (chosen == BBC_LINK_WIFI && !wifi_supplicant_start()) {
+            s_failure = "Wi-Fi: supplicant failed";
+            log_text("remote: %s", s_failure);
+            return;
+        }
+        s_link = chosen;
+        log_text("remote: link %s", chosen == BBC_LINK_WIFI ? "Wi-Fi"
+                                                            : "Ethernet");
+        new remote_task;
+    }
+};
+
 void bbc_remote_enable(const bbc_remote_settings &settings, int on,
                        const uint8_t *canvas, unsigned width, unsigned height,
                        const uint32_t *palette)
@@ -294,21 +424,17 @@ void bbc_remote_enable(const bbc_remote_settings &settings, int on,
     bbc_snprintf(s_password, sizeof(s_password), "%s",
                  settings.password != nullptr ? settings.password : "");
     s_on = on;
-    if (!on || s_net != nullptr || s_failure != nullptr) {
+    if (!on || s_started) {
         return;
     }
+    s_started = 1;
+    s_settings = settings;
     bbc_snprintf(s_hostname, sizeof(s_hostname), "%s",
                  settings.hostname != nullptr && settings.hostname[0] != '\0'
                      ? settings.hostname
                      : "acorn");
-    s_net = new CNetSubSystem(settings.ip, settings.netmask, settings.gateway,
-                              settings.dns, s_hostname);
-    if (s_net == nullptr || !s_net->Initialize(FALSE)) {
-        s_failure = "no network device";
-        log_text("remote: %s", s_failure);
-        return;
-    }
-    new remote_task;
+    s_settings.hostname = s_hostname;
+    new net_task;
 }
 
 int bbc_remote_serving(void)
@@ -350,17 +476,31 @@ size_t bbc_remote_take_text(char *out, size_t cap)
 
 void bbc_remote_describe(char *out, size_t cap)
 {
+    bbc_net_state_t state = BBC_NET_STARTING;
+    CString ip;
+
     if (!s_on) {
         bbc_snprintf(out, cap, "%s", "Off");
-    } else if (s_failure != nullptr) {
-        bbc_snprintf(out, cap, "%s", s_failure);
-    } else if (s_net == nullptr || !s_net->IsRunning()) {
-        bbc_snprintf(out, cap, "%s", "waiting for the network");
-    } else {
-        CString ip;
-
-        s_net->GetConfig()->GetIPAddress()->Format(&ip);
-        bbc_snprintf(out, cap, "%s:%u%s", (const char *)ip, BBC_REMOTE_PORT,
-                     s_serving ? ", viewer connected" : "");
+        return;
     }
+    if (s_failure != nullptr) {
+        bbc_snprintf(out, cap, "%s", s_failure);
+        return;
+    }
+    if (s_fail != BBC_NET_STARTING) {
+        state = s_fail;
+    } else if (s_net != nullptr && s_net->IsRunning()) {
+        state = BBC_NET_UP;
+        s_net->GetConfig()->GetIPAddress()->Format(&ip);
+    } else if (s_link == BBC_LINK_WIFI) {
+#ifdef BBC_WIFI
+        state = s_wlan != nullptr && s_wlan->IsLinkUp()
+                    ? BBC_NET_WIFI_ADDRESS
+                    : BBC_NET_WIFI_CONNECTING;
+#endif
+    } else if (s_net != nullptr) {
+        state = BBC_NET_ETHERNET_WAITING;
+    }
+    bbc_net_describe(out, cap, s_link, state, (const char *)ip,
+                     BBC_REMOTE_PORT, s_serving);
 }
