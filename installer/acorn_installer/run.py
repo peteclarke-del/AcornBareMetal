@@ -75,9 +75,17 @@ class Run:
             current.cancel()
         return True
 
+    def discard(self) -> None:
+        """Remove the image built for a card, as when the window closes
+        while the build is still running and its own clean-up may not run."""
+        if not self.settings.to_image:
+            self.settings.image.unlink(missing_ok=True)
+
     def execute(self, on_event: Callable[[job.Event], None]) -> Outcome:
         s = self.settings
-        s.image.parent.mkdir(parents=True, exist_ok=True)
+        s.image.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if s.image == cache_image():
+            s.image.parent.chmod(0o700)
         with settings.passphrase_file(s) as secret:
             build = self._make_build(settings.to_argv(s, secret))
             with self._lock:

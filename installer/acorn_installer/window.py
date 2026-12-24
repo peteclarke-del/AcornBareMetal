@@ -280,6 +280,7 @@ class MainWindow(Adw.ApplicationWindow):
                 title="The card is being written. Wait until it finishes."))
             return True
         run.cancel()
+        run.discard()
         return False
 
     # Files

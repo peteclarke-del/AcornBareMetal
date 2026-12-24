@@ -1,6 +1,8 @@
+import os
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 from acorn_installer import job
 from acorn_installer.devices import Disk
@@ -106,6 +108,26 @@ class RunTests(unittest.TestCase):
         self.assertIn("changed", out.message)
         self.assertIsNone(self.write_args)
         self.assertFalse(self.image.exists())
+
+    def test_discard_removes_the_card_image_but_not_a_saved_one(self) -> None:
+        self.image.parent.mkdir()
+        self.image.write_bytes(b"image")
+        run = Run(self.settings(), CARD, image=self.image)
+        run.discard()
+        self.assertFalse(self.image.exists())
+        self.image.write_bytes(b"image")
+        run = Run(self.settings(to_image=True, image=self.image), None)
+        run.discard()
+        self.assertTrue(self.image.exists())
+
+    def test_the_cache_folder_is_private(self) -> None:
+        cache = pathlib.Path(self.dir.name) / "cache"
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(cache)}):
+            run = Run(self.settings(), CARD,
+                      make_build=lambda argv: Fake(job.Result(0)))
+            run.execute(self.events.append)
+        self.assertEqual(run.settings.image.parent.stat().st_mode & 0o777,
+                         0o700)
 
     def test_cancel_before_the_build_starts(self) -> None:
         build = Fake(job.Result(130, cancelled=True))

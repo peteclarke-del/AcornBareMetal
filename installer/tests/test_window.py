@@ -36,6 +36,9 @@ class FakeRun:
         self.cancelled = True
         return True
 
+    def discard(self):
+        self.discarded = True
+
 
 class WindowTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -212,6 +215,7 @@ class WindowTests(unittest.TestCase):
         win._run = FakeRun(win.settings, CARD)
         self.assertFalse(win._close_requested(win))
         self.assertTrue(win._run.cancelled)
+        self.assertTrue(win._run.discarded)
         win._run.writing = True
         self.assertTrue(win._close_requested(win))
         win._run = None
