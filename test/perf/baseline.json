@@ -9,6 +9,7 @@
     "disc-load": 16499538,
     "master-idle": 16541835,
     "electron-idle": 10833204,
-    "electron-turbo": 12542585
+    "electron-turbo": 12542585,
+    "control-idle": 15620150
   }
 }

@@ -137,6 +137,9 @@ SCENARIOS = [
              SOUND_PROGRAM),
     Scenario("disc-load", "Model B, repeated *LOAD of a 4 KB file from DFS",
              DISC_PROGRAM),
+    Scenario("control-idle", "Model B at the MODE 7 BASIC prompt with the "
+             "control port on and no client", warm=150, moving=False,
+             settings="control = on\ncontrol_password = perf-password\n"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
@@ -211,10 +214,10 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
         disc = scratch / "perf.ssd"
         disc.write_bytes(boot_disc(scenario.program))
         command += ["--drive0", str(disc)]
-    if scenario.machine is not None:
+    if scenario.machine is not None or scenario.settings:
         config = scratch / "acorn.ini"
-        config.write_text(f"machine = {scenario.machine}\n"
-                          f"{scenario.settings}")
+        machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
+        config.write_text(machine + scenario.settings)
         command += ["--file", f"{config}=config/acorn.ini"]
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL, cwd=ROOT)
     rom = SYSTEM_ROMS.get(scenario.machine or "")
