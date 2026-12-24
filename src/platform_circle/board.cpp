@@ -103,6 +103,8 @@ static bbc_host_family_t host_family(TMachineModel model)
     }
 }
 
+/* An unanswered clock query counts as Circle's own 600 MHz default, which
+ * holds back what a faster nominal clock would grant. */
 extern "C" void bbc_circle_host(bbc_host_t *host)
 {
     CMachineInfo *info = CMachineInfo::Get();
@@ -112,5 +114,5 @@ extern "C" void bbc_circle_host(bbc_host_t *host)
     bbc_host_make(host,
                   info != nullptr ? host_family(info->GetMachineModel())
                                   : BBC_HOST_UNKNOWN,
-                  board.arm_max_mhz);
+                  board.arm_max_mhz != 0u ? board.arm_max_mhz : 600u);
 }
