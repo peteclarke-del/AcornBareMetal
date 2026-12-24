@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import os
+import pathlib
+import stat
+import tempfile
+import unittest
+
+from acorn_installer.card import make_card
+from acorn_installer.settings import (
+    Settings,
+    passphrase_file,
+    problems,
+    to_argv,
+)
+
+MACHINES = ["modelb", "master128"]
+
+
+def good(**over) -> Settings:
+    s = Settings(machine="modelb", password="secret", hostname="acorn",
+                 to_image=True)
+    for key, value in over.items():
+        setattr(s, key, value)
+    return s
+
+
+def flag(argv: list[str], name: str) -> str | None:
+    return argv[argv.index(name) + 1] if name in argv else None
+
+
+class Argv(unittest.TestCase):
+    def test_defaults_parse_with_make_card(self) -> None:
+        argv = to_argv(good())
+        args = make_card.parse_args(argv)
+        self.assertTrue(args.no_prompt)
+        self.assertEqual(args.machine, "modelb")
+        self.assertEqual(args.remote, "on")
+        self.assertEqual(args.remote_password, "secret")
+        self.assertEqual(args.hostname, "acorn")
+        self.assertFalse(args.no_build)
+
+    def test_wifi_passphrase_goes_in_a_file_not_the_arguments(self) -> None:
+        s = good(wifi=True, ssid="Home", passphrase="hunter2hunter2",
+                 country="gb")
+        with passphrase_file(s) as path:
+            argv = to_argv(s, path)
+            self.assertNotIn("hunter2hunter2", " ".join(argv))
+            self.assertEqual(flag(argv, "--wifi-pass-file"), str(path))
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            self.assertEqual(path.read_text(), "hunter2hunter2")
+            args = make_card.parse_args(argv)
+            make_card.check_settings(args)
+            self.assertEqual(args.wifi_pass, "hunter2hunter2")
+            self.assertEqual(args.wifi_country, "GB")
+        self.assertFalse(path.exists())
+
+    def test_wifi_is_left_out_when_remote_or_driver_is_off(self) -> None:
+        wifi = dict(wifi=True, ssid="Home", passphrase="hunter2hunter2",
+                    country="GB")
+        for over in ({"remote": False}, {"wifi_driver": False}):
+            s = good(**wifi, **over)
+            with passphrase_file(s) as path:
+                self.assertIsNone(path)
+                argv = to_argv(s, path)
+            self.assertNotIn("--wifi-ssid", argv)
+            self.assertNotIn("--wifi-pass-file", argv)
+            make_card.check_settings(make_card.parse_args(argv))
+        self.assertIn("--no-wifi-driver",
+                      to_argv(good(wifi_driver=False)))
+        self.assertEqual(flag(to_argv(good(remote=False)), "--remote"), "off")
+
+    def test_remote_off_drops_password_and_hostname(self) -> None:
+        argv = to_argv(good(remote=False))
+        self.assertNotIn("--remote-password", argv)
+        self.assertNotIn("--hostname", argv)
+
+    def test_contents(self) -> None:
+        argv = to_argv(good(rom_tree=pathlib.Path("/r"),
+                            mmb=pathlib.Path("/m.MMB"), use_built=True))
+        self.assertEqual(flag(argv, "--rom-tree"), "/r")
+        self.assertEqual(flag(argv, "--mmb"), "/m.MMB")
+        self.assertIn("--no-build", argv)
+        self.assertIn("--no-mmb", to_argv(good(use_mmb=False)))
+        self.assertNotIn("--mmb", to_argv(good(use_mmb=False)))
+
+
+class Problems(unittest.TestCase):
+    def test_good_settings_have_none(self) -> None:
+        self.assertEqual(problems(good(), MACHINES), {})
+
+    def test_no_machine(self) -> None:
+        self.assertIn("machine", problems(good(machine=None), MACHINES))
+        self.assertIn("machine", problems(good(), []))
+
+    def test_messages_are_make_cards(self) -> None:
+        found = problems(good(password="way too long", hostname="-x"),
+                         MACHINES)
+        self.assertIn("--remote-password must be 1 to 8", found["password"])
+        self.assertIn("--hostname must be", found["hostname"])
+        found = problems(good(wifi=True, ssid="Home", passphrase="short",
+                              country="GB"), MACHINES)
+        self.assertIn("8 to 63", found["wifi"])
+        found = problems(good(wifi=True, ssid="Home",
+                              passphrase="longenough1", country="G"),
+                         MACHINES)
+        self.assertIn("two letters", found["wifi"])
+
+    def test_wifi_and_password_ignored_when_not_used(self) -> None:
+        s = good(remote=False, password="far too long for it", wifi=True)
+        self.assertEqual(problems(s, MACHINES), {})
+        s = good(wifi_driver=False, wifi=True, ssid="")
+        self.assertEqual(problems(s, MACHINES), {})
+
+    def test_target_needed(self) -> None:
+        self.assertIn("target", problems(good(to_image=False), MACHINES))
+        self.assertEqual(
+            problems(good(to_image=False, device="/dev/sdb"), MACHINES), {})
+        with tempfile.TemporaryDirectory() as tmp:
+            found = problems(good(image=pathlib.Path(tmp)), MACHINES)
+            self.assertIn("target", found)
+
+    def test_missing_paths(self) -> None:
+        found = problems(good(rom_tree=pathlib.Path("/nonexistent/r"),
+                              mmb=pathlib.Path("/nonexistent/m.MMB")),
+                         MACHINES)
+        self.assertIn("rom_tree", found)
+        self.assertIn("mmb", found)
+        self.assertNotIn("mmb", problems(good(use_mmb=False,
+                         mmb=pathlib.Path("/nonexistent/m")), MACHINES))
+
+
+if __name__ == "__main__":
+    unittest.main()
