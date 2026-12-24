@@ -61,6 +61,7 @@ CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 SCALE_TEST_BIN := $(BUILD_DIR)/scale-test
 NOTICE_TEST_BIN := $(BUILD_DIR)/notice-test
+TOAST_TEST_BIN := $(BUILD_DIR)/toast-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
@@ -118,7 +119,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale notice config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale notice toast config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -141,7 +142,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale notice config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
+unit: video keymap keysym keychord canvas fps scale notice toast config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -191,6 +192,13 @@ notice: $(NOTICE_TEST_BIN)
 $(NOTICE_TEST_BIN): test/frontend/notice_test.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/notice_test.c src/frontend/bbc_notice.c -o $@ $(LDFLAGS)
+
+toast: $(TOAST_TEST_BIN)
+	$(TOAST_TEST_BIN)
+
+$(TOAST_TEST_BIN): test/frontend/toast_test.c src/frontend/bbc_toast.c src/frontend/bbc_toast.h src/frontend/bbc_fps.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/toast_test.c src/frontend/bbc_toast.c -o $@ $(LDFLAGS)
 
 fps: $(FPS_TEST_BIN)
 	$(FPS_TEST_BIN)

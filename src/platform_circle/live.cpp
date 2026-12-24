@@ -12,6 +12,7 @@ extern "C" {
 #include "bbc_fps.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
+#include "bbc_toast.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
 #include "bbc_keymap.h"
@@ -1587,6 +1588,21 @@ static void remote_canvas(void)
 
             bbc_fps_draw(&surface, &style, &s_fps, BBC_CANVAS_WIDTH, 0u);
         }
+        if (!s_menu_open && s_machine != nullptr) {
+            const char *toast = bbc_notice_current(&s_toasts, now_us());
+
+            if (toast != nullptr) {
+                bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
+                                             BBC_CANVAS_WIDTH,
+                                             BBC_CANVAS_HEIGHT};
+                bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
+                                         BBC_CANVAS_GLYPH_HEIGHT, 1u,
+                                         canvas_glyph, &s_canvas_font};
+
+                bbc_toast_draw(&surface, &style, toast, 0u,
+                               BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT);
+            }
+        }
         if (s_menu_open) {
             bbc_menu_render(&s_menu);
             bbc_canvas_menu(s_canvas, &s_menu, canvas_glyph, &s_canvas_font);
@@ -1857,7 +1873,7 @@ public:
      * while the frame is drawn. */
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
              const bbc_fps_t *fps, bbc_picture_t picture,
-             bbc_scanlines_t scanlines)
+             bbc_scanlines_t scanlines, const char *toast)
     {
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -1871,6 +1887,7 @@ public:
         unsigned x0;
         unsigned y0;
         bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
+        bbc_fps_rect_t note = {0u, 0u, 0u, 0u};
 
         if ((depth != 16u && depth != 32u) || frame->width == 0u ||
             frame->height == 0u) {
@@ -1903,6 +1920,15 @@ public:
                                &hole) ||
                 hole.x < x0 || hole.x + hole.w > x0 + out_w) {
                 hole.w = 0u;
+            }
+        }
+        if (toast != nullptr) {
+            bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
+            bbc_fps_style_t style = fps_style(bytes);
+
+            if (!bbc_toast_rect(&surface, &style, toast, x0, x0 + out_w,
+                                y0 + out_h, &note)) {
+                note.w = 0u;
             }
         }
         if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
@@ -1962,12 +1988,20 @@ public:
                     line = (const uint8_t *)s_dim;
                 }
 
+                const bbc_fps_rect_t *skip = nullptr;
+
                 if (hole.w != 0u && row >= hole.y &&
                     row < hole.y + hole.h) {
-                    memcpy(dst + x0 * bytes, line, (hole.x - x0) * bytes);
-                    memcpy(dst + (hole.x + hole.w) * bytes,
-                           line + (hole.x + hole.w - x0) * bytes,
-                           (x0 + out_w - hole.x - hole.w) * bytes);
+                    skip = &hole;
+                } else if (note.w != 0u && row >= note.y &&
+                           row < note.y + note.h) {
+                    skip = &note;
+                }
+                if (skip != nullptr) {
+                    memcpy(dst + x0 * bytes, line, (skip->x - x0) * bytes);
+                    memcpy(dst + (skip->x + skip->w) * bytes,
+                           line + (skip->x + skip->w - x0) * bytes,
+                           (x0 + out_w - skip->x - skip->w) * bytes);
                 } else {
                     memcpy(dst + x0 * bytes, line, out_w * bytes);
                 }
@@ -1988,6 +2022,21 @@ public:
 
         if (bytes == 2u || bytes == 4u) {
             bbc_fps_draw(&surface, &style, fps, m_right, m_top);
+        }
+    }
+
+    /* The notice line over the bottom of the picture. */
+    void draw_toast(CBcmFrameBuffer *fb, const char *text)
+    {
+        unsigned bytes = fb->GetDepth() / 8u;
+        bbc_fps_surface_t surface = {(uint8_t *)(uintptr_t)fb->GetBuffer(),
+                                     fb->GetPitch(), bytes, fb->GetWidth(),
+                                     fb->GetHeight()};
+        bbc_fps_style_t style = fps_style(bytes);
+
+        if (bytes == 2u || bytes == 4u) {
+            bbc_toast_draw(&surface, &style, text, m_x0, m_x0 + m_out_w,
+                           m_y0 + m_out_h);
         }
     }
 
@@ -2336,11 +2385,16 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (ran || !stop_drawn) {
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
+                const char *toast = bbc_notice_current(&s_toasts, now_us());
+
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_config.picture, s_config.scanlines);
+                    s_config.picture, s_config.scanlines, toast);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
+                }
+                if (presented && toast != nullptr) {
+                    s_presenter.draw_toast(fb, toast);
                 }
                 remote_canvas();
             }

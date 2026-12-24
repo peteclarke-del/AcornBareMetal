@@ -1122,7 +1122,11 @@ kind has a level in `config/acorn.ini` as `notice.<kind> = show`, `log` or
 the log, quiet does neither. The defaults show `viewer`, `control`, `disc`
 and `network` and log the rest. `error` is always shown and the parser
 refuses any other level for it. Only the levels that differ from the default
-are written. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
+are written. A shown notice is one line over the bottom of the picture
+(`src/frontend/bbc_toast.c`, drawn like the frame rate counter), on HDMI and
+on the remote canvas, and is hidden while the menu is open. On HDMI the
+presenter leaves the line's area out of the frame copy, so it does not
+flicker. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
 layer's log lines, the remote display and the control port all post through
 it, and ACORN.LOG gets every notice that is not quiet. The serial console
 is not filtered. Shown notices wait in a queue of four and each stays up for four
