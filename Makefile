@@ -115,7 +115,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -542,6 +542,16 @@ qemu-perf: $(PERF_PLUGIN)
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/qemu_perf.py $(if $(PERF_UPDATE),--update) $(PERF_ARGS)
+
+vscode-deps:
+	cd tools/vscode-debug && npm ci --no-audit --no-fund
+
+test-vscode: $(CTL_HOST_SERVER)
+	@if [ -d tools/vscode-debug/node_modules ]; then \
+		cd tools/vscode-debug && npm test; \
+	else \
+		echo "test-vscode: skipped (run make vscode-deps first)"; \
+	fi
 
 clean:
 	rm -rf $(BUILD_DIR)

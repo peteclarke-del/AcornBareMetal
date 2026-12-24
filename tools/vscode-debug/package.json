@@ -1,0 +1,20 @@
+{
+  "name": "acorn-pi-debug",
+  "displayName": "Acorn Pi debugger",
+  "description": "Debug and edit the program running on the Acorn emulator for the Raspberry Pi over the network.",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./out/extension.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test \"out/test/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.0"
+  }
+}
