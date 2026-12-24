@@ -250,9 +250,9 @@ $(BOARD_TEST_BIN): test/frontend/board_test.c src/frontend/bbc_board.c src/front
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)
 
-$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h src/frontend/bbc_cost.c src/frontend/bbc_cost.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)

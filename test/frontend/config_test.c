@@ -1,5 +1,6 @@
 /* Unit tests for the machine configuration file and machine set-up. */
 #include "bbc_config.h"
+#include "bbc_cost.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -661,6 +662,25 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.host == BBC_HOST_PI3);
     }
     CHECK(parse_text(&b, "host = pi9\n") == 1);
+    {
+        /* A board that cannot hold stretch uses 4:3 and leaves what the card
+         * asked for as it was. */
+        bbc_config_t c;
+        bbc_host_t weak;
+        bbc_picture_t p;
+        bbc_scanlines_t s;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        CHECK(parse_text(&c, "picture = stretch\nscanlines = strong\n") == 0);
+        bbc_host_make(&weak, BBC_HOST_ZERO2W, 0);
+        bbc_cost_effective(&weak, c.picture, c.scanlines, &p, &s);
+        CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
+        CHECK(c.picture == BBC_PICTURE_STRETCH &&
+              c.scanlines == BBC_SCANLINES_STRONG);
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(strstr(t2, "picture = stretch") && strstr(t2, "scanlines = strong"));
+    }
     CHECK(a.keyboard == 0 && strstr(text, "keyboard = off"));
     {
         bbc_config_t c;

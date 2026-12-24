@@ -78,3 +78,39 @@ extern "C" void bbc_circle_board_summary(char *out, size_t cap)
     (void)bbc_snprintf(out, cap, "%s, %s, %u MB, ARM up to %u MHz", board.name,
                        board.soc, board.ram_mb, board.arm_max_mhz);
 }
+
+static bbc_host_family_t host_family(TMachineModel model)
+{
+    switch (model) {
+    case MachineModelZero2W:
+        return BBC_HOST_ZERO2W;
+    case MachineModel3APlus:
+    case MachineModel3B:
+    case MachineModel3BPlus:
+        return BBC_HOST_PI3;
+    case MachineModel4B:
+    case MachineModel400:
+    case MachineModelCM4:
+    case MachineModelCM4S:
+        return BBC_HOST_PI4;
+    case MachineModel5:
+    case MachineModel500:
+    case MachineModelCM5:
+    case MachineModelCM5Lite:
+        return BBC_HOST_PI5;
+    default:
+        return BBC_HOST_UNKNOWN;
+    }
+}
+
+extern "C" void bbc_circle_host(bbc_host_t *host)
+{
+    CMachineInfo *info = CMachineInfo::Get();
+    bbc_circle_board_t board;
+
+    bbc_circle_board(&board);
+    bbc_host_make(host,
+                  info != nullptr ? host_family(info->GetMachineModel())
+                                  : BBC_HOST_UNKNOWN,
+                  board.arm_max_mhz);
+}

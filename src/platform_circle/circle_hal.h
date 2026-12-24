@@ -8,6 +8,8 @@
 extern "C" {
 #endif
 
+#include "bbc_host.h"
+
 /* Hooks provided by the Circle kernel shell to the C17 platform backend. */
 uint64_t bbc_circle_now_ns(void);
 void bbc_circle_describe(char *out, size_t cap);
@@ -35,6 +37,9 @@ typedef struct {
 } bbc_circle_board_t;
 
 void bbc_circle_board(bbc_circle_board_t *board);
+/* The board as the display options see it: its family and the clock the
+ * firmware reports. */
+void bbc_circle_host(bbc_host_t *host);
 /* One line: model, SoC, RAM and the ARM's top clock. */
 void bbc_circle_board_summary(char *out, size_t cap);
 

@@ -10,6 +10,7 @@ extern "C" {
 #include "acorn_machine.h"
 #include "bbc_canvas.h"
 #include "bbc_config.h"
+#include "bbc_cost.h"
 #include "bbc_fps.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
@@ -1400,6 +1401,8 @@ static void close_menu(void)
     log_notice(BBC_NOTICE_MENU, "menu: close");
 }
 
+static void display_options(void);
+
 static void apply_config(const bbc_config_t *config)
 {
     char err[BBC_MENU_COLS + 1];
@@ -1426,6 +1429,7 @@ static void apply_config(const bbc_config_t *config)
     s_machine = machine;
     nvram_rebase();
     s_config = *config;
+    display_options();
     s_levels = config->notice;
     s_levels_set = 1;
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
@@ -1481,11 +1485,59 @@ static void save_config(void)
  * statistics line carries. */
 static bbc_circle_board_t s_board;
 
+/* The picture size and scanlines the presenter uses: what the configuration
+ * asks for, less what this board cannot hold at 50 Hz. The configuration and
+ * the saved keys keep what was asked, so the card still works in a stronger
+ * Pi. */
+static bbc_host_t s_host;
+static bbc_picture_t s_picture = BBC_PICTURE_4_3;
+static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
+static int s_dropped_picture = -1;
+static int s_dropped_scan = -1;
+
+static void display_options(void)
+{
+    bbc_host_t host = s_host;
+    bbc_picture_t want_picture = s_config.picture;
+    bbc_scanlines_t want_scan = s_config.scanlines;
+
+    if (s_config.host != BBC_HOST_UNKNOWN) {
+        bbc_host_make(&host, s_config.host, 0u);
+    }
+    bbc_cost_effective(&host, want_picture, want_scan, &s_picture, &s_scan);
+    /* One line for each thing dropped, not one for every call. */
+    if (s_picture != want_picture) {
+        if (s_dropped_picture != (int)want_picture) {
+            log_notice(BBC_NOTICE_MACHINE,
+                       "live: picture %s needs %s, using 4:3",
+                       want_picture == BBC_PICTURE_STRETCH ? "stretch"
+                                                           : "whole",
+                       bbc_cost_needs(want_picture, BBC_SCANLINES_OFF));
+        }
+        s_dropped_picture = (int)want_picture;
+    } else {
+        s_dropped_picture = -1;
+    }
+    if (s_scan != want_scan) {
+        if (s_dropped_scan != (int)want_scan) {
+            log_notice(BBC_NOTICE_MACHINE,
+                       "live: scanlines %s need %s, using none",
+                       want_scan == BBC_SCANLINES_LIGHT ? "light" : "strong",
+                       bbc_cost_needs(s_picture, want_scan));
+        }
+        s_dropped_scan = (int)want_scan;
+    } else {
+        s_dropped_scan = -1;
+    }
+}
+
 static void board_info(void)
 {
     char text[BBC_MENU_COLS + 1];
 
     bbc_circle_board(&s_board);
+    bbc_circle_host(&s_host);
+    display_options();
     (void)bbc_snprintf(text, sizeof(text), "Board  %s  %u MB  ARM %u MHz",
                        s_board.name, s_board.ram_mb, s_board.arm_max_mhz);
     bbc_menu_set_board_info(&s_menu, text);
@@ -1849,6 +1901,7 @@ static void menu_key(int key)
         break;
     case BBC_MENU_PICTURE:
         s_config.picture = bbc_menu_config(&s_menu)->picture;
+        display_options();
         log_notice(BBC_NOTICE_MENU, "live: picture size %s",
                  s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
@@ -1865,6 +1918,7 @@ static void menu_key(int key)
         break;
     case BBC_MENU_SCANLINES:
         s_config.scanlines = bbc_menu_config(&s_menu)->scanlines;
+        display_options();
         log_notice(BBC_NOTICE_MENU, "live: scanlines %s",
                  s_config.scanlines == BBC_SCANLINES_LIGHT    ? "light"
                  : s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
@@ -2575,7 +2629,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_config.picture, s_config.scanlines, toast);
+                    s_picture, s_scan, toast);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }

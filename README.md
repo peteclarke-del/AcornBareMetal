@@ -174,6 +174,11 @@ menu switches between them.
   rows per source line: a 50 Hz mode with doubled lines, or any picture at a
   scale of 2 or more. At one row per line they do nothing. The remote
   display is not affected.
+- A board too slow to hold 50 Hz with an option on does not use it: the
+  picture falls back to 4:3 and scanlines to off, and one line says so in
+  `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
+  a faster Pi. See "Display options and boards" below for which board needs
+  what.
 - `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
   emulator treat the board as that one when it decides which display options
   it can offer. It is a test setting and is not on any menu page.
