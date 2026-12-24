@@ -182,9 +182,11 @@ static void start_job(rfb_server_t *rfb)
     bbc_circle_wake_worker();
 }
 
-/* The newest viewer that has connected and not yet been served. A viewer
- * that arrives while another is connected replaces it: the old one is
- * dropped as soon as the server notices. */
+/* The newest viewer that has connected and not yet been served. Without a
+ * password it replaces the one being served at once. With one, it is
+ * authenticated on a second server first and replaces the viewer only once
+ * it has passed, so a stranger cannot knock a viewer off. Both tasks run on
+ * one core and switch only when they yield, so no lock guards these. */
 static CSocket *s_pending;
 static CSocket *s_listener;
 
@@ -220,13 +222,15 @@ public:
         CScheduler *sched = CScheduler::Get();
         CmDNSPublisher *mdns;
         CSocket listener(s_net, IPPROTO_TCP);
-        rfb_server_t *rfb;
+        rfb_server_t *rfb, *gate;
+        CSocket *next = nullptr;
 
         while (!s_net->IsRunning()) {
             sched->MsSleep(100);
         }
         rfb = rfb_server_create(s_width, s_height, s_hostname);
-        if (rfb == nullptr || listener.Bind(BBC_REMOTE_PORT) < 0 ||
+        gate = rfb_server_create(s_width, s_height, s_hostname);
+        if (rfb == nullptr || gate == nullptr || listener.Bind(BBC_REMOTE_PORT) < 0 ||
             listener.Listen() < 0) {
             s_failure = "cannot listen";
             log_text("remote: %s", s_failure);
@@ -234,6 +238,8 @@ public:
         }
         rfb_server_set_handlers(rfb, on_key, on_text, nullptr);
         rfb_server_set_random(rfb, fill_random, nullptr);
+        rfb_server_set_handlers(gate, on_key, on_text, nullptr);
+        rfb_server_set_random(gate, fill_random, nullptr);
         s_job_canvas = new uint8_t[(size_t)s_width * s_height];
         s_worker = s_job_canvas != nullptr &&
                    bbc_circle_add_worker(encode_worker) == 0;
@@ -252,15 +258,20 @@ public:
         s_listener = &listener;
         new accept_task;
         for (;;) {
-            CSocket *client = s_pending;
+            CSocket *client = next;
+            int vetted = client != nullptr;
 
+            next = nullptr;
             if (client == nullptr) {
-                sched->MsSleep(50);
-                continue;
+                client = s_pending;
+                if (client == nullptr) {
+                    sched->MsSleep(50);
+                    continue;
+                }
+                s_pending = nullptr;
             }
-            s_pending = nullptr;
             if (s_on) {
-                serve(rfb, client);
+                next = serve(&rfb, &gate, client, vetted);
                 log_text("remote: %s", "viewer gone");
             }
             delete client;
@@ -268,17 +279,55 @@ public:
     }
 
 private:
-    /* Serve one viewer. The task yields on every pass, so no step keeps
-     * the emulation core for long. */
-    static void serve(rfb_server_t *rfb, CSocket *client)
+    /* Drive a waiting viewer through the handshake on the spare server.
+     * Returns 1 once it has authenticated, -1 when it is to be dropped. */
+    static int vet(rfb_server_t *gate, CSocket *client, int *closing)
     {
+        uint8_t buffer[64];
+        const uint8_t *data;
+        size_t pending;
+        int n;
+
+        if (!*closing) {
+            n = client->Receive(buffer, sizeof(buffer), MSG_DONTWAIT);
+            if (n < 0) {
+                return -1;
+            }
+            if (n > 0 && rfb_server_receive(gate, buffer, (size_t)n) < 0) {
+                *closing = 1;
+            }
+        }
+        pending = rfb_server_pending(gate, &data);
+        if (pending > 0u) {
+            if (client->Send(data, (unsigned)pending, 0) < 0) {
+                return -1;
+            }
+            rfb_server_sent(gate, pending);
+        } else if (*closing) {
+            return -1;
+        }
+        return !*closing && rfb_server_authenticated(gate) ? 1 : 0;
+    }
+
+    /* Serve one viewer, or carry on with one that the spare server has
+     * already authenticated. Returns the viewer that took over, if any, with
+     * the servers swapped so that *active holds its session. The task yields
+     * on every pass, so no step keeps the emulation core for long. */
+    static CSocket *serve(rfb_server_t **active, rfb_server_t **spare,
+                          CSocket *client, int vetted)
+    {
+        rfb_server_t *rfb = *active;
+        CSocket *waiting = nullptr, *taken = nullptr;
+        unsigned waiting_since = 0, waiting_closing = 0;
         CScheduler *sched = CScheduler::Get();
         static uint8_t buffer[RECEIVE_SIZE];
         unsigned seen = s_frame_seq - 1u;
         int closing = 0;
 
         rfb_server_set_password(rfb, s_password);
-        rfb_server_connect(rfb);
+        if (!vetted) {
+            rfb_server_connect(rfb);
+        }
         s_serving = 1;
         while (s_on) {
             const uint8_t *data;
@@ -287,8 +336,38 @@ private:
 
             sched->Yield();
             if (s_pending != nullptr) {
-                log_text("remote: %s", "viewer replaced");
-                break;
+                if (s_password[0] == '\0') {
+                    log_text("remote: %s", "viewer replaced");
+                    break;
+                }
+                if (waiting == nullptr) {
+                    waiting = s_pending;
+                    s_pending = nullptr;
+                    waiting_since = CTimer::GetClockTicks();
+                    waiting_closing = 0;
+                    rfb_server_set_password(*spare, s_password);
+                    rfb_server_connect(*spare);
+                } else {
+                    delete s_pending;
+                    s_pending = nullptr;
+                }
+            }
+            if (waiting != nullptr) {
+                int closing_now = (int)waiting_closing;
+                int state = vet(*spare, waiting, &closing_now);
+
+                waiting_closing = (unsigned)closing_now;
+                if (state > 0) {
+                    log_text("remote: %s", "viewer replaced");
+                    taken = waiting;
+                    waiting = nullptr;
+                    break;
+                }
+                if (state < 0 ||
+                    CTimer::GetClockTicks() - waiting_since > 10000000u) {
+                    delete waiting;
+                    waiting = nullptr;
+                }
             }
             if (job_busy()) {
                 continue;
@@ -327,6 +406,14 @@ private:
          * stay held. The loop runs on this core between task passes. */
         s_key_head = s_key_tail;
         s_release_all = 1;
+        delete waiting;
+        if (taken != nullptr) {
+            rfb_server_t *old = *active;
+
+            *active = *spare;
+            *spare = old;
+        }
+        return taken;
     }
 };
 

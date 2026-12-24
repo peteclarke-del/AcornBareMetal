@@ -183,6 +183,7 @@ static int handshake(unsigned minor, const char *password, int slow,
         }
         drain();
         CHECK(sess.out_len == 4 && get32be(sess.out) == 0);
+        CHECK(rfb_server_authenticated(sess.server));
     } else if (minor == 8) {
         CHECK(sess.out_len == 4 && get32be(sess.out) == 0);
     } else {
@@ -283,7 +284,9 @@ static void test_wrong_password(void)
             uint8_t bad[16] = { 0 };
 
             drain();
+            CHECK(!rfb_server_authenticated(sess.server));
             CHECK(feed(bad, 16) == -1);
+            CHECK(!rfb_server_authenticated(sess.server));
         }
         sess.out_len = 0;
         drain();

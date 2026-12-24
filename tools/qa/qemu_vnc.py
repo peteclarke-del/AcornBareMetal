@@ -219,6 +219,27 @@ def drive(machine: Machine, port: int) -> None:
         machine.wait_for("menu: close")
         wait_screen(client, "yellow again",
                     lambda c: share(c, YELLOW) > 0.8)
+        # A stranger with the wrong password, or none, does not drop the
+        # connected viewer.
+        stranger = rfb_client.RFBClient("127.0.0.1", port,
+                                        password="wrong", timeout=30)
+        try:
+            stranger.connect()
+            raise RuntimeError("a wrong password was accepted")
+        except rfb_client.RFBError:
+            pass
+        finally:
+            stranger.close()
+        idle = socket.create_connection(("127.0.0.1", port), timeout=30)
+        try:
+            client.cut_text("COLOUR 129\rCLS\r")
+            wait_screen(client, "red after a stranger",
+                        lambda c: share(c, RED) > 0.8)
+            client.cut_text("COLOUR 130\rCLS\r")
+            wait_screen(client, "yellow after a stranger",
+                        lambda c: share(c, YELLOW) > 0.8)
+        finally:
+            idle.close()
         # A second viewer takes over from the first instead of waiting.
         second = login(port, PASSWORD)
         try:

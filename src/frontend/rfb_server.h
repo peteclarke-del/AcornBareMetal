@@ -66,4 +66,7 @@ void rfb_server_sent(rfb_server_t *server, size_t len);
 /* 1 once the handshake has finished and the client is being served. */
 int rfb_server_ready(const rfb_server_t *server);
 
+/* 1 once the client has passed the security step (any password accepted). */
+int rfb_server_authenticated(const rfb_server_t *server);
+
 #endif

@@ -924,3 +924,8 @@ int rfb_server_ready(const rfb_server_t *s)
 {
     return s->ready;
 }
+
+int rfb_server_authenticated(const rfb_server_t *s)
+{
+    return s->phase >= PH_INIT;
+}
