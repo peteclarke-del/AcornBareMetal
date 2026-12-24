@@ -156,6 +156,33 @@ static void test_watch(void)
     bbc_machine_destroy(m);
 }
 
+/* The Elkulator watch records writes and never stops the machine. */
+static acorn_machine_t *routine_machine(acorn_kind_t kind);
+static acorn_stop_t machine_stop(acorn_machine_t *m);
+
+static void test_watch_log(void)
+{
+    acorn_machine_t *m = routine_machine(ACORN_BBC);
+    acorn_debug_t *d = acorn_machine_debug_enable(m);
+    acorn_watch_hit_t hits[ACORN_DEBUG_WATCH_RING];
+    acorn_debug_ctx_t r;
+    acorn_stop_t s;
+    int n;
+
+    CHECK(acorn_debug_watch_log(d, 0x70, 1, 0) > 0);
+    CHECK(acorn_debug_watch_log(d, 0x01FD, 3, 0) > 0);
+    CHECK(acorn_debug_watch_at(d, 1) == NULL);
+    s = machine_stop(m);
+    CHECK(s.reason == ACORN_STOP_NONE);
+    CHECK(d->ring_count > 0);
+    n = acorn_debug_watch_recent(d, hits, ACORN_DEBUG_WATCH_RING);
+    CHECK(n > 0 && hits[0].write == 1 && hits[0].addr >= 0x01FD &&
+          hits[0].addr <= 0x01FF);
+    acorn_machine_regs(m, &r);
+    CHECK(r.pc >= 0xC000 && r.s != 0);
+    acorn_machine_destroy(m);
+}
+
 static void test_step(void)
 {
     bbc_machine_t *m = make();
@@ -463,6 +490,7 @@ int main(void)
     test_breakpoint();
     test_watch();
     test_step();
+    test_watch_log();
     test_jam();
     test_elk_disarmed_matches();
     test_elk_breakpoint_and_step();

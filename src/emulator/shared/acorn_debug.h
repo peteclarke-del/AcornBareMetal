@@ -90,6 +90,7 @@ typedef struct
     uint16_t len;
     uint8_t kind; /* ACORN_WATCH_* bits */
     uint8_t rom_only; /* count only accesses by code at &8000 and above */
+    uint8_t log_only; /* record the hit, never stop the machine */
     int bank;
     uint8_t enabled;
     uint32_t hits;
@@ -180,6 +181,11 @@ int acorn_debug_bp_add(acorn_debug_t *d, uint16_t addr, int bank,
                        const char *cond, int temp, uint32_t ignore);
 int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
                           int kind, int rom_only, int bank, uint32_t ignore);
+/* The Elkulator watch: record writes to addr..addr+len-1 in the hit ring
+ * without stopping, replacing any earlier one and emptying the ring. Returns
+ * the watch id or a negative error. */
+int acorn_debug_watch_log(acorn_debug_t *d, uint16_t addr, uint16_t len,
+                          int rom_only);
 int acorn_debug_delete(acorn_debug_t *d, int id);
 void acorn_debug_clear(acorn_debug_t *d);
 int acorn_debug_enable(acorn_debug_t *d, int id, int on);

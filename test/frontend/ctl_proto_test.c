@@ -40,7 +40,6 @@ static int m_regs(void *user, ctl_regs_t *r)
     r->s = 0xF3;
     r->p = 0x24;
     r->cycles = 123456789012ull;
-    r->irq = 1;
     r->rom = 12;
     return 0;
 }
@@ -214,7 +213,7 @@ static void test_elkulator(void)
     CHECK(strcmp(talk(&p, "regs\n"), "E1A2 0A FF 00 F3\n") == 0);
     CHECK(strcmp(talk(&p, "regs full\n"),
                  "ok pc=E1A2 a=0A x=FF y=00 s=F3 p=24 cycles=123456789012 "
-                 "irq=1 rom=12\n") == 0);
+                 "rom=12\n") == 0);
     CHECK(strcmp(talk(&p, "poke 1000 DE AD be\n"), "ok\n") == 0);
     CHECK(strcmp(talk(&p, "peek 1000 4\n"), "DEADBE00\n") == 0);
     CHECK(strcmp(talk(&p, "poke &2000 0102 03\n"), "ok\n") == 0);

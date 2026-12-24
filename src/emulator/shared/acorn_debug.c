@@ -533,6 +533,34 @@ int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
     return w->id;
 }
 
+int acorn_debug_watch_log(acorn_debug_t *d, uint16_t addr, uint16_t len,
+                          int rom_only)
+{
+    int id;
+
+    for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+    {
+        if (d->watch[i].id != 0 && d->watch[i].log_only != 0)
+        {
+            acorn_debug_delete(d, d->watch[i].id);
+        }
+    }
+    id = acorn_debug_watch_add(d, addr, len, ACORN_WATCH_WRITE, rom_only, -1,
+                               0);
+    if (id > 0)
+    {
+        for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+        {
+            if (d->watch[i].id == id)
+            {
+                d->watch[i].log_only = 1;
+            }
+        }
+    }
+    d->ring_count = 0;
+    return id;
+}
+
 /* A stop a removed watch was about to cause does not happen. */
 static void drop_pending(acorn_debug_t *d, int id)
 {
@@ -852,8 +880,11 @@ int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
             w->ignore--;
             continue;
         }
-        stop = w->id;
-        if (d->watch_pending == 0)
+        if (w->log_only == 0)
+        {
+            stop = w->id;
+        }
+        if (w->log_only == 0 && d->watch_pending == 0)
         {
             d->watch_pending = 1;
             recount(d);

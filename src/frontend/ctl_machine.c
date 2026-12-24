@@ -28,9 +28,9 @@ static int cmd_regs(ctl_proto_t *p, int argc, char **argv)
     {
         return ctl_reply(p,
                          "ok pc=%04X a=%02X x=%02X y=%02X s=%02X p=%02X "
-                         "cycles=%llu irq=%d rom=%d",
+                         "cycles=%llu rom=%d",
                          r.pc, r.a, r.x, r.y, r.s, r.p,
-                         (unsigned long long)r.cycles, r.irq, r.rom);
+                         (unsigned long long)r.cycles, r.rom);
     }
     return ctl_reply(p, "%04X %02X %02X %02X %02X", r.pc, r.a, r.x, r.y, r.s);
 }

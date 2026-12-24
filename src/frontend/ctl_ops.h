@@ -30,7 +30,6 @@ typedef struct
     uint8_t s;
     uint8_t p;
     uint64_t cycles;
-    int irq;
     int rom; /* sideways slot paged at &8000 */
 } ctl_regs_t;
 

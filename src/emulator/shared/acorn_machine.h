@@ -146,6 +146,9 @@ int acorn_machine_peek(const acorn_machine_t *machine, acorn_space_t space,
 int acorn_machine_poke(acorn_machine_t *machine, acorn_space_t space,
                        int bank, uint32_t addr, const uint8_t *in, size_t len);
 uint16_t acorn_machine_pc(const acorn_machine_t *machine);
+/* The CPU registers, and the sideways slot paged at &8000. */
+void acorn_machine_regs(const acorn_machine_t *machine,
+                        acorn_debug_ctx_t *regs);
 uint8_t acorn_machine_s(const acorn_machine_t *machine);
 
 #endif
