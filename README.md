@@ -382,7 +382,10 @@ to 8 characters) to require VNC authentication; without one any viewer on
 the network gets in. The address comes from DHCP unless `ip`, `netmask`,
 `gateway` and `dns` are set, and the machine announces itself by mDNS as
 `acorn.local` (change it with `hostname`). The Display and remote page shows
-the link in use and its address once the network is up.
+the link in use and its address once the network is up. Each time the menu
+opens, the Pi writes `ACORN.LOG` to the card: Circle's messages since boot
+(USB, SD card, network, DHCP) and a last line with the state of the link,
+which is the place to look when a viewer cannot connect.
 
 VNC traffic is not encrypted, so reach the Pi from elsewhere through an SSH
 tunnel to a host on its network:

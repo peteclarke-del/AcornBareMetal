@@ -12,6 +12,7 @@ extern "C" {
 #include <circle/bcmrandom.h>
 #include <circle/net/in.h>
 #include <circle/net/ipaddress.h>
+#include <circle/logger.h>
 #include <circle/net/mdnspublisher.h>
 #include <circle/net/netsubsystem.h>
 #include <circle/net/socket.h>
@@ -89,6 +90,8 @@ static void log_text(const char *fmt, const char *arg)
     if ((size_t)n > sizeof(line) - 3u) {
         n = (int)(sizeof(line) - 3u);
     }
+    line[n] = '\0';
+    CLogger::Get()->Write("acorn", LogNotice, "%s", line);
     line[n++] = '\r';
     line[n++] = '\n';
     bbc_circle_write(line, (size_t)n);

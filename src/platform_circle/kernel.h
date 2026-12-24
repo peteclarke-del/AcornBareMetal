@@ -7,6 +7,7 @@
 #include <circle/devicenameservice.h>
 #include <circle/screen.h>
 #include <circle/serial.h>
+#include <circle/logger.h>
 #include <circle/exceptionhandler.h>
 #include <circle/interrupt.h>
 #include <circle/timer.h>
@@ -41,6 +42,10 @@ private:
     CCPUThrottle m_CPUThrottle;
     CScreenDevice m_Screen;
     CSerialDevice m_Serial;
+    // Circle's own messages (network, USB, Wi-Fi). They are kept in the
+    // logger's ring buffer, not sent to the serial port, so logging never
+    // waits on the UART; bbc_circle_save_log puts them on the card.
+    CLogger m_Logger;
     CExceptionHandler m_ExceptionHandler;
     CInterruptSystem m_Interrupt;
     CTimer m_Timer;

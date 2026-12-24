@@ -1180,6 +1180,12 @@ static void open_menu(void)
     s_menu_dirty = 1;
     s_repeat_usage = 0;
     flush_mmb();
+    {
+        char state[96];
+
+        bbc_remote_describe(state, sizeof(state));
+        bbc_circle_save_log("ACORN.LOG", state);
+    }
     log_line("menu: open");
 }
 

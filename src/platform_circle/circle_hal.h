@@ -62,6 +62,9 @@ int bbc_circle_replace_file(const char *path, const void *data, size_t len);
  * data. */
 uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
 
+/* Write Circle's log so far to a file, then a "now:" line with status. */
+void bbc_circle_save_log(const char *path, const char *status);
+
 /* A file opened for reading and writing in place, such as a disc container
  * too big to hold in memory. Writes never change the size. */
 typedef struct bbc_circle_file bbc_circle_file_t;

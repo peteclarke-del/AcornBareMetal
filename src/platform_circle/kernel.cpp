@@ -121,6 +121,56 @@ extern "C" void bbc_circle_describe(char *out, size_t cap)
                        CIRCLE_VERSION_STRING, name);
 }
 
+/* The logger's target: the text stays in the logger's ring buffer. */
+class CLogSink : public CDevice
+{
+public:
+    int Write(const void *pBuffer, size_t nCount) override
+    {
+        (void)pBuffer;
+        return (int)nCount;
+    }
+};
+
+static CLogSink s_log_sink;
+
+/* The log so far, kept across saves; the oldest half goes when it fills. */
+static char s_log_text[0x10000];
+static size_t s_log_used;
+
+extern "C" void bbc_circle_save_log(const char *path, const char *status)
+{
+    static char chunk[LOGGER_BUFSIZE];
+    static char out[sizeof(s_log_text) + 160];
+    CLogger *logger = CLogger::Get();
+    int got;
+    int tail;
+
+    while ((got = logger->Read(chunk, sizeof(chunk), TRUE)) > 0) {
+        if (s_log_used + (size_t)got > sizeof(s_log_text)) {
+            size_t drop = sizeof(s_log_text) / 2u;
+
+            if (drop < (size_t)got) {
+                drop = (size_t)got;
+            }
+            if (drop > s_log_used) {
+                drop = s_log_used;
+            }
+            memmove(s_log_text, s_log_text + drop, s_log_used - drop);
+            s_log_used -= drop;
+        }
+        memcpy(s_log_text + s_log_used, chunk, (size_t)got);
+        s_log_used += (size_t)got;
+    }
+    memcpy(out, s_log_text, s_log_used);
+    tail = bbc_snprintf(out + s_log_used, sizeof(out) - s_log_used,
+                        "now: %s\n", status != nullptr ? status : "");
+    if (tail < 0) {
+        tail = 0;
+    }
+    (void)bbc_circle_replace_file(path, out, s_log_used + (size_t)tail);
+}
+
 extern "C" void bbc_circle_write(const char *text, size_t len)
 {
     write_all_console(text, len);
@@ -1087,6 +1137,7 @@ extern "C" int bbc_circle_check_proof(const char *proof_id, char *detail,
 CKernel::CKernel(void)
     : m_CPUThrottle(CPUSpeedMaximum),
       m_Screen(m_Options.GetWidth(), m_Options.GetHeight()),
+      m_Logger(LogDebug, &m_Timer),
       m_Timer(&m_Interrupt),
       m_USBHCI(&m_Interrupt, &m_Timer, TRUE),
       m_EMMC(&m_Interrupt, &m_Timer, &m_ActLED)
@@ -1113,6 +1164,9 @@ boolean CKernel::Initialize(void)
      * with no display) still says so. */
     if (bOK) {
         bOK = m_Serial.Initialize(115200);
+    }
+    if (bOK) {
+        bOK = m_Logger.Initialize(&s_log_sink);
     }
     if (bOK) {
         bOK = m_Screen.Initialize();
