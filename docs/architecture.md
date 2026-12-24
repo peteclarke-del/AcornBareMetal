@@ -1090,6 +1090,17 @@ ways:
 Named configurations, blank disc images and tapes in the menu are still to
 come.
 
+**Picture size.** "Picture size" on the Display page (`picture = 4:3`,
+`stretch` or `whole`, default 4:3) applies at once. `bbc_scale_plan()`
+(`src/frontend/bbc_scale.c`, plain C, host-tested) turns the frame size, line
+repeat and screen size into the picture's size, position, horizontal scale
+and rows per source line. 4:3 uses one whole scale for both axes. Whole
+numbers picks each axis's own whole multiple. Stretch fills the screen: the
+presenter builds each output line through a column map held in a table, and
+picks the source line for each output row, so the per-pixel work is one table
+load. The line buffer caps the width at 4096 pixels. The remote display is
+not affected: its canvas is a fixed 640x512 and the viewer does the scaling.
+
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of
 the picture, on HDMI and on the remote canvas. It applies at once and is not

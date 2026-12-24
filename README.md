@@ -159,6 +159,12 @@ menu switches between them.
   and 15 like any other ROM. The ElkSD128 (one or the other) has 128 KB of
   RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
   7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
+- Picture size ("Picture size" on the Display page, `picture = 4:3`,
+  `stretch` or `whole` in `config/acorn.ini`) sets how the picture fills the
+  HDMI screen. 4:3 is the largest whole multiple of 640x512 that fits.
+  Whole numbers scales each axis by its own whole multiple and so changes the
+  shape. Stretch fills the screen with nearest-neighbour sampling. The remote
+  display always sends the 640x512 canvas and the viewer scales it.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

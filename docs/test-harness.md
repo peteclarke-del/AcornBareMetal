@@ -74,7 +74,7 @@ server through every handshake version, authentication, pixel formats and
 both encodings, byte by byte as well as whole; `des` checks the cipher
 against the textbook DES vector, a VNC challenge response, and that
 passwords stop at eight characters; `keysym` the character
-mapping and SHIFT forcing; `canvas` the frame and menu drawing; `fps` the frame rate
+mapping and SHIFT forcing; `canvas` the frame and menu drawing; `scale` the picture layout planner; `fps` the frame rate
 reading, its late flag and the overlay's position and colours. `make
 test-qa` also runs `tools/qa/rfb_client.py` against
 `build/rfb-host-server`, a host build of the same server.

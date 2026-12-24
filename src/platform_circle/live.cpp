@@ -10,6 +10,7 @@ extern "C" {
 #include "bbc_canvas.h"
 #include "bbc_config.h"
 #include "bbc_fps.h"
+#include "bbc_scale.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
 #include "bbc_keymap.h"
@@ -80,6 +81,7 @@ static uint64_t s_repeat_at;
 
 static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
+static uint16_t s_xmap[MAX_LINE_PIXELS];
 
 static CSerialDevice *s_serial;
 
@@ -1815,15 +1817,15 @@ static void drain_keys(uint64_t now)
     }
 }
 
-/* Draw the frame centred at the largest whole multiple of its size that
- * fits. Lines are built in cached memory, then copied to the screen. */
+/* Draw the frame as bbc_scale_plan() lays it out. Lines are built in
+ * cached memory, then copied to the screen. */
 class presenter {
 public:
     /* Returns 1 if the frame was copied to the screen. With fps set, the
      * area the reading will cover is left alone, so it does not flicker
      * while the frame is drawn. */
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
-             const bbc_fps_t *fps)
+             const bbc_fps_t *fps, bbc_picture_t picture)
     {
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -1831,12 +1833,11 @@ public:
         unsigned depth = fb->GetDepth();
         unsigned bytes = depth / 8u;
         uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
-        unsigned scale;
+        bbc_scale_plan_t plan;
         unsigned out_w;
         unsigned out_h;
         unsigned x0;
         unsigned y0;
-        unsigned lines;
         bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
 
         if ((depth != 16u && depth != 32u) || frame->width == 0u ||
@@ -1846,30 +1847,22 @@ public:
         if (depth != m_depth) {
             set_colours(depth);
         }
-        scale = width / BBC_VIDEO_MAX_WIDTH;
-        if (height / BBC_VIDEO_MAX_HEIGHT < scale) {
-            scale = height / BBC_VIDEO_MAX_HEIGHT;
+        bbc_scale_plan(picture, frame->width, frame->height,
+                       frame->line_repeat, width, height, MAX_LINE_PIXELS,
+                       &plan);
+        out_w = plan.out_w;
+        out_h = plan.out_h;
+        x0 = plan.x0;
+        y0 = plan.y0;
+        if (out_w == 0u || out_h == 0u) {
+            return 0;
         }
-        if (scale == 0u) {
-            scale = 1u;
-        }
-        lines = (unsigned)frame->line_repeat * scale;
-        out_w = frame->width * scale;
-        out_h = frame->height * lines;
-        if (out_w > width) {
-            out_w = width;
-        }
-        if (out_w > MAX_LINE_PIXELS) {
-            out_w = MAX_LINE_PIXELS;
-        }
-        if (out_h > height) {
-            out_h = height;
-        }
-        x0 = (width - out_w) / 2u;
-        y0 = (height - out_h) / 2u;
         m_right = x0 + out_w;
         m_top = y0;
-        m_scale = scale;
+        m_scale = plan.scale_x != 0u ? plan.scale_x
+                                     : (out_w / frame->width > 1u
+                                            ? out_w / frame->width
+                                            : 1u);
         if (fps != nullptr) {
             bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
             bbc_fps_style_t style = fps_style(bytes);
@@ -1880,44 +1873,58 @@ public:
                 hole.w = 0u;
             }
         }
-        if (out_w != m_out_w || out_h != m_out_h) {
+        if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
+            y0 != m_y0) {
             for (unsigned y = 0; y < height; y++) {
                 memset(base + y * pitch, 0, width * bytes);
             }
             m_out_w = out_w;
             m_out_h = out_h;
+            m_x0 = x0;
+            m_y0 = y0;
         }
-        for (unsigned y = 0; y * lines < out_h; y++) {
-            const uint8_t *src = &frame->pixels[y * frame->width];
-            unsigned copies = out_h - y * lines;
+        if (plan.scale_x == 0u && (m_map_out != out_w || m_map_src != frame->width)) {
+            bbc_scale_xmap(s_xmap, out_w, frame->width);
+            m_map_out = out_w;
+            m_map_src = frame->width;
+        }
+        unsigned built = ~0u;
 
-            if (copies > lines) {
-                copies = lines;
-            }
-            if (bytes == 2u) {
-                uint16_t *dst = (uint16_t *)s_line;
-                for (unsigned x = 0; x < out_w; x++) {
-                    dst[x] = (uint16_t)m_colour[src[x / scale] & 7u];
+        for (unsigned row_y = 0; row_y < out_h;) {
+            unsigned sy;
+            unsigned copies;
+
+            if (plan.lines != 0u) {
+                sy = row_y / plan.lines;
+                copies = out_h - row_y;
+                if (copies > plan.lines) {
+                    copies = plan.lines;
                 }
             } else {
-                for (unsigned x = 0; x < out_w; x++) {
-                    s_line[x] = m_colour[src[x / scale] & 7u];
-                }
+                sy = bbc_scale_srcrow(&plan, row_y, frame->height);
+                copies = 1u;
+            }
+            if (sy != built) {
+                build_line(&frame->pixels[sy * frame->width], plan, bytes,
+                           out_w);
+                built = sy;
             }
             for (unsigned c = 0; c < copies; c++) {
-                unsigned row = y0 + y * lines + c;
+                unsigned row = y0 + row_y + c;
                 uint8_t *dst = base + row * pitch;
 
                 if (hole.w != 0u && row >= hole.y &&
                     row < hole.y + hole.h) {
                     memcpy(dst + x0 * bytes, s_line, (hole.x - x0) * bytes);
                     memcpy(dst + (hole.x + hole.w) * bytes,
-                           s_line + (hole.x + hole.w - x0) * bytes,
+                           (const uint8_t *)s_line +
+                               (hole.x + hole.w - x0) * bytes,
                            (x0 + out_w - hole.x - hole.w) * bytes);
                 } else {
                     memcpy(dst + x0 * bytes, s_line, out_w * bytes);
                 }
             }
+            row_y += copies;
         }
         return 1;
     }
@@ -2073,9 +2080,43 @@ private:
         m_out_h = 0;
     }
 
+    /* One output line from a source line, by whole-number scale or, when
+     * stretched, through the column map. */
+    void build_line(const uint8_t *src, const bbc_scale_plan_t &plan,
+                    unsigned bytes, unsigned out_w)
+    {
+        unsigned scale = plan.scale_x;
+
+        if (bytes == 2u) {
+            uint16_t *dst = (uint16_t *)s_line;
+
+            if (scale == 0u) {
+                for (unsigned x = 0; x < out_w; x++) {
+                    dst[x] = (uint16_t)m_colour[src[s_xmap[x]] & 7u];
+                }
+            } else {
+                for (unsigned x = 0; x < out_w; x++) {
+                    dst[x] = (uint16_t)m_colour[src[x / scale] & 7u];
+                }
+            }
+        } else if (scale == 0u) {
+            for (unsigned x = 0; x < out_w; x++) {
+                s_line[x] = m_colour[src[s_xmap[x]] & 7u];
+            }
+        } else {
+            for (unsigned x = 0; x < out_w; x++) {
+                s_line[x] = m_colour[src[x / scale] & 7u];
+            }
+        }
+    }
+
     CCharGenerator m_font;
     uint32_t m_colour[8] = {};
     unsigned m_depth = 0;
+    unsigned m_x0 = 0;
+    unsigned m_y0 = 0;
+    unsigned m_map_out = 0;
+    unsigned m_map_src = 0;
     unsigned m_out_w = 0;
     unsigned m_out_h = 0;
     unsigned m_right = 0;
@@ -2248,7 +2289,8 @@ void bbc_live_run(const bbc_live_devices &dev)
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
                 presented = s_presenter.draw(
-                    fb, &s_frame, s_config.show_fps ? &s_fps : nullptr);
+                    fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
+                    s_config.picture);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }
