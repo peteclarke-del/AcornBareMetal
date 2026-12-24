@@ -32,8 +32,9 @@ int bbc_control_enabled(void);
  * the machine ran. */
 int bbc_control_field(void);
 
-/* A client holds the machine stopped. */
-int bbc_control_stopped(void);
+/* Give up waits that ran out. Called while the machine is not being run
+ * (menu open, BREAK held) so a timed wait still answers on time. */
+void bbc_control_tick(void);
 
 /* One line for the menu. */
 void bbc_control_describe(char *out, size_t cap);

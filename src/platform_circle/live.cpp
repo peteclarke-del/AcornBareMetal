@@ -1445,39 +1445,45 @@ static void remote_info(void)
     }
 }
 
-/* Card paths the running machine holds open, for the control port. */
-static int same_path(const char *a, const char *b)
+/* DIR is FILE, or a folder FILE lies under. */
+static int path_within(const char *dir, const char *file)
 {
-    while (*a == '/') {
-        a++;
+    while (*dir == '/') {
+        dir++;
     }
-    while (*b == '/') {
-        b++;
+    while (*file == '/') {
+        file++;
     }
-    for (; *a != '\0' && *b != '\0'; a++, b++) {
-        char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a;
-        char y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+    for (; *dir != '\0' && *file != '\0'; dir++, file++) {
+        char x = *dir >= 'A' && *dir <= 'Z' ? (char)(*dir + 32) : *dir;
+        char y = *file >= 'A' && *file <= 'Z' ? (char)(*file + 32) : *file;
 
         if (x != y) {
             return 0;
         }
     }
-    return *a == *b;
+    return *dir == '\0' && (*file == '\0' || *file == '/');
 }
 
+static int same_path(const char *a, const char *b)
+{
+    return path_within(a, b) && path_within(b, a);
+}
+
+/* Card paths the running machine holds open, for the control port. */
 const char *bbc_live_holds(const char *path)
 {
     static char text[48];
 
     for (int d = 0; d < BBC_CONFIG_DRIVES; d++) {
         if (s_config.drive[d].path[0] != '\0' &&
-            same_path(path, s_config.drive[d].path)) {
+            path_within(path, s_config.drive[d].path)) {
             bbc_snprintf(text, sizeof(text), "mounted in drive %d; eject first",
                          d);
             return text;
         }
     }
-    if (s_config.mmb.path[0] != '\0' && same_path(path, s_config.mmb.path)) {
+    if (s_config.mmb.path[0] != '\0' && path_within(path, s_config.mmb.path)) {
         return "in use as the MMB; detach it first";
     }
     return nullptr;
@@ -2191,6 +2197,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             /* The machine stands still and the sound is silent. */
             memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
             audio = AUDIO_FIELD;
+            if (bbc_control_enabled()) {
+                bbc_control_tick();
+            }
             remote_canvas();
             if (s_menu_dirty) {
                 bbc_menu_render(&s_menu);
@@ -2201,9 +2210,13 @@ void bbc_live_run(const bbc_live_devices &dev)
             /* BREAK held: the machine stands still, as in reset. */
             memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
             audio = AUDIO_FIELD;
+            if (bbc_control_enabled()) {
+                bbc_control_tick();
+            }
         } else {
             if (was_open) {
                 s_presenter.invalidate();
+                stop_drawn = 0;
             }
             int ran = 1;
 

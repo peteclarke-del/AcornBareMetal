@@ -63,6 +63,8 @@ static int volume_path(const char *path, char *out, size_t cap)
     return 0;
 }
 
+static void rd_close(void);
+
 static int ready_path(const char *path, char *out, size_t cap)
 {
     if (!bbc_circle_sd_mount()) {
@@ -77,6 +79,7 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
     char full[BBC_CIRCLE_PATH_MAX + 8];
     UINT written = 0;
 
+    rd_close();
     if (ready_path(path, full, sizeof(full)) != 0) {
         return -1;
     }
@@ -109,6 +112,7 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
     FRESULT r;
     int ok;
 
+    rd_close();
     if (ready_path(path, full, sizeof(full)) != 0) {
         return -1;
     }
@@ -255,6 +259,7 @@ extern "C" int bbc_circle_file_write(bbc_circle_file_t *file, uint64_t offset,
 {
     UINT put = 0;
 
+    rd_close();
     if (file == nullptr || offset > file->size || len > file->size - offset ||
         f_lseek(&file->fil, (FSIZE_t)offset) != FR_OK) {
         return -1;
@@ -310,6 +315,7 @@ extern "C" int bbc_circle_make_dir(const char *path)
     char full[BBC_CIRCLE_PATH_MAX + 8];
     FRESULT r;
 
+    rd_close();
     if (ready_path(path, full, sizeof(full)) != 0) {
         return -1;
     }
@@ -328,6 +334,7 @@ extern "C" int bbc_circle_delete_file(const char *path)
 {
     char full[BBC_CIRCLE_PATH_MAX + 8];
 
+    rd_close();
     if (ready_path(path, full, sizeof(full)) != 0) {
         return -1;
     }
@@ -358,6 +365,7 @@ extern "C" int bbc_circle_rename(const char *from, const char *to)
     char a[BBC_CIRCLE_PATH_MAX + 8];
     char b[BBC_CIRCLE_PATH_MAX + 8];
 
+    rd_close();
     if (ready_path(from, a, sizeof(a)) != 0 ||
         volume_path(to, b, sizeof(b)) != 0) {
         return -1;
@@ -377,22 +385,49 @@ extern "C" int bbc_circle_free_space(uint64_t *bytes)
     return 0;
 }
 
+/* A sequential get reads one chunk per pass. Keeping the file open between
+ * chunks avoids walking its cluster chain from the start each time. Any other
+ * change to the card closes it first. */
+static FIL s_rd;
+static int s_rd_open;
+static char s_rd_path[BBC_CIRCLE_PATH_MAX + 8];
+static uint64_t s_rd_pos;
+
+static void rd_close(void)
+{
+    if (s_rd_open) {
+        (void)f_close(&s_rd);
+        s_rd_open = 0;
+    }
+}
+
 extern "C" int bbc_circle_read_at(const char *path, uint64_t offset, void *buf,
                                   size_t len)
 {
     char full[BBC_CIRCLE_PATH_MAX + 8];
-    FIL file;
     UINT got = 0;
-    int ok;
 
-    if (ready_path(path, full, sizeof(full)) != 0 ||
-        f_open(&file, full, FA_READ) != FR_OK) {
+    if (ready_path(path, full, sizeof(full)) != 0) {
         return -1;
     }
-    ok = f_lseek(&file, (FSIZE_t)offset) == FR_OK &&
-         f_read(&file, buf, (UINT)len, &got) == FR_OK;
-    (void)f_close(&file);
-    return ok ? (int)got : -1;
+    if (!s_rd_open || offset != s_rd_pos || strcmp(full, s_rd_path) != 0) {
+        rd_close();
+        if (f_open(&s_rd, full, FA_READ) != FR_OK) {
+            return -1;
+        }
+        s_rd_open = 1;
+        memcpy(s_rd_path, full, strlen(full) + 1u);
+        if (offset > 0 && f_lseek(&s_rd, (FSIZE_t)offset) != FR_OK) {
+            rd_close();
+            return -1;
+        }
+    }
+    if (f_read(&s_rd, buf, (UINT)len, &got) != FR_OK) {
+        rd_close();
+        return -1;
+    }
+    s_rd_pos = offset + got;
+    return (int)got;
 }
 
 static FIL s_wr;
@@ -402,12 +437,19 @@ static char s_wr_final[BBC_CIRCLE_PATH_MAX + 8];
 
 extern "C" int bbc_circle_wopen(const char *path)
 {
-    if (s_wr_open || ready_path(path, s_wr_final, sizeof(s_wr_final)) != 0) {
-        return -1;
+    FRESULT r;
+
+    rd_close();
+    if (s_wr_open) {
+        return BBC_CIRCLE_W_BUSY;
+    }
+    if (ready_path(path, s_wr_final, sizeof(s_wr_final)) != 0) {
+        return BBC_CIRCLE_W_CARD;
     }
     bbc_snprintf(s_wr_temp, sizeof(s_wr_temp), "%s.part", s_wr_final);
-    if (f_open(&s_wr, s_wr_temp, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
-        return -1;
+    r = f_open(&s_wr, s_wr_temp, FA_CREATE_ALWAYS | FA_WRITE);
+    if (r != FR_OK) {
+        return r == FR_NO_PATH ? BBC_CIRCLE_W_NO_PATH : BBC_CIRCLE_W_CARD;
     }
     s_wr_open = 1;
     return 0;
@@ -425,9 +467,11 @@ extern "C" int bbc_circle_wwrite(const void *data, size_t len)
 
 extern "C" int bbc_circle_wclose(int commit)
 {
+    char old[BBC_CIRCLE_PATH_MAX + 12];
     FRESULT r;
     int ok;
 
+    rd_close();
     if (!s_wr_open) {
         return 0;
     }
@@ -437,12 +481,26 @@ extern "C" int bbc_circle_wclose(int commit)
         (void)f_unlink(s_wr_temp);
         return ok ? 0 : -1;
     }
-    r = f_unlink(s_wr_final);
+    /* The old file is renamed aside, not deleted, so a power cut leaves
+     * either the old file, the new one, or the old one under its .old name. */
+    bbc_snprintf(old, sizeof(old), "%s.old", s_wr_final);
+    (void)f_unlink(old);
+    r = f_rename(s_wr_final, old);
     if (r != FR_OK && r != FR_NO_FILE) {
         (void)f_unlink(s_wr_temp);
         return -1;
     }
-    return f_rename(s_wr_temp, s_wr_final) == FR_OK ? 0 : -1;
+    if (f_rename(s_wr_temp, s_wr_final) != FR_OK) {
+        if (r == FR_OK) {
+            (void)f_rename(old, s_wr_final);
+        }
+        (void)f_unlink(s_wr_temp);
+        return -1;
+    }
+    if (r == FR_OK) {
+        (void)f_unlink(old);
+    }
+    return 0;
 }
 
 extern "C" void bbc_circle_report_finish(void)

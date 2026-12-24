@@ -95,7 +95,16 @@ static int card_read(void *, const char *path, uint64_t offset, void *buf,
 
 static int card_write_open(void *, const char *path, uint64_t)
 {
-    return bbc_circle_wopen(path) == 0 ? 0 : CTL_E_BUSY;
+    switch (bbc_circle_wopen(path)) {
+    case 0:
+        return 0;
+    case BBC_CIRCLE_W_BUSY:
+        return CTL_E_BUSY;
+    case BBC_CIRCLE_W_NO_PATH:
+        return CTL_E_NOT_FOUND;
+    default:
+        return CTL_E_CARD;
+    }
 }
 
 static int card_write(void *, const void *data, size_t len)
@@ -457,17 +466,17 @@ int bbc_control_enabled(void)
     return s_enabled;
 }
 
+void bbc_control_tick(void)
+{
+    ctl_hub_poll(&s_session.hub, now_ms());
+}
+
 int bbc_control_field(void)
 {
     int ran = ctl_session_field(&s_session);
 
-    ctl_hub_poll(&s_session.hub, now_ms());
+    bbc_control_tick();
     return ran;
-}
-
-int bbc_control_stopped(void)
-{
-    return s_enabled && s_session.paused;
 }
 
 void bbc_control_describe(char *out, size_t cap)

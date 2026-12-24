@@ -106,8 +106,9 @@ int bbc_circle_read_at(const char *path, uint64_t offset, void *buf,
                        size_t len);
 /* One streaming writer: bbc_circle_wopen starts a new file (replacing it
  * only at bbc_circle_wclose with commit set), bbc_circle_wwrite appends.
- * Each call touches the card once. 0 on success. */
+ * Each call touches the card once. 0 on success, else a BBC_CIRCLE_W_ code. */
 int bbc_circle_wopen(const char *path);
+enum { BBC_CIRCLE_W_BUSY = -1, BBC_CIRCLE_W_NO_PATH = -2, BBC_CIRCLE_W_CARD = -3 };
 int bbc_circle_wwrite(const void *data, size_t len);
 int bbc_circle_wclose(int commit);
 
