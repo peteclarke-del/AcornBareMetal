@@ -54,6 +54,26 @@ void bbc_config_defaults(bbc_config_t *config)
     }
 }
 
+void bbc_config_set_ram_kb(bbc_config_model_t *m, bbc_model_t model, int kb)
+{
+    /* The usual size is stored as 0 so that a round trip is exact. */
+    m->ram_kb = kb == (model == BBC_MODEL_B ? 32 : 64) ? 0 : kb;
+}
+
+int bbc_config_ram_valid(bbc_model_t model, int kb)
+{
+    return kb == 0 || (model == BBC_MODEL_B && (kb == 16 || kb == 32)) ||
+           (model == BBC_MODEL_BPLUS && (kb == 64 || kb == 128));
+}
+
+int bbc_config_ram_kb(const bbc_config_model_t *m, bbc_model_t model)
+{
+    return m->ram_kb != 0              ? m->ram_kb
+           : model == BBC_MODEL_B      ? 32
+           : model == BBC_MODEL_BPLUS ? 64
+                                       : 0;
+}
+
 const char *bbc_config_model_id(bbc_model_t model)
 {
     return model == BBC_MODEL_B          ? "modelb"
@@ -413,8 +433,8 @@ static const struct
 } k_boards[] = {{"plus1", ELK_EXP_PLUS1}, {"plus3", ELK_EXP_PLUS3},
   {"ap5", ELK_EXP_AP5}};
 
-static int model_setting(bbc_config_model_t *m, const char *key,
-                         const char *value)
+static int model_setting(bbc_model_t model, bbc_config_model_t *m,
+                         const char *key, const char *value)
 {
     int slot;
 
@@ -427,6 +447,13 @@ static int model_setting(bbc_config_model_t *m, const char *key,
     {
         set_path(m->font_rom, value);
         return 0;
+    }
+    if (strcmp(key, "ram") == 0)
+    {
+        int kb = atoi(value);
+
+        bbc_config_set_ram_kb(m, model, kb);
+        return bbc_config_ram_valid(model, kb) ? 0 : -1;
     }
     if (strcmp(key, "board") == 0)
     {
@@ -505,6 +532,7 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
     const char *p = text;
     const char *end = text + len;
     bbc_config_model_t *section = NULL;
+    bbc_model_t model = BBC_MODEL_B;
     int in_global = 1;
     int bad = 0;
 
@@ -528,7 +556,6 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
         else if (*first == '[')
         {
             size_t n;
-            bbc_model_t model;
 
             in_global = 0;
             section = NULL;
@@ -560,7 +587,7 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
         }
         else if (in_global ? global_setting(config, key, value) != 0
                            : section == NULL ||
-                                 model_setting(section, key, value) != 0)
+                                 model_setting(model, section, key, value) != 0)
         {
             bad++;
         }
@@ -598,7 +625,8 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
 {
     text_out_t t = {out, cap, 0, cap == 0};
     static const bbc_model_t order[BBC_CONFIG_MODELS] = {
-        BBC_MODEL_B, BBC_MODEL_BPLUS, BBC_MODEL_MASTER128};
+        BBC_MODEL_B, BBC_MODEL_BPLUS, BBC_MODEL_MASTER128,
+        BBC_MODEL_ELECTRON};
 
     put(&t, "# Acorn machine configuration%s%s\n", "", "");
     put(&t, "machine = %s%s\n", bbc_config_model_id(config->machine), "");
@@ -660,6 +688,14 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "\n[%s]%s\n", bbc_config_model_id(order[i]), "");
         put(&t, "system_rom = %s%s\n", m->system_rom, "");
         put(&t, "font_rom = %s%s\n", m->font_rom, "");
+        if (order[i] == BBC_MODEL_B || order[i] == BBC_MODEL_BPLUS)
+        {
+            char kb[8];
+
+            (void)bbc_snprintf(kb, sizeof(kb), "%d",
+                               bbc_config_ram_kb(m, order[i]));
+            put(&t, "ram = %s\n%s", kb, "");
+        }
         for (size_t b = 0; b < sizeof(k_boards) / sizeof(k_boards[0]); b++)
         {
             if (order[i] == BBC_MODEL_ELECTRON)
@@ -798,6 +834,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         note(io, "%s is not a system ROM", m->system_rom);
         return -1;
     }
+    bbc_machine_set_ram_kb(machine, m->ram_kb);
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         const bbc_config_slot_t *s = &m->slot[slot];

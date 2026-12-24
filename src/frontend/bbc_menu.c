@@ -50,6 +50,7 @@ enum
     I_PICK_RAM,
     I_UNKNOWN,
     I_INSERT,
+    I_RAM_SIZE,
     I_OPEN = 100
 };
 
@@ -1209,6 +1210,9 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         }
         choose_rom(menu, menu->scan->entry[r->arg].path);
         return BBC_MENU_NONE;
+    case I_RAM_SIZE:
+        bbc_config_set_ram_kb(m, menu->edit.machine, r->arg);
+        return BBC_MENU_NONE;
     case I_INSERT:
         insert_rom(menu, r->arg);
         return BBC_MENU_NONE;
@@ -1599,13 +1603,12 @@ static void roms_row(const bbc_menu_t *menu, int i, row_t *r)
     }
 }
 
-/* The main RAM sizes a model can be built with. Only the size the emulator
- * models can be chosen; the others wait for it. Enabling one is a change to
- * this table. */
+/* The main RAM sizes a model can be built with. kb is what the machine
+ * builds; 0 is the model's only size. */
 typedef struct
 {
     const char *label;
-    int supported;
+    int kb;
 } ram_size_t;
 
 typedef struct
@@ -1616,10 +1619,10 @@ typedef struct
 } ram_sizes_t;
 
 static const ram_sizes_t k_ram_sizes[] = {
-    {BBC_MODEL_B, 2, {{"16K", 0}, {"32K", 1}}},
-    {BBC_MODEL_BPLUS, 2, {{"64K, with shadow RAM", 1}, {"128K, B+128", 0}}},
-    {BBC_MODEL_MASTER128, 1, {{"128K, with shadow RAM", 1}}},
-    {BBC_MODEL_ELECTRON, 1, {{"32K", 1}}}};
+    {BBC_MODEL_B, 2, {{"16K", 16}, {"32K", 32}}},
+    {BBC_MODEL_BPLUS, 2, {{"64K, with shadow RAM", 64}, {"128K, B+128", 128}}},
+    {BBC_MODEL_MASTER128, 1, {{"128K, with shadow RAM", 0}}},
+    {BBC_MODEL_ELECTRON, 1, {{"32K", 0}}}};
 
 static const ram_sizes_t *ram_sizes(const bbc_menu_t *menu)
 {
@@ -1685,9 +1688,11 @@ static void ram_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         const ram_size_t *size = &sizes->size[i - 1];
 
-        set_row(r, ROW_RADIO, size->label, size->supported ? "" : "(coming)");
-        r->on = size->supported;
-        r->enabled = size->supported;
+        set_row(r, ROW_RADIO, size->label, "");
+        r->id = I_RAM_SIZE;
+        r->arg = size->kb;
+        r->on = size->kb == 0 ||
+                size->kb == bbc_config_ram_kb(m, menu->edit.machine);
     }
     else if (at < 0)
     {

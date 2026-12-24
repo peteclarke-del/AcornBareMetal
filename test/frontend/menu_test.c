@@ -1022,12 +1022,11 @@ static void test_main_ram(void)
     choose("ROMs and RAM");
     choose("Main RAM");
     CHECK(screen_has("Acorn BBC Model B - main RAM"));
-    /* Only the size the emulator models can be chosen. */
-    CHECK(has_row("16K", "(coming)") && !ticked("16K"));
-    CHECK(ticked("32K"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(ticked("32K"));
+    CHECK(!ticked("16K") && ticked("32K"));
     go("16K");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(ticked("16K") && !ticked("32K"));
+    go("32K");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(!ticked("16K") && ticked("32K"));
     CHECK(has_row("Sideways ROMs/RAM", "0 x 16K"));
@@ -1048,7 +1047,7 @@ static void test_main_ram(void)
     CHECK(ticked("128K, with shadow RAM"));
     CHECK(has_row("Sideways ROMs/RAM", "4 x 16K"));
 
-    /* The B+ lists B+128 as coming. */
+    /* The B+ can be 64K or the B+128. */
     open_menu();
     choose("Machine");
     go("BBC B+ 64K");
@@ -1056,7 +1055,10 @@ static void test_main_ram(void)
     press(BBC_MENU_KEY_BACK, 1);
     choose("ROMs and RAM");
     choose("Main RAM");
-    CHECK(ticked("64K") && has_row("128K, B+128", "(coming)"));
+    CHECK(ticked("64K") && !ticked("128K, B+128"));
+    go("128K, B+128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!ticked("64K") && ticked("128K, B+128"));
 
     /* The Electron: 32K, and the turbo board with what it does. */
     open_menu();

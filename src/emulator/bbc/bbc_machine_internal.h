@@ -48,6 +48,7 @@ struct bbc_machine
     uint8_t hazel[HAZEL_SIZE];
     uint8_t slots[BBC_MACHINE_SLOT_COUNT][BBC_MACHINE_ROM_SIZE];
     uint8_t slot_kind[BBC_MACHINE_SLOT_COUNT];
+    int ram16; /* Model B with 16K: &4000 to &7FFF mirrors &0000 to &3FFF */
     uint16_t slot_nv; /* banks whose RAM survives a cold reset */
     uint8_t stub[STUB_SIZE];
 

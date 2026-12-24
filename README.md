@@ -111,8 +111,10 @@ menu switches between them.
   `BBC Shared`, `ALL`, `Atom`). Other ROMs are listed greyed under "Unknown
   ROMs", cannot be chosen, and a configured ROM that does not suit the
   machine is marked "not for" it and stops Apply and reset. "Main RAM" shows each machine's
-  memory and the Electron's speed-up board; the 16K Model B and the B+128
-  are listed as coming and cannot be chosen yet.
+  memory and the Electron's speed-up board. The Model B can be 16K (the
+  upper half of its RAM mirrors the lower, as on the real board) or 32K, and
+  the B+ 64K or a B+128, which adds sideways RAM in banks 0, 1, 12 and 13
+  (`ram = 16` in `config/acorn.ini`).
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

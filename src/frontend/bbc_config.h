@@ -63,6 +63,9 @@ typedef struct
     bbc_config_slot_t slot[BBC_MACHINE_SLOT_COUNT];
     /* Electron expansion boards fitted (ELK_EXP_* flags). */
     unsigned expansions;
+    /* Main RAM in KB: 16 or 32 on the Model B, 64 or 128 on the B+; 0 is the
+     * model's usual size. */
+    int ram_kb;
     /* Electron turbo board: elk_board_t, the Slogger board's mode (0 normal,
      * 1 turbo, 2 64K), the OSTC's switch, and the unrestricted 2 MHz option
      * that real hardware cannot do. */
@@ -143,6 +146,13 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap);
 int bbc_config_parse_ip(const char *text, uint8_t out[4]);
 
 /* "modelb" or "master128", the names the scenarios use. */
+/* Whether kb is a main RAM size the model can have; 0 means its usual. */
+/* The main RAM size in KB, with the model's usual size filled in; 0 for the
+ * models that have one size. */
+int bbc_config_ram_kb(const bbc_config_model_t *m, bbc_model_t model);
+void bbc_config_set_ram_kb(bbc_config_model_t *m, bbc_model_t model, int kb);
+int bbc_config_ram_valid(bbc_model_t model, int kb);
+
 const char *bbc_config_model_id(bbc_model_t model);
 /* "BBC Model B" or "BBC Master 128". */
 const char *bbc_config_model_title(bbc_model_t model);

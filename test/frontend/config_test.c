@@ -300,6 +300,27 @@ static int parse_text(bbc_config_t *c, const char *ini)
     return bbc_config_parse(c, ini, strlen(ini));
 }
 
+static void test_ram(void)
+{
+    bbc_config_t c;
+
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_ram_kb(&c.model[BBC_MODEL_B], BBC_MODEL_B) == 32);
+    CHECK(bbc_config_ram_kb(&c.model[BBC_MODEL_BPLUS], BBC_MODEL_BPLUS) == 64);
+    CHECK(bbc_config_parse(&c, "[modelb]\nram = 16\n[bplus]\nram = 128\n",
+                           36) == 0);
+    CHECK(c.model[BBC_MODEL_B].ram_kb == 16);
+    CHECK(c.model[BBC_MODEL_BPLUS].ram_kb == 128);
+    CHECK(bbc_config_format(&c, text, sizeof(text)) > 0);
+    CHECK(strstr(text, "ram = 16\n") != NULL);
+    CHECK(strstr(text, "ram = 128\n") != NULL);
+
+    /* A size the model cannot have is not understood. */
+    CHECK(bbc_config_parse(&c, "[modelb]\nram = 64\n", 18) == 1);
+    CHECK(bbc_config_parse(&c, "[master128]\nram = 32\n", 21) == 1);
+    CHECK(bbc_config_parse(&c, "[bplus]\nram = 32\n", 17) == 1);
+}
+
 static void test_net(void)
 {
     bbc_config_t a;
@@ -403,6 +424,7 @@ static void test_slot_rules(void)
 int main(void)
 {
     test_net();
+    test_ram();
     test_defaults();
     test_round_trip();
     test_parse();

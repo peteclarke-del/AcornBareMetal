@@ -368,6 +368,10 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     if (addr < 0x8000u)
     {
         m->base[addr] = value;
+        if (m->ram16 != 0)
+        {
+            m->base[addr ^ 0x4000u] = value;
+        }
         return;
     }
     if (addr < 0xC000u)
@@ -856,6 +860,30 @@ void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model)
     if (machine != NULL)
     {
         machine->model = model;
+        machine->ram16 = 0;
+    }
+}
+
+/* The Model B's 16K leaves A14 unconnected, so each half of &0000 to &7FFF
+ * is the same RAM. The B+128 adds four sideways banks. */
+void bbc_machine_set_ram_kb(bbc_machine_t *machine, int kb)
+{
+    static const int k_b128[4] = {0, 1, 12, 13};
+
+    if (machine == NULL)
+    {
+        return;
+    }
+    machine->ram16 = machine->model == BBC_MODEL_B && kb == 16;
+    if (machine->model == BBC_MODEL_BPLUS && kb == 128)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            if (machine->slot_kind[k_b128[i]] == SLOT_ABSENT)
+            {
+                bbc_machine_set_slot_ram(machine, k_b128[i]);
+            }
+        }
     }
 }
 

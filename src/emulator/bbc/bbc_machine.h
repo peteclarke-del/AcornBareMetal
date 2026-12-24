@@ -62,6 +62,9 @@ void bbc_machine_destroy(bbc_machine_t *machine);
 
 /* Select the machine before loading ROMs. A new machine is a Master 128. */
 void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model);
+/* Main RAM size: 16 or 32 on the Model B, 64 or 128 on the B+. Call after
+ * the model is set and before the ROMs are loaded. */
+void bbc_machine_set_ram_kb(bbc_machine_t *machine, int kb);
 bbc_model_t bbc_machine_model(const bbc_machine_t *machine);
 
 void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot);

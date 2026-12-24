@@ -1,0 +1,20 @@
+# A 16K Model B boots to BASIC with the screen at &3000 intact: MODE 7 and
+# HIMEM are the same as on a 32K machine, and RAM above &4000 aliases.
+id: boot.modelb.16k
+tags: boot, basic, mos, modelb, ram
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 400
+profile: slots=15:basic2_rom ram=16
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BBC Computer"
+  expect_text "BBC Computer"
+  run_until_text "16K"
+  run_until_text ">"
+  type "?&900=77:PRINT ?&4900"
+  press RETURN
+  run_until_text "77"
+  expect_text "77"

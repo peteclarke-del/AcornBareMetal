@@ -730,6 +730,10 @@ static bbc_scenario_exec_result_t configure_profile(
             }
             have_language = 1;
         }
+        else if (strcmp(token, "ram") == 0)
+        {
+            acorn_machine_set_ram_kb(machine, atoi(equals));
+        }
         else if (strcmp(token, "mode") == 0)
         {
             (void)bbc_snprintf(mode, sizeof(mode), "%s", equals);
