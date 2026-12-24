@@ -90,8 +90,8 @@ menu switches between them.
   management. It looks and works like the VICE text menu: a title
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
   box on switches. Up and Down move and wrap, a letter jumps to the next row
-  that starts with it, Enter or Right opens a row, Left or Backspace goes up
-  a page, and Esc or F11 closes the menu from any page. A keyboard with no
+  that starts with it, Enter or Right opens a row or flips a switch, Left or
+  Backspace goes up a page on every page, and Esc or F11 closes the menu from any page. A keyboard with no
   F11, such as a real BBC or Electron keyboard, uses Alt+M or holds BREAK
   for two seconds, which opens the menu and, held again, closes it. BREAK
   holds the machine still while it is down: a short press resets it on

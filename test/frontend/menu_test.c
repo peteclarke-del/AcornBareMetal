@@ -317,10 +317,14 @@ static void test_fps(void)
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FPS);
     CHECK(bbc_menu_config(&menu)->show_fps == 1 && menu.running.show_fps == 1);
     CHECK(ticked("FPS counter"));
-    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_FPS);
-    CHECK(bbc_menu_config(&menu)->show_fps == 0);
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_FPS);
+    CHECK(bbc_menu_config(&menu)->show_fps == 0);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FPS);
     CHECK(bbc_menu_config(&menu)->show_fps == 1);
+    /* Left goes back a page and leaves the switch alone. */
+    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE && menu.depth == 0);
+    CHECK(bbc_menu_config(&menu)->show_fps == 1);
+    choose("Display and remote");
     /* Opening the menu again shows the running setting. */
     bbc_menu_open(&menu, &menu.running);
     CHECK(bbc_menu_config(&menu)->show_fps == 1);
@@ -367,7 +371,11 @@ static void test_remote(void)
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
     bbc_menu_set_remote_info(&menu, "Ethernet 10.0.2.15:5900");
     CHECK(ticked("Remote display") && screen_has("10.0.2.15:5900"));
-    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_REMOTE);
+    CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE && menu.depth == 0);
+    CHECK(bbc_menu_config(&menu)->net.remote == 1);
+    choose("Display and remote");
+    go("Remote display");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 0);
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 1);

@@ -1329,8 +1329,8 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
         return BBC_MENU_NONE;
     }
     page_row(menu, menu->cursor, &row);
-    if (key == BBC_MENU_KEY_RIGHT ||
-        (key == BBC_MENU_KEY_LEFT && row.kind == ROW_TOGGLE))
+    /* Left always goes up a page, so it never changes a switch. */
+    if (key == BBC_MENU_KEY_RIGHT)
     {
         key = BBC_MENU_KEY_ENTER;
     }
