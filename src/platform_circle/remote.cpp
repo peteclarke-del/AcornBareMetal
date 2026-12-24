@@ -1,5 +1,6 @@
 #include "remote.h"
 
+#include "bbc_notice.h"
 #include "circle_hal.h"
 #include "format.h"
 
@@ -82,7 +83,7 @@ static const char *s_failure;
 static unsigned s_width;
 static unsigned s_height;
 
-static void log_text(const char *fmt, const char *arg)
+static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
 {
     char line[120];
     int n = bbc_snprintf(line, sizeof(line) - 2u, fmt, arg);
@@ -94,7 +95,7 @@ static void log_text(const char *fmt, const char *arg)
         n = (int)(sizeof(line) - 3u);
     }
     line[n] = '\0';
-    CLogger::Get()->Write("acorn", LogNotice, "%s", line);
+    bbc_circle_notice((int)kind, line);
     line[n++] = '\r';
     line[n++] = '\n';
     bbc_circle_write(line, (size_t)n);
@@ -215,7 +216,7 @@ public:
                 CString who;
 
                 from.Format(&who);
-                log_text("remote: viewer %s connected", (const char *)who);
+                log_text(BBC_NOTICE_VIEWER, "remote: viewer %s connected", (const char *)who);
             }
             delete s_pending;
             s_pending = client;
@@ -241,7 +242,7 @@ public:
         if (rfb == nullptr || gate == nullptr || listener.Bind(BBC_REMOTE_PORT) < 0 ||
             listener.Listen() < 0) {
             s_failure = "cannot listen";
-            log_text("remote: %s", s_failure);
+            log_text(BBC_NOTICE_ERROR, "remote: %s", s_failure);
             return;
         }
         rfb_server_set_handlers(rfb, on_key, on_text, nullptr);
@@ -251,12 +252,12 @@ public:
         s_job_canvas = new uint8_t[(size_t)s_width * s_height];
         s_worker = s_job_canvas != nullptr &&
                    bbc_circle_add_worker(encode_worker) == 0;
-        log_text("remote: updates encoded on core %s", s_worker ? "3" : "0");
+        log_text(BBC_NOTICE_NETWORK, "remote: updates encoded on core %s", s_worker ? "3" : "0");
         {
             char line[80];
 
             bbc_remote_describe(line, sizeof(line));
-            log_text("remote: listening on %s", line);
+            log_text(BBC_NOTICE_NETWORK, "remote: listening on %s", line);
         }
         mdns = new CmDNSPublisher(s_net);
         if (mdns != nullptr) {
@@ -280,7 +281,7 @@ public:
             }
             if (s_on) {
                 next = serve(&rfb, &gate, client, vetted);
-                log_text("remote: %s", "viewer gone");
+                log_text(BBC_NOTICE_VIEWER, "remote: %s", "viewer gone");
             }
             delete client;
         }
@@ -345,7 +346,7 @@ private:
             sched->Yield();
             if (s_pending != nullptr) {
                 if (s_password[0] == '\0') {
-                    log_text("remote: %s", "viewer replaced");
+                    log_text(BBC_NOTICE_VIEWER, "remote: %s", "viewer replaced");
                     break;
                 }
                 if (waiting == nullptr) {
@@ -366,7 +367,7 @@ private:
 
                 waiting_closing = (unsigned)closing_now;
                 if (state > 0) {
-                    log_text("remote: %s", "viewer replaced");
+                    log_text(BBC_NOTICE_VIEWER, "remote: %s", "viewer replaced");
                     taken = waiting;
                     waiting = nullptr;
                     break;
@@ -428,7 +429,7 @@ private:
 static void fail(bbc_net_state_t state, const char *what)
 {
     s_fail = state;
-    log_text("remote: %s", what);
+    log_text(BBC_NOTICE_NETWORK, "remote: %s", what);
 }
 
 /* Read config/wpa_supplicant.conf; 1 when it names a network. */
@@ -548,7 +549,7 @@ public:
         if (configured) {
             device = wifi_device_start();
             if (device != BBC_NET_STARTING) {
-                log_text("remote: Wi-Fi cannot start (%s)",
+                log_text(BBC_NOTICE_ERROR, "remote: Wi-Fi cannot start (%s)",
                          device == BBC_NET_WIFI_NO_FIRMWARE
                              ? "no firmware on the card"
                              : "no network device");
@@ -572,11 +573,11 @@ public:
         }
         if (chosen == BBC_LINK_WIFI && !wifi_supplicant_start()) {
             s_failure = "Wi-Fi: supplicant failed";
-            log_text("remote: %s", s_failure);
+            log_text(BBC_NOTICE_ERROR, "remote: %s", s_failure);
             return;
         }
         s_link = chosen;
-        log_text("remote: link %s", chosen == BBC_LINK_WIFI ? "Wi-Fi"
+        log_text(BBC_NOTICE_NETWORK, "remote: link %s", chosen == BBC_LINK_WIFI ? "Wi-Fi"
                                                             : "Ethernet");
         s_net_up = 1;
         for (unsigned i = 0; i < s_ready_count; i++) {

@@ -2,6 +2,7 @@
 
 #include "live.h"
 
+#include "bbc_notice.h"
 #include "circle_hal.h"
 #include "format.h"
 
@@ -176,7 +177,7 @@ static uint32_t op_now_ms(void *user)
     return now_ms();
 }
 
-static void log_text(const char *fmt, const char *arg)
+static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
 {
     char line[120];
     int n = bbc_snprintf(line, sizeof(line) - 2u, fmt, arg);
@@ -188,7 +189,7 @@ static void log_text(const char *fmt, const char *arg)
         n = (int)(sizeof(line) - 3u);
     }
     line[n] = '\0';
-    CLogger::Get()->Write("acorn", LogNotice, "%s", line);
+    bbc_circle_notice((int)kind, line);
     line[n++] = '\r';
     line[n++] = '\n';
     bbc_circle_write(line, (size_t)n);
@@ -273,12 +274,12 @@ public:
             ctl_proto_pump(&m_proto);
             if (m_proto.auth_failures != failures) {
                 ctl_authfail_record(&s_fails, m_address, now);
-                log_text("control: login failed from %s", address_text());
+                log_text(BBC_NOTICE_CONTROL, "control: login failed from %s", address_text());
             }
             if (!was_authed && !unauthenticated()) {
                 was_authed = 1;
                 ctl_authfail_clear(&s_fails, m_address);
-                log_text("control: client %s logged in", address_text());
+                log_text(BBC_NOTICE_CONTROL, "control: client %s logged in", address_text());
             }
             out = ctl_proto_pending(&m_proto, &out_len);
             if (out_len > 0) {
@@ -312,7 +313,7 @@ public:
                 s_conns[i] = nullptr;
             }
         }
-        log_text("control: client %s gone", address_text());
+        log_text(BBC_NOTICE_CONTROL, "control: client %s gone", address_text());
         delete m_socket;
     }
 
@@ -366,7 +367,7 @@ public:
         }
         if (listener.Bind(BBC_CONTROL_PORT) < 0 || listener.Listen() < 0) {
             s_state = "cannot listen";
-            log_text("control: %s", s_state);
+            log_text(BBC_NOTICE_ERROR, "control: %s", s_state);
             return;
         }
         mdns = new CmDNSPublisher(net);
@@ -376,9 +377,9 @@ public:
         }
         s_listening = 1;
         s_state = "listening";
-        log_text("control: listening on port %s", "6500");
+        log_text(BBC_NOTICE_CONTROL, "control: listening on port %s", "6500");
         if (s_cfg.open) {
-            log_text("control: %s", "WARNING: no password, anyone on the "
+            log_text(BBC_NOTICE_CONTROL, "control: %s", "WARNING: no password, anyone on the "
                                     "network has full access");
         }
         for (;;) {
@@ -444,7 +445,7 @@ void bbc_control_configure(const bbc_config_control_t &control,
     }
     if (!control.open && !ctl_password_valid(control.password)) {
         s_state = "set a password";
-        log_text("control: %s", s_state);
+        log_text(BBC_NOTICE_ERROR, "control: %s", s_state);
         return;
     }
     s_enabled = 1;

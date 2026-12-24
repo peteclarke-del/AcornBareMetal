@@ -10,6 +10,7 @@ extern "C" {
 #include "bbc_canvas.h"
 #include "bbc_config.h"
 #include "bbc_fps.h"
+#include "bbc_notice.h"
 #include "bbc_scale.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
@@ -190,7 +191,27 @@ private:
 
 static int16_t s_field_audio[AUDIO_RING];
 
-static void log_line(const char *fmt, ...)
+/* The toasts waiting for the screen, and what each kind of notice does. */
+static bbc_notice_queue_t s_toasts;
+static bbc_notice_levels_t s_levels;
+static int s_levels_set;
+
+/* A notice from anywhere in the platform layer: the log gets it unless its
+ * kind is quiet, and the screen gets it if its kind is shown. */
+extern "C" void bbc_circle_notice(int kind, const char *text)
+{
+    if (!s_levels_set) {
+        bbc_notice_defaults(&s_levels);
+        s_levels_set = 1;
+    }
+    if (bbc_notice_post(&s_toasts, &s_levels, (bbc_notice_kind_t)kind,
+                        text) != BBC_NOTICE_QUIET) {
+        bbc_circle_log_note(text);
+    }
+}
+
+/* Serial gets every line; the log and the screen follow the notice kind. */
+static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
 {
     char text[160];
     va_list ap;
@@ -206,7 +227,7 @@ static void log_line(const char *fmt, ...)
         n = (int)(sizeof(text) - 3u);
     }
     text[n] = '\0';
-    bbc_circle_log_note(text);
+    bbc_circle_notice((int)kind, text);
     text[n++] = '\r';
     text[n++] = '\n';
     (void)s_serial->Write(text, (size_t)n);
@@ -256,7 +277,7 @@ static void attach_keyboard(const bbc_live_devices &dev)
         ((CUSBKeyboardDevice *)keyboard)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
         s_keyboard = keyboard;
-        log_line("live: keyboard attached");
+        log_notice(BBC_NOTICE_INPUT, "live: keyboard attached");
     }
 }
 
@@ -266,7 +287,7 @@ static void do_break(void)
     if (s_machine != nullptr) {
         acorn_machine_reset(s_machine, BBC_MACHINE_RESET_BREAK);
         flush_mmb();
-        log_line("live: BREAK");
+        log_notice(BBC_NOTICE_INPUT, "live: BREAK");
     }
 }
 
@@ -347,11 +368,11 @@ static int flush_nvram(void)
     bbc_config_nvram_path(s_config.machine, acorn_machine_nv_banks(s_machine),
                           path, sizeof(path));
     if (bbc_circle_replace_file(path, s_nv_now, s_nv_size) != 0) {
-        log_line("live: %s not saved", path);
+        log_notice(BBC_NOTICE_ERROR, "live: %s not saved", path);
         return -1;
     }
     memcpy(s_nv_saved, s_nv_now, s_nv_size);
-    log_line("live: %s saved", path);
+    log_notice(BBC_NOTICE_DISC, "live: %s saved", path);
     return 0;
 }
 
@@ -384,7 +405,7 @@ static int save_disc(live_disc *d)
     int ok = bbc_circle_replace_file(d->path, d->data, d->size) == 0;
 
     d->quiet = ok ? 0u : WRITE_BACK_FIELDS;
-    log_line("live: %s %s", d->path, ok ? "saved" : "not saved");
+    log_notice(ok ? BBC_NOTICE_DISC : BBC_NOTICE_ERROR, "live: %s %s", d->path, ok ? "saved" : "not saved");
     return ok;
 }
 
@@ -522,7 +543,7 @@ static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
         (void)unload_disc(drive);
         return -1;
     }
-    log_line("live: %s in drive %d%s", d->path, drive,
+    log_notice(BBC_NOTICE_DISC, "live: %s in drive %d%s", d->path, drive,
              d->write_protect ? ", write protected" : "");
     return 0;
 }
@@ -535,7 +556,7 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
 
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
         if (load_disc(drive, &config->drive[drive], err, cap) != 0) {
-            log_line("live: %s", err);
+            log_notice(BBC_NOTICE_ERROR, "live: %s", err);
             result = -1;
         }
         drive_now(drive, &config->drive[drive]);
@@ -711,7 +732,7 @@ static void mmb_log_failure(const char *what, const mmb_chunk *c)
 {
     if (s_mmb.log_wait == 0u) {
         s_mmb.log_wait = MMB_LOG_FIELDS;
-        log_line("live: %s not %s at %u", s_mmb.path, what,
+        log_notice(BBC_NOTICE_ERROR, "live: %s not %s at %u", s_mmb.path, what,
                  (unsigned)chunk_start(c->index));
     }
 }
@@ -736,7 +757,7 @@ static void mmb_job_finish(void)
         c->saving = 0;
         if (ok) {
             c->failed = 0;
-            log_line("live: %s saved", s_mmb.path);
+            log_notice(BBC_NOTICE_DISC, "live: %s saved", s_mmb.path);
         } else {
             for (size_t i = 0; i < sizeof(c->dirty); i++) {
                 c->dirty[i] |= s_job.dirty[i];
@@ -1095,7 +1116,7 @@ static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
         (void)close_mmb();
         return -1;
     }
-    log_line("live: %s on the MMC card, %u KB%s", s_mmb.path,
+    log_notice(BBC_NOTICE_DISC, "live: %s on the MMC card, %u KB%s", s_mmb.path,
              (unsigned)(s_mmb.size / 1024u),
              s_mmb.write_protect ? ", write protected" : "");
     return result;
@@ -1108,7 +1129,7 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
     int result = attach_mmb(&config->mmb, err, cap);
 
     if (result != 0) {
-        log_line("live: %s", err);
+        log_notice(BBC_NOTICE_ERROR, "live: %s", err);
     }
     mmb_now(&config->mmb);
     return result;
@@ -1140,7 +1161,7 @@ static uint8_t *rom_read_file(const char *path, size_t *size)
     }
     file = bbc_circle_read_file(other, size);
     if (file != nullptr) {
-        log_line("rom: %s found as %s", path, other);
+        log_notice(BBC_NOTICE_CARD, "rom: %s found as %s", path, other);
     }
     return file;
 }
@@ -1154,7 +1175,7 @@ static uint8_t *card_read(void *context, const char *path, size_t *size)
 static void card_note(void *context, const char *text)
 {
     (void)context;
-    log_line("live: %s", text);
+    log_notice(BBC_NOTICE_CARD, "live: %s", text);
     bbc_snprintf(s_build_note, sizeof(s_build_note), "%s", text);
 }
 
@@ -1191,7 +1212,7 @@ static int read_config(bbc_config_t *config)
         int bad = bbc_config_parse(config, text, size);
 
         free(text);
-        log_line("live: %s read%s", BBC_CONFIG_FILE,
+        log_notice(BBC_NOTICE_CARD, "live: %s read%s", BBC_CONFIG_FILE,
                  bad != 0 ? " with lines not understood" : "");
         return 1;
     }
@@ -1292,7 +1313,7 @@ static void discard_input(void)
 static void menu_status(const char *text)
 {
     bbc_menu_set_status(&s_menu, text);
-    log_line("menu: %s", text);
+    log_notice(BBC_NOTICE_MENU, "menu: %s", text);
 }
 
 static void open_menu(void)
@@ -1317,7 +1338,7 @@ static void open_menu(void)
         bbc_remote_describe(state, sizeof(state));
         bbc_circle_save_log("ACORN.LOG", state);
     }
-    log_line("menu: open");
+    log_notice(BBC_NOTICE_MENU, "menu: open");
 }
 
 static void close_menu(void)
@@ -1331,7 +1352,7 @@ static void close_menu(void)
     s_usb_keys.modifiers = s_last_report.modifiers;
     memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
     s_menu_open = 0;
-    log_line("menu: close");
+    log_notice(BBC_NOTICE_MENU, "menu: close");
 }
 
 static void apply_config(const bbc_config_t *config)
@@ -1360,13 +1381,15 @@ static void apply_config(const bbc_config_t *config)
     s_machine = machine;
     nvram_rebase();
     s_config = *config;
+    s_levels = config->notice;
+    s_levels_set = 1;
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
     if (load_mmb(&s_config, err, sizeof(err)) != 0) {
         discs_ok = 0;
     }
     acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
     flush_mmb();
-    log_line("menu: apply, %s running",
+    log_notice(BBC_NOTICE_MENU, "menu: apply, %s running",
              bbc_config_model_title(s_config.machine));
     if (!discs_ok) {
         /* Stay in the menu to say which disc did not go in. */
@@ -1388,7 +1411,7 @@ static void change_drive(int drive)
     if (load_disc(drive, cfg, err, sizeof(err)) != 0) {
         menu_status(err);
     } else if (cfg->path[0] == '\0') {
-        log_line("menu: drive %d empty", drive);
+        log_notice(BBC_NOTICE_MENU, "menu: drive %d empty", drive);
     }
     drive_now(drive, &s_config.drive[drive]);
     bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
@@ -1534,7 +1557,7 @@ static void remote_apply(void)
     settings.link = (int)net->link;
     bbc_remote_enable(settings, net->remote, s_canvas, BBC_CANVAS_WIDTH,
                       BBC_CANVAS_HEIGHT, s_canvas_palette);
-    log_line("remote: %s", net->remote ? "on" : "off");
+    log_notice(BBC_NOTICE_NETWORK, "remote: %s", net->remote ? "on" : "off");
     bbc_control_configure(s_config.control, settings);
     remote_info();
 }
@@ -1669,7 +1692,7 @@ static void write_rom_index(void)
         return;
     }
     if (bbc_circle_replace_file(path, text, len) != 0) {
-        log_line("menu: could not write %s", path);
+        log_notice(BBC_NOTICE_ERROR, "menu: could not write %s", path);
     }
     free(text);
 }
@@ -1681,7 +1704,7 @@ static void menu_key(int key)
     const char *note = bbc_menu_take_log(&s_menu);
 
     if (note != nullptr) {
-        log_line("menu: %s", note);
+        log_notice(BBC_NOTICE_MENU, "menu: %s", note);
     }
     s_menu_dirty = 1;
     switch (action) {
@@ -1723,14 +1746,14 @@ static void menu_key(int key)
         break;
     case BBC_MENU_PICTURE:
         s_config.picture = bbc_menu_config(&s_menu)->picture;
-        log_line("live: picture size %s",
+        log_notice(BBC_NOTICE_MENU, "live: picture size %s",
                  s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
                                                          : "4:3");
         break;
     case BBC_MENU_SCANLINES:
         s_config.scanlines = bbc_menu_config(&s_menu)->scanlines;
-        log_line("live: scanlines %s",
+        log_notice(BBC_NOTICE_MENU, "live: scanlines %s",
                  s_config.scanlines == BBC_SCANLINES_LIGHT    ? "light"
                  : s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
                                                               : "off");
@@ -2190,8 +2213,8 @@ void bbc_live_run(const bbc_live_devices &dev)
 
     s_serial = dev.serial;
     s_mmb_async = bbc_circle_add_worker(mmb_worker) == 0;
-    log_line("live: MMC card access on core %s", s_mmb_async ? "3" : "0");
-    log_line("%s", bbc_wifi_driver_line());
+    log_notice(BBC_NOTICE_MACHINE, "live: MMC card access on core %s", s_mmb_async ? "3" : "0");
+    log_notice(BBC_NOTICE_NETWORK, "%s", bbc_wifi_driver_line());
     bbc_canvas_palette(s_canvas_palette);
     have_file = read_config(&s_config);
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
@@ -2215,7 +2238,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     nvram_rebase();
     if (s_machine != nullptr) {
         acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
-        log_line("live: %s running, screen %ux%u depth %u",
+        log_notice(BBC_NOTICE_MACHINE, "live: %s running, screen %ux%u depth %u",
                  bbc_config_model_title(s_config.machine), fb->GetWidth(),
                  fb->GetHeight(), fb->GetDepth());
     } else {
@@ -2227,14 +2250,14 @@ void bbc_live_run(const bbc_live_devices &dev)
     }
 
 #ifdef BBC_QEMU
-    log_line("live: QEMU has no HDMI sound; running silent");
+    log_notice(BBC_NOTICE_MACHINE, "live: QEMU has no HDMI sound; running silent");
 #else
     sound = new live_sound(dev.interrupt);
     if (sound != nullptr) {
         memset(s_field_audio, 0, sizeof(s_field_audio));
         sound->push(s_field_audio, 2u * AUDIO_FIELD);
         if (!sound->Start()) {
-            log_line("live: no HDMI sound; running silent");
+            log_notice(BBC_NOTICE_MACHINE, "live: no HDMI sound; running silent");
             delete sound;
             sound = nullptr;
         }
@@ -2352,7 +2375,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
         if (s_config.show_fps != fps_shown) {
             fps_shown = !fps_shown;
-            log_line("live: frame rate counter %s", fps_shown ? "on" : "off");
+            log_notice(BBC_NOTICE_MENU, "live: frame rate counter %s", fps_shown ? "on" : "off");
         }
         /* The counter runs only while the machine is on the screen. */
         if (s_menu_open || !s_config.show_fps) {
@@ -2368,7 +2391,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             unsigned celsius;
 
             bbc_circle_cpu_status(&mhz, &celsius);
-            log_line("live: %u fields in %u ms, busiest %u.%02u ms, started "
+            log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
                      "Pi %u, ARM %u MHz, %u C",
                      fields, (unsigned)((now - stats_start) / 1000u),

@@ -68,6 +68,9 @@ void bbc_circle_save_log(const char *path, const char *status);
  * logged so far. */
 void bbc_circle_log_note(const char *line);
 
+/* A notice of a bbc_notice_kind_t: logged and shown as its kind says. */
+void bbc_circle_notice(int kind, const char *text);
+
 /* A file opened for reading and writing in place, such as a disc container
  * too big to hold in memory. Writes never change the size. */
 typedef struct bbc_circle_file bbc_circle_file_t;
