@@ -21,6 +21,20 @@ struct bbc_remote_settings {
     int link;             /* a bbc_link_t: auto, Ethernet or Wi-Fi */
 };
 
+class CNetSubSystem;
+
+/* Called once, from the network task, when the link is up. */
+typedef void (*bbc_net_ready_fn)(void);
+
+/* Brings the network up the first time anything asks, then calls ready (at
+ * once when it is already up). Settings from the first call are used. */
+void bbc_net_require(const bbc_remote_settings &settings,
+                     bbc_net_ready_fn ready);
+
+/* The running network, or NULL until the link is up. */
+CNetSubSystem *bbc_net_subsystem(void);
+const char *bbc_net_hostname(void);
+
 /* Switch the server on or off. Off drops the viewer and refuses new ones.
  * The first time it is switched on, a task brings the network up (and the
  * Wi-Fi chip when that is the link), so nothing here waits for it. The

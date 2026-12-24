@@ -1,0 +1,234 @@
+#include "ctl_session.h"
+
+#include <string.h>
+
+void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps)
+{
+    memset(s, 0, sizeof *s);
+    s->fw = fw;
+    s->caps = caps;
+    s->machine_name = "none";
+}
+
+void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
+                             const char *name)
+{
+    s->machine = machine;
+    s->machine_name = machine != NULL && name != NULL ? name : "none";
+    s->debug = machine != NULL ? acorn_machine_debug_enable(machine) : NULL;
+    memset(&s->last_stop, 0, sizeof s->last_stop);
+    if (s->paused != 0)
+    {
+        s->paused = 0;
+        ctl_hub_resumed(&s->hub);
+    }
+}
+
+int ctl_session_paused(const ctl_session_t *s)
+{
+    return s->paused;
+}
+
+static int regs_of(ctl_session_t *s, ctl_regs_t *out)
+{
+    acorn_debug_ctx_t r;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    acorn_machine_regs(s->machine, &r);
+    out->pc = r.pc;
+    out->a = r.a;
+    out->x = r.x;
+    out->y = r.y;
+    out->s = r.s;
+    out->p = r.p;
+    out->rom = r.rom_slot;
+    out->cycles = acorn_machine_cycles(s->machine);
+    return 0;
+}
+
+int ctl_session_field(ctl_session_t *s)
+{
+    ctl_regs_t regs;
+
+    if (s->machine == NULL || s->paused != 0)
+    {
+        return 0;
+    }
+    if (acorn_machine_run_field_debug(s->machine, &s->last_stop) != 0)
+    {
+        return 1;
+    }
+    s->paused = 1;
+    if (regs_of(s, &regs) == 0)
+    {
+        ctl_hub_stopped(&s->hub, &s->last_stop, &regs);
+    }
+    return 0;
+}
+
+static void op_info(void *user, ctl_info_t *out)
+{
+    ctl_session_t *s = user;
+
+    out->machine = s->machine_name;
+    out->cpu = "6502";
+    out->fw = s->fw;
+    out->caps = s->caps;
+    out->paused = s->paused;
+    out->fields = s->machine != NULL ? acorn_machine_field_count(s->machine) : 0;
+}
+
+static int op_regs(void *user, ctl_regs_t *out)
+{
+    return regs_of(user, out);
+}
+
+static int op_set_reg(void *user, int reg, uint16_t value)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_set_reg(s->machine, reg, value) == 0 ? 0 : CTL_E_ARG;
+}
+
+static int op_peek(void *user, acorn_space_t space, int bank, uint32_t addr,
+                   uint8_t *out, size_t len)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_peek(s->machine, space, bank, addr, out, len) == 0
+               ? 0
+               : CTL_E_ADDR;
+}
+
+static int op_poke(void *user, acorn_space_t space, int bank, uint32_t addr,
+                   const uint8_t *in, size_t len)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_poke(s->machine, space, bank, addr, in, len) == 0
+               ? 0
+               : CTL_E_ADDR;
+}
+
+static int op_key(void *user, const char *name, int down)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_key_named(s->machine, name, down) == 0 ? 0 : CTL_E_ARG;
+}
+
+static int op_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
+{
+    ctl_session_t *s = user;
+
+    if (s->debug == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_debug_watch_log(s->debug, addr, len, rom) > 0 ? 0 : CTL_E_ARG;
+}
+
+static int op_watched(void *user, ctl_watch_hit_t *out, uint32_t *total)
+{
+    ctl_session_t *s = user;
+    acorn_watch_hit_t hits[CTL_WATCH_HITS];
+    int n;
+
+    if (s->debug == NULL)
+    {
+        *total = 0;
+        return 0;
+    }
+    n = acorn_debug_watch_recent(s->debug, hits, CTL_WATCH_HITS);
+    for (int i = 0; i < n; i++)
+    {
+        out[i].addr = hits[i].addr;
+        out[i].pc = hits[i].pc;
+        out[i].value = hits[i].value;
+    }
+    *total = s->debug->ring_count;
+    return n;
+}
+
+static int op_pause(void *user)
+{
+    ctl_session_t *s = user;
+
+    if (s->debug == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    acorn_debug_request_pause(s->debug);
+    return 0;
+}
+
+static int op_run(void *user, ctl_run_t how, uint32_t count)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    if (s->paused == 0)
+    {
+        return CTL_E_NOT_PAUSED;
+    }
+    switch (how)
+    {
+    case CTL_RUN_RESUME: acorn_debug_resume(s->debug); break;
+    case CTL_RUN_STEP: acorn_debug_step(s->debug, count); break;
+    case CTL_RUN_OVER: acorn_machine_step_over(s->machine); break;
+    case CTL_RUN_OUT: acorn_machine_step_out(s->machine); break;
+    }
+    s->paused = 0;
+    return 0;
+}
+
+static int op_stop_info(void *user, acorn_stop_t *stop, ctl_regs_t *regs)
+{
+    ctl_session_t *s = user;
+
+    *stop = s->last_stop;
+    return regs_of(s, regs);
+}
+
+static acorn_debug_t *op_debug(void *user)
+{
+    return ((ctl_session_t *)user)->debug;
+}
+
+void ctl_session_fill_ops(ctl_ops_t *ops)
+{
+    ops->info = op_info;
+    ops->regs = op_regs;
+    ops->set_reg = op_set_reg;
+    ops->peek = op_peek;
+    ops->poke = op_poke;
+    ops->key = op_key;
+    ops->watch_set = op_watch_set;
+    ops->watched = op_watched;
+    ops->pause = op_pause;
+    ops->run = op_run;
+    ops->stop_info = op_stop_info;
+    ops->debug = op_debug;
+}

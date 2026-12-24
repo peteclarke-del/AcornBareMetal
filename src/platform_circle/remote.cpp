@@ -65,6 +65,9 @@ static CBcmRandomNumberGenerator *s_random;
 
 static CNetSubSystem *s_net;
 static int s_started;
+static volatile int s_net_up;
+static bbc_net_ready_fn s_ready[4];
+static unsigned s_ready_count;
 static bbc_remote_settings s_settings;
 static bbc_link_t s_link = BBC_LINK_AUTO; /* the link in use, once chosen */
 static bbc_net_state_t s_fail = BBC_NET_STARTING; /* why there is no network */
@@ -570,9 +573,54 @@ public:
         s_link = chosen;
         log_text("remote: link %s", chosen == BBC_LINK_WIFI ? "Wi-Fi"
                                                             : "Ethernet");
-        new remote_task;
+        s_net_up = 1;
+        for (unsigned i = 0; i < s_ready_count; i++) {
+            s_ready[i]();
+        }
     }
 };
+
+static void start_remote_task(void)
+{
+    new remote_task;
+}
+
+void bbc_net_require(const bbc_remote_settings &settings,
+                     bbc_net_ready_fn ready)
+{
+    for (unsigned i = 0; i < s_ready_count; i++) {
+        if (s_ready[i] == ready) {
+            return;
+        }
+    }
+    if (s_ready_count < sizeof(s_ready) / sizeof(s_ready[0])) {
+        s_ready[s_ready_count++] = ready;
+    }
+    if (s_net_up) {
+        ready();
+    }
+    if (s_started) {
+        return;
+    }
+    s_started = 1;
+    s_settings = settings;
+    bbc_snprintf(s_hostname, sizeof(s_hostname), "%s",
+                 settings.hostname != nullptr && settings.hostname[0] != '\0'
+                     ? settings.hostname
+                     : "acorn");
+    s_settings.hostname = s_hostname;
+    new net_task;
+}
+
+CNetSubSystem *bbc_net_subsystem(void)
+{
+    return s_net_up ? s_net : nullptr;
+}
+
+const char *bbc_net_hostname(void)
+{
+    return s_hostname;
+}
 
 void bbc_remote_enable(const bbc_remote_settings &settings, int on,
                        const uint8_t *canvas, unsigned width, unsigned height,
@@ -585,17 +633,9 @@ void bbc_remote_enable(const bbc_remote_settings &settings, int on,
     bbc_snprintf(s_password, sizeof(s_password), "%s",
                  settings.password != nullptr ? settings.password : "");
     s_on = on;
-    if (!on || s_started) {
-        return;
+    if (on) {
+        bbc_net_require(settings, start_remote_task);
     }
-    s_started = 1;
-    s_settings = settings;
-    bbc_snprintf(s_hostname, sizeof(s_hostname), "%s",
-                 settings.hostname != nullptr && settings.hostname[0] != '\0'
-                     ? settings.hostname
-                     : "acorn");
-    s_settings.hostname = s_hostname;
-    new net_task;
 }
 
 int bbc_remote_serving(void)

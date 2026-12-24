@@ -6,6 +6,7 @@
 #include "acorn_machine.h"
 #include "ctl_bmp.h"
 #include "ctl_proto.h"
+#include "ctl_session.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -31,14 +32,11 @@ typedef struct
 } client_t;
 
 static acorn_machine_t *machine;
-static acorn_debug_t *debug;
+static ctl_session_t session;
 static const char *root;
 static const char *password;
 static int is_electron;
 static client_t clients[MAX_CLIENTS];
-static ctl_hub_t hub;
-static int paused;
-static acorn_stop_t last_stop;
 
 /* OS: LDX #0; loop: INX; STX &70; LDA &70; JMP loop. */
 static void load_rom(void)
@@ -58,90 +56,6 @@ static void load_rom(void)
     rom[0x100] = 0x40;
     acorn_machine_load_system_rom(machine, rom, sizeof rom);
     acorn_machine_reset(machine, BBC_MACHINE_RESET_COLD);
-}
-
-static void op_info(void *user, ctl_info_t *out)
-{
-    (void)user;
-    out->machine = is_electron ? "electron" : "modelb";
-    out->cpu = "6502";
-    out->fw = "host";
-    out->caps = "debug";
-    out->paused = paused;
-    out->fields = acorn_machine_field_count(machine);
-}
-
-static int op_regs(void *user, ctl_regs_t *out)
-{
-    acorn_debug_ctx_t r;
-
-    (void)user;
-    acorn_machine_regs(machine, &r);
-    out->pc = r.pc;
-    out->a = r.a;
-    out->x = r.x;
-    out->y = r.y;
-    out->s = r.s;
-    out->p = r.p;
-    out->rom = r.rom_slot;
-    out->cycles = acorn_machine_cycles(machine);
-    return 0;
-}
-
-static int op_set_reg(void *user, int reg, uint16_t value)
-{
-    (void)user;
-    return acorn_machine_set_reg(machine, reg, value) == 0 ? 0 : CTL_E_ARG;
-}
-
-static int op_peek(void *user, acorn_space_t space, int bank, uint32_t addr,
-                   uint8_t *out, size_t len)
-{
-    (void)user;
-    if (acorn_machine_peek(machine, space, bank, addr, out, len) != 0)
-    {
-        return CTL_E_ADDR;
-    }
-    return 0;
-}
-
-static int op_poke(void *user, acorn_space_t space, int bank, uint32_t addr,
-                   const uint8_t *in, size_t len)
-{
-    (void)user;
-    if (acorn_machine_poke(machine, space, bank, addr, in, len) != 0)
-    {
-        return CTL_E_ADDR;
-    }
-    return 0;
-}
-
-static int op_key(void *user, const char *name, int down)
-{
-    (void)user;
-    return acorn_machine_key_named(machine, name, down) == 0 ? 0 : CTL_E_ARG;
-}
-
-static int op_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
-{
-    (void)user;
-    return acorn_debug_watch_log(debug, addr, len, rom) > 0 ? 0 : CTL_E_ARG;
-}
-
-static int op_watched(void *user, ctl_watch_hit_t *out, uint32_t *total)
-{
-    acorn_watch_hit_t hits[CTL_WATCH_HITS];
-    int n = acorn_debug_watch_recent(debug, hits, CTL_WATCH_HITS);
-
-    (void)user;
-    for (int i = 0; i < n; i++)
-    {
-        out[i].addr = hits[i].addr;
-        out[i].pc = hits[i].pc;
-        out[i].value = hits[i].value;
-    }
-    *total = debug->ring_count;
-    return n;
 }
 
 /* A card path under the root, or NULL for one that leaves it. */
@@ -187,43 +101,6 @@ static int op_shot(void *user, const char *path)
     return 0;
 }
 
-static int op_pause(void *user)
-{
-    (void)user;
-    acorn_debug_request_pause(debug);
-    return 0;
-}
-
-static int op_run(void *user, ctl_run_t how, uint32_t count)
-{
-    (void)user;
-    if (!paused)
-    {
-        return CTL_E_NOT_PAUSED;
-    }
-    switch (how)
-    {
-    case CTL_RUN_RESUME: acorn_debug_resume(debug); break;
-    case CTL_RUN_STEP: acorn_debug_step(debug, count); break;
-    case CTL_RUN_OVER: acorn_machine_step_over(machine); break;
-    case CTL_RUN_OUT: acorn_machine_step_out(machine); break;
-    }
-    paused = 0;
-    return 0;
-}
-
-static int op_stop_info(void *user, acorn_stop_t *stop, ctl_regs_t *regs)
-{
-    *stop = last_stop;
-    return op_regs(user, regs);
-}
-
-static acorn_debug_t *op_debug(void *user)
-{
-    (void)user;
-    return debug;
-}
-
 static uint32_t op_now_ms(void *user)
 {
     struct timespec t;
@@ -233,20 +110,7 @@ static uint32_t op_now_ms(void *user)
     return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000);
 }
 
-static const ctl_ops_t ops = {.info = op_info,
-                              .regs = op_regs,
-                              .set_reg = op_set_reg,
-                              .peek = op_peek,
-                              .poke = op_poke,
-                              .key = op_key,
-                              .watch_set = op_watch_set,
-                              .watched = op_watched,
-                              .pause = op_pause,
-                              .run = op_run,
-                              .stop_info = op_stop_info,
-                              .debug = op_debug,
-                              .now_ms = op_now_ms,
-                              .shot = op_shot};
+static ctl_ops_t ops;
 
 static int send_all(int fd, const uint8_t *data, size_t len)
 {
@@ -270,7 +134,7 @@ static int send_all(int fd, const uint8_t *data, size_t len)
 
 static void drop(client_t *c)
 {
-    ctl_hub_remove(&hub, &c->proto);
+    ctl_hub_remove(&session.hub, &c->proto);
     close(c->fd);
     c->fd = -1;
 }
@@ -334,7 +198,11 @@ int main(int argc, char **argv)
         }
     }
     machine = acorn_machine_create(is_electron ? ACORN_ELECTRON : ACORN_BBC);
-    debug = acorn_machine_debug_enable(machine);
+    ctl_session_init(&session, "host", "debug");
+    ctl_session_fill_ops(&ops);
+    ops.now_ms = op_now_ms;
+    ops.shot = op_shot;
+    ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
     load_rom();
     for (int i = 0; i < MAX_CLIENTS; i++)
     {
@@ -375,11 +243,11 @@ int main(int argc, char **argv)
                 {
                     clients[i].fd = fd;
                     clients[i].pending_len = 0;
-                    ctl_proto_init(&clients[i].proto, &ops, NULL,
+                    ctl_proto_init(&clients[i].proto, &ops, &session,
                                    password != NULL,
                                    "00112233445566778899aabbccddeeff");
                     ctl_proto_set_password(&clients[i].proto, password);
-                    ctl_hub_add(&hub, &clients[i].proto);
+                    ctl_hub_add(&session.hub, &clients[i].proto);
                     fd = -1;
                 }
             }
@@ -417,16 +285,9 @@ int main(int argc, char **argv)
         if (elapsed >= FIELD_MS)
         {
             last = now;
-            if (!paused && acorn_machine_run_field_debug(machine, &last_stop) == 0)
-            {
-                ctl_regs_t regs;
-
-                paused = 1;
-                op_regs(NULL, &regs);
-                ctl_hub_stopped(&hub, &last_stop, &regs);
-            }
+            ctl_session_field(&session);
         }
-        ctl_hub_poll(&hub, op_now_ms(NULL));
+        ctl_hub_poll(&session.hub, op_now_ms(NULL));
         for (int i = 0; i < MAX_CLIENTS; i++)
         {
             if (clients[i].fd >= 0)
