@@ -201,6 +201,8 @@ static void log_line(const char *fmt, ...)
     if ((size_t)n > sizeof(text) - 3u) {
         n = (int)(sizeof(text) - 3u);
     }
+    text[n] = '\0';
+    bbc_circle_log_note(text);
     text[n++] = '\r';
     text[n++] = '\n';
     (void)s_serial->Write(text, (size_t)n);

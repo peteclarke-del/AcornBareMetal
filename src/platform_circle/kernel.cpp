@@ -138,30 +138,49 @@ static CLogSink s_log_sink;
 static char s_log_text[0x10000];
 static size_t s_log_used;
 
-extern "C" void bbc_circle_save_log(const char *path, const char *status)
+/* Append text to the saved log, making room by dropping the oldest half. */
+static void log_append(const char *text, size_t got)
+{
+    if (s_log_used + got > sizeof(s_log_text)) {
+        size_t drop = sizeof(s_log_text) / 2u;
+
+        if (drop < got) {
+            drop = got;
+        }
+        if (drop > s_log_used) {
+            drop = s_log_used;
+        }
+        memmove(s_log_text, s_log_text + drop, s_log_used - drop);
+        s_log_used -= drop;
+    }
+    memcpy(s_log_text + s_log_used, text, got);
+    s_log_used += got;
+}
+
+/* Take what Circle has logged so far, so later text follows it. */
+static void log_drain(void)
 {
     static char chunk[LOGGER_BUFSIZE];
-    static char out[sizeof(s_log_text) + 160];
-    CLogger *logger = CLogger::Get();
     int got;
+
+    while ((got = CLogger::Get()->Read(chunk, sizeof(chunk), TRUE)) > 0) {
+        log_append(chunk, (size_t)got);
+    }
+}
+
+extern "C" void bbc_circle_log_note(const char *line)
+{
+    log_drain();
+    log_append(line, strlen(line));
+    log_append("\n", 1u);
+}
+
+extern "C" void bbc_circle_save_log(const char *path, const char *status)
+{
+    static char out[sizeof(s_log_text) + 160];
     int tail;
 
-    while ((got = logger->Read(chunk, sizeof(chunk), TRUE)) > 0) {
-        if (s_log_used + (size_t)got > sizeof(s_log_text)) {
-            size_t drop = sizeof(s_log_text) / 2u;
-
-            if (drop < (size_t)got) {
-                drop = (size_t)got;
-            }
-            if (drop > s_log_used) {
-                drop = s_log_used;
-            }
-            memmove(s_log_text, s_log_text + drop, s_log_used - drop);
-            s_log_used -= drop;
-        }
-        memcpy(s_log_text + s_log_used, chunk, (size_t)got);
-        s_log_used += (size_t)got;
-    }
+    log_drain();
     memcpy(out, s_log_text, s_log_used);
     tail = bbc_snprintf(out + s_log_used, sizeof(out) - s_log_used,
                         "now: %s\n", status != nullptr ? status : "");
