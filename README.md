@@ -577,6 +577,14 @@ so only a guide), and fails when an average is more than 2% over
 `test/perf/baseline.json`. After a change that moves the cost on purpose,
 refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
 
+Stretching the picture to fill the 720p screen costs about 4.8 million
+instructions a field more than the 4:3 picture, 31% at the MODE 7 prompt and
+16% in the MODE 2 loop (`mode7-stretch`, `mode2-stretch`), so a Pi 3B+ has
+little room left with it on; 4:3 and whole numbers cost the same as before.
+Scanlines add nothing in QEMU, which is 1280x720: a stretched MODE 7 picture
+has 1.4 rows to a source line there and scanlines need two. On a 1080p screen
+they add one pass over each source line.
+
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](docs/test-harness.md), "Pi in QEMU".
 

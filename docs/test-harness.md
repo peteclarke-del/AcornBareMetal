@@ -227,8 +227,8 @@ warm-up and then 100 fields counted:
 | `control-armed` | the same with a client logged in and a breakpoint and a watchpoint armed, so the checked run loop runs |
 | `control-transfer` | the same with a client reading a 256 KB card file in a loop |
 | `mode7-stretch` | the MODE 7 prompt with the picture stretched to fill the screen |
-| `mode7-scan-light` | the MODE 7 prompt with light scanlines |
-| `mode7-scan-strong` | the MODE 7 prompt with strong scanlines |
+| `mode7-scan-light` | the MODE 7 prompt, stretched, with light scanlines (at 720p no line has two rows, so none is dimmed) |
+| `mode7-scan-strong` | the same with strong scanlines |
 | `mode2-stretch` | the MODE 2 triangle loop with the picture stretched |
 | `master-idle` | Master 128 at the BASIC prompt |
 | `electron-idle` | Electron at the BASIC prompt |

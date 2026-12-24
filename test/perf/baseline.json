@@ -13,6 +13,10 @@
     "control-idle": 15620086,
     "control-client": 15628488,
     "control-armed": 16390553,
-    "control-transfer": 15892743
+    "control-transfer": 15892743,
+    "mode7-stretch": 20423405,
+    "mode7-scan-light": 20431627,
+    "mode7-scan-strong": 20431627,
+    "mode2-stretch": 15706886
   }
 }

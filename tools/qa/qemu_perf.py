@@ -168,10 +168,10 @@ SCENARIOS = [
              settings="picture = stretch\n"),
     Scenario("mode7-scan-light", "Model B at the MODE 7 BASIC prompt, light "
              "scanlines", warm=150, moving=False,
-             settings="scanlines = light\n"),
+             settings="picture = stretch\nscanlines = light\n"),
     Scenario("mode7-scan-strong", "Model B at the MODE 7 BASIC prompt, strong "
              "scanlines", warm=150, moving=False,
-             settings="scanlines = strong\n"),
+             settings="picture = stretch\nscanlines = strong\n"),
     Scenario("mode2-stretch", "Model B, MODE 2 triangle fill loop in BASIC, "
              "picture stretched to fill the screen", MODE2_PROGRAM,
              settings="picture = stretch\n"),
@@ -252,7 +252,10 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
     if scenario.machine is not None or scenario.settings:
         config = scratch / "acorn.ini"
         machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
-        config.write_text(machine + scenario.settings)
+        # The file replaces the configuration make_sd would write for the disc.
+        drive = ("drive0 = DRIVE0.SSD\n"
+                 if scenario.program is not None else "")
+        config.write_text(machine + drive + scenario.settings)
         command += ["--file", f"{config}=config/acorn.ini"]
     if scenario.client == "get":
         blob = scratch / "blob.bin"
