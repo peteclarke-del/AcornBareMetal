@@ -1149,6 +1149,19 @@ test. The 1080p scaling is not measured either, since QEMU draws at 720p.
 Stretch and whole numbers therefore need a Pi 4 or later, scanlines a Pi 3 or
 later, and 4:3 any board.
 
+Other options were looked at the same way and are not held back. The frame
+rate counter costs 68 thousand instructions a field (0.4%, `fps-on`). The
+keyboard overlay and the notice line draw a text panel only while shown. The
+armed control port costs 0.77M more than an idle one (`control-armed`), set
+by a user who is debugging; a board whose budget is below the base cost is
+already short without it. The remote display encodes on another core and
+draws a fixed 640x512 canvas whatever the picture options say.
+
+On a Pi 4 the firmware may report less than the table's 1.8 GHz; the lower
+clock is used, so the budget follows it. A scenario that needs an option the
+board would refuse sets `host = pi4` in `acorn.ini` (QEMU's board reports a
+Pi 3B).
+
 **Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
 B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no
 key for it) and finds the PC label of a BBC key by searching

@@ -263,6 +263,31 @@ straight into the 16-bit frame buffer the firmware gives, at whatever size
 it grants, and timed by the emulator's own 50 Hz clock, so it needs neither
 the frame buffer's palette, page flipping nor vertical sync.
 
+### Display options and boards
+
+Options that cost emulation time are offered only on a board that can still
+make every 20 ms field with them on. The Display page greys a row the board
+cannot hold and says why; a saved `acorn.ini` that asks for more falls back
+to 4:3 and no scanlines at boot and at Apply, logs one line, and keeps its
+keys, so the same card works in a faster Pi. The figures behind this are in
+[docs/architecture.md](docs/architecture.md), "Cost of the display options".
+
+| Option | Zero 2 W | Pi 3A+, 3B, 3B+ | Pi 4, 400, CM4 | Pi 5, 500, CM5 |
+| --- | --- | --- | --- | --- |
+| Picture 4:3 | yes | yes | yes | yes |
+| Picture whole numbers, stretch | no | no | yes | yes |
+| Scanlines | no | yes (not a 3B at 1.2 GHz) | yes | yes |
+| Stretch with scanlines | no | no | yes | yes |
+| FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
+| Control port | yes | yes | yes | yes |
+
+The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
+running below its usual clock counts for less. A board the firmware does not
+identify counts as a Zero 2 W. The remote display ignores both options. The
+FPS counter costs 0.4%, the keyboard overlay and notices draw only text while
+shown, and the armed control port costs 4.9% more than an idle one, so none
+of those is held back.
+
 Tested so far:
 
 - All three kernels build without warnings, and `make unit` and
