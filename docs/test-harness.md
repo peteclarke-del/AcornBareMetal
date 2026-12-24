@@ -149,6 +149,15 @@ the machine takes USB keyboard input. QEMU's monitor `sendkey` and
 `screendump` commands drive and capture it for frame checks; `run_qemu.sh`
 opens the monitor on a Unix socket when `QEMU_MONITOR` names one.
 
+`make elkulator-check` (`tools/qa/elkulator_check.py`) runs
+`synthetic_elk_ram_rom` in the test-control Elkulator build named by
+`ELKULATOR`, with `-ram 2 -rom 13`, on a private Xvfb display under the
+shared emulator lock. It reads `&A8` and `&A9` through the `ELKULATOR_CONTROL`
+`peek` command and compares them with what `electron.sideways_ram` expects of
+this emulator. It skips when the build, the fixtures or `xvfb-run` are
+missing. Elkulator has no cartridge lock registers, so the check covers plain
+RAM in a bank only.
+
 `make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
 way. It boots a card with the ROMs and a blank DFS disc in `DISCS/`, opens
 the menu with F11, turns the frame rate counter on and looks for it at the
@@ -559,6 +568,8 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | `cartridge.rom.pair32k` | `test/scenarios/cartridge/rom_pair32k.scn` | `master128_system_rom`, `cartridge_pair_32k_rom` | A 32 KB pair in slots 0/1 appears as `PAIR LOWER` and `PAIR UPPER`; `*HELP` reports `PAIR BANK SWITCH OK` after ROMSEL/ROMQA selection. |
 | `cartridge.ram.read_write` | `test/scenarios/cartridge/ram_read_write.scn` | `synthetic_cart_ram_rom` | Test ROM writes and reads cartridge RAM in slots 0/1, survives a soft BREAK and shows `CART RAM PASS`. |
 | `cartridge.ifj.route` | `test/scenarios/cartridge/ifj_route.scn` | `synthetic_cart_ifj_rom` | IFJ and `OSBYTE 107` route FRED/JIM to the cartridge at 2 MHz and away from the 1 MHz bus; screen shows `CART IFJ PASS`. |
+| `electron.sideways_ram` | `test/scenarios/electron/sideways_ram.scn` | `synthetic_elk_ram_rom` | Service ROM pages RAM bank 2 and leaves `55 AA` at `&A8`; the Elkulator cross-check runs the same ROM. |
+| `electron.abr_lock` | `test/scenarios/electron/abr_lock.scn` | none | BASIC machine code writes the ABR cartridge RAM, locks it through `&FCDD`, unlocks through `&FCDC`; the bytes at `&A8` are `55 55 AA`. |
 | `cartridge.romfs.catalog` | `test/scenarios/cartridge/romfs_catalog.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*ROM` selects ROMFS and `*CAT` lists `README` and `HELLO`. |
 | `cartridge.romfs.read` | `test/scenarios/cartridge/romfs_read.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*LOAD "README"` puts `ROMFS-README-OK` at `&2100`; `*LOAD "HELLO"` puts `ROMFS-HELLO-OK` at `&2000`. |
 | `cartridge.romfs.run` | `test/scenarios/cartridge/romfs_run.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*RUN "RUNME"` executes from the cartridge ROMFS and shows `ROMFS-RUN-OK`. |

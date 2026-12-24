@@ -223,6 +223,7 @@ make phase0      # CPU and platform checks, report in build/phase0-host.json
 make scenarios   # machine scenarios, report in build/scenarios-host.json
 make smoke       # synthetic ROM smoke test
 make test-qa     # Python tests for the runner and asset tools
+make elkulator-check  # sideways RAM against Elkulator (ELKULATOR=path to the test-control build)
 ```
 
 Run one scenario:

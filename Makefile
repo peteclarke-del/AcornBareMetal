@@ -439,6 +439,11 @@ qemu-menu:
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/qemu_menu.py $(QEMU_FLAGS)
 
+# Runs the synthetic sideways RAM ROM in the test-control Elkulator build
+# (ELKULATOR=path) and compares its result with this emulator's scenario.
+elkulator-check: fixtures
+	python3 tools/qa/elkulator_check.py
+
 qemu-vnc:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
