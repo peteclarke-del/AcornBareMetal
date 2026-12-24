@@ -130,7 +130,7 @@ menu switches between them.
   built and written back about two seconds after they change.
   The Electron with its Plus 1 has two cartridge sockets, front (banks 2 and
   3) and rear (0 and 1), on the same page: a ROM cartridge (its image is the
-  `cart1_rom` or `cart2_rom` setting), Ramtop EMRAM32, ARA III Just RAM or
+  `cart1_rom` or `cart2_rom` setting, or the ROM image row on its page), Ramtop EMRAM32, ARA III Just RAM or
   Retro Hardware ABR, whose banks keep their contents in `nvram/electron.bin`
   and lock and unlock through &FCDC to &FCDF. A ROM already put in one of those banks is left out.
   The Ramtop ElkSD Plus 1 cartridge (ROM image from `cart1_rom` or `cart2_rom`)

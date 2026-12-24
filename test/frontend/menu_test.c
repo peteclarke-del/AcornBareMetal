@@ -1165,6 +1165,18 @@ static void test_cartridges(void)
     CHECK(screen_has("Write-protect link"));
     choose("Take the cartridge out");
     CHECK(has_row("Front cartridge", "empty"));
+    /* A ROM cartridge takes its image from a file. */
+    choose("Front cartridge");
+    choose("ROM cartridge");
+    choose("Front cartridge");
+    CHECK(has_row("ROM image", "(none)"));
+    choose("ROM image");
+    choose("View 2.26");
+    CHECK(strcmp(menu.edit.model[BBC_MODEL_ELECTRON].cart[0].rom,
+                 "roms/Electron/VIEW.ROM") == 0);
+    CHECK(has_row("ROM image", "VIEW.ROM"));
+    choose("Take the cartridge out");
+    CHECK(menu.edit.model[BBC_MODEL_ELECTRON].cart[0].rom[0] == '\0');
     press(BBC_MENU_KEY_BACK, 2);
     choose("Machine");
     go("BBC Master 128");

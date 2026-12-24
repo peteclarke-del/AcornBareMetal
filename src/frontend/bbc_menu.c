@@ -80,7 +80,10 @@ enum
     T_FONT,
     T_SLOT0,
     /* The list of ROMs to insert, which then asks for a slot. */
-    T_INSERT = T_SLOT0 + BBC_MACHINE_SLOT_COUNT
+    T_INSERT = T_SLOT0 + BBC_MACHINE_SLOT_COUNT,
+    /* The ROM image of the cartridge in socket 0 or 1. */
+    T_CART0,
+    T_CART1
 };
 
 static int target_is_slot(int target)
@@ -679,6 +682,9 @@ static char *target_path(bbc_menu_t *menu, int target)
         return m->system_rom;
     case T_FONT:
         return m->font_rom;
+    case T_CART0:
+    case T_CART1:
+        return m->cart[target - T_CART0].rom;
     default:
         return m->slot[target - T_SLOT0].path;
     }
@@ -1977,7 +1983,15 @@ static void board_add_row(const bbc_menu_t *menu, int i, row_t *r)
     r->arg = i;
 }
 
-/* One fitted board: its write-protect link, and taking it out. */
+/* Whether the cartridge being looked at takes a ROM image from a file. */
+static int cart_has_image(const bbc_menu_t *menu, const bbc_board_t *b)
+{
+    return menu->board_cart != 0 && b != NULL &&
+           (strcmp(b->id, "romcart") == 0 || strcmp(b->id, "elksdp1") == 0);
+}
+
+/* One fitted board: its write-protect link, its ROM image if it has one,
+ * and taking it out. */
 static int board_page_count(const bbc_menu_t *menu)
 {
     const bbc_board_t *offered[BOARD_OFFER_MAX];
@@ -1995,7 +2009,7 @@ static int board_page_count(const bbc_menu_t *menu)
                                           : &m->fitted[menu->board_sel];
         const bbc_board_t *b = bbc_board_find(f->id);
 
-        return b != NULL && b->has_wp ? 2 : 1;
+        return 1 + (b != NULL && b->has_wp) + cart_has_image(menu, b);
     }
 }
 
@@ -2012,6 +2026,14 @@ static void board_row(const bbc_menu_t *menu, int i, row_t *r)
         set_row(r, ROW_TOGGLE, "Write-protect link", "");
         r->id = I_BOARD_WP;
         r->on = f->wp;
+        return;
+    }
+    if (cart_has_image(menu, b) && i == (b->has_wp ? 1 : 0))
+    {
+        set_row(r, ROW_SUBMENU, "ROM image",
+                f->rom[0] != '\0' ? base_name(f->rom) : "(none)");
+        r->id = I_ROM;
+        r->arg = T_CART0 + menu->board_cart - 1;
         return;
     }
     set_row(r, ROW_ITEM, menu->board_cart != 0 ? "Take the cartridge out"
@@ -2266,7 +2288,9 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
         const char *current = menu->target == T_SYSTEM  ? m->system_rom
                               : menu->target == T_FONT ? m->font_rom
                               : slot != NULL           ? slot->path
-                                                       : "";
+                              : menu->target >= T_CART0
+                                  ? m->cart[menu->target - T_CART0].rom
+                                  : "";
         char label[48];
         char value[BBC_CONFIG_PATH_MAX];
 
@@ -2433,6 +2457,7 @@ static const char *page_title(const bbc_menu_t *menu)
         return menu->target == T_INSERT   ? "insert a ROM"
                : menu->target == T_SYSTEM ? "system ROM"
                : menu->target == T_FONT   ? "character ROM"
+               : menu->target >= T_CART0 ? "cartridge ROM"
                                           : "sideways ROM";
     }
     return k_titles[menu->page];
