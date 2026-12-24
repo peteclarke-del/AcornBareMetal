@@ -8,6 +8,7 @@ synthetic_printer_rom
 synthetic_user_via_rom
 synthetic_cart_ram_rom
 synthetic_cart_ifj_rom
+synthetic_elk_ram_rom
 cartridge_help_rom_a
 cartridge_help_rom_b
 cartridge_help_rom_c

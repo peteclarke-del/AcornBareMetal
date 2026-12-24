@@ -16,6 +16,7 @@ relative to a fixture build folder that is added to the asset source folder:
 | `synthetic_user_via_rom` | `roms/synthetic_user_via_rom.rom` | 16384 | ROM |
 | `synthetic_cart_ram_rom` | `roms/synthetic_cart_ram_rom.rom` | 16384 | ROM |
 | `synthetic_cart_ifj_rom` | `roms/synthetic_cart_ifj_rom.rom` | 16384 | ROM |
+| `synthetic_elk_ram_rom` | `roms/synthetic_elk_ram_rom.rom` | 16384 | ROM |
 | `cartridge_help_rom_a` | `roms/cartridge_help_rom_a.rom` | 16384 | ROM |
 | `cartridge_help_rom_b` | `roms/cartridge_help_rom_b.rom` | 16384 | ROM |
 | `cartridge_help_rom_c` | `roms/cartridge_help_rom_c.rom` | 16384 | ROM |
@@ -481,6 +482,16 @@ msg:    .byte "ROMFS-RUN-OK", 13, 0
 `ROMFS-README-OK` at `&2100`; `*LOAD "HELLO"` leaves exactly `ROMFS-HELLO-OK`
 at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
 (through `OSWRCH`, followed by CR) on the Mode 7 screen.
+
+## 11a. `synthetic_elk_ram_rom`
+
+- Title: `ELK RAM CHECK`
+- Type: `&82` (service only), for the Electron.
+- On the auto-boot service call it copies a 40-byte stub to `&0A00` and runs
+  it: ROMSEL `&02`, write `&55` to `&8000` and `&AA` to `&BFFF`, store what
+  it reads back at `&A8` and `&A9`, then restore the page from `&F4`.
+- With RAM in bank 2 the bytes are `55 AA`. Elkulator runs the same image
+  with `-ram 2` (`make elkulator-check`).
 
 ## 12. Cassette capture format
 

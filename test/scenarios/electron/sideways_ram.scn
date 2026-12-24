@@ -1,0 +1,13 @@
+# A service ROM pages sideways RAM bank 2 on the auto-boot call and reads back what it wrote to the first and last byte of the bank; the same image runs in Elkulator for the cross-check.
+id: electron.sideways_ram
+tags: electron, ram, sideways
+model: electron
+requires: electron_os_basic_rom, synthetic_elk_ram_rom
+timeout_fields: 400
+profile: slots=2:ram,13:synthetic_elk_ram_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0xA8 bytes=0x55,0xAA

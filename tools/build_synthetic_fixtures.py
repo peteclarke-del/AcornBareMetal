@@ -2167,6 +2167,55 @@ def build_help_rom(title: str) -> bytes:
                            constants={"OSWRCH": int(OSWRCH[1:], 16)})
 
 
+def build_elk_ram_rom() -> bytes:
+    """Service ROM for the Electron: on the auto-boot call it pages sideways
+    RAM bank 2 from a stub in main RAM, writes the first and last byte of
+    the bank, and leaves what it read back at &A8 and &A9. Elkulator runs
+    the same image with -ram 2."""
+    source = """
+service:
+    CMP #$03
+    BEQ run
+    RTS
+run:
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    LDY #0
+copy:
+    LDA stub,Y
+    STA $0A00,Y
+    INY
+    CPY #40
+    BNE copy
+    JSR $0A00
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+stub:
+    LDA #$02
+    STA $FE05
+    LDA #$55
+    STA $8000
+    LDA $8000
+    STA $A8
+    LDA #$AA
+    STA $BFFF
+    LDA $BFFF
+    STA $A9
+    LDA $F4
+    STA $FE05
+    RTS
+"""
+    return rom_from_source("ELK RAM CHECK", 0x82, source, language=False,
+                           service=True)
+
+
 # ---------------------------------------------------------------------------
 # ROM 9: cartridge_pair_32k_rom
 
@@ -2689,6 +2738,7 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "synthetic_user_via_rom": build_user_via_rom,
         "synthetic_cart_ram_rom": build_cart_ram_rom,
         "synthetic_cart_ifj_rom": build_cart_ifj_rom,
+        "synthetic_elk_ram_rom": build_elk_ram_rom,
         "cartridge_help_rom_a": lambda: build_help_rom("CART-S0-OK"),
         "cartridge_help_rom_b": lambda: build_help_rom("CART-S1-OK"),
         "cartridge_help_rom_c": lambda: build_help_rom("CART-S2-OK"),
