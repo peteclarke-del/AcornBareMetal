@@ -1276,6 +1276,159 @@ static void test_every_page_keys(void)
     }
 }
 
+/* Every row is drawn in a known style, the title row is the title style, and
+ * exactly one row is selected: the one under the cursor. */
+static int page_styled(void)
+{
+    int selected_rows = 0;
+
+    bbc_menu_render(&menu);
+    if (menu.cell[0][0] != BBC_MENU_CELL_TITLE) {
+        fprintf(stderr, "title style %d: %s\n", menu.cell[0][0], menu.text[0]);
+        return 0;
+    }
+    for (int row = 1; row < BBC_MENU_ROWS; row++) {
+        for (int col = 0; col < BBC_MENU_COLS; col++) {
+            int c = menu.cell[row][col];
+
+            if (c != BBC_MENU_CELL_TEXT && c != BBC_MENU_CELL_DIM &&
+                c != BBC_MENU_CELL_ON && c != BBC_MENU_CELL_OFF &&
+                c != BBC_MENU_CELL_SELECTED &&
+                c != BBC_MENU_CELL_SELECTED_ON &&
+                c != BBC_MENU_CELL_SELECTED_OFF &&
+                c != BBC_MENU_CELL_SELECTED_DIM &&
+                c != BBC_MENU_CELL_HEAD) {
+                fprintf(stderr, "style %d at %d,%d in %s\n", c, row, col,
+                        menu.text[0]);
+                return 0;
+            }
+        }
+        if ((menu.cell[row][0] & BBC_MENU_CELL_SELECTED) != 0) {
+            selected_rows++;
+            if (menu.text[row] != cursor_row()) {
+                fprintf(stderr, "selected row %d is not the cursor row in %s\n",
+                        row, menu.text[0]);
+                return 0;
+            }
+        }
+    }
+    if (selected_rows != 1) {
+        fprintf(stderr, "%d selected rows in %s\n", selected_rows,
+                menu.text[0]);
+    }
+    return selected_rows == 1;
+}
+
+/* Put the cursor on a screen row of the current page. */
+static int cursor_to(int row)
+{
+    press(BBC_MENU_KEY_HOME, 1);
+    for (int step = 0; step < 80; step++) {
+        if (cursor_row() == menu.text[row]) {
+            return 1;
+        }
+        press(BBC_MENU_KEY_DOWN, 1);
+    }
+    return 0;
+}
+
+#define WALK_MAX 96
+#define WALK_DEPTH 4
+
+static struct {
+    int depth;
+    int row[WALK_DEPTH];
+} walked[WALK_MAX];
+static int walked_count;
+
+/* Visit every page that a row with an arrow opens, below the current one.
+ * Enter goes in, Left and Backspace come back to the same row, and every
+ * page is styled alike. path holds the screen rows taken to get here. */
+static void walk_pages(int depth, const int *path)
+{
+    int rows[BBC_MENU_ROWS], count = 0;
+
+    CHECK(page_styled());
+    if (walked_count < WALK_MAX) {
+        walked[walked_count].depth = depth;
+        memcpy(walked[walked_count].row, path, sizeof(int) * (size_t)depth);
+        walked_count++;
+    }
+    if (depth >= WALK_DEPTH) {
+        return;
+    }
+    bbc_menu_render(&menu);
+    for (int row = 1; row < BBC_MENU_ROWS; row++) {
+        if (strchr(menu.text[row], BBC_GLYPH_ARROW) != NULL &&
+            menu.cell[row][BBC_MENU_COLS - 1] != BBC_MENU_CELL_DISABLED &&
+            menu.cell[row][BBC_MENU_COLS - 1] != BBC_MENU_CELL_SELECTED_DIM) {
+            rows[count++] = row;
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        int next[WALK_DEPTH];
+
+        memcpy(next, path, sizeof(int) * (size_t)depth);
+        next[depth] = rows[i];
+        if (!cursor_to(rows[i])) {
+            continue;
+        }
+        press(BBC_MENU_KEY_ENTER, 1);
+        if (menu.depth != depth + 1) {
+            continue;
+        }
+        walk_pages(depth + 1, next);
+        CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE &&
+              menu.depth == depth);
+        CHECK(cursor_row() == menu.text[rows[i]]);
+        press(BBC_MENU_KEY_RIGHT, 1);
+        CHECK(menu.depth == depth + 1);
+        CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE &&
+              menu.depth == depth);
+        CHECK(cursor_row() == menu.text[rows[i]]);
+    }
+}
+
+/* Every page reached by arrows, on each machine, is styled alike and takes
+ * the same keys, and Esc closes the menu from each of them. */
+static void test_every_page_walk(void)
+{
+    static const char *const k_machines[] = {"BBC Model B", "Electron",
+                                             "BBC Master 128"};
+
+    for (size_t m = 0; m < sizeof(k_machines) / sizeof(k_machines[0]); m++) {
+        int start[1] = {0};
+
+        open_menu();
+        choose("Machine");
+        go(k_machines[m]);
+        press(BBC_MENU_KEY_ENTER, 1);
+        press(BBC_MENU_KEY_BACK, 1);
+        walked_count = 0;
+        walk_pages(0, start);
+        CHECK(walked_count >= 10);
+        for (int i = 0; i < walked_count; i++) {
+            int ok = 1;
+
+            press(BBC_MENU_KEY_HOME, 1);
+            while (menu.depth > 0) {
+                press(BBC_MENU_KEY_BACK, 1);
+            }
+            for (int d = 0; d < walked[i].depth && ok; d++) {
+                ok = cursor_to(walked[i].row[d]);
+                press(BBC_MENU_KEY_ENTER, 1);
+            }
+            CHECK(ok && menu.depth == walked[i].depth);
+            CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
+            open_menu();
+            choose("Machine");
+            go(k_machines[m]);
+            press(BBC_MENU_KEY_ENTER, 1);
+            press(BBC_MENU_KEY_BACK, 1);
+        }
+    }
+}
+
 static void test_navigation(void)
 {
     open_menu();
@@ -1494,6 +1647,7 @@ int main(void)
     test_apply_without_scan();
     test_software_folder();
     test_every_page_keys();
+    test_every_page_walk();
     test_slot_image_rules();
     test_cursor_on_choice();
     test_expansion_rom();
