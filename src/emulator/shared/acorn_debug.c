@@ -1,8 +1,6 @@
 #include "acorn_debug.h"
 
-#include <ctype.h>
 #include <string.h>
-#include <strings.h>
 
 enum
 {
@@ -74,6 +72,16 @@ static int add_node(parser_t *ps, int op, int left, int right, uint32_t value)
 
 static int parse_or(parser_t *ps);
 
+static int is_alpha(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+static int is_alnum(char c)
+{
+    return is_alpha(c) || (c >= '0' && c <= '9');
+}
+
 static int hex_value(char c)
 {
     if (c >= '0' && c <= '9')
@@ -127,7 +135,7 @@ static int parse_number(parser_t *ps)
         digits++;
         ps->p++;
     }
-    if (digits == 0 || isalnum((unsigned char)*ps->p))
+    if (digits == 0 || is_alnum(*ps->p))
     {
         fail(ps);
         return 0;
@@ -147,9 +155,13 @@ static int parse_register(parser_t *ps)
     for (size_t i = 0; i < sizeof regs / sizeof regs[0]; i++)
     {
         size_t n = strlen(regs[i].name);
+        size_t k = 0;
 
-        if (strncasecmp(ps->p, regs[i].name, n) == 0 &&
-            !isalnum((unsigned char)ps->p[n]))
+        while (k < n && (ps->p[k] & (char)~0x20) == regs[i].name[k])
+        {
+            k++;
+        }
+        if (k == n && !is_alnum(ps->p[n]))
         {
             ps->p += n;
             return add_node(ps, regs[i].op, 0, 0, 0);
@@ -196,7 +208,7 @@ static int parse_unary(parser_t *ps)
     default:
         break;
     }
-    if (isalpha((unsigned char)*ps->p))
+    if (is_alpha(*ps->p))
     {
         return parse_register(ps);
     }
@@ -386,11 +398,28 @@ static void set_bits(uint8_t *bits, uint16_t addr, uint32_t len)
     }
 }
 
-/* Rebuild the bitmaps and the armed count from the tables. */
-static void rebuild(acorn_debug_t *d)
+/* The loop is armed while an entry is enabled or a run request is open. */
+static void recount(acorn_debug_t *d)
 {
     int n = 0;
 
+    for (int i = 0; i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
+    {
+        n += d->bp[i].id != 0 && d->bp[i].enabled != 0;
+    }
+    for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+    {
+        n += d->watch[i].id != 0 && d->watch[i].enabled != 0;
+    }
+    d->run_requests = (d->skip_once != 0) + (d->stepping != 0) +
+                      (d->pause_request != 0) + (d->watch_pending != 0) +
+                      d->extra_requests;
+    d->active = n + d->run_requests;
+}
+
+/* Rebuild the bitmaps and the armed count from the tables. */
+static void rebuild(acorn_debug_t *d)
+{
     memset(d->exec_bits, 0, sizeof d->exec_bits);
     memset(d->read_bits, 0, sizeof d->read_bits);
     memset(d->write_bits, 0, sizeof d->write_bits);
@@ -399,7 +428,6 @@ static void rebuild(acorn_debug_t *d)
         if (d->bp[i].id != 0 && d->bp[i].enabled != 0)
         {
             set_bits(d->exec_bits, d->bp[i].addr, 1);
-            n++;
         }
     }
     for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
@@ -418,15 +446,14 @@ static void rebuild(acorn_debug_t *d)
         {
             set_bits(d->write_bits, w->addr, w->len);
         }
-        n++;
     }
-    d->active = n + d->run_requests;
+    recount(d);
 }
 
 void acorn_debug_set_run_requests(acorn_debug_t *d, int count)
 {
-    d->run_requests = count;
-    rebuild(d);
+    d->extra_requests = count;
+    recount(d);
 }
 
 int acorn_debug_bp_add(acorn_debug_t *d, uint16_t addr, int bank,
@@ -505,6 +532,15 @@ int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
     return w->id;
 }
 
+/* A stop a removed watch was about to cause does not happen. */
+static void drop_pending(acorn_debug_t *d, int id)
+{
+    if (d->watch_pending != 0 && d->pending.id == id)
+    {
+        d->watch_pending = 0;
+    }
+}
+
 int acorn_debug_delete(acorn_debug_t *d, int id)
 {
     for (int i = 0; id > 0 && i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
@@ -520,6 +556,7 @@ int acorn_debug_delete(acorn_debug_t *d, int id)
     {
         if (d->watch[i].id == id)
         {
+            drop_pending(d, id);
             memset(&d->watch[i], 0, sizeof d->watch[i]);
             rebuild(d);
             return ACORN_DEBUG_OK;
@@ -533,6 +570,7 @@ void acorn_debug_clear(acorn_debug_t *d)
     memset(d->bp, 0, sizeof d->bp);
     memset(d->watch, 0, sizeof d->watch);
     d->ring_count = 0;
+    d->watch_pending = 0;
     rebuild(d);
 }
 
@@ -551,6 +589,10 @@ int acorn_debug_enable(acorn_debug_t *d, int id, int on)
     {
         if (d->watch[i].id == id)
         {
+            if (on == 0)
+            {
+                drop_pending(d, id);
+            }
             d->watch[i].enabled = on != 0;
             rebuild(d);
             return ACORN_DEBUG_OK;
@@ -621,6 +663,114 @@ int acorn_debug_exec_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
     return stop;
 }
 
+static void run_state_changed(acorn_debug_t *d)
+{
+    recount(d);
+}
+
+void acorn_debug_resume(acorn_debug_t *d)
+{
+    d->skip_once = 1;
+    d->stepping = 0;
+    d->pause_request = 0;
+    run_state_changed(d);
+}
+
+void acorn_debug_step(acorn_debug_t *d, uint32_t count)
+{
+    d->skip_once = 1;
+    d->stepping = count != 0;
+    d->step_left = count;
+    d->pause_request = 0;
+    run_state_changed(d);
+}
+
+void acorn_debug_request_pause(acorn_debug_t *d)
+{
+    d->pause_request = 1;
+    run_state_changed(d);
+}
+
+void acorn_debug_on_reset(acorn_debug_t *d)
+{
+    d->skip_once = 0;
+    d->stepping = 0;
+    d->pause_request = 0;
+    d->jam_reported = 0;
+    d->watch_pending = 0;
+    run_state_changed(d);
+}
+
+static int stop_at(acorn_debug_t *d, acorn_stop_reason_t reason, int id,
+                   uint16_t pc)
+{
+    memset(&d->stop, 0, sizeof d->stop);
+    d->stop.reason = reason;
+    d->stop.id = id;
+    d->stop.pc = pc;
+    d->stepping = 0;
+    d->pause_request = 0;
+    d->skip_once = 0;
+    run_state_changed(d);
+    return 1;
+}
+
+int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+{
+    int id;
+
+    d->last_fetch_pc = ctx->pc;
+    if (d->skip_once != 0)
+    {
+        d->skip_once = 0;
+        if (d->stepping != 0 && d->step_left != 0)
+        {
+            d->step_left--;
+        }
+        run_state_changed(d);
+        return 0;
+    }
+    if (d->watch_pending != 0)
+    {
+        d->watch_pending = 0;
+        stop_at(d, ACORN_STOP_WATCH, d->pending.id, ctx->pc);
+        d->stop.addr = d->pending.addr;
+        d->stop.wpc = d->pending.wpc;
+        d->stop.value = d->pending.value;
+        return 1;
+    }
+    if (d->pause_request != 0)
+    {
+        return stop_at(d, ACORN_STOP_PAUSE, 0, ctx->pc);
+    }
+    id = acorn_debug_exec_maybe(d, ctx->pc) != 0
+             ? acorn_debug_exec_hit(d, ctx)
+             : 0;
+    if (id != 0)
+    {
+        return stop_at(d, ACORN_STOP_BP, id, ctx->pc);
+    }
+    if (d->stepping != 0)
+    {
+        if (d->step_left == 0)
+        {
+            return stop_at(d, ACORN_STOP_STEP, 0, ctx->pc);
+        }
+        d->step_left--;
+    }
+    return 0;
+}
+
+int acorn_debug_at_jam(acorn_debug_t *d, uint16_t pc)
+{
+    if (d->jam_reported != 0)
+    {
+        return 0;
+    }
+    d->jam_reported = 1;
+    return stop_at(d, ACORN_STOP_JAM, 0, pc);
+}
+
 int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
                           uint16_t addr, int write, uint8_t value)
 {
@@ -651,6 +801,13 @@ int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
             continue;
         }
         stop = w->id;
+        if (d->watch_pending == 0)
+        {
+            d->watch_pending = 1;
+            recount(d);
+            d->pending = (acorn_stop_t){ACORN_STOP_WATCH, w->id, 0, addr,
+                                        ctx->pc, value};
+        }
         d->ring[d->ring_count % ACORN_DEBUG_WATCH_RING] =
             (acorn_watch_hit_t){w->id, addr, ctx->pc, value, (uint8_t)write};
         d->ring_count++;

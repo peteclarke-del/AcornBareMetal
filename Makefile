@@ -17,7 +17,7 @@ HARNESS_SOURCES := \
 	src/harness/phase0.c \
 	src/frontend/bbc_config.c \
 	src/frontend/bbc_board.c \
-	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
+	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
 	src/emulator/electron/elk_timing.c \
@@ -87,6 +87,7 @@ BOARD_TEST_BIN := $(BUILD_DIR)/board-test
 ROMSCAN_TEST_BIN := $(BUILD_DIR)/romscan-test
 DIS6502_TEST_BIN := $(BUILD_DIR)/dis6502-test
 DEBUGTAB_TEST_BIN := $(BUILD_DIR)/debugtab-test
+DEBUG_TEST_BIN := $(BUILD_DIR)/debug-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
 RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
 RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
@@ -105,11 +106,11 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
-	src/emulator/shared/acorn_machine.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
+	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 debugtab menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi board romscan romindex dis6502 debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -132,7 +133,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps config wifi board romscan dis6502 debugtab menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
+unit: video keymap keysym keychord canvas fps config wifi board romscan dis6502 debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -225,6 +226,13 @@ debugtab: $(DEBUGTAB_TEST_BIN)
 $(DEBUGTAB_TEST_BIN): test/emulator/shared/acorn_debug_tables_test.c src/emulator/shared/acorn_debug.c src/emulator/shared/acorn_debug.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/acorn_debug_tables_test.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
+
+debug: $(DEBUG_TEST_BIN)
+	$(DEBUG_TEST_BIN)
+
+$(DEBUG_TEST_BIN): test/emulator/shared/acorn_debug_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/acorn_debug_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)

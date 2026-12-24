@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "acorn_debug.h"
 #include "acorn_space.h"
 #include "bbc_video.h"
 #include "mmc_volume.h"
@@ -186,6 +187,17 @@ int bbc_machine_peek(const bbc_machine_t *machine, acorn_space_t space,
                      int bank, uint32_t addr, uint8_t *out, size_t len);
 int bbc_machine_poke(bbc_machine_t *machine, acorn_space_t space, int bank,
                      uint32_t addr, const uint8_t *in, size_t len);
+/* The debugger. Enabling allocates its tables; with none armed the machine
+ * runs its ordinary loop. */
+acorn_debug_t *bbc_machine_debug_enable(bbc_machine_t *machine);
+void bbc_machine_debug_disable(bbc_machine_t *machine);
+acorn_debug_t *bbc_machine_debug(const bbc_machine_t *machine);
+/* Run up to cycles bus cycles with the debug loop, stopping before the
+ * instruction a breakpoint, watch, step count, pause request or jam names.
+ * Returns the cycles run; stop->reason is ACORN_STOP_NONE when all ran. The
+ * next call resumes where this one stopped, so a field can be run in parts. */
+uint64_t bbc_machine_run_debug(bbc_machine_t *machine, uint64_t cycles,
+                               acorn_stop_t *stop);
 uint16_t bbc_machine_pc(const bbc_machine_t *machine);
 uint8_t bbc_machine_s(const bbc_machine_t *machine);
 

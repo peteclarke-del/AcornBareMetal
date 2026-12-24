@@ -2,7 +2,7 @@
 
 /* Master 128 SHEILA (&FE00-&FEFF): reached only for I/O addresses, so the
  * calls stay out of the per-cycle path. */
-uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects)
+uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
 {
     if (addr == 0xFE00u)
     {
@@ -14,7 +14,7 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects)
     }
     if (addr >= 0xFE08u && addr <= 0xFE0Fu)
     {
-        return effects != 0 ? bbc_acia_read(m, addr) : bbc_acia_peek(m, addr);
+        return bbc_acia_read(m, addr);
     }
     if (addr == 0xFE10u)
     {
@@ -26,8 +26,7 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects)
     }
     if (addr >= 0xFE28u && addr <= 0xFE2Fu)
     {
-        return effects != 0 ? wd1770_read(&m->wdc, addr & 3u, m->cycles)
-                           : wd1770_peek(&m->wdc, addr & 3u);
+        return wd1770_read(&m->wdc, addr & 3u, m->cycles);
     }
     if (addr >= 0xFE24u && addr <= 0xFE27u)
     {
@@ -51,15 +50,69 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects)
     }
     if (addr >= 0xFE40u && addr <= 0xFE4Fu)
     {
-        return effects != 0
-                   ? bbc_via_read(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0)
-                   : bbc_via_peek(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
+        return bbc_via_read(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
     }
     if (addr >= 0xFE60u && addr <= 0xFE6Fu)
     {
-        return effects != 0
-                   ? bbc_via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1)
-                   : bbc_via_peek(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
+        return bbc_via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
+    }
+    return 0xFFu;
+}
+
+/* The Master map of bbc_master_sheila_read, without effects. */
+static uint8_t master_sheila_peek(const bbc_machine_t *m, uint16_t addr)
+{
+    if (addr == 0xFE00u)
+    {
+        return m->crtc_address;
+    }
+    if (addr == 0xFE01u)
+    {
+        return m->crtc[m->crtc_address & 0x1Fu];
+    }
+    if (addr >= 0xFE08u && addr <= 0xFE0Fu)
+    {
+        return bbc_acia_peek(m, addr);
+    }
+    if (addr == 0xFE10u)
+    {
+        return m->ula;
+    }
+    if (addr >= 0xFE18u && addr <= 0xFE1Au)
+    {
+        return 0xFFu;
+    }
+    if (addr >= 0xFE28u && addr <= 0xFE2Fu)
+    {
+        return wd1770_peek(&m->wdc, addr & 3u);
+    }
+    if (addr >= 0xFE24u && addr <= 0xFE27u)
+    {
+        return 0xFFu;
+    }
+    if (addr == 0xFE20u)
+    {
+        return m->video_ula_control;
+    }
+    if (addr == 0xFE21u)
+    {
+        return m->video_ula_palette[m->crtc_address & 0x0Fu];
+    }
+    if (addr == 0xFE30u)
+    {
+        return m->romsel;
+    }
+    if (addr == 0xFE34u)
+    {
+        return m->acccon;
+    }
+    if (addr >= 0xFE40u && addr <= 0xFE4Fu)
+    {
+        return bbc_via_peek(m, &m->sysvia, (uint8_t)(addr - 0xFE40u), 0);
+    }
+    if (addr >= 0xFE60u && addr <= 0xFE6Fu)
+    {
+        return bbc_via_peek(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
     }
     return 0xFFu;
 }
@@ -69,7 +122,7 @@ uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr)
 {
     if (m->model == BBC_MODEL_MASTER128)
     {
-        return bbc_master_sheila_read((bbc_machine_t *)m, addr, 0);
+        return master_sheila_peek(m, addr);
     }
     switch (addr & 0xFFE0u)
     {

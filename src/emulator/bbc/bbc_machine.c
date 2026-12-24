@@ -110,7 +110,8 @@ static void user_port_notify(bbc_machine_t *m)
 
 /* IRB: driven pins read their latch, the others the outside level. The
  * clock wire shows on PB1. */
-static uint8_t user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
+static inline __attribute__((always_inline)) uint8_t
+user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
 {
     uint8_t pins = 0xFFu;
     uint8_t clk;
@@ -597,7 +598,7 @@ static void mem_write_bplus(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
 }
 
-static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
+static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
 {
     if (m->model == BBC_MODEL_B)
     {
@@ -615,7 +616,7 @@ static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr >= 0xFE00u)
     {
-        return bbc_master_sheila_read(m, addr, 1);
+        return bbc_master_sheila_read(m, addr);
     }
     if (addr >= 0xE000u && addr <= 0xFBFFu)
     {
@@ -678,7 +679,7 @@ static uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
     return m->base[addr];
 }
 
-static void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
+static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
     if (m->model == BBC_MODEL_B)
     {
@@ -790,7 +791,7 @@ static void fdc_tick(bbc_machine_t *m)
     }
 }
 
-static void machine_tick(bbc_machine_t *m)
+static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m)
 {
     m->cycles++;
     bbc_key_events_tick(m);
@@ -831,7 +832,7 @@ static void machine_tick(bbc_machine_t *m)
     update_irq(m);
 }
 
-static void step_cpu(bbc_machine_t *m)
+static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m)
 {
     qe6502_tick_t tick;
     uint8_t data;
@@ -921,6 +922,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
 {
     if (machine != NULL)
     {
+        free(machine->dbg);
         free(machine->tape_edges);
         tape_edges_free(&machine->tape_out);
     }
@@ -1181,6 +1183,98 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     i8271_reset(&machine->fdc);
     bbc_drive_control_write(machine, 0);
     start_cpu(machine);
+    if (machine->dbg != NULL)
+    {
+        acorn_debug_on_reset(machine->dbg);
+    }
+}
+
+static uint8_t debug_peek(void *user, uint16_t addr)
+{
+    return bbc_machine_peek_memory((const bbc_machine_t *)user, addr);
+}
+
+static void debug_context(const bbc_machine_t *m, uint16_t pc,
+                          acorn_debug_ctx_t *c)
+{
+    c->pc = pc;
+    c->a = qe6502_get_a(&m->cpu);
+    c->x = qe6502_get_x(&m->cpu);
+    c->y = qe6502_get_y(&m->cpu);
+    c->s = qe6502_get_s(&m->cpu);
+    c->p = qe6502_get_p(&m->cpu);
+    c->rom_slot = m->romsel & 0x0F;
+    c->user = (void *)m;
+    c->peek = debug_peek;
+}
+
+/* The ordinary loop with the debugger's tests around each bus cycle. A stop
+ * leaves m->tick at the fetch of the instruction it stopped before. */
+uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
+                               acorn_stop_t *stop)
+{
+    acorn_debug_t *d = m != NULL ? m->dbg : NULL;
+    acorn_debug_ctx_t ctx;
+    uint64_t i = 0;
+
+    if (stop != NULL)
+    {
+        stop->reason = ACORN_STOP_NONE;
+    }
+    if (d == NULL)
+    {
+        bbc_machine_run_cycles(m, cycles);
+        return cycles;
+    }
+    for (; i < cycles; i++)
+    {
+        int stopped = 0;
+
+        if (m->cpu_active != 0)
+        {
+            qe6502_tick_t tick = m->tick;
+
+            if (qe6502_is_jammed(tick) != 0u)
+            {
+                debug_context(m, qe6502_get_pc(&m->cpu), &ctx);
+                stopped = acorn_debug_at_jam(d, ctx.pc);
+            }
+            else if (qe6502_is_fetch(tick) != 0u)
+            {
+                d->last_fetch_pc = tick.address;
+                if (acorn_debug_fetch_maybe(d, tick.address) != 0)
+                {
+                    debug_context(m, tick.address, &ctx);
+                    stopped = acorn_debug_at_fetch(d, &ctx);
+                }
+            }
+            else if (qe6502_is_write(tick) != 0u)
+            {
+                if (acorn_debug_write_maybe(d, tick.address) != 0)
+                {
+                    debug_context(m, d->last_fetch_pc, &ctx);
+                    acorn_debug_watch_hit(d, &ctx, tick.address, 1, tick.bus);
+                }
+            }
+            else if (acorn_debug_read_maybe(d, tick.address) != 0)
+            {
+                debug_context(m, d->last_fetch_pc, &ctx);
+                acorn_debug_watch_hit(d, &ctx, tick.address, 0,
+                                      bbc_machine_peek_memory(m, tick.address));
+            }
+        }
+        if (stopped != 0)
+        {
+            if (stop != NULL)
+            {
+                *stop = d->stop;
+            }
+            break;
+        }
+        step_cpu(m);
+    }
+    bbc_sound_catch_up(m);
+    return i;
 }
 
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
@@ -1191,11 +1285,43 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     {
         return;
     }
+    if (machine->dbg != NULL && acorn_debug_armed(machine->dbg))
+    {
+        bbc_machine_run_debug(machine, cycles, NULL);
+        return;
+    }
     for (i = 0; i < cycles; i++)
     {
         step_cpu(machine);
     }
     bbc_sound_catch_up(machine);
+}
+
+acorn_debug_t *bbc_machine_debug_enable(bbc_machine_t *machine)
+{
+    if (machine != NULL && machine->dbg == NULL)
+    {
+        machine->dbg = (acorn_debug_t *)malloc(sizeof(*machine->dbg));
+        if (machine->dbg != NULL)
+        {
+            acorn_debug_init(machine->dbg);
+        }
+    }
+    return machine != NULL ? machine->dbg : NULL;
+}
+
+void bbc_machine_debug_disable(bbc_machine_t *machine)
+{
+    if (machine != NULL)
+    {
+        free(machine->dbg);
+        machine->dbg = NULL;
+    }
+}
+
+acorn_debug_t *bbc_machine_debug(const bbc_machine_t *machine)
+{
+    return machine != NULL ? machine->dbg : NULL;
 }
 
 void bbc_machine_run_field(bbc_machine_t *machine)

@@ -5,6 +5,7 @@
  * Nothing outside src/emulator/bbc includes this header. */
 
 #include "acorn_cpu.h"
+#include "acorn_debug.h"
 #include "bbc_machine.h"
 #include "i8271.h"
 #include "keyq.h"
@@ -188,6 +189,9 @@ struct bbc_machine
     int main_col;
     int lynne_row;
     int lynne_col;
+
+    /* Last, so the fields the run loop reads keep their offsets. */
+    acorn_debug_t *dbg; /* NULL until the debugger is enabled */
 };
 
 /* bbc_rtc.c */
@@ -316,7 +320,7 @@ void bbc_ula_write(bbc_machine_t *m, uint8_t value);
 void bbc_drive_control_write(bbc_machine_t *m, uint8_t value);
 
 /* bbc_memmap.c */
-uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr, int effects);
+uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr);
 /* &FE00-&FEFF as the CPU would read it, changing nothing, on any model. */
 uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr);
 void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value);

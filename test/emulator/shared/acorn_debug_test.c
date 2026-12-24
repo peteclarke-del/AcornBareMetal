@@ -1,0 +1,244 @@
+#include "bbc_machine.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(cond)                                                     \
+    do                                                                  \
+    {                                                                   \
+        if (!(cond))                                                    \
+        {                                                               \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);      \
+            failures++;                                                 \
+        }                                                               \
+    } while (0)
+
+/* A bare OS: reset runs a loop that counts X into &70 and reads it back.
+ *   C000 LDX #0     C002 INX     C003 STX &70     C005 LDA &70
+ *   C007 JMP &C002
+ * A BRK or IRQ goes to &C100, which is RTI. */
+static void synthetic_os(uint8_t *rom)
+{
+    static const uint8_t code[] = {0xA2, 0x00, 0xE8, 0x86, 0x70,
+                                   0xA5, 0x70, 0x4C, 0x02, 0xC0};
+
+    memset(rom, 0xEA, 0x4000);
+    memcpy(rom, code, sizeof code);
+    rom[0x100] = 0x40;
+    rom[0x3FFA] = 0x00;
+    rom[0x3FFB] = 0xC1;
+    rom[0x3FFC] = 0x00;
+    rom[0x3FFD] = 0xC0;
+    rom[0x3FFE] = 0x00;
+    rom[0x3FFF] = 0xC1;
+}
+
+static bbc_machine_t *make(void)
+{
+    static uint8_t rom[0x4000];
+    bbc_machine_t *m = bbc_machine_create();
+
+    synthetic_os(rom);
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    CHECK(bbc_machine_load_system_rom(m, rom, sizeof rom) == 0);
+    bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    return m;
+}
+
+static uint8_t ram(bbc_machine_t *m, uint16_t addr)
+{
+    uint8_t v = 0;
+
+    bbc_machine_peek(m, ACORN_SPACE_RAM, 0, addr, &v, 1);
+    return v;
+}
+
+static acorn_stop_t run_to_stop(bbc_machine_t *m)
+{
+    acorn_stop_t stop;
+
+    bbc_machine_run_debug(m, 100000, &stop);
+    return stop;
+}
+
+static void test_disarmed_matches(void)
+{
+    bbc_machine_t *a = make();
+    bbc_machine_t *b = make();
+    uint64_t chunks[] = {1, 7, 3, 1000, 13, 4999, 2, 25000};
+    uint64_t total = 0;
+    acorn_debug_t *d = bbc_machine_debug_enable(b);
+
+    CHECK(d != NULL && bbc_machine_debug(b) == d);
+    CHECK(!acorn_debug_armed(d));
+    /* One breakpoint at an address the loop never reaches arms the debug
+     * loop without changing what the machine does. */
+    CHECK(acorn_debug_bp_add(d, 0x1234, -1, NULL, 0, 0) > 0);
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++)
+    {
+        bbc_machine_run_cycles(b, chunks[i]);
+        total += chunks[i];
+    }
+    bbc_machine_run_cycles(a, total);
+    CHECK(bbc_machine_cycles(a) == bbc_machine_cycles(b));
+    CHECK(bbc_machine_pc(a) == bbc_machine_pc(b));
+    CHECK(ram(a, 0x70) == ram(b, 0x70));
+    CHECK(ram(a, 0x70) != 0);
+    bbc_machine_destroy(a);
+    bbc_machine_destroy(b);
+}
+
+static void test_breakpoint(void)
+{
+    bbc_machine_t *m = make();
+    acorn_debug_t *d = bbc_machine_debug_enable(m);
+    acorn_stop_t s;
+    int id = acorn_debug_bp_add(d, 0xC005, -1, NULL, 0, 0);
+    uint8_t first;
+
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.id == id && s.pc == 0xC005);
+    first = ram(m, 0x70);
+    CHECK(first == 1);
+    /* Resuming runs the instruction it stopped at; the next hit is one
+     * iteration on. */
+    acorn_debug_resume(d);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC005);
+    CHECK(ram(m, 0x70) == 2);
+    CHECK(acorn_debug_bp_at(d, 0)->hits == 2);
+    /* A stopped machine stays stopped: running again without a resume gives
+     * the same stop and no progress. */
+    {
+        uint64_t before = bbc_machine_cycles(m);
+
+        s = run_to_stop(m);
+        CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC005);
+        CHECK(bbc_machine_cycles(m) == before);
+    }
+    /* A condition, and an ignore count. */
+    acorn_debug_clear(d);
+    acorn_debug_resume(d);
+    id = acorn_debug_bp_add(d, 0xC005, -1, "@70 == 9", 0, 0);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.id == id && ram(m, 0x70) == 9);
+    acorn_debug_clear(d);
+    acorn_debug_resume(d);
+    id = acorn_debug_bp_add(d, 0xC002, -1, NULL, 0, 3);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_BP && s.id == id);
+    CHECK(acorn_debug_bp_at(d, 0)->hits == 4);
+    bbc_machine_destroy(m);
+}
+
+static void test_watch(void)
+{
+    bbc_machine_t *m = make();
+    acorn_debug_t *d = bbc_machine_debug_enable(m);
+    acorn_stop_t s;
+    int w = acorn_debug_watch_add(d, 0x70, 1, ACORN_WATCH_WRITE, 0, -1, 0);
+
+    s = run_to_stop(m);
+    /* The stop is at the next instruction boundary, after the store. */
+    CHECK(s.reason == ACORN_STOP_WATCH && s.id == w);
+    CHECK(s.pc == 0xC005 && s.wpc == 0xC003 && s.addr == 0x70 && s.value == 1);
+    CHECK(ram(m, 0x70) == 1);
+    acorn_debug_clear(d);
+    acorn_debug_resume(d);
+    w = acorn_debug_watch_add(d, 0x70, 1, ACORN_WATCH_READ, 0, -1, 0);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_WATCH && s.id == w);
+    CHECK(s.pc == 0xC007 && s.wpc == 0xC005 && s.value == 1);
+    bbc_machine_destroy(m);
+}
+
+static void test_step(void)
+{
+    bbc_machine_t *m = make();
+    acorn_debug_t *d = bbc_machine_debug_enable(m);
+    acorn_stop_t s;
+
+    acorn_debug_request_pause(d);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_PAUSE);
+    CHECK(s.pc == 0xC000);
+    acorn_debug_step(d, 1);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC002);
+    acorn_debug_step(d, 3);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC007);
+    CHECK(ram(m, 0x70) == 1);
+    /* A step counts instructions, not cycles: JMP then INX. */
+    acorn_debug_step(d, 2);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_STEP && s.pc == 0xC003);
+    /* A breakpoint inside the step range wins and says so. */
+    {
+        int id = acorn_debug_bp_add(d, 0xC007, -1, NULL, 0, 0);
+
+        acorn_debug_step(d, 10);
+        s = run_to_stop(m);
+        CHECK(s.reason == ACORN_STOP_BP && s.id == id && s.pc == 0xC007);
+    }
+    /* After a stop the machine is disarmed once nothing is left to do. */
+    acorn_debug_clear(d);
+    acorn_debug_resume(d);
+    bbc_machine_run_cycles(m, 20);
+    CHECK(!acorn_debug_armed(d));
+    bbc_machine_destroy(m);
+}
+
+static void test_jam(void)
+{
+    static uint8_t rom[0x4000];
+    bbc_machine_t *m = bbc_machine_create();
+    acorn_debug_t *d;
+    acorn_stop_t s;
+    uint64_t before;
+
+    synthetic_os(rom);
+    rom[0x02] = 0x02; /* a jam opcode on the NMOS part */
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    bbc_machine_load_system_rom(m, rom, sizeof rom);
+    bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    d = bbc_machine_debug_enable(m);
+    acorn_debug_request_pause(d);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_PAUSE);
+    acorn_debug_resume(d);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_JAM);
+    /* It reports once; a resume then runs on in the jammed state. */
+    acorn_debug_resume(d);
+    before = bbc_machine_cycles(m);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_NONE);
+    CHECK(bbc_machine_cycles(m) > before);
+    bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_debug_request_pause(d);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_PAUSE);
+    acorn_debug_resume(d);
+    s = run_to_stop(m);
+    CHECK(s.reason == ACORN_STOP_JAM);
+    bbc_machine_destroy(m);
+}
+
+int main(void)
+{
+    test_disarmed_matches();
+    test_breakpoint();
+    test_watch();
+    test_step();
+    test_jam();
+    if (failures != 0)
+    {
+        printf("%d failure(s)\n", failures);
+        return 1;
+    }
+    printf("acorn debug: all tests passed\n");
+    return 0;
+}

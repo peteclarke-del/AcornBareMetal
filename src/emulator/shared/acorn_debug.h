@@ -106,6 +106,28 @@ typedef struct
     uint8_t write;
 } acorn_watch_hit_t;
 
+typedef enum
+{
+    ACORN_STOP_NONE,
+    ACORN_STOP_PAUSE, /* a pause request */
+    ACORN_STOP_STEP,  /* the step count ran out */
+    ACORN_STOP_BP,    /* a breakpoint; id says which */
+    ACORN_STOP_WATCH, /* a watchpoint; id, addr, wpc and value say which */
+    ACORN_STOP_JAM    /* the CPU executed a jam opcode */
+} acorn_stop_reason_t;
+
+/* Why the machine stopped. pc is the instruction about to run, always at an
+ * instruction boundary. */
+typedef struct
+{
+    acorn_stop_reason_t reason;
+    int id;
+    uint16_t pc;
+    uint16_t addr; /* watch: the address touched */
+    uint16_t wpc;  /* watch: the instruction that touched it */
+    uint8_t value; /* watch: the byte written, or read */
+} acorn_stop_t;
+
 typedef struct acorn_debug
 {
     uint8_t exec_bits[8192]; /* one bit per address: some breakpoint here */
@@ -117,7 +139,19 @@ typedef struct acorn_debug
     uint32_t ring_count; /* hits recorded since the last clear */
     int next_id;         /* one counter for both tables, never reused */
     int active;          /* enabled entries plus run-control requests */
-    int run_requests;    /* set by the machines for step and trace */
+    int run_requests;    /* open run-control requests, counted in active */
+    int extra_requests;  /* set by the machines for instruction trace */
+
+    /* Run control, read by the machines' debug loops. */
+    uint16_t last_fetch_pc; /* start of the instruction now executing */
+    uint8_t skip_once;      /* the next fetch is the one the machine stopped at */
+    uint8_t stepping;
+    uint32_t step_left;
+    uint8_t pause_request;
+    uint8_t jam_reported;
+    uint8_t watch_pending;  /* a watch hit waits for the next fetch */
+    acorn_stop_t pending;   /* the waiting watch hit */
+    acorn_stop_t stop;      /* the last stop */
 } acorn_debug_t;
 
 void acorn_debug_init(acorn_debug_t *d);
@@ -169,6 +203,33 @@ int acorn_debug_exec_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
  * id of the watch that stops the machine, or 0, and records the hit. */
 int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
                           uint16_t addr, int write, uint8_t value);
+
+/* True when a fetch at addr needs the slow path below. */
+static inline int acorn_debug_fetch_maybe(const acorn_debug_t *d, uint16_t a)
+{
+    return d->skip_once != 0 || d->watch_pending != 0 ||
+           d->pause_request != 0 || d->stepping != 0 ||
+           acorn_debug_exec_maybe(d, a) != 0;
+}
+
+/* The machine is at an instruction fetch, ctx->pc the address, and
+ * acorn_debug_fetch_maybe said yes. Returns 1 and fills d->stop when the
+ * machine must stop before the instruction, else 0. The first fetch after a
+ * resume or step is the one it stopped at: it runs, and counts as the first
+ * stepped instruction. */
+int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
+
+/* The CPU is jammed. Returns 1 once, with d->stop filled, until a reset. */
+int acorn_debug_at_jam(acorn_debug_t *d, uint16_t pc);
+
+/* Release the machine: run until something stops it, or for count
+ * instructions (count 0 is a plain resume). */
+void acorn_debug_resume(acorn_debug_t *d);
+void acorn_debug_step(acorn_debug_t *d, uint32_t count);
+/* Stop at the next instruction boundary. */
+void acorn_debug_request_pause(acorn_debug_t *d);
+/* A reset starts a new run: forget what was pending. */
+void acorn_debug_on_reset(acorn_debug_t *d);
 
 /* The last hits, oldest first, and how many have been recorded in total. */
 int acorn_debug_watch_recent(const acorn_debug_t *d, acorn_watch_hit_t *out,
