@@ -46,13 +46,18 @@ class Run:
         self.disk = disk
         self._make_build = make_build or (
             lambda argv: job.Job(job.build_command(argv)))
-        self._make_write = make_write or (
-            lambda img, dev: job.Job(privileged.write_command(img, dev)))
+        self._make_write = make_write or self._privileged_write
         self._recheck = recheck
         self._lock = threading.Lock()
         self._current: job.Job | None = None
         self._cancelled = False
         self._writing = False
+
+    def _privileged_write(self, image: pathlib.Path, device: str) -> job.Job:
+        disk = self.disk
+        return job.Job(privileged.write_command(
+            image, device, disk.size if disk else None,
+            disk.model if disk else None))
 
     @property
     def writing(self) -> bool:
@@ -95,9 +100,15 @@ class Run:
         s = self.settings
         try:
             target = self.disk.path if self.disk else s.device
-            if self._recheck(target) is None:
+            now = self._recheck(target)
+            if now is None:
                 return Outcome(False, "The card is no longer available",
                                f"{target} has gone or can no longer be written.")
+            if self.disk is not None and (now.size, now.model) != (
+                    self.disk.size, self.disk.model):
+                return Outcome(False, "The card has been changed",
+                               f"{target} is not the disk you confirmed "
+                               f"({self.disk.size_text}, {self.disk.model}).")
             with self._lock:
                 if self._cancelled:
                     return Outcome(False, "Cancelled", cancelled=True)

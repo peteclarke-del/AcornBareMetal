@@ -24,6 +24,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--image", type=pathlib.Path, required=True)
     p.add_argument("--device", required=True)
+    p.add_argument("--size", type=int, help="size in bytes the person confirmed")
+    p.add_argument("--model", help="model the person confirmed")
     p.add_argument("--progress-json", action="store_true")
     return p.parse_args(argv)
 
@@ -46,6 +48,21 @@ def open_image(path: pathlib.Path, owner: int | None) -> int:
     return fd
 
 
+def confirmed(args: argparse.Namespace) -> None:
+    """Refuse a disk other than the one the person confirmed, which can
+    happen when the card is swapped while the image is being built."""
+    if args.size is None and args.model is None:
+        return
+    _, node = make_card.find_device(args.device, False)
+    model = (node.get("model") or "").strip() or "unknown model"
+    if args.size is not None and int(node.get("size") or 0) != args.size:
+        raise make_card.CardError(
+            f"{args.device} is not the disk that was confirmed (size differs)")
+    if args.model is not None and model != args.model:
+        raise make_card.CardError(
+            f"{args.device} is not the disk that was confirmed (model differs)")
+
+
 def main(argv: list[str] | None = None, *, require_root: bool = True) -> int:
     args = parse(sys.argv[1:] if argv is None else argv)
     make_card.PROGRESS_JSON = args.progress_json
@@ -53,6 +70,7 @@ def main(argv: list[str] | None = None, *, require_root: bool = True) -> int:
         if require_root and os.geteuid() != 0:
             raise make_card.CardError("this helper is run by pkexec")
         owner = os.environ.get("PKEXEC_UID")
+        confirmed(args)
         fd = open_image(args.image, int(owner) if owner else None)
         try:
             # The descriptor is what was checked; the path under /proc is

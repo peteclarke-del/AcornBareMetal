@@ -97,6 +97,16 @@ class RunTests(unittest.TestCase):
         self.assertIsNone(self.write_args)
         self.assertFalse(self.image.exists())
 
+    def test_a_different_disk_under_the_same_name_is_not_written(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        other = Disk("/dev/sdb", 64_000_000_000, "Other Reader")
+        _, out = self.run_with(self.settings(), CARD, build, Fake(job.Result(0)),
+                               recheck=lambda p: other)
+        self.assertFalse(out.ok)
+        self.assertIn("changed", out.message)
+        self.assertIsNone(self.write_args)
+        self.assertFalse(self.image.exists())
+
     def test_cancel_before_the_build_starts(self) -> None:
         build = Fake(job.Result(130, cancelled=True))
         run = Run(self.settings(), CARD, image=self.image,

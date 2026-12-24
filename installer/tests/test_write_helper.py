@@ -77,6 +77,25 @@ class Helper(unittest.TestCase):
             self.assertIn("error:", err)
         self.assertEqual(self.target.read_bytes(), b"\0" * NODE["size"])
 
+    def test_refuses_a_disk_other_than_the_confirmed_one(self) -> None:
+        for flag, value in (("--size", str(NODE["size"] + 1)),
+                            ("--model", "Other Reader")):
+            code, _, err = self.run_main(
+                "--image", str(self.image), "--device", "/dev/sdb",
+                flag, value)
+            self.assertEqual(code, 2, flag)
+            self.assertIn("not the disk that was confirmed", err)
+        self.assertEqual(self.target.read_bytes(), b"\0" * NODE["size"])
+        code, _, _ = self.run_main(
+            "--image", str(self.image), "--device", "/dev/sdb",
+            "--size", str(NODE["size"]), "--model", "SD Reader")
+        self.assertEqual(code, 0)
+
+    def test_write_command_carries_the_confirmed_disk(self) -> None:
+        command = privileged.write_command(
+            pathlib.Path("/c/card.img"), "/dev/sdb", 123, "SD Reader")
+        self.assertEqual(command[-4:], ["--size", "123", "--model", "SD Reader"])
+
     def test_refuses_an_image_that_is_not_the_callers(self) -> None:
         code, _, err = self.run_main(
             "--image", str(self.image), "--device", "/dev/sdb",
