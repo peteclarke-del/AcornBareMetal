@@ -112,7 +112,8 @@ int ctl_proto_done(const ctl_proto_t *p);
 int ctl_parse_hex(const char *text, uint32_t *out);
 int ctl_parse_dec(const char *text, uint32_t *out);
 /* [SPACE:|@SLOT:]HEX: ram: shadow: andy: hazel: mos: io: romN: or @N: for
- * the CPU view with sideways slot N paged in. No prefix is the CPU view.
+ * the CPU view with sideways slot N paged in (the address becomes an offset in
+ * that slot's ROM when it falls in &8000-&BFFF). No prefix is the CPU view.
  * Returns 0 or CTL_E_ADDR. */
 int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
                       uint32_t *addr);

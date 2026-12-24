@@ -92,6 +92,7 @@ DEBUG_TEST_BIN := $(BUILD_DIR)/debug-test
 DES_TEST_BIN := $(BUILD_DIR)/des-test
 RFB_TEST_BIN := $(BUILD_DIR)/rfb-test
 RFB_HOST_SERVER := $(BUILD_DIR)/rfb-host-server
+CTL_HOST_SERVER := $(BUILD_DIR)/ctl-host-server
 RFB_SOURCES := src/frontend/rfb_server.c src/frontend/vnc_des.c
 RFB_HEADERS := src/frontend/rfb_server.h src/frontend/vnc_des.h
 MACHINE_SOURCES := \
@@ -267,6 +268,10 @@ $(RFB_HOST_SERVER): test/frontend/rfb_host_server.c $(RFB_SOURCES) $(RFB_HEADERS
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/rfb_host_server.c $(RFB_SOURCES) -o $@ $(LDFLAGS)
 
+$(CTL_HOST_SERVER): test/frontend/ctl_host_server.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_bmp.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h src/frontend/ctl_bmp.h $(MACHINE_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c src/frontend/ctl_proto.c src/frontend/ctl_machine.c src/frontend/ctl_bmp.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
 	$(WD1770_TEST_BIN)
@@ -413,7 +418,7 @@ $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emul
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json
 
-test-qa: host $(RFB_HOST_SERVER)
+test-qa: host $(RFB_HOST_SERVER) $(CTL_HOST_SERVER)
 	python3 -m unittest discover -s test/qa -p 'test_*.py'
 
 # Build the same Phase 0 runner for a real Pi 3B+ with Circle.

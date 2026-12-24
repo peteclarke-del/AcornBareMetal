@@ -44,11 +44,17 @@ static int m_regs(void *user, ctl_regs_t *r)
     return 0;
 }
 
+static acorn_space_t seen_space;
+static int seen_bank;
+static uint32_t seen_addr;
+
 static int m_peek(void *user, acorn_space_t space, int bank, uint32_t addr,
                   uint8_t *out, size_t len)
 {
     (void)user;
-    (void)bank;
+    seen_space = space;
+    seen_bank = bank;
+    seen_addr = addr;
     if (space == ACORN_SPACE_MOS && addr + len > 0x4000)
     {
         return CTL_E_ADDR;
@@ -221,7 +227,10 @@ static void test_elkulator(void)
     CHECK(strcmp(talk(&p, "peek 0x2001 2\n"), "0203\n") == 0);
     CHECK(strcmp(talk(&p, "peek ram:2001 1\n"), "02\n") == 0);
     CHECK(strcmp(talk(&p, "peek rom3:0 1\n"), "00\n") == 0);
-    CHECK(strcmp(talk(&p, "peek @3:8000 1\n"), "00\n") == 0);
+    CHECK(strcmp(talk(&p, "peek @3:8123 1\n"), "00\n") == 0);
+    CHECK(seen_space == ACORN_SPACE_ROM && seen_bank == 3 && seen_addr == 0x123);
+    CHECK(strcmp(talk(&p, "peek @3:C000 1\n"), "00\n") == 0);
+    CHECK(seen_space == ACORN_SPACE_CPU && seen_bank == 0 && seen_addr == 0xC000);
     CHECK(strcmp(talk(&p, "peek mos:4000 1\n"), "err 3 bad address or space\n") == 0);
     CHECK(strcmp(talk(&p, "peek rom16:0 1\n"), "err 8 no such bank\n") == 0);
     CHECK(strcmp(talk(&p, "peek zz 1\n"), "err 3 bad address or space\n") == 0);

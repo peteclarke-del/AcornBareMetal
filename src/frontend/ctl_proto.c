@@ -341,7 +341,7 @@ int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
     size_t n;
 
     *space = ACORN_SPACE_CPU;
-    *bank = -1;
+    *bank = 0;
     if (colon == NULL)
     {
         return ctl_parse_hex(text, addr) == 0 ? 0 : CTL_E_ADDR;
@@ -369,7 +369,20 @@ int ctl_parse_address(const char *text, acorn_space_t *space, int *bank,
             return CTL_E_BANK;
         }
         *bank = (int)slot;
-        *space = is_cpu ? ACORN_SPACE_CPU : ACORN_SPACE_ROM;
+        *space = ACORN_SPACE_ROM;
+        if (is_cpu)
+        {
+            /* The CPU view with slot N paged in: only &8000-&BFFF differs. */
+            if (*addr >= 0x8000u && *addr < 0xC000u)
+            {
+                *addr -= 0x8000u;
+            }
+            else
+            {
+                *space = ACORN_SPACE_CPU;
+                *bank = 0;
+            }
+        }
         return 0;
     }
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
