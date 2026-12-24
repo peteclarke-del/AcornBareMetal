@@ -72,7 +72,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(out.message, "Card written and verified")
         self.assertEqual(self.write_args, (self.image, "/dev/sdb"))
         self.assertFalse(self.image.exists())
-        self.assertIn(job.Event("step", "write"), self.events)
+        self.assertIn(job.Event("step", "authorise"), self.events)
 
     def test_unverified_write_is_a_failure(self) -> None:
         build = Fake(job.Result(0), touch=self.image)
@@ -129,6 +129,31 @@ class RunTests(unittest.TestCase):
         self.assertEqual(run.settings.image.parent.stat().st_mode & 0o777,
                          0o700)
 
+    def test_cancel_at_the_password_prompt_is_allowed(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        holder = {}
+
+        class Prompt(Fake):
+            def run(inner, on_event):
+                holder["cancel"] = holder["run"].cancel()
+                return job.Result(143, cancelled=True)
+
+        run = Run(self.settings(), CARD, image=self.image,
+                  make_build=lambda a: build,
+                  make_write=lambda i, d: Prompt(None), recheck=lambda p: CARD)
+        holder["run"] = run
+        out = run.execute(lambda e: None)
+        self.assertTrue(holder["cancel"])
+        self.assertTrue(out.cancelled)
+        self.assertFalse(self.image.exists())
+
+    def test_a_dismissed_password_prompt_is_explained(self) -> None:
+        build = Fake(job.Result(0), touch=self.image)
+        _, out = self.run_with(self.settings(), CARD, build,
+                               Fake(job.Result(126)))
+        self.assertFalse(out.ok)
+        self.assertIn("password was not given", out.detail)
+
     def test_cancel_before_the_build_starts(self) -> None:
         build = Fake(job.Result(130, cancelled=True))
         run = Run(self.settings(), CARD, image=self.image,
@@ -144,6 +169,8 @@ class RunTests(unittest.TestCase):
 
         class Writer(Fake):
             def run(inner, on_event):
+                holder["before"] = holder["run"].writing
+                on_event(job.Event("step", "write"))
                 holder["writing"] = holder["run"].writing
                 holder["cancel"] = holder["run"].cancel()
                 return job.Result(0, verified=True)
@@ -153,6 +180,7 @@ class RunTests(unittest.TestCase):
                   make_write=lambda i, d: Writer(None), recheck=lambda p: CARD)
         holder["run"] = run
         out = run.execute(lambda e: None)
+        self.assertFalse(holder["before"])
         self.assertTrue(holder["writing"])
         self.assertFalse(holder["cancel"])
         self.assertTrue(out.ok)

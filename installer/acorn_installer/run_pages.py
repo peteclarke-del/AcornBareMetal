@@ -21,6 +21,7 @@ STEP_TEXT = {
     "kernel pi4": "Building the Pi 4 kernel",
     "kernel pi5": "Building the Pi 5 kernel",
     "image": "Laying out the card image",
+    "authorise": "Waiting for your password",
     "write": "Writing the card",
     "verify": "Checking what was written",
 }
@@ -97,7 +98,8 @@ class WorkingPage(Adw.Bin):
                                 monospace=True, wrap_mode=Gtk.WrapMode.CHAR)
         scroll = Gtk.ScrolledWindow(min_content_height=200, child=self.log)
         self.expander = Gtk.Expander(label="Show log", child=scroll)
-        self.cancel_button = Gtk.Button(label="Cancel", halign=Gtk.Align.CENTER)
+        self.cancel_button = Gtk.Button(label="_Cancel", use_underline=True,
+                                       halign=Gtk.Align.CENTER)
         self.cancel_button.connect("clicked", lambda _b: on_cancel())
         for widget in (self.status, self.progress, self.expander,
                        self.cancel_button):

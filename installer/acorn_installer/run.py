@@ -30,6 +30,16 @@ def cache_image() -> pathlib.Path:
     return pathlib.Path(base) / "acorn-pi-installer" / "acorn-card.img"
 
 
+def _refused_text(code: int) -> str:
+    """Why pkexec gave up before the helper ran, when it said nothing."""
+    if code == 126:
+        return "The password was not given, so nothing was written."
+    if code == 127:
+        return ("Permission to write to the card was refused, or pkexec "
+                "is not available. Nothing was written.")
+    return ""
+
+
 class Run:
     def __init__(
         self,
@@ -61,7 +71,8 @@ class Run:
 
     @property
     def writing(self) -> bool:
-        """True once the card is being written: it can no longer be cancelled."""
+        """True once the card is being written: it can no longer be cancelled.
+        The permission prompt before that can be."""
         return self._writing
 
     def cancel(self) -> bool:
@@ -123,11 +134,22 @@ class Run:
                     return Outcome(False, "Cancelled", cancelled=True)
                 write = self._make_write(s.image, target)
                 self._current = write
-                self._writing = True
-            on_event(job.Event("step", "write"))
-            result = write.run(on_event)
+            on_event(job.Event("step", "authorise"))
+
+            def watch(event: job.Event) -> None:
+                # The helper reports the write only once it has root and has
+                # opened the card; from then on there is no cancelling.
+                if event.kind == "step" and event.value == "write":
+                    with self._lock:
+                        self._writing = True
+                on_event(event)
+
+            result = write.run(watch)
         finally:
             s.image.unlink(missing_ok=True)
         if result.ok and result.verified:
             return Outcome(True, "Card written and verified", target)
-        return Outcome(False, "The card was not written", result.last_error)
+        if result.cancelled:
+            return Outcome(False, "Cancelled", cancelled=True)
+        return Outcome(False, "The card was not written",
+                       result.last_error or _refused_text(result.code))
