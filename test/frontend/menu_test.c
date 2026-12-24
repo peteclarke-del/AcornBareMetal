@@ -361,6 +361,57 @@ static void test_scanlines(void)
     CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
 }
 
+static void test_host_gate(void)
+{
+    bbc_host_t host;
+
+    /* A Zero 2 W holds neither: both rows are grey, with the reason. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
+    bbc_menu_set_host(&menu, &host);
+    choose("Display and remote");
+    CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 4 or later)"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
+    CHECK(go("Scanlines") && has_row("Scanlines", "(needs a Pi 3 or later)"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
+
+    /* A Pi 3 holds scanlines but not a bigger picture. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_PI3, 0);
+    bbc_menu_set_host(&menu, &host);
+    choose("Display and remote");
+    CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 4 or later)"));
+    CHECK(go("Scanlines") && has_row("Scanlines", "Off"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
+    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_LIGHT);
+
+    /* A saved choice the board cannot hold shows as such, the stored value
+     * stays until the user changes it, and the row cycles to what fits. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_PI3, 0);
+    bbc_menu_set_host(&menu, &host);
+    menu.edit.picture = BBC_PICTURE_STRETCH;
+    choose("Display and remote");
+    CHECK(go("Picture size") &&
+          has_row("Picture size", "4:3 (saved: Stretch to fill)"));
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_PICTURE);
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
+    CHECK(screen_has("Whole numbers needs") && screen_has("Pi 4 or later"));
+
+    /* The test setting in the configuration overrides the board. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
+    bbc_menu_set_host(&menu, &host);
+    menu.edit.host = BBC_HOST_PI4;
+    choose("Display and remote");
+    CHECK(go("Picture size") && has_row("Picture size", "4:3"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_PICTURE);
+    CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
+}
+
 static void test_keyboard_row(void)
 {
     open_menu();
@@ -1750,6 +1801,7 @@ int main(void)
     test_fps();
     test_picture();
     test_scanlines();
+    test_host_gate();
     test_keyboard_row();
     test_notices();
     test_board_info();

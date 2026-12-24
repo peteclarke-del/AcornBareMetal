@@ -159,6 +159,7 @@ typedef struct
     char remote_info[BBC_MENU_COLS + 1];
     char control_info[BBC_MENU_COLS + 1];
     char board_info[BBC_MENU_COLS + 1];
+    bbc_host_t host;
     bbc_menu_list_fn list;
     void *list_context;
     bbc_menu_read_fn read;
@@ -231,6 +232,9 @@ void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text);
  * "Board  Raspberry Pi 4 Model B  4096 MB  ARM 1800 MHz". Kept until
  * changed; empty shows nothing. */
 void bbc_menu_set_board_info(bbc_menu_t *menu, const char *text);
+/* The board the display options are judged against. Until told, a Pi 4. A
+ * `host` setting in the configuration takes precedence. */
+void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host);
 /* What drive d really holds, as when the host could not make the change
  * the menu asked for. */
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,

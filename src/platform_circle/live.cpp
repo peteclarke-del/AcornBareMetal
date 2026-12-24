@@ -1541,6 +1541,7 @@ static void board_info(void)
     (void)bbc_snprintf(text, sizeof(text), "Board  %s  %u MB  ARM %u MHz",
                        s_board.name, s_board.ram_mb, s_board.arm_max_mhz);
     bbc_menu_set_board_info(&s_menu, text);
+    bbc_menu_set_host(&s_menu, &s_host);
 }
 
 static void control_info(void)

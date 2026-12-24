@@ -1,6 +1,7 @@
 #include "bbc_menu.h"
 
 #include "bbc_canvas.h"
+#include "bbc_cost.h"
 #include "bbc_romindex.h"
 #include "format.h"
 
@@ -513,6 +514,7 @@ void bbc_menu_init(bbc_menu_t *menu, const bbc_config_t *config,
     memset(menu, 0, sizeof(*menu));
     menu->running = *config;
     menu->edit = *config;
+    menu->host = *bbc_host_reference();
     menu->list = list;
     menu->list_context = list_context;
 }
@@ -606,6 +608,11 @@ void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text)
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->remote_info, sizeof(menu->remote_info), text);
+}
+
+void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host)
+{
+    menu->host = *host;
 }
 
 void bbc_menu_set_board_info(bbc_menu_t *menu, const char *text)
@@ -1584,6 +1591,94 @@ static void insert_rom(bbc_menu_t *menu, int slot)
 
 /* Carry out a row's action for Enter (and Delete, which empties it). *used
  * says whether the key meant anything here. */
+/* The board the display options are judged on. */
+static bbc_host_t option_host(const bbc_menu_t *menu)
+{
+    bbc_host_t host = menu->host;
+
+    if (menu->edit.host != BBC_HOST_UNKNOWN)
+    {
+        bbc_host_make(&host, menu->edit.host, 0u);
+    }
+    return host;
+}
+
+static int picture_ok(const bbc_menu_t *menu, bbc_picture_t picture)
+{
+    bbc_host_t host = option_host(menu);
+
+    return bbc_cost_fits(&host, picture, BBC_SCANLINES_OFF);
+}
+
+/* The picture in use: what is set, or 4:3 when the board cannot hold it. */
+static bbc_picture_t picture_used(const bbc_menu_t *menu)
+{
+    return picture_ok(menu, menu->edit.picture) ? menu->edit.picture
+                                                : BBC_PICTURE_4_3;
+}
+
+static int scanlines_ok(const bbc_menu_t *menu, bbc_scanlines_t scanlines)
+{
+    bbc_host_t host = option_host(menu);
+
+    return bbc_cost_fits(&host, picture_used(menu), scanlines);
+}
+
+static const char *picture_name(bbc_picture_t picture)
+{
+    return picture == BBC_PICTURE_STRETCH ? "Stretch to fill"
+           : picture == BBC_PICTURE_WHOLE ? "Whole numbers"
+                                          : "4:3";
+}
+
+static const char *scanlines_name(bbc_scanlines_t scanlines)
+{
+    return scanlines == BBC_SCANLINES_LIGHT    ? "Light"
+           : scanlines == BBC_SCANLINES_STRONG ? "Strong"
+                                               : "Off";
+}
+
+/* Whether any choice but the current one is open. */
+static int picture_has_choice(const bbc_menu_t *menu)
+{
+    for (int p = 0; p < BBC_PICTURE_COUNT; p++)
+    {
+        if (p != (int)menu->edit.picture && picture_ok(menu, (bbc_picture_t)p))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int scanlines_has_choice(const bbc_menu_t *menu)
+{
+    for (int s = 0; s < BBC_SCANLINES_COUNT; s++)
+    {
+        if (s != (int)menu->edit.scanlines &&
+            scanlines_ok(menu, (bbc_scanlines_t)s))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* "4:3", or "4:3 (saved: Stretch to fill)" when the saved choice is more
+ * than the board holds. */
+static void option_value(char *out, size_t cap, const char *used,
+                         const char *saved, int held)
+{
+    if (held)
+    {
+        (void)bbc_snprintf(out, cap, "%s", used);
+    }
+    else
+    {
+        (void)bbc_snprintf(out, cap, "%s (saved: %s)", used, saved);
+    }
+}
+
 static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
                                   int *used)
 {
@@ -1805,10 +1900,34 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->running.show_fps = menu->edit.show_fps;
         return BBC_MENU_FPS;
     case I_PICTURE:
-        menu->edit.picture = (bbc_picture_t)((menu->edit.picture + 1) %
-                                             BBC_PICTURE_COUNT);
+    {
+        int skipped = -1;
+
+        for (int n = 1; n < BBC_PICTURE_COUNT; n++)
+        {
+            bbc_picture_t next = (bbc_picture_t)((menu->edit.picture + n) %
+                                                 BBC_PICTURE_COUNT);
+
+            if (picture_ok(menu, next))
+            {
+                menu->edit.picture = next;
+                break;
+            }
+            skipped = skipped < 0 ? (int)next : skipped;
+        }
+        if (skipped >= 0)
+        {
+            char note[BBC_MENU_COLS + 1];
+
+            (void)bbc_snprintf(note, sizeof(note), "%s needs %s",
+                               picture_name((bbc_picture_t)skipped),
+                               bbc_cost_needs((bbc_picture_t)skipped,
+                                              BBC_SCANLINES_OFF));
+            bbc_menu_set_status(menu, note);
+        }
         menu->running.picture = menu->edit.picture;
         return BBC_MENU_PICTURE;
+    }
     case I_NOTICE:
     {
         bbc_notice_level_t level = bbc_notice_level(&menu->edit.notice,
@@ -1825,10 +1944,34 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->running.keyboard = menu->edit.keyboard;
         return BBC_MENU_KEYBOARD;
     case I_SCANLINES:
-        menu->edit.scanlines = (bbc_scanlines_t)((menu->edit.scanlines + 1) %
-                                                 BBC_SCANLINES_COUNT);
+    {
+        int skipped = -1;
+
+        for (int n = 1; n < BBC_SCANLINES_COUNT; n++)
+        {
+            bbc_scanlines_t next =
+                (bbc_scanlines_t)((menu->edit.scanlines + n) %
+                                  BBC_SCANLINES_COUNT);
+
+            if (scanlines_ok(menu, next))
+            {
+                menu->edit.scanlines = next;
+                break;
+            }
+            skipped = skipped < 0 ? (int)next : skipped;
+        }
+        if (skipped >= 0)
+        {
+            char note[BBC_MENU_COLS + 1];
+
+            (void)bbc_snprintf(note, sizeof(note), "Scanlines need %s",
+                               bbc_cost_needs(picture_used(menu),
+                                              (bbc_scanlines_t)skipped));
+            bbc_menu_set_status(menu, note);
+        }
         menu->running.scanlines = menu->edit.scanlines;
         return BBC_MENU_SCANLINES;
+    }
     default:
         return BBC_MENU_NONE;
     }
@@ -2180,10 +2323,25 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
         }
         if (i == 5)
         {
-            set_row(r, ROW_ITEM, "Picture size",
-                    menu->edit.picture == BBC_PICTURE_STRETCH ? "Stretch to fill"
-                    : menu->edit.picture == BBC_PICTURE_WHOLE ? "Whole numbers"
-                                                              : "4:3");
+            char value[BBC_MENU_COLS + 1];
+            char need[BBC_MENU_COLS + 1];
+
+            option_value(value, sizeof(value),
+                         picture_name(picture_used(menu)),
+                         picture_name(menu->edit.picture),
+                         picture_used(menu) == menu->edit.picture);
+            if (!picture_has_choice(menu))
+            {
+                (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
+                                   bbc_cost_needs(BBC_PICTURE_STRETCH,
+                                                  BBC_SCANLINES_OFF));
+                set_row(r, ROW_ITEM, "Picture size", need);
+                r->enabled = 0;
+            }
+            else
+            {
+                set_row(r, ROW_ITEM, "Picture size", value);
+            }
             r->id = I_PICTURE;
             return;
         }
@@ -2201,10 +2359,26 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
         }
         if (i == 6)
         {
-            set_row(r, ROW_ITEM, "Scanlines",
-                    menu->edit.scanlines == BBC_SCANLINES_LIGHT    ? "Light"
-                    : menu->edit.scanlines == BBC_SCANLINES_STRONG ? "Strong"
-                                                                   : "Off");
+            char value[BBC_MENU_COLS + 1];
+            char need[BBC_MENU_COLS + 1];
+            int held = scanlines_ok(menu, menu->edit.scanlines);
+
+            option_value(value, sizeof(value),
+                         scanlines_name(held ? menu->edit.scanlines
+                                             : BBC_SCANLINES_OFF),
+                         scanlines_name(menu->edit.scanlines), held);
+            if (!scanlines_has_choice(menu))
+            {
+                (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
+                                   bbc_cost_needs(picture_used(menu),
+                                                  BBC_SCANLINES_LIGHT));
+                set_row(r, ROW_ITEM, "Scanlines", need);
+                r->enabled = 0;
+            }
+            else
+            {
+                set_row(r, ROW_ITEM, "Scanlines", value);
+            }
             r->id = I_SCANLINES;
             return;
         }
