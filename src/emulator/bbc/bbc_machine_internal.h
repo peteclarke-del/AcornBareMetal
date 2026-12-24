@@ -35,7 +35,8 @@ enum
 {
     SLOT_ABSENT = 0,
     SLOT_ROM = 1,
-    SLOT_RAM = 2
+    SLOT_RAM = 2,
+    SLOT_RAM_LOCKED = 3 /* RAM that ignores writes */
 };
 
 struct bbc_machine
@@ -47,6 +48,7 @@ struct bbc_machine
     uint8_t hazel[HAZEL_SIZE];
     uint8_t slots[BBC_MACHINE_SLOT_COUNT][BBC_MACHINE_ROM_SIZE];
     uint8_t slot_kind[BBC_MACHINE_SLOT_COUNT];
+    uint16_t slot_nv; /* banks whose RAM survives a cold reset */
     uint8_t stub[STUB_SIZE];
 
     int language_slot;

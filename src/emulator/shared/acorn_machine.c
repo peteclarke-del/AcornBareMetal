@@ -189,6 +189,30 @@ void acorn_machine_set_slot_ram(acorn_machine_t *m, int slot)
     }
 }
 
+void acorn_machine_set_slot_lock(acorn_machine_t *m, int slot, int locked)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_slot_lock(m->bbc, slot, locked);
+    }
+    else
+    {
+        elk_machine_set_slot_lock(m->elk, slot, locked);
+    }
+}
+
+void acorn_machine_set_slot_nv(acorn_machine_t *m, int slot, int nv)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_slot_nv(m->bbc, slot, nv);
+    }
+    else
+    {
+        elk_machine_set_slot_nv(m->elk, slot, nv);
+    }
+}
+
 int acorn_machine_load_tape(acorn_machine_t *m, const uint8_t *data,
                             size_t size)
 {

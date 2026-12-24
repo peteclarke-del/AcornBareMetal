@@ -48,6 +48,10 @@ int elk_machine_has_system_rom(const elk_machine_t *machine);
 int elk_machine_set_slot_rom(elk_machine_t *machine, int slot,
                              const uint8_t *data, size_t size);
 void elk_machine_set_slot_ram(elk_machine_t *machine, int slot);
+/* A locked RAM bank reads as RAM and ignores writes. */
+void elk_machine_set_slot_lock(elk_machine_t *machine, int slot, int locked);
+/* A battery-backed bank keeps its contents over a cold reset. */
+void elk_machine_set_slot_nv(elk_machine_t *machine, int slot, int nv);
 
 /* Fit expansion boards: a mask of ELK_EXP_* flags. */
 void elk_machine_set_expansions(elk_machine_t *machine, unsigned flags);

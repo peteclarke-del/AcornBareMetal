@@ -56,7 +56,8 @@ struct elk_machine
     uint8_t basic[ELK_ROM_SIZE];
     int have_os;
     uint8_t slot[ELK_SLOT_COUNT][ELK_ROM_SIZE];
-    uint8_t slot_kind[ELK_SLOT_COUNT]; /* 0 empty, 1 ROM, 2 RAM */
+    uint8_t slot_kind[ELK_SLOT_COUNT]; /* 0 empty, 1 ROM, 2 RAM, 3 locked */
+    uint16_t slot_nv;                  /* banks kept over a cold reset */
 
     uint64_t cycles;
     uint32_t field_count;
@@ -667,6 +668,38 @@ void elk_machine_set_slot_ram(elk_machine_t *m, int slot)
     {
         memset(m->slot[slot], 0, ELK_ROM_SIZE);
         m->slot_kind[slot] = 2;
+    }
+}
+
+void elk_machine_set_slot_lock(elk_machine_t *m, int slot, int locked)
+{
+    if (m == NULL || slot < 0 || slot >= ELK_SLOT_COUNT)
+    {
+        return;
+    }
+    if (m->slot_kind[slot] == 2u && locked != 0)
+    {
+        m->slot_kind[slot] = 3u;
+    }
+    else if (m->slot_kind[slot] == 3u && locked == 0)
+    {
+        m->slot_kind[slot] = 2u;
+    }
+}
+
+void elk_machine_set_slot_nv(elk_machine_t *m, int slot, int nv)
+{
+    if (m == NULL || slot < 0 || slot >= ELK_SLOT_COUNT)
+    {
+        return;
+    }
+    if (nv != 0)
+    {
+        m->slot_nv |= (uint16_t)(1u << slot);
+    }
+    else
+    {
+        m->slot_nv &= (uint16_t)~(1u << slot);
     }
 }
 

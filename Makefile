@@ -70,6 +70,7 @@ KEYQ_BIN := $(BUILD_DIR)/keyq-test
 VIA_TRACE_BBC_BIN := $(BUILD_DIR)/via-trace-bbc-test
 VIA_TRACE_AP5_BIN := $(BUILD_DIR)/via-trace-ap5-test
 ACORN_TEST_BIN := $(BUILD_DIR)/acorn-test
+RAM_TEST_BIN := $(BUILD_DIR)/ram-test
 ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
 ELK_TEXT_TEST_BIN := $(BUILD_DIR)/elk-text-test
@@ -103,7 +104,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sound via viatrace keyq via6522 acorn ram ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-pi4 clean
 
 all: host
 
@@ -126,7 +127,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn elkula elktiming elktext elkkeys elktape elkap5 elkmachine
+unit: video keymap keysym keychord canvas fps config wifi romscan menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -272,6 +273,13 @@ elkula: $(ELK_ULA_TEST_BIN)
 $(ELK_ULA_TEST_BIN): test/emulator/electron/elk_ula_test.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_ula.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_ula_test.c src/emulator/electron/elk_ula.c -o $@ $(LDFLAGS)
+
+ram: $(RAM_TEST_BIN)
+	$(RAM_TEST_BIN)
+
+$(RAM_TEST_BIN): test/emulator/shared/ram_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/ram_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 acorn: $(ACORN_TEST_BIN)
 	$(ACORN_TEST_BIN)

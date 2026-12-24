@@ -970,7 +970,9 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         memset(machine->hazel, 0, sizeof(machine->hazel));
         for (i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
         {
-            if (machine->slot_kind[i] == SLOT_RAM)
+            if ((machine->slot_kind[i] == SLOT_RAM ||
+                 machine->slot_kind[i] == SLOT_RAM_LOCKED) &&
+                (machine->slot_nv & (1u << i)) == 0u)
             {
                 memset(machine->slots[i], 0, BBC_MACHINE_ROM_SIZE);
             }

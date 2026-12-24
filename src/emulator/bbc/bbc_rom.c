@@ -128,6 +128,38 @@ void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot)
     machine->slot_kind[slot] = SLOT_RAM;
 }
 
+void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked)
+{
+    if (machine == NULL || !valid_slot(slot))
+    {
+        return;
+    }
+    if (machine->slot_kind[slot] == SLOT_RAM && locked != 0)
+    {
+        machine->slot_kind[slot] = SLOT_RAM_LOCKED;
+    }
+    else if (machine->slot_kind[slot] == SLOT_RAM_LOCKED && locked == 0)
+    {
+        machine->slot_kind[slot] = SLOT_RAM;
+    }
+}
+
+void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv)
+{
+    if (machine == NULL || !valid_slot(slot))
+    {
+        return;
+    }
+    if (nv != 0)
+    {
+        machine->slot_nv |= (uint16_t)(1u << slot);
+    }
+    else
+    {
+        machine->slot_nv &= (uint16_t)~(1u << slot);
+    }
+}
+
 int bbc_machine_load_system_rom(bbc_machine_t *machine, const uint8_t *data,
                                 size_t size)
 {
