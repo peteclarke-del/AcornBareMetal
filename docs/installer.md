@@ -25,9 +25,13 @@ question pages, `run_pages.py` the summary, progress and result, and
 ## Build and write
 
 `run.py` runs `make_card.py ... --progress-json` as the user, then, for a card,
-runs the write helper through `pkexec`. A cancel stops the build; once the
-write has started it is refused. The Wi-Fi passphrase goes to the build in a
-private file (`--wifi-pass-file`), never on a command line.
+runs the write helper through `pkexec`. A cancel stops the build, or the
+password prompt; once the helper reports that it is writing it is refused.
+The image is built in a private cache folder and removed when the run ends or
+the window closes. The helper is told the size and model that were confirmed,
+and refuses a different disk that has taken the same name. The Wi-Fi
+passphrase and the remote password go to the build in private files
+(`--wifi-pass-file`, `--remote-password-file`), never on a command line.
 
 `--progress-json` adds one JSON object per line to the normal output:
 `{"type": "step", "value": "kernel pi4"}` and `{"type": "fraction", "value":

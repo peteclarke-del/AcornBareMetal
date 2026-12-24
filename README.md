@@ -306,7 +306,7 @@ the temperature at which the kernel drops the ARM to its minimum clock
 (Circle's default is 60 C and its limit 78 C).
 
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
-options (`--remote-password`, `--hostname`, `--ip` and so on) or the Wi-Fi
+options (`--remote-password`, `--remote-password-file`, `--hostname`, `--ip` and so on) or the Wi-Fi
 options (`--wifi-ssid`, `--wifi-pass`, `--wifi-pass-file`, `--wifi-country`)
 given, the
 writer asks which machine the card starts (only machines whose ROMs are
