@@ -9,7 +9,7 @@ NAME=PATH pairs), an optional config/acorn.ini and any disc images. The result i
 FAT32 image; with --device it is also written to an SD card.
 
 The MMB container mmc/BEEB.MMB is added by default (--mmb FILE names another,
---no-mmb leaves it out) as MMC/BEEB.MMB, with the MMFS ROMs and a
+--no-mmb leaves it out) as software/mmc/BEEB.MMB, with the MMFS ROMs and a
 configuration that mounts it. It writes a ROM section for each machine whose
 MMFS ROM is present, and those sections replace the default ROM set of that
 machine: the sideways slots hold only what the section names.
@@ -92,6 +92,11 @@ ARMSTUB = "armstub8-rpi4.bin"
 ARMSTUB_SOURCE = ROOT / "external" / "circle" / "boot" / "armstub" / "armstub8.S"
 FIRMWARE_CACHE = ROOT / "build" / "firmware"
 ROM_TREE = ROOT / "roms"
+SOFTWARE = "software"
+DISC_FOLDER = f"{SOFTWARE}/discs"
+TAPE_FOLDER = f"{SOFTWARE}/tapes"
+MMB_CARD_PATH = f"{SOFTWARE}/mmc/BEEB.MMB"
+CARD_README = ROOT / "tools" / "card_readme.txt"
 MMB_DEFAULT = ROOT / "mmc" / "BEEB.MMB"
 # Board, image name on the card, where the build leaves it.
 KERNELS = {
@@ -456,7 +461,7 @@ def available_machines(args: argparse.Namespace) -> list[str]:
 
 
 def disc_card_name(path: pathlib.Path, taken: set[str]) -> str:
-    """An 8.3 name under DISCS for a disc image, unique among taken."""
+    """An 8.3 name under software/discs for a disc image, unique among taken."""
     ext = path.suffix.upper().lstrip(".")[:3]
     stem = re.sub(r"[^A-Z0-9_\-]", "", path.stem.upper().replace(" ", "_"))
     stem = stem[:8] or "DISC"
@@ -661,7 +666,7 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
     if args.machine:
         lines.append(f"machine = {args.machine}")
     if args.mmb:
-        lines.append(f"mmb = {make_sd.MMB_CARD_PATH}")
+        lines.append(f"mmb = {MMB_CARD_PATH}")
     for number in sorted(drives):
         lines.append(f"drive{number} = {drives[number]}")
     if args.remote:
@@ -749,8 +754,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         files.append((KERNELS[board], kernel.read_bytes()))
     files.append(("config.txt", config_txt(list(kernels)).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
-    files += [(n, p.read_bytes()) for n, p in sorted(roms.items())]
-    on_card = sorted(roms.items())
+    on_card = [(f"roms/{n}", p) for n, p in sorted(roms.items())]
+    files += [(n, p.read_bytes()) for n, p in on_card]
     tree = args.rom_tree
     if tree is None and not args.no_rom_tree and ROM_TREE.is_dir():
         tree = ROM_TREE
@@ -763,6 +768,10 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     if index is not None:
         files.append((ROM_INDEX_FILE, index))
 
+    files.append(("README.txt", CARD_README.read_bytes()))
+    for folder, what in ((DISC_FOLDER, "disc images"), (TAPE_FOLDER, "tapes")):
+        files.append((f"{folder}/README.TXT",
+                      f"Put your {what} here.\r\n".encode()))
     taken: set[str] = set()
     drives: dict[int, str] = {}
     discs = [(None, d) for d in args.disc]
@@ -775,12 +784,12 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
             fat_image.short_name(name)
         except ValueError as exc:
             raise CardError(str(exc)) from exc
-        files.append((f"DISCS/{name}", disc.read_bytes()))
+        files.append((f"{DISC_FOLDER}/{name}", disc.read_bytes()))
         if number is not None:
-            drives[number] = f"DISCS/{name}"
+            drives[number] = f"{DISC_FOLDER}/{name}"
 
     if args.mmb:
-        files.append((make_sd.MMB_CARD_PATH, args.mmb.read_bytes()))
+        files.append((MMB_CARD_PATH, args.mmb.read_bytes()))
         if not {"MMFS.ROM", "MAMMFS.ROM"} & set(roms):
             print("note: no MMFS ROM found; the card has the MMB but no ROM "
                   "to read it")
@@ -1108,7 +1117,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--config", type=pathlib.Path,
                    help="acorn.ini to copy to config/")
     p.add_argument("--disc", type=pathlib.Path, action="append", default=[],
-                   help="disc image to put in DISCS")
+                   help="disc image to put in software/discs")
     p.add_argument("--drive0", type=pathlib.Path)
     p.add_argument("--drive1", type=pathlib.Path)
     p.add_argument("--list", action="store_true",

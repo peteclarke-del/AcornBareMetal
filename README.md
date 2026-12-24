@@ -269,9 +269,12 @@ and running the checks on the board.
 `tools/make_card.py` builds a ready-to-boot SD card image: the Raspberry Pi
 firmware for the Pi 3B+, Pi 4 and Pi 5/500, a kernel for each
 (`kernel8.img`, `kernel8-rpi4.img`, `kernel_2712.img`), the Pi 4 ARM stub,
-`config.txt` with a section per board, `cmdline.txt`, the ROMs, and
-optionally a `config/acorn.ini` and disc images. One card boots all three
-boards. `--mmb FILE` adds a container for MMFS as `MMC/BEEB.MMB`, the
+`config.txt` with a section per board, `cmdline.txt`, a `README.txt`, the
+ROMs in `roms/` with an index, and optionally a `config/acorn.ini` and disc
+images in `software/discs/`. The root holds only what the Pi boots from; your
+own discs, tapes and the MMB go under `software/` (`discs/`, `tapes/`, `mmc/`),
+where the menu's file browser opens first. One card boots all three
+boards. `--mmb FILE` adds a container for MMFS as `software/mmc/BEEB.MMB`, the
 MMFS ROMs, and a configuration that mounts it and puts MMFS in the sideways
 slots; the image grows to hold it. The
 configuration gets a ROM section for each machine whose MMFS ROM is present,
@@ -544,7 +547,7 @@ fixtures keep the public tests usable without them.
 
 On the Pi the machine is set up from `config/acorn.ini` on the SD card,
 which the menu writes. Without it the image starts a Model B from ROMs in
-the root of the card: `OS12.ROM` (MOS 1.20), `BASIC2.ROM` in slot 15,
+`roms/`: `OS12.ROM` (MOS 1.20), `BASIC2.ROM` in slot 15,
 `DNFS.ROM` in slot 14 and the SAA5050 character ROM, `SAA5050.ROM`. The
 B+ defaults to `BPOS2.ROM`, the 32 KB ROM holding MOS 2.00 and BASIC (BASIC
 goes in slot 15), with `DFS223.ROM` in slot 14; a 16 KB MOS 2.00 also works,
@@ -561,7 +564,8 @@ in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
 drives when there is no configuration; otherwise the menu puts images from
 any folder in them. Changes are written back two seconds after the last
 write. `tools/make_sd.py` builds a card from the asset index; `--drive0
-disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file.
+disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file. Cards made with ROMs at the
+root still work: a ROM not found in `roms/` is looked for at the root.
 With `RUNNER.TXT` on the card the image runs that test suite instead, and
 with neither a configuration nor `OS12.ROM` it runs the platform checks.
 

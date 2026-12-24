@@ -928,14 +928,14 @@ class Image(unittest.TestCase):
                 self.assertIn(b"kernel=kernel8.img",
                               volume.read_file("config.txt"))
                 self.assertIn(b"width=1280", volume.read_file("cmdline.txt"))
-                self.assertEqual(volume.read_file("OS12.ROM"), b"\x01" * 16384)
-                self.assertEqual(volume.read_file("BASIC2.ROM"),
+                self.assertEqual(volume.read_file("roms/OS12.ROM"), b"\x01" * 16384)
+                self.assertEqual(volume.read_file("roms/BASIC2.ROM"),
                                  b"\x02" * 16384)
-                self.assertEqual(volume.read_file("EXTRA.ROM"), b"\x03" * 100)
-                self.assertEqual(volume.read_file("DISCS/GAME.SSD"),
+                self.assertEqual(volume.read_file("roms/EXTRA.ROM"), b"\x03" * 100)
+                self.assertEqual(volume.read_file("software/discs/GAME.SSD"),
                                  b"\x04" * 2560)
                 ini = volume.read_file("config/acorn.ini").decode()
-                self.assertIn("drive0 = DISCS/GAME.SSD", ini)
+                self.assertIn("drive0 = software/discs/GAME.SSD", ini)
                 self.assertIn("remote = on", ini)
             finally:
                 volume.close()
@@ -1028,6 +1028,34 @@ class Image(unittest.TestCase):
             self.assertEqual(fields[1:3], ["16384", "3"])
             self.assertEqual(fields[6:], ["Tool", "1.00"])
 
+    def test_root_holds_only_boot_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            roms = tmp / "roms"
+            roms.mkdir()
+            (roms / "OS12.ROM").write_bytes(b"\x01" * 16384)
+            fw = tmp / "fw"
+            write_firmware(fw, lambda name: name.encode())
+            kernel = tmp / "kernel8.img"
+            kernel.write_bytes(b"k")
+            image = tmp / "card.img"
+            argv = ["--image", str(image), "--size-mb", "64",
+                    "--firmware", str(fw), "--roms", str(roms),
+                    "--kernel", str(kernel), "--no-mmb"]
+            with contextlib.redirect_stdout(io.StringIO()):
+                make_card.build_image(make_card.parse_args(argv))
+            volume = fat_image.FatVolume(image)
+            try:
+                self.assertIsNone(volume.find("OS12.ROM"))
+                self.assertIsNotNone(volume.find("roms/OS12.ROM"))
+                text = volume.read_file("README.txt").decode()
+                for folder in ("roms/", "software/", "discs/", "tapes/"):
+                    self.assertIn(folder, text)
+                self.assertIsNotNone(volume.find("software/discs/README.TXT"))
+                self.assertIsNotNone(volume.find("software/tapes/README.TXT"))
+            finally:
+                volume.close()
+
     def test_repository_mmb_is_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
@@ -1047,7 +1075,7 @@ class Image(unittest.TestCase):
                     make_card.build_image(make_card.parse_args(argv))
                 volume = fat_image.FatVolume(image)
                 try:
-                    found = volume.find("MMC/BEEB.MMB")
+                    found = volume.find("software/mmc/BEEB.MMB")
                     self.assertEqual(found is not None, wanted)
                 finally:
                     volume.close()

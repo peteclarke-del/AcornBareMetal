@@ -1023,7 +1023,7 @@ ROM set (`src/frontend/bbc_config.c`):
 machine = master128
 drive0 = discs/games/elite.ssd
 drive0_protect = 1
-mmb = MMC/BEEB.MMB
+mmb = software/mmc/BEEB.MMB
 mmb_protect = 0
 
 [modelb]
