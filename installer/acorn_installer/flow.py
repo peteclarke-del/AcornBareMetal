@@ -1,0 +1,100 @@
+"""The order of the installer's pages, what each one needs before Next is
+allowed, and the summary shown before writing. Free of any toolkit."""
+
+from __future__ import annotations
+
+import dataclasses
+
+from . import devices
+from .settings import MACHINE_NAMES, Settings, problems
+
+# Pages the user fills in, in order. The summary, the working page and the
+# done page follow them.
+SETUP = ("machine", "remote", "network", "contents", "card")
+SUMMARY = "summary"
+WORKING = "working"
+DONE = "done"
+ORDER = (*SETUP, SUMMARY, WORKING, DONE)
+
+TITLES = {
+    "machine": "Machine",
+    "remote": "Remote display",
+    "network": "Network",
+    "contents": "ROMs and discs",
+    "card": "Card",
+    SUMMARY: "Summary",
+    WORKING: "Working",
+    DONE: "Done",
+}
+
+# Which problems (the keys of settings.problems) belong to which page.
+OWNS = {
+    "machine": ("machine",),
+    "remote": ("password", "hostname"),
+    "network": ("wifi",),
+    "contents": ("rom_tree", "mmb"),
+    "card": ("target",),
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class Flow:
+    settings: Settings
+    machines: tuple[str, ...]
+
+    def found(self) -> dict[str, str]:
+        return problems(self.settings, list(self.machines))
+
+    def problem(self, step: str) -> str:
+        """Why Next is not allowed on this page, or "" when it is. The
+        summary needs every page to be valid."""
+        found = self.found()
+        keys = tuple(found) if step == SUMMARY else OWNS.get(step, ())
+        return "\n".join(found[k] for k in keys if k in found)
+
+    def first_invalid(self) -> str | None:
+        """The earliest setup page with a problem."""
+        found = self.found()
+        for step in SETUP:
+            if any(k in found for k in OWNS[step]):
+                return step
+        return None
+
+    @staticmethod
+    def title(step: str) -> str:
+        return TITLES[step]
+
+    @staticmethod
+    def position(step: str) -> str:
+        """"Step 2 of 6" for the setup pages and the summary."""
+        steps = (*SETUP, SUMMARY)
+        if step not in steps:
+            return ""
+        return f"Step {steps.index(step) + 1} of {len(steps)}"
+
+
+def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
+    """What the card will hold, as label and value rows. Passwords are not
+    shown."""
+    rows = [("Machine", MACHINE_NAMES.get(s.machine or "", s.machine or ""))]
+    if s.remote:
+        rows.append(("Remote display",
+                     f"on, host {s.hostname or 'acorn'}, "
+                     f"password {'set' if s.password else 'not set'}"))
+    else:
+        rows.append(("Remote display", "off"))
+    if not s.wifi_driver:
+        rows.append(("Network", "Ethernet, kernels without the Wi-Fi driver"))
+    elif s.wifi_wanted:
+        rows.append(("Network", f"Wi-Fi {s.ssid}, country {s.country}"))
+    else:
+        rows.append(("Network", "Ethernet"))
+    rows.append(("ROMs", str(s.rom_tree or "the repository's roms folder")))
+    rows.append(("Discs", str(s.mmb or "mmc/BEEB.MMB") if s.use_mmb else "none"))
+    if s.use_built:
+        rows.append(("Kernels", "already built, not rebuilt"))
+    if s.to_image:
+        rows.append(("Save as", str(s.image)))
+    elif disk is not None:
+        rows.append(("Write to", f"{disk.path}, {disk.size_text}, {disk.model}"))
+    return rows
