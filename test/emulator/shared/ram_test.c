@@ -93,6 +93,10 @@ static void model_b_16k(acorn_machine_t *m, int kb)
 {
     bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
     bbc_machine_set_ram_kb(acorn_machine_bbc(m), kb);
+    /* Both halves start with the same blank screen. */
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    CHECK(acorn_machine_peek_memory(m, 0x7C00) == 0x20);
+    CHECK(acorn_machine_peek_memory(m, 0x3C00) == (kb == 16 ? 0x20 : 0x00));
     write_read(m, 0x0900, 0x5A, 0x4900);
     CHECK((acorn_machine_peek_memory(m, 0x70) == 0x5A) == (kb == 16));
     write_read(m, 0x7C00, 0xA5, 0x3C00);

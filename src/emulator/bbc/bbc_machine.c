@@ -1057,6 +1057,11 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     {
         memset(machine->base, 0, sizeof(machine->base));
         memset(machine->base + 0x7C00u, 0x20, 1024u);
+        if (machine->ram16 != 0)
+        {
+            /* The mirror of the screen's last page. */
+            memset(machine->base + 0x3C00u, 0x20, 1024u);
+        }
         memset(machine->xram, 0, sizeof(machine->xram));
         machine->xmode = 0;
         memset(machine->lynne, 0, sizeof(machine->lynne));
