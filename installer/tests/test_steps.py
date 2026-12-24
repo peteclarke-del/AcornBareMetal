@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import pathlib
+import unittest
+
+from tests import gtk_support as gs  # isort: skip
+
+from acorn_installer import steps  # noqa: E402
+from acorn_installer.devices import Disk  # noqa: E402
+from acorn_installer.settings import Settings  # noqa: E402
+
+CARD = Disk("/dev/sdb", 31_900_000_000, "SD Reader")
+SYSTEM = Disk("/dev/sda", 500_000_000_000, "System",
+              ("it is not removable, USB or an MMC card",))
+MACHINES = ["modelb", "master128"]
+
+
+class Base(unittest.TestCase):
+    def setUp(self) -> None:
+        gs.shared_application()
+        self.settings = Settings(machine="modelb")
+        self.changes = 0
+
+    def changed(self) -> None:
+        self.changes += 1
+
+
+class MachineTests(Base):
+    def test_lists_only_the_given_machines_and_selects_current(self) -> None:
+        page = steps.MachinePage(self.settings, self.changed, MACHINES)
+        self.assertEqual(list(page.radios), MACHINES)
+        self.assertTrue(page.radios["modelb"].get_active())
+
+    def test_choosing_changes_the_settings(self) -> None:
+        page = steps.MachinePage(self.settings, self.changed, MACHINES)
+        page.radios["master128"].set_active(True)
+        self.assertEqual(self.settings.machine, "master128")
+        self.assertGreater(self.changes, 0)
+
+    def test_no_machine_shows_why(self) -> None:
+        page = steps.MachinePage(Settings(), self.changed, [])
+        self.assertEqual(page.radios, {})
+        texts = [w.get_subtitle() for w in gs.walk(page)
+                 if hasattr(w, "get_subtitle") and w.get_subtitle()]
+        self.assertIn(steps.NO_MACHINE, texts)
+
+
+class RemoteTests(Base):
+    def test_password_and_host_only_when_on(self) -> None:
+        page = steps.RemotePage(self.settings, self.changed)
+        self.assertTrue(page.password_row.get_visible())
+        page.remote_row.set_active(False)
+        self.assertFalse(self.settings.remote)
+        self.assertFalse(page.password_row.get_visible())
+        self.assertFalse(page.hostname_row.get_visible())
+
+    def test_typing_updates_settings(self) -> None:
+        page = steps.RemotePage(self.settings, self.changed)
+        page.password_row.set_text("pw")
+        page.hostname_row.set_text("beeb")
+        self.assertEqual((self.settings.password, self.settings.hostname),
+                         ("pw", "beeb"))
+
+
+class NetworkTests(Base):
+    def test_wifi_fields_only_when_wifi_chosen(self) -> None:
+        page = steps.NetworkPage(self.settings, self.changed)
+        self.assertFalse(page.ssid_row.get_visible())
+        page.connect_row.set_selected(1)
+        self.assertTrue(self.settings.wifi)
+        for row in (page.ssid_row, page.passphrase_row, page.country_row):
+            self.assertTrue(row.get_visible())
+
+    def test_driver_off_hides_wifi(self) -> None:
+        self.settings.wifi = True
+        page = steps.NetworkPage(self.settings, self.changed)
+        page.driver_row.set_active(False)
+        self.assertFalse(self.settings.wifi_driver)
+        self.assertFalse(page.connect_row.get_visible())
+        self.assertFalse(page.ssid_row.get_visible())
+
+    def test_driver_note_is_shown(self) -> None:
+        page = steps.NetworkPage(self.settings, self.changed)
+        self.assertIn("GPL-2-only", page.driver_row.get_subtitle())
+
+    def test_remote_off_explains_instead_of_offering_wifi(self) -> None:
+        self.settings.remote = False
+        page = steps.NetworkPage(self.settings, self.changed)
+        self.assertFalse(page.connect_row.get_visible())
+        self.assertTrue(page.remote_note.get_visible())
+
+
+class ContentsTests(Base):
+    def test_defaults_shown_and_changeable(self) -> None:
+        picked = {}
+        choosers = steps.Choosers(folder=lambda done: done(pathlib.Path("/r")),
+                                  file=lambda done: done(pathlib.Path("/m.mmb")))
+        page = steps.ContentsPage(self.settings, self.changed, choosers,
+                                  pathlib.Path("/roms"), pathlib.Path("/mmc/B.MMB"))
+        self.assertEqual(page.roms_row.get_subtitle(), "/roms")
+        page._pick_roms()
+        picked["roms"] = self.settings.rom_tree
+        page._pick_mmb()
+        self.assertEqual(picked["roms"], pathlib.Path("/r"))
+        self.assertEqual(self.settings.mmb, pathlib.Path("/m.mmb"))
+        page._reset_roms()
+        self.assertIsNone(self.settings.rom_tree)
+        self.assertEqual(page.roms_row.get_subtitle(), "/roms")
+
+    def test_mmb_off(self) -> None:
+        page = steps.ContentsPage(self.settings, self.changed, steps.Choosers(),
+                                  pathlib.Path("/roms"), pathlib.Path("/m"))
+        page.mmb_switch.set_active(False)
+        self.assertFalse(self.settings.use_mmb)
+
+
+class CardTests(Base):
+    def make(self, disks):
+        self.shown = list(disks)
+        return steps.CardPage(self.settings, self.changed, lambda: list(self.shown),
+                              steps.Choosers(save=lambda d: d(pathlib.Path("/i.img"))))
+
+    def test_only_offered_disks_selectable_refused_listed_with_reason(self) -> None:
+        page = self.make([CARD, SYSTEM])
+        model = page.target_row.get_model()
+        self.assertEqual([model.get_string(i) for i in range(model.get_n_items())],
+                         [CARD.label])
+        self.assertEqual(self.settings.device, "/dev/sdb")
+        self.assertEqual(len(page._refused_rows), 1)
+        self.assertIn("not removable", page._refused_rows[0].get_subtitle())
+
+    def test_no_card_leaves_device_empty(self) -> None:
+        page = self.make([SYSTEM])
+        self.assertEqual(self.settings.device, "")
+        self.assertIsNone(page.selected_disk)
+
+    def test_refresh_keeps_the_choice_and_drops_a_vanished_disk(self) -> None:
+        other = Disk("/dev/sdd", 15_000_000_000, "Other")
+        page = self.make([CARD, other])
+        page.target_row.set_selected(1)
+        self.assertEqual(self.settings.device, "/dev/sdd")
+        page.refresh_disks()
+        self.assertEqual(self.settings.device, "/dev/sdd")
+        self.shown = [CARD]
+        page.refresh_disks()
+        self.assertEqual(self.settings.device, "/dev/sdb")
+
+    def test_image_mode_swaps_the_rows(self) -> None:
+        page = self.make([CARD])
+        page.image_switch.set_active(True)
+        self.assertTrue(self.settings.to_image)
+        self.assertFalse(page.target_row.get_visible())
+        self.assertTrue(page.image_row.get_visible())
+        page._pick_image()
+        self.assertEqual(self.settings.image, pathlib.Path("/i.img"))
+
+
+if __name__ == "__main__":
+    unittest.main()
