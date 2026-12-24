@@ -1717,9 +1717,8 @@ static void drain_remote(void)
             if (down) {
                 close_overlay();
             }
-        } else if (keysym == BBC_KEYSYM_SCROLL_LOCK) {
-            if (down && s_config.keyboard && !s_menu_open &&
-                s_machine != nullptr) {
+        } else if (keysym == BBC_KEYSYM_SCROLL_LOCK && s_config.keyboard) {
+            if (down && !s_menu_open && s_machine != nullptr) {
                 open_overlay();
             }
         } else if (bbc_keysym_bbc(keysym, &shift) == BBC_KEY_BREAK) {
