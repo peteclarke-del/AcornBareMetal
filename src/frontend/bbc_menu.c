@@ -1376,6 +1376,71 @@ static bbc_menu_action_t detach(bbc_menu_t *menu, int unit)
     return drive_changed(menu, unit);
 }
 
+/* Whether text holds word, ignoring case. */
+static int has_word(const char *text, const char *word)
+{
+    size_t n = strlen(word);
+
+    for (; *text != '\0'; text++)
+    {
+        size_t i = 0;
+
+        while (i < n && text[i] != '\0' &&
+               (text[i] | 0x20) == (word[i] | 0x20))
+        {
+            i++;
+        }
+        if (i == n)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Switching on the Plus 1 or Plus 3 puts its ROM in the bank it uses, 12 and
+ * 13, when that bank is empty: found on the card by what the catalogue and
+ * the title say it is, so *HELP lists it. */
+static void fit_expansion_rom(bbc_menu_t *menu, int item)
+{
+    bbc_config_model_t *m = edit_model(menu);
+    int slot = item == I_PLUS1 ? 12 : 13;
+    const char *word = item == I_PLUS1 ? "Plus 1" : "ADFS";
+    const char *other = item == I_PLUS1 ? "Plus1" : "Plus 3";
+    const bbc_romscan_entry_t *best = NULL;
+
+    if (m->slot[slot].kind != BBC_SLOT_EMPTY ||
+        bbc_config_slot_rule_for(m, menu->edit.machine, slot, NULL) ==
+            BBC_SLOT_RULE_LOCKED)
+    {
+        return;
+    }
+    scan_card(menu);
+    for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
+    {
+        const bbc_romscan_entry_t *e = &menu->scan->entry[i];
+
+        if (e->info.kind != BBC_ROMSCAN_SIDEWAYS ||
+            (e->info.machines & BBC_ROMSCAN_ELECTRON) == 0u ||
+            !(has_word(e->info.title, word) || has_word(e->path, word) ||
+              has_word(e->info.title, other) || has_word(e->path, other)))
+        {
+            continue;
+        }
+        /* The plain image, not a hacked or modified variant. */
+        if (best == NULL || (strchr(base_name(best->path), '[') != NULL &&
+                             strchr(base_name(e->path), '[') == NULL))
+        {
+            best = e;
+        }
+    }
+    if (best != NULL)
+    {
+        m->slot[slot].kind = BBC_SLOT_ROM;
+        set_text(m->slot[slot].path, sizeof(m->slot[slot].path), best->path);
+    }
+}
+
 static bbc_menu_action_t protect(bbc_menu_t *menu, int unit)
 {
     if (unit == UNIT_MMB)
@@ -1516,6 +1581,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_AP5:
         m->expansions ^= board_flag(r->id);
         (void)bbc_config_drop_unfit(m, menu->edit.machine);
+        if ((m->expansions & board_flag(r->id)) != 0u && r->id != I_AP5)
+        {
+            fit_expansion_rom(menu, r->id);
+        }
         return BBC_MENU_NONE;
     case I_ELKSD64:
         edge_toggle(m, "elksd64", "elksd128");

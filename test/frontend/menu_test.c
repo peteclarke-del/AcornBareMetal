@@ -1112,6 +1112,27 @@ static void test_settings_management(void)
     CHECK(has_row("Machine", "BBC B+ 64K"));
 }
 
+static void test_expansion_rom(void)
+{
+    const bbc_config_model_t *m;
+
+    open_menu();
+    choose("Machine");
+    go("Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    m = &menu.edit.model[BBC_MODEL_ELECTRON];
+    CHECK(m->slot[13].kind == BBC_SLOT_EMPTY);
+    go("Electron Plus 1");
+    press(BBC_MENU_KEY_ENTER, 1);
+    go("Electron Plus 3");
+    press(BBC_MENU_KEY_ENTER, 1);
+    /* The Plus 3's ROM is found on the card and put in its bank. */
+    CHECK(m->slot[13].kind == BBC_SLOT_ROM &&
+          strstr(m->slot[13].path, "PLUS3.ROM") != NULL);
+}
+
 static void test_busy(void)
 {
     open_menu();
@@ -1377,6 +1398,7 @@ int main(void)
     test_apply_without_scan();
     test_software_folder();
     test_cursor_on_choice();
+    test_expansion_rom();
     test_settings_management();
     test_busy();
     test_rom_index();
