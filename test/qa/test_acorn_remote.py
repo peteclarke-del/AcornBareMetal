@@ -1,0 +1,122 @@
+"""The command line client and its library against the host test server."""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+SERVER = REPO_ROOT / "build" / "ctl-host-server"
+CLI = REPO_ROOT / "tools" / "acorn_remote.py"
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+import acorn_ctl  # noqa: E402
+
+
+@unittest.skipUnless(SERVER.exists(), "build/ctl-host-server not built")
+class RemoteTests(unittest.TestCase):
+    def setUp(self) -> None:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.root = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.proc = subprocess.Popen(
+            [str(SERVER), str(self.port), str(self.root), "--password",
+             "swordfish1"], stdout=subprocess.DEVNULL)
+        self.addCleanup(self.stop)
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+                break
+            except OSError:
+                time.sleep(0.05)
+
+    def stop(self) -> None:
+        self.proc.kill()
+        self.proc.wait(timeout=5)
+
+    def cli(self, *args: str, password: str = "swordfish1"):
+        env = dict(os.environ, ACORN_PASSWORD=password)
+        return subprocess.run(
+            [sys.executable, str(CLI), "--host", "127.0.0.1", "--port",
+             str(self.port), *args], capture_output=True, text=True, env=env,
+            timeout=30)
+
+    def test_wrong_password(self) -> None:
+        r = self.cli("status", password="nope-nope")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("err 11", r.stderr)
+
+    def test_run_control(self) -> None:
+        self.assertIn("state=running", self.cli("status").stdout)
+        self.assertEqual(self.cli("pause").stdout.strip(), "ok")
+        time.sleep(0.2)
+        self.assertIn("state=paused", self.cli("status").stdout)
+        before = self.cli("regs").stdout
+        self.assertEqual(self.cli("step", "3").stdout.strip(), "ok")
+        time.sleep(0.2)
+        self.assertNotEqual(self.cli("regs").stdout, before)
+        r = self.cli("dis", "C000", "3")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("LDX #&00", r.stdout)
+        self.assertEqual(self.cli("resume").stdout.strip(), "ok")
+
+    def test_memory(self) -> None:
+        self.assertEqual(self.cli("poke", "3000", "DEADBEEF").returncode, 0)
+        self.assertEqual(self.cli("peek", "3000", "4").stdout.strip(),
+                         "DEADBEEF")
+        out = self.root / "mem.bin"
+        self.cli("peek", "3000", "4", "--bin", str(out))
+        self.assertEqual(out.read_bytes(), bytes.fromhex("DEADBEEF"))
+        r = self.cli("peek", "zzzz", "4")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("err 3", r.stderr)
+
+    def test_files(self) -> None:
+        local = self.root / "local.txt"
+        local.write_bytes(b"hello card\n" * 500)
+        (self.root / "docs").mkdir()
+        self.assertEqual(self.cli("put", str(local), "docs/a.txt").returncode, 0)
+        self.assertEqual((self.root / "docs" / "a.txt").read_bytes(),
+                         local.read_bytes())
+        self.assertIn("a.txt", self.cli("ls", "docs").stdout)
+        back = self.root / "back.txt"
+        self.assertEqual(self.cli("get", "docs/a.txt", str(back)).returncode, 0)
+        self.assertEqual(back.read_bytes(), local.read_bytes())
+        self.assertEqual(self.cli("rm", "docs/a.txt").returncode, 0)
+        self.assertEqual(self.cli("get", "docs/a.txt").returncode, 1)
+
+    def test_sync(self) -> None:
+        src = self.root / "src"
+        (src / "sub").mkdir(parents=True)
+        (src / "one.txt").write_text("1")
+        (src / "sub" / "two.txt").write_text("22")
+        r = self.cli("sync", str(src), "dest")
+        self.assertIn("2 files sent", r.stdout)
+        self.assertEqual((self.root / "dest" / "sub" / "two.txt").read_text(),
+                         "22")
+        self.assertIn("0 files sent", self.cli("sync", str(src), "dest").stdout)
+        (src / "one.txt").write_text("changed")
+        self.assertIn("1 files sent", self.cli("sync", str(src), "dest").stdout)
+
+    def test_library_events(self) -> None:
+        with acorn_ctl.connect("127.0.0.1", self.port, "swordfish1") as ctl:
+            ctl.command("events", "on")
+            ctl.command("pause")
+            self.assertIn("reason=pause", ctl.wait_stop(5))
+            ctl.command("bp", "add", "C002")
+            ctl.command("resume")
+            self.assertIn("reason=bp", ctl.wait_stop(5))
+            self.assertEqual(ctl.regs()["pc"], 0xC002)
+
+
+if __name__ == "__main__":
+    unittest.main()

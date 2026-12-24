@@ -34,6 +34,26 @@ HMAC-SHA256 of the nonce keyed with the password. Five failed logins from one
 address close the connection and refuse that address for a minute. An
 unauthenticated connection has five seconds to log in.
 
+## Command line client
+
+`tools/acorn_remote.py` speaks the protocol from a shell, and `tools/acorn_ctl.py`
+is the Python library behind it. The host comes from `--host`, `ACORN_HOST` or
+`acorn.local`; the password from `--password-file` or `ACORN_PASSWORD`.
+
+```sh
+export ACORN_PASSWORD=...
+tools/acorn_remote.py pause
+tools/acorn_remote.py regs
+tools/acorn_remote.py dis C000 8
+tools/acorn_remote.py bp add 0E00
+tools/acorn_remote.py put game.ssd discs/game.ssd
+tools/acorn_remote.py sync ./discs discs
+```
+
+`sync` sends the files under a local folder that differ in size or CRC from
+the card's copy. Every command exits non-zero with the `err N text` line when
+the Pi refuses it.
+
 ## Protocol
 
 One command per line, up to 255 bytes; replies are one line unless noted.

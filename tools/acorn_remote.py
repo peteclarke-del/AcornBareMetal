@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Command line client for the Acorn control port.
+
+The host comes from --host, ACORN_HOST or acorn.local; the password from
+--password-file or ACORN_PASSWORD (never the command line). Every command
+exits non-zero with the `err N text` line when the Pi refuses it.
+
+  status | regs | pause | resume | step [N] | stepover | finish | wait [MS]
+  reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
+  peek ADDR LEN [--bin FILE] | poke ADDR HEX
+  bp add|del|list ... | watch add|del|list|clear ...
+  ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
+  df | crc REMOTE | sync LOCALDIR REMOTEDIR
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import sys
+import zlib
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import acorn_ctl  # noqa: E402
+
+SIMPLE = {"status", "pause", "resume", "stepover", "stepout", "finish", "df",
+          "regs", "ping"}
+
+
+def password(args: argparse.Namespace) -> str | None:
+    if args.password_file:
+        return pathlib.Path(args.password_file).read_text().strip()
+    return os.environ.get("ACORN_PASSWORD")
+
+
+def run_ls(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    for name, size, is_dir in ctl.ls(args[0] if args else ""):
+        print(f"{'d' if is_dir else '-'} {size:9d} {name}")
+
+
+def run_get(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    remote = args[0]
+    data = ctl.get(remote)
+    local = args[1] if len(args) > 1 else pathlib.PurePosixPath(remote).name
+    if local == "-":
+        sys.stdout.buffer.write(data)
+    else:
+        pathlib.Path(local).write_bytes(data)
+
+
+def run_put(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    data = pathlib.Path(args[0]).read_bytes()
+    ctl.put(args[1], data)
+    print(f"{len(data)} bytes, crc {zlib.crc32(data) & 0xFFFFFFFF:08X}")
+
+
+def run_peek(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    if "--bin" in args:
+        at = args.index("--bin")
+        out = pathlib.Path(args[at + 1])
+        del args[at:at + 2]
+        out.write_bytes(ctl.peek(args[0], int(args[1], 0)))
+        return
+    print(ctl.command("peek", *args))
+
+
+def run_dis(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    sys.stdout.write(ctl.payload("dis", *args).decode("latin-1"))
+
+
+def sync(ctl: acorn_ctl.Client, local: pathlib.Path, remote: str) -> int:
+    """Send files that differ in size or CRC; returns how many were sent."""
+    sent = 0
+    for path in sorted(p for p in local.rglob("*") if p.is_file()):
+        name = remote.rstrip("/") + "/" + path.relative_to(local).as_posix()
+        data = path.read_bytes()
+        try:
+            same = ctl.crc(name) == zlib.crc32(data) & 0xFFFFFFFF
+        except acorn_ctl.CtlError:
+            same = False
+        if same:
+            continue
+        parent = name.rsplit("/", 1)[0]
+        for at in range(len(parent.split("/"))):
+            try:
+                ctl.command("mkdir", "/".join(parent.split("/")[:at + 1]))
+            except acorn_ctl.CtlError:
+                pass
+        ctl.put(name, data)
+        print(f"sent {name}")
+        sent += 1
+    return sent
+
+
+def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
+    if command in SIMPLE:
+        print(ctl.command(command, *args))
+    elif command in ("step", "wait", "eval", "reg", "key", "poke", "bp",
+                     "watch", "mv", "rm", "mkdir", "rmdir", "crc"):
+        print(ctl.command(command, *args))
+    elif command == "ls":
+        run_ls(ctl, args)
+    elif command == "get":
+        run_get(ctl, args)
+    elif command == "put":
+        run_put(ctl, args)
+    elif command == "peek":
+        run_peek(ctl, args)
+    elif command == "dis":
+        run_dis(ctl, args)
+    elif command == "sync":
+        print(f"{sync(ctl, pathlib.Path(args[0]), args[1])} files sent")
+    else:
+        print(f"unknown command {command}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--host", default=os.environ.get("ACORN_HOST",
+                                                        "acorn.local"))
+    parser.add_argument("--port", type=int, default=acorn_ctl.PORT)
+    parser.add_argument("--password-file")
+    parser.add_argument("command")
+    parser.add_argument("args", nargs=argparse.REMAINDER)
+    ns = parser.parse_args(argv)
+    try:
+        with acorn_ctl.connect(ns.host, ns.port, password(ns)) as ctl:
+            return run(ctl, ns.command, ns.args)
+    except acorn_ctl.CtlError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except (OSError, EOFError) as error:
+        print(f"cannot reach {ns.host}:{ns.port}: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

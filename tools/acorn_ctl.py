@@ -1,0 +1,194 @@
+"""Client library for the Acorn control port (see docs/control.md).
+
+    with connect("acorn.local", password="...") as ctl:
+        ctl.command("pause")
+        print(ctl.regs())
+"""
+
+from __future__ import annotations
+
+import hmac
+import socket
+import zlib
+
+PORT = 6500
+
+
+class CtlError(Exception):
+    """An `err N text` reply."""
+
+    def __init__(self, code: int, text: str):
+        super().__init__(f"err {code} {text}")
+        self.code = code
+        self.text = text
+
+
+def fields(reply: str) -> dict[str, str]:
+    """The key=value words of a reply."""
+    return dict(w.split("=", 1) for w in reply.split() if "=" in w)
+
+
+class Client:
+    def __init__(self, host: str, port: int = PORT, timeout: float = 30.0):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.buf = b""
+        self.events: list[str] = []
+
+    def __enter__(self) -> "Client":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self.sock.close()
+
+    def _fill(self) -> None:
+        data = self.sock.recv(65536)
+        if not data:
+            raise EOFError("connection closed")
+        self.buf += data
+
+    def exact(self, size: int) -> bytes:
+        while len(self.buf) < size:
+            self._fill()
+        out, self.buf = self.buf[:size], self.buf[size:]
+        return out
+
+    def line(self) -> str:
+        """The next reply line; event lines are kept in self.events."""
+        while True:
+            while b"\n" not in self.buf:
+                self._fill()
+            text, self.buf = self.buf.split(b"\n", 1)
+            text = text.decode("latin-1").rstrip("\r")
+            if text.startswith("! "):
+                self.events.append(text)
+                continue
+            return text
+
+    def event(self, timeout: float | None = None) -> str:
+        """The next event line, waiting for one if none has arrived."""
+        if self.events:
+            return self.events.pop(0)
+        old = self.sock.gettimeout()
+        self.sock.settimeout(timeout if timeout is not None else old)
+        try:
+            while True:
+                while b"\n" not in self.buf:
+                    self._fill()
+                text, self.buf = self.buf.split(b"\n", 1)
+                text = text.decode("latin-1").rstrip("\r")
+                if text.startswith("! "):
+                    return text
+        finally:
+            self.sock.settimeout(old)
+
+    @staticmethod
+    def _check(reply: str) -> str:
+        if reply.startswith("err "):
+            parts = reply.split(" ", 2)
+            raise CtlError(int(parts[1]), parts[2] if len(parts) > 2 else "")
+        return reply
+
+    def command(self, *words: str) -> str:
+        """Send one command and return its one-line reply."""
+        line = " ".join(words)
+        if "\n" in line:
+            raise ValueError("a command is one line")
+        self.sock.sendall(line.encode("latin-1") + b"\n")
+        return self._check(self.line())
+
+    def payload(self, *words: str) -> bytes:
+        """A command whose reply is `data N`, N bytes and a newline."""
+        head = self.command(*words)
+        if not head.startswith("data "):
+            raise CtlError(0, f"expected data, got {head}")
+        size = int(head.split()[1])
+        body = self.exact(size)
+        self.exact(1)
+        return body
+
+    def login(self, password: str) -> None:
+        nonce = fields(self.command("hello")).get("nonce")
+        if nonce is None:
+            return
+        mac = hmac.new(password.encode(), nonce.encode(), "sha256")
+        self.command("auth", mac.hexdigest())
+
+    # State -------------------------------------------------------------
+
+    def regs(self) -> dict[str, int]:
+        pc, a, x, y, s = self.command("regs").split()[:5]
+        return {"pc": int(pc, 16), "a": int(a, 16), "x": int(x, 16),
+                "y": int(y, 16), "s": int(s, 16)}
+
+    def peek(self, address: str, length: int) -> bytes:
+        return bytes.fromhex(self.command("peek", address, str(length)))
+
+    def poke(self, address: str, data: bytes) -> None:
+        self.command("poke", address, data.hex())
+
+    def wait_stop(self, timeout: float = 30.0) -> str:
+        """Wait for the machine to stop; returns the `! stopped` line."""
+        while True:
+            text = self.event(timeout)
+            if text.startswith("! stopped"):
+                return text
+
+    # Card --------------------------------------------------------------
+
+    def ls(self, path: str = "") -> list[tuple[str, int, bool]]:
+        out: list[tuple[str, int, bool]] = []
+        skip = 0
+        while True:
+            words = ["ls", path] if path else ["ls"]
+            if skip:
+                words = ["ls", path or '""', str(skip)]
+            text = self.payload(*words).decode("latin-1")
+            nxt = 0
+            for row in text.splitlines():
+                if row.startswith("# next="):
+                    nxt = int(row[7:])
+                elif row:
+                    name, size, kind = row.split("\t")
+                    out.append((name, int(size), kind == "d"))
+            if not nxt:
+                return out
+            skip = nxt
+
+    def get(self, remote: str, offset: int = 0,
+            length: int | None = None) -> bytes:
+        words = ["get", remote]
+        if offset or length is not None:
+            words.append(str(offset))
+        if length is not None:
+            words.append(str(length))
+        return self.payload(*words)
+
+    def put(self, remote: str, data: bytes) -> int:
+        """Send a file; returns its CRC-32 after the card confirms it."""
+        crc = zlib.crc32(data) & 0xFFFFFFFF
+        reply = self.command("put", remote, str(len(data)), "%08X" % crc)
+        if data:
+            self.sock.sendall(data)
+            reply = self._check(self.line())
+        got = int(fields(reply)["crc"], 16)
+        if got != crc:
+            raise CtlError(10, "crc mismatch")
+        return crc
+
+    def crc(self, remote: str) -> int:
+        return int(fields(self.command("crc", remote))["crc"], 16)
+
+
+def connect(host: str, port: int = PORT, password: str | None = None,
+            timeout: float = 30.0) -> Client:
+    client = Client(host, port, timeout)
+    try:
+        if password is not None:
+            client.login(password)
+    except Exception:
+        client.close()
+        raise
+    return client
