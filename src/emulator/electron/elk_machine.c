@@ -58,6 +58,7 @@ struct elk_machine
     uint8_t slot[ELK_SLOT_COUNT][ELK_ROM_SIZE];
     uint8_t slot_kind[ELK_SLOT_COUNT]; /* 0 empty, 1 ROM, 2 RAM, 3 locked */
     uint16_t slot_nv;                  /* banks kept over a cold reset */
+    uint8_t abr[2];                    /* first bank of each ABR cartridge, plus 1 */
 
     uint64_t cycles;
     uint32_t field_count;
@@ -349,6 +350,21 @@ static uint8_t mem_read(elk_machine_t *m, uint16_t a, int effects)
     return m->os[a & 0x3FFFu];
 }
 
+/* ABR cartridges: a write to &FCDC to &FCDF unlocks or locks one of the 16K
+ * banks of every ABR fitted. The state survives a reset. */
+static void abr_lock(elk_machine_t *m, uint16_t a)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        int slot = m->abr[i] - 1 + (int)((a >> 1) & 1u);
+
+        if (m->abr[i] != 0u)
+        {
+            elk_machine_set_slot_lock(m, slot, (int)(a & 1u));
+        }
+    }
+}
+
 static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 {
     if (a < 0x8000u)
@@ -377,6 +393,10 @@ static void mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         if (a == 0xFC7Fu && m->board == ELK_BOARD_MRB)
         {
             m->mrb_mapped = (v & 0x80u) == 0u;
+        }
+        if (a >= 0xFCDCu && a <= 0xFCDFu)
+        {
+            abr_lock(m, a);
         }
         elk_exp_write(&m->exp, a, v, m->cycles);
     }
@@ -528,6 +548,13 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     {
         memset(m->ram, 0, sizeof(m->ram));
         memset(m->sram, 0, sizeof(m->sram));
+        for (int i = 0; i < ELK_SLOT_COUNT; i++)
+        {
+            if (m->slot_kind[i] >= 2u && (m->slot_nv & (1u << i)) == 0u)
+            {
+                memset(m->slot[i], 0, ELK_ROM_SIZE);
+            }
+        }
         elk_text_reset(&m->text);
         elk_ula_reset(&m->ula, 1);
         memset(m->keys, 0, sizeof(m->keys));
@@ -685,6 +712,51 @@ void elk_machine_set_slot_lock(elk_machine_t *m, int slot, int locked)
     {
         m->slot_kind[slot] = 2u;
     }
+}
+
+void elk_machine_set_abr(elk_machine_t *m, int socket, int first_slot)
+{
+    if (m != NULL && (socket == 0 || socket == 1))
+    {
+        m->abr[socket] = (uint8_t)(first_slot + 1);
+    }
+}
+
+size_t elk_machine_nv_read(const elk_machine_t *m, uint8_t *out, size_t cap)
+{
+    size_t n = 0;
+
+    for (int slot = 0; m != NULL && slot < ELK_SLOT_COUNT; slot++)
+    {
+        if ((m->slot_nv & (1u << slot)) != 0u && m->slot_kind[slot] >= 2u)
+        {
+            if (out != NULL && n + ELK_ROM_SIZE <= cap)
+            {
+                memcpy(out + n, m->slot[slot], ELK_ROM_SIZE);
+            }
+            n += ELK_ROM_SIZE;
+        }
+    }
+    return n;
+}
+
+int elk_machine_nv_write(elk_machine_t *m, const uint8_t *data, size_t size)
+{
+    size_t n = 0;
+
+    if (m == NULL || size != elk_machine_nv_read(m, NULL, 0))
+    {
+        return -1;
+    }
+    for (int slot = 0; slot < ELK_SLOT_COUNT; slot++)
+    {
+        if ((m->slot_nv & (1u << slot)) != 0u && m->slot_kind[slot] >= 2u)
+        {
+            memcpy(m->slot[slot], data + n, ELK_ROM_SIZE);
+            n += ELK_ROM_SIZE;
+        }
+    }
+    return 0;
 }
 
 void elk_machine_set_slot_nv(elk_machine_t *m, int slot, int nv)

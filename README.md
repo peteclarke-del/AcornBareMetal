@@ -131,7 +131,8 @@ menu switches between them.
   The Electron with its Plus 1 has two cartridge sockets, front (banks 2 and
   3) and rear (0 and 1), on the same page: a ROM cartridge (its image is the
   `cart1_rom` or `cart2_rom` setting), Ramtop EMRAM32, ARA III Just RAM or
-  Retro Hardware ABR. A ROM already put in one of those banks is left out.
+  Retro Hardware ABR, whose banks keep their contents in `nvram/electron.bin`
+  and lock and unlock through &FCDC to &FCDF. A ROM already put in one of those banks is left out.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the frames presented in the last second at the
   top right of the picture, such as `50.0`, on HDMI and on the remote

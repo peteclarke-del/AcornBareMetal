@@ -52,6 +52,14 @@ void elk_machine_set_slot_ram(elk_machine_t *machine, int slot);
 void elk_machine_set_slot_lock(elk_machine_t *machine, int slot, int locked);
 /* A battery-backed bank keeps its contents over a cold reset. */
 void elk_machine_set_slot_nv(elk_machine_t *machine, int slot, int nv);
+/* An ABR cartridge in socket 0 or 1 whose banks start at first_slot: its
+ * lock registers at &FCDC to &FCDF act on them. */
+void elk_machine_set_abr(elk_machine_t *machine, int socket, int first_slot);
+/* Battery-backed banks, as bbc_machine_nv_read and _write. */
+size_t elk_machine_nv_read(const elk_machine_t *machine, uint8_t *out,
+                           size_t cap);
+int elk_machine_nv_write(elk_machine_t *machine, const uint8_t *data,
+                         size_t size);
 
 /* Fit expansion boards: a mask of ELK_EXP_* flags. */
 void elk_machine_set_expansions(elk_machine_t *machine, unsigned flags);

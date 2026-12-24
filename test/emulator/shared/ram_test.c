@@ -165,6 +165,32 @@ static void we32k_whole(void)
     acorn_machine_destroy(m);
 }
 
+/* ABR: &FCDD locks the first bank and &FCDC unlocks it again; the other
+ * bank, and the state over a reset, are left alone. */
+static void abr_locks(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
+    const uint8_t code[] = {0xA9, 0x00, 0x85, 0x70, 0x85, 0x71, 0x85, 0x72,
+                            0xA9, 0x02, 0x8D, 0x05, 0xFE,
+                            0xA9, 0x11, 0x8D, 0x00, 0x80,
+                            0x8D, 0xDD, 0xFC,
+                            0xA9, 0x22, 0x8D, 0x00, 0x80,
+                            0xAD, 0x00, 0x80, 0x85, 0x70,
+                            0x8D, 0xDC, 0xFC,
+                            0xA9, 0x33, 0x8D, 0x00, 0x80,
+                            0xAD, 0x00, 0x80, 0x85, 0x71};
+
+    acorn_machine_set_slot_ram(m, 2);
+    acorn_machine_set_slot_ram(m, 3);
+    acorn_machine_set_abr(m, 0, 2);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0x11);
+    CHECK(acorn_machine_peek_memory(m, 0x71) == 0x33);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
@@ -193,6 +219,7 @@ int main(void)
     main_ram(BBC_XRAM_MEMEX, 0xD000, 0xC000, 1);
     we32k_whole();
 
+    abr_locks();
     m = acorn_machine_create(ACORN_ELECTRON);
     locked_bank(m, 0xFE05);
     acorn_machine_destroy(m);

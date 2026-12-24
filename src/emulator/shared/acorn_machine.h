@@ -75,6 +75,7 @@ int acorn_machine_nv_write(acorn_machine_t *machine, const uint8_t *data,
  * ROM image. */
 int acorn_machine_set_cartridge(acorn_machine_t *machine, int socket,
                                 const uint8_t *data, size_t size);
+void acorn_machine_set_abr(acorn_machine_t *machine, int socket, int first_slot);
 void acorn_machine_set_main_ram(acorn_machine_t *machine, int latch);
 void acorn_machine_set_slot_lock(acorn_machine_t *machine, int slot,
                                  int locked);

@@ -1043,14 +1043,26 @@ void bbc_config_nvram_path(bbc_model_t model, char *out, size_t cap)
 }
 
 /* Battery-backed banks start from what the card last saved. */
-static void load_nvram(const bbc_config_t *config, bbc_machine_t *machine,
-                       const bbc_config_io_t *io)
+static int nv_put_bbc(void *machine, const uint8_t *data, size_t size)
+{
+    return bbc_machine_nv_write(machine, data, size);
+}
+
+static int nv_put_acorn(void *machine, const uint8_t *data, size_t size)
+{
+    return acorn_machine_nv_write(machine, data, size);
+}
+
+/* want is how many bytes the fitted battery-backed banks hold. */
+static void load_nvram(const bbc_config_t *config, size_t want,
+                       int (*put)(void *, const uint8_t *, size_t),
+                       void *machine, const bbc_config_io_t *io)
 {
     char path[BBC_CONFIG_PATH_MAX];
     size_t size = 0;
     uint8_t *data;
 
-    if (bbc_machine_nv_read(machine, NULL, 0) == 0)
+    if (want == 0)
     {
         return;
     }
@@ -1060,7 +1072,7 @@ static void load_nvram(const bbc_config_t *config, bbc_machine_t *machine,
     {
         return;
     }
-    if (bbc_machine_nv_write(machine, data, size) != 0)
+    if (put(machine, data, size) != 0)
     {
         note(io, "%s does not match the battery-backed RAM fitted", path);
     }
@@ -1175,7 +1187,8 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         free(data);
     }
     apply_banks(machine, m, kept, nboards);
-    load_nvram(config, machine, io);
+    load_nvram(config, bbc_machine_nv_read(machine, NULL, 0), nv_put_bbc,
+               machine, io);
     if (m->font_rom[0] != '\0')
     {
         data = io->read(io->context, m->font_rom, &size);
@@ -1236,6 +1249,10 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
         }
         ids[n++] = b->id;
         held |= (uint16_t)(3u << base);
+        if (strcmp(b->id, "abr") == 0)
+        {
+            acorn_machine_set_abr(machine, c, base);
+        }
         for (int i = 0; i < 2; i++)
         {
             if ((b->ram & (1u << i)) != 0u)
@@ -1331,5 +1348,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             free(data);
         }
     }
+    load_nvram(config, acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn,
+               machine, io);
     return 0;
 }

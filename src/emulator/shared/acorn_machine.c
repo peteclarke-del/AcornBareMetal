@@ -200,12 +200,14 @@ void acorn_machine_set_ram_kb(acorn_machine_t *m, int kb)
 size_t acorn_machine_nv_read(const acorn_machine_t *m, uint8_t *out,
                              size_t cap)
 {
-    return m->kind == ACORN_BBC ? bbc_machine_nv_read(m->bbc, out, cap) : 0;
+    return m->kind == ACORN_BBC ? bbc_machine_nv_read(m->bbc, out, cap)
+                                : elk_machine_nv_read(m->elk, out, cap);
 }
 
 int acorn_machine_nv_write(acorn_machine_t *m, const uint8_t *data, size_t size)
 {
-    return m->kind == ACORN_BBC ? bbc_machine_nv_write(m->bbc, data, size) : -1;
+    return m->kind == ACORN_BBC ? bbc_machine_nv_write(m->bbc, data, size)
+                                : elk_machine_nv_write(m->elk, data, size);
 }
 
 int acorn_machine_set_cartridge(acorn_machine_t *m, int socket,
@@ -214,6 +216,14 @@ int acorn_machine_set_cartridge(acorn_machine_t *m, int socket,
     return m->kind == ACORN_ELECTRON
                ? elk_machine_set_cartridge(m->elk, socket, data, size)
                : -1;
+}
+
+void acorn_machine_set_abr(acorn_machine_t *m, int socket, int first_slot)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        elk_machine_set_abr(m->elk, socket, first_slot);
+    }
 }
 
 void acorn_machine_set_main_ram(acorn_machine_t *m, int latch)

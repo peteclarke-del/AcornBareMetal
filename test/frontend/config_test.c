@@ -424,6 +424,16 @@ static void test_cart_build(void)
     CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
     CHECK(strstr(notes.last, "slot 3 not loaded") != NULL);
     acorn_machine_destroy(m);
+
+    /* An ABR has battery-backed RAM in both its banks. */
+    m = acorn_machine_create(ACORN_ELECTRON);
+    memset(e->cart, 0, sizeof(e->cart));
+    strcpy(e->cart[0].id, "abr");
+    e->slot[3].kind = BBC_SLOT_EMPTY;
+    notes.notes = 0;
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(acorn_machine_nv_read(m, NULL, 0) == 2u * 16384u);
+    acorn_machine_destroy(m);
 }
 
 static void test_boards(void)
