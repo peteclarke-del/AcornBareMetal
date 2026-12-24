@@ -1281,11 +1281,7 @@ static void remote_info(void)
         bbc_menu_set_remote_info(&s_menu, "");
         return;
     }
-    text[0] = 'O';
-    text[1] = 'n';
-    text[2] = ' ';
-    text[3] = ' ';
-    bbc_remote_describe(text + 4, sizeof(text) - 4u);
+    bbc_remote_describe(text, sizeof(text));
     if (strcmp(text, s_menu.remote_info) != 0) {
         bbc_menu_set_remote_info(&s_menu, text);
         s_menu_dirty = 1;

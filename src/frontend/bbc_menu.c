@@ -106,7 +106,7 @@ typedef struct
     /* What activating it does, and which of its kind it is. */
     int id;
     int arg;
-    char label[40];
+    char label[BBC_MENU_COLS + 1];
     char value[BBC_CONFIG_PATH_MAX];
 } row_t;
 
@@ -247,7 +247,7 @@ enum
     DRIVES_ROWS = 14,
     EXPANSION_ROWS = 13,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 2,
+    DISPLAY_ROWS = 3,
     SETTINGS_ROWS = 1
 };
 
@@ -1523,8 +1523,15 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else if (menu->page == PAGE_DISPLAY)
     {
-        set_row(r, ROW_TOGGLE, i == 0 ? "FPS counter" : "Remote display",
-                i == 1 && menu->edit.net.remote ? menu->remote_info : "");
+        if (i == 2)
+        {
+            /* The link and its address, across the whole row. */
+            set_row(r, ROW_ITEM,
+                    menu->edit.net.remote ? menu->remote_info : "", "");
+            r->enabled = 0;
+            return;
+        }
+        set_row(r, ROW_TOGGLE, i == 0 ? "FPS counter" : "Remote display", "");
         r->id = i == 0 ? I_FPS : I_REMOTE;
         r->on = i == 0 ? menu->edit.show_fps : menu->edit.net.remote;
     }

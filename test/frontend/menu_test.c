@@ -349,16 +349,23 @@ static void test_remote(void)
     choose("Display and remote");
     go("Remote display");
     CHECK(ticked("Remote display"));
-    bbc_menu_set_remote_info(&menu, "On  10.0.2.15:5900");
-    CHECK(has_row("Remote display", "10.0.2.15:5900"));
+    bbc_menu_set_remote_info(&menu, "Ethernet 10.0.2.15:5900");
+    CHECK(has_row("Ethernet", "10.0.2.15:5900"));
+    /* The longest line the link text can make still shows whole. */
+    bbc_menu_set_remote_info(
+        &menu, "Ethernet 255.255.255.255:5900, viewer connected");
+    CHECK(screen_has("Ethernet 255.255.255.255:5900, viewer connected"));
+    bbc_menu_set_remote_info(&menu, "Wi-Fi, getting an address");
+    CHECK(screen_has("Wi-Fi, getting an address"));
+    bbc_menu_set_remote_info(&menu, "Wi-Fi 192.168.1.5:5900");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 0);
     CHECK(menu.running.net.remote == 0);
-    CHECK(!ticked("Remote display") && !screen_has("10.0.2.15"));
+    CHECK(!ticked("Remote display") && !screen_has("192.168.1.5"));
     CHECK(!screen_has("changes waiting"));
     CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 1);
-    bbc_menu_set_remote_info(&menu, "On  10.0.2.15:5900");
+    bbc_menu_set_remote_info(&menu, "Ethernet 10.0.2.15:5900");
     CHECK(ticked("Remote display") && screen_has("10.0.2.15:5900"));
     CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_REMOTE);
     CHECK(bbc_menu_config(&menu)->net.remote == 0);
