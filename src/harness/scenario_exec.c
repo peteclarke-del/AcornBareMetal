@@ -695,6 +695,20 @@ static bbc_scenario_exec_result_t configure_profile(
             }
             acorn_machine_set_expansions(machine, flags);
         }
+        else if (strcmp(token, "abr") == 0)
+        {
+            int base = atoi(equals);
+
+            if (base != 0 && base != 2)
+            {
+                set_detail(detail, detail_cap,
+                           "profile abr must be 0 or 2");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            acorn_machine_set_slot_ram(machine, base);
+            acorn_machine_set_slot_ram(machine, base + 1);
+            acorn_machine_set_abr(machine, base == 2 ? 0 : 1, base);
+        }
         else if (strcmp(token, "board") == 0)
         {
             if (strcmp(equals, "mrb-normal") == 0)

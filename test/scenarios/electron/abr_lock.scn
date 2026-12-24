@@ -1,0 +1,34 @@
+# An ABR cartridge's RAM takes writes until its lock register is written, then keeps its value; unlocking restores writes. The ULA only leaves the BASIC bank through bank 12 or 13, so the code pages 12 first.
+id: electron.abr_lock
+tags: electron, cartridge, ram
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 3000
+profile: expansions=plus1 abr=2
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "10DIM C% 60:FOR I%=0 TO 51:READ B%:C%?I%=B%:NEXT"
+  press RETURN
+  run_fields 10
+  type "20DATA &A9,12,&8D,5,&FE,&A9,2,&8D,5,&FE,&A9,&55,&8D,0,&80,&AD,0,&80,&85,&A8"
+  press RETURN
+  run_fields 10
+  type "30DATA &8D,&DD,&FC,&A9,&AA,&8D,0,&80,&AD,0,&80,&85,&A9"
+  press RETURN
+  run_fields 10
+  type "40DATA &8D,&DC,&FC,&A9,&AA,&8D,0,&80,&AD,0,&80,&85,&AA"
+  press RETURN
+  run_fields 10
+  type "50DATA &A5,&F4,&8D,5,&FE,&60"
+  press RETURN
+  run_fields 10
+  type "RUN"
+  press RETURN
+  run_fields 50
+  type "CALL C%"
+  press RETURN
+  run_fields 100
+  expect_mem addr=0xA8 bytes=0x55,0x55,0xAA
