@@ -1,0 +1,177 @@
+#ifndef ACORN_DEBUG_H
+#define ACORN_DEBUG_H
+
+/* Breakpoint and watchpoint tables, and the condition language they share
+ * with the control protocol's eval command. Pure data and logic: the machines
+ * call the hit functions only from their debug run loops. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define ACORN_DEBUG_MAX_BREAKPOINTS 64
+#define ACORN_DEBUG_MAX_WATCHPOINTS 16
+#define ACORN_DEBUG_MAX_COND 64
+#define ACORN_DEBUG_EXPR_NODES 24
+#define ACORN_DEBUG_WATCH_RING 8
+
+enum
+{
+    ACORN_DEBUG_OK = 0,
+    ACORN_DEBUG_E_FULL = -1,  /* table full */
+    ACORN_DEBUG_E_EXPR = -2,  /* condition does not parse */
+    ACORN_DEBUG_E_NONE = -3,  /* no such id */
+    ACORN_DEBUG_E_ARG = -4    /* bad address, length or kind */
+};
+
+/* What a condition can read: the registers at the stopping instruction and
+ * the CPU's view of memory. */
+typedef struct
+{
+    uint16_t pc;
+    uint8_t a;
+    uint8_t x;
+    uint8_t y;
+    uint8_t s;
+    uint8_t p;
+    int rom_slot; /* sideways slot paged at &8000, for bank breakpoints */
+    void *user;
+    uint8_t (*peek)(void *user, uint16_t addr);
+} acorn_debug_ctx_t;
+
+/* Condition language: A X Y S PC P, @EXPR (the byte at EXPR), numbers,
+ * ( ) ! ~ unary minus, + - & ^ | == != < > <= >= && ||; lowest to highest
+ * binding: ||, &&, comparisons, |, ^, &, + -. A bare number starts with a
+ * digit and is hex, as every address is; &1F, $1F and 0x1F are hex too and
+ * #10 is decimal. Values are 32-bit unsigned; a condition holds when
+ * non-zero. */
+typedef struct
+{
+    uint8_t op;
+    uint8_t left;
+    uint8_t right;
+    uint32_t value;
+} acorn_expr_node_t;
+
+typedef struct
+{
+    acorn_expr_node_t node[ACORN_DEBUG_EXPR_NODES];
+    uint8_t count;
+    uint8_t root;
+} acorn_expr_t;
+
+/* Returns 0, or the 1-based column of the first error. */
+int acorn_expr_parse(const char *text, acorn_expr_t *out);
+uint32_t acorn_expr_eval(const acorn_expr_t *e, const acorn_debug_ctx_t *ctx);
+
+typedef struct
+{
+    int id; /* 0: slot free */
+    uint16_t addr;
+    int bank; /* sideways slot the address must be paged to, or -1 */
+    uint8_t enabled;
+    uint8_t temp; /* removed by the first hit */
+    uint32_t hits;
+    uint32_t ignore; /* hits still to skip */
+    char cond[ACORN_DEBUG_MAX_COND];
+    uint8_t has_cond;
+    acorn_expr_t expr;
+} acorn_breakpoint_t;
+
+enum
+{
+    ACORN_WATCH_READ = 1,
+    ACORN_WATCH_WRITE = 2
+};
+
+typedef struct
+{
+    int id;
+    uint16_t addr;
+    uint16_t len;
+    uint8_t kind; /* ACORN_WATCH_* bits */
+    uint8_t rom_only; /* count only accesses by code at &8000 and above */
+    int bank;
+    uint8_t enabled;
+    uint32_t hits;
+    uint32_t ignore;
+} acorn_watchpoint_t;
+
+/* A watch hit: the address touched, the instruction doing it, the value. */
+typedef struct
+{
+    int id;
+    uint16_t addr;
+    uint16_t pc;
+    uint8_t value;
+    uint8_t write;
+} acorn_watch_hit_t;
+
+typedef struct acorn_debug
+{
+    uint8_t exec_bits[8192]; /* one bit per address: some breakpoint here */
+    uint8_t read_bits[8192];
+    uint8_t write_bits[8192];
+    acorn_breakpoint_t bp[ACORN_DEBUG_MAX_BREAKPOINTS];
+    acorn_watchpoint_t watch[ACORN_DEBUG_MAX_WATCHPOINTS];
+    acorn_watch_hit_t ring[ACORN_DEBUG_WATCH_RING];
+    uint32_t ring_count; /* hits recorded since the last clear */
+    int next_id;         /* one counter for both tables, never reused */
+    int active;          /* enabled entries plus run-control requests */
+    int run_requests;    /* set by the machines for step and trace */
+} acorn_debug_t;
+
+void acorn_debug_init(acorn_debug_t *d);
+
+/* True when the machine must use its debug loop. */
+static inline int acorn_debug_armed(const acorn_debug_t *d)
+{
+    return d != NULL && d->active != 0;
+}
+
+/* Run-control requests (step, finish, trace) arm the loop too. */
+void acorn_debug_set_run_requests(acorn_debug_t *d, int count);
+
+/* Returns the new id (> 0) or a negative ACORN_DEBUG_E_ code. cond may be
+ * NULL or empty. */
+int acorn_debug_bp_add(acorn_debug_t *d, uint16_t addr, int bank,
+                       const char *cond, int temp, uint32_t ignore);
+int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
+                          int kind, int rom_only, int bank, uint32_t ignore);
+int acorn_debug_delete(acorn_debug_t *d, int id);
+void acorn_debug_clear(acorn_debug_t *d);
+int acorn_debug_enable(acorn_debug_t *d, int id, int on);
+
+/* Table access for listings: the index-th used entry, or NULL. */
+const acorn_breakpoint_t *acorn_debug_bp_at(const acorn_debug_t *d, int index);
+const acorn_watchpoint_t *acorn_debug_watch_at(const acorn_debug_t *d,
+                                               int index);
+
+/* The cheap bitmap tests the run loop makes first. */
+static inline int acorn_debug_exec_maybe(const acorn_debug_t *d, uint16_t a)
+{
+    return (d->exec_bits[a >> 3] >> (a & 7u)) & 1u;
+}
+static inline int acorn_debug_read_maybe(const acorn_debug_t *d, uint16_t a)
+{
+    return (d->read_bits[a >> 3] >> (a & 7u)) & 1u;
+}
+static inline int acorn_debug_write_maybe(const acorn_debug_t *d, uint16_t a)
+{
+    return (d->write_bits[a >> 3] >> (a & 7u)) & 1u;
+}
+
+/* The instruction about to run is at ctx->pc. Returns the id of the
+ * breakpoint that stops the machine, or 0. Counts the hit, honours the bank,
+ * condition and ignore count, and removes a temporary breakpoint. */
+int acorn_debug_exec_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
+
+/* An access to addr by the instruction that started at ctx->pc. Returns the
+ * id of the watch that stops the machine, or 0, and records the hit. */
+int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
+                          uint16_t addr, int write, uint8_t value);
+
+/* The last hits, oldest first, and how many have been recorded in total. */
+int acorn_debug_watch_recent(const acorn_debug_t *d, acorn_watch_hit_t *out,
+                             int cap);
+
+#endif

@@ -1,0 +1,674 @@
+#include "acorn_debug.h"
+
+#include <ctype.h>
+#include <string.h>
+#include <strings.h>
+
+enum
+{
+    OP_NUM,
+    OP_A,
+    OP_X,
+    OP_Y,
+    OP_S,
+    OP_PC,
+    OP_P,
+    OP_PEEK,
+    OP_NOT,
+    OP_COMPL,
+    OP_NEG,
+    OP_ADD,
+    OP_SUB,
+    OP_AND,
+    OP_XOR,
+    OP_OR,
+    OP_EQ,
+    OP_NE,
+    OP_LT,
+    OP_GT,
+    OP_LE,
+    OP_GE,
+    OP_LAND,
+    OP_LOR
+};
+
+typedef struct
+{
+    const char *p;
+    const char *start;
+    acorn_expr_t *e;
+    int error; /* 1-based column, 0 while fine */
+} parser_t;
+
+static void fail(parser_t *ps)
+{
+    if (ps->error == 0)
+    {
+        ps->error = (int)(ps->p - ps->start) + 1;
+    }
+}
+
+static void skip_space(parser_t *ps)
+{
+    while (*ps->p == ' ' || *ps->p == '\t')
+    {
+        ps->p++;
+    }
+}
+
+static int add_node(parser_t *ps, int op, int left, int right, uint32_t value)
+{
+    acorn_expr_t *e = ps->e;
+
+    if (e->count >= ACORN_DEBUG_EXPR_NODES)
+    {
+        fail(ps);
+        return 0;
+    }
+    e->node[e->count].op = (uint8_t)op;
+    e->node[e->count].left = (uint8_t)left;
+    e->node[e->count].right = (uint8_t)right;
+    e->node[e->count].value = value;
+    return e->count++;
+}
+
+static int parse_or(parser_t *ps);
+
+static int hex_value(char c)
+{
+    if (c >= '0' && c <= '9')
+    {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f')
+    {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F')
+    {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+static int parse_number(parser_t *ps)
+{
+    uint32_t v = 0;
+    unsigned base = 16;
+    int digits = 0;
+
+    if (*ps->p == '#')
+    {
+        base = 10;
+        ps->p++;
+    }
+    else if (*ps->p == '&' || *ps->p == '$')
+    {
+        ps->p++;
+    }
+    else if (ps->p[0] == '0' && (ps->p[1] == 'x' || ps->p[1] == 'X'))
+    {
+        ps->p += 2;
+    }
+    for (;;)
+    {
+        int d = hex_value(*ps->p);
+
+        if (d < 0 || (unsigned)d >= base)
+        {
+            break;
+        }
+        if (v > (0xFFFFFFFFu - (unsigned)d) / base)
+        {
+            fail(ps);
+            return 0;
+        }
+        v = v * base + (unsigned)d;
+        digits++;
+        ps->p++;
+    }
+    if (digits == 0 || isalnum((unsigned char)*ps->p))
+    {
+        fail(ps);
+        return 0;
+    }
+    return add_node(ps, OP_NUM, 0, 0, v);
+}
+
+static int parse_register(parser_t *ps)
+{
+    static const struct
+    {
+        const char *name;
+        int op;
+    } regs[] = {{"PC", OP_PC}, {"A", OP_A}, {"X", OP_X},
+                {"Y", OP_Y},   {"S", OP_S}, {"P", OP_P}};
+
+    for (size_t i = 0; i < sizeof regs / sizeof regs[0]; i++)
+    {
+        size_t n = strlen(regs[i].name);
+
+        if (strncasecmp(ps->p, regs[i].name, n) == 0 &&
+            !isalnum((unsigned char)ps->p[n]))
+        {
+            ps->p += n;
+            return add_node(ps, regs[i].op, 0, 0, 0);
+        }
+    }
+    fail(ps);
+    return 0;
+}
+
+static int parse_unary(parser_t *ps)
+{
+    int inner;
+
+    skip_space(ps);
+    switch (*ps->p)
+    {
+    case '(':
+        ps->p++;
+        inner = parse_or(ps);
+        skip_space(ps);
+        if (*ps->p != ')')
+        {
+            fail(ps);
+            return 0;
+        }
+        ps->p++;
+        return inner;
+    case '@':
+        ps->p++;
+        inner = parse_unary(ps);
+        return add_node(ps, OP_PEEK, inner, 0, 0);
+    case '!':
+        ps->p++;
+        inner = parse_unary(ps);
+        return add_node(ps, OP_NOT, inner, 0, 0);
+    case '~':
+        ps->p++;
+        inner = parse_unary(ps);
+        return add_node(ps, OP_COMPL, inner, 0, 0);
+    case '-':
+        ps->p++;
+        inner = parse_unary(ps);
+        return add_node(ps, OP_NEG, inner, 0, 0);
+    default:
+        break;
+    }
+    if (isalpha((unsigned char)*ps->p))
+    {
+        return parse_register(ps);
+    }
+    return parse_number(ps);
+}
+
+/* One left-associative binary level: the operators of the level, each as a
+ * 1 or 2 character token with its opcode, and the next tighter level. */
+typedef struct
+{
+    const char *token;
+    int op;
+} binop_t;
+
+static int parse_level(parser_t *ps, const binop_t *ops, size_t n_ops,
+                       int (*tighter)(parser_t *));
+static int parse_additive(parser_t *ps);
+
+static int parse_level(parser_t *ps, const binop_t *ops, size_t n_ops,
+                       int (*tighter)(parser_t *))
+{
+    int left = tighter(ps);
+
+    for (;;)
+    {
+        size_t i;
+
+        skip_space(ps);
+        for (i = 0; i < n_ops; i++)
+        {
+            size_t n = strlen(ops[i].token);
+
+            if (strncmp(ps->p, ops[i].token, n) == 0)
+            {
+                /* A single & or | is not the start of && or ||. */
+                if (n == 1 && (ops[i].token[0] == '&' || ops[i].token[0] == '|') &&
+                    ps->p[1] == ps->p[0])
+                {
+                    continue;
+                }
+                ps->p += n;
+                left = add_node(ps, ops[i].op, left, tighter(ps), 0);
+                break;
+            }
+        }
+        if (i == n_ops || ps->error != 0)
+        {
+            return left;
+        }
+    }
+}
+
+static int parse_additive(parser_t *ps)
+{
+    static const binop_t ops[] = {{"+", OP_ADD}, {"-", OP_SUB}};
+
+    return parse_level(ps, ops, 2, parse_unary);
+}
+
+static int parse_and_bit(parser_t *ps)
+{
+    static const binop_t ops[] = {{"&", OP_AND}};
+
+    return parse_level(ps, ops, 1, parse_additive);
+}
+
+static int parse_xor(parser_t *ps)
+{
+    static const binop_t ops[] = {{"^", OP_XOR}};
+
+    return parse_level(ps, ops, 1, parse_and_bit);
+}
+
+static int parse_bitor(parser_t *ps)
+{
+    static const binop_t ops[] = {{"|", OP_OR}};
+
+    return parse_level(ps, ops, 1, parse_xor);
+}
+
+static int parse_compare(parser_t *ps)
+{
+    static const binop_t ops[] = {{"==", OP_EQ}, {"!=", OP_NE}, {"<=", OP_LE},
+                                  {">=", OP_GE}, {"<", OP_LT},  {">", OP_GT}};
+
+    return parse_level(ps, ops, 6, parse_bitor);
+}
+
+static int parse_land(parser_t *ps)
+{
+    static const binop_t ops[] = {{"&&", OP_LAND}};
+
+    return parse_level(ps, ops, 1, parse_compare);
+}
+
+static int parse_or(parser_t *ps)
+{
+    static const binop_t ops[] = {{"||", OP_LOR}};
+
+    return parse_level(ps, ops, 1, parse_land);
+}
+
+int acorn_expr_parse(const char *text, acorn_expr_t *out)
+{
+    parser_t ps;
+
+    memset(out, 0, sizeof *out);
+    ps.p = text;
+    ps.start = text;
+    ps.e = out;
+    ps.error = 0;
+    out->root = (uint8_t)parse_or(&ps);
+    skip_space(&ps);
+    if (ps.error == 0 && *ps.p != '\0')
+    {
+        fail(&ps);
+    }
+    return ps.error;
+}
+
+static uint32_t eval_node(const acorn_expr_t *e, int i,
+                          const acorn_debug_ctx_t *c)
+{
+    const acorn_expr_node_t *n = &e->node[i];
+    uint32_t l = 0;
+    uint32_t r = 0;
+
+    switch (n->op)
+    {
+    case OP_NUM: return n->value;
+    case OP_A: return c->a;
+    case OP_X: return c->x;
+    case OP_Y: return c->y;
+    case OP_S: return c->s;
+    case OP_PC: return c->pc;
+    case OP_P: return c->p;
+    case OP_LAND:
+        return eval_node(e, n->left, c) != 0 && eval_node(e, n->right, c) != 0;
+    case OP_LOR:
+        return eval_node(e, n->left, c) != 0 || eval_node(e, n->right, c) != 0;
+    default: break;
+    }
+    l = eval_node(e, n->left, c);
+    if (n->op >= OP_ADD)
+    {
+        r = eval_node(e, n->right, c);
+    }
+    switch (n->op)
+    {
+    case OP_PEEK:
+        return c->peek != NULL ? c->peek(c->user, (uint16_t)l) : 0u;
+    case OP_NOT: return l == 0;
+    case OP_COMPL: return ~l;
+    case OP_NEG: return (uint32_t)0 - l;
+    case OP_ADD: return l + r;
+    case OP_SUB: return l - r;
+    case OP_AND: return l & r;
+    case OP_XOR: return l ^ r;
+    case OP_OR: return l | r;
+    case OP_EQ: return l == r;
+    case OP_NE: return l != r;
+    case OP_LT: return l < r;
+    case OP_GT: return l > r;
+    case OP_LE: return l <= r;
+    default: return l >= r;
+    }
+}
+
+uint32_t acorn_expr_eval(const acorn_expr_t *e, const acorn_debug_ctx_t *ctx)
+{
+    return eval_node(e, e->root, ctx);
+}
+
+void acorn_debug_init(acorn_debug_t *d)
+{
+    memset(d, 0, sizeof *d);
+    d->next_id = 1;
+}
+
+static void set_bits(uint8_t *bits, uint16_t addr, uint32_t len)
+{
+    for (uint32_t i = 0; i < len; i++)
+    {
+        uint16_t a = (uint16_t)(addr + i);
+
+        bits[a >> 3] = (uint8_t)(bits[a >> 3] | (1u << (a & 7u)));
+    }
+}
+
+/* Rebuild the bitmaps and the armed count from the tables. */
+static void rebuild(acorn_debug_t *d)
+{
+    int n = 0;
+
+    memset(d->exec_bits, 0, sizeof d->exec_bits);
+    memset(d->read_bits, 0, sizeof d->read_bits);
+    memset(d->write_bits, 0, sizeof d->write_bits);
+    for (int i = 0; i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
+    {
+        if (d->bp[i].id != 0 && d->bp[i].enabled != 0)
+        {
+            set_bits(d->exec_bits, d->bp[i].addr, 1);
+            n++;
+        }
+    }
+    for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+    {
+        const acorn_watchpoint_t *w = &d->watch[i];
+
+        if (w->id == 0 || w->enabled == 0)
+        {
+            continue;
+        }
+        if ((w->kind & ACORN_WATCH_READ) != 0)
+        {
+            set_bits(d->read_bits, w->addr, w->len);
+        }
+        if ((w->kind & ACORN_WATCH_WRITE) != 0)
+        {
+            set_bits(d->write_bits, w->addr, w->len);
+        }
+        n++;
+    }
+    d->active = n + d->run_requests;
+}
+
+void acorn_debug_set_run_requests(acorn_debug_t *d, int count)
+{
+    d->run_requests = count;
+    rebuild(d);
+}
+
+int acorn_debug_bp_add(acorn_debug_t *d, uint16_t addr, int bank,
+                       const char *cond, int temp, uint32_t ignore)
+{
+    acorn_breakpoint_t *b = NULL;
+
+    if (bank < -1 || bank > 15)
+    {
+        return ACORN_DEBUG_E_ARG;
+    }
+    for (int i = 0; i < ACORN_DEBUG_MAX_BREAKPOINTS && b == NULL; i++)
+    {
+        if (d->bp[i].id == 0)
+        {
+            b = &d->bp[i];
+        }
+    }
+    if (b == NULL)
+    {
+        return ACORN_DEBUG_E_FULL;
+    }
+    memset(b, 0, sizeof *b);
+    if (cond != NULL && cond[0] != '\0')
+    {
+        if (strlen(cond) >= ACORN_DEBUG_MAX_COND ||
+            acorn_expr_parse(cond, &b->expr) != 0)
+        {
+            return ACORN_DEBUG_E_EXPR;
+        }
+        strcpy(b->cond, cond);
+        b->has_cond = 1;
+    }
+    b->id = d->next_id++;
+    b->addr = addr;
+    b->bank = bank;
+    b->enabled = 1;
+    b->temp = temp != 0;
+    b->ignore = ignore;
+    rebuild(d);
+    return b->id;
+}
+
+int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
+                          int kind, int rom_only, int bank, uint32_t ignore)
+{
+    acorn_watchpoint_t *w = NULL;
+
+    if (len == 0 || (uint32_t)addr + len > 0x10000u ||
+        (kind & ~(ACORN_WATCH_READ | ACORN_WATCH_WRITE)) != 0 || kind == 0 ||
+        bank < -1 || bank > 15)
+    {
+        return ACORN_DEBUG_E_ARG;
+    }
+    for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS && w == NULL; i++)
+    {
+        if (d->watch[i].id == 0)
+        {
+            w = &d->watch[i];
+        }
+    }
+    if (w == NULL)
+    {
+        return ACORN_DEBUG_E_FULL;
+    }
+    memset(w, 0, sizeof *w);
+    w->id = d->next_id++;
+    w->addr = addr;
+    w->len = len;
+    w->kind = (uint8_t)kind;
+    w->rom_only = rom_only != 0;
+    w->bank = bank;
+    w->enabled = 1;
+    w->ignore = ignore;
+    rebuild(d);
+    return w->id;
+}
+
+int acorn_debug_delete(acorn_debug_t *d, int id)
+{
+    for (int i = 0; id > 0 && i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
+    {
+        if (d->bp[i].id == id)
+        {
+            memset(&d->bp[i], 0, sizeof d->bp[i]);
+            rebuild(d);
+            return ACORN_DEBUG_OK;
+        }
+    }
+    for (int i = 0; id > 0 && i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+    {
+        if (d->watch[i].id == id)
+        {
+            memset(&d->watch[i], 0, sizeof d->watch[i]);
+            rebuild(d);
+            return ACORN_DEBUG_OK;
+        }
+    }
+    return ACORN_DEBUG_E_NONE;
+}
+
+void acorn_debug_clear(acorn_debug_t *d)
+{
+    memset(d->bp, 0, sizeof d->bp);
+    memset(d->watch, 0, sizeof d->watch);
+    d->ring_count = 0;
+    rebuild(d);
+}
+
+int acorn_debug_enable(acorn_debug_t *d, int id, int on)
+{
+    for (int i = 0; id > 0 && i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
+    {
+        if (d->bp[i].id == id)
+        {
+            d->bp[i].enabled = on != 0;
+            rebuild(d);
+            return ACORN_DEBUG_OK;
+        }
+    }
+    for (int i = 0; id > 0 && i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+    {
+        if (d->watch[i].id == id)
+        {
+            d->watch[i].enabled = on != 0;
+            rebuild(d);
+            return ACORN_DEBUG_OK;
+        }
+    }
+    return ACORN_DEBUG_E_NONE;
+}
+
+const acorn_breakpoint_t *acorn_debug_bp_at(const acorn_debug_t *d, int index)
+{
+    for (int i = 0; i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
+    {
+        if (d->bp[i].id != 0 && index-- == 0)
+        {
+            return &d->bp[i];
+        }
+    }
+    return NULL;
+}
+
+const acorn_watchpoint_t *acorn_debug_watch_at(const acorn_debug_t *d,
+                                               int index)
+{
+    for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS; i++)
+    {
+        if (d->watch[i].id != 0 && index-- == 0)
+        {
+            return &d->watch[i];
+        }
+    }
+    return NULL;
+}
+
+int acorn_debug_exec_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+{
+    int stop = 0;
+
+    for (int i = 0; i < ACORN_DEBUG_MAX_BREAKPOINTS && stop == 0; i++)
+    {
+        acorn_breakpoint_t *b = &d->bp[i];
+
+        if (b->id == 0 || b->enabled == 0 || b->addr != ctx->pc)
+        {
+            continue;
+        }
+        if (b->bank >= 0 && ctx->pc >= 0x8000u && ctx->pc < 0xC000u &&
+            b->bank != ctx->rom_slot)
+        {
+            continue;
+        }
+        if (b->has_cond != 0 && acorn_expr_eval(&b->expr, ctx) == 0)
+        {
+            continue;
+        }
+        b->hits++;
+        if (b->ignore != 0)
+        {
+            b->ignore--;
+            continue;
+        }
+        stop = b->id;
+        if (b->temp != 0)
+        {
+            memset(b, 0, sizeof *b);
+            rebuild(d);
+        }
+    }
+    return stop;
+}
+
+int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
+                          uint16_t addr, int write, uint8_t value)
+{
+    int stop = 0;
+    unsigned want = write != 0 ? ACORN_WATCH_WRITE : ACORN_WATCH_READ;
+
+    for (int i = 0; i < ACORN_DEBUG_MAX_WATCHPOINTS && stop == 0; i++)
+    {
+        acorn_watchpoint_t *w = &d->watch[i];
+
+        if (w->id == 0 || w->enabled == 0 || (w->kind & want) == 0 ||
+            addr < w->addr || (uint32_t)addr >= (uint32_t)w->addr + w->len)
+        {
+            continue;
+        }
+        if (w->rom_only != 0 && ctx->pc < 0x8000u)
+        {
+            continue;
+        }
+        if (w->bank >= 0 && w->bank != ctx->rom_slot)
+        {
+            continue;
+        }
+        w->hits++;
+        if (w->ignore != 0)
+        {
+            w->ignore--;
+            continue;
+        }
+        stop = w->id;
+        d->ring[d->ring_count % ACORN_DEBUG_WATCH_RING] =
+            (acorn_watch_hit_t){w->id, addr, ctx->pc, value, (uint8_t)write};
+        d->ring_count++;
+    }
+    return stop;
+}
+
+int acorn_debug_watch_recent(const acorn_debug_t *d, acorn_watch_hit_t *out,
+                             int cap)
+{
+    uint32_t have = d->ring_count < ACORN_DEBUG_WATCH_RING
+                        ? d->ring_count
+                        : ACORN_DEBUG_WATCH_RING;
+    int n = 0;
+
+    for (uint32_t i = 0; i < have && n < cap; i++)
+    {
+        out[n++] = d->ring[(d->ring_count - have + i) % ACORN_DEBUG_WATCH_RING];
+    }
+    return n;
+}
