@@ -25,14 +25,14 @@ static void test_defaults(void)
 
     bbc_config_defaults(&c);
     CHECK(c.machine == BBC_MODEL_B);
-    CHECK(strcmp(b->system_rom, "OS12.ROM") == 0);
+    CHECK(strcmp(b->system_rom, "roms/OS12.ROM") == 0);
     CHECK(b->slot[15].kind == BBC_SLOT_ROM &&
-          strcmp(b->slot[15].path, "BASIC2.ROM") == 0);
+          strcmp(b->slot[15].path, "roms/BASIC2.ROM") == 0);
     CHECK(b->slot[14].kind == BBC_SLOT_ROM);
     CHECK(b->slot[4].kind == BBC_SLOT_EMPTY);
-    CHECK(strcmp(m->system_rom, "MOS320.ROM") == 0);
+    CHECK(strcmp(m->system_rom, "roms/MOS320.ROM") == 0);
     CHECK(m->slot[4].kind == BBC_SLOT_RAM && m->slot[7].kind == BBC_SLOT_RAM);
-    CHECK(strcmp(c.model[BBC_MODEL_BPLUS].system_rom, "BPOS2.ROM") == 0);
+    CHECK(strcmp(c.model[BBC_MODEL_BPLUS].system_rom, "roms/BPOS2.ROM") == 0);
     CHECK(c.model[BBC_MODEL_BPLUS].slot[14].kind == BBC_SLOT_ROM);
     CHECK(c.model[BBC_MODEL_BPLUS].slot[15].kind == BBC_SLOT_EMPTY);
     CHECK(bbc_config_slot_builtin(BBC_MODEL_BPLUS, 15) == NULL);
@@ -118,7 +118,7 @@ static void test_parse(void)
     CHECK(strcmp(c.mmb.path, "mmc/BEEB.MMB") == 0);
     CHECK(c.mmb.write_protect == 1);
     CHECK(strcmp(b->system_rom, "roms/BBC B/os12.rom") == 0);
-    CHECK(strcmp(b->font_rom, "SAA5050.ROM") == 0);
+    CHECK(strcmp(b->font_rom, "roms/SAA5050.ROM") == 0);
     CHECK(strcmp(b->slot[15].path, "roms/basic2.rom") == 0);
     CHECK(b->slot[9].kind == BBC_SLOT_RAM);
     /* The section lists every filled slot, so DNFS has gone. */
@@ -126,7 +126,7 @@ static void test_parse(void)
     CHECK(c.model[BBC_MODEL_MASTER128].slot[4].kind == BBC_SLOT_RAM);
     CHECK(c.model[BBC_MODEL_BPLUS].slot[13].kind == BBC_SLOT_ROM);
     CHECK(c.model[BBC_MODEL_BPLUS].slot[14].kind == BBC_SLOT_EMPTY);
-    CHECK(strcmp(c.model[BBC_MODEL_BPLUS].system_rom, "BPOS2.ROM") == 0);
+    CHECK(strcmp(c.model[BBC_MODEL_BPLUS].system_rom, "roms/BPOS2.ROM") == 0);
     CHECK(bbc_config_parse(&c, "machine = BPlus\n", 16) == 0);
     CHECK(c.machine == BBC_MODEL_BPLUS);
 }
@@ -153,8 +153,8 @@ static void test_long_lines(void)
     /* A shorter value over a default leaves nothing of it behind. */
     bbc_config_defaults(&a);
     bbc_config_defaults(&b);
-    strcpy(ini, "[modelb]\nsystem_rom = OS.ROM\nslot15 = BASIC2.ROM\n"
-                "slot14 = DNFS.ROM\n");
+    strcpy(ini, "[modelb]\nsystem_rom = OS.ROM\nslot15 = roms/BASIC2.ROM\n"
+                "slot14 = roms/DNFS.ROM\n");
     CHECK(bbc_config_parse(&b, ini, strlen(ini)) == 0);
     strcpy(a.model[BBC_MODEL_B].system_rom, "OS.ROM");
     CHECK(memcmp(&a, &b, sizeof(a)) != 0);
@@ -207,11 +207,11 @@ typedef struct {
 } fake_file_t;
 
 static const fake_file_t k_files[] = {
-    {"OS12.ROM", 16384, 0xC0},
-    {"BASIC2.ROM", 16384, 0x42},
+    {"roms/OS12.ROM", 16384, 0xC0},
+    {"roms/BASIC2.ROM", 16384, 0x42},
     {"half.rom", 8192, 0x88},
-    {"BPOS2.ROM", 32768, 0xB0},
-    {"DFS223.ROM", 16384, 0x23},
+    {"roms/BPOS2.ROM", 32768, 0xB0},
+    {"roms/DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
     {"nvram/modelb-8000.bin", 16384, 0x5A},
 };
@@ -277,7 +277,7 @@ static void test_build(void)
     c.machine = BBC_MODEL_MASTER128;
     CHECK(bbc_config_build(&c, m, &io) == -1);
     CHECK(notes.notes == 1 &&
-          strcmp(notes.last, "cannot read system ROM MOS320.ROM") == 0);
+          strcmp(notes.last, "cannot read system ROM roms/MOS320.ROM") == 0);
     strcpy(c.model[BBC_MODEL_MASTER128].system_rom, "half.rom");
     CHECK(bbc_config_build(&c, m, &io) == -1);
     CHECK(strcmp(notes.last, "half.rom is not a system ROM") == 0);
@@ -413,7 +413,7 @@ static void test_cart_build(void)
     bbc_config_defaults(&c);
     c.machine = BBC_MODEL_ELECTRON;
     e = &c.model[BBC_MODEL_ELECTRON];
-    strcpy(e->system_rom, "OS12.ROM");
+    strcpy(e->system_rom, "roms/OS12.ROM");
     e->expansions = 0;
     for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
     {
@@ -428,7 +428,7 @@ static void test_cart_build(void)
     notes.notes = 0;
     e->expansions = ELK_EXP_PLUS1;
     strcpy(e->cart[1].id, "romcart");
-    strcpy(e->cart[1].rom, "BASIC2.ROM");
+    strcpy(e->cart[1].rom, "roms/BASIC2.ROM");
     strcpy(e->slot[3].path, "half.rom");
     e->slot[3].kind = BBC_SLOT_ROM;
     CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
@@ -453,7 +453,7 @@ static void test_cart_build(void)
     memset(e->cart, 0, sizeof(e->cart));
     e->slot[13].kind = BBC_SLOT_EMPTY;
     strcpy(e->cart[0].id, "elksdp1");
-    strcpy(e->cart[0].rom, "BASIC2.ROM");
+    strcpy(e->cart[0].rom, "roms/BASIC2.ROM");
     strcpy(e->cart[1].id, "elksdp1");
     notes.notes = 0;
     CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
@@ -509,7 +509,7 @@ static void test_master_cart_build(void)
     bbc_config_defaults(&c);
     c.machine = BBC_MODEL_MASTER128;
     mm = &c.model[BBC_MODEL_MASTER128];
-    strcpy(mm->system_rom, "BPOS2.ROM");
+    strcpy(mm->system_rom, "roms/BPOS2.ROM");
     mm->font_rom[0] = '\0';
     for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
     {
@@ -530,7 +530,7 @@ static void test_master_cart_build(void)
     memset(mm->cart, 0, sizeof(mm->cart));
     mm->slot[1].kind = BBC_SLOT_EMPTY;
     strcpy(mm->cart[1].id, "romcart");
-    strcpy(mm->cart[1].rom, "BASIC2.ROM");
+    strcpy(mm->cart[1].rom, "roms/BASIC2.ROM");
     CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
     bbc_machine_destroy(m);
 }

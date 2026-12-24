@@ -54,12 +54,19 @@ static const fake_entry_t k_card[] = {
 };
 
 static int lists;
+static int software_folders;
 
 static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
                      void *list)
 {
+    int found = 0;
+
     (void)context;
     lists++;
+    if (software_folders && strncmp(folder, "software/", 9) == 0) {
+        add(list, "x.ssd", 0, 0);
+        return 0;
+    }
     if (strstr(folder, "broken") != NULL) {
         return -1;
     }
@@ -75,9 +82,10 @@ static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
     for (size_t i = 0; i < sizeof(k_card) / sizeof(k_card[0]); i++) {
         if (strcmp(k_card[i].folder, folder) == 0) {
             add(list, k_card[i].name, k_card[i].is_dir, k_card[i].size);
+            found = 1;
         }
     }
-    return 0;
+    return found || folder[0] == '\0' ? 0 : -1;
 }
 
 /* A sideways ROM header, and an operating system, as the scan knows them. */
@@ -493,6 +501,17 @@ static void test_disc_browse(void)
     CHECK(go_nth("Attach disc image", 2));
     CHECK(on_row("(none)"));
     CHECK(go_nth("Write protect", 2) && cursor_mark() == BBC_GLYPH_BOX);
+}
+
+static void test_software_folder(void)
+{
+    /* With a software folder on the card, the browser opens there. */
+    open_menu();
+    software_folders = 1;
+    choose("Disc drives");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Folder: /software/discs"));
+    software_folders = 0;
 }
 
 static void test_bad_folders(void)
@@ -1314,6 +1333,7 @@ int main(void)
     test_insert_rom();
     test_compatibility();
     test_apply_without_scan();
+    test_software_folder();
     test_busy();
     test_rom_index();
     test_incompatible_configured();

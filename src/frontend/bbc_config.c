@@ -20,10 +20,25 @@ static void set_path(char *dst, const char *src)
     memcpy(dst, src, len);
 }
 
+/* A ROM of the standard set, in the ROM folder. */
+static void set_standard(char *to, const char *name)
+{
+    char path[BBC_CONFIG_PATH_MAX];
+
+    (void)bbc_snprintf(path, sizeof(path), "%s/%s", BBC_CONFIG_ROM_FOLDER, name);
+    set_path(to, path);
+}
+
 static void set_rom(bbc_config_model_t *m, int slot, const char *path)
 {
     m->slot[slot].kind = BBC_SLOT_ROM;
     set_path(m->slot[slot].path, path);
+}
+
+static void set_standard_rom(bbc_config_model_t *m, int slot, const char *name)
+{
+    m->slot[slot].kind = BBC_SLOT_ROM;
+    set_standard(m->slot[slot].path, name);
 }
 
 void bbc_config_defaults(bbc_config_t *config)
@@ -37,18 +52,18 @@ void bbc_config_defaults(bbc_config_t *config)
     config->net.remote = 1;
     set_path(config->net.hostname, "acorn");
     set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
-    set_path(b->system_rom, "OS12.ROM");
-    set_path(b->font_rom, "SAA5050.ROM");
-    set_rom(b, 15, "BASIC2.ROM");
-    set_rom(b, 14, "DNFS.ROM");
+    set_standard(b->system_rom, "OS12.ROM");
+    set_standard(b->font_rom, "SAA5050.ROM");
+    set_standard_rom(b, 15, "BASIC2.ROM");
+    set_standard_rom(b, 14, "DNFS.ROM");
     /* MOS 2.00 and BASIC in one 32 KB ROM; BASIC lands in slot 15. */
-    set_path(p->system_rom, "BPOS2.ROM");
-    set_path(p->font_rom, "SAA5050.ROM");
-    set_rom(p, 14, "DFS223.ROM");
+    set_standard(p->system_rom, "BPOS2.ROM");
+    set_standard(p->font_rom, "SAA5050.ROM");
+    set_standard_rom(p, 14, "DFS223.ROM");
     /* OS 1.00 and BASIC 2 in one 32 KB ROM. */
-    set_path(config->model[BBC_MODEL_ELECTRON].system_rom, "ELECTRON.ROM");
-    set_path(m->system_rom, "MOS320.ROM");
-    set_path(m->font_rom, "SAA5050.ROM");
+    set_standard(config->model[BBC_MODEL_ELECTRON].system_rom, "ELECTRON.ROM");
+    set_standard(m->system_rom, "MOS320.ROM");
+    set_standard(m->font_rom, "SAA5050.ROM");
     for (int slot = 4; slot <= 7; slot++)
     {
         m->slot[slot].kind = BBC_SLOT_RAM;

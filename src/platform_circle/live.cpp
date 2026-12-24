@@ -1112,10 +1112,37 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
 
 static char s_build_note[BBC_MENU_COLS + 1];
 
+/* A ROM file. A card laid out the other way still works: a name in the ROM
+ * folder is looked for at the root, and a bare name in the ROM folder. */
+static uint8_t *rom_read_file(const char *path, size_t *size)
+{
+    const char *folder = s_config.rom_folder[0] != '\0' ? s_config.rom_folder
+                                                        : BBC_CONFIG_ROM_FOLDER;
+    size_t n = strlen(folder);
+    char other[BBC_CONFIG_PATH_MAX];
+    uint8_t *file = bbc_circle_read_file(path, size);
+
+    if (file != nullptr) {
+        return file;
+    }
+    if (strncmp(path, folder, n) == 0 && path[n] == '/') {
+        bbc_snprintf(other, sizeof(other), "%s", path + n + 1);
+    } else if (strchr(path, '/') == nullptr) {
+        bbc_snprintf(other, sizeof(other), "%s/%s", folder, path);
+    } else {
+        return nullptr;
+    }
+    file = bbc_circle_read_file(other, size);
+    if (file != nullptr) {
+        log_line("rom: %s found as %s", path, other);
+    }
+    return file;
+}
+
 static uint8_t *card_read(void *context, const char *path, size_t *size)
 {
     (void)context;
-    return bbc_circle_read_file(path, size);
+    return rom_read_file(path, size);
 }
 
 static void card_note(void *context, const char *text)
@@ -1202,7 +1229,7 @@ static int card_read(void *context, const char *path, uint8_t *buf,
                      size_t cap, size_t *len)
 {
     size_t size = 0;
-    uint8_t *file = bbc_circle_read_file(path, &size);
+    uint8_t *file = rom_read_file(path, &size);
 
     (void)context;
     if (file == nullptr) {

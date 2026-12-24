@@ -742,9 +742,16 @@ static void browse(bbc_menu_t *menu, int target)
         memcpy(folder, path, n);
         folder[n] = '\0';
     }
-    else
+    else if (menu->folder[0] != '\0')
     {
         set_text(folder, sizeof(folder), menu->folder);
+    }
+    else
+    {
+        /* The first time: where the card keeps this kind of file. */
+        (void)bbc_snprintf(folder, sizeof(folder), "%s/%s",
+                           BBC_CONFIG_SOFTWARE_FOLDER,
+                           target == T_MMB ? "mmc" : "discs");
     }
     if (load_folder(menu, folder) != 0 && load_folder(menu, "") != 0)
     {
@@ -1090,8 +1097,8 @@ static int pick_wanted(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
 }
 
 /* The scanned ROM at path, if the scan found it. */
-static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
-                                            const char *path)
+static const bbc_romscan_entry_t *scan_exact(const bbc_menu_t *menu,
+                                             const char *path)
 {
     for (int i = 0; menu->scan != NULL && i < menu->scan->count; i++)
     {
@@ -1099,6 +1106,32 @@ static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
         {
             return &menu->scan->entry[i];
         }
+    }
+    return NULL;
+}
+
+/* The path may name the ROM as the other card layout does, with or without
+ * the ROM folder in front, as the platform reads it. */
+static const bbc_romscan_entry_t *scan_find(const bbc_menu_t *menu,
+                                            const char *path)
+{
+    const char *folder = rom_root(menu);
+    size_t n = strlen(folder);
+    char other[BBC_CONFIG_PATH_MAX];
+    const bbc_romscan_entry_t *e = scan_exact(menu, path);
+
+    if (e != NULL)
+    {
+        return e;
+    }
+    if (strncmp(path, folder, n) == 0 && path[n] == '/')
+    {
+        return scan_exact(menu, path + n + 1);
+    }
+    if (strchr(path, '/') == NULL)
+    {
+        (void)bbc_snprintf(other, sizeof(other), "%s/%s", folder, path);
+        return scan_exact(menu, other);
     }
     return NULL;
 }

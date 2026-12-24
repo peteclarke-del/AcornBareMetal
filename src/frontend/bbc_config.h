@@ -49,6 +49,8 @@
 #define BBC_CONFIG_MODELS 4
 #define BBC_CONFIG_DRIVES 2
 #define BBC_CONFIG_ROM_FOLDER "roms"
+/* Where the browser starts for discs ("discs"), tapes and the MMB ("mmc"). */
+#define BBC_CONFIG_SOFTWARE_FOLDER "software"
 
 typedef enum
 {
