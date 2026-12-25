@@ -666,10 +666,10 @@ fit are noted and left out of the build.
 ## 4. Tube and coprocessors
 
 The Tube ULA has four byte registers in each direction, each with status and
-control bits. Register 1 from parasite to host is a 20-byte FIFO. Registers 3
+control bits. Register 1 from parasite to host is a 24-byte FIFO. Registers 3
 and 4 have special two-byte and interrupt behaviour. The host side is at
 `&FEE0-&FEE7`; control bits are set with bit 7 and cleared with bit 7 clear.
-Parasite reset is active high through the control register. The host tests for
+Parasite reset is held while the P control bit is set and released when it is cleared. The host tests for
 a Tube by trying to change the control bits. That probe must work when a
 coprocessor is configured and fail cleanly when none is fitted.
 

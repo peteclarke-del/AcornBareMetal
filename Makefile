@@ -77,6 +77,7 @@ SDCARD_TEST_BIN := $(BUILD_DIR)/sdcard-test
 SDCARD_SCRATCH ?= $(BUILD_DIR)/sdcard-scratch
 VIA_TEST_BIN := $(BUILD_DIR)/via-test
 VIA6522_TEST_BIN := $(BUILD_DIR)/via6522-test
+TUBE_ULA_TEST_BIN := $(BUILD_DIR)/tube-ula-test
 KEYQ_BBC_BIN := $(BUILD_DIR)/keyq-bbc-test
 KEYQ_ELK_BIN := $(BUILD_DIR)/keyq-elk-test
 KEYQ_BIN := $(BUILD_DIR)/keyq-test
@@ -133,7 +134,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -156,7 +157,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -524,6 +525,13 @@ via6522: $(VIA6522_TEST_BIN)
 $(VIA6522_TEST_BIN): test/emulator/shared/via6522_test.c src/emulator/shared/via6522.c src/emulator/shared/via6522.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via6522_test.c src/emulator/shared/via6522.c -o $@ $(LDFLAGS)
+
+tubeula: $(TUBE_ULA_TEST_BIN)
+	$(TUBE_ULA_TEST_BIN)
+
+$(TUBE_ULA_TEST_BIN): test/emulator/shared/tube_ula_test.c src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_ula_test.c src/emulator/shared/tube_ula.c -o $@ $(LDFLAGS)
 
 keyq: $(KEYQ_BIN) $(KEYQ_BBC_BIN) $(KEYQ_ELK_BIN)
 	$(KEYQ_BIN)
