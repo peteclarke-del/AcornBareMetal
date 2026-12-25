@@ -690,12 +690,26 @@ static int check_usb_hid(char *detail, size_t cap)
     return 1;
 }
 
-/* Work for core 3 while the live machine runs: each function is called over
- * and over until the cores are released; core 3 waits for an event when
- * none of them had anything to do. */
-#define WORKERS_MAX 4
-static bbc_circle_worker_fn s_workers[WORKERS_MAX];
-static volatile int s_worker_count;
+/* Work for the secondary cores while the live machine runs: each active
+ * entry is called over and over by its core until the cores are released; a
+ * core waits for an event when none of its entries had anything to do. An
+ * entry is claimed FREE to ACTIVE with its fields written first, and removed
+ * ACTIVE to DISABLED to FREE once the core has finished a pass that did not
+ * see it active. */
+#define WORKERS_MAX 8
+enum { WORKER_FREE, WORKER_ACTIVE, WORKER_DISABLED };
+
+typedef struct
+{
+    bbc_circle_worker_fn fn;
+    bbc_circle_worker_ctx_fn cfn;
+    void *ctx;
+    unsigned core;
+    volatile int state;
+} worker_t;
+
+static worker_t s_workers[WORKERS_MAX];
+static volatile unsigned s_worker_pass[4];
 
 #ifdef ARM_ALLOW_MULTI_CORE
 static volatile int s_mc_go = 0;
@@ -722,13 +736,17 @@ public:
         while (AtomicGet(&s_mc_go) == 0) {
             int busy = 0;
 
-            if (nCore == 3u) {
-                int count = __atomic_load_n(&s_worker_count, __ATOMIC_ACQUIRE);
+            for (int i = 0; i < WORKERS_MAX; i++) {
+                worker_t *w = &s_workers[i];
 
-                for (int i = 0; i < count; i++) {
-                    busy |= s_workers[i]();
+                if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) !=
+                        WORKER_ACTIVE ||
+                    w->core != nCore) {
+                    continue;
                 }
+                busy |= w->cfn != nullptr ? w->cfn(w->ctx) : w->fn();
             }
+            __atomic_add_fetch(&s_worker_pass[nCore], 1u, __ATOMIC_RELEASE);
             if (!busy) {
                 WaitForEvent();
             }
@@ -747,22 +765,81 @@ public:
 static CProofMultiCore *s_pMultiCore = nullptr;
 #endif
 
-extern "C" int bbc_circle_add_worker(bbc_circle_worker_fn fn)
+static int add_worker(unsigned core, bbc_circle_worker_fn fn,
+                       bbc_circle_worker_ctx_fn cfn, void *ctx)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
-    int count = s_worker_count;
-
-    if (!s_mc_ok || count >= WORKERS_MAX) {
+    if (!s_mc_ok || core < 1u || core > 3u) {
         return -1;
     }
-    s_workers[count] = fn;
-    __atomic_store_n(&s_worker_count, count + 1, __ATOMIC_RELEASE);
+    for (int i = 0; i < WORKERS_MAX; i++) {
+        worker_t *w = &s_workers[i];
+        int expect = WORKER_FREE;
+
+        /* A slot is claimed by moving it to DISABLED, which no core runs. */
+        if (!__atomic_compare_exchange_n(&w->state, &expect, WORKER_DISABLED, 0,
+                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+            continue;
+        }
+        w->fn = fn;
+        w->cfn = cfn;
+        w->ctx = ctx;
+        w->core = core;
+        __atomic_store_n(&w->state, WORKER_ACTIVE, __ATOMIC_RELEASE);
+        DataSyncBarrier();
+        SendEvent();
+        return i;
+    }
+    return -1;
+#else
+    (void)core;
+    (void)fn;
+    (void)cfn;
+    (void)ctx;
+    return -1;
+#endif
+}
+
+extern "C" int bbc_circle_add_worker(bbc_circle_worker_fn fn)
+{
+    return add_worker(3u, fn, nullptr, nullptr) >= 0 ? 0 : -1;
+}
+
+extern "C" int bbc_circle_add_worker_on(unsigned core,
+                                        bbc_circle_worker_ctx_fn fn, void *ctx)
+{
+    return add_worker(core, nullptr, fn, ctx);
+}
+
+extern "C" void bbc_circle_remove_worker(int handle)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    worker_t *w;
+    unsigned core;
+    unsigned seen;
+    uint64_t start;
+
+    if (handle < 0 || handle >= WORKERS_MAX) {
+        return;
+    }
+    w = &s_workers[handle];
+    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != WORKER_ACTIVE) {
+        return;
+    }
+    core = w->core;
+    __atomic_store_n(&w->state, WORKER_DISABLED, __ATOMIC_RELEASE);
     DataSyncBarrier();
     SendEvent();
-    return 0;
+    /* Two passes of the owning core: one may have been inside the call. */
+    seen = __atomic_load_n(&s_worker_pass[core], __ATOMIC_ACQUIRE);
+    start = (uint64_t)CTimer::GetClockTicks64();
+    while (__atomic_load_n(&s_worker_pass[core], __ATOMIC_ACQUIRE) - seen < 2u &&
+           (uint64_t)CTimer::GetClockTicks64() - start < 50000u) {
+        SendEvent();
+    }
+    __atomic_store_n(&w->state, WORKER_FREE, __ATOMIC_RELEASE);
 #else
-    (void)fn;
-    return -1;
+    (void)handle;
 #endif
 }
 

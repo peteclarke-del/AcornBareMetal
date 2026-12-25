@@ -128,11 +128,20 @@ int bbc_circle_wclose(int commit);
 /* Run fn on core 3 while the live machine runs. It is called repeatedly
  * until the image finishes and returns non-zero when it found work, so that
  * core 3 sleeps once every worker is idle; bbc_circle_wake_worker sends the
- * event that wakes it. Up to four workers. -1 when the secondary cores are
+ * event that wakes it. -1 when the secondary cores are
  * not running. */
 typedef int (*bbc_circle_worker_fn)(void);
 int bbc_circle_add_worker(bbc_circle_worker_fn fn);
 void bbc_circle_wake_worker(void);
+
+/* The same on any secondary core (1 to 3), with a context pointer. Up to
+ * eight workers. Returns a handle, or -1. bbc_circle_remove_worker returns
+ * once the core is no longer inside the function (or after 50 ms), so the
+ * caller may then free what ctx points to. */
+typedef int (*bbc_circle_worker_ctx_fn)(void *ctx);
+int bbc_circle_add_worker_on(unsigned core, bbc_circle_worker_ctx_fn fn,
+                             void *ctx);
+void bbc_circle_remove_worker(int handle);
 
 /* Run one platform proof hook.
  * Return 1 for PASS, 0 for FAIL and -1 for NOT RUN. */

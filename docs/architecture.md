@@ -959,6 +959,12 @@ Core 3 handles everything that can block on wall-clock or file I/O:
 - Logging, telemetry and persistent CMOS writes.
 - Encoding remote display updates (section 7.7).
 
+Work reaches the secondary cores through a table of eight workers
+(`bbc_circle_add_worker_on` names the core and a context pointer;
+`bbc_circle_add_worker` means core 3). A core calls its workers in a loop and
+sleeps until an event when none found work. Removing a worker waits for two
+passes of its core, so the caller can then free what the context points to.
+
 No file operation runs on core 0. A WD1770 or SCSI command is turned into a
 sector request. Core 3 completes it asynchronously and posts a completion with
 an emulated bus time. Core 0 raises the controller interrupt when the
