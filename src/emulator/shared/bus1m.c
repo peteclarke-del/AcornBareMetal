@@ -15,7 +15,18 @@ struct bus1m
     uint8_t select;
     uint8_t page_high;
     uint8_t page_low;
+    /* Sound rendered by another core, one chunk behind the machine. */
+    int audio_async;
+    void (*wake)(void *);
+    void *wake_ctx;
+    int job_state;        /* JOB_*, shared with the worker */
+    unsigned job_frames;
+    int32_t job_mix[2 * BUS1M_AUDIO_CHUNK];
 };
+
+enum { JOB_IDLE, JOB_POSTED, JOB_RUNNING, JOB_DONE };
+
+static void job_settle(bus1m_t *b);
 
 bus1m_t *bus1m_create(unsigned window_kind)
 {
@@ -34,6 +45,7 @@ void bus1m_destroy(bus1m_t *b)
     {
         return;
     }
+    job_settle(b);
     for (int i = 0; i < b->count; i++)
     {
         if (b->dev[i].destroy != NULL)
@@ -281,6 +293,115 @@ int bus1m_has_audio(const bus1m_t *b)
     return 0;
 }
 
+static int job_claim(bus1m_t *b)
+{
+    int want = JOB_POSTED;
+
+    return __atomic_compare_exchange_n(&b->job_state, &want, JOB_RUNNING, 0,
+                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+
+static void job_run(bus1m_t *b)
+{
+    bus1m_audio(b, b->job_mix, b->job_frames);
+    __atomic_store_n(&b->job_state, JOB_DONE, __ATOMIC_RELEASE);
+}
+
+/* Finish any job in flight: run it here if the worker has not started it,
+ * else wait for the worker. Leaves the state DONE or IDLE. */
+static void job_settle(bus1m_t *b)
+{
+    if (job_claim(b))
+    {
+        job_run(b);
+    }
+    while (__atomic_load_n(&b->job_state, __ATOMIC_ACQUIRE) == JOB_RUNNING)
+    {
+    }
+}
+
+static int16_t clamp16(int32_t v)
+{
+    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+}
+
+size_t bus1m_audio_mix(bus1m_t *b, const int16_t *mono, size_t n, int16_t *lr,
+                       size_t cap)
+{
+    size_t out = 0;
+
+    if (n > BUS1M_AUDIO_CHUNK)
+    {
+        n = BUS1M_AUDIO_CHUNK;
+    }
+    if (!b->audio_async)
+    {
+        for (size_t i = 0; i < n; i++)
+        {
+            b->job_mix[2 * i] = b->job_mix[2 * i + 1] = mono[i];
+        }
+        bus1m_audio(b, b->job_mix, (unsigned)n);
+        for (size_t i = 0; i < 2 * n && i < cap; i++)
+        {
+            lr[i] = clamp16(b->job_mix[i]);
+        }
+        return n < cap / 2 ? n : cap / 2;
+    }
+    job_settle(b);
+    if (__atomic_load_n(&b->job_state, __ATOMIC_ACQUIRE) == JOB_DONE)
+    {
+        out = b->job_frames < cap / 2 ? b->job_frames : cap / 2;
+        for (size_t i = 0; i < 2 * out; i++)
+        {
+            lr[i] = clamp16(b->job_mix[i]);
+        }
+        __atomic_store_n(&b->job_state, JOB_IDLE, __ATOMIC_RELAXED);
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        b->job_mix[2 * i] = b->job_mix[2 * i + 1] = mono[i];
+    }
+    b->job_frames = (unsigned)n;
+    for (int i = 0; i < b->count; i++)
+    {
+        if (b->dev[i].audio_post != NULL)
+        {
+            b->dev[i].audio_post(b->dev[i].ctx, (unsigned)n);
+        }
+    }
+    __atomic_store_n(&b->job_state, JOB_POSTED, __ATOMIC_RELEASE);
+    if (b->wake != NULL)
+    {
+        b->wake(b->wake_ctx);
+    }
+    return out;
+}
+
+void bus1m_audio_async(bus1m_t *b, void (*wake)(void *), void *ctx)
+{
+    b->wake = wake;
+    b->wake_ctx = ctx;
+    b->audio_async = 1;
+}
+
+void bus1m_audio_sync(bus1m_t *b)
+{
+    job_settle(b);
+    __atomic_store_n(&b->job_state, JOB_IDLE, __ATOMIC_RELAXED);
+    b->audio_async = 0;
+    b->wake = NULL;
+}
+
+int bus1m_audio_step(bus1m_t *b)
+{
+    if (!job_claim(b))
+    {
+        return 0;
+    }
+    job_run(b);
+    return 1;
+}
+
 void bus1m_audio(bus1m_t *b, int32_t *lr, unsigned frames)
 {
     for (int i = 0; i < b->count; i++)
@@ -294,6 +415,8 @@ void bus1m_audio(bus1m_t *b, int32_t *lr, unsigned frames)
 
 void bus1m_reset(bus1m_t *b, int cold)
 {
+    job_settle(b);
+    __atomic_store_n(&b->job_state, JOB_IDLE, __ATOMIC_RELAXED);
     if (cold)
     {
         b->select = b->page_high = b->page_low = 0;

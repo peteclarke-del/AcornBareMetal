@@ -61,8 +61,54 @@ static void count(const int32_t *lr, unsigned from, unsigned to, int *left,
     }
 }
 
+static bus1m_t *make_bus(void)
+{
+    bus1m_t *b = bus1m_create(BUS1M_WIDE);
+    bus1m_device_t d;
+
+    bus_music5000_device(bus_music5000_create(5), &d);
+    bus1m_add(b, &d);
+    return b;
+}
+
+/* Rendering on another core gives the same samples one chunk later. The
+ * worker here is the test itself, stepping between fields. */
+static void test_async(void)
+{
+    enum { FIELDS = 6 };
+    bus1m_t *sync = make_bus();
+    bus1m_t *async = make_bus();
+    static int16_t mono[FRAMES], a[FIELDS][2u * FRAMES], c[FIELDS][2u * FRAMES];
+    size_t na[FIELDS], nc[FIELDS];
+
+    bus1m_audio_async(async, NULL, NULL);
+    for (int f = 0; f < FIELDS; f++) {
+        uint64_t now = 40000u * (uint64_t)f;
+
+        if (f == 1) {
+            tone(sync, 0x7F, 0x08, now);
+            tone(async, 0x7F, 0x08, now);
+        }
+        na[f] = bus1m_audio_mix(sync, mono, FRAMES, a[f], 2u * FRAMES);
+        nc[f] = bus1m_audio_mix(async, mono, FRAMES, c[f], 2u * FRAMES);
+        if (f % 2 == 0) {
+            CHECK(bus1m_audio_step(async) == 1);
+        }
+    }
+    CHECK(na[0] == FRAMES && nc[0] == 0u);
+    for (int f = 1; f < FIELDS; f++) {
+        CHECK(nc[f] == FRAMES);
+        CHECK(memcmp(c[f], a[f - 1], sizeof c[f]) == 0);
+    }
+    bus1m_audio_sync(async);
+    bus1m_destroy(sync);
+    bus1m_destroy(async);
+}
+
 int main(void)
 {
+    test_async();
+
     bus1m_t *b = bus1m_create(BUS1M_WIDE);
     bus_music5000_t *m = bus_music5000_create(5);
     bus_jim_t *j = bus_jim_create(1);

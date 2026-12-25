@@ -767,6 +767,17 @@ The devices are:
 4. **BeebSID** (`bus_beebsid.c`), the FastSID model at `&FC20` to `&FC3F`,
    with the same write log.
 
+Both synths keep two logs (`bus_wlog.h`). The host side logs writes as they
+happen; `audio_post`, called on the machine's thread, hands them to the synth
+side and fixes the field's output window, and `audio` then touches only the
+synth's own state. On a board with a spare core the live loop calls
+`bus1m_audio_async` and a worker on core 2 runs `bus1m_audio_step`, so the
+synths render while the next field runs and the mix is one field behind. A
+field the worker has not started is rendered by the machine thread, and a reset
+or a machine change finishes the field in flight first. If the host log
+overflows within a field the synth takes the device's current state at the
+next post instead of replaying the lost writes.
+
 Floppy images go through the WD1770 and 8271 as before. VFS / LV-DOS read-only
 volumes for Domesday-style software are not built.
 

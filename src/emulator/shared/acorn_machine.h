@@ -99,6 +99,7 @@ tube_t *acorn_machine_tube(const acorn_machine_t *machine);
 /* Fits the 1 MHz bus. The machine owns it once this returns 0; the
  * Electron does not take one yet and returns -1, leaving it with the caller. */
 int acorn_machine_set_bus(acorn_machine_t *machine, bus1m_t *bus);
+bus1m_t *acorn_machine_bus(const acorn_machine_t *machine);
 /* Battery-backed RAM: which banks (a bit mask), and their contents as
  * bbc_machine_nv_read and _write. */
 uint16_t acorn_machine_nv_banks(const acorn_machine_t *machine);

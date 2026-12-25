@@ -174,7 +174,10 @@ menu switches between them.
   the client ROM to boot, chosen from the ROMs the scan recognises as Tube
   client ROMs (the card builder unpacks MAME's `bbc_tube_*.zip` sets from
   the ROM tree for this). A Pi 3 runs a second processor on its own core (core 1), which a Pi 4 or 5 does too when core 0 would be too full; the log shows its speed and how often it fell behind. One dim line names what the board left out. The Electron needs
-  the AP5 switched on for a Tube.
+  the AP5 switched on for a Tube, and a ROM carrying the Tube host code (the
+  RetroHardware Plus 1 support ROM) in the Plus 1 slot; without one the Tube
+  is left out and the log says so. Z80 and 80186 client ROMs are patched to
+  reach the Tube at &FCE0 there.
   Below it a 1 MHz bus group fits JIM RAM of 1 to 16 MB, paged through &FCFE and
   &FCFF into the &FD00 window; the Electron's bus sits behind the AP5, which
   can be set to pass only the narrow window of ranges some boards decode.
@@ -182,7 +185,8 @@ menu switches between them.
   FastSID.
   The Music 5000 synthesiser (`bus_music5000 = on`, `music5000_gain`) answers
   JIM pages &30 to &3F, ahead of any JIM RAM, and plays in stereo through the
-  same mix.
+  same mix. On a Pi with a spare core the synths render on core 2, a field
+  behind the picture.
   An ADFS hard disc is the Acorn SCSI adapter at &FC40 with up to eight
   `.dat` images (`bus_harddisc_image0` to `7` in the config, each with an
   optional `.dsc` geometry file beside it; the Hard disc images page of the

@@ -1559,6 +1559,48 @@ static void tube_attach(acorn_machine_t *machine)
     log_notice(BBC_NOTICE_MACHINE, "live: Tube %s on core 1", tube->def->title);
 }
 
+/* The 1 MHz bus synths render on core 2, a chunk behind the machine. */
+static int s_audio_handle = -1;
+static bus1m_t *s_audio_bus;
+
+static int audio_worker(void *ctx)
+{
+    return bus1m_audio_step((bus1m_t *)ctx);
+}
+
+static void audio_wake(void *)
+{
+    bbc_circle_wake_worker();
+}
+
+static void audio_detach(void)
+{
+    if (s_audio_bus == nullptr) {
+        return;
+    }
+    bbc_circle_remove_worker(s_audio_handle);
+    bus1m_audio_sync(s_audio_bus);
+    s_audio_bus = nullptr;
+    s_audio_handle = -1;
+}
+
+static void audio_attach(acorn_machine_t *machine)
+{
+    bus1m_t *bus = machine != nullptr ? acorn_machine_bus(machine) : nullptr;
+
+    if (bus == nullptr || !bus1m_has_audio(bus) || !bbc_circle_workers_available()) {
+        return;
+    }
+    bus1m_audio_async(bus, audio_wake, nullptr);
+    s_audio_handle = bbc_circle_add_worker_on(2, audio_worker, bus);
+    if (s_audio_handle < 0) {
+        bus1m_audio_sync(bus);
+        return;
+    }
+    s_audio_bus = bus;
+    log_notice(BBC_NOTICE_MACHINE, "live: synths on core 2");
+}
+
 /* A new machine from the configuration, or nullptr with the reason in
  * s_build_note. */
 static acorn_machine_t *build_machine(const bbc_config_t *config)
@@ -1960,6 +2002,7 @@ static void apply_config(const bbc_config_t *config)
     (void)flush_nvram();
     bbc_control_set_machine(machine, bbc_config_model_id(config->machine));
     tube_detach();
+    audio_detach();
     acorn_machine_destroy(s_machine);
     s_machine = machine;
     if (s_tape_wav != nullptr) {
@@ -1968,6 +2011,7 @@ static void apply_config(const bbc_config_t *config)
         s_tape_wav = nullptr;
     }
     tube_attach(s_machine);
+    audio_attach(s_machine);
     nvram_rebase();
     s_config = *config;
     display_options();
@@ -3152,6 +3196,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_boot_status("Building the machine");
     s_machine = build_machine(&s_config);
     tube_attach(s_machine);
+    audio_attach(s_machine);
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     bbc_control_set_media(&s_media_ops);
     if (s_machine == nullptr && !have_file) {
