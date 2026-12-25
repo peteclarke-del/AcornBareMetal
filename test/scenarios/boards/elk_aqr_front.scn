@@ -1,0 +1,16 @@
+# aqr on the Electron (cart1, banks 2 and 3): all 16 pages keep their own bytes, both banks show the selected page, a write with the lock set is ignored and one after unlock lands, and after a cold reset the battery-backed pages are still there.
+id: boards.elk_aqr_front
+tags: board, ram, sideways, electron, cartridge, aqr
+model: electron
+requires: electron_os_basic_rom, synthetic_elk_aqr_rom
+timeout_fields: 1500
+profile: expansions=plus1 cart1=aqr slots=14:synthetic_elk_aqr_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0x00,0x00,0x00,0xFF,0x00,0x00,0x5A,0x00
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0x00,0x00,0xFF,0x00,0x00,0xA5,0x5A,0xFF

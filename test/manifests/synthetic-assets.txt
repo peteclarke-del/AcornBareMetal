@@ -11,6 +11,8 @@ synthetic_cart_ifj_rom
 synthetic_elk_ram_rom
 synthetic_bank_probe_rom
 synthetic_elk_bank_probe_rom
+synthetic_aqr_rom
+synthetic_elk_aqr_rom
 cartridge_help_rom_a
 cartridge_help_rom_b
 cartridge_help_rom_c

@@ -1,0 +1,22 @@
+# aqr on the Master 128 (cart1, banks 0 and 1, through IFJ): all 16 pages keep their own bytes, both banks show the selected page, a write with the lock set is ignored and one after unlock lands, and after a cold reset the battery-backed pages are still there.
+id: boards.master_aqr_slot1
+tags: board, ram, sideways, master, cartridge, aqr
+model: master128
+requires: master128_system_rom, synthetic_aqr_rom
+timeout_fields: 4000
+profile: cart1=aqr slots=8:synthetic_aqr_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*AQR"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0x00,0x00,0x00,0x00,0xFF,0x00,0x00,0x5A,0x00
+  reset cold
+  run_until_text ">"
+  type "*AQR"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0x00,0x00,0x00,0xFF,0x00,0x00,0xA5,0x5A,0xFF

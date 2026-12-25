@@ -2249,6 +2249,116 @@ copy:
     return rom_from_source(title, 0x82, source, language=False, service=True)
 
 
+def build_aqr_rom(romsel: int, bank: int, ifj: bool) -> bytes:
+    """Service ROM for the AQR cartridge in the socket holding banks bank and
+    bank+1. *AQR writes a pattern to &8000 and &BFFF of each of the 16 pages
+    through the page register at &FCFC and reads them back. Results: &70 and
+    &71 pages whose &8000 and &BFFF read wrong, &72 pages the second bank
+    shows wrong. Then, on page 3, a write is made with the lock set (&73 is
+    the byte read back) and again after unlock (&74), and &75 is the same
+    byte on page 4. &76 is page 5's &8000 before the run, which a
+    battery-backed store keeps over a cold reset. &77 is &5A when finished and
+    &78 is page 3's byte before the writes."""
+
+    on = "    LDA #$20\n    STA $FE34\n" if ifj else ""
+    off = "    LDA #0\n    STA $FE34\n" if ifj else ""
+    stub_source = (
+        "    PHP\n"
+        "    SEI\n"
+        "    LDA $F4\n"
+        "    STA $7F\n"
+        f"    LDA #{bank}\n"
+        "    STA $F4\n"
+        f"    STA ${romsel:04X}\n"
+        + on
+        + "    LDA #5\n"
+        "    STA $FCFC\n"
+        "    LDA $8000\n"
+        "    STA $76\n"
+        "    LDA #3\n"
+        "    STA $FCFC\n"
+        "    LDA $8001\n"
+        "    STA $78\n"
+        "    LDA #0\n"
+        "    STA $70\n"
+        "    STA $71\n"
+        "    STA $72\n"
+        "    LDX #0\n"
+        "wr:\n"
+        "    TXA\n"
+        "    STA $FCFC\n"
+        "    EOR #$A0\n"
+        "    STA $8000\n"
+        "    STA $BFFF\n"
+        "    INX\n"
+        "    CPX #16\n"
+        "    BNE wr\n"
+        "    LDX #0\n"
+        "rd:\n"
+        "    TXA\n"
+        "    STA $FCFC\n"
+        "    EOR #$A0\n"
+        "    CMP $8000\n"
+        "    BEQ ok1\n"
+        "    INC $70\n"
+        "ok1:\n"
+        "    CMP $BFFF\n"
+        "    BEQ ok2\n"
+        "    INC $71\n"
+        "ok2:\n"
+        "    INX\n"
+        "    CPX #16\n"
+        "    BNE rd\n"
+        "    LDX #0\n"
+        "tw:\n"
+        f"    LDA #{bank}\n"
+        f"    STA ${romsel:04X}\n"
+        "    TXA\n"
+        "    STA $FCFC\n"
+        f"    LDA #{bank + 1}\n"
+        f"    STA ${romsel:04X}\n"
+        "    TXA\n"
+        "    EOR #$A0\n"
+        "    CMP $8000\n"
+        "    BEQ ok3\n"
+        "    INC $72\n"
+        "ok3:\n"
+        "    INX\n"
+        "    CPX #16\n"
+        "    BNE tw\n"
+        f"    LDA #{bank}\n"
+        f"    STA ${romsel:04X}\n"
+        "    LDA #3\n"
+        "    STA $FCFC\n"
+        "    STA $FCFE\n"
+        "    LDA $8001\n"
+        "    EOR #$FF\n"
+        "    STA $8001\n"
+        "    LDA $8001\n"
+        "    STA $73\n"
+        "    STA $FCFD\n"
+        "    LDA $78\n"
+        "    EOR #$FF\n"
+        "    STA $8001\n"
+        "    LDA $8001\n"
+        "    STA $74\n"
+        "    LDA #4\n"
+        "    STA $FCFC\n"
+        "    LDA $8001\n"
+        "    STA $75\n"
+        + off
+        + "    LDA $7F\n"
+        "    STA $F4\n"
+        f"    STA ${romsel:04X}\n"
+        "    LDA #$5A\n"
+        "    STA $77\n"
+        "    PLP\n"
+        "    RTS\n"
+    )
+    stub = Assembler(0x0A00).assemble(stub_source, "aqr")
+    return stub_service_rom("AQR PROBE", stub, "AQR")
+
+
 def build_bank_probe_rom(romsel: int) -> bytes:
     """Service ROM that probes sideways banks 0-15 on the auto-boot call.
     A stub in main RAM writes a per-bank pattern to &8000 and &BFFF of
@@ -2866,6 +2976,8 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "synthetic_elk_ram_rom": build_elk_ram_rom,
         "synthetic_bank_probe_rom": lambda: build_bank_probe_rom(0xFE30),
         "synthetic_elk_bank_probe_rom": lambda: build_bank_probe_rom(0xFE05),
+        "synthetic_aqr_rom": lambda: build_aqr_rom(0xFE30, 0, True),
+        "synthetic_elk_aqr_rom": lambda: build_aqr_rom(0xFE05, 2, False),
         "cartridge_help_rom_a": lambda: build_help_rom("CART-S0-OK"),
         "cartridge_help_rom_b": lambda: build_help_rom("CART-S1-OK"),
         "cartridge_help_rom_c": lambda: build_help_rom("CART-S2-OK"),

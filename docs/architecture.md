@@ -632,7 +632,12 @@ fit are noted and left out of the build.
 - **Cartridges.** The Electron's two sockets need the Plus 1: rear is banks 0
   and 1, front 2 and 3. The Master's slots 1 and 2 are banks 0, 1 and 2, 3.
   Each cartridge holds two banks. The ABR keeps both on battery and locks them
-  through &FCDC to &FCDF; the ElkSD Plus 1 keeps its ROM in the first bank
+  through &FCDC to &FCDF. The AQR is a 256 KB store (`shared/aqr.h`) behind a
+  page register at &FCFC, with unlock at &FCFD and lock at &FCFE (MAME's
+  cart/aqr.cpp is the only source, so the register map has medium
+  confidence). The two banks hold a copy of the selected page; a write to
+  either goes to both and to the store, and the store follows the battery
+  rule in the nvram file after the 16K banks. The ElkSD Plus 1 keeps its ROM in the first bank
   with RAM from &B600 up (`open_from`).
 - **Edge boards.** The ElkSD64 is 32 KB of RAM in banks 12 and 13 and a
   bit-banged SD card on &FC71 and &FC72. The ElkSD128 is 128 KB in banks 0 to 7
@@ -648,8 +653,8 @@ fit are noted and left out of the build.
 - **Master cartridges.** The Master takes the cartridges as RAM or ROM banks
   0 to 3. FRED and JIM (&FC00 to &FDFF) go to the cartridge ROMSEL bit 0 picks
   when ACCCON IFJ is set, and read as the floating bus (&FF) otherwise; the
-  ABR's lock registers (&FCDC to &FCDF) are the one device behind them, and
-  its locks clear on a cold reset. The MasterSD has no SD interface.
+  ABR's lock registers (&FCDC to &FCDF) and the AQR's (&FCFC to &FCFE) are the
+  devices behind them, and their locks clear on a cold reset. The MasterSD has no SD interface.
 - **Elkulator.** The user's Elkulator fork can force RAM into any bank
   (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
   control channel can peek the paged bank, so plain RAM banks can be

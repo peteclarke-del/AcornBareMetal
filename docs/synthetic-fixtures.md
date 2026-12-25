@@ -19,6 +19,8 @@ relative to a fixture build folder that is added to the asset source folder:
 | `synthetic_elk_ram_rom` | `roms/synthetic_elk_ram_rom.rom` | 16384 | ROM |
 | `synthetic_bank_probe_rom` | `roms/synthetic_bank_probe_rom.rom` | 16384 | ROM |
 | `synthetic_elk_bank_probe_rom` | `roms/synthetic_elk_bank_probe_rom.rom` | 16384 | ROM |
+| `synthetic_aqr_rom` | `roms/synthetic_aqr_rom.rom` | 16384 | ROM |
+| `synthetic_elk_aqr_rom` | `roms/synthetic_elk_aqr_rom.rom` | 16384 | ROM |
 | `cartridge_help_rom_a` | `roms/cartridge_help_rom_a.rom` | 16384 | ROM |
 | `cartridge_help_rom_b` | `roms/cartridge_help_rom_b.rom` | 16384 | ROM |
 | `cartridge_help_rom_c` | `roms/cartridge_help_rom_c.rom` | 16384 | ROM |
@@ -478,6 +480,21 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
   it reads back at `&A8` and `&A9`, then restore the page from `&F4`.
 - With RAM in bank 2 the bytes are `55 AA`. Elkulator runs the same image
   with `-ram 2` (`make elkulator-check`).
+
+## 11a. `synthetic_aqr_rom` and `synthetic_elk_aqr_rom`
+
+- Title: `AQR PROBE`, type `&82`. The first is for a Master with an AQR in
+  slot 1 (banks 0 and 1, FRED reached through IFJ); the second for an
+  Electron with one in the front socket (banks 2 and 3).
+- A stub at `&0A00` writes `page EOR &A0` to `&8000` and `&BFFF` of each of
+  the 16 pages and reads them back (`&70`, `&71` count the misses), reads
+  `&8000` of the second bank for every page (`&72`), then flips `&8001` on
+  page 3 with the lock set (`&73` is the byte read back) and again after
+  unlock (`&74`), and reads `&8001` on page 4 (`&75`). `&76` is page 5's
+  `&8000` before the run, `&77` is `&5A` when finished and `&78` is page 3's
+  `&8001` before the run.
+- The Electron image runs on the auto-boot call and on `*AQR`; the Master
+  image runs on `*AQR` only.
 
 ## 11b. `synthetic_bank_probe_rom` and `synthetic_elk_bank_probe_rom`
 

@@ -144,6 +144,11 @@ menu switches between them.
   `cart1_rom` or `cart2_rom` setting, or the ROM image row on its page), Ramtop EMRAM32, ARA III Just RAM or
   Retro Hardware ABR, whose banks keep their contents in `nvram/electron-<banks>.bin`
   and lock and unlock through &FCDC to &FCDF; a power cycle clears the locks.
+  The P.R.E.S. AQR cartridge has 256 KB in 16 pages of 16 KB: a write to &FCFC
+  picks the page both of its banks show, &FCFD unlocks writes and &FCFE locks
+  them. The pages are file-backed like the other battery-backed boards
+  (the real card's battery is unconfirmed), and the page register and the
+  lock are cleared by a power cycle.
   A ROM already put in one of those banks is left out, and the sideways ROM
   lists offer banks 0 to 3 only where a cartridge is fitted.
   The Ramtop ElkSD Plus 1 cartridge (ROM image from `cart1_rom` or `cart2_rom`)
@@ -154,7 +159,7 @@ menu switches between them.
   kept in `nvram/master128-<banks>.bin`.
   With IFJ set (ACCCON bit 5, or `OSBYTE 107`) FRED and JIM go to the cartridge
   that ROMSEL bit 0 picks, where an ABR answers its lock registers at &FCDC to
-  &FCDF; with IFJ clear they stay on the 1 MHz bus. The MasterSD is its 16 KB
+  &FCDF and an AQR its page and lock registers at &FCFC to &FCFE; with IFJ clear they stay on the 1 MHz bus. The MasterSD is its 16 KB
   of RAM without the SD interface.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
