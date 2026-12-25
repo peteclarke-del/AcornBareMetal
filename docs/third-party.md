@@ -155,3 +155,15 @@ the file. The register store, the replay of register writes against the
 output clock and the output stage are written here. It runs at 48 kHz with
 every phase increment scaled by 125/128, and has no recording, filter or
 second (Music 3000) synth.
+
+## FastSID
+
+`src/audio/fastsid/` holds the FastSID SID model from VICE 3.1 (Teemu Rantanen,
+Michael Schwendt, Ettore Perazzoli), GPL version 2 or later, with the
+`COPYING` file and each file's notice kept. It comes by way of the Pi1MHz
+project, which supplies the small shim headers (`vice.h`, `types.h`, `sound.h`
+and the like) in place of the rest of VICE. Changes: the unused-parameter and
+fall-through warnings are silenced in `fastsid.c`. `bus_beebsid.c` puts it on
+the 1 MHz bus at `&FC20` to `&FC3F` as a 6581 with the filter on, and replays
+register writes against the output clock. FastSID keeps its clock in a global,
+so one BeebSID exists at a time.
