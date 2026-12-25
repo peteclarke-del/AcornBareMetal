@@ -357,6 +357,12 @@ size_t bus1m_audio_mix(bus1m_t *b, const int16_t *mono, size_t n, int16_t *lr,
         }
         __atomic_store_n(&b->job_state, JOB_IDLE, __ATOMIC_RELAXED);
     }
+    else
+    {
+        /* Nothing rendered yet: a chunk of silence keeps the count. */
+        out = n < cap / 2 ? n : cap / 2;
+        memset(lr, 0, 2 * out * sizeof *lr);
+    }
     for (size_t i = 0; i < n; i++)
     {
         b->job_mix[2 * i] = b->job_mix[2 * i + 1] = mono[i];

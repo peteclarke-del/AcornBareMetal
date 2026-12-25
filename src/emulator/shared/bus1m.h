@@ -74,7 +74,7 @@ void bus1m_audio(bus1m_t *b, int32_t *lr, unsigned frames);
 /* Mix 'n' mono frames with the devices' sound into interleaved 16-bit stereo
  * 'lr' (room for 'cap' samples); returns the frames written. Synchronous, the
  * result is this chunk's. After bus1m_audio_async the devices render on
- * another core: the result is the previous chunk's (none the first time),
+ * another core: the result is the previous chunk's (silence the first time),
  * and the worker calls bus1m_audio_step until it returns 0. 'wake' is called
  * when a chunk is ready. A chunk the worker has not started is rendered by the
  * caller; reset and destroy finish any chunk in flight. */

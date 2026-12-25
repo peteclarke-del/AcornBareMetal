@@ -170,7 +170,7 @@ public:
             m_ring[2u * (head % AUDIO_RING)] = frames[2u * i];
             m_ring[2u * (head++ % AUDIO_RING) + 1u] = frames[2u * i + 1u];
         }
-        if (level < AUDIO_FIELD && head - tail < AUDIO_RING) {
+        if (n > 0u && level < AUDIO_FIELD && head - tail < AUDIO_RING) {
             m_ring[2u * (head % AUDIO_RING)] = frames[2u * (n - 1u)];
             m_ring[2u * (head++ % AUDIO_RING) + 1u] = frames[2u * (n - 1u) + 1u];
         }

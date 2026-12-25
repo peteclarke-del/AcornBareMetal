@@ -95,7 +95,10 @@ static void test_async(void)
             CHECK(bus1m_audio_step(async) == 1);
         }
     }
-    CHECK(na[0] == FRAMES && nc[0] == 0u);
+    CHECK(na[0] == FRAMES && nc[0] == FRAMES);
+    for (unsigned i = 0; i < 2u * FRAMES; i++) {
+        CHECK(c[0][i] == 0);
+    }
     for (int f = 1; f < FIELDS; f++) {
         CHECK(nc[f] == FRAMES);
         CHECK(memcmp(c[f], a[f - 1], sizeof c[f]) == 0);
