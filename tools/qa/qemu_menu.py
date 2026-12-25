@@ -107,6 +107,10 @@ class Machine:
         # until then the last run's log would match.
         SERIAL.unlink(missing_ok=True)
         self.process = subprocess.Popen(command, env=env)
+        # QEMU creates the log when it starts, which is when the run gets
+        # the lock; the waits below are not for time spent queueing.
+        while not SERIAL.exists() and self.process.poll() is None:
+            time.sleep(0.25)
         self.monitor = None
 
     def connect(self, timeout: float) -> None:
