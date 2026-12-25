@@ -271,14 +271,15 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
         disc = scratch / "perf.ssd"
         disc.write_bytes(boot_disc(scenario.program))
         command += ["--drive0", str(disc)]
-    if scenario.machine is not None or scenario.settings:
-        config = scratch / "acorn.ini"
-        machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
-        # The file replaces the configuration make_sd would write for the disc.
-        drive = ("drive0 = DRIVE0.SSD\n"
-                 if scenario.program is not None else "")
-        config.write_text(machine + drive + scenario.settings)
-        command += ["--file", f"{config}=config/acorn.ini"]
+    config = scratch / "acorn.ini"
+    machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
+    # The file replaces the configuration make_sd would write for the disc.
+    drive = ("drive0 = DRIVE0.SSD\n"
+             if scenario.program is not None else "")
+    # QEMU has no network: its notice must not land in a measured window.
+    config.write_text(machine + drive + "notice.network = log\n"
+                      + scenario.settings)
+    command += ["--file", f"{config}=config/acorn.ini"]
     if scenario.client == "get":
         blob = scratch / "blob.bin"
         blob.write_bytes(bytes((i * 7 + 1) & 0xFF for i in range(BLOB_SIZE)))
