@@ -49,7 +49,7 @@ static void log_line(const char *text)
     bbc_circle_log_note(line);
     line[n++] = '\r';
     line[n++] = '\n';
-    bbc_circle_write(line, (size_t)n);
+    bbc_circle_serial_write(line, (size_t)n);
 }
 
 /* The log, the serial port and the screen as the notice level says. */
@@ -67,7 +67,7 @@ static void notice(const char *text)
     bbc_circle_notice(BBC_NOTICE_NETWORK, text);
     line[n++] = '\r';
     line[n++] = '\n';
-    bbc_circle_write(line, (size_t)n);
+    bbc_circle_serial_write(line, (size_t)n);
 }
 
 static void copy_ip(uint8_t *to, const CIPAddress *from)

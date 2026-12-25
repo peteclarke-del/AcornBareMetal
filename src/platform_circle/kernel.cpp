@@ -201,6 +201,13 @@ extern "C" void bbc_circle_write(const char *text, size_t len)
     write_all_console(text, len);
 }
 
+extern "C" void bbc_circle_serial_write(const char *text, size_t len)
+{
+    if (s_pSerial != nullptr && text != nullptr && len != 0) {
+        (void)s_pSerial->Write(text, len);
+    }
+}
+
 /* HDMI audio proof source. 1920 words = 960 stereo frames = 20 ms at 48 kHz. */
 class CProofSound : public CHDMISoundBaseDevice
 {

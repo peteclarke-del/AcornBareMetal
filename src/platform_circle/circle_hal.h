@@ -14,6 +14,8 @@ extern "C" {
 uint64_t bbc_circle_now_ns(void);
 void bbc_circle_describe(char *out, size_t cap);
 void bbc_circle_write(const char *text, size_t len);
+/* The same to the serial port only: not the screen or the boot status line. */
+void bbc_circle_serial_write(const char *text, size_t len);
 
 /* Keeps the ARM clock at its maximum unless the SoC is too hot. It checks
  * the temperature only every 4 s, so calling it every field is cheap. */
