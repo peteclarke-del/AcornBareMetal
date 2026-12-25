@@ -120,6 +120,16 @@ static void fake_image(int image, uint8_t *buf, size_t cap)
         at += strlen(version) + 1;
         buf[7] = (uint8_t)(at - 1);
         memcpy(buf + at, "(C)Acorn", 8);
+        if (image == IMG_DFS) {
+            /* Tube host code: eight reads of the Tube registers and the
+             * compares for service calls &FE and &FF. */
+            for (size_t i = 0; i < 8; i++) {
+                buf[0x100 + 3 * i] = 0xAD;
+                buf[0x101 + 3 * i] = (uint8_t)(0xE0 + i);
+                buf[0x102 + 3 * i] = 0xFE;
+            }
+            memcpy(buf + 0x200, "\xC9\xFE\xC9\xFF", 4);
+        }
     } else if (image != IMG_NONE) {
         const char *banner = image == IMG_ELKOS ? "Acorn Electron"
                              : image == IMG_MOS320 ? "Acorn MOS" : "Acorn OS";
@@ -327,10 +337,16 @@ static void test_tube_page(void)
 {
     bbc_host_t host;
 
-    /* The Model B has no host ROM to start a Tube language. */
+    /* The Model B offers a Tube only with a filing system ROM that has the
+     * host code. */
     open_menu();
     choose("Expansions");
-    CHECK(screen_has("No Tube here") && !screen_has("65C02 3 MHz"));
+    CHECK(screen_has("Tube needs a DNFS") && !screen_has("65C02 3 MHz"));
+    open_menu();
+    strcpy(menu.edit.model[BBC_MODEL_B].slot[14].path,
+           "roms/BBC Shared/DFS226.ROM");
+    choose("Expansions");
+    CHECK(screen_has("65C02 3 MHz") && !screen_has("Tube needs a DNFS"));
 
     open_menu();
     pick_master();
@@ -379,14 +395,14 @@ static void test_tube_page(void)
     CHECK(has_row("Left out for this board", "65C02 3 MHz"));
     CHECK(!has_row("65C02 3 MHz", "Tube coprocessor"));
 
-    /* The B+ has no host code to start a Tube language, and says so. */
+    /* The B+ in the same state, with no host ROM in its slots. */
     open_menu();
     choose("Machine");
     go("BBC B+ 64K");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
-    CHECK(screen_has("No Tube here") && !screen_has("65C02 3 MHz"));
+    CHECK(screen_has("Tube needs a DNFS") && !screen_has("65C02 3 MHz"));
 
     /* The Electron needs the AP5 for a Tube. */
     open_menu();

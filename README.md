@@ -168,7 +168,7 @@ menu switches between them.
   bus floats. The MasterSD is its 16 KB of RAM without the SD interface: its
   card registers are not documented and no copy of its ROM is available to read
   them from.
-  The Master's and Electron's Expansions pages have a Tube coprocessor group: None, then
+  Every machine's Expansions page has a Tube coprocessor group: None, then
   each second processor built in that suits the machine and that the board can
   run and still hold 50 Hz, the Master's connector (internal or external), and
   the client ROM to boot, chosen from the ROMs the scan recognises as Tube
@@ -176,9 +176,11 @@ menu switches between them.
   the ROM tree for this). A Pi 3 runs a second processor on its own core
   (core 1), which a Pi 4 or 5 does too when core 0 would be too full; the log
   shows its speed and how often it fell behind. One dim line names what the
-  board left out. The B and B+ have no Tube: MOS 1.20 and 2.00 offer the
-  Tube host to the sideways ROMs, none of the ROMs here claims it, and the
-  page says so. The Electron needs the AP5 switched on for a Tube, and a ROM
+  board left out. The Master has the Tube host in its MOS. The B and B+ have it in a
+  filing system ROM, as on the real machines: DNFS, an Acorn or compatible
+  DFS 2.xx, or ADFS 1.30. The scan finds such a ROM by its Tube register
+  accesses and its service call &FE and &FF handling; with none fitted the page
+  says which ROM is needed and the saved setting is kept. The Electron needs the AP5 switched on for a Tube, and a ROM
   carrying the Tube host code (the RetroHardware Plus 1 support ROM) in the
   Plus 1 slot; without one the Tube is left out and the log says so. Only the
   Z80 1.20 and 80186 1.01 client ROMs are patched to reach the Tube at &FCE0

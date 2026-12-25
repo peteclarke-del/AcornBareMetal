@@ -66,16 +66,13 @@ static void test_models(void)
           BBC_ADDON_FITS);
     CHECK(fit(BBC_HOST_PI4, BBC_MODEL_ELECTRON, "tube.80186", 1, &core) ==
           BBC_ADDON_NOT_FOR_MODEL);
-    /* The B and B+ have no way to start a Tube language; the bus add-ons are
-     * fine. */
+    /* Every parasite but the 65C102 and 80186 suits the B and B+. */
     CHECK(fit(BBC_HOST_PI4, BBC_MODEL_B, "tube.65c02", 1, &core) ==
-          BBC_ADDON_NOT_FOR_MODEL);
-    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_BPLUS, "tube.65c02", 1, &core) ==
-          BBC_ADDON_NOT_FOR_MODEL);
-    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_BPLUS, "tube.z80", 1, &core) ==
-          BBC_ADDON_NOT_FOR_MODEL);
-    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_BPLUS, "bus.music5000", 1, &core) ==
           BBC_ADDON_FITS);
+    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_BPLUS, "tube.z80", 1, &core) ==
+          BBC_ADDON_FITS);
+    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_B, "tube.80186", 1, &core) ==
+          BBC_ADDON_NOT_FOR_MODEL);
 }
 
 static void test_electron_needs_ap5(void)

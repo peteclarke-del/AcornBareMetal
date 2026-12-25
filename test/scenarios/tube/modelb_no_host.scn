@@ -1,0 +1,16 @@
+# A Model B with no filing system ROM has no Tube host code: the MOS finds no
+# second processor and BASIC keeps its own PAGE.
+id: tube.modelb.no_host
+tags: tube, basic, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+profile: slots=15:basic2_rom tube=65c02:roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+timeout_fields: 600
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  type "PRINT PAGE"
+  press RETURN
+  run_until_text "3584"

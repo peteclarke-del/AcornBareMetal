@@ -6,9 +6,6 @@
 #define ALL_BBC (BBC_BOARD_ON_B | BBC_BOARD_ON_BPLUS | BBC_BOARD_ON_MASTER)
 #define ANY (ALL_BBC | BBC_BOARD_ON_ELECTRON)
 #define MASTER BBC_BOARD_ON_MASTER
-/* On the B and B+ the OS offers the Tube host to the sideways ROMs and no
- * ROM here claims it, so no language starts there. */
-#define TUBE_ANY (MASTER | BBC_BOARD_ON_ELECTRON)
 
 /* Costs are thousands of instructions per field, from the QEMU perf
  * scenarios: each parasite's scenario over master-idle, and the synths over
@@ -16,13 +13,13 @@
  * A parasite's cost on core 0 when it runs on its own core, and the hard
  * disc's, are not measured. */
 static const bbc_addon_t k_addons[] = {
-    {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, TUBE_ANY, 10300, 1},
+    {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, ANY, 10300, 1},
     {"tube.65c102", "65C102 4 MHz", BBC_ADDON_TUBE, MASTER, 13800, 1},
-    {"tube.65c02_8", "65C02 8 MHz", BBC_ADDON_TUBE, TUBE_ANY, 27700, 1},
-    {"tube.z80", "Z80 6 MHz", BBC_ADDON_TUBE, TUBE_ANY, 8900, 1},
+    {"tube.65c02_8", "65C02 8 MHz", BBC_ADDON_TUBE, ANY, 27700, 1},
+    {"tube.z80", "Z80 6 MHz", BBC_ADDON_TUBE, ANY, 8900, 1},
     {"tube.80186", "80186 10 MHz", BBC_ADDON_TUBE, MASTER, 8400, 2},
-    {"tube.6809", "6809 2 MHz", BBC_ADDON_TUBE, TUBE_ANY, 3400, 1},
-    {"tube.arm2", "ARM2 8 MHz", BBC_ADDON_TUBE, TUBE_ANY, 15900, 8},
+    {"tube.6809", "6809 2 MHz", BBC_ADDON_TUBE, ANY, 3400, 1},
+    {"tube.arm2", "ARM2 8 MHz", BBC_ADDON_TUBE, ANY, 15900, 8},
     {"bus.jim_ram", "JIM RAM", BBC_ADDON_BUS, ANY, 0, 16},
     {"bus.harddisc", "Hard disc", BBC_ADDON_BUS, ANY, 0, 1},
     {"bus.music5000", "Music 5000", BBC_ADDON_SYNTH, ANY, 500, 1},

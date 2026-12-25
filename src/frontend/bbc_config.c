@@ -4,6 +4,7 @@
 #include "bus_jim.h"
 #include "bus_music5000.h"
 #include "bus_beebsid.h"
+#include "bbc_romscan.h"
 #include "tube_cpu.h"
 #include "tube_run.h"
 
@@ -2048,6 +2049,25 @@ static int electron_tube_host(const bbc_config_model_t *m,
     return found;
 }
 
+/* The B and B+ reach their Tube through a filing system ROM that answers
+ * service calls &FE and &FF. 1 when a fitted ROM carries that code. */
+static int bbc_tube_host(const bbc_config_model_t *m, const bbc_config_io_t *io)
+{
+    int found = 0;
+
+    for (int i = 0; i < 16 && !found; i++)
+    {
+        size_t size = 0;
+        uint8_t *data = m->slot[i].kind == BBC_SLOT_ROM
+                            ? io->read(io->context, m->slot[i].path, &size)
+                            : NULL;
+
+        found = data != NULL && bbc_romscan_has_tube_host(data, size);
+        free(data);
+    }
+    return found;
+}
+
 static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
                        const bbc_config_io_t *io)
 {
@@ -2091,6 +2111,13 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
     if (config->machine == BBC_MODEL_ELECTRON && !electron_tube_host(m, io))
     {
         note(io, "%s not fitted: the Plus 1 slot has no Tube host ROM",
+             addon->title);
+        return;
+    }
+    if ((config->machine == BBC_MODEL_B || config->machine == BBC_MODEL_BPLUS) &&
+        !bbc_tube_host(m, io))
+    {
+        note(io, "%s not fitted: no filing system ROM with Tube host code",
              addon->title);
         return;
     }

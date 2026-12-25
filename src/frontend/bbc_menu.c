@@ -1846,7 +1846,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     }
     if (r->id >= I_OPEN)
     {
-        if (r->id - I_OPEN == PAGE_SLOTS || r->id - I_OPEN == PAGE_ROMS)
+        if (r->id - I_OPEN == PAGE_SLOTS || r->id - I_OPEN == PAGE_ROMS ||
+            r->id - I_OPEN == PAGE_EXPANSIONS)
         {
             scan_card(menu);
         }
@@ -2441,6 +2442,34 @@ static void addon_set(const bbc_menu_t *menu, bbc_addon_set_t *set)
     set->own_core = option_host(menu).cores > 1u;
 }
 
+/* Whether a ROM fitted to the B or B+ carries Tube host code. */
+static int menu_tube_host(const bbc_menu_t *menu)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+
+    for (int i = 0; i < 16; i++)
+    {
+        const bbc_romscan_entry_t *e =
+            m->slot[i].kind == BBC_SLOT_ROM && m->slot[i].path[0] != '\0'
+                ? scan_find(menu, m->slot[i].path)
+                : NULL;
+
+        if (e != NULL && e->info.tube_host)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Whether the machine edited has a way to start a Tube language. */
+static int tube_possible(const bbc_menu_t *menu)
+{
+    return (menu->edit.machine != BBC_MODEL_B &&
+            menu->edit.machine != BBC_MODEL_BPLUS) ||
+           menu_tube_host(menu);
+}
+
 /* The second processors offered: built in, for this machine, and held by the
  * board. Returns how many, as catalogue indexes in out. */
 static int tubes_offered(const bbc_menu_t *menu, int *out, int cap)
@@ -2450,7 +2479,7 @@ static int tubes_offered(const bbc_menu_t *menu, int *out, int cap)
     int n = 0;
 
     addon_set(menu, &set);
-    for (int i = 0; i < bbc_addon_count() && n < cap; i++)
+    for (int i = 0; i < bbc_addon_count() && n < cap && tube_possible(menu); i++)
     {
         const bbc_addon_t *a = bbc_addon_at(i);
         char cpu[16];
@@ -2500,9 +2529,10 @@ static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
     char list[64];
 
     addon_set(menu, &set);
-    if (menu->edit.machine == BBC_MODEL_B || menu->edit.machine == BBC_MODEL_BPLUS)
+    if (!tube_possible(menu))
     {
-        (void)bbc_snprintf(text, size, "No Tube here: no host ROM to start it");
+        (void)bbc_snprintf(text, size,
+                           "Tube needs a DNFS, DFS 2.xx or ADFS ROM");
         return 1;
     }
     if (menu->edit.machine == BBC_MODEL_ELECTRON && !set.ap5)
