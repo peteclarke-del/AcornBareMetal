@@ -594,6 +594,110 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
     return 0;
 }
 
+/* Boards and cartridges named by the profile, fitted after its other keys. */
+typedef struct
+{
+    bbc_config_t config;
+    int used;
+    int nboards;
+    bbc_scenario_asset_path_fn asset_path;
+    void *asset_user;
+    char *detail;
+    size_t detail_cap;
+    int failed;
+} profile_hw_t;
+
+static uint8_t *hw_read(void *context, const char *name, size_t *size)
+{
+    profile_hw_t *hw = context;
+    char path[768];
+
+    if (hw->asset_path == NULL ||
+        hw->asset_path(hw->asset_user, name, path, sizeof(path)) != 0)
+    {
+        return NULL;
+    }
+    return read_asset_file(path, size);
+}
+
+static void hw_note(void *context, const char *text)
+{
+    profile_hw_t *hw = context;
+
+    if (hw->failed == 0)
+    {
+        hw->failed = 1;
+        (void)bbc_snprintf(hw->detail, hw->detail_cap, "profile: %s", text);
+    }
+}
+
+/* id[:wp][:asset] into a board entry. */
+static int hw_entry(bbc_config_board_t *b, char *spec, int allow_rom)
+{
+    char *colon;
+
+    memset(b, 0, sizeof(*b));
+    colon = strchr(spec, ':');
+    if (colon != NULL)
+    {
+        *colon++ = '\0';
+    }
+    if (strlen(spec) >= sizeof(b->id))
+    {
+        return -1;
+    }
+    strcpy(b->id, spec);
+    while (colon != NULL)
+    {
+        char *next = strchr(colon, ':');
+
+        if (next != NULL)
+        {
+            *next++ = '\0';
+        }
+        if (strcmp(colon, "wp") == 0)
+        {
+            b->wp = 1;
+        }
+        else if (allow_rom != 0 && strlen(colon) < sizeof(b->rom))
+        {
+            strcpy(b->rom, colon);
+        }
+        else
+        {
+            return -1;
+        }
+        colon = next;
+    }
+    return 0;
+}
+
+static int hw_boards(profile_hw_t *hw, char *list)
+{
+    bbc_config_model_t *m = &hw->config.model[hw->config.machine];
+
+    while (*list != '\0')
+    {
+        char *comma = strchr(list, ',');
+
+        if (comma != NULL)
+        {
+            *comma++ = '\0';
+        }
+        if (hw->nboards >= BBC_BOARD_MAX ||
+            hw_entry(&m->fitted[hw->nboards++], list, 0) != 0)
+        {
+            return -1;
+        }
+        if (comma == NULL)
+        {
+            break;
+        }
+        list = comma;
+    }
+    return 0;
+}
+
 static bbc_scenario_exec_result_t configure_profile(
     acorn_machine_t *machine, const bbc_scenario_t *scenario,
     bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
@@ -604,7 +708,17 @@ static bbc_scenario_exec_result_t configure_profile(
     char mode[64];
     int have_language = 0;
     int language = 0;
+    static profile_hw_t hw;
 
+    memset(&hw, 0, sizeof(hw));
+    bbc_config_defaults(&hw.config);
+    hw.config.machine = acorn_machine_bbc(machine) != NULL
+                            ? bbc_machine_model(acorn_machine_bbc(machine))
+                            : BBC_MODEL_ELECTRON;
+    hw.asset_path = asset_path;
+    hw.asset_user = asset_user;
+    hw.detail = detail;
+    hw.detail_cap = detail_cap;
     mode[0] = '\0';
     strcpy(work, scenario->has_profile ? scenario->profile : "");
     p = work;
@@ -694,6 +808,7 @@ static bbc_scenario_exec_result_t configure_profile(
                 flags |= ELK_EXP_AP5;
             }
             acorn_machine_set_expansions(machine, flags);
+            hw.config.model[hw.config.machine].expansions = flags;
         }
         else if (strcmp(token, "abr") == 0)
         {
@@ -747,6 +862,22 @@ static bbc_scenario_exec_result_t configure_profile(
         else if (strcmp(token, "ram") == 0)
         {
             acorn_machine_set_ram_kb(machine, atoi(equals));
+            hw.config.model[hw.config.machine].ram_kb = atoi(equals);
+        }
+        else if (strcmp(token, "boards") == 0 ||
+                 strcmp(token, "cart1") == 0 || strcmp(token, "cart2") == 0)
+        {
+            bbc_config_model_t *m = &hw.config.model[hw.config.machine];
+
+            hw.used = 1;
+            if (token[0] == 'b' ? hw_boards(&hw, equals) != 0
+                                : hw_entry(&m->cart[token[4] - '1'], equals,
+                                           1) != 0)
+            {
+                (void)bbc_snprintf(detail, detail_cap,
+                                   "profile %s entry is invalid", token);
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
         }
         else if (strcmp(token, "mode") == 0)
         {
@@ -764,6 +895,16 @@ static bbc_scenario_exec_result_t configure_profile(
         set_detail(detail, detail_cap,
                    "scenario profile has no language entry");
         return BBC_SCENARIO_EXEC_FAIL;
+    }
+    if (hw.used != 0)
+    {
+        bbc_config_io_t io = {&hw, hw_read, hw_note};
+
+        bbc_config_build_hardware(&hw.config, machine, &io);
+        if (hw.failed != 0)
+        {
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
     }
     if (have_language != 0 && acorn_machine_bbc(machine) != NULL)
     {

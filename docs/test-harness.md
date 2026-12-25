@@ -441,7 +441,7 @@ Header fields:
 | `model` | `master128`, `turbo`, `master512`, `master512_1mb` or `aiv` |
 | `requires` | Logical asset names; none for pure unit tests |
 | `timeout_fields` | Maximum emulated fields before the test is a timeout |
-| `profile` | Hardware profile overrides: ROM slot map, Electron expansions, turbo board (`board=mrb-normal/mrb-turbo/mrb-64k/ostc`) and ABR cartridge (`abr=0` rear, `abr=2` front), coprocessor clock, mouse profile, initial SWR state |
+| `profile` | Hardware profile overrides: ROM slot map, Electron expansions, turbo board (`board=mrb-normal/mrb-turbo/mrb-64k/ostc`) ABR cartridge (`abr=0` rear, `abr=2` front), catalogue boards and cartridges (`boards=id[:wp],...`, `cart1=id[:wp][:asset]` for the Electron's front socket or the Master's slot 1, `cart2=` for the other; an id that does not fit fails the scenario), coprocessor clock, mouse profile, initial SWR state |
 | `golden` | Private golden file or hash set |
 | `run_in` | `host`, `pi`, or `both` |
 

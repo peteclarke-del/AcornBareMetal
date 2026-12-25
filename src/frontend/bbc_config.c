@@ -1875,3 +1875,33 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                io);
     return 0;
 }
+
+/* Boards and cartridges only, for a machine whose ROMs are already set up. */
+void bbc_config_build_hardware(const bbc_config_t *config,
+                               acorn_machine_t *machine,
+                               const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+
+    if (acorn_machine_kind(machine) == ACORN_BBC)
+    {
+        bbc_machine_t *bbc = acorn_machine_bbc(machine);
+        const bbc_board_t *kept[BBC_BOARD_MAX];
+        int nboards = boards_that_fit(config, io, kept);
+
+        if (config->machine == BBC_MODEL_MASTER128)
+        {
+            (void)apply_master_carts(m, bbc, io);
+        }
+        apply_banks(bbc, m, kept, nboards);
+        load_nvram(config, bbc_machine_nv_banks(bbc),
+                   bbc_machine_nv_read(bbc, NULL, 0), nv_put_bbc, bbc, io);
+        return;
+    }
+    (void)apply_carts(m, machine, io);
+    (void)apply_edge(config, machine, io);
+    load_nvram(config, acorn_machine_nv_banks(machine),
+               acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,
+               io);
+}
+

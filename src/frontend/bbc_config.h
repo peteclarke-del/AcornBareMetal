@@ -302,5 +302,11 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *io);
 
+/* Fit the selected model's boards and cartridges to a machine that already
+ * has its ROMs, as bbc_config_build_acorn does after them. */
+void bbc_config_build_hardware(const bbc_config_t *config,
+                               acorn_machine_t *machine,
+                               const bbc_config_io_t *io);
+
 /* The kind of machine a model is. */
 acorn_kind_t bbc_config_model_kind(bbc_model_t model);
