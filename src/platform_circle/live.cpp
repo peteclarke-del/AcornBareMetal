@@ -3,6 +3,7 @@
 #include "circle_hal.h"
 #include "control.h"
 #include "format.h"
+#include "netwatch.h"
 #include "remote.h"
 #include "boot_screen.h"
 
@@ -1624,6 +1625,21 @@ void bbc_live_flush(const char *path)
 /* Start or stop the remote display as the running settings say. A static
  * address needs the address and netmask; the gateway and DNS server are
  * optional. */
+static const bbc_live_devices *s_boot_dev;
+
+/* A key on the keyboard ends the wait for the network at boot. */
+static int boot_wait_skip(void)
+{
+    uint32_t keysym;
+    int down;
+
+    if (s_boot_dev->usb != nullptr) {
+        (void)s_boot_dev->usb->UpdatePlugAndPlay();
+    }
+    attach_keyboard(*s_boot_dev);
+    return s_report_head != s_report_tail || bbc_remote_take_key(&keysym, &down);
+}
+
 static void remote_apply(void)
 {
     const bbc_config_net_t *net = &s_config.net;
@@ -2520,6 +2536,11 @@ void bbc_live_run(const bbc_live_devices &dev)
 
     if (s_config.net.remote || s_config.control.on) {
         remote_apply();
+        if (s_config.net.wait) {
+            s_boot_dev = &dev;
+            (void)bbc_netwatch_boot_wait(s_config.net.wait_timeout, boot_wait_skip);
+            discard_input();
+        }
     }
 
 #ifndef BBC_QEMU
@@ -2562,6 +2583,10 @@ void bbc_live_run(const bbc_live_devices &dev)
             !s_menu_open) {
             /* A card pulled from a Pi with no keyboard still has a log.
              * Not while the menu is open: opening it saved the log. */
+            save_log();
+        }
+        if (bbc_netwatch_log_due()) {
+            /* The reason is on the card when the network came up late or not at all. */
             save_log();
         }
         if (dev.usb != nullptr) {

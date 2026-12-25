@@ -430,6 +430,7 @@ private:
 static void fail(bbc_net_state_t state, const char *what)
 {
     s_fail = state;
+    bbc_netwatch_error(what);
     log_text(BBC_NOTICE_NETWORK, "remote: %s", what);
 }
 
@@ -622,6 +623,7 @@ void bbc_net_require(const bbc_remote_settings &settings,
                      ? settings.hostname
                      : "acorn");
     s_settings.hostname = s_hostname;
+    bbc_netwatch_init();
     new net_task;
 }
 

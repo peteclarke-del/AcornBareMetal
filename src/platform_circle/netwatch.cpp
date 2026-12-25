@@ -1,6 +1,7 @@
 #include "netwatch.h"
 
 #include "bbc_notice.h"
+#include "boot_screen.h"
 #include "circle_hal.h"
 #include "format.h"
 #include "remote.h"
@@ -24,6 +25,8 @@ extern "C" {
 
 static bbc_nw_t s_nw;
 static volatile int s_up;
+static volatile int s_log_due;
+static int s_logged_up;
 
 static uint64_t now_us(void)
 {
@@ -128,6 +131,10 @@ private:
             s_up = s_nw.state == NW_UP;
             if (s_up) {
                 announce_up();
+                if (!s_logged_up) {
+                    s_logged_up = 1;
+                    s_log_due = 1;
+                }
             }
         }
         act(bbc_nw_next_action(&s_nw, t), t);
@@ -139,6 +146,7 @@ private:
             bbc_snprintf(text, sizeof text, "Network still down after %u s: %s",
                          DOWN_NOTICE_S, why);
             notice(text);
+            s_log_due = 1;
         }
     }
 
@@ -200,22 +208,68 @@ private:
     TNetDeviceType m_type;
 };
 
-void bbc_netwatch_start(CNetSubSystem *net, TNetDeviceType type, int dhcp, const char *error)
+void bbc_netwatch_init(void)
 {
     bbc_nw_init(&s_nw, now_us());
     bbc_nw_set_enabled(&s_nw, 1, now_us());
-    bbc_nw_set_dhcp(&s_nw, dhcp);
     bbc_nw_set_timeout(&s_nw, (uint64_t)DOWN_NOTICE_S * 1000000u);
+}
+
+void bbc_netwatch_error(const char *text)
+{
+    bbc_nw_set_error(&s_nw, text);
+    log_line(text);
+}
+
+void bbc_netwatch_start(CNetSubSystem *net, TNetDeviceType type, int dhcp, const char *error)
+{
+    bbc_nw_set_dhcp(&s_nw, dhcp);
     if (error != nullptr) {
-        bbc_nw_set_error(&s_nw, error);
-        log_line(error);
+        bbc_netwatch_error(error);
     }
     new netwatch_task(net, type);
+}
+
+int bbc_netwatch_boot_wait(unsigned timeout_s, int (*skip)(void))
+{
+    const uint64_t limit = (uint64_t)timeout_s * 1000000u;
+    char text[64], shown[64] = "";
+    bbc_nw_boot_t result;
+
+    log_line("waiting for the network before starting");
+    for (;;) {
+        result = bbc_nw_boot_wait(&s_nw, now_us(), limit, skip(), text, sizeof text);
+        if (result != NW_BOOT_CONTINUE) {
+            break;
+        }
+        if (strcmp(text, shown) != 0) {
+            bbc_boot_status(text);
+            strcpy(shown, text);
+        }
+        CScheduler::Get()->MsSleep(100);
+    }
+    if (result == NW_BOOT_UP) {
+        log_line("network up, starting");
+    } else {
+        bbc_nw_boot_text(result, limit, text, sizeof text);
+        notice(text);
+        s_log_due = 1;
+    }
+    return (int)result;
 }
 
 void bbc_netwatch_status(char *out, size_t cap)
 {
     bbc_nw_status_text(&s_nw, now_us(), out, cap);
+}
+
+int bbc_netwatch_log_due(void)
+{
+    if (!s_log_due) {
+        return 0;
+    }
+    s_log_due = 0;
+    return 1;
 }
 
 int bbc_netwatch_up(void)
