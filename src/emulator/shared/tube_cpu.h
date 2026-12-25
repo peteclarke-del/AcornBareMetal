@@ -62,6 +62,9 @@ extern const tube_cpu_def_t tube_def_80186;
 extern const tube_cpu_def_t tube_def_arm2;
 
 const tube_cpu_def_t *tube_cpu_find(const char *id);
+/* Rewrite a client ROM's host Tube address for the Electron, in place. */
+void tube_cpu_patch_for_electron(const tube_cpu_def_t *def, uint8_t *rom,
+                                 size_t size);
 unsigned tube_cpu_count(void);
 const tube_cpu_def_t *tube_cpu_at(unsigned index);
 

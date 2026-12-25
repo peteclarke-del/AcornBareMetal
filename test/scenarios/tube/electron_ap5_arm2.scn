@@ -1,0 +1,12 @@
+# An Electron with an AP5 and an ARM2 second processor.
+id: tube.electron.ap5_arm2
+tags: tube, boot, electron, arm2
+model: electron
+requires: electron_os_basic_rom, roms_electron_mame_electron_plus3_ap6v133t_rom, pitubedirect_acorn_arm_1_00_rom
+profile: slots=12:roms_electron_mame_electron_plus3_ap6v133t_rom expansions=ap5 tube=arm2:pitubedirect_acorn_arm_1_00_rom
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "Acorn ARM Second Processor"
