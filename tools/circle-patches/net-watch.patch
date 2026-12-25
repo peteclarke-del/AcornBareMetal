@@ -1,0 +1,270 @@
+--- a/lib/bcm54213.cpp
++++ b/lib/bcm54213.cpp
+@@ -918,6 +918,30 @@
+ 	{
+ 		mii_setup ();
+ 	}
++	else
++	{
++		// Not reported as up until the MAC has been programmed from a
++		// complete read of the PHY.
++		m_link = 0;
++	}
++
++	return TRUE;
++}
++
++// Basic mode control register: restart negotiation (see also phy_read_status)
++#define MII_BMCR		0x00
++	#define BMCR_ANRESTART		0x0200
++	#define BMCR_ANENABLE		0x1000
++
++boolean CBcm54213Device::RestartAutoNegotiation (void)
++{
++	int bmcr = mdio_read(MII_BMCR);
++	if (bmcr < 0)
++	{
++		return FALSE;
++	}
++
++	mdio_write(MII_BMCR, bmcr | BMCR_ANENABLE | BMCR_ANRESTART);
+ 
+ 	return TRUE;
+ }
+@@ -1892,6 +1916,7 @@
+ 	if (lpagb & LPA_1000MSFAIL) {
+ 		CLogger::Get ()->Write (FromBcm54213, LogWarning,
+ 					"Master/Slave resolution failed (0x%X)", ctrl1000);
++		RestartAutoNegotiation();
+ 		return -1;
+ 	}
+ 
+--- a/lib/net/dhcpclient.cpp
++++ b/lib/net/dhcpclient.cpp
+@@ -30,7 +30,7 @@
+ #include <circle/macros.h>
+ #include <assert.h>
+ 
+-#define RESTART_DELAY		60		// seconds
++#define RESTART_DELAY		10		// seconds
+ 
+ #define DHCP_PORT_SERVER	67
+ #define DHCP_PORT_CLIENT	68
+@@ -110,7 +110,9 @@
+ 	m_pNetConfig (pNetSubSystem->GetConfig ()),
+ 	m_Hostname (pHostname != 0 ? pHostname : ""),
+ 	m_Socket (pNetSubSystem, IPPROTO_UDP),
+-	m_bIsBound (FALSE)
++	m_bIsBound (FALSE),
++	m_bRestart (FALSE),
++	m_nAttempts (0)
+ {
+ 	assert (m_pNetSubSystem != 0);
+ 	assert (m_pNetConfig != 0);
+@@ -145,13 +147,11 @@
+ 			break;
+ 
+ 		case DHCPStatusConnectError:
+-			return;			// cannot recover
+-
+ 		case DHCPStatusTimeout:
+ 		case DHCPStatusNAK:
+ 		case DHCPStatusConfigError:
+ 		case DHCPStatusConfigChanged:
+-			CScheduler::Get ()->Sleep (RESTART_DELAY);
++			RetrySleep ();
+ 			goto InitState;
+ 		}
+ 	
+@@ -176,12 +176,10 @@
+ 		case DHCPStatusSuccess:
+ 			goto BoundState;
+ 
+-		case DHCPStatusConnectError:
+-			return;			// cannot recover
+-
+ 		case DHCPStatusTimeout:
+ 			break;
+ 			
++		case DHCPStatusConnectError:
+ 		case DHCPStatusNAK:
+ 		case DHCPStatusConfigError:
+ 		case DHCPStatusConfigChanged:
+@@ -195,12 +193,10 @@
+ 		case DHCPStatusSuccess:
+ 			goto BoundState;
+ 
+-		case DHCPStatusConnectError:
+-			return;			// cannot recover
+-
+ 		case DHCPStatusTimeout:
+ 			break;
+ 			
++		case DHCPStatusConnectError:
+ 		case DHCPStatusNAK:
+ 		case DHCPStatusConfigError:
+ 		case DHCPStatusConfigChanged:
+@@ -221,6 +217,32 @@
+ 	return m_bIsBound;
+ }
+ 
++void CDHCPClient::Restart (void)
++{
++	m_bRestart = TRUE;
++}
++
++unsigned CDHCPClient::GetAttempts (void) const
++{
++	return m_nAttempts;
++}
++
++u32 CDHCPClient::GetLeaseTime (void) const
++{
++	return m_nIPAddressLeaseTime;
++}
++
++// Wait before the next exchange, in slices so that Restart() ends it early.
++void CDHCPClient::RetrySleep (void)
++{
++	for (unsigned i = 0; i < RESTART_DELAY * 4 && !m_bRestart; i++)
++	{
++		CScheduler::Get ()->MsSleep (250);
++	}
++
++	m_bRestart = FALSE;
++}
++
+ TDHCPStatus CDHCPClient::SelectAndRequest (void)
+ {
+ 	m_bUseBroadcast = TRUE;
+@@ -242,6 +264,7 @@
+ 	}
+ 
+ 	m_nXID = GetXID ();		// new transaction ID
++	m_nAttempts++;
+ 
+ 	// SELECTING state
+ 	if (!SendAndReceive (FALSE))
+@@ -448,8 +471,16 @@
+ 		}
+ 
+ 		unsigned nStartTicks = CTimer::Get ()->GetTicks ();	// use ticks here for precision
++		boolean bRestarted = FALSE;
+ 		while (CTimer::Get ()->GetTicks () - nStartTicks < s_TimeoutHZ[nTry-1])
+ 		{
++			if (!bRequest && m_bRestart)
++			{
++				m_bRestart = FALSE;
++				bRestarted = TRUE;
++				break;
++			}
++
+ 			if (ReceiveMessage ())
+ 			{
+ 				if (bRequest)
+@@ -475,6 +506,15 @@
+ 			CScheduler::Get ()->Yield ();
+ 		}
+ 
++		if (bRestarted)
++		{
++			CLogger::Get ()->Write (FromDHCPClient, LogNotice, "Restarted");
++
++			nTry = 0;		// begin again with the shortest timeout
++
++			continue;
++		}
++
+ 		CLogger::Get ()->Write (FromDHCPClient, LogWarning, "No response from server. Retrying.");
+ 	}
+ 
+--- a/include/circle/netdevice.h
++++ b/include/circle/netdevice.h
+@@ -84,6 +84,10 @@
+ 	/// \note This is called continuously every 2 seconds by the net PHY task
+ 	virtual boolean UpdatePHY (void)		{ return FALSE; }
+ 
++	/// \brief Start link negotiation again
++	/// \return FALSE if not supported
++	virtual boolean RestartAutoNegotiation (void)	{ return FALSE; }
++
+ 	/// \brief Set multicast address filter
+ 	/// \param Groups Array of multicast group addresses (terminated with 00:00:00:00:00:00)
+ 	/// \return FALSE if not supported
+--- a/include/circle/bcm54213.h
++++ b/include/circle/bcm54213.h
+@@ -95,6 +95,8 @@
+ 	// update device settings according to PHY status
+ 	boolean UpdatePHY (void);
+ 
++	boolean RestartAutoNegotiation (void);
++
+ 	boolean SetMulticastFilter (const u8 Groups[][MAC_ADDRESS_SIZE]);
+ 
+ private:
+--- a/include/circle/net/dhcpclient.h
++++ b/include/circle/net/dhcpclient.h
+@@ -45,6 +45,15 @@
+ 	void Run (void);
+ 
+ 	boolean IsBound (void) const;
++
++	/// \brief Drop the wait in progress and send a new DISCOVER at once
++	void Restart (void);
++
++	/// \return Number of times a DISCOVER exchange was started
++	unsigned GetAttempts (void) const;
++
++	/// \return Lease time of the address held in seconds, or 0xFFFFFFFF if it does not expire
++	u32 GetLeaseTime (void) const;
+ 	
+ private:
+ 	// process the states
+@@ -52,6 +61,7 @@
+ 	TDHCPStatus RenewOrRebind (boolean bRenew, unsigned nTimeout);
+ 
+ 	void HaltNetwork (void);
++	void RetrySleep (void);
+ 
+ 	// send DISCOVER or REQUEST and wait for reply
+ 	boolean SendAndReceive (boolean bRequest, u32 nCIAddr = 0);
+@@ -77,6 +87,8 @@
+ 	CSocket m_Socket;
+ 
+ 	boolean m_bIsBound;
++	volatile boolean m_bRestart;
++	unsigned m_nAttempts;
+ 	unsigned m_nBoundSince;		// starting uptime for timers
+ 
+ 	u32 m_nOwnIPAddress;		// own IP address to be used
+--- a/include/circle/net/mdnspublisher.h
++++ b/include/circle/net/mdnspublisher.h
+@@ -58,6 +58,9 @@
+ 	/// \return Operation successful?
+ 	boolean UnpublishService (const char *pServiceName);
+ 
++	/// \brief Send everything published again now, e.g. after the address changed
++	void Announce (void)	{ m_Event.Set (); }
++
+ 	void Run (void) override;
+ 
+ private:
+--- a/include/circle/net/netsubsystem.h
++++ b/include/circle/net/netsubsystem.h
+@@ -30,6 +30,8 @@
+ 
+ #define DEFAULT_HOSTNAME	"raspberrypi"
+ 
++#define CIRCLE_NET_WATCH	1		// GetDHCPClient() and the restart hooks exist
++
+ class CDHCPClient;
+ 
+ class CNetSubSystem
+@@ -48,6 +50,7 @@
+ 	void Process (void);
+ 
+ 	CNetConfig *GetConfig (void);
++	CDHCPClient *GetDHCPClient (void)	{ return m_pDHCPClient; }
+ 	CNetDeviceLayer *GetNetDeviceLayer (void);
+ 	CLinkLayer *GetLinkLayer (void);
+ 	CNetworkLayer *GetNetworkLayer (void);

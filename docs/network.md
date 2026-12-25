@@ -93,6 +93,24 @@ chip's reset delays do not hold the 50 Hz machine. The serial statistics line
 reports the worst start delay of a field; compare it with Ethernet during
 connection if a field drops.
 
+## Watching the network
+
+`src/frontend/bbc_netwatch.c` holds the state of the network: no device, link
+down, waiting for an address, up. A task polls the device twice a second and
+logs each change with the speed, address, gateway, DNS, lease and how long it
+took. The log lines are in `ACORN.LOG` and on the serial port.
+
+`tools/circle-patches/net-watch.patch` gives the watchdog something to act
+with. Circle's DHCP client otherwise gives up for good on some errors and sits
+out 60 s after a failed exchange; with the patch it retries every 10 s, can be
+told to restart at once (`CDHCPClient::Restart`), and reports its attempts and
+lease. The Pi 4 Ethernet driver restarts negotiation after a failed gigabit
+master/slave resolution and reports the link as up only once the MAC has been
+set up from a complete read of the PHY. `CmDNSPublisher::Announce` sends the
+published services again. Without the patch the watchdog still logs, and the
+code that needs it is compiled out (`CIRCLE_NET_WATCH`). Rebuild Circle with
+`tools/build_circle.sh` after pulling the patch.
+
 ## Building
 
 `tools/build_circle.sh` builds Circle's Wi-Fi driver and the wpa_supplicant
