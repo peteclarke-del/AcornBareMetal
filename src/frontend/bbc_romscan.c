@@ -224,6 +224,12 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
         (void)bbc_snprintf(out->title, sizeof(out->title), "Tube Z80 client");
         (void)bbc_snprintf(out->version, sizeof(out->version), "z80");
     }
+    else if (size == 0x800u && len >= 0x30u && contains(data, 0x30u, "6809 TUBE"))
+    {
+        out->kind = BBC_ROMSCAN_TUBE;
+        (void)bbc_snprintf(out->title, sizeof(out->title), "Tube 6809 client");
+        (void)bbc_snprintf(out->version, sizeof(out->version), "6809");
+    }
     else if (size == 0x20000u)
     {
         system_info(data, len, out);
@@ -333,7 +339,7 @@ static int rom_name(const char *name)
 
 static int rom_size(size_t size)
 {
-    return size == 960u || size == 0x1000u || size == 0x2000u ||
+    return size == 960u || size == 0x800u || size == 0x1000u || size == 0x2000u ||
            size == 0x4000u || size == 0x8000u || size == 0x20000u;
 }
 

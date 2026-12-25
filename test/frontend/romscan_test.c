@@ -199,6 +199,13 @@ static void test_char_and_cartridge(void)
     memcpy(&image[0x10], "Copyright Acorn Computers Ltd. 1984", 35);
     bbc_romscan_identify(image, 0x1000u, 0x1000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_TUBE && strcmp(info.version, "z80") == 0);
+
+    /* The 6809 client is a 2 KB image that names itself. */
+    memset(image, 0, sizeof(image));
+    memcpy(&image[0x14], "X\r6809 TUBE 64K 1.05 \r", 22);
+    bbc_romscan_identify(image, 0x800u, 0x800u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_TUBE && strcmp(info.version, "6809") == 0);
+    CHECK(strcmp(info.title, "Tube 6809 client") == 0);
 }
 
 typedef struct {

@@ -23,7 +23,7 @@ import sys
 
 READ = 0x8000
 PREFIX = 8
-SIZES = {960, 0x1000, 0x2000, 0x4000, 0x8000, 0x20000}
+SIZES = {960, 0x800, 0x1000, 0x2000, 0x4000, 0x8000, 0x20000}
 
 # Machine bits, as in bbc_romscan.h.
 B, BPLUS, MASTER, ELECTRON, COMPACT, ATOM = 1, 2, 4, 8, 16, 32

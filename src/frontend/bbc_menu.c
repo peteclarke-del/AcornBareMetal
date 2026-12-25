@@ -1218,10 +1218,10 @@ static int pick_kind(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
     }
     if (menu->target == T_TUBE)
     {
-        const char *family =
-            strcmp(menu->edit.model[menu->edit.machine].tube, "z80") == 0
-                ? "z80"
-                : "6502";
+        const char *id = menu->edit.model[menu->edit.machine].tube;
+        const char *family = strcmp(id, "z80") == 0     ? "z80"
+                             : strcmp(id, "6809") == 0 ? "6809"
+                                                       : "6502";
 
         return e->info.kind == BBC_ROMSCAN_TUBE &&
                strcmp(e->info.version, family) == 0;

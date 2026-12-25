@@ -1,0 +1,13 @@
+# A Master 128 with a 6809 second processor: the client ROM starts and prints
+# its banner on the host's screen.
+id: tube.master.6809_boot
+tags: tube, boot, master, 6809
+model: master128
+requires: master128_system_rom, pitubedirect_jgh_6809_1_0_rom
+profile: tube=6809:pitubedirect_jgh_6809_1_0_rom:internal
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "6809"
