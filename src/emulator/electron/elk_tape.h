@@ -72,6 +72,8 @@ void elk_tape_motor(elk_tape_t *t, int motor);
 const uint8_t *elk_tape_saved(const elk_tape_t *t, size_t *len);
 void elk_tape_saved_done(elk_tape_t *t);
 void elk_tape_wind(elk_tape_t *t);
+/* Put an opened tape in the deck (NULL ejects); the deck owns it. */
+void elk_tape_set(elk_tape_t *t, tape_src_t *src);
 int elk_tape_loaded(const elk_tape_t *t);
 
 /* Stop receiving or sending: the motor went off or the mode changed. */

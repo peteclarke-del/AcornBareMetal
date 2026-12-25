@@ -36,10 +36,15 @@ int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size, char *err,
     {
         return -1;
     }
+    elk_tape_set(t, src);
+    return 0;
+}
+
+void elk_tape_set(elk_tape_t *t, tape_src_t *src)
+{
     tape_src_close(t->src);
     t->src = src;
     elk_tape_wind(t);
-    return 0;
 }
 
 void elk_tape_rewind(elk_tape_t *t)

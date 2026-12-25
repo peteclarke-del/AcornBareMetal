@@ -133,6 +133,7 @@ int elk_machine_keys_pending(const elk_machine_t *machine);
  * and the output recorded since the last motor-on edge (16 MHz units). */
 int elk_machine_load_tape(elk_machine_t *machine, const uint8_t *data,
                           size_t size, char *err, size_t errcap);
+void elk_machine_set_tape(elk_machine_t *machine, tape_src_t *src);
 void elk_machine_tape_rewind(elk_machine_t *machine);
 const uint8_t *elk_machine_tape_saved(const elk_machine_t *machine,
                                       size_t *len);

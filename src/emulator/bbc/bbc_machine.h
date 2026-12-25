@@ -107,6 +107,8 @@ int bbc_machine_nv_write(bbc_machine_t *machine, const uint8_t *data,
 void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
 /* A tape image of any format tape_src reads; a size of 0 takes the tape out.
  * On failure returns -1 with the reason in err (which may be NULL). */
+/* Put an opened tape in the deck (NULL takes it out); the machine owns it. */
+void bbc_machine_set_tape(bbc_machine_t *machine, tape_src_t *src);
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
                           size_t size, char *err, size_t errcap);
 void bbc_machine_tape_rewind(bbc_machine_t *machine);

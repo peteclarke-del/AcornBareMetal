@@ -110,6 +110,9 @@ void acorn_machine_set_slot_nv(acorn_machine_t *machine, int slot, int nv);
  * with the reason in err, which may be NULL. */
 int acorn_machine_load_tape(acorn_machine_t *machine, const uint8_t *data,
                             size_t size, char *err, size_t errcap);
+/* Put an opened tape (tape_src_open, or tape_src_open_stream for a WAV that
+ * plays from the card) in the deck; NULL takes it out. The machine owns it. */
+void acorn_machine_load_tape_src(acorn_machine_t *machine, tape_src_t *src);
 void acorn_machine_tape_rewind(acorn_machine_t *machine);
 
 /* What a program sent to the cassette port, as UEF chunks (tape_write.h):

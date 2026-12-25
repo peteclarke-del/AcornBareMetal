@@ -1076,11 +1076,16 @@ int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
             return -1;
         }
     }
+    bbc_machine_set_tape(machine, src);
+    return 0;
+}
+
+void bbc_machine_set_tape(bbc_machine_t *machine, tape_src_t *src)
+{
     tape_src_close(machine->tape_src);
     machine->tape_src = src;
     machine->tape_attached = src != NULL;
     tape_reset(machine);
-    return 0;
 }
 
 const uint8_t *bbc_machine_tape_saved(const bbc_machine_t *machine,

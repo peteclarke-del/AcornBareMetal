@@ -1624,6 +1624,11 @@ int elk_machine_load_tape(elk_machine_t *m, const uint8_t *data, size_t size,
                : -1;
 }
 
+void elk_machine_set_tape(elk_machine_t *m, tape_src_t *src)
+{
+    elk_tape_set(&m->tape, src);
+}
+
 const uint8_t *elk_machine_tape_saved(const elk_machine_t *m, size_t *len)
 {
     return elk_tape_saved(&m->tape, len);

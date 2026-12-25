@@ -665,10 +665,10 @@ static int has_mmb_suffix(const char *name)
            lower(name[n - 2]) == 'm' && lower(name[n - 1]) == 'b';
 }
 
-/* Tape images: UEF, CSW and the text capture format. */
+/* Tape images: UEF, CSW, WAV recordings and the text capture format. */
 static int has_tape_suffix(const char *name)
 {
-    static const char *const ext[] = {".uef", ".csw", ".cass"};
+    static const char *const ext[] = {".uef", ".csw", ".wav", ".cass"};
     size_t n = strlen(name);
 
     for (size_t i = 0; i < sizeof(ext) / sizeof(ext[0]); i++)

@@ -357,6 +357,18 @@ int acorn_machine_load_tape(acorn_machine_t *m, const uint8_t *data,
                   elk_machine_load_tape(m->elk, data, size, err, errcap));
 }
 
+void acorn_machine_load_tape_src(acorn_machine_t *m, tape_src_t *src)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_tape(m->bbc, src);
+    }
+    else
+    {
+        elk_machine_set_tape(m->elk, src);
+    }
+}
+
 const uint8_t *acorn_machine_tape_saved(const acorn_machine_t *m, size_t *len)
 {
     return EITHER(m, bbc_machine_tape_saved(m->bbc, len),

@@ -489,6 +489,14 @@ static unsigned s_tape_quiet;
 
 static int load_tape(const char *path, char *err, size_t cap);
 
+static bool is_wav_path(const char *path)
+{
+    size_t n = strlen(path);
+
+    return n > 4 && path[n - 4] == '.' && (path[n - 3] | 0x20) == 'w' &&
+           (path[n - 2] | 0x20) == 'a' && (path[n - 1] | 0x20) == 'v';
+}
+
 static void save_tape(const uint8_t *chunks, size_t chunks_len)
 {
     const char *path = s_config.tape;
@@ -501,6 +509,8 @@ static void save_tape(const uint8_t *chunks, size_t chunks_len)
 
     if (path[0] == '\0') {
         log_notice(BBC_NOTICE_ERROR, "live: tape output dropped, no tape in");
+    } else if (is_wav_path(path)) {
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s is a recording, output dropped", path);
     } else if (bbc_circle_file_is_readonly(path)) {
         log_notice(BBC_NOTICE_ERROR, "live: tape %s is read-only, output dropped", path);
     } else if ((file = bbc_circle_read_file(path, &size)) == nullptr) {
@@ -1300,6 +1310,37 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
     return result;
 }
 
+/* A WAV recording plays from its file on the card, read as the tape runs, so
+ * the file stays open while it is in the deck. */
+static bbc_circle_file_t *s_tape_wav;
+
+static int tape_wav_read(void *ctx, uint64_t offset, void *buf, size_t len)
+{
+    return bbc_circle_file_read(static_cast<bbc_circle_file_t *>(ctx), offset,
+                                buf, len);
+}
+
+/* Open a WAV from the card as a tape source, or return nullptr with the
+ * reason in why. The file handle goes to *file. */
+static tape_src_t *open_wav_tape(const char *path, bbc_circle_file_t **file,
+                                 char *why, size_t why_cap)
+{
+    uint64_t size = 0;
+    tape_src_t *src;
+
+    *file = bbc_circle_file_open(path, &size, 0);
+    if (*file == nullptr) {
+        bbc_snprintf(why, why_cap, "Cannot read");
+        return nullptr;
+    }
+    src = tape_src_open_stream(tape_wav_read, *file, size, why, why_cap);
+    if (src == nullptr) {
+        bbc_circle_file_close(*file);
+        *file = nullptr;
+    }
+    return src;
+}
+
 /* Put the cassette image in the tape deck, wound to its start, or take the
  * tape out if the path is empty. Returns 0, or -1 with the problem in err. */
 static int load_tape(const char *path, char *err, size_t cap)
@@ -1311,6 +1352,21 @@ static int load_tape(const char *path, char *err, size_t cap)
     int result;
 
     if (s_machine == nullptr) {
+        return 0;
+    }
+    if (is_wav_path(path)) {
+        bbc_circle_file_t *wav = nullptr;
+        tape_src_t *src = open_wav_tape(path, &wav, why, sizeof(why));
+
+        if (src == nullptr) {
+            bbc_snprintf(err, cap, "%s: %s", why, path);
+            return -1;
+        }
+        acorn_machine_load_tape_src(s_machine, src);
+        if (s_tape_wav != nullptr) {
+            bbc_circle_file_close(s_tape_wav);
+        }
+        s_tape_wav = wav;
         return 0;
     }
     if (path[0] != '\0') {
@@ -1326,6 +1382,10 @@ static int load_tape(const char *path, char *err, size_t cap)
     if (result != 0) {
         bbc_snprintf(err, cap, "%s: %s", why, path);
         return -1;
+    }
+    if (s_tape_wav != nullptr) {
+        bbc_circle_file_close(s_tape_wav);
+        s_tape_wav = nullptr;
     }
     for (unsigned i = 0, id; acorn_machine_tape_note(s_machine, i, &id); i++) {
         log_notice(BBC_NOTICE_DISC, "live: tape chunk &%04X skipped", id);
