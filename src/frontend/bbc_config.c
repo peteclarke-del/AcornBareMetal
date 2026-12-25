@@ -1541,6 +1541,11 @@ static uint16_t apply_master_carts(const bbc_config_model_t *m,
                 bbc_machine_set_slot_lock(machine, base + i, m->cart[c].wp);
             }
         }
+        if (strcmp(b->id, "aqr") == 0 &&
+            bbc_machine_set_aqr(machine, c, base) != 0)
+        {
+            note(io, "%s: no memory for the AQR", b->id);
+        }
         if (b->ram == 0u && m->cart[c].rom[0] != '\0')
         {
             size_t size = 0;
@@ -1773,6 +1778,11 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
                                           (b->nv & (1u << i)) != 0u);
                 acorn_machine_set_slot_lock(machine, base + i, m->cart[c].wp);
             }
+        }
+        if (strcmp(b->id, "aqr") == 0 &&
+            acorn_machine_set_aqr(machine, c, base) != 0)
+        {
+            note(io, "%s: no memory for the AQR", b->id);
         }
         if (strcmp(b->id, "elksdp1") == 0)
         {

@@ -675,7 +675,7 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
 /* A write to FRED or JIM. With IFJ (ACCCON bit 5) set it goes to the
  * cartridge ROMSEL bit 0 picks; an ABR's lock registers are the only device
  * behind it. Without IFJ it is the 1 MHz bus, which has nothing here. */
-static void master_fred_write(bbc_machine_t *m, uint16_t addr)
+static void master_fred_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
     if ((m->acccon & 0x20u) != 0u && addr >= 0xFCDCu && addr <= 0xFCDFu)
     {
@@ -686,6 +686,25 @@ static void master_fred_write(bbc_machine_t *m, uint16_t addr)
             bbc_machine_set_slot_lock(
                 m, m->abr[cart] - 1 + (int)((addr >> 1) & 1u),
                 (int)(addr & 1u));
+        }
+    }
+    if ((m->acccon & 0x20u) != 0u && addr >= 0xFCFCu && addr <= 0xFCFEu)
+    {
+        aqr_t *q = &m->aqr[m->romsel & 1];
+
+        if (q->first == 0u)
+        {
+            return;
+        }
+        if (addr == 0xFCFCu)
+        {
+            q->reg = value;
+            aqr_load(q, m->slots[q->first - 1]);
+        }
+        else
+        {
+            bbc_machine_set_slot_lock(m, q->first - 1, addr == 0xFCFEu);
+            bbc_machine_set_slot_lock(m, q->first, addr == 0xFCFEu);
         }
     }
 }
@@ -713,7 +732,7 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
-        master_fred_write(m, addr);
+        master_fred_write(m, addr, value);
         return;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
@@ -736,6 +755,13 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
             if (m->slot_kind[slot] == SLOT_RAM)
             {
                 m->slots[slot][addr - 0x8000u] = value;
+            }
+            else if (m->slot_kind[slot] == SLOT_RAM_AQR)
+            {
+                aqr_t *q = aqr_has(&m->aqr[0], slot) != 0 ? &m->aqr[0]
+                                                          : &m->aqr[1];
+
+                aqr_poke(q, m->slots[q->first - 1], addr - 0x8000u, value);
             }
         }
         return;
@@ -935,6 +961,8 @@ void bbc_machine_destroy(bbc_machine_t *machine)
     if (machine != NULL)
     {
         free(machine->dbg);
+        free(machine->aqr[0].store);
+        free(machine->aqr[1].store);
         free(machine->tape_edges);
         tape_edges_free(&machine->tape_out);
     }
@@ -1106,8 +1134,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         memset(machine->hazel, 0, sizeof(machine->hazel));
         for (i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
         {
-            if ((machine->slot_kind[i] == SLOT_RAM ||
-                 machine->slot_kind[i] == SLOT_RAM_LOCKED) &&
+            if (machine->slot_kind[i] >= SLOT_RAM &&
                 (machine->slot_nv & (1u << i)) == 0u)
             {
                 memset(machine->slots[i], 0, BBC_MACHINE_ROM_SIZE);
@@ -1119,6 +1146,22 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
             {
                 bbc_machine_set_slot_lock(machine, machine->abr[i] - 1, 0);
                 bbc_machine_set_slot_lock(machine, machine->abr[i], 0);
+            }
+        }
+        for (i = 0; i < 2; i++)
+        {
+            aqr_t *q = &machine->aqr[i];
+
+            if (q->first != 0u)
+            {
+                q->reg = 0;
+                if ((machine->slot_nv & (1u << (q->first - 1))) == 0u)
+                {
+                    memset(q->store, 0, AQR_SIZE);
+                }
+                bbc_machine_set_slot_lock(machine, q->first - 1, 0);
+                bbc_machine_set_slot_lock(machine, q->first, 0);
+                aqr_load(q, machine->slots[q->first - 1]);
             }
         }
         machine->romsel = machine->system_rom_active != 0
@@ -1535,7 +1578,7 @@ static uint8_t *bbc_space_array(const bbc_machine_t *m, acorn_space_t space,
         {
             return NULL;
         }
-        *rom = m->slot_kind[bank] != SLOT_RAM;
+        *rom = m->slot_kind[bank] == SLOT_ROM;
         return (uint8_t *)m->slots[bank];
     case ACORN_SPACE_MOS:
         *size = BBC_MACHINE_ROM_SIZE;

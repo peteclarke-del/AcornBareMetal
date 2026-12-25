@@ -1,4 +1,5 @@
 #include "elk_machine.h"
+#include "../shared/aqr.h"
 
 #include "acorn_cpu.h"
 #include "audio_ring.h"
@@ -61,6 +62,7 @@ struct elk_machine
     uint16_t slot_nv;                  /* banks kept over a cold reset */
     uint16_t lock_on;                  /* banks locked at power on */
     uint8_t abr[2];                    /* first bank of each ABR cartridge, plus 1 */
+    aqr_t aqr[2];                      /* AQR cartridges, by socket */
 
     uint64_t cycles;
     uint32_t field_count;
@@ -356,16 +358,56 @@ mem_read(elk_machine_t *m, uint16_t a, int effects)
 }
 
 /* Write protect a sideways RAM bank, or release it. */
+static int aqr_bank(const elk_machine_t *m, int slot)
+{
+    return aqr_has(&m->aqr[0], slot) || aqr_has(&m->aqr[1], slot);
+}
+
 static void lock_bank(elk_machine_t *m, int slot, int locked)
 {
-    if (m->slot_kind[slot] == 2u && locked != 0)
+    if ((m->slot_kind[slot] == 2u || m->slot_kind[slot] == 4u) && locked != 0)
     {
         m->slot_kind[slot] = 3u;
     }
     else if (m->slot_kind[slot] == 3u && locked == 0)
     {
-        m->slot_kind[slot] = 2u;
+        m->slot_kind[slot] = aqr_bank(m, slot) != 0 ? 4u : 2u;
     }
+}
+
+/* An AQR's registers: &FCFC the page, &FCFD unlock, &FCFE lock. Every
+ * cartridge sees the whole of FRED. */
+static void aqr_write(elk_machine_t *m, uint16_t a, uint8_t v)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        aqr_t *q = &m->aqr[i];
+        int first = (int)q->first - 1;
+
+        if (q->first == 0u)
+        {
+            continue;
+        }
+        if (a == 0xFCFCu)
+        {
+            q->reg = v;
+            aqr_load(q, m->slot[first]);
+        }
+        else
+        {
+            lock_bank(m, first, a == 0xFCFEu);
+            lock_bank(m, first + 1, a == 0xFCFEu);
+        }
+    }
+}
+
+/* A write to an unlocked AQR bank goes to its store and to both banks. */
+static void aqr_bank_write(elk_machine_t *m, unsigned page, unsigned off,
+                           uint8_t v)
+{
+    aqr_t *q = aqr_has(&m->aqr[0], (int)page) != 0 ? &m->aqr[0] : &m->aqr[1];
+
+    aqr_poke(q, m->slot[q->first - 1], off, v);
 }
 
 /* ABR cartridges: a write to &FCDC to &FCDF unlocks or locks one of the 16K
@@ -417,6 +459,10 @@ mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         {
             m->slot[page][a & 0x3FFFu] = v;
         }
+        else if (m->slot_kind[page] == 4u)
+        {
+            aqr_bank_write(m, page, a & 0x3FFFu, v);
+        }
         else if (m->slot_kind[page] != 0u &&
                  (a & 0x3FFFu) >= m->open_from[page])
         {
@@ -432,6 +478,10 @@ mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         if (a >= 0xFCDCu && a <= 0xFCDFu)
         {
             abr_lock(m, a);
+        }
+        if (a >= 0xFCFCu && a <= 0xFCFEu)
+        {
+            aqr_write(m, a, v);
         }
         elk_exp_write(&m->exp, a, v, m->cycles);
         if (a == 0xFC82u && m->exp.sd.kind == ELK_SD_128)
@@ -578,6 +628,8 @@ void elk_machine_destroy(elk_machine_t *machine)
     {
         elk_tape_free(&machine->tape);
         free(machine->dbg);
+        free(machine->aqr[0].store);
+        free(machine->aqr[1].store);
     }
     free(machine);
 }
@@ -597,7 +649,9 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
             if (m->slot_kind[i] >= 2u)
             {
                 /* Lock registers do not survive power off. */
-                m->slot_kind[i] = (m->lock_on & (1u << i)) != 0u ? 3u : 2u;
+                m->slot_kind[i] = (m->lock_on & (1u << i)) != 0u ? 3u
+                                  : aqr_bank(m, i) != 0   ? 4u
+                                                          : 2u;
             }
             if (m->slot_kind[i] >= 2u && (m->slot_nv & (1u << i)) == 0u)
             {
@@ -607,6 +661,20 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
             {
                 memset(m->slot[i] + m->open_from[i], 0,
                        ELK_ROM_SIZE - m->open_from[i]);
+            }
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            aqr_t *q = &m->aqr[i];
+
+            if (q->first != 0u)
+            {
+                q->reg = 0;
+                if ((m->slot_nv & (1u << (q->first - 1))) == 0u)
+                {
+                    memset(q->store, 0, AQR_SIZE);
+                }
+                aqr_load(q, m->slot[q->first - 1]);
             }
         }
         elk_text_reset(&m->text);
@@ -988,6 +1056,25 @@ void elk_machine_set_abr(elk_machine_t *m, int socket, int first_slot)
     }
 }
 
+int elk_machine_set_aqr(elk_machine_t *m, int socket, int first_slot)
+{
+    if (m == NULL || (socket != 0 && socket != 1) || first_slot < 0 ||
+        first_slot + 1 >= ELK_SLOT_COUNT ||
+        aqr_fit(&m->aqr[socket], first_slot) != 0)
+    {
+        return -1;
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        if (m->slot_kind[first_slot + i] == 2u)
+        {
+            m->slot_kind[first_slot + i] = 4u;
+        }
+    }
+    aqr_load(&m->aqr[socket], m->slot[first_slot]);
+    return 0;
+}
+
 uint16_t elk_machine_nv_banks(const elk_machine_t *m)
 {
     uint16_t banks = 0;
@@ -1017,6 +1104,18 @@ size_t elk_machine_nv_read(const elk_machine_t *m, uint8_t *out, size_t cap)
             n += ELK_ROM_SIZE;
         }
     }
+    for (int i = 0; m != NULL && i < 2; i++)
+    {
+        if (m->aqr[i].first != 0u &&
+            (m->slot_nv & (1u << (m->aqr[i].first - 1))) != 0u)
+        {
+            if (out != NULL && n + AQR_SIZE <= cap)
+            {
+                memcpy(out + n, m->aqr[i].store, AQR_SIZE);
+            }
+            n += AQR_SIZE;
+        }
+    }
     return n;
 }
 
@@ -1034,6 +1133,16 @@ int elk_machine_nv_write(elk_machine_t *m, const uint8_t *data, size_t size)
         {
             memcpy(m->slot[slot], data + n, ELK_ROM_SIZE);
             n += ELK_ROM_SIZE;
+        }
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        if (m->aqr[i].first != 0u &&
+            (m->slot_nv & (1u << (m->aqr[i].first - 1))) != 0u)
+        {
+            memcpy(m->aqr[i].store, data + n, AQR_SIZE);
+            aqr_load(&m->aqr[i], m->slot[m->aqr[i].first - 1]);
+            n += AQR_SIZE;
         }
     }
     return 0;
@@ -1231,7 +1340,7 @@ static uint8_t *elk_space_array(const elk_machine_t *m, acorn_space_t space,
         {
             return NULL;
         }
-        *rom = m->slot_kind[bank] != 2u;
+        *rom = m->slot_kind[bank] == 1u;
         return (uint8_t *)m->slot[bank];
     case ACORN_SPACE_MOS:
         *rom = 1;

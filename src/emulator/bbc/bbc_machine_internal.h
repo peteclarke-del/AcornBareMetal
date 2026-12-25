@@ -4,6 +4,7 @@
 /* The BBC machine's private state, shared by the .c files that implement it.
  * Nothing outside src/emulator/bbc includes this header. */
 
+#include "../shared/aqr.h"
 #include "acorn_cpu.h"
 #include "acorn_debug.h"
 #include "bbc_machine.h"
@@ -37,7 +38,8 @@ enum
     SLOT_ABSENT = 0,
     SLOT_ROM = 1,
     SLOT_RAM = 2,
-    SLOT_RAM_LOCKED = 3 /* RAM that ignores writes */
+    SLOT_RAM_LOCKED = 3, /* RAM that ignores writes */
+    SLOT_RAM_AQR = 4     /* a bank of an AQR: writes go to its store too */
 };
 
 struct bbc_machine
@@ -59,6 +61,7 @@ struct bbc_machine
     uint8_t xram[BASE_RAM_SIZE];
     uint16_t slot_nv; /* banks whose RAM survives a cold reset */
     uint8_t abr[2];   /* first bank of the ABR in each Master slot, plus 1 */
+    aqr_t aqr[2];     /* the AQR in each Master slot */
     uint8_t stub[STUB_SIZE];
 
     int language_slot;

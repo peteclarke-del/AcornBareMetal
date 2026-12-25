@@ -134,13 +134,19 @@ void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked)
     {
         return;
     }
-    if (machine->slot_kind[slot] == SLOT_RAM && locked != 0)
+    if ((machine->slot_kind[slot] == SLOT_RAM ||
+         machine->slot_kind[slot] == SLOT_RAM_AQR) &&
+        locked != 0)
     {
         machine->slot_kind[slot] = SLOT_RAM_LOCKED;
     }
     else if (machine->slot_kind[slot] == SLOT_RAM_LOCKED && locked == 0)
     {
-        machine->slot_kind[slot] = SLOT_RAM;
+        machine->slot_kind[slot] =
+            aqr_has(&machine->aqr[0], slot) != 0 ||
+                    aqr_has(&machine->aqr[1], slot) != 0
+                ? SLOT_RAM_AQR
+                : SLOT_RAM;
     }
 }
 
@@ -150,6 +156,25 @@ void bbc_machine_set_abr(bbc_machine_t *machine, int cart, int first_slot)
     {
         machine->abr[cart] = (uint8_t)(first_slot + 1);
     }
+}
+
+int bbc_machine_set_aqr(bbc_machine_t *machine, int cart, int first_slot)
+{
+    if (machine == NULL || (cart != 0 && cart != 1) ||
+        !valid_slot(first_slot) || !valid_slot(first_slot + 1) ||
+        aqr_fit(&machine->aqr[cart], first_slot) != 0)
+    {
+        return -1;
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        if (machine->slot_kind[first_slot + i] == SLOT_RAM)
+        {
+            machine->slot_kind[first_slot + i] = SLOT_RAM_AQR;
+        }
+    }
+    aqr_load(&machine->aqr[cart], machine->slots[first_slot]);
+    return 0;
 }
 
 void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv)
@@ -204,6 +229,18 @@ size_t bbc_machine_nv_read(const bbc_machine_t *machine, uint8_t *out,
             n += BBC_MACHINE_ROM_SIZE;
         }
     }
+    for (int i = 0; i < 2; i++)
+    {
+        if (machine->aqr[i].first != 0u &&
+            (machine->slot_nv & (1u << (machine->aqr[i].first - 1))) != 0u)
+        {
+            if (out != NULL && n + AQR_SIZE <= cap)
+            {
+                memcpy(out + n, machine->aqr[i].store, AQR_SIZE);
+            }
+            n += AQR_SIZE;
+        }
+    }
     return n;
 }
 
@@ -223,6 +260,16 @@ int bbc_machine_nv_write(bbc_machine_t *machine, const uint8_t *data,
         {
             memcpy(machine->slots[slot], data + n, BBC_MACHINE_ROM_SIZE);
             n += BBC_MACHINE_ROM_SIZE;
+        }
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        if (machine->aqr[i].first != 0u &&
+            (machine->slot_nv & (1u << (machine->aqr[i].first - 1))) != 0u)
+        {
+            memcpy(machine->aqr[i].store, data + n, AQR_SIZE);
+            aqr_load(&machine->aqr[i], machine->slots[machine->aqr[i].first - 1]);
+            n += AQR_SIZE;
         }
     }
     return 0;

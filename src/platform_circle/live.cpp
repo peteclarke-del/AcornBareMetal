@@ -350,7 +350,7 @@ static int has_usage(const unsigned char keys[6], unsigned char usage)
 
 /* The banks are compared with the last copy saved to the card about every
  * WRITE_BACK_FIELDS, so a save follows a change by at most that long. */
-#define NVRAM_MAX 0x20000u
+#define NVRAM_MAX 0x90000u
 
 static uint8_t s_nv_now[NVRAM_MAX];
 static uint8_t s_nv_saved[NVRAM_MAX];

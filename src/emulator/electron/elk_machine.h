@@ -61,6 +61,9 @@ void elk_machine_set_slot_nv(elk_machine_t *machine, int slot, int nv);
 /* An ABR cartridge in socket 0 or 1 whose banks start at first_slot: its
  * lock registers at &FCDC to &FCDF act on them. */
 void elk_machine_set_abr(elk_machine_t *machine, int socket, int first_slot);
+/* An AQR cartridge in socket 0 or 1, its banks first_slot and the next
+ * already fitted as RAM. */
+int elk_machine_set_aqr(elk_machine_t *machine, int socket, int first_slot);
 /* Battery-backed banks, as bbc_machine_nv_read and _write. */
 uint16_t elk_machine_nv_banks(const elk_machine_t *machine);
 size_t elk_machine_nv_read(const elk_machine_t *machine, uint8_t *out,

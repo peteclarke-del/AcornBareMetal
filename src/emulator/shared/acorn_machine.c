@@ -311,6 +311,13 @@ void acorn_machine_set_abr(acorn_machine_t *m, int socket, int first_slot)
     }
 }
 
+int acorn_machine_set_aqr(acorn_machine_t *m, int socket, int first_slot)
+{
+    return m->kind == ACORN_ELECTRON
+               ? elk_machine_set_aqr(m->elk, socket, first_slot)
+               : bbc_machine_set_aqr(m->bbc, socket, first_slot);
+}
+
 void acorn_machine_set_main_ram(acorn_machine_t *m, int latch)
 {
     if (m->kind == ACORN_BBC)

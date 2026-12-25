@@ -34,6 +34,7 @@ static const bbc_board_t k_boards[] = {
     {"emram32", "Ramtop EMRAM32", MA | EL, BBC_BOARD_CART, 0x3u, 0, 0},
     {"jram", "ARA III Just RAM", MA | EL, BBC_BOARD_CART, 0x3u, 0, 0},
     {"abr", "Retro Hardware ABR", MA | EL, BBC_BOARD_CART, 0x3u, 0x3u, 1},
+    {"aqr", "P.R.E.S. AQR", MA | EL, BBC_BOARD_CART, 0x3u, 0x3u, 1},
     {"elksd64", "Ramtop ElkSD64", EL, BBC_BOARD_EDGE, 0x3000u, 0, 0},
     {"elksd128", "Ramtop ElkSD128", EL, BBC_BOARD_EDGE, 0x00FFu, 0, 0},
     {"elksdp1", "Ramtop ElkSD Plus 1", EL, BBC_BOARD_CART, 0x3u, 0, 0},
