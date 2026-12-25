@@ -1,13 +1,14 @@
 --- a/lib/bcm54213.cpp
 +++ b/lib/bcm54213.cpp
-@@ -918,6 +918,30 @@
+@@ -918,6 +918,31 @@
  	{
  		mii_setup ();
  	}
-+	else
++	else if (!m_old_link)
 +	{
 +		// Not reported as up until the MAC has been programmed from a
-+		// complete read of the PHY.
++		// complete read of the PHY. A link already up stays up through
++		// one failed read.
 +		m_link = 0;
 +	}
 +
@@ -31,11 +32,21 @@
  
  	return TRUE;
  }
-@@ -1892,6 +1916,7 @@
+@@ -1892,6 +1917,17 @@
  	if (lpagb & LPA_1000MSFAIL) {
  		CLogger::Get ()->Write (FromBcm54213, LogWarning,
  					"Master/Slave resolution failed (0x%X)", ctrl1000);
-+		RestartAutoNegotiation();
++
++		// Negotiation takes a few seconds: do not restart it on every poll.
++		static unsigned nLastRestart;
++		static boolean bRestarted = FALSE;
++		unsigned nTicks = CTimer::Get ()->GetTicks ();
++		if (!bRestarted || nTicks - nLastRestart >= 10 * HZ)
++		{
++			bRestarted = TRUE;
++			nLastRestart = nTicks;
++			RestartAutoNegotiation();
++		}
  		return -1;
  	}
  
