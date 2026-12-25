@@ -37,6 +37,9 @@
  *   tube_clock = 8       (MHz; leave out for the part's own)
  *   tube_fit = external  (Master 128 only; internal is the default)
  *   tube_rom = roms/Tube/6502.rom
+ *   bus_jim_ram_mb = 16  (JIM RAM on the 1 MHz bus; leave out for none)
+ *   ap5_bus = narrow     (Electron only: the AP5 passes wide, the default, or
+ *                         narrow, a few ranges of the 1 MHz bus)
  *
  * boardN names a RAM board from the catalogue in bbc_board.c, with ,wp for
  * its write-protect link; cart1 and cart2 (and cartN_rom for a ROM
@@ -122,6 +125,10 @@ typedef struct
     unsigned tube_mhz;
     int tube_external;
     char tube_rom[BBC_CONFIG_PATH_MAX];
+    /* 1 MHz bus: megabytes of JIM RAM (0 for none), and whether the AP5 passes
+     * only the narrow window. */
+    unsigned jim_ram_mb;
+    int ap5_narrow;
 } bbc_config_model_t;
 
 typedef struct

@@ -975,6 +975,8 @@ static void test_tube(void)
     mm->tube_mhz = 8;
     mm->tube_external = 1;
     strcpy(mm->tube_rom, "roms/Tube.rom");
+    mm->jim_ram_mb = 4;
+    a.model[BBC_MODEL_ELECTRON].ap5_narrow = 1;
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(n > 0);
     bbc_config_defaults(&b);
@@ -983,6 +985,10 @@ static void test_tube(void)
     CHECK(b.model[BBC_MODEL_MASTER128].tube_mhz == 8u);
     CHECK(b.model[BBC_MODEL_MASTER128].tube_external == 1);
     CHECK(strcmp(b.model[BBC_MODEL_MASTER128].tube_rom, "roms/Tube.rom") == 0);
+    CHECK(b.model[BBC_MODEL_MASTER128].jim_ram_mb == 4u);
+    CHECK(b.model[BBC_MODEL_ELECTRON].ap5_narrow == 1);
+    CHECK(bbc_config_parse(&b, "[master128]\nbus_jim_ram_mb = 17\n", 32) == 1);
+    CHECK(bbc_config_parse(&b, "[electron]\nap5_bus = sideways\n", 30) == 1);
     CHECK(bbc_config_parse(&b, "[master128]\ntube = nothing\n", 27) == 1);
     CHECK(bbc_config_parse(&b, "[master128]\ntube = none\n", 24) == 0);
     CHECK(b.model[BBC_MODEL_MASTER128].tube[0] == '\0');

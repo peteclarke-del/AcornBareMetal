@@ -1,6 +1,7 @@
 #include "bbc_config.h"
 #include "bbc_addon.h"
 #include "elk_sd.h"
+#include "bus_jim.h"
 #include "tube_cpu.h"
 #include "tube_run.h"
 
@@ -756,6 +757,22 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
         set_path(m->tube_rom, value);
         return 0;
     }
+    if (strcmp(key, "bus_jim_ram_mb") == 0)
+    {
+        int mb = atoi(value);
+
+        if (mb < 0 || mb > BUS_JIM_MAX_MB)
+        {
+            return -1;
+        }
+        m->jim_ram_mb = (unsigned)mb;
+        return 0;
+    }
+    if (strcmp(key, "ap5_bus") == 0)
+    {
+        m->ap5_narrow = equal_nocase(value, "narrow");
+        return m->ap5_narrow || equal_nocase(value, "wide") ? 0 : -1;
+    }
     if (strcmp(key, "unrestricted_2mhz") == 0)
     {
         return parse_remote(value, &m->unrestricted);
@@ -1094,6 +1111,17 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
             {
                 put(&t, "tube_rom = %s%s\n", m->tube_rom, "");
             }
+        }
+        if (m->jim_ram_mb != 0u)
+        {
+            char mb[8];
+
+            (void)bbc_snprintf(mb, sizeof(mb), "%u", m->jim_ram_mb);
+            put(&t, "bus_jim_ram_mb = %s%s\n", mb, "");
+        }
+        if (order[i] == BBC_MODEL_ELECTRON && m->ap5_narrow != 0)
+        {
+            put(&t, "ap5_bus = %s%s\n", "narrow", "");
         }
         for (int b = 0; b < BBC_BOARD_MAX; b++)
         {
@@ -2008,6 +2036,56 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
                                m->tube_external == 0);
 }
 
+/* Fit the 1 MHz bus devices the model asks for. */
+static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
+                      const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    bus1m_t *bus;
+    bus_jim_t *jim;
+    bus1m_device_t dev;
+
+    if (m->jim_ram_mb == 0u)
+    {
+        return;
+    }
+    if (io->host != NULL)
+    {
+        bbc_addon_set_t set;
+        bbc_addon_t addon;
+        const bbc_addon_t *found = bbc_addon_find("bus.jim_ram");
+
+        memset(&set, 0, sizeof(set));
+        set.model = config->machine;
+        set.ap5 = (m->expansions & ELK_EXP_AP5) != 0u;
+        set.ram_mb = 1024;
+        addon = *found;
+        addon.ram_mb = m->jim_ram_mb;
+        if (bbc_addon_fits(io->host, &set, &addon, NULL) != BBC_ADDON_FITS)
+        {
+            note(io, "%s not fitted: this board cannot hold it", "JIM RAM");
+            return;
+        }
+    }
+    bus = bus1m_create(m->ap5_narrow != 0 ? BUS1M_AP5_NARROW : BUS1M_WIDE);
+    jim = bus_jim_create(m->jim_ram_mb);
+    if (bus == NULL || jim == NULL)
+    {
+        bus1m_destroy(bus);
+        bus_jim_destroy(jim);
+        note(io, "%s not fitted: out of memory", "JIM RAM");
+        return;
+    }
+    bus_jim_device(jim, &dev);
+    if (bus1m_add(bus, &dev) < 0)
+    {
+        bus1m_destroy(bus);
+        note(io, "%s not fitted: the bus cannot hold it", "JIM RAM");
+        return;
+    }
+    (void)acorn_machine_set_bus(machine, bus);
+}
+
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *io)
 {
@@ -2025,6 +2103,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
         if (rc == 0)
         {
             apply_tube(config, machine, io);
+            apply_bus(config, machine, io);
         }
         return rc;
     }
@@ -2100,6 +2179,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,
                io);
     apply_tube(config, machine, io);
+    apply_bus(config, machine, io);
     return 0;
 }
 
