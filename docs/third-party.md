@@ -35,6 +35,15 @@ BSD-3-Clause:
 > OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 > ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## Inflate
+
+`src/emulator/shared/inflate.c` decodes DEFLATE and gzip for compressed UEF
+and CSW tapes, because the bare-metal kernel has no zlib. It is written for
+this project, GPLv3 like the rest, and follows the structure of `puff.c` from
+zlib by Mark Adler (zlib licence): canonical Huffman tables built from code
+lengths, and decoding by counts. No code is copied. Input is untrusted, so
+every read is bounds checked and the output is capped.
+
 ## Electron timing notes
 
 The 2 MHz and 1 MHz access rules, the display-end and RTC interrupt positions
