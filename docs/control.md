@@ -83,6 +83,14 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 Conditions use `A X Y S PC P`, `@ADDR`, numbers (bare digits are hex, `#` is
 decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 
+## Machine control
+
+| Command | Effect |
+| --- | --- |
+| `reset break\|power\|ctrl\|shift` | `break` is a soft BREAK. `power` is a power-on reset that clears RAM. `ctrl` and `shift` are BREAK with that key held for two seconds of machine time, as CTRL+BREAK and SHIFT+BREAK (boot the disc). |
+
+The commands answer `err 6 busy` while the on-screen menu is open.
+
 ## Card files
 
 `ls`, `stat`, `get`, `crc`, `put`, `rm`, `rmdir`, `mv`, `mkdir`, `df` and `sync`

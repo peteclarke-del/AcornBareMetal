@@ -263,12 +263,13 @@ int main(int argc, char **argv)
         }
     }
     machine = acorn_machine_create(is_electron ? ACORN_ELECTRON : ACORN_BBC);
-    ctl_session_init(&session, "host", "debug,basic");
+    ctl_session_init(&session, "host", "debug,basic,media");
     ctl_session_fill_ops(&ops);
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;
     ctl_host_card_root(root);
     ops.card = &ctl_host_card;
+    ops.media = &ctl_session_media;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
     if (os_path != NULL)
     {

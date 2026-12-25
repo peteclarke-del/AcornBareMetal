@@ -174,7 +174,20 @@ static int m_set_reg(void *user, int reg, uint16_t value)
     return 0;
 }
 
-static const ctl_ops_t ops = {.info = info,
+static ctl_reset_t last_reset = (ctl_reset_t)-1;
+static int reset_err;
+
+static int m_reset(void *user, ctl_reset_t kind)
+{
+    (void)user;
+    last_reset = kind;
+    return reset_err;
+}
+
+static const ctl_media_ops_t media_ops = {.reset = m_reset};
+
+static const ctl_ops_t ops = {.media = &media_ops,
+                              .info = info,
                               .set_reg = m_set_reg,
                               .pause = m_pause,
                               .run = m_run,
@@ -612,6 +625,30 @@ static void test_backpressure(void)
     CHECK(used == total);
 }
 
+static void test_media(void)
+{
+    ctl_proto_t p;
+    ctl_ops_t bare = ops;
+
+    ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    CHECK(strcmp(talk(&p, "reset break\n"), "ok\n") == 0);
+    CHECK(last_reset == CTL_RESET_BREAK);
+    CHECK(strcmp(talk(&p, "RESET Power\n"), "ok\n") == 0);
+    CHECK(last_reset == CTL_RESET_POWER);
+    CHECK(strcmp(talk(&p, "reset ctrl\n"), "ok\n") == 0);
+    CHECK(last_reset == CTL_RESET_CTRL);
+    CHECK(strcmp(talk(&p, "reset shift\n"), "ok\n") == 0);
+    CHECK(last_reset == CTL_RESET_SHIFT);
+    CHECK(strncmp(talk(&p, "reset\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "reset warm\n"), "err 2", 5) == 0);
+    reset_err = CTL_E_BUSY;
+    CHECK(strncmp(talk(&p, "reset break\n"), "err 6", 5) == 0);
+    reset_err = 0;
+    bare.media = NULL;
+    ctl_proto_init(&p, &bare, NULL, 0, NULL);
+    CHECK(strncmp(talk(&p, "reset break\n"), "err 13", 6) == 0);
+}
+
 int main(void)
 {
     test_tokenize();
@@ -625,6 +662,7 @@ int main(void)
     test_run_control();
     test_owed_events();
     test_debugger();
+    test_media();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

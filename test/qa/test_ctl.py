@@ -109,6 +109,24 @@ class ControlTests(unittest.TestCase):
         c.sock.sendall(text)
         return c.line()
 
+    def test_reset(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertIn("media", c.ask("hello"))
+        self.assertEqual(c.ask("pause"), "ok")
+        for _ in range(100):
+            if c.ask("status").split()[2] == "state=paused":
+                break
+            time.sleep(0.02)
+        self.assertEqual(c.ask("poke 70 5A"), "ok")
+        self.assertEqual(c.ask("reset break"), "ok")
+        self.assertEqual(c.ask("peek 70 1"), "5A")
+        self.assertEqual(c.ask("reset power"), "ok")
+        self.assertEqual(c.ask("peek 70 1"), "00")
+        self.assertEqual(c.ask("reset ctrl"), "ok")
+        self.assertEqual(c.ask("reset shift"), "ok")
+        self.assertTrue(c.ask("reset warm").startswith("err 2"))
+
     def test_basic_put_and_get(self) -> None:
         port, _ = self.start()
         c = self.client(port)

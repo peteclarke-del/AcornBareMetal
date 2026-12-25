@@ -10,6 +10,7 @@
 extern "C" {
 #include "acorn_machine.h"
 #include "bbc_config.h"
+#include "ctl_proto.h"
 }
 
 #include "remote.h"
@@ -23,6 +24,13 @@ void bbc_control_configure(const bbc_config_control_t &control,
 
 /* The machine the control port works on; NULL while there is none. */
 void bbc_control_set_machine(acorn_machine_t *machine, const char *name);
+
+/* Machine control (reset, media) for the control port; the live loop owns
+ * the rules, such as refusing while its menu is open. */
+void bbc_control_set_media(const ctl_media_ops_t *media);
+
+/* Reset the machine the port drives, holding CTRL or SHIFT as asked. */
+int bbc_control_reset(ctl_reset_t kind);
 
 /* The control port is switched on, so the live loop must run the machine
  * through bbc_control_field. */

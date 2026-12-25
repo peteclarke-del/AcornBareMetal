@@ -91,6 +91,22 @@ typedef struct ctl_card_ops
     void (*reboot)(void *user);
 } ctl_card_ops_t;
 
+typedef enum
+{
+    CTL_RESET_BREAK, /* soft BREAK */
+    CTL_RESET_POWER, /* power on: RAM cleared */
+    CTL_RESET_CTRL,  /* CTRL held across BREAK */
+    CTL_RESET_SHIFT  /* SHIFT held across BREAK: boot the disc */
+} ctl_reset_t;
+
+/* Machine control. Every call returns 0 or a CTL_E_* number; the firmware
+ * returns CTL_E_BUSY while its menu is open. NULL in ctl_ops_t means the
+ * commands are not offered. */
+typedef struct ctl_media_ops
+{
+    int (*reset)(void *user, ctl_reset_t kind);
+} ctl_media_ops_t;
+
 typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
@@ -125,6 +141,8 @@ typedef struct ctl_ops
     int (*shot)(void *user, const char *path);
     /* The card, or NULL when the file commands are not offered. */
     const ctl_card_ops_t *card;
+    /* Reset, discs and tape, or NULL. */
+    const ctl_media_ops_t *media;
 } ctl_ops_t;
 
 #endif

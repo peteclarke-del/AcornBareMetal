@@ -306,6 +306,7 @@ static const ctl_command_t *const tables[] = {session_commands,
                                               ctl_machine_commands, ctl_run_commands,
                                               ctl_debug_commands, ctl_files_commands,
                                               ctl_basic_commands,
+                                              ctl_media_commands,
                                               NULL};
 
 /* Arguments --------------------------------------------------------------*/

@@ -133,6 +133,7 @@ OBJS := \\
 	src/frontend/ctl_path.o \\
 	src/frontend/ctl_files.o \\
 	src/frontend/ctl_basic.o \\
+	src/frontend/ctl_media.o \\
 	src/frontend/basic_tok.o \\
 	src/frontend/basic_tokens.o \\
 	src/frontend/dis6502.o \\

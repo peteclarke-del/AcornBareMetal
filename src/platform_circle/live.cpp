@@ -1441,6 +1441,27 @@ static void close_menu(void)
     log_notice(BBC_NOTICE_MENU, "menu: close");
 }
 
+/* ---- Machine control for the control port ---- */
+
+static int media_reset(void *, ctl_reset_t kind)
+{
+    int err;
+
+    if (s_menu_open) {
+        return CTL_E_BUSY;
+    }
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    (void)flush_nvram();
+    err = bbc_control_reset(kind);
+    flush_mmb();
+    log_notice(BBC_NOTICE_INPUT, "live: control reset");
+    return err;
+}
+
+static const ctl_media_ops_t s_media_ops = {media_reset};
+
 static void display_options(void);
 
 static void apply_config(const bbc_config_t *config)
@@ -2550,6 +2571,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_boot_status("Building the machine");
     s_machine = build_machine(&s_config);
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
+    bbc_control_set_media(&s_media_ops);
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */
         return;

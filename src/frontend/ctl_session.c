@@ -71,6 +71,10 @@ int ctl_session_field(ctl_session_t *s)
     {
         return 0;
     }
+    if (s->held_fields > 0 && --s->held_fields == 0)
+    {
+        acorn_machine_key_named(s->machine, s->held_key, 0);
+    }
     if (acorn_machine_run_field_debug(s->machine, &s->last_stop) != 0)
     {
         return 1;
@@ -258,3 +262,39 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->stop_info = op_stop_info;
     ops->debug = op_debug;
 }
+
+#define RESET_HOLD_FIELDS 100
+
+int ctl_session_reset(ctl_session_t *s, ctl_reset_t kind)
+{
+    const char *key = kind == CTL_RESET_CTRL    ? "ctrl"
+                      : kind == CTL_RESET_SHIFT ? "shift"
+                                                : NULL;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    if (s->held_fields > 0)
+    {
+        acorn_machine_key_named(s->machine, s->held_key, 0);
+        s->held_fields = 0;
+    }
+    if (key != NULL)
+    {
+        acorn_machine_key_named(s->machine, key, 1);
+        strcpy(s->held_key, key);
+        s->held_fields = RESET_HOLD_FIELDS;
+    }
+    acorn_machine_reset(s->machine, kind == CTL_RESET_POWER
+                                        ? BBC_MACHINE_RESET_COLD
+                                        : BBC_MACHINE_RESET_BREAK);
+    return 0;
+}
+
+static int op_reset(void *user, ctl_reset_t kind)
+{
+    return ctl_session_reset(user, kind);
+}
+
+const ctl_media_ops_t ctl_session_media = {op_reset};

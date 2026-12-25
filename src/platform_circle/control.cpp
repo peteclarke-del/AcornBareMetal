@@ -429,7 +429,7 @@ static void init_once(void)
 
     if (!initialised) {
         initialised = 1;
-        ctl_session_init(&s_session, "1", "debug,basic");
+        ctl_session_init(&s_session, "1", "debug,basic,media");
         ctl_session_fill_ops(&s_ops);
         s_ops.now_ms = op_now_ms;
         card_init();
@@ -468,6 +468,17 @@ void bbc_control_set_machine(acorn_machine_t *machine, const char *name)
 {
     init_once();
     ctl_session_set_machine(&s_session, machine, name);
+}
+
+void bbc_control_set_media(const ctl_media_ops_t *media)
+{
+    init_once();
+    s_ops.media = media;
+}
+
+int bbc_control_reset(ctl_reset_t kind)
+{
+    return ctl_session_reset(&s_session, kind);
 }
 
 int bbc_control_enabled(void)

@@ -115,6 +115,7 @@ extern const ctl_command_t ctl_run_commands[];
 extern const ctl_command_t ctl_debug_commands[];
 extern const ctl_command_t ctl_files_commands[];
 extern const ctl_command_t ctl_basic_commands[];
+extern const ctl_command_t ctl_media_commands[];
 
 /* watch add|del|list|clear, called by the Elkulator watch command. */
 int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv);
