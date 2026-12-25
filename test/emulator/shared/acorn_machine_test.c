@@ -242,6 +242,34 @@ static void test_tube_fit(bbc_model_t model)
     acorn_machine_destroy(m);
 }
 
+/* The AP5's Tube window is &FCE0 to &FCEF and exists only with the AP5. */
+static void test_tube_ap5(void)
+{
+    acorn_machine_t *m = make_io_machine(ACORN_ELECTRON, BBC_MODEL_B);
+    tube_t *t = tube_create(&tube_def_65c02, NULL, TUBE_RUN_SAME);
+    uint8_t v;
+    uint8_t probe = 0x80 | 0x3f;
+    uint8_t clear = 0x3f;
+
+    CHECK(t != NULL);
+    acorn_machine_set_tube(m, t, 0);
+    CHECK(acorn_machine_tube(m) == t);
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFCE0, &clear, 1) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFCE0, &v, 1) == 0);
+    CHECK((v & 0x3f) == 0x3f);
+
+    acorn_machine_set_expansions(m, ELK_EXP_AP5);
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFCE0, &clear, 1) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFCE0, &v, 1) == 0);
+    CHECK((v & 0x3f) == 0);
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFCE0, &probe, 1) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFCE0, &v, 1) == 0);
+    CHECK((v & 0x3f) == 0x3f);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFCE8, &v, 1) == 0);
+    CHECK((v & 0x3f) == 0x3f);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_bbc();
@@ -258,6 +286,7 @@ int main(void)
     test_tube_fit(BBC_MODEL_B);
     test_tube_fit(BBC_MODEL_BPLUS);
     test_tube_fit(BBC_MODEL_MASTER128);
+    test_tube_ap5();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

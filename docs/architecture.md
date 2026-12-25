@@ -578,7 +578,11 @@ The AP5 (`elk_ap5.c`) has one 6522 at `&FCB0`, run from the 1 MHz bus clock
 to IRQ. Port B and CB1/CB2 are the user port, wired as on the BBC: an SD card
 (`sdcard.c`, `mmc_volume.c`) sees MOSI on PB0, the clock on PB1 and CB1, and
 returns MISO on CB2, so the "U" MMFS build works by bit banging or through
-the shift register. The Tube at `&FCE0` is absent and reads `&FF`. The VIA
+the shift register. The Tube connector at `&FCE0` to `&FCEF` (the eight registers twice) answers
+when a second processor is fitted and reads `&FF` otherwise; its Q interrupt
+joins IRQ. The machine steps the parasite every 16 ticks and before each Tube
+access. A cold reset sets bit 5 of the Plus 1 support ROM's workspace byte at
+`&0D6D`, the Tube switch that ROM keeps over BREAK. The VIA
 code is a compact copy of the BBC user VIA's timer and shift register logic.
 
 ## 3. Sideways ROM and RAM design

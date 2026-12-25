@@ -278,11 +278,16 @@ void acorn_machine_set_tube(acorn_machine_t *m, tube_t *tube, int internal)
     {
         bbc_machine_set_tube(m->bbc, tube, internal);
     }
+    else
+    {
+        elk_machine_set_tube(m->elk, tube);
+    }
 }
 
 tube_t *acorn_machine_tube(const acorn_machine_t *m)
 {
-    return m->kind == ACORN_BBC ? bbc_machine_tube(m->bbc) : NULL;
+    return m->kind == ACORN_BBC ? bbc_machine_tube(m->bbc)
+                                : elk_machine_tube(m->elk);
 }
 
 uint16_t acorn_machine_nv_banks(const acorn_machine_t *m)

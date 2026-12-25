@@ -14,6 +14,7 @@
 
 #include "acorn_debug.h"
 #include "acorn_status.h"
+#include "tube_run.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "elk_exp.h"
@@ -38,6 +39,11 @@ void elk_machine_reset(elk_machine_t *machine, bbc_machine_reset_t kind);
 void elk_machine_run_cycles(elk_machine_t *machine, uint64_t cycles);
 void elk_machine_run_field(elk_machine_t *machine);
 uint64_t elk_machine_cycles(const elk_machine_t *machine);
+
+/* Fit a second processor on the AP5's Tube connector. The machine owns it.
+ * It answers only while the AP5 is fitted. */
+void elk_machine_set_tube(elk_machine_t *machine, tube_t *tube);
+tube_t *elk_machine_tube(const elk_machine_t *machine);
 uint32_t elk_machine_field_count(const elk_machine_t *machine);
 void elk_machine_render(const elk_machine_t *machine, bbc_frame_t *frame);
 size_t elk_machine_take_audio(elk_machine_t *machine, int16_t *out, size_t cap);

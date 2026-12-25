@@ -80,7 +80,9 @@ menu switches between them.
   as the real boards do; "Unrestricted 2 MHz" in the menu is not real
   hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
   SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot);
-  its Tube connector reads as empty.
+  its Tube connector takes a second processor at `&FCE0` to `&FCEF`; the
+  Plus 1 support ROM (RetroHardware 1.33b, which holds the Tube host) starts
+  BASIC on it.
 - The three BBC models have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to

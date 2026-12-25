@@ -19,7 +19,9 @@
  * An SD interface on the edge connector (elk_sd.h) answers its registers
  * when its kind is set; the machine does not fit one with the Plus 1.
  *
- * The AP5 (elk_ap5.h) puts a 6522 at &FCB0 whose interrupt joins IRQ.
+ * The AP5 (elk_ap5.h) puts a 6522 at &FCB0 whose interrupt joins IRQ. A
+ * second processor on its Tube connector answers at &FCE0 to &FCEF, the
+ * eight registers twice, and its Q interrupt joins IRQ.
  * Time is counted in 2 MHz ticks. */
 
 #include <stddef.h>
@@ -27,6 +29,7 @@
 
 #include "elk_ap5.h"
 #include "elk_sd.h"
+#include "tube_run.h"
 #include "wd1770.h"
 
 #define ELK_EXP_PLUS1 0x01u
@@ -41,6 +44,7 @@ typedef struct
     wd1770_t wdc;
     elk_ap5_t ap5;
     elk_sd_t sd;
+    tube_t *tube;           /* second processor on the AP5, not owned */
     uint8_t drive_control;
 
     uint8_t joy[4];         /* ADC channels, 128 at the centre */

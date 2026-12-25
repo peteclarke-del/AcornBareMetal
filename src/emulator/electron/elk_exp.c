@@ -46,6 +46,12 @@ void elk_exp_reset(elk_exp_t *e, int cold)
     }
 }
 
+static int tube_window(const elk_exp_t *e, uint16_t addr)
+{
+    return e->tube != NULL && (e->flags & ELK_EXP_AP5) != 0u &&
+           addr >= ELK_AP5_TUBE && addr < ELK_AP5_TUBE + 16u;
+}
+
 int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
                  uint8_t *value)
 {
@@ -83,6 +89,11 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
     {
         elk_ap5_run(&e->ap5, now);
         *value = elk_ap5_read(&e->ap5, addr & 15u, effects);
+        return 1;
+    }
+    if (tube_window(e, addr))
+    {
+        *value = tube_host_read(e->tube, addr & 7u, now, effects);
         return 1;
     }
     if ((e->flags & ELK_EXP_PLUS3) != 0u && addr >= PLUS3_FDC &&
@@ -129,6 +140,10 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
         elk_ap5_run(&e->ap5, now);
         elk_ap5_write(&e->ap5, addr & 15u, value);
     }
+    if (tube_window(e, addr))
+    {
+        tube_host_write(e->tube, addr & 7u, value, now);
+    }
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
     {
         if (addr == PLUS3_CONTROL)
@@ -162,5 +177,6 @@ int elk_exp_irq(elk_exp_t *e, uint64_t now)
         return 0;
     }
     elk_ap5_run(&e->ap5, now);
-    return elk_ap5_irq(&e->ap5);
+    return elk_ap5_irq(&e->ap5) != 0 ||
+           (e->tube != NULL && tube_ula_host_irq(&e->tube->ula) != 0);
 }

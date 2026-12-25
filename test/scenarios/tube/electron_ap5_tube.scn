@@ -1,0 +1,17 @@
+# An Electron with an AP5 and a 6502 second processor: the Plus 1 support ROM
+# carries the Tube host, so BASIC starts on the parasite (PAGE is &800).
+id: tube.electron.ap5_6502
+tags: tube, boot, basic, electron
+model: electron
+requires: electron_os_basic_rom, roms_electron_mame_electron_plus3_ap6v133t_rom, roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+profile: slots=12:roms_electron_mame_electron_plus3_ap6v133t_rom expansions=ap5 tube=65c02:roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+timeout_fields: 600
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "Acorn TUBE 6502 64K"
+  run_until_text ">"
+  type "PRINT PAGE"
+  press RETURN
+  run_until_text "2048"

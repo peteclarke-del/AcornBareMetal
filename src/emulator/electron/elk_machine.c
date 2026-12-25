@@ -28,6 +28,7 @@
 
 #define KEY_EVENTS 1024
 #define KEY_HOLD 120000u
+#define TUBE_STEP 16u
 #define KEY_GAP 60000u
 #define KEY_SHIFT_LEAD 60000u
 
@@ -64,6 +65,8 @@ struct elk_machine
     uint8_t abr[2];                    /* first bank of each ABR cartridge, plus 1 */
     aqr_t aqr[2];                      /* AQR cartridges, by socket */
 
+    tube_t *tube;               /* on the AP5, owned */
+    uint32_t tube_due;
     uint64_t cycles;
     uint32_t field_count;
     uint32_t field_goal;        /* field a stopped debug run is finishing, or 0 */
@@ -221,6 +224,11 @@ static inline __attribute__((always_inline)) void advance(elk_machine_t *m, unsi
     while (n-- != 0u)
     {
         m->cycles++;
+        if (m->tube != NULL && --m->tube_due == 0u)
+        {
+            m->tube_due = TUBE_STEP;
+            tube_run_to(m->tube, m->cycles);
+        }
         sound_tick(m);
         tape_tick(m);
         if (++m->lt == ELK_LINE_TICKS)
@@ -628,11 +636,32 @@ void elk_machine_destroy(elk_machine_t *machine)
     if (machine != NULL)
     {
         elk_tape_free(&machine->tape);
+        tube_destroy(machine->tube);
         free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
     }
     free(machine);
+}
+
+void elk_machine_set_tube(elk_machine_t *m, tube_t *tube)
+{
+    if (m->tube != tube)
+    {
+        tube_destroy(m->tube);
+    }
+    m->tube = tube;
+    m->exp.tube = tube;
+    m->tube_due = TUBE_STEP;
+    if (tube != NULL)
+    {
+        tube_rebase(tube, m->cycles);
+    }
+}
+
+tube_t *elk_machine_tube(const elk_machine_t *m)
+{
+    return m->tube;
 }
 
 void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
@@ -698,6 +727,18 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->last_irq = -1;
     m->last_nmi = -1;
     elk_exp_reset(&m->exp, kind == BBC_MACHINE_RESET_COLD);
+    if (m->tube != NULL)
+    {
+        /* The Plus 1 support ROM keeps the AP5's Tube switch in bit 5 of
+         * its workspace byte; a cold reset clears RAM, so set it again. */
+        if (kind == BBC_MACHINE_RESET_COLD)
+        {
+            m->ram[0x0D6D] |= 0x20u;
+        }
+        tube_reset(m->tube);
+        tube_rebase(m->tube, m->cycles);
+        m->tube_due = TUBE_STEP;
+    }
     if (kind == BBC_MACHINE_RESET_COLD && m->exp.sd.kind == ELK_SD_128)
     {
         m->exp.sd.lock = 0;
