@@ -82,9 +82,11 @@ void tube_use_same_core(tube_t *t)
 
 static void publish(tube_t *t, uint64_t now)
 {
-    __atomic_store_n(&t->pub_now, now, __ATOMIC_RELEASE);
-    if (__atomic_load_n(&t->sleeping, __ATOMIC_ACQUIRE)) {
-        __atomic_store_n(&t->sleeping, 0, __ATOMIC_RELEASE);
+    /* Sequentially consistent, as the worker's sleep is: either it sees this
+     * time before it sleeps or this sees the sleeping flag. */
+    __atomic_store_n(&t->pub_now, now, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&t->sleeping, __ATOMIC_SEQ_CST)) {
+        __atomic_store_n(&t->sleeping, 0, __ATOMIC_SEQ_CST);
         if (t->wake != NULL)
             t->wake(t->wake_ctx);
     }
@@ -129,10 +131,10 @@ int tube_worker_step(tube_t *t)
     if (t->own_cycles >= allowed) {
         if (++t->idle_spins < IDLE_SPINS)
             return 1;
-        __atomic_store_n(&t->sleeping, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&t->sleeping, 1, __ATOMIC_SEQ_CST);
         /* Time may have been published between the check and the flag. */
-        if (__atomic_load_n(&t->pub_now, __ATOMIC_ACQUIRE) != t->own_host) {
-            __atomic_store_n(&t->sleeping, 0, __ATOMIC_RELEASE);
+        if (__atomic_load_n(&t->pub_now, __ATOMIC_SEQ_CST) != t->own_host) {
+            __atomic_store_n(&t->sleeping, 0, __ATOMIC_SEQ_CST);
             return 1;
         }
         return 0;
@@ -226,6 +228,13 @@ uint8_t tube_host_read(tube_t *t, unsigned reg, uint64_t now, int effects)
 void tube_host_write(tube_t *t, unsigned reg, uint8_t value, uint64_t now)
 {
     tube_run_to(t, now);
+    /* Clearing the FIFOs writes indexes the parasite owns: stop it first. */
+    if (reg == 0 && (value & 0xc0) == 0xc0) {
+        tube_park(t);
+        tube_ula_host_write(&t->ula, reg, value);
+        tube_unpark(t);
+        return;
+    }
     tube_ula_host_write(&t->ula, reg, value);
 }
 

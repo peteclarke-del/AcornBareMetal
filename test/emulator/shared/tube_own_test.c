@@ -129,6 +129,32 @@ static void test_handshakes(void)
     tube_destroy(t);
 }
 
+/* Clearing the registers while the parasite runs leaves every FIFO in range. */
+static void test_register_reset(void)
+{
+    tube_t *t = tube_create(&echo_def, NULL, TUBE_RUN_OWN);
+    pthread_t th;
+    uint64_t now = 0;
+
+    tube_own_attach(t, on_wake, NULL);
+    __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
+    pthread_create(&th, NULL, worker, t);
+    for (unsigned i = 0; i < 3000; i++) {
+        tube_host_write(t, 1, (uint8_t)i, now);
+        now += 40;
+        tube_host_write(t, 0, 0xc0, now);
+        now += 40;
+        for (unsigned r = 0; r < 4; r++) {
+            CHECK(t->ula.h2p[r].tail - t->ula.h2p[r].head <= t->ula.h2p[r].cap);
+            CHECK(t->ula.p2h[r].tail - t->ula.p2h[r].head <= t->ula.p2h[r].cap);
+        }
+    }
+    __atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
+    pthread_join(th, NULL);
+    tube_own_detach(t);
+    tube_destroy(t);
+}
+
 static void test_without_worker(void)
 {
     tube_t *t = tube_create(&echo_def, NULL, TUBE_RUN_OWN);
@@ -144,6 +170,7 @@ static void test_without_worker(void)
 int main(void)
 {
     test_handshakes();
+    test_register_reset();
     test_without_worker();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
