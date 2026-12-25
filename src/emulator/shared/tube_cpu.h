@@ -62,9 +62,11 @@ extern const tube_cpu_def_t tube_def_80186;
 extern const tube_cpu_def_t tube_def_arm2;
 
 const tube_cpu_def_t *tube_cpu_find(const char *id);
-/* Rewrite a client ROM's host Tube address for the Electron, in place. */
-void tube_cpu_patch_for_electron(const tube_cpu_def_t *def, uint8_t *rom,
-                                 size_t size);
+/* Rewrite a client ROM's host Tube address for the Electron, in place.
+ * Returns 0 when the ROM needs no patch or was patched, -1 for a Z80 or 80186
+ * ROM that is not one of the two known images (it is left as it was). */
+int tube_cpu_patch_for_electron(const tube_cpu_def_t *def, uint8_t *rom,
+                                size_t size);
 unsigned tube_cpu_count(void);
 const tube_cpu_def_t *tube_cpu_at(unsigned index);
 

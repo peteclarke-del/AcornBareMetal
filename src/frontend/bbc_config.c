@@ -2101,9 +2101,13 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
         note(io, "%s not fitted: no client ROM", addon->title);
         return;
     }
-    if (config->machine == BBC_MODEL_ELECTRON)
+    if (config->machine == BBC_MODEL_ELECTRON &&
+        tube_cpu_patch_for_electron(def, data, size) != 0)
     {
-        tube_cpu_patch_for_electron(def, data, size);
+        free(data);
+        note(io, "%s not fitted: the Electron needs a client ROM it knows",
+             addon->title);
+        return;
     }
     memset(&cfg, 0, sizeof(cfg));
     cfg.clock_hz = m->tube_mhz * 1000000u;

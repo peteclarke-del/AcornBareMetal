@@ -176,12 +176,14 @@ menu switches between them.
   the ROM tree for this). A Pi 3 runs a second processor on its own core
   (core 1), which a Pi 4 or 5 does too when core 0 would be too full; the log
   shows its speed and how often it fell behind. One dim line names what the
-  board left out. The B and B+ have no Tube: MOS 1.20 and 2.00 offer the Tube host
-  to the sideways ROMs, none of the ROMs here claims it, and the page says so. The Electron needs the AP5 switched on for a Tube, and a ROM carrying the Tube host code (the
-  RetroHardware Plus 1 support ROM) in the Plus 1 slot; without one the Tube
-  is left out and the log says so. Z80 and 80186 client ROMs are patched to
-  reach the Tube at &FCE0 there. The 32016, 65816, PDP-11, OPC, F100 and
-  RISC-V parasites are not built.
+  board left out. The B and B+ have no Tube: MOS 1.20 and 2.00 offer the
+  Tube host to the sideways ROMs, none of the ROMs here claims it, and the
+  page says so. The Electron needs the AP5 switched on for a Tube, and a ROM
+  carrying the Tube host code (the RetroHardware Plus 1 support ROM) in the
+  Plus 1 slot; without one the Tube is left out and the log says so. Only the
+  Z80 1.20 and 80186 1.01 client ROMs are patched to reach the Tube at &FCE0
+  there; other Z80 and 80186 clients are not fitted on the Electron. The
+  32016, 65816, PDP-11, OPC, F100 and RISC-V parasites are not built.
   Below it a 1 MHz bus group fits JIM RAM of 1 to 16 MB, paged through &FCFE and
   &FCFF into the &FD00 window; the Electron's bus sits behind the AP5, which
   can be set to pass only the narrow window of ranges some boards decode.

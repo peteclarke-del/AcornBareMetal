@@ -112,6 +112,22 @@ static void test_second(void)
     c->ops->destroy(c);
 }
 
+/* Only the two checked client images are patched for the Electron. */
+static void test_electron_patch(void)
+{
+    uint8_t rom[4096];
+
+    memset(rom, 0, sizeof rom);
+    rom[10] = 0xAD;
+    rom[11] = 0xE5;
+    rom[12] = 0xFE;
+    CHECK(tube_cpu_patch_for_electron(&tube_def_z80, rom, sizeof rom) == -1);
+    CHECK(rom[12] == 0xFE);
+    CHECK(tube_cpu_patch_for_electron(&tube_def_6809, rom, sizeof rom) == 0);
+    CHECK(tube_cpu_patch_for_electron(&tube_def_65c02, rom, sizeof rom) == 0);
+    CHECK(rom[12] == 0xFE);
+}
+
 int main(void)
 {
     CHECK(tube_cpu_find("z80") == &tube_def_z80);
@@ -119,6 +135,7 @@ int main(void)
     test_echo();
     test_rate();
     test_second();
+    test_electron_patch();
     timing();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);

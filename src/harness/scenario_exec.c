@@ -986,9 +986,13 @@ static bbc_scenario_exec_result_t configure_profile(
                            "profile tube: unknown CPU or missing ROM");
                 return BBC_SCENARIO_EXEC_FAIL;
             }
-            if (acorn_machine_kind(machine) == ACORN_ELECTRON)
+            if (acorn_machine_kind(machine) == ACORN_ELECTRON &&
+                tube_cpu_patch_for_electron(def, rom, size) != 0)
             {
-                tube_cpu_patch_for_electron(def, rom, size);
+                free(rom);
+                set_detail(detail, detail_cap,
+                           "profile tube: client ROM not known for the Electron");
+                return BBC_SCENARIO_EXEC_FAIL;
             }
             tube = tube_create(def, NULL, TUBE_RUN_SAME);
             rc = tube != NULL ? tube_load_rom(tube, rom, size) : -1;
