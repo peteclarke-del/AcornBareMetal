@@ -387,7 +387,7 @@ def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
 BAR_ROWS = (-32, 0)
 PICTURE_ROWS = (0, -32)
 # The Display page's Status bar row, counted down from the first row.
-DISPLAY_STATUS_ROW = 9
+DISPLAY_STATUS_ROW = 10
 
 
 def snap(machine: Machine, path: pathlib.Path) -> None:
