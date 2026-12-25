@@ -1,0 +1,14 @@
+# The 1200 Hz tone and ACIA timing test, with the tape as a UEF.
+id: storage.cassette.uef_tone_timing
+tags: storage, cassette, uef, unit
+model: master128
+requires: synthetic_tape_rom, tape_tone_byte_uef
+timeout_fields: 300
+profile: slots=8:synthetic_tape_rom language=8 mode=tone_timing
+run_in: host
+
+steps:
+  insert tape tape_tone_byte_uef
+  reset cold
+  run_until_text "CASSETTE TONE PASS"
+  expect_text "CASSETTE TONE PASS"

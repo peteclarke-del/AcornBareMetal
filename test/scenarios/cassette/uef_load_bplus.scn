@@ -1,0 +1,19 @@
+# Load and run a BASIC program from a gzip UEF tape.
+id: storage.cassette.uef_load_bplus
+tags: storage, cassette, uef, bplus
+model: bplus
+requires: bplus_system_rom, tape_hello_gz_uef
+timeout_fields: 1600
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE"
+  press RETURN
+  insert tape tape_hello_gz_uef
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"

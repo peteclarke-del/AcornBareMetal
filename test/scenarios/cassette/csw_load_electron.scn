@@ -1,0 +1,21 @@
+# Load and run a BASIC program from a compressed CSW version 2 tape.
+id: storage.cassette.csw_load_electron
+tags: storage, cassette, csw, electron
+model: electron
+requires: electron_os_basic_rom, tape_hello_v2z_csw
+timeout_fields: 1600
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE"
+  press RETURN
+  insert tape tape_hello_v2z_csw
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_fields 20
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"

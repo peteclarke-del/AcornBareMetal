@@ -1,0 +1,19 @@
+# Load and run a BASIC program from a 300 baud UEF tape.
+id: storage.cassette.uef_load_master_300
+tags: storage, cassette, uef, master128
+model: master128
+requires: master128_system_rom, tape_hello_300_uef
+timeout_fields: 1600
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE3"
+  press RETURN
+  insert tape tape_hello_300_uef
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"
