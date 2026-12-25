@@ -128,3 +128,13 @@ RAM and ROM are supplied by the caller, and the run loop is bounded by
 built on it. The simulator keeps its registers in static variables, so one
 80186 second processor exists at a time. The Master 512 client ROM is not
 part of this repository.
+
+## ARM2 simulator
+
+`src/cpu/mame_arm/` holds the ARM2 core of hoglet67's PiTubeDirect (`arm.c`,
+`arm.h`), taken from MAME's ARM CPU (Bryan McPhail), licensed BSD-3-Clause with
+the notice kept in each file. Changes: the instruction trace and debugger hooks
+are removed, `logerror` prints nothing, and the run loop is bounded by
+`arm_host.h`. `src/emulator/shared/tube_arm2.c` is the Tube parasite built on
+it. The simulator keeps its registers in static variables, so one ARM2 second
+processor exists at a time. The ARM client ROM is not part of this repository.
