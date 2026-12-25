@@ -78,6 +78,15 @@ static bus1m_device_t jim(dev_t *d, unsigned lo, unsigned hi)
     return v;
 }
 
+static void tone(void *ctx, int32_t *lr, unsigned frames)
+{
+    (void)ctx;
+    for (unsigned i = 0; i < frames; i++) {
+        lr[2 * i] += 100;
+        lr[2 * i + 1] -= 50;
+    }
+}
+
 int main(void)
 {
     bus1m_t *b = bus1m_create(BUS1M_WIDE);
@@ -142,6 +151,23 @@ int main(void)
     CHECK(bus1m_add(b, &da) == 0);
     dj = jim(&j, 0, 0xff);
     CHECK(bus1m_add(b, &dj) == -1);          /* needs &FCFD and &FCFE */
+    bus1m_destroy(b);
+
+    /* Devices that make sound add into the mix; the others are skipped. */
+    b = bus1m_create(BUS1M_WIDE);
+    {
+        bus1m_device_t t = {0};
+        int32_t lr[6] = {1, 2, 3, 4, 5, 6};
+
+        CHECK(!bus1m_has_audio(b));
+        t.id = "tone";
+        t.fred_lo = 0xFC50u;
+        t.fred_hi = 0xFC50u;
+        t.audio = tone;
+        CHECK(bus1m_add(b, &t) == 0 && bus1m_has_audio(b));
+        bus1m_audio(b, lr, 3);
+        CHECK(lr[0] == 101 && lr[1] == -48 && lr[4] == 105 && lr[5] == -44);
+    }
     bus1m_destroy(b);
 
     if (failures) {

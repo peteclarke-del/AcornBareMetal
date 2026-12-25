@@ -135,7 +135,7 @@ static unsigned s_remote_key_wait; /* fields before the next viewer key */
  * and the HDMI clock drift apart slowly, so the loop drops or repeats one
  * sample a field to hold the ring between one and three fields. After a
  * stall has drained the ring, a field of silence goes in first so the
- * margin comes back at once. */
+ * margin comes back at once. Frames are a left and a right sample. */
 #define AUDIO_RING 4096u
 #define AUDIO_CHUNK (384u * 5u)
 #define AUDIO_FIELD 960u
@@ -148,7 +148,7 @@ public:
     {
     }
 
-    void push(const int16_t *samples, size_t n)
+    void push(const int16_t *frames, size_t n)
     {
         unsigned head = __atomic_load_n(&m_head, __ATOMIC_RELAXED);
         unsigned tail = __atomic_load_n(&m_tail, __ATOMIC_ACQUIRE);
@@ -162,14 +162,17 @@ public:
         }
         if (level < AUDIO_FIELD / 2u) {
             for (unsigned i = 0; i < AUDIO_FIELD; i++) {
-                m_ring[head++ % AUDIO_RING] = 0;
+                m_ring[2u * (head % AUDIO_RING)] = 0;
+                m_ring[2u * (head++ % AUDIO_RING) + 1u] = 0;
             }
         }
         for (size_t i = 0; i < n && head - tail < AUDIO_RING; i++) {
-            m_ring[head++ % AUDIO_RING] = samples[i];
+            m_ring[2u * (head % AUDIO_RING)] = frames[2u * i];
+            m_ring[2u * (head++ % AUDIO_RING) + 1u] = frames[2u * i + 1u];
         }
         if (level < AUDIO_FIELD && head - tail < AUDIO_RING) {
-            m_ring[head++ % AUDIO_RING] = samples[n - 1u];
+            m_ring[2u * (head % AUDIO_RING)] = frames[2u * (n - 1u)];
+            m_ring[2u * (head++ % AUDIO_RING) + 1u] = frames[2u * (n - 1u) + 1u];
         }
         __atomic_store_n(&m_head, head, __ATOMIC_RELEASE);
     }
@@ -187,17 +190,19 @@ protected:
         int short_chunk = 0;
 
         for (unsigned i = 0; i < words / 2u; i++) {
-            int16_t value = 0;
-            u32 sample;
+            int16_t left = 0;
+            int16_t right = 0;
 
             if (tail != head) {
-                value = m_ring[tail++ % AUDIO_RING];
+                left = m_ring[2u * (tail % AUDIO_RING)];
+                right = m_ring[2u * (tail++ % AUDIO_RING) + 1u];
             } else {
                 short_chunk = 1;
             }
-            sample = ConvertIEC958Sample((u32)((int32_t)value * 256), m_frame);
-            buffer[i * 2u] = sample;
-            buffer[i * 2u + 1u] = sample;
+            buffer[i * 2u] =
+                ConvertIEC958Sample((u32)((int32_t)left * 256), m_frame);
+            buffer[i * 2u + 1u] =
+                ConvertIEC958Sample((u32)((int32_t)right * 256), m_frame);
             if (++m_frame == IEC958_FRAMES_PER_BLOCK) {
                 m_frame = 0;
             }
@@ -210,14 +215,14 @@ protected:
     }
 
 private:
-    int16_t m_ring[AUDIO_RING] = {};
+    int16_t m_ring[2u * AUDIO_RING] = {};
     unsigned m_head = 0;
     unsigned m_tail = 0;
     unsigned m_underruns = 0;
     unsigned m_frame = 0;
 };
 
-static int16_t s_field_audio[AUDIO_RING];
+static int16_t s_field_audio[2u * AUDIO_RING]; /* left, right frames */
 
 /* The toasts waiting for the screen, and what each kind of notice does. */
 static bbc_notice_queue_t s_toasts;
@@ -3193,7 +3198,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
         if (s_menu_open) {
             /* The machine stands still and the sound is silent. */
-            memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
+            memset(s_field_audio, 0, 2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
             audio = AUDIO_FIELD;
             if (bbc_control_enabled()) {
                 bbc_control_tick();
@@ -3206,7 +3211,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             }
         } else if (bbc_break_holding(&s_chord)) {
             /* BREAK held: the machine stands still, as in reset. */
-            memset(s_field_audio, 0, AUDIO_FIELD * sizeof(s_field_audio[0]));
+            memset(s_field_audio, 0, 2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
             audio = AUDIO_FIELD;
             if (bbc_control_enabled()) {
                 bbc_control_tick();
@@ -3226,8 +3231,8 @@ void bbc_live_run(const bbc_live_devices &dev)
             machine_ran = ran;
             s_held = !ran;
             if (ran) {
-                audio = acorn_machine_take_audio(s_machine, s_field_audio,
-                                                 AUDIO_RING);
+                audio = acorn_machine_take_audio_stereo(s_machine, s_field_audio,
+                                                        AUDIO_RING);
                 write_back_discs();
                 write_back_tape();
                 write_back_nvram();
@@ -3235,7 +3240,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                 /* A debugger holds the machine: silent, and the screen
                  * shows where it stopped. */
                 memset(s_field_audio, 0,
-                       AUDIO_FIELD * sizeof(s_field_audio[0]));
+                       2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
                 audio = AUDIO_FIELD;
             }
             const bbc_status_cells_t *bar = nullptr;

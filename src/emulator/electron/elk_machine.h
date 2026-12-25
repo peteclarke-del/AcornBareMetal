@@ -47,6 +47,7 @@ void elk_machine_set_tube(elk_machine_t *machine, tube_t *tube);
 
 /* Take ownership of the 1 MHz bus devices behind the AP5 (BUS1M_AP5_NARROW). */
 void elk_machine_set_bus(elk_machine_t *machine, bus1m_t *bus);
+bus1m_t *elk_machine_bus(const elk_machine_t *machine);
 tube_t *elk_machine_tube(const elk_machine_t *machine);
 uint32_t elk_machine_field_count(const elk_machine_t *machine);
 void elk_machine_render(const elk_machine_t *machine, bbc_frame_t *frame);

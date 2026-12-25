@@ -77,6 +77,7 @@ tube_t *bbc_machine_tube(const bbc_machine_t *machine);
 
 /* The machine takes the bus and destroys it (and any bus it replaces). */
 void bbc_machine_set_bus(bbc_machine_t *machine, bus1m_t *bus);
+bus1m_t *bbc_machine_bus(const bbc_machine_t *machine);
 /* Main RAM size: 16 or 32 on the Model B, 64 or 128 on the B+. Call after
  * the model is set and before the ROMs are loaded. */
 void bbc_machine_set_ram_kb(bbc_machine_t *machine, int kb);

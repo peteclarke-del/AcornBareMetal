@@ -29,6 +29,9 @@ typedef struct bus1m_device
     void (*run)(void *ctx, uint64_t now);
     int (*irq)(void *ctx, uint64_t now);
     void (*reset)(void *ctx, int cold);
+    /* Add the device's sound for the field just run to 'lr', interleaved left
+     * and right 16-bit-range samples at 48 kHz; may be NULL. */
+    void (*audio)(void *ctx, int32_t *lr, unsigned frames);
     void (*destroy)(void *ctx);  /* called by bus1m_destroy; may be NULL */
     void *ctx;
 } bus1m_device_t;
@@ -51,6 +54,10 @@ int bus1m_write(bus1m_t *b, uint16_t addr, uint8_t value, uint64_t now);
 void bus1m_run(bus1m_t *b, uint64_t now);
 int bus1m_irq(bus1m_t *b, uint64_t now);
 void bus1m_reset(bus1m_t *b, int cold);
+
+/* Whether any device makes sound, and the sum of what they made. */
+int bus1m_has_audio(const bus1m_t *b);
+void bus1m_audio(bus1m_t *b, int32_t *lr, unsigned frames);
 
 unsigned bus1m_jim_page(const bus1m_t *b);
 unsigned bus1m_device_select(const bus1m_t *b);

@@ -1037,6 +1037,11 @@ tube_t *bbc_machine_tube(const bbc_machine_t *machine)
     return machine->tube;
 }
 
+bus1m_t *bbc_machine_bus(const bbc_machine_t *machine)
+{
+    return machine->bus;
+}
+
 void bbc_machine_set_bus(bbc_machine_t *machine, bus1m_t *bus)
 {
     if (machine->bus != bus)

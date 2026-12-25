@@ -270,6 +270,55 @@ static void test_tube_ap5(void)
     acorn_machine_destroy(m);
 }
 
+static void tone(void *ctx, int32_t *lr, unsigned frames)
+{
+    (void)ctx;
+    for (unsigned i = 0; i < frames; i++)
+    {
+        lr[2 * i] += 100;
+        lr[2 * i + 1] += 100000; /* past the 16-bit range */
+    }
+}
+
+/* The stereo take puts the machine's sound on both sides and adds the bus
+ * devices', clipped. */
+static void test_stereo(acorn_kind_t kind)
+{
+    acorn_machine_t *m = make_io_machine(kind, BBC_MODEL_B);
+    int16_t mono[2048];
+    int16_t lr[4096];
+    size_t n;
+
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    n = acorn_machine_take_audio_stereo(m, lr, 2048);
+    CHECK(n > 0 && n <= 2048);
+    for (size_t i = 0; i < n; i++)
+    {
+        CHECK(lr[2 * i] == lr[2 * i + 1]);
+    }
+    {
+        bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+        bus1m_device_t d = {0};
+
+        d.id = "tone";
+        d.fred_lo = d.fred_hi = 0xFC50u;
+        d.audio = tone;
+        CHECK(bus1m_add(bus, &d) == 0);
+        CHECK(acorn_machine_set_bus(m, bus) == 0);
+    }
+    acorn_machine_run_field(m);
+    n = acorn_machine_take_audio_stereo(m, lr, 2048);
+    CHECK(n > 0);
+    for (size_t i = 0; i < n; i++)
+    {
+        CHECK(lr[2 * i + 1] == 32767);
+        CHECK(lr[2 * i] != lr[2 * i + 1]);
+    }
+    (void)mono;
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_bbc();
@@ -287,6 +336,8 @@ int main(void)
     test_tube_fit(BBC_MODEL_BPLUS);
     test_tube_fit(BBC_MODEL_MASTER128);
     test_tube_ap5();
+    test_stereo(ACORN_BBC);
+    test_stereo(ACORN_ELECTRON);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

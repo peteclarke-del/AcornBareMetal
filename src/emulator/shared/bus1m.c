@@ -263,6 +263,29 @@ int bus1m_irq(bus1m_t *b, uint64_t now)
     return 0;
 }
 
+int bus1m_has_audio(const bus1m_t *b)
+{
+    for (int i = 0; b != NULL && i < b->count; i++)
+    {
+        if (b->dev[i].audio != NULL)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void bus1m_audio(bus1m_t *b, int32_t *lr, unsigned frames)
+{
+    for (int i = 0; i < b->count; i++)
+    {
+        if (b->dev[i].audio != NULL)
+        {
+            b->dev[i].audio(b->dev[i].ctx, lr, frames);
+        }
+    }
+}
+
 void bus1m_reset(bus1m_t *b, int cold)
 {
     if (cold)

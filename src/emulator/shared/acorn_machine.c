@@ -284,6 +284,38 @@ void acorn_machine_set_tube(acorn_machine_t *m, tube_t *tube, int internal)
     }
 }
 
+static bus1m_t *machine_bus(const acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_bus(m->bbc)
+                                : elk_machine_bus(m->elk);
+}
+
+size_t acorn_machine_take_audio_stereo(acorn_machine_t *m, int16_t *lr,
+                                       size_t cap)
+{
+    enum { CHUNK = 2048 };
+    int16_t mono[CHUNK];
+    int32_t mix[2 * CHUNK];
+    bus1m_t *bus = machine_bus(m);
+    size_t n = cap < (size_t)CHUNK ? cap : (size_t)CHUNK;
+
+    n = acorn_machine_take_audio(m, mono, n);
+    for (size_t i = 0; i < n; i++)
+    {
+        mix[2 * i] = mix[2 * i + 1] = mono[i];
+    }
+    if (bus != NULL && bus1m_has_audio(bus))
+    {
+        bus1m_audio(bus, mix, (unsigned)n);
+    }
+    for (size_t i = 0; i < 2 * n; i++)
+    {
+        lr[i] = (int16_t)(mix[i] > 32767 ? 32767 : mix[i] < -32768 ? -32768
+                                                                    : mix[i]);
+    }
+    return n;
+}
+
 int acorn_machine_set_bus(acorn_machine_t *m, bus1m_t *bus)
 {
     if (m->kind == ACORN_BBC)

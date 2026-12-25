@@ -645,6 +645,11 @@ void elk_machine_destroy(elk_machine_t *machine)
     free(machine);
 }
 
+bus1m_t *elk_machine_bus(const elk_machine_t *m)
+{
+    return m->exp.bus;
+}
+
 void elk_machine_set_bus(elk_machine_t *m, bus1m_t *bus)
 {
     if (m->exp.bus != bus)

@@ -72,6 +72,11 @@ uint32_t acorn_machine_field_count(const acorn_machine_t *machine);
 void acorn_machine_render(const acorn_machine_t *machine, bbc_frame_t *frame);
 size_t acorn_machine_take_audio(acorn_machine_t *machine, int16_t *out,
                                 size_t cap);
+/* The same field as interleaved left and right frames: the machine's sound on
+ * both sides plus the 1 MHz bus devices'. Returns the frames written, at most
+ * cap. */
+size_t acorn_machine_take_audio_stereo(acorn_machine_t *machine, int16_t *lr,
+                                       size_t cap);
 
 int acorn_machine_key(acorn_machine_t *machine, int key, int down);
 int acorn_machine_key_named(acorn_machine_t *machine, const char *name,
