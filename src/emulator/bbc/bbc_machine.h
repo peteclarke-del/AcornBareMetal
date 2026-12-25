@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "bus1m.h"
+
 #include "acorn_debug.h"
 #include "acorn_space.h"
 #include "acorn_status.h"
@@ -72,6 +74,9 @@ void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model);
  * Tube; internal says which kind this is. NULL removes it. */
 void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal);
 tube_t *bbc_machine_tube(const bbc_machine_t *machine);
+
+/* The machine takes the bus and destroys it (and any bus it replaces). */
+void bbc_machine_set_bus(bbc_machine_t *machine, bus1m_t *bus);
 /* Main RAM size: 16 or 32 on the Model B, 64 or 128 on the B+. Call after
  * the model is set and before the ROMs are loaded. */
 void bbc_machine_set_ram_kb(bbc_machine_t *machine, int kb);

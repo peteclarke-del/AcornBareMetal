@@ -23,6 +23,7 @@
 #include "tape_src.h"
 #include "tape_write.h"
 #include "tube_run.h"
+#include "bus1m.h"
 #include "via6522.h"
 #include "wd1770.h"
 
@@ -197,6 +198,7 @@ struct bbc_machine
     uint64_t cycles;
     tube_t *tube;              /* fitted by the caller, not owned */
     uint32_t tube_due;         /* host cycles to the next parasite catch-up */
+    bus1m_t *bus;              /* 1 MHz bus devices, owned */
     uint8_t tube_internal;     /* Master: the Tube answers when ITU is set */
     int main_row;
     int main_col;

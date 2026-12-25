@@ -371,6 +371,12 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
     }
     if (addr < 0xFE00u)
     {
+        uint8_t v;
+
+        if (m->bus != NULL && bus1m_read(m->bus, addr, m->cycles, 1, &v))
+        {
+            return v;
+        }
         return (uint8_t)(addr >> 8);
     }
     switch (addr & 0xFFE0u)
@@ -458,6 +464,11 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
         {
             m->slots[slot][addr - 0x8000u] = value;
         }
+        return;
+    }
+    if (addr >= 0xFC00u && addr < 0xFE00u && m->bus != NULL &&
+        bus1m_write(m->bus, addr, value, m->cycles))
+    {
         return;
     }
     if (addr < 0xFE00u || addr >= 0xFF00u)
@@ -643,6 +654,15 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
         /* FRED and JIM: the 1 MHz bus, or with IFJ set the cartridge that
          * ROMSEL bit 0 picks. No cartridge device reads back, and an empty
          * slot leaves the bus floating. */
+        if ((m->acccon & 0x20u) == 0u && m->bus != NULL)
+        {
+            uint8_t v;
+
+            if (bus1m_read(m->bus, addr, m->cycles, 1, &v))
+            {
+                return v;
+            }
+        }
         return 0xFFu;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
@@ -688,7 +708,7 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
 
 /* A write to FRED or JIM. With IFJ (ACCCON bit 5) set it goes to the
  * cartridge ROMSEL bit 0 picks; an ABR's lock registers are the only device
- * behind it. Without IFJ it is the 1 MHz bus, which has nothing here. */
+ * behind it. Without IFJ it is the 1 MHz bus. */
 static void master_fred_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
     if ((m->acccon & 0x20u) != 0u && addr >= 0xFCDCu && addr <= 0xFCDFu)
@@ -746,6 +766,10 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
         master_fred_write(m, addr, value);
+        if ((m->acccon & 0x20u) == 0u && m->bus != NULL)
+        {
+            (void)bus1m_write(m->bus, addr, value, m->cycles);
+        }
         return;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
@@ -982,6 +1006,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
     if (machine != NULL)
     {
         tube_destroy(machine->tube);
+        bus1m_destroy(machine->bus);
         free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
@@ -1010,6 +1035,15 @@ void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal)
 tube_t *bbc_machine_tube(const bbc_machine_t *machine)
 {
     return machine->tube;
+}
+
+void bbc_machine_set_bus(bbc_machine_t *machine, bus1m_t *bus)
+{
+    if (machine->bus != bus)
+    {
+        bus1m_destroy(machine->bus);
+    }
+    machine->bus = bus;
 }
 
 void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model)
@@ -1285,6 +1319,10 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
         machine->cycles = 0;
+        if (machine->bus != NULL)
+        {
+            bus1m_reset(machine->bus, 1);
+        }
         if (machine->tube != NULL)
         {
             tube_reset(machine->tube);
@@ -1784,6 +1822,15 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
+        if ((acccon & 0x20u) == 0u && machine->bus != NULL)
+        {
+            uint8_t v;
+
+            if (bus1m_read(machine->bus, addr, machine->cycles, 0, &v))
+            {
+                return v;
+            }
+        }
         return 0xFFu;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)

@@ -90,6 +90,10 @@ void acorn_machine_set_ram_kb(acorn_machine_t *machine, int kb);
  * says whether it is the internal or the external one. */
 void acorn_machine_set_tube(acorn_machine_t *machine, tube_t *tube, int internal);
 tube_t *acorn_machine_tube(const acorn_machine_t *machine);
+
+/* Fits the 1 MHz bus. The machine owns it once this returns 0; the
+ * Electron does not take one yet and returns -1, leaving it with the caller. */
+int acorn_machine_set_bus(acorn_machine_t *machine, bus1m_t *bus);
 /* Battery-backed RAM: which banks (a bit mask), and their contents as
  * bbc_machine_nv_read and _write. */
 uint16_t acorn_machine_nv_banks(const acorn_machine_t *machine);

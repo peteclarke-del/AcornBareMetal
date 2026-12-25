@@ -3,6 +3,7 @@
 #include "bbc_config.h"
 
 #include "acorn_machine.h"
+#include "bus_jim.h"
 #include "tape_file.h"
 #include "elk_exp.h"
 #include "format.h"
@@ -895,6 +896,27 @@ static bbc_scenario_exec_result_t configure_profile(
             acorn_machine_set_tube(machine, tube,
                                    kind != NULL &&
                                        strcmp(kind, "internal") == 0);
+        }
+        else if (strcmp(token, "jim") == 0)
+        {
+            bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+            bus_jim_t *jim = bus_jim_create((unsigned)atoi(equals));
+            bus1m_device_t dev;
+
+            if (bus == NULL || jim == NULL)
+            {
+                bus1m_destroy(bus);
+                bus_jim_destroy(jim);
+                set_detail(detail, detail_cap, "profile jim: 1 to 16 MB");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            bus_jim_device(jim, &dev);
+            if (bus1m_add(bus, &dev) < 0 || acorn_machine_set_bus(machine, bus) != 0)
+            {
+                bus1m_destroy(bus);
+                set_detail(detail, detail_cap, "profile jim: cannot fit the bus");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
         }
         else if (strcmp(token, "abr") == 0)
         {

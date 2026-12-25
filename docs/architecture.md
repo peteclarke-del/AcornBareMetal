@@ -745,6 +745,7 @@ The external 1 MHz bus exposes:
 addresses and JIM pages it answers; the registry refuses an overlap, routes
 accesses, and answers the paging registers once any device is fitted. The BBC
 range reaches it for `&FC00-&FDFF` (on the Master only when IFJ is clear).
+`bus_jim.c` is the first device.
 
 Bus devices are accessed through a 1 MHz-cycle model with wait states. The bus
 can raise IRQ and NMI. It can also feed the audio input.

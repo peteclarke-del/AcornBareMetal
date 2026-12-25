@@ -1,0 +1,16 @@
+# A Master 128 with 2 MB of JIM RAM: BASIC pages the &FD00 window through
+# &FCFE and &FCFF, and each page keeps its own byte.
+id: bus.master.jim_ram
+tags: bus, jim, master
+model: master128
+requires: master128_system_rom
+profile: jim=2
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&FCFE=0:?&FCFF=5:?&FD10=42:?&FCFF=6:?&FD10=77:?&FCFF=5:PRINT ?&FD10;?&FD11"
+  press RETURN
+  run_until_text "420"

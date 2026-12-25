@@ -284,6 +284,16 @@ void acorn_machine_set_tube(acorn_machine_t *m, tube_t *tube, int internal)
     }
 }
 
+int acorn_machine_set_bus(acorn_machine_t *m, bus1m_t *bus)
+{
+    if (m->kind != ACORN_BBC)
+    {
+        return -1;
+    }
+    bbc_machine_set_bus(m->bbc, bus);
+    return 0;
+}
+
 tube_t *acorn_machine_tube(const acorn_machine_t *m)
 {
     return m->kind == ACORN_BBC ? bbc_machine_tube(m->bbc)
