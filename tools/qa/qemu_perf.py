@@ -418,12 +418,17 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
         env["QEMU_CTL_PORT"] = str(port)
         client = Client(port, scenario.client)
     trigger.unlink(missing_ok=True)
+    serial.unlink(missing_ok=True)
     shots = []
     started = time.monotonic()
     process = subprocess.Popen(
         [str(ROOT / "tools" / "run_qemu.sh"), "--headless", str(KERNEL)],
         env=env, stdout=subprocess.DEVNULL, start_new_session=True)
     try:
+        # QEMU creates the log when it starts, which is when the run gets
+        # the lock; the waits below are not for time spent queueing.
+        while not serial.exists() and process.poll() is None:
+            time.sleep(0.25)
         monitor = Monitor(monitor_path, process)
         qmp = Qmp(qmp_path, process)
         # A program is started by BREAK with SHIFT held, which boots the
