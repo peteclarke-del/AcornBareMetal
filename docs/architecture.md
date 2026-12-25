@@ -1092,22 +1092,22 @@ before it is used for video or Tube work.
 The SD card holds a text configuration, ROM images and media:
 
 ```text
-/config/acorn.ini     saved machine configurations
-/roms/<machine>/      ROM images: ALL, BBC Shared, BBC B, BBC B+, BBC B+ and Master,
-                      BBC Master, BBC Master Compact, Electron, Atom
-/<mmb path>           MMFS MMB container named by `mmb`, read and written in place
+/config/acorn.ini     saved configuration
+/roms/<folder>/       ROM images; the folder name says which machines a ROM suits
+/software/discs/      disc images, where the menu's file browser opens
+/software/tapes/      cassette images
+/software/mmc/        MMFS MMB container named by `mmb`, read and written in place
                       through the emulated MMC card
-/media/               floppy, tape and hard-disc images, any folder layout
-/cmos/<model>.bin     persistent RTC/CMOS bytes per model
+/nvram/               battery-backed RAM kept between runs
 ```
 
-A new installation starts as a BBC Model B with 32 KB of RAM and Acorn DFS;
+A new installation starts as a BBC Model B with BASIC 2 and DNFS;
 the Master and the other machines are chosen from the runtime menu.
 
-A configuration describes the machine as hardware: model, RAM size,
-coprocessor type and clock, slot contents and write permissions, VideoNuLA,
-disc images, mouse profile, joystick mapping and keyboard layout. It contains
-no patches for particular programs. `config/acorn.ini` holds the selected
+A configuration describes the machine as hardware: model, RAM size, slot
+contents and write permissions, and disc images. It contains no patches for
+particular programs. Coprocessor, VideoNuLA, mouse and joystick settings are
+planned. `config/acorn.ini` holds the selected
 model and the disc drives, then one section per model with its system ROM,
 character ROM and every filled sideways slot, so each model keeps its own
 ROM set (`src/frontend/bbc_config.c`):
@@ -1143,8 +1143,8 @@ slot 15 unless the section fills that slot.
 
 **Runtime menu.** F11 opens a text menu, drawn by the presenter over the
 paused machine; F11 or Escape closes it. The menu logic
-(`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into a
-56 by 28 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
+(`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into an
+80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It has the
 look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
 ROMs and RAM, Expansions, Reset, Display and remote, Settings management),
@@ -1153,8 +1153,8 @@ and Down wrap, Left or Backspace goes up a page, Esc or F11 closes the menu.
 Settings management saves the settings, loads the saved ones or restores the
 defaults into the copy being edited; Apply puts them to use. A page of choices
 opens with the cursor on the current one.
-The menu is 80 columns by 32 rows of 8 by 16 pixel glyphs, which fills the
-640 by 512 remote canvas and fits 720p at one-to-one.
+The grid's 8 by 16 pixel glyphs fill the 640 by 512 remote canvas and fit
+720p at one-to-one.
 The ROMs and RAM pages list what a scan of the card finds
 (`src/frontend/bbc_romscan.c` classifies images by their headers and vectors;
 the scan starts in `rom_folder`, default `roms`, and takes files whose path
