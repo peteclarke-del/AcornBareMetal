@@ -143,6 +143,8 @@ BLOB_SIZE = 256 * 1024
 # being read over the network.
 ARMED_MARGIN = 8.0
 TRANSFER_MARGIN = 5.0
+# Allowed growth of a run with the status bar over the same run without it.
+BAR_MARGIN = 3.0
 
 SCENARIOS = [
     Scenario("mode7-idle", "Model B at the MODE 7 BASIC prompt", warm=150,
@@ -197,6 +199,14 @@ SCENARIOS = [
     Scenario("fps-on", "Model B at the MODE 7 BASIC prompt with the frame "
              "rate counter on", warm=150, moving=False,
              settings="fps = on\n"),
+    Scenario("mode7-bar-on", "Model B at the MODE 7 BASIC prompt with the "
+             "status bar on", warm=150, moving=False,
+             settings="statusbar = on\n"),
+    Scenario("disc-bar-on", "Model B, repeated *LOAD of a 4 KB file with the "
+             "status bar on", DISC_PROGRAM, settings="statusbar = on\n"),
+    Scenario("disc-bar-activity", "Model B, repeated *LOAD of a 4 KB file "
+             "with the status bar on activity", DISC_PROGRAM,
+             settings="statusbar = activity\n"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
@@ -663,6 +673,16 @@ def main(argv: list[str] | None = None) -> int:
                 f"{name}: average {r['average']:,} is "
                 f"{(r['average'] / plain['average'] - 1) * 100:.1f}% over "
                 f"mode7-idle {plain['average']:,} (margin {margin:g}%)")
+    for name, plain_name in (("mode7-bar-on", "mode7-idle"),
+                             ("disc-bar-on", "disc-load"),
+                             ("disc-bar-activity", "disc-load")):
+        r, ref = results.get(name), results.get(plain_name)
+        if r and ref and r["average"] > ref["average"] * (
+                1 + BAR_MARGIN / 100):
+            problems.append(
+                f"{name}: average {r['average']:,} is "
+                f"{(r['average'] / ref['average'] - 1) * 100:.1f}% over "
+                f"{plain_name} {ref['average']:,} (margin {BAR_MARGIN:g}%)")
     if not args.update:
         for name, r in results.items():
             base = baseline.get(name)
