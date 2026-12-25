@@ -411,7 +411,7 @@ static void xram_latch(bbc_machine_t *m, uint16_t addr)
     switch (m->xlatch)
     {
     case BBC_XRAM_WE32K:
-        if (addr >= 0xFFFCu)
+        if (addr >= 0xFFFCu && addr != 0xFFFDu)
         {
             m->xmode = addr == 0xFFFCu ? 2 : addr == 0xFFFFu ? 1 : 0;
         }

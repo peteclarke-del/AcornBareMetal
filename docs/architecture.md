@@ -626,7 +626,9 @@ fit are noted and left out of the build.
   backed. Main-RAM boards (Watford 32K, Aries B20, Memex, Raven-20) replace
   &3000 to &7FFF through a latch; they use the `bx` memory path, which only
   those machines take, so the stock path keeps its speed. The 16K Model B
-  mirrors its two 16K halves.
+  mirrors its two 16K halves. The Watford 32K card answers &FFFC (whole 32K),
+  &FFFE (motherboard) and &FFFF (board RAM from &3000); it ignores &FFFD,
+  which none of its five support ROMs writes and MAME leaves unused.
 - **Cartridges.** The Electron's two sockets need the Plus 1: rear is banks 0
   and 1, front 2 and 3. The Master's slots 1 and 2 are banks 0, 1 and 2, 3.
   Each cartridge holds two banks. The ABR keeps both on battery and locks them

@@ -169,6 +169,28 @@ static void we32k_whole(void)
     acorn_machine_destroy(m);
 }
 
+/* &FFFD is not a state of the Watford card: no support ROM writes it and
+ * the card ignores it, so board RAM stays selected. */
+static void we32k_fffd(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    const uint8_t code[] = {0xA9, 0x00, 0x8D, 0xFF, 0xFF,
+                            0xA9, 0xAA, 0x8D, 0x00, 0x50,
+                            0x8D, 0xFD, 0xFF,
+                            0xAD, 0x00, 0x50, 0x85, 0x70,
+                            0x8D, 0xFE, 0xFF,
+                            0xAD, 0x00, 0x50, 0x85, 0x71};
+
+    bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
+    acorn_machine_set_main_ram(m, BBC_XRAM_WE32K);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0xAA);
+    CHECK(acorn_machine_peek_memory(m, 0x71) == 0x00);
+    acorn_machine_destroy(m);
+}
+
 /* ABR: &FCDD locks the first bank and &FCDC unlocks it again; the other
  * bank, and the state over a reset, are left alone. */
 static void abr_locks(void)
@@ -271,6 +293,7 @@ int main(void)
     main_ram(BBC_XRAM_ARIES, 0xFFFF, 0xFFFE, 1);
     main_ram(BBC_XRAM_MEMEX, 0xD000, 0xC000, 1);
     we32k_whole();
+    we32k_fffd();
 
     abr_locks();
     sd128_locks();
