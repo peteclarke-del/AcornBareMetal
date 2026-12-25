@@ -144,6 +144,27 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(c.ask("disc insert 1 a.ssd ro"), "ok")
         self.assertTrue(c.ask("disc insert 0 config/acorn.ini").startswith("err 10"))
 
+    def test_tape_and_machine_info(self) -> None:
+        port, root = self.start()
+        c = self.client(port)
+        (root / "t.tap").write_text(
+            "BBC-CASSETTE-CAPTURE 1\nclock_hz 16000000\ninitial_level 0\n"
+            "duration_ticks 100\ntransitions 1\n10 1\n")
+        (root / "bad.tap").write_bytes(b"nonsense")
+        (root / "a.ssd").write_bytes(bytes(100 * 1024))
+        self.assertEqual(c.ask("tape insert t.tap"), "ok")
+        self.assertEqual(c.ask("tape rewind"), "ok")
+        self.assertTrue(c.ask("tape insert bad.tap").startswith("err 2"))
+        self.assertTrue(c.ask("tape insert none.tap").startswith("err 7"))
+        self.assertEqual(c.ask("disc insert 1 a.ssd ro"), "ok")
+        c.sock.sendall(b"machine info\n")
+        info = dict(line.split("=", 1) for line in c.data())
+        self.assertEqual(info["machine"], "modelb")
+        self.assertEqual(info["disc1"], "a.ssd")
+        self.assertEqual(info["protect1"], "1")
+        self.assertEqual(info["tape"], "t.tap")
+        self.assertEqual(c.ask("tape eject"), "ok")
+
     def test_basic_put_and_get(self) -> None:
         port, _ = self.start()
         c = self.client(port)

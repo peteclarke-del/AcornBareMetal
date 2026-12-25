@@ -1527,9 +1527,71 @@ static int media_disc_protect(void *, int drive, int on, char *why, size_t cap)
     return media_load_disc(drive, &cfg, why, cap);
 }
 
-static const ctl_media_ops_t s_media_ops = {media_reset, media_disc_insert,
-                                            media_disc_eject,
-                                            media_disc_protect};
+static int media_tape(void *, ctl_tape_t what, const char *path, char *why,
+                      size_t cap)
+{
+    char saved[BBC_CONFIG_PATH_MAX];
+
+    if (s_menu_open) {
+        bbc_snprintf(why, cap, "menu is open");
+        return CTL_E_BUSY;
+    }
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    memcpy(saved, s_config.tape, sizeof(saved));
+    if (what == CTL_TAPE_INSERT) {
+        bbc_snprintf(s_config.tape, sizeof(s_config.tape), "%s", path);
+    } else if (what == CTL_TAPE_EJECT) {
+        s_config.tape[0] = '\0';
+    }
+    if (load_tape(s_config.tape, why, cap) != 0) {
+        char ignored[BBC_MENU_COLS + 1];
+
+        memcpy(s_config.tape, saved, sizeof(saved));
+        (void)load_tape(s_config.tape, ignored, sizeof(ignored));
+        return strstr(why, "Cannot read") != nullptr ? CTL_E_NOT_FOUND
+                                                     : CTL_E_ARG;
+    }
+    bbc_menu_set_tape(&s_menu, s_config.tape);
+    log_notice(BBC_NOTICE_DISC, "live: control tape %s %s",
+               what == CTL_TAPE_INSERT   ? "inserted"
+               : what == CTL_TAPE_EJECT ? "ejected"
+                                        : "rewound",
+               s_config.tape);
+    return 0;
+}
+
+static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
+{
+    char key[16];
+    char value[16];
+
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    emit(ctx, "machine", bbc_config_model_id(s_config.machine));
+    bbc_snprintf(value, sizeof(value), "%d",
+                 bbc_config_ram_kb(&s_config.model[s_config.machine],
+                                   s_config.machine));
+    emit(ctx, "ram_kb", value);
+    bbc_snprintf(value, sizeof(value), "%d", BBC_CONFIG_DRIVES);
+    emit(ctx, "drives", value);
+    for (int i = 0; i < BBC_CONFIG_DRIVES; i++) {
+        bbc_snprintf(key, sizeof(key), "disc%d", i);
+        emit(ctx, key, s_discs[i].path);
+        bbc_snprintf(key, sizeof(key), "protect%d", i);
+        emit(ctx, key, s_discs[i].data != nullptr && s_discs[i].write_protect
+                           ? "1" : "0");
+    }
+    emit(ctx, "tape", s_config.tape);
+    emit(ctx, "menu", s_menu_open ? "open" : "closed");
+    return 0;
+}
+
+static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
+                                            media_disc_eject, media_disc_protect,
+                                            media_tape,       media_describe};
 
 static void display_options(void);
 

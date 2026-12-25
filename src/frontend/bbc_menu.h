@@ -239,6 +239,8 @@ void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host);
  * the menu asked for. */
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
                         const bbc_config_drive_t *now);
+/* Show a tape that was changed from outside the menu. */
+void bbc_menu_set_tape(bbc_menu_t *menu, const char *path);
 
 /* What the MMC card really holds, as when the host could not open the file
  * the menu asked for. */

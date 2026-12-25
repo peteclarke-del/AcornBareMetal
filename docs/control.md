@@ -91,6 +91,8 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 | `disc insert DRIVE PATH [ro\|rw]` | Mount the disc image at card path PATH in drive 0 or 1 (`.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`). The same image cannot be in two drives, and a machine that cannot read ADFS refuses an ADFS image, as in the menu. |
 | `disc eject DRIVE` | Empty the drive. |
 | `disc protect DRIVE on\|off` | Set write protect on the disc in the drive. |
+| `tape insert PATH`, `tape eject`, `tape rewind` | Cassette capture in the deck, wound to its start. |
+| `machine info` | `data N` and `KEY=VALUE` lines: `machine`, `ram_kb`, `drives`, `disc0`, `protect0`, `disc1`, `protect1`, `tape` and `menu`. Works with the menu open. |
 
 The menu shows what was mounted. The commands answer `err 6 busy` while the on-screen menu is open.
 

@@ -218,7 +218,27 @@ static int m_disc_protect(void *user, int drive, int on, char *why, size_t cap)
     return disc_err;
 }
 
+static int m_tape(void *user, ctl_tape_t what, const char *path, char *why,
+                  size_t cap)
+{
+    (void)user;
+    (void)why;
+    (void)cap;
+    snprintf(disc_call, sizeof disc_call, "tape %d %s", (int)what, path);
+    return disc_err;
+}
+
+static int m_describe(void *user, ctl_describe_emit_t emit, void *ctx)
+{
+    (void)user;
+    emit(ctx, "machine", "modelb");
+    emit(ctx, "disc0", "my discs/a.ssd");
+    return 0;
+}
+
 static const ctl_media_ops_t media_ops = {.reset = m_reset,
+                                          .tape = m_tape,
+                                          .describe = m_describe,
                                           .disc_insert = m_disc_insert,
                                           .disc_eject = m_disc_eject,
                                           .disc_protect = m_disc_protect};
@@ -694,6 +714,17 @@ static void test_media(void)
     CHECK(strncmp(talk(&p, "disc insert 0\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "disc insert 0 ../x.ssd\n"), "err 10", 6) == 0);
     CHECK(strncmp(talk(&p, "disc insert 0 config/acorn.ini\n"), "err 10", 6) == 0);
+    CHECK(strcmp(talk(&p, "tape insert t/a.tap\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "tape 0 t/a.tap") == 0);
+    CHECK(strcmp(talk(&p, "tape eject\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "tape 1 ") == 0);
+    CHECK(strcmp(talk(&p, "tape rewind\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "tape 2 ") == 0);
+    CHECK(strncmp(talk(&p, "tape insert\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "tape insert ../x\n"), "err 10", 6) == 0);
+    CHECK(strcmp(talk(&p, "machine info\n"),
+                 "data 35\nmachine=modelb\ndisc0=my discs/a.ssd\n") == 0);
+    CHECK(strncmp(talk(&p, "machine\n"), "err 2", 5) == 0);
     disc_err = CTL_E_UNSUPPORTED;
     CHECK(strcmp(talk(&p, "disc insert 0 a.ssd\n"), "err 13 no luck\n") == 0);
     disc_err = 0;
@@ -701,6 +732,8 @@ static void test_media(void)
     ctl_proto_init(&p, &bare, NULL, 0, NULL);
     CHECK(strncmp(talk(&p, "reset break\n"), "err 13", 6) == 0);
     CHECK(strncmp(talk(&p, "disc eject 0\n"), "err 13", 6) == 0);
+    CHECK(strncmp(talk(&p, "tape rewind\n"), "err 13", 6) == 0);
+    CHECK(strncmp(talk(&p, "machine info\n"), "err 13", 6) == 0);
 }
 
 int main(void)

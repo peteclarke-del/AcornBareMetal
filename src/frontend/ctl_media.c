@@ -1,3 +1,4 @@
+#include "format.h"
 #include <string.h>
 
 #include "ctl_path.h"
@@ -113,6 +114,88 @@ static int cmd_disc(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_err(p, CTL_E_ARG, "disc insert|eject|protect DRIVE ...");
 }
 
+static int cmd_tape(ctl_proto_t *p, int argc, char **argv)
+{
+    char why[WHY_MAX] = "";
+    ctl_tape_t what;
+    const char *path = "";
+
+    if (argc >= 2 && ctl_streq(argv[1], "insert") && argc == 3)
+    {
+        what = CTL_TAPE_INSERT;
+        path = argv[2];
+        if (ctl_path_check(path, 0) != 0 || ctl_path_protected(path))
+        {
+            return ctl_reply_err(p, CTL_E_REFUSED, "path refused");
+        }
+    }
+    else if (argc == 2 && ctl_streq(argv[1], "eject"))
+    {
+        what = CTL_TAPE_EJECT;
+    }
+    else if (argc == 2 && ctl_streq(argv[1], "rewind"))
+    {
+        what = CTL_TAPE_REWIND;
+    }
+    else
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "tape insert PATH|eject|rewind");
+    }
+    if (media(p) == NULL || media(p)->tape == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    return media_done(p, media(p)->tape(p->user, what, path, why, WHY_MAX), why);
+}
+
+typedef struct
+{
+    char text[1024];
+    size_t len;
+} describe_t;
+
+static void describe_emit(void *ctx, const char *key, const char *value)
+{
+    describe_t *d = ctx;
+    int n = bbc_snprintf(d->text + d->len, sizeof d->text - d->len, "%s=%s\n", key,
+                     value);
+
+    if (n > 0 && d->len + (size_t)n < sizeof d->text)
+    {
+        d->len += (size_t)n;
+    }
+}
+
+/* machine info: one KEY=VALUE per line. Paths may hold spaces. */
+static int cmd_machine(ctl_proto_t *p, int argc, char **argv)
+{
+    describe_t d;
+    int err;
+
+    if (argc != 2 || !ctl_streq(argv[1], "info"))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "machine info");
+    }
+    if (media(p) == NULL || media(p)->describe == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    d.len = 0;
+    d.text[0] = '\0';
+    err = media(p)->describe(p->user, describe_emit, &d);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    if (d.len > 0)
+    {
+        d.len--; /* ctl_reply_data adds the newline */
+    }
+    return ctl_reply_data(p, d.text, d.len);
+}
+
 const ctl_command_t ctl_media_commands[] = {{"reset", cmd_reset, 0},
                                             {"disc", cmd_disc, 0},
+                                            {"tape", cmd_tape, 0},
+                                            {"machine", cmd_machine, 0},
                                             {NULL, NULL, 0}};

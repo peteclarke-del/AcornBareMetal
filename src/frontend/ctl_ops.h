@@ -102,6 +102,17 @@ typedef enum
 /* Machine control. Every call returns 0 or a CTL_E_* number; the firmware
  * returns CTL_E_BUSY while its menu is open. NULL in ctl_ops_t means the
  * commands are not offered. */
+typedef enum
+{
+    CTL_TAPE_INSERT,
+    CTL_TAPE_EJECT,
+    CTL_TAPE_REWIND
+} ctl_tape_t;
+
+/* Receives one key and value of the machine description. */
+typedef void (*ctl_describe_emit_t)(void *ctx, const char *key,
+                                    const char *value);
+
 typedef struct ctl_media_ops
 {
     int (*reset)(void *user, ctl_reset_t kind);
@@ -112,6 +123,12 @@ typedef struct ctl_media_ops
                        char *why, size_t cap);
     int (*disc_eject)(void *user, int drive, char *why, size_t cap);
     int (*disc_protect)(void *user, int drive, int on, char *why, size_t cap);
+    /* Insert the tape capture at path, or take it out, or wind it back. */
+    int (*tape)(void *user, ctl_tape_t what, const char *path, char *why,
+                size_t cap);
+    /* The machine, its drives, tape and options as key and value pairs.
+     * Works while the menu is open. */
+    int (*describe)(void *user, ctl_describe_emit_t emit, void *ctx);
 } ctl_media_ops_t;
 
 typedef struct ctl_ops

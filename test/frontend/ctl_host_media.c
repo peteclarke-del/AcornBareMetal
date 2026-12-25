@@ -14,11 +14,13 @@ typedef struct
     uint8_t *data;
     size_t size;
     int sides;
+    int protect;
     bbc_disc_layout_t layout;
     char path[CTL_PATH_MAX_TEXT + 1];
 } drive_t;
 
 static drive_t drives[2];
+static char tape_path[CTL_PATH_MAX_TEXT + 1];
 
 static int op_reset(void *user, ctl_reset_t kind)
 {
@@ -96,6 +98,7 @@ static int op_insert(void *user, int drive, const char *path, int protect,
         return CTL_E_UNSUPPORTED;
     }
     snprintf(d.path, sizeof d.path, "%s", path);
+    d.protect = protect;
     drives[drive] = d;
     return 0;
 }
@@ -126,6 +129,7 @@ static int op_protect(void *user, int drive, int on, char *why, size_t cap)
         snprintf(why, cap, "drive %d is empty", drive);
         return CTL_E_NOT_FOUND;
     }
+    d->protect = on;
     acorn_machine_eject_disc(((ctl_session_t *)user)->machine, drive);
     return acorn_machine_insert_disc(((ctl_session_t *)user)->machine, drive,
                                      d->data, d->size, d->sides, d->layout, !on) == 0
@@ -133,5 +137,72 @@ static int op_protect(void *user, int drive, int on, char *why, size_t cap)
                : CTL_E_UNSUPPORTED;
 }
 
+static int op_tape(void *user, ctl_tape_t what, const char *path, char *why,
+                   size_t cap)
+{
+    static const uint8_t none[1] = {0};
+    ctl_session_t *s = user;
+    ctl_dirent_t st;
+    uint8_t *file = NULL;
+    int err = 0;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    if (what == CTL_TAPE_REWIND)
+    {
+        path = tape_path;
+    }
+    if (what == CTL_TAPE_EJECT || path[0] == '\0')
+    {
+        acorn_machine_load_tape(s->machine, none, 0);
+        tape_path[0] = '\0';
+        return 0;
+    }
+    err = ctl_host_card.stat(NULL, path, &st);
+    if (err != 0)
+    {
+        return err;
+    }
+    file = malloc(st.size ? st.size : 1);
+    if (file == NULL ||
+        ctl_host_card.read(NULL, path, 0, file, st.size) != (int)st.size ||
+        st.size < 20 || memcmp(file, "BBC-CASSETTE-CAPTURE", 20) != 0 ||
+        acorn_machine_load_tape(s->machine, file, st.size) != 0)
+    {
+        snprintf(why, cap, "not a tape capture");
+        err = CTL_E_ARG;
+    }
+    else if (path != tape_path)
+    {
+        snprintf(tape_path, sizeof tape_path, "%s", path);
+    }
+    free(file);
+    return err;
+}
+
+static int op_describe(void *user, ctl_describe_emit_t emit, void *ctx)
+{
+    ctl_session_t *s = user;
+    char key[16];
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    emit(ctx, "machine", s->machine_name);
+    emit(ctx, "drives", "2");
+    for (int i = 0; i < 2; i++)
+    {
+        snprintf(key, sizeof key, "disc%d", i);
+        emit(ctx, key, drives[i].path);
+        snprintf(key, sizeof key, "protect%d", i);
+        emit(ctx, key, drives[i].data != NULL && drives[i].protect ? "1" : "0");
+    }
+    emit(ctx, "tape", tape_path);
+    return 0;
+}
+
 const ctl_media_ops_t ctl_host_media = {op_reset, op_insert, op_eject,
-                                        op_protect};
+                                        op_protect, op_tape, op_describe};
