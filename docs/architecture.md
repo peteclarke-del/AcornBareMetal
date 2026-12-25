@@ -1275,6 +1275,17 @@ slowing the machine. Received keys go through a ring that the loop drains
 once a field, at most one key change every other field so the MOS keyboard
 scan sees each press.
 
+`src/frontend/bbc_netwatch.c` is the state of the network as pure code: no
+device, link down, waiting for an address, up. `src/platform_circle/netwatch.cpp`
+polls Circle's net device and subsystem twice a second from a task, feeds the
+state, logs each change, and acts on the schedule it returns (log a "still
+waiting" line, restart the DHCP exchange, restart link negotiation). It posts
+the up and down notices, asks the live loop to save `ACORN.LOG` when the
+network first comes up or a wait gives up, and runs the optional wait at boot
+on the boot screen's status line. `tools/circle-patches/net-watch.patch` adds
+the Circle hooks it uses; the calls are compiled out when the Circle tree
+lacks them (`CIRCLE_NET_WATCH`).
+
 Viewer keys arrive as X11 keysyms and map by character
 (`src/frontend/bbc_keysym.c`): the mapping picks the BBC key and forces
 SHIFT on or off as the character needs, so `"` types `"` whatever the

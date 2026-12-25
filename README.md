@@ -555,7 +555,47 @@ the link in use and its address once the network is up. Ten seconds and a
 minute after the machine starts, and each time the menu opens, the Pi writes
 `ACORN.LOG` to the card: Circle's messages since boot
 (USB, SD card, network, DHCP) and a last line with the state of the link,
-which is the place to look when a viewer cannot connect.
+which is the place to look when a viewer cannot connect. The log is also
+written when the network first comes up and when a wait or the watchdog gives
+up on it.
+
+A task watches the network device twice a second and logs every change: link
+up (with speed and duplex), the address with its mask, gateway, DNS and lease,
+and how long it took. While there is no address it restarts the DHCP exchange
+after 8, 16 and 32 s and every 30 s after that, and says "still waiting" every
+10 s for the first minute and every 30 s after. When the address arrives a
+notice shows `Network up: 192.168.0.16, acorn.local` (kind `network`, so the
+notice settings apply), and a minute without a network gives one `Network
+still down` notice. Services are announced by mDNS again each time the address
+is back.
+
+With `net_wait = on` (or "Wait for network at boot" on the Display and remote
+page, or `--net-wait` to `make_card.py`) the boot screen holds the start until
+the network is up, counting "Waiting for the network, 7 s". It gives up after
+`net_wait_timeout` seconds (20 by default, 1 to 120) and starts the machine
+anyway; any key press skips the wait. The wait is off by default and adds
+nothing to a boot when it is off.
+
+#### The network did not come up
+
+1. Read `ACORN.LOG` on the card. The `net:` lines say how far it got: `no
+   network device` (the board has no usable Ethernet or the driver failed),
+   `network link down` (cable or switch), `waiting for an address` (link but
+   no DHCP answer) or `network up`.
+2. Try the address, not the name. mDNS names come and go; the `network up:`
+   line holds the address for a viewer or `ssh` tunnel.
+3. A link with no address usually means the switch has not started forwarding
+   or DHCP is slow. The watchdog keeps restarting the exchange, so waiting a
+   minute often is enough; set `net_wait = on` so the machine does not start
+   until the network is there, or give the board a fixed `ip`.
+4. If the log shows `Master/Slave resolution failed`, the gigabit link did not
+   negotiate; the driver restarts negotiation, and a different cable or a
+   100 Mbit switch port is the quick check.
+
+The restarts need `tools/circle-patches/net-watch.patch`, which
+`tools/build_circle.sh` applies: rebuild Circle after pulling it. The Pi 4
+link handling in the patch can only be confirmed on a Pi 4; everything else is
+checked by `make unit` and `make qemu-net`.
 
 VNC traffic is not encrypted, so reach the Pi from elsewhere through an SSH
 tunnel to a host on its network:
@@ -588,6 +628,7 @@ make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
 make qemu-live         # the Model B in a QEMU window, ROMs from the asset index
 make qemu-menu         # drive the run-time menu with keys sent through QEMU
 make qemu-vnc          # log in over VNC, type, paste and open the menu
+make qemu-net          # boot with the network down and check the wait and the recovery
 make qemu-perf         # instructions per field in fixed scenarios, against a baseline
 ```
 
