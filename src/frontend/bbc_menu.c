@@ -79,6 +79,8 @@ enum
     I_BOARD_REMOVE,
     I_TUBE,          /* arg is a catalogue index, -1 for none */
     I_TUBE_EXTERNAL,
+    I_JIM_SIZE,      /* arg is megabytes, 0 for none */
+    I_AP5_NARROW,
     I_OPEN = 100
 };
 
@@ -1857,6 +1859,12 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_TUBE_EXTERNAL:
         m->tube_external = !m->tube_external;
         return BBC_MENU_NONE;
+    case I_JIM_SIZE:
+        m->jim_ram_mb = (unsigned)r->arg;
+        return BBC_MENU_NONE;
+    case I_AP5_NARROW:
+        m->ap5_narrow = !m->ap5_narrow;
+        return BBC_MENU_NONE;
     case I_ROM:
         open_pick(menu, r->arg);
         return BBC_MENU_NONE;
@@ -2450,21 +2458,77 @@ static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
     return 1;
 }
 
-static int tube_rows(const bbc_menu_t *menu)
+/* The rows of the Tube group, not counting the line of what was left out. */
+static int tube_core_rows(const bbc_menu_t *menu)
 {
     int offered[TUBES_MAX];
-    char text[BBC_MENU_COLS + 1];
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
     int n = 2 + tubes_offered(menu, offered, TUBES_MAX);
 
     n += menu->edit.machine == BBC_MODEL_MASTER128 ? 1 : 0;
     n += m->tube[0] != '\0' ? 1 : 0;
-    return n + tube_left_out(menu, text, sizeof(text));
+    return n;
+}
+
+/* The 1 MHz bus group: heading, JIM RAM sizes, and the Electron's window. */
+static const unsigned k_jim_mb[] = {0, 1, 2, 4, 8, 16};
+#define JIM_SIZES ((int)(sizeof(k_jim_mb) / sizeof(k_jim_mb[0])))
+
+static int bus_rows(const bbc_menu_t *menu)
+{
+    return 1 + JIM_SIZES + (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
+}
+
+static int tube_rows(const bbc_menu_t *menu)
+{
+    char text[BBC_MENU_COLS + 1];
+
+    return tube_core_rows(menu) + bus_rows(menu) +
+           tube_left_out(menu, text, sizeof(text));
 }
 
 static int expansion_rows(const bbc_menu_t *menu)
 {
     return tube_base(menu) + tube_rows(menu);
+}
+
+static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+
+    if (i == 0)
+    {
+        set_row(r, ROW_HEAD, "1 MHz bus: JIM RAM", "");
+    }
+    else if (i <= JIM_SIZES)
+    {
+        unsigned mb = k_jim_mb[i - 1];
+        char label[16];
+
+        if (mb == 0u)
+        {
+            (void)bbc_snprintf(label, sizeof(label), "None");
+        }
+        else
+        {
+            (void)bbc_snprintf(label, sizeof(label), "%u MB", mb);
+        }
+        set_row(r, ROW_RADIO, label, "");
+        r->id = I_JIM_SIZE;
+        r->arg = (int)mb;
+        r->on = m->jim_ram_mb == mb;
+    }
+    else
+    {
+        set_row(r, ROW_TOGGLE, "AP5 passes the narrow window", "");
+        r->id = I_AP5_NARROW;
+        r->on = m->ap5_narrow != 0;
+    }
+    if (i > 0 && menu->edit.machine == BBC_MODEL_ELECTRON &&
+        (menu->edit.model[BBC_MODEL_ELECTRON].expansions & ELK_EXP_AP5) == 0u)
+    {
+        r->enabled = 0;
+    }
 }
 
 static void tube_row(const bbc_menu_t *menu, int i, row_t *r)
@@ -2475,6 +2539,11 @@ static void tube_row(const bbc_menu_t *menu, int i, row_t *r)
     int master = menu->edit.machine == BBC_MODEL_MASTER128;
     char text[BBC_MENU_COLS + 1];
 
+    if (i >= tube_core_rows(menu) && i < tube_core_rows(menu) + bus_rows(menu))
+    {
+        bus_row(menu, i - tube_core_rows(menu), r);
+        return;
+    }
     if (i == 0)
     {
         set_row(r, ROW_HEAD, "Tube coprocessor", "");

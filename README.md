@@ -175,6 +175,9 @@ menu switches between them.
   client ROMs (the card builder unpacks MAME's `bbc_tube_*.zip` sets from
   the ROM tree for this). A Pi 3 runs a second processor on its own core (core 1), which a Pi 4 or 5 does too when core 0 would be too full; the log shows its speed and how often it fell behind. One dim line names what the board left out. The Electron needs
   the AP5 switched on for a Tube.
+  Below it a 1 MHz bus group fits JIM RAM of 1 to 16 MB, paged through &FCFE and
+  &FCFF into the &FD00 window; the Electron's bus sits behind the AP5, which
+  can be set to pass only the narrow window of ranges some boards decode.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14
@@ -765,7 +768,9 @@ scan lists them as "Tube Z80 client", "Tube 6809 client", "Tube 80186 client"
 and "Tube ARM client"); `tube_clock = 8` sets its speed in MHz, and on the Master
 `tube_fit = internal|external` picks the connector. A processor the board
 cannot hold at 50 Hz, or one with no readable client ROM, is left out with a
-note and the setting stays in the file. Disc images
+note and the setting stays in the file. `bus_jim_ram_mb = 4` fits 1 to 16 MB of
+JIM RAM on the 1 MHz bus (the Electron needs its AP5; `ap5_bus = narrow` passes only
+the few ranges some AP5 boards decode, `wide` is the default). Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
 drives when there is no configuration; otherwise the menu puts images from
 any folder in them. Changes are written back two seconds after the last

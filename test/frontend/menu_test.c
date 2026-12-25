@@ -336,6 +336,15 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube[0] == '\0');
 
+    /* JIM RAM sizes are radios; the AP5 window is the Electron's alone. */
+    CHECK(screen_has("1 MHz bus: JIM RAM") || go("4 MB"));
+    CHECK(!screen_has("narrow window"));
+    choose("4 MB");
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].jim_ram_mb == 4u);
+    CHECK(ticked("4 MB") && !ticked("8 MB"));
+    choose("16 MB");
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].jim_ram_mb == 16u);
+
     /* The Master takes the 65C102 and a connector choice. */
     open_menu();
     choose("Machine");
@@ -1091,6 +1100,17 @@ static void test_electron_expansions(void)
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->expansions == ELK_EXP_PLUS1);
+    /* The bus rows are there but greyed until the AP5 is fitted. */
+    CHECK(has_row("AP5 passes the narrow window", ""));
+    go("Electron AP5");
+    press(BBC_MENU_KEY_ENTER, 1);
+    choose("AP5 passes the narrow window");
+    CHECK(m->ap5_narrow == 1);
+    choose("2 MB");
+    CHECK(m->jim_ram_mb == 2u);
+    go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == ELK_EXP_PLUS1);
     /* The turbo boards are radios under a heading. */
