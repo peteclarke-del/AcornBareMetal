@@ -39,9 +39,6 @@ void ctl_session_fill_ops(ctl_ops_t *ops);
  * code sees them. */
 int ctl_session_reset(ctl_session_t *s, ctl_reset_t kind);
 
-/* The reset the host test server offers. */
-extern const ctl_media_ops_t ctl_session_media;
-
 /* Run one field unless stopped. Returns 1 when the machine ran, 0 when it
  * is stopped (or stops during the field; clients are told) or absent. */
 int ctl_session_field(ctl_session_t *s);

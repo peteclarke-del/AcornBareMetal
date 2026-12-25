@@ -88,8 +88,11 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 | Command | Effect |
 | --- | --- |
 | `reset break\|power\|ctrl\|shift` | `break` is a soft BREAK. `power` is a power-on reset that clears RAM. `ctrl` and `shift` are BREAK with that key held for two seconds of machine time, as CTRL+BREAK and SHIFT+BREAK (boot the disc). |
+| `disc insert DRIVE PATH [ro\|rw]` | Mount the disc image at card path PATH in drive 0 or 1 (`.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`). The same image cannot be in two drives, and a machine that cannot read ADFS refuses an ADFS image, as in the menu. |
+| `disc eject DRIVE` | Empty the drive. |
+| `disc protect DRIVE on\|off` | Set write protect on the disc in the drive. |
 
-The commands answer `err 6 busy` while the on-screen menu is open.
+The menu shows what was mounted. The commands answer `err 6 busy` while the on-screen menu is open.
 
 ## Card files
 

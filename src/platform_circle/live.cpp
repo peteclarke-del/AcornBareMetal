@@ -1460,7 +1460,76 @@ static int media_reset(void *, ctl_reset_t kind)
     return err;
 }
 
-static const ctl_media_ops_t s_media_ops = {media_reset};
+/* Mount what cfg says and show it in the menu, as a change in the drives
+ * page does. */
+static int media_load_disc(int drive, const bbc_config_drive_t *cfg, char *why,
+                           size_t cap)
+{
+    int result;
+
+    if (s_menu_open) {
+        bbc_snprintf(why, cap, "menu is open");
+        return CTL_E_BUSY;
+    }
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    if (drive < 0 || drive >= BBC_CONFIG_DRIVES) {
+        bbc_snprintf(why, cap, "no drive %d", drive);
+        return CTL_E_ARG;
+    }
+    result = load_disc(drive, cfg, why, cap);
+    drive_now(drive, &s_config.drive[drive]);
+    bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
+    if (result == 0) {
+        return 0;
+    }
+    if (strstr(why, "Already") != nullptr) {
+        return CTL_E_BUSY;
+    }
+    if (strstr(why, "ADFS") != nullptr) {
+        return CTL_E_UNSUPPORTED;
+    }
+    return strstr(why, "Not a disc") != nullptr ? CTL_E_ARG : CTL_E_CARD;
+}
+
+static int media_disc_insert(void *, int drive, const char *path, int protect,
+                             char *why, size_t cap)
+{
+    bbc_config_drive_t cfg;
+
+    memset(&cfg, 0, sizeof(cfg));
+    bbc_snprintf(cfg.path, sizeof(cfg.path), "%s", path);
+    cfg.write_protect = protect;
+    return media_load_disc(drive, &cfg, why, cap);
+}
+
+static int media_disc_eject(void *, int drive, char *why, size_t cap)
+{
+    bbc_config_drive_t cfg;
+
+    memset(&cfg, 0, sizeof(cfg));
+    return media_load_disc(drive, &cfg, why, cap);
+}
+
+static int media_disc_protect(void *, int drive, int on, char *why, size_t cap)
+{
+    bbc_config_drive_t cfg;
+
+    if (drive < 0 || drive >= BBC_CONFIG_DRIVES ||
+        s_discs[drive].data == nullptr) {
+        bbc_snprintf(why, cap, "drive %d is empty", drive);
+        return drive < 0 || drive >= BBC_CONFIG_DRIVES ? CTL_E_ARG
+                                                       : CTL_E_NOT_FOUND;
+    }
+    drive_now(drive, &cfg);
+    cfg.write_protect = on;
+    return media_load_disc(drive, &cfg, why, cap);
+}
+
+static const ctl_media_ops_t s_media_ops = {media_reset, media_disc_insert,
+                                            media_disc_eject,
+                                            media_disc_protect};
 
 static void display_options(void);
 

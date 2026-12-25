@@ -291,10 +291,3 @@ int ctl_session_reset(ctl_session_t *s, ctl_reset_t kind)
                                         : BBC_MACHINE_RESET_BREAK);
     return 0;
 }
-
-static int op_reset(void *user, ctl_reset_t kind)
-{
-    return ctl_session_reset(user, kind);
-}
-
-const ctl_media_ops_t ctl_session_media = {op_reset};

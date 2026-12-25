@@ -105,6 +105,13 @@ typedef enum
 typedef struct ctl_media_ops
 {
     int (*reset)(void *user, ctl_reset_t kind);
+    /* The drives: the machine's own rules apply (drive count, formats it can
+     * read). On failure why may hold a reason of up to cap bytes, else it is
+     * left empty. */
+    int (*disc_insert)(void *user, int drive, const char *path, int protect,
+                       char *why, size_t cap);
+    int (*disc_eject)(void *user, int drive, char *why, size_t cap);
+    int (*disc_protect)(void *user, int drive, int on, char *why, size_t cap);
 } ctl_media_ops_t;
 
 typedef struct ctl_ops

@@ -127,6 +127,23 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(c.ask("reset shift"), "ok")
         self.assertTrue(c.ask("reset warm").startswith("err 2"))
 
+    def test_disc_commands(self) -> None:
+        port, root = self.start()
+        c = self.client(port)
+        (root / "a.ssd").write_bytes(bytes(100 * 1024))
+        (root / "b.txt").write_bytes(b"x")
+        self.assertEqual(c.ask("disc insert 0 a.ssd"), "ok")
+        self.assertTrue(c.ask("disc insert 1 a.ssd").startswith("err 6"))
+        self.assertEqual(c.ask("disc protect 0 on"), "ok")
+        self.assertEqual(c.ask("disc protect 0 off"), "ok")
+        self.assertTrue(c.ask("disc insert 1 b.txt").startswith("err 2"))
+        self.assertTrue(c.ask("disc insert 1 none.ssd").startswith("err 7"))
+        self.assertTrue(c.ask("disc insert 2 a.ssd").startswith("err 2"))
+        self.assertEqual(c.ask("disc eject 0"), "ok")
+        self.assertTrue(c.ask("disc protect 0 on").startswith("err 7"))
+        self.assertEqual(c.ask("disc insert 1 a.ssd ro"), "ok")
+        self.assertTrue(c.ask("disc insert 0 config/acorn.ini").startswith("err 10"))
+
     def test_basic_put_and_get(self) -> None:
         port, _ = self.start()
         c = self.client(port)

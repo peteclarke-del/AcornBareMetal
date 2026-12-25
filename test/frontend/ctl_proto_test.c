@@ -184,7 +184,44 @@ static int m_reset(void *user, ctl_reset_t kind)
     return reset_err;
 }
 
-static const ctl_media_ops_t media_ops = {.reset = m_reset};
+static char disc_call[96];
+static int disc_err;
+
+static int m_disc_insert(void *user, int drive, const char *path, int protect,
+                         char *why, size_t cap)
+{
+    (void)user;
+    snprintf(disc_call, sizeof disc_call, "insert %d %s %d", drive, path,
+             protect);
+    if (disc_err != 0)
+    {
+        snprintf(why, cap, "no luck");
+    }
+    return disc_err;
+}
+
+static int m_disc_eject(void *user, int drive, char *why, size_t cap)
+{
+    (void)user;
+    (void)why;
+    (void)cap;
+    snprintf(disc_call, sizeof disc_call, "eject %d", drive);
+    return disc_err;
+}
+
+static int m_disc_protect(void *user, int drive, int on, char *why, size_t cap)
+{
+    (void)user;
+    (void)why;
+    (void)cap;
+    snprintf(disc_call, sizeof disc_call, "protect %d %d", drive, on);
+    return disc_err;
+}
+
+static const ctl_media_ops_t media_ops = {.reset = m_reset,
+                                          .disc_insert = m_disc_insert,
+                                          .disc_eject = m_disc_eject,
+                                          .disc_protect = m_disc_protect};
 
 static const ctl_ops_t ops = {.media = &media_ops,
                               .info = info,
@@ -644,9 +681,26 @@ static void test_media(void)
     reset_err = CTL_E_BUSY;
     CHECK(strncmp(talk(&p, "reset break\n"), "err 6", 5) == 0);
     reset_err = 0;
+    CHECK(strcmp(talk(&p, "disc insert 0 discs/a.ssd\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "insert 0 discs/a.ssd 0") == 0);
+    CHECK(strcmp(talk(&p, "disc insert 1 \"discs/b.dsd\" ro\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "insert 1 discs/b.dsd 1") == 0);
+    CHECK(strcmp(talk(&p, "disc eject 1\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "eject 1") == 0);
+    CHECK(strcmp(talk(&p, "disc protect 0 on\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "protect 0 1") == 0);
+    CHECK(strncmp(talk(&p, "disc protect 0 maybe\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "disc eject 4\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "disc insert 0\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "disc insert 0 ../x.ssd\n"), "err 10", 6) == 0);
+    CHECK(strncmp(talk(&p, "disc insert 0 config/acorn.ini\n"), "err 10", 6) == 0);
+    disc_err = CTL_E_UNSUPPORTED;
+    CHECK(strcmp(talk(&p, "disc insert 0 a.ssd\n"), "err 13 no luck\n") == 0);
+    disc_err = 0;
     bare.media = NULL;
     ctl_proto_init(&p, &bare, NULL, 0, NULL);
     CHECK(strncmp(talk(&p, "reset break\n"), "err 13", 6) == 0);
+    CHECK(strncmp(talk(&p, "disc eject 0\n"), "err 13", 6) == 0);
 }
 
 int main(void)

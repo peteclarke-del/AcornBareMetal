@@ -8,6 +8,7 @@
 #include "acorn_machine.h"
 #include "ctl_bmp.h"
 #include "ctl_host_card.h"
+#include "ctl_host_media.h"
 #include "ctl_proto.h"
 #include "ctl_session.h"
 
@@ -269,7 +270,7 @@ int main(int argc, char **argv)
     ops.shot = op_shot;
     ctl_host_card_root(root);
     ops.card = &ctl_host_card;
-    ops.media = &ctl_session_media;
+    ops.media = &ctl_host_media;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
     if (os_path != NULL)
     {
