@@ -1,5 +1,6 @@
 #include "bbc_status.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void bbc_status_init(bbc_status_t *s)
@@ -72,4 +73,155 @@ int bbc_status_update(bbc_status_t *s, const acorn_status_t *m,
 int bbc_status_busy(const bbc_status_t *s, uint64_t now_us, uint64_t linger_us)
 {
     return s->busy_seen != 0 && now_us + 1u - s->busy_at <= linger_us;
+}
+
+/* Row building ------------------------------------------------------------*/
+
+typedef struct
+{
+    bbc_status_cells_t *cells;
+    unsigned col;
+} row_t;
+
+static void put(row_t *r, const char *text, uint8_t attr)
+{
+    for (; *text != '\0' && r->col < BBC_STATUS_COLS; text++, r->col++)
+    {
+        r->cells->ch[r->col] = *text;
+        r->cells->attr[r->col] = attr;
+    }
+}
+
+/* One space between items, none at the start of the row. */
+static void gap(row_t *r)
+{
+    if (r->col != 0u)
+    {
+        put(r, " ", BBC_STATUS_ATTR_TEXT);
+    }
+}
+
+static uint8_t rw_attr(uint8_t rw, uint8_t motor)
+{
+    if (rw == BBC_STATUS_WRITE)
+    {
+        return BBC_STATUS_ATTR_WRITE;
+    }
+    if (rw == BBC_STATUS_READ)
+    {
+        return BBC_STATUS_ATTR_READ;
+    }
+    return motor != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM;
+}
+
+static void led(row_t *r, const char *name, int lit)
+{
+    gap(r);
+    put(r, name, lit != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
+}
+
+void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
+{
+    row_t r = {cells, 0};
+    row_t right = {cells, 0};
+    char text[24];
+    bbc_status_cells_t rcells;
+    unsigned rlen;
+
+    memset(cells->ch, ' ', sizeof cells->ch);
+    memset(cells->attr, BBC_STATUS_ATTR_TEXT, sizeof cells->attr);
+
+    led(&r, "PWR", v->live.power);
+    if ((v->has & ACORN_STATUS_HAS_CAPS) != 0u)
+    {
+        led(&r, "CAPS", v->caps);
+    }
+    if ((v->has & ACORN_STATUS_HAS_SHIFT) != 0u)
+    {
+        led(&r, "SHFT", v->shift);
+    }
+    for (int d = 0; d < ACORN_STATUS_DRIVES; d++)
+    {
+        if ((v->has & (ACORN_STATUS_HAS_DRIVE0 << d)) == 0u)
+        {
+            continue;
+        }
+        gap(&r);
+        if (v->drive[d].loaded != 0)
+        {
+            snprintf(text, sizeof text, "D%d T%02u", d,
+                     (unsigned)v->drive[d].track);
+            put(&r, text, rw_attr(v->drive[d].rw, v->drive[d].motor));
+        }
+        else
+        {
+            snprintf(text, sizeof text, "D%d --", d);
+            put(&r, text, BBC_STATUS_ATTR_DIM);
+        }
+    }
+    if ((v->has & ACORN_STATUS_HAS_TAPE) != 0u)
+    {
+        gap(&r);
+        if (v->tape_pos_x10 != ACORN_STATUS_TAPE_NONE)
+        {
+            snprintf(text, sizeof text, "TAPE %u%%",
+                     (unsigned)(v->tape_pos_x10 / 10u));
+        }
+        else
+        {
+            snprintf(text, sizeof text, "TAPE --");
+        }
+        put(&r, text,
+            v->tape_motor != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
+    }
+    if ((v->has & ACORN_STATUS_HAS_MMC) != 0u)
+    {
+        gap(&r);
+        put(&r, "SD", rw_attr(v->mmc, 0));
+    }
+
+    /* The right-hand group is built apart, then set against the edge. */
+    memset(&rcells, 0, sizeof rcells);
+    right.cells = &rcells;
+    if (v->live.speed_pct != 0u)
+    {
+        gap(&right);
+        snprintf(text, sizeof text, "%u%% %u.%u", (unsigned)v->live.speed_pct,
+                 (unsigned)(v->live.fps_x10 / 10u),
+                 (unsigned)(v->live.fps_x10 % 10u));
+        put(&right, text,
+            v->live.late != 0 ? BBC_STATUS_ATTR_WARN : BBC_STATUS_ATTR_TEXT);
+    }
+    if (v->live.muted != 0)
+    {
+        gap(&right);
+        put(&right, "MUTE", BBC_STATUS_ATTR_DIM);
+    }
+    if (v->live.viewer != 0)
+    {
+        gap(&right);
+        put(&right, "VNC", BBC_STATUS_ATTR_ON);
+    }
+    if (v->live.control != 0)
+    {
+        gap(&right);
+        put(&right, "CTL", BBC_STATUS_ATTR_ON);
+    }
+    if (v->live.debugger != 0)
+    {
+        gap(&right);
+        put(&right, "DBG", BBC_STATUS_ATTR_WARN);
+    }
+    rlen = right.col;
+    if (rlen != 0u && r.col + 1u + rlen <= BBC_STATUS_COLS)
+    {
+        memcpy(&cells->ch[BBC_STATUS_COLS - rlen], rcells.ch, rlen);
+        memcpy(&cells->attr[BBC_STATUS_COLS - rlen], rcells.attr, rlen);
+    }
+}
+
+int bbc_status_cells_equal(const bbc_status_cells_t *a,
+                           const bbc_status_cells_t *b)
+{
+    return memcmp(a, b, sizeof *a) == 0;
 }

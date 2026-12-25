@@ -95,6 +95,109 @@ static void test_fields(void)
     CHECK(bbc_status_update(&s, &m, &live, 700) == 0);
 }
 
+static void row(const bbc_status_cells_t *c, char *out)
+{
+    memcpy(out, c->ch, BBC_STATUS_COLS);
+    out[BBC_STATUS_COLS] = '\0';
+}
+
+static int starts(const char *row_text, const char *prefix)
+{
+    return strncmp(row_text, prefix, strlen(prefix)) == 0;
+}
+
+static int ends(const char *row_text, const char *suffix)
+{
+    size_t n = strlen(row_text);
+    size_t k = strlen(suffix);
+
+    return n >= k && strcmp(row_text + n - k, suffix) == 0;
+}
+
+/* B: lock LEDs, two 8271 drives, tape and an SD card. */
+static void test_row_bbc(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live = live0;
+    bbc_status_cells_t c;
+    char t[BBC_STATUS_COLS + 1];
+
+    bbc_status_init(&s);
+    memset(&m, 0, sizeof m);
+    m.has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_SHIFT |
+            ACORN_STATUS_HAS_TAPE | ACORN_STATUS_HAS_DRIVE0 |
+            (ACORN_STATUS_HAS_DRIVE0 << 1) | ACORN_STATUS_HAS_MMC;
+    m.tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    m.drive[0].loaded = 1;
+    m.drive[0].track = 7;
+    m.caps = 1;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_cells(&s.view, &c);
+    row(&c, t);
+    CHECK(starts(t, "PWR CAPS SHFT D0 T07 D1 -- TAPE -- SD "));
+    CHECK(ends(t, "100% 50.0"));
+    CHECK(c.attr[0] == BBC_STATUS_ATTR_ON);  /* PWR */
+    CHECK(c.attr[4] == BBC_STATUS_ATTR_ON);  /* CAPS */
+    CHECK(c.attr[9] == BBC_STATUS_ATTR_DIM); /* SHFT */
+    CHECK(c.attr[13] == BBC_STATUS_ATTR_TEXT);
+    CHECK(c.attr[14] == BBC_STATUS_ATTR_DIM); /* D0, no motor */
+
+    m.drive[0].motor = 1;
+    m.drive[0].io_count = 1;
+    m.drive[0].io_write = 1;
+    m.tape_motor = 1;
+    m.tape_pos_x10 = 456;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_cells(&s.view, &c);
+    row(&c, t);
+    CHECK(starts(t, "PWR CAPS SHFT D0 T07 D1 -- TAPE 45% SD "));
+    CHECK(c.attr[14] == BBC_STATUS_ATTR_WRITE);
+    CHECK(c.attr[27] == BBC_STATUS_ATTR_ON); /* TAPE */
+
+    live.late = 1;
+    live.muted = 1;
+    live.viewer = 1;
+    live.control = 1;
+    live.debugger = 1;
+    live.speed_pct = 87;
+    live.fps_x10 = 431;
+    (void)bbc_status_update(&s, &m, &live, 300);
+    bbc_status_cells(&s.view, &c);
+    row(&c, t);
+    CHECK(ends(t, "87% 43.1 MUTE VNC CTL DBG"));
+    CHECK(c.attr[BBC_STATUS_COLS - 1] == BBC_STATUS_ATTR_WARN);
+    CHECK(c.attr[BBC_STATUS_COLS - 25] == BBC_STATUS_ATTR_WARN);
+}
+
+/* An Electron with nothing fitted shows no drives, shift light or card. */
+static void test_row_electron(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_cells_t c;
+    bbc_status_live_t live = {1, 0, 0, 0, 0, 0, 0, 0};
+    char t[BBC_STATUS_COLS + 1];
+    bbc_status_cells_t again;
+
+    bbc_status_init(&s);
+    memset(&m, 0, sizeof m);
+    m.has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_TAPE;
+    m.tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_cells(&s.view, &c);
+    row(&c, t);
+    CHECK(starts(t, "PWR CAPS TAPE --  "));
+    CHECK(strstr(t, "SHFT") == NULL && strstr(t, "D0") == NULL &&
+          strstr(t, "SD") == NULL && strstr(t, "%") == NULL);
+    bbc_status_cells(&s.view, &again);
+    CHECK(bbc_status_cells_equal(&c, &again) == 1);
+    m.caps = 1;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_cells(&s.view, &again);
+    CHECK(bbc_status_cells_equal(&c, &again) == 0);
+}
+
 static void test_busy(void)
 {
     bbc_status_t s;
@@ -124,6 +227,8 @@ int main(void)
     test_hold();
     test_fields();
     test_busy();
+    test_row_bbc();
+    test_row_electron();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

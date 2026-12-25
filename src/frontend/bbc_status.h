@@ -80,4 +80,34 @@ int bbc_status_update(bbc_status_t *s, const acorn_status_t *machine,
 /* Whether a drive, tape or card light is lit, or was within linger_us. */
 int bbc_status_busy(const bbc_status_t *s, uint64_t now_us, uint64_t linger_us);
 
+/* The row as text: one cell per column, each with an attribute that says how
+ * to colour it. Eighty columns fit the 640 pixel remote display at 8 pixels
+ * a cell. */
+#define BBC_STATUS_COLS 80
+
+typedef enum
+{
+    BBC_STATUS_ATTR_TEXT = 0, /* labels and numbers */
+    BBC_STATUS_ATTR_DIM,      /* off or not loaded */
+    BBC_STATUS_ATTR_ON,       /* a lit LED, a running motor */
+    BBC_STATUS_ATTR_READ,     /* reading */
+    BBC_STATUS_ATTR_WRITE,    /* writing */
+    BBC_STATUS_ATTR_WARN      /* late fields, a debugger holding the machine */
+} bbc_status_attr_t;
+
+typedef struct
+{
+    char ch[BBC_STATUS_COLS];
+    uint8_t attr[BBC_STATUS_COLS];
+} bbc_status_cells_t;
+
+/* Lay out the row for a reading. Items the machine does not have are left
+ * out. The machine's items run from the left, speed and remote state from
+ * the right. */
+void bbc_status_cells(const bbc_status_view_t *view,
+                      bbc_status_cells_t *cells);
+
+int bbc_status_cells_equal(const bbc_status_cells_t *a,
+                           const bbc_status_cells_t *b);
+
 #endif
