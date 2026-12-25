@@ -6,22 +6,14 @@
  * leave room, it moves up as far as it can; whatever still reaches into the
  * bar is reported so the bar can be drawn over it. */
 
+#include "bbc_fps.h"
 #include "bbc_scale.h"
+#include "bbc_status.h"
 
 #define BBC_STATUSBAR_GLYPH_W 8u
 #define BBC_STATUSBAR_GLYPH_H 16u
 /* Screens at least this wide get a double size bar. */
 #define BBC_STATUSBAR_WIDE 1440u
-
-/* The "Status bar" setting. Activity shows the bar while a drive, the tape
- * or the card is busy and for a short while after. */
-typedef enum
-{
-    BBC_STATUSBAR_OFF = 0,
-    BBC_STATUSBAR_ON,
-    BBC_STATUSBAR_ACTIVITY,
-    BBC_STATUSBAR_COUNT
-} bbc_statusbar_mode_t;
 
 /* The "Status bar" setting. Activity shows the bar while a drive, the tape
  * or the card is busy and for a short while after. */
@@ -47,5 +39,26 @@ unsigned bbc_statusbar_scale(unsigned dst_w);
  * empty screen. */
 int bbc_statusbar_layout(unsigned dst_w, unsigned dst_h,
                          bbc_scale_plan_t *plan, bbc_statusbar_layout_t *out);
+
+/* The menu ink (0 to 4, as in bbc_canvas.h) that colours a cell attribute,
+ * so the HDMI screen and the remote display agree. */
+unsigned bbc_statusbar_ink(uint8_t attr);
+
+/* Colours already packed in the surface's pixel format. */
+typedef struct
+{
+    uint32_t paper;
+    uint32_t ink[BBC_STATUS_ATTR_COUNT];
+} bbc_statusbar_colours_t;
+
+/* Draw the cells into the bar's rectangle, the 80 columns centred and the
+ * rest of the row in paper. style supplies the glyph callback and the cell
+ * size; its colours are not used. A cell column that would pass the bar's
+ * edge is cut. */
+void bbc_statusbar_draw(const bbc_fps_surface_t *surface,
+                        const bbc_fps_style_t *style,
+                        const bbc_statusbar_colours_t *colours,
+                        const bbc_status_cells_t *cells,
+                        const bbc_statusbar_layout_t *bar);
 
 #endif

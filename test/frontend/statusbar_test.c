@@ -1,6 +1,7 @@
 #include "bbc_statusbar.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -120,6 +121,80 @@ static void test_sizes(void)
     }
 }
 
+/* A glyph that is ink for any character but a space, in a 1 pixel border
+ * free 8 x 16 cell. */
+static int glyph(void *context, char c, unsigned x, unsigned y)
+{
+    (void)context;
+    (void)x;
+    (void)y;
+    return c != ' ';
+}
+
+static void test_draw(unsigned bytes, unsigned scale)
+{
+    static uint8_t buf[2000 * 40 * 4];
+    bbc_fps_surface_t s = {buf, 2000u * bytes, bytes, 2000u, 40u};
+    bbc_fps_style_t style = {0, 0, 0, 8, 16, 1, glyph, NULL};
+    bbc_statusbar_colours_t col = {0x0000u, {0x1111u, 0x2222u, 0x3333u, 0x4444u,
+                                             0x5555u, 0x6666u}};
+    bbc_statusbar_layout_t bar = {0, 4, 2000, 16u * scale, scale, 0};
+    bbc_status_cells_t cells;
+    unsigned strip = BBC_STATUS_COLS * 8u * scale;
+    unsigned lead = (2000u - strip) / 2u;
+
+    memset(buf, 0xAB, sizeof buf);
+    memset(cells.ch, ' ', sizeof cells.ch);
+    memset(cells.attr, BBC_STATUS_ATTR_TEXT, sizeof cells.attr);
+    cells.ch[0] = 'A';
+    cells.attr[0] = BBC_STATUS_ATTR_ON;
+    cells.ch[79] = 'Z';
+    cells.attr[79] = BBC_STATUS_ATTR_WRITE;
+    bbc_statusbar_draw(&s, &style, &col, &cells, &bar);
+    for (unsigned y = 0; y < 40; y++)
+    {
+        for (unsigned x = 0; x < 2000; x++)
+        {
+            const uint8_t *p = buf + (size_t)y * s.pitch + (size_t)x * bytes;
+            uint32_t v = p[0] | (bytes > 1 ? (uint32_t)p[1] << 8 : 0u);
+            int inside = y >= 4 && y < 4 + bar.h;
+
+            if (!inside)
+            {
+                CHECK(p[0] == 0xAB);
+            }
+            else if (x >= lead && x < lead + 8u * scale)
+            {
+                CHECK(v == (bytes == 1 ? 0x33u : 0x3333u));
+            }
+            else if (x >= lead + strip - 8u * scale && x < lead + strip)
+            {
+                CHECK(v == (bytes == 1 ? 0x55u : 0x5555u));
+            }
+            else
+            {
+                CHECK(v == 0u);
+            }
+        }
+    }
+    /* A bar off the surface draws nothing. */
+    memset(buf, 0xAB, sizeof buf);
+    bar.y = 30;
+    bbc_statusbar_draw(&s, &style, &col, &cells, &bar);
+    CHECK(buf[(size_t)30 * s.pitch] == 0xAB);
+}
+
+static void test_ink(void)
+{
+    CHECK(bbc_statusbar_ink(BBC_STATUS_ATTR_TEXT) == 0);
+    CHECK(bbc_statusbar_ink(BBC_STATUS_ATTR_DIM) == 1);
+    CHECK(bbc_statusbar_ink(BBC_STATUS_ATTR_ON) == 2);
+    CHECK(bbc_statusbar_ink(BBC_STATUS_ATTR_READ) == 2);
+    CHECK(bbc_statusbar_ink(BBC_STATUS_ATTR_WRITE) == 3);
+    CHECK(bbc_statusbar_ink(BBC_STATUS_ATTR_WARN) == 3);
+    CHECK(bbc_statusbar_ink(200) == 0);
+}
+
 static void test_empty(void)
 {
     bbc_scale_plan_t p = plan_for(BBC_PICTURE_4_3, 1280, 720);
@@ -138,6 +213,10 @@ int main(void)
     test_576();
     test_sizes();
     test_empty();
+    test_ink();
+    test_draw(2, 1);
+    test_draw(2, 2);
+    test_draw(4, 1);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
