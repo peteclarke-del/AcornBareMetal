@@ -193,6 +193,17 @@ builds QEMU with the change Circle's own QEMU fork carries
 `QEMU_BIN` names another build. `QEMU_PCAP` records the Pi's traffic for
 tcpdump or Wireshark.
 
+`make qemu-net` (`tools/qa/qemu_net.py`) checks the network watchdog and the
+wait for the network at boot. It takes QEMU's link down through the monitor
+(`set_link net0 off`), which drops frames both ways, so the guest sees a link
+and gets no DHCP answer. Three boots: a wait of 15 s that times out and then
+recovers when the link returns (the serial log must show the wait, the
+timeout notice, the machine starting, the DHCP restart, the up lines and a
+VNC login); a wait of 40 s that ends with the network up when the link returns
+after 6 s; and no wait at all. QEMU's `usb-net` does not report carrier to the
+guest, so the PHY polling and the Pi 4 link handling in the Circle patch are
+not exercised; only a Pi 4 can confirm them.
+
 Circle's CDC Ethernet driver, which drives QEMU's `usb-net`, sends no
 zero-length packet after a frame that is a whole number of USB packets, so
 the device holds such a frame until the next one arrives. That stalled the
