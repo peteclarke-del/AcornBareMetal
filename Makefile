@@ -64,6 +64,7 @@ SCALE_TEST_BIN := $(BUILD_DIR)/scale-test
 HOST_TEST_BIN := $(BUILD_DIR)/host-test
 COST_TEST_BIN := $(BUILD_DIR)/cost-test
 STATUS_TEST_BIN := $(BUILD_DIR)/status-test
+STATUSBAR_TEST_BIN := $(BUILD_DIR)/statusbar-test
 NOTICE_TEST_BIN := $(BUILD_DIR)/notice-test
 NETWATCH_TEST_BIN := $(BUILD_DIR)/netwatch-test
 TOAST_TEST_BIN := $(BUILD_DIR)/toast-test
@@ -127,7 +128,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -150,7 +151,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -210,6 +211,13 @@ status: $(STATUS_TEST_BIN)
 $(STATUS_TEST_BIN): test/frontend/status_test.c src/frontend/bbc_status.c src/frontend/bbc_status.h src/emulator/shared/acorn_status.h Makefile
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/status_test.c src/frontend/bbc_status.c -o $@ $(LDFLAGS)
+
+statusbar: $(STATUSBAR_TEST_BIN)
+	$(STATUSBAR_TEST_BIN)
+
+$(STATUSBAR_TEST_BIN): test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
 
 $(COST_TEST_BIN): test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_host.c src/frontend/bbc_host.h src/frontend/bbc_scale.h Makefile
 	@mkdir -p $(BUILD_DIR)
