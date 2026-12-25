@@ -225,12 +225,12 @@ menu switches between them.
   interface at &FE80 runs 1770 DFS 2.23 on .ssd and .dsd images.
 - The Master has its memory map (ROMSEL, ACCCON, shadow RAM, ANDY, HAZEL and
   LYNNE), RTC/CMOS and WD1770. DFS 2.24 works on .ssd and .dsd images and
-  ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
+  ADFS 2.03 on .adf, .adm and .adl, saving, cataloguing and loading.
 - The Electron has OS 1.00 and BASIC 2 booting, with the ULA's modes 0 to
   6, the RAM contention that slows the CPU, its keyboard, interrupts and
   one-channel sound. Put the 32 KB OS and BASIC image on the card as
   `ELECTRON.ROM` and choose "Acorn Electron" in the menu. The Plus 3's
-  WD1770 runs ADFS on .adf and .adl images. The Plus 1 gives
+  WD1770 runs ADFS on .adf, .adm and .adl images. The Plus 1 gives
   the analogue joystick ADC, the printer port and two cartridge sockets.
   Cassette loads and saves through the ULA at 1200 baud. The Slogger
   Master RAM Board (normal, turbo and 64K shadow) and the OSTC give 2 MHz RAM

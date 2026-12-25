@@ -21,7 +21,7 @@ on real hardware; see [Supported boards](#supported-boards).
 | OS and BASIC boot | MOS 1.20 | MOS 2.00 | MOS 3.20 | OS 1.00, BASIC 2 |
 | Video | every mode, MODE 7 by an SAA5050 model | the same, with shadow screen | the same, with shadow RAM | modes 0 to 6, RAM contention |
 | Sound | SN76489 | SN76489 | SN76489 | one channel |
-| Disc interface | 8271 (DFS, .ssd .dsd) | 1770 (.ssd .dsd) | 1770 (.ssd .dsd, ADFS .adf .adl) | Plus 3 1770 (ADFS) |
+| Disc interface | 8271 (DFS, .ssd .dsd) | 1770 (.ssd .dsd) | 1770 (.ssd .dsd, ADFS .adf .adm .adl) | Plus 3 1770 (ADFS) |
 | MMFS (`BEEB.MMB`) | yes | yes | yes | with the AP5 |
 | Cassette | text capture images, 1200 and 300 baud | the same | the same | 1200 baud |
 | RAM options | 16 or 32 KB, sideways RAM boards | 64 KB or B+128, boards | built in, cartridges | RAM boards, Plus 1, cartridges |
@@ -87,7 +87,7 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
 
 - Machines: choose the model under Machine, then Apply and reset. A new card
   starts as a Model B with DFS and 32 KB.
-- Discs: put `.ssd`, `.dsd`, `.adf` or `.adl` images under `software/discs/`.
+- Discs: put `.ssd`, `.dsd`, `.adf`, `.adm` or `.adl` images under `software/discs/`.
   The menu's Disc drives page attaches them to drive 0 or 1 and sets write
   protect. Changes reach the card about two seconds after the last write.
 - MMFS: a `BEEB.MMB` container under `software/mmc/` serves its discs
@@ -141,7 +141,8 @@ board it finds.
 
 | Board | Kernel | Status |
 | --- | --- | --- |
-| Pi 4 (2, 4, 8 GB) and 400 | `kernel8-rpi4.img` | tried on hardware |
+| Pi 4 (2, 4, 8 GB) | `kernel8-rpi4.img` | tried on hardware |
+| Pi 400 | `kernel8-rpi4.img` | same kernel as the Pi 4; not tried |
 | Pi 3B+ | `kernel8.img` | runs the whole machine in QEMU's `raspi3b`; not tried on hardware |
 | Pi 5 | `kernel_2712.img` | builds; not run |
 | Pi 500 | `kernel_2712.img` | not tried |
