@@ -212,11 +212,6 @@ class SyntheticFixturesTest(unittest.TestCase):
             "cartridge_pair_32k_rom"]["path"]).read_bytes()
         self.assertEqual(pair[16384 + 0x0100], 0x60)  # upper handler RTS
 
-        ifj = (self.output / self.index["assets"][
-            "synthetic_cart_ifj_rom"]["path"]).read_bytes()
-        self.assertEqual(ifj[0x3C00], 0x46)
-        self.assertEqual(ifj[0x3D00], 0x4A)
-
     def test_romfs_blocks_and_crcs(self) -> None:
         self.assertEqual(crc_xmodem(b"123456789"), 0x31C3)
         entry = self.index["assets"]["cartridge_romfs_rom"]

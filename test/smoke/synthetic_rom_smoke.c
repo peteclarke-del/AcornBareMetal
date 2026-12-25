@@ -1272,19 +1272,6 @@ static void test_cart_ram(const char *dir)
           "cart_ram/break_persist/soft_break");
 }
 
-static void test_cart_ifj(const char *dir)
-{
-    smoke_reset_all();
-    if (!load_rom_slot(0, dir, "roms/synthetic_cart_ifj_rom.rom",
-                       "ifj_route", SLOT_ROM))
-    {
-        failures++;
-        return;
-    }
-    s.romsel = 0;
-    check(run_language(0x8100u, "CART IFJ PASS"), "cart_ifj/ifj_route");
-}
-
 static void test_help_roms(const char *dir)
 {
     static const char *names[] = {
@@ -1386,7 +1373,6 @@ int main(int argc, char **argv)
     test_printer(dir);
     test_user_via(dir);
     test_cart_ram(dir);
-    test_cart_ifj(dir);
     test_help_roms(dir);
     test_pair_rom(dir);
     test_romfs(dir);

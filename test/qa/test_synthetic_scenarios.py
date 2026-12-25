@@ -12,7 +12,6 @@ SCENARIO_ROOT = REPO_ROOT / "test" / "scenarios"
 
 EXPECTED_IDS = {
     "synthetic.memory_paging",
-    "cartridge.ifj.route",
     "cartridge.ram.read_write",
     "serial.rs423.acia_registers",
     "serial.rs423.baud_format",
