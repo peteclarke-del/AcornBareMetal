@@ -890,6 +890,23 @@ static void test_slot_check(void)
                                 &why) == BBC_SLOT_RULE_OK);
     CHECK(bbc_config_slot_check(bp, BBC_MODEL_BPLUS, 14, NULL, 0x8000u,
                                 &why) == BBC_SLOT_RULE_OK);
+    /* The Master's cartridge banks and 32K pairs. */
+    {
+        bbc_config_model_t *ma = &c.model[BBC_MODEL_MASTER128];
+
+        CHECK(bbc_config_slot_check(ma, BBC_MODEL_MASTER128, 0, &one, 0u,
+                                    &why) == BBC_SLOT_RULE_LOCKED);
+        strcpy(ma->cart[0].id, "aqr");
+        CHECK(bbc_config_slot_check(ma, BBC_MODEL_MASTER128, 1, &one, 0u,
+                                    &why) == BBC_SLOT_RULE_LOCKED &&
+              strcmp(why, "cartridge") == 0);
+        CHECK(bbc_config_slot_check(ma, BBC_MODEL_MASTER128, 2, &one, 0u,
+                                    &why) == BBC_SLOT_RULE_LOCKED);
+        CHECK(bbc_config_slot_check(ma, BBC_MODEL_MASTER128, 8, &pair, 0u,
+                                    &why) == BBC_SLOT_RULE_OK);
+        CHECK(bbc_config_slot_check(ma, BBC_MODEL_MASTER128, 9, &pair, 0u,
+                                    &why) == BBC_SLOT_RULE_LOCKED);
+    }
     /* The Electron's banks 8 and 9 never take anything; 10 and 11 only ROM. */
     CHECK(bbc_config_slot_check(e, BBC_MODEL_ELECTRON, 8, &one, 0u, &why) ==
           BBC_SLOT_RULE_LOCKED);
