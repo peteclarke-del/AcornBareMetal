@@ -58,6 +58,7 @@ struct bbc_machine
     int xmode;  /* 0 board off, 1 &3000 up, 2 whole 32K */
     uint8_t xram[BASE_RAM_SIZE];
     uint16_t slot_nv; /* banks whose RAM survives a cold reset */
+    uint8_t abr[2];   /* first bank of the ABR in each Master slot, plus 1 */
     uint8_t stub[STUB_SIZE];
 
     int language_slot;

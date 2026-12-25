@@ -305,6 +305,10 @@ void acorn_machine_set_abr(acorn_machine_t *m, int socket, int first_slot)
     {
         elk_machine_set_abr(m->elk, socket, first_slot);
     }
+    else
+    {
+        bbc_machine_set_abr(m->bbc, socket, first_slot);
+    }
 }
 
 void acorn_machine_set_main_ram(acorn_machine_t *m, int latch)

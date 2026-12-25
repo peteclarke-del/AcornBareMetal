@@ -1527,6 +1527,10 @@ static uint16_t apply_master_carts(const bbc_config_model_t *m,
         }
         ids[n++] = b->id;
         held |= (uint16_t)(3u << base);
+        if (strcmp(b->id, "abr") == 0)
+        {
+            bbc_machine_set_abr(machine, c, base);
+        }
         for (int i = 0; i < 2; i++)
         {
             if ((b->ram & (1u << i)) != 0u)

@@ -144,6 +144,14 @@ void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked)
     }
 }
 
+void bbc_machine_set_abr(bbc_machine_t *machine, int cart, int first_slot)
+{
+    if (machine != NULL && (cart == 0 || cart == 1) && valid_slot(first_slot))
+    {
+        machine->abr[cart] = (uint8_t)(first_slot + 1);
+    }
+}
+
 void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv)
 {
     if (machine == NULL || !valid_slot(slot))

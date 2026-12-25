@@ -626,17 +626,9 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
-        if ((m->acccon & 0x20u) != 0u)
-        {
-            int slot = m->romsel & 0x0Fu;
-            if (m->slot_kind[slot] != SLOT_ABSENT)
-            {
-                size_t offset = (addr >= 0xFD00u ? 0x3D00u : 0x3C00u) +
-                                (addr & 0xFFu);
-                return m->slots[slot][offset];
-            }
-            return 0;
-        }
+        /* FRED and JIM: the 1 MHz bus, or with IFJ set the cartridge that
+         * ROMSEL bit 0 picks. No cartridge device reads back, and an empty
+         * slot leaves the bus floating. */
         return 0xFFu;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
@@ -679,6 +671,25 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
     return m->base[addr];
 }
 
+
+/* A write to FRED or JIM. With IFJ (ACCCON bit 5) set it goes to the
+ * cartridge ROMSEL bit 0 picks; an ABR's lock registers are the only device
+ * behind it. Without IFJ it is the 1 MHz bus, which has nothing here. */
+static void master_fred_write(bbc_machine_t *m, uint16_t addr)
+{
+    if ((m->acccon & 0x20u) != 0u && addr >= 0xFCDCu && addr <= 0xFCDFu)
+    {
+        int cart = m->romsel & 1;
+
+        if (m->abr[cart] != 0u)
+        {
+            bbc_machine_set_slot_lock(
+                m, m->abr[cart] - 1 + (int)((addr >> 1) & 1u),
+                (int)(addr & 1u));
+        }
+    }
+}
+
 static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
     if (m->model == BBC_MODEL_B)
@@ -702,6 +713,7 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
+        master_fred_write(m, addr);
         return;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
@@ -1099,6 +1111,14 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
                 (machine->slot_nv & (1u << i)) == 0u)
             {
                 memset(machine->slots[i], 0, BBC_MACHINE_ROM_SIZE);
+            }
+        }
+        for (i = 0; i < 2; i++)
+        {
+            if (machine->abr[i] != 0u)
+            {
+                bbc_machine_set_slot_lock(machine, machine->abr[i] - 1, 0);
+                bbc_machine_set_slot_lock(machine, machine->abr[i], 0);
             }
         }
         machine->romsel = machine->system_rom_active != 0
@@ -1648,17 +1668,6 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
-        if ((acccon & 0x20u) != 0u)
-        {
-            int slot = machine->romsel & 0x0Fu;
-            if (machine->slot_kind[slot] != SLOT_ABSENT)
-            {
-                size_t offset = (addr >= 0xFD00u ? 0x3D00u : 0x3C00u) +
-                                (addr & 0xFFu);
-                return machine->slots[slot][offset];
-            }
-            return 0;
-        }
         return 0xFFu;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)

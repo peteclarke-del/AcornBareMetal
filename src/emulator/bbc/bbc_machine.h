@@ -87,6 +87,9 @@ int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
 void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot);
 /* A locked RAM bank reads as RAM and ignores writes. */
 void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked);
+/* An ABR cartridge in Master slot 0 or 1 whose first bank is first_slot: its
+ * lock registers answer when IFJ routes FRED to it. */
+void bbc_machine_set_abr(bbc_machine_t *machine, int cart, int first_slot);
 /* A battery-backed bank keeps its contents over a cold reset. */
 void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv);
 /* The contents of the battery-backed banks, in bank order, for saving. Returns

@@ -152,10 +152,10 @@ menu switches between them.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
   and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
   kept in `nvram/master128-<banks>.bin`.
-  The Master's cartridges do not model the ABR lock registers (an ABR there
-  is plain RAM that locks only through `,wp`), the MasterSD is its 16 KB of
-  RAM without the SD interface, and FRED and JIM are not routed to the
-  cartridges.
+  With IFJ set (ACCCON bit 5, or `OSBYTE 107`) FRED and JIM go to the cartridge
+  that ROMSEL bit 0 picks, where an ABR answers its lock registers at &FCDC to
+  &FCDF; with IFJ clear they stay on the 1 MHz bus. The MasterSD is its 16 KB
+  of RAM without the SD interface.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14

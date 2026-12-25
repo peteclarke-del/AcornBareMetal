@@ -2024,94 +2024,60 @@ c1_sig:
 
 
 def build_cart_ifj_rom() -> bytes:
-    source = (
-        "main:\n"
-        "    LDA $BF00\n"
-        "    BEQ mode_ok\n"
-        + mode_check("mode_name", "mode_ok")
+    """Master service ROM for the IFJ test: *IFJ probes an ABR cartridge in
+    slot 1 (bank 0) through its lock registers at &FCDC and &FCDD. The
+    registers answer only with IFJ set and ROMSEL bit 0 clear. Results, the
+    byte read back after each write: &70 IFJ off, lock ignored (&55); &71 IFJ
+    on, locked (&55); &72 IFJ off again, unlock ignored (&55); &73 IFJ
+    on again, unlocked (&66); &74 ROMSEL odd, lock not delivered
+    (&77). &75 is &5A when finished."""
+
+    def check(store: int, result: int) -> str:
+        return (f"    LDA #${store:02X}\n"
+                "    STA $8000\n"
+                "    LDA $8000\n"
+                f"    STA ${result:02X}\n")
+
+    def ifj(on: int) -> str:
+        return (f"    LDA #${0x20 if on else 0:02X}\n"
+                "    STA $FE34\n")
+
+    stub_source = (
+        "    LDA $F4\n"
+        "    STA $7F\n"
+        "    LDA #0\n"
+        "    STA $F4\n"
+        "    STA $FE30\n"
+        "    STA $FE34\n"
+        "    STA $FCDD\n"
+        + check(0x55, 0x70)
+        + ifj(1)
+        + "    STA $FCDD\n"
+        + check(0xAA, 0x71)
+        + ifj(0)
+        + "    STA $FCDC\n"
+        + check(0x66, 0x72)
+        + ifj(1)
+        + "    STA $FCDC\n"
+        + check(0x66, 0x73)
         + "    LDA #1\n"
-        "    JMP fail_code\n"
-        "mode_ok:\n"
-        "    LDA #$00\n"
-        "    STA $FE34\n"
-        "    LDA $FC00\n"
-        "    CMP #$FF\n"
-        "    BNE fail1\n"
-        "    LDA $FD00\n"
-        "    CMP #$FF\n"
-        "    BNE fail1\n"
-        "    LDA #$20\n"
-        "    STA $FE34\n"
-        "    LDA $FE34\n"
-        "    AND #$20\n"
-        "    BEQ fail2\n"
-        "    LDA $FC00\n"
-        "    CMP #$46\n"
-        "    BNE fail2\n"
-        "    LDA $FD00\n"
-        "    CMP #$4A\n"
-        "    BNE fail2\n"
-        "    LDA #107\n"
-        "    LDX #0\n"
-        "    LDY #0\n"
-        "    JSR OSBYTE\n"
-        "    LDA $FE34\n"
-        "    AND #$20\n"
-        "    BNE fail3\n"
-        "    LDA $FC00\n"
-        "    CMP #$FF\n"
-        "    BNE fail3\n"
-        "    LDA $FD00\n"
-        "    CMP #$FF\n"
-        "    BNE fail3\n"
-        "    LDA #107\n"
-        "    LDX #1\n"
-        "    LDY #0\n"
-        "    JSR OSBYTE\n"
-        "    LDA $FE34\n"
-        "    AND #$20\n"
-        "    BEQ fail4\n"
-        "    LDA $FC00\n"
-        "    CMP #$46\n"
-        "    BNE fail4\n"
-        "    LDA $FD00\n"
-        "    CMP #$4A\n"
-        "    BNE fail4\n"
-        "    LDA #107\n"
-        "    LDX #$5A\n"
-        "    LDY #$77\n"
-        "    JSR OSBYTE\n"
-        "    CPX #$5A\n"
-        "    BNE fail5\n"
-        "    LDA #$00\n"
-        "    STA $FE34\n"
-        "    LDA $FC00\n"
-        "    CMP #$FF\n"
-        "    BNE fail5\n"
-        "    LDA $FD00\n"
-        "    CMP #$FF\n"
-        "    BNE fail5\n"
-        + puts_call("msg_pass")
-        + "    JMP halt\n"
-        "fail1:\n    LDA #1\n    JMP fail_code\n"
-        "fail2:\n    LDA #2\n    JMP fail_code\n"
-        "fail3:\n    LDA #3\n    JMP fail_code\n"
-        "fail4:\n    LDA #4\n    JMP fail_code\n"
-        "fail5:\n    LDA #5\n"
-        + fail_code_routine("msg_fail")
-        + "halt:\n    JMP halt\n"
-        + PRINT_ROUTINE + mode_compare_routine()
-        + string_data("mode_name", "ifj_route", cr=False)
-        + string_data("msg_pass", "CART IFJ PASS")
-        + string_data("msg_fail", "CART IFJ FAIL ")
+        "    STA $F4\n"
+        "    STA $FE30\n"
+        "    STA $FCDD\n"
+        "    LDA #0\n"
+        "    STA $F4\n"
+        "    STA $FE30\n"
+        + check(0x77, 0x74)
+        + ifj(0)
+        + "    LDA $7F\n"
+        "    STA $F4\n"
+        "    STA $FE30\n"
+        "    LDA #$5A\n"
+        "    STA $75\n"
+        "    RTS\n"
     )
-    return rom_from_source(
-        "SYNTH IFJ", 0xC2, source,
-        constants={
-            "OSWRCH": int(OSWRCH[1:], 16),
-            "OSBYTE": int(OSBYTE[1:], 16),
-        },
-        extra_bytes={0x3C00: 0x46, 0x3D00: 0x4A})
+    stub = Assembler(0x0A00).assemble(stub_source, "ifj")
+    return stub_service_rom("SYNTH IFJ", stub, "IFJ")
 
 
 # ---------------------------------------------------------------------------
@@ -2216,6 +2182,73 @@ stub:
                            service=True)
 
 
+def stub_service_rom(title: str, stub: bytes, command: str) -> bytes:
+    """Service ROM that copies a stub (assembled for &0A00, at most 256
+    bytes) to main RAM and runs it on the auto-boot call and on *command."""
+    source = (
+        """
+service:
+    CMP #$03
+    BEQ run
+    CMP #$04
+    BEQ cmd
+    RTS
+run:
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    JSR go
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+cmd:
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    LDX #0
+cmp:
+    LDA ($F2),Y
+    CMP name,X
+    BNE nomatch
+    INY
+    INX
+    CPX #%d
+    BNE cmp
+    JSR go
+    PLA
+    PLA
+    PLA
+    LDA #0
+    RTS
+nomatch:
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+name:
+    .byte "%s"
+go:
+    LDY #0
+copy:
+    LDA stub,Y
+    STA $0A00,Y
+    INY
+    BNE copy
+    JMP $0A00
+""" % (len(command), command)
+        + embed_bytes("stub", stub.ljust(256, b"\0")))
+    return rom_from_source(title, 0x82, source, language=False, service=True)
+
+
 def build_bank_probe_rom(romsel: int) -> bytes:
     """Service ROM that probes sideways banks 0-15 on the auto-boot call.
     A stub in main RAM writes a per-bank pattern to &8000 and &BFFF of
@@ -2305,67 +2338,7 @@ def build_bank_probe_rom(romsel: int) -> bytes:
     stub = Assembler(0x0A00, {"ROMSEL": romsel}).assemble(stub_source, "probe")
     if len(stub) > 256:
         raise AsmError(f"bank probe stub is {len(stub)} bytes")
-    source = """
-service:
-    CMP #$03
-    BEQ run
-    CMP #$04
-    BEQ cmd
-    RTS
-run:
-    PHA
-    TXA
-    PHA
-    TYA
-    PHA
-    JSR go
-    PLA
-    TAY
-    PLA
-    TAX
-    PLA
-    RTS
-cmd:
-    PHA
-    TXA
-    PHA
-    TYA
-    PHA
-    LDX #0
-cmp:
-    LDA ($F2),Y
-    CMP name,X
-    BNE nomatch
-    INY
-    INX
-    CPX #5
-    BNE cmp
-    JSR go
-    PLA
-    PLA
-    PLA
-    LDA #0
-    RTS
-nomatch:
-    PLA
-    TAY
-    PLA
-    TAX
-    PLA
-    RTS
-name:
-    .byte "PROBE"
-go:
-    LDY #0
-copy:
-    LDA stub,Y
-    STA $0A00,Y
-    INY
-    BNE copy
-    JMP $0A00
-""" + embed_bytes("stub", stub.ljust(256, b"\0"))
-    return rom_from_source("BANK PROBE", 0x82, source, language=False,
-                           service=True)
+    return stub_service_rom("BANK PROBE", stub, "PROBE")
 
 
 # ---------------------------------------------------------------------------

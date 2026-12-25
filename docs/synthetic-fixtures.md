@@ -100,11 +100,8 @@ profile. The harness must provide this small environment:
 - Unmapped `&C000-&DFFF` reads `0x00` when ACCCON Y is clear and no system ROM
   is present. Unmapped 1 MHz bus reads (`&FC00-&FDFF` with IFJ clear) return
   `0xFF`.
-- In the synthetic cartridge profile, FRED/JIM reads when IFJ selects the
-  cartridge return fixed bytes from the cartridge image: `&FC00-&FCFF` maps to
-  the selected cartridge bank's image offsets `0x3C00-0x3CFF`, and
-  `&FD00-&FDFF` maps to offsets `0x3D00-0x3DFF`. `synthetic_cart_ifj_rom`
-  defines bytes `'F'` at `0x3C00` and `'J'` at `0x3D00`.
+- FRED/JIM reads return `0xFF` whether or not IFJ is set; with IFJ set the
+  cartridge that ROMSEL bit 0 picks sees the writes (an ABR's lock registers).
 
 ### 1.4 Output strings
 
@@ -356,26 +353,13 @@ Behaviour:
 
 ## 8. `synthetic_cart_ifj_rom`
 
-- Title: `SYNTH IFJ`
-- Type: `&C2`
-- Language entry `&8100`, service entry `&8100` (`RTS`).
-- Slot: 0 (`language=0`). Mode: `ifj_route` (default).
-- Outputs: `CART IFJ PASS`, or `CART IFJ FAIL n`.
-- Profile contract: the synthetic cartridge profile maps FRED/JIM as in
-  section 1.3. This ROM has byte `0x46` (`'F'`) at image offset `0x3C00` and
-  byte `0x4A` (`'J'`) at image offset `0x3D00`.
-
-Checks:
-
-| n | Check |
-| --- | --- |
-| 1 | With ACCCON IFJ clear (write `&FE34 = 0x00`), reads of `&FC00` and `&FD00` must return `0xFF` (external 1 MHz bus). |
-| 2 | Set ACCCON bit 5 (`&FE34 = 0x20`); read ACCCON and confirm bit 5 set; reads of `&FC00` and `&FD00` must return `0x46` and `0x4A`. |
-| 3 | Call OSBYTE 107 (`A=107`, `X=0`) through `&FFF4`; ACCCON bit 5 must clear and `&FC00`/`&FD00` must return `0xFF`. |
-| 4 | Call OSBYTE 107 (`A=107`, `X=1`); ACCCON bit 5 must set and `&FC00`/`&FD00` must return `0x46`/`0x4A`. |
-| 5 | Clear IFJ by writing `&FE34 = 0x00`; `&FC00`/`&FD00` return `0xFF`; `X` and `Y` were preserved by OSBYTE 107 (`Y` is undefined by the call, so check `X` only). |
-
-Print `CART IFJ PASS`.
+- Title: `SYNTH IFJ`, type `&82` (service only), for the Master with an ABR in
+  cartridge slot 1 (banks 0 and 1) and the ROM in a free socket.
+- The command `*IFJ` copies a stub to `&0A00` that pages bank 0 and writes the
+  ABR lock registers with IFJ clear and set, and with ROMSEL odd, reading
+  back a write to `&8000` each time. `&70` to `&74` hold what was read
+  (`55 55 55 66 77`: ignored, locked, ignored, unlocked, not delivered) and
+  `&75` is `&5A` when the stub has finished.
 
 ## 9. `cartridge_help_rom_a` to `_d`
 

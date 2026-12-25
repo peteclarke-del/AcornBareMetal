@@ -1,13 +1,16 @@
-# IFJ and OSBYTE 107 route FRED/JIM to the cartridge socket.
+# IFJ (ACCCON bit 5) routes FRED to the cartridge that ROMSEL bit 0 picks. An ABR in slot 1 is the probe: its lock registers at &FCDC and &FCDD take effect only with IFJ set and an even ROMSEL.
 id: cartridge.ifj.route
-tags: cartridge, ifj, fred, jim, phase3
+tags: cartridge, ifj, fred, abr, master
 model: master128
-requires: synthetic_cart_ifj_rom
-timeout_fields: 400
-profile: slots=0:synthetic_cart_ifj_rom language=0 mode=ifj_route
+requires: master128_system_rom, synthetic_cart_ifj_rom
+timeout_fields: 4000
+profile: cart1=abr slots=8:synthetic_cart_ifj_rom
 run_in: host
 
 steps:
   reset cold
-  run_until_text "CART IFJ PASS"
-  expect_text "CART IFJ PASS"
+  run_until_text ">"
+  type "*IFJ"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0x55,0x55,0x55,0x66,0x77,0x5A

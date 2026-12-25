@@ -48,7 +48,7 @@ EXPECTED_TITLES = {
     "synthetic_printer_rom": [("SYNTH PRINT", 0xC2, True)],
     "synthetic_user_via_rom": [("SYNTH UVER", 0xC2, True)],
     "synthetic_cart_ram_rom": [("SYNTH CRAM", 0xC2, True)],
-    "synthetic_cart_ifj_rom": [("SYNTH IFJ", 0xC2, True)],
+    "synthetic_cart_ifj_rom": [("SYNTH IFJ", 0x82, False)],
     "synthetic_elk_ram_rom": [("ELK RAM CHECK", 0x82, False)],
     "synthetic_bank_probe_rom": [("BANK PROBE", 0x82, False)],
     "synthetic_elk_bank_probe_rom": [("BANK PROBE", 0x82, False)],
