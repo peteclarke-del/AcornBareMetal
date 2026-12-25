@@ -1,0 +1,16 @@
+# swr64 on a bplus: the probe finds exactly the banks the catalogue lists as RAM, and only the battery-backed ones keep their contents over a cold reset.
+id: boards.bplus.swr64
+tags: board, ram, sideways, bplus
+model: bplus
+requires: bplus_system_rom, basic2_rom, synthetic_bank_probe_rom
+timeout_fields: 1200
+profile: slots=0:synthetic_bank_probe_rom,1:basic2_rom boards=swr64
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0xF0,0x00,0xF0,0x00,0x00,0x5A,0x00,0x00
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0xF0,0x00,0xF0,0x00,0x00,0x5A,0x00,0x00

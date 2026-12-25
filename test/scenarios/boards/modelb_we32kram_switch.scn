@@ -1,0 +1,16 @@
+# Watford 32K RAM card: a write to &FFFF puts its RAM over &3000-&7FFF and a write to &FFFE puts the motherboard RAM back. The two are independent above &2FFF and shared below it (MAME bbc_we32kram.cpp control_w).
+id: boards.modelb.we32kram_switch
+tags: board, ram, mainram, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 1500
+profile: slots=15:basic2_rom boards=we32kram
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&5000=&55:?&2FFF=&11:?&FFFF=0:?&5000=&AA:?&2FFF=&22:?&72=?&5000:?&73=?&2FFF:?&FFFE=0:?&70=?&5000:?&71=?&2FFF:?&FFFF=0:?&74=?&5000:?&FFFE=0"
+  press RETURN
+  run_fields 100
+  expect_mem addr=0x70 bytes=0x55,0x22,0xAA,0x22,0xAA

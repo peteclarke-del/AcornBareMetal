@@ -1,0 +1,13 @@
+# ramamp on a modelb with the write-protect link set: no bank takes a write.
+id: boards.modelb.ramamp_wp
+tags: board, ram, sideways, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, synthetic_bank_probe_rom
+timeout_fields: 1200
+profile: slots=0:synthetic_bank_probe_rom,1:basic2_rom boards=ramamp:wp
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0x00,0x00,0x00,0x00,0x00,0x5A

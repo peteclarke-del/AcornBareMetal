@@ -1,0 +1,16 @@
+# we12rom on a modelb: the probe finds exactly the banks the catalogue lists as RAM, and only the battery-backed ones keep their contents over a cold reset.
+id: boards.modelb.we12rom
+tags: board, ram, sideways, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, synthetic_bank_probe_rom
+timeout_fields: 1200
+profile: slots=0:synthetic_bank_probe_rom,1:basic2_rom boards=we12rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0x40,0x00,0x40,0x00,0x00,0x5A,0x00,0x00
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x00,0x40,0x00,0x40,0x00,0x00,0x5A,0x00,0x40

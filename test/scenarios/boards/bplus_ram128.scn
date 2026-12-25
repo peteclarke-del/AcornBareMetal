@@ -1,0 +1,13 @@
+# The 128K B+ has sideways RAM in banks 0, 1, 12 and 13 and no other bank.
+id: boards.bplus.ram128
+tags: board, ram, sideways, bplus
+model: bplus
+requires: bplus_system_rom, basic2_rom, synthetic_bank_probe_rom
+timeout_fields: 1200
+profile: slots=2:synthetic_bank_probe_rom,3:basic2_rom ram=128
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x03,0x30,0x03,0x30,0x00,0x00,0x5A

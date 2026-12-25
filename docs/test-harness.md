@@ -621,6 +621,8 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | `cartridge.romfs.catalog` | `test/scenarios/cartridge/romfs_catalog.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*ROM` selects ROMFS and `*CAT` lists `README` and `HELLO`. |
 | `cartridge.romfs.read` | `test/scenarios/cartridge/romfs_read.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*LOAD "README"` puts `ROMFS-README-OK` at `&2100`; `*LOAD "HELLO"` puts `ROMFS-HELLO-OK` at `&2000`. |
 | `cartridge.romfs.run` | `test/scenarios/cartridge/romfs_run.scn` | `master128_system_rom`, `cartridge_romfs_rom` | `*RUN "RUNME"` executes from the cartridge ROMFS and shows `ROMFS-RUN-OK`. |
+| `boards.modelb.<id>_switch` | `test/scenarios/boards/modelb_*_switch.scn` | `modelb_mos_rom`, `basic2_rom` | One BASIC line writes `&5000` and `&2FFF` in each state of the Watford 32K, Aries B20, Memex B20 and Raven-20 latches: the motherboard and board RAM are independent at `&5000` and shared at `&2FFF`. |
+| `boards.<model>.<id>`, `boards.<model>.<id>_wp` | `test/scenarios/boards/*.scn` | `synthetic_bank_probe_rom`, OS and BASIC ROMs | A probe in a free bank finds exactly the banks the catalogue lists as RAM (`&70-&73`), none write protected, and after a cold reset only the battery-backed ones still hold their pattern (`&77/&78`). With `:wp` no bank takes a write. Model B and B+ boards, plus the 128K B+. |
 
 #### Floppy discs
 
