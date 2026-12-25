@@ -10,8 +10,8 @@ static const uint8_t caps[4] = {1, 1, 2, 1};
 
 static unsigned fifo_count(const tube_fifo_t *f)
 {
-    return atomic_load_explicit(&f->tail, memory_order_acquire) -
-           atomic_load_explicit(&f->head, memory_order_acquire);
+    return __atomic_load_n(&f->tail, __ATOMIC_ACQUIRE) -
+           __atomic_load_n(&f->head, __ATOMIC_ACQUIRE);
 }
 
 static void fifo_clear(tube_fifo_t *f, unsigned cap)
@@ -20,21 +20,21 @@ static void fifo_clear(tube_fifo_t *f, unsigned cap)
     f->cap = (uint8_t)cap;
     f->last = 0;
     f->drain = 0;
-    atomic_store_explicit(&f->head, 0, memory_order_relaxed);
-    atomic_store_explicit(&f->tail, 0, memory_order_release);
+    __atomic_store_n(&f->head, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&f->tail, 0, __ATOMIC_RELEASE);
 }
 
 /* Bytes that make a register 3 transfer complete. */
 static unsigned need3(const tube_ula_t *u)
 {
-    return (atomic_load_explicit(&u->ctrl, memory_order_relaxed) & TUBE_CTRL_V) ? 2u : 1u;
+    return (__atomic_load_n(&u->ctrl, __ATOMIC_RELAXED) & TUBE_CTRL_V) ? 2u : 1u;
 }
 
 /* A full register 1 FIFO drops the byte; the small ones keep the newest. */
 static void fifo_push(tube_fifo_t *f, uint8_t v)
 {
-    unsigned t = atomic_load_explicit(&f->tail, memory_order_relaxed);
-    unsigned h = atomic_load_explicit(&f->head, memory_order_acquire);
+    unsigned t = __atomic_load_n(&f->tail, __ATOMIC_RELAXED);
+    unsigned h = __atomic_load_n(&f->head, __ATOMIC_ACQUIRE);
 
     f->last = v;
     if (t - h >= f->cap) {
@@ -43,26 +43,26 @@ static void fifo_push(tube_fifo_t *f, uint8_t v)
         return;
     }
     f->buf[t % f->cap] = v;
-    atomic_store_explicit(&f->tail, t + 1, memory_order_release);
+    __atomic_store_n(&f->tail, t + 1, __ATOMIC_RELEASE);
 }
 
 static uint8_t fifo_pop(tube_fifo_t *f)
 {
-    unsigned h = atomic_load_explicit(&f->head, memory_order_relaxed);
-    unsigned t = atomic_load_explicit(&f->tail, memory_order_acquire);
+    unsigned h = __atomic_load_n(&f->head, __ATOMIC_RELAXED);
+    unsigned t = __atomic_load_n(&f->tail, __ATOMIC_ACQUIRE);
     uint8_t v;
 
     if (h == t)
         return f->last;
     v = f->buf[h % f->cap];
-    atomic_store_explicit(&f->head, h + 1, memory_order_release);
+    __atomic_store_n(&f->head, h + 1, __ATOMIC_RELEASE);
     f->drain = (t - h - 1) != 0;
     return v;
 }
 
 static uint8_t fifo_peek(const tube_fifo_t *f)
 {
-    unsigned h = atomic_load_explicit(&f->head, memory_order_relaxed);
+    unsigned h = __atomic_load_n(&f->head, __ATOMIC_RELAXED);
     return fifo_count(f) ? f->buf[h % f->cap] : f->last;
 }
 
@@ -99,13 +99,13 @@ static void reset_regs(tube_ula_t *u)
     }
     /* Register 3 holds one stale byte after a reset, which keeps the
      * parasite's NMI from firing the moment M is set. */
-    atomic_store_explicit(&u->p2h[2].tail, 1, memory_order_release);
+    __atomic_store_n(&u->p2h[2].tail, 1, __ATOMIC_RELEASE);
     u->nmi_prev = 0;
 }
 
 void tube_ula_reset(tube_ula_t *u)
 {
-    atomic_store_explicit(&u->ctrl, 0, memory_order_release);
+    __atomic_store_n(&u->ctrl, 0, __ATOMIC_RELEASE);
     reset_regs(u);
 }
 
@@ -117,7 +117,7 @@ void tube_ula_init(tube_ula_t *u)
 
 static uint8_t ctrl_of(const tube_ula_t *u)
 {
-    return atomic_load_explicit(&u->ctrl, memory_order_acquire);
+    return __atomic_load_n(&u->ctrl, __ATOMIC_ACQUIRE);
 }
 
 uint8_t tube_ula_host_read(tube_ula_t *u, unsigned reg, int effects)
@@ -152,8 +152,8 @@ void tube_ula_host_write(tube_ula_t *u, unsigned reg, uint8_t v)
         }
         c = (uint8_t)((v & 0x80) ? (c | (v & LOW)) : (c & ~(v & LOW)));
         if ((c & TUBE_CTRL_P) && !(ctrl_of(u) & TUBE_CTRL_P))
-            atomic_fetch_add_explicit(&u->reset_gen, 1, memory_order_release);
-        atomic_store_explicit(&u->ctrl, c, memory_order_release);
+            __atomic_fetch_add(&u->reset_gen, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&u->ctrl, c, __ATOMIC_RELEASE);
         return;
     }
     fifo_push(&u->h2p[r], v);
@@ -223,5 +223,5 @@ int tube_ula_para_reset(const tube_ula_t *u)
 
 unsigned tube_ula_para_reset_gen(const tube_ula_t *u)
 {
-    return atomic_load_explicit(&u->reset_gen, memory_order_acquire);
+    return __atomic_load_n(&u->reset_gen, __ATOMIC_ACQUIRE);
 }

@@ -1,13 +1,13 @@
 #ifndef TUBE_ULA_H
 #define TUBE_ULA_H
 
-#include <stdatomic.h>
 #include <stdint.h>
 
 /* The Tube ULA: four register pairs between a host (BBC or Electron) and a
  * parasite processor. Each direction of each register is a ring with one
  * producer and one consumer, so the two sides can run on different cores
- * with no lock. Status bits and interrupt lines are derived from the ring
+ * with no lock (the indexes are read and written with acquire and release
+ * ordering). Status bits and interrupt lines are derived from the ring
  * indexes on every read; none is stored.
  *
  * Control bits (host register 0, set by a write with bit 7 set, cleared by
@@ -32,16 +32,16 @@ typedef struct
     uint8_t cap;
     uint8_t last;              /* last byte pushed; read back when empty */
     uint8_t drain;             /* consumer has taken part of a two-byte pair */
-    _Atomic unsigned head;     /* written by the consumer */
-    _Atomic unsigned tail;     /* written by the producer */
+    unsigned head;             /* written by the consumer */
+    unsigned tail;             /* written by the producer */
 } tube_fifo_t;
 
 typedef struct tube_ula
 {
     tube_fifo_t h2p[4];        /* host to parasite, registers 1 to 4 */
     tube_fifo_t p2h[4];        /* parasite to host */
-    _Atomic uint8_t ctrl;      /* written by the host side only */
-    _Atomic unsigned reset_gen;/* counts releases of P */
+    uint8_t ctrl;              /* written by the host side only */
+    unsigned reset_gen;        /* counts rises of P */
     uint8_t selected;          /* host register 6, write only */
     uint8_t nmi_prev;          /* parasite side, private */
 } tube_ula_t;
