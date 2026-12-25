@@ -420,8 +420,18 @@ $(ELK_TAPE_TEST_BIN): test/emulator/electron/elk_tape_test.c src/emulator/electr
 inflate: $(INFLATE_TEST_BIN)
 	$(INFLATE_TEST_BIN)
 
-tapesrc: $(TAPE_SRC_TEST_BIN)
+tapesrc: $(TAPE_SRC_TEST_BIN) tapesrc-asan
 	$(TAPE_SRC_TEST_BIN)
+
+# The same test under the address and undefined-behaviour sanitizers, for the
+# parsers' reads of untrusted files.
+TAPE_SRC_ASAN_BIN := $(BUILD_DIR)/tape-src-test-asan
+tapesrc-asan: $(TAPE_SRC_ASAN_BIN)
+	$(TAPE_SRC_ASAN_BIN)
+
+$(TAPE_SRC_ASAN_BIN): $(TAPE_SRC_TEST_BIN)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) -std=c17 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined -fno-sanitize-recover=undefined test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ -lm
 
 $(TAPE_SRC_TEST_BIN): test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_uef.h src/emulator/shared/tape_csw.h src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
 	mkdir -p $(BUILD_DIR)

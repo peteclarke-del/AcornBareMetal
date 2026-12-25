@@ -2,6 +2,7 @@
 #include "tape_src.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -367,8 +368,6 @@ static void test_fuzz(void)
     uint8_t hz[4] = {0, 0, 0x96, 0x44};
     uint8_t baud[2] = {0x2C, 0x01};
     uint8_t sec[6] = {9, 0, 0, 'P', 'P', 0x55};
-    buf_t y;
-
     uef_start(&x);
     chunk(&x, 0x0110, cycles, 2);
     chunk(&x, 0x0100, body, 3);
@@ -381,32 +380,45 @@ static void test_fuzz(void)
     chunk(&x, 0x0117, baud, 2);
     chunk(&x, 0x0114, sec, 6);
     chunk(&x, 0x0100, body, 3);
+    for (size_t n = 0; n < 5; n++)
+    {
+        chunk(&x, 0x0114, sec, n);
+    }
     for (size_t cut = 0; cut <= x.n; cut++)
     {
-        tape_src_t *s = tape_src_open(x.b, cut, NULL, 0);
+        /* An exact-size copy, so a read past the end trips the sanitizer. */
+        uint8_t *copy = (uint8_t *)malloc(cut != 0 ? cut : 1u);
+        tape_src_t *s;
         uint64_t last;
 
+        CHECK(copy != NULL);
+        memcpy(copy, x.b, cut);
+        s = tape_src_open(copy, cut, NULL, 0);
         if (s != NULL)
         {
             (void)edge_count(s, &last);
             tape_src_close(s);
         }
+        free(copy);
     }
     for (size_t i = 0; i < x.n; i++)
     {
         for (unsigned v = 0; v < 256; v += 51)
         {
+            uint8_t *copy = (uint8_t *)malloc(x.n);
             tape_src_t *s;
             uint64_t last;
 
-            y = x;
-            y.b[i] = (uint8_t)v;
-            s = open_buf(&y);
+            CHECK(copy != NULL);
+            memcpy(copy, x.b, x.n);
+            copy[i] = (uint8_t)v;
+            s = tape_src_open(copy, x.n, NULL, 0);
             if (s != NULL)
             {
                 (void)edge_count(s, &last);
                 tape_src_close(s);
             }
+            free(copy);
         }
     }
 }

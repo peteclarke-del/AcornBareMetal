@@ -281,10 +281,15 @@ static int load_chunk(tape_uef_t *g)
         return 1;
     case 0x0114u:
     {
-        uint32_t n = (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
-                     ((uint32_t)b[2] << 16);
+        uint32_t n;
 
-        if (len < 5u || n == 0u || len - 5u < ((size_t)n + 7u) / 8u)
+        if (len < 5u)
+        {
+            note(g, (uint16_t)id);
+            break;
+        }
+        n = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16);
+        if (n == 0u || len - 5u < ((size_t)n + 7u) / 8u)
         {
             note(g, (uint16_t)id);
             break;
