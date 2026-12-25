@@ -2500,6 +2500,11 @@ static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
     char list[64];
 
     addon_set(menu, &set);
+    if (menu->edit.machine == BBC_MODEL_B || menu->edit.machine == BBC_MODEL_BPLUS)
+    {
+        (void)bbc_snprintf(text, size, "No Tube here: no host ROM to start it");
+        return 1;
+    }
     if (menu->edit.machine == BBC_MODEL_ELECTRON && !set.ap5)
     {
         (void)bbc_snprintf(text, size, "Switch the AP5 on to fit a Tube");

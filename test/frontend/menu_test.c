@@ -313,37 +313,50 @@ static void test_main_page(void)
     CHECK(press(BBC_MENU_KEY_HOME, 1) == BBC_MENU_NONE && selected("Resume"));
 }
 
+static void pick_master(void)
+{
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+}
+
 /* The Expansions page offers the second processors the machine and the board
  * can hold, and says what it left out. */
 static void test_tube_page(void)
 {
     bbc_host_t host;
 
+    /* The Model B has no host ROM to start a Tube language. */
     open_menu();
+    choose("Expansions");
+    CHECK(screen_has("No Tube here") && !screen_has("65C02 3 MHz"));
+
+    open_menu();
+    pick_master();
     choose("Expansions");
     CHECK(screen_has("Tube coprocessor") && ticked("None"));
     CHECK(screen_has("65C02 3 MHz") && screen_has("65C02 8 MHz"));
-    CHECK(!screen_has("65C102") && !screen_has("External connector"));
     CHECK(!screen_has("Client ROM"));
     go("65C02 3 MHz");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(strcmp(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube, "65c02") == 0);
+    CHECK(strcmp(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].tube, "65c02") == 0);
     CHECK(ticked("65C02 3 MHz") && !ticked("None") && screen_has("Client ROM"));
     go("65C02 8 MHz");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube_mhz == 8u);
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].tube_mhz == 8u);
     go("None");
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube[0] == '\0');
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].tube[0] == '\0');
 
     /* JIM RAM sizes are radios; the AP5 window is the Electron's alone. */
     CHECK(screen_has("1 MHz bus: JIM RAM") || go("4 MB"));
     CHECK(!screen_has("narrow window"));
     choose("4 MB");
-    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].jim_ram_mb == 4u);
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].jim_ram_mb == 4u);
     CHECK(ticked("4 MB") && !ticked("8 MB"));
     choose("16 MB");
-    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].jim_ram_mb == 16u);
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].jim_ram_mb == 16u);
 
     /* The Master takes the 65C102 and a connector choice. */
     open_menu();
@@ -359,11 +372,21 @@ static void test_tube_page(void)
 
     /* A Zero 2 W holds none and lists what it left out. */
     open_menu();
+    pick_master();
     bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
     bbc_menu_set_host(&menu, &host);
     choose("Expansions");
     CHECK(has_row("Left out for this board", "65C02 3 MHz"));
     CHECK(!has_row("65C02 3 MHz", "Tube coprocessor"));
+
+    /* The B+ has no host code to start a Tube language, and says so. */
+    open_menu();
+    choose("Machine");
+    go("BBC B+ 64K");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    CHECK(screen_has("No Tube here") && !screen_has("65C02 3 MHz"));
 
     /* The Electron needs the AP5 for a Tube. */
     open_menu();
