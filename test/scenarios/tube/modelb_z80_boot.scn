@@ -1,0 +1,16 @@
+# A Model B with DNFS, whose service code is the Tube host, and a Z80 second
+# processor: the client ROM starts and its banner begins with VDU 22,8. The
+# screen is then in MODE 0, which the text snapshot cannot read, so the check
+# is the MOS current mode byte.
+id: tube.modelb.z80_boot
+tags: tube, boot, modelb, z80
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, roms_all_mame_bbc_tube_z80_z80_120_rom
+profile: slots=15:basic2_rom,14:dnfs120_rom tube=z80:roms_all_mame_bbc_tube_z80_z80_120_rom
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_fields 300
+  expect_mem addr=0x355 bytes=0x00
