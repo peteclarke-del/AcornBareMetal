@@ -40,7 +40,7 @@ typedef struct
     uint64_t first_us;    /* wait in WAIT_ADDRESS before the first DHCP restart */
     uint64_t step_us;     /* wait before the second restart; doubles each time */
     uint64_t cap_us;      /* longest wait between restarts */
-    unsigned phy_every;   /* every Nth restart also re-reads the PHY */
+    unsigned phy_every;   /* the Nth restart also renegotiates the link, once per outage */
     uint64_t log_fast_us; /* "still waiting" interval for the first minute */
     uint64_t log_slow_us; /* and after it */
     uint64_t log_fast_for_us;
@@ -66,6 +66,7 @@ typedef struct
     uint64_t next_log_us;
     uint64_t timeout_us; /* 0 = no timeout */
     int timed_out;       /* the timeout has been reported */
+    int phy_done;        /* the link was renegotiated in this outage */
 } bbc_nw_t;
 
 typedef struct
@@ -100,7 +101,7 @@ void bbc_nw_status_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t c
  * next one, so call it every poll and act on what it returns. */
 #define NW_ACT_LOG 1  /* write a "still waiting" line */
 #define NW_ACT_DHCP 2 /* restart the DHCP exchange */
-#define NW_ACT_PHY 4  /* re-read the PHY (only with DHCP) */
+#define NW_ACT_PHY 4  /* renegotiate the link, once per outage (only with DHCP) */
 unsigned bbc_nw_next_action(bbc_nw_t *nw, uint64_t now_us);
 
 /* The text for a "still waiting" line. */

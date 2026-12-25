@@ -104,6 +104,7 @@ int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_n
         if (!nw->up_us)
             nw->up_us = now_us;
         nw->recovering = 0;
+        nw->phy_done = 0;
         nw->held = *in;
         nw->last_error[0] = 0;
     }
@@ -137,7 +138,6 @@ int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_n
     }
     return 1;
 }
-static void append(char *out, size_t cap, const char *fmt, ...);
 static void append(char *out, size_t cap, const char *fmt, ...);
 
 static void append(char *out, size_t cap, const char *fmt, ...)
@@ -304,8 +304,12 @@ unsigned bbc_nw_next_action(bbc_nw_t *nw, uint64_t now_us)
     {
         nw->attempts++;
         act |= NW_ACT_DHCP;
-        if (nw->policy.phy_every && nw->attempts % nw->policy.phy_every == 0 && nw->last.rx_frames == 0)
+        if (!nw->phy_done && nw->policy.phy_every && nw->attempts >= nw->policy.phy_every &&
+            nw->last.rx_frames == 0)
+        {
+            nw->phy_done = 1;
             act |= NW_ACT_PHY;
+        }
         nw->next_try_us = now_us + restart_delay(&nw->policy, nw->attempts);
     }
     return act;

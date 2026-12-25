@@ -205,7 +205,20 @@ static void test_backoff(void)
     CHECK(n == 8);
     CHECK(restarts[0] == 8 && restarts[1] == 16 && restarts[2] == 32);
     CHECK(restarts[3] == 62 && restarts[4] == 92 && restarts[5] == 122 && restarts[7] == 182);
-    CHECK(phys == 2); /* the third and sixth */
+    CHECK(phys == 1); /* the third restart only: renegotiating bounces the port */
+
+    /* A bounce caused by the renegotiation does not earn another one. */
+    {
+        bbc_nw_input_t down = input(1, 0, 0);
+
+        bbc_nw_update(&nw, &down, S(70), &ev);
+        bbc_nw_update(&nw, &wait, S(72), &ev);
+        phys = 0;
+        for (t = S(72); t < S(400); t += S(1))
+            if (bbc_nw_next_action(&nw, t) & NW_ACT_PHY)
+                phys++;
+        CHECK(phys == 0);
+    }
 
     /* Frames arriving suppress the PHY nudge. */
     bbc_nw_init(&nw, 0);
