@@ -78,6 +78,8 @@ void tube_run_to(tube_t *t, uint64_t now);
  * tube_destroy park by themselves. */
 void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx);
 void tube_own_detach(tube_t *t);
+/* Switch a Tube with no worker attached to same-core mode. */
+void tube_use_same_core(tube_t *t);
 int tube_worker_step(tube_t *t);
 int tube_park(tube_t *t);
 void tube_unpark(tube_t *t);

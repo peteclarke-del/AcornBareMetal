@@ -74,6 +74,12 @@ void tube_own_detach(tube_t *t)
     __atomic_store_n(&t->state, TUBE_WORKER_RUN, __ATOMIC_SEQ_CST);
 }
 
+void tube_use_same_core(tube_t *t)
+{
+    if (!own(t))
+        t->mode = TUBE_RUN_SAME;
+}
+
 static void publish(tube_t *t, uint64_t now)
 {
     __atomic_store_n(&t->pub_now, now, __ATOMIC_RELEASE);
@@ -134,7 +140,7 @@ int tube_worker_step(tube_t *t)
     lag = t->own_target > t->own_cycles ? t->own_target - t->own_cycles : 0;
     if (lag > t->cpu->clock_hz / 1000u) {
         if (!t->was_behind)
-            t->behind_events++;
+            __atomic_store_n(&t->behind_events, t->behind_events + 1u, __ATOMIC_RELAXED);
         t->was_behind = 1;
     } else {
         t->was_behind = 0;

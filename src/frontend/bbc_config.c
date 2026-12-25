@@ -1954,6 +1954,7 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
     tube_t *tube;
     uint8_t *data;
     size_t size = 0;
+    int core = 0;
     int rc;
 
     if (m->tube[0] == '\0')
@@ -1975,8 +1976,9 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
         set.model = config->machine;
         set.ap5 = (m->expansions & ELK_EXP_AP5) != 0u;
         set.core0_extra_k = io->core0_extra_k;
+        set.own_core = io->own_core;
         set.ram_mb = 1024;
-        if (bbc_addon_fits(io->host, &set, addon, NULL) != BBC_ADDON_FITS)
+        if (bbc_addon_fits(io->host, &set, addon, &core) != BBC_ADDON_FITS)
         {
             note(io, "%s not fitted: this board cannot hold it", addon->title);
             return;
@@ -1991,7 +1993,8 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
     }
     memset(&cfg, 0, sizeof(cfg));
     cfg.clock_hz = m->tube_mhz * 1000000u;
-    tube = tube_create(def, m->tube_mhz != 0u ? &cfg : NULL, TUBE_RUN_SAME);
+    tube = tube_create(def, m->tube_mhz != 0u ? &cfg : NULL,
+                       core == 1 ? TUBE_RUN_OWN : TUBE_RUN_SAME);
     rc = tube != NULL ? tube_load_rom(tube, data, size) : -1;
     free(data);
     if (rc != 0)

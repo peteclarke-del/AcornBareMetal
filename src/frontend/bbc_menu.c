@@ -2372,6 +2372,7 @@ static void addon_set(const bbc_menu_t *menu, bbc_addon_set_t *set)
                0u;
     set->core0_extra_k = bbc_cost_options_k(picture_used(menu), scan, bar);
     set->ram_mb = 1024u;
+    set->own_core = option_host(menu).cores > 1u;
 }
 
 /* The second processors offered: built in, for this machine, and held by the

@@ -1003,6 +1003,19 @@ static void test_tube(void)
     CHECK(acorn_machine_tube(m) == NULL);
     acorn_machine_destroy(m);
 
+    /* With a core to spare the 3 MHz part fits a Pi 3, in own mode; the 8 MHz
+     * part still does not. */
+    notes.notes = 0;
+    io.own_core = 1;
+    mm->tube_mhz = 0;
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
+    CHECK(acorn_machine_tube(m) != NULL);
+    CHECK(acorn_machine_tube(m) != NULL && acorn_machine_tube(m)->mode == TUBE_RUN_OWN);
+    acorn_machine_destroy(m);
+    io.own_core = 0;
+    mm->tube_mhz = 8;
+
     /* No client ROM: noted and left out. */
     notes.notes = 0;
     io.host = NULL;

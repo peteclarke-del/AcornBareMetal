@@ -1453,13 +1453,59 @@ static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
 static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
 static bbc_cost_latch_t s_latch = {-1, -1, -1};
 
+/* A parasite in own mode runs from a worker on core 1 while its machine is
+ * the live one. */
+static int s_tube_handle = -1;
+static tube_t *s_tube_run;
+
+static int tube_worker(void *ctx)
+{
+    return tube_worker_step((tube_t *)ctx);
+}
+
+static void tube_wake(void *)
+{
+    bbc_circle_wake_worker();
+}
+
+static void tube_detach(void)
+{
+    if (s_tube_run == nullptr) {
+        return;
+    }
+    tube_own_detach(s_tube_run);
+    bbc_circle_remove_worker(s_tube_handle);
+    s_tube_run = nullptr;
+    s_tube_handle = -1;
+}
+
+static void tube_attach(acorn_machine_t *machine)
+{
+    tube_t *tube = machine != nullptr ? acorn_machine_tube(machine) : nullptr;
+
+    if (tube == nullptr || tube->mode != TUBE_RUN_OWN) {
+        return;
+    }
+    tube_own_attach(tube, tube_wake, nullptr);
+    s_tube_handle = bbc_circle_add_worker_on(1, tube_worker, tube);
+    if (s_tube_handle < 0) {
+        tube_own_detach(tube);
+        tube_use_same_core(tube);
+        log_notice(BBC_NOTICE_MACHINE, "live: no core free for the Tube, running it on core 0");
+        return;
+    }
+    s_tube_run = tube;
+    log_notice(BBC_NOTICE_MACHINE, "live: Tube %s on core 1", tube->def->title);
+}
+
 /* A new machine from the configuration, or nullptr with the reason in
  * s_build_note. */
 static acorn_machine_t *build_machine(const bbc_config_t *config)
 {
     bbc_host_t board = s_host;
     bbc_config_io_t io = {nullptr, card_read, card_note, &board,
-                          bbc_cost_options_k(s_picture, s_scan, s_bar)};
+                          bbc_cost_options_k(s_picture, s_scan, s_bar),
+                          bbc_circle_workers_available()};
     acorn_machine_t *machine =
         acorn_machine_create(bbc_config_model_kind(config->machine));
 
@@ -1852,6 +1898,7 @@ static void apply_config(const bbc_config_t *config)
     (void)flush_mmb();
     (void)flush_nvram();
     bbc_control_set_machine(machine, bbc_config_model_id(config->machine));
+    tube_detach();
     acorn_machine_destroy(s_machine);
     s_machine = machine;
     if (s_tape_wav != nullptr) {
@@ -1859,6 +1906,7 @@ static void apply_config(const bbc_config_t *config)
         bbc_circle_file_close(s_tape_wav);
         s_tape_wav = nullptr;
     }
+    tube_attach(s_machine);
     nvram_rebase();
     s_config = *config;
     display_options();
@@ -3042,6 +3090,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     board_info();
     bbc_boot_status("Building the machine");
     s_machine = build_machine(&s_config);
+    tube_attach(s_machine);
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     bbc_control_set_media(&s_media_ops);
     if (s_machine == nullptr && !have_file) {
@@ -3288,6 +3337,20 @@ void bbc_live_run(const bbc_live_devices &dev)
                      (unsigned)(worst_start % 1000u / 10u), late,
                      sound != nullptr ? sound->take_underruns() : 0u,
                      s_board.build, mhz, celsius);
+            if (s_tube_run != nullptr) {
+                static uint64_t last_cycles;
+                static unsigned last_behind;
+                uint64_t cycles = __atomic_load_n(&s_tube_run->own_cycles, __ATOMIC_RELAXED);
+                unsigned behind = __atomic_load_n(&s_tube_run->behind_events, __ATOMIC_RELAXED);
+                uint64_t us = now - stats_start;
+
+                log_notice(BBC_NOTICE_TIMING, "live: Tube on core 1, %u.%02u MHz, behind %u times",
+                           (unsigned)((cycles - last_cycles) / (us != 0 ? us : 1u)),
+                           (unsigned)((cycles - last_cycles) * 100u / (us != 0 ? us : 1u) % 100u),
+                           behind - last_behind);
+                last_cycles = cycles;
+                last_behind = behind;
+            }
             fields = 0;
             late = 0;
             worst_busy = 0;

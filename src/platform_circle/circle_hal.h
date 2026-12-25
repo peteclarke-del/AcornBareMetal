@@ -142,6 +142,8 @@ typedef int (*bbc_circle_worker_ctx_fn)(void *ctx);
 int bbc_circle_add_worker_on(unsigned core, bbc_circle_worker_ctx_fn fn,
                              void *ctx);
 void bbc_circle_remove_worker(int handle);
+/* Non-zero when the secondary cores are running and workers can be added. */
+int bbc_circle_workers_available(void);
 
 /* Run one platform proof hook.
  * Return 1 for PASS, 0 for FAIL and -1 for NOT RUN. */

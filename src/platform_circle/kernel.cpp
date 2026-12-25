@@ -811,6 +811,15 @@ extern "C" int bbc_circle_add_worker_on(unsigned core,
     return add_worker(core, nullptr, fn, ctx);
 }
 
+extern "C" int bbc_circle_workers_available(void)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    return s_mc_ok;
+#else
+    return 0;
+#endif
+}
+
 extern "C" void bbc_circle_remove_worker(int handle)
 {
 #ifdef ARM_ALLOW_MULTI_CORE

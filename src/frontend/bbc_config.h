@@ -325,6 +325,9 @@ typedef struct
     /* Core 0 load already taken by the display options, in thousands of
      * instructions per field. */
     unsigned core0_extra_k;
+    /* A secondary core can run a parasite; the caller then attaches the
+     * worker to a Tube whose mode is TUBE_RUN_OWN. */
+    int own_core;
 } bbc_config_io_t;
 
 /* Set up a newly created machine from the selected model's ROMs, noting

@@ -173,7 +173,7 @@ menu switches between them.
   run and still hold 50 Hz, the Master's connector (internal or external), and
   the client ROM to boot, chosen from the ROMs the scan recognises as Tube
   client ROMs (the card builder unpacks MAME's `bbc_tube_*.zip` sets from
-  the ROM tree for this). One dim line names what the board left out. The Electron needs
+  the ROM tree for this). A Pi 3 runs a second processor on its own core (core 1), which a Pi 4 or 5 does too when core 0 would be too full; the log shows its speed and how often it fell behind. One dim line names what the board left out. The Electron needs
   the AP5 switched on for a Tube.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
