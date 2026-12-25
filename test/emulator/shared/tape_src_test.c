@@ -387,6 +387,128 @@ static void test_fuzz(void)
     }
 }
 
+/* ---- CSW ---- */
+
+static void csw_header(buf_t *x, int version, unsigned rate, unsigned comp,
+                       unsigned ext)
+{
+    uint8_t h[0x34];
+
+    memset(h, 0, sizeof(h));
+    memcpy(h, "Compressed Square Wave", 22);
+    h[22] = 0x1A;
+    h[23] = (uint8_t)version;
+    x->n = 0;
+    if (version == 1)
+    {
+        h[25] = (uint8_t)rate;
+        h[26] = (uint8_t)(rate >> 8);
+        h[27] = (uint8_t)comp;
+        put(x, h, 0x20);
+    }
+    else
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            h[25 + i] = (uint8_t)(rate >> (8 * i));
+        }
+        h[33] = (uint8_t)comp;
+        h[35] = (uint8_t)ext;
+        put(x, h, 0x34);
+        for (unsigned i = 0; i < ext; i++)
+        {
+            x->b[x->n++] = 0xEE;
+        }
+    }
+}
+
+static void test_csw(void)
+{
+    buf_t x;
+    const uint8_t pulses[] = {1, 2, 0, 0x2C, 0x01, 0, 0, 3};
+    uint8_t z[2 + 5 + sizeof(pulses) + 4] = {0x78, 0x01, 1};
+    tape_src_t *s;
+    uint64_t e;
+    uint64_t last;
+    char err[64] = "";
+
+    /* 8000 samples a second: 2000 ticks a sample. */
+    csw_header(&x, 1, 8000, 1, 0);
+    put(&x, pulses, sizeof(pulses));
+    s = open_buf(&x);
+    CHECK(s != NULL);
+    CHECK(tape_src_peek(s, &e) && e == 2000);
+    CHECK(edge_count(s, &last) == 4 && last == 612000);
+    CHECK(tape_src_length(s) == 612000);
+    tape_src_rewind(s);
+    CHECK(tape_src_peek(s, &e) && e == 2000);
+    tape_src_close(s);
+
+    /* Version 2 with header extension and a zlib stored block. */
+    z[2] = 1;
+    z[3] = sizeof(pulses);
+    z[4] = 0;
+    z[5] = (uint8_t)~sizeof(pulses);
+    z[6] = 0xFF;
+    memcpy(z + 7, pulses, sizeof(pulses));
+    csw_header(&x, 2, 8000, 2, 7);
+    put(&x, z, sizeof(z));
+    s = open_buf(&x);
+    CHECK(s != NULL && edge_count(s, &last) == 4 && last == 612000);
+    tape_src_close(s);
+
+    /* A run length escape cut short ends the tape. */
+    csw_header(&x, 1, 8000, 1, 0);
+    put(&x, pulses, 4);
+    s = open_buf(&x);
+    CHECK(s != NULL && edge_count(s, &last) == 2);
+    tape_src_close(s);
+
+    csw_header(&x, 1, 0, 1, 0);
+    CHECK(tape_src_open(x.b, x.n, err, sizeof(err)) == NULL && err[0] != 0);
+    csw_header(&x, 1, 8000, 3, 0);
+    CHECK(tape_src_open(x.b, x.n, err, sizeof(err)) == NULL);
+    csw_header(&x, 2, 8000, 1, 200);
+    x.n = 0x34 + 100;
+    CHECK(tape_src_open(x.b, x.n, err, sizeof(err)) == NULL);
+    csw_header(&x, 2, 8000, 2, 0);
+    put(&x, "\x78\x00", 2);
+    CHECK(tape_src_open(x.b, x.n, err, sizeof(err)) == NULL);
+    csw_header(&x, 2, 8000, 2, 0);
+    put(&x, "\x78\x01\x03", 3);
+    CHECK(tape_src_open(x.b, x.n, err, sizeof(err)) == NULL);
+    csw_header(&x, 3, 8000, 1, 0);
+    CHECK(tape_src_open(x.b, x.n, err, sizeof(err)) == NULL);
+
+    /* Cut at every length and change every byte. */
+    csw_header(&x, 2, 8000, 2, 7);
+    put(&x, z, sizeof(z));
+    for (size_t cut = 0; cut <= x.n; cut++)
+    {
+        s = tape_src_open(x.b, cut, NULL, 0);
+        if (s != NULL)
+        {
+            (void)edge_count(s, &last);
+            tape_src_close(s);
+        }
+    }
+    for (size_t i = 0; i < x.n; i++)
+    {
+        for (unsigned v = 0; v < 256; v += 51)
+        {
+            buf_t y = x;
+
+            y.b[i] = (uint8_t)v;
+            s = open_buf(&y);
+            if (s != NULL)
+            {
+                (void)edge_count(s, &last);
+                tape_src_close(s);
+            }
+        }
+    }
+}
+
 int main(void)
 {
     test_capture();
@@ -398,6 +520,7 @@ int main(void)
     test_gzip();
     test_rewind_and_blocks();
     test_fuzz();
+    test_csw();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

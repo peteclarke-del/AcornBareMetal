@@ -2,6 +2,7 @@
 
 #include "inflate.h"
 #include "tape.h"
+#include "tape_csw.h"
 #include "tape_uef.h"
 
 #include <stdlib.h>
@@ -12,7 +13,8 @@
 typedef enum
 {
     SRC_CAPTURE,
-    SRC_UEF
+    SRC_UEF,
+    SRC_CSW
 } src_kind_t;
 
 struct tape_src
@@ -27,6 +29,7 @@ struct tape_src
     /* UEF: the decoded file and the generator over it. */
     uint8_t *file;
     tape_uef_t uef;
+    tape_csw_t csw;
     int have_edge;
     int ended;
     uint64_t edge;
@@ -46,6 +49,41 @@ static void set_err(char *err, size_t errcap, const char *text)
         }
         err[i] = '\0';
     }
+}
+
+static int next_edge(tape_src_t *src, uint64_t *edge)
+{
+    return src->kind == SRC_CSW ? tape_csw_next(&src->csw, edge)
+                                : tape_uef_next(&src->uef, edge);
+}
+
+static tape_src_t *open_csw(uint8_t *file, size_t size, char *err,
+                            size_t errcap)
+{
+    tape_src_t *src = (tape_src_t *)calloc(1, sizeof(*src));
+    tape_csw_t dry;
+    uint64_t t;
+
+    if (src == NULL)
+    {
+        free(file);
+        set_err(err, errcap, "Out of memory");
+        return NULL;
+    }
+    src->kind = SRC_CSW;
+    src->file = file;
+    if (tape_csw_init(&src->csw, file, size, err, errcap) != 0)
+    {
+        tape_src_close(src);
+        return NULL;
+    }
+    dry = src->csw;
+    dry.owned = NULL;
+    while (tape_csw_next(&dry, &t))
+    {
+        src->length = t;
+    }
+    return src;
 }
 
 static tape_src_t *open_uef(uint8_t *file, size_t size, char *err,
@@ -115,8 +153,10 @@ tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
         data = file;
         size = file_len;
     }
-    if (tape_uef_check(data, size))
+    if (tape_uef_check(data, size) || tape_csw_check(data, size))
     {
+        int csw = tape_csw_check(data, size);
+
         if (file == NULL)
         {
             file = (uint8_t *)malloc(size);
@@ -127,7 +167,8 @@ tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
             }
             memcpy(file, data, size);
         }
-        return open_uef(file, size, err, errcap);
+        return csw ? open_csw(file, size, err, errcap)
+                   : open_uef(file, size, err, errcap);
     }
     {
         tape_src_t *src = open_capture(data, size, err, errcap);
@@ -142,6 +183,7 @@ void tape_src_close(tape_src_t *src)
     if (src != NULL)
     {
         free(src->edges);
+        tape_csw_free(&src->csw);
         free(src->file);
         free(src);
     }
@@ -164,7 +206,7 @@ int tape_src_peek(tape_src_t *src, uint64_t *edge)
     }
     if (!src->have_edge && !src->ended)
     {
-        if (tape_uef_next(&src->uef, &src->edge))
+        if (next_edge(src, &src->edge))
         {
             src->have_edge = 1;
         }
@@ -217,6 +259,10 @@ void tape_src_rewind(tape_src_t *src)
     {
         tape_uef_rewind(&src->uef);
     }
+    else if (src->kind == SRC_CSW)
+    {
+        tape_csw_rewind(&src->csw);
+    }
 }
 
 uint64_t tape_src_position(const tape_src_t *src)
@@ -225,7 +271,7 @@ uint64_t tape_src_position(const tape_src_t *src)
     {
         return 0;
     }
-    if (src->kind == SRC_UEF)
+    if (src->kind != SRC_CAPTURE)
     {
         return src->last;
     }
@@ -238,7 +284,7 @@ uint64_t tape_src_length(const tape_src_t *src)
     {
         return 0;
     }
-    if (src->kind == SRC_UEF)
+    if (src->kind != SRC_CAPTURE)
     {
         return src->length;
     }

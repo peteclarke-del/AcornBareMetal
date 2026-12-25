@@ -178,6 +178,7 @@ OBJS := \\
 	src/emulator/shared/tape.o \\
 	src/emulator/shared/tape_src.o \\
 	src/emulator/shared/tape_uef.o \\
+	src/emulator/shared/tape_csw.o \\
 	src/emulator/shared/inflate.o \\
 	src/emulator/electron/elk_ula.o \\
 	src/emulator/electron/elk_tape.o \\
