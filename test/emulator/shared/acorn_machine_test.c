@@ -211,6 +211,9 @@ static void test_tube_fit(bbc_model_t model)
     CHECK(acorn_machine_tube(m) == NULL);
     CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFEE0, &v, 1) == 0);
     CHECK(v >= 0xFE);
+
+    /* A Tube fitted after the machine has run takes the same path. */
+    CHECK(pc_after(m, 0xFE4D, 300) != 0);
     acorn_machine_set_tube(m, t, 0);
     CHECK(acorn_machine_tube(m) == t);
 
@@ -239,6 +242,7 @@ static void test_tube_fit(bbc_model_t model)
     }
     acorn_machine_set_tube(m, NULL, 0);
     CHECK(acorn_machine_tube(m) == NULL);
+    CHECK(pc_after(m, 0xFE4D, 300) != 0);
     acorn_machine_destroy(m);
 }
 
