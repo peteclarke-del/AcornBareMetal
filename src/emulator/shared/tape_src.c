@@ -4,6 +4,7 @@
 #include "tape.h"
 #include "tape_csw.h"
 #include "tape_uef.h"
+#include "tape_wav.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +15,8 @@ typedef enum
 {
     SRC_CAPTURE,
     SRC_UEF,
-    SRC_CSW
+    SRC_CSW,
+    SRC_WAV
 } src_kind_t;
 
 struct tape_src
@@ -30,6 +32,8 @@ struct tape_src
     uint8_t *file;
     tape_uef_t uef;
     tape_csw_t csw;
+    tape_wav_t wav;
+    size_t file_len;
     int have_edge;
     int ended;
     uint64_t edge;
@@ -53,8 +57,60 @@ static void set_err(char *err, size_t errcap, const char *text)
 
 static int next_edge(tape_src_t *src, uint64_t *edge)
 {
+    if (src->kind == SRC_WAV)
+    {
+        return tape_wav_next(&src->wav, edge);
+    }
     return src->kind == SRC_CSW ? tape_csw_next(&src->csw, edge)
                                 : tape_uef_next(&src->uef, edge);
+}
+
+static int read_memory(void *ctx, uint64_t offset, void *buf, size_t len)
+{
+    const tape_src_t *src = (const tape_src_t *)ctx;
+
+    if (offset > src->file_len || len > src->file_len - offset)
+    {
+        return -1;
+    }
+    memcpy(buf, src->file + offset, len);
+    return 0;
+}
+
+static tape_src_t *open_wav(uint8_t *file, size_t size, tape_wav_read_fn read,
+                            void *ctx, uint64_t file_size, char *err,
+                            size_t errcap)
+{
+    tape_src_t *src = (tape_src_t *)calloc(1, sizeof(*src));
+
+    if (src == NULL)
+    {
+        free(file);
+        set_err(err, errcap, "Out of memory");
+        return NULL;
+    }
+    src->kind = SRC_WAV;
+    src->file = file;
+    src->file_len = size;
+    if (read == NULL)
+    {
+        read = read_memory;
+        ctx = src;
+        file_size = size;
+    }
+    if (tape_wav_open(&src->wav, read, ctx, file_size, err, errcap) != 0)
+    {
+        tape_src_close(src);
+        return NULL;
+    }
+    src->length = tape_wav_duration(&src->wav);
+    return src;
+}
+
+tape_src_t *tape_src_open_stream(tape_wav_read_fn read, void *ctx,
+                                 uint64_t size, char *err, size_t errcap)
+{
+    return open_wav(NULL, 0, read, ctx, size, err, errcap);
 }
 
 static tape_src_t *open_csw(uint8_t *file, size_t size, char *err,
@@ -153,7 +209,8 @@ tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
         data = file;
         size = file_len;
     }
-    if (tape_uef_check(data, size) || tape_csw_check(data, size))
+    if (tape_uef_check(data, size) || tape_csw_check(data, size) ||
+        tape_wav_check(data, size))
     {
         int csw = tape_csw_check(data, size);
 
@@ -166,6 +223,10 @@ tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
                 return NULL;
             }
             memcpy(file, data, size);
+        }
+        if (tape_wav_check(data, size))
+        {
+            return open_wav(file, size, NULL, NULL, 0, err, errcap);
         }
         return csw ? open_csw(file, size, err, errcap)
                    : open_uef(file, size, err, errcap);
@@ -258,6 +319,10 @@ void tape_src_rewind(tape_src_t *src)
     if (src->kind == SRC_UEF)
     {
         tape_uef_rewind(&src->uef);
+    }
+    else if (src->kind == SRC_WAV)
+    {
+        tape_wav_rewind(&src->wav);
     }
     else if (src->kind == SRC_CSW)
     {
