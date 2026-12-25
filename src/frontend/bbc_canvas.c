@@ -1,5 +1,7 @@
 #include "bbc_canvas.h"
 
+#include "bbc_statusbar.h"
+
 #include <string.h>
 
 void bbc_canvas_frame(uint8_t *canvas, const bbc_frame_t *frame)
@@ -127,6 +129,32 @@ void bbc_canvas_panel(uint8_t *canvas,
                                            ? BBC_CANVAS_INK(cell)
                                            : BBC_CANVAS_PAPER(cell));
                 }
+            }
+        }
+    }
+}
+
+void bbc_canvas_statusbar(uint8_t *canvas, const bbc_status_cells_t *cells,
+                          bbc_canvas_glyph_fn glyph, void *context)
+{
+    uint8_t *top = canvas + (size_t)(BBC_CANVAS_HEIGHT -
+                                     BBC_CANVAS_GLYPH_HEIGHT) *
+                                BBC_CANVAS_WIDTH;
+    uint8_t paper = (uint8_t)BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT);
+
+    for (unsigned y = 0; y < BBC_CANVAS_GLYPH_HEIGHT; y++)
+    {
+        uint8_t *row = top + (size_t)y * BBC_CANVAS_WIDTH;
+
+        for (unsigned col = 0; col < BBC_STATUS_COLS; col++)
+        {
+            uint8_t ink = (uint8_t)BBC_CANVAS_INK(
+                bbc_statusbar_ink(cells->attr[col]));
+
+            for (unsigned x = 0; x < BBC_CANVAS_GLYPH_WIDTH; x++)
+            {
+                row[col * BBC_CANVAS_GLYPH_WIDTH + x] =
+                    glyph(context, cells->ch[col], x, y) ? ink : paper;
             }
         }
     }

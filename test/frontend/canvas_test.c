@@ -58,6 +58,38 @@ static void test_frame(void)
     free(frame);
 }
 
+static int block_glyph(void *context, char c, unsigned x, unsigned y)
+{
+    (void)context;
+    (void)x;
+    (void)y;
+    return c != ' ';
+}
+
+/* The bar takes the bottom 16 rows and nothing above them. */
+static void test_statusbar(void)
+{
+    static uint8_t canvas[BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT];
+    bbc_status_cells_t cells;
+
+    memset(canvas, 5, sizeof(canvas));
+    memset(cells.ch, ' ', sizeof(cells.ch));
+    memset(cells.attr, BBC_STATUS_ATTR_TEXT, sizeof(cells.attr));
+    cells.ch[0] = 'P';
+    cells.attr[0] = BBC_STATUS_ATTR_ON;
+    cells.ch[79] = 'W';
+    cells.attr[79] = BBC_STATUS_ATTR_WRITE;
+    bbc_canvas_statusbar(canvas, &cells, block_glyph, NULL);
+    CHECK(AT(canvas, 0, 495) == 5 && AT(canvas, 639, 495) == 5);
+    CHECK(AT(canvas, 0, 496) == BBC_CANVAS_INK(2));
+    CHECK(AT(canvas, 7, 511) == BBC_CANVAS_INK(2));
+    CHECK(AT(canvas, 8, 496) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, 631, 500) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, 632, 500) == BBC_CANVAS_INK(3));
+    CHECK(AT(canvas, 639, 511) == BBC_CANVAS_INK(3));
+    CHECK(AT(canvas, 320, 503) == BBC_CANVAS_PAPER(0));
+}
+
 static void test_palette(void)
 {
     uint32_t p[BBC_CANVAS_COLOURS];
@@ -133,6 +165,7 @@ int main(void)
 {
     test_frame();
     test_palette();
+    test_statusbar();
     test_menu();
     if (failures != 0) {
         printf("canvas: %d failures\n", failures);

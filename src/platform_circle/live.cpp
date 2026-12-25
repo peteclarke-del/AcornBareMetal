@@ -121,6 +121,7 @@ static bbc_fps_t s_fps;
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
 static bbc_status_cells_t s_bar_cells;
+static int s_bar_shown; /* the bar is up on the remote display too */
 static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
 static int s_paste_cr; /* the last pasted byte was CR, across chunks */
 static unsigned s_remote_key_wait; /* fields before the next viewer key */
@@ -1903,6 +1904,10 @@ static void remote_canvas(void)
     }
     if (serving && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
         bbc_canvas_frame(s_canvas, &s_frame);
+        if (!s_menu_open && s_machine != nullptr && s_bar_shown) {
+            bbc_canvas_statusbar(s_canvas, &s_bar_cells, canvas_glyph,
+                                 &s_canvas_font);
+        }
         if (!s_menu_open && s_machine != nullptr &&
             s_config.show_fps) {
             bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
@@ -2688,6 +2693,7 @@ static const bbc_status_cells_t *status_bar(int *changed)
         was_shown = shown;
         *changed = 1;
     }
+    s_bar_shown = shown;
     if (!shown) {
         return nullptr;
     }
@@ -2940,6 +2946,8 @@ void bbc_live_run(const bbc_live_devices &dev)
 
             if (s_config.statusbar != BBC_STATUSBAR_OFF) {
                 bar = status_bar(&bar_changed);
+            } else {
+                s_bar_shown = 0;
             }
             if (s_overlay_open) {
                 /* The picture below the overlay stays as it was. */

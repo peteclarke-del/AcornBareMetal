@@ -1132,6 +1132,33 @@ display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
 is not supported there.
 
+**Status bar.** `statusbar = off`, `on` or `activity` (default off) turns on
+one row of lights along the bottom of the screen, on HDMI and on the remote
+display. `acorn_machine_status()` reads the front panel from state the
+machine already keeps, with no side effects: the lock LEDs (the BBC latch
+bits 6 and 7, active low; the Electron's caps LED), the cassette motor and
+tape position, each fitted drive's motor, head track and side, and the card.
+The disc controllers and the SD card count the data bytes or blocks they
+move; `bbc_status_update()` turns a change of count into a light that stays
+lit for 120 ms, so a one sector read is seen. `bbc_status_cells()` lays the
+reading out as 80 text cells, each with an attribute, and both back ends draw
+from that one row. A machine shows only what it has: the Electron has no
+shift light, and drives only with a Plus 3.
+
+On HDMI, `bbc_statusbar_layout()` puts the row at the bottom edge, 16 rows
+high (32 on screens 1440 wide or more). If the picture leaves less room than
+that it moves up as far as it can; a picture that fills the screen (stretch,
+or 576 lines) is covered at its bottom edge instead. The presenter skips the
+rows under the bar and redraws the bar only when its cells change or the
+screen was cleared. Notices sit above the bar. The remote display is a fixed
+640x512 canvas that the 4:3 picture fills, and a viewer may ignore a size
+change, so the bar is drawn over the canvas's last 16 rows: source lines 248
+to 255 of a full height mode, the bottom character row. With the bar off the
+canvas is as before. `activity` shows the bar while a drive, the tape motor
+or the card is lit and for 2 s after, then clears it. The bar is not a
+notice and the notice levels do not silence it. It is hidden while the menu
+or the keyboard overlay is up.
+
 **Cost of the display options.** `src/frontend/bbc_host.c` describes the
 board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges
 whether it holds 50 Hz with an option on. Units are thousands of AArch64
