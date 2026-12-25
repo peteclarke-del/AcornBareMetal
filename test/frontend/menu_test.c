@@ -383,6 +383,10 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(bbc_menu_config(&menu)->model[menu.edit.machine].music5000 == 1);
 
+    go("BeebSID");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(bbc_menu_config(&menu)->model[menu.edit.machine].beebsid == 1);
+
     /* The hard disc page names the image chosen for a drive. */
     open_menu();
     choose("Expansions");

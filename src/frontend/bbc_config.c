@@ -3,6 +3,7 @@
 #include "elk_sd.h"
 #include "bus_jim.h"
 #include "bus_music5000.h"
+#include "bus_beebsid.h"
 #include "tube_cpu.h"
 #include "tube_run.h"
 
@@ -779,6 +780,10 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     {
         return parse_remote(value, &m->music5000);
     }
+    if (strcmp(key, "bus_beebsid") == 0)
+    {
+        return parse_remote(value, &m->beebsid);
+    }
     if (strcmp(key, "music5000_gain") == 0)
     {
         int g = atoi(value);
@@ -1161,6 +1166,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
                 (void)bbc_snprintf(g, sizeof(g), "%u", m->music5000_gain);
                 put(&t, "music5000_gain = %s%s\n", g, "");
             }
+        }
+        if (m->beebsid != 0)
+        {
+            put(&t, "bus_beebsid = %s%s\n", "on", "");
         }
         if (order[i] == BBC_MODEL_ELECTRON && m->ap5_narrow != 0)
         {
@@ -2246,6 +2255,42 @@ static int fit_music5000(const bbc_config_t *config, bus1m_t *bus,
     return 1;
 }
 
+/* Fit BeebSID. Returns 1 when it is on the bus. */
+static int fit_beebsid(const bbc_config_t *config, bus1m_t *bus,
+                       const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    bbc_addon_set_t set;
+    bus_beebsid_t *sid;
+    bus1m_device_t dev;
+
+    memset(&set, 0, sizeof(set));
+    set.model = config->machine;
+    set.ap5 = (m->expansions & ELK_EXP_AP5) != 0u;
+    set.ram_mb = 1024;
+    if (io->host != NULL &&
+        bbc_addon_fits(io->host, &set, bbc_addon_find("bus.beebsid"), NULL) !=
+            BBC_ADDON_FITS)
+    {
+        note(io, "%s not fitted: this board cannot hold it", "BeebSID");
+        return 0;
+    }
+    sid = bus_beebsid_create();
+    if (sid == NULL)
+    {
+        note(io, "%s not fitted: out of memory", "BeebSID");
+        return 0;
+    }
+    bus_beebsid_device(sid, &dev);
+    if (bus1m_add(bus, &dev) < 0)
+    {
+        bus_beebsid_destroy(sid);
+        note(io, "%s not fitted: the bus cannot hold it", "BeebSID");
+        return 0;
+    }
+    return 1;
+}
+
 /* Fit the 1 MHz bus devices the model asks for. */
 static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
                       const bbc_config_io_t *io)
@@ -2255,12 +2300,14 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
     int disc = 0;
     int jim_ok = 0;
     int music_ok = 0;
+    int sid_ok = 0;
 
     for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
     {
         disc |= m->hd_image[u][0] != '\0';
     }
-    if (m->jim_ram_mb == 0u && !disc && m->music5000 == 0)
+    if (m->jim_ram_mb == 0u && !disc && m->music5000 == 0 &&
+        m->beebsid == 0)
     {
         return;
     }
@@ -2315,6 +2362,11 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
     {
         music_ok = fit_music5000(config, bus, io);
     }
+    if (m->beebsid != 0)
+    {
+        sid_ok = fit_beebsid(config, bus, io);
+    }
+    music_ok |= sid_ok;
     if (disc && fit_harddisc(m, bus, io) == 0 && !jim_ok && !music_ok)
     {
         bus1m_destroy(bus);

@@ -178,6 +178,8 @@ menu switches between them.
   Below it a 1 MHz bus group fits JIM RAM of 1 to 16 MB, paged through &FCFE and
   &FCFF into the &FD00 window; the Electron's bus sits behind the AP5, which
   can be set to pass only the narrow window of ranges some boards decode.
+  BeebSID (`bus_beebsid = on`) puts a SID chip at &FC20 to &FC3F, played by
+  FastSID.
   The Music 5000 synthesiser (`bus_music5000 = on`, `music5000_gain`) answers
   JIM pages &30 to &3F, ahead of any JIM RAM, and plays in stereo through the
   same mix.

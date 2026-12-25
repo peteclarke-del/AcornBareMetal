@@ -42,6 +42,7 @@
  *                         .dsc geometry file beside each if there is one)
  *   bus_music5000 = on   (the Music 5000 synth in JIM pages &30 to &3F)
  *   music5000_gain = 5   (output gain, 1 to 256; 5 if left out)
+ *   bus_beebsid = on     (a SID chip at &FC20 to &FC3F)
  *   ap5_bus = narrow     (Electron only: the AP5 passes wide, the default, or
  *                         narrow, a few ranges of the 1 MHz bus)
  *
@@ -138,6 +139,8 @@ typedef struct
     /* The Music 5000, and its output gain (0 for the default). */
     int music5000;
     unsigned music5000_gain;
+    /* BeebSID, a SID chip on the 1 MHz bus. */
+    int beebsid;
     /* ADFS hard disc images on the SCSI adapter, one per logical unit. */
     char hd_image[BBC_CONFIG_HD_UNITS][BBC_CONFIG_PATH_MAX];
 } bbc_config_model_t;

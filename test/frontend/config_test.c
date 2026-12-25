@@ -980,6 +980,7 @@ static void test_tube(void)
     mm->jim_ram_mb = 4;
     mm->music5000 = 1;
     mm->music5000_gain = 9;
+    mm->beebsid = 1;
     a.model[BBC_MODEL_ELECTRON].ap5_narrow = 1;
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(n > 0);
@@ -992,6 +993,7 @@ static void test_tube(void)
     CHECK(b.model[BBC_MODEL_MASTER128].jim_ram_mb == 4u);
     CHECK(b.model[BBC_MODEL_MASTER128].music5000 == 1 &&
           b.model[BBC_MODEL_MASTER128].music5000_gain == 9u);
+    CHECK(b.model[BBC_MODEL_MASTER128].beebsid == 1);
     CHECK(bbc_config_parse(&b, "[master128]\nmusic5000_gain = 300\n", 33) == 1);
     CHECK(b.model[BBC_MODEL_ELECTRON].ap5_narrow == 1);
     CHECK(bbc_config_parse(&b, "[master128]\nbus_jim_ram_mb = 17\n", 32) == 1);
