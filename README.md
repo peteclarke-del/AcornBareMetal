@@ -57,6 +57,51 @@ None of this exists yet.
 - A status bar, and an overclock mode.
 - A "super Electron" beyond anything Acorn made.
 
+## Quick start
+
+1. Get the ROMs. Put the ones you own in a folder, sorted by machine as
+   described in [the user guide](docs/user-guide.md#roms-and-the-card-contents).
+   A Model B needs the operating system, BASIC, the DFS ROM and the teletext
+   character ROM; the other machines have their own sets.
+2. Build a card. Either run the graphical installer, `installer/acorn-pi-installer`,
+   or the command line builder:
+
+   ```sh
+   tools/make_card.py --list                  # find the card
+   tools/make_card.py --device /dev/sdX --roms path/to/roms
+   ```
+
+   Without `--device` it writes `build/acorn-card.img` for Raspberry Pi Imager.
+   It needs the Circle toolchain to build the kernels the first time; see
+   [building and testing](docs/development.md#building-and-testing).
+3. Put the card in the Pi, connect HDMI0 (the socket beside the USB-C power
+   input on a Pi 4) and a USB keyboard, and power up. The owl boot screen
+   shows for at least four seconds, then the machine starts.
+4. Press F11 for the menu. Change the machine, ROMs and drives there, then
+   save the settings.
+
+With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
+[Network](#network).
+
+## Using it
+
+- Machines: choose the model under Machine, then Apply and reset. A new card
+  starts as a Model B with DFS and 32 KB.
+- Discs: put `.ssd`, `.dsd`, `.adf` or `.adl` images under `software/discs/`.
+  The menu's Disc drives page attaches them to drive 0 or 1 and sets write
+  protect. Changes reach the card about two seconds after the last write.
+- MMFS: a `BEEB.MMB` container under `software/mmc/` serves its discs
+  through the user port. `tools/make_mmb.py` builds one from `.ssd` images.
+- Tapes: the Cassette tape row inserts an image from `software/tapes/`. Only
+  the project's own text capture format is read.
+- Display: Picture size and Scanlines on the Display and remote page. Rows the
+  board cannot hold are greyed with the reason.
+- Keyboard: F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are BREAK, End is
+  COPY, F11 or Alt+M opens the menu.
+
+Every setting, its `acorn.ini` key and its default are in the
+[user guide](docs/user-guide.md).
+
 ## Supported boards
 
 One card boots every supported board; the firmware picks the kernel for the
