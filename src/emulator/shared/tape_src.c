@@ -39,6 +39,7 @@ struct tape_src
     uint64_t edge;
     uint64_t last;
     uint64_t length;
+    int measured;
 };
 
 static void set_err(char *err, size_t errcap, const char *text)
@@ -117,8 +118,6 @@ static tape_src_t *open_csw(uint8_t *file, size_t size, char *err,
                             size_t errcap)
 {
     tape_src_t *src = (tape_src_t *)calloc(1, sizeof(*src));
-    tape_csw_t dry;
-    uint64_t t;
 
     if (src == NULL)
     {
@@ -128,16 +127,11 @@ static tape_src_t *open_csw(uint8_t *file, size_t size, char *err,
     }
     src->kind = SRC_CSW;
     src->file = file;
+    src->file_len = size;
     if (tape_csw_init(&src->csw, file, size, err, errcap) != 0)
     {
         tape_src_close(src);
         return NULL;
-    }
-    dry = src->csw;
-    dry.owned = NULL;
-    while (tape_csw_next(&dry, &t))
-    {
-        src->length = t;
     }
     return src;
 }
@@ -146,8 +140,6 @@ static tape_src_t *open_uef(uint8_t *file, size_t size, char *err,
                             size_t errcap)
 {
     tape_src_t *src = (tape_src_t *)calloc(1, sizeof(*src));
-    tape_uef_t dry;
-    uint64_t t;
 
     if (src == NULL)
     {
@@ -157,19 +149,13 @@ static tape_src_t *open_uef(uint8_t *file, size_t size, char *err,
     }
     src->kind = SRC_UEF;
     src->file = file;
+    src->file_len = size;
     if (tape_uef_init(&src->uef, file, size) != 0)
     {
         tape_src_close(src);
         set_err(err, errcap, "Not a tape");
         return NULL;
     }
-    dry = src->uef;
-    while (tape_uef_next(&dry, &t))
-    {
-        src->length = t;
-    }
-    src->uef.note_count = dry.note_count;
-    memcpy(src->uef.notes, dry.notes, sizeof(src->uef.notes));
     return src;
 }
 
@@ -343,6 +329,51 @@ uint64_t tape_src_position(const tape_src_t *src)
     return src->next != 0 ? src->edges[src->next - 1u] : 0;
 }
 
+/* Length and chunk notes need a pass over the whole tape, so they are worked
+ * out when first asked for, not when the tape goes in the deck. */
+static void measure(const tape_src_t *csrc)
+{
+    tape_src_t *src = (tape_src_t *)csrc;
+    uint64_t t;
+
+    if (src->measured)
+    {
+        return;
+    }
+    src->measured = 1;
+    if (src->kind == SRC_UEF)
+    {
+        tape_uef_t dry;
+
+        if (tape_uef_init(&dry, src->file, src->file_len) != 0)
+        {
+            return;
+        }
+        while (tape_uef_next(&dry, &t))
+        {
+            src->length = t;
+        }
+        src->uef.note_count = dry.note_count;
+        memcpy(src->uef.notes, dry.notes, sizeof(src->uef.notes));
+    }
+    else if (src->kind == SRC_CSW)
+    {
+        tape_csw_t dry;
+        char err[32];
+
+        if (tape_csw_init(&dry, src->file, src->file_len, err,
+                          sizeof(err)) != 0)
+        {
+            return;
+        }
+        while (tape_csw_next(&dry, &t))
+        {
+            src->length = t;
+        }
+        tape_csw_free(&dry);
+    }
+}
+
 uint64_t tape_src_length(const tape_src_t *src)
 {
     if (src == NULL)
@@ -351,6 +382,7 @@ uint64_t tape_src_length(const tape_src_t *src)
     }
     if (src->kind != SRC_CAPTURE)
     {
+        measure(src);
         return src->length;
     }
     return src->count != 0 ? src->edges[src->count - 1u] : 0;
@@ -375,7 +407,12 @@ unsigned tape_src_block(const tape_src_t *src, unsigned *total)
 
 int tape_src_note(const tape_src_t *src, unsigned index, unsigned *chunk_id)
 {
-    if (src == NULL || src->kind != SRC_UEF || index >= src->uef.note_count)
+    if (src == NULL || src->kind != SRC_UEF)
+    {
+        return 0;
+    }
+    measure(src);
+    if (index >= src->uef.note_count)
     {
         return 0;
     }

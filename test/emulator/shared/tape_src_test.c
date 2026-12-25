@@ -354,6 +354,54 @@ static void test_rewind_and_blocks(void)
     tape_src_close(s);
 }
 
+/* Every data chunk kind counts as a block. */
+static void test_block_kinds(void)
+{
+    buf_t x;
+    uint8_t ff = 0xFF;
+    uint8_t d8n1[4] = {8, 'N', 1, 0x55};
+    uint8_t expl[2] = {0x04, 0xFF};
+    tape_src_t *s;
+    unsigned total;
+
+    uef_start(&x);
+    chunk(&x, 0x0100, &ff, 1);
+    chunk(&x, 0x0104, d8n1, 4);
+    chunk(&x, 0x0102, expl, 2);
+    s = open_buf(&x);
+    CHECK(s != NULL && tape_src_block(s, &total) == 0 && total == 3);
+    tape_src_close(s);
+}
+
+/* The base frequency is taken from 600 to 2400 Hz inclusive; outside that the
+ * chunk is skipped and noted. */
+static void test_baud_range(void)
+{
+    static const uint8_t hz[4][4] = {{0x00, 0xC0, 0x15, 0x44},
+                                     {0x00, 0x00, 0x16, 0x44},
+                                     {0x00, 0x00, 0x16, 0x45},
+                                     {0x00, 0x10, 0x16, 0x45}};
+    static const int taken[4] = {0, 1, 1, 0};
+
+    for (int i = 0; i < 4; i++)
+    {
+        buf_t x;
+        tape_src_t *s;
+        unsigned id = 0;
+
+        uef_start(&x);
+        chunk(&x, 0x0113, hz[i], 4);
+        s = open_buf(&x);
+        CHECK(s != NULL);
+        CHECK((tape_src_note(s, 0, &id) == 0) == (taken[i] != 0));
+        if (!taken[i])
+        {
+            CHECK(id == 0x0113u);
+        }
+        tape_src_close(s);
+    }
+}
+
 /* Cut a UEF at every length and change every byte: no crash, no hang. */
 static void test_fuzz(void)
 {
@@ -556,6 +604,8 @@ int main(void)
     test_unknown_and_damage();
     test_gzip();
     test_rewind_and_blocks();
+    test_block_kinds();
+    test_baud_range();
     test_fuzz();
     test_csw();
     if (failures != 0)
