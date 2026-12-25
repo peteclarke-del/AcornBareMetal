@@ -182,3 +182,134 @@ card row of the menu shows "NOT SAVED", the log names it, and the Pi keeps
 trying. A card that cannot be saved stays in place until it can be.
 `tools/make_mmb.py` builds a container from `.ssd` images; it will not
 replace an existing file without `--force`.
+
+## Machines and the menu
+
+Four machines run: the BBC Model B, the default, the B+ 64K, the Master 128
+and the Electron. All run on the PC and in the Pi image, where the run-time
+menu switches between them.
+
+- The CPU is the vendored qe6502 core, an NMOS 6502 for the Model B and B+
+  and a 65C12 for the Master. The real MOS 1.20, MOS 2.00 and MOS 3.20 boot
+  to the BASIC prompt.
+- The CRTC and Video ULA drive a field renderer that draws every screen mode,
+  MODE 7 through an SAA5050 model.
+- The System VIA carries the keyboard matrix. On the Pi a USB keyboard types
+  on it, mapped by position on a UK layout.
+- Every sideways slot takes a ROM or RAM, and cartridge ROMs and the ROM
+  filing system work.
+- Cassette tapes load and save at 1200 and 300 baud through the serial ULA
+  and ACIA, with carrier detect and motor control. Tapes are the project's
+  own text capture; UEF is still to come. The menu (Disc drives, Cassette
+  tape) inserts an image from `software/tapes/`, rewinds it and ejects it
+  at once on all four machines; `tape = path` in `acorn.ini` keeps it between
+  runs and an applied machine starts with it in the deck.
+- RS423 runs through the 6850 ACIA at the line rate, with interrupts and
+  flow control.
+- The User VIA drives the printer port (strobe, acknowledge and busy) and the
+  user port, with its timers and interrupts.
+- The Model B has its Intel 8271, so DFS 1.20 reads, writes and formats .ssd
+  and .dsd images.
+- The B+ has its 20 KB shadow screen, selected through &FE34 and reached by
+  the MOS VDU code, so shadow modes (MODE 128 to 135) leave HIMEM at &8000.
+  Bit 7 of ROMSEL pages its 12 KB of extra RAM in at &8000. Acorn's WD1770
+  interface at &FE80 runs 1770 DFS 2.23 on .ssd and .dsd images.
+- The Master has its memory map (ROMSEL, ACCCON, shadow RAM, ANDY, HAZEL and
+  LYNNE), RTC/CMOS and WD1770. DFS 2.24 works on .ssd and .dsd images and
+  ADFS 2.03 on .adf and .adl, saving, cataloguing and loading.
+- The Electron has OS 1.00 and BASIC 2 booting, with the ULA's modes 0 to
+  6, the RAM contention that slows the CPU, its keyboard, interrupts and
+  one-channel sound. Put the 32 KB OS and BASIC image on the card as
+  `ELECTRON.ROM` and choose "Acorn Electron" in the menu. The Plus 3's
+  WD1770 runs ADFS on .adf and .adl images. The Plus 1 gives
+  the analogue joystick ADC, the printer port and two cartridge sockets.
+  Cassette loads and saves through the ULA at 1200 baud. The Slogger
+  Master RAM Board (normal, turbo and 64K shadow) and the OSTC give 2 MHz RAM
+  as the real boards do; "Unrestricted 2 MHz" in the menu is not real
+  hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
+  SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot);
+  its Tube connector reads as empty.
+- The three BBC models have the SN76489 sound chip on the System VIA, producing 48
+  kHz audio, 960 samples a field.
+- On the Pi the machine runs in real time from ROMs on the SD card, drawn to
+  the screen with its sound on HDMI, and disc images on the card are written
+  back after changes. QEMU has no HDMI audio, so it runs silent there.
+- F11 opens the run-time menu over the paused machine. It picks the machine
+  and its ROM and RAM slots, browses the SD card for disc images and an MMB
+  file, sets write protect, turns on the Electron's expansions and turbo
+  boards, presses BREAK or powers the machine off and on, turns the frame
+  rate counter and the remote display on and off, and saves the settings to
+  `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
+  drives, ROMs and RAM, Expansions, Reset, Display and remote, and Settings
+  management, which saves the settings, loads the saved ones again, or
+  restores the defaults on a second Enter and keeps the network settings. It looks and works like the VICE text menu: a title
+  bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
+  box on switches. Up and Down move and wrap, a letter jumps to the next row
+  that starts with it, Enter or Right opens a row or flips a switch, Left or
+  Backspace goes up a page on every page, and Esc or F11 closes the menu from any page. A keyboard with no
+  F11, such as a real BBC or Electron keyboard, uses Alt+M or holds BREAK
+  for two seconds, which opens the menu and, held again, closes it. BREAK
+  holds the machine still while it is down: a short press resets it on
+  release (SHIFT+BREAK and CTRL+BREAK work), a two second hold resets
+  nothing. Pause is BREAK too. Errors and notices
+  appear in a framed box that any key dismisses. Under ROMs and RAM the menu
+  scans the card (the `roms` folder, or the one `rom_folder` names in
+  `config/acorn.ini`, and the folders below it, the card's root
+  and the folders of the configured ROMs) and lists the system, character and
+  sideways ROM images it finds by their titles. `roms/INDEX.TXT`, which the
+  card builder writes, holds what is known about each ROM, so only files not in
+  it are read; the Pi rewrites it when it finds new ones. Long scans show a
+  status line and keep the remote display served; "Sideways ROMs/RAM" shows what
+  each slot holds and which slots take a ROM, RAM or neither. "Insert a
+  ROM" picks a detected sideways ROM first and then asks which slot to put it
+  in, showing what each slot would replace and greying the slots the ROM cannot
+  take (the B+'s slot 15 holds BASIC in its 32 KB system ROM, and a 32 KB
+  cartridge image needs the lower slot of a pair). Only ROMs known to work on the
+  machine being edited are offered: a ROM is known by its SHA-256 in a
+  built-in catalogue, or by the folder it sits in (`BBC B`, `BBC B+`,
+  `BBC Master`, `BBC Master Compact`, `Electron`, `BBC B+ and Master`,
+  `BBC Shared`, `ALL`, `Atom`). Other ROMs are listed greyed under "Unknown
+  ROMs", cannot be chosen, and a configured ROM that does not suit the
+  machine is marked "not for" it and stops Apply and reset. "Main RAM" shows each machine's
+  memory and the Electron's speed-up board. The Model B can be 16K (the
+  upper half of its RAM mirrors the lower, as on the real board) or 32K, and
+  the B+ 64K or a B+128, which adds sideways RAM in banks 0, 1, 12 and 13
+  (`ram = 16` in `config/acorn.ini`).
+  Sideways RAM boards for the Model B and B+ (Solidisk SWR 16K to 128K,
+  Ramamp, ATPL Sidewise, the Watford ROM boards, Peartree MR3000, MR4200
+  and MR4300) are fitted with `board1` to `board4` keys, with `,wp` for a
+  write-protect link. Boards with a battery keep their banks over a cold
+  reset. A board that does not suit the machine or clashes with another is
+  left out with a note. The Watford 32K RAM card, Aries B20, Memex B20 and
+  Raven-20 replace the Model B's RAM from &3000 (the Watford card can swap
+  all 32K) when the program writes their switch address; the screen keeps
+  reading the motherboard RAM. The Main RAM page of the Model B and B+
+  lists the fitted boards, adds only boards that fit with the others
+  already there, and sets a write-protect link or removes one. Battery-backed
+  banks are read from `nvram/<model>-<banks>.bin` on the card when the machine
+  is built (one file for each set of banks, so changing the board never loads
+  another board's contents) and written back about two seconds after they
+  change, and when the menu resets or applies.
+  The Electron with its Plus 1 has two cartridge sockets, front (banks 2 and
+  3) and rear (0 and 1), on the same page: a ROM cartridge (its image is the
+  `cart1_rom` or `cart2_rom` setting, or the ROM image row on its page), Ramtop EMRAM32, ARA III Just RAM or
+  Retro Hardware ABR, whose banks keep their contents in `nvram/electron-<banks>.bin`
+  and lock and unlock through &FCDC to &FCDF; a power cycle clears the locks.
+  A ROM already put in one of those banks is left out, and the sideways ROM
+  lists offer banks 0 to 3 only where a cartridge is fitted.
+  The Ramtop ElkSD Plus 1 cartridge (ROM image from `cart1_rom` or `cart2_rom`)
+  keeps the ROM in its first bank with RAM from &B600 up, 16 KB of RAM in the
+  second and an SD card on the same SPI engine as the ElkSD128; only one fits.
+  The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
+  and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
+  kept in `nvram/master128-<banks>.bin`.
+  The Master's cartridges do not model the ABR lock registers (an ABR there
+  is plain RAM that locks only through `,wp`), the MasterSD is its 16 KB of
+  RAM without the SD interface, and FRED and JIM are not routed to the
+  cartridges.
+  The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
+  32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
+  by the same card image as the AP5's user port. Its flash ROMs go in banks 14
+  and 15 like any other ROM. The ElkSD128 (one or the other) has 128 KB of
+  RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
+  7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
