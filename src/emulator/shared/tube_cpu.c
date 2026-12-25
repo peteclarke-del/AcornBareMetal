@@ -7,6 +7,7 @@ static const tube_cpu_def_t *const defs[] = {
     &tube_def_65c102,
     &tube_def_z80,
     &tube_def_6809,
+    &tube_def_80186,
 };
 
 unsigned tube_cpu_count(void)

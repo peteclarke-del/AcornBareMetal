@@ -58,6 +58,7 @@ extern const tube_cpu_def_t tube_def_65c02;
 extern const tube_cpu_def_t tube_def_65c102;
 extern const tube_cpu_def_t tube_def_z80;
 extern const tube_cpu_def_t tube_def_6809;
+extern const tube_cpu_def_t tube_def_80186;
 
 const tube_cpu_def_t *tube_cpu_find(const char *id);
 unsigned tube_cpu_count(void);

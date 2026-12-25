@@ -1,0 +1,13 @@
+# A Master 128 with an 80186 second processor: the client ROM starts and prints
+# its banner on the host's screen.
+id: tube.master.80186_boot
+tags: tube, boot, master, 80186
+model: master128
+requires: master128_system_rom, pitubedirect_acorn_80186_1_01_rom
+profile: tube=80186:pitubedirect_acorn_80186_1_01_rom:internal
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "Acorn TUBE 80"

@@ -210,6 +210,10 @@ OBJS := \\
 	src/cpu/yaze/simz80.o \\
 	src/emulator/shared/tube_6809.o \\
 	src/cpu/mc6809nc/mc6809.o \\
+	src/emulator/shared/tube_80186.o \\
+	src/cpu/cpu80186/cpu80186.o \\
+	src/cpu/cpu80186/iop80186.o \\
+	src/cpu/cpu80186/mem80186.o \\
 	src/emulator/shared/tube_run.o \\
 	src/emulator/shared/wd1770.o \\
 	src/emulator/shared/sdcard.o \\

@@ -759,9 +759,9 @@ ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
 choose the turbo hardware. In any model's section `tube = 65c02` (or
 `65c102` on the Master) fits a second processor, booting the client ROM named
-by `tube_rom`; `z80` and `6809` are also built in, running the Acorn Z80 client ROM and the
-6809 client ROM (the scan lists them as "Tube Z80 client" and "Tube 6809
-client"); `tube_clock = 8` sets its speed in MHz, and on the Master
+by `tube_rom`; `z80`, `6809` and `80186` (Master only) are also built in,
+running the Acorn Z80, 6809 and 80186 client ROMs (the scan lists them as
+"Tube Z80 client", "Tube 6809 client" and "Tube 80186 client"); `tube_clock = 8` sets its speed in MHz, and on the Master
 `tube_fit = internal|external` picks the connector. A processor the board
 cannot hold at 50 Hz, or one with no readable client ROM, is left out with a
 note and the setting stays in the file. Disc images
