@@ -160,7 +160,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -603,6 +603,14 @@ bus1m: $(BUS1M_TEST_BIN)
 $(BUS1M_TEST_BIN): test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c src/emulator/shared/bus1m.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c -o $@ $(LDFLAGS) -lpthread
+
+# The two threaded tests under ThreadSanitizer.
+tsan:
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -std=c17 -O1 -g -fsanitize=thread test/emulator/shared/tube_own_test.c src/emulator/shared/tube_run.c src/emulator/shared/tube_ula.c -o $(BUILD_DIR)/tube-own-tsan -lpthread
+	$(BUILD_DIR)/tube-own-tsan
+	$(CC) $(CPPFLAGS) -std=c17 -O1 -g -fsanitize=thread test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c -o $(BUILD_DIR)/bus1m-tsan -lpthread
+	$(BUILD_DIR)/bus1m-tsan
 
 busbeebsid: $(BUS_BEEBSID_TEST_BIN)
 	$(BUS_BEEBSID_TEST_BIN)
