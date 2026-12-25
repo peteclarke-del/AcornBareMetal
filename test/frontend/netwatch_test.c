@@ -177,6 +177,123 @@ static void test_no_device_error(void)
     CHECK(strcmp(text, "network device gone") == 0);
 }
 
+static void test_backoff(void)
+{
+    bbc_nw_t nw;
+    bbc_nw_event_t ev;
+    bbc_nw_input_t wait = input(1, 1, 0);
+    unsigned a;
+    uint64_t t, restarts[8];
+    int n = 0, phys = 0;
+
+    bbc_nw_init(&nw, 0);
+    bbc_nw_set_enabled(&nw, 1, 0);
+    bbc_nw_update(&nw, &wait, 0, &ev);
+    CHECK(nw.state == NW_WAIT_ADDRESS);
+    /* Nothing before the first restart; none while up. */
+    CHECK((bbc_nw_next_action(&nw, S(7)) & NW_ACT_DHCP) == 0);
+    for (t = S(8); t < S(200) && n < 8; t += S(1))
+    {
+        a = bbc_nw_next_action(&nw, t);
+        if (a & NW_ACT_DHCP)
+            restarts[n++] = t / S(1);
+        if (a & NW_ACT_PHY)
+            phys++;
+    }
+    /* 8, then +8, +16, then every 30. */
+    CHECK(n == 8);
+    CHECK(restarts[0] == 8 && restarts[1] == 16 && restarts[2] == 32);
+    CHECK(restarts[3] == 62 && restarts[4] == 92 && restarts[5] == 122 && restarts[7] == 182);
+    CHECK(phys == 2); /* the third and sixth */
+
+    /* Frames arriving suppress the PHY nudge. */
+    bbc_nw_init(&nw, 0);
+    bbc_nw_set_enabled(&nw, 1, 0);
+    wait.rx_frames = 5;
+    bbc_nw_update(&nw, &wait, 0, &ev);
+    phys = 0;
+    for (t = S(8); t < S(100); t += S(1))
+        if (bbc_nw_next_action(&nw, t) & NW_ACT_PHY)
+            phys++;
+    CHECK(phys == 0);
+
+    /* A static address is never restarted. */
+    bbc_nw_init(&nw, 0);
+    bbc_nw_set_enabled(&nw, 1, 0);
+    bbc_nw_set_dhcp(&nw, 0);
+    wait.rx_frames = 0;
+    bbc_nw_update(&nw, &wait, 0, &ev);
+    for (t = S(8); t < S(100); t += S(1))
+        CHECK((bbc_nw_next_action(&nw, t) & (NW_ACT_DHCP | NW_ACT_PHY)) == 0);
+}
+
+static void test_waiting_log(void)
+{
+    bbc_nw_t nw;
+    bbc_nw_event_t ev;
+    bbc_nw_input_t down = input(1, 0, 0), up = input(1, 1, 1);
+    uint64_t t;
+    int logs = 0;
+    char text[120];
+
+    bbc_nw_init(&nw, 0);
+    bbc_nw_set_enabled(&nw, 1, 0);
+    bbc_nw_update(&nw, &down, 0, &ev);
+    for (t = 0; t < S(60); t += S(1))
+        if (bbc_nw_next_action(&nw, t) & NW_ACT_LOG)
+            logs++;
+    CHECK(logs == 5); /* 10 20 30 40 50 */
+    logs = 0;
+    for (t = S(60); t < S(180); t += S(1))
+        if (bbc_nw_next_action(&nw, t) & NW_ACT_LOG)
+            logs++;
+    CHECK(logs == 4); /* 60 90 120 150 */
+    bbc_nw_waiting_text(&nw, S(42), text, sizeof text);
+    CHECK(strcmp(text, "network still waiting for a link, 42 s") == 0);
+
+    /* After a loss the clock restarts from the loss. */
+    bbc_nw_update(&nw, &up, S(180), &ev);
+    CHECK(bbc_nw_next_action(&nw, S(500)) == 0);
+    bbc_nw_update(&nw, &down, S(600), &ev);
+    CHECK(nw.wait_from_us == S(600));
+    CHECK((bbc_nw_next_action(&nw, S(609)) & NW_ACT_LOG) == 0);
+    CHECK((bbc_nw_next_action(&nw, S(610)) & NW_ACT_LOG) != 0);
+}
+
+static void test_timeout_and_boot_wait(void)
+{
+    bbc_nw_t nw;
+    bbc_nw_event_t ev;
+    bbc_nw_input_t wait = input(1, 1, 0), up = input(1, 1, 1);
+    char text[80];
+
+    bbc_nw_init(&nw, 0);
+    bbc_nw_set_enabled(&nw, 1, S(1));
+    bbc_nw_set_timeout(&nw, S(20));
+    bbc_nw_update(&nw, &wait, S(2), &ev);
+    CHECK(!bbc_nw_timeout_due(&nw, S(20)));
+    CHECK(bbc_nw_timeout_due(&nw, S(21)));
+    CHECK(!bbc_nw_timeout_due(&nw, S(30))); /* only once */
+
+    CHECK(bbc_nw_boot_wait(&nw, S(8), S(20), 0, text, sizeof text) == NW_BOOT_CONTINUE);
+    CHECK(strcmp(text, "Waiting for the network, 7 s") == 0);
+    CHECK(bbc_nw_boot_wait(&nw, S(8), S(20), 1, text, sizeof text) == NW_BOOT_SKIPPED);
+    CHECK(bbc_nw_boot_wait(&nw, S(21), S(20), 0, text, sizeof text) == NW_BOOT_TIMEOUT);
+    bbc_nw_boot_text(NW_BOOT_TIMEOUT, S(20), text, sizeof text);
+    CHECK(strcmp(text, "Network not up after 20 s, starting anyway") == 0);
+    bbc_nw_boot_text(NW_BOOT_SKIPPED, S(20), text, sizeof text);
+    CHECK(strcmp(text, "Network wait skipped") == 0);
+
+    /* Up wins over a key press and over the limit. */
+    bbc_nw_update(&nw, &up, S(25), &ev);
+    CHECK(bbc_nw_boot_wait(&nw, S(25), S(20), 1, text, sizeof text) == NW_BOOT_UP);
+
+    /* The timeout is reported again after a later loss. */
+    bbc_nw_update(&nw, &wait, S(100), &ev);
+    CHECK(!bbc_nw_timeout_due(&nw, S(119)));
+    CHECK(bbc_nw_timeout_due(&nw, S(121)));
+}
+
 int main(void)
 {
     test_off();
@@ -184,6 +301,9 @@ int main(void)
     test_loss_and_recovery();
     test_text_unknowns();
     test_no_device_error();
+    test_backoff();
+    test_waiting_log();
+    test_timeout_and_boot_wait();
     if (failures)
     {
         printf("%d failure(s)\n", failures);

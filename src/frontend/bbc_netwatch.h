@@ -31,7 +31,20 @@ typedef struct
     int bound;
     uint8_t ip[4], mask[4], gateway[4], dns[4];
     unsigned lease_s; /* 0 unknown, BBC_NW_LEASE_INFINITE for none */
+    unsigned rx_frames; /* frames received since the link came up, if known */
 } bbc_nw_input_t;
+
+/* When the watchdog acts. Times in microseconds so tests can shrink them. */
+typedef struct
+{
+    uint64_t first_us;    /* wait in WAIT_ADDRESS before the first DHCP restart */
+    uint64_t step_us;     /* wait before the second restart; doubles each time */
+    uint64_t cap_us;      /* longest wait between restarts */
+    unsigned phy_every;   /* every Nth restart also re-reads the PHY */
+    uint64_t log_fast_us; /* "still waiting" interval for the first minute */
+    uint64_t log_slow_us; /* and after it */
+    uint64_t log_fast_for_us;
+} bbc_nw_policy_t;
 
 typedef struct
 {
@@ -45,6 +58,14 @@ typedef struct
     bbc_nw_input_t last; /* the latest poll */
     bbc_nw_input_t held; /* the poll when the address was last held */
     char last_error[48];
+    bbc_nw_policy_t policy;
+    int dhcp;            /* the address comes from DHCP; 0 for a static one */
+    uint64_t wait_from_us; /* start of the present stretch without an address */
+    unsigned attempts;   /* DHCP restarts in this stretch of waiting for an address */
+    uint64_t next_try_us;
+    uint64_t next_log_us;
+    uint64_t timeout_us; /* 0 = no timeout */
+    int timed_out;       /* the timeout has been reported */
 } bbc_nw_t;
 
 typedef struct
@@ -55,6 +76,8 @@ typedef struct
 } bbc_nw_event_t;
 
 void bbc_nw_init(bbc_nw_t *nw, uint64_t now_us);
+
+void bbc_nw_default_policy(bbc_nw_policy_t *p);
 
 /* Turn watching on or off. Off is NW_OFF and reports nothing. */
 void bbc_nw_set_enabled(bbc_nw_t *nw, int on, uint64_t now_us);
@@ -71,5 +94,39 @@ void bbc_nw_event_text(const bbc_nw_t *nw, const bbc_nw_event_t *ev, char *out, 
 
 /* One line for the menu: "up 3 min", "waiting for an address 42 s". */
 void bbc_nw_status_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t cap);
+
+/* What the watchdog should do now. Each call that returns a bit schedules the
+ * next one, so call it every poll and act on what it returns. */
+#define NW_ACT_LOG 1  /* write a "still waiting" line */
+#define NW_ACT_DHCP 2 /* restart the DHCP exchange */
+#define NW_ACT_PHY 4  /* re-read the PHY (only with DHCP) */
+unsigned bbc_nw_next_action(bbc_nw_t *nw, uint64_t now_us);
+
+/* The text for a "still waiting" line. */
+void bbc_nw_waiting_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t cap);
+
+/* Static addressing: the watchdog watches the link and the lease only. */
+void bbc_nw_set_dhcp(bbc_nw_t *nw, int dhcp);
+
+/* Ask to be told once when the network has been down this long. */
+void bbc_nw_set_timeout(bbc_nw_t *nw, uint64_t timeout_us);
+int bbc_nw_timeout_due(bbc_nw_t *nw, uint64_t now_us);
+
+/* The wait for the network at boot. */
+typedef enum
+{
+    NW_BOOT_CONTINUE = 0,
+    NW_BOOT_UP,
+    NW_BOOT_TIMEOUT,
+    NW_BOOT_SKIPPED
+} bbc_nw_boot_t;
+
+/* The status line while waiting ("Waiting for the network, 7 s") is left in
+ * text. A key press passes skipped = 1. */
+bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t limit_us, int skipped,
+                               char *text, size_t cap);
+
+/* The notice for a wait that ended without the network. */
+void bbc_nw_boot_text(bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t cap);
 
 #endif

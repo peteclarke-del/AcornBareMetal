@@ -25,9 +25,24 @@ static int is_zero(const uint8_t *a)
     return (a[0] | a[1] | a[2] | a[3]) == 0;
 }
 
+#define SEC 1000000u
+
+void bbc_nw_default_policy(bbc_nw_policy_t *p)
+{
+    p->first_us = 8 * SEC;
+    p->step_us = 8 * SEC;
+    p->cap_us = 30 * SEC;
+    p->phy_every = 3;
+    p->log_fast_us = 10 * SEC;
+    p->log_slow_us = 30 * SEC;
+    p->log_fast_for_us = 60 * SEC;
+}
+
 void bbc_nw_init(bbc_nw_t *nw, uint64_t now_us)
 {
     memset(nw, 0, sizeof *nw);
+    bbc_nw_default_policy(&nw->policy);
+    nw->dhcp = 1;
     nw->state = NW_OFF;
     nw->since_us = nw->start_us = now_us;
 }
@@ -37,7 +52,8 @@ void bbc_nw_set_enabled(bbc_nw_t *nw, int on, uint64_t now_us)
     if (on && nw->state == NW_OFF)
     {
         nw->state = NW_NO_DEVICE;
-        nw->since_us = nw->start_us = nw->down_us = now_us;
+        nw->since_us = nw->start_us = nw->down_us = nw->wait_from_us = now_us;
+        nw->next_log_us = now_us + nw->policy.log_fast_us;
     }
     else if (!on)
     {
@@ -100,6 +116,14 @@ int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_n
     nw->state = to;
     nw->since_us = now_us;
     nw->changes++;
+    nw->attempts = 0;
+    nw->next_try_us = now_us + nw->policy.first_us;
+    if (from == NW_UP)
+    {
+        nw->wait_from_us = now_us;
+        nw->next_log_us = now_us + nw->policy.log_fast_us;
+        nw->timed_out = 0;
+    }
     if (ev)
     {
         ev->from = from;
@@ -223,6 +247,116 @@ void bbc_nw_status_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t c
         break;
     default:
         snprintf(out, cap, "?");
+        break;
+    }
+}
+
+void bbc_nw_set_dhcp(bbc_nw_t *nw, int dhcp)
+{
+    nw->dhcp = dhcp != 0;
+}
+
+void bbc_nw_set_timeout(bbc_nw_t *nw, uint64_t timeout_us)
+{
+    nw->timeout_us = timeout_us;
+}
+
+int bbc_nw_timeout_due(bbc_nw_t *nw, uint64_t now_us)
+{
+    if (nw->state == NW_OFF || nw->state == NW_UP || nw->timed_out || !nw->timeout_us)
+        return 0;
+    if (now_us - nw->wait_from_us < nw->timeout_us)
+        return 0;
+    nw->timed_out = 1;
+    return 1;
+}
+
+static uint64_t restart_delay(const bbc_nw_policy_t *p, unsigned attempts)
+{
+    uint64_t d = p->step_us;
+    for (unsigned i = 1; i < attempts && d < p->cap_us; i++)
+        d *= 2;
+    return d < p->cap_us ? d : p->cap_us;
+}
+
+unsigned bbc_nw_next_action(bbc_nw_t *nw, uint64_t now_us)
+{
+    unsigned act = 0;
+
+    if (nw->state == NW_OFF || nw->state == NW_UP)
+        return 0;
+
+    if (now_us >= nw->next_log_us)
+    {
+        act |= NW_ACT_LOG;
+        uint64_t gap = now_us - nw->wait_from_us < nw->policy.log_fast_for_us ? nw->policy.log_fast_us
+                                                                               : nw->policy.log_slow_us;
+        nw->next_log_us = now_us + gap;
+    }
+
+    if (nw->state == NW_WAIT_ADDRESS && nw->dhcp && now_us >= nw->next_try_us)
+    {
+        nw->attempts++;
+        act |= NW_ACT_DHCP;
+        if (nw->policy.phy_every && nw->attempts % nw->policy.phy_every == 0 && nw->last.rx_frames == 0)
+            act |= NW_ACT_PHY;
+        nw->next_try_us = now_us + restart_delay(&nw->policy, nw->attempts);
+    }
+    return act;
+}
+
+void bbc_nw_waiting_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t cap)
+{
+    char t[24];
+
+    if (!cap)
+        return;
+    duration_text(now_us - nw->wait_from_us, t, sizeof t);
+    switch (nw->state)
+    {
+    case NW_NO_DEVICE:
+        snprintf(out, cap, "network still waiting for a device, %s", t);
+        break;
+    case NW_LINK_DOWN:
+        snprintf(out, cap, "network still waiting for a link, %s", t);
+        break;
+    default:
+        snprintf(out, cap, "network still waiting for an address, %s, %u DHCP restart%s", t, nw->attempts,
+                 nw->attempts == 1 ? "" : "s");
+        break;
+    }
+    if (nw->last_error[0])
+        snprintf(out + strlen(out), cap - strlen(out), " (%s)", nw->last_error);
+}
+
+bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t limit_us, int skipped,
+                               char *text, size_t cap)
+{
+    uint64_t waited = now_us - nw->start_us;
+
+    if (cap)
+        snprintf(text, cap, "Waiting for the network, %u s", (unsigned)(waited / SEC));
+    if (nw->state == NW_UP)
+        return NW_BOOT_UP;
+    if (skipped)
+        return NW_BOOT_SKIPPED;
+    if (waited >= limit_us)
+        return NW_BOOT_TIMEOUT;
+    return NW_BOOT_CONTINUE;
+}
+
+void bbc_nw_boot_text(bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t cap)
+{
+    switch (result)
+    {
+    case NW_BOOT_TIMEOUT:
+        snprintf(out, cap, "Network not up after %u s, starting anyway", (unsigned)(limit_us / SEC));
+        break;
+    case NW_BOOT_SKIPPED:
+        snprintf(out, cap, "Network wait skipped");
+        break;
+    default:
+        snprintf(out, cap, "%s", "");
         break;
     }
 }
