@@ -361,6 +361,15 @@ extern "C" int bbc_circle_stat(const char *path, uint64_t *size, int *is_dir)
     return 0;
 }
 
+extern "C" int bbc_circle_file_is_readonly(const char *path)
+{
+    char full[BBC_CIRCLE_PATH_MAX + 8];
+    FILINFO info;
+
+    return ready_path(path, full, sizeof(full)) == 0 &&
+           f_stat(full, &info) == FR_OK && (info.fattrib & AM_RDO) != 0;
+}
+
 extern "C" int bbc_circle_rename(const char *from, const char *to)
 {
     char a[BBC_CIRCLE_PATH_MAX + 8];

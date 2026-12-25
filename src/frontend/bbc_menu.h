@@ -87,6 +87,8 @@ typedef enum
     BBC_MENU_TAPE,
     /* Wind the tape back to its start. */
     BBC_MENU_TAPE_REWIND,
+    /* Make an empty tape and put it in the deck. */
+    BBC_MENU_TAPE_NEW,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */
@@ -159,6 +161,7 @@ typedef struct
      * takes out that one and no other. */
     char fitted[2][BBC_CONFIG_PATH_MAX];
     char mmb_fault[BBC_MENU_COLS + 1];
+    char tape_note[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
     char control_info[BBC_MENU_COLS + 1];
     char board_info[BBC_MENU_COLS + 1];
@@ -252,6 +255,13 @@ void bbc_menu_set_mmb(bbc_menu_t *menu, const bbc_config_mmb_t *now);
 /* A short problem to show beside the MMC card, such as "NOT SAVED"; empty
  * for none. It is kept until changed. */
 void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text);
+
+/* The tape in the deck, as the menu shows it, without asking the machine. */
+void bbc_menu_set_tape(bbc_menu_t *menu, const char *path);
+
+/* Where the tape is, such as "01:20  block 3 of 9", shown on the Rewind row;
+ * empty for none. */
+void bbc_menu_set_tape_note(bbc_menu_t *menu, const char *text);
 
 /* Fill text and cell with the current page. */
 void bbc_menu_render(bbc_menu_t *menu);

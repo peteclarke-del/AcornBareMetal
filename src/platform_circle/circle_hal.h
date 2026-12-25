@@ -65,6 +65,9 @@ void bbc_circle_report_finish(void);
  * one, so a failed write leaves the old file whole. 0 on success. */
 int bbc_circle_replace_file(const char *path, const void *data, size_t len);
 
+/* True if the file exists and is marked read-only. */
+int bbc_circle_file_is_readonly(const char *path);
+
 /* Read a whole file into a buffer from malloc(), with a NUL byte after the
  * data. */
 uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);

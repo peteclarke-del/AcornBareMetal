@@ -27,6 +27,7 @@ extern "C" {
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "mmc_volume.h"
+#include "tape_file.h"
 }
 
 #include <circle/bcmframebuffer.h>
@@ -478,6 +479,130 @@ static int flush_disc(int drive)
         d->quiet = 1u;
     }
     return d->quiet == 0u || save_disc(d) ? 0 : -1;
+}
+
+/* Output to the cassette port goes to the end of the inserted tape once the
+ * motor has been off for WRITE_BACK_FIELDS. Only a UEF can take it; a CSW, a
+ * capture or a read-only file is reported and the output dropped. A tape
+ * that was saved to is read in again, so it is rewound. */
+static unsigned s_tape_quiet;
+
+static int load_tape(const char *path, char *err, size_t cap);
+
+static void save_tape(const uint8_t *chunks, size_t chunks_len)
+{
+    const char *path = s_config.tape;
+    size_t size = 0;
+    uint8_t *file = nullptr;
+    uint8_t *joined = nullptr;
+    size_t joined_len = 0;
+    char err[BBC_MENU_COLS + 1];
+    int status;
+
+    if (path[0] == '\0') {
+        log_notice(BBC_NOTICE_ERROR, "live: tape output dropped, no tape in");
+    } else if (bbc_circle_file_is_readonly(path)) {
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s is read-only, output dropped", path);
+    } else if ((file = bbc_circle_read_file(path, &size)) == nullptr) {
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s not readable, output dropped", path);
+    } else {
+        status = tape_file_append(file, size, chunks, chunks_len, &joined,
+                                  &joined_len);
+        if (status == TAPE_FILE_NOT_UEF) {
+            log_notice(BBC_NOTICE_ERROR, "live: tape %s is not a UEF, output dropped", path);
+        } else if (status != TAPE_FILE_OK) {
+            log_notice(BBC_NOTICE_ERROR, "live: tape %s cannot take the output", path);
+        } else if (bbc_circle_replace_file(path, joined, joined_len) != 0) {
+            /* Keep the output and try again later. */
+            log_notice(BBC_NOTICE_ERROR, "live: tape %s not saved", path);
+            s_tape_quiet = WRITE_BACK_FIELDS;
+            free(file);
+            free(joined);
+            return;
+        } else {
+            log_notice(BBC_NOTICE_DISC, "live: tape %s saved", path);
+            (void)load_tape(path, err, sizeof(err));
+        }
+    }
+    free(file);
+    free(joined);
+    acorn_machine_tape_saved_done(s_machine);
+}
+
+/* Write an empty UEF as the next free TAPEnnn.UEF in the tapes folder, or at
+ * the top of the card if that folder cannot be made. The path goes in path. */
+static int new_tape(char *path, size_t cap)
+{
+    static const char folder[] = BBC_CONFIG_SOFTWARE_FOLDER "/tapes";
+    uint8_t *blank;
+    size_t blank_len;
+
+    if (tape_file_blank(&blank, &blank_len) != TAPE_FILE_OK) {
+        return -1;
+    }
+    (void)bbc_circle_make_dir(BBC_CONFIG_SOFTWARE_FOLDER);
+    (void)bbc_circle_make_dir(folder);
+    for (int where = 0; where < 2; where++) {
+        for (unsigned n = 1; n < 1000u; n++) {
+            uint64_t size;
+            int is_dir;
+
+            if (where == 0) {
+                bbc_snprintf(path, cap, "%s/TAPE%03u.UEF", folder, n);
+            } else {
+                bbc_snprintf(path, cap, "TAPE%03u.UEF", n);
+            }
+            if (bbc_circle_stat(path, &size, &is_dir) == 0) {
+                continue;
+            }
+            if (bbc_circle_replace_file(path, blank, blank_len) == 0) {
+                free(blank);
+                return 0;
+            }
+            break;
+        }
+    }
+    free(blank);
+    return -1;
+}
+
+static void write_back_tape(void)
+{
+    size_t len = 0;
+    const uint8_t *chunks;
+
+    if (s_machine == nullptr) {
+        return;
+    }
+    chunks = acorn_machine_tape_saved(s_machine, &len);
+    if (chunks == nullptr) {
+        s_tape_quiet = 0;
+    } else if (s_tape_quiet == 0u) {
+        s_tape_quiet = WRITE_BACK_FIELDS;
+    } else if (--s_tape_quiet == 0u) {
+        save_tape(chunks, len);
+    }
+}
+
+/* The tape counter the menu shows: minutes and seconds, and the data block. */
+static void tape_note_update(void)
+{
+    acorn_tape_position_t pos;
+    char text[BBC_MENU_COLS + 1];
+    unsigned secs;
+
+    if (s_machine == nullptr || !acorn_machine_tape_position(s_machine, &pos)) {
+        bbc_menu_set_tape_note(&s_menu, "");
+        return;
+    }
+    secs = (unsigned)(pos.ticks / 16000000u);
+    if (pos.blocks != 0u) {
+        bbc_snprintf(text, sizeof(text), "%02u:%02u  block %u of %u", secs / 60u,
+                     secs % 60u, pos.block, pos.blocks);
+    } else {
+        bbc_snprintf(text, sizeof(text), "%02u:%02u", secs / 60u, secs % 60u);
+    }
+    bbc_menu_set_tape_note(&s_menu, text);
 }
 
 /* Empty the drive, unless its writes cannot be saved. */
@@ -1418,6 +1543,7 @@ static void open_menu(void)
     bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
     bbc_break_clear(&s_chord);
     bbc_menu_open(&s_menu, &s_config);
+    tape_note_update();
     if (s_machine == nullptr) {
         bbc_menu_set_status(&s_menu, s_build_note);
     }
@@ -2092,10 +2218,20 @@ static void menu_key(int key)
         change_drive(bbc_menu_drive(&s_menu));
         break;
     case BBC_MENU_TAPE:
+    case BBC_MENU_TAPE_NEW:
     case BBC_MENU_TAPE_REWIND: {
         char err[BBC_MENU_COLS + 1];
 
-        if (action == BBC_MENU_TAPE) {
+        if (action == BBC_MENU_TAPE_NEW) {
+            char made[BBC_CONFIG_PATH_MAX];
+
+            if (new_tape(made, sizeof(made)) != 0) {
+                menu_status("Cannot make a tape");
+                break;
+            }
+            bbc_menu_set_tape(&s_menu, made);
+        }
+        if (action != BBC_MENU_TAPE_REWIND) {
             memcpy(s_config.tape, bbc_menu_config(&s_menu)->tape,
                    sizeof(s_config.tape));
         }
@@ -2105,9 +2241,10 @@ static void menu_key(int key)
             log_notice(BBC_NOTICE_DISC, "menu: tape ejected");
         } else {
             log_notice(BBC_NOTICE_DISC, "menu: tape %s %s",
-                       action == BBC_MENU_TAPE ? "inserted" : "rewound",
+                       action == BBC_MENU_TAPE_REWIND ? "rewound" : "inserted",
                        s_config.tape);
         }
+        tape_note_update();
         break;
     }
     case BBC_MENU_SAVE:
@@ -2959,6 +3096,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                 audio = acorn_machine_take_audio(s_machine, s_field_audio,
                                                  AUDIO_RING);
                 write_back_discs();
+                write_back_tape();
                 write_back_nvram();
             } else {
                 /* A debugger holds the machine: silent, and the screen

@@ -64,6 +64,14 @@ static int fake_list(void *context, const char *folder, bbc_menu_add_fn add,
 
     (void)context;
     lists++;
+    if (software_folders && strcmp(folder, "software/tapes") == 0) {
+        add(list, "x.uef", 0, 0);
+        add(list, "Side2.CSW", 0, 0);
+        add(list, "old.cass", 0, 0);
+        add(list, "notes.txt", 0, 0);
+        add(list, "x.ssd", 0, 0);
+        return 0;
+    }
     if (software_folders && strncmp(folder, "software/", 9) == 0) {
         add(list, "x.ssd", 0, 0);
         return 0;
@@ -708,15 +716,22 @@ static void test_tape(void)
     CHECK(go("Insert tape image"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(screen_has("Folder: /software/tapes"));
+    /* Only tape images are listed. */
+    CHECK(screen_has("x.uef") && screen_has("Side2.CSW") &&
+          screen_has("old.cass"));
+    CHECK(!screen_has("notes.txt") && !screen_has("x.ssd"));
     press('x', 1);
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_TAPE);
-    CHECK(strcmp(bbc_menu_config(&menu)->tape, "software/tapes/x.ssd") == 0);
-    CHECK(strcmp(menu.running.tape, "software/tapes/x.ssd") == 0);
-    CHECK(has_row("Insert tape image", "x.ssd"));
+    CHECK(strcmp(bbc_menu_config(&menu)->tape, "software/tapes/x.uef") == 0);
+    CHECK(strcmp(menu.running.tape, "software/tapes/x.uef") == 0);
+    CHECK(has_row("Insert tape image", "x.uef"));
+    bbc_menu_set_tape_note(&menu, "01:20  block 3 of 9");
+    CHECK(has_row("Rewind", "01:20  block 3 of 9"));
     CHECK(choose("Rewind") == BBC_MENU_TAPE_REWIND);
     CHECK(choose("Eject") == BBC_MENU_TAPE);
     CHECK(bbc_menu_config(&menu)->tape[0] == '\0');
     CHECK(has_row("Insert tape image", "(none)"));
+    CHECK(choose("New blank tape") == BBC_MENU_TAPE_NEW);
     /* Delete on the insert row ejects too. */
     CHECK(go("Insert tape image") && press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     press('x', 1);

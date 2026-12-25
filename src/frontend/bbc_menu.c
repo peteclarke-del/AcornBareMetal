@@ -39,6 +39,7 @@ enum
     I_DETACH,
     I_PROTECT,
     I_REWIND,
+    I_NEWTAPE,
     I_PLUS1,
     I_ELKSD64,
     I_ELKSD128,
@@ -290,7 +291,7 @@ enum
 {
     MAIN_ROWS = 8,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
-    DRIVES_ROWS = 19,
+    DRIVES_ROWS = 20,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 11,
@@ -599,6 +600,17 @@ void bbc_menu_set_status(bbc_menu_t *menu, const char *text)
     set_text(menu->status, sizeof(menu->status), text);
 }
 
+void bbc_menu_set_tape(bbc_menu_t *menu, const char *path)
+{
+    set_text(menu->edit.tape, BBC_CONFIG_PATH_MAX, path);
+    set_text(menu->running.tape, BBC_CONFIG_PATH_MAX, path);
+}
+
+void bbc_menu_set_tape_note(bbc_menu_t *menu, const char *text)
+{
+    set_text(menu->tape_note, sizeof(menu->tape_note), text);
+}
+
 void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->mmb_fault, sizeof(menu->mmb_fault), text);
@@ -659,6 +671,24 @@ static int has_mmb_suffix(const char *name)
            lower(name[n - 2]) == 'm' && lower(name[n - 1]) == 'b';
 }
 
+/* Tape images: UEF, CSW and the text capture format. */
+static int has_tape_suffix(const char *name)
+{
+    static const char *const ext[] = {".uef", ".csw", ".cass"};
+    size_t n = strlen(name);
+
+    for (size_t i = 0; i < sizeof(ext) / sizeof(ext[0]); i++)
+    {
+        size_t e = strlen(ext[i]);
+
+        if (n > e && compare_nocase(name + n - e, ext[i]) == 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void add_entry(void *list, const char *name, int is_dir, size_t size)
 {
     bbc_menu_t *menu = list;
@@ -677,6 +707,10 @@ static void add_entry(void *list, const char *name, int is_dir, size_t size)
         return;
     }
     if (!is_dir && menu->target == T_MMB && !has_mmb_suffix(name))
+    {
+        return;
+    }
+    if (!is_dir && menu->target == T_TAPE && !has_tape_suffix(name))
     {
         return;
     }
@@ -1768,6 +1802,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return protect(menu, r->arg);
     case I_REWIND:
         return BBC_MENU_TAPE_REWIND;
+    case I_NEWTAPE:
+        return BBC_MENU_TAPE_NEW;
     case I_PLUS1:
     case I_PLUS3:
     case I_AP5:
@@ -2245,9 +2281,14 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else if (k == 3 && unit == UNIT_TAPE)
     {
-        set_row(r, ROW_ITEM, "Rewind", "");
+        set_row(r, ROW_ITEM, "Rewind", path[0] != '\0' ? menu->tape_note : "");
         r->id = I_REWIND;
         r->enabled = path[0] != '\0';
+    }
+    else if (k == 4 && unit == UNIT_TAPE)
+    {
+        set_row(r, ROW_ITEM, "New blank tape", "");
+        r->id = I_NEWTAPE;
     }
     else if (k == 3)
     {
