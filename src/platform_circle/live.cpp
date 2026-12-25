@@ -2888,6 +2888,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     stats_start = next;
     int stop_drawn = 0;
     int toast_up = 0;
+    bbc_statusbar_mode_t bar_mode = s_bar;
     for (;;) {
         uint64_t now;
         int was_open = s_menu_open;
@@ -2979,6 +2980,11 @@ void bbc_live_run(const bbc_live_devices &dev)
                 bar = status_bar(&bar_changed);
             } else {
                 s_bar_shown = 0;
+            }
+            if (s_bar != bar_mode) {
+                /* A held machine is redrawn so the bar goes or comes. */
+                bar_mode = s_bar;
+                bar_changed = 1;
             }
             if (s_overlay_open) {
                 /* The picture below the overlay stays as it was. */
