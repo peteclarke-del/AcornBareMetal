@@ -180,7 +180,8 @@ menu switches between them.
   can be set to pass only the narrow window of ranges some boards decode.
   An ADFS hard disc is the Acorn SCSI adapter at &FC40 with up to eight
   `.dat` images (`bus_harddisc_image0` to `7` in the config, each with an
-  optional `.dsc` geometry file beside it); the images stay on the card and are
+  optional `.dsc` geometry file beside it; the Hard disc images page of the
+  Expansions page browses for each one); the images stay on the card and are
   read and written a sector at a time. Sound from 1 MHz bus devices is mixed
   with the machine's into a stereo HDMI output.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):

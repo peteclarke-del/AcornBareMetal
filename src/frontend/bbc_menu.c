@@ -28,6 +28,7 @@ enum
     PAGE_BOARD_ADD,
     PAGE_BOARD,
     PAGE_NOTICES,
+    PAGE_HARDDISC,
     PAGE_COUNT
 };
 
@@ -81,6 +82,7 @@ enum
     I_TUBE_EXTERNAL,
     I_JIM_SIZE,      /* arg is megabytes, 0 for none */
     I_AP5_NARROW,
+    I_HD_ATTACH,     /* arg is the unit */
     I_OPEN = 100
 };
 
@@ -108,7 +110,10 @@ enum
     /* The cassette image. */
     T_TAPE,
     /* The client ROM of the second processor. */
-    T_TUBE
+    T_TUBE,
+    /* ADFS hard disc images, one per unit. */
+    T_HD0,
+    T_HD_END = T_HD0 + BBC_CONFIG_HD_UNITS
 };
 
 static int target_is_slot(int target)
@@ -264,6 +269,7 @@ static void set_row(row_t *r, row_kind_t kind, const char *label,
 
 static void main_row(const bbc_menu_t *menu, int i, row_t *r);
 static void notice_row(const bbc_menu_t *menu, int i, row_t *r);
+static void harddisc_row(const bbc_menu_t *menu, int i, row_t *r);
 static void machine_row(const bbc_menu_t *menu, int i, row_t *r);
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -343,6 +349,8 @@ static int page_count(const bbc_menu_t *menu)
         return board_page_count(menu);
     case PAGE_NOTICES:
         return BBC_NOTICE_KINDS;
+    case PAGE_HARDDISC:
+        return BBC_CONFIG_HD_UNITS;
     default:
         return MAIN_ROWS;
     }
@@ -392,6 +400,9 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_NOTICES:
         notice_row(menu, i, r);
+        break;
+    case PAGE_HARDDISC:
+        harddisc_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -669,6 +680,7 @@ void bbc_menu_set_mmb(bbc_menu_t *menu, const bbc_config_mmb_t *now)
 
 /* ---- File browser ---- */
 
+static int has_suffix(const char *name, const char *suffix);
 static int has_mmb_suffix(const char *name)
 {
     size_t n = strlen(name);
@@ -695,6 +707,25 @@ static int has_tape_suffix(const char *name)
     return 0;
 }
 
+static int has_suffix(const char *name, const char *suffix)
+{
+    size_t n = strlen(name);
+    size_t k = strlen(suffix);
+
+    if (n <= k)
+    {
+        return 0;
+    }
+    for (size_t i = 0; i < k; i++)
+    {
+        if (lower(name[n - k + i]) != suffix[i])
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void add_entry(void *list, const char *name, int is_dir, size_t size)
 {
     bbc_menu_t *menu = list;
@@ -717,6 +748,11 @@ static void add_entry(void *list, const char *name, int is_dir, size_t size)
         return;
     }
     if (!is_dir && menu->target == T_TAPE && !has_tape_suffix(name))
+    {
+        return;
+    }
+    if (!is_dir && menu->target >= T_HD0 && menu->target < T_HD_END &&
+        !has_suffix(name, ".dat"))
     {
         return;
     }
@@ -846,6 +882,9 @@ static char *target_path(bbc_menu_t *menu, int target)
         return m->cart[target - T_CART0].rom;
     case T_TUBE:
         return m->tube_rom;
+    case T_HD0 + 0: case T_HD0 + 1: case T_HD0 + 2: case T_HD0 + 3:
+    case T_HD0 + 4: case T_HD0 + 5: case T_HD0 + 6: case T_HD0 + 7:
+        return m->hd_image[target - T_HD0];
     default:
         return m->slot[target - T_SLOT0].path;
     }
@@ -876,6 +915,7 @@ static void browse(bbc_menu_t *menu, int target)
         (void)bbc_snprintf(folder, sizeof(folder), "%s/%s",
                            BBC_CONFIG_SOFTWARE_FOLDER,
                            target == T_MMB    ? "mmc"
+                           : target >= T_HD0  ? "scsi"
                            : target == T_TAPE ? "tapes"
                                               : "discs");
     }
@@ -1778,6 +1818,11 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         {
             return detach(menu, r->arg);
         }
+        if (r->id == I_HD_ATTACH)
+        {
+            memset(target_path(menu, T_HD0 + r->arg), 0, BBC_CONFIG_PATH_MAX);
+            return BBC_MENU_NONE;
+        }
         if (r->id == I_ROM && r->arg != T_INSERT)
         {
             int target = r->arg;
@@ -1815,6 +1860,9 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_NONE;
     case I_ATTACH:
         browse(menu, unit_target(r->arg));
+        return BBC_MENU_NONE;
+    case I_HD_ATTACH:
+        browse(menu, T_HD0 + r->arg);
         return BBC_MENU_NONE;
     case I_DETACH:
         return detach(menu, r->arg);
@@ -2476,7 +2524,7 @@ static const unsigned k_jim_mb[] = {0, 1, 2, 4, 8, 16};
 
 static int bus_rows(const bbc_menu_t *menu)
 {
-    return 1 + JIM_SIZES + (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
+    return 2 + JIM_SIZES + (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
 }
 
 static int tube_rows(const bbc_menu_t *menu)
@@ -2517,6 +2565,18 @@ static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
         r->id = I_JIM_SIZE;
         r->arg = (int)mb;
         r->on = m->jim_ram_mb == mb;
+    }
+    else if (i == JIM_SIZES + 1)
+    {
+        int n = 0;
+        char text[16];
+
+        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+        {
+            n += m->hd_image[u][0] != '\0';
+        }
+        (void)bbc_snprintf(text, sizeof(text), "%d fitted", n);
+        open_row(r, "Hard disc images", text, PAGE_HARDDISC, 1);
     }
     else
     {
@@ -2809,6 +2869,19 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
 }
 
 /* One row for each kind of notice: what it covers and what happens to it. */
+static void harddisc_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const char *path = menu->edit.model[menu->edit.machine].hd_image[i];
+    const char *slash = last_slash(path);
+    char label[16];
+
+    (void)bbc_snprintf(label, sizeof(label), "Drive %d", i);
+    set_row(r, ROW_SUBMENU, label,
+            path[0] == '\0' ? "(none)" : slash != NULL ? slash + 1 : path);
+    r->id = I_HD_ATTACH;
+    r->arg = i;
+}
+
 static void notice_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     static const char *const k_what[BBC_NOTICE_KINDS] = {
@@ -3599,7 +3672,7 @@ static const char *page_title(const bbc_menu_t *menu)
         "main menu",  "machine", "disc drives",        "ROMs and RAM",
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", "",
-        "add a RAM board", "RAM board", "notices"};
+        "add a RAM board", "RAM board", "notices", "hard disc images"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {

@@ -373,7 +373,18 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
     CHECK(screen_has("Electron AP5") && screen_has("Tube coprocessor"));
+    press(BBC_MENU_KEY_PAGE_DOWN, 3);
     CHECK(has_row("Switch the AP5 on", "") && !screen_has("65C02 3 MHz"));
+
+    /* The hard disc page names the image chosen for a drive. */
+    open_menu();
+    choose("Expansions");
+    go("Hard disc images");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("Drive 0") && screen_has("Drive 7") &&
+          has_row("Drive 3", "(none)"));
+    strcpy(menu.edit.model[menu.edit.machine].hd_image[3], "scsi/a/hd3.dat");
+    CHECK(has_row("Drive 3", "hd3.dat"));
 }
 
 static void test_reset(void)
