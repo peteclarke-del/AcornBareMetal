@@ -349,6 +349,22 @@ class Config(unittest.TestCase):
             with self.assertRaises(make_card.CardError):
                 make_card.check_settings(self.args("--net-wait", bad))
 
+    def test_status_bar(self):
+        for value in ("off", "on", "activity"):
+            args = self.args("--status-bar", value)
+            text = make_card.generate_config(args, {})
+            self.assertIn(f"statusbar = {value}", text.splitlines())
+            self.assertTrue(make_card.wants_config(args, {}))
+        args = self.args()
+        self.assertIsNone(args.status_bar)
+        self.assertNotIn("statusbar", make_card.generate_config(args, {}))
+        self.assertFalse(make_card.wants_config(args, {}))
+
+    def test_status_bar_rejects_other_values(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                self.args("--status-bar", "always")
+
     def test_make_sd_mmb_config(self):
         text = make_sd.mmb_config({"MMFS.ROM", "MAMMFS.ROM", "DFS223.ROM"})
         lines = text.splitlines()

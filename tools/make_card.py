@@ -33,6 +33,7 @@ Usage:
       [--roms DIR] [--rom OS12.ROM=PATH] [--rom-tree DIR | --no-rom-tree]
       [--asset-index FILE]
       [--machine modelb|bplus|master128|electron] [--remote on|off]
+      [--status-bar off|on|activity]
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
@@ -689,6 +690,8 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"remote = {args.remote}")
     if args.remote_password:
         lines.append(f"remote_password = {args.remote_password}")
+    if args.status_bar:
+        lines.append(f"statusbar = {args.status_bar}")
     if args.hostname:
         lines.append(f"hostname = {args.hostname}")
     if args.link:
@@ -714,7 +717,7 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
 
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
-                or args.hostname or args.link or args.ip or args.netmask or args.gateway
+                or args.status_bar or args.hostname or args.link or args.ip or args.netmask or args.gateway
                 or args.dns or args.net_wait is not None
                 or args.control_password_file is not None)
 
@@ -1118,6 +1121,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--asset-root")
     p.add_argument("--machine", choices=sorted(MACHINE_ROM))
     p.add_argument("--remote", choices=["on", "off"])
+    p.add_argument("--status-bar", choices=["off", "on", "activity"],
+                   help="the status bar along the bottom of the screen "
+                   "(default off): on, or only while a drive, the tape or "
+                   "the card is busy")
     p.add_argument("--remote-password", help="password for the remote "
                    "display (visible in ps; --remote-password-file is safer)")
     p.add_argument("--remote-password-file", type=pathlib.Path,

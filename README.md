@@ -433,6 +433,10 @@ nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
 
+`--status-bar off|on|activity` writes `statusbar = ...` for the bar along the
+bottom of the screen (see the Status bar entry above); without it the card
+leaves the key out and the bar stays off.
+
 `--device` only accepts a whole, unmounted, removable disk of at most 256 GB.
 It checks the disk, asks the questions, then names the disk and asks you to
 type `yes` before anything is built, so nothing long runs before the card is
