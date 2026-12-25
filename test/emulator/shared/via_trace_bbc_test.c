@@ -46,7 +46,7 @@ static void a_tick(void *ctx, int n)
     (void)ctx;
     for (i = 0; i < n * 2; i++)
     {
-        machine_tick(g_m);
+        machine_tick(g_m, 1);
     }
 }
 

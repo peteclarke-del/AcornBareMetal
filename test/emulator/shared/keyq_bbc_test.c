@@ -26,7 +26,7 @@ static void run(bbc_machine_t *m, uint64_t n)
 {
     while (n-- != 0)
     {
-        machine_tick(m);
+        machine_tick(m, 1);
     }
 }
 

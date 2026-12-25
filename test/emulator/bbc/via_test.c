@@ -76,7 +76,7 @@ static void via_cycles(bbc_machine_t *m, int n)
 
     for (i = 0; i < n * 2; i++)
     {
-        machine_tick(m);
+        machine_tick(m, 1);
     }
 }
 

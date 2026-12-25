@@ -846,7 +846,10 @@ static __attribute__((noinline)) void tube_step(bbc_machine_t *m)
     }
 }
 
-static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m)
+/* extras is a constant at each call: 0 in the loop of a machine with no Tube,
+ * so that machine pays nothing for the Tube's steps and IRQ line. */
+static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m,
+                                                             int extras)
 {
     int level = 0;
 
@@ -854,7 +857,7 @@ static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m)
         (m->sysvia.ifr & m->sysvia.ier & 0x7Fu) != 0u ||
         bbc_acia_irq(m) != 0 ||
         (m->model == BBC_MODEL_MASTER128 && (m->acccon & 0x80u) != 0u) ||
-        (__builtin_expect(m->tube != NULL, 0) && tube_irq_line(m)))
+        (extras != 0 && m->tube != NULL && tube_irq_line(m)))
     {
         level = 1;
     }
@@ -890,13 +893,14 @@ static void fdc_tick(bbc_machine_t *m)
     }
 }
 
-static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m)
+static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
+                                                               int extras)
 {
     m->cycles++;
     bbc_key_events_tick(m);
     bbc_serial_rx_tick(m);
     fdc_tick(m);
-    if (__builtin_expect(m->tube != NULL, 0))
+    if (extras != 0 && m->tube != NULL)
     {
         tube_step(m);
     }
@@ -932,10 +936,11 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m)
         m->uservia.ifr |= 0x02u;
         m->printer_ack_pending = 0;
     }
-    update_irq(m);
+    update_irq(m, extras);
 }
 
-static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m)
+static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
+                                                          int extras)
 {
     qe6502_tick_t tick;
     uint8_t data;
@@ -948,7 +953,7 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m)
     tick = m->tick;
     is_fetch = qe6502_is_fetch(tick) != 0u ? 1 : 0;
     m->access_fetch = is_fetch;
-    update_irq(m);
+    update_irq(m, extras);
 
     if (qe6502_is_jammed(tick) != 0u)
     {
@@ -997,7 +1002,7 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m)
 
     m->tick = qe6502_tick(&m->cpu, data);
     m->access_fetch = 0;
-    machine_tick(m);
+    machine_tick(m, extras);
 }
 
 bbc_machine_t *bbc_machine_create(void)
@@ -1472,7 +1477,7 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
             }
             break;
         }
-        step_cpu(m);
+        step_cpu(m, 1);
     }
     bbc_sound_catch_up(m);
     return i;
@@ -1491,9 +1496,19 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
         bbc_machine_run_debug(machine, cycles, NULL);
         return;
     }
-    for (i = 0; i < cycles; i++)
+    if (machine->tube != NULL)
     {
-        step_cpu(machine);
+        for (i = 0; i < cycles; i++)
+        {
+            step_cpu(machine, 1);
+        }
+    }
+    else
+    {
+        for (i = 0; i < cycles; i++)
+        {
+            step_cpu(machine, 0);
+        }
     }
     bbc_sound_catch_up(machine);
 }
