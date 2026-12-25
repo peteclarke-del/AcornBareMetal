@@ -81,6 +81,13 @@
                 },
                 "description": "ld65 .dbg or label files and plain name = &ADDR files."
               },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Source files (globs) whose .label lines can hold breakpoints. BeebAsm writes no line table."
+              },
               "sourceRoot": {
                 "type": "string",
                 "description": "Folder that relative symbol and source paths start from.",
@@ -115,6 +122,13 @@
                   "type": "string"
                 },
                 "description": "ld65 .dbg or label files and plain name = &ADDR files."
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Source files (globs) whose .label lines can hold breakpoints. BeebAsm writes no line table."
               },
               "sourceRoot": {
                 "type": "string",

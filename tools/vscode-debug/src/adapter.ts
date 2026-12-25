@@ -30,6 +30,8 @@ export interface AcornLaunchArguments
   passwordFile?: string;
   symbols?: string[];
   sourceRoot?: string;
+  /** Source files (globs) whose `.label` lines become breakable; for BeebAsm. */
+  sources?: string[];
   stopOnAttach?: boolean;
   /** Launch: stay stopped at the reset instead of running. */
   stopOnEntry?: boolean;
@@ -224,7 +226,7 @@ export class AcornSession extends DebugSession {
     await this.client.command("events on");
     const status = fields(await this.client.command("status"));
     this.paused = status.state === "paused";
-    this.symbols = loadSymbolFiles(args.symbols ?? [], this.sourceRoot);
+    this.symbols = loadSymbolFiles(args.symbols ?? [], this.sourceRoot, args.sources ?? []);
   }
 
   private fail(response: DebugProtocol.Response, error: unknown): void {
@@ -447,7 +449,9 @@ export class AcornSession extends DebugSession {
           breakpoints.push({
             verified: false,
             line: bp.line,
-            message: "no code at this line in the symbol files",
+            message: this.symbols.hasLabelLines
+              ? "BeebAsm has no line information: put a label on this line"
+              : "no code at this line in the symbol files",
           });
           continue;
         }

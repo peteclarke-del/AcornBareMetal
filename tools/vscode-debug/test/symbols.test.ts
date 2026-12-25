@@ -46,6 +46,15 @@ describe("symbols", () => {
     assert.equal(parseSymbols(listing).byName("end")?.addr, 8198);
   });
 
+  it("makes label lines breakable from source text", () => {
+    const s = parseSymbols(sample("game.beebasm"));
+    s.addLabelLines("src/main.asm", "ORG &2000\n.start\n.loc1 : NOP\n  NOP\n");
+    assert.deepEqual(s.addressesForLine("/work/src/main.asm", 2), [0x2000]);
+    assert.deepEqual(s.addressesForLine("src/main.asm", 3), [0x2000]);
+    assert.deepEqual(s.addressesForLine("src/main.asm", 4), []);
+    assert.equal(s.hasLabelLines, true);
+  });
+
   it("reads plain files", () => {
     const s = parseSymbols(sample("game.sym"));
     assert.equal(s.byName("oswrch")?.addr, 0xffee);

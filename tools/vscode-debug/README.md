@@ -42,7 +42,9 @@ Symbols come from ld65 `--dbgfile` files (labels and source lines), ld65 `-Ln`
 label files, and plain files with `name = &1900` lines. A label in a sideways
 ROM bank carries `bank=N` in the plain format. BeebAsm's `-labels` file (or
 the `-d` listing saved to a file) gives labels only: BeebAsm writes no source
-file or line data.
+file or line data. List the source files in `sources` (globs) and a breakpoint
+on a line that starts with `.label` stops at that label; any other line is
+reported as unverified.
 
 ### Launch
 

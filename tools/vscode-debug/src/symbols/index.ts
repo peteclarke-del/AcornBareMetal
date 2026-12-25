@@ -16,6 +16,8 @@ export class Symbols {
   private lineAddrs = new Map<string, Map<number, number[]>>();
   private addrLines = new Map<number, SourceLine>();
   private sorted: Label[] | undefined;
+  /** Lines that define a label, for formats without line data. */
+  private labelLines = new Map<string, Map<number, number>>();
 
   addLabel(label: Label): void {
     this.labels.push(label);
@@ -38,6 +40,30 @@ export class Symbols {
     if (!known) {
       this.addrLines.set(addr, { file, line });
     }
+  }
+
+  /**
+   * Treat each line of `text` that starts with `.label` as the address of
+   * that label, for assemblers that write no line table (BeebAsm).
+   */
+  addLabelLines(file: string, text: string): void {
+    const byName = new Map<string, number>();
+    for (const l of this.labels) {
+      byName.set(l.name.replace(/^\./, ""), l.addr);
+    }
+    const lines = this.labelLines.get(file) ?? new Map<number, number>();
+    text.split(/\r?\n/).forEach((row, i) => {
+      const m = /^\s*\.([A-Za-z_]\w*)/.exec(row);
+      const addr = m ? byName.get(m[1]) : undefined;
+      if (addr !== undefined) {
+        lines.set(i + 1, addr);
+      }
+    });
+    this.labelLines.set(file, lines);
+  }
+
+  get hasLabelLines(): boolean {
+    return this.labelLines.size > 0;
   }
 
   merge(other: Symbols): void {
@@ -75,7 +101,11 @@ export class Symbols {
    * the line itself has none.
    */
   addressesForLine(file: string, line: number): number[] {
-    const lines = this.lineAddrs.get(file) ?? this.byBaseName(file);
+    const exact = this.byBaseName(file, this.labelLines)?.get(line);
+    if (exact !== undefined) {
+      return [exact];
+    }
+    const lines = this.lineAddrs.get(file) ?? this.byBaseName(file, this.lineAddrs);
     if (!lines) {
       return [];
     }
@@ -93,8 +123,12 @@ export class Symbols {
   }
 
   /** A file known by a build-relative name matches an absolute editor path. */
-  private byBaseName(file: string): Map<number, number[]> | undefined {
-    for (const [name, lines] of this.lineAddrs) {
+  private byBaseName<T>(file: string, table: Map<string, T>): T | undefined {
+    const direct = table.get(file);
+    if (direct) {
+      return direct;
+    }
+    for (const [name, lines] of table) {
       if (file.endsWith("/" + name) || name.endsWith("/" + file)) {
         return lines;
       }
