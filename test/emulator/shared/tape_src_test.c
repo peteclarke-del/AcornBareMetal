@@ -228,6 +228,29 @@ static void test_formats(void)
     RUN(&x, 34, 160000);
 }
 
+static void test_security(void)
+{
+    buf_t x;
+    /* Three cycles, slow fast slow, plain waves. */
+    uint8_t waves[6] = {3, 0, 0, 'W', 'W', 0x40};
+    uint8_t first[6] = {3, 0, 0, 'P', 'W', 0x40};
+    uint8_t last[6] = {3, 0, 0, 'W', 'P', 0x40};
+    uint8_t cut[6] = {200, 0, 0, 'W', 'W', 0x40};
+
+    uef_start(&x);
+    chunk(&x, 0x0114, waves, 6);
+    RUN(&x, 6, 33333);
+    uef_start(&x);
+    chunk(&x, 0x0114, first, 6);
+    RUN(&x, 5, 26666);
+    uef_start(&x);
+    chunk(&x, 0x0114, last, 6);
+    RUN(&x, 5, 26666);
+    uef_start(&x);
+    chunk(&x, 0x0114, cut, 6);
+    RUN(&x, 0, 0);
+}
+
 static void test_unknown_and_damage(void)
 {
     buf_t x;
@@ -245,9 +268,8 @@ static void test_unknown_and_damage(void)
     chunk(&x, 0x0100, &ff, 0);
     RUN(&x, 38, 133333);
     s = open_buf(&x);
-    CHECK(tape_src_note(s, 0, &id) && id == 0x0000);
-    CHECK(tape_src_note(s, 1, &id) && id == 0x0115);
-    CHECK(tape_src_note(s, 2, &id) == 0);
+    CHECK(tape_src_note(s, 0, &id) && id == 0x0115);
+    CHECK(tape_src_note(s, 1, &id) == 0);
     tape_src_close(s);
 
     /* A last chunk that claims more than is left is dropped. */
@@ -344,6 +366,7 @@ static void test_fuzz(void)
     uint8_t fgap[4] = {0, 0, 0x80, 0x3F};
     uint8_t hz[4] = {0, 0, 0x96, 0x44};
     uint8_t baud[2] = {0x2C, 0x01};
+    uint8_t sec[6] = {9, 0, 0, 'P', 'P', 0x55};
     buf_t y;
 
     uef_start(&x);
@@ -356,6 +379,7 @@ static void test_fuzz(void)
     chunk(&x, 0x0116, fgap, 4);
     chunk(&x, 0x0113, hz, 4);
     chunk(&x, 0x0117, baud, 2);
+    chunk(&x, 0x0114, sec, 6);
     chunk(&x, 0x0100, body, 3);
     for (size_t cut = 0; cut <= x.n; cut++)
     {
@@ -516,6 +540,7 @@ int main(void)
     test_frames();
     test_carrier_and_gaps();
     test_formats();
+    test_security();
     test_unknown_and_damage();
     test_gzip();
     test_rewind_and_blocks();

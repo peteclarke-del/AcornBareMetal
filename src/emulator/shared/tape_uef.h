@@ -8,8 +8,10 @@
  * not tracked and gaps simply move the clock on.
  *
  * Handled: data (&0100, &0102, &0104), carrier (&0110, &0111), gaps (&0112,
- * &0116), base frequency (&0113) and data baud (&0117). The rest of the file
- * is skipped. */
+ * &0116), base frequency (&0113), data baud (&0117) and security cycles
+ * (&0114). Chunks that describe the tape rather than its signal (origin,
+ * target machine, position marker, tape set and side) are ignored. Any other
+ * chunk is skipped and its id kept in notes. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -46,6 +48,8 @@ typedef struct
     uint32_t tail_tone;
     uint64_t bit_i;
     uint64_t bit_n;
+    int sec_first_pulse;
+    int sec_last_pulse;
 
     unsigned blocks;
     unsigned blocks_total;

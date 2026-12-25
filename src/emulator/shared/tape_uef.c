@@ -13,7 +13,8 @@ enum
     M_NONE,
     M_FRAME,
     M_BITS,
-    M_DUMMY
+    M_DUMMY,
+    M_SECURITY
 };
 
 static const char uef_magic[10] = {'U', 'E', 'F', ' ', 'F', 'i',
@@ -278,6 +279,23 @@ static int load_chunk(tape_uef_t *g)
         g->mode = M_DUMMY;
         carrier(g, rd16(b));
         return 1;
+    case 0x0114u:
+    {
+        uint32_t n = (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
+                     ((uint32_t)b[2] << 16);
+
+        if (len < 5u || n == 0u || len - 5u < ((size_t)n + 7u) / 8u)
+        {
+            note(g, (uint16_t)id);
+            break;
+        }
+        g->sec_first_pulse = b[3] == 'P';
+        g->sec_last_pulse = b[4] == 'P';
+        g->bit_n = n;
+        g->bit_i = 0;
+        g->mode = M_SECURITY;
+        break;
+    }
     case 0x0112u:
         if (len >= 2u)
         {
@@ -314,6 +332,13 @@ static int load_chunk(tape_uef_t *g)
         {
             note(g, (uint16_t)id);
         }
+        break;
+    case 0x0000u: /* origin */
+    case 0x0001u: /* manual */
+    case 0x0005u: /* target machine */
+    case 0x0120u: /* position marker */
+    case 0x0130u: /* tape set */
+    case 0x0131u: /* tape side */
         break;
     default:
         note(g, (uint16_t)id);
@@ -357,6 +382,21 @@ static int next_run(tape_uef_t *g)
                 unsigned byte = g->data[g->body + (size_t)(g->bit_i >> 3)];
 
                 bit_run(g, (byte >> (g->bit_i & 7u)) & 1u);
+                g->bit_i++;
+                return 1;
+            }
+            g->mode = M_NONE;
+            continue;
+        case M_SECURITY:
+            if (g->bit_i < g->bit_n)
+            {
+                unsigned byte = g->data[g->body + 5u + (size_t)(g->bit_i >> 3)];
+                unsigned bit = (byte >> (7u - (g->bit_i & 7u))) & 1u;
+                int pulse = (g->bit_i == 0u && g->sec_first_pulse) ||
+                            (g->bit_i + 1u == g->bit_n && g->sec_last_pulse);
+
+                g->run_q = bit != 0u ? 1u : 2u;
+                g->run_left = pulse ? 1u : 2u;
                 g->bit_i++;
                 return 1;
             }
