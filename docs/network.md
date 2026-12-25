@@ -115,6 +115,12 @@ published services again. Without the patch the watchdog still logs, and the
 code that needs it is compiled out (`CIRCLE_NET_WATCH`). Rebuild Circle with
 `tools/build_circle.sh` after pulling the patch.
 
+`tools/circle-patches/netdhcp-server.patch` makes the DHCP client take the
+answer to its request only from the server whose offer it accepted. On a
+network with a second DHCP server, Circle otherwise takes that server's NAK as
+the answer and never gets an address. The offered address, the server that
+offered it and any answer that was ignored are logged.
+
 ## Building
 
 `tools/build_circle.sh` builds Circle's Wi-Fi driver and the wpa_supplicant

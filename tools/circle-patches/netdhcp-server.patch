@@ -1,0 +1,70 @@
+--- a/include/circle/net/dhcpclient.h
++++ b/include/circle/net/dhcpclient.h
+@@ -65,6 +65,7 @@
+ 
+ 	// send DISCOVER or REQUEST and wait for reply
+ 	boolean SendAndReceive (boolean bRequest, u32 nCIAddr = 0);
++	void LogAddress (const char *pText, u32 nAddress);
+ 
+ 	boolean SendDiscover (void);
+ 	boolean SendRequest (u32 nCIAddr);
+--- a/lib/net/dhcpclient.cpp
++++ b/lib/net/dhcpclient.cpp
+@@ -287,6 +287,7 @@
+ 	if (m_nRxMessageType == DHCP_OPTION_MSGTYPE_NAK)
+ 	{
+ 		CLogger::Get ()->Write (FromDHCPClient, LogWarning, "REQUEST rejected with NAK");
++		LogAddress ("NAK is from server", m_nRxServerIdentifier);
+ 
+ 		return DHCPStatusNAK;
+ 	}
+@@ -458,6 +459,15 @@
+ 	m_pNetConfig->Reset ();
+ }
+ 
++void CDHCPClient::LogAddress (const char *pText, u32 nAddress)
++{
++	CIPAddress Address (nAddress);
++	CString Text;
++	Address.Format (&Text);
++
++	CLogger::Get ()->Write (FromDHCPClient, LogNotice, "%s %s", pText, (const char *) Text);
++}
++
+ boolean CDHCPClient::SendAndReceive (boolean bRequest, u32 nCIAddr)
+ {
+ 	for (unsigned nTry = 1; nTry <= MAX_TRIES; nTry++)
+@@ -488,7 +498,21 @@
+ 					if (   m_nRxMessageType == DHCP_OPTION_MSGTYPE_ACK
+ 					    || m_nRxMessageType == DHCP_OPTION_MSGTYPE_NAK)
+ 					{
+-						return TRUE;
++						// Only the server that made the offer may
++						// answer the request for it. Another server
++						// on the same network may refuse an address
++						// it does not manage.
++						if (   nCIAddr != 0
++						    || m_nRxServerIdentifier == 0
++						    || m_nRxServerIdentifier == m_nServerIdentifier)
++						{
++							return TRUE;
++						}
++
++						LogAddress (m_nRxMessageType == DHCP_OPTION_MSGTYPE_NAK
++							    ? "Ignoring NAK from other server"
++							    : "Ignoring ACK from other server",
++							    m_nRxServerIdentifier);
+ 					}
+ 				}
+ 				else
+@@ -498,6 +522,10 @@
+ 					    && CheckConfig ()
+ 					    && m_nRxServerIdentifier != 0)
+ 					{
++						LogAddress ("Offered", m_nRxYIAddr);
++						LogAddress ("Offer is from server",
++							    m_nRxServerIdentifier);
++
+ 						return TRUE;
+ 					}
+ 				}
