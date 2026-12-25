@@ -161,6 +161,8 @@ typedef struct ctl_ops
     uint32_t (*now_ms)(void *user);
     /* Type text as key presses: CR is Return. Queues; does not wait. */
     int (*type_text)(void *user, const char *text);
+    /* Non-zero while typed keys are still queued. */
+    int (*keys_pending)(void *user);
     /* Write the screen as a BMP to a card path. */
     int (*shot)(void *user, const char *path);
     /* The card, or NULL when the file commands are not offered. */

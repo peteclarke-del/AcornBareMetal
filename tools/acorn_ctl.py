@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 import socket
+import time
 import zlib
 
 PORT = 6500
@@ -203,6 +204,84 @@ class Client:
             self.sock.sendall(listing)
             reply = self._check(self.line())
         return fields(reply)
+
+    # BASIC while the machine runs ---------------------------------------
+
+    def pause_now(self, timeout_ms: int = 500) -> bool:
+        """Pause and wait for the stop; false when it did not stop in time."""
+        self.command("pause")
+        return "state=paused" in self.command("wait", str(timeout_ms))
+
+    def resume_quiet(self) -> None:
+        """Resume; a machine that is already running is not an error."""
+        try:
+            self.command("resume")
+        except CtlError as error:
+            if error.code != 5:
+                raise
+
+    def basic_at_prompt(self, timeout: float = 3.0) -> bool:
+        """Stop the machine at BASIC's input prompt, or return false.
+
+        The prompt is a keyboard poll inside the MOS ROM: five stops, 30 ms
+        apart, all at or above &C000 and within &800 bytes of each other. A
+        program that is still running gets one ESC after a second. On success
+        the machine is left paused.
+        """
+        deadline = time.monotonic() + timeout
+        escaped = False
+        while time.monotonic() < deadline:
+            pcs = []
+            for _ in range(5):
+                if not self.pause_now():
+                    break
+                pcs.append(self.regs()["pc"])
+                if len(pcs) < 5:
+                    self.resume_quiet()
+                    time.sleep(0.03)
+            if len(pcs) == 5 and min(pcs) >= 0xC000 and max(pcs) - min(pcs) < 0x800:
+                return True
+            if not escaped and time.monotonic() > deadline - timeout + 1.0:
+                escaped = True
+                self.resume_quiet()
+                self.command("key", "escape", "1")
+                time.sleep(0.15)
+                self.command("key", "escape", "0")
+                time.sleep(0.3)
+            else:
+                self.resume_quiet()
+                time.sleep(0.05)
+        self.resume_quiet()
+        return False
+
+    def basic_put_running(self, listing: bytes, run: bool = False,
+                          raw: bool = False) -> dict[str, str]:
+        """Load a listing while the machine runs: stop it at the prompt, put, resume."""
+        was_paused = fields(self.command("status")).get("state") == "paused"
+        if not was_paused and not self.basic_at_prompt():
+            raise CtlError(14, "BASIC is not at its prompt")
+        try:
+            return self.basic_put(listing, run=run, raw=raw)
+        finally:
+            if not was_paused:
+                self.resume_quiet()
+
+    def basic_send(self, listing: bytes, run: bool = False,
+                   timeout: float = 120.0) -> None:
+        """Type a listing in line by line; works without a tokeniser."""
+        deadline = time.monotonic() + timeout
+        lines = listing.decode("latin-1").splitlines()
+        if run:
+            lines.append("RUN")
+        for line in lines:
+            while True:
+                try:
+                    self.command("basic", "line", quote(line))
+                    break
+                except CtlError as error:
+                    if error.code != 6 or time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.02)
 
     # Machine control ---------------------------------------------------
 

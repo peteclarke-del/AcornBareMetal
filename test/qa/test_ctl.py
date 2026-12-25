@@ -197,7 +197,7 @@ class ControlTests(unittest.TestCase):
                          "ok page=0E00 top=0E07 bytes=7")
         self.assertEqual(c.ask("poke 06 10 0E"), "ok")
         self.assertEqual(self.send_basic(c, b"10PRINT\n"), "err 4 program too large")
-        self.assertEqual(c.ask("basic frob"), "err 2 basic info|get|put|type|new|run")
+        self.assertEqual(c.ask("basic frob"), "err 2 basic info|get|put|type|line|new|run")
 
     def test_hello_and_session(self) -> None:
         port, _ = self.start()

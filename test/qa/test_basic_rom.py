@@ -22,6 +22,9 @@ sys.path.insert(0, str(REPO_ROOT / "test" / "qa"))
 
 from test_ctl import Client, free_port  # noqa: E402
 
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+import acorn_ctl  # noqa: E402
+
 SERVER = REPO_ROOT / "build" / "ctl-host-server"
 TOOL = REPO_ROOT / "build" / "basictool"
 TABLE = REPO_ROOT / "src" / "frontend" / "basic_tokens.c"
@@ -118,6 +121,7 @@ class BasicRomTests(unittest.TestCase):
                 break
             except OSError:
                 time.sleep(0.05)
+        self.port = port
         client = Client(port)
         self.addCleanup(client.close)
         time.sleep(1.5)
@@ -196,6 +200,34 @@ class BasicRomTests(unittest.TestCase):
         # The program survives a LIST: get returns the text just sent.
         self.assertEqual(c.ask("basic get"), f"data {len(listing)}")
         self.assertEqual(c.exact(len(listing) + 1), listing + b"\n")
+
+    def test_put_and_send_while_running(self) -> None:
+        self.boot()
+        ctl = acorn_ctl.connect("127.0.0.1", self.port)
+        self.addCleanup(ctl.sock.close)
+        # At the prompt: stop, load, resume, run.
+        done = ctl.basic_put_running(b"10?&2000=77\n20END\n", run=True)
+        self.assertEqual(done["page"], "0E00")
+        for _ in range(50):
+            time.sleep(0.1)
+            if ctl.peek("2000", 1) == b"M":
+                break
+        self.assertEqual(ctl.peek("2000", 1), b"M")
+        # Typed in and left running, then replaced while it loops.
+        ctl.basic_send(b"10?&2002=?&2002+1:GOTO10\n", run=True)
+        time.sleep(1.0)
+        first = ctl.peek("2002", 1)
+        time.sleep(0.3)
+        self.assertNotEqual(ctl.peek("2002", 1), first, "the loop is running")
+        ctl.basic_put_running(b"10?&2000=66\n20END\n", run=True)
+        for _ in range(50):
+            time.sleep(0.1)
+            if ctl.peek("2000", 1) == b"B":
+                break
+        self.assertEqual(ctl.peek("2000", 1), b"B")
+        before = ctl.peek("2002", 1)
+        time.sleep(0.5)
+        self.assertEqual(ctl.peek("2002", 1), before, "the old loop is gone")
 
 
 if __name__ == "__main__":

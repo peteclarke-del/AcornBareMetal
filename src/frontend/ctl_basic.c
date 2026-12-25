@@ -396,10 +396,30 @@ static int type_line(ctl_proto_t *p, const char *text)
     return err == 0 ? ctl_reply_ok(p) : ctl_reply_err(p, err, NULL);
 }
 
+/* Type the words after the sub-command as one line. With `gate` the line is
+ * refused while earlier keys are queued, so a client can feed a listing. */
+static int type_words(ctl_proto_t *p, int argc, char **argv, int gate)
+{
+    char text[CTL_LINE_MAX + 2];
+    size_t n = 0;
+    int i;
+
+    if (gate && p->ops->keys_pending != NULL && p->ops->keys_pending(p->user))
+        return ctl_reply_err(p, CTL_E_BUSY, "keys still queued");
+    for (i = 2; i < argc; i++)
+        n += (size_t)bbc_snprintf(text + n, sizeof text - n, "%s%s",
+                                  i > 2 ? " " : "", argv[i]);
+    if (n + 2 > sizeof text)
+        return ctl_reply_err(p, CTL_E_LONG, NULL);
+    text[n++] = '\r';
+    text[n] = 0;
+    return type_line(p, text);
+}
+
 static int cmd_basic(ctl_proto_t *p, int argc, char **argv)
 {
     if (argc < 2)
-        return ctl_reply_err(p, CTL_E_ARG, "basic info|get|put|type|new|run");
+        return ctl_reply_err(p, CTL_E_ARG, "basic info|get|put|type|line|new|run");
     if (ctl_streq(argv[1], "info"))
         return cmd_info(p, argc, argv);
     if (ctl_streq(argv[1], "get"))
@@ -407,25 +427,14 @@ static int cmd_basic(ctl_proto_t *p, int argc, char **argv)
     if (ctl_streq(argv[1], "put"))
         return cmd_put(p, argc, argv);
     if (ctl_streq(argv[1], "type"))
-    {
-        char text[CTL_LINE_MAX + 2];
-        size_t n = 0;
-        int i;
-
-        for (i = 2; i < argc; i++)
-            n += (size_t)bbc_snprintf(text + n, sizeof text - n, "%s%s",
-                                      i > 2 ? " " : "", argv[i]);
-        if (n + 2 > sizeof text)
-            return ctl_reply_err(p, CTL_E_LONG, NULL);
-        text[n++] = '\r';
-        text[n] = 0;
-        return type_line(p, text);
-    }
+        return type_words(p, argc, argv, 0);
+    if (ctl_streq(argv[1], "line"))
+        return type_words(p, argc, argv, 1);
     if (ctl_streq(argv[1], "new"))
         return type_line(p, "NEW\r");
     if (ctl_streq(argv[1], "run"))
         return type_line(p, "RUN\r");
-    return ctl_reply_err(p, CTL_E_ARG, "basic info|get|put|type|new|run");
+    return ctl_reply_err(p, CTL_E_ARG, "basic info|get|put|type|line|new|run");
 }
 
 const ctl_command_t ctl_basic_commands[] = {{"basic", cmd_basic, 0},

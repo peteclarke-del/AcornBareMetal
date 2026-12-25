@@ -151,6 +151,7 @@ plain text listing.
 | `basic get [A-B] [ii\|iv] [raw]` | `data N`, the listing, a newline. |
 | `basic put SIZE [force] [run] [ii\|iv] [raw]` | `ok go`; send SIZE bytes of listing; then `ok page=HHHH top=HHHH bytes=N`. |
 | `basic type TEXT` | Type TEXT and Return, as key presses. |
+| `basic line TEXT` | As `type`, but `err 6` while earlier keys are still queued, so a client can feed a listing at the keyboard's pace. |
 | `basic new`, `basic run` | Type `NEW` or `RUN` and Return. |
 
 A listing has one numbered line per line, ending in LF, CR LF or CR. REM and
@@ -170,6 +171,15 @@ and clears the variable heads, so the machine must be stopped (`pause`) or the
 client must say `force`. The program is refused if it would come within 256
 bytes of HIMEM. `get` reads PAGE to TOP and refuses memory that does not hold
 a program ending in `&0D &FF`.
+
+The clients load a program into a running machine themselves: `acorn_remote.py
+basic put FILE` (and the extension) pause the machine only when BASIC is at its
+input prompt, that is five stops 30 ms apart that all sit in the MOS ROM within
+`&800` bytes, as in the keyboard poll. A program that is still running gets one
+ESC after a second. If the prompt is not reached in 3 s the command fails with
+`err 14` and the machine keeps running. `basic send FILE [--run]` types the
+listing in line by line with `basic line`; it needs no tokeniser and works from
+any language that accepts typed lines.
 
 `make basictok` builds `build/basictool tok|detok IN OUT`, the same
 tokeniser for use without a Pi.

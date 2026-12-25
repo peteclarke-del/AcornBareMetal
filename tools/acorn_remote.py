@@ -11,7 +11,7 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | sync LOCALDIR REMOTEDIR
-  basic info | basic put FILE [--force] [--run] [--raw]
+  basic info | basic put FILE [--force] [--run] [--raw] | basic send FILE [--run]
   reset break|power|ctrl|shift | machine info
   disc insert DRIVE PATH [ro] | disc eject DRIVE | disc protect DRIVE on|off
   tape insert PATH | tape eject | tape rewind
@@ -113,10 +113,16 @@ def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
     if sub == "info":
         print(" ".join(f"{k}={v}" for k, v in ctl.basic_info().items()))
     elif sub == "put":
-        done = ctl.basic_put(pathlib.Path(files[0]).read_bytes(),
-                             force="--force" in flags, run="--run" in flags,
-                             raw="--raw" in flags)
+        text = pathlib.Path(files[0]).read_bytes()
+        if "--force" in flags:
+            done = ctl.basic_put(text, force=True, run="--run" in flags,
+                                 raw="--raw" in flags)
+        else:
+            done = ctl.basic_put_running(text, run="--run" in flags,
+                                         raw="--raw" in flags)
         print(f"{done['bytes']} bytes at {done['page']}")
+    elif sub == "send":
+        ctl.basic_send(pathlib.Path(files[0]).read_bytes(), run="--run" in flags)
     elif sub == "get":
         text = ctl.basic_get(lines, raw="--raw" in flags)
         if files and files[0] != "-":
@@ -126,7 +132,7 @@ def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
     elif sub in ("new", "run"):
         print(ctl.command("basic", sub))
     else:
-        raise acorn_ctl.CtlError(2, "basic info|put|get|new|run")
+        raise acorn_ctl.CtlError(2, "basic info|put|send|get|new|run")
 
 
 def run_media(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
