@@ -2216,6 +2216,123 @@ stub:
                            service=True)
 
 
+def build_bank_probe_rom(romsel: int) -> bytes:
+    """Service ROM that probes sideways banks 0-15 on the auto-boot call.
+    A stub in main RAM writes a per-bank pattern to &8000 and &BFFF of
+    every bank but its own, then reads all back; then writes the inverse
+    and reads again. Results, one bit per bank (bank 0-7 in the low byte):
+    &70/&71 took the pattern, &72/&73 took the inverse, &74/&75 still held
+    the first pattern after the inverse write. &76 is &5A when finished.
+    &77/&78 banks that already held the inverse pattern before any write,
+    which is what a battery-backed bank keeps over a restart."""
+
+    def call(pattern: str, routine: str, base: int = 0) -> str:
+        return (
+            f"    LDA #{pattern}\n"
+            f"    STA $7E\n"
+            f"    LDY #{base}\n"
+            f"    JSR {routine}\n"
+        )
+
+    stub_source = (
+        "    SEI\n"
+        "    LDA #0\n"
+        "    LDX #9\n"
+        "clear:\n"
+        "    DEX\n"
+        "    STA $70,X\n"
+        "    BNE clear\n"
+        + call("$5A", "rd", 7)
+        + call("$A5", "wr")
+        + call("$A5", "rd", 0)
+        + call("$5A", "wr")
+        + call("$5A", "rd", 2)
+        + call("$A5", "rd", 4)
+        + "    LDA $F4\n"
+        "    STA ROMSEL\n"
+        "    LDA #$5A\n"
+        "    STA $76\n"
+        "    CLI\n"
+        "    RTS\n"
+        # wr: write bank EOR $7E to both ends of every bank but this one.
+        "wr:\n"
+        "    LDX #0\n"
+        "wl:\n"
+        "    CPX $F4\n"
+        "    BEQ wn\n"
+        "    STX ROMSEL\n"
+        "    TXA\n"
+        "    EOR $7E\n"
+        "    STA $8000\n"
+        "    STA $BFFF\n"
+        "wn:\n"
+        "    INX\n"
+        "    CPX #16\n"
+        "    BNE wl\n"
+        "    RTS\n"
+        # rd: set bit n of the mask at &70+Y when bank n holds bank EOR $7E.
+        "rd:\n"
+        "    LDX #0\n"
+        "rl:\n"
+        "    CPX $F4\n"
+        "    BEQ rn\n"
+        "    STX ROMSEL\n"
+        "    TXA\n"
+        "    EOR $7E\n"
+        "    CMP $8000\n"
+        "    BNE rn\n"
+        "    CMP $BFFF\n"
+        "    BNE rn\n"
+        "    CPX #8\n"
+        "    BCS rh\n"
+        "    LDA $0070,Y\n"
+        "    ORA bits,X\n"
+        "    STA $0070,Y\n"
+        "    JMP rn\n"
+        "rh:\n"
+        "    LDA $0071,Y\n"
+        "    ORA bits,X\n"
+        "    STA $0071,Y\n"
+        "rn:\n"
+        "    INX\n"
+        "    CPX #16\n"
+        "    BNE rl\n"
+        "    RTS\n"
+        "bits:\n"
+        "    .byte 1,2,4,8,$10,$20,$40,$80,1,2,4,8,$10,$20,$40,$80\n"
+    )
+    stub = Assembler(0x0A00, {"ROMSEL": romsel}).assemble(stub_source, "probe")
+    if len(stub) > 256:
+        raise AsmError(f"bank probe stub is {len(stub)} bytes")
+    source = """
+service:
+    CMP #$03
+    BEQ run
+    RTS
+run:
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    LDY #0
+copy:
+    LDA stub,Y
+    STA $0A00,Y
+    INY
+    BNE copy
+    JSR $0A00
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+""" + embed_bytes("stub", stub.ljust(256, b"\0"))
+    return rom_from_source("BANK PROBE", 0x82, source, language=False,
+                           service=True)
+
+
 # ---------------------------------------------------------------------------
 # ROM 9: cartridge_pair_32k_rom
 
@@ -2739,6 +2856,8 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "synthetic_cart_ram_rom": build_cart_ram_rom,
         "synthetic_cart_ifj_rom": build_cart_ifj_rom,
         "synthetic_elk_ram_rom": build_elk_ram_rom,
+        "synthetic_bank_probe_rom": lambda: build_bank_probe_rom(0xFE30),
+        "synthetic_elk_bank_probe_rom": lambda: build_bank_probe_rom(0xFE05),
         "cartridge_help_rom_a": lambda: build_help_rom("CART-S0-OK"),
         "cartridge_help_rom_b": lambda: build_help_rom("CART-S1-OK"),
         "cartridge_help_rom_c": lambda: build_help_rom("CART-S2-OK"),

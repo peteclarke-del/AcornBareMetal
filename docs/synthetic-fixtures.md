@@ -17,6 +17,8 @@ relative to a fixture build folder that is added to the asset source folder:
 | `synthetic_cart_ram_rom` | `roms/synthetic_cart_ram_rom.rom` | 16384 | ROM |
 | `synthetic_cart_ifj_rom` | `roms/synthetic_cart_ifj_rom.rom` | 16384 | ROM |
 | `synthetic_elk_ram_rom` | `roms/synthetic_elk_ram_rom.rom` | 16384 | ROM |
+| `synthetic_bank_probe_rom` | `roms/synthetic_bank_probe_rom.rom` | 16384 | ROM |
+| `synthetic_elk_bank_probe_rom` | `roms/synthetic_elk_bank_probe_rom.rom` | 16384 | ROM |
 | `cartridge_help_rom_a` | `roms/cartridge_help_rom_a.rom` | 16384 | ROM |
 | `cartridge_help_rom_b` | `roms/cartridge_help_rom_b.rom` | 16384 | ROM |
 | `cartridge_help_rom_c` | `roms/cartridge_help_rom_c.rom` | 16384 | ROM |
@@ -492,6 +494,24 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
   it reads back at `&A8` and `&A9`, then restore the page from `&F4`.
 - With RAM in bank 2 the bytes are `55 AA`. Elkulator runs the same image
   with `-ram 2` (`make elkulator-check`).
+
+## 11b. `synthetic_bank_probe_rom` and `synthetic_elk_bank_probe_rom`
+
+- Title: `BANK PROBE`, type `&82` (service only). The first image selects
+  banks through ROMSEL `&FE30` (BBC models), the second through `&FE05`
+  (Electron).
+- On the auto-boot call it copies a 256-byte stub to `&0A00`. The stub first
+  reads every bank for the second pattern, then writes
+  `bank EOR &A5` to `&8000` and `&BFFF` of every bank except the one it runs
+  from, reads all banks back, writes `bank EOR &5A`, reads back, and reads
+  back the first pattern once more. Interrupts are off while it runs.
+- Results are 16-bit masks, bank 0-7 in the low byte: `&70/&71` banks that
+  held the first pattern, `&72/&73` banks that held the second, `&74/&75`
+  banks still holding the first after the second write (write protected).
+  `&76` is `&5A` when the stub has finished. `&77/&78` are the banks that
+  already held the second pattern before the first write, which is what a
+  battery-backed bank keeps over a restart. ROM banks, empty banks and
+  banks that alias another appear in no mask.
 
 ## 12. Cassette capture format
 
