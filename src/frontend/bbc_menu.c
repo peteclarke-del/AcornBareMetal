@@ -51,6 +51,7 @@ enum
     I_POWER,
     I_REMOTE,
     I_CONTROL,
+    I_NETWAIT,
     I_FPS,
     I_PICTURE,
     I_SCANLINES,
@@ -289,7 +290,7 @@ enum
     DRIVES_ROWS = 19,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 9,
+    DISPLAY_ROWS = 10,
     SETTINGS_ROWS = 3
 };
 
@@ -1894,6 +1895,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.net.remote = !menu->edit.net.remote;
         menu->running.net.remote = menu->edit.net.remote;
         return BBC_MENU_REMOTE;
+    case I_NETWAIT:
+        menu->edit.net.wait = !menu->edit.net.wait;
+        menu->running.net.wait = menu->edit.net.wait;
+        return BBC_MENU_NONE;
     case I_CONTROL:
         menu->edit.control.on = !menu->edit.control.on;
         menu->running.control.on = menu->edit.control.on;
@@ -2351,6 +2356,13 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                 set_row(r, ROW_ITEM, "Picture size", value);
             }
             r->id = I_PICTURE;
+            return;
+        }
+        if (i == 9)
+        {
+            set_row(r, ROW_TOGGLE, "Wait for network at boot", "");
+            r->id = I_NETWAIT;
+            r->on = menu->edit.net.wait;
             return;
         }
         if (i == 8)

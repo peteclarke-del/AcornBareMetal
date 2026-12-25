@@ -412,6 +412,18 @@ static void test_host_gate(void)
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
 }
 
+static void test_net_wait_row(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Wait for network at boot") && !bbc_menu_config(&menu)->net.wait);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->net.wait == 1);
+    CHECK(menu.running.net.wait == 1);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->net.wait == 0);
+}
+
 static void test_keyboard_row(void)
 {
     open_menu();
@@ -1803,6 +1815,7 @@ int main(void)
     test_scanlines();
     test_host_gate();
     test_keyboard_row();
+    test_net_wait_row();
     test_notices();
     test_board_info();
     test_remote();
