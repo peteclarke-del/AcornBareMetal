@@ -1,0 +1,25 @@
+# The Music 5000 on a Master 128: BASIC fills waveform 0 with a square wave and
+# sets channel 0 going at full amplitude, hard left. The mix is folded to mono,
+# so the level is half of one channel's.
+id: audio.master.music5000
+tags: audio, bus, master
+model: master128
+requires: master128_system_rom
+profile: music5000=1
+timeout_fields: 900
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&FCFE=0:?&FCFF=&30:FOR I=0 TO 127:?(&FD00+I)=&40-&80*(I>63):NEXT"
+  press RETURN
+  run_until_text ">"
+  type "?&FCFF=&3E:?&FD20=&10:?&FD50=0:?&FD70=8:?&FD60=&7F"
+  press RETURN
+  run_fields 20
+  expect_audio rms=40..200
+  type "?&FD60=0"
+  press RETURN
+  run_fields 40
+  expect_audio rms=0..20

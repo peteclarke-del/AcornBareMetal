@@ -6,6 +6,7 @@
 #include "bus_jim.h"
 #include "tape_file.h"
 #include "bus_scsi.h"
+#include "bus_music5000.h"
 #include "elk_exp.h"
 #include "format.h"
 #include "platform.h"
@@ -367,11 +368,39 @@ static int parse_long(const char **p, long *out)
 /* Check the newest AUDIO_WINDOW samples (about 85 ms) against each
  * key=LO..HI range in the step: rms and freq are measured about the mean,
  * min and max on the raw samples. The samples are consumed. */
+/* The audio the machine made, with a 1 MHz bus synth's stereo folded to mono
+ * the way a single speaker would hear it. */
+static size_t take_mono(acorn_machine_t *machine)
+{
+    enum { CHUNK = 2048 };
+    int16_t lr[2 * CHUNK];
+    size_t total = 0;
+    size_t n;
+
+    while ((n = acorn_machine_take_audio_stereo(machine, lr, CHUNK)) > 0)
+    {
+        if (total + n > AUDIO_TAKE)
+        {
+            size_t drop = total + n - AUDIO_TAKE;
+
+            memmove(audio_samples, audio_samples + drop,
+                    (total - drop) * sizeof(audio_samples[0]));
+            total -= drop;
+        }
+        for (size_t i = 0; i < n; i++)
+        {
+            audio_samples[total++] =
+                (int16_t)(((int)lr[2 * i] + (int)lr[2 * i + 1]) / 2);
+        }
+    }
+    return total;
+}
+
 static bbc_scenario_exec_result_t step_expect_audio(
     acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     char *detail, size_t detail_cap)
 {
-    size_t n = acorn_machine_take_audio(machine, audio_samples, AUDIO_TAKE);
+    size_t n = take_mono(machine);
     const int16_t *w = audio_samples;
     int64_t sum = 0;
     uint64_t square = 0;
@@ -994,6 +1023,28 @@ static bbc_scenario_exec_result_t configure_profile(
             {
                 bus1m_destroy(bus);
                 set_detail(detail, detail_cap, "profile scsi: cannot fit the bus");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+        }
+        else if (strcmp(token, "music5000") == 0)
+        {
+            bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+            bus_music5000_t *synth = bus_music5000_create(5);
+            bus1m_device_t dev;
+
+            if (bus == NULL || synth == NULL)
+            {
+                bus1m_destroy(bus);
+                bus_music5000_destroy(synth);
+                set_detail(detail, detail_cap, "profile music5000: no memory");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            bus_music5000_device(synth, &dev);
+            if (bus1m_add(bus, &dev) < 0 || acorn_machine_set_bus(machine, bus) != 0)
+            {
+                bus1m_destroy(bus);
+                set_detail(detail, detail_cap,
+                           "profile music5000: cannot fit the bus");
                 return BBC_SCENARIO_EXEC_FAIL;
             }
         }
