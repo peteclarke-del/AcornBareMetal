@@ -47,9 +47,9 @@ typedef struct
     int mfm;
 
     /* Data register accesses with a drive selected, per drive; kept over a
-     * reset. io_write is the direction of the last one. */
+     * reset. io_write is the direction of the last one on each. */
     uint32_t io_count[WD1770_DRIVES];
-    uint8_t io_write;
+    uint8_t io_write[WD1770_DRIVES];
 
     int intrq;
     int drq;

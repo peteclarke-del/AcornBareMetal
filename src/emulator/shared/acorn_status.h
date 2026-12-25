@@ -5,7 +5,9 @@
  * disc drives and the SD card. Filled from state the machine already keeps,
  * with no side effects. The io counts only ever move when a data byte or a
  * block moves, so a change between two snapshots is activity; io_write is the
- * direction of the last one. */
+ * direction of the last one. Drive "motor" is the drive-in-use light: the
+ * 1770's motor line, and for the 8271 (which has none) a command running on
+ * the selected unit. */
 
 #include <stdint.h>
 

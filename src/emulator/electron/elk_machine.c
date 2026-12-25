@@ -1321,7 +1321,7 @@ void elk_machine_status(const elk_machine_t *m, acorn_status_t *out)
             out->drive[d].side = (uint8_t)(e->wdc.side != 0);
             out->drive[d].motor = e->wdc.motor != 0 && e->wdc.unit == d;
             out->drive[d].io_count = e->wdc.io_count[d];
-            out->drive[d].io_write = e->wdc.io_write;
+            out->drive[d].io_write = e->wdc.io_write[d];
         }
     }
     if (e->sd.card_attached != 0 || e->ap5.card_attached != 0)

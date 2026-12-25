@@ -809,7 +809,7 @@ uint8_t wd1770_read(wd1770_t *f, unsigned reg, uint64_t now)
         if (f->unit >= 0 && f->unit < WD1770_DRIVES && f->drq != 0)
         {
             f->io_count[f->unit]++;
-            f->io_write = 0;
+            f->io_write[f->unit] = 0;
         }
         f->drq = 0;
         return f->data;
@@ -849,7 +849,7 @@ void wd1770_write(wd1770_t *f, unsigned reg, uint8_t value, uint64_t now)
         if (f->unit >= 0 && f->unit < WD1770_DRIVES && f->drq != 0)
         {
             f->io_count[f->unit]++;
-            f->io_write = 1;
+            f->io_write[f->unit] = 1;
         }
         f->data = value;
         f->drq = 0;

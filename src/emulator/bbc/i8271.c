@@ -504,7 +504,7 @@ uint8_t i8271_read(i8271_t *fdc, unsigned reg, uint64_t now)
         if ((fdc->status & ST_DATA) != 0u)
         {
             fdc->io_count[fdc->unit & 1]++;
-            fdc->io_write = 0;
+            fdc->io_write[fdc->unit & 1] = 0;
         }
         fdc->status &= (uint8_t)~(ST_INT | ST_DATA);
         return fdc->data;
@@ -591,7 +591,7 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
         if ((fdc->status & ST_DATA) != 0u)
         {
             fdc->io_count[fdc->unit & 1]++;
-            fdc->io_write = 1;
+            fdc->io_write[fdc->unit & 1] = 1;
         }
         fdc->data = value;
         fdc->status &= (uint8_t)~(ST_INT | ST_DATA);

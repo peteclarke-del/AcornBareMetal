@@ -1785,7 +1785,7 @@ void bbc_machine_status(const bbc_machine_t *m, acorn_status_t *out)
             out->drive[d].track = (uint8_t)dr->head;
             out->drive[d].motor = m->fdc.phase != 0 && m->fdc.unit == d;
             out->drive[d].io_count = m->fdc.io_count[d];
-            out->drive[d].io_write = m->fdc.io_write;
+            out->drive[d].io_write = m->fdc.io_write[d];
         }
     }
     else
@@ -1800,7 +1800,7 @@ void bbc_machine_status(const bbc_machine_t *m, acorn_status_t *out)
             out->drive[d].side = (uint8_t)(m->wdc.side != 0);
             out->drive[d].motor = m->wdc.motor != 0 && m->wdc.unit == d;
             out->drive[d].io_count = m->wdc.io_count[d];
-            out->drive[d].io_write = m->wdc.io_write;
+            out->drive[d].io_write = m->wdc.io_write[d];
         }
     }
     if (m->mmc_attached != 0)

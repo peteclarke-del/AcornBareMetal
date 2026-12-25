@@ -144,6 +144,12 @@ static void test_8271(void)
     i8271_write(&b->fdc, 4, 0x55, b->cycles);
     acorn_machine_status(m, &s);
     CHECK(s.drive[1].io_count == 2 && s.drive[1].io_write == 1);
+    /* A read on drive 0 leaves drive 1 showing its own last direction. */
+    b->fdc.unit = 0;
+    b->fdc.status = 0x0Cu;
+    (void)i8271_read(&b->fdc, 4, b->cycles);
+    acorn_machine_status(m, &s);
+    CHECK(s.drive[0].io_write == 0 && s.drive[1].io_write == 1);
     acorn_machine_destroy(m);
 }
 
