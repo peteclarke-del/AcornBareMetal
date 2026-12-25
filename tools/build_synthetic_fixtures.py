@@ -2224,7 +2224,8 @@ def build_bank_probe_rom(romsel: int) -> bytes:
     &70/&71 took the pattern, &72/&73 took the inverse, &74/&75 still held
     the first pattern after the inverse write. &76 is &5A when finished.
     &77/&78 banks that already held the inverse pattern before any write,
-    which is what a battery-backed bank keeps over a restart."""
+    which is what a battery-backed bank keeps over a restart.
+    The same run is also started by the command *PROBE."""
 
     def call(pattern: str, routine: str, base: int = 0) -> str:
         return (
@@ -2308,6 +2309,8 @@ def build_bank_probe_rom(romsel: int) -> bytes:
 service:
     CMP #$03
     BEQ run
+    CMP #$04
+    BEQ cmd
     RTS
 run:
     PHA
@@ -2315,19 +2318,51 @@ run:
     PHA
     TYA
     PHA
-    LDY #0
-copy:
-    LDA stub,Y
-    STA $0A00,Y
-    INY
-    BNE copy
-    JSR $0A00
+    JSR go
     PLA
     TAY
     PLA
     TAX
     PLA
     RTS
+cmd:
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    LDX #0
+cmp:
+    LDA ($F2),Y
+    CMP name,X
+    BNE nomatch
+    INY
+    INX
+    CPX #5
+    BNE cmp
+    JSR go
+    PLA
+    PLA
+    PLA
+    LDA #0
+    RTS
+nomatch:
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+name:
+    .byte "PROBE"
+go:
+    LDY #0
+copy:
+    LDA stub,Y
+    STA $0A00,Y
+    INY
+    BNE copy
+    JMP $0A00
 """ + embed_bytes("stub", stub.ljust(256, b"\0"))
     return rom_from_source("BANK PROBE", 0x82, source, language=False,
                            service=True)

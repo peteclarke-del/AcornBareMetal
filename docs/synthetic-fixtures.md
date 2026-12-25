@@ -512,6 +512,8 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
   already held the second pattern before the first write, which is what a
   battery-backed bank keeps over a restart. ROM banks, empty banks and
   banks that alias another appear in no mask.
+- The command `*PROBE` (service call 4) runs the same stub again, so a
+  scenario can change a lock register and probe once more.
 
 ## 12. Cassette capture format
 
