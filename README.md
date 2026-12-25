@@ -437,87 +437,9 @@ Code adapter.
 
 ### Remote display
 
-The remote display is on by default. With `remote = off` in `config/acorn.ini`
-(or "Remote display" in the menu, or `--remote off` to `make_card.py`) it stays
-off. When it is on the Pi brings up its network in a background task and
-serves the screen over VNC (RFB 3.3 to 3.8) on port 5900, through Wi-Fi when
-the card holds a network (WPA2-PSK), else through the USB Ethernet of the 3B+
-or the on-board Ethernet of the Pi 4, 5 and 500; `link = auto|ethernet|wifi`
-chooses (see [docs/network.md](docs/network.md), which also covers setting
-up Wi-Fi and what is untested). Set `remote_password` (1
-to 8 characters) to require VNC authentication; without one any viewer on
-the network gets in. The address comes from DHCP unless `ip`, `netmask`,
-`gateway` and `dns` are set, and the machine announces itself by mDNS as
-`acorn.local` (change it with `hostname`). The Display and remote page shows
-the link in use and its address once the network is up. Ten seconds and a
-minute after the machine starts, and each time the menu opens, the Pi writes
-`ACORN.LOG` to the card: Circle's messages since boot
-(USB, SD card, network, DHCP) and a last line with the state of the link,
-which is the place to look when a viewer cannot connect. The log is also
-written when the network first comes up and when a wait or the watchdog gives
-up on it.
-
-A task watches the network device twice a second and logs every change: link
-up (with speed and duplex), the address with its mask, gateway, DNS and lease,
-and how long it took. While there is no address it restarts the DHCP exchange
-after 8, 16 and 32 s and every 30 s after that (once per outage, at the third
-restart, it also renegotiates the Ethernet link), and says "still waiting" every
-10 s for the first minute and every 30 s after. When the address arrives a
-notice shows `Network up: 192.168.0.16, acorn.local` (kind `network`, so the
-notice settings apply), and a minute without a network gives one `Network
-still down` notice. Services are announced by mDNS again each time the address
-is back.
-
-With `net_wait = on` (or "Wait for network at boot" on the Display and remote
-page, or `--net-wait` to `make_card.py`) the boot screen holds the start until
-the network is up, counting "Waiting for the network, 7 s". It gives up after
-`net_wait_timeout` seconds (20 by default, 1 to 120) and starts the machine
-anyway; any key press skips the wait. When the device cannot start (no
-Ethernet, Wi-Fi without firmware or a network) it gives up at once and the
-notice says why. The wait is off by default and adds
-nothing to a boot when it is off.
-
-#### The network did not come up
-
-1. Read `ACORN.LOG` on the card. The `net:` lines say how far it got: `no
-   network device` (the board has no usable Ethernet or the driver failed),
-   `network link down` (cable or switch), `waiting for an address` (link but
-   no DHCP answer) or `network up`.
-2. Try the address, not the name. mDNS names come and go; the `network up:`
-   line holds the address for a viewer or `ssh` tunnel.
-3. A link with no address usually means the switch has not started forwarding
-   or DHCP is slow. The watchdog keeps restarting the exchange, so waiting a
-   minute often is enough; set `net_wait = on` so the machine does not start
-   until the network is there, or give the board a fixed `ip`.
-4. If the log shows `Master/Slave resolution failed`, the gigabit link did not
-   negotiate; the driver restarts negotiation, and a different cable or a
-   100 Mbit switch port is the quick check.
-
-The restarts need `tools/circle-patches/net-watch.patch`, which
-`tools/build_circle.sh` applies: rebuild Circle after pulling it. The Pi 4
-link handling in the patch can only be confirmed on a Pi 4; everything else is
-checked by `make unit` and `make qemu-net`.
-
-VNC traffic is not encrypted, so reach the Pi from elsewhere through an SSH
-tunnel to a host on its network:
-
-```sh
-ssh -L 5900:acorn.local:5900 user@gateway-host
-vncviewer localhost:5900
-```
-
-Viewer keys map by character, not position: typing `"` gives `"` whatever
-the viewer's layout. F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are
-BREAK, End is COPY, and F11, Alt+M or a two second hold of BREAK opens the
-menu, which works from the viewer as it does on the Pi. Clipboard text
-pasted into the viewer is typed into the machine, with newlines as RETURN.
-Sound stays on the Pi's HDMI.
-
-Encoding runs on core 3; the emulation loop only draws the frame into a
-canvas and hands it over, skipping a field when core 3 is still busy, and
-the network task gets a short turn once a field. The serial log prints a line every 250 fields with the busiest field
-time and the worst start delay; `resyncs` above zero there means the machine
-fell behind real time.
+The screen is served over VNC on port 5900; the settings, the network watchdog
+and what to do when there is no address are in
+[docs/network.md](docs/network.md#remote-display).
 
 The same image runs in QEMU's `raspi3b` machine, so most Pi testing can be
 done on the PC with the screen shown in a window. With the `aarch64-none-elf`
