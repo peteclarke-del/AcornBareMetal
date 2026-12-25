@@ -86,7 +86,7 @@ int acorn_machine_set_slot_rom(acorn_machine_t *machine, int slot,
                                const uint8_t *data, size_t size);
 void acorn_machine_set_slot_ram(acorn_machine_t *machine, int slot);
 void acorn_machine_set_ram_kb(acorn_machine_t *machine, int kb);
-/* Fit a Tube (the caller owns it; NULL removes it). On a Master, internal
+/* Fit a Tube (the machine owns it; NULL removes it). On a Master, internal
  * says whether it is the internal or the external one. */
 void acorn_machine_set_tube(acorn_machine_t *machine, tube_t *tube, int internal);
 tube_t *acorn_machine_tube(const acorn_machine_t *machine);

@@ -67,7 +67,8 @@ void bbc_machine_destroy(bbc_machine_t *machine);
 
 /* Select the machine before loading ROMs. A new machine is a Master 128. */
 void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model);
-/* Fit a Tube. The caller owns it. A Master has an internal and an external
+/* Fit a Tube; the machine owns it from here and destroys the one it
+ * replaces. A Master has an internal and an external
  * Tube; internal says which kind this is. NULL removes it. */
 void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal);
 tube_t *bbc_machine_tube(const bbc_machine_t *machine);

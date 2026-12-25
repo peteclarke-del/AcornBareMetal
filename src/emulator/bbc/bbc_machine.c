@@ -981,6 +981,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
 {
     if (machine != NULL)
     {
+        tube_destroy(machine->tube);
         free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
@@ -993,6 +994,10 @@ void bbc_machine_destroy(bbc_machine_t *machine)
 
 void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal)
 {
+    if (machine->tube != tube)
+    {
+        tube_destroy(machine->tube);
+    }
     machine->tube = tube;
     machine->tube_internal = (uint8_t)(internal != 0);
     machine->tube_due = BBC_TUBE_STEP;

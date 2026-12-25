@@ -238,8 +238,8 @@ static void test_tube_fit(bbc_model_t model)
         CHECK((v & 0x3f) == 0x3f);
     }
     acorn_machine_set_tube(m, NULL, 0);
+    CHECK(acorn_machine_tube(m) == NULL);
     acorn_machine_destroy(m);
-    tube_destroy(t);
 }
 
 int main(void)

@@ -849,6 +849,53 @@ static bbc_scenario_exec_result_t configure_profile(
             acorn_machine_set_expansions(machine, flags);
             hw.config.model[hw.config.machine].expansions = flags;
         }
+        else if (strcmp(token, "tube") == 0)
+        {
+            /* tube=ID:ASSET[:internal] */
+            char *asset = strchr(equals, ':');
+            char *kind;
+            const tube_cpu_def_t *def;
+            tube_t *tube;
+            char path[768];
+            uint8_t *rom;
+            size_t size = 0;
+            int rc;
+
+            if (asset == NULL)
+            {
+                set_detail(detail, detail_cap,
+                           "profile tube needs id:asset");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            *asset++ = '\0';
+            kind = strchr(asset, ':');
+            if (kind != NULL)
+            {
+                *kind++ = '\0';
+            }
+            def = tube_cpu_find(equals);
+            if (def == NULL || asset_path == NULL ||
+                asset_path(asset_user, asset, path, sizeof(path)) != 0 ||
+                (rom = read_asset_file(path, &size)) == NULL)
+            {
+                set_detail(detail, detail_cap,
+                           "profile tube: unknown CPU or missing ROM");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            tube = tube_create(def, NULL, TUBE_RUN_SAME);
+            rc = tube != NULL ? tube_load_rom(tube, rom, size) : -1;
+            free(rom);
+            if (rc != 0)
+            {
+                tube_destroy(tube);
+                set_detail(detail, detail_cap,
+                           "profile tube: cannot load the ROM");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            acorn_machine_set_tube(machine, tube,
+                                   kind != NULL &&
+                                       strcmp(kind, "internal") == 0);
+        }
         else if (strcmp(token, "abr") == 0)
         {
             int base = atoi(equals);
