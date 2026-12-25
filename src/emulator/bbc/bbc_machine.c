@@ -343,10 +343,27 @@ void bbc_drive_control_write(bbc_machine_t *m, uint8_t value)
     }
 }
 
+/* The 1 MHz bus pages. Out of line: nothing is fitted on most machines. */
+static __attribute__((noinline)) uint8_t bus_read(bbc_machine_t *m, uint16_t addr)
+{
+    uint8_t v;
+
+    return m->bus != NULL && bus1m_read(m->bus, addr, m->cycles, 1, &v) ? v
+                                                                       : 0xFFu;
+}
+
+static __attribute__((noinline)) void bus_write(bbc_machine_t *m, uint16_t addr,
+                                                uint8_t value)
+{
+    if (m->bus != NULL)
+    {
+        (void)bus1m_write(m->bus, addr, value, m->cycles);
+    }
+}
+
 /* Model B: 32 KB RAM, one sideways bank from ROMSEL, MOS 1.20 at &C000.
  * SHEILA devices repeat through their blocks. Unconnected addresses read
  * back the floating bus, which holds the high byte of the address. */
-
 static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
 {
     if (addr < 0x8000u)
@@ -654,16 +671,7 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
         /* FRED and JIM: the 1 MHz bus, or with IFJ set the cartridge that
          * ROMSEL bit 0 picks. No cartridge device reads back, and an empty
          * slot leaves the bus floating. */
-        if ((m->acccon & 0x20u) == 0u && m->bus != NULL)
-        {
-            uint8_t v;
-
-            if (bus1m_read(m->bus, addr, m->cycles, 1, &v))
-            {
-                return v;
-            }
-        }
-        return 0xFFu;
+        return (m->acccon & 0x20u) == 0u ? bus_read(m, addr) : 0xFFu;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
     {
@@ -766,9 +774,9 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
     if (addr >= 0xFC00u && addr <= 0xFDFFu)
     {
         master_fred_write(m, addr, value);
-        if ((m->acccon & 0x20u) == 0u && m->bus != NULL)
+        if ((m->acccon & 0x20u) == 0u)
         {
-            (void)bus1m_write(m->bus, addr, value, m->cycles);
+            bus_write(m, addr, value);
         }
         return;
     }
@@ -823,6 +831,21 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
 }
 
 /* Runs twice a cycle; the Pi build has no LTO, so keep it in the caller. */
+/* Kept out of line so a machine without a Tube pays one test per cycle. */
+static __attribute__((noinline, cold)) int tube_irq_line(const bbc_machine_t *m)
+{
+    return bbc_tube_visible(m) && tube_ula_host_irq(&m->tube->ula) != 0;
+}
+
+static __attribute__((noinline)) void tube_step(bbc_machine_t *m)
+{
+    if (--m->tube_due == 0u)
+    {
+        m->tube_due = BBC_TUBE_STEP;
+        tube_run_to(m->tube, m->cycles);
+    }
+}
+
 static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m)
 {
     int level = 0;
@@ -831,8 +854,7 @@ static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m)
         (m->sysvia.ifr & m->sysvia.ier & 0x7Fu) != 0u ||
         bbc_acia_irq(m) != 0 ||
         (m->model == BBC_MODEL_MASTER128 && (m->acccon & 0x80u) != 0u) ||
-        (m->tube != NULL && bbc_tube_visible(m) &&
-         tube_ula_host_irq(&m->tube->ula) != 0))
+        (__builtin_expect(m->tube != NULL, 0) && tube_irq_line(m)))
     {
         level = 1;
     }
@@ -874,10 +896,9 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m)
     bbc_key_events_tick(m);
     bbc_serial_rx_tick(m);
     fdc_tick(m);
-    if (m->tube != NULL && --m->tube_due == 0u)
+    if (__builtin_expect(m->tube != NULL, 0))
     {
-        m->tube_due = BBC_TUBE_STEP;
-        tube_run_to(m->tube, m->cycles);
+        tube_step(m);
     }
     if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
     {
