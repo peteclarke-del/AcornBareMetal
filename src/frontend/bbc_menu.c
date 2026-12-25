@@ -1525,45 +1525,46 @@ static bbc_menu_action_t protect(bbc_menu_t *menu, int unit)
     return drive_changed(menu, unit);
 }
 
-/* The B+'s 32 KB system ROM holds BASIC, which answers in slot 15. */
-static int slot_in_system_rom(const bbc_menu_t *menu, int slot)
+/* The size of the system ROM in use, which tells whether the B+ already has
+ * BASIC in slot 15. */
+static size_t system_rom_size(const bbc_menu_t *menu)
 {
-    const bbc_romscan_entry_t *e;
+    const bbc_romscan_entry_t *e =
+        scan_find(menu, menu->edit.model[menu->edit.machine].system_rom);
 
-    if (menu->edit.machine != BBC_MODEL_BPLUS || slot != 15)
-    {
-        return 0;
-    }
-    e = scan_find(menu, menu->edit.model[menu->edit.machine].system_rom);
-    return e != NULL && e->info.size == 0x8000u;
+    return e != NULL ? e->info.size : 0u;
+}
+
+/* The ROM being inserted, or NULL. */
+static const bbc_romscan_entry_t *insert_image(const bbc_menu_t *menu)
+{
+    return menu->insert_rom >= 0 && menu->scan != NULL &&
+                   menu->insert_rom < menu->scan->count
+               ? &menu->scan->entry[menu->insert_rom]
+               : NULL;
+}
+
+/* The one slot rule, with the system ROM and, when asked, the ROM being
+ * inserted. */
+static bbc_slot_rule_t slot_rule(const bbc_menu_t *menu, int slot, int insert,
+                                 const char **why)
+{
+    const bbc_romscan_entry_t *image = insert ? insert_image(menu) : NULL;
+    bbc_slot_image_t what;
+
+    what.pair32k = image != NULL && image->info.kind == BBC_ROMSCAN_CARTRIDGE32;
+    return bbc_config_slot_check(&menu->edit.model[menu->edit.machine],
+                                 menu->edit.machine, slot,
+                                 image != NULL ? &what : NULL,
+                                 system_rom_size(menu), why);
 }
 
 /* Why the ROM being inserted cannot go in a slot, or NULL if it can. */
 static const char *insert_blocked(const bbc_menu_t *menu, int slot)
 {
-    const bbc_romscan_entry_t *image =
-        menu->insert_rom >= 0 && menu->scan != NULL &&
-                menu->insert_rom < menu->scan->count
-            ? &menu->scan->entry[menu->insert_rom]
-            : NULL;
+    const char *why = NULL;
 
-    if (slot_in_system_rom(menu, slot))
-    {
-        return "BASIC is in the system ROM";
-    }
-    if (image != NULL && image->info.kind == BBC_ROMSCAN_CARTRIDGE32)
-    {
-        if ((slot & 1) != 0)
-        {
-            return "a 32K image goes in the lower slot of a pair";
-        }
-        if (bbc_config_slot_rule_for(&menu->edit.model[menu->edit.machine],
-                                     menu->edit.machine, slot + 1, NULL) == BBC_SLOT_RULE_LOCKED)
-        {
-            return "no slot beside it for the other half";
-        }
-    }
-    return NULL;
+    return slot_rule(menu, slot, 1, &why) == BBC_SLOT_RULE_LOCKED ? why : NULL;
 }
 
 /* The slots the chosen ROM can go in, highest first, as a list to pick from. */
@@ -2897,8 +2898,7 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     const char *hardware = bbc_config_slot_label(menu->edit.machine, slot);
     const char *builtin = bbc_config_slot_builtin(menu->edit.machine, slot);
     const char *locked = NULL;
-    bbc_slot_rule_t rule =
-        bbc_config_slot_rule_for(m, menu->edit.machine, slot, &locked);
+    bbc_slot_rule_t rule = slot_rule(menu, slot, 0, &locked);
     const bbc_romscan_entry_t *found;
     char label[24];
     char why[32];
@@ -2924,10 +2924,6 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         (void)bbc_snprintf(value, sizeof(value), "(%s)",
                            locked != NULL ? locked : hardware);
-    }
-    else if (slot_in_system_rom(menu, slot))
-    {
-        (void)bbc_snprintf(value, sizeof(value), "BASIC (in the system ROM)");
     }
     else if (s->kind == BBC_SLOT_RAM)
     {
@@ -2958,7 +2954,7 @@ static void slots_row(const bbc_menu_t *menu, int i, row_t *r)
     set_row(r, ROW_SUBMENU, label, value);
     r->id = I_ROM;
     r->arg = T_SLOT0 + slot;
-    r->enabled = rule != BBC_SLOT_RULE_LOCKED && !slot_in_system_rom(menu, slot);
+    r->enabled = rule != BBC_SLOT_RULE_LOCKED;
 }
 
 static int pick_extra(const bbc_menu_t *menu)

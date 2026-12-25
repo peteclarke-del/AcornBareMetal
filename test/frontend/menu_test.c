@@ -1156,7 +1156,7 @@ static void test_slot_image_rules(void)
     os->info.size = 0x8000u;
     choose("ROMs and RAM");
     choose("Sideways ROMs/RAM");
-    CHECK(has_row("Slot 15", "BASIC (in the system ROM)"));
+    CHECK(has_row("Slot 15", "(BASIC is in the system ROM)"));
     go("Insert a ROM");
     press(BBC_MENU_KEY_ENTER, 1);
     go("DFS 2.26");
