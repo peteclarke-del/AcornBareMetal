@@ -1,5 +1,6 @@
 #include "acorn_machine.h"
 #include "bbc_machine_internal.h"
+#include "elk_sd.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -213,6 +214,196 @@ static void test_electron_plus3(void)
     acorn_machine_destroy(m);
 }
 
+/* MMC activity through the real machines ------------------------------------*/
+
+static uint8_t card_image[8192u + 3u * 204800u];
+
+static int img_read(void *ctx, uint64_t off, uint8_t *buf, size_t len)
+{
+    (void)ctx;
+    if (off + len > sizeof(card_image))
+    {
+        return -1;
+    }
+    memcpy(buf, card_image + off, len);
+    return 0;
+}
+
+static int img_write(void *ctx, uint64_t off, const uint8_t *buf, size_t len)
+{
+    (void)ctx;
+    if (off + len > sizeof(card_image))
+    {
+        return -1;
+    }
+    memcpy(card_image + off, buf, len);
+    return 0;
+}
+
+typedef struct
+{
+    acorn_machine_t *m;
+    int bbc;
+} spi_t;
+
+/* One bit on the wires the machine's own software uses; returns MISO. */
+static int spi_bit(spi_t *s, int clk, int mosi)
+{
+    uint8_t v = (uint8_t)((clk << 1) | mosi);
+
+    if (s->bbc == 1)
+    {
+        bus_write(s->m, 0xFE60u, v);
+        return acorn_machine_bbc(s->m)->uservia.cb2_ext != 0;
+    }
+    bus_write(s->m, 0xFC71u, v);
+    {
+        uint8_t in = 0;
+
+        CHECK(acorn_machine_peek(s->m, ACORN_SPACE_CPU, 0, 0xFC72u, &in, 1) ==
+              0);
+        return (in & 0x80u) != 0;
+    }
+}
+
+static uint8_t spi_xfer(spi_t *s, uint8_t out)
+{
+    uint8_t in = 0;
+
+    for (int i = 7; i >= 0; i--)
+    {
+        int mosi = (out >> i) & 1;
+
+        spi_bit(s, 0, mosi);
+        in = (uint8_t)((in << 1) | spi_bit(s, 1, mosi));
+    }
+    return in;
+}
+
+static int spi_cmd(spi_t *s, unsigned idx, uint32_t arg)
+{
+    int r = 0xFF;
+
+    spi_xfer(s, (uint8_t)(0x40 | idx));
+    for (int i = 24; i >= 0; i -= 8)
+    {
+        spi_xfer(s, (uint8_t)(arg >> i));
+    }
+    spi_xfer(s, 0xFF);
+    for (int i = 0; i < 16 && (r & 0x80) != 0; i++)
+    {
+        r = spi_xfer(s, 0xFF);
+    }
+    return r;
+}
+
+static void spi_init_card(spi_t *s)
+{
+    for (int i = 0; i < 10; i++)
+    {
+        spi_xfer(s, 0xFF);
+    }
+    CHECK(spi_cmd(s, 0, 0) == 0x01);
+    CHECK(spi_cmd(s, 8, 0x1AA) == 0x01);
+    for (int i = 0; i < 4; i++)
+    {
+        spi_xfer(s, 0xFF);
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        spi_cmd(s, 55, 0);
+        if (spi_cmd(s, 41, 0x40000000) == 0)
+        {
+            break;
+        }
+    }
+    CHECK(spi_cmd(s, 16, 512) == 0x00);
+}
+
+static void spi_read_block(spi_t *s, uint32_t lba)
+{
+    CHECK(spi_cmd(s, 17, lba) == 0x00);
+    for (int i = 0; i < 64 && spi_xfer(s, 0xFF) != 0xFE; i++)
+    {
+    }
+    for (int i = 0; i < 514; i++)
+    {
+        spi_xfer(s, 0xFF);
+    }
+}
+
+static void spi_write_block(spi_t *s, uint32_t lba)
+{
+    CHECK(spi_cmd(s, 24, lba) == 0x00);
+    spi_xfer(s, 0xFF);
+    spi_xfer(s, 0xFE);
+    for (int i = 0; i < 514; i++)
+    {
+        spi_xfer(s, 0x00);
+    }
+    for (int i = 0; i < 64 && spi_xfer(s, 0xFF) == 0xFF; i++)
+    {
+    }
+    for (int i = 0; i < 64 && spi_xfer(s, 0xFF) != 0xFF; i++)
+    {
+    }
+}
+
+static void test_mmc(int bbc, bbc_model_t model)
+{
+    mmc_backing_t backing = {NULL, img_read, img_write, sizeof(card_image)};
+    acorn_machine_t *m;
+    spi_t spi;
+    acorn_status_t s;
+
+    if (bbc == 1)
+    {
+        m = make(ACORN_BBC, model);
+        bus_write(m, 0xFE62u, 0x03u);
+    }
+    else
+    {
+        m = acorn_machine_create(ACORN_ELECTRON);
+        if (bbc == 2)
+        {
+            acorn_machine_set_expansions(m, ELK_EXP_AP5);
+        }
+        else
+        {
+            acorn_machine_set_sd(m, ELK_SD_64);
+        }
+        acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+        acorn_machine_run_field(m);
+    }
+    spi.m = m;
+    spi.bbc = bbc;
+    CHECK(acorn_machine_attach_mmb(m, &backing, 1) == 0);
+    acorn_machine_status(m, &s);
+    CHECK((s.has & ACORN_STATUS_HAS_MMC) != 0u);
+    CHECK(s.mmc_loaded != 0 && s.mmc_io_count == 0u);
+    if (bbc == 2)
+    {
+        /* The AP5's 6522 hides MISO from the bus; the attach is all a
+         * test can see without its internals. */
+        acorn_machine_destroy(m);
+        return;
+    }
+    spi_init_card(&spi);
+    spi_read_block(&spi, 0);
+    acorn_machine_status(m, &s);
+    CHECK(s.mmc_io_count == 1u && s.mmc_write == 0);
+    spi_write_block(&spi, 1);
+    acorn_machine_status(m, &s);
+    CHECK(s.mmc_io_count == 2u && s.mmc_write != 0);
+    spi_read_block(&spi, 0);
+    acorn_machine_status(m, &s);
+    CHECK(s.mmc_io_count == 3u && s.mmc_write == 0);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_status(m, &s);
+    CHECK(s.mmc_io_count == 3u);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_read_only();
@@ -225,6 +416,10 @@ int main(void)
     test_1770(BBC_MODEL_BPLUS);
     test_1770(BBC_MODEL_MASTER128);
     test_electron_plus3();
+    test_mmc(1, BBC_MODEL_B);
+    test_mmc(1, BBC_MODEL_MASTER128);
+    test_mmc(0, 0);
+    test_mmc(2, 0);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
