@@ -2132,6 +2132,13 @@ static void menu_key(int key)
     case BBC_MENU_KEYBOARD:
         s_config.keyboard = bbc_menu_config(&s_menu)->keyboard;
         break;
+    case BBC_MENU_STATUSBAR:
+        s_config.statusbar = bbc_menu_config(&s_menu)->statusbar;
+        log_notice(BBC_NOTICE_MENU, "live: status bar %s",
+                   s_config.statusbar == BBC_STATUSBAR_ON         ? "on"
+                   : s_config.statusbar == BBC_STATUSBAR_ACTIVITY ? "on activity"
+                                                                  : "off");
+        break;
     case BBC_MENU_NOTICES:
         s_config.notice = bbc_menu_config(&s_menu)->notice;
         s_levels = s_config.notice;

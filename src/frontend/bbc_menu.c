@@ -56,6 +56,7 @@ enum
     I_PICTURE,
     I_SCANLINES,
     I_KEYBOARD,
+    I_STATUSBAR,
     I_NOTICE, /* arg is the notice kind */
     I_SAVE,
     I_LOAD,
@@ -292,7 +293,7 @@ enum
     DRIVES_ROWS = 19,
     EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 10,
+    DISPLAY_ROWS = 11,
     SETTINGS_ROWS = 3
 };
 
@@ -1965,6 +1966,12 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.keyboard = !menu->edit.keyboard;
         menu->running.keyboard = menu->edit.keyboard;
         return BBC_MENU_KEYBOARD;
+    case I_STATUSBAR:
+        menu->edit.statusbar = (bbc_statusbar_mode_t)((menu->edit.statusbar +
+                                                       1) %
+                                                      BBC_STATUSBAR_COUNT);
+        menu->running.statusbar = menu->edit.statusbar;
+        return BBC_MENU_STATUSBAR;
     case I_SCANLINES:
     {
         int skipped = -1;
@@ -2370,6 +2377,15 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             set_row(r, ROW_TOGGLE, "Wait for network at boot", "");
             r->id = I_NETWAIT;
             r->on = menu->edit.net.wait;
+            return;
+        }
+        if (i == 10)
+        {
+            set_row(r, ROW_ITEM, "Status bar",
+                    menu->edit.statusbar == BBC_STATUSBAR_ON         ? "On"
+                    : menu->edit.statusbar == BBC_STATUSBAR_ACTIVITY ? "Only on activity"
+                                                                     : "Off");
+            r->id = I_STATUSBAR;
             return;
         }
         if (i == 8)

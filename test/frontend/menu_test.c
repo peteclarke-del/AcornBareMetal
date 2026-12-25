@@ -424,6 +424,24 @@ static void test_net_wait_row(void)
     CHECK(bbc_menu_config(&menu)->net.wait == 0);
 }
 
+static void test_statusbar_row(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Status bar") && has_row("Status bar", "Off"));
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_STATUSBAR);
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ON);
+    CHECK(menu.running.statusbar == BBC_STATUSBAR_ON);
+    CHECK(has_row("Status bar", "On"));
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_STATUSBAR);
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ACTIVITY);
+    CHECK(has_row("Status bar", "Only on activity"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_STATUSBAR);
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
+    CHECK(menu.running.statusbar == BBC_STATUSBAR_OFF);
+}
+
 static void test_keyboard_row(void)
 {
     open_menu();
@@ -1816,6 +1834,7 @@ int main(void)
     test_host_gate();
     test_keyboard_row();
     test_net_wait_row();
+    test_statusbar_row();
     test_notices();
     test_board_info();
     test_remote();

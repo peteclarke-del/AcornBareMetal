@@ -219,6 +219,18 @@ menu switches between them.
   display. It turns red for a second in which a field was late. It is drawn
   over the output after the machine has run, so the emulated machine and the
   scenarios never see it.
+- The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
+  or `activity` in `config/acorn.ini`, off by default) is one row of lights
+  along the bottom of the screen, on HDMI and on the remote display, in the
+  manner of VICE: power, the CAPS and SHIFT LOCK lights, each disc drive with
+  its head track and a letter for reading or writing, the tape position and
+  motor, the SD card, and on the right the speed and frame rate, a muted
+  sound and who is connected (viewer, control client, debugger). A machine
+  shows only what it has. Activity lights hold for a moment so a short read
+  is seen. "Only on activity" shows the bar while a drive, the tape or the
+  card is busy and for two seconds after. On HDMI the bar goes under the
+  picture, moving it up if needed; on the remote display it covers the last
+  16 rows of the canvas. Notice levels do not affect it, and the menu hides it.
 - The Pi can run headless as a remote machine: a VNC server over Ethernet
   or Wi-Fi shows the screen and takes the keyboard and pasted text. Core 3
   encodes the updates, so a viewer does not disturb the 50 Hz machine. One
