@@ -901,10 +901,18 @@ When a coprocessor is enabled, core 1 runs the parasite:
 The Tube ULA endpoint is shared between core 0 and core 1. Each direction uses
 single-producer/single-consumer FIFO state with acquire/release operations.
 The status bits, register sizes, interrupt behaviour and reset handshake
-follow the Tube ULA, not a generic socket. The two cores do not run in
-cycle-lockstep in the release build; the ULA's backpressure makes the timing
-correct from the software's point of view. A lockstep mode runs both CPUs on
-one thread for deterministic tests and debugging.
+follow the Tube ULA, not a generic socket.
+
+The parasite runs in one of two modes (`tube_run.c`). In same-core mode the
+host machine runs it from its own bus accesses, so a run is exact and
+repeatable; the harness and the scenarios use it. In own-core mode core 0 only
+publishes its 2 MHz cycle count, and a worker on core 1 runs the parasite up to
+that time plus a lead of 16 host cycles, in slices of 32 parasite cycles. A
+handshake therefore costs a few microseconds, not a field. A worker more than
+1 ms behind runs flat out and counts the event; the host never waits for it.
+When the published time stops (menu open) the worker sleeps until the next
+publish wakes it. The clock is exact in the long run; the phase against the
+host is not repeatable. Reset, ROM load and removal park the worker first.
 
 For the Master 512, the 80186 timers, interrupt controller, chip selects and
 DMA0/Tube DRQ path are part of the parasite model. The Master 512 ROM is run

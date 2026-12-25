@@ -22,36 +22,181 @@ tube_t *tube_create(const tube_cpu_def_t *def, const tube_cpu_cfg_t *cfg, int mo
     return t;
 }
 
+#define PARK_SPINS 20000000u
+/* Parasite cycles per call of tube_worker_step, in slices of at most 32. */
+#define STEP_CYCLES 256u
+#define SLICE_CYCLES 32u
+/* The worker may run this many host cycles ahead of the published time. */
+#define LEAD_HOST_CYCLES 16u
+#define IDLE_SPINS 4000u
+
+static int own(const tube_t *t)
+{
+    return t->mode == TUBE_RUN_OWN && __atomic_load_n(&t->attached, __ATOMIC_ACQUIRE);
+}
+
+int tube_park(tube_t *t)
+{
+    unsigned spins;
+
+    if (!own(t))
+        return 0;
+    __atomic_store_n(&t->state, TUBE_WORKER_PARK_REQ, __ATOMIC_SEQ_CST);
+    for (spins = 0; spins < PARK_SPINS; spins++) {
+        if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TUBE_WORKER_PARKED)
+            return 0;
+        if (t->wake != NULL && (spins & 0xffu) == 0)
+            t->wake(t->wake_ctx);
+    }
+    __atomic_store_n(&t->state, TUBE_WORKER_RUN, __ATOMIC_SEQ_CST);
+    return -1;
+}
+
+void tube_unpark(tube_t *t)
+{
+    if (t->mode == TUBE_RUN_OWN)
+        __atomic_store_n(&t->state, TUBE_WORKER_RUN, __ATOMIC_SEQ_CST);
+    if (own(t) && t->wake != NULL)
+        t->wake(t->wake_ctx);
+}
+
+void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx)
+{
+    t->wake = wake;
+    t->wake_ctx = ctx;
+    __atomic_store_n(&t->attached, 1, __ATOMIC_RELEASE);
+}
+
+void tube_own_detach(tube_t *t)
+{
+    tube_park(t);
+    __atomic_store_n(&t->attached, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&t->state, TUBE_WORKER_RUN, __ATOMIC_SEQ_CST);
+}
+
+static void publish(tube_t *t, uint64_t now)
+{
+    __atomic_store_n(&t->pub_now, now, __ATOMIC_RELEASE);
+    if (__atomic_load_n(&t->sleeping, __ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&t->sleeping, 0, __ATOMIC_RELEASE);
+        if (t->wake != NULL)
+            t->wake(t->wake_ctx);
+    }
+}
+
+int tube_worker_step(tube_t *t)
+{
+    uint64_t now;
+    unsigned gen;
+    uint64_t lag;
+    uint64_t allowed;
+    uint64_t done = 0;
+
+    switch (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE)) {
+    case TUBE_WORKER_PARK_REQ:
+        __atomic_store_n(&t->state, TUBE_WORKER_PARKED, __ATOMIC_RELEASE);
+        return 1;
+    case TUBE_WORKER_PARKED:
+        return 0;
+    default:
+        break;
+    }
+    gen = __atomic_load_n(&t->pub_gen, __ATOMIC_ACQUIRE);
+    now = __atomic_load_n(&t->pub_now, __ATOMIC_ACQUIRE);
+    if (gen != t->own_gen || now < t->own_host) {
+        t->own_gen = gen;
+        t->own_host = now;
+        t->own_frac = 0;
+        t->own_target = t->own_cycles;
+    }
+    if (now > t->own_host) {
+        uint64_t n;
+
+        t->own_frac += (now - t->own_host) * t->cpu->clock_hz;
+        t->own_host = now;
+        n = t->own_frac / TUBE_HOST_HZ;
+        t->own_frac -= n * TUBE_HOST_HZ;
+        t->own_target += n;
+        t->idle_spins = 0;
+    }
+    allowed = t->own_target + (uint64_t)LEAD_HOST_CYCLES * t->cpu->clock_hz / TUBE_HOST_HZ;
+    if (t->own_cycles >= allowed) {
+        if (++t->idle_spins < IDLE_SPINS)
+            return 1;
+        __atomic_store_n(&t->sleeping, 1, __ATOMIC_RELEASE);
+        /* Time may have been published between the check and the flag. */
+        if (__atomic_load_n(&t->pub_now, __ATOMIC_ACQUIRE) != t->own_host) {
+            __atomic_store_n(&t->sleeping, 0, __ATOMIC_RELEASE);
+            return 1;
+        }
+        return 0;
+    }
+    lag = t->own_target > t->own_cycles ? t->own_target - t->own_cycles : 0;
+    if (lag > t->cpu->clock_hz / 1000u) {
+        if (!t->was_behind)
+            t->behind_events++;
+        t->was_behind = 1;
+    } else {
+        t->was_behind = 0;
+    }
+    while (done < STEP_CYCLES && t->own_cycles < allowed) {
+        uint64_t room = allowed - t->own_cycles;
+        uint32_t slice = room > SLICE_CYCLES ? SLICE_CYCLES : (uint32_t)room;
+        uint32_t ran = t->cpu->ops->run(t->cpu, slice);
+
+        __atomic_store_n(&t->own_cycles, t->own_cycles + ran, __ATOMIC_RELAXED);
+        done += ran;
+    }
+    return 1;
+}
+
 void tube_destroy(tube_t *t)
 {
     if (t == NULL)
         return;
+    tube_park(t);
     t->cpu->ops->destroy(t->cpu);
     free(t);
 }
 
 void tube_reset(tube_t *t)
 {
+    tube_park(t);
     tube_ula_reset(&t->ula);
     t->cpu->ops->reset(t->cpu);
     t->frac = 0;
+    tube_unpark(t);
 }
 
 void tube_rebase(tube_t *t, uint64_t now)
 {
     t->host_cycles = now;
     t->frac = 0;
+    if (t->mode == TUBE_RUN_OWN) {
+        __atomic_store_n(&t->pub_now, now, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&t->pub_gen, 1u, __ATOMIC_RELEASE);
+    }
 }
 
 int tube_load_rom(tube_t *t, const uint8_t *data, size_t size)
 {
-    return t->cpu->ops->load_rom(t->cpu, data, size);
+    int rc;
+
+    tube_park(t);
+    rc = t->cpu->ops->load_rom(t->cpu, data, size);
+    tube_unpark(t);
+    return rc;
 }
 
 void tube_run_to(tube_t *t, uint64_t now)
 {
     uint64_t n;
 
+    if (t->mode == TUBE_RUN_OWN) {
+        t->host_cycles = now;
+        publish(t, now);
+        return;
+    }
     if (now <= t->host_cycles)
         return;
     t->frac += (now - t->host_cycles) * t->cpu->clock_hz;

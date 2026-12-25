@@ -9,7 +9,14 @@
  * Same-core mode runs the parasite from the host's own calls, so a run is
  * exact and repeatable. The machine calls tube_run_to before every host
  * access to the Tube and before it samples the interrupt line, and every
- * few host cycles in between. */
+ * few host cycles in between.
+ *
+ * Own mode runs the parasite from a worker on another core. The machine only
+ * publishes its cycle count (tube_run_to does that in this mode); the worker
+ * calls tube_worker_step, which runs the parasite up to the published time
+ * plus a short lead, so a handshake costs microseconds and not a field. The
+ * run is exact in the long run and its phase against the host is not
+ * repeatable. */
 
 #define TUBE_HOST_HZ 2000000u
 
@@ -24,7 +31,26 @@ typedef struct
     uint64_t frac;             /* parasite cycles times host Hz not yet run */
     uint64_t para_cycles;      /* parasite cycles run, for statistics */
     int mode;
+
+    /* Own mode. */
+    uint64_t pub_now;          /* host cycles, published by the host */
+    unsigned pub_gen;          /* bumped when the host rebases its count */
+    int state;                 /* TUBE_WORKER_* */
+    int attached;              /* a worker is calling tube_worker_step */
+    int sleeping;              /* the worker asked to be woken */
+    void (*wake)(void *);
+    void *wake_ctx;
+    uint64_t own_host;         /* worker's copy of pub_now */
+    unsigned own_gen;
+    uint64_t own_frac;
+    uint64_t own_target;       /* parasite cycles allowed by the host's time */
+    uint64_t own_cycles;       /* parasite cycles run */
+    unsigned idle_spins;
+    int was_behind;
+    unsigned behind_events;    /* times the worker fell over 1 ms behind */
 } tube_t;
+
+enum { TUBE_WORKER_RUN = 0, TUBE_WORKER_PARK_REQ = 1, TUBE_WORKER_PARKED = 2 };
 
 tube_t *tube_create(const tube_cpu_def_t *def, const tube_cpu_cfg_t *cfg, int mode);
 void tube_destroy(tube_t *t);
@@ -40,7 +66,20 @@ uint8_t tube_host_read(tube_t *t, unsigned reg, uint64_t now, int effects);
 void tube_host_write(tube_t *t, unsigned reg, uint8_t value, uint64_t now);
 int tube_irq(tube_t *t, uint64_t now);
 
-/* Bring the parasite up to host cycle 'now'. */
+/* Bring the parasite up to host cycle 'now' (own mode: publish it). */
 void tube_run_to(tube_t *t, uint64_t now);
+
+/* Own mode. tube_own_attach says a worker is calling tube_worker_step; wake
+ * is called (with ctx) when the host publishes time to a worker that went to
+ * sleep. tube_worker_step runs a short pass and returns non-zero while the
+ * worker should be called again at once, zero when it may sleep. tube_park
+ * stops the worker inside a step so that the caller may change the parasite;
+ * it is bounded and returns 0 on success. tube_reset, tube_load_rom and
+ * tube_destroy park by themselves. */
+void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx);
+void tube_own_detach(tube_t *t);
+int tube_worker_step(tube_t *t);
+int tube_park(tube_t *t);
+void tube_unpark(tube_t *t);
 
 #endif
