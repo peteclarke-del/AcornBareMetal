@@ -1,0 +1,22 @@
+# cart2=mastersd on the Master 128: banks 4 to 7 are always RAM, and the cartridge adds the banks the catalogue lists (slot 1 is banks 0 and 1, slot 2 is banks 2 and 3); after a cold reset only the battery-backed ones keep their contents.
+id: boards.master_mastersd_slot2
+tags: board, ram, sideways, master, cartridge
+model: master128
+requires: master128_system_rom, synthetic_bank_probe_rom
+timeout_fields: 4000
+profile: cart2=mastersd slots=8:synthetic_bank_probe_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*PROBE"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0xF4,0x00,0xF4,0x00,0x00,0x00,0x5A
+  reset cold
+  run_until_text ">"
+  type "*PROBE"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0xF4,0x00,0xF4,0x00,0x00,0x00,0x5A,0x00,0x00
