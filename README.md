@@ -168,6 +168,12 @@ menu switches between them.
   bus floats. The MasterSD is its 16 KB of RAM without the SD interface: its
   card registers are not documented and no copy of its ROM is available to read
   them from.
+  Every machine's Expansions page has a Tube coprocessor group: None, then
+  each second processor built in that suits the machine and that the board can
+  run and still hold 50 Hz, the Master's connector (internal or external), and
+  the client ROM to boot, chosen from the ROMs the scan recognises as Tube
+  client ROMs. One dim line names what the board left out. The Electron needs
+  the AP5 switched on for a Tube.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14

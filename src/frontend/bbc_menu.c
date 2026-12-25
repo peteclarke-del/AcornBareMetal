@@ -1,9 +1,11 @@
 #include "bbc_menu.h"
 
+#include "bbc_addon.h"
 #include "bbc_canvas.h"
 #include "bbc_cost.h"
 #include "bbc_romindex.h"
 #include "format.h"
+#include "tube_cpu.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -75,6 +77,8 @@ enum
     I_BOARD_ADD,
     I_BOARD_WP,
     I_BOARD_REMOVE,
+    I_TUBE,          /* arg is a catalogue index, -1 for none */
+    I_TUBE_EXTERNAL,
     I_OPEN = 100
 };
 
@@ -100,7 +104,9 @@ enum
     T_CART0,
     T_CART1,
     /* The cassette image. */
-    T_TAPE
+    T_TAPE,
+    /* The client ROM of the second processor. */
+    T_TUBE
 };
 
 static int target_is_slot(int target)
@@ -261,6 +267,9 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
 static void slots_row(const bbc_menu_t *menu, int i, row_t *r);
 static int ram_count(const bbc_menu_t *menu);
+static int expansion_rows(const bbc_menu_t *menu);
+static void tube_choose(bbc_config_model_t *m, int index);
+static void rom_value(const bbc_menu_t *menu, const char *path, row_t *r);
 static int board_rows(const bbc_menu_t *menu);
 static void fitted_row(const bbc_menu_t *menu, int i, row_t *r);
 static void cart_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -292,7 +301,8 @@ enum
     MAIN_ROWS = 8,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
     DRIVES_ROWS = 20,
-    EXPANSION_ROWS = 17,
+    /* The Electron's boards, before the second processor rows. */
+    ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 11,
     SETTINGS_ROWS = 3
@@ -313,7 +323,7 @@ static int page_count(const bbc_menu_t *menu)
     case PAGE_RAM:
         return ram_count(menu);
     case PAGE_EXPANSIONS:
-        return EXPANSION_ROWS;
+        return expansion_rows(menu);
     case PAGE_RESET:
         return RESET_ROWS;
     case PAGE_DISPLAY:
@@ -832,6 +842,8 @@ static char *target_path(bbc_menu_t *menu, int target)
     case T_CART0:
     case T_CART1:
         return m->cart[target - T_CART0].rom;
+    case T_TUBE:
+        return m->tube_rom;
     default:
         return m->slot[target - T_SLOT0].path;
     }
@@ -1203,6 +1215,10 @@ static int pick_kind(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
     {
         return e->info.kind == BBC_ROMSCAN_SYSTEM &&
                system_fits(menu->edit.machine, e->info.size);
+    }
+    if (menu->target == T_TUBE)
+    {
+        return e->info.kind == BBC_ROMSCAN_TUBE;
     }
     return menu->target == T_FONT ? e->info.kind == BBC_ROMSCAN_CHAR
                                   : e->info.kind == BBC_ROMSCAN_SIDEWAYS;
@@ -1827,6 +1843,12 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_UNRESTRICTED:
         m->unrestricted = !m->unrestricted;
         return BBC_MENU_NONE;
+    case I_TUBE:
+        tube_choose(m, r->arg);
+        return BBC_MENU_NONE;
+    case I_TUBE_EXTERNAL:
+        m->tube_external = !m->tube_external;
+        return BBC_MENU_NONE;
     case I_ROM:
         open_pick(menu, r->arg);
         return BBC_MENU_NONE;
@@ -2186,7 +2208,6 @@ static void open_row(row_t *r, const char *label, const char *value,
 
 static void main_row(const bbc_menu_t *menu, int i, row_t *r)
 {
-    int elk = menu->edit.machine == BBC_MODEL_ELECTRON;
 
     switch (i)
     {
@@ -2205,8 +2226,7 @@ static void main_row(const bbc_menu_t *menu, int i, row_t *r)
         open_row(r, "ROMs and RAM", "", PAGE_ROMS, 1);
         break;
     case 4:
-        open_row(r, "Expansions", elk ? "" : "(Electron only)",
-                 PAGE_EXPANSIONS, elk);
+        open_row(r, "Expansions", "", PAGE_EXPANSIONS, 1);
         break;
     case 5:
         open_row(r, "Reset", pending(menu) ? "(changes waiting)" : "",
@@ -2330,10 +2350,184 @@ static void edge_toggle(bbc_config_model_t *m, const char *id,
     (void)bbc_config_board_add(m, id);
 }
 
+/* What the fit rule needs to know of the machine being edited. */
+static void addon_set(const bbc_menu_t *menu, bbc_addon_set_t *set)
+{
+    bbc_scanlines_t scan = scanlines_ok(menu, menu->edit.scanlines)
+                               ? menu->edit.scanlines
+                               : BBC_SCANLINES_OFF;
+    bbc_statusbar_mode_t bar = statusbar_ok(menu, menu->edit.statusbar)
+                                   ? menu->edit.statusbar
+                                   : BBC_STATUSBAR_OFF;
+
+    memset(set, 0, sizeof(*set));
+    set->model = menu->edit.machine;
+    set->ap5 = (menu->edit.model[BBC_MODEL_ELECTRON].expansions & ELK_EXP_AP5) !=
+               0u;
+    set->core0_extra_k = bbc_cost_options_k(picture_used(menu), scan, bar);
+    set->ram_mb = 1024u;
+}
+
+/* The second processors offered: built in, for this machine, and held by the
+ * board. Returns how many, as catalogue indexes in out. */
+static int tubes_offered(const bbc_menu_t *menu, int *out, int cap)
+{
+    bbc_host_t host = option_host(menu);
+    bbc_addon_set_t set;
+    int n = 0;
+
+    addon_set(menu, &set);
+    for (int i = 0; i < bbc_addon_count() && n < cap; i++)
+    {
+        const bbc_addon_t *a = bbc_addon_at(i);
+        char cpu[16];
+        unsigned mhz;
+
+        if (a->kind != BBC_ADDON_TUBE)
+        {
+            continue;
+        }
+        bbc_addon_tube_parts(a, cpu, sizeof(cpu), &mhz);
+        if (tube_cpu_find(cpu) != NULL &&
+            bbc_addon_fits(&host, &set, a, NULL) == BBC_ADDON_FITS)
+        {
+            out[n++] = i;
+        }
+    }
+    return n;
+}
+
+#define TUBES_MAX 16
+
+static void tube_choose(bbc_config_model_t *m, int index)
+{
+    const bbc_addon_t *a = index >= 0 ? bbc_addon_at(index) : NULL;
+    unsigned mhz = 0;
+
+    m->tube[0] = '\0';
+    m->tube_mhz = 0;
+    if (a != NULL)
+    {
+        bbc_addon_tube_parts(a, m->tube, sizeof(m->tube), &mhz);
+        m->tube_mhz = mhz;
+    }
+}
+
+static int tube_base(const bbc_menu_t *menu)
+{
+    return menu->edit.machine == BBC_MODEL_ELECTRON ? ELK_EXPANSION_ROWS : 0;
+}
+
+/* Heading, None, each processor offered, then the Master's connector, the
+ * client ROM once one is chosen, and the line saying what was left out. */
+static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
+{
+    bbc_host_t host = option_host(menu);
+    bbc_addon_set_t set;
+    char list[64];
+
+    addon_set(menu, &set);
+    if (menu->edit.machine == BBC_MODEL_ELECTRON && !set.ap5)
+    {
+        (void)bbc_snprintf(text, size, "Switch the AP5 on to fit a Tube");
+        return 1;
+    }
+    bbc_addon_left_out(&host, &set, list, sizeof(list));
+    if (list[0] == '\0')
+    {
+        return 0;
+    }
+    (void)bbc_snprintf(text, size, "Left out for this board: %s", list);
+    return 1;
+}
+
+static int tube_rows(const bbc_menu_t *menu)
+{
+    int offered[TUBES_MAX];
+    char text[BBC_MENU_COLS + 1];
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int n = 2 + tubes_offered(menu, offered, TUBES_MAX);
+
+    n += menu->edit.machine == BBC_MODEL_MASTER128 ? 1 : 0;
+    n += m->tube[0] != '\0' ? 1 : 0;
+    return n + tube_left_out(menu, text, sizeof(text));
+}
+
+static int expansion_rows(const bbc_menu_t *menu)
+{
+    return tube_base(menu) + tube_rows(menu);
+}
+
+static void tube_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    int offered[TUBES_MAX];
+    int n = tubes_offered(menu, offered, TUBES_MAX);
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int master = menu->edit.machine == BBC_MODEL_MASTER128;
+    char text[BBC_MENU_COLS + 1];
+
+    if (i == 0)
+    {
+        set_row(r, ROW_HEAD, "Tube coprocessor", "");
+    }
+    else if (i == 1)
+    {
+        set_row(r, ROW_RADIO, "None", "");
+        r->id = I_TUBE;
+        r->arg = -1;
+        r->on = m->tube[0] == '\0';
+    }
+    else if (i - 2 < n)
+    {
+        const bbc_addon_t *a = bbc_addon_at(offered[i - 2]);
+        char cpu[16];
+        unsigned mhz;
+
+        bbc_addon_tube_parts(a, cpu, sizeof(cpu), &mhz);
+        set_row(r, ROW_RADIO, a->title, "");
+        r->id = I_TUBE;
+        r->arg = offered[i - 2];
+        r->on = strcmp(m->tube, cpu) == 0 && m->tube_mhz == mhz;
+    }
+    else if (master && i - 2 - n == 0)
+    {
+        set_row(r, ROW_TOGGLE, "External connector",
+                m->tube_external != 0 ? "" : "(internal)");
+        r->id = I_TUBE_EXTERNAL;
+        r->on = m->tube_external != 0;
+    }
+    else if (m->tube[0] != '\0' && i - 2 - n - (master ? 1 : 0) == 0)
+    {
+        set_row(r, ROW_SUBMENU, "Client ROM", "");
+        rom_value(menu, m->tube_rom, r);
+        r->id = I_ROM;
+        r->arg = T_TUBE;
+    }
+    else if (tube_left_out(menu, text, sizeof(text)))
+    {
+        set_row(r, ROW_ITEM, text, "");
+        r->enabled = 0;
+    }
+    else
+    {
+        set_row(r, ROW_BLANK, "", "");
+    }
+}
+
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[BBC_MODEL_ELECTRON];
 
+    if (menu->edit.machine != BBC_MODEL_ELECTRON)
+    {
+        tube_row(menu, i, r);
+        return;
+    }
+    if (i >= ELK_EXPANSION_ROWS)
+    {
+        tube_row(menu, i - ELK_EXPANSION_ROWS, r);
+        return;
+    }
     if (i < 3)
     {
         static const int k_ids[3] = {I_PLUS1, I_PLUS3, I_AP5};
@@ -3177,6 +3371,7 @@ static void pick_row(const bbc_menu_t *menu, int i, row_t *r)
         const char *current = menu->target == T_SYSTEM  ? m->system_rom
                               : menu->target == T_FONT ? m->font_rom
                               : slot != NULL           ? slot->path
+                              : menu->target == T_TUBE ? m->tube_rom
                               : menu->target >= T_CART0
                                   ? m->cart[menu->target - T_CART0].rom
                                   : "";
@@ -3337,6 +3532,7 @@ static const char *page_title(const bbc_menu_t *menu)
         return menu->target == T_INSERT   ? "insert a ROM"
                : menu->target == T_SYSTEM ? "system ROM"
                : menu->target == T_FONT   ? "character ROM"
+               : menu->target == T_TUBE   ? "Tube client ROM"
                : menu->target >= T_CART0 ? "cartridge ROM"
                                           : "sideways ROM";
     }

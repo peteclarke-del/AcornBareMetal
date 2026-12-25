@@ -300,7 +300,7 @@ static void test_main_page(void)
     CHECK(screen_has("Acorn BBC Model B - main menu"));
     CHECK(selected("Resume"));
     CHECK(has_row("Machine", "BBC Model B"));
-    CHECK(has_row("Expansions", "(Electron only)"));
+    CHECK(has_row("Expansions", "") && !has_row("Expansions", "Electron only"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_RESUME);
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_RESUME);
     CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
@@ -311,10 +311,60 @@ static void test_main_page(void)
     CHECK(press(BBC_MENU_KEY_END, 1) == BBC_MENU_NONE &&
           selected("Settings management"));
     CHECK(press(BBC_MENU_KEY_HOME, 1) == BBC_MENU_NONE && selected("Resume"));
-    /* The Expansions row is grey and does nothing off the Electron. */
-    go("Expansions");
-    CHECK(menu.cell[menu.cursor + 2][3] == BBC_MENU_CELL_SELECTED_DIM);
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE && menu.depth == 0);
+}
+
+/* The Expansions page offers the second processors the machine and the board
+ * can hold, and says what it left out. */
+static void test_tube_page(void)
+{
+    bbc_host_t host;
+
+    open_menu();
+    choose("Expansions");
+    CHECK(screen_has("Tube coprocessor") && ticked("None"));
+    CHECK(screen_has("65C02 3 MHz") && screen_has("65C02 8 MHz"));
+    CHECK(!screen_has("65C102") && !screen_has("External connector"));
+    CHECK(!screen_has("Client ROM"));
+    go("65C02 3 MHz");
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(strcmp(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube, "65c02") == 0);
+    CHECK(ticked("65C02 3 MHz") && !ticked("None") && screen_has("Client ROM"));
+    go("65C02 8 MHz");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube_mhz == 8u);
+    go("None");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_B].tube[0] == '\0');
+
+    /* The Master takes the 65C102 and a connector choice. */
+    open_menu();
+    choose("Machine");
+    go("BBC Master 128");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    CHECK(screen_has("65C102 4 MHz") && screen_has("External connector"));
+    go("External connector");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].tube_external == 1);
+
+    /* A Zero 2 W holds none and lists what it left out. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
+    bbc_menu_set_host(&menu, &host);
+    choose("Expansions");
+    CHECK(has_row("Left out for this board", "65C02 3 MHz"));
+    CHECK(!has_row("65C02 3 MHz", "Tube coprocessor"));
+
+    /* The Electron needs the AP5 for a Tube. */
+    open_menu();
+    choose("Machine");
+    go("Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    CHECK(screen_has("Electron AP5") && screen_has("Tube coprocessor"));
+    CHECK(has_row("Switch the AP5 on", "") && !screen_has("65C02 3 MHz"));
 }
 
 static void test_reset(void)
@@ -1884,6 +1934,7 @@ int main(void)
     test_apply_without_scan();
     test_software_folder();
     test_every_page_keys();
+    test_tube_page();
     test_every_page_walk();
     test_slot_image_rules();
     test_cursor_on_choice();
