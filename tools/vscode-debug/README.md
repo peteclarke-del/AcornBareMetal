@@ -40,8 +40,35 @@ or the `ACORN_PASSWORD` environment variable, VS Code asks for it.
 
 Symbols come from ld65 `--dbgfile` files (labels and source lines), ld65 `-Ln`
 label files, and plain files with `name = &1900` lines. A label in a sideways
-ROM bank carries `bank=N` in the plain format. `launch` is the same as
-`attach`.
+ROM bank carries `bank=N` in the plain format.
+
+### Launch
+
+`launch` puts a program on the Pi and starts it, so the Pi needs no touching:
+
+    {
+      "type": "acorn-pi",
+      "request": "launch",
+      "name": "Acorn Pi: launch",
+      "host": "acorn.local",
+      "passwordFile": "~/.config/acorn/password",
+      "disc": "build/game.ssd",
+      "files": [{ "local": "build/extra.bin", "card": "data/extra.bin" }],
+      "drive": 0,
+      "symbols": ["build/game.dbg"],
+      "stopOnEntry": false
+    }
+
+It stops the machine, sends `disc` to `discs/` and each of `files` (a file
+whose size and CRC match the card's copy is skipped), ejects and mounts the
+disc in `drive`, and resets with SHIFT held so the disc boots. Breakpoints are
+set before the machine runs, so one on the boot code is not missed. With
+`"boot": false` the machine gets the reset named by `reset` (`power`, the
+default, or `break`) and nothing boots by itself. SHIFT+BREAK keeps RAM, so
+power-on state is only guaranteed with `boot` off. `stopOnEntry` leaves it
+stopped at the reset. Restart in the debug toolbar repeats the whole sequence
+on the same connection. Every mutating step is refused while the menu is open
+on the Pi, so close it first. `attach` is unchanged.
 
 Supported: line, function, instruction and data breakpoints, with conditions
 (`A == 5 && @count != 0`, labels allowed) and hit counts; continue, pause and

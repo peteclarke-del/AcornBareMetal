@@ -121,10 +121,52 @@
                 "description": "Folder that relative symbol and source paths start from.",
                 "default": "${workspaceFolder}"
               },
-              "stopOnAttach": {
+              "disc": {
+                "type": "string",
+                "description": "Disc image on this computer. It is sent to discs/ on the card (when it differs), mounted and booted."
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "local": {
+                      "type": "string"
+                    },
+                    "card": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "local",
+                    "card"
+                  ]
+                },
+                "description": "Other files to send, each to a path on the card."
+              },
+              "drive": {
+                "type": "number",
+                "description": "Drive for the disc, 0 or 1.",
+                "default": 0
+              },
+              "boot": {
                 "type": "boolean",
-                "description": "Pause the machine when the debugger attaches.",
+                "description": "Reset with SHIFT held so the disc boots. Without a disc the machine is reset as 'reset' says.",
                 "default": true
+              },
+              "reset": {
+                "type": "string",
+                "enum": [
+                  "power",
+                  "break"
+                ],
+                "description": "Reset used when not booting a disc.",
+                "default": "power"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stay stopped at the reset instead of running.",
+                "default": false
               }
             }
           }
@@ -156,6 +198,23 @@
                 "^\"build/game.dbg\""
               ],
               "stopOnAttach": true
+            }
+          },
+          {
+            "label": "Acorn Pi: launch a disc",
+            "description": "Send a disc image to the Pi, boot it and debug.",
+            "body": {
+              "type": "acorn-pi",
+              "request": "launch",
+              "name": "Acorn Pi: launch",
+              "host": "acorn.local",
+              "port": 6500,
+              "passwordFile": "~/.config/acorn/password",
+              "disc": "^\"build/game.ssd\"",
+              "symbols": [
+                "^\"build/game.dbg\""
+              ],
+              "stopOnEntry": false
             }
           }
         ]

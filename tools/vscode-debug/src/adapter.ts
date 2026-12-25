@@ -16,12 +16,14 @@ import {
 import { DebugProtocol } from "@vscode/debugprotocol";
 
 import { Client, CtlError, fields } from "./client.js";
+import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate } from "./expr.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
 
-export interface AcornLaunchArguments extends DebugProtocol.AttachRequestArguments {
+export interface AcornLaunchArguments
+  extends DebugProtocol.AttachRequestArguments, DeployArguments {
   host?: string;
   port?: number;
   password?: string;
@@ -29,6 +31,8 @@ export interface AcornLaunchArguments extends DebugProtocol.AttachRequestArgumen
   symbols?: string[];
   sourceRoot?: string;
   stopOnAttach?: boolean;
+  /** Launch: stay stopped at the reset instead of running. */
+  stopOnEntry?: boolean;
 }
 
 interface Stop {
@@ -83,6 +87,7 @@ export class AcornSession extends DebugSession {
   ): void {
     response.body = {
       supportsConfigurationDoneRequest: true,
+      supportsRestartRequest: true,
       supportsFunctionBreakpoints: true,
       supportsInstructionBreakpoints: true,
       supportsSteppingGranularity: true,
@@ -115,18 +120,79 @@ export class AcornSession extends DebugSession {
     }
   }
 
+  /** Send the disc and files, mount, reset, then wait for the breakpoints
+   * before running (see configurationDoneRequest). */
   protected async launchRequest(
     response: DebugProtocol.LaunchResponse,
     args: AcornLaunchArguments,
   ): Promise<void> {
-    await this.attachRequest(response, args);
+    try {
+      this.launching = args;
+      await this.connect(args);
+      await this.redeploy(args);
+      this.sendResponse(response);
+      this.sendEvent(new InitializedEvent());
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async restartRequest(
+    response: DebugProtocol.RestartResponse,
+    args: DebugProtocol.RestartArguments,
+  ): Promise<void> {
+    const launch = this.launching;
+    if (launch === undefined) {
+      this.sendErrorResponse(response, 1000, "nothing to restart");
+      return;
+    }
+    try {
+      const merged = { ...launch, ...(args.arguments as object | undefined) };
+      this.launching = merged;
+      await this.redeploy(merged);
+      this.sendResponse(response);
+      await this.startLaunched(merged);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  private launching: AcornLaunchArguments | undefined;
+
+  private async redeploy(args: AcornLaunchArguments): Promise<void> {
+    if (!this.paused) {
+      const stopped = new Promise<Stop>((resolve) => this.stopWaiters.push(resolve));
+      await this.client.command("pause");
+      await stopped;
+    }
+    await deploy(this.client, args, (text) =>
+      this.sendEvent(new OutputEvent(text, "console")),
+    );
+  }
+
+  /** Run the machine, or leave it stopped at the reset for stopOnEntry. */
+  private async startLaunched(args: AcornLaunchArguments): Promise<void> {
+    if (args.stopOnEntry) {
+      this.lastStop = { reason: "entry", pc: 0, fields: {} };
+      this.sendEvent(new StoppedEvent("entry", THREAD));
+      return;
+    }
+    this.foreignResume = false;
+    await this.client.command("resume");
+    this.foreignResume = true;
   }
 
   protected async configurationDoneRequest(
     response: DebugProtocol.ConfigurationDoneResponse,
   ): Promise<void> {
     this.sendResponse(response);
-    if (this.stopAtAttach) {
+    if (this.launching !== undefined && this.paused) {
+      try {
+        await this.startLaunched(this.launching);
+      } catch (error) {
+        this.sendErrorResponse(response, 1000, String(error));
+      }
+    } else if (this.stopAtAttach) {
       try {
         await this.client.command("pause");
       } catch (error) {

@@ -191,7 +191,10 @@ make vscode-deps   # npm ci in tools/vscode-debug
 make test-vscode   # builds and tests the adapter against the host server
 ```
 
-The extension's README has the launch configuration. The password is read from
+A `launch` configuration sends a disc image and files to the card, mounts the
+disc, resets with SHIFT held and attaches with the symbols, using the commands
+in "Machine control" above; `attach` leaves the machine as it is. The
+extension's README has both configurations. The password is read from
 a file, `ACORN_PASSWORD` or a prompt, never from the configuration. Stops are
 sent as `! stopped` events, so the adapter does not poll a running machine.
 `make qemu-ctl` attaches the adapter to the Pi image in QEMU.
