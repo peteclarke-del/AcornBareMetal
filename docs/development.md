@@ -40,6 +40,43 @@ built ELF for the driver's symbols. Every kernel logs
 [docs/pi-phase0.md](pi-phase0.md) covers the toolchain, SD card layout
 and running the checks on the board.
 
+## Test targets
+
+| Target | What it runs |
+| --- | --- |
+| `make unit` | Every host unit test, one target for each module (for example `make cost`, `make menu`, `make ctl`). |
+| `make scenarios` | Machine scenarios on the host; `make fixtures` builds the open test ROMs first. |
+| `make test-qa` | Python tests for the runner, the asset tools and the card builder. |
+| `make installer-test` | The installer's tests. |
+| `make test-vscode` | The debugger adapter against the host control server (`make vscode-deps` first). |
+| `make qemu-menu` | The menu, driven by keys, in the Pi image under QEMU. |
+| `make qemu-vnc` | A VNC login, typing, pasting and the menu. |
+| `make qemu-net` | A boot with the network down, the wait and the recovery. |
+| `make qemu-ctl` | The control port, the command line client and the VS Code adapter. |
+| `make qemu-perf` | Instructions per field in fixed scenarios against `test/perf/baseline.json`. |
+
+Run the heavy QEMU targets one at a time; each boots the Pi image.
+
+## Development card
+
+A card built with a control password and `--control-firmware` lets the build
+machine replace the kernels and restart the Pi, so a change is tried without
+taking the card out:
+
+```sh
+tools/make_card.py --device /dev/sdX --control-password-file pw.txt \
+    --control-firmware
+make pi-kernels
+export ACORN_PASSWORD=$(cat pw.txt)
+tools/acorn_remote.py put build/pi-phase0-pi4/kernel8-rpi4.img kernel8-rpi4.img
+tools/acorn_remote.py reboot
+```
+
+`put` writes the file beside the old one and swaps it in only when the size
+and CRC match, so a dropped transfer leaves the old kernel. `reboot` saves the
+pending card writes and the log first. Without `--control-firmware` the boot
+files cannot be changed over the port.
+
 ## Control port
 
 `control = on` and a `control_password` of at least 8 characters in
@@ -131,3 +168,36 @@ fixtures keep the public tests usable without them.
 `tools/fetch_firmware.sh` fetches the BBC-side ROMs that PiTubeDirect and
 Pi1MHz publish into `pitubedirect/` and `pi1mhz/`. Rerun it to pick up
 upstream changes.
+
+## Subsystems
+
+Each subsection is where the notes for that part of the emulator go.
+
+### Storage
+
+Disc controllers are `src/emulator/bbc/i8271.c` and
+`src/emulator/shared/wd1770.c`; the MMC card is `mmc_volume.c` and `sdcard.c`
+in `src/emulator/shared`. Images are written back by the platform layer in
+`src/platform_circle/live.cpp`.
+
+### Expansions
+
+The Electron's Plus 1, Plus 3, AP5 and RAM boards are in
+`src/emulator/electron/`; sideways RAM boards for the BBC models are in
+`src/frontend/bbc_board.c`.
+
+### Tapes
+
+`src/emulator/shared/tape.c` reads and writes the text capture format. The
+BBC's serial ULA and ACIA are in `src/emulator/bbc/bbc_cassette.c` and
+`bbc_serial.c`; the Electron's tape is `elk_tape.c`.
+
+### Control port
+
+Commands are in `src/frontend/ctl_*.c`, one file for each group, with the
+network side in `src/platform_circle/control.cpp`. A new command goes in the
+group's table and in [control.md](control.md).
+
+### Status bar
+
+Not built yet.
