@@ -156,7 +156,7 @@ static int op_tape(void *user, ctl_tape_t what, const char *path, char *why,
     }
     if (what == CTL_TAPE_EJECT || path[0] == '\0')
     {
-        acorn_machine_load_tape(s->machine, none, 0);
+        acorn_machine_load_tape(s->machine, none, 0, NULL, 0);
         tape_path[0] = '\0';
         return 0;
     }
@@ -168,10 +168,8 @@ static int op_tape(void *user, ctl_tape_t what, const char *path, char *why,
     file = malloc(st.size ? st.size : 1);
     if (file == NULL ||
         ctl_host_card.read(NULL, path, 0, file, st.size) != (int)st.size ||
-        st.size < 20 || memcmp(file, "BBC-CASSETTE-CAPTURE", 20) != 0 ||
-        acorn_machine_load_tape(s->machine, file, st.size) != 0)
+        acorn_machine_load_tape(s->machine, file, st.size, why, cap) != 0)
     {
-        snprintf(why, cap, "not a tape capture");
         err = CTL_E_ARG;
     }
     else if (path != tape_path)

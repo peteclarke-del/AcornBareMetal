@@ -27,6 +27,11 @@ int inflate_raw(const uint8_t *in, size_t in_len, uint8_t **out,
 int inflate_gzip(const uint8_t *in, size_t in_len, uint8_t **out,
                  size_t *out_len, size_t max_out);
 
+/* Wrap data in a gzip file made of stored (uncompressed) blocks, which every
+ * gzip reader accepts. Returns a malloc'd buffer of *out_len bytes, or NULL
+ * when out of memory. */
+uint8_t *inflate_gzip_stored(const uint8_t *data, size_t len, size_t *out_len);
+
 /* True if the data starts with the gzip magic. */
 int inflate_is_gzip(const uint8_t *data, size_t size);
 

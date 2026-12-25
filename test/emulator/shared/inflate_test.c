@@ -220,6 +220,39 @@ static void test_raw(void)
     CHECK(inflate_raw(bad_type, 0, &out, &len, 64) == INFLATE_TRUNCATED);
 }
 
+static void test_stored_writer(void)
+{
+    static uint8_t big[150000];
+    uint8_t *gz;
+    uint8_t *out;
+    size_t gz_len;
+    size_t len;
+
+    for (size_t i = 0; i < sizeof(big); i++)
+    {
+        big[i] = (uint8_t)(i * 7u + (i >> 8));
+    }
+    gz = inflate_gzip_stored(big, sizeof(big), &gz_len);
+    CHECK(gz != NULL);
+    if (gz != NULL)
+    {
+        CHECK(inflate_gzip(gz, gz_len, &out, &len, sizeof(big)) == 0);
+        CHECK(len == sizeof(big) && memcmp(out, big, len) == 0);
+        free(out);
+        free(gz);
+    }
+    gz = inflate_gzip_stored(big, 0, &gz_len);
+    CHECK(gz != NULL);
+    if (gz != NULL)
+    {
+        CHECK(inflate_gzip(gz, gz_len, &out, &len, 16) == 0 && len == 0);
+        free(out);
+        free(gz);
+    }
+    CHECK(inflate_crc32(0, (const uint8_t *)"123456789", 9) == 0xCBF43926u);
+}
+
+
 static void test_crc(void)
 {
     CHECK(inflate_crc32(0, (const uint8_t *)"123456789", 9) == 0xCBF43926u);
@@ -233,6 +266,7 @@ int main(void)
     test_checksum();
     test_raw();
     test_crc();
+    test_stored_writer();
     if (failures != 0)
     {
         printf("%d failures\n", failures);

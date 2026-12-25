@@ -570,3 +570,50 @@ int inflate_gzip(const uint8_t *in, size_t in_len, uint8_t **out,
     }
     return finish(&s, status, out, out_len);
 }
+
+uint8_t *inflate_gzip_stored(const uint8_t *data, size_t len, size_t *out_len)
+{
+    size_t blocks = len / 65535u + 1u;
+    size_t total = 10u + len + blocks * 5u + 8u;
+    uint8_t *buf = (uint8_t *)malloc(total);
+    size_t pos = 10;
+    uint32_t crc = inflate_crc32(0, data, len);
+
+    if (buf == NULL)
+    {
+        return NULL;
+    }
+    memset(buf, 0, 10);
+    buf[0] = 0x1F;
+    buf[1] = 0x8B;
+    buf[2] = 8;
+    buf[9] = 0xFF;
+    for (size_t off = 0, n; off < len || off == 0; off += n)
+    {
+        n = len - off > 65535u ? 65535u : len - off;
+        buf[pos++] = off + n >= len ? 1u : 0u;
+        buf[pos++] = (uint8_t)n;
+        buf[pos++] = (uint8_t)(n >> 8);
+        buf[pos++] = (uint8_t)~n;
+        buf[pos++] = (uint8_t)(~n >> 8);
+        if (n != 0)
+        {
+            memcpy(buf + pos, data + off, n);
+        }
+        pos += n;
+        if (off + n >= len)
+        {
+            break;
+        }
+    }
+    for (unsigned i = 0; i < 4; i++)
+    {
+        buf[pos++] = (uint8_t)(crc >> (8u * i));
+    }
+    for (unsigned i = 0; i < 4; i++)
+    {
+        buf[pos++] = (uint8_t)((uint32_t)len >> (8u * i));
+    }
+    *out_len = pos;
+    return buf;
+}

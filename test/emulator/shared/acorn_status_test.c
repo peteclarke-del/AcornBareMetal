@@ -112,7 +112,7 @@ static void test_tape_position(void)
     acorn_machine_t *m = make(ACORN_BBC, BBC_MODEL_B);
     acorn_status_t s;
 
-    CHECK(acorn_machine_load_tape(m, (const uint8_t *)"1000 1\n", 7) == 0);
+    CHECK(acorn_machine_load_tape(m, (const uint8_t *)"1000 1\n", 7, NULL, 0) == 0);
     acorn_machine_status(m, &s);
     CHECK(s.tape_pos_x10 != ACORN_STATUS_TAPE_NONE);
     CHECK(s.tape_pos_x10 == 0);
