@@ -111,3 +111,23 @@ Add `QEMU_FLAGS=--headless` to run without the window. See
 Results are `PASS`, `FAIL`, `ERROR` or `NOT RUN`. Pi-only checks are `NOT RUN`
 on the host. A scenario whose asset is missing is `NOT RUN`; an asset with the
 wrong size or hash is `ERROR`.
+
+## Test assets
+
+Tests that need ROMs or disc images name them as logical assets. Index a
+private asset folder, then point the runner at it:
+
+```sh
+python3 tools/qa/assets.py --source /path/to/assets --output build/asset-index.json
+BBC_TEST_ASSETS=/path/to/assets make scenarios
+```
+
+[test/manifests/required-private-assets.txt](../test/manifests/required-private-assets.txt)
+lists the assets the full suite needs. Open test programs and synthetic
+fixtures keep the public tests usable without them.
+
+## Firmware helper
+
+`tools/fetch_firmware.sh` fetches the BBC-side ROMs that PiTubeDirect and
+Pi1MHz publish into `pitubedirect/` and `pi1mhz/`. Rerun it to pick up
+upstream changes.

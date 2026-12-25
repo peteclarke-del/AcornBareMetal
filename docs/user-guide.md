@@ -452,3 +452,37 @@ frame buffer is limited and the firmware may choose its own display mode,
 which would leave the picture at the display's refresh rate); and the
 `[pi500]` and `[pi5]` filters picking `kernel_2712.img` on a Pi 500. Circle
 lists the Pi 500 as untested.
+
+## ROMs and the card contents
+
+Acorn and third-party ROMs and software are copyrighted. They are not in this
+repository and are never built into an image; the emulator loads them from the
+SD card at run time.
+
+On the Pi the machine is set up from `config/acorn.ini` on the SD card,
+which the menu writes. Without it the image starts a Model B from ROMs in
+`roms/`: `OS12.ROM` (MOS 1.20), `BASIC2.ROM` in slot 15,
+`DNFS.ROM` in slot 14 and the SAA5050 character ROM, `SAA5050.ROM`. The
+B+ defaults to `BPOS2.ROM`, the 32 KB ROM holding MOS 2.00 and BASIC (BASIC
+goes in slot 15), with `DFS223.ROM` in slot 14; a 16 KB MOS 2.00 also works,
+with BASIC in a slot of its own. The Master 128 defaults to `MOS320.ROM`, the
+whole 128 KB system ROM. The Electron
+defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
+`[electron]` section sets `plus1 = on`, `plus3 = on` and `ap5 = on` for the expansions
+(also in the menu), with their ROMs in slots as `slotN = file` (the menu fits the Plus 1 ROM in slot 12
+and the Plus 3's ADFS ROM in slot 13 when you switch them on and the slot is empty): the Plus 1
+ROM in slot 12, the ADFS ROM of the Plus 3 in a slot such as 4, and cartridge
+ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
+normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
+choose the turbo hardware. Disc images
+in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
+drives when there is no configuration; otherwise the menu puts images from
+any folder in them. Changes are written back two seconds after the last
+write. `tools/make_card.py` builds the release card layout (ROMs under `roms/`,
+discs under `software/discs/`, the MMB at `software/mmc/BEEB.MMB`).
+`tools/make_sd.py` builds a card from the asset index in the older flat
+layout, which the QEMU runs keep to exercise the fallback; `--drive0
+disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file. Cards made with ROMs at the
+root still work: a ROM not found in `roms/` is looked for at the root.
+With `RUNNER.TXT` on the card the image runs that test suite instead, and
+with neither a configuration nor `OS12.ROM` it runs the platform checks.
