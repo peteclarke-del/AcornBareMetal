@@ -549,6 +549,7 @@ The suite covers the full machine, not only boot.
 | `storage.beebscsi.*` | SCSI identify/read/write, multiple LUNs, boot from hard disc, error cases | BeebSCSI `.dat`/`.dsc` | Host and Pi fast |
 | `storage.vfs.*` | VFS volume mount, file read, F-code SCSI data path | VFS ROM, Domesday data volume | Host |
 | `tube.turbo.*` | Tube probes, reset, FIFO sizes, IRQ/NMI/DRQ, Tube language and transfer checks | 65C102 assets | Host and Pi fast |
+| `tube.modelb.*`, `tube.bplus.*` | 6502 and Z80 parasite start from a filing system ROM's Tube host code (DNFS on the B, DFS 2.23 on the B+), and no Tube without one | Tube client ROMs, DNFS, DFS | Host |
 | `tube.master512.*` | 80186 Tube registers, INT0, DMA0, boot monitor, DOS Plus I/O | Master 512 assets | Host and Pi fast |
 | `perf.host.*` | Cycles per emulated cycle and frame work time on the host | None or synthetic | Host |
 | `perf.pi.*` | Deadline misses, worst frame time, audio ring, FIFO errors, co-pro load | Assets or soak scenario | Pi timed |
