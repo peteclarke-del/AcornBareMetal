@@ -201,12 +201,13 @@ SCENARIOS = [
              settings="fps = on\n"),
     Scenario("mode7-bar-on", "Model B at the MODE 7 BASIC prompt with the "
              "status bar on", warm=150, moving=False,
-             settings="statusbar = on\n"),
+             settings=HOST_PI4 + "statusbar = on\n"),
     Scenario("disc-bar-on", "Model B, repeated *LOAD of a 4 KB file with the "
-             "status bar on", DISC_PROGRAM, settings="statusbar = on\n"),
+             "status bar on", DISC_PROGRAM,
+             settings=HOST_PI4 + "statusbar = on\n"),
     Scenario("disc-bar-activity", "Model B, repeated *LOAD of a 4 KB file "
              "with the status bar on activity", DISC_PROGRAM,
-             settings="statusbar = activity\n"),
+             settings=HOST_PI4 + "statusbar = activity\n"),
     Scenario("master-idle", "Master 128 at the MODE 7 BASIC prompt",
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",

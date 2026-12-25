@@ -301,7 +301,7 @@ and keeps its keys, so the same card works in a faster Pi. The figures behind th
 | Picture whole numbers, stretch | no | no | yes | yes |
 | Scanlines | no | yes (not a 3B at 1.2 GHz) | yes | yes |
 | Stretch with scanlines | no | no | yes | yes |
-| Status bar | no | yes | yes | yes |
+| Status bar | no | yes (not a 3B at 1.2 GHz) | yes | yes |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
 

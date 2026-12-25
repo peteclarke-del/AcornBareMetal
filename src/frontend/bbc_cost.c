@@ -19,13 +19,13 @@ static const unsigned k_scanlines_k[BBC_SCANLINES_COUNT] = {
     1000u,
 };
 
-/* Status bar: about 1 k a field to read the machine's front panel, and one
- * row redrawn (about 60 k) when a field changes it. Averaged over a busy
- * disc loop; the "statusbar" scenario of qemu-perf measures it. */
+/* Status bar: measured at 720p in a disc loop with the bar on, +0.24M a
+ * field (a row redrawn when a light changes; idle it is +4k), scaled by 2.25
+ * for 1080p. The same for the bar on activity. */
 static const unsigned k_statusbar_k[BBC_STATUSBAR_COUNT] = {
     0u,
-    100u, /* on */
-    100u, /* only on activity */
+    540u, /* on */
+    540u, /* only on activity */
 };
 
 unsigned bbc_cost_picture_k(bbc_picture_t picture)
