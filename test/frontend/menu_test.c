@@ -332,6 +332,11 @@ static void test_tube_page(void)
     open_menu();
     choose("Expansions");
     CHECK(screen_has("Tube needs a DNFS") && !screen_has("65C02 3 MHz"));
+    CHECK(!screen_has("kept)"));
+    open_menu();
+    strcpy(menu.edit.model[BBC_MODEL_B].tube, "65c02");
+    choose("Expansions");
+    CHECK(screen_has("Tube needs a DNFS") && screen_has("65c02 kept)"));
     open_menu();
     strcpy(menu.edit.model[BBC_MODEL_B].slot[14].path,
            "roms/BBC Shared/DFS226.ROM");

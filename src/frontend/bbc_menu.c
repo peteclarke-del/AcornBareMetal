@@ -2531,8 +2531,13 @@ static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
     addon_set(menu, &set);
     if (!tube_possible(menu))
     {
+        const char *saved = menu->edit.model[menu->edit.machine].tube;
+
         (void)bbc_snprintf(text, size,
-                           "Tube needs a DNFS or DFS 2.xx ROM");
+                           saved[0] != '\0'
+                               ? "Tube needs a DNFS or DFS 2.xx ROM (%s kept)"
+                               : "Tube needs a DNFS or DFS 2.xx ROM",
+                           saved);
         return 1;
     }
     if (menu->edit.machine == BBC_MODEL_ELECTRON && !set.ap5)
