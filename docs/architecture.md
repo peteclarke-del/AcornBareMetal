@@ -549,7 +549,7 @@ edge list, finds a frame at the first 1200 Hz half cycle after high tone and
 counts the transitions in each bit cell; about 40 half cycles of high tone
 raise the high tone interrupt. In output mode the transmitter idles in high
 tone and records its transitions, so scenarios can capture a save and replay
-it. Captures use the BBC's text format (`tape.c`).
+it. Captures use the BBC's text format (`tape.c`); the receiver reads edges through `tape_src.c`.
 
 Expansion boards sit on the 1 MHz bus at `&FC00` to `&FDFF`
 (`elk_exp.c`). The Plus 3 has a WD1770 at `&FCC4` and a drive control latch at

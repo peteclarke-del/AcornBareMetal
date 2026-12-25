@@ -17,6 +17,7 @@
 #include "sdcard.h"
 #include "sn76489.h"
 #include "tape.h"
+#include "tape_src.h"
 #include "via6522.h"
 #include "wd1770.h"
 
@@ -112,9 +113,7 @@ struct bbc_machine
     int cassette_motor;
     /* Tape in: edge ticks (16 MHz) from the capture, played while the motor
      * runs with cassette selected. */
-    uint64_t *tape_edges;
-    size_t tape_edge_count;
-    size_t tape_next;
+    tape_src_t *tape_src;
     uint64_t tape_time;
     uint64_t tape_last_edge;
     int tape_tone;

@@ -25,10 +25,11 @@ void bbc_cassette_tick(bbc_machine_t *m)
                           ((format < 4u || format >= 6u) ? 1u : 0u);
 
     m->tape_time += 8u;
-    while (m->tape_next < m->tape_edge_count &&
-           m->tape_edges[m->tape_next] <= m->tape_time)
+    uint64_t edge;
+
+    while (tape_src_peek(m->tape_src, &edge) && edge <= m->tape_time)
     {
-        uint64_t edge = m->tape_edges[m->tape_next++];
+        tape_src_advance(m->tape_src);
         /* 2400 Hz half-cycles are 3333 ticks, 1200 Hz ones 6667. */
         m->tape_tone = edge - m->tape_last_edge < 5000u ? 1 : 0;
         /* Serial ULA carrier detect: about 50 ms of unbroken high tone

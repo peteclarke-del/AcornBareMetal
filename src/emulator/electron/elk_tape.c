@@ -19,24 +19,21 @@ void elk_tape_init(elk_tape_t *t)
 
 void elk_tape_free(elk_tape_t *t)
 {
-    free(t->edges);
+    tape_src_close(t->src);
     tape_edges_free(&t->out);
     memset(t, 0, sizeof(*t));
 }
 
 int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size)
 {
-    uint64_t *edges = NULL;
-    size_t count = 0;
+    tape_src_t *src = size != 0 ? tape_src_open(data, size, NULL, 0) : NULL;
 
-    if (tape_parse_edges(data, size, &edges, &count) != 0)
+    if (src == NULL && size != 0)
     {
         return -1;
     }
-    free(t->edges);
-    t->edges = edges;
-    t->count = count;
-    t->next = 0;
+    tape_src_close(t->src);
+    t->src = src;
     t->time = 0;
     t->prev_edge = 0;
     t->last_edge = 0;
@@ -46,7 +43,7 @@ int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size)
 
 int elk_tape_loaded(const elk_tape_t *t)
 {
-    return t->edges != NULL;
+    return t->src != NULL;
 }
 
 void elk_tape_idle(elk_tape_t *t)
@@ -140,9 +137,12 @@ unsigned elk_tape_rx_tick(elk_tape_t *t)
     unsigned ev = 0;
 
     t->time += UNITS_PER_TICK;
-    while (t->next < t->count && t->edges[t->next] <= t->time)
+    uint64_t edge;
+
+    while (tape_src_peek(t->src, &edge) && edge <= t->time)
     {
-        ev |= rx_edge(t, t->edges[t->next++]);
+        tape_src_advance(t->src);
+        ev |= rx_edge(t, edge);
     }
     while (t->in_frame != 0 &&
            t->time >= t->frame_start + (uint64_t)(t->cell + 1u) * CELL)

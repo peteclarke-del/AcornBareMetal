@@ -962,7 +962,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
         free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
-        free(machine->tape_edges);
+        tape_src_close(machine->tape_src);
         tape_edges_free(&machine->tape_out);
     }
     free(machine);
@@ -1044,17 +1044,14 @@ void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode)
 
 static int tape_parse(bbc_machine_t *m, const uint8_t *data, size_t size)
 {
-    uint64_t *edges = NULL;
-    size_t count = 0;
+    tape_src_t *src = tape_src_open(data, size, NULL, 0);
 
-    if (tape_parse_edges(data, size, &edges, &count) != 0)
+    if (src == NULL)
     {
         return -1;
     }
-    free(m->tape_edges);
-    m->tape_edges = edges;
-    m->tape_edge_count = count;
-    m->tape_next = 0;
+    tape_src_close(m->tape_src);
+    m->tape_src = src;
     m->tape_time = 0;
     m->tape_last_edge = 0;
     m->tape_tone = 1;
@@ -1769,10 +1766,10 @@ void bbc_machine_status(const bbc_machine_t *m, acorn_status_t *out)
     out->shift = m->via_latch[7] == 0u;
     out->tape_motor = m->cassette_motor != 0;
     out->tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
-    if (m->tape_attached != 0 && m->tape_edge_count != 0u)
+    if (m->tape_src != NULL && tape_src_length(m->tape_src) != 0u)
     {
-        out->tape_pos_x10 =
-            (uint16_t)((m->tape_next * 1000u) / m->tape_edge_count);
+        out->tape_pos_x10 = (uint16_t)((tape_src_position(m->tape_src) * 1000u) /
+                                       tape_src_length(m->tape_src));
     }
     if (m->model == BBC_MODEL_B)
     {

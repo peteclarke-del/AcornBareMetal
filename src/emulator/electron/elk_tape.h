@@ -14,6 +14,7 @@
  * 2 MHz ticks and the edges in 16 MHz units. */
 
 #include "tape.h"
+#include "tape_src.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -24,9 +25,7 @@
 
 typedef struct
 {
-    uint64_t *edges;
-    size_t count;
-    size_t next;
+    tape_src_t *src;
     uint64_t time;
     uint64_t prev_edge;
     uint64_t last_edge;

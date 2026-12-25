@@ -38,7 +38,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/i8271.c \
 	src/emulator/shared/wd1770.c \
 	src/emulator/shared/sdcard.c \
-	src/emulator/shared/tape.c \
+	src/emulator/shared/tape.c src/emulator/shared/tape_src.c \
 	src/emulator/shared/mmc_volume.c \
 	src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/platform/platform_host.c \
@@ -91,6 +91,7 @@ ELK_TEXT_TEST_BIN := $(BUILD_DIR)/elk-text-test
 ELK_KEYS_TEST_BIN := $(BUILD_DIR)/elk-keys-test
 ELK_TAPE_TEST_BIN := $(BUILD_DIR)/elk-tape-test
 INFLATE_TEST_BIN := $(BUILD_DIR)/inflate-test
+TAPE_SRC_TEST_BIN := $(BUILD_DIR)/tape-src-test
 ELK_MACHINE_TEST_BIN := $(BUILD_DIR)/elk-machine-test
 ELK_AP5_TEST_BIN := $(BUILD_DIR)/elk-ap5-test
 ELK_SD_TEST_BIN := $(BUILD_DIR)/elk-sd-test
@@ -124,12 +125,12 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
-	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/mmc_volume.c \
+	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -152,7 +153,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape inflate elkap5 elksd elkmachine acstatus
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc elkap5 elksd elkmachine acstatus
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -409,12 +410,19 @@ $(ELK_MACHINE_TEST_BIN): test/emulator/electron/elk_machine_test.c $(MACHINE_SOU
 elktape: $(ELK_TAPE_TEST_BIN)
 	$(ELK_TAPE_TEST_BIN)
 
-$(ELK_TAPE_TEST_BIN): test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_tape.h src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
+$(ELK_TAPE_TEST_BIN): test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_tape.h src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape.h src/emulator/shared/tape_src.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c -o $@ $(LDFLAGS)
 
 inflate: $(INFLATE_TEST_BIN)
 	$(INFLATE_TEST_BIN)
+
+tapesrc: $(TAPE_SRC_TEST_BIN)
+	$(TAPE_SRC_TEST_BIN)
+
+$(TAPE_SRC_TEST_BIN): test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
 
 $(INFLATE_TEST_BIN): test/emulator/shared/inflate_test.c src/emulator/shared/inflate.c src/emulator/shared/inflate.h Makefile
 	mkdir -p $(BUILD_DIR)

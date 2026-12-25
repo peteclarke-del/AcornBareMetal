@@ -1305,9 +1305,10 @@ void elk_machine_status(const elk_machine_t *m, acorn_status_t *out)
     out->caps = m->ula.caps_led != 0;
     out->tape_motor = m->ula.motor != 0;
     out->tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
-    if (m->tape.count != 0u)
+    if (m->tape.src != NULL && tape_src_length(m->tape.src) != 0u)
     {
-        out->tape_pos_x10 = (uint16_t)((m->tape.next * 1000u) / m->tape.count);
+        out->tape_pos_x10 = (uint16_t)((tape_src_position(m->tape.src) * 1000u) /
+                                       tape_src_length(m->tape.src));
     }
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
     {
