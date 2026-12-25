@@ -14,7 +14,7 @@ EXPANSION_SRCS := \
 	src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c \
 	src/emulator/shared/tube_80186.c src/cpu/cpu80186/cpu80186.c src/cpu/cpu80186/iop80186.c src/cpu/cpu80186/mem80186.c \
 	src/emulator/shared/tube_arm2.c src/cpu/mame_arm/arm.c \
-	src/emulator/shared/bus1m.c src/emulator/shared/bus_jim.c
+	src/emulator/shared/bus1m.c src/emulator/shared/bus_jim.c src/emulator/shared/bus_scsi.c
 
 HARNESS_SOURCES := \
 	src/harness/bbc_harness.c \
@@ -97,6 +97,7 @@ TUBE_80186_TEST_BIN := $(BUILD_DIR)/tube-80186-test
 TUBE_ARM2_TEST_BIN := $(BUILD_DIR)/tube-arm2-test
 BUS1M_TEST_BIN := $(BUILD_DIR)/bus1m-test
 BUS_JIM_TEST_BIN := $(BUILD_DIR)/bus-jim-test
+BUS_SCSI_TEST_BIN := $(BUILD_DIR)/bus-scsi-test
 TUBE_RUN_TEST_BIN := $(BUILD_DIR)/tube-run-test
 TUBE_OWN_TEST_BIN := $(BUILD_DIR)/tube-own-test
 KEYQ_BBC_BIN := $(BUILD_DIR)/keyq-bbc-test
@@ -156,7 +157,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim tuberun tubeown acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busscsi tuberun tubeown acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -179,7 +180,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim tuberun tubeown acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busscsi tuberun tubeown acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -602,6 +603,13 @@ $(BUS1M_TEST_BIN): test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c
 
 busjim: $(BUS_JIM_TEST_BIN)
 	$(BUS_JIM_TEST_BIN)
+
+busscsi: $(BUS_SCSI_TEST_BIN)
+	$(BUS_SCSI_TEST_BIN)
+
+$(BUS_SCSI_TEST_BIN): test/emulator/shared/bus_scsi_test.c src/emulator/shared/bus_scsi.c src/emulator/shared/bus_scsi.h src/emulator/shared/bus1m.c src/emulator/shared/bus1m.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/bus_scsi_test.c src/emulator/shared/bus_scsi.c src/emulator/shared/bus1m.c -o $@ $(LDFLAGS)
 
 $(BUS_JIM_TEST_BIN): test/emulator/shared/bus_jim_test.c src/emulator/shared/bus_jim.c src/emulator/shared/bus_jim.h src/emulator/shared/bus1m.c src/emulator/shared/bus1m.h Makefile
 	mkdir -p $(BUILD_DIR)

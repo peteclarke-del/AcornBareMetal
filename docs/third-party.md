@@ -138,3 +138,10 @@ are removed, `logerror` prints nothing, and the run loop is bounded by
 `arm_host.h`. `src/emulator/shared/tube_arm2.c` is the Tube parasite built on
 it. The simulator keeps its registers in static variables, so one ARM2 second
 processor exists at a time. The ARM client ROM is not part of this repository.
+
+## SCSI host adapter
+
+`src/emulator/shared/bus_scsi.c` models the Acorn SCSI host adapter at `&FC40`
+with a BeebSCSI-style target. The register and phase behaviour follows the
+adapter models in BeebEm (Jon Welch, Y. Tanaka) and b-em, both GPL version 2
+or later; the code is written afresh and shares none of theirs.
