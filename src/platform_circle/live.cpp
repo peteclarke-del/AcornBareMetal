@@ -372,6 +372,10 @@ static void nvram_rebase(void)
         s_nv_now = static_cast<uint8_t *>(malloc(need));
         s_nv_saved = static_cast<uint8_t *>(malloc(need));
         s_nv_cap = s_nv_now != nullptr && s_nv_saved != nullptr ? need : 0;
+        if (s_nv_cap == 0) {
+            log_notice(BBC_NOTICE_ERROR,
+                       "live: no memory for the battery-backed RAM");
+        }
     }
     if (need != 0 && need <= s_nv_cap) {
         s_nv_size = acorn_machine_nv_read(s_machine, s_nv_saved, s_nv_cap);
