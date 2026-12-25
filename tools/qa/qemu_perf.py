@@ -240,10 +240,10 @@ SCENARIOS = [
              settings="[electron]\nboard = mrb\nmrb_mode = turbo\n"),
     Scenario("music5000-play", "Model B with the Music 5000 playing a note "
              "while BASIC counts", MUSIC5000_PROGRAM,
-             settings=HOST_PI4 + "[modelb]\nbus_music5000 = on\n"),
+             settings=HOST_PI4 + "[modelb]\nslot15 = BASIC2.ROM\nslot14 = DNFS.ROM\nbus_music5000 = on\n"),
     Scenario("beebsid-play", "Model B with BeebSID playing a note while "
              "BASIC counts", BEEBSID_PROGRAM,
-             settings=HOST_PI4 + "[modelb]\nbus_beebsid = on\n"),
+             settings=HOST_PI4 + "[modelb]\nslot15 = BASIC2.ROM\nslot14 = DNFS.ROM\nbus_beebsid = on\n"),
     Scenario("parasite-65c02", "Master 128 with a 65C02 second processor at "
              "the BASIC prompt", machine="master128", warm=150, moving=False,
              settings=HOST_PI4 + "[master128]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
