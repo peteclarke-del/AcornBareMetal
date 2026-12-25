@@ -35,11 +35,21 @@ struct bus_scsi
     uint8_t last_write;
     unsigned sense_code, sense_sector;
     unsigned current;        /* the unit the command in hand is for */
+    int pending;             /* P_READ or P_WRITE: the backing is not ready */
+};
+
+enum
+{
+    P_NONE,
+    P_READ,
+    P_WRITE
 };
 
 #define SENSE_BAD_COMMAND 0x20u
 #define SENSE_BAD_ADDRESS 0x21u
 #define SENSE_BAD_UNIT 0x25u
+#define SENSE_PROTECTED 0x27u
+#define SENSE_IO_ERROR 0x21u
 
 bus_scsi_t *bus_scsi_create(void)
 {
@@ -183,6 +193,66 @@ static const lun_t *current_unit(const bus_scsi_t *s)
     return s->lun[s->current].present ? &s->lun[s->current] : NULL;
 }
 
+static int in_range(const lun_t *u, unsigned sector, unsigned blocks)
+{
+    return ((uint64_t)sector + blocks) * BUS_SCSI_SECTOR <= u->b.size;
+}
+
+/* Fetch the next sector into the buffer and offer it. The backing may answer
+ * busy, in which case run() asks again and REQ stays low meanwhile. */
+static void read_block(bus_scsi_t *s)
+{
+    const lun_t *u = current_unit(s);
+    int rc = u->b.read(u->b.ctx, (uint64_t)s->next_sector * BUS_SCSI_SECTOR,
+                       s->buf, BUS_SCSI_SECTOR);
+
+    if (rc == BUS_SCSI_BUSY)
+    {
+        s->pending = P_READ;
+        set_request(s, 0);
+        return;
+    }
+    s->pending = P_NONE;
+    if (rc != 0)
+    {
+        fail(s, SENSE_IO_ERROR, s->next_sector, 1);
+        return;
+    }
+    s->next_sector++;
+    s->offset = 0;
+    s->length = BUS_SCSI_SECTOR;
+    set_request(s, 1);
+}
+
+static void write_block(bus_scsi_t *s)
+{
+    const lun_t *u = current_unit(s);
+    int rc = u->b.write(u->b.ctx, (uint64_t)s->next_sector * BUS_SCSI_SECTOR,
+                        s->buf, BUS_SCSI_SECTOR);
+
+    if (rc == BUS_SCSI_BUSY)
+    {
+        s->pending = P_WRITE;
+        set_request(s, 0);
+        return;
+    }
+    s->pending = P_NONE;
+    if (rc != 0)
+    {
+        fail(s, SENSE_IO_ERROR, s->next_sector, 1);
+        return;
+    }
+    s->next_sector++;
+    if (--s->blocks == 0u)
+    {
+        status_phase(s, 1);
+        return;
+    }
+    s->offset = 0;
+    s->length = BUS_SCSI_SECTOR;
+    set_request(s, 1);
+}
+
 static void execute_command(bus_scsi_t *s)
 {
     unsigned sector = command_sector(s);
@@ -215,6 +285,34 @@ static void execute_command(bus_scsi_t *s)
         s->sense_sector = 0;
         s->blocks = 1;
         read_phase(s, allocation);
+        break;
+    case 0x08: /* READ(6) */
+        s->blocks = s->command[4] != 0u ? s->command[4] : 256u;
+        if (!in_range(u, sector, s->blocks))
+        {
+            fail(s, SENSE_BAD_ADDRESS, sector, 1);
+            break;
+        }
+        s->next_sector = sector;
+        read_phase(s, 0);
+        set_request(s, 0);
+        read_block(s);
+        break;
+    case 0x0A: /* WRITE(6) */
+        s->blocks = s->command[4] != 0u ? s->command[4] : 256u;
+        if (!u->writable)
+        {
+            fail(s, SENSE_PROTECTED, sector, 1);
+        }
+        else if (!in_range(u, sector, s->blocks))
+        {
+            fail(s, SENSE_BAD_ADDRESS, sector, 1);
+        }
+        else
+        {
+            s->next_sector = sector;
+            write_phase(s, BUS_SCSI_SECTOR);
+        }
         break;
     case 0x0F: /* TRANSLATE */
         s->buf[0] = s->command[3];
@@ -312,6 +410,10 @@ static void write_data(bus_scsi_t *s, uint8_t value)
         }
         break;
     case PH_WRITE:
+        if (s->pending != P_NONE || s->length == 0u)
+        {
+            break;
+        }
         if (s->offset < sizeof(s->buf))
         {
             s->buf[s->offset] = value;
@@ -319,7 +421,15 @@ static void write_data(bus_scsi_t *s, uint8_t value)
         s->offset++;
         s->length--;
         set_request(s, 0);
-        if (s->length == 0u)
+        if (s->length != 0u)
+        {
+            break;
+        }
+        if (s->command[0] == 0x0Au)
+        {
+            write_block(s);
+        }
+        else
         {
             status_phase(s, 1);
         }
@@ -349,12 +459,23 @@ static unsigned read_data(bus_scsi_t *s)
         bus_free(s);
         return value;
     case PH_READ:
+        if (s->pending != P_NONE || s->length == 0u)
+        {
+            return 0xFF;
+        }
         value = s->buf[s->offset++];
         s->length--;
         set_request(s, 0);
         if (s->length == 0u)
         {
-            status_phase(s, 1);
+            if (s->command[0] == 0x08u && --s->blocks != 0u)
+            {
+                read_block(s);
+            }
+            else
+            {
+                status_phase(s, 1);
+            }
         }
         return value;
     default:
@@ -387,8 +508,8 @@ static uint8_t scsi_read(void *ctx, unsigned addr, uint64_t now, int effects)
         return 0xFF;
     }
     /* REQ reads high when idle: ADFS waits on it while it enters the filing
-     * system. */
-    status = 0x20u;
+     * system. It drops only while the backing store is fetching. */
+    status = s->pending != P_NONE ? 0u : 0x20u;
     status |= s->command_phase ? 0x80u : 0u;
     status |= s->input_phase ? 0x40u : 0u;
     status |= s->request ? 0x20u : 0u;
@@ -434,6 +555,21 @@ static void scsi_write(void *ctx, unsigned addr, uint8_t value, uint64_t now)
     }
 }
 
+static void scsi_run(void *ctx, uint64_t now)
+{
+    bus_scsi_t *s = (bus_scsi_t *)ctx;
+
+    (void)now;
+    if (s->pending == P_READ)
+    {
+        read_block(s);
+    }
+    else if (s->pending == P_WRITE)
+    {
+        write_block(s);
+    }
+}
+
 static int scsi_irq(void *ctx, uint64_t now)
 {
     (void)now;
@@ -447,6 +583,7 @@ static void scsi_reset(void *ctx, int cold)
     (void)cold;
     s->sense_code = 0;
     s->sense_sector = 0;
+    s->pending = P_NONE;
     s->irq_armed = 0;
     s->irq_pending = 0;
     bus_free(s);
@@ -465,6 +602,7 @@ void bus_scsi_device(bus_scsi_t *s, bus1m_device_t *out)
     out->fred_hi = 0xFC44u;
     out->read = scsi_read;
     out->write = scsi_write;
+    out->run = scsi_run;
     out->irq = scsi_irq;
     out->reset = scsi_reset;
     out->destroy = scsi_destroy;
