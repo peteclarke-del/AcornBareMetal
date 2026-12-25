@@ -1,0 +1,16 @@
+# jram on the Electron (cart1): the probe finds the banks the catalogue gives it as RAM and, after a cold reset, only the battery-backed ones keep their contents.
+id: boards.elk_jram_front
+tags: board, ram, sideways, electron
+model: electron
+requires: electron_os_basic_rom, synthetic_elk_bank_probe_rom
+timeout_fields: 1500
+profile: expansions=plus1 cart1=jram slots=14:synthetic_elk_bank_probe_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x0C,0x00,0x0C,0x00,0x00,0x00,0x5A
+  reset cold
+  run_until_text ">"
+  expect_mem addr=0x70 bytes=0x0C,0x00,0x0C,0x00,0x00,0x00,0x5A,0x00,0x00
