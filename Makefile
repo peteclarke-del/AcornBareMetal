@@ -94,6 +94,7 @@ INFLATE_TEST_BIN := $(BUILD_DIR)/inflate-test
 TAPE_SRC_TEST_BIN := $(BUILD_DIR)/tape-src-test
 TAPE_WRITE_TEST_BIN := $(BUILD_DIR)/tape-write-test
 TAPE_PCM_TEST_BIN := $(BUILD_DIR)/tape-pcm-test
+TAPE_WAV_TEST_BIN := $(BUILD_DIR)/tape-wav-test
 ELK_MACHINE_TEST_BIN := $(BUILD_DIR)/elk-machine-test
 ELK_AP5_TEST_BIN := $(BUILD_DIR)/elk-ap5-test
 ELK_SD_TEST_BIN := $(BUILD_DIR)/elk-sd-test
@@ -132,7 +133,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -155,7 +156,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm elkap5 elksd elkmachine acstatus
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -425,6 +426,13 @@ tapesrc: $(TAPE_SRC_TEST_BIN)
 $(TAPE_SRC_TEST_BIN): test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_uef.h src/emulator/shared/tape_csw.h src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
+
+tapewav: $(TAPE_WAV_TEST_BIN)
+	$(TAPE_WAV_TEST_BIN)
+
+$(TAPE_WAV_TEST_BIN): test/emulator/shared/tape_wav_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape_wav.c src/emulator/shared/tape_wav.h src/emulator/shared/tape_pcm.c src/emulator/shared/tape_pcm.h src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/inflate.c src/emulator/shared/tape.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_wav_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ $(LDFLAGS) -lm
 
 tapepcm: $(TAPE_PCM_TEST_BIN)
 	$(TAPE_PCM_TEST_BIN)
