@@ -5,6 +5,7 @@
 #include "acorn_machine.h"
 #include "bus_jim.h"
 #include "tape_file.h"
+#include "bus_scsi.h"
 #include "elk_exp.h"
 #include "format.h"
 #include "platform.h"
@@ -13,6 +14,78 @@
 #include <string.h>
 
 #define SNAPSHOT_SIZE ((BBC_MACHINE_TEXT_ROWS * (BBC_MACHINE_TEXT_COLS + 1)) + 1)
+
+
+/* A hard disc image of 'sectors' sectors held in memory, each byte the sum of
+ * its sector number times three and its offset in the sector. */
+typedef struct
+{
+    bus_scsi_backing_t backing;
+    uint8_t *data;
+} scsi_pattern_t;
+
+static int pattern_read(void *ctx, uint64_t off, uint8_t *buf, size_t len)
+{
+    const scsi_pattern_t *p = (const scsi_pattern_t *)ctx;
+
+    if (off + len > p->backing.size)
+    {
+        return -1;
+    }
+    memcpy(buf, p->data + off, len);
+    return 0;
+}
+
+static int pattern_write(void *ctx, uint64_t off, const uint8_t *buf, size_t len)
+{
+    scsi_pattern_t *p = (scsi_pattern_t *)ctx;
+
+    if (off + len > p->backing.size)
+    {
+        return -1;
+    }
+    memcpy(p->data + off, buf, len);
+    return 0;
+}
+
+static void pattern_close(void *ctx)
+{
+    scsi_pattern_t *p = (scsi_pattern_t *)ctx;
+
+    free(p->data);
+    free(p);
+}
+
+static scsi_pattern_t *scsi_pattern_create(unsigned sectors)
+{
+    scsi_pattern_t *p;
+
+    if (sectors < 1u || sectors > 4096u)
+    {
+        return NULL;
+    }
+    p = (scsi_pattern_t *)calloc(1, sizeof(*p));
+    if (p == NULL)
+    {
+        return NULL;
+    }
+    p->data = (uint8_t *)malloc((size_t)sectors * BUS_SCSI_SECTOR);
+    if (p->data == NULL)
+    {
+        free(p);
+        return NULL;
+    }
+    for (size_t i = 0; i < (size_t)sectors * BUS_SCSI_SECTOR; i++)
+    {
+        p->data[i] = (uint8_t)((i / BUS_SCSI_SECTOR) * 3u + i % BUS_SCSI_SECTOR);
+    }
+    p->backing.ctx = p;
+    p->backing.read = pattern_read;
+    p->backing.write = pattern_write;
+    p->backing.close = pattern_close;
+    p->backing.size = (uint64_t)sectors * BUS_SCSI_SECTOR;
+    return p;
+}
 
 static void set_detail(char *detail, size_t cap, const char *text)
 {
@@ -896,6 +969,33 @@ static bbc_scenario_exec_result_t configure_profile(
             acorn_machine_set_tube(machine, tube,
                                    kind != NULL &&
                                        strcmp(kind, "internal") == 0);
+        }
+        else if (strcmp(token, "scsi") == 0)
+        {
+            bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+            bus_scsi_t *scsi = bus_scsi_create();
+            bus1m_device_t dev;
+            scsi_pattern_t *img = scsi_pattern_create((unsigned)atoi(equals));
+
+            if (bus == NULL || scsi == NULL || img == NULL ||
+                bus_scsi_attach(scsi, 0, &img->backing, NULL, 0, 1) != 0)
+            {
+                bus1m_destroy(bus);
+                bus_scsi_destroy(scsi);
+                if (img != NULL && img->backing.close != NULL)
+                {
+                    img->backing.close(img);
+                }
+                set_detail(detail, detail_cap, "profile scsi: 1 to 4096 sectors");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            bus_scsi_device(scsi, &dev);
+            if (bus1m_add(bus, &dev) < 0 || acorn_machine_set_bus(machine, bus) != 0)
+            {
+                bus1m_destroy(bus);
+                set_detail(detail, detail_cap, "profile scsi: cannot fit the bus");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
         }
         else if (strcmp(token, "jim") == 0)
         {

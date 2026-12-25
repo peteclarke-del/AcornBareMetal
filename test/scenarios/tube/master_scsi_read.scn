@@ -1,0 +1,16 @@
+# A Master 128 with a hard disc on the SCSI adapter at &FC40: BASIC selects
+# the target, sends READ(6) for sector 2 and reads the first two bytes (6, 7).
+id: bus.master.scsi_read
+tags: bus, scsi, master
+model: master128
+requires: master128_system_rom
+profile: scsi=16
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&FC40=1:?&FC42=1:?&FC40=8:?&FC40=0:?&FC40=0:?&FC40=2:?&FC40=1:?&FC40=0:PRINT ?&FC40*1000+?&FC40"
+  press RETURN
+  run_until_text "6007"
