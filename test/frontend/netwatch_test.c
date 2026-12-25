@@ -123,6 +123,7 @@ static void test_loss_and_recovery(void)
     CHECK(nw.up_us == S(5));
     bbc_nw_event_text(&nw, &ev, text, sizeof text);
     CHECK(strstr(text, "recovered after 30 s") != NULL);
+    CHECK(strstr(text, "DHCP restart") == NULL);
 
     /* Link lost from up names the lost address. */
     CHECK(bbc_nw_update(&nw, &down, S(200), &ev) == 1);
@@ -227,6 +228,24 @@ static void test_backoff(void)
         CHECK((bbc_nw_next_action(&nw, t) & (NW_ACT_DHCP | NW_ACT_PHY)) == 0);
 }
 
+static void test_restart_count(void)
+{
+    bbc_nw_t nw;
+    bbc_nw_event_t ev;
+    bbc_nw_input_t wait = input(1, 1, 0), up = input(1, 1, 1);
+    char text[200];
+
+    bbc_nw_init(&nw, 0);
+    bbc_nw_set_enabled(&nw, 1, 0);
+    bbc_nw_update(&nw, &wait, 0, &ev);
+    CHECK(bbc_nw_next_action(&nw, S(8)) & NW_ACT_DHCP);
+    CHECK(bbc_nw_next_action(&nw, S(16)) & NW_ACT_DHCP);
+    bbc_nw_update(&nw, &up, S(20), &ev);
+    CHECK(ev.restarts == 2);
+    bbc_nw_event_text(&nw, &ev, text, sizeof text);
+    CHECK(strstr(text, "after 20 s and 2 DHCP restarts") != NULL);
+}
+
 static void test_waiting_log(void)
 {
     bbc_nw_t nw;
@@ -302,6 +321,7 @@ int main(void)
     test_text_unknowns();
     test_no_device_error();
     test_backoff();
+    test_restart_count();
     test_waiting_log();
     test_timeout_and_boot_wait();
     if (failures)

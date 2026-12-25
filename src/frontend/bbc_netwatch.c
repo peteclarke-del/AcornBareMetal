@@ -118,6 +118,7 @@ int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_n
     nw->state = to;
     nw->since_us = now_us;
     nw->changes++;
+    unsigned restarts = nw->attempts;
     nw->attempts = 0;
     nw->next_try_us = now_us + nw->policy.first_us;
     if (from == NW_UP)
@@ -131,6 +132,7 @@ int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_n
         ev->from = from;
         ev->to = to;
         ev->recovered = recovered;
+        ev->restarts = restarts;
         ev->elapsed_us = now_us - base;
     }
     return 1;
@@ -217,6 +219,8 @@ void bbc_nw_event_text(const bbc_nw_t *nw, const bbc_nw_event_t *ev, char *out, 
         if (in->full_duplex >= 0)
             append(out, cap, " %s duplex", in->full_duplex ? "full" : "half");
         append(out, cap, ", %s %s", ev->recovered ? "recovered after" : "after", t);
+        if (ev->restarts)
+            append(out, cap, " and %u DHCP restart%s", ev->restarts, ev->restarts == 1 ? "" : "s");
         break;
     default:
         break;

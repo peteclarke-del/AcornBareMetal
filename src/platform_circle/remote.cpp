@@ -713,7 +713,11 @@ void bbc_remote_describe(char *out, size_t cap)
                     : BBC_NET_WIFI_CONNECTING;
 #endif
     } else if (s_net != nullptr) {
-        state = BBC_NET_ETHERNET_WAITING;
+        char watch[64];
+
+        bbc_netwatch_status(watch, sizeof(watch));
+        bbc_snprintf(out, cap, "Ethernet: %s", watch);
+        return;
     }
     bbc_net_describe(out, cap, s_link, state, (const char *)ip,
                      BBC_REMOTE_PORT, s_serving);

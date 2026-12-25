@@ -72,6 +72,7 @@ typedef struct
 {
     bbc_nw_state_t from, to;
     int recovered;          /* UP reached again after a loss */
+    unsigned restarts;      /* DHCP restarts it took, for UP */
     uint64_t elapsed_us;    /* since watching began, or since the loss */
 } bbc_nw_event_t;
 

@@ -23,7 +23,7 @@ prefer the cable.
 
 The Display and remote page of the F11 menu shows the link in use and its
 state: `Wi-Fi 192.168.1.5:5900`, `Wi-Fi, connecting`, `Wi-Fi, getting an
-address`, `Ethernet, waiting for the network`, or the reason there is none
+address`, `Ethernet: waiting for an address, 42 s` (also `no link`, `no network device`), or the reason there is none
 (`Wi-Fi: no firmware on the card`, `Wi-Fi: no network device`, `Wi-Fi: no
 network configured`, `Wi-Fi: not in this build`). The serial log has the same reasons.
 

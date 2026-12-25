@@ -1,12 +1,15 @@
 #include "netwatch.h"
 
+#include "bbc_notice.h"
 #include "circle_hal.h"
 #include "format.h"
+#include "remote.h"
 
 extern "C" {
 #include "bbc_netwatch.h"
 }
 
+#include <circle/net/dhcpclient.h>
 #include <circle/net/ipaddress.h>
 #include <circle/net/netconfig.h>
 #include <circle/net/netsubsystem.h>
@@ -17,6 +20,7 @@ extern "C" {
 #include <string.h>
 
 #define POLL_MS 500u
+#define DOWN_NOTICE_S 60u /* the watchdog says so once when the network is still down */
 
 static bbc_nw_t s_nw;
 static volatile int s_up;
@@ -40,6 +44,24 @@ static void log_line(const char *text)
     }
     line[n] = '\0';
     bbc_circle_log_note(line);
+    line[n++] = '\r';
+    line[n++] = '\n';
+    bbc_circle_write(line, (size_t)n);
+}
+
+/* The log, the serial port and the screen as the notice level says. */
+static void notice(const char *text)
+{
+    char line[200];
+    int n = bbc_snprintf(line, sizeof(line) - 2u, "net: %s", text);
+
+    if (n < 0) {
+        return;
+    }
+    if ((size_t)n > sizeof(line) - 3u) {
+        n = (int)(sizeof(line) - 3u);
+    }
+    bbc_circle_notice(BBC_NOTICE_NETWORK, text);
     line[n++] = '\r';
     line[n++] = '\n';
     bbc_circle_write(line, (size_t)n);
@@ -90,11 +112,77 @@ private:
             copy_ip(in.gateway, cfg->GetDefaultGateway());
             copy_ip(in.dns, cfg->GetDNSServer());
             memcpy(in.mask, cfg->GetNetMask(), 4);
+#ifdef CIRCLE_NET_WATCH
+            CDHCPClient *dhcp = m_net->GetDHCPClient();
+
+            if (dhcp != nullptr) {
+                in.lease_s = dhcp->GetLeaseTime();
+            }
+#endif
         }
-        if (bbc_nw_update(&s_nw, &in, now_us(), &ev)) {
+        uint64_t t = now_us();
+
+        if (bbc_nw_update(&s_nw, &in, t, &ev)) {
             bbc_nw_event_text(&s_nw, &ev, text, sizeof text);
             log_line(text);
             s_up = s_nw.state == NW_UP;
+            if (s_up) {
+                announce_up();
+            }
+        }
+        act(bbc_nw_next_action(&s_nw, t), t);
+        if (bbc_nw_timeout_due(&s_nw, t)) {
+            const char *why = s_nw.state == NW_NO_DEVICE   ? "no device"
+                              : s_nw.state == NW_LINK_DOWN ? "no link"
+                                                           : "no address";
+
+            bbc_snprintf(text, sizeof text, "Network still down after %u s: %s",
+                         DOWN_NOTICE_S, why);
+            notice(text);
+        }
+    }
+
+    /* The line on the screen when the address is held. */
+    static void announce_up(void)
+    {
+        char text[100], ip[20];
+
+        bbc_snprintf(ip, sizeof ip, "%u.%u.%u.%u", s_nw.last.ip[0], s_nw.last.ip[1],
+                     s_nw.last.ip[2], s_nw.last.ip[3]);
+        bbc_snprintf(text, sizeof text, "Network up: %s, %s.local", ip, bbc_net_hostname());
+        notice(text);
+    }
+
+    /* Retries while there is no address. Without the Circle patch these are
+     * only logged. */
+    void act(unsigned todo, uint64_t t)
+    {
+        char text[200];
+
+        if (todo & NW_ACT_LOG) {
+            bbc_nw_waiting_text(&s_nw, t, text, sizeof text);
+            log_line(text);
+        }
+        if (todo & NW_ACT_DHCP) {
+            bbc_snprintf(text, sizeof text, "restarting DHCP, try %u", s_nw.attempts);
+            log_line(text);
+#ifdef CIRCLE_NET_WATCH
+            CDHCPClient *dhcp = m_net != nullptr ? m_net->GetDHCPClient() : nullptr;
+
+            if (dhcp != nullptr) {
+                dhcp->Restart();
+            }
+#endif
+        }
+        if (todo & NW_ACT_PHY) {
+            log_line("restarting link negotiation");
+#ifdef CIRCLE_NET_WATCH
+            CNetDevice *dev = m_net != nullptr ? CNetDevice::GetNetDevice(m_type) : nullptr;
+
+            if (dev != nullptr) {
+                dev->RestartAutoNegotiation();
+            }
+#endif
         }
     }
 
@@ -117,6 +205,7 @@ void bbc_netwatch_start(CNetSubSystem *net, TNetDeviceType type, int dhcp, const
     bbc_nw_init(&s_nw, now_us());
     bbc_nw_set_enabled(&s_nw, 1, now_us());
     bbc_nw_set_dhcp(&s_nw, dhcp);
+    bbc_nw_set_timeout(&s_nw, (uint64_t)DOWN_NOTICE_S * 1000000u);
     if (error != nullptr) {
         bbc_nw_set_error(&s_nw, error);
         log_line(error);
