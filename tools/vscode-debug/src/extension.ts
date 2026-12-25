@@ -133,7 +133,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("acornPi.uploadFile", () => guarded(() => uploadFile(""))),
     vscode.commands.registerCommand("acornPi.uploadDisc", () => guarded(() => uploadFile("discs/"))),
     vscode.debug.registerDebugConfigurationProvider("acorn-pi", {
-      async resolveDebugConfiguration(_folder, config) {
+      async resolveDebugConfiguration(folder, config) {
         const settings = vscode.workspace.getConfiguration("acornPi");
         config.type = "acorn-pi";
         config.request ||= "attach";
@@ -142,6 +142,10 @@ export function activate(context: vscode.ExtensionContext): void {
         config.port ||= settings.get<number>("port", DEFAULT_PORT);
         config.passwordFile ||= settings.get<string>("passwordFile") || undefined;
         config.stopOnAttach ??= true;
+        const root = folder?.uri.fsPath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (root !== undefined) {
+          config.sourceRoot ||= root;
+        }
         if (config.password === undefined) {
           const password = await passwordFor({
             host: config.host,

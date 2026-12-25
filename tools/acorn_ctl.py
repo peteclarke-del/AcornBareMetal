@@ -42,6 +42,11 @@ class Client:
         self.close()
 
     def close(self) -> None:
+        """Say quit first, so the Pi frees the connection slot at once."""
+        try:
+            self.sock.sendall(b"quit\n")
+        except OSError:
+            pass
         self.sock.close()
 
     def _fill(self) -> None:
@@ -276,6 +281,20 @@ class Client:
         self.resume_quiet()
         return False
 
+    def basic_holds_program(self) -> bool:
+        """True when PAGE and TOP describe a program (it ends in &0D &FF).
+
+        A game stuck in the same keyboard poll as the prompt fails this.
+        """
+        try:
+            info = self.basic_info()
+            page, top = int(info["page"], 16), int(info["top"], 16)
+            return (page >= 0x400 and top >= page + 2
+                    and self.peek(f"{page:X}", 1) == b"\x0d"
+                    and self.peek(f"{top - 2:X}", 2) == b"\x0d\xff")
+        except (CtlError, KeyError, ValueError):
+            return False
+
     def basic_put_running(self, listing: bytes, run: bool = False,
                           raw: bool = False) -> dict[str, str]:
         """Load a listing while the machine runs: stop it at the prompt, put, resume."""
@@ -283,6 +302,8 @@ class Client:
         if not was_paused and not self.basic_at_prompt():
             raise CtlError(14, "BASIC is not at its prompt")
         try:
+            if not was_paused and not self.basic_holds_program():
+                raise CtlError(14, "BASIC is not at its prompt")
             return self.basic_put(listing, run=run, raw=raw)
         finally:
             if not was_paused:

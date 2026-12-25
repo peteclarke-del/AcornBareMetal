@@ -51,6 +51,24 @@ export async function stopAtPrompt(client: Client, timeoutMs = 3000): Promise<bo
   return false;
 }
 
+/**
+ * True when BASIC's pointers describe a program: PAGE is above the OS
+ * workspace, the first line marker at PAGE is the end of program and TOP
+ * follows a program ending in &0D &FF. A game waiting in the same keyboard
+ * poll fails this.
+ */
+async function holdsProgram(client: Client): Promise<boolean> {
+  const info = fields(await client.command("basic info"));
+  const page = parseInt(info.page, 16);
+  const top = parseInt(info.top, 16);
+  if (!(page >= 0x400 && top >= page + 2)) {
+    return false;
+  }
+  const at = async (a: number, n: number): Promise<string> =>
+    (await client.command(`peek ${a.toString(16)} ${n}`)).trim().toUpperCase();
+  return (await at(page, 1)) === "0D" && (await at(top - 2, 2)) === "0DFF";
+}
+
 /** Load a listing into BASIC; a running machine is stopped at the prompt for it. */
 export async function putBasic(
   client: Client,
@@ -62,6 +80,9 @@ export async function putBasic(
     throw new CtlError(14, "BASIC is not at its prompt");
   }
   try {
+    if (!wasPaused && !(await holdsProgram(client).catch(() => false))) {
+      throw new CtlError(14, "BASIC is not at its prompt");
+    }
     const reply = await client.upload(`basic put ${listing.length}${run ? " run" : ""}`, listing);
     if (!reply.startsWith("ok")) {
       throw new CtlError(1, reply);

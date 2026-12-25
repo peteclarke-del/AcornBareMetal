@@ -192,7 +192,9 @@ export class Client extends EventEmitter {
     await this.command(`auth ${mac}`);
   }
 
+  /** Say quit first, so the Pi frees the connection slot at once. */
   close(): void {
-    this.socket.destroy();
+    this.socket.end("quit\n");
+    setTimeout(() => this.socket.destroy(), 500).unref();
   }
 }

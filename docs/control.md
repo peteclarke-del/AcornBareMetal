@@ -81,7 +81,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `status` | State (`running` or `paused`), PC, field count. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |
 | `peek`, `poke` | Memory by space: `ram:`, `shadow:`, `andy:`, `hazel:`, `mos:`, `io:` (read only, no side effects), `romN:`, `@N:` (sideways slot N). |
-| `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` and the debug console also take quoted text. |
+| `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
 | `trace on\|off`, `trace get [N]` | Record every executed instruction in a ring of 1024 (this arms the slower debug loop; keep it off otherwise). `get` returns the last N (up to 256), oldest first, as `PC A X Y S P ROM` hex lines. |
 | `pause`, `resume`, `step [N]`, `stepover`, `stepout`, `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
@@ -186,7 +186,9 @@ a program ending in `&0D &FF`.
 The clients load a program into a running machine themselves: `acorn_remote.py
 basic put FILE` (and the extension) pause the machine only when BASIC is at its
 input prompt, that is five stops 30 ms apart that all sit in the MOS ROM within
-`&800` bytes, as in the keyboard poll. A program that is still running gets one
+`&800` bytes, as in the keyboard poll, and PAGE and TOP describe a program
+(`&0D` at PAGE, `&0D &FF` before TOP). A game or menu waiting in the same poll
+fails the second test and is left running. A program that is still running gets one
 ESC after a second. If the prompt is not reached in 3 s the command fails with
 `err 14` and the machine keeps running. `basic send FILE [--run]` types the
 listing in line by line with `basic line`; it needs no tokeniser and works from

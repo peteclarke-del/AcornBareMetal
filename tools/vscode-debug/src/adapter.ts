@@ -165,7 +165,10 @@ export class AcornSession extends DebugSession {
     if (!this.paused) {
       const stopped = new Promise<Stop>((resolve) => this.stopWaiters.push(resolve));
       await this.client.command("pause");
-      await stopped;
+      const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, 3000));
+      if ((await Promise.race([stopped, timeout])) === undefined) {
+        throw new Error("the machine did not stop for the deploy");
+      }
     }
     await deploy(this.client, args, (text) =>
       this.sendEvent(new OutputEvent(text, "console")),

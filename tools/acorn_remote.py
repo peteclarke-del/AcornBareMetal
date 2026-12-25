@@ -75,12 +75,15 @@ def run_peek(ctl: acorn_ctl.Client, args: list[str]) -> None:
 
 def run_find(ctl: acorn_ctl.Client, args: list[str]) -> None:
     if len(args) != 3:
-        raise SystemExit("find ADDR LEN HEX|text")
+        raise SystemExit("find ADDR LEN HEX|text|text:WORD")
     word = args[2]
-    try:
-        pattern = bytes.fromhex(word)
-    except ValueError:
-        pattern = word.encode("latin-1")
+    if word.startswith("text:"):
+        pattern = word[5:].encode("latin-1")
+    else:
+        try:
+            pattern = bytes.fromhex(word)
+        except ValueError:
+            pattern = word.encode("latin-1")
     print(" ".join(f"{a:04X}" for a in ctl.find(args[0], int(args[1], 0), pattern)))
 
 
@@ -136,6 +139,8 @@ def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
     else:
         lines = None
     files = [a for a in rest if not a.startswith("--")]
+    if sub in ("put", "send") and not files:
+        raise SystemExit(f"basic {sub} FILE [--run]")
     if sub == "info":
         print(" ".join(f"{k}={v}" for k, v in ctl.basic_info().items()))
     elif sub == "put":

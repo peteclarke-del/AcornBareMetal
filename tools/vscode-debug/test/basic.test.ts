@@ -25,6 +25,12 @@ describe("basic", { skip: !fs.existsSync(SERVER) }, () => {
     assert.match(await client.command("status"), /state=paused/);
   });
 
+  it("leaves a running machine alone when no BASIC program is there", async () => {
+    await client.command("resume");
+    await assert.rejects(putBasic(client, Buffer.from("10END\n"), false), /not at its prompt/);
+    assert.match(await client.command("status"), /state=running/);
+  });
+
   it("loads into a stopped machine", async () => {
     await client.command("pause");
     await client.command("wait 500");
