@@ -2,7 +2,7 @@
 
 Setting up a card, running the machines, the menu and its settings.
 
-- [Making a card](#making-a-card) and [the graphical installer](#graphical-installer)
+- [First boot](#first-boot), [making a card](#making-a-card) and [the graphical installer](#graphical-installer)
 - [Machines and the menu](#machines-and-the-menu)
 - [Display, notices and the network](#display-notices-and-the-network) and
   [supported boards](#supported-boards)
