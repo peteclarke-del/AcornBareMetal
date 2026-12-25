@@ -28,6 +28,7 @@ interface Example {
 
 const EXAMPLE_LIST: Example[] = [
   { name: "cc65", tools: ["ca65", "ld65"], symbols: "build/game.dbg", source: "main.s", line: 16 },
+  { name: "beebasm", tools: ["beebasm"], symbols: "build/game.lbl", source: "main.asm", line: 16 },
 ];
 
 for (const ex of EXAMPLE_LIST) {

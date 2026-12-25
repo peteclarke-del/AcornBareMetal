@@ -57,6 +57,9 @@ export class Symbols {
       const addr = m ? byName.get(m[1]) : undefined;
       if (addr !== undefined) {
         lines.set(i + 1, addr);
+        if (!this.addrLines.has(addr)) {
+          this.addrLines.set(addr, { file, line: i + 1 });
+        }
       }
     });
     this.labelLines.set(file, lines);

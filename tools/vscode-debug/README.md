@@ -104,9 +104,9 @@ settings, or to the active debug session's target.
 
 ## Build and run
 
-`examples/cc65` assembles and links a small program, builds a disc image and
-launches it; its README shows the tasks and the launch configuration. The
-sources are a template: copy the folder and change `main.s`.
+`examples/cc65` and `examples/beebasm` assemble a small program, build a disc
+image and launch it; each README shows the tasks and the launch configuration.
+The folders are templates: copy one and change the source.
 
 ## Tests
 

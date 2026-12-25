@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run on the Pi",
+      "type": "acorn-pi",
+      "request": "launch",
+      "host": "acorn.local",
+      "passwordFile": "~/.config/acorn/password",
+      "disc": "${workspaceFolder}/build/game.ssd",
+      "symbols": ["build/game.lbl"],
+      "sources": ["main.asm"],
+      "preLaunchTask": "build"
+    }
+  ]
+}
