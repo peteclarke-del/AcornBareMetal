@@ -14,6 +14,8 @@
 #define BBC_STATUSBAR_GLYPH_H 16u
 /* Screens at least this wide get a double size bar. */
 #define BBC_STATUSBAR_WIDE 1440u
+/* Widest screen the bar is drawn on. */
+#define BBC_STATUSBAR_MAX_WIDTH 4096u
 
 /* The "Status bar" setting. Activity shows the bar while a drive, the tape
  * or the card is busy and for a short while after. */
@@ -36,7 +38,7 @@ unsigned bbc_statusbar_scale(unsigned dst_w);
 
 /* Place the bar for the screen and the picture plan. The plan's y0 is moved
  * up when that makes room. Returns 0 and leaves everything alone for an
- * empty screen. */
+ * empty screen or one wider than BBC_STATUSBAR_MAX_WIDTH. */
 int bbc_statusbar_layout(unsigned dst_w, unsigned dst_h,
                          bbc_scale_plan_t *plan, bbc_statusbar_layout_t *out);
 

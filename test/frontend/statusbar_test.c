@@ -32,6 +32,18 @@ static void test_scale(void)
     CHECK(bbc_statusbar_scale(1920) == 2u);
 }
 
+/* A screen wider than the bar buffer gets no bar and no shifted picture. */
+static void test_too_wide(void)
+{
+    bbc_scale_plan_t p = plan_for(BBC_PICTURE_4_3, 1280, 720);
+    bbc_scale_plan_t before = p;
+    bbc_statusbar_layout_t b;
+
+    CHECK(bbc_statusbar_layout(BBC_STATUSBAR_MAX_WIDTH + 1u, 720, &p, &b) == 0);
+    CHECK(memcmp(&p, &before, sizeof p) == 0);
+    CHECK(bbc_statusbar_layout(BBC_STATUSBAR_MAX_WIDTH, 720, &p, &b) == 1);
+}
+
 /* 720p leaves 104 rows above and below a 4:3 picture: no change. */
 static void test_720p(void)
 {
@@ -216,6 +228,7 @@ int main(void)
 {
     test_scale();
     test_720p();
+    test_too_wide();
     test_1080p();
     test_full();
     test_576();

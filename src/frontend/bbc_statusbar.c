@@ -2,8 +2,6 @@
 
 #include <string.h>
 
-#define MAX_WIDTH 4096u
-
 unsigned bbc_statusbar_scale(unsigned dst_w)
 {
     return dst_w >= BBC_STATUSBAR_WIDE ? 2u : 1u;
@@ -16,7 +14,7 @@ int bbc_statusbar_layout(unsigned dst_w, unsigned dst_h,
     unsigned h = BBC_STATUSBAR_GLYPH_H * scale;
     unsigned bottom;
 
-    if (dst_w == 0u || dst_h < h)
+    if (dst_w == 0u || dst_w > BBC_STATUSBAR_MAX_WIDTH || dst_h < h)
     {
         return 0;
     }
@@ -69,7 +67,7 @@ void bbc_statusbar_draw(const bbc_fps_surface_t *surface,
                         const bbc_status_cells_t *cells,
                         const bbc_statusbar_layout_t *bar)
 {
-    static uint8_t line[MAX_WIDTH * 4u];
+    static uint8_t line[BBC_STATUSBAR_MAX_WIDTH * 4u];
     unsigned scale = bar->scale != 0u ? bar->scale : 1u;
     unsigned cw = style->cell_w;
     unsigned ch = style->cell_h;
@@ -79,7 +77,7 @@ void bbc_statusbar_draw(const bbc_fps_surface_t *surface,
     if (style->glyph == NULL || cw == 0u || ch == 0u ||
         (surface->bytes != 1u && surface->bytes != 2u &&
          surface->bytes != 4u) ||
-        bar->w == 0u || bar->w > MAX_WIDTH || bar->x + bar->w > surface->width ||
+        bar->w == 0u || bar->w > BBC_STATUSBAR_MAX_WIDTH || bar->x + bar->w > surface->width ||
         bar->y + bar->h > surface->height)
     {
         return;
