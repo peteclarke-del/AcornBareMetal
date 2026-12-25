@@ -1,5 +1,7 @@
 # Universal Input Bridge: USB protocol
 
+Status: design, not built. Nothing in the emulator or the tools implements the input bridge protocol yet.
+
 The Universal Input Bridge (Board A) is a Pico, Pico 2 or Pico 2 W on a
 carrier PCB with a machine-specific keyboard adapter. It is a USB device. The
 Raspberry Pi running the emulator is the host. This document specifies the

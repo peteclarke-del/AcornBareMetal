@@ -1,5 +1,7 @@
 # Hardware design notes
 
+Status: design, not built. Nothing in the emulator or the tools implements these notes yet.
+
 Design notes for the hardware around the emulator: an input bridge for
 original Acorn keyboards that also hosts Bluetooth, a video adapter for 15 kHz
 RGB monitors, and, later, an expansion bridge for real Acorn peripherals. This

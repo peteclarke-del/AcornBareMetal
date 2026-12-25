@@ -1,5 +1,7 @@
 # AHAL: the Acorn hardware abstraction layer
 
+Status: design, not built. Nothing in the emulator or the tools implements AHAL yet.
+
 AHAL decides, for every piece of machine hardware, whether the emulator
 supplies it or a physical device does, and records why. It is software inside
 the emulator on the Pi. It is not a protocol layer on the USB link: the link
