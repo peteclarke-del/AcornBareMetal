@@ -145,3 +145,13 @@ processor exists at a time. The ARM client ROM is not part of this repository.
 with a BeebSCSI-style target. The register and phase behaviour follows the
 adapter models in BeebEm (Jon Welch, Y. Tanaka) and b-em, both GPL version 2
 or later; the code is written afresh and shares none of theirs.
+
+## Music 5000
+
+`src/emulator/shared/bus_music5000.c` takes the channel update, the antilog
+table and the pan table from the Music 5000 model in Pi1MHz (Darren Izzard,
+from his B-Em and Beech models), GPL version 2 or later; the notice stays in
+the file. The register store, the replay of register writes against the
+output clock and the output stage are written here. It runs at 48 kHz with
+every phase increment scaled by 125/128, and has no recording, filter or
+second (Music 3000) synth.

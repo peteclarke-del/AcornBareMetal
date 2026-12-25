@@ -219,6 +219,7 @@ OBJS := \\
 	src/emulator/shared/bus1m.o \\
 	src/emulator/shared/bus_jim.o \\
 	src/emulator/shared/bus_scsi.o \\
+	src/emulator/shared/bus_music5000.o \\
 	src/emulator/shared/tube_run.o \\
 	src/emulator/shared/wd1770.o \\
 	src/emulator/shared/sdcard.o \\
