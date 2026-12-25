@@ -1,6 +1,14 @@
 # User guide
 
-Setting up a card, installing and starting the emulator.
+Setting up a card, running the machines, the menu and its settings.
+
+- [Making a card](#making-a-card) and [the graphical installer](#graphical-installer)
+- [Machines and the menu](#machines-and-the-menu)
+- [Display, notices and the network](#display-notices-and-the-network) and
+  [supported boards](#supported-boards)
+- [ROMs and the card contents](#roms-and-the-card-contents)
+- [Settings](#settings), [hotkeys](#hotkeys) and [the card layout](#card-layout)
+- [Troubleshooting](#troubleshooting)
 
 ## Making a card
 
@@ -514,7 +522,7 @@ ROMs and options. Switches take `on` or `off`.
 | `host` | `zero2w`, `pi3`, `pi4`, `pi5` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
 | `remote` | switch | on | VNC remote display. |
 | `remote_password` | 1 to 8 characters | none | VNC password; with none, anyone on the network can connect. |
-| `hostname` | name | `acorn` | mDNS name and DHCP host name. |
+| `hostname` | name | `acorn` | mDNS name, as `<name>.local`. |
 | `link` | `auto`, `ethernet`, `wifi` | `auto` | Network for the remote display. |
 | `ip`, `netmask`, `gateway`, `dns` | addresses | DHCP | Fixed addressing. |
 | `net_wait` | switch | off | Hold the start until the network is up. |
@@ -559,3 +567,50 @@ In the menu, Up and Down move, a letter jumps to the next row starting with
 it, Enter or Right opens a row or flips a switch, Left or Backspace goes up
 a page, and Esc or F11 closes the menu. A VNC viewer maps keys by character
 and has the same F11, F12 and Alt+M.
+
+## Card layout
+
+The root holds what the Pi boots from: the firmware, the kernels
+(`kernel8.img`, `kernel8-rpi4.img`, `kernel_2712.img`), `config.txt`,
+`cmdline.txt` and `README.TXT`. The rest:
+
+| Folder | Contents |
+| --- | --- |
+| `roms/` | ROM images, with `INDEX.TXT`. Folders below it say which machine a ROM is for. |
+| `software/discs/` | Disc images; the menu's file browser opens here. |
+| `software/tapes/` | Cassette images. |
+| `software/mmc/` | The `BEEB.MMB` container. |
+| `config/` | `acorn.ini`, and `wpa_supplicant.conf` when Wi-Fi is set up. |
+| `nvram/` | Battery-backed RAM kept between runs. |
+| `firmware/` | Wi-Fi firmware, when the kernels have the driver. |
+
+`ACORN.LOG` in the root is written by the Pi: ten seconds and a minute after
+the machine starts, each time the menu opens, when the network first comes up
+and when a wait gives up. It holds Circle's messages since boot (USB, SD card,
+network) and the notices.
+
+## Troubleshooting
+
+No picture. Use HDMI0, the connector beside the USB-C power socket on a Pi 4.
+`config.txt` forces 720p50 (`hdmi_group=1`, `hdmi_mode=19`) for every board; a
+TV takes that, some PC monitors show nothing, and those two lines can go. The
+remote display shows the same screen over the network if the Pi is reachable.
+
+No network. Read `ACORN.LOG`. [network.md](network.md#the-network-did-not-come-up)
+lists the `net:` lines and what each means.
+
+No keyboard. The menu and the machine need a USB keyboard. A Pi 500's keyboard
+is behind its RP1 USB controller, which has not been tried.
+
+A ROM is missing. The
+menu marks a configured ROM that is absent or does not suit the machine, and
+Apply and reset refuses it. ROMs in the wrong folder appear under Unknown ROMs
+and cannot be chosen. Check the folder name in [the card layout](#card-layout)
+and the machine's section of `acorn.ini`.
+
+The keyboard overlay does not work yet on the Pi.
+
+Changes to a disc did not stick. The Pi writes a disc image back about two
+seconds after the last write, and sooner when the menu opens or the machine
+resets. Switching off before then loses the last save. A failed MMC card write shows
+"NOT SAVED" on the card's row and the log names it.
