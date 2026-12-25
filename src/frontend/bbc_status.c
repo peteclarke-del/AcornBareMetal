@@ -76,6 +76,47 @@ int bbc_status_busy(const bbc_status_t *s, uint64_t now_us, uint64_t linger_us)
     return s->busy_seen != 0 && now_us + 1u - s->busy_at <= linger_us;
 }
 
+void bbc_status_rate_reset(bbc_status_rate_t *r)
+{
+    memset(r, 0, sizeof *r);
+}
+
+int bbc_status_rate_field(bbc_status_rate_t *r, uint64_t now_us, int ran,
+                          int shown, int late)
+{
+    uint16_t speed;
+    uint16_t fps;
+    uint8_t was_late;
+    int changed;
+
+    if (r->started == 0)
+    {
+        r->started = 1;
+        r->start_us = now_us;
+        return 0;
+    }
+    r->ran += ran != 0;
+    r->shown += shown != 0;
+    r->late |= late != 0;
+    if (now_us - r->start_us < BBC_STATUS_RATE_WINDOW_US)
+    {
+        return 0;
+    }
+    speed = (uint16_t)(r->ran * 100u / BBC_STATUS_FIELDS_PER_SECOND);
+    fps = (uint16_t)(r->shown * 10u);
+    was_late = r->late != 0;
+    changed = speed != r->speed_pct || fps != r->fps_x10 ||
+              was_late != r->late_last;
+    r->speed_pct = speed;
+    r->fps_x10 = fps;
+    r->late_last = was_late;
+    r->start_us = now_us;
+    r->ran = 0;
+    r->shown = 0;
+    r->late = 0;
+    return changed;
+}
+
 /* Row building ------------------------------------------------------------*/
 
 typedef struct

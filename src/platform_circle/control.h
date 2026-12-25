@@ -40,6 +40,9 @@ int bbc_control_enabled(void);
  * the machine ran. */
 int bbc_control_field(void);
 
+/* Clients that have logged in, for the status bar. */
+unsigned bbc_control_clients(void);
+
 /* Give up waits that ran out. Called while the machine is not being run
  * (menu open, BREAK held) so a timed wait still answers on time. */
 void bbc_control_tick(void);

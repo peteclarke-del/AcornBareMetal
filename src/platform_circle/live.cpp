@@ -122,6 +122,9 @@ static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
 static bbc_status_cells_t s_bar_cells;
 static int s_bar_shown; /* the bar is up on the remote display too */
+static bbc_status_rate_t s_rate;
+static int s_held;     /* a debugger is holding the machine */
+static int s_no_sound; /* there is no audio output */
 static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
 static int s_paste_cr; /* the last pasted byte was CR, across chunks */
 static unsigned s_remote_key_wait; /* fields before the next viewer key */
@@ -2693,6 +2696,13 @@ static const bbc_status_cells_t *status_bar(int *changed)
 
     acorn_machine_status(s_machine, &machine);
     s_status_live.power = 1;
+    s_status_live.speed_pct = s_rate.speed_pct;
+    s_status_live.fps_x10 = s_rate.fps_x10;
+    s_status_live.late = s_rate.late_last;
+    s_status_live.muted = s_no_sound != 0;
+    s_status_live.viewer = bbc_remote_serving() != 0;
+    s_status_live.control = bbc_control_clients() != 0u;
+    s_status_live.debugger = s_held != 0;
     *changed = bbc_status_update(&s_status, &machine, &s_status_live, now);
     shown = s_config.statusbar == BBC_STATUSBAR_ON ||
             bbc_status_busy(&s_status, now, BBC_STATUS_LINGER_US);
@@ -2786,6 +2796,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t worst_start = 0;
     int presented;
     int resynced;
+    int machine_ran;
     int fps_shown = 0;
     live_sound *sound = nullptr;
     size_t audio;
@@ -2863,6 +2874,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 #endif
 
     bbc_boot_end();
+    s_no_sound = sound == nullptr;
     next = now_us();
     stats_start = next;
     int stop_drawn = 0;
@@ -2876,6 +2888,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         field_start = now_us();
         presented = 0;
         resynced = 0;
+        machine_ran = 0;
 
         write_back_mmb();
         if (log_fields <= LOG_SAVE_SECOND && (++log_fields == LOG_SAVE_FIRST ||
@@ -2936,6 +2949,8 @@ void bbc_live_run(const bbc_live_devices &dev)
             } else {
                 acorn_machine_run_field(s_machine);
             }
+            machine_ran = ran;
+            s_held = !ran;
             if (ran) {
                 audio = acorn_machine_take_audio(s_machine, s_field_audio,
                                                  AUDIO_RING);
@@ -3018,6 +3033,13 @@ void bbc_live_run(const bbc_live_devices &dev)
             (void)bbc_fps_field(&s_fps, now, presented,
                                 resynced || !presented ||
                                     now - next > FIELD_LATE_US);
+        }
+        if (s_menu_open || s_config.statusbar == BBC_STATUSBAR_OFF) {
+            bbc_status_rate_reset(&s_rate);
+        } else {
+            (void)bbc_status_rate_field(&s_rate, now, machine_ran, presented,
+                                        resynced || !presented ||
+                                            now - next > FIELD_LATE_US);
         }
         bbc_circle_cpu_update();
         if (++fields == STATS_FIELDS) {

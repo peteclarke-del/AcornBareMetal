@@ -198,6 +198,49 @@ static void test_row_electron(void)
     CHECK(bbc_status_cells_equal(&c, &again) == 0);
 }
 
+/* 50 fields in a second read as 100% and 50.0; a held machine as 0 and a
+ * late field turns the flag on for that second only. */
+static void test_rate(void)
+{
+    bbc_status_rate_t r;
+    uint64_t now = 1000;
+    int changed = 0;
+
+    bbc_status_rate_reset(&r);
+    CHECK(bbc_status_rate_field(&r, now, 1, 1, 0) == 0);
+    for (int sec = 0; sec < 2; sec++)
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            now += 20000;
+            changed |= bbc_status_rate_field(&r, now, 1, 1, 0);
+        }
+    }
+    CHECK(changed == 1);
+    CHECK(r.speed_pct == 100 && r.fps_x10 == 500 && r.late_last == 0);
+    changed = 0;
+    for (int i = 0; i < 50; i++)
+    {
+        now += 20000;
+        changed |= bbc_status_rate_field(&r, now, 1, 1, i == 7);
+    }
+    CHECK(changed == 1 && r.late_last == 1);
+    /* A debugger holds the machine: nothing runs, nothing is shown. */
+    for (int i = 0; i < 50; i++)
+    {
+        now += 20000;
+        (void)bbc_status_rate_field(&r, now, 0, 0, 0);
+    }
+    CHECK(r.speed_pct == 0 && r.fps_x10 == 0 && r.late_last == 0);
+    /* Running at 80%: 40 fields a second. */
+    for (int i = 0; i < 40; i++)
+    {
+        now += 25000;
+        (void)bbc_status_rate_field(&r, now, 1, 1, 0);
+    }
+    CHECK(r.speed_pct == 80 && r.fps_x10 == 400);
+}
+
 static void test_busy(void)
 {
     bbc_status_t s;
@@ -227,6 +270,7 @@ int main(void)
     test_hold();
     test_fields();
     test_busy();
+    test_rate();
     test_row_bbc();
     test_row_electron();
     if (failures != 0)

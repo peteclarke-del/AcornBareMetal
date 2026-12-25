@@ -505,6 +505,18 @@ int bbc_control_field(void)
     return ran;
 }
 
+unsigned bbc_control_clients(void)
+{
+    unsigned n = 0;
+
+    for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
+        if (s_conns[i] != nullptr && !s_conns[i]->unauthenticated()) {
+            n++;
+        }
+    }
+    return n;
+}
+
 void bbc_control_describe(char *out, size_t cap)
 {
     if (!s_enabled) {

@@ -80,6 +80,32 @@ int bbc_status_update(bbc_status_t *s, const acorn_status_t *machine,
 /* Whether a drive, tape or card light is lit, or was within linger_us. */
 int bbc_status_busy(const bbc_status_t *s, uint64_t now_us, uint64_t linger_us);
 
+/* Speed and frame rate over each second of fields, from the live loop's
+ * count of fields run and fields shown. A field is late as in bbc_fps.h. */
+#define BBC_STATUS_RATE_WINDOW_US 1000000u
+#define BBC_STATUS_FIELDS_PER_SECOND 50u
+
+typedef struct
+{
+    int started;
+    uint64_t start_us;
+    unsigned ran;
+    unsigned shown;
+    int late;
+    /* The last second's reading. */
+    uint16_t speed_pct;
+    uint16_t fps_x10;
+    uint8_t late_last;
+} bbc_status_rate_t;
+
+void bbc_status_rate_reset(bbc_status_rate_t *r);
+
+/* Count one field at now_us. ran is 1 if the machine ran it, shown if it
+ * reached the screen. Returns 1 when a second closed and the reading
+ * changed. The first field after a reset only starts the clock. */
+int bbc_status_rate_field(bbc_status_rate_t *r, uint64_t now_us, int ran,
+                          int shown, int late);
+
 /* The row as text: one cell per column, each with an attribute that says how
  * to colour it. Eighty columns fit the 640 pixel remote display at 8 pixels
  * a cell. */
