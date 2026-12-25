@@ -841,6 +841,14 @@ class Image(unittest.TestCase):
         finally:
             volume.close()
 
+    def test_status_bar_reaches_the_card(self):
+        for value in ("on", "activity"):
+            with tempfile.TemporaryDirectory() as tmp:
+                ini = self.build(pathlib.Path(tmp), "--status-bar", value)
+            self.assertIn(f"statusbar = {value}", ini.splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(self.build(pathlib.Path(tmp)))
+
     def wifi_card(self, *extra):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)
