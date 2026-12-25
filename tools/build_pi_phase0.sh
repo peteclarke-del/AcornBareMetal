@@ -206,6 +206,8 @@ OBJS := \\
 	src/emulator/shared/tube_ula.o \\
 	src/emulator/shared/tube_cpu.o \\
 	src/emulator/shared/tube_65c02.o \\
+	src/emulator/shared/tube_z80.o \\
+	src/cpu/yaze/simz80.o \\
 	src/emulator/shared/tube_run.o \\
 	src/emulator/shared/wd1770.o \\
 	src/emulator/shared/sdcard.o \\

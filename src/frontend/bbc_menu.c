@@ -1218,7 +1218,13 @@ static int pick_kind(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
     }
     if (menu->target == T_TUBE)
     {
-        return e->info.kind == BBC_ROMSCAN_TUBE;
+        const char *family =
+            strcmp(menu->edit.model[menu->edit.machine].tube, "z80") == 0
+                ? "z80"
+                : "6502";
+
+        return e->info.kind == BBC_ROMSCAN_TUBE &&
+               strcmp(e->info.version, family) == 0;
     }
     return menu->target == T_FONT ? e->info.kind == BBC_ROMSCAN_CHAR
                                   : e->info.kind == BBC_ROMSCAN_SIDEWAYS;

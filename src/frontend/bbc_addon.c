@@ -13,7 +13,7 @@ static const bbc_addon_t k_addons[] = {
     {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, ANY, 5500, 1},
     {"tube.65c102", "65C102 4 MHz", BBC_ADDON_TUBE, MASTER, 7400, 1},
     {"tube.65c02_8", "65C02 8 MHz", BBC_ADDON_TUBE, ANY, 14800, 1},
-    {"tube.z80", "Z80 6 MHz", BBC_ADDON_TUBE, ANY, 1400, 1},
+    {"tube.z80", "Z80 6 MHz", BBC_ADDON_TUBE, ANY, 2800, 1},
     {"tube.80186", "80186 10 MHz", BBC_ADDON_TUBE, MASTER, 2700, 2},
     {"tube.6809", "6809 2 MHz", BBC_ADDON_TUBE, ANY, 1100, 1},
     {"tube.arm2", "ARM2 8 MHz", BBC_ADDON_TUBE, ANY, 18000, 8},

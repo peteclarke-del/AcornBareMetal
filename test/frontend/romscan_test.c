@@ -188,9 +188,17 @@ static void test_char_and_cartridge(void)
     bbc_romscan_identify(image, 0x1000u, 0x1000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_TUBE);
     CHECK(strcmp(info.title, "Acorn TUBE 6502 64K") == 0);
+    CHECK(strcmp(info.version, "6502") == 0);
     image[0xffd] = 0x00;
     bbc_romscan_identify(image, 0x1000u, 0x1000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
+
+    /* The Z80 client starts with DI and carries the Acorn copyright. */
+    memset(image, 0, sizeof(image));
+    image[0] = 0xf3;
+    memcpy(&image[0x10], "Copyright Acorn Computers Ltd. 1984", 35);
+    bbc_romscan_identify(image, 0x1000u, 0x1000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_TUBE && strcmp(info.version, "z80") == 0);
 }
 
 typedef struct {

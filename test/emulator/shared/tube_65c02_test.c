@@ -119,10 +119,13 @@ int main(void)
     CHECK(tube_cpu_find("65c02") == &tube_def_65c02);
     CHECK(tube_cpu_find("nope") == NULL);
     CHECK(tube_def_65c102.default_clock == 4000000u);
-    for (unsigned i = 0; i < tube_cpu_count(); i++) {
-        test_echo(tube_cpu_at(i));
-        test_irq(tube_cpu_at(i));
-        timing(tube_cpu_at(i));
+    static const tube_cpu_def_t *const mos6502[] = {&tube_def_65c02,
+                                                    &tube_def_65c102};
+
+    for (unsigned i = 0; i < 2; i++) {
+        test_echo(mos6502[i]);
+        test_irq(mos6502[i]);
+        timing(mos6502[i]);
     }
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);

@@ -215,6 +215,14 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
                                             sizeof(out->title)))
     {
         out->kind = BBC_ROMSCAN_TUBE;
+        (void)bbc_snprintf(out->version, sizeof(out->version), "6502");
+    }
+    else if (size == 0x1000u && len >= 0x30u && data[0] == 0xf3u &&
+             contains(data, 0x30u, "Copyright Acorn Computers"))
+    {
+        out->kind = BBC_ROMSCAN_TUBE;
+        (void)bbc_snprintf(out->title, sizeof(out->title), "Tube Z80 client");
+        (void)bbc_snprintf(out->version, sizeof(out->version), "z80");
     }
     else if (size == 0x20000u)
     {
