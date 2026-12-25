@@ -381,7 +381,9 @@ def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
 
 
 # The status bar is 16 rows, or 32 on a wide screen; the BASIC prompt does
-# not reach them. The picture is everything above.
+# not reach them. The row's text is 640 pixels wide and centred, so on the
+# 1280 pixel screen its two ends are in the first and last tenth of the
+# middle half. The picture is everything above.
 BAR_ROWS = (-32, 0)
 PICTURE_ROWS = (0, -32)
 # The Display page's Status bar row, counted down from the first row.
@@ -417,8 +419,8 @@ def check_status_bar(machine: Machine) -> None:
     cycle_status_bar(machine, "on")
     time.sleep(3)
     snap(machine, BAR_AFTER)
-    left = lit_pixels(BAR_AFTER, BAR_ROWS, (0.0, 0.125))
-    right = lit_pixels(BAR_AFTER, BAR_ROWS, (0.875, 1.0))
+    left = lit_pixels(BAR_AFTER, BAR_ROWS, (0.25, 0.35))
+    right = lit_pixels(BAR_AFTER, BAR_ROWS, (0.65, 0.75))
     if left < 50 or right < 50:
         raise RuntimeError(f"the status bar is not drawn along the bottom "
                            f"(left {left} px, right {right} px)")
