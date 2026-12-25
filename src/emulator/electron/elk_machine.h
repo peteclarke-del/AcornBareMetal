@@ -14,6 +14,7 @@
 
 #include "acorn_debug.h"
 #include "acorn_status.h"
+#include "bus1m.h"
 #include "tube_run.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
@@ -43,6 +44,9 @@ uint64_t elk_machine_cycles(const elk_machine_t *machine);
 /* Fit a second processor on the AP5's Tube connector. The machine owns it.
  * It answers only while the AP5 is fitted. */
 void elk_machine_set_tube(elk_machine_t *machine, tube_t *tube);
+
+/* Take ownership of the 1 MHz bus devices behind the AP5 (BUS1M_AP5_NARROW). */
+void elk_machine_set_bus(elk_machine_t *machine, bus1m_t *bus);
 tube_t *elk_machine_tube(const elk_machine_t *machine);
 uint32_t elk_machine_field_count(const elk_machine_t *machine);
 void elk_machine_render(const elk_machine_t *machine, bbc_frame_t *frame);

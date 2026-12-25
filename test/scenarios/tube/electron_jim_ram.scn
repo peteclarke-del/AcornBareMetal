@@ -1,0 +1,16 @@
+# An Electron with an AP5 and 2 MB of JIM RAM: BASIC pages the &FD00 window
+# through &FCFE and &FCFF, and each page keeps its own byte.
+id: bus.electron.jim_ram
+tags: bus, jim, electron
+model: electron
+requires: electron_os_basic_rom
+profile: expansions=ap5 jim=2
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&FCFE=0:?&FCFF=5:?&FD10=42:?&FCFF=6:?&FD10=77:?&FCFF=5:PRINT ?&FD10;?&FD11"
+  press RETURN
+  run_until_text "420"

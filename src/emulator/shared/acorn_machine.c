@@ -286,11 +286,14 @@ void acorn_machine_set_tube(acorn_machine_t *m, tube_t *tube, int internal)
 
 int acorn_machine_set_bus(acorn_machine_t *m, bus1m_t *bus)
 {
-    if (m->kind != ACORN_BBC)
+    if (m->kind == ACORN_BBC)
     {
-        return -1;
+        bbc_machine_set_bus(m->bbc, bus);
     }
-    bbc_machine_set_bus(m->bbc, bus);
+    else
+    {
+        elk_machine_set_bus(m->elk, bus);
+    }
     return 0;
 }
 

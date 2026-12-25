@@ -34,8 +34,11 @@ static void plus3_control(elk_exp_t *e, uint8_t value, uint64_t now)
 
 void elk_exp_reset(elk_exp_t *e, int cold)
 {
-    (void)cold;
     elk_ap5_reset(&e->ap5);
+    if (e->bus != NULL)
+    {
+        bus1m_reset(e->bus, cold);
+    }
     elk_sd_reset(&e->sd);
     e->adc_done = 0;
     e->adc_data = 0;
@@ -109,6 +112,10 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
         }
         return 1;
     }
+    if (e->bus != NULL && bus1m_read(e->bus, addr, now, effects, value))
+    {
+        return 1;
+    }
     return 0;
 }
 
@@ -155,6 +162,10 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
             wd1770_write(&e->wdc, addr & 3u, value, now);
         }
     }
+    if (e->bus != NULL)
+    {
+        (void)bus1m_write(e->bus, addr, value, now);
+    }
 }
 
 int elk_exp_nmi(elk_exp_t *e, uint64_t now)
@@ -172,11 +183,18 @@ int elk_exp_nmi(elk_exp_t *e, uint64_t now)
 
 int elk_exp_irq(elk_exp_t *e, uint64_t now)
 {
+    int level = 0;
+
+    if (e->bus != NULL)
+    {
+        bus1m_run(e->bus, now);
+        level = bus1m_irq(e->bus, now) != 0;
+    }
     if ((e->flags & ELK_EXP_AP5) == 0u)
     {
-        return 0;
+        return level;
     }
     elk_ap5_run(&e->ap5, now);
-    return elk_ap5_irq(&e->ap5) != 0 ||
+    return level || elk_ap5_irq(&e->ap5) != 0 ||
            (e->tube != NULL && tube_ula_host_irq(&e->tube->ula) != 0);
 }

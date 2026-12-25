@@ -28,6 +28,7 @@
 #include <stdint.h>
 
 #include "elk_ap5.h"
+#include "bus1m.h"
 #include "elk_sd.h"
 #include "tube_run.h"
 #include "wd1770.h"
@@ -45,6 +46,7 @@ typedef struct
     elk_ap5_t ap5;
     elk_sd_t sd;
     tube_t *tube;           /* second processor on the AP5, not owned */
+    bus1m_t *bus;           /* 1 MHz bus devices behind the AP5, owned by the machine */
     uint8_t drive_control;
 
     uint8_t joy[4];         /* ADC channels, 128 at the centre */

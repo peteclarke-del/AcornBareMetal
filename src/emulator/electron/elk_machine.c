@@ -637,11 +637,21 @@ void elk_machine_destroy(elk_machine_t *machine)
     {
         elk_tape_free(&machine->tape);
         tube_destroy(machine->tube);
+        bus1m_destroy(machine->exp.bus);
         free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
     }
     free(machine);
+}
+
+void elk_machine_set_bus(elk_machine_t *m, bus1m_t *bus)
+{
+    if (m->exp.bus != bus)
+    {
+        bus1m_destroy(m->exp.bus);
+    }
+    m->exp.bus = bus;
 }
 
 void elk_machine_set_tube(elk_machine_t *m, tube_t *tube)
