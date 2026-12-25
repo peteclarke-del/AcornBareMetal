@@ -1,6 +1,7 @@
 #ifndef BUS1M_H
 #define BUS1M_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* The 1 MHz bus: FRED at &FC00 to &FCFF and JIM at &FD00 to &FDFF. Devices
@@ -32,6 +33,11 @@ typedef struct bus1m_device
     void (*run)(void *ctx, uint64_t now);
     int (*irq)(void *ctx, uint64_t now);
     void (*reset)(void *ctx, int cold);
+    /* Host side, before audio: fix the output window and take what the device
+     * needs from state the host changes. After it, audio touches nothing the
+     * host does and may run on another core. May be NULL; audio then does
+     * both. */
+    void (*audio_post)(void *ctx, unsigned frames);
     /* Add the device's sound for the field just run to 'lr', interleaved left
      * and right 16-bit-range samples at 48 kHz; may be NULL. */
     void (*audio)(void *ctx, int32_t *lr, unsigned frames);
@@ -40,6 +46,8 @@ typedef struct bus1m_device
 } bus1m_device_t;
 
 typedef struct bus1m bus1m_t;
+
+#define BUS1M_AUDIO_CHUNK 2048
 
 bus1m_t *bus1m_create(unsigned window_kind);
 void bus1m_destroy(bus1m_t *b);
@@ -62,6 +70,19 @@ void bus1m_reset(bus1m_t *b, int cold);
 /* Whether any device makes sound, and the sum of what they made. */
 int bus1m_has_audio(const bus1m_t *b);
 void bus1m_audio(bus1m_t *b, int32_t *lr, unsigned frames);
+
+/* Mix 'n' mono frames with the devices' sound into interleaved 16-bit stereo
+ * 'lr' (room for 'cap' samples); returns the frames written. Synchronous, the
+ * result is this chunk's. After bus1m_audio_async the devices render on
+ * another core: the result is the previous chunk's (none the first time),
+ * and the worker calls bus1m_audio_step until it returns 0. 'wake' is called
+ * when a chunk is ready. A chunk the worker has not started is rendered by the
+ * caller; reset and destroy finish any chunk in flight. */
+size_t bus1m_audio_mix(bus1m_t *b, const int16_t *mono, size_t n, int16_t *lr,
+                       size_t cap);
+void bus1m_audio_async(bus1m_t *b, void (*wake)(void *), void *ctx);
+void bus1m_audio_sync(bus1m_t *b);
+int bus1m_audio_step(bus1m_t *b);
 
 unsigned bus1m_jim_page(const bus1m_t *b);
 unsigned bus1m_device_select(const bus1m_t *b);

@@ -1,4 +1,5 @@
 #include "bus_beebsid.h"
+#include "bus_wlog.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -9,24 +10,22 @@
 /* FastSID reads the master clock for its register timing. */
 CLOCK maincpu_clk;
 
-#define LOG_MAX 1024
 #define SID_REGS 25u
-
-typedef struct
-{
-    uint64_t at;
-    uint8_t reg;
-    uint8_t value;
-} logged_write_t;
 
 struct bus_beebsid
 {
     sound_t *psid;
     BYTE state[32];
-    logged_write_t log[LOG_MAX];
-    unsigned log_head, log_count;
+    /* As in the Music 5000: the host logs writes and audio_post hands them
+     * to the synth side. */
+    bus_wlog_t cpu_log;
+    bus_wlog_t synth_log;
+    uint8_t shadow[SID_REGS]; /* last value written, for a resync */
+    int resync;
+    int posted;
     uint64_t latest;
     uint64_t base;
+    uint64_t job_base;
     int based;
 };
 
@@ -99,34 +98,65 @@ static void sid_write(void *ctx, unsigned addr, uint8_t value, uint64_t now)
     {
         return;
     }
-    if (s->log_count == LOG_MAX)
+    s->shadow[reg] = value;
+    if (bus_wlog_full(&s->cpu_log))
     {
-        const logged_write_t *w = &s->log[s->log_head];
-
-        fastsid_hooks.store(s->psid, w->reg, w->value);
-        s->log_head = (s->log_head + 1u) % LOG_MAX;
-        s->log_count--;
+        s->resync = 1;
+        bus_wlog_clear(&s->cpu_log);
     }
-    {
-        logged_write_t *w = &s->log[(s->log_head + s->log_count) % LOG_MAX];
-
-        w->at = now;
-        w->reg = (uint8_t)reg;
-        w->value = value;
-        s->log_count++;
-    }
+    bus_wlog_push(&s->cpu_log, now, reg, value);
 }
 
 static void apply_until(bus_beebsid_t *s, uint64_t t)
 {
-    while (s->log_count > 0 && s->log[s->log_head].at <= t)
-    {
-        const logged_write_t *w = &s->log[s->log_head];
+    const bus_wlog_entry_t *w;
 
-        fastsid_hooks.store(s->psid, w->reg, w->value);
-        s->log_head = (s->log_head + 1u) % LOG_MAX;
-        s->log_count--;
+    while ((w = bus_wlog_front(&s->synth_log)) != NULL && w->at <= t)
+    {
+        fastsid_hooks.store(s->psid, (int)w->reg, w->value);
+        bus_wlog_pop(&s->synth_log);
     }
+}
+
+/* Host side: fix the output window and pass on the logged writes. */
+static void sid_post(void *ctx, unsigned frames)
+{
+    bus_beebsid_t *s = (bus_beebsid_t *)ctx;
+    uint64_t span = ((uint64_t)frames * CYCLES_PER_FRAME_Q8) >> 8;
+
+    if (!s->based || s->latest > s->base + 4u * span ||
+        s->latest + 4u * span < s->base)
+    {
+        s->base = s->latest > span ? s->latest - span : 0u;
+        s->based = 1;
+    }
+    s->job_base = s->base;
+    s->base += span;
+    if (s->resync)
+    {
+        for (unsigned r = 0; r < SID_REGS; r++)
+        {
+            fastsid_hooks.store(s->psid, (int)r, s->shadow[r]);
+        }
+        bus_wlog_clear(&s->synth_log);
+        bus_wlog_clear(&s->cpu_log);
+        s->resync = 0;
+    }
+    while (s->cpu_log.count != 0u)
+    {
+        const bus_wlog_entry_t *w = bus_wlog_front(&s->cpu_log);
+
+        if (bus_wlog_full(&s->synth_log))
+        {
+            const bus_wlog_entry_t *old = bus_wlog_front(&s->synth_log);
+
+            fastsid_hooks.store(s->psid, (int)old->reg, old->value);
+            bus_wlog_pop(&s->synth_log);
+        }
+        bus_wlog_push(&s->synth_log, w->at, w->reg, w->value);
+        bus_wlog_pop(&s->cpu_log);
+    }
+    s->posted = 1;
 }
 
 static void sid_audio(void *ctx, int32_t *lr, unsigned frames)
@@ -136,22 +166,21 @@ static void sid_audio(void *ctx, int32_t *lr, unsigned frames)
     unsigned f = 0;
     SWORD chunk[256];
 
-    if (!s->based || s->latest > s->base + 4u * span ||
-        s->latest + 4u * span < s->base)
+    if (!s->posted)
     {
-        s->base = s->latest > span ? s->latest - span : 0u;
-        s->based = 1;
+        sid_post(ctx, frames);
     }
+    s->posted = 0;
     while (f < frames)
     {
         unsigned n = frames - f;
         int delta = 0;
 
         /* Render up to the next register write, then apply it. */
-        if (s->log_count != 0)
+        if (s->synth_log.count != 0)
         {
-            uint64_t at = s->log[s->log_head].at;
-            uint64_t now = s->base + (((uint64_t)f * CYCLES_PER_FRAME_Q8) >> 8);
+            uint64_t at = bus_wlog_front(&s->synth_log)->at;
+            uint64_t now = s->job_base + (((uint64_t)f * CYCLES_PER_FRAME_Q8) >> 8);
 
             if (at > now)
             {
@@ -181,10 +210,9 @@ static void sid_audio(void *ctx, int32_t *lr, unsigned frames)
             }
             f += n;
         }
-        apply_until(s, s->base + (((uint64_t)f * CYCLES_PER_FRAME_Q8) >> 8));
+        apply_until(s, s->job_base + (((uint64_t)f * CYCLES_PER_FRAME_Q8) >> 8));
     }
-    s->base += span;
-    apply_until(s, s->base);
+    apply_until(s, s->job_base + span);
 }
 
 static void sid_reset(void *ctx, int cold)
@@ -192,7 +220,10 @@ static void sid_reset(void *ctx, int cold)
     bus_beebsid_t *s = (bus_beebsid_t *)ctx;
 
     (void)cold;
-    s->log_head = s->log_count = 0;
+    bus_wlog_clear(&s->cpu_log);
+    bus_wlog_clear(&s->synth_log);
+    s->resync = s->posted = 0;
+    memset(s->shadow, 0, sizeof s->shadow);
     s->based = 0;
     fastsid_hooks.reset(s->psid, maincpu_clk);
 }
@@ -211,6 +242,7 @@ void bus_beebsid_device(bus_beebsid_t *s, bus1m_device_t *out)
     out->read = sid_read;
     out->write = sid_write;
     out->reset = sid_reset;
+    out->audio_post = sid_post;
     out->audio = sid_audio;
     out->destroy = sid_destroy;
     out->ctx = s;

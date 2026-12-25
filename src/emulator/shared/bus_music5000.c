@@ -17,6 +17,7 @@
  * Public License for more details. */
 
 #include "bus_music5000.h"
+#include "bus_wlog.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -49,15 +50,7 @@
 /* Mix to 16-bit range: 2^22 over the reference PWM range of 5333. */
 #define OUT_SCALE ((int32_t)(4194304 / 5333))
 
-#define LOG_MAX 2048
 #define REST_RECHECK 128u
-
-typedef struct
-{
-    uint64_t at;
-    uint16_t offset;
-    uint8_t value;
-} logged_write_t;
 
 struct bus_music5000
 {
@@ -70,10 +63,15 @@ struct bus_music5000
     uint8_t modulate_hi; /* channel 15's output: channel 8's bank */
     int sleft, sright;
     int32_t err_left, err_right;
-    logged_write_t log[LOG_MAX];
-    unsigned log_head, log_count;
+    /* The host side logs writes; audio_post hands them to the synth side,
+     * which may run on another core while the host runs the next field. */
+    bus_wlog_t cpu_log;
+    bus_wlog_t synth_log;
+    int resync;        /* the host log overflowed: copy cpu_ram across */
+    int posted;        /* audio_post ran and audio has not */
     uint64_t latest;   /* newest host time seen */
-    uint64_t base;     /* host time of the next frame to render */
+    uint64_t base;     /* host time of the next frame to hand out */
+    uint64_t job_base; /* host time of the first frame of this render */
     int based;
 };
 
@@ -245,45 +243,36 @@ static void m5_write(void *ctx, unsigned addr, uint8_t value, uint64_t now)
         m->latest = now;
     }
     m->cpu_ram[off] = value;
-    if (m->log_count == LOG_MAX)
+    if (bus_wlog_full(&m->cpu_log))
     {
-        /* Out of room: the oldest write lands now, ahead of its time. */
-        const logged_write_t *w = &m->log[m->log_head];
-
-        m->ram[w->offset] = w->value;
-        m->log_head = (m->log_head + 1u) % LOG_MAX;
-        m->log_count--;
+        /* Out of room: the writes land early, as one copy at the next post. */
+        m->resync = 1;
+        bus_wlog_clear(&m->cpu_log);
     }
-    {
-        logged_write_t *w = &m->log[(m->log_head + m->log_count) % LOG_MAX];
-
-        w->at = now;
-        w->offset = (uint16_t)off;
-        w->value = value;
-        m->log_count++;
-    }
+    bus_wlog_push(&m->cpu_log, now, off, value);
 }
 
 static void replay_until(bus_music5000_t *m, uint64_t t)
 {
-    while (m->log_count > 0 && m->log[m->log_head].at <= t)
-    {
-        const logged_write_t *w = &m->log[m->log_head];
+    const bus_wlog_entry_t *w;
 
-        m->ram[w->offset] = w->value;
-        m->log_head = (m->log_head + 1u) % LOG_MAX;
-        m->log_count--;
+    while ((w = bus_wlog_front(&m->synth_log)) != NULL && w->at <= t)
+    {
+        m->ram[w->reg] = w->value;
+        bus_wlog_pop(&m->synth_log);
     }
 }
 
 /* Host cycles per output frame, in 1/256ths: 2 MHz over 48 kHz. */
 #define CYCLES_PER_FRAME_Q8 ((2000000u * 256u) / BUS_MUSIC5000_RATE)
 
-static void m5_audio(void *ctx, int32_t *lr, unsigned frames)
+/* Host side: fix the output window for 'frames' and pass on the writes
+ * logged so far. The synth side may then run without touching the host's
+ * state. */
+static void m5_post(void *ctx, unsigned frames)
 {
     bus_music5000_t *m = (bus_music5000_t *)ctx;
     uint64_t span = ((uint64_t)frames * CYCLES_PER_FRAME_Q8) >> 8;
-    unsigned f = 0;
 
     /* Keep the replay clock close behind the newest write, so a field's
      * writes land inside the field that follows them. */
@@ -293,23 +282,60 @@ static void m5_audio(void *ctx, int32_t *lr, unsigned frames)
         m->base = m->latest > span ? m->latest - span : 0u;
         m->based = 1;
     }
+    m->job_base = m->base;
+    m->base += span;
+    if (m->resync)
+    {
+        memcpy(m->ram, m->cpu_ram, sizeof m->ram);
+        bus_wlog_clear(&m->synth_log);
+        bus_wlog_clear(&m->cpu_log);
+        m->resync = 0;
+    }
+    while (m->cpu_log.count != 0u)
+    {
+        const bus_wlog_entry_t *w = bus_wlog_front(&m->cpu_log);
+
+        if (bus_wlog_full(&m->synth_log))
+        {
+            const bus_wlog_entry_t *old = bus_wlog_front(&m->synth_log);
+
+            m->ram[old->reg] = old->value;
+            bus_wlog_pop(&m->synth_log);
+        }
+        bus_wlog_push(&m->synth_log, w->at, w->reg, w->value);
+        bus_wlog_pop(&m->cpu_log);
+    }
+    m->posted = 1;
+}
+
+static void m5_audio(void *ctx, int32_t *lr, unsigned frames)
+{
+    bus_music5000_t *m = (bus_music5000_t *)ctx;
+    uint64_t span = ((uint64_t)frames * CYCLES_PER_FRAME_Q8) >> 8;
+    unsigned f = 0;
+
+    if (!m->posted)
+    {
+        m5_post(ctx, frames);
+    }
+    m->posted = 0;
     while (f < frames)
     {
         unsigned n = frames - f;
         uint64_t t;
 
-        if (m->log_count == 0 && synth_silent(m))
+        if (m->synth_log.count == 0 && synth_silent(m))
         {
             break;
         }
-        if (n > REST_RECHECK && m->log_count == 0)
+        if (n > REST_RECHECK && m->synth_log.count == 0)
         {
             n = REST_RECHECK;
         }
         for (unsigned k = 0; k < n; k++, f++)
         {
-            t = m->base + (((uint64_t)f * CYCLES_PER_FRAME_Q8) >> 8);
-            if (m->log_count != 0)
+            t = m->job_base + (((uint64_t)f * CYCLES_PER_FRAME_Q8) >> 8);
+            if (m->synth_log.count != 0)
             {
                 replay_until(m, t);
             }
@@ -318,8 +344,7 @@ static void m5_audio(void *ctx, int32_t *lr, unsigned frames)
             lr[2u * f + 1u] += to_out(m, m->sright, &m->err_right);
         }
     }
-    m->base += span;
-    replay_until(m, m->base);
+    replay_until(m, m->job_base + span);
 }
 
 static void m5_reset(void *ctx, int cold)
@@ -332,7 +357,9 @@ static void m5_reset(void *ctx, int cold)
     memset(m->phase, 0, sizeof m->phase);
     memset(m->amplitude, 0, sizeof m->amplitude);
     m->modulate = m->modulate_hi = 0;
-    m->log_head = m->log_count = 0;
+    bus_wlog_clear(&m->cpu_log);
+    bus_wlog_clear(&m->synth_log);
+    m->resync = m->posted = 0;
     m->based = 0;
 }
 
@@ -352,6 +379,7 @@ void bus_music5000_device(bus_music5000_t *m, bus1m_device_t *out)
     out->read = m5_read;
     out->write = m5_write;
     out->reset = m5_reset;
+    out->audio_post = m5_post;
     out->audio = m5_audio;
     out->destroy = m5_destroy;
     out->ctx = m;
