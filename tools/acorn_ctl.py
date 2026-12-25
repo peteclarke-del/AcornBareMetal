@@ -204,8 +204,44 @@ class Client:
             reply = self._check(self.line())
         return fields(reply)
 
+    # Machine control ---------------------------------------------------
+
+    def reset(self, kind: str = "break") -> None:
+        """kind: break, power, ctrl or shift (SHIFT+BREAK boots the disc)."""
+        self.command("reset", kind)
+
+    def disc_insert(self, drive: int, path: str, read_only: bool = False) -> None:
+        self.command("disc", "insert", str(drive), quote(path),
+                     *(["ro"] if read_only else []))
+
+    def disc_eject(self, drive: int) -> None:
+        self.command("disc", "eject", str(drive))
+
+    def disc_protect(self, drive: int, on: bool) -> None:
+        self.command("disc", "protect", str(drive), "on" if on else "off")
+
+    def tape_insert(self, path: str) -> None:
+        self.command("tape", "insert", quote(path))
+
+    def tape_eject(self) -> None:
+        self.command("tape", "eject")
+
+    def tape_rewind(self) -> None:
+        self.command("tape", "rewind")
+
+    def machine_info(self) -> dict[str, str]:
+        text = self.payload("machine", "info").decode("latin-1")
+        return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+
     def crc(self, remote: str) -> int:
         return int(fields(self.command("crc", remote))["crc"], 16)
+
+
+def quote(word: str) -> str:
+    """A command word that may hold spaces."""
+    if word and not any(c in word for c in ' \t"\\'):
+        return word
+    return '"' + word.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def connect(host: str, port: int = PORT, password: str | None = None,

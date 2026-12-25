@@ -48,6 +48,9 @@ tools/acorn_remote.py dis C000 8
 tools/acorn_remote.py bp add 0E00
 tools/acorn_remote.py put game.ssd discs/game.ssd
 tools/acorn_remote.py sync ./discs discs
+tools/acorn_remote.py disc insert 0 discs/game.ssd
+tools/acorn_remote.py reset shift
+tools/acorn_remote.py machine info
 tools/acorn_remote.py pause
 tools/acorn_remote.py basic put game.bas --run
 tools/acorn_remote.py basic get game.bas

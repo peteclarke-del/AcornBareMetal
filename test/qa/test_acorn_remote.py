@@ -69,6 +69,24 @@ class RemoteTests(unittest.TestCase):
         self.assertIn("LDX #&00", r.stdout)
         self.assertEqual(self.cli("resume").stdout.strip(), "ok")
 
+    def test_media(self) -> None:
+        (self.root / "my discs").mkdir()
+        (self.root / "my discs" / "a.ssd").write_bytes(bytes(100 * 1024))
+        self.assertEqual(self.cli("reset", "power").stdout.strip(), "ok")
+        r = self.cli("disc", "insert", "1", "my discs/a.ssd", "ro")
+        self.assertEqual(r.stdout.strip(), "ok", r.stderr)
+        info = self.cli("machine", "info").stdout
+        self.assertIn("disc1=my discs/a.ssd", info)
+        self.assertIn("protect1=1", info)
+        self.assertEqual(self.cli("disc", "eject", "1").stdout.strip(), "ok")
+        self.assertEqual(self.cli("reset", "warm").returncode, 1)
+        with acorn_ctl.connect("127.0.0.1", self.port, "swordfish1") as ctl:
+            ctl.disc_insert(0, "my discs/a.ssd")
+            self.assertEqual(ctl.machine_info()["disc0"], "my discs/a.ssd")
+            ctl.disc_protect(0, True)
+            ctl.disc_eject(0)
+            ctl.reset("shift")
+
     def test_memory(self) -> None:
         self.assertEqual(self.cli("poke", "3000", "DEADBEEF").returncode, 0)
         self.assertEqual(self.cli("peek", "3000", "4").stdout.strip(),

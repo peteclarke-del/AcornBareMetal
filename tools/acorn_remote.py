@@ -12,6 +12,9 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | sync LOCALDIR REMOTEDIR
   basic info | basic put FILE [--force] [--run] [--raw]
+  reset break|power|ctrl|shift | machine info
+  disc insert DRIVE PATH [ro] | disc eject DRIVE | disc protect DRIVE on|off
+  tape insert PATH | tape eject | tape rewind
   basic get [FILE] [--lines A-B] [--raw] | basic new | basic run
 """
 
@@ -126,12 +129,27 @@ def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
         raise acorn_ctl.CtlError(2, "basic info|put|get|new|run")
 
 
+def run_media(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    words = args
+    if command == "machine":
+        for key, value in ctl.machine_info().items():
+            print(f"{key}={value}")
+        return
+    elif command == "disc" and args[:1] == ["insert"] and len(args) >= 3:
+        words = ["insert", args[1], acorn_ctl.quote(args[2]), *args[3:]]
+    elif command == "tape" and args[:1] == ["insert"] and len(args) == 2:
+        words = ["insert", acorn_ctl.quote(args[1])]
+    print(ctl.command(command, *words))
+
+
 def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
     if command in SIMPLE:
         print(ctl.command(command, *args))
     elif command in ("step", "wait", "eval", "reg", "key", "poke", "bp",
                      "watch", "mv", "rm", "mkdir", "rmdir", "crc"):
         print(ctl.command(command, *args))
+    elif command in ("reset", "disc", "tape", "machine"):
+        run_media(ctl, command, args)
     elif command == "ls":
         run_ls(ctl, args)
     elif command == "get":
