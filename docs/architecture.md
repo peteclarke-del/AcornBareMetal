@@ -742,25 +742,33 @@ The external 1 MHz bus exposes:
   the page selects.
 
 `src/emulator/shared/bus1m.c` is the registry. A device lists the FRED
-addresses and JIM pages it answers; the registry refuses an overlap, routes
+addresses and JIM pages it answers; the registry refuses an overlap (a JIM
+device marked as a shadow may sit over another's pages and wins them), routes
 accesses, and answers the paging registers once any device is fitted. The BBC
-range reaches it for `&FC00-&FDFF` (on the Master only when IFJ is clear).
-`bus_jim.c` is the first device.
+range reaches it for `&FC00-&FDFF` (on the Master only when IFJ is clear); the
+Electron reaches it through the AP5, which can pass the whole range or only
+the narrow window some boards decode. Each device gets the host cycle count
+with every access, may supply `run`, `irq` and `reset` hooks and, if it makes
+sound, an `audio` hook that adds its frames to the field's stereo mix.
 
-Bus devices are accessed through a 1 MHz-cycle model with wait states. The bus
-can raise IRQ and NMI. It can also feed the audio input.
+The devices are:
 
-The internal 1 MHz bus device model provides:
+1. **JIM RAM** (`bus_jim.c`), 1 to 16 MB behind the window. The Pi takes the
+   memory from the top of its heap (`bbc_platform_alloc_big`).
+2. **BeebSCSI-style SCSI hard discs** (`bus_scsi.c`) behind the Acorn host
+   adapter at `&FC40`, using `.dat` images with an optional `.dsc` geometry
+   file, eight units. The Pi opens an image in place on the card and reads and
+   writes a sector at a time; the adapter answers busy until the sector is
+   there.
+3. **Music 5000** (`bus_music5000.c`), a shadow device over JIM pages `&30` to
+   `&3F`. Register writes are logged against the host clock and replayed as
+   the field's 48 kHz frames are rendered, so a note starts where the program
+   wrote it.
+4. **BeebSID** (`bus_beebsid.c`), the FastSID model at `&FC20` to `&FC3F`,
+   with the same write log.
 
-1. **Floppy images** through the WD1770 for DFS and ADFS.
-2. **BeebSCSI-compatible SCSI hard discs** behind the Acorn/BeebSCSI host
-   adapter protocol, using `.dat` and `.dsc` image pairs. ADFS should see up to
-   eight drives and boot from them.
-3. **VFS / LV-DOS read-only volumes** for Domesday-style software, as provided
-   by the BeebSCSI/Pi1MHz family. The VFS ROM and data volumes are supplied by
-   the user.
-4. **JIM RAM and helper registers** at the addresses used by Pi1MHz and common
-   1 MHz bus expansions, enough for the supported storage and mouse ROMs.
+Floppy images go through the WD1770 and 8271 as before. VFS / LV-DOS read-only
+volumes for Domesday-style software are not built.
 
 Domesday scope is split:
 
@@ -1009,7 +1017,9 @@ Audio output path:
   (`CHDMISoundBaseDevice`, no VCHIQ), 48 kHz in chunks of 1920 words. On the
   Pi 4 it drives HDMI0 only. The Pi 5 has no analogue jack; I2S is optional.
 - The mixer runs at 48 kHz, 16-bit stereo. Core 3 keeps the output ring full;
-  core 0 produces exactly 960 samples per field.
+  core 0 produces exactly 960 samples per field. The machine's own sound is
+  mono and is copied to both sides; 1 MHz bus synths add their left and right
+  frames to it (`acorn_machine_take_audio_stereo`).
 
 ### 7.6 CPU core strategy
 
