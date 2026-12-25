@@ -115,3 +115,16 @@ removed, and the run loop is bounded by `mc6809_host.h`.
 `src/emulator/shared/tube_6809.c` is the Tube parasite built on it. The
 simulator keeps its registers in static variables, so one 6809 second
 processor exists at a time.
+
+## 80186 simulator
+
+`src/cpu/cpu80186/` holds the soft 80186 of hoglet67's PiTubeDirect
+(`cpu80186.c`, `iop80186.c`, `mem80186.c` and their headers): Mike Chambers'
+Fake86 (GPL version 2 or later) with Simon R. Ellwood's second-processor
+changes. Each file keeps its own notice. Changes: the debugger, the trace
+buffer's output and the disassembler are removed, addresses wrap at 1 MB, the
+RAM and ROM are supplied by the caller, and the run loop is bounded by
+`cpu80186_host.h`. `src/emulator/shared/tube_80186.c` is the Tube parasite
+built on it. The simulator keeps its registers in static variables, so one
+80186 second processor exists at a time. The Master 512 client ROM is not
+part of this repository.
