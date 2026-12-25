@@ -712,7 +712,8 @@ defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
 `[electron]` section sets `plus1 = on`, `plus3 = on` and `ap5 = on` for the expansions
 (also in the menu), with their ROMs in slots as `slotN = file` (the menu fits the Plus 1 ROM in slot 12
 and the Plus 3's ADFS ROM in slot 13 when you switch them on and the slot is empty): the Plus 1
-ROM in slot 12, the ADFS ROM of the Plus 3 in a slot such as 4, and cartridge
+ROM in slot 12, the ADFS ROM of the Plus 3 in any other free slot (slots 4 and
+13 are tested; 13 is the menu's choice, not a bank the board fixes), and cartridge
 ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
 choose the turbo hardware. Disc images
