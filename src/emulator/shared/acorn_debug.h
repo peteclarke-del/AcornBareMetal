@@ -146,6 +146,16 @@ enum
     ACORN_UNTIL_OUT = 2
 };
 
+#define ACORN_DEBUG_TRACE 1024
+
+/* One executed instruction: the registers before it ran. */
+typedef struct
+{
+    uint16_t pc;
+    uint8_t a, x, y, s, p;
+    uint8_t rom;
+} acorn_trace_entry_t;
+
 typedef struct acorn_debug
 {
     uint8_t exec_bits[8192]; /* one bit per address: some breakpoint here */
@@ -166,6 +176,9 @@ typedef struct acorn_debug
     uint8_t stepping;
     uint32_t step_left;
     uint8_t pause_request;
+    uint8_t trace_on;       /* record every instruction in trace[] */
+    uint32_t trace_count;   /* instructions recorded, not capped */
+    acorn_trace_entry_t trace[ACORN_DEBUG_TRACE];
     uint8_t jam_reported;
     uint8_t until_kind;     /* 0, or UNTIL_OVER / UNTIL_OUT while it runs */
     uint16_t until_pc;      /* over: the instruction after the JSR */
@@ -182,6 +195,13 @@ static inline int acorn_debug_armed(const acorn_debug_t *d)
 {
     return d != NULL && d->active != 0;
 }
+
+/* Instruction trace: on arms the debug loop. The newest entries are kept. */
+void acorn_debug_trace(acorn_debug_t *d, int on);
+
+/* Copies up to max of the newest entries, oldest first; returns how many. */
+size_t acorn_debug_trace_get(const acorn_debug_t *d, acorn_trace_entry_t *out,
+                             size_t max);
 
 /* Run-control requests (step, finish, trace) arm the loop too. */
 void acorn_debug_set_run_requests(acorn_debug_t *d, int count);
@@ -235,7 +255,7 @@ static inline int acorn_debug_fetch_maybe(const acorn_debug_t *d, uint16_t a)
 {
     return d->skip_once != 0 || d->watch_pending != 0 ||
            d->pause_request != 0 || d->stepping != 0 ||
-           d->until_kind != 0 ||
+           d->until_kind != 0 || d->trace_on != 0 ||
            acorn_debug_exec_maybe(d, a) != 0;
 }
 

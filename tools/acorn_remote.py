@@ -8,6 +8,7 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   status | regs | pause | resume | step [N] | stepover | finish | wait [MS]
   reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
   peek ADDR LEN [--bin FILE] | poke ADDR HEX | find ADDR LEN HEX|"text"
+  trace on|off|get [N]
   mem save ADDR LEN FILE | mem load ADDR FILE
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
@@ -193,6 +194,10 @@ def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
         run_find(ctl, args)
     elif command == "mem":
         run_mem(ctl, args)
+    elif command == "trace" and args[:1] == ["get"]:
+        sys.stdout.write(ctl.payload("trace", *args).decode("latin-1"))
+    elif command == "trace":
+        print(ctl.command("trace", *args))
     elif command == "dis":
         run_dis(ctl, args)
     elif command == "basic":

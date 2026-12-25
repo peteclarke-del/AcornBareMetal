@@ -758,7 +758,7 @@ export class AcornSession extends DebugSession {
     this.sendResponse(response);
   }
 
-  private static readonly SHORTCUTS = ["peek", "poke", "find", "regs", "dis", "type", "basic", "status", "run"];
+  private static readonly SHORTCUTS = ["peek", "poke", "find", "trace", "regs", "dis", "type", "basic", "status", "run"];
 
   protected async evaluateRequest(
     response: DebugProtocol.EvaluateResponse,
@@ -822,7 +822,7 @@ export class AcornSession extends DebugSession {
       return this.client.command(`find ${resolved[0]} ${resolved[1]} ${bytes}`);
     }
     const line = [word, ...resolved].join(" ");
-    if (word === "dis") {
+    if (word === "dis" || (word === "trace" && resolved[0] === "get")) {
       return (await this.client.payload(line)).toString("latin1").trimEnd();
     }
     if (word === "peek" && resolved.length === 1) {

@@ -194,6 +194,11 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     await assert.rejects(dap.request("evaluate", { expression: "himem + 1", context: "watch" }));
     r = await dap.request("evaluate", { expression: "find start 32 A20760", context: "repl" });
     assert.match(r.result, /^ok 1 1010/);
+    r = await dap.request("evaluate", { expression: "trace on", context: "repl" });
+    assert.equal(r.result, "ok");
+    r = await dap.request("evaluate", { expression: "trace get 2", context: "repl" });
+    assert.equal(typeof r.result, "string");
+    await dap.request("evaluate", { expression: "trace off", context: "repl" });
     r = await dap.request("evaluate", { expression: "dis start 2", context: "repl" });
     assert.match(r.result, /^1000\tA9 05\tLDA #&05\n1002\t20 10 10\tJSR &1010$/);
     await assert.rejects(dap.request("evaluate", { expression: "nosuch", context: "watch" }));

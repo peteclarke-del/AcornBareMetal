@@ -416,7 +416,7 @@ static void recount(acorn_debug_t *d)
     }
     d->run_requests = (d->skip_once != 0) + (d->stepping != 0) +
                       (d->pause_request != 0) + (d->watch_pending != 0) +
-                      (d->until_kind != 0) +
+                      (d->until_kind != 0) + (d->trace_on != 0) +
                       d->extra_requests;
     d->active = n + d->run_requests;
 }
@@ -778,7 +778,7 @@ static int stop_at(acorn_debug_t *d, acorn_stop_reason_t reason, int id,
     return 1;
 }
 
-int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+static int fetch_check(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
 {
     int id;
 
@@ -912,6 +912,50 @@ int acorn_debug_watch_recent(const acorn_debug_t *d, acorn_watch_hit_t *out,
     for (uint32_t i = 0; i < have && n < cap; i++)
     {
         out[n++] = d->ring[(d->ring_count - have + i) % ACORN_DEBUG_WATCH_RING];
+    }
+    return n;
+}
+
+int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+{
+    int stop = fetch_check(d, ctx);
+
+    if (stop == 0 && d->trace_on != 0)
+    {
+        acorn_trace_entry_t *t = &d->trace[d->trace_count % ACORN_DEBUG_TRACE];
+
+        t->pc = ctx->pc;
+        t->a = ctx->a;
+        t->x = ctx->x;
+        t->y = ctx->y;
+        t->s = ctx->s;
+        t->p = ctx->p;
+        t->rom = (uint8_t)ctx->rom_slot;
+        d->trace_count++;
+    }
+    return stop;
+}
+
+void acorn_debug_trace(acorn_debug_t *d, int on)
+{
+    if (on != 0 && d->trace_on == 0)
+    {
+        d->trace_count = 0;
+    }
+    d->trace_on = on != 0;
+    recount(d);
+}
+
+size_t acorn_debug_trace_get(const acorn_debug_t *d, acorn_trace_entry_t *out,
+                             size_t max)
+{
+    size_t have = d->trace_count < ACORN_DEBUG_TRACE ? d->trace_count
+                                                     : ACORN_DEBUG_TRACE;
+    size_t n = have < max ? have : max;
+
+    for (size_t i = 0; i < n; i++)
+    {
+        out[i] = d->trace[(d->trace_count - n + i) % ACORN_DEBUG_TRACE];
     }
     return n;
 }

@@ -401,6 +401,25 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(c.data(), ["C000\tA2 00\tLDX #&00", "C002\tE8\tINX",
                                        "C003\t86 70\tSTX &70"])
 
+    def test_trace(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertEqual(c.ask("trace on"), "ok")
+        time.sleep(0.3)
+        self.assertEqual(c.ask("pause"), "ok")
+        for _ in range(100):
+            if c.ask("status").split()[2] == "state=paused":
+                break
+            time.sleep(0.02)
+        c.sock.sendall(b"trace get 256\n")
+        rows = c.data()
+        self.assertEqual(len(rows), 256)
+        self.assertGreater(len(rows), 3)
+        for row in rows:
+            self.assertTrue(0xC000 <= int(row.split()[0], 16) < 0xC010, row)
+        self.assertEqual(c.ask("trace off"), "ok")
+        self.assertTrue(c.ask("trace get 0").startswith("err 2"))
+
     def test_wait(self) -> None:
         port, _ = self.start()
         a, b = self.client(port), self.client(port)

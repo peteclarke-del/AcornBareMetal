@@ -454,6 +454,45 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
     return id > 0 ? ctl_reply(p, "ok id=%d", id) : debug_error(p, id);
 }
 
+#define TRACE_GET_MAX 256
+
+/* trace on|off|get [N]: the last N executed instructions, oldest first, one
+ * `PC A X Y S P ROM` line each, in hex. The ring keeps the last 1024. */
+static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_debug_t *d = table(p);
+    uint32_t count = 64;
+    acorn_trace_entry_t t[TRACE_GET_MAX];
+    char out[TRACE_GET_MAX * 24];
+    size_t used = 0;
+    size_t n;
+
+    if (d == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    if (argc == 2 && (ctl_streq(argv[1], "on") || ctl_streq(argv[1], "off")))
+    {
+        acorn_debug_trace(d, ctl_streq(argv[1], "on"));
+        return ctl_reply_ok(p);
+    }
+    if (argc < 2 || argc > 3 || !ctl_streq(argv[1], "get") ||
+        (argc == 3 && (ctl_parse_dec(argv[2], &count) != 0 || count == 0 ||
+                       count > TRACE_GET_MAX)))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "trace on|off|get [N]");
+    }
+    n = acorn_debug_trace_get(d, t, count);
+    for (size_t i = 0; i < n; i++)
+    {
+        used += (size_t)bbc_snprintf(out + used, sizeof out - used,
+                                     "%04X %02X %02X %02X %02X %02X %02X\n",
+                                     t[i].pc, t[i].a, t[i].x, t[i].y, t[i].s,
+                                     t[i].p, t[i].rom);
+    }
+    return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+}
+
 const ctl_command_t ctl_debug_commands[] = {
     {"eval", cmd_eval, 0}, {"reg", cmd_reg, 0}, {"dis", cmd_dis, 0},
-    {"bp", cmd_bp, 0},     {NULL, NULL, 0}};
+    {"bp", cmd_bp, 0},     {"trace", cmd_trace, 0}, {NULL, NULL, 0}};
