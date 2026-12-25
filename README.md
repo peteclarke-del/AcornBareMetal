@@ -292,8 +292,9 @@ Options that cost emulation time are offered only on a board that can still
 make every 20 ms field with them on. The Display page greys a row the board
 cannot hold and says why; a saved `acorn.ini` that asks for more falls back
 to 4:3, no scanlines and no status bar at boot and at Apply, logs one line,
-and keeps its keys, so the same card works in a faster Pi. The figures behind this are in
-[docs/architecture.md](docs/architecture.md), "Cost of the display options".
+and keeps its keys, so the same card works in a faster Pi. The figures behind
+this are in [docs/architecture.md](docs/architecture.md), "Cost of the display
+options".
 
 | Option | Zero 2 W | Pi 3A+, 3B, 3B+ | Pi 4, 400, CM4 | Pi 5, 500, CM5 |
 | --- | --- | --- | --- | --- |
