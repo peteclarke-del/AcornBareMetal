@@ -135,7 +135,8 @@ class Machine:
 
 def make_card(scratch: pathlib.Path) -> None:
     config = scratch / "acorn.ini"
-    config.write_text("machine = modelb\nremote = on\nkeyboard = on\nstatusbar = on\n"
+    config.write_text("host = pi4\nmachine = modelb\nremote = on\n"
+                      "keyboard = on\nstatusbar = on\n"
                       f"remote_password = {PASSWORD}\n")
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD),
