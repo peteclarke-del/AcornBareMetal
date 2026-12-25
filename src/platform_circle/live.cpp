@@ -2287,15 +2287,25 @@ public:
         x0 = (width - panel_w) / 2u;
         y0 = (height - panel_h) / 2u;
         if (clear) {
-            /* The menu takes the whole screen: black behind the panel. */
+            /* The menu takes the whole screen: black round the panel. The
+             * panel's own area is left for the rows below to replace, so a
+             * redraw does not flash. */
             for (unsigned x = 0; x < panel_w; x++) {
                 put_pixel(x, 0u, bytes);
             }
             for (unsigned y = 0; y < height; y++) {
-                for (unsigned x = 0; x < width; x += panel_w) {
-                    unsigned n = width - x < panel_w ? width - x : panel_w;
+                int beside = y >= y0 && y < y0 + panel_h;
 
+                for (unsigned x = 0; x < width;) {
+                    unsigned end = beside && x < x0 ? x0 : width;
+                    unsigned n = end - x < panel_w ? end - x : panel_w;
+
+                    if (beside && x == x0) {
+                        x += panel_w;
+                        continue;
+                    }
                     memcpy(base + y * pitch + x * bytes, s_line, n * bytes);
+                    x += n;
                 }
             }
         }
