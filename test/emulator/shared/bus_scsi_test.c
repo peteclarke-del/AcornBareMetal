@@ -185,7 +185,7 @@ int main(void)
 {
     bus_scsi_t *s = bus_scsi_create();
     bus1m_device_t d;
-    bus_scsi_backing_t b = {NULL, mem_read, mem_write, sizeof(image)};
+    bus_scsi_backing_t b = {NULL, mem_read, mem_write, sizeof(image), NULL};
     uint8_t sn[4];
     uint8_t dsc[33];
 
@@ -256,7 +256,7 @@ int main(void)
 
     /* Unit 1 is read-only and slow. */
     {
-        bus_scsi_backing_t slow = {NULL, slow_read, slow_write, sizeof(image)};
+        bus_scsi_backing_t slow = {NULL, slow_read, slow_write, sizeof(image), NULL};
 
         CHECK(bus_scsi_attach(s, 1, &slow, NULL, 0, 1) == 0);
     }
@@ -264,7 +264,7 @@ int main(void)
     command(0x0A, 2, 0, 1);
     CHECK(finish() == 2);
     {
-        bus_scsi_backing_t ro = {NULL, mem_read, NULL, sizeof(image)};
+        bus_scsi_backing_t ro = {NULL, mem_read, NULL, sizeof(image), NULL};
 
         CHECK(bus_scsi_attach(s, 2, &ro, NULL, 0, 1) == 0);
     }

@@ -1443,6 +1443,62 @@ static uint8_t *card_read(void *context, const char *path, size_t *size)
     return rom_read_file(path, size);
 }
 
+/* An ADFS hard disc image stays on the card and is read and written a sector
+ * at a time; each write is pushed out before the next command. */
+struct hd_image {
+    bbc_circle_file_t *file;
+    int writable;
+};
+
+static int hd_read(void *ctx, uint64_t offset, uint8_t *buf, size_t len)
+{
+    return bbc_circle_file_read(static_cast<hd_image *>(ctx)->file, offset, buf,
+                                len);
+}
+
+static int hd_write(void *ctx, uint64_t offset, const uint8_t *buf, size_t len)
+{
+    hd_image *img = static_cast<hd_image *>(ctx);
+
+    if (!img->writable || bbc_circle_file_write(img->file, offset, buf, len) != 0) {
+        return -1;
+    }
+    return bbc_circle_file_sync(img->file);
+}
+
+static void hd_close(void *ctx)
+{
+    hd_image *img = static_cast<hd_image *>(ctx);
+
+    bbc_circle_file_close(img->file);
+    delete img;
+}
+
+static int card_open_image(void *context, const char *path, int writable,
+                           bus_scsi_backing_t *out)
+{
+    uint64_t size = 0;
+    bbc_circle_file_t *file;
+    hd_image *img;
+
+    (void)context;
+    file = bbc_circle_file_open(path, &size, writable);
+    if (file == nullptr && writable) {
+        writable = 0;
+        file = bbc_circle_file_open(path, &size, 0);
+    }
+    if (file == nullptr) {
+        return -1;
+    }
+    img = new hd_image{file, writable};
+    out->ctx = img;
+    out->read = hd_read;
+    out->write = writable ? hd_write : nullptr;
+    out->close = hd_close;
+    out->size = size;
+    return 0;
+}
+
 static void card_note(void *context, const char *text)
 {
     (void)context;
@@ -1510,7 +1566,7 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
     bbc_host_t board = s_host;
     bbc_config_io_t io = {nullptr, card_read, card_note, &board,
                           bbc_cost_options_k(s_picture, s_scan, s_bar),
-                          bbc_circle_workers_available()};
+                          bbc_circle_workers_available(), card_open_image};
     acorn_machine_t *machine =
         acorn_machine_create(bbc_config_model_kind(config->machine));
 

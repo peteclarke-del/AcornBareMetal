@@ -216,6 +216,8 @@ static const fake_file_t k_files[] = {
     {"odd.rom", 1000, 0x11},
     {"roms/Tube.rom", 4096, 0x22},
     {"nvram/modelb-8000.bin", 16384, 0x5A},
+    {"scsi/hd0.dat", 64 * 256, 0x77},
+    {"scsi/hd0.dsc", 33, 0x00},
 };
 
 typedef struct {
@@ -254,7 +256,7 @@ static void test_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b = &c.model[BBC_MODEL_B];
 
@@ -331,7 +333,7 @@ static void test_board_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
 
@@ -369,7 +371,7 @@ static void test_nvram_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
     uint8_t out[16384];
@@ -413,7 +415,7 @@ static void test_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
     acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
     bbc_config_model_t *e;
 
@@ -509,7 +511,7 @@ static void test_master_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *mm;
 
@@ -959,7 +961,7 @@ static void test_tube(void)
 {
     bbc_config_t a, b;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
     bbc_host_t pi3;
     bbc_config_model_t *mm;
     acorn_machine_t *m;
@@ -1032,8 +1034,51 @@ static void test_tube(void)
     acorn_machine_destroy(m);
 }
 
+/* Hard disc images are saved, read back and fitted on the SCSI adapter; a
+ * missing one is noted. */
+static void test_harddisc(void)
+{
+    bbc_config_t a, b;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_model_t *mm;
+    acorn_machine_t *m;
+    char text[8192];
+    uint8_t v = 0;
+    int n;
+
+    bbc_config_defaults(&a);
+    a.machine = BBC_MODEL_MASTER128;
+    mm = &a.model[BBC_MODEL_MASTER128];
+    strcpy(mm->system_rom, "roms/BPOS2.ROM");
+    mm->font_rom[0] = '\0';
+    strcpy(mm->hd_image[0], "scsi/hd0.dat");
+    strcpy(mm->hd_image[3], "scsi/missing.dat");
+    n = bbc_config_format(&a, text, sizeof(text));
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK(strcmp(b.model[BBC_MODEL_MASTER128].hd_image[0], "scsi/hd0.dat") == 0);
+    CHECK(strcmp(b.model[BBC_MODEL_MASTER128].hd_image[3], "scsi/missing.dat") == 0);
+    CHECK(b.model[BBC_MODEL_MASTER128].hd_image[1][0] == '\0');
+    CHECK(bbc_config_parse(&b, "[master128]\nbus_harddisc_image8 = x\n", 36) == 1);
+
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
+    CHECK(notes.notes == 1 && strstr(notes.last, "missing.dat") != NULL);
+    /* The adapter answers with REQ high; with nothing fitted the bus floats. */
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFC41, &v, 1) == 0 && v == 0x20);
+    acorn_machine_destroy(m);
+
+    mm->hd_image[0][0] = '\0';
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFC41, &v, 1) == 0 && v != 0x20);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_harddisc();
     test_net();
     test_ram();
     test_nvram_build();

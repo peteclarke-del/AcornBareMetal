@@ -178,6 +178,11 @@ menu switches between them.
   Below it a 1 MHz bus group fits JIM RAM of 1 to 16 MB, paged through &FCFE and
   &FCFF into the &FD00 window; the Electron's bus sits behind the AP5, which
   can be set to pass only the narrow window of ranges some boards decode.
+  An ADFS hard disc is the Acorn SCSI adapter at &FC40 with up to eight
+  `.dat` images (`bus_harddisc_image0` to `7` in the config, each with an
+  optional `.dsc` geometry file beside it); the images stay on the card and are
+  read and written a sector at a time. Sound from 1 MHz bus devices is mixed
+  with the machine's into a stereo HDMI output.
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14

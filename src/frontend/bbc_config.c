@@ -768,6 +768,12 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
         m->jim_ram_mb = (unsigned)mb;
         return 0;
     }
+    if (strncmp(key, "bus_harddisc_image", 18) == 0 && key[18] >= '0' &&
+        key[18] < '0' + BBC_CONFIG_HD_UNITS && key[19] == '\0')
+    {
+        set_path(m->hd_image[key[18] - '0'], value);
+        return 0;
+    }
     if (strcmp(key, "ap5_bus") == 0)
     {
         m->ap5_narrow = equal_nocase(value, "narrow");
@@ -1118,6 +1124,16 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
 
             (void)bbc_snprintf(mb, sizeof(mb), "%u", m->jim_ram_mb);
             put(&t, "bus_jim_ram_mb = %s%s\n", mb, "");
+        }
+        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+        {
+            if (m->hd_image[u][0] != '\0')
+            {
+                char key[32];
+
+                (void)bbc_snprintf(key, sizeof(key), "bus_harddisc_image%d", u);
+                put(&t, "%s = %s\n", key, m->hd_image[u]);
+            }
         }
         if (order[i] == BBC_MODEL_ELECTRON && m->ap5_narrow != 0)
         {
@@ -2036,51 +2052,208 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
                                m->tube_external == 0);
 }
 
+/* A whole image held in memory, read-only: the fallback when the caller has no
+ * way to open a file in place. */
+typedef struct
+{
+    uint8_t *data;
+    size_t size;
+} memory_image_t;
+
+static int memory_read(void *ctx, uint64_t offset, uint8_t *buf, size_t len)
+{
+    const memory_image_t *img = (const memory_image_t *)ctx;
+
+    if (offset + len > img->size)
+    {
+        return -1;
+    }
+    memcpy(buf, img->data + offset, len);
+    return 0;
+}
+
+static void memory_close(void *ctx)
+{
+    memory_image_t *img = (memory_image_t *)ctx;
+
+    free(img->data);
+    free(img);
+}
+
+static int open_memory_image(const bbc_config_io_t *io, const char *path,
+                             bus_scsi_backing_t *out)
+{
+    memory_image_t *img = (memory_image_t *)calloc(1, sizeof(*img));
+
+    if (img == NULL)
+    {
+        return -1;
+    }
+    img->data = io->read(io->context, path, &img->size);
+    if (img->data == NULL)
+    {
+        free(img);
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+    out->ctx = img;
+    out->read = memory_read;
+    out->close = memory_close;
+    out->size = img->size;
+    return 0;
+}
+
+/* The geometry file beside an image: the same name ending in .dsc. */
+static uint8_t *read_geometry(const bbc_config_io_t *io, const char *path,
+                              size_t *size)
+{
+    char name[BBC_CONFIG_PATH_MAX + 4];
+    size_t n;
+    size_t dot = 0;
+
+    (void)bbc_snprintf(name, sizeof(name), "%s", path);
+    n = strlen(name);
+    for (size_t i = n; i > 0 && name[i - 1] != '/'; i--)
+    {
+        if (name[i - 1] == '.')
+        {
+            dot = i - 1;
+            break;
+        }
+    }
+    (void)bbc_snprintf(name + (dot != 0u ? dot : n), sizeof(name) - (dot != 0u ? dot : n),
+                       ".dsc");
+    return io->read(io->context, name, size);
+}
+
+/* Fit the hard disc images the model names. Returns how many were fitted. */
+static int fit_harddisc(const bbc_config_model_t *m, bus1m_t *bus,
+                        const bbc_config_io_t *io)
+{
+    bus_scsi_t *scsi = bus_scsi_create();
+    bus1m_device_t dev;
+    int fitted = 0;
+
+    if (scsi == NULL)
+    {
+        return 0;
+    }
+    for (unsigned u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+    {
+        bus_scsi_backing_t b;
+        uint8_t *dsc;
+        size_t dsc_size = 0;
+        int writable = 1;
+        int rc;
+
+        if (m->hd_image[u][0] == '\0')
+        {
+            continue;
+        }
+        rc = io->open_image != NULL
+                 ? io->open_image(io->context, m->hd_image[u], 1, &b)
+                 : open_memory_image(io, m->hd_image[u], &b);
+        if (rc != 0)
+        {
+            note(io, "cannot open the hard disc image %s", m->hd_image[u]);
+            continue;
+        }
+        dsc = read_geometry(io, m->hd_image[u], &dsc_size);
+        if (bus_scsi_attach(scsi, u, &b, dsc, dsc_size, writable) != 0)
+        {
+            note(io, "%s is not a usable hard disc image", m->hd_image[u]);
+            if (b.close != NULL)
+            {
+                b.close(b.ctx);
+            }
+        }
+        else
+        {
+            fitted++;
+        }
+        free(dsc);
+    }
+    bus_scsi_device(scsi, &dev);
+    if (fitted == 0 || bus1m_add(bus, &dev) < 0)
+    {
+        bus_scsi_destroy(scsi);
+        return 0;
+    }
+    return fitted;
+}
+
 /* Fit the 1 MHz bus devices the model asks for. */
 static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
                       const bbc_config_io_t *io)
 {
     const bbc_config_model_t *m = &config->model[config->machine];
     bus1m_t *bus;
-    bus_jim_t *jim;
-    bus1m_device_t dev;
+    int disc = 0;
+    int jim_ok = 0;
 
-    if (m->jim_ram_mb == 0u)
+    for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+    {
+        disc |= m->hd_image[u][0] != '\0';
+    }
+    if (m->jim_ram_mb == 0u && !disc)
     {
         return;
     }
-    if (io->host != NULL)
+    if (config->machine == BBC_MODEL_ELECTRON &&
+        (m->expansions & ELK_EXP_AP5) == 0u)
     {
+        note(io, "%s not fitted: the Electron needs its AP5", "1 MHz bus devices");
+        return;
+    }
+    bus = bus1m_create(m->ap5_narrow != 0 ? BUS1M_AP5_NARROW : BUS1M_WIDE);
+    if (bus == NULL)
+    {
+        note(io, "%s not fitted: out of memory", "1 MHz bus");
+        return;
+    }
+    if (m->jim_ram_mb != 0u)
+    {
+        bus_jim_t *jim = NULL;
+        bus1m_device_t dev;
         bbc_addon_set_t set;
-        bbc_addon_t addon;
-        const bbc_addon_t *found = bbc_addon_find("bus.jim_ram");
+        bbc_addon_t addon = *bbc_addon_find("bus.jim_ram");
 
         memset(&set, 0, sizeof(set));
         set.model = config->machine;
         set.ap5 = (m->expansions & ELK_EXP_AP5) != 0u;
         set.ram_mb = 1024;
-        addon = *found;
         addon.ram_mb = m->jim_ram_mb;
-        if (bbc_addon_fits(io->host, &set, &addon, NULL) != BBC_ADDON_FITS)
+        if (io->host != NULL &&
+            bbc_addon_fits(io->host, &set, &addon, NULL) != BBC_ADDON_FITS)
         {
             note(io, "%s not fitted: this board cannot hold it", "JIM RAM");
-            return;
+        }
+        else if ((jim = bus_jim_create(m->jim_ram_mb)) == NULL)
+        {
+            note(io, "%s not fitted: out of memory", "JIM RAM");
+        }
+        else
+        {
+            bus_jim_device(jim, &dev);
+            if (bus1m_add(bus, &dev) < 0)
+            {
+                bus_jim_destroy(jim);
+                note(io, "%s not fitted: the bus cannot hold it", "JIM RAM");
+            }
+            else
+            {
+                jim_ok = 1;
+            }
         }
     }
-    bus = bus1m_create(m->ap5_narrow != 0 ? BUS1M_AP5_NARROW : BUS1M_WIDE);
-    jim = bus_jim_create(m->jim_ram_mb);
-    if (bus == NULL || jim == NULL)
+    if (disc && fit_harddisc(m, bus, io) == 0 && !jim_ok)
     {
         bus1m_destroy(bus);
-        bus_jim_destroy(jim);
-        note(io, "%s not fitted: out of memory", "JIM RAM");
         return;
     }
-    bus_jim_device(jim, &dev);
-    if (bus1m_add(bus, &dev) < 0)
+    if (!disc && !jim_ok)
     {
         bus1m_destroy(bus);
-        note(io, "%s not fitted: the bus cannot hold it", "JIM RAM");
         return;
     }
     (void)acorn_machine_set_bus(machine, bus);

@@ -58,6 +58,17 @@ bus_scsi_t *bus_scsi_create(void)
 
 void bus_scsi_destroy(bus_scsi_t *s)
 {
+    if (s == NULL)
+    {
+        return;
+    }
+    for (unsigned i = 0; i < BUS_SCSI_LUNS; i++)
+    {
+        if (s->lun[i].present && s->lun[i].b.close != NULL)
+        {
+            s->lun[i].b.close(s->lun[i].b.ctx);
+        }
+    }
     free(s);
 }
 
@@ -83,6 +94,10 @@ int bus_scsi_attach(bus_scsi_t *s, unsigned lun, const bus_scsi_backing_t *b,
         return -1;
     }
     l = &s->lun[lun];
+    if (l->present && l->b.close != NULL)
+    {
+        l->b.close(l->b.ctx);
+    }
     memset(l, 0, sizeof(*l));
     l->b = *b;
     l->writable = writable != 0 && b->write != NULL;

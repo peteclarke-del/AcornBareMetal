@@ -38,6 +38,8 @@
  *   tube_fit = external  (Master 128 only; internal is the default)
  *   tube_rom = roms/Tube/6502.rom
  *   bus_jim_ram_mb = 16  (JIM RAM on the 1 MHz bus; leave out for none)
+ *   bus_harddisc_image0 = scsi/hd0.dat  (ADFS hard disc images 0 to 7, with a
+ *                         .dsc geometry file beside each if there is one)
  *   ap5_bus = narrow     (Electron only: the AP5 passes wide, the default, or
  *                         narrow, a few ranges of the 1 MHz bus)
  *
@@ -60,10 +62,12 @@
 #include "acorn_machine.h"
 #include "bbc_board.h"
 #include "bbc_machine.h"
+#include "bus_scsi.h"
 #include "elk_exp.h"
 
 #define BBC_CONFIG_FILE "config/acorn.ini"
 #define BBC_CONFIG_PATH_MAX 256
+#define BBC_CONFIG_HD_UNITS BUS_SCSI_LUNS
 #define BBC_CONFIG_MODELS 4
 #define BBC_CONFIG_DRIVES 2
 #define BBC_CONFIG_ROM_FOLDER "roms"
@@ -129,6 +133,8 @@ typedef struct
      * only the narrow window. */
     unsigned jim_ram_mb;
     int ap5_narrow;
+    /* ADFS hard disc images on the SCSI adapter, one per logical unit. */
+    char hd_image[BBC_CONFIG_HD_UNITS][BBC_CONFIG_PATH_MAX];
 } bbc_config_model_t;
 
 typedef struct
@@ -335,6 +341,10 @@ typedef struct
     /* A secondary core can run a parasite; the caller then attaches the
      * worker to a Tube whose mode is TUBE_RUN_OWN. */
     int own_core;
+    /* Open a hard disc image in place; NULL reads the whole file and fits it
+     * read-only. Returns 0, with the backing filled in, or -1. */
+    int (*open_image)(void *context, const char *path, int writable,
+                      bus_scsi_backing_t *out);
 } bbc_config_io_t;
 
 /* Set up a newly created machine from the selected model's ROMs, noting

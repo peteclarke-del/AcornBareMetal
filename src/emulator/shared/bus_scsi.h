@@ -32,6 +32,7 @@ typedef struct
     int (*read)(void *ctx, uint64_t offset, uint8_t *buf, size_t len);
     int (*write)(void *ctx, uint64_t offset, const uint8_t *buf, size_t len);
     uint64_t size;
+    void (*close)(void *ctx);   /* when the unit goes; may be NULL */
 } bus_scsi_backing_t;
 
 /* The geometry block of a .dsc file, as MODE SENSE returns it. */
