@@ -236,6 +236,12 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
         (void)bbc_snprintf(out->title, sizeof(out->title), "Tube 80186 client");
         (void)bbc_snprintf(out->version, sizeof(out->version), "80186");
     }
+    else if (size == 0x4000u && contains(data, len, "Acorn ARM Second Processor"))
+    {
+        out->kind = BBC_ROMSCAN_TUBE;
+        (void)bbc_snprintf(out->title, sizeof(out->title), "Tube ARM client");
+        (void)bbc_snprintf(out->version, sizeof(out->version), "arm2");
+    }
     else if (size == 0x20000u)
     {
         system_info(data, len, out);

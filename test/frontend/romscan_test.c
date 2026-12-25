@@ -212,6 +212,11 @@ static void test_char_and_cartridge(void)
     memcpy(&image[0xcd2], "Acorn TUBE 80186 ", 17);
     bbc_romscan_identify(image, 0x4000u, 0x4000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_TUBE && strcmp(info.version, "80186") == 0);
+
+    memset(image, 0, sizeof(image));
+    memcpy(&image[0x200], "Acorn ARM Second Processor ", 27);
+    bbc_romscan_identify(image, 0x4000u, 0x4000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_TUBE && strcmp(info.version, "arm2") == 0);
 }
 
 typedef struct {

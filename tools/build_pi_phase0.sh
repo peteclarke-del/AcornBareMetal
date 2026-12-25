@@ -214,6 +214,8 @@ OBJS := \\
 	src/cpu/cpu80186/cpu80186.o \\
 	src/cpu/cpu80186/iop80186.o \\
 	src/cpu/cpu80186/mem80186.o \\
+	src/emulator/shared/tube_arm2.o \\
+	src/cpu/mame_arm/arm.o \\
 	src/emulator/shared/tube_run.o \\
 	src/emulator/shared/wd1770.o \\
 	src/emulator/shared/sdcard.o \\

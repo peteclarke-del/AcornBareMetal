@@ -12,7 +12,8 @@ TUBE_PARA_SRCS := \
 	src/emulator/shared/tube_65c02.c \
 	src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c \
 	src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c \
-	src/emulator/shared/tube_80186.c src/cpu/cpu80186/cpu80186.c src/cpu/cpu80186/iop80186.c src/cpu/cpu80186/mem80186.c
+	src/emulator/shared/tube_80186.c src/cpu/cpu80186/cpu80186.c src/cpu/cpu80186/iop80186.c src/cpu/cpu80186/mem80186.c \
+	src/emulator/shared/tube_arm2.c src/cpu/mame_arm/arm.c
 
 HARNESS_SOURCES := \
 	src/harness/bbc_harness.c \
@@ -92,6 +93,7 @@ TUBE_65C02_TEST_BIN := $(BUILD_DIR)/tube-65c02-test
 TUBE_Z80_TEST_BIN := $(BUILD_DIR)/tube-z80-test
 TUBE_6809_TEST_BIN := $(BUILD_DIR)/tube-6809-test
 TUBE_80186_TEST_BIN := $(BUILD_DIR)/tube-80186-test
+TUBE_ARM2_TEST_BIN := $(BUILD_DIR)/tube-arm2-test
 TUBE_RUN_TEST_BIN := $(BUILD_DIR)/tube-run-test
 TUBE_OWN_TEST_BIN := $(BUILD_DIR)/tube-own-test
 KEYQ_BBC_BIN := $(BUILD_DIR)/keyq-bbc-test
@@ -151,7 +153,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tuberun tubeown acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 tuberun tubeown acorn acstatus ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -174,7 +176,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tuberun tubeown acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 tuberun tubeown acorn ram elkula elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -577,9 +579,16 @@ $(TUBE_6809_TEST_BIN): test/emulator/shared/tube_6809_test.c src/emulator/shared
 tube80186: $(TUBE_80186_TEST_BIN)
 	$(TUBE_80186_TEST_BIN)
 
-$(TUBE_80186_TEST_BIN): test/emulator/shared/tube_80186_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/cpu/cpu80186/cpu80186_host.h src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
+$(TUBE_80186_TEST_BIN): test/emulator/shared/tube_80186_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/cpu/cpu80186/cpu80186_host.h src/cpu/mame_arm/arm_host.h src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_80186_test.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
+
+tubearm2: $(TUBE_ARM2_TEST_BIN)
+	$(TUBE_ARM2_TEST_BIN)
+
+$(TUBE_ARM2_TEST_BIN): test/emulator/shared/tube_arm2_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/cpu/mame_arm/arm_host.h src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_arm2_test.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
 
 $(TUBE_Z80_TEST_BIN): test/emulator/shared/tube_z80_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)

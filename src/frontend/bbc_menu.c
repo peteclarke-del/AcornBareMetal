@@ -1222,6 +1222,7 @@ static int pick_kind(const bbc_menu_t *menu, const bbc_romscan_entry_t *e)
         const char *family = strcmp(id, "z80") == 0     ? "z80"
                              : strcmp(id, "6809") == 0  ? "6809"
                              : strcmp(id, "80186") == 0 ? "80186"
+                             : strcmp(id, "arm2") == 0  ? "arm2"
                                                         : "6502";
 
         return e->info.kind == BBC_ROMSCAN_TUBE &&
