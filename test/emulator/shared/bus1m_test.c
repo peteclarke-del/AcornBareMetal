@@ -170,6 +170,35 @@ int main(void)
     }
     bus1m_destroy(b);
 
+    /* A shadow device answers its pages over another device's range, in
+     * either order of adding. */
+    for (int order = 0; order < 2; order++) {
+        dev_t ram, sh;
+        bus1m_device_t dr, ds;
+        memset(&ram, 0, sizeof ram);
+        memset(&sh, 0, sizeof sh);
+        uint8_t v = 0;
+
+        b = bus1m_create(BUS1M_WIDE);
+        dr = jim(&ram, 0, 0xff);
+        ds = jim(&sh, 0x30, 0x3f);
+        ds.jim_shadow = 1;
+        if (order == 0) {
+            CHECK(bus1m_add(b, &dr) == 0 && bus1m_add(b, &ds) == 1);
+        } else {
+            CHECK(bus1m_add(b, &ds) == 0 && bus1m_add(b, &dr) == 1);
+        }
+        bus1m_write(b, 0xFCFEu, 0, 0);
+        bus1m_write(b, 0xFCFFu, 0x35, 0);
+        bus1m_write(b, 0xFD02u, 0x77, 0);
+        CHECK(sh.reg[2] == 0x77 && ram.reg[2] == 0);
+        bus1m_write(b, 0xFCFFu, 0x40, 0);
+        bus1m_write(b, 0xFD02u, 0x66, 0);
+        CHECK(ram.reg[2] == 0x66 && sh.reg[2] == 0x77);
+        CHECK(bus1m_read(b, 0xFD02u, 0, 1, &v) == 1 && v == 0x66);
+        bus1m_destroy(b);
+    }
+
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;

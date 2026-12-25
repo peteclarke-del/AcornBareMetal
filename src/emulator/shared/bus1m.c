@@ -97,8 +97,8 @@ int bus1m_add(bus1m_t *b, const bus1m_device_t *dev)
         {
             return -1;
         }
-        if (dev->jim && o->jim && dev->jim_lo <= o->jim_hi &&
-            o->jim_lo <= dev->jim_hi)
+        if (dev->jim && o->jim && !dev->jim_shadow && !o->jim_shadow &&
+            dev->jim_lo <= o->jim_hi && o->jim_lo <= dev->jim_hi)
         {
             return -1;
         }
@@ -128,16 +128,22 @@ static const bus1m_device_t *find_fred(const bus1m_t *b, unsigned addr)
 
 static const bus1m_device_t *find_jim(const bus1m_t *b, unsigned page)
 {
+    const bus1m_device_t *found = NULL;
+
     for (int i = 0; i < b->count; i++)
     {
         const bus1m_device_t *d = &b->dev[i];
 
         if (d->jim && page >= d->jim_lo && page <= d->jim_hi)
         {
-            return d;
+            if (d->jim_shadow)
+            {
+                return d;
+            }
+            found = d;
         }
     }
-    return NULL;
+    return found;
 }
 
 unsigned bus1m_jim_page(const bus1m_t *b)

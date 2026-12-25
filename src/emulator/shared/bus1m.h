@@ -23,6 +23,9 @@ typedef struct bus1m_device
     unsigned fred_lo, fred_hi;   /* &FC00 to &FCFF, inclusive; 0, 0 for none */
     int jim;                     /* answers the JIM pages below */
     unsigned jim_lo, jim_hi;     /* pages, inclusive */
+    /* Answers its pages even where another device's range covers them, as
+     * the Music 5000 does over JIM RAM. */
+    int jim_shadow;
     /* effects is 0 for a debugger peek. */
     uint8_t (*read)(void *ctx, unsigned addr, uint64_t now, int effects);
     void (*write)(void *ctx, unsigned addr, uint8_t value, uint64_t now);
@@ -41,8 +44,9 @@ typedef struct bus1m bus1m_t;
 bus1m_t *bus1m_create(unsigned window_kind);
 void bus1m_destroy(bus1m_t *b);
 
-/* Returns the device's index, or -1 when it overlaps one already added or
- * lies outside the window. */
+/* Returns the device's index, or -1 when it overlaps one already added (JIM
+ * ranges may overlap when one device is a shadow) or lies outside the
+ * window. */
 int bus1m_add(bus1m_t *b, const bus1m_device_t *dev);
 int bus1m_count(const bus1m_t *b);
 
