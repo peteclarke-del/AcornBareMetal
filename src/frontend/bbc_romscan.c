@@ -103,6 +103,33 @@ static int contains(const uint8_t *d, size_t len, const char *needle)
     return 0;
 }
 
+/* A 6502 second processor's client ROM: 4 KB that ends in a reset vector
+ * into itself and names itself "Acorn TUBE ...". */
+static int tube_client(const uint8_t *d, size_t len, char *title, size_t cap)
+{
+    if (len < 0x1000u || d[0xffdu] < 0xf0u)
+    {
+        return 0;
+    }
+    for (size_t i = 0; i + 10u <= len; i++)
+    {
+        if (memcmp(d + i, "Acorn TUBE", 10u) == 0)
+        {
+            size_t n = 0;
+
+            while (i + n < len && n + 1u < cap && d[i + n] >= 0x20u &&
+                   d[i + n] < 0x7fu)
+            {
+                title[n] = (char)d[i + n];
+                n++;
+            }
+            title[n] = '\0';
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The "OS n.nn" text a system ROM prints, if it has one. */
 static int os_version(const uint8_t *d, size_t len, char *dst, size_t cap)
 {
@@ -183,6 +210,11 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
             out->kind = BBC_ROMSCAN_CHAR;
             (void)bbc_snprintf(out->title, sizeof(out->title), "Teletext font");
         }
+    }
+    else if (size == 0x1000u && tube_client(data, len, out->title,
+                                            sizeof(out->title)))
+    {
+        out->kind = BBC_ROMSCAN_TUBE;
     }
     else if (size == 0x20000u)
     {

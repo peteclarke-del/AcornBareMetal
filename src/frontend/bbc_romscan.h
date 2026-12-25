@@ -12,7 +12,10 @@ typedef enum
     BBC_ROMSCAN_SYSTEM,
     BBC_ROMSCAN_CHAR,
     BBC_ROMSCAN_SIDEWAYS,
-    BBC_ROMSCAN_CARTRIDGE32
+    BBC_ROMSCAN_CARTRIDGE32,
+    /* The client ROM of a second processor, which the Tube ULA's host runs
+     * on the parasite side. */
+    BBC_ROMSCAN_TUBE
 } bbc_romscan_kind_t;
 
 /* The machines a ROM works on, as bits. The Master Compact and the Atom are

@@ -116,7 +116,7 @@ static int parse_line(bbc_romscan_t *scan, char *line)
     e.info.machines = (uint8_t)strtoul(field[3], NULL, 16);
     basis = strtoul(field[4], NULL, 10);
     flags = strtoul(field[5], NULL, 16);
-    if (kind == BBC_ROMSCAN_UNKNOWN || kind > BBC_ROMSCAN_CARTRIDGE32 ||
+    if (kind == BBC_ROMSCAN_UNKNOWN || kind > BBC_ROMSCAN_TUBE ||
         basis > BBC_ROMSCAN_BY_FOLDER)
     {
         return -1;

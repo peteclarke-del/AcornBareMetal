@@ -179,6 +179,18 @@ static void test_char_and_cartridge(void)
     memset(&image[0x4000], 0, 0x4000);
     bbc_romscan_identify(image, 0x8000u, 0x8000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
+
+    /* A 6502 Tube client ROM names itself and ends in a reset vector. */
+    memset(image, 0xff, sizeof(image));
+    memcpy(&image[0x100], "Acorn TUBE 6502 64K\r", 20);
+    image[0xffc] = 0x00;
+    image[0xffd] = 0xf8;
+    bbc_romscan_identify(image, 0x1000u, 0x1000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_TUBE);
+    CHECK(strcmp(info.title, "Acorn TUBE 6502 64K") == 0);
+    image[0xffd] = 0x00;
+    bbc_romscan_identify(image, 0x1000u, 0x1000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
 }
 
 typedef struct {
