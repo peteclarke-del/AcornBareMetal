@@ -1586,6 +1586,28 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     }
     emit(ctx, "tape", s_config.tape);
     emit(ctx, "menu", s_menu_open ? "open" : "closed");
+    emit(ctx, "picture", s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
+                         : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
+                                                                  : "4:3");
+    emit(ctx, "scanlines", s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
+                           : s_config.scanlines == BBC_SCANLINES_LIGHT ? "light"
+                                                                       : "off");
+    {
+        const bbc_config_model_t *m = &s_config.model[s_config.machine];
+        char slots[BBC_MACHINE_SLOT_COUNT + 1];
+
+        bbc_snprintf(value, sizeof(value), "%X", m->expansions);
+        emit(ctx, "expansions", value);
+        bbc_snprintf(value, sizeof(value), "%d", m->board);
+        emit(ctx, "board", value);
+        for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++) {
+            slots[i] = m->slot[i].kind == BBC_SLOT_ROM   ? 'R'
+                       : m->slot[i].kind == BBC_SLOT_RAM ? 'W'
+                                                         : '-';
+        }
+        slots[BBC_MACHINE_SLOT_COUNT] = '\0';
+        emit(ctx, "slots", slots);
+    }
     return 0;
 }
 

@@ -462,8 +462,8 @@ static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
 {
     acorn_debug_t *d = table(p);
     uint32_t count = 64;
-    acorn_trace_entry_t t[TRACE_GET_MAX];
-    char out[TRACE_GET_MAX * 24];
+    static acorn_trace_entry_t t[TRACE_GET_MAX];
+    static char out[TRACE_GET_MAX * 24];
     size_t used = 0;
     size_t n;
 
