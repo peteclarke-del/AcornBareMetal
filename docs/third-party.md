@@ -91,3 +91,15 @@ result for the driver's symbols and for the marker every kernel carries.
 The driver's author has been asked to relicense it. His answer is not
 recorded here, so no shared kernel contains the driver. When permission is
 recorded in this file, this section says on what terms.
+
+## Z80 simulator (yaze)
+
+`src/cpu/yaze/` holds the Z80 instruction simulator of yaze and yaze-ag
+(copyright Frank D. Cringle, and Andreas Gerlich for the memory and MMU
+changes), through the copy in hoglet67's PiTubeDirect with J.G. Harston's
+fixes (`simz80.c`, `simz80.h`, `mem_mmu.h`). It is licensed GPL version 2 or
+later, so it combines with this project's GPL version 3; each file keeps its
+own notice. Changes: the debugger hooks are removed, and the run loop is
+bounded by `yaze_host.h`. `src/emulator/shared/tube_z80.c` is the Tube
+parasite built on it. The simulator keeps its registers in static variables,
+so one Z80 second processor exists at a time.
