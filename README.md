@@ -533,7 +533,10 @@ replace an existing file without `--force`.
 `config/acorn.ini` open a text protocol on port 6500 for debugging the running
 machine; the Display and remote page of the menu has a switch for it. The
 port stays shut without a password. [docs/control.md](docs/control.md) has the
-settings, the login and the commands. `make qemu-ctl` logs in to the Pi image
+settings, the login and the commands. `make_card.py --control-password-file FILE`
+switches it on from the start, and `--control-firmware` makes a development
+card: a client may then replace the kernels and restart the board with
+`reboot`, so a new build is tried without taking the card out. `make qemu-ctl` logs in to the Pi image
 in QEMU, stops and steps it, moves files and BASIC with the command line
 client, and attaches the VS Code adapter.
 

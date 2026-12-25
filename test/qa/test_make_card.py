@@ -322,6 +322,28 @@ class Config(unittest.TestCase):
         self.assertTrue(make_card.wants_config(self.args("--net-wait"), {}))
         self.assertNotIn("net_wait", make_card.generate_config(self.args(), {}))
 
+    def test_control_port(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = pathlib.Path(tmp) / "pw"
+            secret.write_text("longenough\n", encoding="utf-8")
+            args = self.args("--control-password-file", str(secret),
+                             "--control-firmware")
+            make_card.check_settings(args)
+            lines = make_card.generate_config(args, {}).splitlines()
+            self.assertIn("control = on", lines)
+            self.assertIn("control_password = longenough", lines)
+            self.assertIn("control_firmware = on", lines)
+            self.assertTrue(make_card.wants_config(args, {}))
+            secret.write_text("short\n", encoding="utf-8")
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(
+                    self.args("--control-password-file", str(secret)))
+        with self.assertRaises(make_card.CardError):
+            make_card.check_settings(self.args("--control-firmware"))
+        self.assertNotIn(
+            "control = on",
+            make_card.generate_config(self.args(), {}).splitlines())
+
     def test_net_wait_range(self):
         for bad in ("0", "121"):
             with self.assertRaises(make_card.CardError):

@@ -36,6 +36,7 @@ Usage:
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
+      [--control-password-file FILE [--control-firmware]]
       [--wifi-ssid NAME --wifi-country CC
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
@@ -496,6 +497,18 @@ def check_settings(args: argparse.Namespace) -> None:
     if password is not None and not re.fullmatch(r"[!-~]{1,8}", password):
         raise CardError("--remote-password must be 1 to 8 printable "
                         "characters without spaces")
+    args.control_password = None
+    if args.control_password_file is not None:
+        try:
+            text = args.control_password_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise CardError(f"{args.control_password_file}: {exc}") from exc
+        args.control_password = text.rstrip("\r\n")
+        if not re.fullmatch(r"[!-~]{8,32}", args.control_password):
+            raise CardError("the control password must be 8 to 32 printable "
+                            "characters without spaces")
+    elif args.control_firmware:
+        raise CardError("--control-firmware needs --control-password-file")
     if args.net_wait is not None and not 1 <= args.net_wait <= 120:
         raise CardError("--net-wait must be 1 to 120 seconds")
     if args.hostname is not None and not re.fullmatch(
@@ -571,7 +584,8 @@ def should_prompt(args: argparse.Namespace) -> bool:
         return False
     if (args.remote_password or args.remote_password_file or args.hostname
             or args.ip or args.netmask
-            or args.gateway or args.dns or args.net_wait is not None):
+            or args.gateway or args.dns or args.net_wait is not None
+            or args.control_password_file is not None):
         return False
     return sys.stdin.isatty() and sys.stdout.isatty()
 
@@ -687,6 +701,11 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         value = getattr(args, key)
         if value:
             lines.append(f"{key} = {value}")
+    if getattr(args, "control_password", None):
+        lines.append("control = on")
+        lines.append(f"control_password = {args.control_password}")
+        if args.control_firmware:
+            lines.append("control_firmware = on")
     if args.mmb:
         # The sections follow the global keys.
         lines += make_sd.mmb_sections(set(roms or {}))
@@ -696,7 +715,8 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
                 or args.hostname or args.link or args.ip or args.netmask or args.gateway
-                or args.dns or args.net_wait is not None)
+                or args.dns or args.net_wait is not None
+                or args.control_password_file is not None)
 
 
 # Image
@@ -1106,6 +1126,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--link", choices=["auto", "ethernet", "wifi"],
                    help="network for the remote display (default auto: "
                    "Wi-Fi when a network is on the card, else Ethernet)")
+    p.add_argument("--control-password-file", type=pathlib.Path,
+                   help="switch the control port on, with the password in "
+                   "this file (8 to 32 characters)")
+    p.add_argument("--control-firmware", action="store_true",
+                   help="let the control port replace the kernels and boot "
+                   "files and restart the board, for a development card")
     p.add_argument("--net-wait", nargs="?", const=20, type=int,
                    metavar="SECONDS", help="hold the machine's start until "
                    "the network is up, or give up after SECONDS (1 to 120, "
