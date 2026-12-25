@@ -843,6 +843,55 @@ static void test_slot_rule_for(void)
           BBC_SLOT_RULE_OK);
 }
 
+static void test_slot_check(void)
+{
+    bbc_config_t c;
+    bbc_config_model_t *b = &c.model[BBC_MODEL_B];
+    bbc_config_model_t *bp = &c.model[BBC_MODEL_BPLUS];
+    bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
+    bbc_slot_image_t pair = {1};
+    bbc_slot_image_t one = {0};
+    const char *why = NULL;
+
+    bbc_config_defaults(&c);
+    /* With no image the check is the slot rule. */
+    for (int slot = 0; slot < 16; slot++)
+    {
+        const char *w = NULL;
+        CHECK(bbc_config_slot_check(b, BBC_MODEL_B, slot, NULL, 0u, &why) ==
+              bbc_config_slot_rule_for(b, BBC_MODEL_B, slot, &w));
+        CHECK(why == w);
+    }
+    /* A 32K image needs an even slot and the one above it. */
+    CHECK(bbc_config_slot_check(b, BBC_MODEL_B, 4, &pair, 0u, &why) ==
+          BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_check(b, BBC_MODEL_B, 5, &pair, 0u, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strstr(why, "lower slot") != NULL);
+    CHECK(bbc_config_slot_check(b, BBC_MODEL_B, 5, &one, 0u, &why) ==
+          BBC_SLOT_RULE_OK);
+    strcpy(b->fitted[0].id, "ramamp");
+    CHECK(bbc_config_slot_check(b, BBC_MODEL_B, 9, &pair, 0u, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strstr(why, "lower slot") != NULL);
+    CHECK(bbc_config_slot_check(b, BBC_MODEL_B, 12, &pair, 0u, &why) ==
+              BBC_SLOT_RULE_LOCKED &&
+          strstr(why, "beside") != NULL);
+    /* The B+'s 32K system ROM holds BASIC in slot 15. */
+    CHECK(bbc_config_slot_check(bp, BBC_MODEL_BPLUS, 15, NULL, 0x8000u,
+                                &why) == BBC_SLOT_RULE_LOCKED &&
+          strstr(why, "BASIC") != NULL);
+    CHECK(bbc_config_slot_check(bp, BBC_MODEL_BPLUS, 15, NULL, 0x4000u,
+                                &why) == BBC_SLOT_RULE_OK);
+    CHECK(bbc_config_slot_check(bp, BBC_MODEL_BPLUS, 14, NULL, 0x8000u,
+                                &why) == BBC_SLOT_RULE_OK);
+    /* The Electron's banks 8 and 9 never take anything; 10 and 11 only ROM. */
+    CHECK(bbc_config_slot_check(e, BBC_MODEL_ELECTRON, 8, &one, 0u, &why) ==
+          BBC_SLOT_RULE_LOCKED);
+    CHECK(bbc_config_slot_check(e, BBC_MODEL_ELECTRON, 10, &one, 0u, &why) ==
+          BBC_SLOT_RULE_ROM_ONLY);
+}
+
 static void test_slot_rules(void)
 {
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++) {
@@ -882,6 +931,7 @@ int main(void)
     test_builtin_slots();
     test_slot_rules();
     test_slot_rule_for();
+    test_slot_check();
     test_drop_unfit();
     test_disc_kind();
     test_build();

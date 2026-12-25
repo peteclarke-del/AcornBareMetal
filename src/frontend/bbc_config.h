@@ -270,6 +270,22 @@ bbc_slot_rule_t bbc_config_slot_rule(bbc_model_t model, int slot);
 bbc_slot_rule_t bbc_config_slot_rule_for(const bbc_config_model_t *m,
                                          bbc_model_t model, int slot,
                                          const char **why);
+/* The image a slot is being offered: a 32K image takes a pair of slots. NULL
+ * asks only whether anything can go in the slot. */
+typedef struct
+{
+    int pair32k;
+} bbc_slot_image_t;
+
+/* The one rule for a slot: bbc_config_slot_rule_for, plus the B+'s slot 15
+ * when its 32K system ROM already holds BASIC (system_rom_size is that ROM's
+ * size, 0 if unknown), and a 32K image needing an even slot with a free
+ * slot above it. LOCKED comes with *why. */
+bbc_slot_rule_t bbc_config_slot_check(const bbc_config_model_t *m,
+                                      bbc_model_t model, int slot,
+                                      const bbc_slot_image_t *image,
+                                      size_t system_rom_size,
+                                      const char **why);
 /* What the hardware calls a slot ("Plus 1", "BASIC", "keyboard and ULA"),
  * or NULL. */
 const char *bbc_config_slot_label(bbc_model_t model, int slot);

@@ -1464,6 +1464,47 @@ bbc_slot_rule_t bbc_config_slot_rule_for(const bbc_config_model_t *m,
     return BBC_SLOT_RULE_LOCKED;
 }
 
+bbc_slot_rule_t bbc_config_slot_check(const bbc_config_model_t *m,
+                                      bbc_model_t model, int slot,
+                                      const bbc_slot_image_t *image,
+                                      size_t system_rom_size,
+                                      const char **why)
+{
+    const char *reason = NULL;
+    bbc_slot_rule_t rule = bbc_config_slot_rule_for(m, model, slot, &reason);
+
+    if (rule != BBC_SLOT_RULE_LOCKED)
+    {
+        if (model == BBC_MODEL_BPLUS && slot == 15 &&
+            system_rom_size == 0x8000u)
+        {
+            reason = "BASIC is in the system ROM";
+        }
+        else if (image != NULL && image->pair32k != 0)
+        {
+            if ((slot & 1) != 0)
+            {
+                reason = "a 32K image goes in the lower slot of a pair";
+            }
+            else if (slot + 1 >= BBC_MACHINE_SLOT_COUNT ||
+                     bbc_config_slot_rule_for(m, model, slot + 1, NULL) ==
+                         BBC_SLOT_RULE_LOCKED)
+            {
+                reason = "no slot beside it for the other half";
+            }
+        }
+        if (reason != NULL)
+        {
+            rule = BBC_SLOT_RULE_LOCKED;
+        }
+    }
+    if (why != NULL)
+    {
+        *why = reason;
+    }
+    return rule;
+}
+
 /* The Master's two cartridge slots: banks 0,1 and 2,3. Returns the banks the
  * cartridges hold. */
 static uint16_t apply_master_carts(const bbc_config_model_t *m,
