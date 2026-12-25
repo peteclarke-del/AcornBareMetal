@@ -103,3 +103,15 @@ own notice. Changes: the debugger hooks are removed, and the run loop is
 bounded by `yaze_host.h`. `src/emulator/shared/tube_z80.c` is the Tube
 parasite built on it. The simulator keeps its registers in static variables,
 so one Z80 second processor exists at a time.
+
+## 6809 simulator (GCC6809)
+
+`src/cpu/mc6809nc/` holds the 6809 simulator of GCC6809 (copyright Arto Salmi,
+Joze Fabcic and Brian Dominy), with Neal Crook's changes, through the copy in
+hoglet67's PiTubeDirect (`mc6809.c`, `mc6809.h`). It is licensed GPL version 2
+or later, so it combines with this project's GPL version 3; each file keeps its
+own notice. Changes: the debugger hooks and the diagnostic printing are
+removed, and the run loop is bounded by `mc6809_host.h`.
+`src/emulator/shared/tube_6809.c` is the Tube parasite built on it. The
+simulator keeps its registers in static variables, so one 6809 second
+processor exists at a time.
