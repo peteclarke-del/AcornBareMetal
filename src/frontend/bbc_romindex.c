@@ -44,7 +44,8 @@ size_t bbc_romindex_format(const bbc_romscan_t *scan, char *out, size_t cap)
                              e->path, (unsigned)e->info.size, (int)e->info.kind,
                              (unsigned)e->info.machines, (int)e->info.basis,
                              (unsigned)((e->info.lang ? 1u : 0u) |
-                                        (e->info.service ? 2u : 0u)),
+                                        (e->info.service ? 2u : 0u) |
+                                        (e->info.tube_host ? 16u : 0u)),
                              title, version);
         }
         if (n < 0 || (size_t)n >= sizeof(line))
@@ -125,6 +126,7 @@ static int parse_line(bbc_romscan_t *scan, char *line)
     e.info.basis = (bbc_romscan_basis_t)basis;
     e.info.lang = (flags & 1u) != 0;
     e.info.service = (flags & 2u) != 0;
+    e.info.tube_host = (flags & 16u) != 0;
     copy_field(e.info.title, sizeof(e.info.title), field[6], strlen(field[6]));
     copy_field(e.info.version, sizeof(e.info.version), field[7],
                strlen(field[7]));

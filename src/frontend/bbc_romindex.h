@@ -2,7 +2,7 @@
 #define BBC_ROMINDEX_H
 
 /* A text index of the ROM images on a card, so they need not all be read
- * each time the menu looks for them. A first line "ACORN ROM INDEX 1", then
+ * each time the menu looks for them. A first line "ACORN ROM INDEX 2", then
  * a line per ROM of tab-separated fields:
  *   path  size  kind  machines(hex)  basis  flags(hex)  title  version
  * where path is from the card root, kind and basis are the bbc_romscan
@@ -15,7 +15,7 @@
 
 /* Its file name, in the ROM folder. */
 #define BBC_ROMINDEX_FILE "INDEX.TXT"
-#define BBC_ROMINDEX_HEADER "ACORN ROM INDEX 1"
+#define BBC_ROMINDEX_HEADER "ACORN ROM INDEX 2"
 
 /* Replace the entries of scan with those in text. Returns 0, or -1 if text
  * is not an index of this version (scan is then empty). A bad line is

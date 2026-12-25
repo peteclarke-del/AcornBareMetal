@@ -44,6 +44,8 @@ typedef struct
     /* Sideways ROM header flags: has a language entry, has a service entry. */
     uint8_t lang;
     uint8_t service;
+    /* Carries a filing system's Tube host code (see below). */
+    uint8_t tube_host;
     /* The machines it works on (BBC_ROMSCAN_*, 0 if unknown) and why. */
     uint8_t machines;
     bbc_romscan_basis_t basis;
@@ -83,6 +85,10 @@ typedef int (*bbc_romscan_read_fn)(void *context, const char *path,
 
 #define BBC_ROMSCAN_PATH 192
 #define BBC_ROMSCAN_READ 0x8000u
+
+/* Whether a 16 KB sideways ROM image (len bytes of it) carries Tube host
+ * code: it answers service calls &FE and &FF, as DNFS, DFS 2.xx and ADFS do. */
+int bbc_romscan_has_tube_host(const uint8_t *data, size_t len);
 
 typedef struct
 {

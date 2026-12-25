@@ -75,6 +75,49 @@ static void test_sideways(void)
     CHECK(info.kind == BBC_ROMSCAN_SIDEWAYS && strcmp(info.title, "Upper") == 0);
 }
 
+static void host_code(size_t at, int refs)
+{
+    for (int i = 0; i < refs; i++)
+    {
+        image[at + 3u * (size_t)i] = 0xAD;
+        image[at + 3u * (size_t)i + 1u] = (uint8_t)(0xE0 + (i & 7));
+        image[at + 3u * (size_t)i + 2u] = 0xFE;
+    }
+}
+
+static void test_tube_host(void)
+{
+    bbc_romscan_info_t info;
+
+    memset(image, 0, sizeof(image));
+    header(0, 0x82, "DFS", "2.23");
+    host_code(0x100u, 8);
+    image[0x200] = 0xC9;
+    image[0x201] = 0xFE;
+    image[0x202] = 0xC9;
+    image[0x203] = 0xFF;
+    identify(0x4000u, &info);
+    CHECK(info.tube_host == 1);
+
+    /* Too few Tube register accesses. */
+    host_code(0x100u, 8);
+    image[0x100u + 21u] = 0;
+    identify(0x4000u, &info);
+    CHECK(info.tube_host == 0);
+
+    /* Without the compare for service call &FF. */
+    host_code(0x100u, 8);
+    image[0x203] = 0;
+    identify(0x4000u, &info);
+    CHECK(info.tube_host == 0);
+
+    /* Without a service entry. */
+    image[0x203] = 0xFF;
+    image[6] = 0x42;
+    identify(0x4000u, &info);
+    CHECK(info.tube_host == 0);
+}
+
 static void test_not_sideways(void)
 {
     bbc_romscan_info_t info;
@@ -355,7 +398,7 @@ static void test_index(void)
     CHECK(bbc_romscan_folder(&scan, fake_list, fake_read, NULL, "roms", 2) == 0);
     n = bbc_romindex_format(&scan, text, sizeof(text));
     CHECK(n > 0 && n < sizeof(text));
-    CHECK(strncmp(text, "ACORN ROM INDEX 1\n", 18) == 0);
+    CHECK(strncmp(text, "ACORN ROM INDEX 2\n", 18) == 0);
     /* It reads back as the same ROMs. */
     CHECK(bbc_romindex_parse(&known, text, n) == 0 && known.count == scan.count);
     for (int i = 0; i < scan.count; i++) {
@@ -386,9 +429,9 @@ static void test_index(void)
     CHECK(scan.count == 5 && scan.fresh == 2);
     /* Not an index, or one of another version. */
     CHECK(bbc_romindex_parse(&known, "nonsense\n", 9) == -1 && known.count == 0);
-    CHECK(bbc_romindex_parse(&known, "ACORN ROM INDEX 2\nx\n", 21) == -1);
+    CHECK(bbc_romindex_parse(&known, "ACORN ROM INDEX 3\nx\n", 21) == -1);
     /* Bad lines are skipped. */
-    snprintf(text, sizeof(text), "ACORN ROM INDEX 1\nshort\tline\n"
+    snprintf(text, sizeof(text), "ACORN ROM INDEX 2\nshort\tline\n"
              "a.rom\t16384\t3\t1\t1\t3\tT\tV\n"
              "b.rom\t16384\t9\t1\t1\t3\tT\tV\n");
     CHECK(bbc_romindex_parse(&known, text, strlen(text)) == 0 && known.count == 1);
@@ -502,6 +545,7 @@ static void test_catalogue(void)
 int main(void)
 {
     test_sideways();
+    test_tube_host();
     test_not_sideways();
     test_system();
     test_char_and_cartridge();

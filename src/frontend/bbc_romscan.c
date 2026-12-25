@@ -48,6 +48,52 @@ static size_t take_text(const uint8_t *d, size_t at, size_t limit, char *dst,
     return at;
 }
 
+/* Whether a sideways ROM carries the Tube host code of a filing system: a
+ * service entry, many absolute accesses to the Tube registers at &FEE0-&FEE7,
+ * and the compares for service calls &FE and &FF. A static check; it does not
+ * run the service handler. */
+int bbc_romscan_has_tube_host(const uint8_t *d, size_t len)
+{
+    unsigned refs = 0;
+    int c_fe = 0;
+    int c_ff = 0;
+
+    if (len > 0x4000u)
+    {
+        len = 0x4000u;
+    }
+    if (len < 0x100u || (d[6] & 0x80u) == 0u)
+    {
+        return 0;
+    }
+    for (size_t i = 0; i + 2u < len; i++)
+    {
+        switch (d[i])
+        {
+        case 0xADu:
+        case 0x8Du:
+        case 0xAEu:
+        case 0x8Eu:
+        case 0xACu:
+        case 0x8Cu:
+        case 0xCDu:
+        case 0x2Cu:
+            if (d[i + 2u] == 0xFEu && d[i + 1u] >= 0xE0u && d[i + 1u] <= 0xE7u)
+            {
+                refs++;
+            }
+            break;
+        case 0xC9u:
+            c_fe = c_fe || d[i + 1u] == 0xFEu;
+            c_ff = c_ff || d[i + 1u] == 0xFFu;
+            break;
+        default:
+            break;
+        }
+    }
+    return refs >= 8u && c_fe && c_ff;
+}
+
 static void sideways_info(const uint8_t *d, size_t len, size_t base,
                           bbc_romscan_info_t *out)
 {
@@ -57,6 +103,7 @@ static void sideways_info(const uint8_t *d, size_t len, size_t base,
     out->kind = BBC_ROMSCAN_SIDEWAYS;
     out->lang = (d[base + 6u] & 0x40u) != 0u;
     out->service = (d[base + 6u] & 0x80u) != 0u;
+    out->tube_host = base == 0u && bbc_romscan_has_tube_host(d, len);
     at = take_text(d, base + HEADER_TITLE, copy, out->title,
                    sizeof(out->title));
     if (at + 1u < copy && printable(d[at + 1u]))
@@ -68,7 +115,6 @@ static void sideways_info(const uint8_t *d, size_t len, size_t base,
         (void)bbc_snprintf(out->title, sizeof(out->title), "ROM (%uK)",
                            (unsigned)(out->size / 1024u));
     }
-    (void)len;
 }
 
 /* Whether the 16 KB at base ends in reset and IRQ vectors that point into

@@ -1576,7 +1576,7 @@ static void test_rom_index(void)
     CHECK(first > 0);
     text = bbc_menu_take_index(&menu, &len, &path);
     CHECK(text != NULL && len > 20 && strcmp(path, "roms/INDEX.TXT") == 0);
-    CHECK(strncmp(text, "ACORN ROM INDEX 1\n", 18) == 0);
+    CHECK(strncmp(text, "ACORN ROM INDEX 2\n", 18) == 0);
     CHECK(bbc_menu_take_index(&menu, &len, &path) == NULL);
     /* With the index on the card, only what it does not hold is read, and
      * nothing is written. */

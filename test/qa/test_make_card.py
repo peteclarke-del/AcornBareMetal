@@ -1104,7 +1104,7 @@ class Image(unittest.TestCase):
             finally:
                 volume.close()
             lines = text.splitlines()
-            self.assertEqual(lines[0], "ACORN ROM INDEX 1")
+            self.assertEqual(lines[0], "ACORN ROM INDEX 2")
             self.assertEqual(len(lines), 2)
             fields = lines[1].split("\t")
             self.assertEqual(fields[0], "roms/Electron/Tool.rom")
