@@ -1,6 +1,7 @@
 #include "bbc_status.h"
 
-#include <stdio.h>
+#include "format.h"
+
 #include <string.h>
 
 void bbc_status_init(bbc_status_t *s)
@@ -114,6 +115,11 @@ static uint8_t rw_attr(uint8_t rw, uint8_t motor)
     return motor != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM;
 }
 
+static char rw_char(uint8_t rw)
+{
+    return rw == BBC_STATUS_WRITE ? 'W' : rw == BBC_STATUS_READ ? 'R' : ' ';
+}
+
 static void led(row_t *r, const char *name, int lit)
 {
     gap(r);
@@ -149,13 +155,13 @@ void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
         gap(&r);
         if (v->drive[d].loaded != 0)
         {
-            snprintf(text, sizeof text, "D%d T%02u", d,
-                     (unsigned)v->drive[d].track);
+            bbc_snprintf(text, sizeof text, "D%d T%02u %c", d,
+                     (unsigned)v->drive[d].track, rw_char(v->drive[d].rw));
             put(&r, text, rw_attr(v->drive[d].rw, v->drive[d].motor));
         }
         else
         {
-            snprintf(text, sizeof text, "D%d --", d);
+            bbc_snprintf(text, sizeof text, "D%d --   ", d);
             put(&r, text, BBC_STATUS_ATTR_DIM);
         }
     }
@@ -164,12 +170,12 @@ void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
         gap(&r);
         if (v->tape_pos_x10 != ACORN_STATUS_TAPE_NONE)
         {
-            snprintf(text, sizeof text, "TAPE %u%%",
+            bbc_snprintf(text, sizeof text, "TAPE %u%%",
                      (unsigned)(v->tape_pos_x10 / 10u));
         }
         else
         {
-            snprintf(text, sizeof text, "TAPE --");
+            bbc_snprintf(text, sizeof text, "TAPE --");
         }
         put(&r, text,
             v->tape_motor != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
@@ -177,7 +183,8 @@ void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
     if ((v->has & ACORN_STATUS_HAS_MMC) != 0u)
     {
         gap(&r);
-        put(&r, "SD", rw_attr(v->mmc, 0));
+        bbc_snprintf(text, sizeof text, "SD %c", rw_char(v->mmc));
+        put(&r, text, rw_attr(v->mmc, 0));
     }
 
     /* The right-hand group is built apart, then set against the edge. */
@@ -186,7 +193,7 @@ void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
     if (v->live.speed_pct != 0u)
     {
         gap(&right);
-        snprintf(text, sizeof text, "%u%% %u.%u", (unsigned)v->live.speed_pct,
+        bbc_snprintf(text, sizeof text, "%u%% %u.%u", (unsigned)v->live.speed_pct,
                  (unsigned)(v->live.fps_x10 / 10u),
                  (unsigned)(v->live.fps_x10 % 10u));
         put(&right, text,

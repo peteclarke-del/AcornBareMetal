@@ -135,7 +135,7 @@ static void test_row_bbc(void)
     (void)bbc_status_update(&s, &m, &live, 100);
     bbc_status_cells(&s.view, &c);
     row(&c, t);
-    CHECK(starts(t, "PWR CAPS SHFT D0 T07 D1 -- TAPE -- SD "));
+    CHECK(starts(t, "PWR CAPS SHFT D0 T07   D1 --    TAPE -- SD "));
     CHECK(ends(t, "100% 50.0"));
     CHECK(c.attr[0] == BBC_STATUS_ATTR_ON);  /* PWR */
     CHECK(c.attr[4] == BBC_STATUS_ATTR_ON);  /* CAPS */
@@ -151,9 +151,9 @@ static void test_row_bbc(void)
     (void)bbc_status_update(&s, &m, &live, 200);
     bbc_status_cells(&s.view, &c);
     row(&c, t);
-    CHECK(starts(t, "PWR CAPS SHFT D0 T07 D1 -- TAPE 45% SD "));
+    CHECK(starts(t, "PWR CAPS SHFT D0 T07 W D1 --    TAPE 45% SD "));
     CHECK(c.attr[14] == BBC_STATUS_ATTR_WRITE);
-    CHECK(c.attr[27] == BBC_STATUS_ATTR_ON); /* TAPE */
+    CHECK(c.attr[32] == BBC_STATUS_ATTR_ON); /* TAPE */
 
     live.late = 1;
     live.muted = 1;

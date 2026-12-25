@@ -210,7 +210,7 @@ status: $(STATUS_TEST_BIN)
 
 $(STATUS_TEST_BIN): test/frontend/status_test.c src/frontend/bbc_status.c src/frontend/bbc_status.h src/emulator/shared/acorn_status.h Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/status_test.c src/frontend/bbc_status.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/status_test.c src/frontend/bbc_status.c src/harness/format.c -o $@ $(LDFLAGS)
 
 statusbar: $(STATUSBAR_TEST_BIN)
 	$(STATUSBAR_TEST_BIN)

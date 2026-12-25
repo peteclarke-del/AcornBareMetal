@@ -92,7 +92,8 @@ typedef enum
     BBC_STATUS_ATTR_ON,       /* a lit LED, a running motor */
     BBC_STATUS_ATTR_READ,     /* reading */
     BBC_STATUS_ATTR_WRITE,    /* writing */
-    BBC_STATUS_ATTR_WARN      /* late fields, a debugger holding the machine */
+    BBC_STATUS_ATTR_WARN,     /* late fields, a debugger holding the machine */
+    BBC_STATUS_ATTR_COUNT
 } bbc_status_attr_t;
 
 typedef struct
