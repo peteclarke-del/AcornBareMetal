@@ -39,6 +39,25 @@ static tube_cpu_t *make(tube_ula_t *u)
     return c;
 }
 
+/* Building and dropping a second processor leaves the running one intact. */
+static void test_second(void)
+{
+    tube_ula_t u, v;
+    tube_cpu_t *c, *d;
+
+    tube_ula_init(&u);
+    tube_ula_init(&v);
+    c = make(&u);
+    c->ops->run(c, 6000);
+    CHECK(tube_ula_host_read(&u, 1, 1) == 0x41);
+    d = make(&v);
+    d->ops->destroy(d);
+    tube_ula_host_write(&u, 1, 0x20);
+    c->ops->run(c, 6000);
+    CHECK(tube_ula_host_read(&u, 1, 1) == 0x21);
+    c->ops->destroy(c);
+}
+
 int main(void)
 {
     tube_ula_t u;
@@ -61,6 +80,7 @@ int main(void)
     c->ops->run(c, 6000);
     CHECK(tube_ula_host_read(&u, 1, 1) == 0x41);
     c->ops->destroy(c);
+    test_second();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;

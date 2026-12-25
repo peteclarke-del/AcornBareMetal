@@ -13,7 +13,9 @@
  * one-channel DMA that the Tube's NMI steps by a byte.
  *
  * The simulator keeps its registers in static variables, so one 80186 Tube
- * exists at a time. It counts instructions: the average cost is taken as 10
+ * exists at a time; nothing touches them outside run, so a second may be
+ * built, loaded and destroyed while the first runs.
+ * It counts instructions: the average cost is taken as 10
  * clocks. The Tube's IRQ is the 80186's interrupt 12, taken when interrupts
  * are enabled. */
 
@@ -29,6 +31,7 @@ typedef struct
     tube_ula_t *ula;
     unsigned seen_gen;
     int held;
+    int cold;
     unsigned ram_kb;
     int64_t credit;            /* clocks owed */
     uint8_t rom[CLIENT_ROM_SIZE];
@@ -65,7 +68,7 @@ static void power_on(para_t *p)
 
 static void para_reset(tube_cpu_t *c)
 {
-    power_on((para_t *)c);
+    ((para_t *)c)->cold = 1;
 }
 
 static uint32_t para_run(tube_cpu_t *c, uint32_t budget)
@@ -74,6 +77,10 @@ static uint32_t para_run(tube_cpu_t *c, uint32_t budget)
     unsigned gen = tube_ula_para_reset_gen(p->ula);
 
     current = p;
+    if (p->cold) {
+        p->cold = 0;
+        power_on(p);
+    }
     if (tube_ula_para_reset(p->ula)) {
         p->held = 1;
         return budget;
@@ -136,7 +143,7 @@ static tube_cpu_t *create_80186(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)
     p->base.clock_hz = (cfg != NULL && cfg->clock_hz) ? cfg->clock_hz : 10000000u;
     p->ram_kb = (cfg != NULL && cfg->ram_kb) ? cfg->ram_kb : 512u;
     p->ula = ula;
-    power_on(p);
+    p->cold = 1;
     return &p->base;
 }
 

@@ -93,12 +93,32 @@ static void timing(void)
     c->ops->destroy(c);
 }
 
+/* Building and dropping a second processor leaves the running one intact. */
+static void test_second(void)
+{
+    tube_ula_t u, v;
+    tube_cpu_t *c, *d;
+
+    tube_ula_init(&u);
+    tube_ula_init(&v);
+    c = make(&u);
+    c->ops->run(c, 2000);
+    CHECK(tube_ula_host_read(&u, 1, 1) == 0x41);
+    d = make(&v);
+    d->ops->destroy(d);
+    tube_ula_host_write(&u, 1, 0x20);
+    c->ops->run(c, 2000);
+    CHECK(tube_ula_host_read(&u, 1, 1) == 0x21);
+    c->ops->destroy(c);
+}
+
 int main(void)
 {
     CHECK(tube_cpu_find("z80") == &tube_def_z80);
     CHECK(tube_def_z80.default_clock == 6000000u);
     test_echo();
     test_rate();
+    test_second();
     timing();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);

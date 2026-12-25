@@ -10,7 +10,9 @@
  * every read until the first ULA access.
  *
  * The simulator keeps its registers in static variables, so one 6809 Tube
- * exists at a time. It reports the cycles each slice used. */
+ * exists at a time; nothing touches them outside run, so a second may be
+ * built, loaded and destroyed while the first runs.
+ * It reports the cycles each slice used. */
 
 #define ROM_SIZE 0x800u
 #define SLICE 8
@@ -69,7 +71,7 @@ static void start(para_t *p)
 
 static void para_reset(tube_cpu_t *c)
 {
-    start((para_t *)c);
+    ((para_t *)c)->held = 1;
 }
 
 static uint32_t para_run(tube_cpu_t *c, uint32_t budget)
@@ -142,7 +144,7 @@ static tube_cpu_t *create_6809(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)
     p->base.ops = &ops;
     p->base.clock_hz = (cfg != NULL && cfg->clock_hz) ? cfg->clock_hz : 2000000u;
     p->ula = ula;
-    start(p);
+    p->held = 1;
     return &p->base;
 }
 

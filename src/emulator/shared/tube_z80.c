@@ -10,7 +10,9 @@
  * overlaid at 0 until the first fetch from &8000 or above.
  *
  * The simulator keeps its registers in static variables, so one Z80 Tube
- * exists at a time. It counts instructions, not cycles: the average cost is
+ * exists at a time; nothing touches them outside run, so a second may be
+ * built, loaded and destroyed while the first runs.
+ * It counts instructions, not cycles: the average cost is
  * taken as 4.6 clocks, the figure PiTubeDirect's timing measurements give. */
 
 #define ROM_SIZE 0x1000u
@@ -72,7 +74,7 @@ static void start(para_t *p)
 
 static void para_reset(tube_cpu_t *c)
 {
-    start((para_t *)c);
+    ((para_t *)c)->held = 1;
 }
 
 static uint32_t para_run(tube_cpu_t *c, uint32_t budget)
@@ -142,7 +144,7 @@ static tube_cpu_t *create_z80(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)
     p->base.ops = &ops;
     p->base.clock_hz = (cfg != NULL && cfg->clock_hz) ? cfg->clock_hz : 6000000u;
     p->ula = ula;
-    start(p);
+    p->held = 1;
     return &p->base;
 }
 
