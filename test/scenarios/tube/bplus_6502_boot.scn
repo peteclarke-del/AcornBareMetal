@@ -1,0 +1,19 @@
+# A Model B+ with Acorn DFS 2.23, whose service code is the Tube host, and an internal-style
+# 6502 second processor: MOS finds the Tube at BREAK, the parasite's boot ROM
+# sends its banner and BASIC runs on the parasite (PAGE is &800 there).
+id: tube.bplus.6502_boot
+tags: tube, boot, basic, bplus
+model: bplus
+requires: bplus_system_rom, bplus_dfs_rom, roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+profile: slots=14:bplus_dfs_rom tube=65c02:roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "TUBE 6502 64K"
+  expect_text "Acorn TUBE 6502 64K"
+  run_until_text "BASIC"
+  type "PRINT PAGE"
+  press RETURN
+  run_until_text "2048"
