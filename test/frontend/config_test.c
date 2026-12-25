@@ -655,6 +655,19 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.scanlines == c.scanlines);
     }
     CHECK(parse_text(&b, "scanlines = heavy\n") == 1);
+    CHECK(a.statusbar == BBC_STATUSBAR_OFF && strstr(text, "statusbar = off"));
+    for (int m = 0; m < BBC_STATUSBAR_COUNT; m++) {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        c.statusbar = (bbc_statusbar_mode_t)m;
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(parse_text(&b, t2) == 0 && b.statusbar == c.statusbar);
+    }
+    CHECK(parse_text(&b, "statusbar = ACTIVITY\n") == 0 &&
+          b.statusbar == BBC_STATUSBAR_ACTIVITY);
+    CHECK(parse_text(&b, "statusbar = always\n") == 1);
     CHECK(a.host == BBC_HOST_UNKNOWN && !strstr(text, "host ="));
     {
         bbc_config_t c;

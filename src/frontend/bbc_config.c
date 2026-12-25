@@ -542,6 +542,26 @@ static int global_setting(bbc_config_t *config, const char *key,
         }
         return 0;
     }
+    if (strcmp(key, "statusbar") == 0)
+    {
+        if (equal_nocase(value, "off"))
+        {
+            config->statusbar = BBC_STATUSBAR_OFF;
+        }
+        else if (equal_nocase(value, "on"))
+        {
+            config->statusbar = BBC_STATUSBAR_ON;
+        }
+        else if (equal_nocase(value, "activity"))
+        {
+            config->statusbar = BBC_STATUSBAR_ACTIVITY;
+        }
+        else
+        {
+            return -1;
+        }
+        return 0;
+    }
     if (strcmp(key, "picture") == 0)
     {
         if (equal_nocase(value, "4:3"))
@@ -894,6 +914,11 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "tape = %s%s\n", config->tape, "");
     }
+    put(&t, "statusbar = %s%s\n",
+        config->statusbar == BBC_STATUSBAR_ON         ? "on"
+        : config->statusbar == BBC_STATUSBAR_ACTIVITY ? "activity"
+                                                      : "off",
+        "");
     put(&t, "scanlines = %s%s\n",
         config->scanlines == BBC_SCANLINES_LIGHT    ? "light"
         : config->scanlines == BBC_SCANLINES_STRONG ? "strong"

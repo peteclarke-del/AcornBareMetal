@@ -23,6 +23,16 @@ typedef enum
     BBC_STATUSBAR_COUNT
 } bbc_statusbar_mode_t;
 
+/* The "Status bar" setting. Activity shows the bar while a drive, the tape
+ * or the card is busy and for a short while after. */
+typedef enum
+{
+    BBC_STATUSBAR_OFF = 0,
+    BBC_STATUSBAR_ON,
+    BBC_STATUSBAR_ACTIVITY,
+    BBC_STATUSBAR_COUNT
+} bbc_statusbar_mode_t;
+
 typedef struct
 {
     unsigned x, y, w, h;

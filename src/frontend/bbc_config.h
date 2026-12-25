@@ -9,6 +9,7 @@
  *   mmb = BEEB.MMB
  *   mmb_protect = 0
  *   fps = on
+ *   statusbar = off     (or on, activity)
  *   rom_folder = roms
  *   remote = on        (the default)
  *   remote_password = secret
@@ -45,6 +46,7 @@
 #include "bbc_host.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
+#include "bbc_statusbar.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -177,6 +179,8 @@ typedef struct
     bbc_picture_t picture;
     /* A CRT look for the HDMI picture. */
     bbc_scanlines_t scanlines;
+    /* A row of lights along the bottom of the screen. */
+    bbc_statusbar_mode_t statusbar;
     /* Test setting: act as this board instead of the one detected.
      * BBC_HOST_UNKNOWN means use the detected board. */
     bbc_host_family_t host;
