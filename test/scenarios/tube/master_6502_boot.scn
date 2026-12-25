@@ -1,14 +1,19 @@
 # A Master 128 with an internal 6502 second processor: MOS selects the Tube
-# at BREAK and the parasite's boot ROM runs far enough to send its banner.
+# at BREAK, the parasite's boot ROM sends its banner and BASIC runs on the
+# parasite (PAGE is &800 there, &E00 on the host).
 id: tube.master.6502_boot
 tags: tube, boot, basic, master
 model: master128
 requires: master128_system_rom, roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
 profile: tube=65c02:roms_all_tube_6502_64k_v1_1_19xx_acorn_rom:internal
-timeout_fields: 400
+timeout_fields: 1500
 run_in: host
 
 steps:
   reset cold
   run_until_text "TUBE 6502 64K"
   expect_text "Acorn TUBE 6502 64K"
+  run_until_text "BASIC"
+  type "PRINT PAGE"
+  press RETURN
+  run_until_text "2048"
