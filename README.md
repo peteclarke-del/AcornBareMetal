@@ -417,53 +417,8 @@ The card builder, the graphical installer and the first boot are in
 
 ### MMFS
 
-MMFS 1.60 (Martin Mather's MMC filing system) reads discs from a `BEEB.MMB`
-container through the user port, as on real hardware. Use the user-port
-builds from the release, `MMFS/U/MMFS.rom` for the Model B and B+ and
-`MMFS/U/MAMMFS.rom` for the Master 128; the other builds drive different
-interfaces. Put them on the card as `MMFS.ROM` and `MAMMFS.ROM` (the asset
-index finds them in an unpacked release) and in a sideways slot of the
-machine, as with any ROM:
-
-```
-mmb = software/mmc/BEEB.MMB
-mmb_protect = 0
-
-[modelb]
-system_rom = OS12.ROM
-font_rom = SAA5050.ROM
-slot15 = BASIC2.ROM
-slot14 = DNFS.ROM
-slot13 = MMFS.ROM
-```
-
-The machine boots to DFS and `*MMFS` selects the card; `*DISC` goes back to
-the disc drives. MMFS in a slot above DFS would be the filing system at boot
-but would also take `*DISC`, `*DISK` and `*DRIVE`, leaving disc images in the
-drives unreadable. On the Master 128 the DFS in the system ROM is above slot
-8, where `MAMMFS.ROM` goes, so it works the same way.
-The menu's "MMC card" row browses the SD card for a file ending `.MMB` (Delete
-takes the card out), and "Write protect" below it stops MMFS writing; both
-take effect with "Apply and reset". `tools/make_card.py` writes all of the
-above for `mmc/BEEB.MMB`, or `--mmb FILE` for another container.
-
-The Electron's user port is on the AP5. Use `MMFS/U/EMMFS.rom`, put it on the
-card as `EMMFS.ROM` and set `[electron]` to `slot4 = EMMFS.ROM` and
-`ap5 = on`; `make_card.py` writes that section when `ELECTRON.ROM` and
-`EMMFS.ROM` are present.
-
-The file is fixed in size and never loaded whole. The Pi reads the 8 KB
-header and each 200 KB disc the first time MMFS touches it, on the second
-core, so the machine keeps its 50 Hz while MMFS waits for the data, and keeps
-up to twelve in memory. A file on a protected card is opened read-only.
-
-Changes reach the SD card about two seconds after the last write to a disc,
-the changed 512-byte blocks only, and sooner when you open the menu or reset.
-Switching the Pi off before then loses the last save. If a write fails the
-card row of the menu shows "NOT SAVED", the log names it, and the Pi keeps
-trying. A card that cannot be saved stays in place until it can be.
-`tools/make_mmb.py` builds a container from `.ssd` images; it will not
-replace an existing file without `--force`.
+MMFS 1.60 runs unmodified against a `BEEB.MMB` container on the SD card;
+see [docs/user-guide.md](docs/user-guide.md#mmfs).
 
 ### Control port
 
