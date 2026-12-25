@@ -486,3 +486,76 @@ disc.ssd` adds a disc and `--file disc.ssd=DISCS/GAME.SSD` any other file. Cards
 root still work: a ROM not found in `roms/` is looked for at the root.
 With `RUNNER.TXT` on the card the image runs that test suite instead, and
 with neither a configuration nor `OS12.ROM` it runs the platform checks.
+
+## Settings
+
+`config/acorn.ini` on the card holds the settings. The menu writes it
+(Settings management, Save settings) and reads it at start-up. Lines are
+`key = value`; keys before the first section are global. A section named
+`[modelb]`, `[bplus]`, `[master128]` or `[electron]` holds that machine's
+ROMs and options. Switches take `on` or `off`.
+
+### Global keys
+
+| Key | Values | Default | Meaning |
+| --- | --- | --- | --- |
+| `machine` | `modelb`, `bplus`, `master128`, `electron` | `modelb` | Machine that starts. |
+| `drive0`, `drive1` | path | none | Disc image in the drive. |
+| `drive0_protect`, `drive1_protect` | switch | off | Write protect. |
+| `mmb` | path | none | MMB container for MMFS. |
+| `mmb_protect` | switch | off | Stop MMFS writing. |
+| `tape` | path | none | Cassette image in the deck. |
+| `rom_folder` | path | `roms` | Where the ROM scan starts. |
+| `picture` | `4:3`, `whole`, `stretch` | `4:3` | How the picture fills the screen. |
+| `scanlines` | `off`, `light`, `strong` | `off` | Darken alternate rows on HDMI. |
+| `fps` | switch | off | Frame rate counter. |
+| `keyboard` | switch | off | Scroll Lock shows the keyboard overlay. |
+| `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
+| `host` | `zero2w`, `pi3`, `pi4`, `pi5` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
+| `remote` | switch | on | VNC remote display. |
+| `remote_password` | 1 to 8 characters | none | VNC password; with none, anyone on the network can connect. |
+| `hostname` | name | `acorn` | mDNS name and DHCP host name. |
+| `link` | `auto`, `ethernet`, `wifi` | `auto` | Network for the remote display. |
+| `ip`, `netmask`, `gateway`, `dns` | addresses | DHCP | Fixed addressing. |
+| `net_wait` | switch | off | Hold the start until the network is up. |
+| `net_wait_timeout` | 1 to 120 | 20 | Seconds to wait. |
+| `control` | switch | off | Open the control port (6500). |
+| `control_password` | 8 to 32 characters | none | Required unless `control_open` is on. |
+| `control_open` | switch | off | Accept control clients without a password. |
+| `control_firmware` | switch | off | Let clients replace kernels and boot files and restart the board. |
+
+Notice kinds are `viewer`, `control`, `disc`, `card`, `network`, `menu`,
+`timing`, `input`, `machine` and `error`. Viewer, control, disc and network
+notices show by default; the rest are logged only. Errors always show.
+
+### Keys in a machine section
+
+| Key | Values | Meaning |
+| --- | --- | --- |
+| `system_rom`, `font_rom` | file | Operating system ROM and teletext character ROM. |
+| `slotN` | file, `ram`, `none` | Contents of sideways slot N. |
+| `ram` | 16 or 32 (Model B), 64 or 128 (B+) | Main RAM in KB. |
+| `board1` to `board4` | board name, optional `,wp` | Sideways RAM boards on the Model B and B+. |
+| `cart1`, `cart2`, `cart1_rom`, `cart2_rom` | board name, file | Cartridges on the Electron's Plus 1 and the Master 128. |
+| `plus1`, `plus3`, `ap5` | switch | Electron expansions. |
+| `board` | `none`, `mrb`, `ostc` | Electron turbo board. |
+| `mrb_mode` | `normal`, `turbo`, `64k` | Mode of the Slogger board. |
+| `ostc_switch` | switch | The OSTC's switch. |
+| `unrestricted_2mhz` | switch | 2 MHz RAM everywhere; not real hardware. |
+
+## Hotkeys
+
+| Key | Action |
+| --- | --- |
+| F11 | Open or close the menu. |
+| Alt+M | The same, for a keyboard with no F11. |
+| BREAK held two seconds | The same; no reset happens. |
+| F12 or Pause | BREAK. A short press resets the machine on release; Shift and Ctrl work. |
+| F1 to F9, F10 | f1 to f9, f0. |
+| End | COPY. |
+| Scroll Lock | Keyboard overlay, when `keyboard = on`. Any key closes it. |
+
+In the menu, Up and Down move, a letter jumps to the next row starting with
+it, Enter or Right opens a row or flips a switch, Left or Backspace goes up
+a page, and Esc or F11 closes the menu. A VNC viewer maps keys by character
+and has the same F11, F12 and Alt+M.
