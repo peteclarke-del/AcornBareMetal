@@ -121,8 +121,8 @@ processor exists at a time.
 `src/cpu/cpu80186/` holds the soft 80186 of hoglet67's PiTubeDirect
 (`cpu80186.c`, `iop80186.c`, `mem80186.c` and their headers): Mike Chambers'
 Fake86 (GPL version 2 or later) with Simon R. Ellwood's second-processor
-changes. Each file keeps its own notice. Changes: the debugger, the trace
-buffer's output and the disassembler are removed, addresses wrap at 1 MB, the
+changes. Each file keeps its own notice. Changes: the debugger and the trace
+code are removed, addresses wrap at 1 MB, the
 RAM and ROM are supplied by the caller, and the run loop is bounded by
 `cpu80186_host.h`. `src/emulator/shared/tube_80186.c` is the Tube parasite
 built on it. The simulator keeps its registers in static variables, so one
