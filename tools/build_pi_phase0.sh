@@ -123,6 +123,7 @@ OBJS := \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\
 	src/platform_circle/control.o \\
+	src/platform_circle/netwatch.o \\
 	src/frontend/ctl_proto.o \\
 	src/frontend/ctl_auth.o \\
 	src/frontend/ctl_machine.o \\
@@ -142,6 +143,7 @@ OBJS := \\
 	src/frontend/bbc_fps.o \\
 	src/frontend/bbc_scale.o \\
 	src/frontend/bbc_notice.o \\
+	src/frontend/bbc_netwatch.o \\
 	src/frontend/bbc_toast.o \\
 	src/frontend/bbc_owl.o \\
 	src/frontend/bbc_kbdlay.o \\

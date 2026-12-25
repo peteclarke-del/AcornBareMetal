@@ -216,9 +216,9 @@ $(NOTICE_TEST_BIN): test/frontend/notice_test.c src/frontend/bbc_notice.c src/fr
 netwatch: $(NETWATCH_TEST_BIN)
 	$(NETWATCH_TEST_BIN)
 
-$(NETWATCH_TEST_BIN): test/frontend/netwatch_test.c src/frontend/bbc_netwatch.c src/frontend/bbc_netwatch.h Makefile
+$(NETWATCH_TEST_BIN): test/frontend/netwatch_test.c src/frontend/bbc_netwatch.c src/frontend/bbc_netwatch.h src/harness/format.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/netwatch_test.c src/frontend/bbc_netwatch.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/netwatch_test.c src/frontend/bbc_netwatch.c src/harness/format.c -o $@ $(LDFLAGS)
 
 toast: $(TOAST_TEST_BIN)
 	$(TOAST_TEST_BIN)

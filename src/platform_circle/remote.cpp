@@ -3,6 +3,7 @@
 #include "bbc_notice.h"
 #include "circle_hal.h"
 #include "format.h"
+#include "netwatch.h"
 
 extern "C" {
 #include "bbc_wifi.h"
@@ -561,13 +562,18 @@ public:
             s_fail = device;
             return;
         }
+        const TNetDeviceType type = chosen == BBC_LINK_WIFI
+                                        ? NetDeviceTypeWLAN
+                                        : NetDeviceTypeEthernet;
+
         s_net = new CNetSubSystem(
             s_settings.ip, s_settings.netmask, s_settings.gateway,
-            s_settings.dns, s_hostname,
-            chosen == BBC_LINK_WIFI ? NetDeviceTypeWLAN
-                                    : NetDeviceTypeEthernet);
+            s_settings.dns, s_hostname, type);
+
         if (s_net == nullptr || !s_net->Initialize(FALSE)) {
             s_net = nullptr;
+            bbc_netwatch_start(nullptr, type, s_settings.ip == nullptr,
+                               "no network device");
             fail(BBC_NET_WIFI_NO_DEVICE, "no network device");
             return;
         }
@@ -577,6 +583,7 @@ public:
             return;
         }
         s_link = chosen;
+        bbc_netwatch_start(s_net, type, s_settings.ip == nullptr, nullptr);
         log_text(BBC_NOTICE_NETWORK, "remote: link %s", chosen == BBC_LINK_WIFI ? "Wi-Fi"
                                                             : "Ethernet");
         s_net_up = 1;

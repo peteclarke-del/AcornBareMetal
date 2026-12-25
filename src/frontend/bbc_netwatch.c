@@ -1,11 +1,13 @@
 #include "bbc_netwatch.h"
 
-#include <stdio.h>
+#include "format.h"
+
+#include <stdarg.h>
 #include <string.h>
 
 static void ip_text(const uint8_t *ip, char *out, size_t cap)
 {
-    snprintf(out, cap, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+    bbc_snprintf(out, cap, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
 }
 
 static int mask_bits(const uint8_t *m)
@@ -64,7 +66,7 @@ void bbc_nw_set_enabled(bbc_nw_t *nw, int on, uint64_t now_us)
 
 void bbc_nw_set_error(bbc_nw_t *nw, const char *text)
 {
-    snprintf(nw->last_error, sizeof nw->last_error, "%s", text ? text : "");
+    bbc_snprintf(nw->last_error, sizeof nw->last_error, "%s", text ? text : "");
 }
 
 static bbc_nw_state_t classify(const bbc_nw_input_t *in)
@@ -133,29 +135,29 @@ int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_n
     }
     return 1;
 }
-
-static void append(char *out, size_t cap, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+static void append(char *out, size_t cap, const char *fmt, ...);
+static void append(char *out, size_t cap, const char *fmt, ...);
 
 static void append(char *out, size_t cap, const char *fmt, ...)
 {
     size_t n = strlen(out);
     if (n >= cap)
         return;
-    __builtin_va_list ap;
-    __builtin_va_start(ap, fmt);
-    vsnprintf(out + n, cap - n, fmt, ap);
-    __builtin_va_end(ap);
+    va_list ap;
+    va_start(ap, fmt);
+    bbc_vsnprintf(out + n, cap - n, fmt, ap);
+    va_end(ap);
 }
 
 static void duration_text(uint64_t us, char *out, size_t cap)
 {
     unsigned s = (unsigned)(us / 1000000u);
     if (s < 120)
-        snprintf(out, cap, "%u s", s);
+        bbc_snprintf(out, cap, "%u s", s);
     else if (s < 7200)
-        snprintf(out, cap, "%u min", s / 60);
+        bbc_snprintf(out, cap, "%u min", s / 60);
     else
-        snprintf(out, cap, "%u h", s / 3600);
+        bbc_snprintf(out, cap, "%u h", s / 3600);
 }
 
 void bbc_nw_event_text(const bbc_nw_t *nw, const bbc_nw_event_t *ev, char *out, size_t cap)
@@ -231,22 +233,22 @@ void bbc_nw_status_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t c
     switch (nw->state)
     {
     case NW_OFF:
-        snprintf(out, cap, "network not used");
+        bbc_snprintf(out, cap, "network not used");
         break;
     case NW_NO_DEVICE:
-        snprintf(out, cap, "no network device, %s%s%s", t, nw->last_error[0] ? ": " : "", nw->last_error);
+        bbc_snprintf(out, cap, "no network device, %s%s%s", t, nw->last_error[0] ? ": " : "", nw->last_error);
         break;
     case NW_LINK_DOWN:
-        snprintf(out, cap, "no link, %s", t);
+        bbc_snprintf(out, cap, "no link, %s", t);
         break;
     case NW_WAIT_ADDRESS:
-        snprintf(out, cap, "waiting for an address, %s", t);
+        bbc_snprintf(out, cap, "waiting for an address, %s", t);
         break;
     case NW_UP:
-        snprintf(out, cap, "up %s", t);
+        bbc_snprintf(out, cap, "up %s", t);
         break;
     default:
-        snprintf(out, cap, "?");
+        bbc_snprintf(out, cap, "?");
         break;
     }
 }
@@ -315,18 +317,18 @@ void bbc_nw_waiting_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t 
     switch (nw->state)
     {
     case NW_NO_DEVICE:
-        snprintf(out, cap, "network still waiting for a device, %s", t);
+        bbc_snprintf(out, cap, "network still waiting for a device, %s", t);
         break;
     case NW_LINK_DOWN:
-        snprintf(out, cap, "network still waiting for a link, %s", t);
+        bbc_snprintf(out, cap, "network still waiting for a link, %s", t);
         break;
     default:
-        snprintf(out, cap, "network still waiting for an address, %s, %u DHCP restart%s", t, nw->attempts,
+        bbc_snprintf(out, cap, "network still waiting for an address, %s, %u DHCP restart%s", t, nw->attempts,
                  nw->attempts == 1 ? "" : "s");
         break;
     }
     if (nw->last_error[0])
-        snprintf(out + strlen(out), cap - strlen(out), " (%s)", nw->last_error);
+        bbc_snprintf(out + strlen(out), cap - strlen(out), " (%s)", nw->last_error);
 }
 
 bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t limit_us, int skipped,
@@ -335,7 +337,7 @@ bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t lim
     uint64_t waited = now_us - nw->start_us;
 
     if (cap)
-        snprintf(text, cap, "Waiting for the network, %u s", (unsigned)(waited / SEC));
+        bbc_snprintf(text, cap, "Waiting for the network, %u s", (unsigned)(waited / SEC));
     if (nw->state == NW_UP)
         return NW_BOOT_UP;
     if (skipped)
@@ -350,13 +352,13 @@ void bbc_nw_boot_text(bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t
     switch (result)
     {
     case NW_BOOT_TIMEOUT:
-        snprintf(out, cap, "Network not up after %u s, starting anyway", (unsigned)(limit_us / SEC));
+        bbc_snprintf(out, cap, "Network not up after %u s, starting anyway", (unsigned)(limit_us / SEC));
         break;
     case NW_BOOT_SKIPPED:
-        snprintf(out, cap, "Network wait skipped");
+        bbc_snprintf(out, cap, "Network wait skipped");
         break;
     default:
-        snprintf(out, cap, "%s", "");
+        bbc_snprintf(out, cap, "%s", "");
         break;
     }
 }
