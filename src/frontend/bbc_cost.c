@@ -10,8 +10,9 @@ static const unsigned k_picture_k[BBC_PICTURE_COUNT] = {
     5400u,  /* whole */
 };
 
-/* Scanlines: measured at 240 for a MODE 2 loop at 720p, scaled to a 1080p
- * 4:3 picture. Light and strong run the same code. */
+/* Scanlines: measured at 720p at 240 for a MODE 2 loop and 444 for the
+ * MODE 7 prompt stretched, scaled by 2.25 for a 1080p screen. Light and
+ * strong run the same code. */
 static const unsigned k_scanlines_k[BBC_SCANLINES_COUNT] = {
     0u,
     1000u,

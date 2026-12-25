@@ -15,13 +15,13 @@
     "control-armed": 16390553,
     "control-transfer": 15892743,
     "mode7-stretch": 20423405,
-    "mode7-scan-light": 20431627,
-    "mode7-scan-strong": 20431627,
+    "mode7-scan-light": 20867116,
+    "mode7-scan-strong": 20867115,
     "mode2-stretch": 15706886,
     "mode2-scan-light": 13722641,
     "mode2-scan-strong": 13722641,
     "mode7-whole": 18002491,
-    "mode7-scan-light-43": 15628452,
+    "mode7-scan-light-43": 15799530,
     "master-stretch": 20806407,
     "fps-on": 15687599
   }
