@@ -148,6 +148,18 @@ static void card_flush(void *, const char *path)
     bbc_live_flush(path);
 }
 
+static volatile int s_reboot_due;
+
+static void card_reboot(void *)
+{
+    s_reboot_due = 1;
+}
+
+int bbc_control_reboot_due(void)
+{
+    return s_reboot_due;
+}
+
 static ctl_card_ops_t s_card = {};
 
 static void card_init(void)
@@ -164,6 +176,7 @@ static void card_init(void)
     s_card.free_space = card_free;
     s_card.held = card_held;
     s_card.flush = card_flush;
+    s_card.reboot = card_reboot;
 }
 
 static uint32_t now_ms(void)

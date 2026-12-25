@@ -32,6 +32,7 @@ extern "C" {
 #include <circle/chargenerator.h>
 #include <circle/sched/scheduler.h>
 #include <circle/sound/hdmisoundbasedevice.h>
+#include <circle/startup.h>
 #include <circle/synchronize.h>
 #include <circle/usb/usbkeyboard.h>
 
@@ -57,6 +58,8 @@ static const char *const k_legacy_discs[2][2] = {
 /* ACORN.LOG is saved 10 s and 60 s after the machine starts. */
 #define LOG_SAVE_FIRST 500u
 #define LOG_SAVE_SECOND 3000u
+/* Fields between a restart request and the restart, so the reply is sent. */
+#define REBOOT_FIELDS 25u
 /* The least time the boot owl stays up, from when it is drawn. */
 #define BOOT_OWL_MS 4000u
 #define MAX_LINE_PIXELS 4096u
@@ -1376,6 +1379,20 @@ static void save_log(void)
     bbc_circle_save_log("ACORN.LOG", state);
 }
 
+/* Restart the board for the control port: every pending write and the log
+ * reach the card first. */
+static void restart_board(void)
+{
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+        (void)flush_disc(drive);
+    }
+    (void)flush_mmb();
+    (void)flush_nvram();
+    bbc_circle_log_note("control: restarting the board");
+    save_log();
+    reboot();
+}
+
 static void open_menu(void)
 {
     static const unsigned char none[6] = {0, 0, 0, 0, 0, 0};
@@ -2481,6 +2498,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t stats_start;
     unsigned fields = 0;
     unsigned log_fields = 0; /* fields since boot, for the timed log saves */
+    unsigned reboot_fields = 0;
     unsigned late = 0;
     uint64_t field_start;
     uint64_t worst_busy = 0;
@@ -2593,6 +2611,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             (void)dev.usb->UpdatePlugAndPlay();
         }
         attach_keyboard(dev);
+        if (bbc_control_reboot_due() && ++reboot_fields >= REBOOT_FIELDS) {
+            restart_board();
+        }
         drain_keys(now_us());
         drain_remote();
         if (bbc_break_tick(&s_chord) == BBC_BREAK_MENU) {

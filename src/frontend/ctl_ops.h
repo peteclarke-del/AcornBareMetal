@@ -86,6 +86,9 @@ typedef struct ctl_card_ops
     /* Bring the card up to date with the running machine before a read. */
     void (*flush)(void *user, const char *path);
     int (*sync)(void *user);
+    /* Restart the board once pending card writes are done; NULL where the
+     * host cannot. Allowed only with firmware_ok. */
+    void (*reboot)(void *user);
 } ctl_card_ops_t;
 
 typedef struct ctl_ops

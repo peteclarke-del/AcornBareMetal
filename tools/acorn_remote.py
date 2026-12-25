@@ -28,7 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import acorn_ctl  # noqa: E402
 
 SIMPLE = {"status", "pause", "resume", "stepover", "stepout", "finish", "df",
-          "regs", "ping"}
+          "regs", "ping", "reboot"}
 
 
 def password(args: argparse.Namespace) -> str | None:

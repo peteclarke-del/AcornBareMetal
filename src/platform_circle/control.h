@@ -36,6 +36,10 @@ int bbc_control_field(void);
  * (menu open, BREAK held) so a timed wait still answers on time. */
 void bbc_control_tick(void);
 
+/* A client asked for a restart of the board. The live loop saves what is
+ * pending and restarts. */
+int bbc_control_reboot_due(void);
+
 /* One line for the menu. */
 void bbc_control_describe(char *out, size_t cap);
 

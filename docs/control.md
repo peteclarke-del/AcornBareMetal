@@ -101,6 +101,7 @@ trailing dot or space, or ends in `.part`.
 | `mv FROM TO`, `rm PATH`, `rmdir PATH`, `mkdir PATH` | `ok` |
 | `df` | `ok free=BYTES` |
 | `sync` | `ok` once pending card writes are done. |
+| `reboot` | `ok`, then the connection closes and the board restarts with every pending write and the log saved. Needs `control_firmware = on`. |
 
 `put` writes `PATH.part` and, when the sizes and the optional CRC match,
 renames the old file to `PATH.old`, the new one into place and deletes the old

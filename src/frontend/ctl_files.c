@@ -528,8 +528,30 @@ static int cmd_sync(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_ok(p);
 }
 
+static int cmd_reboot(ctl_proto_t *p, int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    if (need_card(p) != 0)
+    {
+        return 0;
+    }
+    if (card(p)->firmware_ok == 0)
+    {
+        return ctl_reply_err(p, CTL_E_REFUSED, "reboot is guarded");
+    }
+    if (card(p)->reboot == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, "no reboot here");
+    }
+    card(p)->reboot(p->user);
+    p->closing = 1;
+    return ctl_reply_ok(p);
+}
+
 const ctl_command_t ctl_files_commands[] = {
     {"ls", cmd_ls, 0},       {"stat", cmd_stat, 0}, {"get", cmd_get, 0},
     {"crc", cmd_crc, 0},     {"put", cmd_put, 0},   {"rm", cmd_rm, 0},
     {"rmdir", cmd_rm, 0},    {"mv", cmd_mv, 0},     {"mkdir", cmd_mkdir, 0},
-    {"df", cmd_df, 0},       {"sync", cmd_sync, 0}, {NULL, NULL, 0}};
+    {"df", cmd_df, 0},       {"sync", cmd_sync, 0}, {"reboot", cmd_reboot, 0},
+    {NULL, NULL, 0}};

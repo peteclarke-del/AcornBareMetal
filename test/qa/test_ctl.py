@@ -194,6 +194,7 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(c.ask("mv discs/a.ssd sub/b.ssd"), "ok")
         self.assertTrue((root / "sub" / "b.ssd").exists())
         self.assertTrue(c.ask("df").startswith("ok free="))
+        self.assertTrue(c.ask("reboot").startswith("err 10 "))
         self.assertEqual(c.ask("rm sub/b.ssd"), "ok")
         self.assertEqual(c.ask("rmdir sub"), "ok")
         self.assertEqual(c.ask("stat sub"), "err 7 not found")
