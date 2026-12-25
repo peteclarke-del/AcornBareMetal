@@ -102,6 +102,38 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
 Every setting, its `acorn.ini` key and its default are in the
 [user guide](docs/user-guide.md).
 
+## Network
+
+The remote display is on by default. The Pi brings the network up in the
+background, so the machine starts at once, with or without a cable. It serves
+the screen over VNC on port 5900 through Ethernet or, when the card holds a
+network, Wi-Fi; `link = auto|ethernet|wifi` chooses. Set `remote_password` (1
+to 8 characters) to require a password. The Pi announces itself as
+`acorn.local`; change it with `hostname`.
+
+VNC traffic is not encrypted. A watchdog restarts DHCP and the Ethernet link
+while there is no address, and `net_wait = on` holds the machine's start until
+the network is up. `ACORN.LOG` on the card records the link, the address and
+what the network did; it is the first place to look when a viewer cannot
+connect. [docs/network.md](docs/network.md) has the Wi-Fi setup and the steps
+to take when the network did not come up.
+
+## Developing for it
+
+A control port on 6500 (off by default, password of at least 8 characters)
+stops, steps and inspects the running machine, moves files on the card and
+loads or reads back BBC BASIC as text. Two clients use it:
+
+- `tools/acorn_remote.py`, a command line client built on `tools/acorn_ctl.py`;
+- the VS Code debugger in `tools/vscode-debug`, with breakpoints, stepping and
+  registers.
+
+`tools/make_card.py --control-password-file FILE --control-firmware` builds a
+development card: a client may replace the kernels and restart the board, so a
+new build is tried without taking the card out. The protocol is in
+[docs/control.md](docs/control.md) and the workflow in
+[docs/development.md](docs/development.md).
+
 ## Supported boards
 
 One card boots every supported board; the firmware picks the kernel for the
