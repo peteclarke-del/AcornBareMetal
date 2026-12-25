@@ -171,9 +171,10 @@ menu switches between them.
 - Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
   `strong`, off by default) darken the lower half of each source line's rows
   on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
-  rows per source line: a 50 Hz mode with doubled lines, or any picture at a
-  scale of 2 or more. At one row per line they do nothing. The remote
-  display is not affected.
+  rows per scanline: a 50 Hz mode with doubled lines, or any picture at a
+  scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
+  scanlines and the second is the dark one, so it has scanlines at 720p too.
+  At one row per scanline they do nothing. The remote display is not affected.
 - A board too slow to hold 50 Hz with an option on does not use it: the
   picture falls back to 4:3 and scanlines to off, and one line says so in
   `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in

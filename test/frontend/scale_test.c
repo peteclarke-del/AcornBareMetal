@@ -152,6 +152,22 @@ static void test_rows(void)
     bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 6, MAXW, &p);
     rows(&p, 4, r);
     CHECK(strcmp(r, "bbbbbb") == 0);
+    /* MODE 7 holds two rows a scanline: the second is dark at one row each,
+     * and at 720 lines stretched each scanline still has a dark part. */
+    bbc_scale_plan(BBC_PICTURE_4_3, 480, 500, 1, 1280, 720, MAXW, &p);
+    CHECK(p.lines == 1u);
+    CHECK(!bbc_scale_row_dark(&p, 0, 500) && bbc_scale_row_dark(&p, 1, 500));
+    CHECK(!bbc_scale_row_dark(&p, 498, 500) &&
+          bbc_scale_row_dark(&p, 499, 500));
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 720, MAXW, &p);
+    {
+        unsigned dark = 0;
+
+        for (unsigned y = 0; y < p.out_h; y++) {
+            dark += (unsigned)bbc_scale_row_dark(&p, y, 500);
+        }
+        CHECK(dark > p.out_h / 3u && dark < p.out_h * 2u / 3u);
+    }
 }
 
 static void test_empty(void)

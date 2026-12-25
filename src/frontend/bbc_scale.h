@@ -52,8 +52,10 @@ unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
 
 /* Whether output row y (counted from the top of the picture) is one of the
  * dark rows between scanlines. The lower half of each source line's rows is
- * dark, so the bright part stays centred on the line. A line with one row,
- * or a stretched picture with fewer than two rows per source line, has none.
+ * dark, so the bright part stays centred on the line. A frame taller than one
+ * field (MODE 7) holds two rows for each scanline, and the second is the dark
+ * one. A scanline with one row, or a stretched picture with fewer than two
+ * rows per scanline, has none.
  * The test is made per row, so nothing is built when scanlines are off. */
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h);

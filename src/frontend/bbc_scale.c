@@ -68,14 +68,19 @@ unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h)
 {
+    /* A frame taller than one field holds two rows for each scanline. */
+    unsigned per = src_h > BBC_VIDEO_MAX_HEIGHT / 2u ? 2u : 1u;
+    unsigned scan_h = src_h / per;
+
     if (plan->lines != 0u) {
-        return plan->lines >= 2u &&
-               y % plan->lines >= plan->lines - plan->lines / 2u;
+        unsigned n = plan->lines * per;
+
+        return n >= 2u && y % n >= n - n / 2u;
     }
-    if (plan->out_h < 2u * src_h) {
+    if (plan->out_h < 2u * scan_h) {
         return 0;
     }
-    return (uint64_t)y * src_h % plan->out_h * 2u >= plan->out_h;
+    return (uint64_t)y * scan_h % plan->out_h * 2u >= plan->out_h;
 }
 
 /* Light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. The masks keep
