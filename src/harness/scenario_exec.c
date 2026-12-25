@@ -7,6 +7,7 @@
 #include "tape_file.h"
 #include "bus_scsi.h"
 #include "bus_music5000.h"
+#include "bus_beebsid.h"
 #include "elk_exp.h"
 #include "format.h"
 #include "platform.h"
@@ -1045,6 +1046,28 @@ static bbc_scenario_exec_result_t configure_profile(
                 bus1m_destroy(bus);
                 set_detail(detail, detail_cap,
                            "profile music5000: cannot fit the bus");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+        }
+        else if (strcmp(token, "beebsid") == 0)
+        {
+            bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+            bus_beebsid_t *sid = bus_beebsid_create();
+            bus1m_device_t dev;
+
+            if (bus == NULL || sid == NULL)
+            {
+                bus1m_destroy(bus);
+                bus_beebsid_destroy(sid);
+                set_detail(detail, detail_cap, "profile beebsid: no memory");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            bus_beebsid_device(sid, &dev);
+            if (bus1m_add(bus, &dev) < 0 || acorn_machine_set_bus(machine, bus) != 0)
+            {
+                bus1m_destroy(bus);
+                set_detail(detail, detail_cap,
+                           "profile beebsid: cannot fit the bus");
                 return BBC_SCENARIO_EXEC_FAIL;
             }
         }

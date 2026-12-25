@@ -1,0 +1,21 @@
+# BeebSID on a Master 128: BASIC gates a triangle on voice 1 at full volume,
+# then releases it.
+id: audio.master.beebsid
+tags: audio, bus, master
+model: master128
+requires: master128_system_rom
+profile: beebsid=1
+timeout_fields: 900
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&FC38=15:?&FC25=0:?&FC26=&F0:?&FC21=&20:?&FC24=&11"
+  press RETURN
+  run_fields 20
+  expect_audio rms=200..30000
+  type "?&FC24=&10"
+  press RETURN
+  run_fields 40
+  expect_audio rms=0..20
