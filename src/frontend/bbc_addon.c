@@ -7,20 +7,24 @@
 #define ANY (ALL_BBC | BBC_BOARD_ON_ELECTRON)
 #define MASTER BBC_BOARD_ON_MASTER
 
-/* Costs are estimates from interpreter benchmarks until the perf scenarios
- * replace them with QEMU instruction counts. */
+/* Costs are thousands of instructions per field. The 65C02 at 3 MHz and the
+ * two synths are QEMU counts from the perf scenarios (parasite-65c02 over
+ * master-idle, music5000-play and beebsid-play over mode7-idle, the synths
+ * rounded up); the faster 65C02s scale that figure by clock. The other
+ * parasites are still benchmark estimates, to be replaced as each gets a
+ * perf scenario. */
 static const bbc_addon_t k_addons[] = {
-    {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, ANY, 5500, 1},
-    {"tube.65c102", "65C102 4 MHz", BBC_ADDON_TUBE, MASTER, 7400, 1},
-    {"tube.65c02_8", "65C02 8 MHz", BBC_ADDON_TUBE, ANY, 14800, 1},
+    {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, ANY, 10300, 1},
+    {"tube.65c102", "65C102 4 MHz", BBC_ADDON_TUBE, MASTER, 13800, 1},
+    {"tube.65c02_8", "65C02 8 MHz", BBC_ADDON_TUBE, ANY, 27700, 1},
     {"tube.z80", "Z80 6 MHz", BBC_ADDON_TUBE, ANY, 2800, 1},
     {"tube.80186", "80186 10 MHz", BBC_ADDON_TUBE, MASTER, 2700, 2},
     {"tube.6809", "6809 2 MHz", BBC_ADDON_TUBE, ANY, 1100, 1},
     {"tube.arm2", "ARM2 8 MHz", BBC_ADDON_TUBE, ANY, 18000, 8},
     {"bus.jim_ram", "JIM RAM", BBC_ADDON_BUS, ANY, 0, 16},
     {"bus.harddisc", "Hard disc", BBC_ADDON_BUS, ANY, 0, 1},
-    {"bus.music5000", "Music 5000", BBC_ADDON_SYNTH, ANY, 1700, 1},
-    {"bus.beebsid", "BeebSID", BBC_ADDON_SYNTH, ANY, 1500, 1},
+    {"bus.music5000", "Music 5000", BBC_ADDON_SYNTH, ANY, 500, 1},
+    {"bus.beebsid", "BeebSID", BBC_ADDON_SYNTH, ANY, 500, 1},
 };
 
 #define COUNT ((int)(sizeof(k_addons) / sizeof(k_addons[0])))
