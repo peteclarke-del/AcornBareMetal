@@ -109,7 +109,7 @@ master/slave resolution, at most once every 10 s because negotiation takes a
 few seconds, and reports the link as up only once the MAC has been set up from
 a complete read of the PHY; one failed read on a link that is up does not drop
 it. The watchdog itself renegotiates the link once per outage, at the third
-DHCP restart, because bouncing the port makes a switch wait again before it
+DHCP restart and only when no frame has arrived, because bouncing the port makes a switch wait again before it
 forwards. `CmDNSPublisher::Announce` sends the
 published services again. Without the patch the watchdog still logs, and the
 code that needs it is compiled out (`CIRCLE_NET_WATCH`). Rebuild Circle with
@@ -174,8 +174,7 @@ off. When it is on the Pi brings up its network in a background task and
 serves the screen over VNC (RFB 3.3 to 3.8) on port 5900, through Wi-Fi when
 the card holds a network (WPA2-PSK), else through the USB Ethernet of the 3B+
 or the on-board Ethernet of the Pi 4, 5 and 500; `link = auto|ethernet|wifi`
-chooses (see [docs/network.md](network.md), which also covers setting
-up Wi-Fi and what is untested). Set `remote_password` (1
+chooses (see "Choosing the link" and "Setting up Wi-Fi" above). Set `remote_password` (1
 to 8 characters) to require VNC authentication; without one any viewer on
 the network gets in. The address comes from DHCP unless `ip`, `netmask`,
 `gateway` and `dns` are set, and the machine announces itself by mDNS as
@@ -192,7 +191,8 @@ A task watches the network device twice a second and logs every change: link
 up (with speed and duplex), the address with its mask, gateway, DNS and lease,
 and how long it took. While there is no address it restarts the DHCP exchange
 after 8, 16 and 32 s and every 30 s after that (once per outage, at the third
-restart, it also renegotiates the Ethernet link), and says "still waiting" every
+restart and only if no frame has arrived, it also renegotiates the Ethernet
+link), and says "still waiting" every
 10 s for the first minute and every 30 s after. When the address arrives a
 notice shows `Network up: 192.168.0.16, acorn.local` (kind `network`, so the
 notice settings apply), and a minute without a network gives one `Network
