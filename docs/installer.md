@@ -8,7 +8,7 @@ write itself is the command line's, so the two refuse the same things.
 
 | Page | Asks |
 | --- | --- |
-| Machine | The machine that starts at boot; only those with their boot ROM |
+| Machine | The machine that starts at boot, only those with their boot ROM; and the status bar (Off, On, Only on activity), passed as `--status-bar` only when it is not Off |
 | Remote display | VNC on or off, then the password and host name |
 | Network | Ethernet or Wi-Fi, then network name, passphrase and country; the Wi-Fi driver switch |
 | ROMs and discs | The ROM folder, the MMB file, and whether to reuse built kernels |

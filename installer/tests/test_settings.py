@@ -42,6 +42,17 @@ class Argv(unittest.TestCase):
         self.assertEqual(args.hostname, "acorn")
         self.assertFalse(args.no_build)
 
+    def test_status_bar_is_left_out_when_off(self) -> None:
+        argv = to_argv(good())
+        self.assertNotIn("--status-bar", argv)
+        self.assertIsNone(make_card.parse_args(argv).status_bar)
+
+    def test_status_bar_choices_reach_make_card(self) -> None:
+        for choice in ("on", "activity"):
+            argv = to_argv(good(status_bar=choice))
+            self.assertEqual(flag(argv, "--status-bar"), choice)
+            self.assertEqual(make_card.parse_args(argv).status_bar, choice)
+
     def test_remote_password_goes_in_a_file_not_the_arguments(self) -> None:
         s = good()
         with password_file(s) as path:

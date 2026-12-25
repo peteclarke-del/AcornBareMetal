@@ -6,7 +6,7 @@ from __future__ import annotations
 import dataclasses
 
 from . import devices
-from .settings import MACHINE_NAMES, Settings, problems
+from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings, problems
 
 # Pages the user fills in, in order. The summary, the working page and the
 # done page follow them.
@@ -77,6 +77,7 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
     """What the card will hold, as label and value rows. Passwords are not
     shown."""
     rows = [("Machine", MACHINE_NAMES.get(s.machine or "", s.machine or ""))]
+    rows.append(("Status bar", STATUS_BAR_NAMES.get(s.status_bar, s.status_bar)))
     if s.remote:
         rows.append(("Remote display",
                      f"on, host {s.hostname or 'acorn'}, "

@@ -39,6 +39,13 @@ HELP_TOPICS = (
                 "are present are listed. The others stay on the card and can "
                 "be chosen from the emulator's menu.",
             )),
+            HelpSection("Status bar", (
+                "A row of lights along the bottom of the screen: power, the "
+                "lock keys, each drive with its track, the tape, the SD card "
+                "and the speed. Off by default. On keeps it up; Only on "
+                "activity shows it while a drive, the tape or the card is "
+                "busy. It can be changed later from the menu.",
+            )),
         ),
     ),
     HelpTopic(

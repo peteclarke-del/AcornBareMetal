@@ -23,9 +23,17 @@ MACHINE_NAMES = {
 }
 
 
+STATUS_BAR_NAMES = {
+    "off": "Off",
+    "on": "On",
+    "activity": "Only on activity",
+}
+
+
 @dataclasses.dataclass
 class Settings:
     machine: str | None = None
+    status_bar: str = "off"
     remote: bool = True
     password: str = ""
     hostname: str = "acorn"
@@ -57,6 +65,8 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
     argv = ["--no-prompt", "--image", str(s.image)]
     if s.machine:
         argv += ["--machine", s.machine]
+    if s.status_bar != "off":
+        argv += ["--status-bar", s.status_bar]
     argv += ["--remote", "on" if s.remote else "off"]
     if s.remote:
         if s.password and password_file is not None:

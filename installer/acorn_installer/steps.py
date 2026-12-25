@@ -18,7 +18,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
 from .devices import Disk, offered, refused  # noqa: E402
-from .settings import MACHINE_NAMES, Settings  # noqa: E402
+from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings  # noqa: E402
 
 DRIVER_NOTE = (
     "For your own use only. Circle's Wi-Fi driver is GPL-2-only, so a card "
@@ -114,6 +114,7 @@ class MachinePage(StepPage):
     def __init__(self, settings, on_change, machines: list[str]) -> None:
         self.machines = machines
         self.radios: dict[str, Gtk.CheckButton] = {}
+        self.status_choices = list(STATUS_BAR_NAMES)
         super().__init__(settings, on_change)
 
     def build(self) -> None:
@@ -141,18 +142,32 @@ class MachinePage(StepPage):
             row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
             group.add(row)
         self.add(group)
+        screen = Adw.PreferencesGroup(title="Screen")
+        self.status_row = Adw.ComboRow(
+            title="Status bar",
+            subtitle="A row of lights along the bottom of the screen: "
+                     "power, lock keys, drives, tape and the SD card.",
+            model=Gtk.StringList.new(list(STATUS_BAR_NAMES.values())))
+        self.status_row.connect("notify::selected", self.changed)
+        screen.add(self.status_row)
+        self.add(screen)
 
     def sync_from_settings(self) -> None:
         was, self._loading = self._loading, True
         radio = self.radios.get(self.settings.machine or "")
         if radio is not None:
             radio.set_active(True)
+        if self.settings.status_bar in self.status_choices:
+            self.status_row.set_selected(
+                self.status_choices.index(self.settings.status_bar))
         self._loading = was
 
     def read_widgets(self) -> None:
         for machine, radio in self.radios.items():
             if radio.get_active():
                 self.settings.machine = machine
+        self.settings.status_bar = self.status_choices[
+            self.status_row.get_selected()]
 
 
 class RemotePage(StepPage):

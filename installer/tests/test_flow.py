@@ -62,6 +62,13 @@ class FlowTests(unittest.TestCase):
         self.assertNotIn("secret", text)
         self.assertNotIn("hunter22", text)
 
+    def test_summary_names_the_status_bar(self) -> None:
+        s = Settings(machine="modelb", to_image=True)
+        self.assertEqual(dict(flow.summary(s, None))["Status bar"], "Off")
+        s.status_bar = "activity"
+        self.assertEqual(dict(flow.summary(s, None))["Status bar"],
+                         "Only on activity")
+
     def test_summary_for_an_image(self) -> None:
         s = Settings(machine="modelb", to_image=True, wifi_driver=False,
                      image=pathlib.Path("/x/card.img"))
