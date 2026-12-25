@@ -387,6 +387,14 @@ void acorn_machine_tape_rewind(acorn_machine_t *m)
     }
 }
 
+int acorn_machine_tape_note(const acorn_machine_t *m, unsigned index,
+                            unsigned *chunk_id)
+{
+    return tape_src_note(EITHER(m, bbc_machine_tape(m->bbc),
+                                elk_machine_tape(m->elk)),
+                         index, chunk_id);
+}
+
 int acorn_machine_tape_position(const acorn_machine_t *m,
                                 acorn_tape_position_t *out)
 {

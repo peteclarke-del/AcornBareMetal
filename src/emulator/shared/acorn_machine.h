@@ -119,6 +119,11 @@ const uint8_t *acorn_machine_tape_saved(const acorn_machine_t *machine,
                                         size_t *len);
 void acorn_machine_tape_saved_done(acorn_machine_t *machine);
 
+/* UEF chunk ids the tape in the deck uses that were skipped, one entry per
+ * id; returns 0 past the last. */
+int acorn_machine_tape_note(const acorn_machine_t *machine, unsigned index,
+                            unsigned *chunk_id);
+
 /* Where the tape is: 16 MHz ticks played and in all, and the data block
  * counter (UEF only). Returns 0 when no tape is in. */
 typedef struct

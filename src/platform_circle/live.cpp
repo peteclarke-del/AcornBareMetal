@@ -1327,6 +1327,9 @@ static int load_tape(const char *path, char *err, size_t cap)
         bbc_snprintf(err, cap, "%s: %s", why, path);
         return -1;
     }
+    for (unsigned i = 0, id; acorn_machine_tape_note(s_machine, i, &id); i++) {
+        log_notice(BBC_NOTICE_DISC, "live: tape chunk &%04X skipped", id);
+    }
     return 0;
 }
 
