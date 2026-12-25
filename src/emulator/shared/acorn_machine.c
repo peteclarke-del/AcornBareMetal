@@ -300,14 +300,20 @@ size_t acorn_machine_take_audio_stereo(acorn_machine_t *m, int16_t *lr,
     size_t n = cap < (size_t)CHUNK ? cap : (size_t)CHUNK;
 
     n = acorn_machine_take_audio(m, mono, n);
+    if (bus == NULL || !bus1m_has_audio(bus))
+    {
+        /* Nothing to add: the machine's mono sound on both sides. */
+        for (size_t i = 0; i < n; i++)
+        {
+            lr[2 * i] = lr[2 * i + 1] = mono[i];
+        }
+        return n;
+    }
     for (size_t i = 0; i < n; i++)
     {
         mix[2 * i] = mix[2 * i + 1] = mono[i];
     }
-    if (bus != NULL && bus1m_has_audio(bus))
-    {
-        bus1m_audio(bus, mix, (unsigned)n);
-    }
+    bus1m_audio(bus, mix, (unsigned)n);
     for (size_t i = 0; i < 2 * n; i++)
     {
         lr[i] = (int16_t)(mix[i] > 32767 ? 32767 : mix[i] < -32768 ? -32768

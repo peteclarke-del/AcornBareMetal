@@ -243,7 +243,7 @@ SCENARIOS = [
              settings=HOST_PI4 + "[modelb]\nbus_music5000 = on\n"),
     Scenario("beebsid-play", "Model B with BeebSID playing a note while "
              "BASIC counts", BEEBSID_PROGRAM,
-             settings=HOST_PI4 + "[modelb]\nbus_beebsid = on\n"),
+             moving=False, settings=HOST_PI4 + "[modelb]\nbus_beebsid = on\n"),
     Scenario("parasite-65c02", "Master 128 with a 65C02 second processor at "
              "the BASIC prompt", machine="master128", warm=150, moving=False,
              settings=HOST_PI4 + "[master128]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
