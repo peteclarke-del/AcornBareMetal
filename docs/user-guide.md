@@ -114,7 +114,7 @@ GTK 4 and libadwaita.
 
 ![The confirmation before a card is erased](images/installer-confirm.png)
 
-## Testing on a Pi 4 and a Pi 500
+## First boot
 
 1. Find the card with `tools/make_card.py --list`, then build and write it:
    `tools/make_card.py --device /dev/sdX` (not under sudo; it asks for your
@@ -127,15 +127,16 @@ GTK 4 and libadwaita.
    network must be WPA2-PSK, 2.4 or 5 GHz; not WPA3-only, and not one that
    requires protected management frames.
 3. Connect a display to HDMI0, the socket beside the USB-C power input, and
-   power up. The Pi 4 is forced to 720p50 (`hdmi_group=1`, `hdmi_mode=19`);
-   a TV takes that, some PC monitors show nothing, and then those two lines
-   in `config.txt` can go. The Pi 5 and 500 use the display's own mode.
-4. Nothing is drawn at boot. Point a VNC viewer at `<hostname>.local:5900`
-   (`acorn.local` by default), or at the address in the router's lease list
-   (host `acorn`), or at the one the menu shows on the Display and remote
-   page. Enter the password if you set one.
+   power up. `config.txt` asks for 720p50 (`hdmi_group=1`, `hdmi_mode=19`) on
+   every board; a TV takes that, some PC monitors show nothing, and then those
+   two lines in `config.txt` can go.
+4. The owl boot screen shows for at least four seconds, then the machine
+   starts. To use the remote display, point a VNC viewer at
+   `<hostname>.local:5900` (`acorn.local` by default), or at the address in the
+   router's lease list (host `acorn`), or at the one the menu shows on the
+   Display and remote page. Enter the password if you set one.
 5. F11 opens the menu; it needs a USB keyboard, which on the Pi 500 is
-   behind its RP1 USB controller (untested). The Pi 500 has not been tried.
+   behind its RP1 USB controller (untested).
 
 A Pi with no cable and no Wi-Fi network still boots; the remote display
 starts when the link comes up. The card is built with the GPL-2-only Wi-Fi
@@ -454,12 +455,13 @@ Tested so far:
 - The Pi 3 kernel runs the whole machine, menu and remote display in QEMU's
   `raspi3b` (`make qemu-menu`, `make qemu-vnc`).
 
-Not tested on a board: the Pi 4 and the Pi 5 or 500 picture, sound, USB
-keyboard, SD card, Ethernet and clock; the Pi 5's 50 Hz output (Circle's Pi 5
-frame buffer is limited and the firmware may choose its own display mode,
-which would leave the picture at the display's refresh rate); and the
-`[pi500]` and `[pi5]` filters picking `kernel_2712.img` on a Pi 500. Circle
-lists the Pi 500 as untested.
+The Pi 4 is the only board tried on hardware. Not tried on a board: the
+Pi 3B+, and the Pi 5 or 500 (picture, sound, USB keyboard, SD card, Ethernet
+and clock). The Pi 5's 50 Hz output is untested: Circle's Pi 5 frame buffer is
+limited and the firmware may choose its own display mode, which would leave the
+picture at the display's refresh rate. The `[pi500]` and `[pi5]` filters
+picking `kernel_2712.img` on a Pi 500 are untested too; Circle lists the
+Pi 500 as untested.
 
 ## ROMs and the card contents
 
