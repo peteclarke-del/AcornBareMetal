@@ -19,6 +19,7 @@ from typing import Iterable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import make_mmb  # noqa: E402
+import make_tapes  # noqa: E402
 
 SCHEMA = 1
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -3009,6 +3010,17 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="ascii", newline="\n")
         data = path.read_bytes()
+        assets[name] = {
+            "path": rel,
+            "kind": "tape",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    for fname, data in make_tapes.build_all().items():
+        name = "tape_" + fname.replace(".", "_")
+        rel = f"media/tape/{fname}"
+        path = output / rel
+        path.write_bytes(data)
         assets[name] = {
             "path": rel,
             "kind": "tape",

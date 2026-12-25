@@ -21,6 +21,15 @@ cartridge_pair_32k_rom
 cartridge_romfs_rom
 cassette_1200hz_capture
 cassette_bad_crc_capture
+tape_tone_byte_uef
+tape_tone_byte_gz_uef
+tape_tone_byte_csw
+tape_hello_uef
+tape_hello_gz_uef
+tape_hello_300_uef
+tape_hello_v1_csw
+tape_hello_v2z_csw
+tape_hello_300_csw
 dfs_blank_80t_disc
 adfs_blank_l_disc
 synthetic_mmb

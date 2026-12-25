@@ -38,6 +38,15 @@ EXPECTED_SIZES = {
     "cartridge_romfs_rom": (16384, "rom"),
     "cassette_1200hz_capture": (None, "tape"),
     "cassette_bad_crc_capture": (None, "tape"),
+    "tape_tone_byte_uef": (None, "tape"),
+    "tape_tone_byte_gz_uef": (None, "tape"),
+    "tape_tone_byte_csw": (None, "tape"),
+    "tape_hello_uef": (None, "tape"),
+    "tape_hello_gz_uef": (None, "tape"),
+    "tape_hello_300_uef": (None, "tape"),
+    "tape_hello_v1_csw": (None, "tape"),
+    "tape_hello_v2z_csw": (None, "tape"),
+    "tape_hello_300_csw": (None, "tape"),
     "dfs_blank_80t_disc": (204800, "floppy"),
     "adfs_blank_l_disc": (655360, "floppy"),
     "synthetic_mmb": (8192 + 4 * 204800, "mmc"),
@@ -175,7 +184,7 @@ class SyntheticFixturesTest(unittest.TestCase):
             self.assertEqual(entry["sha256"],
                              hashlib.sha256(data).hexdigest(), name)
             if expected_kind == "tape":
-                self.assertTrue(path.name.endswith(".cass"), name)
+                self.assertTrue(path.suffix in (".cass", ".uef", ".csw"), name)
 
     def test_rom_headers_and_mode_blocks(self) -> None:
         for name, expected_halves in EXPECTED_TITLES.items():

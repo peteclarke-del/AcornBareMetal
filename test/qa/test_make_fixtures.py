@@ -35,6 +35,8 @@ class MakeFixturesTargetTest(unittest.TestCase):
                          root / "tools" / "build_synthetic_fixtures.py")
             shutil.copy2(REPO_ROOT / "tools" / "make_mmb.py",
                          root / "tools" / "make_mmb.py")
+            shutil.copy2(REPO_ROOT / "tools" / "make_tapes.py",
+                         root / "tools" / "make_tapes.py")
             shutil.copy2(
                 MANIFEST,
                 root / "test" / "manifests" / "synthetic-assets.txt",
