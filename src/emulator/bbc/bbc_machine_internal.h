@@ -11,6 +11,9 @@
 #include "i8271.h"
 #include "keyq.h"
 
+/* Host cycles between catch-ups of the parasite. */
+#define BBC_TUBE_STEP 16u
+
 /* Pending key events; the ring keeps one slot free. */
 #define BBC_KEY_EVENTS 4096u
 #include "mmc_volume.h"
@@ -19,6 +22,7 @@
 #include "tape.h"
 #include "tape_src.h"
 #include "tape_write.h"
+#include "tube_run.h"
 #include "via6522.h"
 #include "wd1770.h"
 
@@ -191,6 +195,9 @@ struct bbc_machine
     int prev_fetch_hazel;
     int prev_fetch_paged;
     uint64_t cycles;
+    tube_t *tube;              /* fitted by the caller, not owned */
+    uint32_t tube_due;         /* host cycles to the next parasite catch-up */
+    uint8_t tube_internal;     /* Master: the Tube answers when ITU is set */
     int main_row;
     int main_col;
     int lynne_row;
@@ -333,5 +340,16 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr);
 /* &FE00-&FEFF as the CPU would read it, changing nothing, on any model. */
 uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr);
 void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value);
+
+
+/* The Tube answers the host at &FEE0-&FEE7. A Master has an internal and an
+ * external one: ACCCON bit 4 (ITU) picks which, and the fitted Tube answers
+ * when that matches its kind. */
+static inline int bbc_tube_visible(const bbc_machine_t *m)
+{
+    return m->tube != NULL &&
+           (m->model != BBC_MODEL_MASTER128 ||
+            ((m->acccon & 0x10u) != 0u) == (m->tube_internal != 0u));
+}
 
 #endif

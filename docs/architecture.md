@@ -712,9 +712,12 @@ sound and filing systems while the coprocessor runs a language or program.
 
 ### 4.3 Coprocessor choices
 
-- **65C102:** reuse the proven 65C102 approach from PiTubeDirect (65tube or its
-  lib6502 C core) inside a Tube endpoint. These are known to boot Tube
-  software on Pi hardware.
+- **65C02 and 65C102:** run on qe6502 in its WDC model, one bus cycle per
+  tick, behind the Tube ULA model in `src/emulator/shared/tube_ula.c`. The
+  parasite sees 64 KB of RAM, the ULA at `&FEF8-&FEFF` and a 2 KB boot ROM at
+  `&F800` until its first access to the ULA. `tube_run.c` ties the parasite's
+  clock (3 MHz for the 6502 second processor, 4 MHz for the 65C102) to the
+  host's 2 MHz cycle count.
 - **80186:** reuse the 80x86 core used by PiTubeDirect's 80x86 coprocessor
   (Faux86/Fake86 lineage, known to run DOS Plus and GEM). It has the 80186
   instruction set and enough integrated peripherals for the Master 512 ROM.

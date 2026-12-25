@@ -20,6 +20,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_board.c \
 	src/frontend/bbc_host.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
+	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_run.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
 	src/emulator/electron/elk_timing.c \
@@ -133,6 +134,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
+	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_run.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 

@@ -10,6 +10,7 @@
 #include "bbc_video.h"
 #include "tape_src.h"
 #include "mmc_volume.h"
+#include "tube_run.h"
 
 #define BBC_MACHINE_ROM_SIZE 16384u
 #define BBC_MACHINE_SYSTEM_ROM_SIZE (8u * BBC_MACHINE_ROM_SIZE)
@@ -66,6 +67,10 @@ void bbc_machine_destroy(bbc_machine_t *machine);
 
 /* Select the machine before loading ROMs. A new machine is a Master 128. */
 void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model);
+/* Fit a Tube. The caller owns it. A Master has an internal and an external
+ * Tube; internal says which kind this is. NULL removes it. */
+void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal);
+tube_t *bbc_machine_tube(const bbc_machine_t *machine);
 /* Main RAM size: 16 or 32 on the Model B, 64 or 128 on the B+. Call after
  * the model is set and before the ROMs are loaded. */
 void bbc_machine_set_ram_kb(bbc_machine_t *machine, int kb);

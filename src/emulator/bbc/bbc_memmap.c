@@ -56,6 +56,10 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     {
         return bbc_via_read(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
     }
+    if (addr >= 0xFEE0u && addr <= 0xFEE7u && bbc_tube_visible(m))
+    {
+        return tube_host_read(m->tube, addr & 7u, m->cycles, 1);
+    }
     return 0xFFu;
 }
 
@@ -114,6 +118,10 @@ static uint8_t master_sheila_peek(const bbc_machine_t *m, uint16_t addr)
     {
         return bbc_via_peek(m, &m->uservia, (uint8_t)(addr - 0xFE60u), 1);
     }
+    if (addr >= 0xFEE0u && addr <= 0xFEE7u && bbc_tube_visible(m))
+    {
+        return tube_ula_host_read(&m->tube->ula, addr & 7u, 0);
+    }
     return 0xFFu;
 }
 
@@ -143,6 +151,10 @@ uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr)
         return bbc_via_peek(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
     case 0xFE60u:
         return bbc_via_peek(m, &m->uservia, (uint8_t)(addr & 0x0Fu), 1);
+    case 0xFEE0u:
+        return addr < 0xFEE8u && m->tube != NULL
+                   ? tube_ula_host_read(&m->tube->ula, addr & 7u, 0)
+                   : 0xFEu;
     default:
         return 0xFEu;
     }
@@ -211,5 +223,9 @@ void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     {
         bbc_via_write(m, &m->uservia, (uint8_t)(addr - 0xFE60u), value, 1);
         return;
+    }
+    if (addr >= 0xFEE0u && addr <= 0xFEE7u && bbc_tube_visible(m))
+    {
+        tube_host_write(m->tube, addr & 7u, value, m->cycles);
     }
 }

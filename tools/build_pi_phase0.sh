@@ -202,6 +202,10 @@ OBJS := \\
 	src/emulator/bbc/i8271.o \\
 	src/emulator/shared/via6522.o \\
 	src/emulator/shared/keyq.o \\
+	src/emulator/shared/tube_ula.o \\
+	src/emulator/shared/tube_cpu.o \\
+	src/emulator/shared/tube_65c02.o \\
+	src/emulator/shared/tube_run.o \\
 	src/emulator/shared/wd1770.o \\
 	src/emulator/shared/sdcard.o \\
 	src/emulator/shared/mmc_volume.o \\

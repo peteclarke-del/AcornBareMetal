@@ -175,6 +175,73 @@ static void test_io_peek(acorn_kind_t kind, bbc_model_t model)
     acorn_machine_destroy(b);
 }
 
+/* A machine with no system ROM runs a program placed in RAM; run it for a
+ * fixed number of cycles and report where the PC is. */
+static uint16_t pc_after(acorn_machine_t *m, uint16_t addr, unsigned cycles)
+{
+    uint8_t prog[27];
+    unsigned n = 0;
+
+    /* LDA addr, eight times, then JMP back to the start. */
+    for (int i = 0; i < 8; i++)
+    {
+        prog[n++] = 0xAD;
+        prog[n++] = (uint8_t)addr;
+        prog[n++] = (uint8_t)(addr >> 8);
+    }
+    prog[n++] = 0x4C;
+    prog[n++] = 0x00;
+    prog[n++] = 0x04;
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0x0400, prog, n) == 0);
+    CHECK(acorn_machine_set_reg(m, ACORN_REG_PC, 0x0400) == 0);
+    acorn_machine_run_cycles(m, cycles);
+    return acorn_machine_pc(m);
+}
+
+static void test_tube_fit(bbc_model_t model)
+{
+    acorn_machine_t *m = make_io_machine(ACORN_BBC, model);
+    tube_t *t = tube_create(&tube_def_65c02, NULL, TUBE_RUN_SAME);
+    uint8_t v;
+    uint8_t probe = 0x80 | 0x3f;
+    uint8_t acccon;
+    int ext = model == BBC_MODEL_MASTER128;
+
+    CHECK(t != NULL);
+    CHECK(acorn_machine_tube(m) == NULL);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFEE0, &v, 1) == 0);
+    CHECK(v >= 0xFE);
+    acorn_machine_set_tube(m, t, 0);
+    CHECK(acorn_machine_tube(m) == t);
+
+    /* The MOS probe: set every control bit, read them back. */
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFEE0, &probe, 1) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFEE0, &v, 1) == 0);
+    CHECK((v & 0x3f) == 0x3f);
+
+    /* A Tube access costs what a VIA access costs. */
+    {
+        uint16_t via = pc_after(m, 0xFE4D, 300);
+        uint16_t tube = pc_after(m, 0xFEE1, 300);
+        CHECK(via == tube);
+    }
+
+    /* A Master's internal Tube answers only with ACCCON bit 4 set. */
+    if (ext)
+    {
+        acorn_machine_set_tube(m, t, 1);
+        CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFEE0, &v, 1) == 0);
+        CHECK(v >= 0xFE);
+        acccon = 0x10;
+        CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFE34, &acccon, 1) == 0);
+        CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFEE0, &v, 1) == 0);
+        CHECK((v & 0x3f) == 0x3f);
+    }
+    acorn_machine_set_tube(m, NULL, 0);
+    acorn_machine_destroy(m);
+    tube_destroy(t);
+}
+
 int main(void)
 {
     test_bbc();
@@ -188,6 +255,9 @@ int main(void)
     test_io_peek(ACORN_BBC, BBC_MODEL_BPLUS);
     test_io_peek(ACORN_BBC, BBC_MODEL_MASTER128);
     test_io_peek(ACORN_ELECTRON, BBC_MODEL_B);
+    test_tube_fit(BBC_MODEL_B);
+    test_tube_fit(BBC_MODEL_BPLUS);
+    test_tube_fit(BBC_MODEL_MASTER128);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

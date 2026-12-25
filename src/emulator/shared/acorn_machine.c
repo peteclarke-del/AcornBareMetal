@@ -272,6 +272,19 @@ void acorn_machine_set_ram_kb(acorn_machine_t *m, int kb)
     }
 }
 
+void acorn_machine_set_tube(acorn_machine_t *m, tube_t *tube, int internal)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_tube(m->bbc, tube, internal);
+    }
+}
+
+tube_t *acorn_machine_tube(const acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_tube(m->bbc) : NULL;
+}
+
 uint16_t acorn_machine_nv_banks(const acorn_machine_t *m)
 {
     return m->kind == ACORN_BBC ? bbc_machine_nv_banks(m->bbc)

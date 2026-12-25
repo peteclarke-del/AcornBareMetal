@@ -388,6 +388,10 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
         return bbc_via_read(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
     case 0xFE60u:
         return bbc_via_read(m, &m->uservia, (uint8_t)(addr & 0x0Fu), 1);
+    case 0xFEE0u:
+        return addr < 0xFEE8u && m->tube != NULL
+                   ? tube_host_read(m->tube, addr & 7u, m->cycles, 1)
+                   : 0xFEu;
     default:
         return 0xFEu;
     }
@@ -513,6 +517,12 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     case 0xFE80u:
     case 0xFE90u:
         i8271_write(&m->fdc, addr & 7u, value, m->cycles);
+        return;
+    case 0xFEE0u:
+        if (addr < 0xFEE8u && m->tube != NULL)
+        {
+            tube_host_write(m->tube, addr & 7u, value, m->cycles);
+        }
         return;
     default:
         return;
@@ -796,7 +806,9 @@ static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m)
     if ((m->uservia.ifr & m->uservia.ier & 0x7Fu) != 0u ||
         (m->sysvia.ifr & m->sysvia.ier & 0x7Fu) != 0u ||
         bbc_acia_irq(m) != 0 ||
-        (m->model == BBC_MODEL_MASTER128 && (m->acccon & 0x80u) != 0u))
+        (m->model == BBC_MODEL_MASTER128 && (m->acccon & 0x80u) != 0u) ||
+        (m->tube != NULL && bbc_tube_visible(m) &&
+         tube_ula_host_irq(&m->tube->ula) != 0))
     {
         level = 1;
     }
@@ -838,6 +850,11 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m)
     bbc_key_events_tick(m);
     bbc_serial_rx_tick(m);
     fdc_tick(m);
+    if (m->tube != NULL && --m->tube_due == 0u)
+    {
+        m->tube_due = BBC_TUBE_STEP;
+        tube_run_to(m->tube, m->cycles);
+    }
     if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
     {
         m->sysvia.ifr |= 0x02u;
@@ -972,6 +989,22 @@ void bbc_machine_destroy(bbc_machine_t *machine)
         tape_writer_free(&machine->tape_wr);
     }
     free(machine);
+}
+
+void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal)
+{
+    machine->tube = tube;
+    machine->tube_internal = (uint8_t)(internal != 0);
+    machine->tube_due = BBC_TUBE_STEP;
+    if (tube != NULL)
+    {
+        tube_rebase(tube, machine->cycles);
+    }
+}
+
+tube_t *bbc_machine_tube(const bbc_machine_t *machine)
+{
+    return machine->tube;
 }
 
 void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model)
@@ -1247,6 +1280,11 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
         machine->cycles = 0;
+        if (machine->tube != NULL)
+        {
+            tube_reset(machine->tube);
+            tube_rebase(machine->tube, 0);
+        }
         sn76489_reset(&machine->sound);
         machine->sound_cycles = 0;
         machine->main_row = 0;
