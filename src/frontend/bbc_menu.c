@@ -648,12 +648,6 @@ void bbc_menu_set_drive(bbc_menu_t *menu, int drive,
     }
 }
 
-void bbc_menu_set_tape(bbc_menu_t *menu, const char *path)
-{
-    set_text(menu->edit.tape, BBC_CONFIG_PATH_MAX, path);
-    set_text(menu->running.tape, BBC_CONFIG_PATH_MAX, path);
-}
-
 void bbc_menu_set_mmb(bbc_menu_t *menu, const bbc_config_mmb_t *now)
 {
     set_text(menu->edit.mmb.path, BBC_CONFIG_PATH_MAX, now->path);
