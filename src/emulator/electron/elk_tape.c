@@ -15,12 +15,14 @@
 void elk_tape_init(elk_tape_t *t)
 {
     memset(t, 0, sizeof(*t));
+    tape_writer_init(&t->wr);
 }
 
 void elk_tape_free(elk_tape_t *t)
 {
     tape_src_close(t->src);
     tape_edges_free(&t->out);
+    tape_writer_free(&t->wr);
     memset(t, 0, sizeof(*t));
 }
 
@@ -175,10 +177,14 @@ void elk_tape_tx_write(elk_tape_t *t, uint8_t value)
 
 /* Next bit to send: the frame being shifted, else the holding register as a
  * new frame, else idle high tone. */
-static int next_bit(elk_tape_t *t, unsigned *ev)
+static int next_bit(elk_tape_t *t, unsigned *ev, int motor)
 {
     if (t->tx_bits == 0u && t->tx_hold_full != 0)
     {
+        if (motor != 0)
+        {
+            tape_writer_frame(&t->wr, t->tx_hold, 8, 0, 1);
+        }
         t->tx_frame = ((unsigned)t->tx_hold << 1) | 0x200u;
         t->tx_bits = 10u;
         t->tx_hold_full = 0;
@@ -191,6 +197,10 @@ static int next_bit(elk_tape_t *t, unsigned *ev)
         t->tx_frame >>= 1;
         t->tx_bits--;
         return bit;
+    }
+    if (motor != 0)
+    {
+        tape_writer_idle(&t->wr, 1);
     }
     return 1;
 }
@@ -212,7 +222,7 @@ unsigned elk_tape_tx_tick(elk_tape_t *t, int motor)
         }
         if (t->tx_halves == 0u)
         {
-            t->tx_bit = next_bit(t, &ev);
+            t->tx_bit = next_bit(t, &ev, motor);
             t->tx_halves = t->tx_bit != 0 ? 4u : 2u;
         }
         t->tx_halves--;
@@ -235,4 +245,23 @@ const uint64_t *elk_tape_output(const elk_tape_t *t, size_t *count,
     *initial_level = t->out_level0;
     *duration = t->out_time;
     return t->out.v;
+}
+
+void elk_tape_motor(elk_tape_t *t, int motor)
+{
+    if (motor == 0 && t->motor_was != 0)
+    {
+        tape_writer_stop(&t->wr);
+    }
+    t->motor_was = motor;
+}
+
+const uint8_t *elk_tape_saved(const elk_tape_t *t, size_t *len)
+{
+    return tape_writer_chunks(&t->wr, len);
+}
+
+void elk_tape_saved_done(elk_tape_t *t)
+{
+    tape_writer_clear(&t->wr);
 }

@@ -889,9 +889,12 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         return parse_eject(cursor, step, line, err, errcap);
     }
     if (strcmp(command, "capture_tape") == 0 ||
+        strcmp(command, "capture_uef") == 0 ||
         strcmp(command, "replay_tape") == 0) {
         step->kind = strcmp(command, "capture_tape") == 0
                          ? BBC_SCENARIO_STEP_CAPTURE_TAPE
+                     : strcmp(command, "capture_uef") == 0
+                         ? BBC_SCENARIO_STEP_CAPTURE_UEF
                          : BBC_SCENARIO_STEP_REPLAY_TAPE;
         if (take_named(&cursor, step->name, "capture name", line, err,
                        errcap) != 0) {

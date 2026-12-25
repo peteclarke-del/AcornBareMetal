@@ -110,6 +110,11 @@ void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
                           size_t size, char *err, size_t errcap);
 void bbc_machine_tape_rewind(bbc_machine_t *machine);
+/* UEF chunks of what was sent to the cassette port since the last
+ * saved_done, once the motor has stopped; NULL when there are none. */
+const uint8_t *bbc_machine_tape_saved(const bbc_machine_t *machine,
+                                      size_t *len);
+void bbc_machine_tape_saved_done(bbc_machine_t *machine);
 const tape_src_t *bbc_machine_tape(const bbc_machine_t *machine);
 /* Sector image layouts: DFS is FM with 10 sectors a track (.ssd, .dsd),
  * ADFS MFM with 16 (.adf, .adl). The Model B 8271 reads DFS only. */

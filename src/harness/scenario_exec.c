@@ -3,6 +3,7 @@
 #include "bbc_config.h"
 
 #include "acorn_machine.h"
+#include "tape_file.h"
 #include "elk_exp.h"
 #include "format.h"
 #include "platform.h"
@@ -137,6 +138,52 @@ static void destroy_machine(acorn_machine_t *machine)
     }
 }
 
+/* The slot a capture called name goes in: its own, else a free one. */
+static size_t tape_slot(const char *name)
+{
+    for (size_t i = 0; i < TAPE_CAPTURE_MAX; i++)
+    {
+        if (scenario_tapes[i].text == NULL ||
+            strcmp(scenario_tapes[i].name, name) == 0)
+        {
+            return i;
+        }
+    }
+    return TAPE_CAPTURE_MAX;
+}
+
+/* Keep what the program saved as a blank UEF with the new chunks added. */
+static int capture_uef(const acorn_machine_t *machine, const char *name)
+{
+    size_t slot = tape_slot(name);
+    size_t chunks_len;
+    const uint8_t *chunks = acorn_machine_tape_saved(machine, &chunks_len);
+    uint8_t *blank;
+    uint8_t *file;
+    size_t blank_len;
+    size_t file_len;
+    int rc;
+
+    if (slot == TAPE_CAPTURE_MAX || chunks == NULL ||
+        tape_file_blank(&blank, &blank_len) != TAPE_FILE_OK)
+    {
+        return -1;
+    }
+    rc = tape_file_append(blank, blank_len, chunks, chunks_len, &file,
+                          &file_len);
+    free(blank);
+    if (rc != TAPE_FILE_OK)
+    {
+        return -1;
+    }
+    free(scenario_tapes[slot].text);
+    scenario_tapes[slot].text = (char *)file;
+    scenario_tapes[slot].len = file_len;
+    (void)bbc_snprintf(scenario_tapes[slot].name,
+                       sizeof(scenario_tapes[slot].name), "%s", name);
+    return 0;
+}
+
 static int capture_tape(const acorn_machine_t *machine, const char *name)
 {
     size_t count;
@@ -144,19 +191,11 @@ static int capture_tape(const acorn_machine_t *machine, const char *name)
     uint64_t duration;
     const uint64_t *edges =
         acorn_machine_tape_output(machine, &count, &level, &duration);
-    size_t slot = TAPE_CAPTURE_MAX;
+    size_t slot = tape_slot(name);
     size_t cap = 160u + count * 24u;
     size_t len;
     char *text;
 
-    for (size_t i = 0; i < TAPE_CAPTURE_MAX && slot == TAPE_CAPTURE_MAX; i++)
-    {
-        if (scenario_tapes[i].text == NULL ||
-            strcmp(scenario_tapes[i].name, name) == 0)
-        {
-            slot = i;
-        }
-    }
     text = slot < TAPE_CAPTURE_MAX ? (char *)malloc(cap) : NULL;
     if (text == NULL)
     {
@@ -1204,6 +1243,16 @@ static bbc_scenario_exec_result_t run_step(
             (void)bbc_snprintf(detail, detail_cap,
                                "step %zu (capture_tape): cannot keep %s",
                                index + 1, step->name);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        return BBC_SCENARIO_EXEC_PASS;
+
+    case BBC_SCENARIO_STEP_CAPTURE_UEF:
+        if (capture_uef(machine, step->name) != 0)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (capture_uef): nothing saved",
+                               index + 1);
             return BBC_SCENARIO_EXEC_FAIL;
         }
         return BBC_SCENARIO_EXEC_PASS;

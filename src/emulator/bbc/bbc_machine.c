@@ -293,6 +293,10 @@ void bbc_ula_write(bbc_machine_t *m, uint8_t value)
         m->tape_out_next_u = 0;
         m->tape_out_recorded = 1;
     }
+    if (m->cassette_motor == 0 && motor_was != 0)
+    {
+        tape_writer_stop(&m->tape_wr);
+    }
     if (m->cassette_motor == 0 || (value & 0x40u) != 0u)
     {
         m->tape_high_run = 0;
@@ -943,6 +947,7 @@ bbc_machine_t *bbc_machine_create(void)
         return NULL;
     }
     user_port_reset(m);
+    tape_writer_init(&m->tape_wr);
     keyq_init(&m->keyq, m->keyq_ev, BBC_KEY_EVENTS, BBC_KEY_EVENTS - 1u);
     m->language_slot = 0;
     m->serial_cts = 1;
@@ -964,6 +969,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
         free(machine->aqr[1].store);
         tape_src_close(machine->tape_src);
         tape_edges_free(&machine->tape_out);
+        tape_writer_free(&machine->tape_wr);
     }
     free(machine);
 }
@@ -1075,6 +1081,17 @@ int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
     machine->tape_attached = src != NULL;
     tape_reset(machine);
     return 0;
+}
+
+const uint8_t *bbc_machine_tape_saved(const bbc_machine_t *machine,
+                                      size_t *len)
+{
+    return tape_writer_chunks(&machine->tape_wr, len);
+}
+
+void bbc_machine_tape_saved_done(bbc_machine_t *machine)
+{
+    tape_writer_clear(&machine->tape_wr);
 }
 
 void bbc_machine_tape_rewind(bbc_machine_t *machine)
@@ -1192,6 +1209,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         memset(machine->key_down_at, 0, sizeof(machine->key_down_at));
         machine->key_live_due = 0;
         machine->cassette_motor = 0;
+        tape_writer_stop(&machine->tape_wr);
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));
         machine->acia_control = 0;

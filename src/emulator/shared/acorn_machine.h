@@ -112,6 +112,13 @@ int acorn_machine_load_tape(acorn_machine_t *machine, const uint8_t *data,
                             size_t size, char *err, size_t errcap);
 void acorn_machine_tape_rewind(acorn_machine_t *machine);
 
+/* What a program sent to the cassette port, as UEF chunks (tape_write.h):
+ * available once the motor has stopped, NULL while nothing is waiting. The
+ * caller stores the chunks, then calls saved_done. */
+const uint8_t *acorn_machine_tape_saved(const acorn_machine_t *machine,
+                                        size_t *len);
+void acorn_machine_tape_saved_done(acorn_machine_t *machine);
+
 /* Where the tape is: 16 MHz ticks played and in all, and the data block
  * counter (UEF only). Returns 0 when no tape is in. */
 typedef struct

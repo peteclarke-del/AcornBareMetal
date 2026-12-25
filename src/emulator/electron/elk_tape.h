@@ -15,6 +15,7 @@
 
 #include "tape.h"
 #include "tape_src.h"
+#include "tape_write.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -39,6 +40,8 @@ typedef struct
     uint8_t rx_byte;
 
     tape_edges_t out;
+    tape_writer_t wr;
+    int motor_was;
     int out_level0;
     int out_level;
     int out_recorded;
@@ -60,6 +63,14 @@ void elk_tape_free(elk_tape_t *t);
 int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size, char *err,
                   size_t errcap);
 void elk_tape_rewind(elk_tape_t *t);
+
+/* Tell the tape where the motor relay is; a stop closes the recording. */
+void elk_tape_motor(elk_tape_t *t, int motor);
+
+/* UEF chunks of what was sent to the cassette port since the last
+ * saved_done, once the motor has stopped; NULL when there are none. */
+const uint8_t *elk_tape_saved(const elk_tape_t *t, size_t *len);
+void elk_tape_saved_done(elk_tape_t *t);
 void elk_tape_wind(elk_tape_t *t);
 int elk_tape_loaded(const elk_tape_t *t);
 

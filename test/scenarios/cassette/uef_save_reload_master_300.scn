@@ -1,0 +1,38 @@
+# Save a BASIC program to tape at 300 baud, keep it as a UEF, load it again.
+id: storage.cassette.uef_save_reload_master_300
+tags: storage, cassette, uef, master128
+model: master128
+requires: master128_system_rom
+timeout_fields: 2400
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE3"
+  press RETURN
+  type "10 PRINT \"TAPE ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"TAPEDEMO\""
+  press RETURN
+  run_until_text "RECORD"
+  press RETURN
+  run_fields 40
+  expect_cassette_motor on
+  run_fields 1100
+  expect_cassette_motor off
+  capture_uef saved
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE3"
+  press RETURN
+  replay_tape saved
+  type "LOAD \"TAPEDEMO\""
+  press RETURN
+  run_fields 320
+  type "LIST"
+  press RETURN
+  run_until_text "TAPE ROUNDTRIP"
+  expect_text "TAPE ROUNDTRIP"

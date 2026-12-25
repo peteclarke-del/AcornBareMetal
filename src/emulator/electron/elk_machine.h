@@ -134,6 +134,9 @@ int elk_machine_keys_pending(const elk_machine_t *machine);
 int elk_machine_load_tape(elk_machine_t *machine, const uint8_t *data,
                           size_t size, char *err, size_t errcap);
 void elk_machine_tape_rewind(elk_machine_t *machine);
+const uint8_t *elk_machine_tape_saved(const elk_machine_t *machine,
+                                      size_t *len);
+void elk_machine_tape_saved_done(elk_machine_t *machine);
 const tape_src_t *elk_machine_tape(const elk_machine_t *machine);
 int elk_machine_cassette_motor(const elk_machine_t *machine);
 const uint64_t *elk_machine_tape_output(const elk_machine_t *machine,

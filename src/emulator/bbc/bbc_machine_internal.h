@@ -18,6 +18,7 @@
 #include "sn76489.h"
 #include "tape.h"
 #include "tape_src.h"
+#include "tape_write.h"
 #include "via6522.h"
 #include "wd1770.h"
 
@@ -140,6 +141,7 @@ struct bbc_machine
     uint64_t tape_out_u;
     uint64_t tape_out_next_u;
     tape_edges_t tape_out;
+    tape_writer_t tape_wr;
     int tape_out_recorded;
 
     uint8_t serial_tx[SERIAL_TX_MAX];

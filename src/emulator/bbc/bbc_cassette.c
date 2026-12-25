@@ -99,6 +99,15 @@ static int cassette_next_bit(bbc_machine_t *m)
         unsigned bits = 1u + data_bits;
 
         m->cas_tx_frame = value << 1;
+        if (m->cassette_motor != 0)
+        {
+            tape_writer_baud(&m->tape_wr, cassette_baud(m));
+            tape_writer_frame(&m->tape_wr, value, data_bits,
+                              (format < 4u || format >= 6u)
+                                  ? ((format & 1u) != 0u ? 2 : 1)
+                                  : 0,
+                              (format < 2u || format == 4u) ? 2u : 1u);
+        }
         if (format < 4u || format >= 6u)
         {
             unsigned ones = 0;
@@ -134,6 +143,11 @@ static int cassette_next_bit(bbc_machine_t *m)
             m->cas_tx_active = 0;
         }
         return bit;
+    }
+    if (m->cassette_motor != 0)
+    {
+        tape_writer_baud(&m->tape_wr, cassette_baud(m));
+        tape_writer_idle(&m->tape_wr, 1);
     }
     return 1;
 }

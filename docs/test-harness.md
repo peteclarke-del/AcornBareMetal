@@ -461,6 +461,7 @@ Step types:
 | `insert hdd N asset`, `replace hdd N asset` | Load a hard-disc or VFS volume |
 | `insert tape asset`, `eject tape` | Attach a cassette input capture asset; detach it |
 | `capture_tape NAME` | Save cassette output to a named test capture |
+| `capture_uef NAME` | Keep what the program saved to cassette as a UEF image; fails if nothing was saved |
 | `replay_tape NAME` | Attach a cassette input from a named capture made earlier in the test |
 | `serial_rx "text"` | Queue RS423 receive bytes |
 | `serial_line rts/cts/dcd/break asserted/clear` | Set an RS423 line state |

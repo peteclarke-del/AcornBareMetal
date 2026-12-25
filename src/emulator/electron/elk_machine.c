@@ -189,6 +189,7 @@ static void tape_tick(elk_machine_t *m)
 {
     unsigned ev = 0;
 
+    elk_tape_motor(&m->tape, m->ula.motor);
     if (m->ula.comms == ELK_COMMS_CASSETTE_IN)
     {
         if (m->ula.motor != 0 && elk_tape_loaded(&m->tape) != 0)
@@ -1621,6 +1622,16 @@ int elk_machine_load_tape(elk_machine_t *m, const uint8_t *data, size_t size,
     return m != NULL && data != NULL
                ? elk_tape_load(&m->tape, data, size, err, errcap)
                : -1;
+}
+
+const uint8_t *elk_machine_tape_saved(const elk_machine_t *m, size_t *len)
+{
+    return elk_tape_saved(&m->tape, len);
+}
+
+void elk_machine_tape_saved_done(elk_machine_t *m)
+{
+    elk_tape_saved_done(&m->tape);
 }
 
 void elk_machine_tape_rewind(elk_machine_t *m)
