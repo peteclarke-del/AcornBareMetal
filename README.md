@@ -227,9 +227,11 @@ menu switches between them.
 - A control port (off by default, password protected) lets a client on the
   network stop the machine, step it, set breakpoints and watchpoints, and read
   and write registers and memory, move files on the SD card, and load or
-  read back a BBC BASIC program as text. A command line client and a VS Code
-  debugger extension (`tools/vscode-debug`) use it; see
-  [docs/control.md](docs/control.md).
+  read back a BBC BASIC program as text; reset the machine and change its
+  discs and tape; search and save memory and trace instructions. A command
+  line client and a VS Code debugger extension (`tools/vscode-debug`, with
+  `launch`, BeebAsm and ld65 symbols and build-and-run examples) use it; the
+  developer walk-through is in [docs/control.md](docs/control.md).
 - MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
   card on the user port, which serves a `BEEB.MMB` container through a
   generated FAT32 volume. The scenario harness mounts one with `insert mmc`;
@@ -541,12 +543,14 @@ replace an existing file without `--force`.
 `config/acorn.ini` open a text protocol on port 6500 for debugging the running
 machine; the Display and remote page of the menu has a switch for it. The
 port stays shut without a password. [docs/control.md](docs/control.md) has the
-settings, the login and the commands. `make_card.py --control-password-file FILE`
-switches it on from the start, and `--control-firmware` makes a development
-card: a client may then replace the kernels and restart the board with
-`reboot`, so a new build is tried without taking the card out. `make qemu-ctl` logs in to the Pi image
-in QEMU, stops and steps it, moves files and BASIC with the command line
-client, and attaches the VS Code adapter.
+settings, the login, the commands and a walk-through for building on a PC and
+running on the Pi. `make_card.py --control-password-file FILE` switches it on
+from the start, and `--control-firmware` makes a development card: a client
+may then replace the kernels and restart the board with `reboot`, so a new
+build is tried without taking the card out. `make qemu-ctl` logs in to the Pi
+image in QEMU, stops and steps it, moves files and BASIC with the command line
+client, mounts a disc, resets, traces, and attaches and launches from the VS
+Code adapter.
 
 ### Remote display
 

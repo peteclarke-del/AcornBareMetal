@@ -218,6 +218,37 @@ a file, `ACORN_PASSWORD` or a prompt, never from the configuration. Stops are
 sent as `! stopped` events, so the adapter does not poll a running machine.
 `make qemu-ctl` attaches the adapter to the Pi image in QEMU.
 
+## Developing on a PC
+
+A worked path from nothing to a debugged program, with the Pi untouched after
+the first step.
+
+1. Put `control = on` and a `control_password` in `config/acorn.ini` on the
+   card, boot, and note the address (`acorn.local` or the IP). Keep the
+   password in a file readable only by you and point `ACORN_PASSWORD` or
+   `--password-file` at it; the clients never take it on the command line.
+2. `tools/acorn_remote.py status` checks the link. A wrong password answers
+   `err 11`.
+3. Build on the PC. The two examples in `tools/vscode-debug/examples` assemble
+   with BeebAsm or cc65, write a disc image and a symbol file, and have tasks
+   and a `launch` configuration that send, mount, boot and attach. Copy one.
+4. Run it. From VS Code, press F5 on the `launch` configuration. From a shell:
+   `put build/game.ssd discs/game.ssd`, `disc insert 0 discs/game.ssd`,
+   `reset shift`.
+5. Debug. Breakpoints on source lines need real line data (ld65 `--dbgfile`);
+   BeebAsm gives only labels, so a breakpoint goes on a line that defines
+   one. Watches take labels, registers and the BASIC and MOS workspace names.
+   `find`, `trace` and `mem save` and `mem load` cover memory and history.
+6. BASIC needs no build: `basic put game.bas --run` loads a listing into the
+   running machine, and the extension's "Send this BASIC file and run" does
+   the same from the editor. `basic send` types it in for languages that
+   have no tokeniser to load into.
+7. Restart repeats step 4 on the same connection. The machine refuses every
+   change while the on-screen menu is open, so close it first.
+
+If a `put` is cut short by a power loss, the card is repaired at the next
+boot (see "Card files"). The port never changes `config/` or the Wi-Fi file.
+
 ## Cost
 
 With nothing armed the machine runs the same loop as without the port. The
