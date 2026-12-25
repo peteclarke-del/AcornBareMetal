@@ -1,5 +1,6 @@
 #include "circle_hal.h"
 #include "format.h"
+#include "ctl_path.h"
 
 #include <fatfs/ff.h>
 
@@ -482,8 +483,8 @@ extern "C" int bbc_circle_wclose(int commit)
         return ok ? 0 : -1;
     }
     /* The old file is renamed aside, not deleted, so a power cut leaves
-     * either the old file, the new one, or the old one under its .old name. */
-    bbc_snprintf(old, sizeof(old), "%s.old", s_wr_final);
+     * either the old file, the new one, or the old one under its .putold name. */
+    bbc_snprintf(old, sizeof(old), "%s" CTL_PUT_OLD_SUFFIX, s_wr_final);
     (void)f_unlink(old);
     r = f_rename(s_wr_final, old);
     if (r != FR_OK && r != FR_NO_FILE) {

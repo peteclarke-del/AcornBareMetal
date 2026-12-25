@@ -72,7 +72,7 @@ int ctl_path_check(const char *path, int allow_root)
         char folded[CTL_PATH_MAX + 1];
 
         ctl_path_fold(path, folded, sizeof folded);
-        if (ends_with(folded, ".part"))
+        if (ends_with(folded, ".part") || ends_with(folded, CTL_PUT_OLD_SUFFIX))
         {
             return CTL_E_REFUSED;
         }

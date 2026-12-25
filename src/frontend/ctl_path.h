@@ -21,6 +21,9 @@ typedef enum
  * ".." components, a trailing dot or space, '~' (an 8.3 alias could dodge the
  * checks below), names over 63 bytes, and the ".part" suffix. An empty path
  * is the card root and is accepted when allow_root is set. */
+/* Name a put gives the file it replaces until the new one is in place. */
+#define CTL_PUT_OLD_SUFFIX ".putold"
+
 int ctl_path_check(const char *path, int allow_root);
 
 ctl_path_class_t ctl_path_class(const char *path);

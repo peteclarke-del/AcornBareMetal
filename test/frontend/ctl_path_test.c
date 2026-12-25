@@ -22,7 +22,7 @@ static void test_paths(void)
     static const char *const bad[] = {
         "/etc/passwd", "../x", "a/../b", "a/./b", ".", "..", "a//b", "a/",
         "C:/x", "a\\b", "a:b", "x.", "x ", "dir/x.", "wpa~1.con", "a/~b",
-        "name*", "na?me", "a|b", "a\x01b", "x.part", "dir/X.PART",
+        "name*", "na?me", "a|b", "a\x01b", "x.part", "dir/X.PART", "x.putold",
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
 
     for (unsigned i = 0; i < sizeof good / sizeof good[0]; i++)

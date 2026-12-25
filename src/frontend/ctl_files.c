@@ -564,7 +564,6 @@ const ctl_command_t ctl_files_commands[] = {
 typedef struct
 {
     char name[64];
-    uint32_t size;
     uint8_t is_dir;
 } recover_entry_t;
 
@@ -572,6 +571,8 @@ typedef struct
 {
     recover_entry_t e[RECOVER_SLOTS];
     int n;
+    int skip;  /* matching entries to pass over first */
+    int more;  /* a matching entry was left for the next pass */
 } recover_dir_t;
 
 static int has_suffix(const char *name, const char *suffix)
@@ -596,19 +597,28 @@ static int recover_emit(void *ctx, const ctl_dirent_t *entry)
 {
     recover_dir_t *d = ctx;
 
-    if (!entry->is_dir && !has_suffix(entry->name, ".old") &&
-        !has_suffix(entry->name, ".part"))
+    if (!entry->is_dir && !has_suffix(entry->name, CTL_PUT_OLD_SUFFIX))
         return 0;
-    if (d->n < RECOVER_SLOTS)
+    if (d->skip > 0)
+    {
+        d->skip--;
+    }
+    else if (d->n < RECOVER_SLOTS)
     {
         memcpy(d->e[d->n].name, entry->name, sizeof entry->name);
-        d->e[d->n].size = entry->size;
         d->e[d->n].is_dir = entry->is_dir;
         d->n++;
+    }
+    else
+    {
+        d->more = 1;
     }
     return 0;
 }
 
+/* Walks one folder in passes of RECOVER_SLOTS entries. A restored or removed
+ * leftover stops matching, a folder or a failed restore stays, so each pass
+ * skips only those. */
 static void recover_dir(const ctl_card_ops_t *card, void *user, const char *dir,
                         int depth, ctl_recover_log_t log)
 {
@@ -617,46 +627,55 @@ static void recover_dir(const ctl_card_ops_t *card, void *user, const char *dir,
     char path[CTL_PATH_MAX + 1];
     char base[CTL_PATH_MAX + 1];
     char text[CTL_PATH_MAX + 48];
+    int skip = 0;
 
-    d->n = 0;
-    if (card->list(user, dir, recover_emit, d) != 0)
-        return;
-    for (int i = 0; i < d->n; i++)
+    do
     {
-        const recover_entry_t *e = &d->e[i];
-        ctl_dirent_t have;
-        int missing;
+        d->n = 0;
+        d->more = 0;
+        d->skip = skip;
+        if (card->list(user, dir, recover_emit, d) != 0)
+            return;
+        for (int i = 0; i < d->n; i++)
+        {
+            const recover_entry_t *e = &d->e[i];
+            ctl_dirent_t have;
 
-        bbc_snprintf(path, sizeof path, "%s%s%s", dir, dir[0] ? "/" : "", e->name);
-        if (e->is_dir)
-        {
-            if (depth + 1 < RECOVER_DEPTH && !(depth == 0 && strcmp(e->name, "config") == 0))
-                recover_dir(card, user, path, depth + 1, log);
-            continue;
-        }
-        if (has_suffix(e->name, ".part"))
-        {
-            (void)card->remove(user, path);
-            continue;
-        }
-        bbc_snprintf(base, sizeof base, "%s", path);
-        base[strlen(base) - 4] = '\0';
-        missing = card->stat(user, base, &have) != 0;
-        if (missing || have.size < e->size)
-        {
-            if (!missing)
-                (void)card->remove(user, base);
-            if (card->rename(user, path, base) == 0 && log != NULL)
+            bbc_snprintf(path, sizeof path, "%s%s%s", dir, dir[0] ? "/" : "", e->name);
+            if (e->is_dir)
             {
-                bbc_snprintf(text, sizeof text, "control: recovered %s from %s", base, path);
-                log(text);
+                skip++;
+                if (depth + 1 < RECOVER_DEPTH &&
+                    !(depth == 0 && strcmp(e->name, "config") == 0))
+                    recover_dir(card, user, path, depth + 1, log);
+                continue;
+            }
+            bbc_snprintf(base, sizeof base, "%s", path);
+            base[strlen(base) - strlen(CTL_PUT_OLD_SUFFIX)] = '\0';
+            if (card->stat(user, base, &have) != 0)
+            {
+                if (card->rename(user, path, base) == 0)
+                {
+                    if (log != NULL)
+                    {
+                        bbc_snprintf(text, sizeof text, "control: recovered %s from %s",
+                                     base, path);
+                        log(text);
+                    }
+                }
+                else
+                {
+                    skip++;
+                }
+            }
+            else if (card->remove(user, path) != 0)
+            {
+                /* The new file is whole (a rename is atomic): the put only
+                 * missed deleting the old one. */
+                skip++;
             }
         }
-        else
-        {
-            (void)card->remove(user, path);
-        }
-    }
+    } while (d->more);
 }
 
 void ctl_recover_old(const ctl_card_ops_t *card, void *user, ctl_recover_log_t log)

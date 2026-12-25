@@ -125,13 +125,15 @@ trailing dot or space, or ends in `.part`.
 | `reboot` | `ok`, then the connection closes and the board restarts with every pending write and the log saved. Needs `control_firmware = on`. |
 
 `put` writes `PATH.part` and, when the sizes and the optional CRC match,
-renames the old file to `PATH.old`, the new one into place and deletes the old
-one, so a dropped transfer or a power cut leaves a whole file: the old one,
-the new one, or the old one under its `.old` name. At start-up the Pi looks
-through the card (four folders deep, not `config`) and puts it right: an
-`X.old` with no `X`, or with an `X` shorter than it, is renamed back to `X`;
-any other `X.old` and every `X.part` is deleted. Each restore logs
-`control: recovered X from X.old`.
+renames the old file to `PATH.putold`, the new one into place and deletes the
+old one, so a dropped transfer or a power cut leaves a whole file: the old one,
+the new one, or the old one under its `.putold` name. Control paths ending in
+`.part` or `.putold` are refused. At start-up the Pi looks through the card
+(four folders deep, not `config`) for `.putold` files only: one with no
+original beside it is renamed back, one with an original is deleted. Each
+restore logs `control: recovered X from X.putold`. Other files, including
+`.old` and `.part` files left by other tools or an interrupted put, are never
+touched.
 One put runs at a time. A disc image mounted in a drive, or the MMB, cannot be
 replaced, removed or renamed (error 6): eject it first. `get` of a mounted
 disc saves its pending writes first. `config/wpa_supplicant.conf` and

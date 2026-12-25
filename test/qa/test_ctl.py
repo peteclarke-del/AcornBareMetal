@@ -113,22 +113,28 @@ class ControlTests(unittest.TestCase):
         return c.line()
 
     def test_interrupted_puts_are_recovered_at_start(self) -> None:
-        _, root = self.start(files={
-            "a/missing.old": b"old contents",        # new file never arrived
-            "a/short": b"new", "a/short.old": b"longer old file",
-            "a/kept": b"complete new file", "a/kept.old": b"old",
-            "a/half.part": b"partial",
-            "config/x.old": b"left alone",
-            "top.old": b"root file",
-        })
-        time.sleep(0.2)
+        files = {
+            "a/missing.putold": b"old contents",      # new file never arrived
+            "a/kept": b"complete new file", "a/kept.putold": b"old",
+            "config/x.putold": b"left alone",
+            "top.putold": b"root file",
+            "a/backup.ssd.old": b"user file", "a/notes.part": b"user file",
+            "a/short": b"new", "a/short.old": b"longer user file",
+        }
+        for i in range(30):                           # more folders than slots
+            files[f"many/d{i:02}/f.putold"] = b"x%d" % i
+        _, root = self.start(files=files)
+        time.sleep(0.5)
         self.assertEqual((root / "a/missing").read_bytes(), b"old contents")
-        self.assertEqual((root / "a/short").read_bytes(), b"longer old file")
         self.assertEqual((root / "a/kept").read_bytes(), b"complete new file")
         self.assertEqual((root / "top").read_bytes(), b"root file")
-        for gone in ("a/missing.old", "a/short.old", "a/kept.old", "a/half.part", "top.old"):
+        for i in range(30):
+            self.assertEqual((root / f"many/d{i:02}/f").read_bytes(), b"x%d" % i)
+        for gone in ("a/missing.putold", "a/kept.putold", "top.putold"):
             self.assertFalse((root / gone).exists(), gone)
-        self.assertTrue((root / "config/x.old").exists())
+        for kept in ("config/x.putold", "a/backup.ssd.old", "a/notes.part", "a/short.old"):
+            self.assertTrue((root / kept).exists(), kept)
+        self.assertEqual((root / "a/short").read_bytes(), b"new")
 
     def test_reset(self) -> None:
         port, _ = self.start()
