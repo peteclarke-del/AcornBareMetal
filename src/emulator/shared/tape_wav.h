@@ -15,7 +15,7 @@
 typedef int (*tape_wav_read_fn)(void *ctx, uint64_t offset, void *buf,
                                 size_t len);
 
-#define TAPE_WAV_STEP 1024u
+#define TAPE_WAV_STEP 8192u
 
 typedef struct
 {

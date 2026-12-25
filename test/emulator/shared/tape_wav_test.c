@@ -322,7 +322,7 @@ static void test_stream(void)
         n++;
     }
     CHECK(n > 1000);
-    CHECK(m.calls > 30);
+    CHECK(m.calls > 2);
     CHECK(m.biggest <= TAPE_WAV_STEP);
     tape_src_close(mem);
     tape_src_close(str);
