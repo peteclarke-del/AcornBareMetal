@@ -512,6 +512,10 @@ to the captured artefacts.
 
 ## 6. Test catalog
 
+This catalog is the plan. Suites for the Tube, the 80186, SCSI, the ADC and the
+Master 512 are design, not built; the scenarios that exist are under
+`test/scenarios/`.
+
 The suite covers the full machine, not only boot.
 
 | Suite | What it checks | Assets | Main mode |
