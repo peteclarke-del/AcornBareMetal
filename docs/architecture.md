@@ -229,7 +229,7 @@ scrolling, split screens, mid-line mode changes, cursor and interlace work.
 The digital RGB output is the reference. Analogue composite fringing and UHF
 artefacts are out of scope.
 
-**VideoNuLA.** An optional replacement Video ULA, configurable on every BBC
+**VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:
 
@@ -277,8 +277,8 @@ model, not a USB limitation.
 lines and interrupt flags. The system VIA also drives the slow data bus and the
 screen-start latch. The 146818 supplies time and 50 bytes of CMOS, persisted in
 a file. The uPD7002 ADC is at `&FE18-&FE1A` on the Master (not `&FEC0`, which
-is the BBC B/B+ address). The four ADC channels and joystick inputs are
-modelled; a USB mouse does not use the ADC in AMX mode.
+is the BBC B/B+ address). The ADC is not built. The design is four channels
+with joystick inputs; a USB mouse does not use the ADC in AMX mode.
 
 The shift registers implement all eight modes, including the VIA-driven CB1
 clock. On the user VIA, PB1 and CB1 are one wire. A user-port peripheral
@@ -669,6 +669,8 @@ fit are noted and left out of the build.
 
 ## 4. Tube and coprocessors
 
+Design, not built: no Tube or coprocessor is emulated.
+
 The Tube ULA has four byte registers in each direction, each with status and
 control bits. Register 1 from parasite to host is a 24-byte FIFO. Registers 3
 and 4 have special two-byte and interrupt behaviour. The host side is at
@@ -746,6 +748,8 @@ Electron needs the host ROM in the Plus 1 slot. The setting stays in
   later behind the same Tube endpoint if there is demand.
 
 ## 5. 1 MHz bus, BeebSCSI and Domesday
+
+Design, not built: there is no 1 MHz bus, BeebSCSI or Domesday support.
 
 The external 1 MHz bus exposes:
 
@@ -832,6 +836,8 @@ original devices.
   matrix.
 
 ### 6.2 AMX mouse on the User VIA
+
+Design, not built: the emulator has no mouse.
 
 The AMX mouse is a three-button quadrature device on the User Port. From the
 AMX pinout:
@@ -936,6 +942,8 @@ stream for the mixer. It also exposes the Tube ULA host registers and the
 1 MHz bus registers to the device models.
 
 ### 7.2 Core 1: Tube coprocessor
+
+Design, not built: core 1 does not run a coprocessor.
 
 When a coprocessor is enabled, core 1 runs the parasite:
 
@@ -1362,7 +1370,7 @@ frame buffer or the 8 bit remote canvas. The panel is drawn a line at a time
 in cached memory and copied out, a few hundred pixels a field, from the
 system timer that the loop already reads, with no mailbox call.
 
-Removing VideoNuLA at run time makes `&FE22`/`&FE23` mirror `&FE20`/`&FE21`
+Design, not built: removing VideoNuLA at run time makes `&FE22`/`&FE23` mirror `&FE20`/`&FE21`
 again and drops its palette and attribute state, as unplugging it would.
 
 **Disc images.** The menu browses the SD card and mounts images into the
@@ -1421,7 +1429,7 @@ SHIFT on or off as the character needs, so `"` types `"` whatever the
 viewer's layout. Clipboard text is typed through the same path as the menu's
 text entry. Sound is not sent.
 
-**Greaseweazle.** A Greaseweazle on a Pi USB port reads real BBC and Electron
+**Greaseweazle.** Design, not built. A Greaseweazle on a Pi USB port reads real BBC and Electron
 floppies. Core 3 speaks the Greaseweazle USB protocol, captures flux and
 decodes it: FM for single-density DFS (10 sectors of 256 bytes) and MFM for
 ADFS and double-density DFS (16 sectors of 256 bytes). Two modes are offered:
@@ -1513,6 +1521,8 @@ relies on firmware display support, and the firmware cannot set most
 display driver port is not available for Circle. This is a platform constraint,
 not an emulator bug.
 
+The Tube and 1 MHz column is the target; neither is built.
+
 | Target | Host emulation | Internal Tube / 1 MHz | 50 Hz HDMI | GPIO header |
 | --- | --- | --- | --- | --- |
 | Pi 3B+ | Base target, 1.4 GHz quad A53 | Required; 80186 load measured on the board | Required: 720p50 | Free for peripherals |
@@ -1579,6 +1589,8 @@ RS423 on the PL011 UART first, and later user port, printer or analogue inputs
 through suitable buffering.
 
 ## 9. What is included and what is later
+
+This is the target scope. It is not what is built: [the README](../README.md#what-works-today) lists what works.
 
 **Version 1 scope**
 

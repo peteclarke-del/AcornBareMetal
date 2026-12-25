@@ -1,8 +1,8 @@
 # Synthetic fixtures contract
 
 This document defines the synthetic ROMs and cassette captures used by the
-scenarios in `test/scenarios/`. A fixture builder can make these files from
-this contract before the emulator device code exists.
+scenarios in `test/scenarios/`. `tools/build_synthetic_fixtures.py` makes
+these files from this contract (`make fixtures`).
 
 No synthetic fixture binary is committed here. Suggested output paths are
 relative to a fixture build folder that is added to the asset source folder:
