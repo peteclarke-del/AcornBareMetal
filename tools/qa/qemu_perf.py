@@ -143,8 +143,11 @@ BLOB_SIZE = 256 * 1024
 # being read over the network.
 ARMED_MARGIN = 8.0
 TRANSFER_MARGIN = 5.0
-# Allowed growth of a run with the status bar over the same run without it.
-BAR_MARGIN = 3.0
+# Allowed growth of a run with the status bar over the same run without it,
+# in percent. Measured growth is 0.07 % idle and 1.6 % while a disc loads;
+# each margin is under twice that, so a doubled cost fails.
+BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 2.5,
+               "disc-bar-activity": 2.5}
 
 SCENARIOS = [
     Scenario("mode7-idle", "Model B at the MODE 7 BASIC prompt", warm=150,
@@ -678,12 +681,12 @@ def main(argv: list[str] | None = None) -> int:
                              ("disc-bar-on", "disc-load"),
                              ("disc-bar-activity", "disc-load")):
         r, ref = results.get(name), results.get(plain_name)
-        if r and ref and r["average"] > ref["average"] * (
-                1 + BAR_MARGIN / 100):
+        margin = BAR_MARGINS[name]
+        if r and ref and r["average"] > ref["average"] * (1 + margin / 100):
             problems.append(
                 f"{name}: average {r['average']:,} is "
                 f"{(r['average'] / ref['average'] - 1) * 100:.1f}% over "
-                f"{plain_name} {ref['average']:,} (margin {BAR_MARGIN:g}%)")
+                f"{plain_name} {ref['average']:,} (margin {margin:g}%)")
     if not args.update:
         for name, r in results.items():
             base = baseline.get(name)

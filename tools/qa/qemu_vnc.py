@@ -162,12 +162,16 @@ def save(client: rfb_client.RFBClient, name: str) -> None:
     path.write_bytes(header + bytes(data))
 
 
-def bar_pixels(client: rfb_client.RFBClient) -> int:
+def bar_pixels(client: rfb_client.RFBClient, x0: float = 0.0,
+               x1: float = 1.0) -> int:
     """Light pixels in rows 496 to 511, where the status bar is drawn over
-    the canvas; the MODE 7 prompt leaves them black."""
+    the canvas, between two fractions of the width; the MODE 7 prompt
+    leaves them black."""
     count = 0
+    lo, hi = int(client.width * x0), int(client.width * x1)
     for y in range(496, 512):
-        row = client.framebuffer[y * client.width * 4:(y + 1) * client.width * 4]
+        row = client.framebuffer[(y * client.width + lo) * 4:
+                                 (y * client.width + hi) * 4]
         count += sum(1 for at in range(0, len(row), 4)
                      if max(row[at:at + 3]) > 128)
     return count
@@ -221,7 +225,8 @@ def drive(machine: Machine, port: int) -> None:
                     lambda c: share(c, 0xFFFFFF) > 0.002)
         save(client, "boot")
         wait_screen(client, "the status bar in the last 16 rows",
-                    lambda c: bar_pixels(c) > 100)
+                    lambda c: bar_pixels(c, 0.0, 0.125) > 20 and
+                    bar_pixels(c, 0.875, 1.0) > 20)
 
         client.type_text("MODE 1\rCOLOUR 129\rCLS\r")
         wait_screen(client, "red", lambda c: share(c, RED) > 0.8)

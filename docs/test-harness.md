@@ -161,7 +161,7 @@ RAM in a bank only.
 `make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
 way. It boots a card with the ROMs and a blank DFS disc in `DISCS/` (the flat layout `make_sd.py` writes), opens
 the menu with F11, turns the frame rate counter on and looks for it at the
-top right of the picture, turns the status bar on from the Display page and looks for lit pixels in the bottom rows, puts the disc in drive 0 from the file browser, saves a
+top right of the picture, steps the status bar through On, On activity and Off on the Display page, checking lit pixels at both ends of the bottom rows with the picture intact, then none once the idle activity bar hides and when it is off, puts the disc in drive 0 from the file browser, saves a
 BASIC program to it, saves the settings, picks a small `TEST.MMB` as the MMC
 card and applies it, saves a program to disc 0 through MMFS in slot 13, and
 switches to the Master 128, following each step in the serial log.
@@ -183,7 +183,7 @@ vscode-deps` has been run) against the same forwarded port.
 end. It boots a Model B card with `remote = on`, `statusbar = on` and a password, forwards a
 host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`), and
 connects with `tools/qa/rfb_client.py`. A wrong password must be refused;
-then it waits for the MOS banner and for lit pixels in rows 496 to 511, where the status bar is drawn over the canvas, types `MODE 1`, `COLOUR 129` and `CLS` as
+then it waits for the MOS banner and for lit pixels at both ends of rows 496 to 511, where the status bar is drawn over the canvas, types `MODE 1`, `COLOUR 129` and `CLS` as
 keysyms and expects a red screen, pastes `COLOUR 130` and `CLS` as clipboard
 text and expects yellow, and opens and closes the menu with F11 and Escape.
 Stock QEMU 10.2 retries NAKed bulk transfers inside its dwc2 controller,
@@ -254,7 +254,7 @@ warm-up and then 100 fields counted:
 | `electron-idle` | Electron at the BASIC prompt |
 | `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |
 
-The bar scenarios must stay within 3% of the run without the bar. The display scenarios set `host = pi4` in `acorn.ini`: QEMU's board reports a
+The bar scenarios must stay within 0.5% (idle) or 2.5% (disc loading) of the run without the bar; the measured growth is 0.07% and 1.6%. The display scenarios set `host = pi4` in `acorn.ini`: QEMU's board reports a
 Pi 3B, which would hold back the options being measured.
 
 The `control-client`, `control-armed` and `control-transfer` runs forward the

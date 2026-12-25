@@ -360,44 +360,86 @@ def check_keyboard_overlay(machine: Machine) -> None:
     print("ok: Scroll Lock shows the keyboard and a key closes it")
 
 
-def bar_pixels(path: pathlib.Path) -> int:
-    """Light pixels in the bottom 32 rows of a P6 dump, where the status
-    bar sits (16 rows, or 32 on a wide screen) and the BASIC prompt does not
-    reach."""
+def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
+    """Light pixels of a P6 dump in the rows from rows[0] up to rows[1]
+    (negative counts from the bottom, 0 as the end is the bottom) and, if
+    given, a span of columns as fractions of the width."""
     data = path.read_bytes()
     fields = data.split(None, 4)
     width, height = int(fields[1]), int(fields[2])
     pixels = data[len(data) - width * height * 3:]
+    x0, x1 = 0, width
+    if columns is not None:
+        x0, x1 = int(width * columns[0]), int(width * columns[1])
     count = 0
-    for y in range(height - 32, height):
-        row = pixels[y * width * 3:(y + 1) * width * 3]
+    y0, y1 = rows[0] % height, rows[1] % height or height
+    for y in range(y0, y1):
+        row = pixels[(y * width + x0) * 3:(y * width + x1) * 3]
         count += sum(1 for at in range(0, len(row), 3)
                      if max(row[at:at + 3]) > 128)
     return count
 
 
-def check_status_bar(machine: Machine) -> None:
-    """The Display page switches the status bar on and its lights show in
-    the bottom rows of the screen."""
-    machine.command(f'screendump "{BAR_BEFORE}"')
+# The status bar is 16 rows, or 32 on a wide screen; the BASIC prompt does
+# not reach them. The picture is everything above.
+BAR_ROWS = (-32, 0)
+PICTURE_ROWS = (0, -32)
+# The Display page's Status bar row, counted down from the first row.
+DISPLAY_STATUS_ROW = 9
+
+
+def snap(machine: Machine, path: pathlib.Path) -> None:
+    machine.command(f'screendump "{path}"')
     time.sleep(1)
-    if bar_pixels(BAR_BEFORE) > 0:
-        raise RuntimeError("the bottom rows are not empty before the bar")
+
+
+def cycle_status_bar(machine: Machine, expect: str) -> None:
     machine.key("f11")
     machine.wait_for("menu: open")
     open_page(machine, "display")
-    machine.key("down", 9)
+    machine.key("down", DISPLAY_STATUS_ROW)
     machine.key("ret")
-    machine.wait_for("live: status bar on")
+    machine.wait_for(f"live: status bar {expect}")
     machine.key("esc")
     machine.wait_for("menu: close")
+
+
+def check_status_bar(machine: Machine) -> None:
+    """The Display page steps the status bar through On, On activity and
+    Off. On shows the left and right ends of the row and keeps the picture;
+    an idle machine hides the activity bar; Off clears it."""
+    snap(machine, BAR_BEFORE)
+    if lit_pixels(BAR_BEFORE, BAR_ROWS) > 0:
+        raise RuntimeError("the bottom rows are not empty before the bar")
+    picture = lit_pixels(BAR_BEFORE, PICTURE_ROWS)
+    if picture == 0:
+        raise RuntimeError("no picture to compare the bar against")
+    cycle_status_bar(machine, "on")
     time.sleep(3)
-    machine.command(f'screendump "{BAR_AFTER}"')
-    time.sleep(1)
-    found = bar_pixels(BAR_AFTER)
-    if found < 100:
-        raise RuntimeError(f"no status bar at the bottom ({found} px)")
-    print(f"ok: status bar at the bottom ({found} px)")
+    snap(machine, BAR_AFTER)
+    left = lit_pixels(BAR_AFTER, BAR_ROWS, (0.0, 0.125))
+    right = lit_pixels(BAR_AFTER, BAR_ROWS, (0.875, 1.0))
+    if left < 50 or right < 50:
+        raise RuntimeError(f"the status bar is not drawn along the bottom "
+                           f"(left {left} px, right {right} px)")
+    kept = lit_pixels(BAR_AFTER, PICTURE_ROWS)
+    if kept < picture * 8 // 10:
+        raise RuntimeError(f"the bar hid the picture ({kept} of {picture} px)")
+    print(f"ok: status bar at the bottom (left {left} px, right {right} px)")
+
+    cycle_status_bar(machine, "on activity")
+    time.sleep(6)
+    snap(machine, BAR_AFTER)
+    if lit_pixels(BAR_AFTER, BAR_ROWS) > 0:
+        raise RuntimeError("the activity bar stays up on an idle machine")
+    print("ok: the activity bar hides when idle")
+
+    cycle_status_bar(machine, "off")
+    time.sleep(2)
+    snap(machine, BAR_AFTER)
+    if lit_pixels(BAR_AFTER, BAR_ROWS) > 0:
+        raise RuntimeError("the status bar stays up when off")
+    print("ok: status bar off")
 
 
 def count_breaks() -> int:
