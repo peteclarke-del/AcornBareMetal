@@ -93,8 +93,11 @@ Disconnecting removes the session's breakpoints and lets the machine run.
 All commands connect to the host in the `acornPi.host` and `acornPi.port`
 settings, or to the active debug session's target.
 
-- Acorn: Send BASIC program. Sends the open listing; the Pi tokenises it and
-  loads it into the running BASIC, optionally running it.
+- Acorn: Send BASIC program, and Acorn: Send this BASIC file and run (also a
+  button on `.bas` editors). The Pi tokenises the listing and loads it into
+  BASIC. A running machine is stopped only when BASIC is at its input prompt;
+  a program that is still running gets one ESC. If the prompt is not reached
+  within 3 s the command fails and the machine keeps running.
 - Acorn: Fetch BASIC program. Opens the program in memory as text.
 - Acorn: Upload file to card, and Acorn: Upload disc image to card (defaults
   to the `discs/` folder; mount it from the machine's menu).

@@ -234,10 +234,24 @@
         ]
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "acornPi.sendBasicAndRun",
+          "when": "resourceExtname == .bas",
+          "group": "navigation"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "acornPi.sendBasic",
         "title": "Acorn: Send BASIC program"
+      },
+      {
+        "command": "acornPi.sendBasicAndRun",
+        "title": "Acorn: Send this BASIC file and run",
+        "icon": "$(play)"
       },
       {
         "command": "acornPi.fetchBasic",

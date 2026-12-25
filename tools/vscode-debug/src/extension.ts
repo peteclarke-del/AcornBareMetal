@@ -4,7 +4,8 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
-import { Client, DEFAULT_PORT, fields } from "./client.js";
+import { putBasic } from "./basic.js";
+import { Client, DEFAULT_PORT } from "./client.js";
 
 interface Target {
   host: string;
@@ -81,24 +82,14 @@ async function guarded(work: () => Promise<void>): Promise<void> {
   }
 }
 
-async function sendBasic(): Promise<void> {
+async function sendBasic(run: boolean): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
     throw new Error("open a BBC BASIC listing first");
   }
-  const choice = await vscode.window.showQuickPick(["Send", "Send and run"], {
-    placeHolder: "Tokenise on the Pi and load into the running BASIC",
-  });
-  if (!choice) {
-    return;
-  }
   const listing = Buffer.from(editor.document.getText(), "latin1");
-  const run = choice === "Send and run" ? " run" : "";
-  const reply = await withClient((c) =>
-    c.upload(`basic put ${listing.length} force${run}`, listing),
-  );
-  if (reply !== undefined) {
-    const f = fields(reply);
+  const f = await withClient((c) => putBasic(c, listing, run));
+  if (f !== undefined) {
     void vscode.window.showInformationMessage(`BASIC sent: ${f.bytes ?? "?"} bytes at &${f.page ?? "?"}`);
   }
 }
@@ -136,7 +127,8 @@ async function uploadFile(folder: string): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand("acornPi.sendBasic", () => guarded(sendBasic)),
+    vscode.commands.registerCommand("acornPi.sendBasic", () => guarded(() => sendBasic(false))),
+    vscode.commands.registerCommand("acornPi.sendBasicAndRun", () => guarded(() => sendBasic(true))),
     vscode.commands.registerCommand("acornPi.fetchBasic", () => guarded(fetchBasic)),
     vscode.commands.registerCommand("acornPi.uploadFile", () => guarded(() => uploadFile(""))),
     vscode.commands.registerCommand("acornPi.uploadDisc", () => guarded(() => uploadFile("discs/"))),
