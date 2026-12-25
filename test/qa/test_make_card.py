@@ -313,6 +313,20 @@ class Config(unittest.TestCase):
             "drive0 = DISCS/A.SSD", "remote = on", "remote_password = pw",
             "hostname = beeb", "ip = 10.0.0.5", "dns = 10.0.0.1"])
 
+    def test_net_wait(self):
+        text = make_card.generate_config(self.args("--net-wait"), {})
+        self.assertIn("net_wait = on", text.splitlines())
+        self.assertNotIn("net_wait_timeout", text)
+        text = make_card.generate_config(self.args("--net-wait", "45"), {})
+        self.assertIn("net_wait_timeout = 45", text.splitlines())
+        self.assertTrue(make_card.wants_config(self.args("--net-wait"), {}))
+        self.assertNotIn("net_wait", make_card.generate_config(self.args(), {}))
+
+    def test_net_wait_range(self):
+        for bad in ("0", "121"):
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(self.args("--net-wait", bad))
+
     def test_make_sd_mmb_config(self):
         text = make_sd.mmb_config({"MMFS.ROM", "MAMMFS.ROM", "DFS223.ROM"})
         lines = text.splitlines()

@@ -35,7 +35,7 @@ Usage:
       [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
-      [--link auto|ethernet|wifi]
+      [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
       [--wifi-ssid NAME --wifi-country CC
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
@@ -496,6 +496,8 @@ def check_settings(args: argparse.Namespace) -> None:
     if password is not None and not re.fullmatch(r"[!-~]{1,8}", password):
         raise CardError("--remote-password must be 1 to 8 printable "
                         "characters without spaces")
+    if args.net_wait is not None and not 1 <= args.net_wait <= 120:
+        raise CardError("--net-wait must be 1 to 120 seconds")
     if args.hostname is not None and not re.fullmatch(
             r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,30})", args.hostname):
         raise CardError("--hostname must be letters, digits and hyphens, "
@@ -569,7 +571,7 @@ def should_prompt(args: argparse.Namespace) -> bool:
         return False
     if (args.remote_password or args.remote_password_file or args.hostname
             or args.ip or args.netmask
-            or args.gateway or args.dns):
+            or args.gateway or args.dns or args.net_wait is not None):
         return False
     return sys.stdin.isatty() and sys.stdout.isatty()
 
@@ -677,6 +679,10 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"hostname = {args.hostname}")
     if args.link:
         lines.append(f"link = {args.link}")
+    if args.net_wait is not None:
+        lines.append("net_wait = on")
+        if args.net_wait != 20:
+            lines.append(f"net_wait_timeout = {args.net_wait}")
     for key in ("ip", "netmask", "gateway", "dns"):
         value = getattr(args, key)
         if value:
@@ -690,7 +696,7 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
                 or args.hostname or args.link or args.ip or args.netmask or args.gateway
-                or args.dns)
+                or args.dns or args.net_wait is not None)
 
 
 # Image
@@ -1100,6 +1106,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--link", choices=["auto", "ethernet", "wifi"],
                    help="network for the remote display (default auto: "
                    "Wi-Fi when a network is on the card, else Ethernet)")
+    p.add_argument("--net-wait", nargs="?", const=20, type=int,
+                   metavar="SECONDS", help="hold the machine's start until "
+                   "the network is up, or give up after SECONDS (1 to 120, "
+                   "default 20); a key press skips the wait")
     p.add_argument("--wifi-ssid", help="Wi-Fi network name for the remote "
                    "display")
     p.add_argument("--wifi-pass", help="Wi-Fi passphrase (visible in ps; "
