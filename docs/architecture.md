@@ -654,7 +654,8 @@ fit are noted and left out of the build.
   0 to 3. FRED and JIM (&FC00 to &FDFF) go to the cartridge ROMSEL bit 0 picks
   when ACCCON IFJ is set, and read as the floating bus (&FF) otherwise; the
   ABR's lock registers (&FCDC to &FCDF) and the AQR's (&FCFC to &FCFE) are the
-  devices behind them, and their locks clear on a cold reset. The MasterSD has no SD interface.
+  devices behind them, and their locks clear on a cold reset. The MasterSD has no SD interface: its registers are not
+  documented and its MMFS ROM is not on hand to read them from.
 - **Elkulator.** The user's Elkulator fork can force RAM into any bank
   (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
   control channel can peek the paged bank, so plain RAM banks can be
