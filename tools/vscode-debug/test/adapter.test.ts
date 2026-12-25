@@ -267,6 +267,18 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     assert.equal((await stopped()).reason, "pause");
   });
 
+  it("runs to a label from the debug console and tests the ROM number", async () => {
+    await restart();
+    const out = await dap.request("evaluate", { expression: "run sub", context: "repl" });
+    assert.match(out.result, /^ok/);
+    assert.equal((await stopped()).reason, "breakpoint");
+    const { stackFrames } = await dap.request("stackTrace", { threadId: 1 });
+    assert.equal(stackFrames[0].name, "sub");
+    const rom = await dap.request("evaluate", { expression: "ROM == ROM", context: "watch" });
+    assert.match(rom.result, /\(1\)$/);
+    await dap.request("pause", { threadId: 1 }).catch(() => undefined);
+  });
+
   it("leaves the machine running and its breakpoints gone on disconnect", async () => {
     await dap.request("disconnect", {});
     assert.match(await raw.command("status"), /state=running/);

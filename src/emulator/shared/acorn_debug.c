@@ -11,6 +11,7 @@ enum
     OP_S,
     OP_PC,
     OP_P,
+    OP_ROM,
     OP_PEEK,
     OP_NOT,
     OP_COMPL,
@@ -150,7 +151,8 @@ static int parse_register(parser_t *ps)
         const char *name;
         int op;
     } regs[] = {{"PC", OP_PC}, {"A", OP_A}, {"X", OP_X},
-                {"Y", OP_Y},   {"S", OP_S}, {"P", OP_P}};
+                {"Y", OP_Y},   {"S", OP_S}, {"P", OP_P},
+                {"ROM", OP_ROM}};
 
     for (size_t i = 0; i < sizeof regs / sizeof regs[0]; i++)
     {
@@ -345,6 +347,7 @@ static uint32_t eval_node(const acorn_expr_t *e, int i,
     case OP_S: return c->s;
     case OP_PC: return c->pc;
     case OP_P: return c->p;
+    case OP_ROM: return (uint32_t)c->rom_slot;
     case OP_LAND:
         return eval_node(e, n->left, c) != 0 && eval_node(e, n->right, c) != 0;
     case OP_LOR:

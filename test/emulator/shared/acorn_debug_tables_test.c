@@ -77,6 +77,8 @@ static void test_expr(void)
     g_mem[0x70] = 0x55;
     g_mem[0x71] = 0x02;
     expr("A", 0x12);
+    expr("ROM", 5);
+    expr("rom == 5 && A == $12", 1);
     expr("a == 12", 1);
     expr("x+y", 0x102);
     expr("PC == &2000", 1);

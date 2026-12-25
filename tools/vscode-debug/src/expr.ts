@@ -1,6 +1,6 @@
 import { Symbols } from "./symbols/index.js";
 
-const REGISTERS = new Set(["A", "X", "Y", "S", "PC", "P"]);
+const REGISTERS = new Set(["A", "X", "Y", "S", "PC", "P", "ROM"]);
 
 /** An expression the server cannot evaluate, such as an unknown label. */
 export class ExprError extends Error {}

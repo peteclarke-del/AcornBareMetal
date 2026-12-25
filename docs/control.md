@@ -78,12 +78,12 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `status` | State (`running` or `paused`), PC, field count. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |
 | `peek`, `poke` | Memory by space: `ram:`, `shadow:`, `andy:`, `hazel:`, `mos:`, `io:` (read only, no side effects), `romN:`, `@N:` (sideways slot N). |
-| `pause`, `resume`, `step [N]`, `stepover`, `stepout`, `run`, `wait [MS]` | Run control. |
+| `pause`, `resume`, `step [N]`, `stepover`, `stepout`, `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes. |
 | `eval EXPR`, `dis ADDR [N]` | Evaluate a condition expression; disassemble. |
 
-Conditions use `A X Y S PC P`, `@ADDR`, numbers (bare digits are hex, `#` is
+Conditions use `A X Y S PC P ROM` (ROM is the sideways slot paged at &8000), `@ADDR`, numbers (bare digits are hex, `#` is
 decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 
 ## Machine control

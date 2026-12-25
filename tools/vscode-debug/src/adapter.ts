@@ -758,7 +758,7 @@ export class AcornSession extends DebugSession {
     this.sendResponse(response);
   }
 
-  private static readonly SHORTCUTS = ["peek", "poke", "regs", "dis", "type", "basic", "status"];
+  private static readonly SHORTCUTS = ["peek", "poke", "regs", "dis", "type", "basic", "status", "run"];
 
   protected async evaluateRequest(
     response: DebugProtocol.EvaluateResponse,
