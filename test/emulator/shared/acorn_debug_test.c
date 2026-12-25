@@ -537,8 +537,22 @@ static void test_step_over_out(acorn_kind_t kind)
     acorn_machine_destroy(m);
 }
 
+static void test_clear_stops_trace(void)
+{
+    bbc_machine_t *m = make();
+    acorn_debug_t *d = bbc_machine_debug_enable(m);
+
+    acorn_debug_trace(d, 1);
+    CHECK(acorn_debug_fetch_maybe(d, 0xC000) != 0);
+    acorn_debug_clear(d);
+    CHECK(d->trace_on == 0);
+    CHECK(acorn_debug_fetch_maybe(d, 0xC000) == 0);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_clear_stops_trace();
     test_disarmed_matches();
     test_breakpoint();
     test_watch();

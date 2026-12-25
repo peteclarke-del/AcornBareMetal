@@ -603,6 +603,7 @@ void acorn_debug_clear(acorn_debug_t *d)
     memset(d->watch, 0, sizeof d->watch);
     d->ring_count = 0;
     d->watch_pending = 0;
+    d->trace_on = 0;
     rebuild(d);
 }
 
