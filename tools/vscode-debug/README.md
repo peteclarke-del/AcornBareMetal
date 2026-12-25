@@ -102,6 +102,12 @@ settings, or to the active debug session's target.
 - Acorn: Upload file to card, and Acorn: Upload disc image to card (defaults
   to the `discs/` folder; mount it from the machine's menu).
 
+## Build and run
+
+`examples/cc65` assembles and links a small program, builds a disc image and
+launches it; its README shows the tasks and the launch configuration. The
+sources are a template: copy the folder and change `main.s`.
+
 ## Tests
 
     make test-vscode
