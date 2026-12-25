@@ -602,7 +602,7 @@ bus1m: $(BUS1M_TEST_BIN)
 
 $(BUS1M_TEST_BIN): test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c src/emulator/shared/bus1m.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c -o $@ $(LDFLAGS) -lpthread
 
 busbeebsid: $(BUS_BEEBSID_TEST_BIN)
 	$(BUS_BEEBSID_TEST_BIN)

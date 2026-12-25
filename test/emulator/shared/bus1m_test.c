@@ -1,7 +1,9 @@
 #include "bus1m.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 static int failures;
 
@@ -85,6 +87,51 @@ static void tone(void *ctx, int32_t *lr, unsigned frames)
         lr[2 * i] += 100;
         lr[2 * i + 1] -= 50;
     }
+}
+
+static int hold;
+
+static void slow_tone(void *ctx, int32_t *lr, unsigned frames)
+{
+    while (__atomic_load_n(&hold, __ATOMIC_ACQUIRE)) {
+    }
+    tone(ctx, lr, frames);
+}
+
+static void *audio_thread(void *arg)
+{
+    bus1m_audio_step((bus1m_t *)arg);
+    return NULL;
+}
+
+/* A render that never finishes costs the fields one wait, then silence; the
+ * sound returns when the worker does. */
+static void test_stalled_worker(void)
+{
+    bus1m_t *b = bus1m_create(BUS1M_WIDE);
+    bus1m_device_t t = {0};
+    int16_t mono[8] = {0}, lr[16];
+    pthread_t th;
+
+    t.id = "slow";
+    t.fred_lo = t.fred_hi = 0xFC50u;
+    t.audio = slow_tone;
+    CHECK(bus1m_add(b, &t) == 0);
+    bus1m_audio_async(b, NULL, NULL);
+    __atomic_store_n(&hold, 1, __ATOMIC_RELEASE);
+    CHECK(bus1m_audio_mix(b, mono, 8, lr, 16) == 8);   /* posts a job */
+    pthread_create(&th, NULL, audio_thread, b);
+    nanosleep(&(struct timespec){0, 50000000}, NULL);   /* the worker is inside */
+    memset(lr, 1, sizeof lr);
+    CHECK(bus1m_audio_mix(b, mono, 8, lr, 16) == 8);   /* waits, gives up */
+    CHECK(lr[0] == 0 && lr[15] == 0);
+    CHECK(bus1m_audio_mix(b, mono, 8, lr, 16) == 8);   /* no wait this time */
+    __atomic_store_n(&hold, 0, __ATOMIC_RELEASE);
+    pthread_join(th, NULL);
+    CHECK(bus1m_audio_mix(b, mono, 8, lr, 16) == 8);
+    CHECK(lr[0] == 100 && lr[1] == -50);
+    bus1m_audio_sync(b);
+    bus1m_destroy(b);
 }
 
 int main(void)
@@ -199,6 +246,7 @@ int main(void)
         bus1m_destroy(b);
     }
 
+    test_stalled_worker();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;

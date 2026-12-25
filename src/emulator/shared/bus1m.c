@@ -20,13 +20,14 @@ struct bus1m
     void (*wake)(void *);
     void *wake_ctx;
     int job_state;        /* JOB_*, shared with the worker */
+    int stalled;          /* the worker did not finish in time */
     unsigned job_frames;
     int32_t job_mix[2 * BUS1M_AUDIO_CHUNK];
 };
 
 enum { JOB_IDLE, JOB_POSTED, JOB_RUNNING, JOB_DONE };
 
-static void job_settle(bus1m_t *b);
+static int job_settle(bus1m_t *b);
 
 bus1m_t *bus1m_create(unsigned window_kind)
 {
@@ -45,7 +46,10 @@ void bus1m_destroy(bus1m_t *b)
     {
         return;
     }
-    job_settle(b);
+    if (job_settle(b) != 0)
+    {
+        return; /* the worker may still hold the buffers: leave them */
+    }
     for (int i = 0; i < b->count; i++)
     {
         if (b->dev[i].destroy != NULL)
@@ -308,16 +312,26 @@ static void job_run(bus1m_t *b)
 }
 
 /* Finish any job in flight: run it here if the worker has not started it,
- * else wait for the worker. Leaves the state DONE or IDLE. */
-static void job_settle(bus1m_t *b)
+ * else wait for the worker, for a bounded time. Leaves the state DONE or IDLE
+ * and returns 0, or returns -1 with the worker still inside. */
+#define JOB_WAIT_SPINS 20000000u
+
+static int job_settle(bus1m_t *b)
 {
     if (job_claim(b))
     {
         job_run(b);
     }
-    while (__atomic_load_n(&b->job_state, __ATOMIC_ACQUIRE) == JOB_RUNNING)
+    for (unsigned spins = 0;
+         __atomic_load_n(&b->job_state, __ATOMIC_ACQUIRE) == JOB_RUNNING;
+         spins++)
     {
+        if (spins >= JOB_WAIT_SPINS)
+        {
+            return -1;
+        }
     }
+    return 0;
 }
 
 static int16_t clamp16(int32_t v)
@@ -347,7 +361,21 @@ size_t bus1m_audio_mix(bus1m_t *b, const int16_t *mono, size_t n, int16_t *lr,
         }
         return n < cap / 2 ? n : cap / 2;
     }
-    job_settle(b);
+    /* A worker that does not finish costs one wait; after that the sound is
+     * silent until it does, so the fields keep their time. */
+    if (b->stalled && __atomic_load_n(&b->job_state, __ATOMIC_ACQUIRE) == JOB_RUNNING)
+    {
+        out = n < cap / 2 ? n : cap / 2;
+        memset(lr, 0, 2 * out * sizeof *lr);
+        return out;
+    }
+    b->stalled = job_settle(b) != 0;
+    if (b->stalled)
+    {
+        out = n < cap / 2 ? n : cap / 2;
+        memset(lr, 0, 2 * out * sizeof *lr);
+        return out;
+    }
     if (__atomic_load_n(&b->job_state, __ATOMIC_ACQUIRE) == JOB_DONE)
     {
         out = b->job_frames < cap / 2 ? b->job_frames : cap / 2;
