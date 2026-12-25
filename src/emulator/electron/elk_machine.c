@@ -189,7 +189,6 @@ static void tape_tick(elk_machine_t *m)
 {
     unsigned ev = 0;
 
-    elk_tape_motor(&m->tape, m->ula.motor);
     if (m->ula.comms == ELK_COMMS_CASSETTE_IN)
     {
         if (m->ula.motor != 0 && elk_tape_loaded(&m->tape) != 0)
@@ -506,6 +505,7 @@ mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         }
         if (reg == 7u)
         {
+            elk_tape_motor(&m->tape, m->ula.motor);
             if (m->ula.comms != comms || m->ula.motor != motor)
             {
                 elk_tape_idle(&m->tape);

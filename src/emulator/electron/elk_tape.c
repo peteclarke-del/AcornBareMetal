@@ -156,9 +156,9 @@ unsigned elk_tape_rx_tick(elk_tape_t *t)
 {
     unsigned ev = 0;
 
-    t->time += UNITS_PER_TICK;
     uint64_t edge;
 
+    t->time += UNITS_PER_TICK;
     while (tape_src_peek(t->src, &edge) && edge <= t->time)
     {
         tape_src_advance(t->src);
