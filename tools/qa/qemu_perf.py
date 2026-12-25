@@ -114,6 +114,24 @@ RUN
 """
 
 
+MUSIC5000_PROGRAM = """\
+10 ?&FCFE=0:?&FCFF=&30
+20 FOR I=0 TO 127:?(&FD00+I)=&40-&80*(I>63):NEXT
+30 ?&FCFF=&3E:?&FD20=&10:?&FD50=0:?&FD70=8:?&FD60=&7F
+40 N=N+1:PRINT "TICK ";N:GOTO 40
+RUN
+"""
+
+BEEBSID_PROGRAM = """\
+10 ?&FC38=15:?&FC25=0:?&FC26=&F0:?&FC21=&20:?&FC24=&11
+20 N=N+1:PRINT "TICK ";N:GOTO 20
+RUN
+"""
+
+# The 65C02 client ROM, from the asset index, as the card's TUBE.ROM.
+TUBE_ASSETS = [("roms_all_tube_6502_64k_v1_1_19xx_acorn_rom", "TUBE.ROM")]
+
+
 class Skipped(Exception):
     """A scenario that needs an asset the card does not have."""
 
@@ -121,7 +139,8 @@ class Skipped(Exception):
 class Scenario:
     def __init__(self, name: str, text: str, program: str | None = None,
                  machine: str | None = None, warm: int = 250,
-                 moving: bool = True, settings: str = "", client: str = ""):
+                 moving: bool = True, settings: str = "", client: str = "",
+                 assets: list | None = None):
         self.name = name
         self.text = text
         self.program = program
@@ -130,6 +149,7 @@ class Scenario:
         self.moving = moving
         self.settings = settings
         self.client = client
+        self.assets = assets or []
 
 
 # QEMU's raspi3b reports a Pi 3B; the display scenarios act as a Pi 4 so the
@@ -218,6 +238,16 @@ SCENARIOS = [
     Scenario("electron-turbo", "Electron with the Slogger board in turbo mode, "
              "at the BASIC prompt", machine="electron", warm=150, moving=False,
              settings="[electron]\nboard = mrb\nmrb_mode = turbo\n"),
+    Scenario("music5000-play", "Model B with the Music 5000 playing a note "
+             "while BASIC counts", MUSIC5000_PROGRAM,
+             settings=HOST_PI4 + "[modelb]\nbus_music5000 = on\n"),
+    Scenario("beebsid-play", "Model B with BeebSID playing a note while "
+             "BASIC counts", BEEBSID_PROGRAM,
+             settings=HOST_PI4 + "[modelb]\nbus_beebsid = on\n"),
+    Scenario("parasite-65c02", "Master 128 with a 65C02 second processor at "
+             "the BASIC prompt", machine="master128", warm=150, moving=False,
+             settings=HOST_PI4 + "[master128]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
+             assets=TUBE_ASSETS),
 ]
 
 # The system ROM each machine needs on the card.
@@ -294,6 +324,12 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
     config.write_text(machine + drive + "notice.network = log\n"
                       + scenario.settings)
     command += ["--file", f"{config}=config/acorn.ini"]
+    index = json.loads((ROOT / "build" / "asset-index.json").read_text())
+    for asset, card_name in scenario.assets:
+        entry = index["assets"].get(asset)
+        if entry is None or not (ROOT / entry["path"]).is_file():
+            raise Skipped(f"no {asset} in the asset index")
+        command += ["--file", f"{ROOT / entry['path']}={card_name}"]
     if scenario.client == "get":
         blob = scratch / "blob.bin"
         blob.write_bytes(bytes((i * 7 + 1) & 0xFF for i in range(BLOB_SIZE)))
