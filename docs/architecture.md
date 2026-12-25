@@ -1214,6 +1214,16 @@ clock is used, so the budget follows it. A scenario that needs an option the
 board would refuse sets `host = pi4` in `acorn.ini` (QEMU's board reports a
 Pi 3B).
 
+**Add-ons.** `src/frontend/bbc_addon.c` lists the second processors and 1 MHz
+bus devices with a cost per field and applies the same budget. The machine's
+base load (`bbc_cost_base_k`: 16000 for the BBC range, 12500 for the
+Electron) plus the display options in force sit on core 0. An add-on whose
+cost, with the margin, fits what is left runs there. Otherwise a parasite
+runs on core 1 and a synth on core 2, where the whole budget is free, if the
+platform can run them. A machine that cannot hold 50 Hz alone, a BBC model on
+a Zero 2 W, is given no add-ons. The menu lists only the add-ons that fit and
+names the rest in one line (`bbc_addon_left_out`).
+
 **Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
 B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no
 key for it) and finds the PC label of a BBC key by searching

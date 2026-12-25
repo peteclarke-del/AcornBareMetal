@@ -1,0 +1,139 @@
+#include "bbc_addon.h"
+
+#include <string.h>
+
+#define ALL_BBC (BBC_BOARD_ON_B | BBC_BOARD_ON_BPLUS | BBC_BOARD_ON_MASTER)
+#define ANY (ALL_BBC | BBC_BOARD_ON_ELECTRON)
+#define MASTER BBC_BOARD_ON_MASTER
+
+/* Costs are estimates from interpreter benchmarks until the perf scenarios
+ * replace them with QEMU instruction counts. */
+static const bbc_addon_t k_addons[] = {
+    {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, ANY, 5500, 1},
+    {"tube.65c102", "65C102 4 MHz", BBC_ADDON_TUBE, MASTER, 7400, 1},
+    {"tube.65c02_8", "65C02 8 MHz", BBC_ADDON_TUBE, ANY, 14800, 1},
+    {"tube.z80", "Z80 6 MHz", BBC_ADDON_TUBE, ANY, 1400, 1},
+    {"tube.80186", "80186 10 MHz", BBC_ADDON_TUBE, MASTER, 2700, 2},
+    {"tube.6809", "6809 2 MHz", BBC_ADDON_TUBE, ANY, 1100, 1},
+    {"tube.arm2", "ARM2 8 MHz", BBC_ADDON_TUBE, ANY, 18000, 8},
+    {"bus.jim_ram", "JIM RAM", BBC_ADDON_BUS, ANY, 0, 16},
+    {"bus.harddisc", "Hard disc", BBC_ADDON_BUS, ANY, 0, 1},
+    {"bus.music5000", "Music 5000", BBC_ADDON_SYNTH, ANY, 1700, 1},
+    {"bus.beebsid", "BeebSID", BBC_ADDON_SYNTH, ANY, 1500, 1},
+};
+
+#define COUNT ((int)(sizeof(k_addons) / sizeof(k_addons[0])))
+
+int bbc_addon_count(void)
+{
+    return COUNT;
+}
+
+const bbc_addon_t *bbc_addon_at(int index)
+{
+    return index >= 0 && index < COUNT ? &k_addons[index] : NULL;
+}
+
+const bbc_addon_t *bbc_addon_find(const char *id)
+{
+    for (int i = 0; i < COUNT; i++)
+    {
+        if (strcmp(k_addons[i].id, id) == 0)
+        {
+            return &k_addons[i];
+        }
+    }
+    return NULL;
+}
+
+unsigned bbc_cost_base_k(bbc_model_t model)
+{
+    return model == BBC_MODEL_ELECTRON ? 12500u : BBC_COST_BASE_K;
+}
+
+static int fits_core(const bbc_host_t *host, unsigned load_k, unsigned add_k)
+{
+    return load_k + add_k * BBC_COST_MARGIN_X10 / 10u <= host->budget_k;
+}
+
+bbc_addon_fit_t bbc_addon_fits(const bbc_host_t *host,
+                               const bbc_addon_set_t *set,
+                               const bbc_addon_t *addon, int *core)
+{
+    unsigned load = bbc_cost_base_k(set->model) + set->core0_extra_k;
+    int own = addon->kind == BBC_ADDON_TUBE ? set->own_core : set->render_core;
+
+    if (core != NULL)
+    {
+        *core = 0;
+    }
+    if ((addon->models & bbc_board_model_bit(set->model)) == 0u)
+    {
+        return BBC_ADDON_NOT_FOR_MODEL;
+    }
+    if (set->model == BBC_MODEL_ELECTRON && !set->ap5)
+    {
+        return BBC_ADDON_NEEDS_AP5;
+    }
+    if (addon->kind == BBC_ADDON_TUBE && set->tube_taken)
+    {
+        return BBC_ADDON_TUBE_TAKEN;
+    }
+    if (addon->ram_mb > set->ram_mb)
+    {
+        return BBC_ADDON_NO_RAM;
+    }
+    /* A machine that cannot hold 50 Hz alone is given nothing more. */
+    if (load > host->budget_k)
+    {
+        return BBC_ADDON_NO_CORE;
+    }
+    if (addon->cost_k == 0u || fits_core(host, load, addon->cost_k))
+    {
+        return BBC_ADDON_FITS;
+    }
+    /* A second core holds only the add-on, so its whole budget is free. */
+    if (own && fits_core(host, 0u, addon->cost_k))
+    {
+        if (core != NULL)
+        {
+            *core = addon->kind == BBC_ADDON_TUBE ? 1 : 2;
+        }
+        return BBC_ADDON_FITS;
+    }
+    return BBC_ADDON_NO_CORE;
+}
+
+void bbc_addon_left_out(const bbc_host_t *host, const bbc_addon_set_t *set,
+                        char *out, unsigned size)
+{
+    unsigned n = 0;
+
+    if (size == 0u)
+    {
+        return;
+    }
+    out[0] = '\0';
+    for (int i = 0; i < COUNT; i++)
+    {
+        const bbc_addon_t *a = &k_addons[i];
+        bbc_addon_fit_t f = bbc_addon_fits(host, set, a, NULL);
+
+        if (f == BBC_ADDON_NO_CORE || f == BBC_ADDON_NO_RAM)
+        {
+            size_t len = strlen(a->title);
+
+            if (n + len + 3u >= size)
+            {
+                break;
+            }
+            if (n != 0u)
+            {
+                out[n++] = ',';
+                out[n++] = ' ';
+            }
+            memcpy(out + n, a->title, len + 1u);
+            n += (unsigned)len;
+        }
+    }
+}
