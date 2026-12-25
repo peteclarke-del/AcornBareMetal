@@ -130,6 +130,11 @@ RUN
 
 # The 65C02 client ROM, from the asset index, as the card's TUBE.ROM.
 TUBE_ASSETS = [("roms_all_tube_6502_64k_v1_1_19xx_acorn_rom", "TUBE.ROM")]
+# The other parasites' client ROMs, each as TUBE.ROM.
+TUBE_Z80_ASSETS = [("roms_all_mame_bbc_tube_z80_z80_120_rom", "TUBE.ROM")]
+TUBE_6809_ASSETS = [("pitubedirect_jgh_6809_1_0_rom", "TUBE.ROM")]
+TUBE_80186_ASSETS = [("pitubedirect_acorn_80186_1_01_rom", "TUBE.ROM")]
+TUBE_ARM2_ASSETS = [("pitubedirect_acorn_arm_1_00_rom", "TUBE.ROM")]
 
 
 class Skipped(Exception):
@@ -248,6 +253,22 @@ SCENARIOS = [
              "the BASIC prompt", machine="master128", warm=150, moving=False,
              settings=HOST_PI4 + "[master128]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
              assets=TUBE_ASSETS),
+    Scenario("parasite-z80", "Master 128 with a Z80 second processor at "
+             "the client's prompt", machine="master128", warm=150, moving=False,
+             settings=HOST_PI4 + "[master128]\ntube = z80\ntube_rom = TUBE.ROM\n",
+             assets=TUBE_Z80_ASSETS),
+    Scenario("parasite-6809", "Master 128 with a 6809 second processor at "
+             "the client's prompt", machine="master128", warm=150, moving=False,
+             settings=HOST_PI4 + "[master128]\ntube = 6809\ntube_rom = TUBE.ROM\n",
+             assets=TUBE_6809_ASSETS),
+    Scenario("parasite-80186", "Master 128 with an 80186 second processor at "
+             "the client's prompt", machine="master128", warm=150, moving=False,
+             settings=HOST_PI4 + "[master128]\ntube = 80186\ntube_rom = TUBE.ROM\n",
+             assets=TUBE_80186_ASSETS),
+    Scenario("parasite-arm2", "Master 128 with an ARM2 second processor at "
+             "the client's prompt", machine="master128", warm=150, moving=False,
+             settings=HOST_PI4 + "[master128]\ntube = arm2\ntube_rom = TUBE.ROM\n",
+             assets=TUBE_ARM2_ASSETS),
 ]
 
 # The system ROM each machine needs on the card.
