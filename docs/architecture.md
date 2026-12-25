@@ -758,8 +758,11 @@ The devices are:
 2. **BeebSCSI-style SCSI hard discs** (`bus_scsi.c`) behind the Acorn host
    adapter at `&FC40`, using `.dat` images with an optional `.dsc` geometry
    file, eight units. The Pi opens an image in place on the card and reads and
-   writes a sector at a time; the adapter answers busy until the sector is
-   there.
+   writes a sector at a time on core 3, and the adapter answers busy until the
+   sector is there, so a slow card never holds up a field (each write is
+   synced before it completes). With the secondary cores off, the access runs
+   in the bus call and a write can cost a field. QEMU's card is too fast to
+   show either; the disc's cost on core 0 is unmeasured.
 3. **Music 5000** (`bus_music5000.c`), a shadow device over JIM pages `&30` to
    `&3F`. Register writes are logged against the host clock and replayed as
    the field's 48 kHz frames are rendered, so a note starts where the program

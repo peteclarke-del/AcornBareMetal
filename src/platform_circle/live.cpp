@@ -1444,32 +1444,111 @@ static uint8_t *card_read(void *context, const char *path, size_t *size)
 }
 
 /* An ADFS hard disc image stays on the card and is read and written a sector
- * at a time; each write is pushed out before the next command. */
+ * at a time. With the secondary cores running, core 3 does the card access
+ * and the adapter answers busy until the sector is there, so a slow card never
+ * holds up a field. Without them the access runs in the call. Each write is
+ * pushed out before the next command. */
 struct hd_image {
     bbc_circle_file_t *file;
     int writable;
+    int worker; /* handle, or -1 for synchronous access */
+    int state;  /* HD_IDLE, then handed between the cores */
+    int write;
+    uint64_t offset;
+    uint8_t data[BUS_SCSI_SECTOR];
 };
+
+enum { HD_IDLE, HD_REQUESTED, HD_DONE, HD_FAILED };
+
+static int hd_sync_read(hd_image *img, uint64_t offset, uint8_t *buf)
+{
+    return bbc_circle_file_read(img->file, offset, buf, BUS_SCSI_SECTOR);
+}
+
+static int hd_sync_write(hd_image *img, uint64_t offset, const uint8_t *buf)
+{
+    if (!img->writable ||
+        bbc_circle_file_write(img->file, offset, buf, BUS_SCSI_SECTOR) != 0) {
+        return -1;
+    }
+    return bbc_circle_file_sync(img->file);
+}
+
+/* Core 3. */
+static int hd_worker(void *ctx)
+{
+    hd_image *img = static_cast<hd_image *>(ctx);
+    int ok;
+
+    if (__atomic_load_n(&img->state, __ATOMIC_ACQUIRE) != HD_REQUESTED) {
+        return 0;
+    }
+    ok = (img->write ? hd_sync_write(img, img->offset, img->data)
+                     : hd_sync_read(img, img->offset, img->data)) == 0;
+    __atomic_store_n(&img->state, ok ? HD_DONE : HD_FAILED, __ATOMIC_RELEASE);
+    return 1;
+}
+
+/* The adapter repeats a call that answered busy until it gets another answer.
+ * Core 0 owns the image while the state is idle or finished. */
+static int hd_transfer(hd_image *img, int write, uint64_t offset,
+                       const uint8_t *in, uint8_t *out)
+{
+    switch (__atomic_load_n(&img->state, __ATOMIC_ACQUIRE)) {
+    case HD_IDLE:
+        img->write = write;
+        img->offset = offset;
+        if (write) {
+            memcpy(img->data, in, BUS_SCSI_SECTOR);
+        }
+        __atomic_store_n(&img->state, HD_REQUESTED, __ATOMIC_RELEASE);
+        bbc_circle_wake_worker();
+        return BUS_SCSI_BUSY;
+    case HD_DONE:
+    case HD_FAILED: {
+        int ok = img->state == HD_DONE && img->write == write &&
+                 img->offset == offset;
+
+        if (ok && !write) {
+            memcpy(out, img->data, BUS_SCSI_SECTOR);
+        }
+        __atomic_store_n(&img->state, HD_IDLE, __ATOMIC_RELAXED);
+        return ok ? 0 : -1;
+    }
+    default:
+        return BUS_SCSI_BUSY;
+    }
+}
 
 static int hd_read(void *ctx, uint64_t offset, uint8_t *buf, size_t len)
 {
-    return bbc_circle_file_read(static_cast<hd_image *>(ctx)->file, offset, buf,
-                                len);
+    hd_image *img = static_cast<hd_image *>(ctx);
+
+    if (len != BUS_SCSI_SECTOR) {
+        return -1;
+    }
+    return img->worker < 0 ? hd_sync_read(img, offset, buf)
+                           : hd_transfer(img, 0, offset, nullptr, buf);
 }
 
 static int hd_write(void *ctx, uint64_t offset, const uint8_t *buf, size_t len)
 {
     hd_image *img = static_cast<hd_image *>(ctx);
 
-    if (!img->writable || bbc_circle_file_write(img->file, offset, buf, len) != 0) {
+    if (len != BUS_SCSI_SECTOR) {
         return -1;
     }
-    return bbc_circle_file_sync(img->file);
+    return img->worker < 0 ? hd_sync_write(img, offset, buf)
+                           : hd_transfer(img, 1, offset, buf, nullptr);
 }
 
 static void hd_close(void *ctx)
 {
     hd_image *img = static_cast<hd_image *>(ctx);
 
+    if (img->worker >= 0 && bbc_circle_remove_worker(img->worker) != 0) {
+        return; /* core 3 may still be inside: keep the image */
+    }
     bbc_circle_file_close(img->file);
     delete img;
 }
@@ -1490,7 +1569,12 @@ static int card_open_image(void *context, const char *path, int writable,
     if (file == nullptr) {
         return -1;
     }
-    img = new hd_image{file, writable};
+    img = new hd_image{};
+    img->file = file;
+    img->writable = writable;
+    img->worker = bbc_circle_workers_available()
+                      ? bbc_circle_add_worker_on(3, hd_worker, img)
+                      : -1;
     out->ctx = img;
     out->read = hd_read;
     out->write = writable ? hd_write : nullptr;
@@ -1529,15 +1613,20 @@ static void tube_wake(void *)
     bbc_circle_wake_worker();
 }
 
-static void tube_detach(void)
+/* Returns -1 when core 1 may still be inside the parasite: the machine must
+ * then be left in memory. */
+static int tube_detach(void)
 {
+    int rc;
+
     if (s_tube_run == nullptr) {
-        return;
+        return 0;
     }
     tube_own_detach(s_tube_run);
-    bbc_circle_remove_worker(s_tube_handle);
+    rc = bbc_circle_remove_worker(s_tube_handle);
     s_tube_run = nullptr;
     s_tube_handle = -1;
+    return rc;
 }
 
 static void tube_attach(acorn_machine_t *machine)
@@ -1573,15 +1662,21 @@ static void audio_wake(void *)
     bbc_circle_wake_worker();
 }
 
-static void audio_detach(void)
+/* Returns -1 when core 2 may still be inside the synths, as for the Tube. */
+static int audio_detach(void)
 {
+    int rc;
+
     if (s_audio_bus == nullptr) {
-        return;
+        return 0;
     }
-    bbc_circle_remove_worker(s_audio_handle);
-    bus1m_audio_sync(s_audio_bus);
+    rc = bbc_circle_remove_worker(s_audio_handle);
+    if (rc == 0) {
+        bus1m_audio_sync(s_audio_bus);
+    }
     s_audio_bus = nullptr;
     s_audio_handle = -1;
+    return rc;
 }
 
 static void audio_attach(acorn_machine_t *machine)
@@ -2001,9 +2096,12 @@ static void apply_config(const bbc_config_t *config)
     (void)flush_mmb();
     (void)flush_nvram();
     bbc_control_set_machine(machine, bbc_config_model_id(config->machine));
-    tube_detach();
-    audio_detach();
-    acorn_machine_destroy(s_machine);
+    if ((tube_detach() | audio_detach()) != 0) {
+        log_notice(BBC_NOTICE_MACHINE,
+                   "live: a core did not stop; the old machine is kept in memory");
+    } else {
+        acorn_machine_destroy(s_machine);
+    }
     s_machine = machine;
     if (s_tape_wav != nullptr) {
         /* The old machine's WAV is gone with it. */

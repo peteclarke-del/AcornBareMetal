@@ -820,7 +820,7 @@ extern "C" int bbc_circle_workers_available(void)
 #endif
 }
 
-extern "C" void bbc_circle_remove_worker(int handle)
+extern "C" int bbc_circle_remove_worker(int handle)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
     worker_t *w;
@@ -829,11 +829,11 @@ extern "C" void bbc_circle_remove_worker(int handle)
     uint64_t start;
 
     if (handle < 0 || handle >= WORKERS_MAX) {
-        return;
+        return 0;
     }
     w = &s_workers[handle];
     if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != WORKER_ACTIVE) {
-        return;
+        return 0;
     }
     core = w->core;
     __atomic_store_n(&w->state, WORKER_DISABLED, __ATOMIC_RELEASE);
@@ -846,9 +846,14 @@ extern "C" void bbc_circle_remove_worker(int handle)
            (uint64_t)CTimer::GetClockTicks64() - start < 50000u) {
         SendEvent();
     }
+    if (__atomic_load_n(&s_worker_pass[core], __ATOMIC_ACQUIRE) - seen < 2u) {
+        return -1; /* the slot stays disabled while the core may be inside */
+    }
     __atomic_store_n(&w->state, WORKER_FREE, __ATOMIC_RELEASE);
+    return 0;
 #else
     (void)handle;
+    return 0;
 #endif
 }
 

@@ -135,13 +135,14 @@ int bbc_circle_add_worker(bbc_circle_worker_fn fn);
 void bbc_circle_wake_worker(void);
 
 /* The same on any secondary core (1 to 3), with a context pointer. Up to
- * eight workers. Returns a handle, or -1. bbc_circle_remove_worker returns
- * once the core is no longer inside the function (or after 50 ms), so the
- * caller may then free what ctx points to. */
+ * eight workers. Returns a handle, or -1. bbc_circle_remove_worker returns 0
+ * once the core is no longer inside the function, so the caller may then free
+ * what ctx points to, or -1 after 50 ms when it may still be: the caller must
+ * then leave ctx alone, and the slot stays disabled. */
 typedef int (*bbc_circle_worker_ctx_fn)(void *ctx);
 int bbc_circle_add_worker_on(unsigned core, bbc_circle_worker_ctx_fn fn,
                              void *ctx);
-void bbc_circle_remove_worker(int handle);
+int bbc_circle_remove_worker(int handle);
 /* Non-zero when the secondary cores are running and workers can be added. */
 int bbc_circle_workers_available(void);
 
