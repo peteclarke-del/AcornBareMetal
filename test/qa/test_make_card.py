@@ -11,6 +11,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import zipfile
 import unittest
 from unittest import mock
 
@@ -1018,6 +1019,28 @@ class Image(unittest.TestCase):
             self.assertEqual([n for n, _ in found], [
                 "roms/BBC Shared/BASIC2 (1982).rom",
                 "roms/Electron/Plus 1 v1.0.rom"])
+
+    def test_rom_tree_unpacks_tube_sets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            boot = tmp / "boot.rom"
+            boot.write_bytes(b"\x01" * 16384)
+            folder = tmp / "tree" / "ALL" / "MAME"
+            folder.mkdir(parents=True)
+            with zipfile.ZipFile(folder / "bbc_tube_z80.zip", "w") as zf:
+                zf.writestr("z80_120.rom", b"\x09" * 4096)
+                zf.writestr("notes.txt", b"x")
+                zf.writestr("odd.rom", b"\x08" * 100)
+            with zipfile.ZipFile(folder / "electron.zip", "w") as zf:
+                zf.writestr("os.rom", b"\x07" * 16384)
+            scratch = tmp / "scratch"
+            found = make_card.tree_roms(tmp / "tree", {"OS12.ROM": boot},
+                                        scratch)
+            self.assertEqual([n for n, _ in found],
+                             ["roms/ALL/MAME/bbc_tube_z80/z80_120.rom"])
+            self.assertEqual(found[0][1].read_bytes(), b"\x09" * 4096)
+            self.assertEqual(
+                make_card.tree_roms(tmp / "tree", {"OS12.ROM": boot}), [])
 
     def test_repository_rom_tree_is_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:

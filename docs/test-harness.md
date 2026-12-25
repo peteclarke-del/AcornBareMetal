@@ -397,6 +397,16 @@ next to the zips, then index:
 python3 tools/qa/unpack_mame.py roms/Electron/MAME electron electron_plus1 electron_plus3
 ```
 
+The Z80 Tube scenario needs `z80_120.rom` from `bbc_tube_z80.zip`, which sits
+in `roms/ALL/MAME/`:
+
+```sh
+python3 tools/qa/unpack_mame.py roms/ALL/MAME bbc_tube_z80
+```
+
+`make_card.py` unpacks the `bbc_tube_*.zip` sets in the ROM tree itself and
+lays the members out under `roms/ALL/MAME/<set>/` on the card.
+
 Kinds are `rom`, `disc`, `tape`, `hdd`, `dosplus`, `mmc`, `golden` and `other`.
 Paths are relative to the source folder. The helper recognises
 `mmfs_rom` and `mmfs_master_rom` from `MMFS/U/MMFS.rom` and

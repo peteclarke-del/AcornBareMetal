@@ -51,6 +51,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import atexit
 import getpass
 import hashlib
 import http.client
@@ -65,6 +66,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -400,19 +402,56 @@ def find_roms(args: argparse.Namespace) -> dict[str, pathlib.Path]:
     return roms
 
 
-def tree_roms(tree: pathlib.Path,
-              boot: dict[str, pathlib.Path]) -> list[tuple[str, pathlib.Path]]:
+TUBE_ZIP = re.compile(r"bbc_tube_[a-z0-9_]+\.zip", re.IGNORECASE)
+
+
+def tube_zip_roms(archive: pathlib.Path,
+                  scratch: pathlib.Path) -> list[pathlib.Path]:
+    """The ROM members of a MAME Tube set, written flat into scratch/<set>/
+    and returned. Members the menu cannot index and unsafe names are left out."""
+    target = scratch / archive.stem
+    out = []
+    with zipfile.ZipFile(archive) as zf:
+        for info in zf.infolist():
+            leaf = pathlib.PurePosixPath(info.filename).name
+            if (info.is_dir() or not leaf or leaf.startswith(".")
+                    or info.file_size not in gen_romcat.SIZES
+                    or not gen_romcat.rom_name(leaf)):
+                continue
+            target.mkdir(parents=True, exist_ok=True)
+            (target / leaf).write_bytes(zf.read(info))
+            out.append(target / leaf)
+    return out
+
+
+def tree_roms(tree: pathlib.Path, boot: dict[str, pathlib.Path],
+              scratch: pathlib.Path | None = None
+              ) -> list[tuple[str, pathlib.Path]]:
     """ROM images in a tree sorted into the menu's machine folders ("BBC B",
     "Electron", "ALL" and so on), as (card path, source). They are laid out
     under roms/ with the same folders, which is how the menu tells which
     machine a ROM is for. Images the card already holds as boot ROMs are
-    left out, so the menu does not list them twice."""
+    left out, so the menu does not list them twice. With a scratch folder,
+    the Tube ROM sets (bbc_tube_*.zip) are unpacked there and laid out under
+    a folder named for the set, beside the zip."""
     if not tree.is_dir():
         raise CardError(f"{tree}: not a folder")
     held = {hashlib.sha256(p.read_bytes()).digest() for p in boot.values()}
     found = []
+    unpacked = set(held)
     for path in sorted(tree.rglob("*")):
         rel = path.relative_to(tree)
+        if (scratch is not None and path.is_file() and len(rel.parts) >= 2
+                and rel.parts[0].lower() in gen_romcat.FOLDERS
+                and TUBE_ZIP.fullmatch(path.name)):
+            for member in tube_zip_roms(path, scratch):
+                digest = hashlib.sha256(member.read_bytes()).digest()
+                if digest not in unpacked:
+                    unpacked.add(digest)
+                    folder = "/".join(rel.parts[:-1])
+                    found.append((f"roms/{folder}/{path.stem}/{member.name}",
+                                  member))
+            continue
         if (not path.is_file() or len(rel.parts) < 2
                 or rel.parts[0].lower() not in gen_romcat.FOLDERS
                 or any(part.startswith(".") for part in rel.parts)
@@ -790,7 +829,9 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         tree = ROM_TREE
         print(f"ROM tree: {tree}")
     if tree:
-        found = tree_roms(tree, roms)
+        scratch = pathlib.Path(tempfile.mkdtemp(prefix="card-tube-"))
+        atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+        found = tree_roms(tree, roms, scratch)
         files += [(n, p.read_bytes()) for n, p in found]
         on_card += found
     index = rom_index(on_card)

@@ -1,0 +1,15 @@
+# A Master 128 with a Z80 second processor: the client ROM starts and its
+# banner begins with VDU 22,8. The screen is then in MODE 0, which the text
+# snapshot cannot read, so the check is the MOS's current mode byte.
+id: tube.master.z80_boot
+tags: tube, boot, master, z80
+model: master128
+requires: master128_system_rom, roms_all_mame_bbc_tube_z80_z80_120_rom
+profile: tube=z80:roms_all_mame_bbc_tube_z80_z80_120_rom:internal
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_fields 300
+  expect_mem addr=0x355 bytes=0x00
