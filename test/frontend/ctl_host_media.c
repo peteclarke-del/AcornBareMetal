@@ -8,6 +8,10 @@
 #include "ctl_host_card.h"
 #include "ctl_proto.h"
 #include "ctl_session.h"
+#include "inflate.h"
+#include "tape_csw.h"
+#include "tape_uef.h"
+#include "tape_wav.h"
 
 typedef struct
 {
@@ -137,6 +141,13 @@ static int op_protect(void *user, int drive, int on, char *why, size_t cap)
                : CTL_E_UNSUPPORTED;
 }
 
+static int tape_known(const uint8_t *data, size_t size)
+{
+    return inflate_is_gzip(data, size) || tape_uef_check(data, size) ||
+           tape_csw_check(data, size) || tape_wav_check(data, size) ||
+           (size >= 20 && memcmp(data, "BBC-CASSETTE-CAPTURE", 20) == 0);
+}
+
 static int op_tape(void *user, ctl_tape_t what, const char *path, char *why,
                    size_t cap)
 {
@@ -168,8 +179,13 @@ static int op_tape(void *user, ctl_tape_t what, const char *path, char *why,
     file = malloc(st.size ? st.size : 1);
     if (file == NULL ||
         ctl_host_card.read(NULL, path, 0, file, st.size) != (int)st.size ||
+        !tape_known(file, st.size) ||
         acorn_machine_load_tape(s->machine, file, st.size, why, cap) != 0)
     {
+        if (why[0] == '\0')
+        {
+            snprintf(why, cap, "not a tape");
+        }
         err = CTL_E_ARG;
     }
     else if (path != tape_path)
