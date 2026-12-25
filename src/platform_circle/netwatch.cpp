@@ -159,6 +159,7 @@ private:
                      s_nw.last.ip[2], s_nw.last.ip[3]);
         bbc_snprintf(text, sizeof text, "Network up: %s, %s.local", ip, bbc_net_hostname());
         notice(text);
+        bbc_net_announce();
     }
 
     /* Retries while there is no address. Without the Circle patch these are

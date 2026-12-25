@@ -35,6 +35,13 @@ void bbc_net_require(const bbc_remote_settings &settings,
 CNetSubSystem *bbc_net_subsystem(void);
 const char *bbc_net_hostname(void);
 
+/* Publish a service over mDNS, retrying while the publisher starts. Logs
+ * once if it cannot, and once more if the name had to change. */
+void bbc_net_publish(const char *service, uint16_t port);
+
+/* Send every published service again, after the address is held again. */
+void bbc_net_announce(void);
+
 /* Random bytes from the hardware generator. */
 void bbc_net_random(uint8_t *out, size_t len);
 

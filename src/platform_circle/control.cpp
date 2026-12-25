@@ -360,7 +360,6 @@ public:
         CScheduler *sched = CScheduler::Get();
         CNetSubSystem *net = bbc_net_subsystem();
         CSocket listener(net, IPPROTO_TCP);
-        CmDNSPublisher *mdns;
 
         while (!net->IsRunning()) {
             sched->MsSleep(100);
@@ -370,11 +369,7 @@ public:
             log_text(BBC_NOTICE_ERROR, "control: %s", s_state);
             return;
         }
-        mdns = new CmDNSPublisher(net);
-        if (mdns != nullptr) {
-            (void)mdns->PublishService(bbc_net_hostname(), "_acorn-ctl._tcp",
-                                       BBC_CONTROL_PORT);
-        }
+        bbc_net_publish("_acorn-ctl._tcp", BBC_CONTROL_PORT);
         s_listening = 1;
         s_state = "listening";
         log_text(BBC_NOTICE_CONTROL, "control: listening on port %s", "6500");

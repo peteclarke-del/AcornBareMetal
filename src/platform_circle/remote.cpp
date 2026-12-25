@@ -15,6 +15,7 @@ extern "C" {
 #include <circle/net/in.h>
 #include <circle/net/ipaddress.h>
 #include <circle/logger.h>
+#include <circle/net/mdnsdaemon.h>
 #include <circle/net/mdnspublisher.h>
 #include <circle/net/netsubsystem.h>
 #include <circle/net/socket.h>
@@ -230,7 +231,6 @@ public:
     void Run(void) override
     {
         CScheduler *sched = CScheduler::Get();
-        CmDNSPublisher *mdns;
         CSocket listener(s_net, IPPROTO_TCP);
         rfb_server_t *rfb, *gate;
         CSocket *next = nullptr;
@@ -260,11 +260,7 @@ public:
             bbc_remote_describe(line, sizeof(line));
             log_text(BBC_NOTICE_NETWORK, "remote: listening on %s", line);
         }
-        mdns = new CmDNSPublisher(s_net);
-        if (mdns != nullptr) {
-            (void)mdns->PublishService(s_hostname, "_rfb._tcp",
-                                       BBC_REMOTE_PORT);
-        }
+        bbc_net_publish("_rfb._tcp", BBC_REMOTE_PORT);
         s_listener = &listener;
         new accept_task;
         for (;;) {
@@ -625,6 +621,51 @@ void bbc_net_require(const bbc_remote_settings &settings,
     s_settings.hostname = s_hostname;
     bbc_netwatch_init();
     new net_task;
+}
+
+#define PUBLISHERS 2u
+
+static CmDNSPublisher *s_publisher[PUBLISHERS];
+static unsigned s_publishers;
+
+void bbc_net_publish(const char *service, uint16_t port)
+{
+    CmDNSPublisher *mdns;
+    int done = 0;
+
+    if (s_net == nullptr || s_publishers >= PUBLISHERS) {
+        return;
+    }
+    mdns = new CmDNSPublisher(s_net);
+    if (mdns == nullptr) {
+        return;
+    }
+    s_publisher[s_publishers++] = mdns;
+    for (unsigned tries = 0; tries < 25u && !done; tries++) {
+        done = mdns->PublishService(s_hostname, service, port);
+        if (!done) {
+            CScheduler::Get()->MsSleep(200);
+        }
+    }
+    if (!done) {
+        log_text(BBC_NOTICE_ERROR, "mDNS: cannot publish %s", service);
+        return;
+    }
+    CString name = CmDNSDaemon::Get()->GetHostname();
+
+    if (strcmp((const char *)name, s_hostname) != 0) {
+        log_text(BBC_NOTICE_NETWORK, "mDNS: the name is %s.local, as another host has this one",
+                 (const char *)name);
+    }
+}
+
+void bbc_net_announce(void)
+{
+#ifdef CIRCLE_NET_WATCH
+    for (unsigned i = 0; i < s_publishers; i++) {
+        s_publisher[i]->Announce();
+    }
+#endif
 }
 
 CNetSubSystem *bbc_net_subsystem(void)
