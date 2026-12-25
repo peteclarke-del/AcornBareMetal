@@ -69,6 +69,12 @@ void bbc_nw_set_error(bbc_nw_t *nw, const char *text)
     bbc_snprintf(nw->last_error, sizeof nw->last_error, "%s", text ? text : "");
 }
 
+void bbc_nw_set_failed(bbc_nw_t *nw, const char *text)
+{
+    bbc_nw_set_error(nw, text);
+    nw->failed = 1;
+}
+
 static bbc_nw_state_t classify(const bbc_nw_input_t *in)
 {
     if (!in->device)
@@ -240,7 +246,7 @@ void bbc_nw_status_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t c
         bbc_snprintf(out, cap, "network not used");
         break;
     case NW_NO_DEVICE:
-        bbc_snprintf(out, cap, "no network device, %s%s%s", t, nw->last_error[0] ? ": " : "", nw->last_error);
+        bbc_snprintf(out, cap, "no network device, %s", t);
         break;
     case NW_LINK_DOWN:
         bbc_snprintf(out, cap, "no link, %s", t);
@@ -255,6 +261,8 @@ void bbc_nw_status_text(const bbc_nw_t *nw, uint64_t now_us, char *out, size_t c
         bbc_snprintf(out, cap, "?");
         break;
     }
+    if (nw->state != NW_UP && nw->state != NW_OFF && nw->last_error[0])
+        append(out, cap, ": %s", nw->last_error);
 }
 
 void bbc_nw_set_dhcp(bbc_nw_t *nw, int dhcp)
@@ -348,6 +356,8 @@ bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t lim
         bbc_snprintf(text, cap, "Waiting for the network, %u s", (unsigned)(waited / SEC));
     if (nw->state == NW_UP)
         return NW_BOOT_UP;
+    if (nw->failed)
+        return NW_BOOT_FAILED;
     if (skipped)
         return NW_BOOT_SKIPPED;
     if (waited >= limit_us)
@@ -355,7 +365,7 @@ bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t lim
     return NW_BOOT_CONTINUE;
 }
 
-void bbc_nw_boot_text(bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t cap)
+void bbc_nw_boot_text(const bbc_nw_t *nw, bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t cap)
 {
     switch (result)
     {
@@ -364,6 +374,10 @@ void bbc_nw_boot_text(bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t
         break;
     case NW_BOOT_SKIPPED:
         bbc_snprintf(out, cap, "Network wait skipped");
+        break;
+    case NW_BOOT_FAILED:
+        bbc_snprintf(out, cap, "Network unavailable%s%s, starting anyway", nw->last_error[0] ? ": " : "",
+                     nw->last_error);
         break;
     default:
         bbc_snprintf(out, cap, "%s", "");

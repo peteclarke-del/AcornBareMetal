@@ -171,6 +171,11 @@ static void test_no_device_error(void)
     bbc_nw_status_text(&nw, S(7), status, sizeof status);
     CHECK(strcmp(status, "no network device, 7 s: no Ethernet device") == 0);
 
+    bbc_nw_update(&nw, &none, S(2), &ev);
+    bbc_nw_input_t down = input(1, 0, 0);
+    bbc_nw_update(&nw, &down, S(3), &ev);
+    bbc_nw_status_text(&nw, S(7), status, sizeof status);
+    CHECK(strcmp(status, "no link, 4 s: no Ethernet device") == 0);
     bbc_nw_update(&nw, &up, S(8), &ev);
     CHECK(nw.last_error[0] == 0);
     CHECK(bbc_nw_update(&nw, &none, S(9), &ev) == 1);
@@ -311,10 +316,23 @@ static void test_timeout_and_boot_wait(void)
     CHECK(strcmp(text, "Waiting for the network, 7 s") == 0);
     CHECK(bbc_nw_boot_wait(&nw, S(8), S(20), 1, text, sizeof text) == NW_BOOT_SKIPPED);
     CHECK(bbc_nw_boot_wait(&nw, S(21), S(20), 0, text, sizeof text) == NW_BOOT_TIMEOUT);
-    bbc_nw_boot_text(NW_BOOT_TIMEOUT, S(20), text, sizeof text);
+    bbc_nw_boot_text(&nw, NW_BOOT_TIMEOUT, S(20), text, sizeof text);
     CHECK(strcmp(text, "Network not up after 20 s, starting anyway") == 0);
-    bbc_nw_boot_text(NW_BOOT_SKIPPED, S(20), text, sizeof text);
+    bbc_nw_boot_text(&nw, NW_BOOT_SKIPPED, S(20), text, sizeof text);
     CHECK(strcmp(text, "Network wait skipped") == 0);
+
+    /* A device that cannot start ends the wait at once. */
+    {
+        bbc_nw_t dead;
+
+        bbc_nw_init(&dead, 0);
+        bbc_nw_set_enabled(&dead, 1, 0);
+        CHECK(bbc_nw_boot_wait(&dead, S(1), S(20), 0, text, sizeof text) == NW_BOOT_CONTINUE);
+        bbc_nw_set_failed(&dead, "Wi-Fi: no firmware on the card");
+        CHECK(bbc_nw_boot_wait(&dead, S(1), S(20), 0, text, sizeof text) == NW_BOOT_FAILED);
+        bbc_nw_boot_text(&dead, NW_BOOT_FAILED, S(20), text, sizeof text);
+        CHECK(strcmp(text, "Network unavailable: Wi-Fi: no firmware on the card, starting anyway") == 0);
+    }
 
     /* Up wins over a key press and over the limit. */
     bbc_nw_update(&nw, &up, S(25), &ev);

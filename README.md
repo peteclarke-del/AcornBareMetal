@@ -562,7 +562,8 @@ up on it.
 A task watches the network device twice a second and logs every change: link
 up (with speed and duplex), the address with its mask, gateway, DNS and lease,
 and how long it took. While there is no address it restarts the DHCP exchange
-after 8, 16 and 32 s and every 30 s after that, and says "still waiting" every
+after 8, 16 and 32 s and every 30 s after that (once per outage, at the third
+restart, it also renegotiates the Ethernet link), and says "still waiting" every
 10 s for the first minute and every 30 s after. When the address arrives a
 notice shows `Network up: 192.168.0.16, acorn.local` (kind `network`, so the
 notice settings apply), and a minute without a network gives one `Network
@@ -573,7 +574,9 @@ With `net_wait = on` (or "Wait for network at boot" on the Display and remote
 page, or `--net-wait` to `make_card.py`) the boot screen holds the start until
 the network is up, counting "Waiting for the network, 7 s". It gives up after
 `net_wait_timeout` seconds (20 by default, 1 to 120) and starts the machine
-anyway; any key press skips the wait. The wait is off by default and adds
+anyway; any key press skips the wait. When the device cannot start (no
+Ethernet, Wi-Fi without firmware or a network) it gives up at once and the
+notice says why. The wait is off by default and adds
 nothing to a boot when it is off.
 
 #### The network did not come up

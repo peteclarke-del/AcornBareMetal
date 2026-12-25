@@ -218,7 +218,7 @@ void bbc_netwatch_init(void)
 
 void bbc_netwatch_error(const char *text)
 {
-    bbc_nw_set_error(&s_nw, text);
+    bbc_nw_set_failed(&s_nw, text);
     log_line(text);
 }
 
@@ -252,7 +252,7 @@ int bbc_netwatch_boot_wait(unsigned timeout_s, int (*skip)(void))
     if (result == NW_BOOT_UP) {
         log_line("network up, starting");
     } else {
-        bbc_nw_boot_text(result, limit, text, sizeof text);
+        bbc_nw_boot_text(&s_nw, result, limit, text, sizeof text);
         notice(text);
         s_log_due = 1;
     }

@@ -66,6 +66,7 @@ typedef struct
     uint64_t next_log_us;
     uint64_t timeout_us; /* 0 = no timeout */
     int timed_out;       /* the timeout has been reported */
+    int failed;          /* the device cannot start; nothing to wait for */
     int phy_done;        /* the link was renegotiated in this outage */
 } bbc_nw_t;
 
@@ -86,6 +87,10 @@ void bbc_nw_set_enabled(bbc_nw_t *nw, int on, uint64_t now_us);
 
 /* Record why the device is missing (shown by the menu). */
 void bbc_nw_set_error(bbc_nw_t *nw, const char *text);
+
+/* The same, for a failure that will not clear by itself: the boot wait gives
+ * up at once. */
+void bbc_nw_set_failed(bbc_nw_t *nw, const char *text);
 
 /* Feed one poll. Returns 1 when the state changed and fills ev. */
 int bbc_nw_update(bbc_nw_t *nw, const bbc_nw_input_t *in, uint64_t now_us, bbc_nw_event_t *ev);
@@ -120,7 +125,8 @@ typedef enum
     NW_BOOT_CONTINUE = 0,
     NW_BOOT_UP,
     NW_BOOT_TIMEOUT,
-    NW_BOOT_SKIPPED
+    NW_BOOT_SKIPPED,
+    NW_BOOT_FAILED
 } bbc_nw_boot_t;
 
 /* The status line while waiting ("Waiting for the network, 7 s") is left in
@@ -129,6 +135,6 @@ bbc_nw_boot_t bbc_nw_boot_wait(const bbc_nw_t *nw, uint64_t now_us, uint64_t lim
                                char *text, size_t cap);
 
 /* The notice for a wait that ended without the network. */
-void bbc_nw_boot_text(bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t cap);
+void bbc_nw_boot_text(const bbc_nw_t *nw, bbc_nw_boot_t result, uint64_t limit_us, char *out, size_t cap);
 
 #endif

@@ -82,6 +82,7 @@ static const uint32_t *s_palette;
 static char s_password[RFB_PASSWORD_MAX + 1];
 static char s_hostname[32];
 static const char *s_failure;
+static bool s_eth_failed; /* the Ethernet device did not start */
 static unsigned s_width;
 static unsigned s_height;
 
@@ -557,6 +558,9 @@ public:
                                  device == BBC_NET_STARTING);
         if (chosen == BBC_LINK_WIFI && device != BBC_NET_STARTING) {
             s_fail = device;
+            bbc_netwatch_error(device == BBC_NET_WIFI_NO_FIRMWARE
+                                   ? "Wi-Fi: no firmware on the card"
+                                   : "Wi-Fi: no network device");
             return;
         }
         const TNetDeviceType type = chosen == BBC_LINK_WIFI
@@ -571,12 +575,18 @@ public:
             s_net = nullptr;
             bbc_netwatch_start(nullptr, type, s_settings.ip == nullptr,
                                "no network device");
-            fail(BBC_NET_WIFI_NO_DEVICE, "no network device");
+            if (chosen == BBC_LINK_WIFI) {
+                fail(BBC_NET_WIFI_NO_DEVICE, "no network device");
+            } else {
+                s_link = chosen;
+                s_eth_failed = true;
+            }
             return;
         }
         if (chosen == BBC_LINK_WIFI && !wifi_supplicant_start()) {
             s_failure = "Wi-Fi: supplicant failed";
             log_text(BBC_NOTICE_ERROR, "remote: %s", s_failure);
+            bbc_netwatch_error(s_failure);
             return;
         }
         s_link = chosen;
@@ -755,7 +765,7 @@ void bbc_remote_describe(char *out, size_t cap)
                     ? BBC_NET_WIFI_ADDRESS
                     : BBC_NET_WIFI_CONNECTING;
 #endif
-    } else if (s_net != nullptr) {
+    } else if (s_net != nullptr || s_eth_failed) {
         char watch[64];
 
         bbc_netwatch_status(watch, sizeof(watch));
