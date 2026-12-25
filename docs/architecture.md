@@ -361,7 +361,7 @@ bank of the socket. Acorn's cartridge interface exposes A0-A13 plus ROMQA and
 does not provide extra bank address lines. Larger cartridges, such as 128 KB
 ones built around a 27513-style device, switch their own 16 KB blocks with an
 internal latch driven by writes to cartridge space; they are optional
-extensions, not base hardware. With ACCCON IFJ set, or through `OSBYTE 107`,
+extensions, not base hardware. With ACCCON IFJ set,
 FRED and JIM (`&FC00-&FDFF`) route to the cartridge sockets at the 2 MHz rate
 instead of the external 1 MHz bus. Empty cartridge space and absent FRED/JIM
 devices return the floating bus value. Cartridge ROM service, language and
@@ -627,8 +627,8 @@ fit are noted and left out of the build.
   &3000 to &7FFF through a latch; they use the `bx` memory path, which only
   those machines take, so the stock path keeps its speed. The 16K Model B
   mirrors its two 16K halves. The Watford 32K card answers &FFFC (whole 32K),
-  &FFFE (motherboard) and &FFFF (board RAM from &3000); it ignores &FFFD,
-  which none of its five support ROMs writes and MAME leaves unused.
+  &FFFE (motherboard) and &FFFF (board RAM from &3000); it ignores &FFFD, as MAME does. No
+  documentation for the card was found, so that behaviour is unverified.
 - **Cartridges.** The Electron's two sockets need the Plus 1: rear is banks 0
   and 1, front 2 and 3. The Master's slots 1 and 2 are banks 0, 1 and 2, 3.
   Each cartridge holds two banks. The ABR keeps both on battery and locks them
@@ -646,7 +646,8 @@ fit are noted and left out of the build.
   them). The cards use `sdcard_t` and `mmc_volume`, as the BBC user-port MMC
   does; the engine runs lazily from the cycle count when a register is touched.
 - **Battery RAM.** `nvram/<model>-<banks>.bin` on the card, named by the mask
-  of battery-backed banks the machine reports, is loaded when the machine is
+  of battery-backed banks the machine reports (plus the stream size when it
+  is not 16K a bank, as with the AQR), is loaded when the machine is
   built and written back by the live loop a couple of seconds after a bank
   changes and before a menu reset, never on the memory path. Pulling the
   power can lose the last interval of changes, as with discs.

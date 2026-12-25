@@ -1307,11 +1307,26 @@ void bbc_config_board_remove(bbc_config_model_t *m, int index)
     }
 }
 
-void bbc_config_nvram_path(bbc_model_t model, unsigned banks, char *out,
-                           size_t cap)
+void bbc_config_nvram_path(bbc_model_t model, unsigned banks, size_t size,
+                           char *out, size_t cap)
 {
-    (void)bbc_snprintf(out, cap, "nvram/%s-%04x.bin",
-                       bbc_config_model_id(model), banks & 0xFFFFu);
+    size_t plain = 0;
+
+    for (unsigned b = banks & 0xFFFFu; b != 0; b &= b - 1u)
+    {
+        plain += 0x4000u;
+    }
+    if (size == 0 || size == plain)
+    {
+        (void)bbc_snprintf(out, cap, "nvram/%s-%04x.bin",
+                           bbc_config_model_id(model), banks & 0xFFFFu);
+        return;
+    }
+    /* A cartridge with its own store, such as the AQR, shares its bank mask
+     * with a plain battery-backed one but holds a different stream. */
+    (void)bbc_snprintf(out, cap, "nvram/%s-%04x-%x.bin",
+                       bbc_config_model_id(model), banks & 0xFFFFu,
+                       (unsigned)size);
 }
 
 /* Battery-backed banks start from what the card last saved. */
@@ -1340,7 +1355,7 @@ static void load_nvram(const bbc_config_t *config, unsigned banks, size_t want,
     {
         return;
     }
-    bbc_config_nvram_path(config->machine, banks, path, sizeof(path));
+    bbc_config_nvram_path(config->machine, banks, want, path, sizeof(path));
     data = io->read(io->context, path, &size);
     if (data == NULL)
     {

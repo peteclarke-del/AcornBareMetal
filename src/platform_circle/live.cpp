@@ -393,7 +393,7 @@ static int flush_nvram(void)
     }
     (void)bbc_circle_make_dir("nvram");
     bbc_config_nvram_path(s_config.machine, acorn_machine_nv_banks(s_machine),
-                          path, sizeof(path));
+                          s_nv_size, path, sizeof(path));
     if (bbc_circle_replace_file(path, s_nv_now, s_nv_size) != 0) {
         log_notice(BBC_NOTICE_ERROR, "live: %s not saved", path);
         return -1;

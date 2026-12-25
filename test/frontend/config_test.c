@@ -397,8 +397,13 @@ static void test_nvram_build(void)
     CHECK(out[0] == 0 && out[sizeof(out) - 1] == 0);
     bbc_machine_destroy(m);
 
-    bbc_config_nvram_path(BBC_MODEL_ELECTRON, 0x000Cu, (char *)out, sizeof(out));
+    bbc_config_nvram_path(BBC_MODEL_ELECTRON, 0x000Cu, 0x8000u, (char *)out,
+                          sizeof(out));
     CHECK(strcmp((char *)out, "nvram/electron-000c.bin") == 0);
+    /* An AQR in the same banks keeps its own file. */
+    bbc_config_nvram_path(BBC_MODEL_ELECTRON, 0x000Cu, 0x48000u, (char *)out,
+                          sizeof(out));
+    CHECK(strcmp((char *)out, "nvram/electron-000c-48000.bin") == 0);
 }
 
 /* Electron cartridges need the Plus 1, take their sockets' banks from a

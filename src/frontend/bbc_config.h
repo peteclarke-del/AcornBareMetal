@@ -246,9 +246,10 @@ int bbc_config_board_add(bbc_config_model_t *m, const char *id);
 void bbc_config_board_remove(bbc_config_model_t *m, int index);
 
 /* Where the battery-backed RAM of a model is kept on the card: one file for
- * each set of banks (a bit mask), as the machine reports them. */
-void bbc_config_nvram_path(bbc_model_t model, unsigned banks, char *out,
-                           size_t cap);
+ * each set of banks (a bit mask) and stream size, as the machine reports
+ * them. */
+void bbc_config_nvram_path(bbc_model_t model, unsigned banks, size_t size,
+                           char *out, size_t cap);
 
 /* What a sideways slot can take on a model. */
 typedef enum

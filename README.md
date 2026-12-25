@@ -135,7 +135,7 @@ menu switches between them.
   reading the motherboard RAM. The Main RAM page of the Model B and B+
   lists the fitted boards, adds only boards that fit with the others
   already there, and sets a write-protect link or removes one. Battery-backed
-  banks are read from `nvram/<model>-<banks>.bin` on the card when the machine
+  banks are read from `nvram/<model>-<banks>.bin` on the card (an AQR adds its stream size to the name) when the machine
   is built (one file for each set of banks, so changing the board never loads
   another board's contents) and written back about two seconds after they
   change, and when the menu resets or applies.
@@ -157,7 +157,7 @@ menu switches between them.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
   and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
   kept in `nvram/master128-<banks>.bin`.
-  With IFJ set (ACCCON bit 5, or `OSBYTE 107`) FRED and JIM go to the cartridge
+  With IFJ set (ACCCON bit 5) FRED and JIM go to the cartridge
   that ROMSEL bit 0 picks, where an ABR answers its lock registers at &FCDC to
   &FCDF and an AQR its page and lock registers at &FCFC to &FCFE; with IFJ clear they stay on the 1 MHz bus. An empty slot reads &FF where the real
   bus floats. The MasterSD is its 16 KB of RAM without the SD interface: its

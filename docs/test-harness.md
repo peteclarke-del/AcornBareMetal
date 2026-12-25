@@ -513,7 +513,7 @@ The suite covers the full machine, not only boot.
 | `boot.aiv.*` | VFS banner and AIV SCSI/VFS start | AIV ROM, VFS assets | Host |
 | `sideways.*` | All 16 slots as ROM/RAM, 32 KB pairs, ROMSEL/ANDY, `*SRDATA`/`*SRROM`, `*SRREAD`/`*SRWRITE` (OSWORD 5/6), OSBYTE `&44`/`&45`, ROMFS, `*UNPLUG`/`*INSERT` | System ROM and support ROM images | Host |
 | `cartridge.*` | Named cartridge ROM/RAM, 32 KB pair, IFJ and ROMFS scenarios in section 6.1; all slots 0-3, rear/front sockets, absent sockets, ROMSEL/ROMQA | Open test cartridges; system ROM | Host and Pi fast |
-| `cartridge.ifj.*` | Named `cartridge.ifj.route` scenario in section 6.1; IFJ and `OSBYTE 107` route FRED/JIM to cartridge at 2 MHz or to 1 MHz bus, not both; floating bus when empty | Synthetic cartridge ROMs | Host |
+| `cartridge.ifj.*` | Named `cartridge.ifj.route` scenario in section 6.1; IFJ (ACCCON bit 5) routes FRED/JIM to cartridge at 2 MHz or to 1 MHz bus, not both; floating bus when empty | Synthetic cartridge ROMs | Host |
 | `apps.view.*` | Start View, type text, save, reload, check file and screen | View is in system ROM; disc image | Host |
 | `apps.viewsheet.*` | Enter data and formula, recalculate, save, reload | System ROM; disc image | Host |
 | `apps.edit.*` | Start EDIT, edit and save a BASIC file | System ROM; disc image | Host |
