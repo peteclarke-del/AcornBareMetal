@@ -218,16 +218,25 @@ static void tape_tick(elk_machine_t *m)
     }
 }
 
+/* Kept out of line so a machine without a Tube pays one test per tick. */
+static __attribute__((noinline)) void tube_step(elk_machine_t *m)
+{
+    if (--m->tube_due == 0u)
+    {
+        m->tube_due = TUBE_STEP;
+        tube_run_to(m->tube, m->cycles);
+    }
+}
+
 /* Run the machine for 'n' ticks with the CPU held. */
 static inline __attribute__((always_inline)) void advance(elk_machine_t *m, unsigned n)
 {
     while (n-- != 0u)
     {
         m->cycles++;
-        if (m->tube != NULL && --m->tube_due == 0u)
+        if (m->tube != NULL)
         {
-            m->tube_due = TUBE_STEP;
-            tube_run_to(m->tube, m->cycles);
+            tube_step(m);
         }
         sound_tick(m);
         tape_tick(m);
@@ -657,6 +666,7 @@ void elk_machine_set_bus(elk_machine_t *m, bus1m_t *bus)
         bus1m_destroy(m->exp.bus);
     }
     m->exp.bus = bus;
+    elk_exp_refresh(&m->exp);
 }
 
 void elk_machine_set_tube(elk_machine_t *m, tube_t *tube)
@@ -1547,6 +1557,7 @@ void elk_machine_set_expansions(elk_machine_t *m, unsigned flags)
     if (m != NULL)
     {
         m->exp.flags = flags;
+        elk_exp_refresh(&m->exp);
     }
 }
 

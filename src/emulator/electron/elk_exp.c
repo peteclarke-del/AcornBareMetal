@@ -181,7 +181,9 @@ int elk_exp_nmi(elk_exp_t *e, uint64_t now)
     return wd1770_nmi(&e->wdc);
 }
 
-int elk_exp_irq(elk_exp_t *e, uint64_t now)
+/* Kept out of line so a bare Electron pays only the flag test below. */
+static __attribute__((noinline, cold)) int exp_irq_fitted(elk_exp_t *e,
+                                                          uint64_t now)
 {
     int level = 0;
 
@@ -197,4 +199,18 @@ int elk_exp_irq(elk_exp_t *e, uint64_t now)
     elk_ap5_run(&e->ap5, now);
     return level || elk_ap5_irq(&e->ap5) != 0 ||
            (e->tube != NULL && tube_ula_host_irq(&e->tube->ula) != 0);
+}
+
+int elk_exp_irq(elk_exp_t *e, uint64_t now)
+{
+    if (e->irq_live == 0u)
+    {
+        return 0;
+    }
+    return exp_irq_fitted(e, now);
+}
+
+void elk_exp_refresh(elk_exp_t *e)
+{
+    e->irq_live = e->bus != NULL || (e->flags & ELK_EXP_AP5) != 0u;
 }

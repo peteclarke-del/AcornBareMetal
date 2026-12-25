@@ -42,6 +42,7 @@
 typedef struct
 {
     unsigned flags;
+    unsigned irq_live;      /* the AP5 or a bus is fitted: elk_exp_irq has work */
     wd1770_t wdc;
     elk_ap5_t ap5;
     elk_sd_t sd;
@@ -60,6 +61,9 @@ typedef struct
 
 void elk_exp_init(elk_exp_t *e);
 void elk_exp_reset(elk_exp_t *e, int cold);
+
+/* Recompute what elk_exp_irq tests after the flags or the bus change. */
+void elk_exp_refresh(elk_exp_t *e);
 
 /* Read a bus address. Returns non-zero and sets *value when a device claims
  * it. 'effects' is zero for a debugger peek. */
