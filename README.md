@@ -22,7 +22,7 @@ The target for each machine is full speed at a real 50 Hz HDMI refresh, with:
   blank images of every format created from the menu, and the machine's own
   commands used to format, save, load and copy on them;
 - real BBC and Electron floppies read through a USB Greaseweazle;
-- cassette loading and saving with UEF tape images;
+- cassette loading and saving with UEF tape images, and loading from CSW and WAV;
 - MMC storage through the unmodified MMFS ROMs and a `BEEB.MMB` container on
   the SD card, and ADFS hard discs through the Pi1MHz BeebSCSI support;
 - Tube coprocessors and 1 MHz bus devices on the same Pi, based on
@@ -49,7 +49,8 @@ menu switches between them.
   filing system work.
 - Cassette tapes load and save through the serial ULA and ACIA (1200 and 300
   baud) and the Electron's ULA (1200), with carrier detect and motor control.
-  UEF (plain or gzip) and CSW tapes load, and `SAVE` and `*SPOOL` append to a
+  UEF (plain or gzip), CSW and WAV tapes load (a WAV is decoded as it plays
+  from the card, tolerant of level, polarity and offset), and `SAVE` and `*SPOOL` append to a
   UEF on the card; see `docs/tapes.md` for the chunks read and what is not
   done. The menu (Disc drives, Cassette tape) inserts an image from
   `software/tapes/`, rewinds it, ejects it, shows the position and makes a

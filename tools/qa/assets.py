@@ -69,6 +69,7 @@ EXT_KIND = {
     ".sdk": "disc",
     ".uef": "tape",
     ".csw": "tape",
+    ".wav": "tape",
     ".tap": "tape",
     ".cas": "tape",
     ".dat": "hdd",

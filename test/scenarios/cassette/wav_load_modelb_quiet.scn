@@ -1,0 +1,20 @@
+# Load and run a BASIC program from a quiet WAV recording.
+id: storage.cassette.wav_load_modelb_quiet
+tags: storage, cassette, wav, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, tape_hello_quiet_wav
+timeout_fields: 1600
+profile: slots=15:basic2_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE"
+  press RETURN
+  insert tape tape_hello_quiet_wav
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"

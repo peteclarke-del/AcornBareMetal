@@ -30,6 +30,14 @@ tape_hello_300_uef
 tape_hello_v1_csw
 tape_hello_v2z_csw
 tape_hello_300_csw
+tape_hello_22k_wav
+tape_hello_44k_wav
+tape_hello_8bit_wav
+tape_hello_inverted_wav
+tape_hello_quiet_wav
+tape_hello_dc_wav
+tape_hello_stereo_wav
+tape_hello_300_wav
 dfs_blank_80t_disc
 adfs_blank_l_disc
 synthetic_mmb

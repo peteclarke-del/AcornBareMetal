@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build synthetic cassette images: UEF (plain and gzip) and CSW.
+"""Build synthetic cassette images: UEF (plain and gzip), CSW and WAV.
 
 A tape holds one tokenised BASIC program in the Acorn cassette filing system
 block format, so the machine's own OS loads it. Nothing here comes from a
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import math
 import pathlib
 import struct
 import zlib
@@ -133,6 +134,38 @@ def csw(blocks: list[bytes], rate: int = 44100, version: int = 1,
     return head + bytes(body)
 
 
+def wav(blocks: list[bytes], rate: int = 22050, bits: int = 16,
+        channels: int = 1, amp: float = 0.7, offset: float = 0.0,
+        invert: bool = False, speed: float = 1.0, baud: int = 1200,
+        lead: int = 2400, between: int = 600, tail: int = 600) -> bytes:
+    """A recording of the same signal: each half cycle is half a sine wave,
+    like a tape that has lost its high frequencies. amp and offset are
+    fractions of full scale; speed above 1 plays the tape fast."""
+    sign = -1.0 if invert else 1.0
+    samples = bytearray()
+    total = 0.0
+    done = 0
+    for half in _halves(blocks, baud, lead, between, tail):
+        total += half * rate / speed
+        length = max(round(total) - done, 1)
+        done += length
+        for i in range(length):
+            v = offset + amp * sign * math.sin(math.pi * (i + 0.5) / length)
+            v = max(-1.0, min(1.0, v))
+            if bits == 8:
+                frame = bytes([round(v * 127) + 128]) * channels
+            else:
+                frame = struct.pack("<h", round(v * 32767)) * channels
+            samples += frame
+        sign = -sign
+    block_align = channels * bits // 8
+    fmt = struct.pack("<HHIIHH", 1, channels, rate, rate * block_align,
+                      block_align, bits)
+    body = (b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data"
+            + struct.pack("<I", len(samples)) + bytes(samples))
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
 def hello_program(text: str) -> bytes:
     return basic_program([print_line(10, text)])
 
@@ -152,6 +185,14 @@ def build_all(text: str = "UEF TAPE LOADED") -> dict[str, bytes]:
         "hello_v1.csw": csw(blocks),
         "hello_v2z.csw": csw(blocks, version=2, compress=True),
         "hello_300.csw": csw(blocks, baud=300),
+        "hello_22k.wav": wav(blocks),
+        "hello_44k.wav": wav(blocks, rate=44100),
+        "hello_8bit.wav": wav(blocks, bits=8),
+        "hello_inverted.wav": wav(blocks, invert=True),
+        "hello_quiet.wav": wav(blocks, amp=0.03),
+        "hello_dc.wav": wav(blocks, amp=0.3, offset=0.45),
+        "hello_stereo.wav": wav(blocks, channels=2),
+        "hello_300.wav": wav(blocks, baud=300),
     }
 
 

@@ -1,0 +1,21 @@
+# Load and run a BASIC program from an inverted WAV recording.
+id: storage.cassette.wav_load_electron_inverted
+tags: storage, cassette, wav, electron
+model: electron
+requires: electron_os_basic_rom, tape_hello_inverted_wav
+timeout_fields: 1600
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE"
+  press RETURN
+  insert tape tape_hello_inverted_wav
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_fields 20
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"
