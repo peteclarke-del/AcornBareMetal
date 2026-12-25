@@ -1,3 +1,4 @@
+#include "inflate.h"
 #include "tape_src.h"
 
 #include <stdio.h>
@@ -57,10 +58,346 @@ static void test_empty(void)
     tape_src_close(NULL);
 }
 
+/* ---- UEF ---- */
+
+typedef struct
+{
+    uint8_t b[4096];
+    size_t n;
+} buf_t;
+
+static void put(buf_t *x, const void *p, size_t n)
+{
+    memcpy(x->b + x->n, p, n);
+    x->n += n;
+}
+
+static void uef_start(buf_t *x)
+{
+    static const uint8_t head[12] = {'U', 'E', 'F', ' ', 'F', 'i',
+                                     'l', 'e', '!', 0,   10,  0};
+
+    x->n = 0;
+    put(x, head, sizeof(head));
+}
+
+static void chunk(buf_t *x, unsigned id, const void *body, size_t len)
+{
+    uint8_t h[6] = {(uint8_t)id, (uint8_t)(id >> 8), (uint8_t)len,
+                    (uint8_t)(len >> 8), 0, 0};
+
+    put(x, h, sizeof(h));
+    put(x, body, len);
+}
+
+static size_t edge_count(tape_src_t *s, uint64_t *last)
+{
+    uint64_t e;
+    size_t n = 0;
+
+    *last = 0;
+    while (tape_src_peek(s, &e))
+    {
+        tape_src_advance(s);
+        *last = e;
+        n++;
+    }
+    return n;
+}
+
+static tape_src_t *open_buf(const buf_t *x)
+{
+    return tape_src_open(x->b, x->n, NULL, 0);
+}
+
+/* Counts and end times: Q quarter cycles of 1200 Hz last Q*10000/3 ticks. */
+static void check_run(const buf_t *x, size_t edges, uint64_t last, int line)
+{
+    uint64_t l;
+    tape_src_t *s = open_buf(x);
+    size_t n;
+
+    if (s == NULL)
+    {
+        printf("FAIL line %d: open\n", line);
+        failures++;
+        return;
+    }
+    n = edge_count(s, &l);
+    if (n != edges || l != last)
+    {
+        printf("FAIL line %d: %zu edges ending %llu, want %zu ending %llu\n",
+               line, n, (unsigned long long)l, edges,
+               (unsigned long long)last);
+        failures++;
+    }
+    CHECK(tape_src_length(s) == last);
+    tape_src_close(s);
+}
+
+#define RUN(x, e, t) check_run((x), (e), (t), __LINE__)
+
+static void test_frames(void)
+{
+    buf_t x;
+    uint8_t ff = 0xFF;
+    uint8_t zero = 0;
+    uint8_t baud300[2] = {0x2C, 0x01};
+    tape_src_t *s;
+    uint64_t e;
+
+    uef_start(&x);
+    chunk(&x, 0x0100, &ff, 1);
+    RUN(&x, 38, 133333);
+
+    /* The first edge is the end of the first low half cycle. */
+    s = open_buf(&x);
+    CHECK(s != NULL && tape_src_peek(s, &e) && e == 6666);
+    tape_src_close(s);
+
+    uef_start(&x);
+    chunk(&x, 0x0117, baud300, 2);
+    chunk(&x, 0x0100, &zero, 1);
+    /* 300 baud: 10 bits, 4 times as long; nine zeros and a one. */
+    RUN(&x, 9 * 8 + 16, 533333);
+}
+
+static void test_carrier_and_gaps(void)
+{
+    buf_t x;
+    uint8_t cycles[2] = {100, 0};
+    uint8_t one[2] = {1, 0};
+    uint8_t gap[2] = {0x60, 0x09}; /* 2400 */
+    uint8_t fgap[4] = {0, 0, 0, 0x3F}; /* 0.5 */
+    uint8_t both[4] = {10, 0, 10, 0};
+    uint8_t hz[4] = {0, 0, 0x16, 0x45}; /* 2400.0 */
+    tape_src_t *s;
+    uint64_t e;
+
+    uef_start(&x);
+    chunk(&x, 0x0110, cycles, 2);
+    RUN(&x, 200, 666666);
+
+    uef_start(&x);
+    chunk(&x, 0x0112, gap, 2);
+    chunk(&x, 0x0110, one, 2);
+    s = open_buf(&x);
+    CHECK(s != NULL && tape_src_peek(s, &e) && e == 16000000u + 3333u);
+    tape_src_close(s);
+
+    uef_start(&x);
+    chunk(&x, 0x0116, fgap, 4);
+    chunk(&x, 0x0110, one, 2);
+    RUN(&x, 2, 8000000u + 6666u);
+
+    /* Tone, a &AA dummy byte, tone. */
+    uef_start(&x);
+    chunk(&x, 0x0111, both, 4);
+    RUN(&x, 70, 266666);
+
+    /* A base frequency of 2400 Hz halves every time. */
+    uef_start(&x);
+    chunk(&x, 0x0113, hz, 4);
+    chunk(&x, 0x0110, cycles, 2);
+    RUN(&x, 200, 333333);
+}
+
+static void test_formats(void)
+{
+    buf_t x;
+    uint8_t d7e[4] = {7, 'E', 1, 3};
+    uint8_t d7o[4] = {7, 'O', 1, 3};
+    uint8_t neg[4] = {8, 'N', 0xFF, 0};
+    uint8_t bad[4] = {9, 'N', 1, 0};
+    uint8_t expl[2] = {0x04, 0xFF};
+
+    uef_start(&x);
+    chunk(&x, 0x0104, d7e, 4);
+    RUN(&x, 26, 133333);
+    uef_start(&x);
+    chunk(&x, 0x0104, d7o, 4);
+    RUN(&x, 28, 133333);
+    uef_start(&x);
+    chunk(&x, 0x0104, neg, 4);
+    RUN(&x, 24, 140000);
+    uef_start(&x);
+    chunk(&x, 0x0104, bad, 4);
+    RUN(&x, 0, 0);
+    uef_start(&x);
+    chunk(&x, 0x0102, expl, 2);
+    RUN(&x, 34, 160000);
+}
+
+static void test_unknown_and_damage(void)
+{
+    buf_t x;
+    uint8_t ff = 0xFF;
+    uint8_t text[4] = {'h', 'i', 0, 0};
+    uint8_t cut[8] = {0};
+    tape_src_t *s;
+    unsigned id = 0;
+
+    uef_start(&x);
+    chunk(&x, 0x0000, text, 3);
+    chunk(&x, 0x0115, text, 2);
+    chunk(&x, 0x0115, text, 2);
+    chunk(&x, 0x0100, &ff, 1);
+    chunk(&x, 0x0100, &ff, 0);
+    RUN(&x, 38, 133333);
+    s = open_buf(&x);
+    CHECK(tape_src_note(s, 0, &id) && id == 0x0000);
+    CHECK(tape_src_note(s, 1, &id) && id == 0x0115);
+    CHECK(tape_src_note(s, 2, &id) == 0);
+    tape_src_close(s);
+
+    /* A last chunk that claims more than is left is dropped. */
+    uef_start(&x);
+    chunk(&x, 0x0100, &ff, 1);
+    chunk(&x, 0x0100, cut, 8);
+    x.n -= 3;
+    RUN(&x, 38, 133333);
+
+    /* Header only, short header, wrong signature. */
+    uef_start(&x);
+    RUN(&x, 0, 0);
+    s = tape_src_open(x.b, 5, NULL, 0); /* too short: read as a capture */
+    CHECK(s != NULL);
+    tape_src_close(s);
+}
+
+/* A UEF in a gzip file with one stored block. */
+static void test_gzip(void)
+{
+    buf_t x;
+    uint8_t ff = 0xFF;
+    uint8_t gz[256];
+    size_t n = 0;
+    uint32_t crc;
+    uint8_t head[10] = {0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF};
+    tape_src_t *s;
+    uint64_t last;
+    char err[64];
+
+    uef_start(&x);
+    chunk(&x, 0x0100, &ff, 1);
+    memcpy(gz, head, sizeof(head));
+    n = sizeof(head);
+    gz[n++] = 1;
+    gz[n++] = (uint8_t)x.n;
+    gz[n++] = 0;
+    gz[n++] = (uint8_t)~x.n;
+    gz[n++] = 0xFF;
+    memcpy(gz + n, x.b, x.n);
+    n += x.n;
+    crc = inflate_crc32(0, x.b, x.n);
+    for (int i = 0; i < 4; i++)
+    {
+        gz[n++] = (uint8_t)(crc >> (8 * i));
+    }
+    gz[n++] = (uint8_t)x.n;
+    gz[n++] = 0;
+    gz[n++] = 0;
+    gz[n++] = 0;
+    s = tape_src_open(gz, n, err, sizeof(err));
+    CHECK(s != NULL);
+    CHECK(edge_count(s, &last) == 38 && last == 133333);
+    tape_src_close(s);
+    gz[n - 9] ^= 1;
+    CHECK(tape_src_open(gz, n, err, sizeof(err)) == NULL);
+    CHECK(err[0] != '\0');
+}
+
+static void test_rewind_and_blocks(void)
+{
+    buf_t x;
+    uint8_t ff = 0xFF;
+    uint8_t one[2] = {1, 0};
+    tape_src_t *s;
+    uint64_t last;
+    unsigned total;
+
+    uef_start(&x);
+    chunk(&x, 0x0110, one, 2);
+    chunk(&x, 0x0100, &ff, 1);
+    chunk(&x, 0x0100, &ff, 1);
+    s = open_buf(&x);
+    CHECK(tape_src_block(s, &total) == 0 && total == 2);
+    CHECK(edge_count(s, &last) == 78);
+    CHECK(tape_src_block(s, &total) == 2);
+    CHECK(tape_src_position(s) == last);
+    tape_src_rewind(s);
+    CHECK(tape_src_position(s) == 0 && tape_src_block(s, NULL) == 0);
+    CHECK(edge_count(s, &last) == 78);
+    tape_src_close(s);
+}
+
+/* Cut a UEF at every length and change every byte: no crash, no hang. */
+static void test_fuzz(void)
+{
+    buf_t x;
+    uint8_t body[] = {'A', 'B', 'C'};
+    uint8_t cycles[2] = {3, 0};
+    uint8_t d7e[4] = {7, 'E', 1, 3};
+    uint8_t expl[2] = {0x04, 0xFF};
+    uint8_t gap[2] = {5, 0};
+    uint8_t both[4] = {2, 0, 2, 0};
+    uint8_t fgap[4] = {0, 0, 0x80, 0x3F};
+    uint8_t hz[4] = {0, 0, 0x96, 0x44};
+    uint8_t baud[2] = {0x2C, 0x01};
+    buf_t y;
+
+    uef_start(&x);
+    chunk(&x, 0x0110, cycles, 2);
+    chunk(&x, 0x0100, body, 3);
+    chunk(&x, 0x0104, d7e, 4);
+    chunk(&x, 0x0102, expl, 2);
+    chunk(&x, 0x0112, gap, 2);
+    chunk(&x, 0x0111, both, 4);
+    chunk(&x, 0x0116, fgap, 4);
+    chunk(&x, 0x0113, hz, 4);
+    chunk(&x, 0x0117, baud, 2);
+    chunk(&x, 0x0100, body, 3);
+    for (size_t cut = 0; cut <= x.n; cut++)
+    {
+        tape_src_t *s = tape_src_open(x.b, cut, NULL, 0);
+        uint64_t last;
+
+        if (s != NULL)
+        {
+            (void)edge_count(s, &last);
+            tape_src_close(s);
+        }
+    }
+    for (size_t i = 0; i < x.n; i++)
+    {
+        for (unsigned v = 0; v < 256; v += 51)
+        {
+            tape_src_t *s;
+            uint64_t last;
+
+            y = x;
+            y.b[i] = (uint8_t)v;
+            s = open_buf(&y);
+            if (s != NULL)
+            {
+                (void)edge_count(s, &last);
+                tape_src_close(s);
+            }
+        }
+    }
+}
+
 int main(void)
 {
     test_capture();
     test_empty();
+    test_frames();
+    test_carrier_and_gaps();
+    test_formats();
+    test_unknown_and_damage();
+    test_gzip();
+    test_rewind_and_blocks();
+    test_fuzz();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
