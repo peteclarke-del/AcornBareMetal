@@ -167,6 +167,48 @@ static void led(row_t *r, const char *name, int lit)
     put(r, name, lit != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
 }
 
+/* Right-hand items in priority order, most important first: speed, debugger
+ * hold, viewer, control client, mute. At most "keep" are put, in that order
+ * on screen. */
+#define RIGHT_ITEMS 5u
+
+static void build_right(const bbc_status_view_t *v, row_t *right,
+                        unsigned keep)
+{
+    char text[24];
+
+    if (keep >= 1u && v->live.speed_pct != 0u)
+    {
+        gap(right);
+        bbc_snprintf(text, sizeof text, "%u%% %u.%u",
+                     (unsigned)v->live.speed_pct,
+                     (unsigned)(v->live.fps_x10 / 10u),
+                     (unsigned)(v->live.fps_x10 % 10u));
+        put(right, text,
+            v->live.late != 0 ? BBC_STATUS_ATTR_WARN : BBC_STATUS_ATTR_TEXT);
+    }
+    if (keep >= 5u && v->live.muted != 0)
+    {
+        gap(right);
+        put(right, "MUTE", BBC_STATUS_ATTR_DIM);
+    }
+    if (keep >= 3u && v->live.viewer != 0)
+    {
+        gap(right);
+        put(right, "VNC", BBC_STATUS_ATTR_ON);
+    }
+    if (keep >= 4u && v->live.control != 0)
+    {
+        gap(right);
+        put(right, "CTL", BBC_STATUS_ATTR_ON);
+    }
+    if (keep >= 2u && v->live.debugger != 0)
+    {
+        gap(right);
+        put(right, "DBG", BBC_STATUS_ATTR_WARN);
+    }
+}
+
 void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
 {
     row_t r = {cells, 0};
@@ -228,43 +270,26 @@ void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
         put(&r, text, rw_attr(v->mmc, 0));
     }
 
-    /* The right-hand group is built apart, then set against the edge. */
-    memset(&rcells, 0, sizeof rcells);
-    right.cells = &rcells;
-    if (v->live.speed_pct != 0u)
+    /* The right-hand group is built apart, then set against the edge. When
+     * the two do not fit together, the least useful right-hand items go
+     * first and the speed stays longest. */
+    for (unsigned drop = 0; drop <= RIGHT_ITEMS; drop++)
     {
-        gap(&right);
-        bbc_snprintf(text, sizeof text, "%u%% %u.%u", (unsigned)v->live.speed_pct,
-                 (unsigned)(v->live.fps_x10 / 10u),
-                 (unsigned)(v->live.fps_x10 % 10u));
-        put(&right, text,
-            v->live.late != 0 ? BBC_STATUS_ATTR_WARN : BBC_STATUS_ATTR_TEXT);
-    }
-    if (v->live.muted != 0)
-    {
-        gap(&right);
-        put(&right, "MUTE", BBC_STATUS_ATTR_DIM);
-    }
-    if (v->live.viewer != 0)
-    {
-        gap(&right);
-        put(&right, "VNC", BBC_STATUS_ATTR_ON);
-    }
-    if (v->live.control != 0)
-    {
-        gap(&right);
-        put(&right, "CTL", BBC_STATUS_ATTR_ON);
-    }
-    if (v->live.debugger != 0)
-    {
-        gap(&right);
-        put(&right, "DBG", BBC_STATUS_ATTR_WARN);
-    }
-    rlen = right.col;
-    if (rlen != 0u && r.col + 1u + rlen <= BBC_STATUS_COLS)
-    {
-        memcpy(&cells->ch[BBC_STATUS_COLS - rlen], rcells.ch, rlen);
-        memcpy(&cells->attr[BBC_STATUS_COLS - rlen], rcells.attr, rlen);
+        memset(&rcells, 0, sizeof rcells);
+        right.cells = &rcells;
+        right.col = 0;
+        build_right(v, &right, RIGHT_ITEMS - drop);
+        rlen = right.col;
+        if (rlen == 0u)
+        {
+            break;
+        }
+        if (r.col + 1u + rlen <= BBC_STATUS_COLS)
+        {
+            memcpy(&cells->ch[BBC_STATUS_COLS - rlen], rcells.ch, rlen);
+            memcpy(&cells->attr[BBC_STATUS_COLS - rlen], rcells.attr, rlen);
+            break;
+        }
     }
 }
 

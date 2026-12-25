@@ -170,6 +170,36 @@ static void test_row_bbc(void)
     CHECK(c.attr[BBC_STATUS_COLS - 25] == BBC_STATUS_ATTR_WARN);
 }
 
+/* When the groups cannot both fit, the speed and the debugger hold stay and
+ * the lesser remote flags go. */
+static void test_row_crowded(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live = live0;
+    bbc_status_cells_t c;
+    char t[BBC_STATUS_COLS + 1];
+
+    bbc_status_init(&s);
+    memset(&m, 0, sizeof m);
+    m.has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_SHIFT |
+            ACORN_STATUS_HAS_TAPE | ACORN_STATUS_HAS_MMC;
+    for (int d = 0; d < ACORN_STATUS_DRIVES; d++)
+    {
+        m.has |= ACORN_STATUS_HAS_DRIVE0 << d;
+        m.drive[d].loaded = 1;
+    }
+    m.tape_pos_x10 = 456;
+    live.muted = live.viewer = live.control = live.debugger = 1;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_cells(&s.view, &c);
+    row(&c, t);
+    CHECK(strstr(t, "100% 50.0") != NULL);
+    CHECK(ends(t, "DBG"));
+    CHECK(strstr(t, "VNC") == NULL && strstr(t, "MUTE") == NULL);
+    CHECK(strstr(t, "SD") != NULL);
+}
+
 /* An Electron with nothing fitted shows no drives, shift light or card. */
 static void test_row_electron(void)
 {
@@ -273,6 +303,7 @@ int main(void)
     test_rate();
     test_row_bbc();
     test_row_electron();
+    test_row_crowded();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
