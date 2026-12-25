@@ -23,7 +23,7 @@ reason in the menu.
 | Chunk | Use |
 |---|---|
 | &0100 | Implicit data: start bit, eight data bits, stop bit. |
-| &0102 | Explicit bit data. The first byte gives the unused bits at the end and is itself part of the data, as the specification's pseudo code reads. |
+| &0102 | Explicit bit data. The first byte gives the unused bits at the end and is itself part of the data, as the specification's pseudo code reads. Not checked against another player. |
 | &0104 | Defined data: 7 or 8 data bits, parity N, E or O, up to eight stop bits, a negative count adds the extra short wave. |
 | &0110, &0111 | Carrier, and carrier around a dummy &AA byte. |
 | &0112, &0116 | Gaps, as an integer (n / 2400 s at the default frequency) or in seconds. |
@@ -62,11 +62,11 @@ which rewinds it. Output always goes to the end, never over earlier blocks.
 
 The output is dropped, with a line in the log, when no tape is in, when the
 file is read-only (FAT attribute), or when the tape is a CSW or a capture.
-A failed write is retried every two seconds and logged as not saved.
+A failed write is retried every two seconds, three tries in all, and logged as not saved; then the output is dropped.
 
 ## Audio recordings
 
-`tape_wav` reads a WAV from the card in 1 KB pieces as the tape plays and
+`tape_wav` reads a WAV from the card in 8 KB pieces as the tape plays and
 feeds the samples to `tape_pcm`, so a recording of any length plays in fixed
 memory. Channels are averaged. WAVE_FORMAT_EXTENSIBLE with PCM samples is
 accepted; float, 24 bit and compressed files are refused.
@@ -96,7 +96,7 @@ longer than the envelope decay (about 0.2 s), can lose or add edges.
 
 Disc drives, Cassette tape: insert from the file browser (`.uef`, `.csw`, `.wav` and
 `.cass` only), eject, rewind (the row shows the time and block, "01:20  block
-3 of 9"), and "New blank tape", which writes the next free `TAPEnnn.UEF`
+3 of 9"; the total length is found by one pass over the tape the first time the menu asks, not when the tape goes in), and "New blank tape", which writes the next free `TAPEnnn.UEF`
 in `software/tapes/` and puts it in the deck.
 
 ## Not done
@@ -106,6 +106,8 @@ in `software/tapes/` and puts it in the deck.
   change frame pacing, audio and display timing.
 - Saving to CSW or WAV (the output of a save is added to a UEF only), overwriting blocks in the middle of a tape.
 - 300 baud on the Electron.
+- Gap chunks (&0112) on saves: silence is written as the idle carrier, &0110.
+- A read-ahead for WAV tapes: the card is read inside the machine tick, one piece at a time, so a slow card read can cost a field while a recording plays.
 
 ## Tests
 
