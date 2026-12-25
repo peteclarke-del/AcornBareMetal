@@ -80,10 +80,12 @@ void bbc_statusbar_draw(const bbc_fps_surface_t *surface,
         (surface->bytes != 1u && surface->bytes != 2u &&
          surface->bytes != 4u) ||
         bar->w == 0u || bar->w > MAX_WIDTH || bar->x + bar->w > surface->width ||
-        bar->y + bar->h > surface->height || bar->h < ch * scale)
+        bar->y + bar->h > surface->height)
     {
         return;
     }
+    /* A font cell taller than the bar (the Pi's is 19 rows) is cut at the
+     * bar's height. */
     lead = bar->w > strip ? (bar->w - strip) / 2u : 0u;
     for (unsigned gy = 0; gy < bar->h / scale; gy++)
     {

@@ -43,6 +43,8 @@ LIST_PICTURE = BUILD / "qemu-menu-insert.ppm"
 RAM_PICTURE = BUILD / "qemu-menu-ram.ppm"
 OVERLAY_PICTURE = BUILD / "qemu-menu-keys.ppm"
 FAIL_PICTURE = BUILD / "qemu-menu-fail.ppm"
+BAR_BEFORE = BUILD / "qemu-bar-off.ppm"
+BAR_AFTER = BUILD / "qemu-bar-on.ppm"
 FPS_BEFORE = BUILD / "qemu-fps-off.ppm"
 FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
@@ -357,6 +359,46 @@ def check_keyboard_overlay(machine: Machine) -> None:
     print("ok: Scroll Lock shows the keyboard and a key closes it")
 
 
+def bar_pixels(path: pathlib.Path) -> int:
+    """Light pixels in the bottom 32 rows of a P6 dump, where the status
+    bar sits (16 rows, or 32 on a wide screen) and the BASIC prompt does not
+    reach."""
+    data = path.read_bytes()
+    fields = data.split(None, 4)
+    width, height = int(fields[1]), int(fields[2])
+    pixels = data[len(data) - width * height * 3:]
+    count = 0
+    for y in range(height - 32, height):
+        row = pixels[y * width * 3:(y + 1) * width * 3]
+        count += sum(1 for at in range(0, len(row), 3)
+                     if max(row[at:at + 3]) > 128)
+    return count
+
+
+def check_status_bar(machine: Machine) -> None:
+    """The Display page switches the status bar on and its lights show in
+    the bottom rows of the screen."""
+    machine.command(f'screendump "{BAR_BEFORE}"')
+    time.sleep(1)
+    if bar_pixels(BAR_BEFORE) > 0:
+        raise RuntimeError("the bottom rows are not empty before the bar")
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    open_page(machine, "display")
+    machine.key("down", 9)
+    machine.key("ret")
+    machine.wait_for("live: status bar on")
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    time.sleep(3)
+    machine.command(f'screendump "{BAR_AFTER}"')
+    time.sleep(1)
+    found = bar_pixels(BAR_AFTER)
+    if found < 100:
+        raise RuntimeError(f"no status bar at the bottom ({found} px)")
+    print(f"ok: status bar at the bottom ({found} px)")
+
+
 def count_breaks() -> int:
     return SERIAL.read_bytes().decode("latin-1").count("live: BREAK")
 
@@ -423,6 +465,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     switch_on_fps(machine)
     change_notices(machine)
     check_keyboard_overlay(machine)
+    check_status_bar(machine)
     check_menu_keys(machine)
 
     machine.key("f11")

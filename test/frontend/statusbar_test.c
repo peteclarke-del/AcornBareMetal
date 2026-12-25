@@ -177,6 +177,14 @@ static void test_draw(unsigned bytes, unsigned scale)
             }
         }
     }
+    /* A font cell taller than the bar, as on the Pi (19 rows), is cut. */
+    memset(buf, 0xAB, sizeof buf);
+    bar.y = 4;
+    style.cell_h = 19;
+    bbc_statusbar_draw(&s, &style, &col, &cells, &bar);
+    CHECK(buf[(size_t)4 * s.pitch + (size_t)lead * bytes] == 0x33u);
+    CHECK(buf[(size_t)(4 + bar.h) * s.pitch] == 0xAB);
+    style.cell_h = 16;
     /* A bar off the surface draws nothing. */
     memset(buf, 0xAB, sizeof buf);
     bar.y = 30;

@@ -135,7 +135,7 @@ class Machine:
 
 def make_card(scratch: pathlib.Path) -> None:
     config = scratch / "acorn.ini"
-    config.write_text("machine = modelb\nremote = on\nkeyboard = on\n"
+    config.write_text("machine = modelb\nremote = on\nkeyboard = on\nstatusbar = on\n"
                       f"remote_password = {PASSWORD}\n")
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD),
@@ -159,6 +159,17 @@ def save(client: rfb_client.RFBClient, name: str) -> None:
         data += bytes((pixels[at + 2], pixels[at + 1], pixels[at]))
     header = f"P6 {client.width} {client.height} 255\n".encode()
     path.write_bytes(header + bytes(data))
+
+
+def bar_pixels(client: rfb_client.RFBClient) -> int:
+    """Light pixels in rows 496 to 511, where the status bar is drawn over
+    the canvas; the MODE 7 prompt leaves them black."""
+    count = 0
+    for y in range(496, 512):
+        row = client.framebuffer[y * client.width * 4:(y + 1) * client.width * 4]
+        count += sum(1 for at in range(0, len(row), 4)
+                     if max(row[at:at + 3]) > 128)
+    return count
 
 
 def login(port: int, password: str) -> rfb_client.RFBClient:
@@ -208,6 +219,8 @@ def drive(machine: Machine, port: int) -> None:
         wait_screen(client, "the MOS banner",
                     lambda c: share(c, 0xFFFFFF) > 0.002)
         save(client, "boot")
+        wait_screen(client, "the status bar in the last 16 rows",
+                    lambda c: bar_pixels(c) > 100)
 
         client.type_text("MODE 1\rCOLOUR 129\rCLS\r")
         wait_screen(client, "red", lambda c: share(c, RED) > 0.8)
