@@ -1,0 +1,113 @@
+# Development guide
+
+## Building and testing
+
+Host builds need a C17 compiler and Python 3.
+
+```sh
+make host        # build/bbc-harness
+make phase0      # CPU and platform checks, report in build/phase0-host.json
+make scenarios   # machine scenarios, report in build/scenarios-host.json
+make smoke       # synthetic ROM smoke test
+make test-qa     # Python tests for the runner and asset tools
+make elkulator-check  # sideways RAM against Elkulator (ELKULATOR=path to the test-control build)
+```
+
+Run one scenario:
+
+```sh
+python3 tools/qa/run.py --suite scenarios \
+    --scenario test/scenarios/boot/master128_basic.scn
+```
+
+Build the Pi image with Circle, for one board or for all three:
+
+```sh
+make pi-phase0 CIRCLEDIR=/path/to/circle   # the board CIRCLEDIR is configured for
+make pi-kernels                            # Pi 3B+, Pi 4 and Pi 5/500, building Circle as needed
+make release-kernels                       # the same three, without the Wi-Fi driver, in build/release/
+make qemu-pi4                              # start the Pi 4 image in QEMU's raspi4b
+```
+
+`make pi-kernels` and `make card` build kernels that include Circle's Wi-Fi
+driver, which is GPL-2-only code (see [Licence](../README.md#licence)). Those kernels and
+any card built from them are for your own use. For a kernel or card to give to
+others, use `make release-kernels` or `tools/make_card.py --no-wifi-driver`;
+both leave the driver out. `make release-kernels` also checks the
+built ELF for the driver's symbols. Every kernel logs
+`network: Wi-Fi driver built in` or `not built in` at start-up.
+
+[docs/pi-phase0.md](pi-phase0.md) covers the toolchain, SD card layout
+and running the checks on the board.
+
+## Control port
+
+`control = on` and a `control_password` of at least 8 characters in
+`config/acorn.ini` open a text protocol on port 6500 for debugging the running
+machine; the Display and remote page of the menu has a switch for it. The
+port stays shut without a password. [docs/control.md](control.md) has the
+settings, the login and the commands. `make_card.py --control-password-file FILE`
+switches it on from the start, and `--control-firmware` makes a development
+card: a client may then replace the kernels and restart the board with
+`reboot`, so a new build is tried without taking the card out. `make qemu-ctl` logs in to the Pi image
+in QEMU, stops and steps it, moves files and BASIC with the command line
+client, and attaches the VS Code adapter.
+
+## Testing in QEMU
+
+The same image runs in QEMU's `raspi3b` machine, so most Pi testing can be
+done on the PC with the screen shown in a window. With the `aarch64-none-elf`
+toolchain on `PATH`:
+
+```sh
+make qemu-phase0       # platform checks in the Pi image
+make qemu-scenarios    # scenarios in the Pi image, build/scenarios-qemu.json
+make qemu-live         # the Model B in a QEMU window, ROMs from the asset index
+make qemu-menu         # drive the run-time menu with keys sent through QEMU
+make qemu-vnc          # log in over VNC, type, paste and open the menu
+make qemu-net          # boot with the network down and check the wait and the recovery
+make qemu-perf         # instructions per field in fixed scenarios, against a baseline
+```
+
+`make qemu-live` writes `build/live-sd.img` with the ROMs and boots it. The
+keyboard maps by position on a UK layout: F1 to F9 are f1 to f9, F10 is f0,
+F11 or Alt+M opens the menu, F12 and Pause are BREAK (held for two seconds
+they open it too) and End is COPY. QEMU emulates the Pi well
+below full speed, so the machine runs slower than a real one there.
+
+`make qemu-vnc` needs a QEMU whose dwc2 USB host controller completes NAKed
+transfers, as Circle expects; with stock QEMU 10.2 the USB Ethernet never
+gets a reply. `tools/build_qemu.sh` builds one into `build/qemu` (about ten
+minutes; it needs glib, SDL2, ninja and a C compiler), and `run_qemu.sh`
+uses it from then on. `QEMU_BIN` names another build.
+
+`make qemu-perf` is the speed check that works without a Pi. QEMU's frame
+rate is not a measure of the Pi, but under `-icount` the instructions the
+image runs per emulated field are exact. It runs an idle MODE 7 prompt, a
+MODE 2 graphics loop, a sound loop, a disc load and an idle Master, prints the
+average, median and worst instructions per field with the busiest functions
+and an estimated time per field on a Pi 3B+ and a Pi 4 (from an assumed IPC,
+so only a guide), and fails when an average is more than 2% over
+`test/perf/baseline.json`. After a change that moves the cost on purpose,
+refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
+
+Stretching the picture to fill the 720p screen costs about 4.8 million
+instructions a field more than the 4:3 picture, 31% at the MODE 7 prompt and
+16% in the MODE 2 loop (`mode7-stretch`, `mode2-stretch`), so a board
+with little room left cannot hold it at 50 Hz, and the Display page does not
+offer it there (see "Display options and boards" for which boards get which options).
+Whole numbers cost about 2.4 million a field at MODE 7 (+15%,
+`mode7-whole`); 4:3 costs nothing extra. Stretch costs the same on a Master
+(`master-stretch`), and the frame rate counter 0.4% (`fps-on`).
+Scanlines cost about 236 thousand instructions a field (1.7%) in the MODE 2
+loop at the default picture, which has two rows to a source line at 720p
+(`mode2-scan-light`, `mode2-scan-strong`; light and strong cost the same). A
+stretched MODE 7 picture has 1.4 rows to a source line, so scanlines darken
+nothing there and add nothing (`mode7-scan-light`).
+
+Add `QEMU_FLAGS=--headless` to run without the window. See
+[docs/test-harness.md](test-harness.md), "Pi in QEMU".
+
+Results are `PASS`, `FAIL`, `ERROR` or `NOT RUN`. Pi-only checks are `NOT RUN`
+on the host. A scenario whose asset is missing is `NOT RUN`; an asset with the
+wrong size or hash is `ERROR`.
