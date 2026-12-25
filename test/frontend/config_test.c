@@ -3,6 +3,7 @@
 #include "bbc_cost.h"
 
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -227,6 +228,8 @@ typedef struct {
     char last[300];
 } notes_t;
 
+static const char k_dnfs[] = "roms/BBC B/MAME/bbcb/dnfs120-201666.rom";
+
 static uint8_t *fake_read(void *context, const char *path, size_t *size)
 {
     (void)context;
@@ -243,14 +246,15 @@ static uint8_t *fake_read(void *context, const char *path, size_t *size)
                 memcpy(data + 0x18C7, "ELECTRON TUBE HOST 1.10", 23);
             }
             if (strcmp(path, "roms/dfs.rom") == 0) {
-                /* A filing system ROM with Tube host code. */
-                data[6] = 0x82;
-                for (size_t r = 0; r < 8; r++) {
-                    data[0x100 + 3 * r] = 0xAD;
-                    data[0x101 + 3 * r] = (uint8_t)(0xE0 + r);
-                    data[0x102 + 3 * r] = 0xFE;
+                /* The one filing system ROM the scan knows as a Tube host. */
+                FILE *f = fopen(k_dnfs, "rb");
+
+                if (f != NULL) {
+                    if (fread(data, 1, k_files[i].size, f) == 0) {
+                        memset(data, 0, k_files[i].size);
+                    }
+                    fclose(f);
                 }
-                memcpy(data + 0x200, "\xC9\xFE\xC9\xFF", 4);
             }
             *size = k_files[i].size;
             return data;
@@ -1126,7 +1130,9 @@ static void test_modelb_tube(void)
     strcpy(b->slot[14].path, "roms/dfs.rom");
     m = acorn_machine_create(ACORN_BBC);
     CHECK(bbc_config_build_acorn(&c, m, &io) == 0);
-    CHECK(notes.notes == 0 && acorn_machine_tube(m) != NULL);
+    if (access(k_dnfs, R_OK) == 0) {
+        CHECK(notes.notes == 0 && acorn_machine_tube(m) != NULL);
+    }
     acorn_machine_destroy(m);
 }
 

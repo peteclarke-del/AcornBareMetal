@@ -75,47 +75,40 @@ static void test_sideways(void)
     CHECK(info.kind == BBC_ROMSCAN_SIDEWAYS && strcmp(info.title, "Upper") == 0);
 }
 
-static void host_code(size_t at, int refs)
-{
-    for (int i = 0; i < refs; i++)
-    {
-        image[at + 3u * (size_t)i] = 0xAD;
-        image[at + 3u * (size_t)i + 1u] = (uint8_t)(0xE0 + (i & 7));
-        image[at + 3u * (size_t)i + 2u] = 0xFE;
-    }
-}
-
 static void test_tube_host(void)
 {
+    static const uint8_t dnfs[8] = {0xE7, 0x45, 0xE3, 0x48, 0x95, 0x22, 0x5A, 0x66};
+    uint8_t other[8];
     bbc_romscan_info_t info;
+    FILE *f;
 
+    CHECK(bbc_romscan_hash_tube_host(dnfs) == 1);
+    memcpy(other, dnfs, sizeof(other));
+    other[7] ^= 1u;
+    CHECK(bbc_romscan_hash_tube_host(other) == 0);
+
+    /* Tube register accesses and service compares alone do not make a host. */
     memset(image, 0, sizeof(image));
     header(0, 0x82, "DFS", "2.23");
-    host_code(0x100u, 8);
-    image[0x200] = 0xC9;
-    image[0x201] = 0xFE;
-    image[0x202] = 0xC9;
-    image[0x203] = 0xFF;
-    identify(0x4000u, &info);
-    CHECK(info.tube_host == 1);
-
-    /* Too few Tube register accesses. */
-    host_code(0x100u, 8);
-    image[0x100u + 21u] = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        image[0x100 + 3 * i] = 0xAD;
+        image[0x101 + 3 * i] = (uint8_t)(0xE0 + i);
+        image[0x102 + 3 * i] = 0xFE;
+    }
     identify(0x4000u, &info);
     CHECK(info.tube_host == 0);
 
-    /* Without the compare for service call &FF. */
-    host_code(0x100u, 8);
-    image[0x203] = 0;
-    identify(0x4000u, &info);
-    CHECK(info.tube_host == 0);
+    /* The real DNFS, when the ROM tree is present. */
+    f = fopen("roms/BBC B/MAME/bbcb/dnfs120-201666.rom", "rb");
+    if (f != NULL)
+    {
+        size_t n = fread(image, 1, sizeof(image), f);
 
-    /* Without a service entry. */
-    image[0x203] = 0xFF;
-    image[6] = 0x42;
-    identify(0x4000u, &info);
-    CHECK(info.tube_host == 0);
+        fclose(f);
+        identify(n, &info);
+        CHECK(info.tube_host == 1);
+    }
 }
 
 static void test_not_sideways(void)

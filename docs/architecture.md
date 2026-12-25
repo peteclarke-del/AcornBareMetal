@@ -682,17 +682,20 @@ ACCCON ITU and `*CONFIGURE INTUBE/EXTUBE`. Both may be fitted, but only the
 selected one appears to the host. The host MOS still handles keyboard, screen,
 sound and filing systems while the coprocessor runs a language or program.
 
-### 4.0 Tube host code
+### Tube host code
 
 The Master's MOS holds the Tube host code. On the Model B and B+ it is in a
-filing system ROM (DNFS, DFS 2.xx, ADFS 1.30) that answers service calls `&FE`
-(Tube present?) and `&FF` (Tube initialisation). The ROM scan flags an image
-as a Tube host when its first 16 KB has a service entry, at least eight
-absolute accesses to `&FEE0-&FEE7` and both service call compares; the flag is
-stored in the ROM index. Configuration and the Expansions page offer a Tube on
-the B and B+ only when a fitted ROM has the flag, and the Electron only with
-the host ROM in the Plus 1 slot. The setting stays in `acorn.ini` when it is
-left out.
+filing system ROM that answers service calls `&FE` (Tube present?) and `&FF`
+(Tube initialisation). The ROM scan flags an image as a Tube host when the
+hash of its first 32 KB is in a short list in `bbc_romscan.c`: DNFS 1.20, the
+Acorn 1770 DFS 2.xx family, Watford, Solidisk and Slogger DFS ROMs and a few
+others, each checked by booting a 6502 second processor with it fitted. A ROM
+that merely looks like a host is not trusted, since many do not answer. ADFS
+1.30 is not on the list: it did not start the Tube in the same check. The
+flag is stored in the ROM index. Configuration and the Expansions page use the
+same test and offer a Tube on the B and B+ only when a fitted ROM has it; the
+Electron needs the host ROM in the Plus 1 slot. The setting stays in
+`acorn.ini` when it is left out.
 
 ### 4.1 Master Turbo
 

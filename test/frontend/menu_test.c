@@ -120,16 +120,6 @@ static void fake_image(int image, uint8_t *buf, size_t cap)
         at += strlen(version) + 1;
         buf[7] = (uint8_t)(at - 1);
         memcpy(buf + at, "(C)Acorn", 8);
-        if (image == IMG_DFS) {
-            /* Tube host code: eight reads of the Tube registers and the
-             * compares for service calls &FE and &FF. */
-            for (size_t i = 0; i < 8; i++) {
-                buf[0x100 + 3 * i] = 0xAD;
-                buf[0x101 + 3 * i] = (uint8_t)(0xE0 + i);
-                buf[0x102 + 3 * i] = 0xFE;
-            }
-            memcpy(buf + 0x200, "\xC9\xFE\xC9\xFF", 4);
-        }
     } else if (image != IMG_NONE) {
         const char *banner = image == IMG_ELKOS ? "Acorn Electron"
                              : image == IMG_MOS320 ? "Acorn MOS" : "Acorn OS";
@@ -345,6 +335,14 @@ static void test_tube_page(void)
     open_menu();
     strcpy(menu.edit.model[BBC_MODEL_B].slot[14].path,
            "roms/BBC Shared/DFS226.ROM");
+    /* The scan flags only images it knows by hash; mark the fake one. */
+    choose("Expansions");
+    press(BBC_MENU_KEY_BACK, 1);
+    for (int i = 0; menu.scan != NULL && i < menu.scan->count; i++) {
+        if (strstr(menu.scan->entry[i].path, "DFS226.ROM") != NULL) {
+            menu.scan->entry[i].info.tube_host = 1;
+        }
+    }
     choose("Expansions");
     CHECK(screen_has("65C02 3 MHz") && !screen_has("Tube needs a DNFS"));
 

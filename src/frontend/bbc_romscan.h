@@ -86,9 +86,11 @@ typedef int (*bbc_romscan_read_fn)(void *context, const char *path,
 #define BBC_ROMSCAN_PATH 192
 #define BBC_ROMSCAN_READ 0x8000u
 
-/* Whether a 16 KB sideways ROM image (len bytes of it) carries Tube host
- * code: it answers service calls &FE and &FF, as DNFS, DFS 2.xx and ADFS do. */
+/* Whether an image is a filing system ROM known to carry working Tube host
+ * code (it answers service calls &FE and &FF), by the hash of its first
+ * 32 KB. */
 int bbc_romscan_has_tube_host(const uint8_t *data, size_t len);
+int bbc_romscan_hash_tube_host(const uint8_t *hash);
 
 typedef struct
 {

@@ -48,50 +48,64 @@ static size_t take_text(const uint8_t *d, size_t at, size_t limit, char *dst,
     return at;
 }
 
-/* Whether a sideways ROM carries the Tube host code of a filing system: a
- * service entry, many absolute accesses to the Tube registers at &FEE0-&FEE7,
- * and the compares for service calls &FE and &FF. A static check; it does not
- * run the service handler. */
-int bbc_romscan_has_tube_host(const uint8_t *d, size_t len)
-{
-    unsigned refs = 0;
-    int c_fe = 0;
-    int c_ff = 0;
+/* Filing system ROMs known to answer service calls &FE and &FF with the Tube
+ * host code on a Model B or B+: the first 8 bytes of the SHA-256 of the
+ * image, each checked by starting a 6502 second processor with it fitted.
+ * Other ROMs may carry similar code without answering. */
+static const uint8_t k_tube_hosts[][BBC_ROMSCAN_HASH] = {
+    {0x0D,0xF7,0x02,0x13,0x08,0x76,0xC6,0x6D}, /* DDOS v3.35 (1984)(Slogger) */
+    {0x4D,0x8C,0xBA,0xB5,0x62,0xBF,0x9B,0x3F}, /* Watford Electronics DFS v1.44 (1986)(A.C. Bray)[a] */
+    {0x53,0xEF,0x8C,0xB6,0x59,0x93,0x22,0x38}, /* DFS 8271-1770 v2.0l (19xx)(Solidisk) */
+    {0x58,0x3B,0x1D,0x66,0x81,0xC1,0x67,0x17}, /* DFS 1770 v1.00 - E00 (1986)(ACP) */
+    {0x63,0xB2,0xB9,0xF6,0xF5,0xE4,0x18,0xD3}, /* DFS 1770 v2.2j Issue 2 (19xx)(Solidisk)[a] */
+    {0x65,0x3F,0x39,0xD3,0x03,0xAE,0xBC,0x9D}, /* HDFS v1.05 (1989)(AJCD) */
+    {0x6A,0x9E,0x3E,0x64,0x1E,0x57,0x01,0xFC}, /* DFS 1770 v2.2d (19xx)(Solidisk) */
+    {0x6B,0xE4,0xCF,0x81,0x7D,0xF6,0xB2,0xCE}, /* DFS 1770 v2.1m Issue 2 (19xx)(Solidisk) */
+    {0x6E,0x69,0xD8,0xB9,0xEE,0x03,0xEA,0xFA}, /* DFS 1770 v2.2m Issue 2 (19xx)(Solidisk) */
+    {0x74,0x08,0x5A,0x0F,0x68,0xA3,0x7C,0x5D}, /* DFS NET - 1119E (19xx)(Roff) */
+    {0x74,0x78,0x10,0xE3,0xCC,0x35,0x1F,0x4C}, /* DFS 1770 v2.2n Issue 2 (1986)(Solidisk) */
+    {0x83,0xD9,0x7C,0x71,0x70,0xB3,0x5C,0x26}, /* DFS v2.26 (1985)(Acorn) */
+    {0x89,0x0F,0x2A,0x62,0x7F,0x58,0xB4,0x34}, /* 2201,248_03_anfs */
+    {0x8A,0x6D,0x4C,0x42,0x65,0x9A,0xC4,0x0A}, /* Watford Electronics DFS v1.44 (1986)(A.C. Bray) */
+    {0x8F,0xB3,0x9E,0x40,0xBA,0xB8,0x7D,0xA0}, /* ADFS 1770 v1.08 (1986)(ACP) */
+    {0x94,0x52,0xFB,0xF8,0x9B,0x9B,0x3F,0x90}, /* DFS v2.22 (1985)(Acorn) */
+    {0x96,0x4C,0x9A,0xB3,0x36,0x50,0xB9,0x42}, /* DFS v2.23 (1985)(Acorn) */
+    {0xAE,0xCF,0x79,0x3D,0xA7,0xF7,0xDB,0x4F}, /* DFS 1770 v2.1 (19xx)(Solidisk) */
+    {0xB5,0x87,0x63,0x07,0xE5,0xFA,0xD7,0x41}, /* Watford Electronics DDFS v1.54T (1987)(A.C. Bray) */
+    {0xB7,0xC4,0x25,0x14,0x07,0xD7,0xA3,0x4E}, /* DFS 8271-1770 v2.0j (19xx)(Solidisk) */
+    {0xBE,0xF2,0x74,0x49,0x50,0x9D,0x1F,0x8B}, /* DFS v2.20 (1986)(ACP)[a2] */
+    {0xC3,0xCF,0x4D,0xDB,0x83,0x6D,0x41,0x03}, /* DDOS v3.45 (1984)(Slogger) */
+    {0xC6,0x75,0xF5,0x28,0x00,0xFE,0xDA,0xFB}, /* DFS 8271-1770 v2.00 (1985)(K. Acres) */
+    {0xD7,0x47,0x6F,0x67,0xD6,0xA6,0x51,0xE0}, /* DFS 1770 v2.1j Issue 1 (19xx)(Solidisk) */
+    {0xE4,0xC9,0x06,0x40,0x97,0x29,0xCE,0x72}, /* DFS v2.25 (1985)(Acorn) */
+    {0xE4,0xD6,0xD3,0xA0,0xE8,0x86,0x98,0xF2}, /* DFS 1770 v2.2j Issue 2 (19xx)(Solidisk) */
+    {0xE7,0x45,0xE3,0x48,0x95,0x22,0x5A,0x66}, /* dnfs120-201666 */
+    {0xED,0x8B,0x44,0xA1,0xD2,0x2C,0x68,0x7F}, /* dfs10 */
+    {0xF2,0x4C,0xC5,0xB2,0x20,0x65,0xC3,0xA9}, /* DFS v2.10 (1985)(Acorn) */
+    {0xF2,0xF6,0x5B,0x92,0xF5,0x8F,0xEC,0x3B}, /* DDOS v3.15 (1984)(Slogger) */
+    {0xF7,0x52,0xE1,0x9E,0x26,0xDF,0x60,0x51}, /* acwddfs225 */
+};
 
-    if (len > 0x4000u)
+int bbc_romscan_hash_tube_host(const uint8_t *hash)
+{
+    for (size_t i = 0; i < sizeof(k_tube_hosts) / sizeof(k_tube_hosts[0]); i++)
     {
-        len = 0x4000u;
-    }
-    if (len < 0x100u || (d[6] & 0x80u) == 0u)
-    {
-        return 0;
-    }
-    for (size_t i = 0; i + 2u < len; i++)
-    {
-        switch (d[i])
+        if (memcmp(k_tube_hosts[i], hash, BBC_ROMSCAN_HASH) == 0)
         {
-        case 0xADu:
-        case 0x8Du:
-        case 0xAEu:
-        case 0x8Eu:
-        case 0xACu:
-        case 0x8Cu:
-        case 0xCDu:
-        case 0x2Cu:
-            if (d[i + 2u] == 0xFEu && d[i + 1u] >= 0xE0u && d[i + 1u] <= 0xE7u)
-            {
-                refs++;
-            }
-            break;
-        case 0xC9u:
-            c_fe = c_fe || d[i + 1u] == 0xFEu;
-            c_ff = c_ff || d[i + 1u] == 0xFFu;
-            break;
-        default:
-            break;
+            return 1;
         }
     }
-    return refs >= 8u && c_fe && c_ff;
+    return 0;
+}
+
+static void image_hash(const uint8_t *data, size_t len, uint8_t *hash);
+
+int bbc_romscan_has_tube_host(const uint8_t *d, size_t len)
+{
+    uint8_t hash[32];
+
+    image_hash(d, len, hash);
+    return bbc_romscan_hash_tube_host(hash);
 }
 
 static void sideways_info(const uint8_t *d, size_t len, size_t base,
@@ -103,7 +117,7 @@ static void sideways_info(const uint8_t *d, size_t len, size_t base,
     out->kind = BBC_ROMSCAN_SIDEWAYS;
     out->lang = (d[base + 6u] & 0x40u) != 0u;
     out->service = (d[base + 6u] & 0x80u) != 0u;
-    out->tube_host = base == 0u && bbc_romscan_has_tube_host(d, len);
+    out->tube_host = bbc_romscan_has_tube_host(d, len);
     at = take_text(d, base + HEADER_TITLE, copy, out->title,
                    sizeof(out->title));
     if (at + 1u < copy && printable(d[at + 1u]))
@@ -467,14 +481,21 @@ unsigned bbc_romscan_hash_machines(const uint8_t *hash)
     return 0u;
 }
 
-static unsigned catalogue_machines(const uint8_t *data, size_t len)
+/* SHA-256 of the first 32 KB of an image. */
+static void image_hash(const uint8_t *data, size_t len, uint8_t *hash)
 {
     bbc_sha256_ctx_t ctx;
-    uint8_t hash[32];
 
     bbc_sha256_init(&ctx);
-    bbc_sha256_update(&ctx, data, len);
+    bbc_sha256_update(&ctx, data, len > 0x8000u ? 0x8000u : len);
     bbc_sha256_final(&ctx, hash);
+}
+
+static unsigned catalogue_machines(const uint8_t *data, size_t len)
+{
+    uint8_t hash[32];
+
+    image_hash(data, len, hash);
     return bbc_romscan_hash_machines(hash);
 }
 

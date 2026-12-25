@@ -2532,7 +2532,7 @@ static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
     if (!tube_possible(menu))
     {
         (void)bbc_snprintf(text, size,
-                           "Tube needs a DNFS, DFS 2.xx or ADFS ROM");
+                           "Tube needs a DNFS or DFS 2.xx ROM");
         return 1;
     }
     if (menu->edit.machine == BBC_MODEL_ELECTRON && !set.ap5)

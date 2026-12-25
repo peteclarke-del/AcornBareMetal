@@ -176,12 +176,12 @@ menu switches between them.
   the ROM tree for this). A Pi 3 runs a second processor on its own core
   (core 1), which a Pi 4 or 5 does too when core 0 would be too full; the log
   shows its speed and how often it fell behind. One dim line names what the
-  board left out. The Master has the Tube host in its MOS. The B and B+ have it in a
-  filing system ROM, as on the real machines: DNFS, an Acorn or compatible
-  DFS 2.xx, or ADFS 1.30; the default ROM sets (DNFS on the B, DFS 2.23 on the
-  B+) already have one. The scan finds such a ROM by its Tube register
-  accesses and its service call &FE and &FF handling; with none fitted the page
-  says which ROM is needed and the saved setting is kept. The Electron needs the AP5 switched on for a Tube, and a ROM
+  board left out. The Master has the Tube host in its MOS. The B and B+ have
+  it in a filing system ROM, as on the real machines: DNFS, an Acorn 1770 DFS 2.xx, or
+  one of the third-party DFS ROMs the scan knows by hash (ADFS 1.30 does not
+  start it); the default ROM sets (DNFS on the B, DFS 2.23 on the B+) already
+  have one. With none fitted the page says which ROM is needed and the saved
+  setting is kept. The Electron needs the AP5 switched on for a Tube, and a ROM
   carrying the Tube host code (the RetroHardware Plus 1 support ROM) in the
   Plus 1 slot; without one the Tube is left out and the log says so. Only the
   Z80 1.20 and 80186 1.01 client ROMs are patched to reach the Tube at &FCE0
