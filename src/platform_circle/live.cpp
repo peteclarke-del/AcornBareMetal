@@ -2646,6 +2646,7 @@ static void menu_key(int key)
     /* Keys queued during slow work are not meant for what follows. */
     if (now_us() - started > FIELD_US) {
         discard_input();
+        log_notice(BBC_NOTICE_MENU, "menu: ready");
     }
 }
 
