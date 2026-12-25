@@ -146,6 +146,8 @@ OBJS := \\
 	src/frontend/bbc_notice.o \\
 	src/frontend/bbc_netwatch.o \\
 	src/frontend/bbc_toast.o \\
+	src/frontend/bbc_status.o \\
+	src/frontend/bbc_statusbar.o \\
 	src/frontend/bbc_owl.o \\
 	src/frontend/bbc_kbdlay.o \\
 	src/frontend/bbc_keymap.o \\

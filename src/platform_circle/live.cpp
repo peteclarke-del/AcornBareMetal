@@ -16,6 +16,7 @@ extern "C" {
 #include "bbc_notice.h"
 #include "bbc_scale.h"
 #include "bbc_toast.h"
+#include "bbc_statusbar.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
 #include "bbc_kbdlay.h"
@@ -116,6 +117,10 @@ static uint8_t s_net_address[4][4];
 static int s_was_serving;
 static CCharGenerator s_canvas_font;
 static bbc_fps_t s_fps;
+/* The status bar: what the machine shows, and what the live loop adds. */
+static bbc_status_t s_status;
+static bbc_status_live_t s_status_live;
+static bbc_status_cells_t s_bar_cells;
 static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
 static int s_paste_cr; /* the last pasted byte was CR, across chunks */
 static unsigned s_remote_key_wait; /* fields before the next viewer key */
@@ -2250,7 +2255,8 @@ public:
      * while the frame is drawn. */
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
              const bbc_fps_t *fps, bbc_picture_t picture,
-             bbc_scanlines_t scanlines, const char *toast)
+             bbc_scanlines_t scanlines, const char *toast,
+             const bbc_status_cells_t *bar)
     {
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -2265,6 +2271,8 @@ public:
         unsigned y0;
         bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
         bbc_fps_rect_t note = {0u, 0u, 0u, 0u};
+        bbc_statusbar_layout_t bl = {0u, 0u, 0u, 0u, 1u, 0u};
+        unsigned note_bottom;
 
         if ((depth != 16u && depth != 32u) || frame->width == 0u ||
             frame->height == 0u) {
@@ -2276,6 +2284,9 @@ public:
         bbc_scale_plan(picture, frame->width, frame->height,
                        frame->line_repeat, width, height, MAX_LINE_PIXELS,
                        &plan);
+        if (bar != nullptr && !bbc_statusbar_layout(width, height, &plan, &bl)) {
+            bar = nullptr;
+        }
         out_w = plan.out_w;
         out_h = plan.out_h;
         x0 = plan.x0;
@@ -2283,6 +2294,11 @@ public:
         if (out_w == 0u || out_h == 0u) {
             return 0;
         }
+        /* Rows from here down belong to the bar. */
+        unsigned bar_y = bar != nullptr ? bl.y : height;
+
+        note_bottom = y0 + out_h < bar_y ? y0 + out_h : bar_y;
+        m_note_bottom = note_bottom;
         m_right = x0 + out_w;
         m_top = y0;
         m_scale = plan.scale_x != 0u ? plan.scale_x
@@ -2304,12 +2320,12 @@ public:
             bbc_fps_style_t style = fps_style(bytes);
 
             if (!bbc_toast_rect(&surface, &style, toast, x0, x0 + out_w,
-                                y0 + out_h, &note)) {
+                                note_bottom, &note)) {
                 note.w = 0u;
             }
         }
         if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
-            y0 != m_y0) {
+            y0 != m_y0 || bar_y != m_bar_y) {
             for (unsigned y = 0; y < height; y++) {
                 memset(base + y * pitch, 0, width * bytes);
             }
@@ -2317,6 +2333,8 @@ public:
             m_out_h = out_h;
             m_x0 = x0;
             m_y0 = y0;
+            m_bar_y = bar_y;
+            m_bar_drawn = 0;
         }
         if (plan.scale_x == 0u && (m_map_out != out_w || m_map_src != frame->width)) {
             bbc_scale_xmap(s_xmap, out_w, frame->width);
@@ -2348,6 +2366,10 @@ public:
             for (unsigned c = 0; c < copies; c++) {
                 unsigned row = y0 + row_y + c;
                 uint8_t *dst = base + row * pitch;
+
+                if (row >= bar_y) {
+                    continue;
+                }
                 const uint8_t *line = (const uint8_t *)s_line;
 
                 if (scanlines != BBC_SCANLINES_OFF &&
@@ -2385,6 +2407,25 @@ public:
             }
             row_y += copies;
         }
+        if (bar != nullptr &&
+            (!m_bar_drawn || !bbc_status_cells_equal(&m_bar_cells, bar))) {
+            bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
+            bbc_fps_style_t style = fps_style(bytes);
+            bbc_statusbar_colours_t colours;
+            uint32_t palette[BBC_CANVAS_COLOURS];
+
+            bbc_canvas_palette(palette);
+            colours.paper = pack(palette[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)],
+                                 bytes);
+            for (unsigned a = 0; a < BBC_STATUS_ATTR_COUNT; a++) {
+                colours.ink[a] =
+                    pack(palette[BBC_CANVAS_INK(bbc_statusbar_ink((uint8_t)a))],
+                         bytes);
+            }
+            bbc_statusbar_draw(&surface, &style, &colours, bar, &bl);
+            m_bar_cells = *bar;
+            m_bar_drawn = 1;
+        }
         return 1;
     }
 
@@ -2413,7 +2454,7 @@ public:
 
         if (bytes == 2u || bytes == 4u) {
             bbc_toast_draw(&surface, &style, text, m_x0, m_x0 + m_out_w,
-                           m_y0 + m_out_h);
+                           m_note_bottom);
         }
     }
 
@@ -2618,11 +2659,41 @@ private:
     unsigned m_out_h = 0;
     unsigned m_right = 0;
     unsigned m_top = 0;
+    unsigned m_note_bottom = 0;
+    unsigned m_bar_y = 0;
+    int m_bar_drawn = 0;
+    bbc_status_cells_t m_bar_cells = {};
     unsigned m_scale = 1;
 };
 
 static presenter s_presenter;
 static CBcmFrameBuffer *s_screen;
+
+/* Read the machine's front panel and return the bar's row, or nullptr while
+ * the Activity setting keeps the bar hidden. *changed is set when what is
+ * drawn differs from the last call. */
+static const bbc_status_cells_t *status_bar(int *changed)
+{
+    static int was_shown;
+    acorn_status_t machine;
+    uint64_t now = now_us();
+    int shown;
+
+    acorn_machine_status(s_machine, &machine);
+    s_status_live.power = 1;
+    *changed = bbc_status_update(&s_status, &machine, &s_status_live, now);
+    shown = s_config.statusbar == BBC_STATUSBAR_ON ||
+            bbc_status_busy(&s_status, now, BBC_STATUS_LINGER_US);
+    if (shown != was_shown) {
+        was_shown = shown;
+        *changed = 1;
+    }
+    if (!shown) {
+        return nullptr;
+    }
+    bbc_status_cells(&s_status.view, &s_bar_cells);
+    return &s_bar_cells;
+}
 
 static void present_menu_now(void)
 {
@@ -2864,10 +2935,16 @@ void bbc_live_run(const bbc_live_devices &dev)
                        AUDIO_FIELD * sizeof(s_field_audio[0]));
                 audio = AUDIO_FIELD;
             }
+            const bbc_status_cells_t *bar = nullptr;
+            int bar_changed = 0;
+
+            if (s_config.statusbar != BBC_STATUSBAR_OFF) {
+                bar = status_bar(&bar_changed);
+            }
             if (s_overlay_open) {
                 /* The picture below the overlay stays as it was. */
                 remote_canvas();
-            } else if (ran || !stop_drawn || toast_up ||
+            } else if (ran || !stop_drawn || toast_up || bar_changed ||
                        bbc_notice_current(&s_toasts, now_us()) != nullptr) {
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
@@ -2877,7 +2954,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_picture, s_scan, toast);
+                    s_picture, s_scan, toast, bar);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }
