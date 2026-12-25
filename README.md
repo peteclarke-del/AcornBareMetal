@@ -47,12 +47,14 @@ menu switches between them.
   on it, mapped by position on a UK layout.
 - Every sideways slot takes a ROM or RAM, and cartridge ROMs and the ROM
   filing system work.
-- Cassette tapes load and save at 1200 and 300 baud through the serial ULA
-  and ACIA, with carrier detect and motor control. Tapes are the project's
-  own text capture; UEF is still to come. The menu (Disc drives, Cassette
-  tape) inserts an image from `software/tapes/`, rewinds it and ejects it
-  at once on all four machines; `tape = path` in `acorn.ini` keeps it between
-  runs and an applied machine starts with it in the deck.
+- Cassette tapes load and save through the serial ULA and ACIA (1200 and 300
+  baud) and the Electron's ULA (1200), with carrier detect and motor control.
+  UEF (plain or gzip) and CSW tapes load, and `SAVE` and `*SPOOL` append to a
+  UEF on the card; see `docs/tapes.md` for the chunks read and what is not
+  done. The menu (Disc drives, Cassette tape) inserts an image from
+  `software/tapes/`, rewinds it, ejects it, shows the position and makes a
+  new blank tape at once on all four machines; `tape = path` in `acorn.ini`
+  keeps it between runs and an applied machine starts with it in the deck.
 - RS423 runs through the 6850 ACIA at the line rate, with interrupts and
   flow control.
 - The User VIA drives the printer port (strobe, acknowledge and busy) and the
@@ -256,7 +258,7 @@ menu switches between them.
   timers.
 
 Not modelled yet: the BBC's ADC and joysticks, the AMX mouse, SCSI hard
-discs, the Tube and the 1 MHz bus, the B+ 128K, the other machines, UEF tapes,
+discs, the Tube and the 1 MHz bus, the B+ 128K, the other machines,
 named configurations and blank discs in the menu.
 
 Planned for a later release, beyond anything Acorn made: a "super Electron"

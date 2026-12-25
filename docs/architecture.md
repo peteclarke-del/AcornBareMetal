@@ -301,9 +301,9 @@ control stay in the emulated ROM. No physical serial port is required.
 a digital stream after the ULA's data/clock separator, not audio sent through
 the 48 kHz mixer. The emulator models the motor relay, the 1200 Hz cassette
 tone path, input comparator edges and output tone transitions. The MOS tape
-format and 300-baud encoding stay in the ROM. Tape input is supplied as a
-captured waveform or data fixture. Tape output is captured as a waveform so a
-save can be fed back into a later load. Out-of-range motor and select bits are
+format and 300-baud encoding stay in the ROM. Tape input is a UEF, CSW or captured
+waveform read through `tape_src`. Tape output is captured as a waveform so a
+save can be fed back into a later load, and as UEF chunks so it can be stored. Out-of-range motor and select bits are
 kept as documented by the serial ULA model.
 
 **Printer.** The User VIA drives the parallel printer. Port A (`&FE61`) carries
@@ -549,7 +549,8 @@ edge list, finds a frame at the first 1200 Hz half cycle after high tone and
 counts the transitions in each bit cell; about 40 half cycles of high tone
 raise the high tone interrupt. In output mode the transmitter idles in high
 tone and records its transitions, so scenarios can capture a save and replay
-it. Captures use the BBC's text format (`tape.c`); the receiver reads edges through `tape_src.c`.
+it. Every tape format reaches the receiver as edge times from `tape_src.c`
+(UEF, CSW or the BBC's text capture in `tape.c`); see `docs/tapes.md`.
 
 Expansion boards sit on the 1 MHz bus at `&FC00` to `&FDFF`
 (`elk_exp.c`). The Plus 3 has a WD1770 at `&FCC4` and a drive control latch at
@@ -850,7 +851,7 @@ under `test/emulator/` in the same layout:
 
 | Folder | Holds |
 | --- | --- |
-| `shared/` | code more than one machine uses: the machine handle (`acorn_machine.c`), the CPU interrupt line helpers (`acorn_cpu.h`), the 6522 VIA core (`via6522.c`), the key event queue (`keyq.c`, behind both keyboards), the WD1770, the SD card and its FAT volume, cassette bit timing and the audio sample ring |
+| `shared/` | code more than one machine uses: the machine handle (`acorn_machine.c`), the CPU interrupt line helpers (`acorn_cpu.h`), the 6522 VIA core (`via6522.c`), the key event queue (`keyq.c`, behind both keyboards), the WD1770, the SD card and its FAT volume, cassette bit timing, tape formats (`tape_src.c` over `tape_uef.c`, `tape_csw.c` and `inflate.c`; `tape_write.c` and `tape_file.c` for saving) and the audio sample ring |
 | `bbc/` | the BBC Micro family (Model B, B+ and Master 128 in one core), its video, the 8271 and the SN76489; `bbc_machine_internal.h` holds the core's private state for the files that implement it, `bbc_rtc.c` the Master 128 clock and CMOS RAM, `bbc_sound.c` the sound chip catch-up, `bbc_cassette.c` the cassette bit timing, `bbc_serial.c` the 6850 ACIA and RS423 port, `bbc_keyboard.c` the key matrix, key queue and typed text, `bbc_rom.c` the ROM slots, the system ROM, the no-ROM stub mode, the text snapshot, `bbc_memmap.c` the Master 128 SHEILA register map, and `bbc_media.c` the discs, the MMC card and the printer capture |
 | `electron/` | the Electron core, its ULA, keyboard, cassette and expansions |
 
@@ -1103,10 +1104,13 @@ Named configurations and blank disc images in the menu are still to come.
 **Tape.** The Disc drives page ends with a Cassette tape block: insert
 (file browser on `software/tapes`), eject and rewind. `tape` in
 `bbc_config_t` holds the path; `BBC_MENU_TAPE` and `BBC_MENU_TAPE_REWIND`
-reach `load_tape()` in `live.cpp`, which reads the file, checks for the
-`BBC-CASSETTE-CAPTURE` header and calls `acorn_machine_load_tape()`. That call
-restarts the tape at its first edge, so rewind is a reload; an empty image
-ejects. Apply and the first build load the saved path as they load discs.
+reach `load_tape()` in `live.cpp`, which reads the file and calls
+`acorn_machine_load_tape()`; the format is sniffed there and a refusal comes
+back as text for the menu status. That call restarts the tape at its first
+edge, so rewind is a reload; an empty image ejects. `BBC_MENU_TAPE_NEW`
+writes a blank UEF. Output the machine records (`tape_write.c`) is appended
+to the inserted UEF by `write_back_tape()` once the motor has been off for
+`WRITE_BACK_FIELDS`. Apply and the first build load the saved path as they load discs.
 
 **Picture size.** "Picture size" on the Display page (`picture = 4:3`,
 `stretch` or `whole`, default 4:3) applies at once. `bbc_scale_plan()`
