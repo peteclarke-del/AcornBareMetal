@@ -60,6 +60,9 @@ tools/acorn_remote.py basic get game.bas
 the card's copy. Every command exits non-zero with the `err N text` line when
 the Pi refuses it.
 
+Memory moves to and from a PC file with `acorn_remote.py mem save ADDR LEN FILE`
+and `mem load ADDR FILE`; the client uses `peek` and `poke` in pieces.
+
 ## Protocol
 
 One command per line, up to 255 bytes; replies are one line unless noted.
@@ -78,6 +81,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `status` | State (`running` or `paused`), PC, field count. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |
 | `peek`, `poke` | Memory by space: `ram:`, `shadow:`, `andy:`, `hazel:`, `mos:`, `io:` (read only, no side effects), `romN:`, `@N:` (sideways slot N). |
+| `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` and the debug console also take quoted text. |
 | `pause`, `resume`, `step [N]`, `stepover`, `stepout`, `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes. |

@@ -130,6 +130,28 @@ class Client:
     def poke(self, address: str, data: bytes) -> None:
         self.command("poke", address, data.hex())
 
+    def find(self, address: str, length: int, pattern: bytes) -> list[int]:
+        """Addresses of up to 16 matches of pattern in length bytes."""
+        words = self.command("find", address, str(length), pattern.hex()).split()
+        return [int(w, 16) for w in words[2:]]
+
+    def mem_save(self, address: str, length: int) -> bytes:
+        """Read any length, in the 4 KB pieces `peek` allows."""
+        base = int(address.rsplit(":", 1)[-1], 16)
+        prefix = address[:len(address) - len(address.rsplit(":", 1)[-1])]
+        out = bytearray()
+        while len(out) < length:
+            n = min(4096, length - len(out))
+            out += self.peek(f"{prefix}{base + len(out):04X}", n)
+        return bytes(out)
+
+    def mem_load(self, address: str, data: bytes) -> None:
+        """Write any length, in the 120 byte pieces `poke` allows."""
+        base = int(address.rsplit(":", 1)[-1], 16)
+        prefix = address[:len(address) - len(address.rsplit(":", 1)[-1])]
+        for at in range(0, len(data), 120):
+            self.poke(f"{prefix}{base + at:04X}", data[at:at + 120])
+
     def wait_stop(self, timeout: float = 30.0) -> str:
         """Wait for the machine to stop; returns the `! stopped` line."""
         while True:

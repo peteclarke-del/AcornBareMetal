@@ -79,7 +79,7 @@ Supported: line, function, instruction and data breakpoints, with conditions
 steps by line or instruction (step in, over and out); a stack built from the
 `JSR` return addresses on the stack; registers, flags, zero page and symbols as
 variables, all editable; evaluate in watches, hovers and the debug console
-(`peek`, `poke`, `regs`, `dis`, `type`, `basic`, `run LABEL`); disassembly with backward
+(`peek`, `poke`, `find`, `regs`, `dis`, `type`, `basic`, `run LABEL`); disassembly with backward
 stepping; the hex editor over memory. The exception filter `CPU jam` reports a
 jammed CPU.
 

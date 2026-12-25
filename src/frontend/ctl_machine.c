@@ -127,6 +127,90 @@ static int cmd_poke(ctl_proto_t *p, int argc, char **argv)
     return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
 }
 
+#define FIND_SPAN 65536u
+#define FIND_HITS 16
+#define FIND_PATTERN 32
+
+/* find ADDR LEN HEX: addresses of up to 16 occurrences of the byte pattern in
+ * LEN bytes from ADDR, read in 4 KB passes that overlap by the pattern. */
+static int cmd_find(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_space_t space;
+    uint32_t addr;
+    uint32_t len;
+    int bank;
+    int err;
+    uint8_t pat[FIND_PATTERN];
+    uint8_t buf[PEEK_MAX];
+    size_t plen = strlen(argc == 4 ? argv[3] : "");
+    uint32_t hits[FIND_HITS];
+    int nhits = 0;
+    uint32_t pos = 0;
+    char line[FIND_HITS * 9 + 16];
+    int n;
+
+    if (argc != 4 || ctl_parse_dec(argv[2], &len) != 0 || len == 0 ||
+        plen == 0 || (plen & 1u) != 0 || plen / 2 > FIND_PATTERN)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "find ADDR LEN HEXBYTES");
+    }
+    if (len > FIND_SPAN)
+    {
+        return ctl_reply_err(p, CTL_E_LONG, NULL);
+    }
+    for (size_t i = 0; i < plen; i += 2)
+    {
+        char pair[3] = {argv[3][i], argv[3][i + 1], 0};
+        uint32_t v;
+
+        if (ctl_parse_hex(pair, &v) != 0 || pair[0] == '&' || pair[0] == '$' ||
+            pair[1] == 'x')
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "bad byte");
+        }
+        pat[i / 2] = (uint8_t)v;
+    }
+    plen /= 2;
+    err = ctl_parse_address(argv[1], &space, &bank, &addr);
+    if (err == 0 && p->ops->peek == NULL)
+    {
+        err = CTL_E_NO_MACHINE;
+    }
+    while (err == 0 && pos + plen <= len && nhits < FIND_HITS)
+    {
+        uint32_t chunk = len - pos;
+
+        if (chunk > PEEK_MAX)
+        {
+            chunk = PEEK_MAX;
+        }
+        err = p->ops->peek(p->user, space, bank, addr + pos, buf, chunk);
+        for (uint32_t i = 0; err == 0 && i + plen <= chunk && nhits < FIND_HITS;
+             i++)
+        {
+            if (memcmp(buf + i, pat, plen) == 0)
+            {
+                hits[nhits++] = addr + pos + i;
+            }
+        }
+        if (chunk == len - pos)
+        {
+            break;
+        }
+        pos += chunk - (uint32_t)(plen - 1);
+    }
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    n = bbc_snprintf(line, sizeof line, "ok %d", nhits);
+    for (int i = 0; i < nhits; i++)
+    {
+        n += bbc_snprintf(line + n, sizeof line - (size_t)n, " %04X", hits[i]);
+    }
+    return ctl_reply(p, "%s", line);
+}
+
 static int cmd_watch(ctl_proto_t *p, int argc, char **argv)
 {
     uint32_t addr;
@@ -332,6 +416,7 @@ static int cmd_status(ctl_proto_t *p, int argc, char **argv)
 const ctl_command_t ctl_machine_commands[] = {
     {"status", cmd_status, 0}, {"regs", cmd_regs, 0},
     {"peek", cmd_peek, 0},     {"poke", cmd_poke, 0},
+    {"find", cmd_find, 0},
     {"watch", cmd_watch, 0},   {"watched", cmd_watched, 0},
     {"key", cmd_key, 0},       {"shot", cmd_shot, 0},
     {NULL, NULL, 0}};

@@ -7,7 +7,8 @@ exits non-zero with the `err N text` line when the Pi refuses it.
 
   status | regs | pause | resume | step [N] | stepover | finish | wait [MS]
   reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
-  peek ADDR LEN [--bin FILE] | poke ADDR HEX
+  peek ADDR LEN [--bin FILE] | poke ADDR HEX | find ADDR LEN HEX|"text"
+  mem save ADDR LEN FILE | mem load ADDR FILE
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | sync LOCALDIR REMOTEDIR
@@ -69,6 +70,30 @@ def run_peek(ctl: acorn_ctl.Client, args: list[str]) -> None:
         out.write_bytes(ctl.peek(args[0], int(args[1], 0)))
         return
     print(ctl.command("peek", *args))
+
+
+def run_find(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    if len(args) != 3:
+        raise SystemExit("find ADDR LEN HEX|text")
+    word = args[2]
+    try:
+        pattern = bytes.fromhex(word)
+    except ValueError:
+        pattern = word.encode("latin-1")
+    print(" ".join(f"{a:04X}" for a in ctl.find(args[0], int(args[1], 0), pattern)))
+
+
+def run_mem(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    if len(args) == 4 and args[0] == "save":
+        data = ctl.mem_save(args[1], int(args[2], 0))
+        pathlib.Path(args[3]).write_bytes(data)
+        print(f"{len(data)} bytes")
+    elif len(args) == 3 and args[0] == "load":
+        data = pathlib.Path(args[2]).read_bytes()
+        ctl.mem_load(args[1], data)
+        print(f"{len(data)} bytes")
+    else:
+        raise SystemExit("mem save ADDR LEN FILE | mem load ADDR FILE")
 
 
 def run_dis(ctl: acorn_ctl.Client, args: list[str]) -> None:
@@ -164,6 +189,10 @@ def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
         run_put(ctl, args)
     elif command == "peek":
         run_peek(ctl, args)
+    elif command == "find":
+        run_find(ctl, args)
+    elif command == "mem":
+        run_mem(ctl, args)
     elif command == "dis":
         run_dis(ctl, args)
     elif command == "basic":

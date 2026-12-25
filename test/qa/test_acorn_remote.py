@@ -94,6 +94,15 @@ class RemoteTests(unittest.TestCase):
         out = self.root / "mem.bin"
         self.cli("peek", "3000", "4", "--bin", str(out))
         self.assertEqual(out.read_bytes(), bytes.fromhex("DEADBEEF"))
+        self.assertEqual(self.cli("find", "3000", "16", "ADBE").stdout.strip(),
+                         "3001")
+        blob = bytes(range(256)) * 40
+        src = self.root / "in.bin"
+        src.write_bytes(blob)
+        self.assertEqual(self.cli("mem", "load", "2000", str(src)).returncode, 0)
+        dst = self.root / "out.bin"
+        self.cli("mem", "save", "2000", str(len(blob)), str(dst))
+        self.assertEqual(dst.read_bytes(), blob)
         r = self.cli("peek", "zzzz", "4")
         self.assertEqual(r.returncode, 1)
         self.assertIn("err 3", r.stderr)

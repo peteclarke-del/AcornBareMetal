@@ -311,6 +311,12 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(c.ask("peek 3000 4"), "DEADBEEF")
         self.assertEqual(c.ask("peek ram:3001 2"), "ADBE")
         self.assertEqual(c.ask("peek 3000 5000"), "err 4 too long")
+        self.assertEqual(c.ask("poke 3FFE DE AD BE EF"), "ok")
+        self.assertEqual(c.ask("find 3000 8192 DEADBEEF"),
+                         "ok 2 3000 3FFE")
+        self.assertEqual(c.ask("find 3000 4 BEEF"), "ok 1 3002")
+        self.assertEqual(c.ask("find 3000 4 FEFE"), "ok 0")
+        self.assertTrue(c.ask("find 3000 4 DEA").startswith("err 2"))
         # The OS counts into &70, so two reads differ.
         a = c.ask("peek 70 1")
         time.sleep(0.1)
