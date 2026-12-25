@@ -158,6 +158,34 @@ def command_line(port: int, scratch: pathlib.Path) -> None:
     cli(port, "resume")
 
 
+def media(port: int, scratch: pathlib.Path) -> None:
+    """Reset, a disc from the card, the trace ring and memory search."""
+    image = scratch / "T.SSD"
+    image.write_bytes(bytes(100 * 1024))
+    cli(port, "put", str(image), "T.SSD")
+    cli(port, "disc", "insert", "0", "T.SSD")
+    expect("the disc is mounted", "disc0=T.SSD" in cli(port, "machine", "info"))
+    cli(port, "reset", "break")
+    cli(port, "reset", "power")
+    time.sleep(2)
+    expect("the machine runs after a power reset",
+           "state=running" in cli(port, "status"))
+    cli(port, "disc", "eject", "0")
+    expect("the disc is ejected", "disc0=T.SSD" not in cli(port, "machine", "info"))
+    cli(port, "rm", "T.SSD")
+    cli(port, "pause")
+    cli(port, "trace", "on")
+    cli(port, "resume")
+    time.sleep(1)
+    cli(port, "pause")
+    rows = cli(port, "trace", "get", "16").split("\n")
+    cli(port, "trace", "off")
+    expect("the trace ring fills", len([r for r in rows if r]) == 16, str(rows))
+    hits = cli(port, "find", "C000", "16384", "4C").split()
+    expect("memory search finds a JMP in the OS ROM", len(hits) > 0)
+    cli(port, "resume")
+
+
 def adapter(port: int) -> None:
     """The VS Code adapter's headless test, against this machine."""
     folder = ROOT / "tools" / "vscode-debug"
@@ -216,6 +244,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
     finally:
         ctl.close()
     command_line(port, scratch)
+    media(port, scratch)
     adapter(port)
     machine.wait_for("gone")
 

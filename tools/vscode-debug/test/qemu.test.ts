@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { describe, it } from "node:test";
 
 import { AcornSession } from "../src/adapter.js";
@@ -48,6 +51,29 @@ describe("adapter on the Pi image", { skip: port === 0 }, () => {
       assert.equal((await check.payload("bp list")).length, 0);
     } finally {
       check.close();
+    }
+  });
+
+  it("launches: sends a disc, mounts it and boots", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-qemu-"));
+    try {
+      fs.writeFileSync(path.join(dir, "T.SSD"), Buffer.alloc(100 * 1024, 0));
+      const dap = new DapClient(new AcornSession());
+      await dap.request("initialize", { adapterID: "acorn-pi", pathFormat: "path", linesStartAt1: true, columnsStartAt1: true });
+      await dap.request("launch", { host: "127.0.0.1", port, password, disc: path.join(dir, "T.SSD"), stopOnEntry: true });
+      await dap.event("initialized");
+      await dap.request("configurationDone");
+      assert.equal((await dap.event("stopped")).reason, "entry");
+      const check = await Client.connect("127.0.0.1", port, password);
+      try {
+        assert.match((await check.payload("machine info")).toString(), /disc0=discs\/T\.SSD/);
+        await check.command("resume");
+      } finally {
+        check.close();
+      }
+      await dap.request("disconnect", {});
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
