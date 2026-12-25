@@ -1,5 +1,6 @@
 /* Unit tests for the run-time menu, over a made-up SD card. */
 #include "bbc_canvas.h"
+#include "bbc_cost.h"
 #include "bbc_menu.h"
 
 #include <stdio.h>
@@ -440,6 +441,21 @@ static void test_statusbar_row(void)
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_STATUSBAR);
     CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
     CHECK(menu.running.statusbar == BBC_STATUSBAR_OFF);
+}
+
+static void test_statusbar_held_back(void)
+{
+    bbc_host_t host;
+
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
+    host.budget_k = BBC_COST_BASE_K;
+    bbc_menu_set_host(&menu, &host);
+    choose("Display and remote");
+    CHECK(go("Status bar") &&
+          has_row("Status bar", "(needs a Pi 3 or later)"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
 }
 
 static void test_keyboard_row(void)
@@ -1835,6 +1851,7 @@ int main(void)
     test_keyboard_row();
     test_net_wait_row();
     test_statusbar_row();
+    test_statusbar_held_back();
     test_notices();
     test_board_info();
     test_remote();

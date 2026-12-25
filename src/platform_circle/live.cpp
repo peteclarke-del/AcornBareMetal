@@ -1715,24 +1715,32 @@ static bbc_circle_board_t s_board;
 static bbc_host_t s_host;
 static bbc_picture_t s_picture = BBC_PICTURE_4_3;
 static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
-static bbc_cost_latch_t s_latch = {-1, -1};
+static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
+static bbc_cost_latch_t s_latch = {-1, -1, -1};
 
 static void display_options(void)
 {
     bbc_picture_t want_picture = s_config.picture;
     bbc_scanlines_t want_scan = s_config.scanlines;
+    bbc_statusbar_mode_t want_bar = s_config.statusbar;
     unsigned due = bbc_cost_resolve(&s_host, s_config.host, want_picture,
-                                    want_scan, &s_latch, &s_picture, &s_scan);
+                                    want_scan, want_bar, &s_latch, &s_picture,
+                                    &s_scan, &s_bar);
 
     if ((due & BBC_COST_DROPPED_PICTURE) != 0u) {
         log_notice(BBC_NOTICE_MACHINE, "live: picture %s needs %s, using 4:3",
                    want_picture == BBC_PICTURE_STRETCH ? "stretch" : "whole",
-                   bbc_cost_needs(want_picture, BBC_SCANLINES_OFF));
+                   bbc_cost_needs(want_picture, BBC_SCANLINES_OFF,
+                              BBC_STATUSBAR_OFF));
     }
     if ((due & BBC_COST_DROPPED_SCANLINES) != 0u) {
         log_notice(BBC_NOTICE_MACHINE, "live: scanlines %s need %s, using none",
                    want_scan == BBC_SCANLINES_LIGHT ? "light" : "strong",
-                   bbc_cost_needs(s_picture, want_scan));
+                   bbc_cost_needs(s_picture, want_scan, BBC_STATUSBAR_OFF));
+    }
+    if ((due & BBC_COST_DROPPED_BAR) != 0u) {
+        log_notice(BBC_NOTICE_MACHINE, "live: status bar needs %s, using none",
+                   bbc_cost_needs(s_picture, s_scan, want_bar));
     }
 }
 
@@ -2137,6 +2145,7 @@ static void menu_key(int key)
         break;
     case BBC_MENU_STATUSBAR:
         s_config.statusbar = bbc_menu_config(&s_menu)->statusbar;
+        display_options();
         log_notice(BBC_NOTICE_MENU, "live: status bar %s",
                    s_config.statusbar == BBC_STATUSBAR_ON         ? "on"
                    : s_config.statusbar == BBC_STATUSBAR_ACTIVITY ? "on activity"
@@ -2704,7 +2713,7 @@ static const bbc_status_cells_t *status_bar(int *changed)
     s_status_live.control = bbc_control_clients() != 0u;
     s_status_live.debugger = s_held != 0;
     *changed = bbc_status_update(&s_status, &machine, &s_status_live, now);
-    shown = s_config.statusbar == BBC_STATUSBAR_ON ||
+    shown = s_bar == BBC_STATUSBAR_ON ||
             bbc_status_busy(&s_status, now, BBC_STATUS_LINGER_US);
     if (shown != was_shown) {
         was_shown = shown;
@@ -2966,7 +2975,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             const bbc_status_cells_t *bar = nullptr;
             int bar_changed = 0;
 
-            if (s_config.statusbar != BBC_STATUSBAR_OFF) {
+            if (s_bar != BBC_STATUSBAR_OFF) {
                 bar = status_bar(&bar_changed);
             } else {
                 s_bar_shown = 0;
@@ -3034,7 +3043,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                                 resynced || !presented ||
                                     now - next > FIELD_LATE_US);
         }
-        if (s_menu_open || s_config.statusbar == BBC_STATUSBAR_OFF) {
+        if (s_menu_open || s_bar == BBC_STATUSBAR_OFF) {
             bbc_status_rate_reset(&s_rate);
         } else {
             (void)bbc_status_rate_field(&s_rate, now, machine_ran, presented,

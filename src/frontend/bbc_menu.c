@@ -1621,7 +1621,7 @@ static int picture_ok(const bbc_menu_t *menu, bbc_picture_t picture)
 {
     bbc_host_t host = option_host(menu);
 
-    return bbc_cost_fits(&host, picture, BBC_SCANLINES_OFF);
+    return bbc_cost_fits(&host, picture, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF);
 }
 
 /* The picture in use: what is set, or 4:3 when the board cannot hold it. */
@@ -1635,7 +1635,19 @@ static int scanlines_ok(const bbc_menu_t *menu, bbc_scanlines_t scanlines)
 {
     bbc_host_t host = option_host(menu);
 
-    return bbc_cost_fits(&host, picture_used(menu), scanlines);
+    return bbc_cost_fits(&host, picture_used(menu), scanlines,
+                         BBC_STATUSBAR_OFF);
+}
+
+static int statusbar_ok(const bbc_menu_t *menu, bbc_statusbar_mode_t bar)
+{
+    bbc_host_t host = option_host(menu);
+
+    return bbc_cost_fits(&host, picture_used(menu),
+                         scanlines_ok(menu, menu->edit.scanlines)
+                             ? menu->edit.scanlines
+                             : BBC_SCANLINES_OFF,
+                         bar);
 }
 
 static const char *picture_name(bbc_picture_t picture)
@@ -1650,6 +1662,13 @@ static const char *scanlines_name(bbc_scanlines_t scanlines)
     return scanlines == BBC_SCANLINES_LIGHT    ? "Light"
            : scanlines == BBC_SCANLINES_STRONG ? "Strong"
                                                : "Off";
+}
+
+static const char *statusbar_name(bbc_statusbar_mode_t bar)
+{
+    return bar == BBC_STATUSBAR_ON         ? "On"
+           : bar == BBC_STATUSBAR_ACTIVITY ? "Only on activity"
+                                           : "Off";
 }
 
 /* Whether any choice but the current one is open. */
@@ -1945,7 +1964,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             (void)bbc_snprintf(note, sizeof(note), "%s needs %s",
                                picture_name((bbc_picture_t)skipped),
                                bbc_cost_needs((bbc_picture_t)skipped,
-                                              BBC_SCANLINES_OFF));
+                                              BBC_SCANLINES_OFF,
+                                              BBC_STATUSBAR_OFF));
             bbc_menu_set_status(menu, note);
         }
         menu->running.picture = menu->edit.picture;
@@ -1967,9 +1987,17 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->running.keyboard = menu->edit.keyboard;
         return BBC_MENU_KEYBOARD;
     case I_STATUSBAR:
-        menu->edit.statusbar = (bbc_statusbar_mode_t)((menu->edit.statusbar +
-                                                       1) %
-                                                      BBC_STATUSBAR_COUNT);
+        for (int n = 1; n < BBC_STATUSBAR_COUNT; n++)
+        {
+            bbc_statusbar_mode_t next = (bbc_statusbar_mode_t)(
+                (menu->edit.statusbar + n) % BBC_STATUSBAR_COUNT);
+
+            if (statusbar_ok(menu, next))
+            {
+                menu->edit.statusbar = next;
+                break;
+            }
+        }
         menu->running.statusbar = menu->edit.statusbar;
         return BBC_MENU_STATUSBAR;
     case I_SCANLINES:
@@ -1995,7 +2023,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
 
             (void)bbc_snprintf(note, sizeof(note), "Scanlines need %s",
                                bbc_cost_needs(picture_used(menu),
-                                              (bbc_scanlines_t)skipped));
+                                              (bbc_scanlines_t)skipped,
+                                              BBC_STATUSBAR_OFF));
             bbc_menu_set_status(menu, note);
         }
         menu->running.scanlines = menu->edit.scanlines;
@@ -2361,7 +2390,8 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             {
                 (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                    bbc_cost_needs(BBC_PICTURE_STRETCH,
-                                                  BBC_SCANLINES_OFF));
+                                                  BBC_SCANLINES_OFF,
+                                                  BBC_STATUSBAR_OFF));
                 set_row(r, ROW_ITEM, "Picture size", need);
                 r->enabled = 0;
             }
@@ -2381,10 +2411,28 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
         }
         if (i == 10)
         {
-            set_row(r, ROW_ITEM, "Status bar",
-                    menu->edit.statusbar == BBC_STATUSBAR_ON         ? "On"
-                    : menu->edit.statusbar == BBC_STATUSBAR_ACTIVITY ? "Only on activity"
-                                                                     : "Off");
+            char value[BBC_MENU_COLS + 1];
+            int held = statusbar_ok(menu, menu->edit.statusbar);
+
+            option_value(value, sizeof(value),
+                         statusbar_name(held ? menu->edit.statusbar
+                                             : BBC_STATUSBAR_OFF),
+                         statusbar_name(menu->edit.statusbar), held);
+            if (!statusbar_ok(menu, BBC_STATUSBAR_ON))
+            {
+                char need[BBC_MENU_COLS + 1];
+
+                (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
+                                   bbc_cost_needs(picture_used(menu),
+                                                  menu->edit.scanlines,
+                                                  BBC_STATUSBAR_ON));
+                set_row(r, ROW_ITEM, "Status bar", need);
+                r->enabled = 0;
+            }
+            else
+            {
+                set_row(r, ROW_ITEM, "Status bar", value);
+            }
             r->id = I_STATUSBAR;
             return;
         }
@@ -2414,7 +2462,8 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             {
                 (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                    bbc_cost_needs(picture_used(menu),
-                                                  BBC_SCANLINES_LIGHT));
+                                                  BBC_SCANLINES_LIGHT,
+                                                  BBC_STATUSBAR_OFF));
                 set_row(r, ROW_ITEM, "Scanlines", need);
                 r->enabled = 0;
             }

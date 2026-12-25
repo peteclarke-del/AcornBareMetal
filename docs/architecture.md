@@ -1181,11 +1181,14 @@ that cost nothing are never held back.
 | Whole number | 5.4M | 2.38M measured at 720p (MODE 7), x2.25 |
 | Scanlines, light or strong | 1.0M | 0.24M measured at 720p (MODE 2), x4 |
 | Stretch with scanlines | the sum | stretch dims no extra rows at 720p |
+| Status bar, on or on activity | 0.1M | one row redrawn on change (about 60k) and a panel read each field |
 
 The IPC figures are assumptions: only a Pi 4 and a Pi 500 are available to
 test. The 1080p scaling is not measured either, since QEMU draws at 720p.
-Stretch and whole numbers therefore need a Pi 4 or later, scanlines a Pi 3 or
-later, and 4:3 any board.
+Stretch and whole numbers therefore need a Pi 4 or later, scanlines and the
+status bar a Pi 3 or later, and 4:3 any board. The bar is judged last, with the
+picture and scanlines that resulted; a board that cannot hold it runs with it
+off and logs one line.
 
 Other options were looked at the same way and are not held back. The frame
 rate counter costs 68 thousand instructions a field (0.4%, `fps-on`). The

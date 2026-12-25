@@ -19,7 +19,7 @@ static int fits(bbc_host_family_t f, bbc_picture_t p, bbc_scanlines_t s)
     bbc_host_t h;
 
     bbc_host_make(&h, f, 0);
-    return bbc_cost_fits(&h, p, s);
+    return bbc_cost_fits(&h, p, s, BBC_STATUSBAR_OFF);
 }
 
 static void test_free_options(void)
@@ -56,7 +56,8 @@ static void test_each_family(void)
 static void test_combinations(void)
 {
     /* The worst combination still fits a Pi 4 and a Pi 5. */
-    CHECK(bbc_cost_options_k(BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG) >
+    CHECK(bbc_cost_options_k(BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG,
+                         BBC_STATUSBAR_OFF) >
           bbc_cost_picture_k(BBC_PICTURE_STRETCH));
     for (unsigned p = 0; p < BBC_PICTURE_COUNT; p++) {
         for (unsigned s = 0; s < BBC_SCANLINES_COUNT; s++) {
@@ -70,10 +71,10 @@ static void test_combinations(void)
         bbc_host_t h;
         bbc_picture_t p;
         bbc_scanlines_t s;
+        bbc_statusbar_mode_t b;
 
         bbc_host_make(&h, BBC_HOST_PI3, 0);
-        bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG,
-                           &p, &s);
+        bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
         CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_STRONG);
     }
 }
@@ -83,31 +84,72 @@ static void test_effective(void)
     bbc_host_t h;
     bbc_picture_t p;
     bbc_scanlines_t s;
+    bbc_statusbar_mode_t b;
 
     bbc_host_make(&h, BBC_HOST_ZERO2W, 0);
-    bbc_cost_effective(&h, BBC_PICTURE_WHOLE, BBC_SCANLINES_LIGHT, &p, &s);
+    bbc_cost_effective(&h, BBC_PICTURE_WHOLE, BBC_SCANLINES_LIGHT, BBC_STATUSBAR_ON, &p, &s, &b);
     CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
-    bbc_cost_effective(&h, BBC_PICTURE_4_3, BBC_SCANLINES_OFF, &p, &s);
+    bbc_cost_effective(&h, BBC_PICTURE_4_3, BBC_SCANLINES_OFF, BBC_STATUSBAR_ON, &p, &s, &b);
     CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
     bbc_host_make(&h, BBC_HOST_PI4, 0);
-    bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, &p, &s);
+    bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
     CHECK(p == BBC_PICTURE_STRETCH && s == BBC_SCANLINES_STRONG);
     /* A throttled Pi 4 can lose what it held at full clock. */
     bbc_host_make(&h, BBC_HOST_PI4, 700);
-    bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF, &p, &s);
+    bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF, BBC_STATUSBAR_ON, &p, &s, &b);
     CHECK(p == BBC_PICTURE_4_3);
 }
 
 static void test_needs(void)
 {
-    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_OFF),
+    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF),
                  "any board") == 0);
-    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF),
+    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF),
                  "a Pi 4 or later") == 0);
-    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_LIGHT),
+    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_LIGHT, BBC_STATUSBAR_OFF),
                  "a Pi 3 or later") == 0);
-    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG),
+    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_OFF),
                  "a Pi 4 or later") == 0);
+}
+
+static void test_statusbar(void)
+{
+    bbc_host_t h;
+    bbc_picture_t p;
+    bbc_scanlines_t s;
+    bbc_statusbar_mode_t b;
+    bbc_cost_latch_t latch;
+
+    CHECK(bbc_cost_statusbar_k(BBC_STATUSBAR_OFF) == 0u);
+    CHECK(bbc_cost_statusbar_k(BBC_STATUSBAR_ON) > 0u);
+    /* Small beside a field's budget: every board with a budget over the
+     * base cost holds it, with the heaviest picture on a Pi 4. */
+    for (unsigned f = BBC_HOST_PI3; f < BBC_HOST_FAMILIES; f++) {
+        bbc_host_make(&h, (bbc_host_family_t)f, 0);
+        CHECK(bbc_cost_fits(&h, BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                            BBC_STATUSBAR_ON));
+    }
+    bbc_host_make(&h, BBC_HOST_PI4, 0);
+    CHECK(bbc_cost_fits(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG,
+                        BBC_STATUSBAR_ACTIVITY));
+    /* A board with no room drops the bar last, and reports it once. */
+    bbc_host_make(&h, BBC_HOST_ZERO2W, 0);
+    h.budget_k = BBC_COST_BASE_K;
+    bbc_cost_effective(&h, BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                       BBC_STATUSBAR_ON, &p, &s, &b);
+    CHECK(b == BBC_STATUSBAR_OFF);
+    bbc_cost_latch_init(&latch);
+    CHECK(bbc_cost_resolve(&h, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_ON, &latch, &p,
+                           &s, &b) == BBC_COST_DROPPED_BAR);
+    CHECK(bbc_cost_resolve(&h, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_ON, &latch, &p,
+                           &s, &b) == 0u);
+    CHECK(bbc_cost_resolve(&h, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p,
+                           &s, &b) == 0u);
+    CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                                BBC_STATUSBAR_ON), "a Pi 3 or later") == 0);
 }
 
 static void test_resolve(void)
@@ -116,6 +158,7 @@ static void test_resolve(void)
     bbc_cost_latch_t latch;
     bbc_picture_t p;
     bbc_scanlines_t s;
+    bbc_statusbar_mode_t b;
 
     bbc_host_make(&pi3, BBC_HOST_PI3, 0);
     bbc_host_make(&pi4, BBC_HOST_PI4, 0);
@@ -123,25 +166,25 @@ static void test_resolve(void)
 
     /* Stretch on a Pi 3 drops to 4:3 and is reported once. */
     CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
-                           BBC_SCANLINES_OFF, &latch, &p, &s) ==
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) ==
           BBC_COST_DROPPED_PICTURE);
     CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
     CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
-                           BBC_SCANLINES_OFF, &latch, &p, &s) == 0u);
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) == 0u);
     /* A fitting choice resets the latch, so a later drop reports again. */
     CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
-                           BBC_SCANLINES_OFF, &latch, &p, &s) == 0u);
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) == 0u);
     CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
-                           BBC_SCANLINES_OFF, &latch, &p, &s) ==
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) ==
           BBC_COST_DROPPED_PICTURE);
     /* The override acts as another board; a strong one keeps the choice. */
     bbc_cost_latch_init(&latch);
     CHECK(bbc_cost_resolve(&pi3, BBC_HOST_PI4, BBC_PICTURE_STRETCH,
-                           BBC_SCANLINES_OFF, &latch, &p, &s) == 0u);
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) == 0u);
     CHECK(p == BBC_PICTURE_STRETCH);
     /* And a weak override on a strong board drops it. */
     CHECK(bbc_cost_resolve(&pi4, BBC_HOST_ZERO2W, BBC_PICTURE_STRETCH,
-                           BBC_SCANLINES_OFF, &latch, &p, &s) ==
+                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) ==
           BBC_COST_DROPPED_PICTURE);
     CHECK(p == BBC_PICTURE_4_3);
 }
@@ -152,6 +195,7 @@ int main(void)
     test_each_family();
     test_combinations();
     test_effective();
+    test_statusbar();
     test_resolve();
     test_needs();
     if (failures == 0) {

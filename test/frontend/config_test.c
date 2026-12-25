@@ -687,12 +687,14 @@ static void test_net(void)
         bbc_host_t weak;
         bbc_picture_t p;
         bbc_scanlines_t s;
+        bbc_statusbar_mode_t b;
         char t2[4096];
 
         bbc_config_defaults(&c);
         CHECK(parse_text(&c, "picture = stretch\nscanlines = strong\n") == 0);
         bbc_host_make(&weak, BBC_HOST_ZERO2W, 0);
-        bbc_cost_effective(&weak, c.picture, c.scanlines, &p, &s);
+        bbc_cost_effective(&weak, c.picture, c.scanlines, c.statusbar, &p, &s,
+                           &b);
         CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
         CHECK(c.picture == BBC_PICTURE_STRETCH &&
               c.scanlines == BBC_SCANLINES_STRONG);
