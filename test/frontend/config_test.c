@@ -214,6 +214,7 @@ static const fake_file_t k_files[] = {
     {"roms/BPOS2.ROM", 32768, 0xB0},
     {"roms/DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
+    {"roms/Tube.rom", 4096, 0x22},
     {"nvram/modelb-8000.bin", 16384, 0x5A},
 };
 
@@ -253,7 +254,7 @@ static void test_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b = &c.model[BBC_MODEL_B];
 
@@ -330,7 +331,7 @@ static void test_board_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
 
@@ -368,7 +369,7 @@ static void test_nvram_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
     uint8_t out[16384];
@@ -412,7 +413,7 @@ static void test_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
     acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
     bbc_config_model_t *e;
 
@@ -508,7 +509,7 @@ static void test_master_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *mm;
 
@@ -952,6 +953,66 @@ static void test_slot_rules(void)
     CHECK(bbc_config_slot_rule(BBC_MODEL_MASTER128, 15) == BBC_SLOT_RULE_BUILTIN);
 }
 
+/* A second processor is saved, read back and fitted from its client ROM, and
+ * left out with a note when it cannot be. */
+static void test_tube(void)
+{
+    bbc_config_t a, b;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_host_t pi3;
+    bbc_config_model_t *mm;
+    acorn_machine_t *m;
+    char text[8192];
+    int n;
+
+    bbc_config_defaults(&a);
+    CHECK(strstr((bbc_config_format(&a, text, sizeof(text)), text), "tube") ==
+          NULL);
+    a.machine = BBC_MODEL_MASTER128;
+    mm = &a.model[BBC_MODEL_MASTER128];
+    strcpy(mm->tube, "65c02");
+    mm->tube_mhz = 8;
+    mm->tube_external = 1;
+    strcpy(mm->tube_rom, "roms/Tube.rom");
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(n > 0);
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK(strcmp(b.model[BBC_MODEL_MASTER128].tube, "65c02") == 0);
+    CHECK(b.model[BBC_MODEL_MASTER128].tube_mhz == 8u);
+    CHECK(b.model[BBC_MODEL_MASTER128].tube_external == 1);
+    CHECK(strcmp(b.model[BBC_MODEL_MASTER128].tube_rom, "roms/Tube.rom") == 0);
+    CHECK(bbc_config_parse(&b, "[master128]\ntube = nothing\n", 27) == 1);
+    CHECK(bbc_config_parse(&b, "[master128]\ntube = none\n", 24) == 0);
+    CHECK(b.model[BBC_MODEL_MASTER128].tube[0] == '\0');
+
+    strcpy(mm->system_rom, "roms/BPOS2.ROM");
+    mm->font_rom[0] = '\0';
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
+    CHECK(acorn_machine_tube(m) != NULL);
+    acorn_machine_destroy(m);
+
+    /* A Pi 3 cannot hold the 8 MHz part: it is noted and left out. */
+    bbc_host_make(&pi3, BBC_HOST_PI3, 0);
+    io.host = &pi3;
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "not fitted") != NULL);
+    CHECK(acorn_machine_tube(m) == NULL);
+    acorn_machine_destroy(m);
+
+    /* No client ROM: noted and left out. */
+    notes.notes = 0;
+    io.host = NULL;
+    mm->tube_rom[0] = '\0';
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0 && notes.notes == 1);
+    CHECK(acorn_machine_tube(m) == NULL);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_net();
@@ -960,6 +1021,7 @@ int main(void)
     test_cart_build();
     test_master_cart_build();
     test_boards();
+    test_tube();
     test_board_build();
     test_defaults();
     test_round_trip();

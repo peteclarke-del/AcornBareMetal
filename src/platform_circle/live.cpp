@@ -1445,14 +1445,27 @@ static void card_note(void *context, const char *text)
     bbc_snprintf(s_build_note, sizeof(s_build_note), "%s", text);
 }
 
+/* The board and the display options in force, which add-ons are fitted
+ * around. */
+static bbc_host_t s_host;
+static bbc_picture_t s_picture = BBC_PICTURE_4_3;
+static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
+static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
+static bbc_cost_latch_t s_latch = {-1, -1, -1};
+
 /* A new machine from the configuration, or nullptr with the reason in
  * s_build_note. */
 static acorn_machine_t *build_machine(const bbc_config_t *config)
 {
-    bbc_config_io_t io = {nullptr, card_read, card_note};
+    bbc_host_t board = s_host;
+    bbc_config_io_t io = {nullptr, card_read, card_note, &board,
+                          bbc_cost_options_k(s_picture, s_scan, s_bar)};
     acorn_machine_t *machine =
         acorn_machine_create(bbc_config_model_kind(config->machine));
 
+    if (config->host != BBC_HOST_UNKNOWN) {
+        bbc_host_make(&board, config->host, 0);
+    }
     s_build_note[0] = '\0';
     if (machine == nullptr) {
         bbc_snprintf(s_build_note, sizeof(s_build_note),
@@ -1908,11 +1921,6 @@ static bbc_circle_board_t s_board;
  * asks for, less what this board cannot hold at 50 Hz. The configuration and
  * the saved keys keep what was asked, so the card still works in a stronger
  * Pi. */
-static bbc_host_t s_host;
-static bbc_picture_t s_picture = BBC_PICTURE_4_3;
-static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
-static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
-static bbc_cost_latch_t s_latch = {-1, -1, -1};
 
 static void display_options(void)
 {

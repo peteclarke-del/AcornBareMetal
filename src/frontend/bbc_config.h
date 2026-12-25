@@ -33,6 +33,10 @@
  *   slot4 = ram
  *   board1 = swr64
  *   board2 = ramamp,wp
+ *   tube = 65c02         (a second processor; none, or a CPU id)
+ *   tube_clock = 8       (MHz; leave out for the part's own)
+ *   tube_fit = external  (Master 128 only; internal is the default)
+ *   tube_rom = roms/Tube/6502.rom
  *
  * boardN names a RAM board from the catalogue in bbc_board.c, with ,wp for
  * its write-protect link; cart1 and cart2 (and cartN_rom for a ROM
@@ -111,6 +115,13 @@ typedef struct
     int mrb_mode;
     int ostc_switch;
     int unrestricted;
+    /* The second processor: its CPU id ("65c02"), empty for none, its clock
+     * in MHz (0 for the part's own), whether a Master's is on the external
+     * connector, and the client ROM it boots. */
+    char tube[16];
+    unsigned tube_mhz;
+    int tube_external;
+    char tube_rom[BBC_CONFIG_PATH_MAX];
 } bbc_config_model_t;
 
 typedef struct
@@ -309,6 +320,11 @@ typedef struct
     void *context;
     uint8_t *(*read)(void *context, const char *path, size_t *size);
     void (*note)(void *context, const char *text);
+    /* The board, for leaving out add-ons it cannot hold; NULL fits all. */
+    const bbc_host_t *host;
+    /* Core 0 load already taken by the display options, in thousands of
+     * instructions per field. */
+    unsigned core0_extra_k;
 } bbc_config_io_t;
 
 /* Set up a newly created machine from the selected model's ROMs, noting

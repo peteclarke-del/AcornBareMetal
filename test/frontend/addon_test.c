@@ -42,6 +42,20 @@ static void test_catalogue(void)
     }
 }
 
+static void test_tube_parts(void)
+{
+    char cpu[16];
+    unsigned mhz;
+
+    CHECK(bbc_addon_tube_find("65c02", 0) == bbc_addon_find("tube.65c02"));
+    CHECK(bbc_addon_tube_find("65c02", 8) == bbc_addon_find("tube.65c02_8"));
+    CHECK(bbc_addon_tube_find("65c02", 5) == NULL);
+    CHECK(bbc_addon_tube_find("music5000", 0) == NULL);
+    CHECK(bbc_addon_tube_known("arm2") && !bbc_addon_tube_known("pdp11"));
+    bbc_addon_tube_parts(bbc_addon_find("tube.65c02_8"), cpu, sizeof(cpu), &mhz);
+    CHECK(strcmp(cpu, "65c02") == 0 && mhz == 8u);
+}
+
 static void test_models(void)
 {
     int core;
@@ -174,6 +188,7 @@ static void test_left_out(void)
 int main(void)
 {
     test_catalogue();
+    test_tube_parts();
     test_models();
     test_electron_needs_ap5();
     test_boards();

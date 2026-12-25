@@ -750,7 +750,12 @@ ROM in slot 12, the ADFS ROM of the Plus 3 in any other free slot (slots 4 and
 13 are tested; 13 is the menu's choice, not a bank the board fixes), and cartridge
 ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
-choose the turbo hardware. Disc images
+choose the turbo hardware. In any model's section `tube = 65c02` (or
+`65c102` on the Master) fits a second processor, booting the client ROM named
+by `tube_rom`; `tube_clock = 8` sets its speed in MHz, and on the Master
+`tube_fit = internal|external` picks the connector. A processor the board
+cannot hold at 50 Hz, or one with no readable client ROM, is left out with a
+note and the setting stays in the file. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
 drives when there is no configuration; otherwise the menu puts images from
 any folder in them. Changes are written back two seconds after the last

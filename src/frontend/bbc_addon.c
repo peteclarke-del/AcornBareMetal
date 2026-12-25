@@ -1,5 +1,6 @@
 #include "bbc_addon.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define ALL_BBC (BBC_BOARD_ON_B | BBC_BOARD_ON_BPLUS | BBC_BOARD_ON_MASTER)
@@ -44,6 +45,64 @@ const bbc_addon_t *bbc_addon_find(const char *id)
         }
     }
     return NULL;
+}
+
+void bbc_addon_tube_parts(const bbc_addon_t *addon, char *cpu, unsigned size,
+                          unsigned *mhz)
+{
+    const char *id = addon->id + 5; /* after "tube." */
+    const char *under = strchr(id, '_');
+    size_t n = under != NULL ? (size_t)(under - id) : strlen(id);
+
+    if (size > 0u)
+    {
+        if (n >= size)
+        {
+            n = size - 1u;
+        }
+        memcpy(cpu, id, n);
+        cpu[n] = '\0';
+    }
+    *mhz = under != NULL ? (unsigned)atoi(under + 1) : 0u;
+}
+
+const bbc_addon_t *bbc_addon_tube_find(const char *cpu, unsigned mhz)
+{
+    for (int i = 0; i < COUNT; i++)
+    {
+        char id[16];
+        unsigned clock;
+
+        if (k_addons[i].kind != BBC_ADDON_TUBE)
+        {
+            continue;
+        }
+        bbc_addon_tube_parts(&k_addons[i], id, sizeof(id), &clock);
+        if (strcmp(id, cpu) == 0 && clock == mhz)
+        {
+            return &k_addons[i];
+        }
+    }
+    return NULL;
+}
+
+int bbc_addon_tube_known(const char *cpu)
+{
+    for (int i = 0; i < COUNT; i++)
+    {
+        char id[16];
+        unsigned clock;
+
+        if (k_addons[i].kind == BBC_ADDON_TUBE)
+        {
+            bbc_addon_tube_parts(&k_addons[i], id, sizeof(id), &clock);
+            if (strcmp(id, cpu) == 0)
+            {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 unsigned bbc_cost_base_k(bbc_model_t model)

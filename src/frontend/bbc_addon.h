@@ -62,6 +62,16 @@ bbc_addon_fit_t bbc_addon_fits(const bbc_host_t *host,
                                const bbc_addon_set_t *set,
                                const bbc_addon_t *addon, int *core);
 
+/* The catalogue entry for a second processor by CPU id ("65c02") and clock in
+ * MHz (0 for the part's own clock), or NULL. */
+const bbc_addon_t *bbc_addon_tube_find(const char *cpu, unsigned mhz);
+/* Whether any catalogue entry is a second processor with this CPU id. */
+int bbc_addon_tube_known(const char *cpu);
+/* Split a second processor's entry into its CPU id and clock in MHz (0 when
+ * the part runs at its own clock). */
+void bbc_addon_tube_parts(const bbc_addon_t *addon, char *cpu, unsigned size,
+                          unsigned *mhz);
+
 /* The base load of a machine on core 0: the busiest BBC model or the
  * Electron. */
 unsigned bbc_cost_base_k(bbc_model_t model);

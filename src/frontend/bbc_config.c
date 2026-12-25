@@ -1,5 +1,8 @@
 #include "bbc_config.h"
+#include "bbc_addon.h"
 #include "elk_sd.h"
+#include "tube_cpu.h"
+#include "tube_run.h"
 
 #include "format.h"
 
@@ -718,6 +721,41 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     {
         return parse_remote(value, &m->ostc_switch);
     }
+    if (strcmp(key, "tube") == 0)
+    {
+        if (equal_nocase(value, "none"))
+        {
+            m->tube[0] = '\0';
+            return 0;
+        }
+        if (!bbc_addon_tube_known(value) || strlen(value) >= sizeof(m->tube))
+        {
+            return -1;
+        }
+        (void)bbc_snprintf(m->tube, sizeof(m->tube), "%s", value);
+        return 0;
+    }
+    if (strcmp(key, "tube_clock") == 0)
+    {
+        int mhz = atoi(value);
+
+        if (mhz < 0 || mhz > 64)
+        {
+            return -1;
+        }
+        m->tube_mhz = (unsigned)mhz;
+        return 0;
+    }
+    if (strcmp(key, "tube_fit") == 0)
+    {
+        m->tube_external = equal_nocase(value, "external");
+        return m->tube_external || equal_nocase(value, "internal") ? 0 : -1;
+    }
+    if (strcmp(key, "tube_rom") == 0)
+    {
+        set_path(m->tube_rom, value);
+        return 0;
+    }
     if (strcmp(key, "unrestricted_2mhz") == 0)
     {
         return parse_remote(value, &m->unrestricted);
@@ -1036,6 +1074,26 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
                 "");
             put(&t, "unrestricted_2mhz = %s%s\n",
                 m->unrestricted != 0 ? "on" : "off", "");
+        }
+        if (m->tube[0] != '\0')
+        {
+            put(&t, "tube = %s%s\n", m->tube, "");
+            if (m->tube_mhz != 0u)
+            {
+                char mhz[8];
+
+                (void)bbc_snprintf(mhz, sizeof(mhz), "%u", m->tube_mhz);
+                put(&t, "tube_clock = %s%s\n", mhz, "");
+            }
+            if (order[i] == BBC_MODEL_MASTER128)
+            {
+                put(&t, "tube_fit = %s%s\n",
+                    m->tube_external != 0 ? "external" : "internal", "");
+            }
+            if (m->tube_rom[0] != '\0')
+            {
+                put(&t, "tube_rom = %s%s\n", m->tube_rom, "");
+            }
         }
         for (int b = 0; b < BBC_BOARD_MAX; b++)
         {
@@ -1883,6 +1941,70 @@ static uint16_t apply_edge(const bbc_config_t *config, acorn_machine_t *machine,
     return held;
 }
 
+/* Fit the second processor the model asks for: its client ROM is read and
+ * the processor made, unless the board cannot hold it or something it needs
+ * is missing. Each reason is noted and the machine runs without it. */
+static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
+                       const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    const bbc_addon_t *addon;
+    const tube_cpu_def_t *def;
+    tube_cpu_cfg_t cfg;
+    tube_t *tube;
+    uint8_t *data;
+    size_t size = 0;
+    int rc;
+
+    if (m->tube[0] == '\0')
+    {
+        return;
+    }
+    addon = bbc_addon_tube_find(m->tube, m->tube_mhz);
+    def = tube_cpu_find(m->tube);
+    if (addon == NULL || def == NULL)
+    {
+        note(io, "Tube %s is not available", m->tube);
+        return;
+    }
+    if (io->host != NULL)
+    {
+        bbc_addon_set_t set;
+
+        memset(&set, 0, sizeof(set));
+        set.model = config->machine;
+        set.ap5 = (m->expansions & ELK_EXP_AP5) != 0u;
+        set.core0_extra_k = io->core0_extra_k;
+        set.ram_mb = 1024;
+        if (bbc_addon_fits(io->host, &set, addon, NULL) != BBC_ADDON_FITS)
+        {
+            note(io, "%s not fitted: this board cannot hold it", addon->title);
+            return;
+        }
+    }
+    data = m->tube_rom[0] != '\0' ? io->read(io->context, m->tube_rom, &size)
+                                  : NULL;
+    if (data == NULL)
+    {
+        note(io, "%s not fitted: no client ROM", addon->title);
+        return;
+    }
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.clock_hz = m->tube_mhz * 1000000u;
+    tube = tube_create(def, m->tube_mhz != 0u ? &cfg : NULL, TUBE_RUN_SAME);
+    rc = tube != NULL ? tube_load_rom(tube, data, size) : -1;
+    free(data);
+    if (rc != 0)
+    {
+        tube_destroy(tube);
+        note(io, "cannot load the Tube client ROM %s", m->tube_rom);
+        return;
+    }
+    acorn_machine_set_tube(machine, tube,
+                           config->machine == BBC_MODEL_MASTER128 &&
+                               m->tube_external == 0);
+}
+
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *io)
 {
@@ -1895,7 +2017,13 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
 
     if (acorn_machine_kind(machine) == ACORN_BBC)
     {
-        return bbc_config_build(config, acorn_machine_bbc(machine), io);
+        int rc = bbc_config_build(config, acorn_machine_bbc(machine), io);
+
+        if (rc == 0)
+        {
+            apply_tube(config, machine, io);
+        }
+        return rc;
     }
     data = m->system_rom[0] != '\0'
                ? io->read(io->context, m->system_rom, &size)
@@ -1968,6 +2096,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
     load_nvram(config, acorn_machine_nv_banks(machine),
                acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,
                io);
+    apply_tube(config, machine, io);
     return 0;
 }
 
