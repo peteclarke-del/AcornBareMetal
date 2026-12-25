@@ -376,6 +376,13 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_PAGE_DOWN, 3);
     CHECK(has_row("Switch the AP5 on", "") && !screen_has("65C02 3 MHz"));
 
+    /* The Music 5000 is a switch on the bus group. */
+    open_menu();
+    choose("Expansions");
+    go("Music 5000");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(bbc_menu_config(&menu)->model[menu.edit.machine].music5000 == 1);
+
     /* The hard disc page names the image chosen for a drive. */
     open_menu();
     choose("Expansions");

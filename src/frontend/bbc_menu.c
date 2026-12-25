@@ -83,6 +83,7 @@ enum
     I_JIM_SIZE,      /* arg is megabytes, 0 for none */
     I_AP5_NARROW,
     I_HD_ATTACH,     /* arg is the unit */
+    I_MUSIC5000,
     I_OPEN = 100
 };
 
@@ -1910,6 +1911,9 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_JIM_SIZE:
         m->jim_ram_mb = (unsigned)r->arg;
         return BBC_MENU_NONE;
+    case I_MUSIC5000:
+        m->music5000 = !m->music5000;
+        return BBC_MENU_NONE;
     case I_AP5_NARROW:
         m->ap5_narrow = !m->ap5_narrow;
         return BBC_MENU_NONE;
@@ -2522,9 +2526,21 @@ static int tube_core_rows(const bbc_menu_t *menu)
 static const unsigned k_jim_mb[] = {0, 1, 2, 4, 8, 16};
 #define JIM_SIZES ((int)(sizeof(k_jim_mb) / sizeof(k_jim_mb[0])))
 
+/* Whether the board holds the Music 5000. */
+static int music_offered(const bbc_menu_t *menu)
+{
+    bbc_host_t host = option_host(menu);
+    bbc_addon_set_t set;
+
+    addon_set(menu, &set);
+    return bbc_addon_fits(&host, &set, bbc_addon_find("bus.music5000"), NULL) ==
+           BBC_ADDON_FITS;
+}
+
 static int bus_rows(const bbc_menu_t *menu)
 {
-    return 2 + JIM_SIZES + (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
+    return 2 + JIM_SIZES + music_offered(menu) +
+           (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
 }
 
 static int tube_rows(const bbc_menu_t *menu)
@@ -2577,6 +2593,12 @@ static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
         }
         (void)bbc_snprintf(text, sizeof(text), "%d fitted", n);
         open_row(r, "Hard disc images", text, PAGE_HARDDISC, 1);
+    }
+    else if (i == JIM_SIZES + 2 && music_offered(menu))
+    {
+        set_row(r, ROW_TOGGLE, "Music 5000", "");
+        r->id = I_MUSIC5000;
+        r->on = m->music5000 != 0;
     }
     else
     {
