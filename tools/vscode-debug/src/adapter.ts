@@ -18,7 +18,7 @@ import { DebugProtocol } from "@vscode/debugprotocol";
 import { Client, CtlError, fields } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
-import { ExprError, bareLabel, translate } from "./expr.js";
+import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
 
@@ -770,6 +770,17 @@ export class AcornSession extends DebugSession {
       if (args.context === "repl" && AcornSession.SHORTCUTS.includes(word)) {
         response.body = { result: await this.shortcut(text), variablesReference: 0 };
       } else {
+        const work = bareLabel(text, this.symbols) ? undefined : workspaceName(text);
+        if (work) {
+          const v = await this.readBytes(work.addr, work.size);
+          const n = work.size === 2 ? v[0] | (v[1] << 8) : v[0];
+          response.body = {
+            result: `&${hex(n, work.size * 2)} (${n})`,
+            variablesReference: 0,
+          };
+          this.sendResponse(response);
+          return;
+        }
         const label = bareLabel(text, this.symbols);
         if (label) {
           const v = await this.readBytes(label.addr, 2);

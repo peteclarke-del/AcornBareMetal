@@ -83,6 +83,10 @@ variables, all editable; evaluate in watches, hovers and the debug console
 stepping; the hex editor over memory. The exception filter `CPU jam` reports a
 jammed CPU.
 
+Watches also know the BASIC and MOS workspace: `LOMEM`, `VARTOP`, `STACK`,
+`HIMEM`, `ERL`, `TOP`, `PAGE` (high byte) and `ESC`. A word shows alone; in an
+expression use `HIMEM_LO` and `HIMEM_HI`.
+
 A bare number in an expression is hex, `&`, `$` and `0x` are hex, and `#` is
 decimal.
 

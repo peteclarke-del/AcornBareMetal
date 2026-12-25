@@ -186,6 +186,12 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     assert.equal(r.memoryReference, "0x1010");
     r = await dap.request("evaluate", { expression: "peek sub 3", context: "repl" });
     assert.equal(r.result, "A20760");
+    await raw.command("poke 06 34 12 18 0E");
+    r = await dap.request("evaluate", { expression: "himem", context: "watch" });
+    assert.equal(r.result, "&1234 (4660)");
+    r = await dap.request("evaluate", { expression: "himem_hi + 1", context: "watch" });
+    assert.equal(r.result, "&13 (19)");
+    await assert.rejects(dap.request("evaluate", { expression: "himem + 1", context: "watch" }));
     r = await dap.request("evaluate", { expression: "find start 32 A20760", context: "repl" });
     assert.match(r.result, /^ok 1 1010/);
     r = await dap.request("evaluate", { expression: "dis start 2", context: "repl" });
