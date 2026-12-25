@@ -2,6 +2,7 @@
 #include "bbc_addon.h"
 #include "elk_sd.h"
 #include "bus_jim.h"
+#include "bus_music5000.h"
 #include "tube_cpu.h"
 #include "tube_run.h"
 
@@ -774,6 +775,21 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
         set_path(m->hd_image[key[18] - '0'], value);
         return 0;
     }
+    if (strcmp(key, "bus_music5000") == 0)
+    {
+        return parse_remote(value, &m->music5000);
+    }
+    if (strcmp(key, "music5000_gain") == 0)
+    {
+        int g = atoi(value);
+
+        if (g < 1 || g > 256)
+        {
+            return -1;
+        }
+        m->music5000_gain = (unsigned)g;
+        return 0;
+    }
     if (strcmp(key, "ap5_bus") == 0)
     {
         m->ap5_narrow = equal_nocase(value, "narrow");
@@ -1133,6 +1149,17 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
 
                 (void)bbc_snprintf(key, sizeof(key), "bus_harddisc_image%d", u);
                 put(&t, "%s = %s\n", key, m->hd_image[u]);
+            }
+        }
+        if (m->music5000 != 0)
+        {
+            put(&t, "bus_music5000 = %s%s\n", "on", "");
+            if (m->music5000_gain != 0u)
+            {
+                char g[8];
+
+                (void)bbc_snprintf(g, sizeof(g), "%u", m->music5000_gain);
+                put(&t, "music5000_gain = %s%s\n", g, "");
             }
         }
         if (order[i] == BBC_MODEL_ELECTRON && m->ap5_narrow != 0)
@@ -2182,6 +2209,43 @@ static int fit_harddisc(const bbc_config_model_t *m, bus1m_t *bus,
     return fitted;
 }
 
+/* Fit the Music 5000. Returns 1 when it is on the bus. */
+static int fit_music5000(const bbc_config_t *config, bus1m_t *bus,
+                         const bbc_config_io_t *io)
+{
+    const bbc_config_model_t *m = &config->model[config->machine];
+    bbc_addon_set_t set;
+    bus_music5000_t *synth;
+    bus1m_device_t dev;
+
+    memset(&set, 0, sizeof(set));
+    set.model = config->machine;
+    set.ap5 = (m->expansions & ELK_EXP_AP5) != 0u;
+    set.ram_mb = 1024;
+    if (io->host != NULL &&
+        bbc_addon_fits(io->host, &set, bbc_addon_find("bus.music5000"),
+                       NULL) != BBC_ADDON_FITS)
+    {
+        note(io, "%s not fitted: this board cannot hold it", "Music 5000");
+        return 0;
+    }
+    synth = bus_music5000_create(m->music5000_gain != 0u ? m->music5000_gain
+                                                         : 5u);
+    if (synth == NULL)
+    {
+        note(io, "%s not fitted: out of memory", "Music 5000");
+        return 0;
+    }
+    bus_music5000_device(synth, &dev);
+    if (bus1m_add(bus, &dev) < 0)
+    {
+        bus_music5000_destroy(synth);
+        note(io, "%s not fitted: the bus cannot hold it", "Music 5000");
+        return 0;
+    }
+    return 1;
+}
+
 /* Fit the 1 MHz bus devices the model asks for. */
 static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
                       const bbc_config_io_t *io)
@@ -2190,12 +2254,13 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
     bus1m_t *bus;
     int disc = 0;
     int jim_ok = 0;
+    int music_ok = 0;
 
     for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
     {
         disc |= m->hd_image[u][0] != '\0';
     }
-    if (m->jim_ram_mb == 0u && !disc)
+    if (m->jim_ram_mb == 0u && !disc && m->music5000 == 0)
     {
         return;
     }
@@ -2246,12 +2311,16 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
             }
         }
     }
-    if (disc && fit_harddisc(m, bus, io) == 0 && !jim_ok)
+    if (m->music5000 != 0)
+    {
+        music_ok = fit_music5000(config, bus, io);
+    }
+    if (disc && fit_harddisc(m, bus, io) == 0 && !jim_ok && !music_ok)
     {
         bus1m_destroy(bus);
         return;
     }
-    if (!disc && !jim_ok)
+    if (!disc && !jim_ok && !music_ok)
     {
         bus1m_destroy(bus);
         return;

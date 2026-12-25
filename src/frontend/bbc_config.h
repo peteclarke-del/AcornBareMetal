@@ -40,6 +40,8 @@
  *   bus_jim_ram_mb = 16  (JIM RAM on the 1 MHz bus; leave out for none)
  *   bus_harddisc_image0 = scsi/hd0.dat  (ADFS hard disc images 0 to 7, with a
  *                         .dsc geometry file beside each if there is one)
+ *   bus_music5000 = on   (the Music 5000 synth in JIM pages &30 to &3F)
+ *   music5000_gain = 5   (output gain, 1 to 256; 5 if left out)
  *   ap5_bus = narrow     (Electron only: the AP5 passes wide, the default, or
  *                         narrow, a few ranges of the 1 MHz bus)
  *
@@ -133,6 +135,9 @@ typedef struct
      * only the narrow window. */
     unsigned jim_ram_mb;
     int ap5_narrow;
+    /* The Music 5000, and its output gain (0 for the default). */
+    int music5000;
+    unsigned music5000_gain;
     /* ADFS hard disc images on the SCSI adapter, one per logical unit. */
     char hd_image[BBC_CONFIG_HD_UNITS][BBC_CONFIG_PATH_MAX];
 } bbc_config_model_t;
