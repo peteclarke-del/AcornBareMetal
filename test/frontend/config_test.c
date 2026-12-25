@@ -254,7 +254,7 @@ static void test_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b = &c.model[BBC_MODEL_B];
 
@@ -331,7 +331,7 @@ static void test_board_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
 
@@ -369,7 +369,7 @@ static void test_nvram_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
     uint8_t out[16384];
@@ -413,7 +413,7 @@ static void test_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
     acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
     bbc_config_model_t *e;
 
@@ -509,7 +509,7 @@ static void test_master_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *mm;
 
@@ -959,7 +959,7 @@ static void test_tube(void)
 {
     bbc_config_t a, b;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0};
     bbc_host_t pi3;
     bbc_config_model_t *mm;
     acorn_machine_t *m;
