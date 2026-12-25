@@ -79,6 +79,10 @@ class Machine:
         # until then the last run's log would match.
         SERIAL.unlink(missing_ok=True)
         self.process = subprocess.Popen(command, env=env)
+        # QEMU creates the log when it starts, which is when the run gets
+        # the lock. Time spent queueing for it is not counted by wait_for.
+        while not SERIAL.exists() and self.process.poll() is None:
+            time.sleep(0.25)
 
     def wait_for(self, text: str, timeout: float = 30.0) -> None:
         """Wait for text in the serial log after the last line matched."""
