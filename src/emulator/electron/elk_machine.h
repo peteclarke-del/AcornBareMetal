@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "acorn_debug.h"
+#include "acorn_status.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "elk_exp.h"
@@ -139,6 +140,8 @@ const uint64_t *elk_machine_tape_output(const elk_machine_t *machine,
 
 /* Caps lock LED. */
 int elk_machine_caps_led(const elk_machine_t *machine);
+/* The front panel state (acorn_status.h), read without side effects. */
+void elk_machine_status(const elk_machine_t *machine, acorn_status_t *out);
 
 void elk_machine_text_snapshot(const elk_machine_t *machine, char *out,
                                size_t cap);

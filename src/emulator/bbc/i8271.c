@@ -501,6 +501,11 @@ uint8_t i8271_read(i8271_t *fdc, unsigned reg, uint64_t now)
     case 5:
     case 6:
     case 7:
+        if ((fdc->status & ST_DATA) != 0u)
+        {
+            fdc->io_count[fdc->unit & 1]++;
+            fdc->io_write = 0;
+        }
         fdc->status &= (uint8_t)~(ST_INT | ST_DATA);
         return fdc->data;
     default:
@@ -583,6 +588,11 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
             }
             fdc->byte_index++;
         }
+        if ((fdc->status & ST_DATA) != 0u)
+        {
+            fdc->io_count[fdc->unit & 1]++;
+            fdc->io_write = 1;
+        }
         fdc->data = value;
         fdc->status &= (uint8_t)~(ST_INT | ST_DATA);
         return;
@@ -599,10 +609,13 @@ int i8271_irq(const i8271_t *fdc)
 void i8271_reset(i8271_t *fdc)
 {
     i8271_drive_t drives[I8271_DRIVES];
+    uint32_t io_count[I8271_DRIVES];
 
     memcpy(drives, fdc->drive, sizeof(drives));
+    memcpy(io_count, fdc->io_count, sizeof(io_count));
     memset(fdc, 0, sizeof(*fdc));
     memcpy(fdc->drive, drives, sizeof(drives));
+    memcpy(fdc->io_count, io_count, sizeof(io_count));
     fdc->due = I8271_IDLE;
     fdc->step_rate = 12u;
     fdc->settle = 10u;

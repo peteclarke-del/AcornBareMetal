@@ -46,6 +46,11 @@ typedef struct
     int side;
     int mfm;
 
+    /* Data register accesses with a drive selected, per drive; kept over a
+     * reset. io_write is the direction of the last one. */
+    uint32_t io_count[WD1770_DRIVES];
+    uint8_t io_write;
+
     int intrq;
     int drq;
     int type1_status;

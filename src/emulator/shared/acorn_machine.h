@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "acorn_space.h"
+#include "acorn_status.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "elk_machine.h"
@@ -109,6 +110,8 @@ void acorn_machine_set_slot_nv(acorn_machine_t *machine, int slot, int nv);
 int acorn_machine_load_tape(acorn_machine_t *machine, const uint8_t *data,
                             size_t size);
 int acorn_machine_cassette_motor(const acorn_machine_t *machine);
+/* The front panel state: LEDs, tape, drives, SD card. No side effects. */
+void acorn_machine_status(const acorn_machine_t *machine, acorn_status_t *out);
 const uint64_t *acorn_machine_tape_output(const acorn_machine_t *machine,
                                           size_t *count, int *initial_level,
                                           uint64_t *duration_ticks);

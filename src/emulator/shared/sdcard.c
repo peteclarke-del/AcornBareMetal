@@ -103,6 +103,8 @@ static int out_read_block(sdcard_t *c, uint32_t lba)
         return -1;
     }
     out_block(c, buf, sizeof buf);
+    c->io_count++;
+    c->io_write = 0;
     return 0;
 }
 
@@ -267,6 +269,8 @@ static int write_commit(sdcard_t *c)
     if (c->dev.write_protect || !c->dev.write_block ||
         c->next_lba >= c->dev.blocks)
         return -1;
+    c->io_count++;
+    c->io_write = 1;
     return c->dev.write_block(c->dev.ctx, c->next_lba, c->wbuf);
 }
 
@@ -455,9 +459,11 @@ void sdcard_abort(sdcard_t *c)
 void sdcard_reset(sdcard_t *c)
 {
     sdcard_dev_t dev = c->dev;
+    uint32_t io_count = c->io_count;
 
     memset(c, 0, sizeof *c);
     c->dev = dev;
+    c->io_count = io_count;
     c->idle = 1;
     c->miso = 1;
 }

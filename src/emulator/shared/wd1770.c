@@ -806,6 +806,11 @@ uint8_t wd1770_read(wd1770_t *f, unsigned reg, uint64_t now)
     case 2:
         return f->sector;
     default:
+        if (f->unit >= 0 && f->unit < WD1770_DRIVES && f->drq != 0)
+        {
+            f->io_count[f->unit]++;
+            f->io_write = 0;
+        }
         f->drq = 0;
         return f->data;
     }
@@ -841,6 +846,11 @@ void wd1770_write(wd1770_t *f, unsigned reg, uint8_t value, uint64_t now)
         f->sector = value;
         return;
     default:
+        if (f->unit >= 0 && f->unit < WD1770_DRIVES && f->drq != 0)
+        {
+            f->io_count[f->unit]++;
+            f->io_write = 1;
+        }
         f->data = value;
         f->drq = 0;
         return;
@@ -866,10 +876,13 @@ void wd1770_reset(wd1770_t *f)
     int unit = f->unit;
     int side = f->side;
     int mfm = f->mfm;
+    uint32_t io_count[WD1770_DRIVES];
 
     memcpy(drives, f->drive, sizeof(drives));
+    memcpy(io_count, f->io_count, sizeof(io_count));
     memset(f, 0, sizeof(*f));
     memcpy(f->drive, drives, sizeof(drives));
+    memcpy(f->io_count, io_count, sizeof(io_count));
     f->unit = unit;
     f->side = side;
     f->mfm = mfm;

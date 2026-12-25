@@ -70,6 +70,9 @@ typedef struct
     uint32_t pend_lba;
     unsigned gap; /* bit clocks since the queued bytes ran out */
 
+    uint32_t io_count; /* blocks moved; kept over a reset */
+    uint8_t io_write;  /* the last block moved was a write */
+
     uint8_t out[SDCARD_OUT_MAX];
     unsigned out_len;
     unsigned out_pos;

@@ -6,6 +6,7 @@
 
 #include "acorn_debug.h"
 #include "acorn_space.h"
+#include "acorn_status.h"
 #include "bbc_video.h"
 #include "mmc_volume.h"
 
@@ -163,6 +164,8 @@ int bbc_machine_text_contains(const bbc_machine_t *machine,
 size_t bbc_machine_take_audio(bbc_machine_t *machine, int16_t *out,
                               size_t cap);
 int bbc_machine_cassette_motor(const bbc_machine_t *machine);
+/* The front panel state (acorn_status.h), read without side effects. */
+void bbc_machine_status(const bbc_machine_t *machine, acorn_status_t *out);
 /* Cassette output edges since the last motor-on, in 16 MHz ticks from that
  * edge, with the level at motor-on and the elapsed ticks. Empty if the
  * motor has not been on. */

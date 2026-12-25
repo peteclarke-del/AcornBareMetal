@@ -1754,3 +1754,60 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
     }
     return machine->base[addr];
 }
+
+void bbc_machine_status(const bbc_machine_t *m, acorn_status_t *out)
+{
+    memset(out, 0, sizeof *out);
+    if (m == NULL)
+    {
+        return;
+    }
+    /* Addressable latch bits 6 and 7 drive the LEDs, active low. */
+    out->has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_SHIFT |
+               ACORN_STATUS_HAS_TAPE;
+    out->caps = m->via_latch[6] == 0u;
+    out->shift = m->via_latch[7] == 0u;
+    out->tape_motor = m->cassette_motor != 0;
+    out->tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    if (m->tape_attached != 0 && m->tape_edge_count != 0u)
+    {
+        out->tape_pos_x10 =
+            (uint16_t)((m->tape_next * 1000u) / m->tape_edge_count);
+    }
+    if (m->model == BBC_MODEL_B)
+    {
+        for (int d = 0; d < I8271_DRIVES; d++)
+        {
+            const i8271_drive_t *dr = &m->fdc.drive[d];
+
+            out->has |= ACORN_STATUS_HAS_DRIVE0 << d;
+            out->drive[d].loaded = dr->data != NULL;
+            out->drive[d].track = (uint8_t)dr->head;
+            out->drive[d].motor = m->fdc.phase != 0 && m->fdc.unit == d;
+            out->drive[d].io_count = m->fdc.io_count[d];
+            out->drive[d].io_write = m->fdc.io_write;
+        }
+    }
+    else
+    {
+        for (int d = 0; d < WD1770_DRIVES; d++)
+        {
+            const wd1770_drive_t *dr = &m->wdc.drive[d];
+
+            out->has |= ACORN_STATUS_HAS_DRIVE0 << d;
+            out->drive[d].loaded = dr->data != NULL;
+            out->drive[d].track = (uint8_t)dr->head;
+            out->drive[d].side = (uint8_t)(m->wdc.side != 0);
+            out->drive[d].motor = m->wdc.motor != 0 && m->wdc.unit == d;
+            out->drive[d].io_count = m->wdc.io_count[d];
+            out->drive[d].io_write = m->wdc.io_write;
+        }
+    }
+    if (m->mmc_attached != 0)
+    {
+        out->has |= ACORN_STATUS_HAS_MMC;
+        out->mmc_loaded = 1;
+        out->mmc_io_count = m->mmc_card.io_count;
+        out->mmc_write = m->mmc_card.io_write;
+    }
+}

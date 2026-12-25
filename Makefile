@@ -81,6 +81,7 @@ KEYQ_BIN := $(BUILD_DIR)/keyq-test
 VIA_TRACE_BBC_BIN := $(BUILD_DIR)/via-trace-bbc-test
 VIA_TRACE_AP5_BIN := $(BUILD_DIR)/via-trace-ap5-test
 ACORN_TEST_BIN := $(BUILD_DIR)/acorn-test
+ACORN_STATUS_TEST_BIN := $(BUILD_DIR)/acorn-status-test
 RAM_TEST_BIN := $(BUILD_DIR)/ram-test
 ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
@@ -125,7 +126,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: all host phase0 scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 acorn acstatus ram elkula elktiming elktext elkkeys elktape elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -432,6 +433,13 @@ $(RAM_TEST_BIN): test/emulator/shared/ram_test.c $(MACHINE_SOURCES) $(HARNESS_HE
 
 acorn: $(ACORN_TEST_BIN)
 	$(ACORN_TEST_BIN)
+
+acstatus: $(ACORN_STATUS_TEST_BIN)
+	$(ACORN_STATUS_TEST_BIN)
+
+$(ACORN_STATUS_TEST_BIN): test/emulator/shared/acorn_status_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/acorn_status_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 $(ACORN_TEST_BIN): test/emulator/shared/acorn_machine_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)

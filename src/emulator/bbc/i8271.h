@@ -44,6 +44,11 @@ typedef struct
 
     int phase;
     uint64_t due;
+    /* Data register transfers per drive, kept over a reset, and the
+     * direction of the last. */
+    uint32_t io_count[I8271_DRIVES];
+    uint8_t io_write;
+
     int unit;
     int side;
     int track;

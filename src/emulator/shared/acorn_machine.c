@@ -363,6 +363,18 @@ int acorn_machine_cassette_motor(const acorn_machine_t *m)
                   elk_machine_cassette_motor(m->elk));
 }
 
+void acorn_machine_status(const acorn_machine_t *m, acorn_status_t *out)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_status(m->bbc, out);
+    }
+    else
+    {
+        elk_machine_status(m->elk, out);
+    }
+}
+
 const uint64_t *acorn_machine_tape_output(const acorn_machine_t *m,
                                           size_t *count, int *initial_level,
                                           uint64_t *duration_ticks)

@@ -1291,6 +1291,51 @@ int elk_machine_caps_led(const elk_machine_t *m)
     return m != NULL && m->ula.caps_led != 0;
 }
 
+void elk_machine_status(const elk_machine_t *m, acorn_status_t *out)
+{
+    const elk_exp_t *e;
+
+    memset(out, 0, sizeof *out);
+    if (m == NULL)
+    {
+        return;
+    }
+    e = &m->exp;
+    out->has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_TAPE;
+    out->caps = m->ula.caps_led != 0;
+    out->tape_motor = m->ula.motor != 0;
+    out->tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    if (m->tape.count != 0u)
+    {
+        out->tape_pos_x10 = (uint16_t)((m->tape.next * 1000u) / m->tape.count);
+    }
+    if ((e->flags & ELK_EXP_PLUS3) != 0u)
+    {
+        for (int d = 0; d < WD1770_DRIVES; d++)
+        {
+            const wd1770_drive_t *dr = &e->wdc.drive[d];
+
+            out->has |= ACORN_STATUS_HAS_DRIVE0 << d;
+            out->drive[d].loaded = dr->data != NULL;
+            out->drive[d].track = (uint8_t)dr->head;
+            out->drive[d].side = (uint8_t)(e->wdc.side != 0);
+            out->drive[d].motor = e->wdc.motor != 0 && e->wdc.unit == d;
+            out->drive[d].io_count = e->wdc.io_count[d];
+            out->drive[d].io_write = e->wdc.io_write;
+        }
+    }
+    if (e->sd.card_attached != 0 || e->ap5.card_attached != 0)
+    {
+        const sdcard_t *c = e->sd.card_attached != 0 ? &e->sd.card
+                                                      : &e->ap5.card;
+
+        out->has |= ACORN_STATUS_HAS_MMC;
+        out->mmc_loaded = 1;
+        out->mmc_io_count = c->io_count;
+        out->mmc_write = c->io_write;
+    }
+}
+
 /* Inspection --------------------------------------------------------------*/
 
 void elk_machine_text_snapshot(const elk_machine_t *m, char *out, size_t cap)
