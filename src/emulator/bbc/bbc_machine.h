@@ -8,6 +8,7 @@
 #include "acorn_space.h"
 #include "acorn_status.h"
 #include "bbc_video.h"
+#include "tape_src.h"
 #include "mmc_volume.h"
 
 #define BBC_MACHINE_ROM_SIZE 16384u
@@ -104,8 +105,12 @@ size_t bbc_machine_nv_read(const bbc_machine_t *machine, uint8_t *out,
 int bbc_machine_nv_write(bbc_machine_t *machine, const uint8_t *data,
                          size_t size);
 void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode);
+/* A tape image of any format tape_src reads; a size of 0 takes the tape out.
+ * On failure returns -1 with the reason in err (which may be NULL). */
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
-                          size_t size);
+                          size_t size, char *err, size_t errcap);
+void bbc_machine_tape_rewind(bbc_machine_t *machine);
+const tape_src_t *bbc_machine_tape(const bbc_machine_t *machine);
 /* Sector image layouts: DFS is FM with 10 sectors a track (.ssd, .dsd),
  * ADFS MFM with 16 (.adf, .adl). The Model B 8271 reads DFS only. */
 typedef enum

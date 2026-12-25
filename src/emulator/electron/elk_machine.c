@@ -1615,10 +1615,22 @@ size_t elk_machine_printer_strobes(const elk_machine_t *m)
 
 /* Cassette ----------------------------------------------------------------*/
 
-int elk_machine_load_tape(elk_machine_t *m, const uint8_t *data, size_t size)
+int elk_machine_load_tape(elk_machine_t *m, const uint8_t *data, size_t size,
+                          char *err, size_t errcap)
 {
-    return m != NULL && data != NULL ? elk_tape_load(&m->tape, data, size)
-                                     : -1;
+    return m != NULL && data != NULL
+               ? elk_tape_load(&m->tape, data, size, err, errcap)
+               : -1;
+}
+
+void elk_machine_tape_rewind(elk_machine_t *m)
+{
+    elk_tape_rewind(&m->tape);
+}
+
+const tape_src_t *elk_machine_tape(const elk_machine_t *m)
+{
+    return m->tape.src;
 }
 
 int elk_machine_cassette_motor(const elk_machine_t *m)

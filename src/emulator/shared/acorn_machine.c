@@ -351,10 +351,38 @@ void acorn_machine_set_slot_nv(acorn_machine_t *m, int slot, int nv)
 }
 
 int acorn_machine_load_tape(acorn_machine_t *m, const uint8_t *data,
-                            size_t size)
+                            size_t size, char *err, size_t errcap)
 {
-    return EITHER(m, bbc_machine_load_tape(m->bbc, data, size),
-                  elk_machine_load_tape(m->elk, data, size));
+    return EITHER(m, bbc_machine_load_tape(m->bbc, data, size, err, errcap),
+                  elk_machine_load_tape(m->elk, data, size, err, errcap));
+}
+
+void acorn_machine_tape_rewind(acorn_machine_t *m)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_tape_rewind(m->bbc);
+    }
+    else
+    {
+        elk_machine_tape_rewind(m->elk);
+    }
+}
+
+int acorn_machine_tape_position(const acorn_machine_t *m,
+                                acorn_tape_position_t *out)
+{
+    const tape_src_t *src = EITHER(m, bbc_machine_tape(m->bbc),
+                                   elk_machine_tape(m->elk));
+
+    if (src == NULL)
+    {
+        return 0;
+    }
+    out->ticks = tape_src_position(src);
+    out->total_ticks = tape_src_length(src);
+    out->block = tape_src_block(src, &out->blocks);
+    return 1;
 }
 
 int acorn_machine_cassette_motor(const acorn_machine_t *m)

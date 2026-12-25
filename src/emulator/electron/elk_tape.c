@@ -24,9 +24,11 @@ void elk_tape_free(elk_tape_t *t)
     memset(t, 0, sizeof(*t));
 }
 
-int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size)
+int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size, char *err,
+                  size_t errcap)
 {
-    tape_src_t *src = size != 0 ? tape_src_open(data, size, NULL, 0) : NULL;
+    tape_src_t *src = size != 0 ? tape_src_open(data, size, err, errcap)
+                                : NULL;
 
     if (src == NULL && size != 0)
     {
@@ -34,11 +36,22 @@ int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size)
     }
     tape_src_close(t->src);
     t->src = src;
+    elk_tape_wind(t);
+    return 0;
+}
+
+void elk_tape_rewind(elk_tape_t *t)
+{
+    tape_src_rewind(t->src);
+    elk_tape_wind(t);
+}
+
+void elk_tape_wind(elk_tape_t *t)
+{
     t->time = 0;
     t->prev_edge = 0;
     t->last_edge = 0;
     elk_tape_idle(t);
-    return 0;
 }
 
 int elk_tape_loaded(const elk_tape_t *t)

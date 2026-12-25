@@ -1180,9 +1180,9 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
 static int load_tape(const char *path, char *err, size_t cap)
 {
     static const uint8_t empty[1] = {0};
-    static const char magic[] = "BBC-CASSETTE-CAPTURE";
     uint8_t *file = nullptr;
     size_t size = 0;
+    char why[48] = "Cannot use the tape";
     int result;
 
     if (s_machine == nullptr) {
@@ -1194,18 +1194,12 @@ static int load_tape(const char *path, char *err, size_t cap)
             bbc_snprintf(err, cap, "Cannot read %s", path);
             return -1;
         }
-        if (size < sizeof(magic) - 1u ||
-            memcmp(file, magic, sizeof(magic) - 1u) != 0) {
-            free(file);
-            bbc_snprintf(err, cap, "Not a tape capture: %s", path);
-            return -1;
-        }
     }
     result = acorn_machine_load_tape(s_machine, file != nullptr ? file : empty,
-                                     size);
+                                     size, why, sizeof(why));
     free(file);
     if (result != 0) {
-        bbc_snprintf(err, cap, "Cannot use the tape %s", path);
+        bbc_snprintf(err, cap, "%s: %s", why, path);
         return -1;
     }
     return 0;

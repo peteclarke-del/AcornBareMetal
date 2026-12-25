@@ -1042,35 +1042,50 @@ void bbc_machine_set_mode(bbc_machine_t *machine, const char *mode)
     }
 }
 
-static int tape_parse(bbc_machine_t *m, const uint8_t *data, size_t size)
+static void tape_reset(bbc_machine_t *m)
 {
-    tape_src_t *src = tape_src_open(data, size, NULL, 0);
-
-    if (src == NULL)
-    {
-        return -1;
-    }
-    tape_src_close(m->tape_src);
-    m->tape_src = src;
     m->tape_time = 0;
     m->tape_last_edge = 0;
     m->tape_tone = 1;
     m->tape_high_run = 0;
     m->cas_rx_active = 0;
     m->cas_rx_pending = 0;
-    return 0;
 }
 
 int bbc_machine_load_tape(bbc_machine_t *machine, const uint8_t *data,
-                          size_t size)
+                          size_t size, char *err, size_t errcap)
 {
-    if (machine == NULL || data == NULL || tape_parse(machine, data, size) != 0)
+    tape_src_t *src = NULL;
+
+    if (machine == NULL || data == NULL)
     {
         return -1;
     }
     /* An empty image is an ejected tape. */
-    machine->tape_attached = size != 0u;
+    if (size != 0u)
+    {
+        src = tape_src_open(data, size, err, errcap);
+        if (src == NULL)
+        {
+            return -1;
+        }
+    }
+    tape_src_close(machine->tape_src);
+    machine->tape_src = src;
+    machine->tape_attached = src != NULL;
+    tape_reset(machine);
     return 0;
+}
+
+void bbc_machine_tape_rewind(bbc_machine_t *machine)
+{
+    tape_src_rewind(machine->tape_src);
+    tape_reset(machine);
+}
+
+const tape_src_t *bbc_machine_tape(const bbc_machine_t *machine)
+{
+    return machine->tape_src;
 }
 
 static void start_cpu(bbc_machine_t *m)

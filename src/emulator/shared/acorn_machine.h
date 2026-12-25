@@ -105,10 +105,24 @@ void acorn_machine_set_slot_lock(acorn_machine_t *machine, int slot,
                                  int locked);
 void acorn_machine_set_slot_nv(acorn_machine_t *machine, int slot, int nv);
 
-/* Put a capture in the tape deck, wound to its start; a size of 0 takes the
- * tape out. */
+/* Put a tape image (UEF, CSW or a capture; see tape_src.h) in the tape deck,
+ * wound to its start; a size of 0 takes the tape out. On failure returns -1
+ * with the reason in err, which may be NULL. */
 int acorn_machine_load_tape(acorn_machine_t *machine, const uint8_t *data,
-                            size_t size);
+                            size_t size, char *err, size_t errcap);
+void acorn_machine_tape_rewind(acorn_machine_t *machine);
+
+/* Where the tape is: 16 MHz ticks played and in all, and the data block
+ * counter (UEF only). Returns 0 when no tape is in. */
+typedef struct
+{
+    uint64_t ticks;
+    uint64_t total_ticks;
+    unsigned block;
+    unsigned blocks;
+} acorn_tape_position_t;
+int acorn_machine_tape_position(const acorn_machine_t *machine,
+                                acorn_tape_position_t *out);
 int acorn_machine_cassette_motor(const acorn_machine_t *machine);
 /* The front panel state: LEDs, tape, drives, SD card. No side effects. */
 void acorn_machine_status(const acorn_machine_t *machine, acorn_status_t *out);

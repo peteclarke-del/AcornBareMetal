@@ -56,7 +56,7 @@ static void test_loopback(void)
                                (unsigned long long)edges[i], (int)(i & 1u));
     }
     elk_tape_init(&rx);
-    CHECK(elk_tape_load(&rx, (const uint8_t *)text, len) == 0);
+    CHECK(elk_tape_load(&rx, (const uint8_t *)text, len, NULL, 0) == 0);
     for (unsigned tick = 0; tick < 4100000u; tick++)
     {
         unsigned ev = elk_tape_rx_tick(&rx);
@@ -85,9 +85,9 @@ static void test_eject(void)
     elk_tape_t t;
 
     elk_tape_init(&t);
-    CHECK(elk_tape_load(&t, (const uint8_t *)"1000 1\n", 7) == 0);
+    CHECK(elk_tape_load(&t, (const uint8_t *)"1000 1\n", 7, NULL, 0) == 0);
     CHECK(elk_tape_loaded(&t) != 0);
-    CHECK(elk_tape_load(&t, none, 0) == 0);
+    CHECK(elk_tape_load(&t, none, 0, NULL, 0) == 0);
     CHECK(elk_tape_loaded(&t) == 0);
     elk_tape_free(&t);
 }

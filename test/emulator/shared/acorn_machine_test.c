@@ -44,9 +44,9 @@ static void test_bbc_tape(void)
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
     bbc_machine_t *bbc = acorn_machine_bbc(m);
 
-    CHECK(acorn_machine_load_tape(m, (const uint8_t *)"1000 1\n", 7) == 0);
+    CHECK(acorn_machine_load_tape(m, (const uint8_t *)"1000 1\n", 7, NULL, 0) == 0);
     CHECK(bbc->tape_attached != 0);
-    CHECK(acorn_machine_load_tape(m, none, 0) == 0);
+    CHECK(acorn_machine_load_tape(m, none, 0, NULL, 0) == 0);
     CHECK(bbc->tape_attached == 0);
     acorn_machine_destroy(m);
 }

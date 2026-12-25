@@ -190,7 +190,7 @@ static int replay_tape(acorn_machine_t *machine, const char *name)
         {
             return acorn_machine_load_tape(
                 machine, (const uint8_t *)scenario_tapes[i].text,
-                scenario_tapes[i].len);
+                scenario_tapes[i].len, NULL, 0);
         }
     }
     return -1;
@@ -1186,7 +1186,7 @@ static bbc_scenario_exec_result_t run_step(
 
         tape = read_asset_file(path, &tape_size);
         loaded = tape != NULL &&
-                 acorn_machine_load_tape(machine, tape, tape_size) == 0;
+                 acorn_machine_load_tape(machine, tape, tape_size, NULL, 0) == 0;
         free(tape);
         if (!loaded)
         {

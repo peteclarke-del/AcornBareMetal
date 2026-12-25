@@ -129,10 +129,12 @@ int elk_machine_key_named(elk_machine_t *machine, const char *name, int down);
 int elk_machine_type_text(elk_machine_t *machine, const char *text);
 int elk_machine_keys_pending(const elk_machine_t *machine);
 
-/* Cassette: a capture in the text edge format of tape.h, the motor relay
+/* Cassette: a tape image (tape_src.h), the motor relay
  * and the output recorded since the last motor-on edge (16 MHz units). */
 int elk_machine_load_tape(elk_machine_t *machine, const uint8_t *data,
-                          size_t size);
+                          size_t size, char *err, size_t errcap);
+void elk_machine_tape_rewind(elk_machine_t *machine);
+const tape_src_t *elk_machine_tape(const elk_machine_t *machine);
 int elk_machine_cassette_motor(const elk_machine_t *machine);
 const uint64_t *elk_machine_tape_output(const elk_machine_t *machine,
                                         size_t *count, int *initial_level,

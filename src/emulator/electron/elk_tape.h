@@ -55,8 +55,12 @@ typedef struct
 void elk_tape_init(elk_tape_t *t);
 void elk_tape_free(elk_tape_t *t);
 
-/* Load a capture; returns 0, or -1 for an allocation failure. */
-int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size);
+/* Load a tape image (any format of tape_src.h; size 0 ejects). Returns 0, or
+ * -1 with the reason in err (which may be NULL). */
+int elk_tape_load(elk_tape_t *t, const uint8_t *data, size_t size, char *err,
+                  size_t errcap);
+void elk_tape_rewind(elk_tape_t *t);
+void elk_tape_wind(elk_tape_t *t);
 int elk_tape_loaded(const elk_tape_t *t);
 
 /* Stop receiving or sending: the motor went off or the mode changed. */
