@@ -2505,6 +2505,13 @@ static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
         (void)bbc_snprintf(text, size, "Switch the AP5 on to fit a Tube");
         return 1;
     }
+    if (menu->edit.machine == BBC_MODEL_ELECTRON &&
+        menu->edit.model[BBC_MODEL_ELECTRON].slot[12].kind != BBC_SLOT_ROM)
+    {
+        (void)bbc_snprintf(text, size,
+                           "Electron Tube needs a host ROM in the Plus 1 slot");
+        return 1;
+    }
     bbc_addon_left_out(&host, &set, list, sizeof(list));
     if (list[0] == '\0')
     {

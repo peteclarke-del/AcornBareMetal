@@ -215,6 +215,7 @@ static const fake_file_t k_files[] = {
     {"roms/DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
     {"roms/Tube.rom", 4096, 0x22},
+    {"roms/host.rom", 16384, 0x99},
     {"nvram/modelb-8000.bin", 16384, 0x5A},
     {"scsi/hd0.dat", 64 * 256, 0x77},
     {"scsi/hd0.dsc", 33, 0x00},
@@ -236,6 +237,9 @@ static uint8_t *fake_read(void *context, const char *path, size_t *size)
             if (k_files[i].fill == 0xC0 || k_files[i].fill == 0xB0) {
                 data[k_files[i].size - 4] = 0x00;
                 data[k_files[i].size - 3] = 0xD9;
+            }
+            if (strcmp(path, "roms/host.rom") == 0) {
+                memcpy(data + 0x18C7, "ELECTRON TUBE HOST 1.10", 23);
             }
             *size = k_files[i].size;
             return data;
@@ -1041,6 +1045,41 @@ static void test_tube(void)
     acorn_machine_destroy(m);
 }
 
+/* The Electron's Tube needs the host code in the ROM in the Plus 1 slot. */
+static void test_electron_tube(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_model_t *e;
+    acorn_machine_t *m;
+
+    bbc_config_defaults(&c);
+    c.machine = BBC_MODEL_ELECTRON;
+    e = &c.model[BBC_MODEL_ELECTRON];
+    strcpy(e->system_rom, "roms/OS12.ROM");
+    e->expansions = ELK_EXP_AP5;
+    for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        e->slot[i].kind = BBC_SLOT_EMPTY;
+    }
+    strcpy(e->tube, "65c02");
+    strcpy(e->tube_rom, "roms/Tube.rom");
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0);
+    CHECK(notes.notes == 1 && strstr(notes.last, "no Tube host ROM") != NULL);
+    CHECK(acorn_machine_tube(m) == NULL);
+    acorn_machine_destroy(m);
+
+    notes.notes = 0;
+    e->slot[12].kind = BBC_SLOT_ROM;
+    strcpy(e->slot[12].path, "roms/host.rom");
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0);
+    CHECK(acorn_machine_tube(m) != NULL);
+    acorn_machine_destroy(m);
+}
+
 /* Hard disc images are saved, read back and fitted on the SCSI adapter; a
  * missing one is noted. */
 static void test_harddisc(void)
@@ -1093,6 +1132,7 @@ int main(void)
     test_master_cart_build();
     test_boards();
     test_tube();
+    test_electron_tube();
     test_board_build();
     test_defaults();
     test_round_trip();

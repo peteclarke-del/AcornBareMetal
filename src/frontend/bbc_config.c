@@ -2024,6 +2024,30 @@ static uint16_t apply_edge(const bbc_config_t *config, acorn_machine_t *machine,
 /* Fit the second processor the model asks for: its client ROM is read and
  * the processor made, unless the board cannot hold it or something it needs
  * is missing. Each reason is noted and the machine runs without it. */
+/* The Electron reaches its Tube through support code in the interface ROM
+ * in the Plus 1 slot. 1 when that ROM carries it. */
+static int electron_tube_host(const bbc_config_model_t *m,
+                              const bbc_config_io_t *io)
+{
+    static const char title[] = "TUBE HOST";
+    size_t size = 0;
+    uint8_t *data = m->slot[12].kind == BBC_SLOT_ROM
+                        ? io->read(io->context, m->slot[12].path, &size)
+                        : NULL;
+    int found = 0;
+
+    for (size_t i = 0; data != NULL && i + sizeof(title) - 1u <= size; i++)
+    {
+        if (memcmp(data + i, title, sizeof(title) - 1u) == 0)
+        {
+            found = 1;
+            break;
+        }
+    }
+    free(data);
+    return found;
+}
+
 static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
                        const bbc_config_io_t *io)
 {
@@ -2063,6 +2087,12 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
             note(io, "%s not fitted: this board cannot hold it", addon->title);
             return;
         }
+    }
+    if (config->machine == BBC_MODEL_ELECTRON && !electron_tube_host(m, io))
+    {
+        note(io, "%s not fitted: the Plus 1 slot has no Tube host ROM",
+             addon->title);
+        return;
     }
     data = m->tube_rom[0] != '\0' ? io->read(io->context, m->tube_rom, &size)
                                   : NULL;
