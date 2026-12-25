@@ -1,0 +1,75 @@
+#include "bbc_status.h"
+
+#include <string.h>
+
+void bbc_status_init(bbc_status_t *s)
+{
+    memset(s, 0, sizeof *s);
+}
+
+/* A count that moved lights the drive and restarts its hold; otherwise the
+ * light is on while the hold lasts. Any change of count counts, so a reset
+ * that restarts it from zero shows too. */
+static uint8_t light(uint32_t count, uint32_t *last, uint64_t *at,
+                     uint8_t *dir, uint8_t write, uint64_t now, int started)
+{
+    if (started != 0 && count != *last)
+    {
+        *at = now;
+        *dir = write != 0 ? BBC_STATUS_WRITE : BBC_STATUS_READ;
+    }
+    *last = count;
+    if (*dir != BBC_STATUS_IDLE && *at != 0u && now - *at < BBC_STATUS_HOLD_US)
+    {
+        return *dir;
+    }
+    *dir = BBC_STATUS_IDLE;
+    return BBC_STATUS_IDLE;
+}
+
+int bbc_status_update(bbc_status_t *s, const acorn_status_t *m,
+                      const bbc_status_live_t *live, uint64_t now_us)
+{
+    bbc_status_view_t v;
+    int lit = 0;
+    int changed;
+
+    /* An activity time of 0 means none yet, so keep the clock off 0. */
+    now_us += 1u;
+    memset(&v, 0, sizeof v);
+    v.has = m->has;
+    v.live = *live;
+    v.caps = m->caps != 0;
+    v.shift = m->shift != 0;
+    v.tape_motor = m->tape_motor != 0;
+    v.tape_pos_x10 = m->tape_pos_x10;
+    for (int d = 0; d < ACORN_STATUS_DRIVES; d++)
+    {
+        v.drive[d].motor = m->drive[d].motor != 0;
+        v.drive[d].track = m->drive[d].track;
+        v.drive[d].side = m->drive[d].side != 0;
+        v.drive[d].loaded = m->drive[d].loaded != 0;
+        v.drive[d].rw = light(m->drive[d].io_count, &s->drive_count[d],
+                              &s->drive_at[d], &s->drive_dir[d],
+                              m->drive[d].io_write, now_us, s->started);
+        lit |= v.drive[d].rw != BBC_STATUS_IDLE;
+    }
+    v.mmc = light(m->mmc_io_count, &s->mmc_count, &s->mmc_at, &s->mmc_dir,
+                  m->mmc_write, now_us, s->started);
+    lit |= v.mmc != BBC_STATUS_IDLE;
+    lit |= v.tape_motor != 0;
+    if (lit != 0)
+    {
+        s->busy_at = now_us;
+        s->busy_seen = 1;
+    }
+    s->started = 1;
+    changed = memcmp(&v, &s->view, sizeof v) != 0;
+    s->view = v;
+    return changed;
+}
+
+int bbc_status_busy(const bbc_status_t *s, uint64_t now_us, uint64_t linger_us)
+{
+    return s->busy_seen != 0 && now_us + 1u - s->busy_at <= linger_us;
+}

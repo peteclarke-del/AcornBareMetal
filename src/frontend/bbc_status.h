@@ -1,0 +1,83 @@
+#ifndef BBC_STATUS_H
+#define BBC_STATUS_H
+
+/* What the status bar shows, as one record: the machine's front panel
+ * (acorn_status.h) turned into lights, plus what only the live loop knows.
+ * An activity light stays lit for BBC_STATUS_HOLD_US after the data count
+ * last moved, so a one sector read can be seen. Pure functions of the inputs
+ * and the clock; nothing here touches the machine. */
+
+#include "acorn_status.h"
+
+#include <stdint.h>
+
+#define BBC_STATUS_HOLD_US 120000u
+#define BBC_STATUS_LINGER_US 2000000u
+
+enum
+{
+    BBC_STATUS_IDLE = 0,
+    BBC_STATUS_READ = 1,
+    BBC_STATUS_WRITE = 2
+};
+
+/* From the live loop: not part of the machine. */
+typedef struct
+{
+    uint8_t power;      /* running, not held in reset */
+    uint16_t speed_pct; /* 100 is real time */
+    uint16_t fps_x10;
+    uint8_t late;       /* a field was late in the last second */
+    uint8_t muted;
+    uint8_t viewer;     /* a VNC viewer is connected */
+    uint8_t control;    /* a control client is connected */
+    uint8_t debugger;   /* a debugger is holding the machine */
+} bbc_status_live_t;
+
+/* The part that is shown; two of these compare equal when a redraw would
+ * give the same row. */
+typedef struct
+{
+    uint32_t has;
+    bbc_status_live_t live;
+    uint8_t caps;
+    uint8_t shift;
+    uint8_t tape_motor;
+    uint16_t tape_pos_x10;
+    struct
+    {
+        uint8_t motor;
+        uint8_t track;
+        uint8_t side;
+        uint8_t loaded;
+        uint8_t rw; /* BBC_STATUS_* */
+    } drive[ACORN_STATUS_DRIVES];
+    uint8_t mmc;    /* BBC_STATUS_* */
+} bbc_status_view_t;
+
+typedef struct
+{
+    bbc_status_view_t view;
+
+    int started;
+    uint32_t drive_count[ACORN_STATUS_DRIVES];
+    uint64_t drive_at[ACORN_STATUS_DRIVES];
+    uint32_t mmc_count;
+    uint64_t mmc_at;
+    uint8_t drive_dir[ACORN_STATUS_DRIVES];
+    uint8_t mmc_dir;
+    uint64_t busy_at; /* the last time any light was lit */
+    int busy_seen;
+} bbc_status_t;
+
+void bbc_status_init(bbc_status_t *s);
+
+/* Take a new reading at time now_us. The first call only learns the counts.
+ * Returns 1 if anything shown changed since the last call. */
+int bbc_status_update(bbc_status_t *s, const acorn_status_t *machine,
+                      const bbc_status_live_t *live, uint64_t now_us);
+
+/* Whether a drive, tape or card light is lit, or was within linger_us. */
+int bbc_status_busy(const bbc_status_t *s, uint64_t now_us, uint64_t linger_us);
+
+#endif
