@@ -1,43 +1,140 @@
 #include "tape_src.h"
 
+#include "inflate.h"
 #include "tape.h"
+#include "tape_uef.h"
 
 #include <stdlib.h>
 #include <string.h>
 
+#define MAX_TAPE_BYTES (64u * 1024u * 1024u)
+
+typedef enum
+{
+    SRC_CAPTURE,
+    SRC_UEF
+} src_kind_t;
+
 struct tape_src
 {
+    src_kind_t kind;
+
+    /* Capture text: the whole edge list. */
     uint64_t *edges;
     size_t count;
     size_t next;
+
+    /* UEF: the decoded file and the generator over it. */
+    uint8_t *file;
+    tape_uef_t uef;
+    int have_edge;
+    int ended;
+    uint64_t edge;
+    uint64_t last;
+    uint64_t length;
 };
 
 static void set_err(char *err, size_t errcap, const char *text)
 {
+    size_t i = 0;
+
     if (err != NULL && errcap != 0)
     {
-        strncpy(err, text, errcap - 1u);
-        err[errcap - 1u] = '\0';
+        for (; text[i] != '\0' && i + 1u < errcap; i++)
+        {
+            err[i] = text[i];
+        }
+        err[i] = '\0';
     }
 }
 
-tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
-                          size_t errcap)
+static tape_src_t *open_uef(uint8_t *file, size_t size, char *err,
+                            size_t errcap)
 {
     tape_src_t *src = (tape_src_t *)calloc(1, sizeof(*src));
+    tape_uef_t dry;
+    uint64_t t;
 
     if (src == NULL)
     {
+        free(file);
         set_err(err, errcap, "Out of memory");
         return NULL;
     }
-    if (tape_parse_edges(data, size, &src->edges, &src->count) != 0)
+    src->kind = SRC_UEF;
+    src->file = file;
+    if (tape_uef_init(&src->uef, file, size) != 0)
+    {
+        tape_src_close(src);
+        set_err(err, errcap, "Not a tape");
+        return NULL;
+    }
+    dry = src->uef;
+    while (tape_uef_next(&dry, &t))
+    {
+        src->length = t;
+    }
+    src->uef.note_count = dry.note_count;
+    memcpy(src->uef.notes, dry.notes, sizeof(src->uef.notes));
+    return src;
+}
+
+static tape_src_t *open_capture(const uint8_t *data, size_t size, char *err,
+                                size_t errcap)
+{
+    tape_src_t *src = (tape_src_t *)calloc(1, sizeof(*src));
+
+    if (src == NULL ||
+        tape_parse_edges(data, size, &src->edges, &src->count) != 0)
     {
         free(src);
         set_err(err, errcap, "Out of memory");
         return NULL;
     }
+    src->kind = SRC_CAPTURE;
     return src;
+}
+
+tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
+                          size_t errcap)
+{
+    uint8_t *file = NULL;
+    size_t file_len = 0;
+
+    if (inflate_is_gzip(data, size))
+    {
+        int rc = inflate_gzip(data, size, &file, &file_len, MAX_TAPE_BYTES);
+
+        if (rc != INFLATE_OK)
+        {
+            set_err(err, errcap,
+                    rc == INFLATE_TOO_BIG ? "Tape too large"
+                                          : "Damaged gzip tape");
+            return NULL;
+        }
+        data = file;
+        size = file_len;
+    }
+    if (tape_uef_check(data, size))
+    {
+        if (file == NULL)
+        {
+            file = (uint8_t *)malloc(size);
+            if (file == NULL)
+            {
+                set_err(err, errcap, "Out of memory");
+                return NULL;
+            }
+            memcpy(file, data, size);
+        }
+        return open_uef(file, size, err, errcap);
+    }
+    {
+        tape_src_t *src = open_capture(data, size, err, errcap);
+
+        free(file);
+        return src;
+    }
 }
 
 void tape_src_close(tape_src_t *src)
@@ -45,42 +142,132 @@ void tape_src_close(tape_src_t *src)
     if (src != NULL)
     {
         free(src->edges);
+        free(src->file);
         free(src);
     }
 }
 
 int tape_src_peek(tape_src_t *src, uint64_t *edge)
 {
-    if (src == NULL || src->next >= src->count)
+    if (src == NULL)
     {
         return 0;
     }
-    *edge = src->edges[src->next];
+    if (src->kind == SRC_CAPTURE)
+    {
+        if (src->next >= src->count)
+        {
+            return 0;
+        }
+        *edge = src->edges[src->next];
+        return 1;
+    }
+    if (!src->have_edge && !src->ended)
+    {
+        if (tape_uef_next(&src->uef, &src->edge))
+        {
+            src->have_edge = 1;
+        }
+        else
+        {
+            src->ended = 1;
+        }
+    }
+    if (!src->have_edge)
+    {
+        return 0;
+    }
+    *edge = src->edge;
     return 1;
 }
 
 void tape_src_advance(tape_src_t *src)
 {
-    if (src != NULL && src->next < src->count)
+    uint64_t e;
+
+    if (src == NULL)
     {
-        src->next++;
+        return;
+    }
+    if (src->kind == SRC_CAPTURE)
+    {
+        if (src->next < src->count)
+        {
+            src->next++;
+        }
+    }
+    else if (tape_src_peek(src, &e))
+    {
+        src->last = e;
+        src->have_edge = 0;
     }
 }
 
 void tape_src_rewind(tape_src_t *src)
 {
-    if (src != NULL)
+    if (src == NULL)
     {
-        src->next = 0;
+        return;
+    }
+    src->next = 0;
+    src->have_edge = 0;
+    src->ended = 0;
+    src->last = 0;
+    if (src->kind == SRC_UEF)
+    {
+        tape_uef_rewind(&src->uef);
     }
 }
 
 uint64_t tape_src_position(const tape_src_t *src)
 {
-    return src != NULL && src->next != 0 ? src->edges[src->next - 1u] : 0;
+    if (src == NULL)
+    {
+        return 0;
+    }
+    if (src->kind == SRC_UEF)
+    {
+        return src->last;
+    }
+    return src->next != 0 ? src->edges[src->next - 1u] : 0;
 }
 
 uint64_t tape_src_length(const tape_src_t *src)
 {
-    return src != NULL && src->count != 0 ? src->edges[src->count - 1u] : 0;
+    if (src == NULL)
+    {
+        return 0;
+    }
+    if (src->kind == SRC_UEF)
+    {
+        return src->length;
+    }
+    return src->count != 0 ? src->edges[src->count - 1u] : 0;
+}
+
+unsigned tape_src_block(const tape_src_t *src, unsigned *total)
+{
+    if (src == NULL || src->kind != SRC_UEF)
+    {
+        if (total != NULL)
+        {
+            *total = 0;
+        }
+        return 0;
+    }
+    if (total != NULL)
+    {
+        *total = src->uef.blocks_total;
+    }
+    return src->uef.blocks;
+}
+
+int tape_src_note(const tape_src_t *src, unsigned index, unsigned *chunk_id)
+{
+    if (src == NULL || src->kind != SRC_UEF || index >= src->uef.note_count)
+    {
+        return 0;
+    }
+    *chunk_id = src->uef.notes[index];
+    return 1;
 }

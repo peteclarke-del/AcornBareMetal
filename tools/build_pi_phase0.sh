@@ -177,6 +177,8 @@ OBJS := \\
 	src/emulator/electron/elk_sd.o \\
 	src/emulator/shared/tape.o \\
 	src/emulator/shared/tape_src.o \\
+	src/emulator/shared/tape_uef.o \\
+	src/emulator/shared/inflate.o \\
 	src/emulator/electron/elk_ula.o \\
 	src/emulator/electron/elk_tape.o \\
 	src/emulator/electron/elk_timing.o \\

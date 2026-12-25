@@ -38,7 +38,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/i8271.c \
 	src/emulator/shared/wd1770.c \
 	src/emulator/shared/sdcard.c \
-	src/emulator/shared/tape.c src/emulator/shared/tape_src.c \
+	src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c \
 	src/emulator/shared/mmc_volume.c \
 	src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/platform/platform_host.c \
@@ -125,7 +125,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
-	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/mmc_volume.c \
+	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
@@ -410,9 +410,9 @@ $(ELK_MACHINE_TEST_BIN): test/emulator/electron/elk_machine_test.c $(MACHINE_SOU
 elktape: $(ELK_TAPE_TEST_BIN)
 	$(ELK_TAPE_TEST_BIN)
 
-$(ELK_TAPE_TEST_BIN): test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_tape.h src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape.h src/emulator/shared/tape_src.h Makefile
+$(ELK_TAPE_TEST_BIN): test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_tape.h src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c src/emulator/shared/tape.h src/emulator/shared/tape_src.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
 
 inflate: $(INFLATE_TEST_BIN)
 	$(INFLATE_TEST_BIN)
@@ -420,9 +420,9 @@ inflate: $(INFLATE_TEST_BIN)
 tapesrc: $(TAPE_SRC_TEST_BIN)
 	$(TAPE_SRC_TEST_BIN)
 
-$(TAPE_SRC_TEST_BIN): test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
+$(TAPE_SRC_TEST_BIN): test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape_uef.c src/emulator/shared/tape_uef.h src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
 
 $(INFLATE_TEST_BIN): test/emulator/shared/inflate_test.c src/emulator/shared/inflate.c src/emulator/shared/inflate.h Makefile
 	mkdir -p $(BUILD_DIR)

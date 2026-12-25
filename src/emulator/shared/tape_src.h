@@ -10,8 +10,9 @@
 
 typedef struct tape_src tape_src_t;
 
-/* Open a tape image: a capture text file. Returns NULL and writes a reason
- * to err when the data is not a usable tape. */
+/* Open a tape image: a UEF (plain or gzip) or a capture text file. The data
+ * is copied. Returns NULL and writes a reason to err when the data is not a
+ * usable tape. */
 tape_src_t *tape_src_open(const uint8_t *data, size_t size, char *err,
                           size_t errcap);
 void tape_src_close(tape_src_t *src);
@@ -25,5 +26,12 @@ void tape_src_rewind(tape_src_t *src);
  * the source knows it (0 otherwise). */
 uint64_t tape_src_position(const tape_src_t *src);
 uint64_t tape_src_length(const tape_src_t *src);
+
+/* Data blocks started so far (UEF only, else 0), and in the whole tape. */
+unsigned tape_src_block(const tape_src_t *src, unsigned *total);
+
+/* UEF chunk ids that were skipped or refused, one entry per id; returns 0
+ * past the last. */
+int tape_src_note(const tape_src_t *src, unsigned index, unsigned *chunk_id);
 
 #endif
