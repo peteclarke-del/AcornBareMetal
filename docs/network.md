@@ -105,8 +105,12 @@ with. Circle's DHCP client otherwise gives up for good on some errors and sits
 out 60 s after a failed exchange; with the patch it retries every 10 s, can be
 told to restart at once (`CDHCPClient::Restart`), and reports its attempts and
 lease. The Pi 4 Ethernet driver restarts negotiation after a failed gigabit
-master/slave resolution and reports the link as up only once the MAC has been
-set up from a complete read of the PHY. `CmDNSPublisher::Announce` sends the
+master/slave resolution, at most once every 10 s because negotiation takes a
+few seconds, and reports the link as up only once the MAC has been set up from
+a complete read of the PHY; one failed read on a link that is up does not drop
+it. The watchdog itself renegotiates the link once per outage, at the third
+DHCP restart, because bouncing the port makes a switch wait again before it
+forwards. `CmDNSPublisher::Announce` sends the
 published services again. Without the patch the watchdog still logs, and the
 code that needs it is compiled out (`CIRCLE_NET_WATCH`). Rebuild Circle with
 `tools/build_circle.sh` after pulling the patch.
