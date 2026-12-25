@@ -50,8 +50,9 @@ void bbc_config_defaults(bbc_config_t *config)
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
     config->net.remote = 1;
+    config->net.wait_timeout = BBC_CONFIG_NET_WAIT_DEFAULT;
     bbc_notice_defaults(&config->notice);
-    set_path(config->net.hostname, "acorn");
+    memcpy(config->net.hostname, "acorn", sizeof("acorn")); /* a path setter would write past the field */
     set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
     set_standard(b->system_rom, "OS12.ROM");
     set_standard(b->font_rom, "SAA5050.ROM");
@@ -373,6 +374,33 @@ static int net_setting(bbc_config_net_t *net, const char *key,
     if (strcmp(key, "remote") == 0)
     {
         return parse_remote(value, &net->remote);
+    }
+    if (strcmp(key, "net_wait") == 0)
+    {
+        return parse_remote(value, &net->wait);
+    }
+    if (strcmp(key, "net_wait_timeout") == 0)
+    {
+        unsigned seconds = 0;
+
+        if (*value == '\0')
+        {
+            return -1;
+        }
+        for (const char *c = value; *c != '\0'; c++)
+        {
+            if (*c < '0' || *c > '9' || seconds > BBC_CONFIG_NET_WAIT_MAX)
+            {
+                return -1;
+            }
+            seconds = seconds * 10u + (unsigned)(*c - '0');
+        }
+        if (seconds < BBC_CONFIG_NET_WAIT_MIN || seconds > BBC_CONFIG_NET_WAIT_MAX)
+        {
+            return -1;
+        }
+        net->wait_timeout = seconds;
+        return 0;
     }
     if (strcmp(key, "remote_password") == 0)
     {
@@ -892,6 +920,22 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "link = %s%s\n",
             config->net.link == BBC_LINK_WIFI ? "wifi" : "ethernet", "");
+    }
+    if (config->net.wait)
+    {
+        put(&t, "net_wait = on%s%s\n", "", "");
+    }
+    if (config->net.wait_timeout != BBC_CONFIG_NET_WAIT_DEFAULT)
+    {
+        char digits[8];
+        unsigned v = config->net.wait_timeout;
+        size_t n = 0;
+
+        digits[n++] = (char)('0' + v / 100u % 10u);
+        digits[n++] = (char)('0' + v / 10u % 10u);
+        digits[n++] = (char)('0' + v % 10u);
+        digits[n] = '\0';
+        put(&t, "net_wait_timeout = %s%s\n", digits[0] == '0' ? digits + (digits[1] == '0' ? 2 : 1) : digits, "");
     }
     if (config->net.password[0] != '\0')
     {

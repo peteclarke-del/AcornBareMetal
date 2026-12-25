@@ -22,6 +22,8 @@
  *   netmask = 255.255.255.0
  *   gateway = 192.168.0.1
  *   dns = 192.168.0.1
+ *   net_wait = off      (on holds the start until the network is up)
+ *   net_wait_timeout = 20  (seconds, 1 to 120)
  *
  *   [modelb]
  *   system_rom = OS12.ROM
@@ -125,6 +127,9 @@ typedef struct
 
 #define BBC_CONFIG_PASSWORD_MAX 8
 #define BBC_CONFIG_HOSTNAME_MAX 31
+#define BBC_CONFIG_NET_WAIT_MIN 1u
+#define BBC_CONFIG_NET_WAIT_MAX 120u
+#define BBC_CONFIG_NET_WAIT_DEFAULT 20u
 
 /* Which network the remote display uses. Auto means Wi-Fi when a network
  * is configured on the card, else Ethernet. */
@@ -147,6 +152,8 @@ typedef struct
     char gateway[16];
     char dns[16];
     char hostname[BBC_CONFIG_HOSTNAME_MAX + 1];
+    int wait;              /* hold the start until the network is up */
+    unsigned wait_timeout; /* seconds, BBC_CONFIG_NET_WAIT_MIN..MAX */
 } bbc_config_net_t;
 
 /* The control port: remote debugging and file access. Off by default; it

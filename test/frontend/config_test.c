@@ -750,6 +750,18 @@ static void test_net(void)
     CHECK(parse_text(&b, "link = wifi\n") == 0 && b.net.link == BBC_LINK_WIFI);
     CHECK(parse_text(&b, "link = auto\n") == 0 && b.net.link == BBC_LINK_AUTO);
     CHECK(parse_text(&b, "link = cable\n") == 1 && b.net.link == BBC_LINK_AUTO);
+    CHECK(a.net.wait == 0 && a.net.wait_timeout == 20);
+    CHECK(strstr(text, "net_wait") == NULL);
+    CHECK(parse_text(&b, "net_wait = on\nnet_wait_timeout = 45\n") == 0 &&
+          b.net.wait == 1 && b.net.wait_timeout == 45);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "net_wait = on") != NULL && strstr(text, "net_wait_timeout = 45") != NULL);
+    CHECK(parse_text(&b, "net_wait_timeout = 0\n") == 1 && b.net.wait_timeout == 45);
+    CHECK(parse_text(&b, "net_wait_timeout = 121\n") == 1 && b.net.wait_timeout == 45);
+    CHECK(parse_text(&b, "net_wait_timeout = 12s\n") == 1 && b.net.wait_timeout == 45);
+    CHECK(parse_text(&b, "net_wait_timeout = 999999999999\n") == 1);
+    CHECK(parse_text(&b, "net_wait_timeout = 120\n") == 0 && b.net.wait_timeout == 120);
+    CHECK(parse_text(&b, "net_wait = maybe\n") == 1);
     CHECK(parse_text(&b, "hostname = my_box\n") == 1);
     CHECK(parse_text(&b, "hostname =\n") == 1);
     CHECK(parse_text(&b, "hostname = 123456789012345678901234567890123\n") == 1);
