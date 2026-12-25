@@ -7,6 +7,12 @@ CPPFLAGS += -D_POSIX_C_SOURCE=200809L -DQE6502_NO_ABI=1 \
             -Isrc/harness -Isrc/platform -Isrc/emulator/shared -Isrc/emulator/bbc -Isrc/emulator/electron -Isrc/frontend \
             -Isrc/cpu/qe6502/include -Itest/cpu/klaus2m5
 
+# Second-processor cores and the files that wrap them.
+TUBE_PARA_SRCS := \
+	src/emulator/shared/tube_65c02.c \
+	src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c \
+	src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c
+
 HARNESS_SOURCES := \
 	src/harness/bbc_harness.c \
 	src/harness/format.c \
@@ -21,7 +27,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_host.c \
 	src/frontend/bbc_addon.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
-	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_run.c \
+	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_run.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c \
 	src/emulator/electron/elk_ula.c src/emulator/electron/elk_tape.c \
 	src/emulator/electron/elk_timing.c \
@@ -139,7 +145,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/i8271.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
-	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_run.c \
+	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_run.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
@@ -552,9 +558,9 @@ $(TUBE_ULA_TEST_BIN): test/emulator/shared/tube_ula_test.c src/emulator/shared/t
 tube65c02: $(TUBE_65C02_TEST_BIN)
 	$(TUBE_65C02_TEST_BIN)
 
-$(TUBE_65C02_TEST_BIN): test/emulator/shared/tube_65c02_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
+$(TUBE_65C02_TEST_BIN): test/emulator/shared/tube_65c02_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_65c02_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_65c02_test.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
 
 tubez80: $(TUBE_Z80_TEST_BIN)
 	$(TUBE_Z80_TEST_BIN)
@@ -562,13 +568,13 @@ tubez80: $(TUBE_Z80_TEST_BIN)
 tube6809: $(TUBE_6809_TEST_BIN)
 	$(TUBE_6809_TEST_BIN)
 
-$(TUBE_6809_TEST_BIN): test/emulator/shared/tube_6809_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/cpu/mc6809nc/mc6809_host.h src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
+$(TUBE_6809_TEST_BIN): test/emulator/shared/tube_6809_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/cpu/mc6809nc/mc6809_host.h src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_6809_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_6809_test.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
 
-$(TUBE_Z80_TEST_BIN): test/emulator/shared/tube_z80_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
+$(TUBE_Z80_TEST_BIN): test/emulator/shared/tube_z80_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_z80_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_65c02.c src/emulator/shared/tube_z80.c src/cpu/yaze/simz80.c src/emulator/shared/tube_6809.c src/cpu/mc6809nc/mc6809.c src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_z80_test.c src/emulator/shared/tube_cpu.c $(TUBE_PARA_SRCS) src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
 
 tuberun: $(TUBE_RUN_TEST_BIN)
 	$(TUBE_RUN_TEST_BIN)
