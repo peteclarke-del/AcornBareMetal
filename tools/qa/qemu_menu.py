@@ -519,6 +519,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.command(f'screendump "{PICTURE}"')
     # The ROM list: the card is scanned for ROM images on the way in.
     open_page(machine, "roms")
+    time.sleep(10)  # keys are dropped while the card is scanned
     machine.key("ret")
     machine.wait_for("menu: rom list for Model B:")
     time.sleep(1)
