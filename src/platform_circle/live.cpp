@@ -486,6 +486,11 @@ static int flush_disc(int drive)
  * capture or a read-only file is reported and the output dropped. A tape
  * that was saved to is read in again, so it is rewound. */
 static unsigned s_tape_quiet;
+static unsigned s_tape_failed;
+static bbc_circle_file_t *s_tape_wav;
+
+/* A save that fails is tried again this many times, then dropped. */
+#define TAPE_SAVE_TRIES 3u
 
 static int load_tape(const char *path, char *err, size_t cap);
 
@@ -523,12 +528,15 @@ static void save_tape(const uint8_t *chunks, size_t chunks_len)
         } else if (status != TAPE_FILE_OK) {
             log_notice(BBC_NOTICE_ERROR, "live: tape %s cannot take the output", path);
         } else if (bbc_circle_replace_file(path, joined, joined_len) != 0) {
-            /* Keep the output and try again later. */
             log_notice(BBC_NOTICE_ERROR, "live: tape %s not saved", path);
-            s_tape_quiet = WRITE_BACK_FIELDS;
-            free(file);
-            free(joined);
-            return;
+            if (++s_tape_failed < TAPE_SAVE_TRIES) {
+                /* Keep the output and try again later. */
+                s_tape_quiet = WRITE_BACK_FIELDS;
+                free(file);
+                free(joined);
+                return;
+            }
+            log_notice(BBC_NOTICE_ERROR, "live: tape %s output dropped", path);
         } else {
             log_notice(BBC_NOTICE_DISC, "live: tape %s saved", path);
             (void)load_tape(path, err, sizeof(err));
@@ -536,6 +544,7 @@ static void save_tape(const uint8_t *chunks, size_t chunks_len)
     }
     free(file);
     free(joined);
+    s_tape_failed = 0;
     acorn_machine_tape_saved_done(s_machine);
 }
 
@@ -1312,7 +1321,6 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
 
 /* A WAV recording plays from its file on the card, read as the tape runs, so
  * the file stays open while it is in the deck. */
-static bbc_circle_file_t *s_tape_wav;
 
 static int tape_wav_read(void *ctx, uint64_t offset, void *buf, size_t len)
 {
@@ -1833,6 +1841,11 @@ static void apply_config(const bbc_config_t *config)
     bbc_control_set_machine(machine, bbc_config_model_id(config->machine));
     acorn_machine_destroy(s_machine);
     s_machine = machine;
+    if (s_tape_wav != nullptr) {
+        /* The old machine's WAV is gone with it. */
+        bbc_circle_file_close(s_tape_wav);
+        s_tape_wav = nullptr;
+    }
     nvram_rebase();
     s_config = *config;
     display_options();

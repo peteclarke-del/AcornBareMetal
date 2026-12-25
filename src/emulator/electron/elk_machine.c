@@ -641,6 +641,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     {
         return;
     }
+    elk_tape_motor(&m->tape, 0);
     if (kind == BBC_MACHINE_RESET_COLD)
     {
         memset(m->ram, 0, sizeof(m->ram));
