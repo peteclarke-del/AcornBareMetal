@@ -122,7 +122,11 @@ trailing dot or space, or ends in `.part`.
 `put` writes `PATH.part` and, when the sizes and the optional CRC match,
 renames the old file to `PATH.old`, the new one into place and deletes the old
 one, so a dropped transfer or a power cut leaves a whole file: the old one,
-the new one, or the old one under its `.old` name.
+the new one, or the old one under its `.old` name. At start-up the Pi looks
+through the card (four folders deep, not `config`) and puts it right: an
+`X.old` with no `X`, or with an `X` shorter than it, is renamed back to `X`;
+any other `X.old` and every `X.part` is deleted. Each restore logs
+`control: recovered X from X.old`.
 One put runs at a time. A disc image mounted in a drive, or the MMB, cannot be
 replaced, removed or renamed (error 6): eject it first. `get` of a mounted
 disc saves its pending writes first. `config/wpa_supplicant.conf` and

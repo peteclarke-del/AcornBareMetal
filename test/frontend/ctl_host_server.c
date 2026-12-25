@@ -226,6 +226,11 @@ static void serve(client_t *c)
     }
 }
 
+static void log_line(const char *line)
+{
+    fprintf(stderr, "%s\n", line);
+}
+
 int main(int argc, char **argv)
 {
     struct sockaddr_in addr;
@@ -269,6 +274,7 @@ int main(int argc, char **argv)
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;
     ctl_host_card_root(root);
+    ctl_recover_old(&ctl_host_card, NULL, log_line);
     ops.card = &ctl_host_card;
     ops.media = &ctl_host_media;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");

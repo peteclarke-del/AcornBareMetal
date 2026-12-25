@@ -440,7 +440,13 @@ static void init_once(void)
 void bbc_control_configure(const bbc_config_control_t &control,
                            const bbc_remote_settings &net)
 {
+    static int recovered;
+
     init_once();
+    if (!recovered) {
+        recovered = 1;
+        ctl_recover_old(&s_card, nullptr, bbc_circle_log_note);
+    }
     s_cfg = control;
     s_card.firmware_ok = control.firmware;
     s_net_settings = net;

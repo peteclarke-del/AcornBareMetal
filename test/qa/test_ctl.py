@@ -66,10 +66,13 @@ class Client:
 
 @unittest.skipUnless(SERVER.exists(), "build/ctl-host-server not built")
 class ControlTests(unittest.TestCase):
-    def start(self, *extra: str) -> tuple[int, pathlib.Path]:
+    def start(self, *extra: str, files: dict[str, bytes] | None = None) -> tuple[int, pathlib.Path]:
         port = free_port()
         root = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
+        for name, data in (files or {}).items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes(data)
         proc = subprocess.Popen([str(SERVER), str(port), str(root), *extra],
                                 stdout=subprocess.DEVNULL)
         self.addCleanup(self.stop, proc)
@@ -108,6 +111,24 @@ class ControlTests(unittest.TestCase):
             return reply
         c.sock.sendall(text)
         return c.line()
+
+    def test_interrupted_puts_are_recovered_at_start(self) -> None:
+        _, root = self.start(files={
+            "a/missing.old": b"old contents",        # new file never arrived
+            "a/short": b"new", "a/short.old": b"longer old file",
+            "a/kept": b"complete new file", "a/kept.old": b"old",
+            "a/half.part": b"partial",
+            "config/x.old": b"left alone",
+            "top.old": b"root file",
+        })
+        time.sleep(0.2)
+        self.assertEqual((root / "a/missing").read_bytes(), b"old contents")
+        self.assertEqual((root / "a/short").read_bytes(), b"longer old file")
+        self.assertEqual((root / "a/kept").read_bytes(), b"complete new file")
+        self.assertEqual((root / "top").read_bytes(), b"root file")
+        for gone in ("a/missing.old", "a/short.old", "a/kept.old", "a/half.part", "top.old"):
+            self.assertFalse((root / gone).exists(), gone)
+        self.assertTrue((root / "config/x.old").exists())
 
     def test_reset(self) -> None:
         port, _ = self.start()

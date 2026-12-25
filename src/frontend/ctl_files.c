@@ -555,3 +555,113 @@ const ctl_command_t ctl_files_commands[] = {
     {"rmdir", cmd_rm, 0},    {"mv", cmd_mv, 0},     {"mkdir", cmd_mkdir, 0},
     {"df", cmd_df, 0},       {"sync", cmd_sync, 0}, {"reboot", cmd_reboot, 0},
     {NULL, NULL, 0}};
+
+/* Interrupted puts -------------------------------------------------------*/
+
+#define RECOVER_DEPTH 4
+#define RECOVER_SLOTS 24
+
+typedef struct
+{
+    char name[64];
+    uint32_t size;
+    uint8_t is_dir;
+} recover_entry_t;
+
+typedef struct
+{
+    recover_entry_t e[RECOVER_SLOTS];
+    int n;
+} recover_dir_t;
+
+static int has_suffix(const char *name, const char *suffix)
+{
+    size_t n = strlen(name);
+    size_t k = strlen(suffix);
+    size_t i;
+
+    if (n <= k)
+        return 0;
+    for (i = 0; i < k; i++)
+    {
+        char c = name[n - k + i];
+
+        if ((c >= 'A' && c <= 'Z' ? c + 32 : c) != suffix[i])
+            return 0;
+    }
+    return 1;
+}
+
+static int recover_emit(void *ctx, const ctl_dirent_t *entry)
+{
+    recover_dir_t *d = ctx;
+
+    if (!entry->is_dir && !has_suffix(entry->name, ".old") &&
+        !has_suffix(entry->name, ".part"))
+        return 0;
+    if (d->n < RECOVER_SLOTS)
+    {
+        memcpy(d->e[d->n].name, entry->name, sizeof entry->name);
+        d->e[d->n].size = entry->size;
+        d->e[d->n].is_dir = entry->is_dir;
+        d->n++;
+    }
+    return 0;
+}
+
+static void recover_dir(const ctl_card_ops_t *card, void *user, const char *dir,
+                        int depth, ctl_recover_log_t log)
+{
+    static recover_dir_t found[RECOVER_DEPTH];
+    recover_dir_t *d = &found[depth];
+    char path[CTL_PATH_MAX + 1];
+    char base[CTL_PATH_MAX + 1];
+    char text[CTL_PATH_MAX + 48];
+
+    d->n = 0;
+    if (card->list(user, dir, recover_emit, d) != 0)
+        return;
+    for (int i = 0; i < d->n; i++)
+    {
+        const recover_entry_t *e = &d->e[i];
+        ctl_dirent_t have;
+        int missing;
+
+        bbc_snprintf(path, sizeof path, "%s%s%s", dir, dir[0] ? "/" : "", e->name);
+        if (e->is_dir)
+        {
+            if (depth + 1 < RECOVER_DEPTH && !(depth == 0 && strcmp(e->name, "config") == 0))
+                recover_dir(card, user, path, depth + 1, log);
+            continue;
+        }
+        if (has_suffix(e->name, ".part"))
+        {
+            (void)card->remove(user, path);
+            continue;
+        }
+        bbc_snprintf(base, sizeof base, "%s", path);
+        base[strlen(base) - 4] = '\0';
+        missing = card->stat(user, base, &have) != 0;
+        if (missing || have.size < e->size)
+        {
+            if (!missing)
+                (void)card->remove(user, base);
+            if (card->rename(user, path, base) == 0 && log != NULL)
+            {
+                bbc_snprintf(text, sizeof text, "control: recovered %s from %s", base, path);
+                log(text);
+            }
+        }
+        else
+        {
+            (void)card->remove(user, path);
+        }
+    }
+}
+
+void ctl_recover_old(const ctl_card_ops_t *card, void *user, ctl_recover_log_t log)
+{
+    if (card != NULL && card->list != NULL && card->stat != NULL &&
+        card->rename != NULL && card->remove != NULL)
+        recover_dir(card, user, "", 0, log);
+}
