@@ -40,7 +40,9 @@ or the `ACORN_PASSWORD` environment variable, VS Code asks for it.
 
 Symbols come from ld65 `--dbgfile` files (labels and source lines), ld65 `-Ln`
 label files, and plain files with `name = &1900` lines. A label in a sideways
-ROM bank carries `bank=N` in the plain format.
+ROM bank carries `bank=N` in the plain format. BeebAsm's `-labels` file (or
+the `-d` listing saved to a file) gives labels only: BeebAsm writes no source
+file or line data.
 
 ### Launch
 

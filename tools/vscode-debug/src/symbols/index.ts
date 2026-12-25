@@ -103,11 +103,15 @@ export class Symbols {
   }
 }
 
+import { isBeebAsm, parseBeebAsm } from "./beebasm.js";
 import { parseCc65Debug, parseCc65Labels } from "./cc65.js";
 import { parsePlain } from "./plain.js";
 
 /** Read a symbol file's text; the format follows from its content. */
 export function parseSymbols(text: string): Symbols {
+  if (isBeebAsm(text)) {
+    return parseBeebAsm(text);
+  }
   if (/^version\s+major=/m.test(text)) {
     return parseCc65Debug(text);
   }

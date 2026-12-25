@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 
+import { parseBeebAsm } from "../src/symbols/beebasm.js";
 import { Symbols, parseSymbols } from "../src/symbols/index.js";
 
 function sample(name: string): string {
@@ -31,6 +32,18 @@ describe("symbols", () => {
     const s = parseSymbols(sample("game.lbl"));
     assert.equal(s.labels.length, 3);
     assert.equal(s.byName("done")?.addr, 0xc005);
+  });
+
+  it("reads BeebAsm label dumps", () => {
+    const s = parseSymbols(sample("game.beebasm"));
+    assert.equal(s.byName(".start")?.addr, 0x2000);
+    assert.equal(s.byName("._0.inner")?.addr, 0x2001);
+    const listing = "start  2000  NOP\n[{'end':8198L,'big':70000L,'start':8192L}]\n";
+    const skipped: string[] = [];
+    const t = parseBeebAsm(listing, skipped);
+    assert.equal(t.labels.length, 2);
+    assert.deepEqual(skipped, ["big"]);
+    assert.equal(parseSymbols(listing).byName("end")?.addr, 8198);
   });
 
   it("reads plain files", () => {
