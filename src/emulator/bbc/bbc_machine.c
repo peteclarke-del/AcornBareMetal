@@ -683,9 +683,8 @@ static void master_fred_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 
         if (m->abr[cart] != 0u)
         {
-            bbc_machine_set_slot_lock(
-                m, m->abr[cart] - 1 + (int)((addr >> 1) & 1u),
-                (int)(addr & 1u));
+            bbc_slot_lock(m, m->abr[cart] - 1 + (int)((addr >> 1) & 1u),
+                          (int)(addr & 1u));
         }
     }
     if ((m->acccon & 0x20u) != 0u && addr >= 0xFCFCu && addr <= 0xFCFEu)
@@ -703,8 +702,8 @@ static void master_fred_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
         }
         else
         {
-            bbc_machine_set_slot_lock(m, q->first - 1, addr == 0xFCFEu);
-            bbc_machine_set_slot_lock(m, q->first, addr == 0xFCFEu);
+            bbc_slot_lock(m, q->first - 1, addr == 0xFCFEu);
+            bbc_slot_lock(m, q->first, addr == 0xFCFEu);
         }
     }
 }
@@ -1140,13 +1139,11 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
                 memset(machine->slots[i], 0, BBC_MACHINE_ROM_SIZE);
             }
         }
-        for (i = 0; i < 2; i++)
+        for (i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
         {
-            if (machine->abr[i] != 0u)
-            {
-                bbc_machine_set_slot_lock(machine, machine->abr[i] - 1, 0);
-                bbc_machine_set_slot_lock(machine, machine->abr[i], 0);
-            }
+            /* Lock registers do not survive power off; a switch does. */
+            bbc_slot_lock(machine, (int)i,
+                          (machine->lock_on & (1u << i)) != 0u);
         }
         for (i = 0; i < 2; i++)
         {
@@ -1159,8 +1156,6 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
                 {
                     memset(q->store, 0, AQR_SIZE);
                 }
-                bbc_machine_set_slot_lock(machine, q->first - 1, 0);
-                bbc_machine_set_slot_lock(machine, q->first, 0);
                 aqr_load(q, machine->slots[q->first - 1]);
             }
         }

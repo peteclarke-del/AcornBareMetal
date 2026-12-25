@@ -350,23 +350,32 @@ static int has_usage(const unsigned char keys[6], unsigned char usage)
 
 /* The banks are compared with the last copy saved to the card about every
  * WRITE_BACK_FIELDS, so a save follows a change by at most that long. */
-#define NVRAM_MAX 0x90000u
-
-static uint8_t s_nv_now[NVRAM_MAX];
-static uint8_t s_nv_saved[NVRAM_MAX];
+static uint8_t *s_nv_now;
+static uint8_t *s_nv_saved;
+static size_t s_nv_cap;
 static size_t s_nv_size;
 static unsigned s_nv_poll;
 
-/* Take the machine's banks as already saved. */
+/* Take the machine's banks as already saved. The buffers are sized to the
+ * banks fitted: an AQR alone holds 256K. */
 static void nvram_rebase(void)
 {
-    s_nv_size = s_machine != nullptr
-                    ? acorn_machine_nv_read(s_machine, s_nv_saved, NVRAM_MAX)
-                    : 0;
-    if (s_nv_size > NVRAM_MAX) {
-        s_nv_size = 0;
-    }
+    size_t need = s_machine != nullptr
+                      ? acorn_machine_nv_read(s_machine, nullptr, 0)
+                      : 0;
+
+    s_nv_size = 0;
     s_nv_poll = 0;
+    if (need > s_nv_cap) {
+        free(s_nv_now);
+        free(s_nv_saved);
+        s_nv_now = static_cast<uint8_t *>(malloc(need));
+        s_nv_saved = static_cast<uint8_t *>(malloc(need));
+        s_nv_cap = s_nv_now != nullptr && s_nv_saved != nullptr ? need : 0;
+    }
+    if (need != 0 && need <= s_nv_cap) {
+        s_nv_size = acorn_machine_nv_read(s_machine, s_nv_saved, s_nv_cap);
+    }
 }
 
 /* Write the banks if they changed. A failed save is tried again at the next
@@ -376,7 +385,7 @@ static int flush_nvram(void)
     char path[BBC_CONFIG_PATH_MAX];
 
     if (s_nv_size == 0 || s_machine == nullptr ||
-        acorn_machine_nv_read(s_machine, s_nv_now, NVRAM_MAX) != s_nv_size) {
+        acorn_machine_nv_read(s_machine, s_nv_now, s_nv_cap) != s_nv_size) {
         return 0;
     }
     if (memcmp(s_nv_now, s_nv_saved, s_nv_size) == 0) {

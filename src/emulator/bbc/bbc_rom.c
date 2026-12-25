@@ -128,12 +128,9 @@ void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot)
     machine->slot_kind[slot] = SLOT_RAM;
 }
 
-void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked)
+/* Lock or release a RAM bank, as a lock register does. */
+void bbc_slot_lock(bbc_machine_t *machine, int slot, int locked)
 {
-    if (machine == NULL || !valid_slot(slot))
-    {
-        return;
-    }
     if ((machine->slot_kind[slot] == SLOT_RAM ||
          machine->slot_kind[slot] == SLOT_RAM_AQR) &&
         locked != 0)
@@ -147,6 +144,25 @@ void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked)
                     aqr_has(&machine->aqr[1], slot) != 0
                 ? SLOT_RAM_AQR
                 : SLOT_RAM;
+    }
+}
+
+/* A write-protect switch: the bank starts locked and a cold reset puts it
+ * back. */
+void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked)
+{
+    if (machine == NULL || !valid_slot(slot))
+    {
+        return;
+    }
+    bbc_slot_lock(machine, slot, locked);
+    if (locked != 0)
+    {
+        machine->lock_on |= (uint16_t)(1u << slot);
+    }
+    else
+    {
+        machine->lock_on &= (uint16_t)~(1u << slot);
     }
 }
 

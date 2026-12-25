@@ -1,0 +1,22 @@
+# abr on the Master 128 (slot 1) with the write-protect link set: banks 0 and 1 take no write, before and after a cold reset, while the fixed RAM banks 4 to 7 do.
+id: boards.master_abr_slot1_wp
+tags: board, ram, sideways, master, cartridge
+model: master128
+requires: master128_system_rom, synthetic_bank_probe_rom
+timeout_fields: 4000
+profile: cart1=abr:wp slots=8:synthetic_bank_probe_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*PROBE"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0xF0,0x00,0xF0,0x00,0x00,0x00,0x5A
+  reset cold
+  run_until_text ">"
+  type "*PROBE"
+  press RETURN
+  run_fields 200
+  expect_mem addr=0x70 bytes=0xF0,0x00,0xF0,0x00,0x00,0x00,0x5A,0x00,0x00

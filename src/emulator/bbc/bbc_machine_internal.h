@@ -60,6 +60,7 @@ struct bbc_machine
     int xmode;  /* 0 board off, 1 &3000 up, 2 whole 32K */
     uint8_t xram[BASE_RAM_SIZE];
     uint16_t slot_nv; /* banks whose RAM survives a cold reset */
+    uint16_t lock_on; /* banks write protected at power on */
     uint8_t abr[2];   /* first bank of the ABR in each Master slot, plus 1 */
     aqr_t aqr[2];     /* the AQR in each Master slot */
     uint8_t stub[STUB_SIZE];
@@ -247,6 +248,9 @@ static inline int display_shadow(const bbc_machine_t *m)
     }
     return m->model == BBC_MODEL_BPLUS && (m->acccon & 0x80u) != 0u;
 }
+
+/* Lock or release a RAM bank (bbc_rom.c). */
+void bbc_slot_lock(bbc_machine_t *machine, int slot, int locked);
 
 static inline int valid_slot(int slot)
 {
