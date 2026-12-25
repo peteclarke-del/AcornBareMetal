@@ -313,3 +313,142 @@ menu switches between them.
   and 15 like any other ROM. The ElkSD128 (one or the other) has 128 KB of
   RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
   7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
+
+## Display, notices and the network
+
+- Picture size ("Picture size" on the Display page, `picture = 4:3`,
+  `stretch` or `whole` in `config/acorn.ini`) sets how the picture fills the
+  HDMI screen. 4:3 is the largest whole multiple of 640x512 that fits.
+  Whole numbers scales each axis by its own whole multiple and so changes the
+  shape. Stretch fills the screen with nearest-neighbour sampling. The remote
+  display always sends the 640x512 canvas and the viewer scales it.
+- Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
+  `strong`, off by default) darken the lower half of each source line's rows
+  on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
+  rows per scanline: a 50 Hz mode with doubled lines, or any picture at a
+  scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
+  scanlines and the second is the dark one, so it has scanlines at 720p too.
+  At one row per scanline they do nothing. The remote display is not affected.
+- A board too slow to hold 50 Hz with an option on does not use it: the
+  picture falls back to 4:3 and scanlines to off, and one line says so in
+  `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
+  a faster Pi. See "Display options and boards" below for which board needs
+  what.
+- `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
+  emulator treat the board as that one when it decides which display options
+  it can offer. It is a test setting and is not on any menu page.
+- The keyboard overlay ("Keyboard overlay" on the Display page, `keyboard =
+  on`, off by default) lets Scroll Lock, on a USB keyboard or from a remote
+  viewer, show the running machine's keyboard over the picture, each key with
+  the USB keyboard key that presses it, from the live USB key map (the first
+  key that sends it; Shift and Ctrl are fixed labels). A viewer maps by
+  character, so its keys can differ from the labels. Any key closes it and is not
+  passed to the machine. The machine keeps running; the picture under the
+  overlay is not redrawn until it closes.
+- The boot screen is a text-art owl with one status line under it, shown
+  from the moment the screen starts until the machine runs, and for at least
+  four seconds so a display has time to lock on. Console text
+  while it is up (the board line, reading settings, building the machine,
+  loading discs) replaces the status line. A card with no live machine, and
+  any error that stops the boot, still get the plain text console.
+- Notices are the short messages about a remote viewer or control client
+  arriving or leaving, discs and the MMC card being saved, the network
+  coming up, and the like. Each belongs to a kind, and the Notices page under
+  Display and remote sets each kind to Show (a line over the bottom of the
+  picture for four seconds, and in ACORN.LOG), Log only (ACORN.LOG alone) or
+  Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
+  `config/acorn.ini`. Viewer, control, disc and network notices show by
+  default; card, menu, timing, keyboard and machine notices are logged only.
+  Errors are always shown. The serial console still prints every line.
+- The frame rate counter ("FPS counter" in the menu, `fps = on` in
+  `config/acorn.ini`) shows the frames presented in the last second at the
+  top right of the picture, such as `50.0`, on HDMI and on the remote
+  display. It turns red for a second in which a field was late. It is drawn
+  over the output after the machine has run, so the emulated machine and the
+  scenarios never see it.
+- The Pi can run headless as a remote machine: a VNC server over Ethernet
+  or Wi-Fi shows the screen and takes the keyboard and pasted text. Core 3
+  encodes the updates, so a viewer does not disturb the 50 Hz machine. One
+  viewer is served at a time; a new one takes over from the one connected,
+  once it has passed the password check when one is set.
+- A control port (off by default, password protected) lets a client on the
+  network stop the machine, step it, set breakpoints and watchpoints, and read
+  and write registers and memory, move files on the SD card, and load or
+  read back a BBC BASIC program as text. A command line client and a VS Code
+  debugger extension (`tools/vscode-debug`) use it; see
+  [docs/control.md](control.md).
+- MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
+  card on the user port, which serves a `BEEB.MMB` container through a
+  generated FAT32 volume. The scenario harness mounts one with `insert mmc`;
+  `tools/make_mmb.py` builds a container from `.ssd` images. On the Pi the
+  container stays on the SD card, is read a disc at a time and has its
+  changes written back in place (see [MMFS](#mmfs)).
+- A scenario test harness runs the same C engine on the host and in the Pi
+  image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
+  720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
+  timers.
+
+## Supported boards
+
+One card boots every supported board. The firmware picks the kernel from
+the section of `config.txt` for the board it finds, and the kernel then
+reads the board model, revision, SoC, RAM and top ARM clock from the
+firmware. It prints them as a `board:` line on the serial port and the
+screen at start-up, shows the model, RAM and clock at the foot of the F11
+menu, and tags the statistics line with the Pi family.
+
+| Board | Kernel | Ethernet for the remote display | USB host |
+| --- | --- | --- | --- |
+| Pi 3B+ | `kernel8.img` | LAN7800, on USB | DWC2 |
+| Pi 4 (2, 4, 8 GB) and 400 | `kernel8-rpi4.img` | BCM54213 (GENET), on the board | xHCI |
+| Pi 5 and 500 | `kernel_2712.img` | MACB, on the board | xHCI through the RP1 |
+
+Circle picks the Ethernet driver for the board, so the remote display needs
+no setting. The boards' Wi-Fi works as the link too (see
+[docs/network.md](network.md)). Circle's HDMI sound drives HDMI0 only, the connector beside the
+USB-C power socket on the Pi 4, so use that one. The picture is drawn
+straight into the 16-bit frame buffer the firmware gives, at whatever size
+it grants, and timed by the emulator's own 50 Hz clock, so it needs neither
+the frame buffer's palette, page flipping nor vertical sync.
+
+### Display options and boards
+
+Options that cost emulation time are offered only on a board that can still
+make every 20 ms field with them on. The Display page greys a row the board
+cannot hold and says why; a saved `acorn.ini` that asks for more falls back
+to 4:3 and no scanlines at boot and at Apply, logs one line, and keeps its
+keys, so the same card works in a faster Pi. The figures behind this are in
+[docs/architecture.md](architecture.md), "Cost of the display options".
+
+| Option | Zero 2 W | Pi 3A+, 3B, 3B+ | Pi 4, 400, CM4 | Pi 5, 500, CM5 |
+| --- | --- | --- | --- | --- |
+| Picture 4:3 | yes | yes | yes | yes |
+| Picture whole numbers, stretch | no | no | yes | yes |
+| Scanlines | no | yes (not a 3B at 1.2 GHz) | yes | yes |
+| Stretch with scanlines | no | no | yes | yes |
+| FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
+| Control port | yes | yes | yes | yes |
+
+The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
+running below its usual clock counts for less. A board the firmware does not
+identify counts as a Zero 2 W. The remote display ignores both options. The
+FPS counter costs 0.4%, the keyboard overlay and notices draw only text while
+shown, and the armed control port costs 4.9% more than an idle one, so none
+of those is held back.
+
+Tested so far:
+
+- All three kernels build without warnings, and `make unit` and
+  `make test-qa` pass.
+- The Pi 4 kernel starts in QEMU's `raspi4b` (`make qemu-pi4`) and reports a
+  Pi 4 Model B with the BCM2711. QEMU's Pi 4 has no USB or SD controller the
+  kernel can use, so nothing beyond the start-up runs there.
+- The Pi 3 kernel runs the whole machine, menu and remote display in QEMU's
+  `raspi3b` (`make qemu-menu`, `make qemu-vnc`).
+
+Not tested on a board: the Pi 4 and the Pi 5 or 500 picture, sound, USB
+keyboard, SD card, Ethernet and clock; the Pi 5's 50 Hz output (Circle's Pi 5
+frame buffer is limited and the firmware may choose its own display mode,
+which would leave the picture at the display's refresh rate); and the
+`[pi500]` and `[pi5]` filters picking `kernel_2712.img` on a Pi 500. Circle
+lists the Pi 500 as untested.
