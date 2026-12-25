@@ -202,9 +202,14 @@ int tube_ula_para_irq(const tube_ula_t *u)
            ((c & TUBE_CTRL_J) && fifo_count(&u->h2p[3]));
 }
 
+int tube_ula_para_nmi_level(const tube_ula_t *u)
+{
+    return (ctrl_of(u) & TUBE_CTRL_M) && nmi_cond(u);
+}
+
 int tube_ula_para_nmi(tube_ula_t *u)
 {
-    int now = (ctrl_of(u) & TUBE_CTRL_M) && nmi_cond(u);
+    int now = tube_ula_para_nmi_level(u);
     int edge = now && !u->nmi_prev;
 
     u->nmi_prev = (uint8_t)now;

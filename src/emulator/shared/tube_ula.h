@@ -62,6 +62,7 @@ uint8_t tube_ula_para_read(tube_ula_t *u, unsigned reg);
 void tube_ula_para_write(tube_ula_t *u, unsigned reg, uint8_t value);
 int tube_ula_para_irq(const tube_ula_t *u);       /* I with reg 1, J with reg 4 */
 int tube_ula_para_nmi(tube_ula_t *u);             /* rising edge, consumed */
+int tube_ula_para_nmi_level(const tube_ula_t *u); /* the line itself */
 int tube_ula_para_reset(const tube_ula_t *u);     /* P is set */
 unsigned tube_ula_para_reset_gen(const tube_ula_t *u);
 
