@@ -735,10 +735,16 @@ sound and filing systems while the coprocessor runs a language or program.
 The external 1 MHz bus exposes:
 
 - FRED: `&FC00-&FCFF`, decoded by NPGFC.
-- JIM: `&FD00-&FDFF`, decoded by NPGFD. `&FCFF` is the JIM paging register; it
-  makes the 256-byte JIM window address up to 64 KB of paged memory.
+- JIM: `&FD00-&FDFF`, decoded by NPGFD. `&FCFE` (high) and `&FCFF` (low) hold
+  the JIM page, which makes the 256-byte window address up to 64K pages
+  (16 MB); `&FCFD` holds a device select that devices may read.
 - IRQ and NMI lines, reset, read/write, 1 MHz clock and two address lines for
   the page selects.
+
+`src/emulator/shared/bus1m.c` is the registry. A device lists the FRED
+addresses and JIM pages it answers; the registry refuses an overlap, routes
+accesses, and answers the paging registers once any device is fitted. The BBC
+range reaches it for `&FC00-&FDFF` (on the Master only when IFJ is clear).
 
 Bus devices are accessed through a 1 MHz-cycle model with wait states. The bus
 can raise IRQ and NMI. It can also feed the audio input.

@@ -1,0 +1,153 @@
+#include "bus1m.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+typedef struct
+{
+    uint8_t reg[16];
+    unsigned last_addr;
+    int runs, resets, cold_resets, irq;
+} dev_t;
+
+static uint8_t dev_read(void *ctx, unsigned addr, uint64_t now, int effects)
+{
+    dev_t *d = (dev_t *)ctx;
+
+    (void)now;
+    (void)effects;
+    d->last_addr = addr;
+    return d->reg[addr & 15u];
+}
+
+static void dev_write(void *ctx, unsigned addr, uint8_t v, uint64_t now)
+{
+    dev_t *d = (dev_t *)ctx;
+
+    (void)now;
+    d->last_addr = addr;
+    d->reg[addr & 15u] = v;
+}
+
+static void dev_run(void *ctx, uint64_t now)
+{
+    (void)now;
+    ((dev_t *)ctx)->runs++;
+}
+
+static int dev_irq(void *ctx, uint64_t now)
+{
+    (void)now;
+    return ((dev_t *)ctx)->irq;
+}
+
+static void dev_reset(void *ctx, int cold)
+{
+    ((dev_t *)ctx)->resets++;
+    ((dev_t *)ctx)->cold_resets += cold;
+}
+
+static bus1m_device_t fred(dev_t *d, unsigned lo, unsigned hi)
+{
+    bus1m_device_t v;
+
+    memset(&v, 0, sizeof v);
+    v.id = "test";
+    v.fred_lo = lo;
+    v.fred_hi = hi;
+    v.read = dev_read;
+    v.write = dev_write;
+    v.run = dev_run;
+    v.irq = dev_irq;
+    v.reset = dev_reset;
+    v.ctx = d;
+    return v;
+}
+
+static bus1m_device_t jim(dev_t *d, unsigned lo, unsigned hi)
+{
+    bus1m_device_t v = fred(d, 0, 0);
+
+    v.jim = 1;
+    v.jim_lo = lo;
+    v.jim_hi = hi;
+    return v;
+}
+
+int main(void)
+{
+    bus1m_t *b = bus1m_create(BUS1M_WIDE);
+    dev_t a, c, j;
+    bus1m_device_t da, dc, dj;
+    uint8_t v = 0;
+
+    memset(&a, 0, sizeof a);
+    memset(&c, 0, sizeof c);
+    memset(&j, 0, sizeof j);
+    da = fred(&a, 0xFC40u, 0xFC44u);
+    dc = fred(&c, 0xFC44u, 0xFC48u);
+    CHECK(bus1m_add(b, &da) == 0);
+    CHECK(bus1m_add(b, &dc) == -1);          /* overlaps */
+    dc = fred(&c, 0xFC20u, 0xFC3Fu);
+    CHECK(bus1m_add(b, &dc) == 1);
+    dj = jim(&j, 0x0000u, 0x0FFFu);
+    CHECK(bus1m_add(b, &dj) == 2);
+    dj = jim(&j, 0x0800u, 0x1000u);
+    CHECK(bus1m_add(b, &dj) == -1);          /* page overlap */
+
+    /* FRED reads and writes reach the device with the full address. */
+    a.reg[1] = 0x5a;
+    CHECK(bus1m_read(b, 0xFC41u, 0, 1, &v) == 1 && v == 0x5a);
+    CHECK(bus1m_write(b, 0xFC42u, 0x77, 0) == 1 && a.reg[2] == 0x77);
+    CHECK(a.last_addr == 0xFC42u);
+    CHECK(bus1m_read(b, 0xFC10u, 0, 1, &v) == 0);   /* nobody there */
+    CHECK(bus1m_read(b, 0xFB00u, 0, 1, &v) == 0);
+
+    /* The paging registers hold what is written and select the JIM page. */
+    CHECK(bus1m_write(b, 0xFCFEu, 0x01, 0) == 1);
+    CHECK(bus1m_write(b, 0xFCFFu, 0x23, 0) == 1);
+    CHECK(bus1m_jim_page(b) == 0x0123u);
+    CHECK(bus1m_read(b, 0xFCFFu, 0, 1, &v) == 1 && v == 0x23);
+    CHECK(bus1m_write(b, 0xFCFDu, 0xd1, 0) == 1 && bus1m_device_select(b) == 0xd1);
+    CHECK(bus1m_write(b, 0xFD05u, 9, 0) == 1);
+    CHECK(j.last_addr == (BUS1M_JIM | (0x0123u << 8) | 5u));
+    CHECK(bus1m_read(b, 0xFD05u, 0, 1, &v) == 1 && v == 9);
+
+    /* A page nobody holds is not claimed. */
+    bus1m_write(b, 0xFCFEu, 0x40, 0);
+    CHECK(bus1m_read(b, 0xFD00u, 0, 1, &v) == 0);
+    CHECK(bus1m_write(b, 0xFD00u, 1, 0) == 0);
+
+    /* Run, interrupt and reset reach every device. */
+    bus1m_run(b, 100);
+    CHECK(a.runs == 1 && c.runs == 1 && j.runs == 1);
+    CHECK(bus1m_irq(b, 0) == 0);
+    c.irq = 1;
+    CHECK(bus1m_irq(b, 0) == 1);
+    bus1m_reset(b, 1);
+    CHECK(a.cold_resets == 1 && bus1m_jim_page(b) == 0);
+    bus1m_reset(b, 0);
+    CHECK(a.resets == 2 && a.cold_resets == 1);
+    bus1m_destroy(b);
+
+    /* The narrow window passes only the recalled addresses. */
+    b = bus1m_create(BUS1M_AP5_NARROW);
+    da = fred(&a, 0xFC40u, 0xFC44u);
+    CHECK(bus1m_add(b, &da) == -1);
+    da = fred(&a, 0xFC80u, 0xFC8Fu);
+    CHECK(bus1m_add(b, &da) == 0);
+    dj = jim(&j, 0, 0xff);
+    CHECK(bus1m_add(b, &dj) == -1);          /* needs &FCFD and &FCFE */
+    bus1m_destroy(b);
+
+    if (failures) {
+        fprintf(stderr, "%d failures\n", failures);
+        return 1;
+    }
+    puts("bus1m: ok");
+    return 0;
+}

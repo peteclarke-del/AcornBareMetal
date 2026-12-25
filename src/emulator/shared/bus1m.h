@@ -1,0 +1,58 @@
+#ifndef BUS1M_H
+#define BUS1M_H
+
+#include <stdint.h>
+
+/* The 1 MHz bus: FRED at &FC00 to &FCFF and JIM at &FD00 to &FDFF. Devices
+ * register the FRED addresses they answer and, for JIM, the pages. The JIM
+ * page is held in &FCFE (high) and &FCFF (low); &FCFD is the device select
+ * and is stored for the devices to read. */
+
+#define BUS1M_WIDE 0
+#define BUS1M_AP5_NARROW 1
+
+#define BUS1M_MAX_DEVICES 8
+
+/* The address a device sees for a JIM access: this bit, the page and the
+ * offset in the window. */
+#define BUS1M_JIM 0x1000000u
+
+typedef struct bus1m_device
+{
+    const char *id;
+    unsigned fred_lo, fred_hi;   /* &FC00 to &FCFF, inclusive; 0, 0 for none */
+    int jim;                     /* answers the JIM pages below */
+    unsigned jim_lo, jim_hi;     /* pages, inclusive */
+    /* effects is 0 for a debugger peek. */
+    uint8_t (*read)(void *ctx, unsigned addr, uint64_t now, int effects);
+    void (*write)(void *ctx, unsigned addr, uint8_t value, uint64_t now);
+    void (*run)(void *ctx, uint64_t now);
+    int (*irq)(void *ctx, uint64_t now);
+    void (*reset)(void *ctx, int cold);
+    void (*destroy)(void *ctx);  /* called by bus1m_destroy; may be NULL */
+    void *ctx;
+} bus1m_device_t;
+
+typedef struct bus1m bus1m_t;
+
+bus1m_t *bus1m_create(unsigned window_kind);
+void bus1m_destroy(bus1m_t *b);
+
+/* Returns the device's index, or -1 when it overlaps one already added or
+ * lies outside the window. */
+int bus1m_add(bus1m_t *b, const bus1m_device_t *dev);
+int bus1m_count(const bus1m_t *b);
+
+/* Returns 1 when a device or a paging register answered. */
+int bus1m_read(bus1m_t *b, uint16_t addr, uint64_t now, int effects,
+               uint8_t *value);
+int bus1m_write(bus1m_t *b, uint16_t addr, uint8_t value, uint64_t now);
+
+void bus1m_run(bus1m_t *b, uint64_t now);
+int bus1m_irq(bus1m_t *b, uint64_t now);
+void bus1m_reset(bus1m_t *b, int cold);
+
+unsigned bus1m_jim_page(const bus1m_t *b);
+unsigned bus1m_device_select(const bus1m_t *b);
+
+#endif
