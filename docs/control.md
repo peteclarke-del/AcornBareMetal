@@ -81,11 +81,12 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `status` | State (`running` or `paused`), PC, field count. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |
 | `peek`, `poke` | Memory by space: `ram:`, `shadow:`, `andy:`, `hazel:`, `mos:`, `io:` (read only, no side effects), `romN:`, `@N:` (sideways slot N). |
-| `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
-| `trace on\|off`, `trace get [N]` | Record every executed instruction in a ring of 1024 (this arms the slower debug loop; keep it off otherwise). `get` returns the last N (up to 256), oldest first, as `PC A X Y S P ROM` hex lines. |
-| `pause`, `resume`, `step [N]`, `stepover`, `stepout`, `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
+| `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run`, `wait [MS]` | Run control. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes. |
+| `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. |
+| `shot FILE` | Save the screen; the Pi image does not provide it and answers with an error. |
+| `ping`, `quit`, `events on\|off` | Test the link, close it, and switch the `! stopped` and `! resumed` events on or off. |
 | `eval EXPR`, `dis ADDR [N]` | Evaluate a condition expression; disassemble. |
 
 Conditions use `A X Y S PC P ROM` (ROM is the sideways slot paged at &8000), `@ADDR`, numbers (bare digits are hex, `#` is
