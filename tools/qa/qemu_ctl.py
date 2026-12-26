@@ -277,7 +277,7 @@ def media(port: int, scratch: pathlib.Path) -> None:
 def joystick(ctl: Ctl) -> None:
     """A stick given to the control port reads back through ADVAL."""
     expect("joy", ctl.ask("joy 1 32767 -32768 1") == "ok")
-    expect("typing", ctl.ask("basic type PRINT ADVAL(1);\":\";ADVAL(2);\":\";ADVAL(0)") == "ok")
+    expect("typing", ctl.ask("basic type PRINT ADVAL(1);\":\";ADVAL(2);\":\";ADVAL(0)AND3") == "ok")
     seen = ""
     for _ in range(20):
         time.sleep(1)
