@@ -864,14 +864,20 @@ CPU_SUITE_BIN := $(BUILD_DIR)/cpu-suite
 CPU_TEST_DIR := $(BUILD_DIR)/cpu-tests
 
 # Dormann and Harte conformance sets, fetched on first use. See
-# docs/cpu-accuracy.md. Prints a skip when the data cannot be fetched.
+# docs/cpu-accuracy.md. Prints a skip when the data cannot be fetched. The
+# Harte sets run a sample of the opcodes; cpu-tests-full runs all of them.
 cpu-tests: $(CPU_SUITE_BIN)
 	-python3 tools/cpu/fetch.py klaus
 	-python3 tools/cpu/fetch.py decimal
 	-python3 tools/cpu/fetch.py interrupt
 	-python3 tools/cpu/fetch.py extended
+	-for set in 6502 synertek65c02 wdc65c02; do python3 tools/cpu/fetch.py harte $$set; done
 	$(CPU_SUITE_BIN) $(CPU_TEST_DIR)
 
-$(CPU_SUITE_BIN): test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c Makefile
+cpu-tests-full: $(CPU_SUITE_BIN)
+	-for set in 6502 synertek65c02 wdc65c02; do python3 tools/cpu/fetch.py harte $$set --all; done
+	$(CPU_SUITE_BIN) $(CPU_TEST_DIR) -v
+
+$(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)

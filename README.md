@@ -188,6 +188,7 @@ Host builds need a C17 compiler and Python 3; the Pi kernels need an
 
 ```sh
 make unit            # unit tests
+make cpu-tests       # Dormann and Harte CPU conformance suites
 make fixtures        # open test ROMs, then:
 make scenarios       # machine scenarios on the host
 make test-qa         # Python tests for the runner and the card tools

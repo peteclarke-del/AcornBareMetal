@@ -17,17 +17,19 @@
 #include <qe6502/qe6502.h>
 
 #include "acorn_cpu.h"
+#include "json_mini.h"
 
 typedef struct {
     const char *name;
     uint8_t model;
     const char *machines;
+    const char *harte; /* SingleStepTests set that matches the model */
 } cpu_model_t;
 
 static const cpu_model_t k_models[] = {
-    { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)" },
-    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)" },
-    { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102" },
+    { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)", "6502" },
+    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02" },
+    { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102", "wdc65c02" },
 };
 #define N_MODELS (sizeof(k_models) / sizeof(k_models[0]))
 
@@ -275,9 +277,375 @@ static void extended_nobit_run(const char *dir, const cpu_model_t *m)
     }
 }
 
+/* Single-step tests: one instruction per case, with the registers, RAM and
+ * every bus cycle before and after. The files come from harte.git.
+ *
+ * Differences from the reference that are understood are listed by
+ * known_why; they are printed as such and do not fail the run. */
+static const char k_jam[] =
+    "the reference runs on after a JAM; the core halts, as the part does";
+static const char k_undef[] =
+    "undefined opcode: the core follows the 65C12 table (1-byte NOP), the "
+    "reference a longer NOP";
+static const char k_decimal[] =
+    "decimal-mode extra cycle: same length, the dummy read address differs";
+
+static const char *known_why(const char *set, unsigned op)
+{
+    if (strcmp(set, "6502") == 0 && (op & 0x0Fu) == 2 &&
+        op != 0x82 && op != 0xA2 && op != 0xC2 && op != 0xE2) {
+        return k_jam;
+    }
+    if (strcmp(set, "synertek65c02") == 0) {
+        if ((op & 0x0Fu) == 0x07 || (op & 0x0Fu) == 0x0F || op == 0x5C ||
+            op == 0xCB || op == 0xDB) {
+            return k_undef;
+        }
+        if (op == 0x69) {
+            return k_decimal;
+        }
+    }
+    return NULL;
+}
+
+typedef struct {
+    uint16_t addr;
+    uint8_t value;
+    uint8_t write;
+    uint8_t any;
+} cycle_t;
+
+typedef struct {
+    uint16_t pc;
+    uint8_t s, a, x, y, p;
+    int nram;
+    struct { uint16_t addr; uint8_t value; } ram[64];
+} cpu_state_t;
+
+/* The default run takes every SAMPLE_STRIDE-th opcode; fetch.py fetches the
+ * same ones. */
+enum { MAX_CYCLES = 16, SAMPLE_STRIDE = 7 };
+
+typedef struct {
+    cpu_state_t init, fin;
+    cycle_t cycles[MAX_CYCLES];
+    int ncycles;
+} step_test_t;
+
+static void parse_state(jp_t *j, cpu_state_t *st)
+{
+    char key[16];
+
+    st->nram = 0;
+    jp_need(j, '{');
+    while (!j->bad && !jp_eat(j, '}')) {
+        jp_str(j, key, sizeof(key));
+        jp_need(j, ':');
+        if (strcmp(key, "pc") == 0) {
+            st->pc = (uint16_t)jp_int(j);
+        } else if (strcmp(key, "s") == 0) {
+            st->s = (uint8_t)jp_int(j);
+        } else if (strcmp(key, "a") == 0) {
+            st->a = (uint8_t)jp_int(j);
+        } else if (strcmp(key, "x") == 0) {
+            st->x = (uint8_t)jp_int(j);
+        } else if (strcmp(key, "y") == 0) {
+            st->y = (uint8_t)jp_int(j);
+        } else if (strcmp(key, "p") == 0) {
+            st->p = (uint8_t)jp_int(j);
+        } else if (strcmp(key, "ram") == 0) {
+            jp_need(j, '[');
+            while (!j->bad && !jp_eat(j, ']')) {
+                long a;
+                long v;
+
+                jp_need(j, '[');
+                a = jp_int(j);
+                jp_need(j, ',');
+                v = jp_int(j);
+                jp_need(j, ']');
+                if (st->nram < 64) {
+                    st->ram[st->nram].addr = (uint16_t)a;
+                    st->ram[st->nram].value = (uint8_t)v;
+                    st->nram++;
+                }
+                jp_eat(j, ',');
+            }
+        } else {
+            jp_skip(j);
+        }
+        jp_eat(j, ',');
+    }
+}
+
+static void parse_cycles(jp_t *j, step_test_t *t)
+{
+    t->ncycles = 0;
+    jp_need(j, '[');
+    while (!j->bad && !jp_eat(j, ']')) {
+        char kind[8];
+        long a;
+        long v;
+
+        jp_need(j, '[');
+        a = jp_int(j);
+        jp_need(j, ',');
+        jp_ws(j);
+        if (j->p < j->end && *j->p == 'n') {
+            jp_skip(j); /* null: the reference leaves the value open */
+            v = -1;
+        } else {
+            v = jp_int(j);
+        }
+        jp_need(j, ',');
+        jp_str(j, kind, sizeof(kind));
+        jp_need(j, ']');
+        if (t->ncycles < MAX_CYCLES) {
+            t->cycles[t->ncycles].addr = (uint16_t)a;
+            t->cycles[t->ncycles].value = (uint8_t)v;
+            t->cycles[t->ncycles].any = v < 0;
+            t->cycles[t->ncycles].write = kind[0] == 'w';
+            t->ncycles++;
+        }
+        jp_eat(j, ',');
+    }
+}
+
+static void parse_test(jp_t *j, step_test_t *t)
+{
+    char key[16];
+    char name[64];
+
+    jp_need(j, '{');
+    while (!j->bad && !jp_eat(j, '}')) {
+        jp_str(j, key, sizeof(key));
+        jp_need(j, ':');
+        if (strcmp(key, "initial") == 0) {
+            parse_state(j, &t->init);
+        } else if (strcmp(key, "final") == 0) {
+            parse_state(j, &t->fin);
+        } else if (strcmp(key, "cycles") == 0) {
+            parse_cycles(j, t);
+        } else if (strcmp(key, "name") == 0) {
+            jp_str(j, name, sizeof(name));
+        } else {
+            jp_skip(j);
+        }
+        jp_eat(j, ',');
+    }
+}
+
+/* Run one test; returns 0 on a match, else a short reason in why. */
+static int step_run(const cpu_model_t *m, const step_test_t *t, char *why,
+                    size_t why_n)
+{
+    static uint16_t written[MAX_CYCLES];
+    qe6502_t cpu;
+    qe6502_tick_t tick;
+    unsigned nwritten = 0;
+    int i;
+
+    for (i = 0; i < t->init.nram; i++) {
+        g_ram[t->init.ram[i].addr] = t->init.ram[i].value;
+    }
+    cpu = qe6502_setup(m->model);
+    (void)qe6502_restart(&cpu);
+    qe6502_set_a(&cpu, t->init.a);
+    qe6502_set_x(&cpu, t->init.x);
+    qe6502_set_y(&cpu, t->init.y);
+    qe6502_set_s(&cpu, t->init.s);
+    qe6502_set_p(&cpu, t->init.p);
+    tick = qe6502_goto(&cpu, t->init.pc);
+    why[0] = 0;
+    for (i = 0; i < t->ncycles && why[0] == 0; i++) {
+        const cycle_t *c = &t->cycles[i];
+        uint8_t data;
+
+        if (qe6502_is_jammed(tick)) {
+            snprintf(why, why_n, "jammed in cycle %d", i + 1);
+            break;
+        }
+        if (i > 0 && qe6502_is_fetch(tick)) {
+            snprintf(why, why_n, "cycle %d fetches an opcode, expected %d cycles",
+                     i + 1, t->ncycles);
+            break;
+        }
+        if (qe6502_is_write(tick)) {
+            data = tick.bus;
+            g_ram[tick.address] = data;
+            written[nwritten++ & (MAX_CYCLES - 1)] = tick.address;
+        } else {
+            data = g_ram[tick.address];
+        }
+        if (tick.address != c->addr ||
+            (qe6502_is_write(tick) != 0) != (c->write != 0) ||
+            (data != c->value && !c->any)) {
+            snprintf(why, why_n, "cycle %d: %s %04X=%02X, expected %s %04X=%02X",
+                     i + 1, qe6502_is_write(tick) ? "write" : "read",
+                     tick.address, data, c->write ? "write" : "read", c->addr,
+                     c->value);
+            break;
+        }
+        tick = qe6502_tick(&cpu, data);
+    }
+    if (why[0] == 0 && !qe6502_is_fetch(tick)) {
+        snprintf(why, why_n, "still executing after %d cycles", t->ncycles);
+    }
+    if (why[0] == 0) {
+        const cpu_state_t *f = &t->fin;
+        uint8_t p = qe6502_get_p(&cpu);
+
+        if (tick.address != f->pc) {
+            snprintf(why, why_n, "pc %04X, expected %04X", tick.address, f->pc);
+        } else if (qe6502_get_a(&cpu) != f->a || qe6502_get_x(&cpu) != f->x ||
+                   qe6502_get_y(&cpu) != f->y || qe6502_get_s(&cpu) != f->s) {
+            snprintf(why, why_n, "a/x/y/s %02X/%02X/%02X/%02X, expected %02X/%02X/%02X/%02X",
+                     qe6502_get_a(&cpu), qe6502_get_x(&cpu), qe6502_get_y(&cpu),
+                     qe6502_get_s(&cpu), f->a, f->x, f->y, f->s);
+        } else if ((p & 0xCFu) != (f->p & 0xCFu)) {
+            snprintf(why, why_n, "p %02X, expected %02X", p, f->p);
+        }
+    }
+    if (why[0] == 0) {
+        for (i = 0; i < t->fin.nram; i++) {
+            if (g_ram[t->fin.ram[i].addr] != t->fin.ram[i].value) {
+                snprintf(why, why_n, "ram %04X=%02X, expected %02X",
+                         t->fin.ram[i].addr, g_ram[t->fin.ram[i].addr],
+                         t->fin.ram[i].value);
+                break;
+            }
+        }
+    }
+    /* Put RAM back to zero for the next test. */
+    for (i = 0; i < t->init.nram; i++) {
+        g_ram[t->init.ram[i].addr] = 0;
+    }
+    for (i = 0; i < t->fin.nram; i++) {
+        g_ram[t->fin.ram[i].addr] = 0;
+    }
+    for (i = 0; i < (int)nwritten && i < MAX_CYCLES; i++) {
+        g_ram[written[i]] = 0;
+    }
+    return why[0] != 0;
+}
+
+static char *slurp(const char *path, size_t *n)
+{
+    FILE *f = fopen(path, "rb");
+    char *buf;
+    long len;
+
+    if (f == NULL) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    buf = malloc((size_t)len + 1);
+    if (buf != NULL && fread(buf, 1, (size_t)len, f) != (size_t)len) {
+        free(buf);
+        buf = NULL;
+    }
+    fclose(f);
+    if (buf != NULL) {
+        *n = (size_t)len;
+    }
+    return buf;
+}
+
+/* Run the model's opcode files (all of them with -v). A test is a pass only
+ * if the registers, RAM and every bus cycle match. */
+static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
+{
+    static step_test_t t;
+    char what[48];
+    unsigned op;
+    unsigned files = 0;
+    unsigned long total = 0;
+    unsigned long bad_total = 0;
+    unsigned bad_ops = 0;
+    unsigned known_ops = 0;
+
+    snprintf(what, sizeof(what), "harte %s", m->harte);
+    for (op = 0; op < 256; op++) {
+        char path[1024];
+        size_t n;
+        char *buf;
+        jp_t j;
+        unsigned long bad = 0;
+        unsigned long count = 0;
+        char first[160] = "";
+        char why[160];
+
+        if (!verbose && op % SAMPLE_STRIDE != 0) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "%s/harte.git/%s/v1/%02x.json", dir,
+                 m->harte, op);
+        buf = slurp(path, &n);
+        if (buf == NULL || n == 0) { /* WAI and STP cannot be single-stepped */
+            free(buf);
+            continue;
+        }
+        files++;
+        j.p = buf;
+        j.end = buf + n;
+        j.bad = 0;
+        jp_need(&j, '[');
+        while (!j.bad && !jp_eat(&j, ']')) {
+            memset(&t, 0, sizeof(t));
+            parse_test(&j, &t);
+            jp_eat(&j, ',');
+            if (j.bad) {
+                break;
+            }
+            count++;
+            if (step_run(m, &t, why, sizeof(why))) {
+                if (bad++ == 0) {
+                    snprintf(first, sizeof(first), "%s", why);
+                }
+            }
+        }
+        if (j.bad) {
+            printf("FAIL %-6s %-22s %02X.json does not parse\n", m->name, what, op);
+            g_failures++;
+        }
+        free(buf);
+        total += count;
+        if (bad != 0) {
+            const char *known = known_why(m->harte, op);
+
+            bad_total += bad;
+            if (known != NULL) {
+                known_ops++;
+            } else {
+                bad_ops++;
+                g_failures++;
+            }
+            if (known != NULL || verbose || bad_ops <= 12) {
+                printf("%s %-6s %-22s %02X %lu/%lu: %s%s%s\n",
+                       known != NULL ? "known" : "FAIL", m->name, what, op, bad,
+                       count, known != NULL ? known : first,
+                       known != NULL ? " | " : "", known != NULL ? first : "");
+            }
+        }
+    }
+    if (files == 0) {
+        printf("skip %-6s %-22s not fetched\n", m->name, what);
+        g_skips++;
+    } else if (bad_ops == 0) {
+        pass(m->name, what, "%u opcodes, %lu tests, %u known differences", files,
+             total, known_ops);
+    } else {
+        printf("FAIL %-6s %-22s %u of %u opcodes differ (%lu tests)\n", m->name,
+               what, bad_ops, files, bad_total);
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "build/cpu-tests";
+    int verbose = argc > 2 && strcmp(argv[2], "-v") == 0;
     size_t i;
 
     for (i = 0; i < N_MODELS; i++) {
@@ -295,6 +663,9 @@ int main(int argc, char **argv)
         } else if (m->model == qe6502_model_65c12) {
             extended_nobit_run(dir, m);
         }
+    }
+    for (i = 0; i < N_MODELS; i++) {
+        harte_run(dir, &k_models[i], verbose);
     }
     return g_failures != 0;
 }
