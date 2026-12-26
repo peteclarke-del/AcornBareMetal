@@ -21,7 +21,7 @@ MACHINES = ["modelb", "master128"]
 
 def good(**over) -> Settings:
     s = Settings(machine="modelb", password="secret", hostname="acorn",
-                 to_image=True, wifi_driver=True)
+                 to_image=True)
     for key, value in over.items():
         setattr(s, key, value)
     return s
@@ -88,10 +88,10 @@ class Argv(unittest.TestCase):
             self.assertEqual(args.wifi_country, "GB")
         self.assertFalse(path.exists())
 
-    def test_wifi_is_left_out_when_remote_or_driver_is_off(self) -> None:
+    def test_wifi_is_left_out_when_remote_is_off(self) -> None:
         wifi = dict(wifi=True, ssid="Home", passphrase="hunter2hunter2",
                     country="GB")
-        for over in ({"remote": False}, {"wifi_driver": False}):
+        for over in ({"remote": False},):
             s = good(**wifi, **over)
             with passphrase_file(s) as path:
                 self.assertIsNone(path)
@@ -99,19 +99,14 @@ class Argv(unittest.TestCase):
             self.assertNotIn("--wifi-ssid", argv)
             self.assertNotIn("--wifi-pass-file", argv)
             make_card.check_settings(make_card.parse_args(argv))
-        self.assertIn("--no-wifi-driver",
-                      to_argv(good(wifi_driver=False)))
         self.assertEqual(flag(to_argv(good(remote=False)), "--remote"), "off")
 
     def test_parts_are_asked_for_by_name(self) -> None:
-        argv = to_argv(good(parts=("mastersd-rom",), wifi_driver=False))
+        argv = to_argv(good(parts=("mastersd-rom",)))
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv)
                           if a == "--with"], ["mastersd-rom"])
         make_card.check_settings(make_card.parse_args(argv))
-        argv = to_argv(good())
-        self.assertEqual([argv[i + 1] for i, a in enumerate(argv)
-                          if a == "--with"], ["wifi"])
-        self.assertNotIn("--with", to_argv(good(wifi_driver=False)))
+        self.assertNotIn("--with", to_argv(good()))
 
     def test_remote_off_drops_password_and_hostname(self) -> None:
         argv = to_argv(good(remote=False))
@@ -161,8 +156,6 @@ class Problems(unittest.TestCase):
 
     def test_wifi_and_password_ignored_when_not_used(self) -> None:
         s = good(remote=False, password="far too long for it", wifi=True)
-        self.assertEqual(problems(s, MACHINES), {})
-        s = good(wifi_driver=False, wifi=True, ssid="")
         self.assertEqual(problems(s, MACHINES), {})
 
     def test_target_needed(self) -> None:

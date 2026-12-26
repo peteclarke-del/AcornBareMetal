@@ -12,7 +12,7 @@ import pathlib
 from .settings import Settings
 
 REMEMBERED = ("machine", "remote", "hostname", "wifi", "ssid", "country",
-              "wifi_driver", "rom_tree", "mmb", "use_mmb",
+              "rom_tree", "mmb", "use_mmb",
               "to_image", "image")
 PATHS = ("rom_tree", "mmb", "image")
 

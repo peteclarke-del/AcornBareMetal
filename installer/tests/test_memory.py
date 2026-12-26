@@ -15,7 +15,7 @@ class MemoryTests(unittest.TestCase):
 
     def test_round_trip(self) -> None:
         s = Settings(machine="master128", remote=False, hostname="beeb",
-                     wifi=True, ssid="Home", country="GB", wifi_driver=False,
+                     wifi=True, ssid="Home", country="GB",
                      rom_tree=pathlib.Path("/r"), mmb=pathlib.Path("/m.mmb"),
                      use_mmb=False, to_image=True,
                      image=pathlib.Path("/i.img"))
@@ -47,12 +47,11 @@ class MemoryTests(unittest.TestCase):
     def test_values_of_the_wrong_type_are_ignored(self) -> None:
         self.path.parent.mkdir(parents=True)
         self.path.write_text(json.dumps(
-            {"remote": "yes", "hostname": 5, "wifi_driver": False,
+            {"remote": "yes", "hostname": 5, "wifi_driver": True,
              "machine": "bplus", "rom_tree": 3, "password": "x"}))
         loaded = memory.load(self.path)
         self.assertTrue(loaded.remote)
         self.assertEqual(loaded.hostname, "acorn")
-        self.assertFalse(loaded.wifi_driver)
         self.assertEqual(loaded.machine, "bplus")
         self.assertIsNone(loaded.rom_tree)
         self.assertEqual(loaded.password, "")

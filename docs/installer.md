@@ -10,8 +10,8 @@ write itself is the command line's, so the two refuse the same things.
 | --- | --- |
 | Machine | The machine that starts at boot, only those with their boot ROM; and the status bar (Off, On, Only on activity), passed as `--status-bar` only when it is not Off |
 | Remote display | VNC on or off, then the password and host name |
-| Optional parts | Which parts that cannot be shipped to add: the Wi-Fi kernel and the MasterSD ROM; see below |
-| Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the Wi-Fi kernel chosen) |
+| Optional parts | Which parts that cannot be shipped to add: the MasterSD ROM; see below |
+| Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on) |
 | ROMs and discs | The ROM folder, the MMB file, and whether to reuse built kernels |
 | Card | A disk from the list, or an image file |
 | Summary | Nothing; shows the choices and starts the run |
@@ -21,7 +21,7 @@ write itself is the command line's, so the two refuse the same things.
 
 `tools/parts.py` lists the parts, shared by the installer and `make_card.py`
 (`--list-parts` prints them). Each has a name, what it enables, a licence
-note, and either a pinned download or a local build. Nothing is fetched
+note and a pinned download that is built on this computer. Nothing is fetched
 unless the part is switched on (`--with PART` on the command line); a program
 that is missing, an offline machine or a checksum that does not match leaves
 the card built without the part, and the log says why. The page shows each
@@ -31,7 +31,6 @@ blocks Next.
 | Part | What is fetched, from where | What is built |
 | --- | --- | --- |
 | `mastersd-rom` | The MMFS source archive of the `dmcoles/MMFS` fork at commit `97927fa932bbc93d2c5ec479fda3fbfa87c73b46`, from `https://codeload.github.com/dmcoles/MMFS/tar.gz/<commit>`, SHA-256 `018fc316e4e55ef3d3e3e38e7f87aa06b95e5f5de0f30be9242c555d83a084e7` | `top_MSD.asm` with BeebAsm, written to `roms/BBC Master/MASTERSD.ROM`. Without BeebAsm, `--with-file mastersd-rom=PATH` takes a ROM you already have (16 KB, checked for a sideways ROM header) |
-| `wifi` | The chip firmware from `github.com/RPi-Distro/firmware-nonfree` at the commit pinned in `tools/wifi_firmware.py`, each file checked against its SHA-256 | A kernel with Circle's Wi-Fi driver, built on this computer from this tree (`WIFI_DRIVER=1`) and checked with `tools/check_wifi_driver.py --expect in`. No kernel with the driver is ever downloaded. It needs the aarch64 toolchain and the Circle sources; the page and the log name what is missing |
 
 The MMFS fork has no licence file, so its source is never kept in this
 repository or on the card: it is fetched to the cache, built there and the ROM

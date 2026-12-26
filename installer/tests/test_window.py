@@ -168,21 +168,6 @@ class WindowTests(unittest.TestCase):
         gs.wait_until(lambda: win.step == flow.DONE, "done page")
         self.assertIsNone(FakeRun.last.disk)
 
-    def test_wifi_kernel_is_chosen_on_the_parts_page(self) -> None:
-        win = self.make()
-        win.next()
-        win.next()
-        self.assertEqual(win.step, "parts")
-        parts = win.pages["parts"]
-        network = win.pages["network"]
-        self.assertFalse(win.settings.wifi_driver)
-        self.assertFalse(network.connect_row.get_visible())
-        self.assertTrue(network.driver_note.get_visible())
-        parts.switches["wifi"].set_active(True)
-        self.assertTrue(win.settings.wifi_driver)
-        self.assertTrue(network.connect_row.get_visible())
-        self.assertFalse(network.driver_note.get_visible())
-
     def test_answers_are_remembered_for_the_next_run(self) -> None:
         win = self.make()
         win.next()
@@ -229,8 +214,7 @@ class WindowTests(unittest.TestCase):
         win = self.make()
         texts = [w.get_description() for w in gs.walk(win.pages["parts"])
                  if hasattr(w, "get_description") and w.get_description()]
-        self.assertTrue(any("GPLv2" in t for t in texts), texts)
-        self.assertTrue(any("licence file" in t for t in texts), texts)
+        self.assertTrue(any("no licence file" in t for t in texts), texts)
 
     def test_close_while_building_cancels_and_while_writing_refuses(self) -> None:
         win = self.make()

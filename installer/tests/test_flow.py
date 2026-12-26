@@ -10,8 +10,7 @@ CARD = Disk("/dev/sdb", 31_900_000_000, "SD Reader")
 
 
 def make(**kw) -> flow.Flow:
-    base = dict(machine="modelb", password="secret", device="/dev/sdb",
-                wifi_driver=True)
+    base = dict(machine="modelb", password="secret", device="/dev/sdb")
     base.update(kw)
     return flow.Flow(Settings(**base), MACHINES)
 
@@ -39,7 +38,6 @@ class FlowTests(unittest.TestCase):
     def test_wifi_needs_its_three_fields_only_when_wanted(self) -> None:
         self.assertNotEqual(make(wifi=True).problem("network"), "")
         self.assertEqual(make(wifi=True, remote=False).problem("network"), "")
-        self.assertEqual(make(wifi=True, wifi_driver=False).problem("network"), "")
         good = make(wifi=True, ssid="Home", passphrase="longenough", country="GB")
         self.assertEqual(good.problem("network"), "")
 
@@ -71,19 +69,18 @@ class FlowTests(unittest.TestCase):
                          "Only on activity")
 
     def test_summary_lists_the_optional_parts(self) -> None:
-        s = Settings(machine="modelb", to_image=True, wifi_driver=True,
+        s = Settings(machine="modelb", to_image=True,
                      parts=("mastersd-rom",))
         rows = dict(flow.summary(s, None))
-        self.assertEqual(rows["Optional parts"], "Wi-Fi kernel, MasterSD ROM")
+        self.assertEqual(rows["Optional parts"], "MasterSD ROM")
         s = Settings(machine="modelb", to_image=True)
         self.assertEqual(dict(flow.summary(s, None))["Optional parts"], "none")
 
     def test_summary_for_an_image(self) -> None:
-        s = Settings(machine="modelb", to_image=True, wifi_driver=False,
+        s = Settings(machine="modelb", to_image=True,
                      image=pathlib.Path("/x/card.img"))
         rows = dict(flow.summary(s, None))
         self.assertEqual(rows["Save as"], "/x/card.img")
-        self.assertIn("without the Wi-Fi driver", rows["Network"])
         self.assertNotIn("Write to", rows)
 
 

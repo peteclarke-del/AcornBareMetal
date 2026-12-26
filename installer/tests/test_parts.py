@@ -18,16 +18,12 @@ class RowTests(unittest.TestCase):
             self.assertTrue(row.enables)
         self.assertIn("97927fa932bb", rows["mastersd-rom"].source)
         self.assertIn("pinned", rows["mastersd-rom"].source)
-        self.assertIn("built on this computer", rows["wifi"].source.lower())
 
     def test_missing_programs_are_reported(self) -> None:
         with mock.patch.object(make_card.parts, "missing_tools",
-                               return_value=["beebasm"]), \
-                mock.patch.object(make_card, "wifi_missing",
-                                  return_value=["make"]):
+                               return_value=["beebasm"]):
             rows = {r.name: r for r in parts.rows()}
         self.assertEqual(rows["mastersd-rom"].missing, ("beebasm",))
-        self.assertEqual(rows["wifi"].missing, ("make",))
 
 
 if __name__ == "__main__":

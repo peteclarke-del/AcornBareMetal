@@ -246,16 +246,13 @@ class PartsPage(StepPage):
         was, self._loading = self._loading, True
         s = self.settings
         for name, switch in self.switches.items():
-            switch.set_active(s.wifi_driver if name == "wifi"
-                              else name in s.parts)
+            switch.set_active(name in s.parts)
         self._loading = was
 
     def read_widgets(self) -> None:
         s = self.settings
-        if "wifi" in self.switches:
-            s.wifi_driver = self.switches["wifi"].get_active()
         s.parts = tuple(n for n, sw in self.switches.items()
-                        if n != "wifi" and sw.get_active())
+                        if sw.get_active())
 
 
 class NetworkPage(StepPage):
@@ -264,10 +261,6 @@ class NetworkPage(StepPage):
 
     def build(self) -> None:
         group = Adw.PreferencesGroup()
-        self.driver_note = Adw.ActionRow(
-            title="Wi-Fi needs the Wi-Fi kernel",
-            subtitle="Choose it on the Optional parts page.",
-        )
         self.connect_row = Adw.ComboRow(
             title="Connect with", model=Gtk.StringList.new(["Ethernet", "Wi-Fi"])
         )
@@ -281,7 +274,7 @@ class NetworkPage(StepPage):
         self.connect_row.connect("notify::selected", self.changed)
         for row in (self.ssid_row, self.passphrase_row, self.country_row):
             row.connect("changed", self.changed)
-        for row in (self.driver_note, self.connect_row, self.remote_note,
+        for row in (self.connect_row, self.remote_note,
                     self.ssid_row, self.passphrase_row, self.country_row):
             group.add(row)
         self.add(group)
@@ -305,12 +298,10 @@ class NetworkPage(StepPage):
 
     def refresh(self) -> None:
         s = self.settings
-        can = s.wifi_driver and s.remote
-        self.driver_note.set_visible(not s.wifi_driver)
-        self.connect_row.set_visible(can)
-        self.remote_note.set_visible(s.wifi_driver and not s.remote)
+        self.connect_row.set_visible(s.remote)
+        self.remote_note.set_visible(not s.remote)
         for row in (self.ssid_row, self.passphrase_row, self.country_row):
-            row.set_visible(can and s.wifi)
+            row.set_visible(s.remote and s.wifi)
 
 
 class ContentsPage(StepPage):

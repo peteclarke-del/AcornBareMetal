@@ -97,7 +97,6 @@ def walk(app: InstallerApplication) -> None:
     win.next()
     shot(win, "remote")
     win.next()
-    win.pages["parts"].switches["wifi"].set_active(True)
     win.pages["parts"].switches["mastersd-rom"].set_active(True)
     shot(win, "parts")
     win.next()

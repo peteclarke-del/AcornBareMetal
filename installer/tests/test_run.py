@@ -53,7 +53,6 @@ class RunTests(unittest.TestCase):
         return run, run.execute(self.events.append)
 
     def settings(self, **kw):
-        kw.setdefault("wifi_driver", True)
         return Settings(machine="modelb", device="/dev/sdb", **kw)
 
     def test_image_mode_builds_to_the_chosen_file(self) -> None:

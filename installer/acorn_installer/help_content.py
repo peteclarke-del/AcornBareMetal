@@ -61,11 +61,10 @@ HELP_TOPICS = (
                 "is not encrypted: keep it on a trusted network.",
             )),
             HelpSection("Wi-Fi", (
-                "Ethernet needs nothing more. For Wi-Fi, choose the Wi-Fi "
-                "kernel on the Optional parts page, then give the network "
-                "name, the passphrase and a two-letter country code. The "
-                "network must be WPA2-PSK. The passphrase is stored hashed "
-                "on the card.",
+                "Ethernet needs nothing more. For Wi-Fi, choose it here and "
+                "give the network name, the passphrase and a two-letter "
+                "country code. The network must be WPA2-PSK. The passphrase "
+                "is stored hashed on the card.",
             )),
         ),
     ),
@@ -76,11 +75,9 @@ HELP_TOPICS = (
         "installer-parts.png",
         (
             HelpSection("What they are", (
-                "The Wi-Fi kernel is built on this computer, because "
-                "Circle's Wi-Fi driver is GPL-2-only: a card that has it is "
-                "for your own use and cannot be shared. The MasterSD ROM is "
-                "built from the MMFS source, which is fetched and checked "
-                "against a pinned checksum.",
+                "The MasterSD ROM is built from the MMFS source, which has "
+                "no licence file, so it is fetched and checked against a "
+                "pinned checksum and built on this computer.",
                 "Nothing is downloaded unless you switch the part on. If a "
                 "program is missing or a download does not match, the card "
                 "is built without the part and the log says why.",

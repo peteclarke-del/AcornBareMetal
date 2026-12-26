@@ -42,8 +42,7 @@ class Settings:
     ssid: str = ""
     passphrase: str = ""
     country: str = ""
-    wifi_driver: bool = False
-    parts: tuple[str, ...] = ()  # downloaded parts other than the Wi-Fi kernel
+    parts: tuple[str, ...] = ()  # optional parts, by name
     rom_tree: pathlib.Path | None = None
     mmb: pathlib.Path | None = None
     use_mmb: bool = True
@@ -54,9 +53,8 @@ class Settings:
 
     @property
     def wifi_wanted(self) -> bool:
-        """Wi-Fi is set up only for the remote display, and only on a card
-        whose kernels have the driver."""
-        return self.wifi and self.remote and self.wifi_driver
+        """Wi-Fi is set up only for the remote display."""
+        return self.wifi and self.remote
 
 
 def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
@@ -77,14 +75,10 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
             argv += ["--remote-password-file", str(password_file)]
         if s.hostname:
             argv += ["--hostname", s.hostname]
-    if not s.wifi_driver:
-        argv.append("--no-wifi-driver")
-    else:
-        argv += ["--with", "wifi"]
-        if s.wifi_wanted:
-            argv += ["--wifi-ssid", s.ssid, "--wifi-country", s.country]
-            if passphrase_file is not None:
-                argv += ["--wifi-pass-file", str(passphrase_file)]
+    if s.wifi_wanted:
+        argv += ["--wifi-ssid", s.ssid, "--wifi-country", s.country]
+        if passphrase_file is not None:
+            argv += ["--wifi-pass-file", str(passphrase_file)]
     for part in s.parts:
         argv += ["--with", part]
     if s.rom_tree is not None:
@@ -180,13 +174,8 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     if s.use_mmb and s.mmb is not None and not s.mmb.is_file():
         found["mmb"] = f"{s.mmb}: no such file"
     if s.use_built:
-        built = (make_card.KERNEL_BUILT if s.wifi_driver
-                 else make_card.KERNEL_BUILT_NOWIFI)
-        if not all(k.is_file() for k in built.values()):
+        if not all(k.is_file() for k in make_card.KERNEL_BUILT.values()):
             found["built"] = "the kernels have not been built yet"
-        elif s.wifi_wanted and not all(
-                make_card.kernel_has_driver(k) for k in built.values()):
-            found["built"] = "the kernels already built have no Wi-Fi driver"
     if s.to_image:
         if not str(s.image).strip() or s.image.is_dir():
             found["target"] = "choose a file to save the image as"

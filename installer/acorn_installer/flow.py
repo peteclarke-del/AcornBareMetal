@@ -89,15 +89,12 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
                      f"password {'set' if s.password else 'not set'}"))
     else:
         rows.append(("Remote display", "off"))
-    if not s.wifi_driver:
-        rows.append(("Network", "Ethernet, kernels without the Wi-Fi driver"))
-    elif s.wifi_wanted:
+    if s.wifi_wanted:
         rows.append(("Network", f"Wi-Fi {s.ssid}, country {s.country}"))
     else:
         rows.append(("Network", "Ethernet"))
-    wanted = ["Wi-Fi kernel"] if s.wifi_driver else []
-    wanted += [make_card.parts.PARTS[p].title for p in s.parts
-               if p in make_card.parts.PARTS]
+    wanted = [make_card.parts.PARTS[p].title for p in s.parts
+              if p in make_card.parts.PARTS]
     rows.append(("Optional parts", ", ".join(wanted) or "none"))
     rows.append(("ROMs", str(s.rom_tree or "the repository's roms folder")))
     rows.append(("Discs", str(s.mmb or "mmc/BEEB.MMB") if s.use_mmb else "none"))

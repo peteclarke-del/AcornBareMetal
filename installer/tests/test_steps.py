@@ -18,7 +18,7 @@ MACHINES = ["modelb", "master128"]
 class Base(unittest.TestCase):
     def setUp(self) -> None:
         gs.shared_application()
-        self.settings = Settings(machine="modelb", wifi_driver=True)
+        self.settings = Settings(machine="modelb")
         self.changes = 0
 
     def changed(self) -> None:
@@ -74,8 +74,6 @@ class RemoteTests(Base):
 
 class PartsTests(Base):
     ROWS = [
-        parts.PartRow("wifi", "Wi-Fi kernel", "Wi-Fi networking",
-                      "GPLv2 only driver", "built here", ()),
         parts.PartRow("mastersd-rom", "MasterSD ROM", "the SD card",
                       "no licence file", "fetched", ("beebasm",)),
     ]
@@ -84,18 +82,15 @@ class PartsTests(Base):
         return steps.PartsPage(self.settings, self.changed, self.ROWS)
 
     def test_nothing_is_on_until_asked_for(self) -> None:
-        self.settings.wifi_driver = False
         page = self.page()
         self.assertEqual({n: s.get_active() for n, s in page.switches.items()},
-                         {"wifi": False, "mastersd-rom": False})
+                         {"mastersd-rom": False})
         self.assertEqual(self.settings.parts, ())
 
     def test_switches_set_the_settings(self) -> None:
         page = self.page()
         page.switches["mastersd-rom"].set_active(True)
         self.assertEqual(self.settings.parts, ("mastersd-rom",))
-        page.switches["wifi"].set_active(False)
-        self.assertFalse(self.settings.wifi_driver)
         self.assertGreater(self.changes, 0)
 
     def test_licence_source_and_missing_tools_are_shown(self) -> None:
@@ -105,7 +100,7 @@ class PartsTests(Base):
                 if hasattr(widget, getter) and getattr(widget, getter)():
                     texts.append(getattr(widget, getter)())
         joined = "\n".join(texts)
-        for want in ("GPLv2 only driver", "no licence file", "fetched",
+        for want in ("no licence file", "fetched",
                      "Needs beebasm"):
             self.assertIn(want, joined)
 
@@ -125,14 +120,6 @@ class NetworkTests(Base):
         self.assertTrue(self.settings.wifi)
         for row in (page.ssid_row, page.passphrase_row, page.country_row):
             self.assertTrue(row.get_visible())
-
-    def test_without_the_wifi_kernel_wifi_is_hidden_and_explained(self) -> None:
-        self.settings.wifi = True
-        self.settings.wifi_driver = False
-        page = steps.NetworkPage(self.settings, self.changed)
-        self.assertTrue(page.driver_note.get_visible())
-        self.assertFalse(page.connect_row.get_visible())
-        self.assertFalse(page.ssid_row.get_visible())
 
     def test_remote_off_explains_instead_of_offering_wifi(self) -> None:
         self.settings.remote = False
