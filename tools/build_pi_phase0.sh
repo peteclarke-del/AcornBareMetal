@@ -169,6 +169,7 @@ OBJS := \\
 	src/frontend/bbc_netwatch.o \\
 	src/frontend/bbc_toast.o \\
 	src/frontend/bbc_speed.o \\
+	src/frontend/bbc_idle.o \\
 	src/frontend/bbc_status.o \\
 	src/frontend/bbc_statusbar.o \\
 	src/frontend/bbc_owl.o \\
