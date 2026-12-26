@@ -168,6 +168,10 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind);
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles);
 void bbc_machine_run_field(bbc_machine_t *machine);
 uint64_t bbc_machine_cycles(const bbc_machine_t *machine);
+/* CPU ticks per hardware cycle: 1 is off, 2 and up run the CPU faster while
+ * video, timers, sound and the 50 Hz field stay at real time. */
+void bbc_machine_set_overclock(bbc_machine_t *machine, unsigned ratio);
+unsigned bbc_machine_overclock(const bbc_machine_t *machine);
 
 void bbc_machine_set_serial_line(bbc_machine_t *machine, bbc_serial_line_t line,
                                  int asserted);

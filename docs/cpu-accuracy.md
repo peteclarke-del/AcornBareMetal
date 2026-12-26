@@ -99,6 +99,29 @@ The limit is 2%. The hold costs one compare per CPU step, and the Electron
 figure comes from its own stretch model. The other scenarios have not been
 re-measured since the hold went in.
 
+## Overclock
+
+`overclock` makes the 6502 run N CPU ticks per hardware cycle (2, 4 or 8),
+as a turbo board does. It is off by default and the 1x loops are separate
+code, so off costs nothing per cycle: `bbc_machine_run_cycles` picks the
+loop once per call.
+
+Video, the VIAs, the 6845, sound, the FDC, tape and the 50 Hz field stay at
+real time. `cycles` counts hardware cycles; `cpu_ticks` counts CPU ticks
+made while overclocked.
+
+- An access at &FC00 or above (FRED, JIM, page &FE, the vectors) ends the
+  burst and is made on a hardware cycle. Device registers are read and
+  written at real-time edges and 1 MHz bus stretching is unchanged.
+- RAM, ROM and screen accesses run at the faster rate. The beam reads
+  screen memory on hardware cycles only.
+- The interrupt level changes on hardware cycles, so an interrupt is taken
+  within one hardware cycle, never later than at 1x.
+- Software timing loops run N times faster. A loop that counts a VIA timer
+  sees N times more instructions per interval.
+- The debugger runs the 1x loop. The Tube parasite keeps its own clock
+  setting.
+
 ## Known differences
 
 - The NMOS interrupt test builds without two traps that Dormann's source says

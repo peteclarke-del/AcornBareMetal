@@ -172,6 +172,13 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
 /* Fit Electron expansion boards (ELK_EXP_* flags); ignored on the BBC. */
 void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
 
+/* Overclock: the 6502 makes 'ratio' ticks per hardware cycle (0 or 1 is off,
+ * 2, 4, 8, ACORN_OVERCLOCK_MAX) while video, timers and sound keep real time.
+ * A reset keeps it. The getter returns the ratio in effect. */
+#define ACORN_OVERCLOCK_MAX 255u
+void acorn_machine_set_overclock(acorn_machine_t *machine, unsigned ratio);
+unsigned acorn_machine_overclock(const acorn_machine_t *machine);
+
 /* Electron turbo boards (elk_machine.h); ignored on the BBC. */
 void acorn_machine_set_board(acorn_machine_t *machine, elk_board_t board,
                              int option);

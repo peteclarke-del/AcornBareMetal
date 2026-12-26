@@ -210,6 +210,8 @@ struct bbc_machine
     int prev_fetch_hazel;
     int prev_fetch_paged;
     uint64_t cycles;
+    uint64_t cpu_ticks;        /* CPU ticks made while overclocked */
+    uint8_t cpu_ratio;         /* CPU ticks per hardware cycle; 1 = off */
     uint8_t wait;              /* 1 MHz access: held cycles left, plus one */
     tube_t *tube;              /* fitted by the caller, not owned */
     uint32_t tube_due;         /* host cycles to the next parasite catch-up */

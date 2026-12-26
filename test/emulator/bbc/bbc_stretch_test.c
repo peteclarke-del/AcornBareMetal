@@ -45,7 +45,7 @@ static uint64_t loop_cycles(bbc_model_t model, uint16_t addr)
     bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
     while (m->tick.address != 0xC008u || !qe6502_is_fetch(m->tick))
     {
-        step_cpu(m, 0);
+        step_cpu(m, 0, 1);
         CHECK(m->cycles < 100000u);
         if (m->cycles >= 100000u)
         {

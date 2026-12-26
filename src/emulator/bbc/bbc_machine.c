@@ -978,8 +978,10 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
     update_irq(m, extras);
 }
 
+/* One CPU tick. With hw set the hardware ticks too; clear, only the CPU
+ * runs, for the extra ticks of an overclocked cycle. */
 static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
-                                                          int extras)
+                                                          int extras, int hw)
 {
     qe6502_tick_t tick;
     uint8_t data;
@@ -1011,7 +1013,10 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
         if (m->wait > 1u)
         {
             m->wait--;
-            machine_tick(m, extras);
+            if (hw != 0)
+            {
+                machine_tick(m, extras);
+            }
             return;
         }
         m->wait = 0u;
@@ -1022,7 +1027,10 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
 
     if (qe6502_is_jammed(tick) != 0u)
     {
-        m->cycles++;
+        if (hw != 0)
+        {
+            m->cycles++;
+        }
         return;
     }
 
@@ -1073,7 +1081,10 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
 
     m->tick = qe6502_tick(&m->cpu, data);
     m->access_fetch = 0;
-    machine_tick(m, extras);
+    if (hw != 0)
+    {
+        machine_tick(m, extras);
+    }
 }
 
 bbc_machine_t *bbc_machine_create(void)
@@ -1091,6 +1102,7 @@ bbc_machine_t *bbc_machine_create(void)
     keyq_init(&m->keyq, m->keyq_ev, BBC_KEY_EVENTS, BBC_KEY_EVENTS - 1u);
     m->language_slot = 0;
     m->serial_cts = 1;
+    m->cpu_ratio = 1;
     m->last_irq = -1;
     i8271_init(&m->fdc);
     wd1770_init(&m->wdc);
@@ -1573,10 +1585,51 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
             }
             break;
         }
-        step_cpu(m, 1);
+        step_cpu(m, 1, 1);
     }
     bbc_sound_catch_up(m);
     return i;
+}
+
+/* The CPU runs ratio ticks per hardware cycle. A tick at &FC00 or above
+ * (1 MHz bus, page &FE, vectors) ends the burst and is made on a hardware
+ * cycle, so device registers and bus stretching stay at real time. */
+static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
+                                                      uint64_t cycles)
+{
+    const unsigned ratio = m->cpu_ratio;
+    const int extras = m->tube != NULL ? 1 : 0;
+    uint64_t i;
+    unsigned k;
+
+    for (i = 0; i < cycles; i++)
+    {
+        step_cpu(m, extras, 1);
+        m->cpu_ticks++;
+        for (k = 1; k < ratio; k++)
+        {
+            if (m->tick.address >= 0xFC00u || m->wait != 0u ||
+                m->cpu_active == 0)
+            {
+                break;
+            }
+            step_cpu(m, extras, 0);
+            m->cpu_ticks++;
+        }
+    }
+}
+
+void bbc_machine_set_overclock(bbc_machine_t *machine, unsigned ratio)
+{
+    if (machine != NULL)
+    {
+        machine->cpu_ratio = (uint8_t)(ratio < 2u ? 1u : ratio);
+    }
+}
+
+unsigned bbc_machine_overclock(const bbc_machine_t *machine)
+{
+    return machine != NULL && machine->cpu_ratio > 1u ? machine->cpu_ratio : 1u;
 }
 
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
@@ -1592,18 +1645,22 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
         bbc_machine_run_debug(machine, cycles, NULL);
         return;
     }
-    if (machine->tube != NULL)
+    if (machine->cpu_ratio > 1u)
+    {
+        run_overclocked(machine, cycles);
+    }
+    else if (machine->tube != NULL)
     {
         for (i = 0; i < cycles; i++)
         {
-            step_cpu(machine, 1);
+            step_cpu(machine, 1, 1);
         }
     }
     else
     {
         for (i = 0; i < cycles; i++)
         {
-            step_cpu(machine, 0);
+            step_cpu(machine, 0, 1);
         }
     }
     bbc_sound_catch_up(machine);
