@@ -427,8 +427,22 @@ class Qmp(Monitor):
         events = [{"type": "key", "data": {
             "down": down, "key": {"type": "qcode", "data": name}}}
             for name in names]
-        self.command(json.dumps({"execute": "input-send-event",
-                                 "arguments": {"events": events}}))
+        self.reply(json.dumps({"execute": "input-send-event",
+                               "arguments": {"events": events}}))
+
+    def reply(self, text: str) -> None:
+        """Send a command and return at its reply. BREAK is held for a count
+        of fields, so a press must not wait out the socket's timeout."""
+        self.sock.sendall(text.encode() + b"\n")
+        got = b""
+        try:
+            while b'"return"' not in got and b'"error"' not in got:
+                data = self.sock.recv(4096)
+                if not data:
+                    break
+                got += data
+        except (socket.timeout, BlockingIOError):
+            pass
 
 
 class Client:
