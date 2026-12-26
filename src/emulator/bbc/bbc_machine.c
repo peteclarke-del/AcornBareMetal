@@ -1193,7 +1193,7 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
     {
         tube_step(m);
     }
-    if (m->cycles == m->video_due)
+    if (m->cycles >= m->video_due)
     {
         video_event(m);
     }

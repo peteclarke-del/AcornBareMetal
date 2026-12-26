@@ -152,6 +152,33 @@ static void test_vsync(void)
     free(m);
 }
 
+/* A write that shortens the line carrying a sync event puts its new due
+ * cycle at or behind the current one; the event still has to happen. */
+static void test_sync_in_past(void)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    static const uint8_t t[14] = { 63, 40, 49, 0x24, 38, 0, 32, 34,
+                                   1, 7, 0x67, 8, 0x0B, 0x00 };
+    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    uint64_t t0;
+    uint32_t f;
+    unsigned i;
+
+    bbc_video_ula_write(m, 0x8Cu);
+    t0 = m->cycles;
+    for (i = 0; i < 14; i++)
+    {
+        crtc_set(m, i, t[i]);
+    }
+    CHECK(m->video_due > t0);
+    run_to_cycle(m, m->video_due - 40u);
+    f = m->fields;
+    bbc_video_ula_write(m, 0x9Cu);
+    run_to_cycle(m, m->cycles + 100000u);
+    CHECK(m->fields > f);
+    free(m);
+}
+
 /* R0 to R11 are write only and read as 0; R12 to R15 read back; the light pen
  * latch R16 and R17 reads 0 with no pen strobe. */
 static void test_crtc_reads(bbc_model_t model)
@@ -189,6 +216,7 @@ int main(void)
     test_events(BBC_MODEL_MASTER128);
     test_frame_swap();
     test_vsync();
+    test_sync_in_past();
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);
     if (failures) {
