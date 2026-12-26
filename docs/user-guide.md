@@ -207,12 +207,8 @@ menu switches between them.
   on it, mapped by position on a UK layout.
 - Every sideways slot takes a ROM or RAM, and cartridge ROMs and the ROM
   filing system work.
-- Cassette tapes load and save at 1200 and 300 baud through the serial ULA
-  and ACIA, with carrier detect and motor control. Tapes are the project's
-  own text capture; UEF is still to come. The menu (Disc drives, Cassette
-  tape) inserts an image from `software/tapes/`, rewinds it and ejects it
-  at once on all four machines; `tape = path` in `acorn.ini` keeps it between
-  runs and an applied machine starts with it in the deck.
+- Cassette tapes load and save on all four machines; see
+  [Cassette tapes](#cassette-tapes).
 - RS423 runs through the 6850 ACIA at the line rate, with interrupts and
   flow control.
 - The User VIA drives the printer port (strobe, acknowledge and busy) and the
@@ -232,8 +228,8 @@ menu switches between them.
   `ELECTRON.ROM` and choose "Acorn Electron" in the menu. The Plus 3's
   WD1770 runs ADFS on .adf, .adm and .adl images. The Plus 1 gives
   the analogue joystick ADC, the printer port and two cartridge sockets.
-  Cassette loads and saves through the ULA at 1200 baud. The Slogger
-  Master RAM Board (normal, turbo and 64K shadow) and the OSTC give 2 MHz RAM
+  The Slogger Master RAM Board (normal, turbo and 64K shadow) and the OSTC
+  give 2 MHz RAM
   as the real boards do; "Unrestricted 2 MHz" in the menu is not real
   hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
   SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot).
@@ -322,6 +318,30 @@ menu switches between them.
   RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
   7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
 
+### Cassette tapes
+
+All four machines load tapes from UEF (plain or gzip), CSW and WAV files and
+save to a UEF. The BBC family loads at 1200 and 300 baud through the serial
+ULA and ACIA with carrier detect and motor control. The Electron's ULA is
+fixed at 1200 baud. A WAV is a recording of a real tape, decoded as it plays
+from the card and tolerant of level, polarity and offset.
+
+On the Disc drives page, Cassette tape inserts an image from the file
+browser, which lists `.uef`, `.csw`, `.wav` and `.cass` files, usually from
+`software/tapes/`. It also ejects the tape, rewinds it, shows the position as
+time and block, and makes a new blank tape, the next free `TAPEnnn.UEF` in
+`software/tapes/`. `tape = path` in `acorn.ini` keeps the choice between runs,
+and a machine that is applied starts with the tape in the deck.
+
+`SAVE` and `*SPOOL` append to the inserted UEF two seconds after the motor
+stops. The write goes through a temporary file, so a failed write leaves the
+old tape. Nothing is saved when no tape is in, when the file is read-only, or
+when the tape is a CSW or WAV.
+
+Not done: saving to CSW or WAV, overwriting blocks in the middle of a tape,
+300 baud on the Electron, and fast loading. The chunks read are listed in
+[tapes.md](tapes.md).
+
 ## Expansions
 
 The Expansions page of the menu holds the second processor and the 1 MHz bus
@@ -375,25 +395,6 @@ The figures are estimates for the Pi 3 and Zero 2 W (see
 The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors are not
 built.
 
-## Display, notices and the network
-
-- Picture size ("Picture size" on the Display page, `picture = 4:3`,
-  `stretch` or `whole` in `config/acorn.ini`) sets how the picture fills the
-  HDMI screen. 4:3 is the largest whole multiple of 640x512 that fits.
-  Whole numbers scales each axis by its own whole multiple and so changes the
-  shape. Stretch fills the screen with nearest-neighbour sampling. The remote
-  display always sends the 640x512 canvas and the viewer scales it.
-- Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
-  `strong`, off by default) darken the lower half of each source line's rows
-  on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
-  rows per scanline: a 50 Hz mode with doubled lines, or any picture at a
-  scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
-  scanlines and the second is the dark one, so it has scanlines at 720p too.
-  At one row per scanline they do nothing. The remote display is not affected.
-- A board too slow to hold 50 Hz with an option on does not use it: the
-  picture falls back to 4:3 and scanlines to off, and one line says so in
-  `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
-  a faster Pi. See "Display options and boards" below for which board needs
 ### 1 MHz bus
 
 The 1 MHz bus group fits devices on the FRED and JIM pages. The Electron's
@@ -442,6 +443,25 @@ power cycle clears the page register and the lock. The Retro Hardware ABR and
 the AQR keep their banks in `nvram/<model>-<banks>.bin`, with the AQR's size
 added to the name; the real card's battery is unconfirmed.
 
+## Display, notices and the network
+
+- Picture size ("Picture size" on the Display page, `picture = 4:3`,
+  `stretch` or `whole` in `config/acorn.ini`) sets how the picture fills the
+  HDMI screen. 4:3 is the largest whole multiple of 640x512 that fits.
+  Whole numbers scales each axis by its own whole multiple and so changes the
+  shape. Stretch fills the screen with nearest-neighbour sampling. The remote
+  display always sends the 640x512 canvas and the viewer scales it.
+- Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
+  `strong`, off by default) darken the lower half of each source line's rows
+  on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
+  rows per scanline: a 50 Hz mode with doubled lines, or any picture at a
+  scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
+  scanlines and the second is the dark one, so it has scanlines at 720p too.
+  At one row per scanline they do nothing. The remote display is not affected.
+- A board too slow to hold 50 Hz with an option on does not use it: the
+  picture falls back to 4:3 and scanlines to off, and one line says so in
+  `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
+  a faster Pi. See "Display options and boards" below for which board needs
   what.
 - `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
   emulator treat the board as that one when it decides which display options
@@ -581,8 +601,9 @@ defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
 `[electron]` section sets `plus1 = on`, `plus3 = on` and `ap5 = on` for the expansions
 (also in the menu), with their ROMs in slots as `slotN = file` (the menu fits the Plus 1 ROM in slot 12
 and the Plus 3's ADFS ROM in slot 13 when you switch them on and the slot is empty): the Plus 1
-ROM in slot 12, the ADFS ROM of the Plus 3 in a slot such as 4, and cartridge
-ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
+ROM in slot 12, the ADFS ROM of the Plus 3 in any other free slot (slots 4 and
+13 are tested; 13 is the menu's choice, not a bank the board fixes), and
+cartridge ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
 choose the turbo hardware. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
