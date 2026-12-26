@@ -659,9 +659,8 @@ def check_idle() -> list[str]:
 
 
 def check_core_idle(log: str) -> list[str]:
-    """Cores 1 to 3 have no worker at the idle prompt: each sleeps nearly all
-    the time. Under QEMU load the share can fall short; then the core must at
-    least have been parked, with no wakes in the window."""
+    """Cores 1 to 3 have no worker at the idle prompt: each must sleep nearly
+    all the time in some window, and be woken by nothing in its quietest."""
     rows = re.findall(
         r"cores idle (\d+)/(\d+)/(\d+)%, wakes (\d+)/(\d+)/(\d+)", log)
     if not rows:
@@ -672,9 +671,12 @@ def check_core_idle(log: str) -> list[str]:
         wakes = min(int(r[3 + core]) for r in rows)
         print(f"menu: core {core + 1} idle up to {best}%, "
               f"fewest wakes in a window {wakes}")
-        if best < CORE_IDLE_FLOOR and wakes != 0:
-            problems.append(f"core {core + 1} slept at most {best}% and "
-                            f"woke {wakes} times in its quietest window")
+        if best < CORE_IDLE_FLOOR:
+            problems.append(f"core {core + 1} slept at most {best}% "
+                            f"(floor {CORE_IDLE_FLOOR}%)")
+        elif wakes != 0:
+            problems.append(f"core {core + 1} woke {wakes} times in its "
+                            f"quietest window")
     return problems
 
 
