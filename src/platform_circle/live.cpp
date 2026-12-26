@@ -13,6 +13,7 @@ extern "C" {
 #include "bbc_canvas.h"
 #include "bbc_config.h"
 #include "bbc_cost.h"
+#include "bbc_speed.h"
 #include "bbc_fps.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
@@ -130,6 +131,9 @@ static bbc_status_live_t s_status_live;
 static bbc_status_cells_t s_bar_cells;
 static int s_bar_shown; /* the bar is up on the remote display too */
 static bbc_status_rate_t s_rate;
+/* Fast forward: fields run for each one presented. */
+static bbc_fastfwd_t s_fastfwd;
+static unsigned s_field_us = 20000u; /* what one field costs the host */
 static int s_held;     /* a debugger is holding the machine */
 static int s_no_sound; /* there is no audio output */
 static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
@@ -3629,6 +3633,16 @@ extern "C" __attribute__((noinline)) void bbc_perf_mark(void)
     __asm__ volatile("");
 }
 
+void bbc_live_set_fastfwd(int mode)
+{
+    s_fastfwd = (unsigned)mode < BBC_FASTFWD_COUNT ? (bbc_fastfwd_t)mode : BBC_FASTFWD_OFF;
+}
+
+int bbc_live_fastfwd(void)
+{
+    return (int)s_fastfwd;
+}
+
 void bbc_live_run(const bbc_live_devices &dev)
 {
     CBcmFrameBuffer *fb = dev.screen->GetFrameBuffer();
@@ -3813,16 +3827,40 @@ void bbc_live_run(const bbc_live_devices &dev)
             }
             int ran = 1;
 
-            if (bbc_control_enabled()) {
-                ran = bbc_control_field();
-            } else {
-                acorn_machine_run_field(s_machine);
+            unsigned burst = bbc_fastfwd_fields(s_fastfwd, s_field_us);
+            unsigned done = 0;
+
+            while (done < burst) {
+                if (bbc_control_enabled()) {
+                    ran = bbc_control_field();
+                } else {
+                    acorn_machine_run_field(s_machine);
+                }
+                if (!ran) {
+                    break;
+                }
+                done++;
+                if (done < burst) {
+                    /* Only the last field of a burst is presented. */
+                    (void)acorn_machine_take_audio_stereo(s_machine, s_field_audio,
+                                                          AUDIO_RING);
+                }
             }
-            machine_ran = ran;
+            if (burst > 1u && done > 0u) {
+                uint64_t spent = now_us() - field_start;
+
+                s_field_us = (unsigned)(spent / done);
+            }
+            machine_ran = (int)done;
             s_held = !ran;
             if (ran) {
                 audio = acorn_machine_take_audio_stereo(s_machine, s_field_audio,
                                                         AUDIO_RING);
+                if (burst > 1u) {
+                    /* Sound is muted while fast forwarding. */
+                    memset(s_field_audio, 0, 2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
+                    audio = AUDIO_FIELD;
+                }
                 write_back_discs();
                 write_back_tape();
                 write_back_nvram();

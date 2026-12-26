@@ -100,8 +100,9 @@ typedef struct
 
 void bbc_status_rate_reset(bbc_status_rate_t *r);
 
-/* Count one field at now_us. ran is 1 if the machine ran it, shown if it
- * reached the screen. Returns 1 when a second closed and the reading
+/* Count one presented field at now_us. ran is how many emulated fields the
+ * machine ran for it (1 normally, more while fast forwarding, 0 if held);
+ * shown is 1 if it reached the screen. Returns 1 when a second closed and the reading
  * changed. The first field after a reset only starts the clock. */
 int bbc_status_rate_field(bbc_status_rate_t *r, uint64_t now_us, int ran,
                           int shown, int late);

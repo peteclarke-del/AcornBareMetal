@@ -26,4 +26,9 @@ void bbc_live_run(const bbc_live_devices &devices);
 const char *bbc_live_holds(const char *path);
 void bbc_live_flush(const char *path);
 
+/* Fast forward: how many emulated fields run for each one shown (a
+ * bbc_fastfwd_t value). Sound is muted while it is on. */
+void bbc_live_set_fastfwd(int mode);
+int bbc_live_fastfwd(void);
+
 #endif

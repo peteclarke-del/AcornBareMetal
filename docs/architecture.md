@@ -1558,6 +1558,24 @@ counts time at the wrong point. The performance test is therefore: the cycle
 model passes its traces, and one 20 ms field completes inside its deadline on
 the Pi 3B+.
 
+### Fast forward
+
+Fast forward runs the whole machine faster than real time: the CPU, video,
+timers, sound chip, disc and tape all advance together, so a tape load or a
+long computation takes less wall time. It is not the CPU overclock, which
+changes the machine and leaves the hardware at real time.
+
+For each presented field the live loop runs `bbc_fastfwd_fields()` emulated
+fields back to back, then renders and presents the last one, so the display
+and the keys stay at 50 Hz. The 2x and 4x modes run that many fields; unlimited
+runs as many as fit in `BBC_FASTFWD_BUDGET_US` (17 ms of the 20 ms field) at
+the cost per field the loop last measured, up to `BBC_FASTFWD_MAX_FIELDS`. A
+mode is cut back to what fits, so it never makes a field late. Sound is muted
+while it runs, and a held machine (debugger) or a held BREAK runs no extra
+fields. The speed cell counts the emulated fields, so 4x reads 400%. The
+scenario harness has no wall clock, so `run_until_text` always runs unpaced;
+the tape scenarios show a load at that speed is unchanged.
+
 ## 8. Raspberry Pi targets and platform limits
 
 Circle 51.x supports the Pi 3B+, Pi 4 and Pi 5. On the Pi 5 it is AArch64

@@ -95,7 +95,7 @@ int bbc_status_rate_field(bbc_status_rate_t *r, uint64_t now_us, int ran,
         r->start_us = now_us;
         return 0;
     }
-    r->ran += ran != 0;
+    r->ran += ran > 0 ? (unsigned)ran : 0u;
     r->shown += shown != 0;
     r->late |= late != 0;
     if (now_us - r->start_us < BBC_STATUS_RATE_WINDOW_US)
