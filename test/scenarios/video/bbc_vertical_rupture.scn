@@ -1,0 +1,19 @@
+# Vertical rupture. Row stripes alternate white and black down the screen, one
+# character row each. During row 4 the synthetic OS writes R12/R13 to
+# &0920 (ten rows further on) and R4 to 4, so the vertical total counter
+# meets R4 at the end of that row and a new frame starts. R4 goes back to 38
+# during the new frame. The picture is the first five rows of the original
+# screen followed by 32 rows read from ten rows on, wrapping at the end of
+# screen memory: 37 rows of eight lines, 296 lines. Row 4 (white) and the first
+# row of the second screen (also white) join, so lines 32 to 47 are white.
+id: video.bbc.vertical_rupture
+tags: video, bbc, synthetic, raster, crtc
+model: modelb
+requires: synthetic_bbc_rupture_video_os_rom
+timeout_fields: 40
+run_in: both
+
+steps:
+  reset cold
+  run_fields 20
+  expect_frame region=0,0,640,296 hash=a27096159b3dd435

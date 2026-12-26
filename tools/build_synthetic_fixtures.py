@@ -15,7 +15,7 @@ import os
 import pathlib
 import re
 import sys
-from typing import Iterable
+from typing import Callable, Iterable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import make_mmb  # noqa: E402
@@ -2964,6 +2964,230 @@ irq:
     return bytes(image)
 
 
+class _Program:
+    """Straight-line 6502 source with a running cycle count, so a register
+    write can be placed on a chosen cycle after a reference point."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.cycles = 0
+        self.labels = 0
+
+    def label(self) -> str:
+        self.labels += 1
+        return f"l{self.labels}"
+
+    def op(self, text: str, cycles: int) -> None:
+        self.lines.append("    " + text)
+        self.cycles += cycles
+
+    def raw(self, text: str) -> None:
+        self.lines.append(text)
+
+    def store(self, address: int, value: int) -> None:
+        self.op(f"LDA #{value}", 2)
+        self.op(f"STA ${address:04X}", 4)
+
+    def delay(self, count: int) -> None:
+        """Spend exactly 'count' cycles. A pass of the inner loop with X
+        counting 255 down costs 1274 cycles, an outer pass 1281, and a loop
+        of n passes costs 5 * n + 1 including its LDX."""
+        if count < 2:
+            raise ValueError("delay too short")
+        total = count
+        passes = (count - 3) // 1281
+        if passes > 0:
+            count -= 1281 * passes + 1
+            top, inner = self.label(), self.label()
+            self.op(f"LDY #{passes}", 2)
+            self.raw(f"{top}:")
+            self.op("LDX #255", 0)
+            self.raw(f"{inner}:")
+            self.op(f"DEX", 0)
+            self.op(f"BNE {inner}", 0)
+            self.op("DEY", 0)
+            self.op(f"BNE {top}", 0)
+        loops = min((count - 1) // 5, 255)
+        if loops > 0 and count - (5 * loops + 1) == 1:
+            loops -= 1
+        if loops > 0:
+            inner = self.label()
+            count -= 5 * loops + 1
+            self.op(f"LDX #{loops}", 0)
+            self.raw(f"{inner}:")
+            self.op("DEX", 0)
+            self.op(f"BNE {inner}", 0)
+        if count % 2 == 1:
+            nxt = self.label()
+            self.op(f"JMP {nxt}", 0)
+            self.raw(f"{nxt}:")
+            count -= 3
+        for _ in range(count // 2):
+            self.op("NOP", 0)
+        self.cycles += total
+
+    def source(self) -> str:
+        return "\n".join(self.lines) + "\n"
+
+
+# Each scan line of the BBC model is 128 cycles with R0 = 127 at the 2 MHz
+# character clock, and the picture starts 40 lines after vertical sync begins
+# (a 312 line frame with sync at row 34 of 8 lines).
+BBC_LINE_CYCLES = 128
+BBC_SYNC_TO_PICTURE = 40
+
+BBC_CRTC_MODE0 = (127, 80, 98, 0x28, 38, 0, 32, 34, 1, 7, 0x20, 0, 0x06, 0)
+# Cycles from a timer 1 expiry to the first instruction after the wait loop.
+BBC_TIMER_TO_WRITE = 54
+
+BBC_SHEILA = {"crtc_addr": 0xFE00, "crtc_data": 0xFE01, "ula": 0xFE20,
+              "palette": 0xFE21, "via_t1cl": 0xFE44, "via_t1ll": 0xFE46,
+              "via_t1ch": 0xFE45, "via_acr": 0xFE4B, "via_pcr": 0xFE4C,
+              "via_ifr": 0xFE4D, "via_ier": 0xFE4E}
+
+
+def _bbc_fill(prog: _Program, fill: Callable[[int], int]) -> None:
+    """Fill the 32 character rows of 640 bytes at &3000 with a byte each."""
+    for row in range(32):
+        base = 0x3000 + 640 * row
+        top = prog.label()
+        prog.op(f"LDA #{fill(row)}", 2)
+        prog.op("LDX #0", 2)
+        prog.raw(f"{top}:")
+        prog.op(f"STA ${base:04X},X", 5)
+        prog.op(f"STA ${base + 256:04X},X", 5)
+        prog.op("DEX", 2)
+        prog.op(f"BNE {top}", 3)
+        nxt = prog.label()
+        prog.op("LDX #127", 2)
+        prog.raw(f"{nxt}:")
+        prog.op(f"STA ${base + 512:04X},X", 5)
+        prog.op("DEX", 2)
+        prog.op(f"BPL {nxt}", 3)
+
+
+def _bbc_palette(prog: _Program, colour: Callable[[int], int]) -> None:
+    for entry in range(16):
+        prog.store(BBC_SHEILA["palette"],
+                   (entry << 4) | (colour(entry) ^ 7))
+
+
+def _bbc_crtc(prog: _Program, reg: int, value: int) -> None:
+    prog.store(BBC_SHEILA["crtc_addr"], reg)
+    prog.store(BBC_SHEILA["crtc_data"], value)
+
+
+BBC_BLUE, BBC_GREEN = 4, 2
+BBC_ROW_STRIPES = lambda row: 0xFF if row % 2 == 0 else 0x00  # noqa: E731
+BBC_BLACK_WHITE = lambda entry: 0 if entry < 8 else 7  # noqa: E731
+
+
+def build_bbc_video_os(fill, palette, events, repeat: bool = True,
+                       ula: int = 0x9C) -> bytes:
+    """Model B operating system image that draws a MODE 0 style picture and
+    changes video registers at chosen points of the field.
+
+    'events' is a list of (line, character, writes), each write being
+    ('crtc', register, value), ('ula', value), ('pal', entry, colour) or ('palette', function). The
+    events are timed from the vertical sync interrupt by a line timer, and the program
+    restores every register it changes before the picture starts when
+    'repeat' is set. Needs no keyboard and no ROMs but itself."""
+    prog = _Program()
+    for reg, value in enumerate(BBC_CRTC_MODE0):
+        _bbc_crtc(prog, reg, value)
+    prog.store(BBC_SHEILA["ula"], ula)
+    _bbc_palette(prog, palette)
+    prog.store(BBC_SHEILA["via_ier"], 0x7F)
+    prog.store(BBC_SHEILA["via_pcr"], 0x01)
+    prog.store(BBC_SHEILA["via_acr"], 0x40)
+    # Screen wrap for 20 KB: addressable latch bit 4 set, bit 5 clear.
+    prog.store(0xFE42, 0xFF)
+    prog.store(0xFE40, 0x0C)
+    prog.store(0xFE40, 0x05)
+    _bbc_fill(prog, fill)
+    init = prog.source()
+
+    labels = prog.labels
+    prog = _Program()
+    prog.labels = labels
+    frame = prog.label()
+    prog.raw(f"{frame}:")
+    wait = prog.label()
+    prog.raw(f"{wait}:")
+    prog.op(f"LDA ${BBC_SHEILA['via_ifr']:04X}", 4)
+    prog.op("AND #2", 2)
+    prog.op(f"BEQ {wait}", 3)
+    prog.store(BBC_SHEILA["via_ifr"], 2)
+    # System VIA timer 1 free runs with a period of one scan line (64
+    # clocks of 1 MHz) from here, as a program that splits the screen
+    # locks its timer to the frame.
+    prog.store(BBC_SHEILA["via_t1ll"], 62)
+    prog.store(BBC_SHEILA["via_t1ch"], 0)
+    if repeat:
+        for reg, value in enumerate(BBC_CRTC_MODE0):
+            if any(w[0] == "crtc" and w[1] == reg
+                   for _, _, writes in events for w in writes):
+                _bbc_crtc(prog, reg, value)
+        prog.store(BBC_SHEILA["ula"], ula)
+        if any(w[0] in ("palette", "pal") for _, _, writes in events
+               for w in writes):
+            _bbc_palette(prog, palette)
+    elapsed = 0
+    for line, char, writes in events:
+        due = BBC_SYNC_TO_PICTURE + line
+        if due > elapsed:
+            top = prog.label()
+            prog.op(f"LDY #{due - elapsed}", 2)
+            prog.raw(f"{top}:")
+            prog.op(f"LDA ${BBC_SHEILA['via_ifr']:04X}", 0)
+            prog.op("AND #$40", 0)
+            prog.op(f"BEQ {top}", 0)
+            prog.op(f"LDA ${BBC_SHEILA['via_t1cl']:04X}", 0)
+            prog.op("DEY", 0)
+            prog.op(f"BNE {top}", 0)
+            elapsed = due
+            prog.cycles = BBC_TIMER_TO_WRITE
+        # The write cycle is the last of a store, so start three cycles early.
+        prog.delay(char - 3 - prog.cycles)
+        for write in writes:
+            if write[0] == "crtc":
+                _bbc_crtc(prog, write[1], write[2])
+            elif write[0] == "ula":
+                prog.store(BBC_SHEILA["ula"], write[1])
+            elif write[0] == "pal":
+                prog.store(BBC_SHEILA["palette"], (write[1] << 4) |
+                           (write[2] ^ 7))
+            else:
+                _bbc_palette(prog, write[1])
+    prog.raw(f"    JMP {frame}" if repeat else "    JMP halt")
+    loop = prog.source()
+    source = f"""
+reset:
+    SEI
+    CLD
+    LDX #$FF
+    TXS
+{init}
+{loop}
+halt:
+    JMP halt
+irq:
+    RTI
+"""
+    assembler = Assembler(0xC000)
+    code = assembler.assemble(source, "bbc_video")
+    image = bytearray(b"\xFF" * 16384)
+    if len(code) > 0x3F00:
+        raise AsmError("bbc_video image too large")
+    image[0:len(code)] = code
+    for offset, label in ((0x3FFA, "irq"), (0x3FFC, "reset"),
+                          (0x3FFE, "irq")):
+        addr = assembler.symbols[label]
+        image[offset] = addr & 0xFF
+        image[offset + 1] = addr >> 8
+    return bytes(image)
+
+
 def build_elk_overclock_os() -> bytes:
     """Electron OS image that counts a RAM loop in MODE 6 over five 50 Hz
     clock interrupts beside the display-end interrupts, and prints the loop
@@ -3188,6 +3412,20 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     rom_builders = {
         "synthetic_memory_paging_rom": build_memory_paging_rom,
         "synthetic_elk_contention_os_rom": build_elk_contention_os,
+        "synthetic_bbc_palette_video_os_rom": lambda: build_bbc_video_os(
+            lambda r: 0xFF, lambda i: BBC_BLUE,
+            [(100, 70, [("pal", 15, BBC_GREEN)])]),
+        "synthetic_bbc_mode_video_os_rom": lambda: build_bbc_video_os(
+            lambda r: 0xF0, BBC_BLACK_WHITE, [(128, 70, [("ula", 0xD8)])]),
+        "synthetic_bbc_rupture_video_os_rom": lambda: build_bbc_video_os(
+            BBC_ROW_STRIPES, BBC_BLACK_WHITE,
+            [(35, 70, [("crtc", 12, 0x09), ("crtc", 13, 0x20),
+                       ("crtc", 4, 4)]),
+             (45, 70, [("crtc", 4, 38)])]),
+        "synthetic_bbc_start_video_os_rom": lambda: build_bbc_video_os(
+            BBC_ROW_STRIPES, BBC_BLACK_WHITE,
+            [(100, 70, [("crtc", 12, 0x06), ("crtc", 13, 0x50)])],
+            repeat=False),
         "synthetic_rs423_rom": build_rs423_rom,
         "synthetic_overclock_rom": build_overclock_rom,
         "synthetic_elk_overclock_os_rom": build_elk_overclock_os,

@@ -1,0 +1,23 @@
+# A mode change in the middle of line 128 of a picture, timed from the
+# vertical sync interrupt: ULA control goes from &9C (MODE 0, one bit pixels)
+# to &D8 (MODE 1, two bit pixels) with the same 80 character CRTC settings,
+# the way Elite changes mode between its view and its panel. The screen holds
+# &F0 everywhere and the palette is black for entries 0 to 7 and white for 8
+# to 15. MODE 0 shows four white pixels then four black, repeated; in MODE 1 the
+# same byte is logical colour 2 for all four pixels, which is white. Rows 0 to
+# 127 are stripes, rows 129 to 255 solid white, and line 128 is stripes up to
+# the write and white after it. Hashes are computed outside the emulator.
+id: video.bbc.mode_split
+tags: video, bbc, synthetic, raster
+model: modelb
+requires: synthetic_bbc_mode_video_os_rom
+timeout_fields: 40
+run_in: both
+
+steps:
+  reset cold
+  run_fields 20
+  expect_frame region=0,0,640,126 hash=0e1ecbc662330293
+  expect_frame region=0,131,640,125 hash=927cd0eaeea44646
+  expect_frame region=0,128,448,1 hash=189281211398d41a
+  expect_frame region=600,128,40,1 hash=00267134f315d57a

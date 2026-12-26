@@ -2,6 +2,10 @@
 # One logical asset name per line.
 synthetic_memory_paging_rom
 synthetic_elk_contention_os_rom
+synthetic_bbc_palette_video_os_rom
+synthetic_bbc_mode_video_os_rom
+synthetic_bbc_rupture_video_os_rom
+synthetic_bbc_start_video_os_rom
 synthetic_rs423_rom
 synthetic_overclock_rom
 synthetic_elk_overclock_os_rom

@@ -1,0 +1,21 @@
+# A palette write in the middle of scan line 100 of a MODE 0 picture, timed
+# from the vertical sync interrupt by a system VIA timer, as a status panel
+# does. The synthetic OS fills the screen with set pixels, which use palette
+# entry 15, sets it to blue and rewrites it to green at about character 70 of
+# line 100. Rows 0 to 99 are blue, rows 101 to 255 green, and line 100 is blue
+# up to the write and green after it; the hashes are over uniform regions
+# (FNV-1a, see docs/test-harness.md), computed outside the emulator.
+id: video.bbc.palette_split
+tags: video, bbc, synthetic, raster
+model: modelb
+requires: synthetic_bbc_palette_video_os_rom
+timeout_fields: 40
+run_in: both
+
+steps:
+  reset cold
+  run_fields 20
+  expect_frame region=0,0,640,100 hash=280c15c9deb97541
+  expect_frame region=0,101,640,155 hash=2ccdfa484c929f0c
+  expect_frame region=0,100,400,1 hash=a26a6c7ef178944a
+  expect_frame region=600,100,40,1 hash=ade100c297ecaef2

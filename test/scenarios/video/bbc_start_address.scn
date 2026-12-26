@@ -1,0 +1,16 @@
+# A start address written in the middle of a picture. The synthetic OS writes
+# R12/R13 once, at about line 100, to the address one row on, then does nothing.
+# The CRTC latches the start at the top of the next frame, so after a few
+# fields every row shows the memory row below it: the stripes swap colour and
+# the last row shows the first row of memory again after the screen wrap.
+id: video.bbc.start_address
+tags: video, bbc, synthetic, crtc
+model: modelb
+requires: synthetic_bbc_start_video_os_rom
+timeout_fields: 40
+run_in: both
+
+steps:
+  reset cold
+  run_fields 20
+  expect_frame region=0,0,640,256 hash=cb17828a679a3f6d
