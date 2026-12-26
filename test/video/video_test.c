@@ -380,6 +380,87 @@ static void test_log_mode_split(void)
     CHECK(pixel(320, 8) == 0 && pixel(639, 8) == 0, "the rest of the line is black");
 }
 
+/* Ten character rows with vertical sync at row 8, two rows displayed. Screen
+ * A is white at address 0, screen B black at address &100. */
+static void rupture_setup(void)
+{
+    bitmap_setup(80, 0);
+    crtc[4] = 9;
+    crtc[6] = 2;
+    crtc[7] = 8;
+    memset(ram, 0, sizeof(ram));
+    memset(ram, 0xFF, 0x500);
+    for (unsigned i = 0; i < 16; i++) {
+        palette[i] = (uint8_t)((i << 4) | (i == 15 ? 0u : 7u));
+    }
+}
+
+static void write_crtc(bbc_vidlog_t *l, unsigned cycle, unsigned reg,
+                       unsigned value)
+{
+    log_event(l, cycle, BBC_VEV_CRTC, reg, value);
+}
+
+/* Vertical rupture: a second screen part way down the picture. At line 10
+ * the program points the start address at screen B and cuts the frame to two
+ * rows, so the frame ends at line 16 and the next one starts there from B.
+ * It restores the vertical total at line 20. The picture is screen A for
+ * lines 0 to 15 and screen B for lines 16 to 31. */
+static void test_log_rupture(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    rupture_setup();
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    write_crtc(l, 10u * 128u, 12, 0x01);
+    write_crtc(l, 10u * 128u, 13, 0x00);
+    write_crtc(l, 10u * 128u, 4, 1);
+    write_crtc(l, 20u * 128u, 4, 9);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "rupture replays");
+    CHECK(frame.height == 32, "rupture shows two frames of two rows");
+    CHECK(pixel(0, 0) == 7 && pixel(639, 15) == 7, "screen A above the cut");
+    CHECK(pixel(0, 16) == 0 && pixel(639, 31) == 0, "screen B below the cut");
+}
+
+/* The start address is latched at the start of a frame: writing R12 and R13
+ * part way down changes nothing in this picture. */
+static void test_log_start_latch(void)
+{
+    static bbc_frame_t before;
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    rupture_setup();
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    CHECK(bbc_video_render_log(l, &s, &before) == 1, "latch baseline");
+    l = log_start(0x9Cu);
+    write_crtc(l, 5u * 128u, 12, 0x01);
+    write_crtc(l, 5u * 128u, 13, 0x00);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "latch replays");
+    CHECK(frame.height == before.height &&
+              memcmp(frame.pixels, before.pixels,
+                     (size_t)before.width * before.height) == 0,
+          "start address change waits for the next frame");
+}
+
+/* Display end: R6 lowered to one row while row 0 is on the beam stops the
+ * display at the end of that row. */
+static void test_log_display_end(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    rupture_setup();
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    write_crtc(l, 4u * 128u, 6, 1);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "display end replays");
+    CHECK(frame.height == 8, "one row shown");
+}
+
 int main(void)
 {
     test_mode0_pixels();
@@ -394,6 +475,9 @@ int main(void)
     test_log_matches_field();
     test_log_palette_split();
     test_log_mode_split();
+    test_log_rupture();
+    test_log_start_latch();
+    test_log_display_end();
     if (failures != 0) {
         printf("%d video check(s) failed\n", failures);
         return 1;
