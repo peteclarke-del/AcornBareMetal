@@ -112,6 +112,10 @@ void bbc_circle_report_finish(void);
  * one, so a failed write leaves the old file whole. 0 on success. */
 int bbc_circle_replace_file(const char *path, const void *data, size_t len);
 
+/* Why the last card read or write failed, as a short phrase such as "card is
+ * full". Meaningful only just after a failure. */
+const char *bbc_circle_card_error(void);
+
 /* True if the file exists and is marked read-only. */
 int bbc_circle_file_is_readonly(const char *path);
 

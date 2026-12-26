@@ -66,12 +66,57 @@ static int volume_path(const char *path, char *out, size_t cap)
 
 static void rd_close(void);
 
+/* The reason for the last failure, in words for a notice. */
+static const char *s_error = "";
+
+extern "C" const char *bbc_circle_card_error(void)
+{
+    return s_error;
+}
+
+static void card_fail(FRESULT r)
+{
+    switch (r) {
+    case FR_WRITE_PROTECTED:
+        s_error = "card is write-protected";
+        break;
+    case FR_DISK_ERR:
+    case FR_INT_ERR:
+    case FR_NOT_READY:
+    case FR_INVALID_DRIVE:
+        s_error = "card error";
+        break;
+    case FR_NO_FILESYSTEM:
+    case FR_NOT_ENABLED:
+        s_error = "card has no readable FAT file system";
+        break;
+    case FR_NO_FILE:
+    case FR_NO_PATH:
+        s_error = "file or folder not found";
+        break;
+    case FR_DENIED:
+        s_error = "card is full or the folder is full";
+        break;
+    case FR_LOCKED:
+        s_error = "file is in use";
+        break;
+    default:
+        s_error = "card write failed";
+        break;
+    }
+}
+
 static int ready_path(const char *path, char *out, size_t cap)
 {
     if (!bbc_circle_sd_mount()) {
+        s_error = "card not readable";
         return -1;
     }
-    return volume_path(path, out, cap);
+    if (volume_path(path, out, cap) != 0) {
+        s_error = "file name not valid";
+        return -1;
+    }
+    return 0;
 }
 
 extern "C" int bbc_circle_write_file(const char *path, const char *text,
@@ -86,7 +131,10 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
     }
     if (!append) {
         bbc_circle_report_finish();
-        if (f_open(&s_out, full, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+        FRESULT r = f_open(&s_out, full, FA_CREATE_ALWAYS | FA_WRITE);
+
+        if (r != FR_OK) {
+            card_fail(r);
             return -1;
         }
         s_out_open = 1;
@@ -95,8 +143,14 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
         return -1;
     }
     if (len > 0) {
-        if (f_write(&s_out, text, (UINT)len, &written) != FR_OK ||
-            written != (UINT)len) {
+        FRESULT r = f_write(&s_out, text, (UINT)len, &written);
+
+        if (r != FR_OK || written != (UINT)len) {
+            if (r == FR_OK) {
+                s_error = "card is full";
+            } else {
+                card_fail(r);
+            }
             return -1;
         }
     }
@@ -118,22 +172,39 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
         return -1;
     }
     bbc_snprintf(temp, sizeof(temp), "%s.new", full);
-    if (f_open(&file, temp, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+    r = f_open(&file, temp, FA_CREATE_ALWAYS | FA_WRITE);
+    if (r != FR_OK) {
+        card_fail(r);
         return -1;
     }
-    ok = f_write(&file, data, (UINT)len, &written) == FR_OK &&
-         written == (UINT)len;
-    ok = f_close(&file) == FR_OK && ok;
+    r = f_write(&file, data, (UINT)len, &written);
+    ok = r == FR_OK && written == (UINT)len;
+    if (r == FR_OK && !ok) {
+        s_error = "card is full";
+    } else if (!ok) {
+        card_fail(r);
+    }
+    r = f_close(&file);
+    if (r != FR_OK && ok) {
+        card_fail(r);
+    }
+    ok = r == FR_OK && ok;
     if (!ok) {
         (void)f_unlink(temp);
         return -1;
     }
     r = f_unlink(full);
     if (r != FR_OK && r != FR_NO_FILE) {
+        card_fail(r);
         (void)f_unlink(temp);
         return -1;
     }
-    return f_rename(temp, full) == FR_OK ? 0 : -1;
+    r = f_rename(temp, full);
+    if (r != FR_OK) {
+        card_fail(r);
+        return -1;
+    }
+    return 0;
 }
 
 #define READ_PIECE 65536u
@@ -328,7 +399,11 @@ extern "C" int bbc_circle_make_dir(const char *path)
                    ? 0
                    : -1;
     }
-    return r == FR_OK ? 0 : -1;
+    if (r != FR_OK) {
+        card_fail(r);
+        return -1;
+    }
+    return 0;
 }
 
 extern "C" int bbc_circle_delete_file(const char *path)

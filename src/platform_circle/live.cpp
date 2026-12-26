@@ -598,7 +598,8 @@ static int flush_nvram(void)
     bbc_config_nvram_path(s_config.machine, acorn_machine_nv_banks(s_machine),
                           s_nv_size, path, sizeof(path));
     if (bbc_circle_replace_file(path, s_nv_now, s_nv_size) != 0) {
-        log_notice(BBC_NOTICE_ERROR, "live: %s not saved", path);
+        log_notice(BBC_NOTICE_ERROR, "live: %s not saved: %s", path,
+                   bbc_circle_card_error());
         return -1;
     }
     memcpy(s_nv_saved, s_nv_now, s_nv_size);
@@ -635,7 +636,12 @@ static int save_disc(live_disc *d)
     int ok = bbc_circle_replace_file(d->path, d->data, d->size) == 0;
 
     d->quiet = ok ? 0u : WRITE_BACK_FIELDS;
-    log_notice(ok ? BBC_NOTICE_DISC : BBC_NOTICE_ERROR, "live: %s %s", d->path, ok ? "saved" : "not saved");
+    if (ok) {
+        log_notice(BBC_NOTICE_DISC, "live: %s saved", d->path);
+    } else {
+        log_notice(BBC_NOTICE_ERROR, "live: %s not saved: %s", d->path,
+                   bbc_circle_card_error());
+    }
     return ok;
 }
 
@@ -717,7 +723,8 @@ static void save_tape(const uint8_t *chunks, size_t chunks_len)
         } else if (status != TAPE_FILE_OK) {
             log_notice(BBC_NOTICE_ERROR, "live: tape %s cannot take the output", path);
         } else if (bbc_circle_replace_file(path, joined, joined_len) != 0) {
-            log_notice(BBC_NOTICE_ERROR, "live: tape %s not saved", path);
+            log_notice(BBC_NOTICE_ERROR, "live: tape %s not saved: %s", path,
+                       bbc_circle_card_error());
             if (++s_tape_failed < TAPE_SAVE_TRIES) {
                 /* Keep the output and try again later. */
                 s_tape_quiet = WRITE_BACK_FIELDS;
@@ -2594,7 +2601,15 @@ static void save_config(void)
     int ok = n > 0 && bbc_circle_make_dir("config") == 0 &&
              bbc_circle_replace_file(BBC_CONFIG_FILE, text, (size_t)n) == 0;
 
-    menu_status(ok ? "Saved to " BBC_CONFIG_FILE : "Could not save the settings");
+    if (ok) {
+        menu_status("Saved to " BBC_CONFIG_FILE);
+    } else {
+        char why[BBC_MENU_COLS + 1];
+
+        bbc_snprintf(why, sizeof(why), "Could not save the settings: %s",
+                     n > 0 ? bbc_circle_card_error() : "too large");
+        menu_status(why);
+    }
 }
 
 /* ---- Remote display ---- */
@@ -3149,7 +3164,8 @@ static void write_rom_index(void)
         return;
     }
     if (bbc_circle_replace_file(path, text, len) != 0) {
-        log_notice(BBC_NOTICE_ERROR, "menu: could not write %s", path);
+        log_notice(BBC_NOTICE_ERROR, "menu: could not write %s: %s", path,
+                   bbc_circle_card_error());
     }
     free(text);
 }
@@ -4430,6 +4446,15 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (bbc_control_enabled()) {
                 bbc_control_tick();
             }
+            if (s_report_firstrun && fields % REMOTE_INFO_FIELDS == 0u) {
+                /* The address appears once the network is up. */
+                char now_remote[sizeof(s_report_remote)];
+
+                bbc_remote_describe(now_remote, sizeof(now_remote));
+                if (strcmp(now_remote, s_report_remote) != 0) {
+                    report_draw();
+                }
+            }
             remote_canvas();
             if (s_report_screen_dirty && s_screen != nullptr) {
                 s_presenter.draw_panel(s_screen, s_report_text, s_report_cell, 1);
@@ -4441,15 +4466,6 @@ void bbc_live_run(const bbc_live_devices &dev)
             audio = AUDIO_FIELD;
             if (bbc_control_enabled()) {
                 bbc_control_tick();
-            }
-            if (s_report_firstrun && fields % REMOTE_INFO_FIELDS == 0u) {
-                /* The address appears once the network is up. */
-                char now_remote[sizeof(s_report_remote)];
-
-                bbc_remote_describe(now_remote, sizeof(now_remote));
-                if (strcmp(now_remote, s_report_remote) != 0) {
-                    report_draw();
-                }
             }
             remote_canvas();
             if (s_menu_dirty) {
