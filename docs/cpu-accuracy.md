@@ -51,6 +51,15 @@ registers stay at 2 MHz. Elkulator holds RAM only and treats I/O and the
 keyboard as 2 MHz; no measurement settles it, so the model follows the ULA
 notes in the header.
 
+## Interrupt timing
+
+`make irqtiming` checks, on every CPU model, that the inputs are polled at the
+end of the penultimate cycle (a line raised in the last cycle is taken one
+instruction late), that CLI and PLP delay a pending IRQ by one instruction,
+that SEI and a PLP that sets I still take it, that a taken branch within its
+page skips the poll and one over a page does not, and that NMI is edge
+triggered.
+
 ## Known differences
 
 - The NMOS interrupt test builds without two traps that Dormann's source says
