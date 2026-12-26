@@ -52,6 +52,11 @@ a second card takes seconds; `--rebuild` builds them anyway and `--no-build`
 uses the images already built. `--kernel`, `--kernel-pi4` and `--kernel-pi5`
 name kernels instead, and the card then boots only the boards named.
 
+`--status-bar off|on|activity` writes the `statusbar` key; without it the key
+is left out and the bar stays off. `--control-password-file FILE` switches the
+control port on from the start, and `--control-firmware` makes a development
+card (see [docs/development.md](development.md)).
+
 `config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
 otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
 the temperature at which the kernel drops the ARM to its minimum clock
@@ -229,8 +234,7 @@ menu switches between them.
   WD1770 runs ADFS on .adf, .adm and .adl images. The Plus 1 gives
   the analogue joystick ADC, the printer port and two cartridge sockets.
   The Slogger Master RAM Board (normal, turbo and 64K shadow) and the OSTC
-  give 2 MHz RAM
-  as the real boards do; "Unrestricted 2 MHz" in the menu is not real
+  give 2 MHz RAM as the real boards do; "Unrestricted 2 MHz" in the menu is not real
   hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
   SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot).
   Its Tube connector and the 1 MHz bus are described under
@@ -458,8 +462,23 @@ added to the name; the real card's battery is unconfirmed.
   scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
   scanlines and the second is the dark one, so it has scanlines at 720p too.
   At one row per scanline they do nothing. The remote display is not affected.
+- The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
+  or `activity`, off by default) is one row of lights along the bottom of
+  the screen, on HDMI and on the remote display, in the manner of VICE. From
+  the left it shows power, the CAPS and SHIFT LOCK lights, each disc drive
+  with its head track and a letter for reading or writing, the tape position
+  as a percentage and its motor, and the SD card. On the right it shows the
+  speed and frame rate, a muted sound, and who is connected: a viewer, a
+  control client or a debugger. A machine shows only what it has: the
+  Electron has no shift light and only a Plus 3 gives it drives. A drive or
+  card light stays on for 0.12 s after the last transfer, so a short read is
+  seen. "Only on activity" shows the bar while a drive, the tape or the card
+  is busy and for two seconds after. On HDMI the bar goes under the picture
+  and moves the picture up if there is no room; on the remote display it
+  covers the last 16 rows of the canvas. The menu hides it, notice levels do
+  not affect it, and a change takes effect at once.
 - A board too slow to hold 50 Hz with an option on does not use it: the
-  picture falls back to 4:3 and scanlines to off, and one line says so in
+  picture falls back to 4:3, scanlines to off and the status bar to off, and one line says so in
   `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
   a faster Pi. See "Display options and boards" below for which board needs
   what.
@@ -545,7 +564,7 @@ the frame buffer's palette, page flipping nor vertical sync.
 Options that cost emulation time are offered only on a board that can still
 make every 20 ms field with them on. The Display page greys a row the board
 cannot hold and says why; a saved `acorn.ini` that asks for more falls back
-to 4:3 and no scanlines at boot and at Apply, logs one line, and keeps its
+to 4:3, no scanlines and no status bar at boot and at Apply, logs one line, and keeps its
 keys, so the same card works in a faster Pi. The figures behind this are in
 [docs/architecture.md](architecture.md), "Cost of the display options".
 
@@ -554,6 +573,7 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Picture 4:3 | yes | yes | yes | yes |
 | Picture whole numbers, stretch | no | no | yes | yes |
 | Scanlines | no | yes (not a 3B at 1.2 GHz) | yes | yes |
+| Status bar | no | yes (not a 3B at 1.2 GHz) | yes | yes |
 | Stretch with scanlines | no | no | yes | yes |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
@@ -639,6 +659,7 @@ ROMs and options. Switches take `on` or `off`.
 | `rom_folder` | path | `roms` | Where the ROM scan starts. |
 | `picture` | `4:3`, `whole`, `stretch` | `4:3` | How the picture fills the screen. |
 | `scanlines` | `off`, `light`, `strong` | `off` | Darken alternate rows on HDMI. |
+| `statusbar` | `off`, `on`, `activity` | `off` | Row of lights along the bottom of the screen; `activity` shows it only while something is busy. |
 | `fps` | switch | off | Frame rate counter. |
 | `keyboard` | switch | off | Scroll Lock shows the keyboard overlay. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
