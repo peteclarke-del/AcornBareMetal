@@ -24,6 +24,7 @@ import zlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import acorn_ctl  # noqa: E402
+import pi_perf  # noqa: E402
 import pi_suite  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -135,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="run the suite on the kernel already there")
     parser.add_argument("--suite", choices=("quick", "full"), default="quick")
     parser.add_argument("--only", help="run just these cases, comma separated")
+    parser.add_argument("--perf", action="store_true",
+                        help="record field times for the qemu-perf programs")
+    parser.add_argument("--out", help="write the --perf table to this file")
     parser.add_argument("--logs", default="pi_test_logs")
     ns = parser.parse_args(argv)
     password = password_of(ns)
@@ -158,6 +162,13 @@ def main(argv: list[str] | None = None) -> int:
                 raise Refused(f"the board runs build {running}, not {expected}")
             hello = require_development_card(client)
         print(f"board build {hello.get('build')}")
+        if ns.perf:
+            names = ns.only.split(",") if ns.only else []
+            text = pi_perf.run_perf(client, names, info.get("board", "board"))
+            print(text)
+            if ns.out:
+                pathlib.Path(ns.out).write_text(text + "\n")
+            return 0
         run = pi_suite.Run(client, machines=[], full=ns.suite == "full")
         cases = pi_suite.full() if run.full else pi_suite.quick()
         if ns.only:

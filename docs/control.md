@@ -308,6 +308,13 @@ skipped without the Tube client ROM), the Music 5000 (a write to its register
 RAM in a JIM page reads back) and the three picture sizes (each draws a
 different display and none costs a resync or an underrun).
 
+`pi_test.py --perf [--only NAME,...] [--out FILE]` runs the BASIC programs of the
+`make qemu-perf` scenarios that need no network client or extra ROMs, reads
+`health` every 5 seconds for 20 seconds each, and prints a table of the fewest
+fields, the worst busiest and late times, and the resyncs and underruns that
+happened. It measures; the instruction counts of `make qemu-perf` remain the
+gate.
+
 ## Cost
 
 With nothing armed the machine runs the same loop as without the port. The
