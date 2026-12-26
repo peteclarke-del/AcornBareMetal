@@ -348,7 +348,11 @@ def drive(machine: qemu_vnc.Machine, port: int,
     bad = connect(port)
     reply = bad.login("wrong-password")
     expect("a wrong password is refused", reply.startswith("err 11"))
-    expect("the machine data stays shut", bad.ask("regs").startswith("err 11"))
+    try:
+        shut = bad.ask("regs").startswith("err 11")
+    except EOFError:
+        shut = True  # the Pi dropped the unauthenticated connection
+    expect("the machine data stays shut", shut)
     bad.close()
 
     ctl = connect(port)
