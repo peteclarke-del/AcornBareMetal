@@ -38,9 +38,10 @@ CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
 # The least idle share the best statistics line must show.
 IDLE_FLOOR = 10
-# The worst field start delay, in ms, a statistics line may show: sleeping
-# between fields must not make a field start a whole field late.
-LATE_CEILING_MS = 20.0
+# The worst field start delay, in ms, a quiet statistics line (no resyncs)
+# may show: sleeping between fields must not make a field start late. Lines
+# with resyncs are QEMU running slower than real time and say nothing here.
+LATE_CEILING_MS = 10.0
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
@@ -644,7 +645,8 @@ def check_idle() -> list[str]:
     if max(shares) < IDLE_FLOOR:
         return [f"core 0 slept at most {max(shares)}% of the time "
                 f"(floor {IDLE_FLOOR}%)"]
-    late = [float(n) for n in re.findall(r"up to (\d+\.\d+) ms late", log)]
+    late = [float(n) for n in re.findall(
+        r"up to (\d+\.\d+) ms late, 0 resyncs", log)]
     print(f"menu: core 0 idle up to {max(shares)}%, "
           f"worst field start {max(late, default=0.0):.2f} ms late")
     if late and max(late) >= LATE_CEILING_MS:
