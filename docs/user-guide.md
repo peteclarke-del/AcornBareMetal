@@ -64,14 +64,16 @@ the temperature above which the kernel drops the ARM to its minimum clock
 throttle from 80 C, so the kernel's own step comes first.
 
 A hot board costs speed, not accuracy. A field needs about a third of its
-20 ms and core 0 sleeps for the rest; a Tube coprocessor on core 1 works its
-core all the time and adds heat. Without a heatsink, a Pi 4 with a Tube can
-still reach the limit. When the ARM is held below its top clock, the 5-second log line
+20 ms and core 0 sleeps for the rest. A Tube coprocessor on core 1 adds heat;
+how much of the time that core sleeps has not been measured. Without a
+heatsink, a Pi 4 with a Tube can still reach the limit. When the ARM is held below its top clock, the 5-second log line
 says `(throttled)`, the status bar shows `THR`, `machine info` on the control
 port reports `throttled=1`, and a notice says "CPU throttled at N C" once
 for each episode. At the minimum clock a field takes about twice as long and
 a heavy machine can fall below 50 Hz. If that happens, fit a heatsink or a
-fan, or open the case; the clock returns to maximum 3 C below the limit.
+fan, or open the case; the clock returns to maximum 3 C below the limit. `socmaxtemp` is written
+only to newly built cards; an existing card keeps the value in its
+`cmdline.txt` until the file is edited or the card rebuilt.
 
 A fan can be switched by a GPIO pin. Set `fan_pin = N` in `acorn.ini` (BCM
 number, not header position; `fan_pin = off` is the default), or give
@@ -84,18 +86,23 @@ The log says "fan: on at boot", "fan: on at N C" and "fan: off at N C",
 `machine info` has `fan=on`, `off` or `none`, and the menu's board line shows
 the clock, temperature and fan. Pins accepted on a Pi 3 or Pi 4: 4, 5, 6, 12,
 13, 14, 16, 17 and 20 to 27. Refused: 0 and 1 (HAT ID), 2 and 3 (I2C), 7 to 11
-(SPI), 15 (serial receive), 18 and 19 (video output). These also stay clear of
-the pins that DPI video and the planned bus boards claim
+(SPI), 15 (serial receive), 18 and 19 (video output). Only 20 to 27
+are free of DPI video; 4 to 6, 12, 13, 16 and 17 carry its data, so a build
+that drives a DPI display and a fan needs a pin from 20 to 27
 (`docs/hardware-design-notes.md`, section 7). On a Pi 5 or Pi 500 only pin 45,
 the fan header, is accepted, driven active low as Circle does; that has not been
-tried on a Pi 5. The fan runs on or off only; there is no PWM. This is separate
+tried on a Pi 5. The core 0 sleep needs a wake timer; on the Pi 5 it is the
+ARM virtual counter's interrupt, which has not been tried on that board. If
+the start-up test finds it dead, core 0 sleeps only on waits over 10 ms and
+`idle` falls. The fan runs on or off only; there is no PWM. This is separate
 from the clock protection, which stays in force at `socmaxtemp`.
 
 The official Pi 4 case fan's control wire is on GPIO 14, the serial transmit
 pin. With `fan_pin = 14` the fan wins: the serial log is switched off once the
 settings are read and the pin becomes the fan output (the log stays on the card
 and on the screen). Before the settings are read the pin carries the UART's
-idle level, high, which runs an active-high fan. To keep the serial log, move
+idle level, high, which runs an active-high fan and leaves an active-low one
+off until then. To keep the serial log, move
 the wire to another allowed pin.
 
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
