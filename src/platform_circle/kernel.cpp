@@ -2,6 +2,7 @@
 
 #include "boot_screen.h"
 #include "circle_hal.h"
+#include "bbc_idle.h"
 #include "format.h"
 #include "live.h"
 
@@ -16,6 +17,7 @@
 #include <circle/new.h>
 #include <circle/sound/hdmisoundbasedevice.h>
 #include <circle/synchronize.h>
+#include <circle/usertimer.h>
 #include <circle/timer.h>
 #include <circle/usb/usbkeyboard.h>
 #include <circle/util.h>
@@ -127,6 +129,99 @@ extern "C" unsigned bbc_circle_throttled(void)
 extern "C" unsigned bbc_circle_free_kb(void)
 {
     return (unsigned)(CMemorySystem::Get()->GetHeapFreeSpace(HEAP_ANY) / 1024u);
+}
+
+/* Idle wait for the live loop. Core 0 sleeps in WFI until a one-shot wake
+ * timer (the system timer's compare channel 1, which Circle offers as the
+ * user timer), then the last SLEEP_MARGIN_US are spun so a field starts as
+ * punctually as from a pure spin. Every device interrupt also ends the
+ * sleep, so USB and audio are serviced as before. If the timer does not
+ * fire when tested at start, only the 100 Hz kernel tick wakes the core, so
+ * it sleeps only while that tick is certain to arrive before the spin
+ * margin. */
+#define SLEEP_MARGIN_US 300u
+#define KERNEL_TICK_US 10000u
+#define MIN_SLEEP_US 20u
+#define WAKE_TEST_US 2000u
+#define WAKE_PARK_US (3600u * 1000000u)
+
+static int s_wake_state; /* 0 not tried, 1 working, -1 unavailable */
+static CUserTimer *s_pWake = nullptr;
+static volatile int s_wake_fired;
+static bbc_idle_t s_idle;
+
+static void wake_handler(CUserTimer *timer, void *param)
+{
+    (void)timer;
+    (void)param;
+    s_wake_fired = 1;
+}
+
+static void wake_init(void)
+{
+    uint64_t start;
+
+    s_wake_state = -1;
+    if (s_pInterrupt == nullptr) {
+        return;
+    }
+    s_pWake = new CUserTimer(s_pInterrupt, wake_handler);
+    if (s_pWake == nullptr || !s_pWake->Initialize()) {
+        return;
+    }
+    /* Prove the timer fires before trusting it with a sleep. */
+    s_wake_fired = 0;
+    s_pWake->Start(WAKE_TEST_US);
+    start = now_us();
+    while (!s_wake_fired && now_us() - start < 10u * WAKE_TEST_US) {
+    }
+    s_pWake->Start(WAKE_PARK_US);
+    if (s_wake_fired) {
+        s_wake_state = 1;
+    }
+}
+
+extern "C" void bbc_circle_sleep_until(uint64_t deadline_us)
+{
+    uint64_t now = now_us();
+    bbc_idle_plan_t plan;
+    uint64_t daif;
+
+    if (s_wake_state == 0) {
+        wake_init();
+    }
+    plan = bbc_idle_plan(now, deadline_us, SLEEP_MARGIN_US, s_wake_state > 0,
+                         now + KERNEL_TICK_US);
+    if (plan.action != BBC_IDLE_SLEEP) {
+        return;
+    }
+    asm volatile("mrs %0, DAIF" : "=r"(daif));
+    asm volatile("msr DAIFSet, #2" ::: "memory");
+    now = now_us();
+    if (now + MIN_SLEEP_US < plan.wake_us) {
+        if (s_wake_state > 0) {
+            s_pWake->Start((unsigned)(plan.wake_us - now));
+        }
+        asm volatile("wfi");
+        if (s_wake_state > 0) {
+            s_pWake->Start(WAKE_PARK_US);
+        }
+    }
+    bbc_idle_add_sleep(&s_idle, now, now_us());
+    asm volatile("msr DAIF, %0" ::"r"(daif) : "memory");
+}
+
+extern "C" int bbc_circle_idle_timer(void)
+{
+    return s_wake_state > 0;
+}
+
+extern "C" unsigned bbc_circle_idle_percent(uint64_t window_us)
+{
+    unsigned pct = bbc_idle_percent(&s_idle, window_us);
+
+    bbc_idle_reset(&s_idle);
+    return pct;
 }
 
 extern "C" uint64_t bbc_circle_now_ns(void)

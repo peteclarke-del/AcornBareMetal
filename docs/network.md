@@ -247,5 +247,6 @@ Sound stays on the Pi's HDMI.
 Encoding runs on core 3; the emulation loop only draws the frame into a
 canvas and hands it over, skipping a field when core 3 is still busy, and
 the network task gets a short turn once a field. The serial log prints a line every 250 fields with the busiest field
-time and the worst start delay; `resyncs` above zero there means the machine
+time, the worst start delay and `idle`, the share of that time core 0 spent
+asleep between fields; `resyncs` above zero there means the machine
 fell behind real time.

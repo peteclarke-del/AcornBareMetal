@@ -30,6 +30,18 @@ unsigned bbc_circle_throttled(void);
 /* Free heap in KiB. */
 unsigned bbc_circle_free_kb(void);
 
+/* Waits until now_us() reaches deadline_us, sleeping (wait for interrupt)
+ * while the deadline is far off and spinning the last stretch. It may return
+ * early, on any interrupt, so call it in a loop that re-checks the time.
+ * Core 0 only. */
+void bbc_circle_sleep_until(uint64_t deadline_us);
+/* The share of window_us that sleep_until spent asleep since the last call,
+ * in whole percent. */
+unsigned bbc_circle_idle_percent(uint64_t window_us);
+/* Nonzero when a wake timer ends the sleeps; zero when only the 100 Hz tick
+ * does, so core 0 sleeps only on the longest waits. */
+int bbc_circle_idle_timer(void);
+
 /* The board the image runs on, from the firmware's revision code. */
 typedef struct {
     char name[32];      /* "Raspberry Pi 4 Model B" */

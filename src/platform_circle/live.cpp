@@ -4094,6 +4094,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         CScheduler::Get()->Yield();
         now = now_us();
         while (now < next) {
+            bbc_circle_sleep_until(next);
             CScheduler::Get()->Yield();
             now = now_us();
         }
@@ -4138,14 +4139,15 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.free_kb = bbc_circle_free_kb();
             log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
-                     "Pi %u, ARM %u MHz, %u C",
+                     "Pi %u, ARM %u MHz, %u C, idle %u%%",
                      fields, (unsigned)((now - stats_start) / 1000u),
                      (unsigned)(worst_busy / 1000u),
                      (unsigned)(worst_busy % 1000u / 10u),
                      (unsigned)(worst_start / 1000u),
                      (unsigned)(worst_start % 1000u / 10u), late,
                      underruns,
-                     s_board.build, mhz, celsius);
+                     s_board.build, mhz, celsius,
+                     bbc_circle_idle_percent(now - stats_start));
             if (s_tube_run != nullptr) {
                 static uint64_t last_cycles;
                 static unsigned last_behind;

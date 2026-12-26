@@ -1705,6 +1705,25 @@ separately holds the clock at 1.2 GHz from `temp_soft_limit` (default 60 C,
 at most 70), so `[pi3+]` sets 70. `temp_soft_limit` applies to the 3A+ and 3B+ only. The Pi 4 and Pi 5
 firmware throttle from about 80 C, so the 75 C limit acts first on them.
 
+### Idle
+
+A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest
+instead of spinning: Circle has no idle task, and a core that polls the clock
+runs as hot as one that works. `bbc_circle_sleep_until` (kernel.cpp) arms
+Circle's user timer (the system timer's compare channel 1) for 300 us before the
+next field, executes WFI with IRQs masked, so a wake cannot be lost, and
+returns once the timer or any other interrupt arrives. The last 300 us are
+spun, so a field starts as punctually as before. USB, audio DMA and the
+network are interrupt driven, so they wake the core and are served as they
+were. The user timer is tested once when the loop starts; if it does not fire,
+only the 100 Hz kernel tick wakes the core, and it sleeps only while that
+tick is certain to come before the spin margin.
+
+`bbc_idle.c` holds the plan (sleep, spin or done) and the accumulator behind
+the "idle N%" figure in the 5-second log line: the share of the window core 0
+spent inside WFI. Worker cores already wait for an event when they have no
+job (`CProofMultiCore::Run`); a core 0 `SEV` wakes them.
+
 ### Pi 5 display limit
 
 The Pi 5 is not listed as a 50 Hz HDMI host until one of these exists:
