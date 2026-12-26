@@ -291,6 +291,10 @@ void acorn_machine_set_stick(acorn_machine_t *m, int port,
     {
         bbc_machine_set_stick(m->bbc, port, stick);
     }
+    else
+    {
+        elk_machine_set_stick(m->elk, port, stick);
+    }
 }
 
 bus1m_t *acorn_machine_bus(const acorn_machine_t *m)

@@ -576,10 +576,12 @@ and 3 (front), and a 16 KB cartridge shows in both slots of its socket. A ROM
 smaller than 16 KB repeats to fill its slot. Bytes sent to the port are
 collected for scenarios. Bit 6 of the status register follows Elkulator and the
 Plus 1 ROM, which waits on it going low before reading the result; MAME has the
-opposite sense. The ADC ignores the differential and multiplexing bits of the
-channel byte. Nothing on the Pi feeds the joystick yet: `elk_machine_set_joystick`
-and `elk_machine_set_fire` are there for a pad driver, and until one calls them
-the sticks read centre with no fire.
+opposite sense. The channel byte picks the
+channel in bits 0 to 1 and, in bits 2 to 3, the input it is measured against
+(the neighbouring axis, nothing, or stick 1's Y), as Elkulator computes it.
+The axes are negated, so right and down read low. Nothing on the Pi feeds the
+sticks yet: `elk_machine_set_stick` (through `acorn_machine_set_stick`) is
+there for a pad driver, and until one calls it they read centre with no fire.
 
 The AP5 (`elk_ap5.c`) has one 6522 at `&FCB0`, run from the 1 MHz bus clock
 (every second tick), with T1, T2, the shift register and its interrupt joined

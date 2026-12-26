@@ -28,6 +28,7 @@
 #include <stdint.h>
 
 #include "elk_ap5.h"
+#include "joy.h"
 #include "bus1m.h"
 #include "elk_sd.h"
 #include "tube_run.h"
@@ -50,8 +51,7 @@ typedef struct
     bus1m_t *bus;           /* 1 MHz bus devices behind the AP5, owned by the machine */
     uint8_t drive_control;
 
-    uint8_t joy[4];         /* ADC channels, 128 at the centre */
-    uint8_t buttons;        /* bit 0 and 1: fire 1 and 2 pressed */
+    joy_stick_t stick[2];   /* the two joysticks on the Plus 1 */
     uint8_t adc_data;
     uint64_t adc_done;      /* tick the conversion ends */
     uint8_t printer[ELK_EXP_PRINTER_MAX];

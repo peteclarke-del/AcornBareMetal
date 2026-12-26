@@ -1651,23 +1651,11 @@ int elk_machine_set_cartridge(elk_machine_t *m, int socket, const uint8_t *data,
         ELK_ROM_SIZE);
 }
 
-void elk_machine_set_joystick(elk_machine_t *m, int channel, int value)
+void elk_machine_set_stick(elk_machine_t *m, int port, const joy_stick_t *stick)
 {
-    if (m != NULL && channel >= 0 && channel < 4)
+    if (m != NULL && (port == 0 || port == 1))
     {
-        m->exp.joy[channel] = (uint8_t)(value < 0 ? 0 : value > 255 ? 255
-                                                                    : value);
-    }
-}
-
-void elk_machine_set_fire(elk_machine_t *m, int stick, int pressed)
-{
-    if (m != NULL && (stick == 0 || stick == 1))
-    {
-        uint8_t bit = (uint8_t)(1u << stick);
-
-        m->exp.buttons = (uint8_t)(pressed != 0 ? (m->exp.buttons | bit)
-                                                : (m->exp.buttons & ~bit));
+        m->exp.stick[port] = *stick;
     }
 }
 

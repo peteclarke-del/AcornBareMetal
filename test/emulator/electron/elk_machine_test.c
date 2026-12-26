@@ -145,12 +145,17 @@ static void test_plus1(void)
         0xA9, 0x8A, 0x8D, 0x71, 0xFC};      /* printer byte */
     uint8_t cart[16384] = {0x77};
     elk_machine_t *m = elk_machine_create();
+    joy_stick_t stick;
     size_t n = 0;
 
     load(m, code, sizeof code);
     elk_machine_set_expansions(m, ELK_EXP_PLUS1);
-    elk_machine_set_joystick(m, 2, 200);
-    elk_machine_set_fire(m, 0, 1);
+    stick.x = -72 * 256;
+    stick.y = 0;
+    stick.buttons = 0;
+    elk_machine_set_stick(m, 1, &stick);
+    stick.buttons = JOY_FIRE1;
+    elk_machine_set_stick(m, 0, &stick);
     elk_machine_run_cycles(m, 4000);
     CHECK(elk_machine_peek_memory(m, 0x0300) == 0x6F);
     CHECK(elk_machine_peek_memory(m, 0x0301) == 0x2F);

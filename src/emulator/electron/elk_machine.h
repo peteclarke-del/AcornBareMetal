@@ -129,8 +129,8 @@ int elk_machine_take_disc_dirty(elk_machine_t *machine, int drive);
  * port are collected. */
 int elk_machine_set_cartridge(elk_machine_t *machine, int socket,
                               const uint8_t *data, size_t size);
-void elk_machine_set_joystick(elk_machine_t *machine, int channel, int value);
-void elk_machine_set_fire(elk_machine_t *machine, int stick, int pressed);
+void elk_machine_set_stick(elk_machine_t *machine, int port,
+                           const joy_stick_t *stick);
 const uint8_t *elk_machine_printer_bytes(const elk_machine_t *machine,
                                          size_t *size);
 size_t elk_machine_printer_strobes(const elk_machine_t *machine);

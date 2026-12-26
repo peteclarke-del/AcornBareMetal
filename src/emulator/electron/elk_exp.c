@@ -11,13 +11,45 @@
 #define PLUS3_CONTROL 0xFCC0u
 #define PLUS3_FDC 0xFCC4u
 
+/* An axis in -128..127, negated as on the Plus 1's wiring. */
+static int adc_axis(const elk_exp_t *e, unsigned channel)
+{
+    const joy_stick_t *s = &e->stick[(channel >> 1) & 1u];
+
+    return -(((channel & 1u) != 0u ? s->y : s->x) >> 8);
+}
+
+/* The control byte picks a channel in bits 0-1 and what is subtracted from
+ * it in bits 2-3: the neighbouring axis, nothing, or stick 2's Y. */
+static uint8_t adc_convert(const elk_exp_t *e, uint8_t control)
+{
+    unsigned ch = control & 3u;
+    int dat1 = adc_axis(e, ch);
+    int dat2 = 0;
+
+    switch (control & 0x0Cu)
+    {
+    case 0x00:
+    case 0x08:
+        dat2 = adc_axis(e, ch ^ 1u);
+        break;
+    case 0x0C:
+        dat2 = adc_axis(e, 3u);
+        break;
+    default:
+        break;
+    }
+    dat1 = dat1 > 127 ? 127 : dat1;
+    dat2 = dat2 > 127 ? 127 : dat2;
+    return (uint8_t)(dat1 - dat2 + 128);
+}
+
 void elk_exp_init(elk_exp_t *e)
 {
     memset(e, 0, sizeof(*e));
     wd1770_init(&e->wdc);
     elk_ap5_init(&e->ap5);
     elk_sd_init(&e->sd);
-    memset(e->joy, 128, sizeof(e->joy));
 }
 
 static void plus3_control(elk_exp_t *e, uint8_t value, uint64_t now)
@@ -76,15 +108,18 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
         {
             *value = plus1 ? (uint8_t)(0x3Fu | (now < e->adc_done ? 0x40u : 0u))
                            : 0xBFu;
-            *value &= (uint8_t)~((e->buttons & 1u) != 0u ? 0x10u : 0u);
-            *value &= (uint8_t)~((e->buttons & 2u) != 0u && plus1 ? 0x20u : 0u);
+            *value &= (uint8_t)~((e->stick[0].buttons & JOY_FIRE1) != 0u
+                                     ? 0x10u : 0u);
+            *value &= (uint8_t)~((e->stick[1].buttons & JOY_FIRE1) != 0u &&
+                                         plus1 ? 0x20u : 0u);
             return 1;
         }
     }
     if (e->sd.kind == ELK_SD_128 && (e->flags & ELK_EXP_PLUS3) == 0u &&
         (addr == 0xFCC0u || addr == 0xFCD0u))
     {
-        *value = (uint8_t)(0xFFu & ~((e->buttons & 1u) != 0u ? 0x10u : 0u));
+        *value = (uint8_t)(0xFFu & ~((e->stick[0].buttons & JOY_FIRE1) != 0u
+                                       ? 0x10u : 0u));
         return 1;
     }
     if ((e->flags & ELK_EXP_AP5) != 0u && addr >= ELK_AP5_VIA &&
@@ -129,7 +164,7 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
     {
         if (addr == PLUS1_ADC)
         {
-            e->adc_data = e->joy[value & 3u];
+            e->adc_data = adc_convert(e, value);
             e->adc_done = now + ADC_TICKS;
         }
         else if (addr == PLUS1_PRINTER && (e->flags & ELK_EXP_PLUS1) != 0u)
