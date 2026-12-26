@@ -172,6 +172,55 @@ def observe(ctl: Ctl) -> None:
     expect("a capture leaves the port working", ctl.ask("ping") == "ok")
 
 
+def data(ctl: Ctl, command: str) -> tuple[str, str]:
+    """A command that answers `data N ...`: its head and its payload."""
+    head = ctl.ask(command)
+    if not head.startswith("data "):
+        return head, ""
+    body = ctl.exact(int(head.split()[1]))
+    ctl.exact(1)
+    return head, body.decode("latin-1")
+
+
+def tooling(ctl: Ctl) -> None:
+    """Screen text, waits, the menu and settings of the running kernel."""
+    expect("hello says whether firmware files are allowed",
+           " firmware=" in ctl.ask("hello"))
+    head, text = data(ctl, "screen text")
+    expect("screen text answers", head.startswith("data "), head)
+    expect("wait fields", ctl.ask("wait fields 3 5000") == "ok")
+    reply = ctl.ask("wait text ZZZZNOTHERE 300")
+    expect("a wait for text that is not there times out",
+           reply == "err 14 timeout", reply)
+    expect("wait idle", ctl.ask("wait idle 2000") == "ok")
+    head, _ = data(ctl, "menu state")
+    expect("the menu starts closed", head == "data 0 open=0", head)
+    expect("menu key is refused while closed",
+           ctl.ask("menu key down").startswith("err 10"))
+    expect("menu open", ctl.ask("menu open") == "ok")
+    head, body = data(ctl, "menu state")
+    expect("the menu is open", " open=1 " in head, head)
+    expect("it starts on the main menu", body.startswith("main menu\n"), body)
+    before = int(head.split("cursor=")[1].split()[0])
+    expect("menu key", ctl.ask("menu key down") == "ok")
+    head, _ = data(ctl, "menu state")
+    expect("the cursor moved", int(head.split("cursor=")[1].split()[0]) !=
+           before, head)
+    expect("menu close", ctl.ask("menu close") == "ok")
+    head, _ = data(ctl, "menu state")
+    expect("the menu is closed again", head == "data 0 open=0", head)
+    head, picture = data(ctl, "config get picture")
+    expect("config get", head.startswith("data "), head)
+    expect("config set", ctl.ask("config set picture whole") == "ok")
+    expect("it reads back", data(ctl, "config get picture")[1] == "whole")
+    expect("config restore", ctl.ask(f"config set picture {picture}") == "ok")
+    expect("a password is not offered",
+           ctl.ask("config set control_password x").startswith("err 2"))
+    expect("a bad value is refused",
+           ctl.ask("config set machine zx81").startswith("err 2"))
+    expect("tooling leaves the port working", ctl.ask("ping") == "ok")
+
+
 def command_line(port: int, scratch: pathlib.Path) -> None:
     expect("cli status", "state=" in cli(port, "status"))
     expect("cli registers", len(cli(port, "regs").split()) >= 5)
@@ -277,6 +326,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
         expect("the machine runs again", "state=running" in ctl.ask("status"))
         files(ctl)
         observe(ctl)
+        tooling(ctl)
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()

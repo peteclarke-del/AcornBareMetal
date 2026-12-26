@@ -131,8 +131,10 @@ to take when the network did not come up.
 A control port on 6500 (off by default, password of at least 8 characters)
 stops, steps and inspects the running machine, searches and saves memory,
 traces instructions, moves files on the card, loads or reads back BBC BASIC as
-text, and resets the machine and changes its discs and tape. Two clients use
-it:
+text, and resets the machine and changes its discs and tape. It also captures
+the frame or the composed display as PPM or PNG, reads the characters on the
+screen, waits for text, drives the menu and changes settings, and reports a
+health summary and the kernel's build id. Two clients use it:
 
 - `tools/acorn_remote.py`, a command line client built on `tools/acorn_ctl.py`;
 - the VS Code debugger in `tools/vscode-debug`, with breakpoints, stepping,
@@ -140,7 +142,9 @@ it:
   runs it.
 
 A development card, built with `make_card.py --control-password-file FILE
---control-firmware`, also takes new kernels and a `reboot` over the port. The
+--control-firmware`, also takes new kernels and a `reboot` over the port;
+`tools/pi_test.py` uses that to send a kernel, restart the board and run boot,
+disc, tape, menu, picture and 50 Hz checks on real hardware. The
 protocol is in [docs/control.md](docs/control.md) and the workflow in
 [docs/development.md](docs/development.md).
 
