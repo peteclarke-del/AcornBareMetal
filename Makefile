@@ -88,6 +88,7 @@ NETWATCH_TEST_BIN := $(BUILD_DIR)/netwatch-test
 TOAST_TEST_BIN := $(BUILD_DIR)/toast-test
 IDLE_TEST_BIN := $(BUILD_DIR)/idle-test
 THERMAL_TEST_BIN := $(BUILD_DIR)/thermal-test
+FAN_TEST_BIN := $(BUILD_DIR)/fan-test
 OWL_TEST_BIN := $(BUILD_DIR)/owl-test
 KBDLAY_TEST_BIN := $(BUILD_DIR)/kbdlay-test
 JOY_TEST_BIN := $(BUILD_DIR)/joy-test
@@ -176,7 +177,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast idle thermal owl kbdlay joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast idle thermal fan owl kbdlay joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -199,7 +200,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps speed scale hostboard cost status statusbar addon notice netwatch toast idle thermal owl kbdlay joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
+unit: video keymap keysym keychord canvas fps speed scale hostboard cost status statusbar addon notice netwatch toast idle thermal fan owl kbdlay joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -298,6 +299,13 @@ thermal: $(THERMAL_TEST_BIN)
 $(THERMAL_TEST_BIN): test/frontend/thermal_test.c src/frontend/bbc_thermal.c src/frontend/bbc_thermal.h Makefile
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/thermal_test.c src/frontend/bbc_thermal.c -o $@ $(LDFLAGS)
+
+fan: $(FAN_TEST_BIN)
+	$(FAN_TEST_BIN)
+
+$(FAN_TEST_BIN): test/frontend/fan_test.c src/frontend/bbc_fan.c src/frontend/bbc_fan.h Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/fan_test.c src/frontend/bbc_fan.c -o $@ $(LDFLAGS)
 
 idle: $(IDLE_TEST_BIN)
 	$(IDLE_TEST_BIN)

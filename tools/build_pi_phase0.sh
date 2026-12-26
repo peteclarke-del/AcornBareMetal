@@ -170,6 +170,7 @@ OBJS := \\
 	src/frontend/bbc_toast.o \\
 	src/frontend/bbc_speed.o \\
 	src/frontend/bbc_idle.o \\
+	src/frontend/bbc_fan.o \\
 	src/frontend/bbc_thermal.o \\
 	src/frontend/bbc_status.o \\
 	src/frontend/bbc_statusbar.o \\
