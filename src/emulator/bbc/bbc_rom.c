@@ -174,6 +174,19 @@ void bbc_machine_set_abr(bbc_machine_t *machine, int cart, int first_slot)
     }
 }
 
+void bbc_machine_set_mastersd(bbc_machine_t *machine, int on)
+{
+    if (machine != NULL && machine->model == BBC_MODEL_MASTER128)
+    {
+        machine->msd_fitted = on != 0;
+        if (on == 0)
+        {
+            sd_spi_detach_card(&machine->msd);
+        }
+        sd_spi_reset(&machine->msd);
+    }
+}
+
 int bbc_machine_set_aqr(bbc_machine_t *machine, int cart, int first_slot)
 {
     if (machine == NULL || (cart != 0 && cart != 1) ||

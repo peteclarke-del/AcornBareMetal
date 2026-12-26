@@ -426,6 +426,35 @@ static void test_overclock_electron(void)
     CHECK(c4 >= 3u * c1);
 }
 
+/* The MasterSD registers answer only with ACCCON bit 5 (IFJ) set and the
+ * cartridge fitted; a byte stays busy until its clocks have run. */
+static void test_mastersd(void)
+{
+    acorn_machine_t *m = make_io_machine(ACORN_BBC, BBC_MODEL_MASTER128);
+    uint8_t ifj = 0x20;
+    uint8_t ff = 0xFF;
+    uint8_t v;
+
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0xFC81, &v, 1) == 0);
+    CHECK(v == 0xFF);
+    acorn_machine_set_mastersd(m, 1);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0xFC81, &v, 1) == 0);
+    CHECK(v == 0xFF);
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFE34, &ifj, 1) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0xFC81, &v, 1) == 0);
+    CHECK(v == 0);
+    CHECK(acorn_machine_poke(m, ACORN_SPACE_CPU, 0, 0xFC80, &ff, 1) == 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0xFC81, &v, 1) == 0);
+    CHECK(v == 1);
+    acorn_machine_run_cycles(m, 300);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0xFC81, &v, 1) == 0);
+    CHECK(v == 0);
+    acorn_machine_set_mastersd(m, 0);
+    CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0xFC81, &v, 1) == 0);
+    CHECK(v == 0xFF);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_bbc();
@@ -446,6 +475,7 @@ int main(void)
     test_tube_ap5();
     test_overclock();
     test_overclock_electron();
+    test_mastersd();
     test_stereo(ACORN_BBC);
     test_stereo(ACORN_ELECTRON);
     if (failures != 0)

@@ -968,7 +968,16 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
         /* FRED and JIM: the 1 MHz bus, or with IFJ set the cartridge that
          * ROMSEL bit 0 picks. No cartridge device reads back, and an empty
          * slot leaves the bus floating. */
-        return (m->acccon & 0x20u) == 0u ? bus_read(m, addr) : 0xFFu;
+        if ((m->acccon & 0x20u) == 0u)
+        {
+            return bus_read(m, addr);
+        }
+        if (m->msd_fitted != 0 && (addr == 0xFC80u || addr == 0xFC81u))
+        {
+            return addr == 0xFC80u ? sd_spi_read_data(&m->msd, m->cycles, 1)
+                                   : sd_spi_read_status(&m->msd, m->cycles, 1);
+        }
+        return 0xFFu;
     }
     if (addr >= 0xC000u && addr <= 0xDFFFu)
     {
@@ -1016,6 +1025,18 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
  * behind it. Without IFJ it is the 1 MHz bus. */
 static void master_fred_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
 {
+    if ((m->acccon & 0x20u) != 0u && m->msd_fitted != 0 &&
+        (addr == 0xFC80u || addr == 0xFC81u))
+    {
+        if (addr == 0xFC80u)
+        {
+            sd_spi_write_data(&m->msd, value, m->cycles);
+        }
+        else
+        {
+            sd_spi_write_status(&m->msd, value, m->cycles);
+        }
+    }
     if ((m->acccon & 0x20u) != 0u && addr >= 0xFCDCu && addr <= 0xFCDFu)
     {
         int cart = m->romsel & 1;
@@ -1725,6 +1746,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         {
             sdcard_reset(&machine->mmc_card);
         }
+        sd_spi_reset(&machine->msd);
         user_port_reset(machine);
         machine->user_ca1 = 0;
         machine->user_ca2 = 0;
@@ -2328,6 +2350,14 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
             {
                 return v;
             }
+        }
+        if ((acccon & 0x20u) != 0u && machine->msd_fitted != 0 &&
+            (addr == 0xFC80u || addr == 0xFC81u))
+        {
+            sd_spi_t *s = (sd_spi_t *)&machine->msd;
+
+            return addr == 0xFC80u ? sd_spi_read_data(s, machine->cycles, 0)
+                                   : sd_spi_read_status(s, machine->cycles, 0);
         }
         return 0xFFu;
     }

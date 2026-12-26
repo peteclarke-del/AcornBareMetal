@@ -110,6 +110,9 @@ void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked);
  * lock registers answer when IFJ routes FRED to it. */
 void bbc_machine_set_abr(bbc_machine_t *machine, int cart, int first_slot);
 int bbc_machine_set_aqr(bbc_machine_t *machine, int cart, int first_slot);
+/* The MasterSD cartridge's SD interface at &FC80/&FC81, reached with IFJ
+ * set. A card attached with bbc_machine_attach_mmb goes to it while fitted. */
+void bbc_machine_set_mastersd(bbc_machine_t *machine, int on);
 /* A battery-backed bank keeps its contents over a cold reset. */
 void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv);
 /* The contents of the battery-backed banks, in bank order, for saving. Returns

@@ -42,6 +42,10 @@ int bbc_machine_attach_mmb(bbc_machine_t *machine,
     {
         return -1;
     }
+    if (machine->msd_fitted != 0)
+    {
+        return sd_spi_attach_card(&machine->msd, backing, writable);
+    }
     if (mmc_volume_init(&machine->mmc_vol, backing) != 0)
     {
         return -1;
@@ -64,6 +68,10 @@ int bbc_machine_attach_mmb(bbc_machine_t *machine,
 
 void bbc_machine_detach_mmb(bbc_machine_t *machine)
 {
+    if (machine != NULL)
+    {
+        sd_spi_detach_card(&machine->msd);
+    }
     if (machine != NULL && machine->mmc_attached != 0)
     {
         machine->mmc_attached = 0;

@@ -5,6 +5,7 @@
  * Nothing outside src/emulator/bbc includes this header. */
 
 #include "../shared/aqr.h"
+#include "sd_spi.h"
 #include "acorn_cpu.h"
 #include "acorn_debug.h"
 #include "acorn_text.h"
@@ -73,6 +74,8 @@ struct bbc_machine
     uint16_t lock_on; /* banks write protected at power on */
     uint8_t abr[2];   /* first bank of the ABR in each Master slot, plus 1 */
     aqr_t aqr[2];     /* the AQR in each Master slot */
+    sd_spi_t msd;     /* the MasterSD cartridge's SD interface */
+    int msd_fitted;
     uint8_t stub[STUB_SIZE];
 
     int language_slot;

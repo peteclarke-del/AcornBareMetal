@@ -369,6 +369,14 @@ int acorn_machine_set_cartridge(acorn_machine_t *m, int socket,
                : -1;
 }
 
+void acorn_machine_set_mastersd(acorn_machine_t *m, int on)
+{
+    if (m->kind != ACORN_ELECTRON)
+    {
+        bbc_machine_set_mastersd(m->bbc, on);
+    }
+}
+
 void acorn_machine_set_abr(acorn_machine_t *m, int socket, int first_slot)
 {
     if (m->kind == ACORN_ELECTRON)
