@@ -41,6 +41,9 @@ unsigned bbc_circle_idle_percent(uint64_t window_us);
 /* Nonzero when a wake timer ends the sleeps; zero when only the 100 Hz tick
  * does, so core 0 sleeps only on the longest waits. */
 int bbc_circle_idle_timer(void);
+/* The share of window_us that a worker core (1 to 3) spent waiting for an
+ * event since the last call for that core, in whole percent. */
+unsigned bbc_circle_core_idle_percent(unsigned core, uint64_t window_us);
 
 /* The board the image runs on, from the firmware's revision code. */
 typedef struct {

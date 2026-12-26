@@ -1727,7 +1727,8 @@ tick is certain to come before the spin margin.
 `bbc_idle.c` holds the plan (sleep, spin or done) and the accumulator behind
 the "idle N%" figure in the 5-second log line: the share of the window core 0
 spent inside WFI. Worker cores already wait for an event when they have no
-job (`CProofMultiCore::Run`); a core 0 `SEV` wakes them.
+job (`CProofMultiCore::Run`); a core 0 `SEV` wakes them. The same line gives
+"cores idle A/B/C%", the share of the window that cores 1 to 3 spent waiting.
 
 ### Pi 5 display limit
 

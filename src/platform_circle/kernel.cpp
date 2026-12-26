@@ -895,6 +895,8 @@ static volatile int s_mc_entered = 0;
 static volatile int s_mc_ack[4];
 static volatile int s_mc_work[4];
 static volatile uint64_t s_mc_time[4];
+static volatile uint64_t s_core_slept[4]; /* us inside WaitForEvent */
+static uint64_t s_core_taken[4];
 static int s_mc_ok = 0;
 
 class CProofMultiCore : public CMultiCoreSupport
@@ -926,7 +928,12 @@ public:
             }
             __atomic_add_fetch(&s_worker_pass[nCore], 1u, __ATOMIC_RELEASE);
             if (!busy) {
+                uint64_t before = now_us();
+
                 WaitForEvent();
+                __atomic_store_n(&s_core_slept[nCore],
+                                 s_core_slept[nCore] + (now_us() - before),
+                                 __ATOMIC_RELAXED);
             }
         }
         for (unsigned i = 0; i < 1000u; i++) {
@@ -942,6 +949,27 @@ public:
 
 static CProofMultiCore *s_pMultiCore = nullptr;
 #endif
+
+extern "C" unsigned bbc_circle_core_idle_percent(unsigned core,
+                                                 uint64_t window_us)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    uint64_t slept;
+    uint64_t part;
+
+    if (core == 0u || core >= 4u || window_us == 0u) {
+        return 0;
+    }
+    slept = __atomic_load_n(&s_core_slept[core], __ATOMIC_RELAXED);
+    part = slept - s_core_taken[core];
+    s_core_taken[core] = slept;
+    return part >= window_us ? 100u : (unsigned)(part * 100u / window_us);
+#else
+    (void)core;
+    (void)window_us;
+    return 0;
+#endif
+}
 
 static int add_worker(unsigned core, bbc_circle_worker_fn fn,
                        bbc_circle_worker_ctx_fn cfn, void *ctx)

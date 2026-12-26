@@ -4156,7 +4156,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             thermal = bbc_thermal_update(&s_thermal, mhz, s_board.arm_max_mhz);
             log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
-                     "Pi %u, ARM %u MHz, %u C%s, idle %u%%",
+                     "Pi %u, ARM %u MHz, %u C%s, idle %u%%, cores idle %u/%u/%u%%",
                      fields, (unsigned)((now - stats_start) / 1000u),
                      (unsigned)(worst_busy / 1000u),
                      (unsigned)(worst_busy % 1000u / 10u),
@@ -4165,7 +4165,10 @@ void bbc_live_run(const bbc_live_devices &dev)
                      underruns,
                      s_board.build, mhz, celsius,
                      thermal.throttled ? " (throttled)" : "",
-                     bbc_circle_idle_percent(now - stats_start));
+                     bbc_circle_idle_percent(now - stats_start),
+                     bbc_circle_core_idle_percent(1u, now - stats_start),
+                     bbc_circle_core_idle_percent(2u, now - stats_start),
+                     bbc_circle_core_idle_percent(3u, now - stats_start));
             if (thermal.notice) {
                 log_notice(BBC_NOTICE_MACHINE, "CPU throttled at %u C", celsius);
             }
