@@ -246,8 +246,9 @@ menu switches between them.
   back after changes. QEMU has no HDMI audio, so it runs silent there.
 - F11 opens the run-time menu over the paused machine. It picks the machine
   and its ROM and RAM slots, browses the SD card for disc images and an MMB
-  file, sets write protect, turns on the Electron's expansions and turbo
-  boards, presses BREAK or powers the machine off and on, turns the frame
+  file, sets write protect, fits a Tube second processor and 1 MHz bus devices,
+  turns on the Electron's expansions and turbo boards, presses BREAK or powers
+  the machine off and on, turns the frame
   rate counter and the remote display on and off, and saves the settings to
   `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
   drives, ROMs and RAM, Expansions, Reset, Display and remote, and Settings
@@ -617,6 +618,17 @@ limited and the firmware may choose its own display mode, which would leave the
 picture at the display's refresh rate. The `[pi500]` and `[pi5]` filters
 picking `kernel_2712.img` on a Pi 500 are untested too; Circle lists the
 Pi 500 as untested.
+
+Not built, or not proven:
+
+- GPIO video, 15 kHz RGB for a CRT and the BBC's analogue ports. HDMI is the
+  only video output.
+- Wi-Fi works only in a kernel built with Circle's driver. Release kernels
+  leave it out and use Ethernet; see [docs/network.md](network.md).
+- The load that second processors and 1 MHz bus devices put on a Pi is
+  estimated from instruction counts in QEMU. It has not been measured on a Pi.
+- Saving tapes to CSW or WAV, and the 32016, 65816, PDP-11, OPC, F100 and
+  RISC-V second processors.
 
 ## ROMs and the card contents
 

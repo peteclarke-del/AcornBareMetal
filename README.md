@@ -162,6 +162,21 @@ figures are estimates, not measurements, and the Pi 5's 50 Hz output is
 untested. The table of options and the reasons are in the
 [user guide](docs/user-guide.md#supported-boards).
 
+Not built, or not proven:
+
+- Only a Pi 4 has run it on hardware. The Pi 3B+ runs in QEMU only, and the
+  Pi 400, Pi 5, Pi 500 and Zero 2 W have not been tried.
+- The Pi 5 and 500 may not give 50 Hz: Circle cannot yet set the display mode
+  there, so the picture can follow the display's own refresh rate.
+- The HDMI picture is the only video output. GPIO video, 15 kHz RGB for a
+  CRT, and the BBC's analogue ports are not built.
+- Wi-Fi needs a kernel built with Circle's driver. Release kernels leave it
+  out (see [Licence](#licence)), so they use Ethernet.
+- The cost of second processors and 1 MHz bus devices on a Pi is estimated
+  from instruction counts in QEMU; it has not been measured on one.
+- Tapes save to UEF only, and the later second processors are not built (see
+  [Planned](#planned)).
+
 ## Building and testing
 
 Host builds need a C17 compiler and Python 3; the Pi kernels need an
