@@ -118,7 +118,10 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 | `disc eject DRIVE` | Empty the drive. |
 | `disc protect DRIVE on\|off` | Set write protect on the disc in the drive. |
 | `tape insert PATH`, `tape eject`, `tape rewind` | Put the UEF, CSW, WAV or text capture at card path PATH in the deck, wound to its start; eject it; or wind it back. |
-| `machine info` | `data N` and `KEY=VALUE` lines: `machine`, `ram_kb`, `drives`, `disc0`, `protect0`, `disc1`, `protect1`, `tape`, `menu`, `picture` (`4:3`, `stretch` or `whole`), `scanlines`, `expansions` (hex mask of the Electron boards), `board` (the Electron turbo board) and `slots` (one character per sideways slot: `R` ROM, `W` RAM, `-` empty). Works with the menu open. |
+| `machine info` | `data N` and `KEY=VALUE` lines: `machine`, `ram_kb`, `drives`, `disc0`, `protect0`, `disc1`, `protect1`, `tape`, `menu`, `picture` (`4:3`, `stretch` or `whole`), `scanlines`, `overclock` (the rate in force: `off`, `2x`, `4x`, `8x` or `max`), `fastfwd` (`off`, `2x`, `4x` or `unlimited`), `expansions` (hex mask of the Electron boards), `board` (the Electron turbo board) and `slots` (one character per sideways slot: `R` ROM, `W` RAM, `-` empty). Works with the menu open. |
+| `speed` | `overclock=N fastfwd=MODE pct=P` as one `data` line: the CPU ticks per hardware cycle in force (1 when off), the fast forward mode, and the speed cell as a percentage. |
+| `speed overclock off\|2x\|4x\|8x\|max` | Set the CPU overclock of the running machine. A board that cannot hold the rate beside the display options replies `err 10 board cannot hold 8x` and changes nothing. Refused with the menu open. |
+| `speed fastfwd off\|2x\|4x\|unlimited` | Set the fast forward mode. The sound is muted while it runs. |
 
 `reset`, `disc` and `tape` act on a running machine: reading or writing a disc image on the card takes the Pi several fields, so `pause` first when a clean frame rate matters.
 

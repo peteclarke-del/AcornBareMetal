@@ -269,7 +269,32 @@ static int m_describe(void *user, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+static char speed_call[32];
+static int speed_err;
+
+static int m_speed_get(void *user, ctl_speed_info_t *out)
+{
+    (void)user;
+    out->overclock = 4u;
+    out->fastfwd = 3u;
+    out->pct = 400u;
+    return 0;
+}
+
+static int m_speed_set(void *user, ctl_speed_t what, int value, char *why,
+                       size_t cap)
+{
+    (void)user;
+    snprintf(speed_call, sizeof speed_call, "speed %d %d", (int)what, value);
+    if (speed_err != 0) {
+        snprintf(why, cap, "board cannot hold 8x");
+    }
+    return speed_err;
+}
+
 static const ctl_media_ops_t media_ops = {.reset = m_reset,
+                                          .speed_get = m_speed_get,
+                                          .speed_set = m_speed_set,
                                           .tape = m_tape,
                                           .describe = m_describe,
                                           .disc_insert = m_disc_insert,
@@ -1031,6 +1056,19 @@ static void test_media(void)
     CHECK(strcmp(talk(&p, "machine info\n"),
                  "data 35\nmachine=modelb\ndisc0=my discs/a.ssd\n") == 0);
     CHECK(strncmp(talk(&p, "machine\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "speed\n"),
+                 "data 37\noverclock=4 fastfwd=unlimited pct=400\n") == 0);
+    CHECK(strncmp(talk(&p, "speed overclock 8x\n"), "ok", 2) == 0);
+    CHECK(strcmp(speed_call, "speed 0 3") == 0);
+    CHECK(strncmp(talk(&p, "speed fastfwd unlimited\n"), "ok", 2) == 0);
+    CHECK(strcmp(speed_call, "speed 1 3") == 0);
+    CHECK(strncmp(talk(&p, "speed overclock 16x\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "speed fastfwd fast\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "speed turbo\n"), "err 2", 5) == 0);
+    speed_err = CTL_E_REFUSED;
+    CHECK(strcmp(talk(&p, "speed overclock 8x\n"),
+                 "err 10 board cannot hold 8x\n") == 0);
+    speed_err = 0;
     disc_err = CTL_E_UNSUPPORTED;
     CHECK(strcmp(talk(&p, "disc insert 0 a.ssd\n"), "err 13 no luck\n") == 0);
     disc_err = 0;
@@ -1040,6 +1078,7 @@ static void test_media(void)
     CHECK(strncmp(talk(&p, "disc eject 0\n"), "err 13", 6) == 0);
     CHECK(strncmp(talk(&p, "tape rewind\n"), "err 13", 6) == 0);
     CHECK(strncmp(talk(&p, "machine info\n"), "err 13", 6) == 0);
+    CHECK(strncmp(talk(&p, "speed\n"), "err 13", 6) == 0);
 }
 
 int main(void)

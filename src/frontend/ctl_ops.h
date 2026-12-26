@@ -132,6 +132,20 @@ typedef enum
 typedef void (*ctl_describe_emit_t)(void *ctx, const char *key,
                                     const char *value);
 
+/* What the speed command reads and writes. */
+typedef enum
+{
+    CTL_SPEED_OVERCLOCK,
+    CTL_SPEED_FASTFWD
+} ctl_speed_t;
+
+typedef struct
+{
+    unsigned overclock; /* CPU ticks per hardware cycle in effect */
+    unsigned fastfwd;   /* a bbc_fastfwd_t */
+    unsigned pct;       /* emulated fields per second, as a percentage */
+} ctl_speed_info_t;
+
 typedef struct ctl_media_ops
 {
     int (*reset)(void *user, ctl_reset_t kind);
@@ -148,6 +162,13 @@ typedef struct ctl_media_ops
     /* The machine, its drives, tape and options as key and value pairs.
      * Works while the menu is open. */
     int (*describe)(void *user, ctl_describe_emit_t emit, void *ctx);
+    /* The CPU overclock and fast forward in force, and the speed cell. */
+    int (*speed_get)(void *user, ctl_speed_info_t *out);
+    /* Set the overclock (a bbc_overclock_t) or the fast forward mode (a
+     * bbc_fastfwd_t). The board refuses a rate it cannot hold: why then says
+     * so. */
+    int (*speed_set)(void *user, ctl_speed_t what, int value, char *why,
+                     size_t cap);
 } ctl_media_ops_t;
 
 /* A held copy of the screen for a capture. begin takes the copy and gives

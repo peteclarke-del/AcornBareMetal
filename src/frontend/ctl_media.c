@@ -1,3 +1,4 @@
+#include "bbc_speed.h"
 #include "format.h"
 #include <string.h>
 
@@ -282,9 +283,65 @@ static int cmd_config(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_err(p, CTL_E_ARG, "config get KEY|set KEY VALUE|list [PREFIX]|apply");
 }
 
+/* speed: the rates in force, or set the overclock or fast forward. */
+static int cmd_speed(ctl_proto_t *p, int argc, char **argv)
+{
+    char why[WHY_MAX] = "";
+    ctl_speed_info_t info;
+    char text[96];
+    int value;
+    int err;
+
+    if (media(p) == NULL || media(p)->speed_get == NULL ||
+        media(p)->speed_set == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    if (argc == 1)
+    {
+        err = media(p)->speed_get(p->user, &info);
+        if (err != 0)
+        {
+            return ctl_reply_err(p, err, NULL);
+        }
+        value = bbc_snprintf(text, sizeof text,
+                             "overclock=%u fastfwd=%s pct=%u", info.overclock,
+                             bbc_fastfwd_name((bbc_fastfwd_t)info.fastfwd),
+                             info.pct);
+        return ctl_reply_data(p, text, (size_t)value);
+    }
+    if (argc == 3 && ctl_streq(argv[1], "overclock"))
+    {
+        bbc_overclock_t rate;
+
+        if (bbc_overclock_parse(argv[2], &rate) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "speed overclock off|2x|4x|8x|max");
+        }
+        value = (int)rate;
+        err = media(p)->speed_set(p->user, CTL_SPEED_OVERCLOCK, value, why, WHY_MAX);
+        return media_done(p, err, why);
+    }
+    if (argc == 3 && ctl_streq(argv[1], "fastfwd"))
+    {
+        bbc_fastfwd_t mode;
+
+        if (bbc_fastfwd_parse(argv[2], &mode) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "speed fastfwd off|2x|4x|unlimited");
+        }
+        value = (int)mode;
+        err = media(p)->speed_set(p->user, CTL_SPEED_FASTFWD, value, why, WHY_MAX);
+        return media_done(p, err, why);
+    }
+    return ctl_reply_err(p, CTL_E_ARG,
+                         "speed [overclock RATE|fastfwd MODE]");
+}
+
 const ctl_command_t ctl_media_commands[] = {{"config", cmd_config, 0},
                                             {"reset", cmd_reset, 0},
                                             {"disc", cmd_disc, 0},
                                             {"tape", cmd_tape, 0},
                                             {"machine", cmd_machine, 0},
+                                            {"speed", cmd_speed, 0},
                                             {NULL, NULL, 0}};

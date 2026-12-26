@@ -260,6 +260,10 @@ void bbc_menu_set_board_info(bbc_menu_t *menu, const char *text);
  * `host` setting in the configuration takes precedence. */
 void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host);
 
+/* A machine's overclock was changed from outside the menu. */
+void bbc_menu_set_overclock(bbc_menu_t *menu, bbc_model_t machine,
+                            bbc_overclock_t rate);
+
 /* The fast forward mode was changed from outside the menu. */
 void bbc_menu_set_fastfwd(bbc_menu_t *menu, bbc_fastfwd_t mode);
 /* What drive d really holds, as when the host could not make the change

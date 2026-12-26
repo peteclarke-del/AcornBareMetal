@@ -134,6 +134,8 @@ static bbc_status_rate_t s_rate;
 /* Fast forward: the Page Down key held (bit 0 USB, bit 1 viewer) runs it
  * unlimited; the configured mode applies the rest of the time. */
 static unsigned s_ff_hold;
+static bbc_overclock_t s_overclock; /* the overclock in force */
+static void overclock_options(void);
 #define USB_PAGE_UP 0x4Bu
 #define USB_PAGE_DOWN 0x4Eu
 static bbc_fastfwd_t bbc_live_fastfwd_mode(void);
@@ -2180,6 +2182,8 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     emit(ctx, "picture", s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
                          : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
                                                                   : "4:3");
+    emit(ctx, "overclock", bbc_overclock_name(s_overclock));
+    emit(ctx, "fastfwd", bbc_fastfwd_name(bbc_live_fastfwd_mode()));
     emit(ctx, "scanlines", s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
                            : s_config.scanlines == BBC_SCANLINES_LIGHT ? "light"
                                                                        : "off");
@@ -2287,9 +2291,53 @@ static void shot_end(void *)
 
 static const ctl_screen_ops_t s_screen_ops = {shot_begin, shot_row, shot_end};
 
+static int media_speed_get(void *, ctl_speed_info_t *out)
+{
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    out->overclock = acorn_machine_overclock(s_machine);
+    out->fastfwd = (unsigned)bbc_live_fastfwd_mode();
+    out->pct = s_rate.speed_pct;
+    return 0;
+}
+
+static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
+                           size_t cap)
+{
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    if (s_menu_open) {
+        return CTL_E_BUSY;
+    }
+    if (what == CTL_SPEED_FASTFWD) {
+        bbc_live_set_fastfwd(value);
+        return 0;
+    }
+    {
+        bbc_overclock_t rate = (bbc_overclock_t)value;
+        bbc_host_t host = s_host;
+
+        if (s_config.host != BBC_HOST_UNKNOWN) {
+            bbc_host_make(&host, s_config.host, 0);
+        }
+        if (!bbc_cost_overclock_fits(&host, rate, s_picture, s_scan, s_bar)) {
+            bbc_snprintf(why, cap, "board cannot hold %s", bbc_overclock_name(rate));
+            return CTL_E_REFUSED;
+        }
+        s_config.model[s_config.machine].overclock = rate;
+        bbc_menu_set_overclock(&s_menu, s_config.machine, rate);
+        overclock_options();
+        log_notice(BBC_NOTICE_MENU, "live: overclock %s", bbc_overclock_name(s_overclock));
+    }
+    return 0;
+}
+
 static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
                                             media_disc_eject, media_disc_protect,
-                                            media_tape,       media_describe};
+                                            media_tape,       media_describe,
+                                            media_speed_get,  media_speed_set};
 
 static void display_options(void);
 
@@ -2394,8 +2442,6 @@ static bbc_circle_board_t s_board;
 
 /* The CPU overclock in force: what the configuration asks for, less what
  * this board cannot hold beside the display options. */
-static bbc_overclock_t s_overclock;
-
 static void overclock_options(void)
 {
     bbc_overclock_t want = s_config.model[s_config.machine].overclock;

@@ -694,6 +694,13 @@ void bbc_menu_set_fastfwd(bbc_menu_t *menu, bbc_fastfwd_t mode)
     menu->running.fastfwd = mode;
 }
 
+void bbc_menu_set_overclock(bbc_menu_t *menu, bbc_model_t machine,
+                            bbc_overclock_t rate)
+{
+    menu->edit.model[machine].overclock = rate;
+    menu->running.model[machine].overclock = rate;
+}
+
 void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host)
 {
     menu->host = *host;
