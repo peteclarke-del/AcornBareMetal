@@ -10,6 +10,7 @@
  *   mmb_protect = 0
  *   fps = on
  *   statusbar = off     (or on, activity)
+ *   fastfwd = 4x        (fast forward: 2x, 4x or unlimited; off if left out)
  *   rom_folder = roms
  *   remote = on        (the default)
  *   remote_password = secret
@@ -33,6 +34,7 @@
  *   slot4 = ram
  *   board1 = swr64
  *   board2 = ramamp,wp
+ *   overclock = 4x       (the CPU at 2x, 4x, 8x or max; off if left out)
  *   tube = 65c02         (a second processor; none, or a CPU id)
  *   tube_clock = 8       (MHz; leave out for the part's own)
  *   tube_fit = external  (Master 128 only; internal is the default)
@@ -59,6 +61,7 @@
 #include "bbc_host.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
+#include "bbc_speed.h"
 #include "bbc_statusbar.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -126,6 +129,9 @@ typedef struct
     int mrb_mode;
     int ostc_switch;
     int unrestricted;
+    /* CPU overclock of this machine: the 6502 runs 2, 4 or 8 ticks for each
+     * hardware cycle, or as many as the board holds. */
+    bbc_overclock_t overclock;
     /* The second processor: its CPU id ("65c02"), empty for none, its clock
      * in MHz (0 for the part's own), whether a Master's is on the external
      * connector, and the client ROM it boots. */
@@ -233,6 +239,8 @@ typedef struct
     bbc_picture_t picture;
     /* A CRT look for the HDMI picture. */
     bbc_scanlines_t scanlines;
+    /* Run this many fields for each one shown. */
+    bbc_fastfwd_t fastfwd;
     /* A row of lights along the bottom of the screen. */
     bbc_statusbar_mode_t statusbar;
     /* Test setting: act as this board instead of the one detected.

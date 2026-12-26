@@ -190,14 +190,19 @@ unsigned bbc_cost_overclock_k(bbc_overclock_t rate)
     return rate == BBC_OVERCLOCK_MAX ? 0u : ratio_k(bbc_overclock_ratio(rate));
 }
 
+static int ratio_fits_k(const bbc_host_t *host, unsigned ratio, unsigned extra_k)
+{
+    return ratio <= 1u ||
+           BBC_COST_BASE_K + (extra_k + ratio_k(ratio)) * BBC_COST_MARGIN_X10 / 10u <=
+               host->budget_k;
+}
+
 static int ratio_fits(const bbc_host_t *host, unsigned ratio,
                       bbc_picture_t picture, bbc_scanlines_t scanlines,
                       bbc_statusbar_mode_t bar)
 {
-    unsigned extra = bbc_cost_options_k(picture, scanlines, bar) + ratio_k(ratio);
-
-    return ratio <= 1u ||
-           BBC_COST_BASE_K + extra * BBC_COST_MARGIN_X10 / 10u <= host->budget_k;
+    return ratio_fits_k(host, ratio,
+                        bbc_cost_options_k(picture, scanlines, bar));
 }
 
 int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_overclock_t rate,
@@ -209,11 +214,9 @@ int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_overclock_t rate,
     return ratio_fits(host, ratio, picture, scanlines, bar);
 }
 
-bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
-                                             bbc_overclock_t wanted,
-                                             bbc_picture_t picture,
-                                             bbc_scanlines_t scanlines,
-                                             bbc_statusbar_mode_t bar)
+bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
+                                               bbc_overclock_t wanted,
+                                               unsigned extra_k)
 {
     if ((unsigned)wanted >= BBC_OVERCLOCK_COUNT)
     {
@@ -221,16 +224,25 @@ bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
     }
     if (wanted == BBC_OVERCLOCK_MAX)
     {
-        return bbc_cost_overclock_fits(host, wanted, picture, scanlines, bar)
-                   ? BBC_OVERCLOCK_MAX
-                   : BBC_OVERCLOCK_OFF;
+        return ratio_fits_k(host, 2u, extra_k) ? BBC_OVERCLOCK_MAX
+                                               : BBC_OVERCLOCK_OFF;
     }
     while (wanted != BBC_OVERCLOCK_OFF &&
-           !bbc_cost_overclock_fits(host, wanted, picture, scanlines, bar))
+           !ratio_fits_k(host, bbc_overclock_ratio(wanted), extra_k))
     {
         wanted = (bbc_overclock_t)(wanted - 1);
     }
     return wanted;
+}
+
+bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
+                                             bbc_overclock_t wanted,
+                                             bbc_picture_t picture,
+                                             bbc_scanlines_t scanlines,
+                                             bbc_statusbar_mode_t bar)
+{
+    return bbc_cost_overclock_effective_k(
+        host, wanted, bbc_cost_options_k(picture, scanlines, bar));
 }
 
 unsigned bbc_cost_overclock_ceiling(const bbc_host_t *host,

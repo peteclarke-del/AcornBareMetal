@@ -2386,6 +2386,28 @@ static bbc_circle_board_t s_board;
  * the saved keys keep what was asked, so the card still works in a stronger
  * Pi. */
 
+/* The CPU overclock in force: what the configuration asks for, less what
+ * this board cannot hold beside the display options. */
+static bbc_overclock_t s_overclock;
+
+static void overclock_options(void)
+{
+    bbc_overclock_t want = s_config.model[s_config.machine].overclock;
+    unsigned due = bbc_cost_resolve_overclock(&s_host, s_config.host, want,
+                                              s_picture, s_scan, s_bar,
+                                              &s_latch, &s_overclock);
+
+    if ((due & BBC_COST_DROPPED_OVERCLOCK) != 0u) {
+        log_notice(BBC_NOTICE_MACHINE, "live: overclock %s needs %s, using %s",
+                   bbc_overclock_name(want),
+                   bbc_cost_overclock_needs(want, s_picture, s_scan, s_bar),
+                   bbc_overclock_name(s_overclock));
+    }
+    if (s_machine != nullptr) {
+        acorn_machine_set_overclock(s_machine, bbc_overclock_ratio(s_overclock));
+    }
+}
+
 static void display_options(void)
 {
     bbc_picture_t want_picture = s_config.picture;
@@ -2410,6 +2432,7 @@ static void display_options(void)
         log_notice(BBC_NOTICE_MACHINE, "live: status bar needs %s, using none",
                    bbc_cost_needs(s_picture, s_scan, want_bar));
     }
+    overclock_options();
 }
 
 static void board_info(void)

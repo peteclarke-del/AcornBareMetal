@@ -1,5 +1,6 @@
 #include "bbc_config.h"
 #include "bbc_addon.h"
+#include "bbc_cost.h"
 #include "elk_sd.h"
 #include "bus_jim.h"
 #include "bus_music5000.h"
@@ -697,6 +698,10 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return bbc_host_parse(value, &config->host);
     }
+    if (strcmp(key, "fastfwd") == 0)
+    {
+        return bbc_fastfwd_parse(value, &config->fastfwd);
+    }
     if (strcmp(key, "scanlines") == 0)
     {
         if (equal_nocase(value, "off"))
@@ -969,6 +974,10 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
         m->ap5_narrow = equal_nocase(value, "narrow");
         return m->ap5_narrow || equal_nocase(value, "wide") ? 0 : -1;
     }
+    if (strcmp(key, "overclock") == 0)
+    {
+        return bbc_overclock_parse(value, &m->overclock);
+    }
     if (strcmp(key, "unrestricted_2mhz") == 0)
     {
         return parse_remote(value, &m->unrestricted);
@@ -1180,6 +1189,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         : config->statusbar == BBC_STATUSBAR_ACTIVITY ? "activity"
                                                       : "off",
         "");
+    if (config->fastfwd != BBC_FASTFWD_OFF)
+    {
+        put(&t, "fastfwd = %s%s\n", bbc_fastfwd_name(config->fastfwd), "");
+    }
     put(&t, "scanlines = %s%s\n",
         config->scanlines == BBC_SCANLINES_LIGHT    ? "light"
         : config->scanlines == BBC_SCANLINES_STRONG ? "strong"
@@ -1345,6 +1358,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
                 (void)bbc_snprintf(g, sizeof(g), "%u", m->music5000_gain);
                 put(&t, "music5000_gain = %s%s\n", g, "");
             }
+        }
+        if (m->overclock != BBC_OVERCLOCK_OFF)
+        {
+            put(&t, "overclock = %s%s\n", bbc_overclock_name(m->overclock), "");
         }
         if (m->beebsid != 0)
         {
@@ -2696,15 +2713,26 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
 }
 
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
-                           const bbc_config_io_t *io)
+                           const bbc_config_io_t *caller_io)
 {
+    bbc_config_io_t own = *caller_io;
+    const bbc_config_io_t *io = &own;
     const bbc_config_model_t *m = &config->model[config->machine];
     uint8_t *data;
     size_t size = 0;
     uint16_t held;
     uint16_t edge;
     int ok;
+    bbc_overclock_t rate = m->overclock;
 
+    /* A board that cannot hold the rate beside the display options runs a
+     * lower one; what it costs comes off the add-ons' budget. */
+    if (io->host != NULL)
+    {
+        rate = bbc_cost_overclock_effective_k(io->host, rate, io->core0_extra_k);
+    }
+    own.core0_extra_k += bbc_cost_overclock_k(rate);
+    acorn_machine_set_overclock(machine, bbc_overclock_ratio(rate));
     if (acorn_machine_kind(machine) == ACORN_BBC)
     {
         int rc = bbc_config_build(config, acorn_machine_bbc(machine), io);

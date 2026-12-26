@@ -1000,6 +1000,9 @@ static void test_tube(void)
     mm->music5000 = 1;
     mm->music5000_gain = 9;
     mm->beebsid = 1;
+    mm->overclock = BBC_OVERCLOCK_4X;
+    a.model[BBC_MODEL_ELECTRON].overclock = BBC_OVERCLOCK_MAX;
+    a.fastfwd = BBC_FASTFWD_UNLIMITED;
     a.model[BBC_MODEL_ELECTRON].ap5_narrow = 1;
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(n > 0);
@@ -1013,6 +1016,14 @@ static void test_tube(void)
     CHECK(b.model[BBC_MODEL_MASTER128].music5000 == 1 &&
           b.model[BBC_MODEL_MASTER128].music5000_gain == 9u);
     CHECK(b.model[BBC_MODEL_MASTER128].beebsid == 1);
+    CHECK(b.model[BBC_MODEL_MASTER128].overclock == BBC_OVERCLOCK_4X);
+    CHECK(b.model[BBC_MODEL_ELECTRON].overclock == BBC_OVERCLOCK_MAX);
+    CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_OFF);
+    CHECK(b.fastfwd == BBC_FASTFWD_UNLIMITED);
+    CHECK(bbc_config_parse(&b, "[modelb]\noverclock = 16x\n", 25) == 1);
+    CHECK(bbc_config_parse(&b, "fastfwd = 3x\n", 13) == 1);
+    CHECK(bbc_config_parse(&b, "[modelb]\noverclock = off\n", 25) == 0);
+    CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_OFF);
     CHECK(bbc_config_parse(&b, "[master128]\nmusic5000_gain = 300\n", 33) == 1);
     CHECK(b.model[BBC_MODEL_ELECTRON].ap5_narrow == 1);
     CHECK(bbc_config_parse(&b, "[master128]\nbus_jim_ram_mb = 17\n", 32) == 1);
@@ -1026,6 +1037,7 @@ static void test_tube(void)
     m = acorn_machine_create(ACORN_BBC);
     CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
     CHECK(acorn_machine_tube(m) != NULL);
+    CHECK(acorn_machine_overclock(m) == 4u);
     acorn_machine_destroy(m);
 
     /* A Pi 3 cannot hold the 8 MHz part: it is noted and left out. */
@@ -1035,6 +1047,8 @@ static void test_tube(void)
     CHECK(bbc_config_build_acorn(&a, m, &io) == 0 && notes.notes == 1);
     CHECK(strstr(notes.last, "not fitted") != NULL);
     CHECK(acorn_machine_tube(m) == NULL);
+    /* Nor 4x: it runs the next rate down that the board holds. */
+    CHECK(acorn_machine_overclock(m) < 4u);
     acorn_machine_destroy(m);
 
     /* With a core to spare the 3 MHz part fits a Pi 3, in own mode; the 8 MHz

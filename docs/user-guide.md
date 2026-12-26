@@ -544,6 +544,13 @@ added to the name; the real card's battery is unconfirmed.
   scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
   scanlines and the second is the dark one, so it has scanlines at 720p too.
   At one row per scanline they do nothing. The remote display is not affected.
+- Speed: `overclock = 2x`, `4x`, `8x` or `max` in a machine's section of
+  `config/acorn.ini` runs its 6502 that many times faster while video,
+  timers, sound, disc and tape stay at real time and 50 Hz, like a turbo
+  board. A board that cannot hold the rate beside the display options runs
+  the next rate down and logs one line. `fastfwd = 2x`, `4x` or `unlimited`
+  runs whole fields back to back, muted, with the display still at 50 Hz.
+  Both are off by default and cost nothing when off.
 - The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
   or `activity`, off by default) is one row of lights along the bottom of
   the screen, on HDMI and on the remote display, in the manner of VICE. From
