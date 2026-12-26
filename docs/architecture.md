@@ -1715,8 +1715,8 @@ maximum.
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest
 instead of spinning: Circle has no idle task, and a core that polls the clock
 runs as hot as one that works. `bbc_circle_sleep_until` (kernel.cpp) arms
-Circle's user timer (the system timer's compare channel 1) for 300 us before the
-next field, executes WFI with IRQs masked, so a wake cannot be lost, and
+Circle's user timer (the system timer's compare channel 1; on the Pi 5, which has
+none, the virtual counter's compare) for 300 us before the next field, executes WFI with IRQs masked, so a wake cannot be lost, and
 returns once the timer or any other interrupt arrives. The last 300 us are
 spun, so a field starts as punctually as before. USB, audio DMA and the
 network are interrupt driven, so they wake the core and are served as they

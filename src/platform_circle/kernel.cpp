@@ -132,23 +132,60 @@ extern "C" unsigned bbc_circle_free_kb(void)
 }
 
 /* Idle wait for the live loop. Core 0 sleeps in WFI until a one-shot wake
- * timer (the system timer's compare channel 1, which Circle offers as the
- * user timer), then the last SLEEP_MARGIN_US are spun so a field starts as
+ * timer, then the last SLEEP_MARGIN_US are spun so a field starts as
  * punctually as from a pure spin. Every device interrupt also ends the
- * sleep, so USB and audio are serviced as before. If the timer does not
- * fire when tested at start, only the 100 Hz kernel tick wakes the core, so
- * it sleeps only while that tick is certain to arrive before the spin
- * margin. */
+ * sleep, so USB and audio are serviced as before. The wake timer is
+ * Circle's user timer (the system timer's compare channel 1) where the board
+ * has one; the Pi 5 has none, so it uses the ARM virtual counter's compare,
+ * which Circle leaves unused. The timer is tested once when the loop starts;
+ * if it does not fire, only the 100 Hz kernel tick wakes the core, and it
+ * sleeps only while that tick is certain to arrive before the spin margin. */
 #define SLEEP_MARGIN_US 300u
-#define KERNEL_TICK_US 10000u
 #define MIN_SLEEP_US 20u
+#define KERNEL_TICK_US 10000u
 #define WAKE_TEST_US 2000u
 #define WAKE_PARK_US (3600u * 1000000u)
 
 static int s_wake_state; /* 0 not tried, 1 working, -1 unavailable */
-static CUserTimer *s_pWake = nullptr;
 static volatile int s_wake_fired;
 static bbc_idle_t s_idle;
+
+#if RASPPI >= 5
+#define WAKE_IRQ GIC_PPI(11)
+static uint64_t s_cntfrq;
+
+static void wake_handler(void *param)
+{
+    (void)param;
+    asm volatile("msr CNTV_CTL_EL0, %0" ::"r"(0ul));
+    s_wake_fired = 1;
+}
+
+static int wake_hw_init(void)
+{
+    asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(s_cntfrq));
+    if (s_cntfrq == 0) {
+        return 0;
+    }
+    s_pInterrupt->ConnectIRQ(WAKE_IRQ, wake_handler, nullptr);
+    return 1;
+}
+
+static void wake_start(unsigned delay_us)
+{
+    uint64_t ticks = (uint64_t)delay_us * s_cntfrq / 1000000ull;
+
+    asm volatile("msr CNTV_TVAL_EL0, %0" ::"r"(ticks));
+    asm volatile("msr CNTV_CTL_EL0, %0" ::"r"(1ul));
+    asm volatile("isb");
+}
+
+static void wake_park(void)
+{
+    asm volatile("msr CNTV_CTL_EL0, %0" ::"r"(0ul));
+}
+#else
+static CUserTimer *s_pWake = nullptr;
 
 static void wake_handler(CUserTimer *timer, void *param)
 {
@@ -157,25 +194,38 @@ static void wake_handler(CUserTimer *timer, void *param)
     s_wake_fired = 1;
 }
 
+static int wake_hw_init(void)
+{
+    s_pWake = new CUserTimer(s_pInterrupt, wake_handler);
+    return s_pWake != nullptr && s_pWake->Initialize();
+}
+
+static void wake_start(unsigned delay_us)
+{
+    s_pWake->Start(delay_us);
+}
+
+static void wake_park(void)
+{
+    s_pWake->Start(WAKE_PARK_US);
+}
+#endif
+
 static void wake_init(void)
 {
     uint64_t start;
 
     s_wake_state = -1;
-    if (s_pInterrupt == nullptr) {
-        return;
-    }
-    s_pWake = new CUserTimer(s_pInterrupt, wake_handler);
-    if (s_pWake == nullptr || !s_pWake->Initialize()) {
+    if (s_pInterrupt == nullptr || !wake_hw_init()) {
         return;
     }
     /* Prove the timer fires before trusting it with a sleep. */
     s_wake_fired = 0;
-    s_pWake->Start(WAKE_TEST_US);
+    wake_start(WAKE_TEST_US);
     start = now_us();
     while (!s_wake_fired && now_us() - start < 10u * WAKE_TEST_US) {
     }
-    s_pWake->Start(WAKE_PARK_US);
+    wake_park();
     if (s_wake_fired) {
         s_wake_state = 1;
     }
@@ -200,11 +250,11 @@ extern "C" void bbc_circle_sleep_until(uint64_t deadline_us)
     now = now_us();
     if (now + MIN_SLEEP_US < plan.wake_us) {
         if (s_wake_state > 0) {
-            s_pWake->Start((unsigned)(plan.wake_us - now));
+            wake_start((unsigned)(plan.wake_us - now));
         }
         asm volatile("wfi");
         if (s_wake_state > 0) {
-            s_pWake->Start(WAKE_PARK_US);
+            wake_park();
         }
     }
     bbc_idle_add_sleep(&s_idle, now, now_us());
