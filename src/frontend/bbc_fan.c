@@ -3,7 +3,8 @@
 #include <stddef.h>
 
 /* Header pins a fan may use on the Pi 3 and Pi 4. */
-static const int k_pins[] = {4, 5, 6, 12, 13, 14, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27};
+static const int k_pins[] = {4, 5, 6, 12, 13, 14, 16, 17, 18, 19,
+                             20, 21, 22, 23, 24, 25, 26, 27};
 
 void bbc_fan_defaults(bbc_fan_settings_t *s)
 {
@@ -42,10 +43,6 @@ const char *bbc_fan_pin_refusal(int pin, int pi5)
     if (pin >= 7 && pin <= 11)
     {
         return "the SPI pins";
-    }
-    if (pin == 18 || pin == 19)
-    {
-        return "reserved for video output";
     }
     for (size_t i = 0; i < sizeof(k_pins) / sizeof(k_pins[0]); i++)
     {

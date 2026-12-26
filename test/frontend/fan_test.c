@@ -23,16 +23,17 @@ static void test_pins(void)
     CHECK(bbc_fan_pin_refusal(3, 0) != NULL);
     CHECK(bbc_fan_pin_refusal(15, 0) != NULL);
     CHECK(bbc_fan_pin_refusal(9, 0) != NULL);
-    CHECK(bbc_fan_pin_refusal(19, 0) != NULL);
+    CHECK(bbc_fan_pin_refusal(18, 0) == NULL);
+    CHECK(bbc_fan_pin_refusal(19, 0) == NULL);
     CHECK(bbc_fan_pin_refusal(28, 0) != NULL);
     CHECK(bbc_fan_pin_refusal(-2, 0) != NULL);
     CHECK(bbc_fan_pin_refusal(45, 0) != NULL);
     CHECK(bbc_fan_pin_refusal(45, 1) == NULL);
     CHECK(bbc_fan_pin_refusal(14, 1) != NULL);
     CHECK(bbc_fan_takes_serial(14) && !bbc_fan_takes_serial(4));
-    CHECK(bbc_fan_menu_pins(0) == 16 && bbc_fan_menu_pin(0, 0) == 4);
+    CHECK(bbc_fan_menu_pins(0) == 18 && bbc_fan_menu_pin(0, 0) == 4);
     CHECK(bbc_fan_menu_pins(1) == 1 && bbc_fan_menu_pin(0, 1) == 45);
-    CHECK(bbc_fan_menu_pin(16, 0) == BBC_FAN_NO_PIN);
+    CHECK(bbc_fan_menu_pin(18, 0) == BBC_FAN_NO_PIN);
     for (int i = 0; i < bbc_fan_menu_pins(0); i++) {
         CHECK(bbc_fan_pin_refusal(bbc_fan_menu_pin(i, 0), 0) == NULL);
     }

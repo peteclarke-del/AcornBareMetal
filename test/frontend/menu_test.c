@@ -649,7 +649,7 @@ static void test_fan_rows(void)
           bbc_menu_config(&menu)->fan.off_c == 40);
     /* Round the pins and back to none. */
     CHECK(go("Fan pin"));
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < 17; i++) {
         CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
     }
     CHECK(bbc_menu_config(&menu)->fan.pin == 27);

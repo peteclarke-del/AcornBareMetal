@@ -90,9 +90,11 @@ which must be lower. `fan_active = low` is for a fan that runs on a low level.
 The log says "fan: on at boot", "fan: on at N C" and "fan: off at N C",
 `machine info` has `fan=on`, `off` or `none`, and the menu's board line shows
 the clock, temperature and fan. Pins accepted on a Pi 3 or Pi 4: 4, 5, 6, 12,
-13, 14, 16, 17 and 20 to 27. Refused: 0 and 1 (HAT ID), 2 and 3 (I2C), 7 to 11
-(SPI), 15 (serial receive), 18 and 19 (video output). Only 20 to 27
-are free of DPI video; 4 to 6, 12, 13, 16 and 17 carry its data, so a build
+13, 14 and 16 to 27. Refused: 0 and 1 (HAT ID), 2 and 3 (I2C), 7 to 11
+(SPI) and 15 (serial receive). The official Pi 4 case fan is on GPIO 14, and
+the Geekworm NASPi (X-C1 board) fan on GPIO 18; the X-C1's power button is
+not supported. Only 20 to 27
+are free of DPI video; 4 to 6, 12, 13 and 16 to 19 carry its data, so a build
 that drives a DPI display and a fan needs a pin from 20 to 27
 (`docs/hardware-design-notes.md`, section 7). On a Pi 5 or Pi 500 only pin 45,
 the fan header, is accepted, driven active low as Circle does; that has not been
