@@ -21,6 +21,7 @@ extern "C" {
 #include "bbc_statusbar.h"
 #include "bbc_fan.h"
 #include "bbc_thermal.h"
+#include "bbc_stats.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
 #include "bbc_joy.h"
@@ -273,7 +274,7 @@ extern "C" void bbc_circle_notice(int kind, const char *text)
 /* Serial gets every line; the log and the screen follow the notice kind. */
 static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
 {
-    char text[160];
+    char text[256];
     va_list ap;
     int n;
 
@@ -4254,21 +4255,25 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.free_kb = bbc_circle_free_kb();
             thermal = bbc_thermal_update(&s_thermal, mhz, s_board.arm_max_mhz);
             fan_reading(celsius);
-            log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
-                     "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
-                     "Pi %u, ARM %u MHz, %u C%s, idle %u%%, cores idle %u/%u/%u%%",
-                     fields, (unsigned)((now - stats_start) / 1000u),
-                     (unsigned)(worst_busy / 1000u),
-                     (unsigned)(worst_busy % 1000u / 10u),
-                     (unsigned)(worst_start / 1000u),
-                     (unsigned)(worst_start % 1000u / 10u), late,
-                     underruns,
-                     s_board.build, mhz, celsius,
-                     thermal.throttled ? " (throttled)" : "",
-                     bbc_circle_idle_percent(now - stats_start),
-                     bbc_circle_core_idle_percent(1u, now - stats_start),
-                     bbc_circle_core_idle_percent(2u, now - stats_start),
-                     bbc_circle_core_idle_percent(3u, now - stats_start));
+            bbc_stats_t stats;
+            char line[256];
+
+            stats.fields = fields;
+            stats.window_ms = (unsigned)((now - stats_start) / 1000u);
+            stats.busiest_us = (unsigned)worst_busy;
+            stats.late_us = (unsigned)worst_start;
+            stats.resyncs = late;
+            stats.underruns = underruns;
+            stats.pi = s_board.build;
+            stats.mhz = mhz;
+            stats.celsius = celsius;
+            stats.throttled = thermal.throttled;
+            stats.idle_percent = bbc_circle_idle_percent(now - stats_start);
+            for (unsigned c = 0; c < 3u; c++) {
+                stats.core_idle[c] = bbc_circle_core_idle_percent(c + 1u, now - stats_start);
+            }
+            (void)bbc_stats_line(line, sizeof(line), &stats);
+            log_notice(BBC_NOTICE_TIMING, "%s", line);
             if (thermal.notice) {
                 log_notice(BBC_NOTICE_MACHINE, "CPU throttled at %u C", celsius);
             }
