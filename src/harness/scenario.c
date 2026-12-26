@@ -968,6 +968,40 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         step->has_count = 1;
         return require_end(cursor, line, err, errcap);
     }
+    if (strcmp(command, "stick") == 0) {
+        char token[32];
+        step->kind = BBC_SCENARIO_STEP_STICK;
+        if (take_uint(&cursor, 1u, &step->count, "stick port", line, err,
+                      errcap) != 0) {
+            return -1;
+        }
+        for (int axis = 0; axis < 2; axis++) {
+            long value;
+            if (take_word(&cursor, token, sizeof(token), "stick axis", line,
+                          err, errcap) != 0) {
+                return -1;
+            }
+            if (parse_signed_token(token, &value) != 0 || value < -32768 ||
+                value > 32767) {
+                error_text(err, errcap, line, "stick axis",
+                           "expected -32768 to 32767");
+                return -1;
+            }
+            if (axis == 0) {
+                step->value1 = value;
+            } else {
+                step->value2 = value;
+            }
+        }
+        if (take_uint(&cursor, 3u, &step->count2, "stick buttons", line, err,
+                      errcap) != 0) {
+            return -1;
+        }
+        step->has_count = 1;
+        step->has_value1 = 1;
+        step->has_value2 = 1;
+        return require_end(cursor, line, err, errcap);
+    }
     if (strcmp(command, "fire") == 0) {
         static const char *const actions[] = {"down", "up"};
         step->kind = BBC_SCENARIO_STEP_FIRE;

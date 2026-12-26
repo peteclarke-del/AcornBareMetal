@@ -31,6 +31,8 @@ typedef struct
 
 /* Power-on state with both sticks centred. */
 void bbc_adc_init(bbc_adc_t *a);
+/* Power-on state of the chip; the sticks keep their positions. */
+void bbc_adc_reset(bbc_adc_t *a);
 /* Stick 0 or 1. Takes effect at the next conversion started. */
 void bbc_adc_set_stick(bbc_adc_t *a, int port, const joy_stick_t *s);
 uint8_t bbc_adc_read(const bbc_adc_t *a, unsigned reg);

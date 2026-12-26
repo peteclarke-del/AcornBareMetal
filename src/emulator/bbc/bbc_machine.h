@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "bus1m.h"
+#include "joy.h"
 
 #include "acorn_debug.h"
 #include "acorn_space.h"
@@ -73,6 +74,10 @@ void bbc_machine_set_model(bbc_machine_t *machine, bbc_model_t model);
  * replaces. A Master has an internal and an external
  * Tube; internal says which kind this is. NULL removes it. */
 void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal);
+/* Joystick 0 or 1 on the analogue port: the X and Y channels and the fire
+ * button on system VIA PB4 or PB5. Fire 2 has no pin on the BBC. */
+void bbc_machine_set_stick(bbc_machine_t *machine, int port,
+                           const joy_stick_t *stick);
 tube_t *bbc_machine_tube(const bbc_machine_t *machine);
 
 /* The machine takes the bus and destroys it (and any bus it replaces). */

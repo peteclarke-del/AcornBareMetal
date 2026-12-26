@@ -41,8 +41,8 @@ static void test_8bit_timing(void)
     CHECK((bbc_adc_read(&a, 0) & 3) == 1);
     CHECK(a.cb1 == 0);
     CHECK(a.done == BBC_ADC_IDLE);
-    /* Centre: 0x7FF8 truncated to 8 bits. */
-    CHECK(bbc_adc_read(&a, 1) == 0x7F);
+    /* Centre is 0x8000, here truncated to 8 bits. */
+    CHECK(bbc_adc_read(&a, 1) == 0x80);
     CHECK(bbc_adc_read(&a, 2) == 0x00);
 }
 
@@ -54,8 +54,8 @@ static void test_12bit_timing(void)
     bbc_adc_write(&a, 0, 0x08 | 2, 0);
     CHECK(a.done == BBC_ADC_CYCLES_12BIT);
     bbc_adc_run(&a, BBC_ADC_CYCLES_12BIT);
-    CHECK(bbc_adc_read(&a, 1) == 0x7F);
-    CHECK(bbc_adc_read(&a, 2) == 0xF0);
+    CHECK(bbc_adc_read(&a, 1) == 0x80);
+    CHECK(bbc_adc_read(&a, 2) == 0x00);
     CHECK((bbc_adc_read(&a, 0) & 0x0F) == 0x0A);
 }
 
@@ -69,6 +69,7 @@ static void test_values(void)
     bbc_adc_write(&a, 0, 0x08, 0);
     bbc_adc_run(&a, BBC_ADC_CYCLES_12BIT);
     CHECK(bbc_adc_read(&a, 1) == 0xFF);
+    CHECK(bbc_adc_read(&a, 2) == 0xF0);
     CHECK((bbc_adc_read(&a, 0) & 0x30) == 0x30);
     bbc_adc_write(&a, 0, 0x08 | 1, 0);
     bbc_adc_run(&a, BBC_ADC_CYCLES_12BIT);
@@ -81,7 +82,7 @@ static void test_values(void)
     bbc_adc_set_stick(&a, 1, &s);
     bbc_adc_write(&a, 0, 0x08 | 3, 0);
     bbc_adc_run(&a, BBC_ADC_CYCLES_12BIT);
-    CHECK(bbc_adc_read(&a, 1) == 0x7F);
+    CHECK(bbc_adc_read(&a, 1) == 0x80);
     bbc_adc_set_stick(&a, 2, &s);
 }
 

@@ -625,8 +625,7 @@ Pi 500 as untested.
 
 Not built, or not proven:
 
-- GPIO video, 15 kHz RGB for a CRT and the BBC's analogue ports. HDMI is the
-  only video output.
+- GPIO video and 15 kHz RGB for a CRT. HDMI is the only video output.
 - Wi-Fi works only in a kernel built with Circle's driver. Release kernels
   leave it out and use Ethernet; see [docs/network.md](network.md).
 - The load that second processors and 1 MHz bus devices put on a Pi is

@@ -2,30 +2,29 @@
 
 #include <string.h>
 
-/* 0..65520 across the stick's travel, 32760 at the centre. */
+/* The stick's travel spread over 0..65535, 32768 at the centre. */
 static uint16_t axis_value(int16_t v)
 {
-    int32_t r = (int32_t)(((int64_t)v * 32760) / 32768) + 32760;
+    return (uint16_t)((int32_t)v + 32768);
+}
 
-    if (r < 0)
-    {
-        r = 0;
-    }
-    if (r > 0xFFFF)
-    {
-        r = 0xFFFF;
-    }
-    return (uint16_t)r;
+void bbc_adc_reset(bbc_adc_t *a)
+{
+    a->status = 0x40;
+    a->high = 0;
+    a->low = 0;
+    a->latch = 0;
+    a->cb1 = 0;
+    a->done = BBC_ADC_IDLE;
 }
 
 void bbc_adc_init(bbc_adc_t *a)
 {
     memset(a, 0, sizeof(*a));
-    a->status = 0x40;
-    a->done = BBC_ADC_IDLE;
+    bbc_adc_reset(a);
     for (int i = 0; i < 4; i++)
     {
-        a->chan[i] = 32760;
+        a->chan[i] = 32768;
     }
 }
 

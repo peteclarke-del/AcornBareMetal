@@ -27,6 +27,7 @@ on real hardware; see [Supported boards](#supported-boards).
 | RAM options | 16 or 32 KB, sideways RAM boards | 64 KB or B+128, boards | built in, cartridges | RAM boards, Plus 1, cartridges |
 | Printer, user port, RS423 | yes | yes | yes | printer through the Plus 1 |
 | Tube second processor | 65C02, Z80, 6809, ARM2; needs a DFS ROM with the host code | the same | the same and 65C102, 80186; internal or external | 65C02, Z80, 6809, ARM2, with the AP5 and a Plus 1 ROM that has the host code |
+| Analogue port | uPD7002 ADC at &FEC0, two sticks, fire on PB4 and PB5 | the same | ADC at &FE18 | Plus 1, idle |
 | 1 MHz bus | JIM RAM, BeebSID, Music 5000, ADFS hard disc | the same | the same | the same, behind the AP5 |
 
 Common to all four:
@@ -52,7 +53,7 @@ Common to all four:
 
 None of this exists yet.
 
-- The BBC's analogue ports, the AMX mouse and VideoNuLA.
+- The AMX mouse and VideoNuLA.
 - The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors.
 - The BeebSCSI services port (VFS, LV-DOS volumes), and real floppies through
   a USB Greaseweazle.
@@ -175,7 +176,7 @@ Not built, or not proven:
 - The Pi 5 and 500 may not give 50 Hz: Circle cannot yet set the display mode
   there, so the picture can follow the display's own refresh rate.
 - The HDMI picture is the only video output. GPIO video, 15 kHz RGB for a
-  CRT, and the BBC's analogue ports are not built.
+  CRT are not built.
 - Wi-Fi needs a kernel built with Circle's driver. Release kernels leave it
   out (see [Licence](#licence)), so they use Ethernet.
 - The cost of second processors and 1 MHz bus devices on a Pi is estimated

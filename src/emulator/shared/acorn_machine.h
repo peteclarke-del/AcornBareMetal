@@ -95,6 +95,10 @@ void acorn_machine_set_ram_kb(acorn_machine_t *machine, int kb);
  * says whether it is the internal or the external one. */
 void acorn_machine_set_tube(acorn_machine_t *machine, tube_t *tube, int internal);
 tube_t *acorn_machine_tube(const acorn_machine_t *machine);
+/* Joystick 0 or 1: the analogue channels and fire buttons of the machine's
+ * joystick interface, if it has one. A plain write: no per-cycle work. */
+void acorn_machine_set_stick(acorn_machine_t *machine, int port,
+                             const joy_stick_t *stick);
 
 /* Fits the 1 MHz bus. The machine owns it once this returns 0; the
  * Electron does not take one yet and returns -1, leaving it with the caller. */

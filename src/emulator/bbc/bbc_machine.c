@@ -144,8 +144,9 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         }
         else
         {
-            value = m->system_rom_active != 0 ? (uint8_t)(v->orb | 0x30u)
-                                              : v->orb;
+            value = m->system_rom_active != 0
+                        ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
+                        : v->orb;
         }
         v->ifr &= (uint8_t)~0x18u;
         break;
@@ -175,7 +176,9 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
         {
             return user_port_b_read(m, v);
         }
-        return m->system_rom_active != 0 ? (uint8_t)(v->orb | 0x30u) : v->orb;
+        return m->system_rom_active != 0
+                   ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
+                   : v->orb;
     case 0x1:
     case 0xF:
         return v->ora;
@@ -408,6 +411,8 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
         return addr < 0xFE10u ? bbc_acia_read(m, addr) : 0xFEu;
     case 0xFE80u:
         return i8271_read(&m->fdc, addr & 7u, m->cycles);
+    case 0xFEC0u:
+        return bbc_adc_read(&m->adc, addr & 3u);
     case 0xFE40u:
         return bbc_via_read(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
     case 0xFE60u:
@@ -546,6 +551,10 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     case 0xFE80u:
     case 0xFE90u:
         i8271_write(&m->fdc, addr & 7u, value, m->cycles);
+        return;
+    case 0xFEC0u:
+    case 0xFED0u:
+        bbc_adc_write_sync(m, addr & 3u, value);
         return;
     case 0xFEE0u:
         if (addr < 0xFEE8u && m->tube != NULL)
@@ -868,6 +877,27 @@ static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m,
     }
 }
 
+/* Only the ADC's CB1 pin reaches the VIA, and only when it changes. */
+static void adc_sync_cb1(bbc_machine_t *m)
+{
+    if (via6522_cb1_level(&m->sysvia) != m->adc.cb1)
+    {
+        via6522_set_cb1(&m->sysvia, m->adc.cb1);
+    }
+}
+
+void bbc_adc_write_sync(bbc_machine_t *m, unsigned reg, uint8_t value)
+{
+    bbc_adc_write(&m->adc, reg, value, m->cycles);
+    adc_sync_cb1(m);
+}
+
+void bbc_adc_finish(bbc_machine_t *m)
+{
+    bbc_adc_run(&m->adc, m->cycles);
+    adc_sync_cb1(m);
+}
+
 static void fdc_tick(bbc_machine_t *m)
 {
     int nmi;
@@ -900,6 +930,10 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
     m->cycles++;
     bbc_key_events_tick(m);
     bbc_serial_rx_tick(m);
+    if (m->adc.done <= m->cycles)
+    {
+        bbc_adc_finish(m);
+    }
     fdc_tick(m);
     if (extras != 0 && m->tube != NULL)
     {
@@ -1060,6 +1094,7 @@ bbc_machine_t *bbc_machine_create(void)
     m->last_irq = -1;
     i8271_init(&m->fdc);
     wd1770_init(&m->wdc);
+    bbc_adc_init(&m->adc);
     sn76489_reset(&m->sound);
     bbc_rtc_defaults(m);
     bbc_setup_system_stubs(m);
@@ -1080,6 +1115,21 @@ void bbc_machine_destroy(bbc_machine_t *machine)
         tape_writer_free(&machine->tape_wr);
     }
     free(machine);
+}
+
+void bbc_machine_set_stick(bbc_machine_t *machine, int port,
+                           const joy_stick_t *stick)
+{
+    uint8_t bit = (uint8_t)(port == 0 ? 0x10u : 0x20u);
+
+    if (port < 0 || port > 1)
+    {
+        return;
+    }
+    bbc_adc_set_stick(&machine->adc, port, stick);
+    machine->fire_pb = (uint8_t)((stick->buttons & JOY_FIRE1) != 0u
+                                     ? (machine->fire_pb | bit)
+                                     : (machine->fire_pb & ~bit));
 }
 
 void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal)
@@ -1363,6 +1413,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         tape_writer_stop(&machine->tape_wr);
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));
+        bbc_adc_reset(&machine->adc);
         machine->acia_control = 0;
         machine->acia_status = 0;
         machine->acia_rx_data = 0;
@@ -1415,6 +1466,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     {
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));
+        adc_sync_cb1(machine);
         if (machine->mmc_attached != 0)
         {
             sdcard_abort(&machine->mmc_card);

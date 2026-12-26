@@ -277,8 +277,13 @@ model, not a USB limitation.
 lines and interrupt flags. The system VIA also drives the slow data bus and the
 screen-start latch. The 146818 supplies time and 50 bytes of CMOS, persisted in
 a file. The uPD7002 ADC is at `&FE18-&FE1A` on the Master (not `&FEC0`, which
-is the BBC B/B+ address). The ADC is not built. The design is four channels
-with joystick inputs; a USB mouse does not use the ADC in AMX mode.
+is the BBC B/B+ address). `bbc_adc.c` models the four channels as two
+sticks (`acorn_machine_set_stick`): a write to the control register starts a
+conversion of 4 ms (8-bit) or 10 ms (12-bit), the status register shows busy,
+then complete with the top two result bits, and the system VIA's CB1 is high
+while busy and falls at the end. The machine checks one compare per cycle for
+the completion time. Fire 1 of each stick is system VIA PB4 and PB5. A USB
+mouse does not use the ADC in AMX mode.
 
 The shift registers implement all eight modes, including the VIA-driven CB1
 clock. On the user VIA, PB1 and CB1 are one wire. A user-port peripheral

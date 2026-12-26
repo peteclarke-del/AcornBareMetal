@@ -1,0 +1,26 @@
+# ADVAL on the master128 reads the uPD7002 through the stick step: channels 1 and 2
+# are the first stick's X and Y, 3 and 4 the second's, and ADVAL(0) holds
+# the fire buttons in its low bits (the first stick's in bit 0).
+id: joystick.adval_master
+tags: joystick, adc, master128
+model: master128
+requires: master128_system_rom
+timeout_fields: 1500
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "PRINT ADVAL(1);\" \";ADVAL(2);\" \";ADVAL(3);\" \";ADVAL(4);\" \";ADVAL(0) AND 3"
+  press RETURN
+  run_until_text "32768 32768 32768 32768 0"
+  stick 0 32767 -32768 1
+  stick 1 -32768 32767 0
+  type "PRINT ADVAL(1);\" \";ADVAL(2);\" \";ADVAL(3);\" \";ADVAL(4);\" \";ADVAL(0) AND 3"
+  press RETURN
+  run_until_text "65520 0 0 65520 1"
+  stick 0 0 0 0
+  stick 1 0 0 1
+  type "PRINT ADVAL(1);\" \";ADVAL(2);\" \";ADVAL(3);\" \";ADVAL(4);\" \";ADVAL(0) AND 3"
+  press RETURN
+  run_until_text "32768 32768 32768 32768 2"

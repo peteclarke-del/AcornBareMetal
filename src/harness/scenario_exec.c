@@ -1340,6 +1340,17 @@ static bbc_scenario_exec_result_t run_step(
                                  (int)step->count2);
         return BBC_SCENARIO_EXEC_PASS;
 
+    case BBC_SCENARIO_STEP_STICK:
+    {
+        joy_stick_t stick;
+
+        stick.x = (int16_t)step->value1;
+        stick.y = (int16_t)step->value2;
+        stick.buttons = (uint8_t)step->count2;
+        acorn_machine_set_stick(machine, (int)step->count, &stick);
+        return BBC_SCENARIO_EXEC_PASS;
+    }
+
     case BBC_SCENARIO_STEP_FIRE:
         elk_machine_set_fire(acorn_machine_elk(machine), (int)step->count,
                              strcmp(step->option, "down") == 0);

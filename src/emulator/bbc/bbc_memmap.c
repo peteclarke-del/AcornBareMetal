@@ -20,9 +20,9 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     {
         return m->ula;
     }
-    if (addr >= 0xFE18u && addr <= 0xFE1Au)
+    if (addr >= 0xFE18u && addr <= 0xFE1Bu)
     {
-        return 0xFFu;
+        return bbc_adc_read(&m->adc, addr & 3u);
     }
     if (addr >= 0xFE28u && addr <= 0xFE2Fu)
     {
@@ -82,9 +82,9 @@ static uint8_t master_sheila_peek(const bbc_machine_t *m, uint16_t addr)
     {
         return m->ula;
     }
-    if (addr >= 0xFE18u && addr <= 0xFE1Au)
+    if (addr >= 0xFE18u && addr <= 0xFE1Bu)
     {
-        return 0xFFu;
+        return bbc_adc_read(&m->adc, addr & 3u);
     }
     if (addr >= 0xFE28u && addr <= 0xFE2Fu)
     {
@@ -147,6 +147,8 @@ uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr)
             return (addr & 4u) != 0u ? wd1770_peek(&m->wdc, addr & 3u) : 0xFEu;
         }
         return i8271_peek(&m->fdc, addr & 7u);
+    case 0xFEC0u:
+        return bbc_adc_read(&m->adc, addr & 3u);
     case 0xFE40u:
         return bbc_via_peek(m, &m->sysvia, (uint8_t)(addr & 0x0Fu), 0);
     case 0xFE60u:
@@ -222,6 +224,11 @@ void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     if (addr >= 0xFE60u && addr <= 0xFE6Fu)
     {
         bbc_via_write(m, &m->uservia, (uint8_t)(addr - 0xFE60u), value, 1);
+        return;
+    }
+    if (addr >= 0xFE18u && addr <= 0xFE1Bu)
+    {
+        bbc_adc_write_sync(m, addr & 3u, value);
         return;
     }
     if (addr >= 0xFEE0u && addr <= 0xFEE7u && bbc_tube_visible(m))

@@ -26,6 +26,7 @@
 #include "tube_run.h"
 #include "bus1m.h"
 #include "via6522.h"
+#include "bbc_adc.h"
 #include "wd1770.h"
 
 #include <qe6502/qe6502.h>
@@ -105,6 +106,9 @@ struct bbc_machine
 
     via6522_t sysvia;
     via6522_t uservia;
+    bbc_adc_t adc;
+    /* System VIA port B bits held low by the joystick fire buttons. */
+    uint8_t fire_pb;
     bbc_user_port_t user_dev;
     int mmc_attached;
     mmc_volume_t mmc_vol;
@@ -334,6 +338,11 @@ static inline void bbc_key_events_tick(bbc_machine_t *m)
 void bbc_stub_output_char(bbc_machine_t *m, uint8_t c);
 void bbc_stub_osbyte(bbc_machine_t *m);
 void bbc_setup_system_stubs(bbc_machine_t *m);
+
+/* bbc_machine.c: the ADC's registers and its end-of-conversion line on the
+ * system VIA's CB1. */
+void bbc_adc_write_sync(bbc_machine_t *m, unsigned reg, uint8_t value);
+void bbc_adc_finish(bbc_machine_t *m);
 
 /* bbc_machine.c: user port edge trackers. */
 void bbc_user_port_sync(bbc_machine_t *m);

@@ -284,6 +284,15 @@ void acorn_machine_set_tube(acorn_machine_t *m, tube_t *tube, int internal)
     }
 }
 
+void acorn_machine_set_stick(acorn_machine_t *m, int port,
+                             const joy_stick_t *stick)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_stick(m->bbc, port, stick);
+    }
+}
+
 bus1m_t *acorn_machine_bus(const acorn_machine_t *m)
 {
     return m->kind == ACORN_BBC ? bbc_machine_bus(m->bbc)

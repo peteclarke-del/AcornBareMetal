@@ -222,6 +222,7 @@ OBJS := \\
 	src/emulator/bbc/bbc_memmap.o \\
 	src/emulator/bbc/bbc_video.o \\
 	src/emulator/bbc/i8271.o \\
+	src/emulator/bbc/bbc_adc.o \\
 	src/emulator/shared/via6522.o \\
 	src/emulator/shared/keyq.o \\
 	src/emulator/shared/tube_ula.o \\
