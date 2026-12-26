@@ -46,6 +46,8 @@ static inline int via6522_irq(const via6522_t *v)
 
 /* An outside source moves CB2: flags the interrupt on the edge PCR selects. */
 void via6522_set_cb2(via6522_t *v, int level);
+/* An outside source moves CB1: flags the interrupt on the edge PCR selects. */
+void via6522_set_cb1(via6522_t *v, int level);
 /* Call after anything that may move the wires (ORB, DDRB, ACR, CB1). */
 void via6522_wire_update(via6522_t *v);
 

@@ -190,6 +190,23 @@ static void test_cb2_edge(void)
     CHECK((v.ifr & 0x08u) == 0);
 }
 
+static void test_cb1_edge(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    via6522_set_cb1(&v, 1);
+    CHECK((v.ifr & 0x10u) == 0);               /* rising, PCR selects falling */
+    via6522_set_cb1(&v, 0);
+    CHECK((v.ifr & 0x10u) != 0);
+    v.ifr = 0;
+    via6522_write(&v, PCR, 0x10);              /* rising edge */
+    via6522_set_cb1(&v, 0);
+    CHECK((v.ifr & 0x10u) == 0);               /* no change, no edge */
+    via6522_set_cb1(&v, 1);
+    CHECK((v.ifr & 0x10u) != 0);
+}
+
 int main(void)
 {
     test_t1();
@@ -198,6 +215,7 @@ int main(void)
     test_sr_internal_clock();
     test_sr_external_clock();
     test_cb2_edge();
+    test_cb1_edge();
     if (failures != 0)
     {
         printf("via6522 test: %d failure(s)\n", failures);

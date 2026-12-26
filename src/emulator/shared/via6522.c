@@ -65,6 +65,12 @@ void via6522_set_cb2(via6522_t *v, int level)
     notify(v);
 }
 
+void via6522_set_cb1(via6522_t *v, int level)
+{
+    v->cb1_ext = (uint8_t)(level != 0);
+    via6522_wire_update(v);
+}
+
 static void sr_in(via6522_t *v, int bit)
 {
     v->sr = (uint8_t)((v->sr << 1) | (bit != 0 ? 1u : 0u));
