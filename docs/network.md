@@ -163,8 +163,10 @@ A kernel without the driver runs the remote display over Ethernet. With
 Wi-Fi network is ignored. `make_card.py` builds kernels without the driver unless `--with wifi` or a
 Wi-Fi option asks for it, reads the marker of kernels given with `--kernel*`,
 and asks the Wi-Fi questions and copies the firmware only when the driver is
-in; `--no-wifi-driver` refuses `--with wifi`, the Wi-Fi options the Wi-Fi options and any
-kernel whose marker says the driver is in. It trusts the marker, so give it
+in. If the local Wi-Fi build fails or its kernel lacks the driver, the card is
+built without Wi-Fi and the reason is printed. `--no-wifi-driver` refuses
+`--with wifi`, the Wi-Fi options and any kernel whose marker says the driver
+is in. It trusts the marker, so give it
 kernels from `make release-kernels`.
 
 ## Remote display

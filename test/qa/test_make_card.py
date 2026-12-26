@@ -1313,18 +1313,51 @@ class WifiPart(unittest.TestCase):
         self.assertEqual(args.link, "auto")
         self.assertIn("built without Wi-Fi: missing make", err.getvalue())
 
-    def test_a_built_kernel_is_checked_for_the_driver(self):
+    def choose_with_wifi(self, build, *flags):
+        args = card_args("--with", "wifi", "--rebuild", *flags)
+        err = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
             kernel = pathlib.Path(tmp) / "k.img"
             kernel.write_bytes(DRIVER_OUT)
             built = {b: kernel for b in make_card.KERNELS}
             with mock.patch.object(make_card, "build_kernel",
-                                   return_value=kernel), \
+                                   side_effect=build(kernel)), \
                     mock.patch.object(make_card, "KERNEL_BUILT", built), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaises(make_card.CardError):
-                    make_card.choose_kernels(
-                        card_args("--with", "wifi", "--rebuild"))
+                    mock.patch.object(make_card, "KERNEL_BUILT_NOWIFI",
+                                      built), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(err):
+                make_card.choose_kernels(args)
+        return args, err.getvalue()
+
+    def test_a_kernel_without_the_driver_drops_wifi(self):
+        args, err = self.choose_with_wifi(lambda k: lambda b, d: k)
+        self.assertFalse(make_card.wants_driver(args))
+        self.assertIn("built without Wi-Fi", err)
+
+    def test_a_failed_wifi_build_drops_wifi(self):
+        def build(kernel):
+            def run(board, driver):
+                if driver:
+                    raise make_card.CardError("make failed")
+                return kernel
+            return run
+        args, err = self.choose_with_wifi(build)
+        self.assertFalse(make_card.wants_driver(args))
+        self.assertIn("make failed", err)
+
+    def test_a_reused_kernel_is_checked_for_the_driver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kernel = pathlib.Path(tmp) / "k.img"
+            kernel.write_bytes(DRIVER_OUT)
+            built = {b: kernel for b in make_card.KERNELS}
+            args = card_args("--with", "wifi", "--no-build")
+            with mock.patch.object(make_card, "KERNEL_BUILT", built), \
+                    mock.patch.object(make_card, "KERNEL_BUILT_NOWIFI",
+                                      built), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                make_card.choose_kernels(args)
+        self.assertFalse(make_card.wants_driver(args))
 
 
 class OptionalParts(unittest.TestCase):
@@ -1388,6 +1421,13 @@ class OptionalParts(unittest.TestCase):
                     "mastersd-rom=/no/such/file"):
             with self.assertRaises(make_card.CardError):
                 make_card.check_settings(card_args("--with-file", bad))
+
+    def test_with_file_needs_its_part_and_a_source_part(self):
+        for argv in (("--with-file", "mastersd-rom=/etc/hostname"),
+                     ("--with", "wifi", "--with-file",
+                      "wifi=/etc/hostname")):
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(card_args(*argv))
 
 
 if __name__ == "__main__":

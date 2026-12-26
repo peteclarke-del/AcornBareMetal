@@ -135,8 +135,9 @@ characters; without one anyone on the network can connect), the hostname
 passphrase and the country code. The answers go into `config/acorn.ini`; the
 Wi-Fi network goes into `config/wpa_supplicant.conf` as a key hash, never the
 passphrase, with the chip's firmware under `firmware/`. The Wi-Fi questions and
-firmware are left out when the kernels have no Wi-Fi driver (without `--with wifi`, or with
-`--no-wifi-driver`, or prebuilt kernels without it). `--no-prompt` skips the questions, and
+firmware are left out when the kernels have no Wi-Fi driver (without
+`--with wifi`, with `--no-wifi-driver`, with prebuilt kernels without it, or
+when the local Wi-Fi build fails). `--no-prompt` skips the questions, and
 nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.

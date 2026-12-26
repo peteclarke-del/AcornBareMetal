@@ -391,6 +391,27 @@ def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
     return built
 
 
+def own_kernels(args: argparse.Namespace,
+                driver: bool) -> dict[str, pathlib.Path]:
+    """Build or reuse each board's kernel. With the driver, every kernel is
+    checked for it."""
+    built = KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI
+    chosen = {}
+    for board in KERNELS:
+        if args.no_build:
+            chosen[board] = built[board]
+        elif not args.rebuild and kernel_current(board, driver):
+            print(f"{board} kernel is up to date: {built[board]}")
+            chosen[board] = built[board]
+        else:
+            chosen[board] = build_kernel(board, driver)
+        if driver and chosen[board].is_file():
+            problems = check_wifi_driver.check(chosen[board], "in")
+            if problems:
+                raise CardError(f"{chosen[board]}: " + "; ".join(problems))
+    return chosen
+
+
 def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
     """Board -> kernel image. Kernels named on the command line are the only
     ones used; otherwise there is one for each board, built unless
@@ -400,21 +421,13 @@ def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
     chosen = {b: k for b, k in given.items() if k}
     if not chosen:
         driver = wants_driver(args)
-        built = KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI
-        chosen = {}
-        for board in KERNELS:
-            if args.no_build:
-                chosen[board] = built[board]
-            elif not args.rebuild and kernel_current(board, driver):
-                print(f"{board} kernel is up to date: {built[board]}")
-                chosen[board] = built[board]
-            else:
-                chosen[board] = build_kernel(board, driver)
-                if driver:
-                    problems = check_wifi_driver.check(chosen[board], "in")
-                    if problems:
-                        raise CardError(f"{chosen[board]}: "
-                                        + "; ".join(problems))
+        try:
+            chosen = own_kernels(args, driver)
+        except CardError as exc:
+            if not driver:
+                raise
+            drop_wifi(args, str(exc))
+            chosen = own_kernels(args, False)
     for board, kernel in chosen.items():
         if not kernel.is_file():
             raise CardError(f"{kernel}: {board} kernel not found")
@@ -664,6 +677,11 @@ def check_settings(args: argparse.Namespace) -> None:
                             "a part from --list-parts")
         if not pathlib.Path(path).is_file():
             raise CardError(f"--with-file {spec}: no such file")
+        if parts.PARTS[name].kind != "source":
+            raise CardError(f"--with-file {spec}: {name} is built here, "
+                            "not taken from a file")
+        if name not in args.with_part:
+            raise CardError(f"--with-file {spec}: add --with {name}")
     if args.no_wifi_driver and (args.wifi_ssid or args.wifi_pass
                                 or args.wifi_country or args.wifi_firmware
                                 or args.link == "wifi"
