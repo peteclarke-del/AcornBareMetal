@@ -70,83 +70,106 @@ static uint8_t display_byte(const bbc_video_state_t *s, unsigned addr)
     return addr < 0x3000u ? s->ram_low[addr] : s->ram_high[addr];
 }
 
-static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
+/* What the video ULA control register and the CRTC clock make of one
+ * character: how many pixels it spans and how a byte unpacks into them. */
+typedef struct {
+    unsigned char_px;
+    unsigned pixels_per_byte;
+    unsigned pixel_px;
+    unsigned wrap;
+    int flash;
+} bitmap_mode_t;
+
+static void bitmap_mode(const bbc_video_state_t *s, bitmap_mode_t *md)
 {
     static const unsigned wrap_size[4] = {0x4000u, 0x5000u, 0x2000u,
                                           0x2800u};
+    int fast = (s->ula_control & 0x10u) != 0u;
+    unsigned field_chars = 10u << ((s->ula_control >> 2) & 3u);
+
+    md->char_px = fast ? 8u : 16u;
+    md->pixels_per_byte = field_chars / (fast ? 10u : 5u);
+    if (md->pixels_per_byte == 0u) {
+        md->pixels_per_byte = 1u;
+    }
+    md->pixel_px = md->char_px / md->pixels_per_byte;
+    if (md->pixel_px == 0u) {
+        md->pixel_px = 1u;
+    }
+    md->wrap = wrap_size[s->screen_size_bits & 3u];
+    md->flash = (s->ula_control & 0x01u) != 0u;
+}
+
+/* Characters first to first + count - 1 of one scan line, written from out,
+ * which points at the pixel where character first starts. ma_row is the
+ * display address of the row's first character and ra the raster. */
+static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
+                        uint8_t *out, unsigned ma_row, unsigned ra,
+                        unsigned first, unsigned count, unsigned cursor_ma,
+                        int cursor_line)
+{
+    for (unsigned c = first; c < first + count; c++) {
+        unsigned ma = (ma_row + c) & 0x3FFFu;
+        unsigned addr = ((ma << 3) | (ra & 7u)) & 0xFFFFu;
+        uint8_t byte = 0;
+        uint8_t invert = 0;
+
+        if ((ra & 8u) == 0u) {
+            if ((addr & 0x8000u) != 0u) {
+                addr -= md->wrap;
+            }
+            byte = display_byte(s, addr);
+        }
+        if (cursor_line && ma >= cursor_ma &&
+            cursor_byte(s, ma - cursor_ma)) {
+            invert = 7u;
+        }
+        for (unsigned p = 0; p < md->pixels_per_byte; p++) {
+            unsigned logical = ((byte >> 4) & 8u) | ((byte >> 3) & 4u) |
+                               ((byte >> 2) & 2u) | ((byte >> 1) & 1u);
+            uint8_t entry = s->ula_palette[logical];
+            uint8_t colour = (uint8_t)((entry & 7u) ^ 7u);
+
+            if (md->flash && (entry & 8u) != 0u) {
+                colour ^= 7u;
+            }
+            if ((ra & 8u) != 0u) {
+                colour = 0;
+            }
+            colour ^= invert;
+            memset(out, colour, md->pixel_px);
+            out += md->pixel_px;
+            byte = (uint8_t)((byte << 1) | 1u);
+        }
+    }
+}
+
+static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
+{
     const uint8_t *r = s->crtc;
+    bitmap_mode_t md;
     unsigned chars = r[1];
     unsigned rows = r[6] & 0x7Fu;
     unsigned lines_per_row = (r[9] & 0x1Fu) + 1u;
-    int fast = (s->ula_control & 0x10u) != 0u;
-    unsigned char_px = fast ? 8u : 16u;
-    unsigned field_chars = 10u << ((s->ula_control >> 2) & 3u);
-    unsigned pixels_per_byte = field_chars / (fast ? 10u : 5u);
-    unsigned pixel_px;
     unsigned ma_row = ((unsigned)(r[12] & 0x3Fu) << 8) | r[13];
     unsigned cursor_ma = ((unsigned)(r[14] & 0x3Fu) << 8) | r[15];
-    int flash = (s->ula_control & 0x01u) != 0u;
     unsigned y = 0;
 
-    if (pixels_per_byte == 0u) {
-        pixels_per_byte = 1u;
+    bitmap_mode(s, &md);
+    if (chars * md.char_px > BBC_VIDEO_MAX_WIDTH) {
+        chars = BBC_VIDEO_MAX_WIDTH / md.char_px;
     }
-    pixel_px = char_px / pixels_per_byte;
-    if (pixel_px == 0u) {
-        pixel_px = 1u;
-    }
-    if (chars * char_px > BBC_VIDEO_MAX_WIDTH) {
-        chars = BBC_VIDEO_MAX_WIDTH / char_px;
-    }
-    f->width = (uint16_t)(chars * char_px);
+    f->width = (uint16_t)(chars * md.char_px);
     f->line_repeat = 2;
     f->teletext = 0;
 
     for (unsigned row = 0; row < rows; row++) {
         for (unsigned ra = 0; ra < lines_per_row; ra++) {
-            uint8_t *out;
-            int cursor_line = cursor_on_raster(s, ra);
-
             if (y >= BBC_VIDEO_MAX_HEIGHT) {
                 break;
             }
-            out = f->pixels + (size_t)y * f->width;
-            for (unsigned c = 0; c < chars; c++) {
-                unsigned ma = (ma_row + c) & 0x3FFFu;
-                unsigned addr = ((ma << 3) | (ra & 7u)) & 0xFFFFu;
-                uint8_t byte = 0;
-                uint8_t invert = 0;
-
-                if ((ra & 8u) == 0u) {
-                    if ((addr & 0x8000u) != 0u) {
-                        addr -= wrap_size[s->screen_size_bits & 3u];
-                    }
-                    byte = display_byte(s, addr);
-                }
-                if (cursor_line && ma >= cursor_ma &&
-                    cursor_byte(s, ma - cursor_ma)) {
-                    invert = 7u;
-                }
-                for (unsigned p = 0; p < pixels_per_byte; p++) {
-                    unsigned logical = ((byte >> 4) & 8u) |
-                                       ((byte >> 3) & 4u) |
-                                       ((byte >> 2) & 2u) |
-                                       ((byte >> 1) & 1u);
-                    uint8_t entry = s->ula_palette[logical];
-                    uint8_t colour = (uint8_t)((entry & 7u) ^ 7u);
-
-                    if (flash && (entry & 8u) != 0u) {
-                        colour ^= 7u;
-                    }
-                    if ((ra & 8u) != 0u) {
-                        colour = 0;
-                    }
-                    colour ^= invert;
-                    memset(out, colour, pixel_px);
-                    out += pixel_px;
-                    byte = (uint8_t)((byte << 1) | 1u);
-                }
-            }
+            bitmap_span(s, &md, f->pixels + (size_t)y * f->width, ma_row, ra,
+                        0, chars, cursor_ma, cursor_on_raster(s, ra));
             y++;
         }
         ma_row += r[1];
