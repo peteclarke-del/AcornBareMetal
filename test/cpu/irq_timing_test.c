@@ -17,9 +17,16 @@
 static int failures;
 static uint8_t ram[0x10000];
 
+typedef enum
+{
+    PROG_NOP, PROG_CLI, PROG_SEI, PROG_PLP_CLEAR, PROG_PLP_SET,
+    PROG_BRANCH, PROG_BRANCH_PAGE
+} prog_t;
+
 typedef struct
 {
     const char *name;
+    prog_t prog;       /* the instruction at start */
     uint16_t start;
     uint8_t p;         /* status before the first instruction */
     uint8_t s;
@@ -100,32 +107,32 @@ int main(void)
 {
     /* I flag set by 0x24, clear by 0x20. */
     static const case_t cases[] = {
-        { "nop, irq before its poll", 0x200, 0x20, 0xFF, 0, -1, -1, 14,
+        { "nop, irq before its poll", PROG_NOP, 0x200, 0x20, 0xFF, 0, -1, -1, 14,
           "0200 0201 0300" },
-        { "nop, irq after its poll", 0x200, 0x20, 0xFF, 1, -1, -1, 14,
+        { "nop, irq after its poll", PROG_NOP, 0x200, 0x20, 0xFF, 1, -1, -1, 14,
           "0200 0201 0202 0300" },
-        { "cli delays a pending irq", 0x200, 0x24, 0xFF, 0, -1, -1, 16,
+        { "cli delays a pending irq", PROG_CLI, 0x200, 0x24, 0xFF, 0, -1, -1, 16,
           "0200 0201 0202 0300" },
-        { "sei still takes a pending irq", 0x200, 0x20, 0xFF, 0, -1, -1, 16,
+        { "sei still takes a pending irq", PROG_SEI, 0x200, 0x20, 0xFF, 0, -1, -1, 16,
           "0200 0201 0300 0201" },
-        { "plp to I=0 delays a pending irq", 0x200, 0x24, 0xFE, 0, -1, -1,
+        { "plp to I=0 delays a pending irq", PROG_PLP_CLEAR, 0x200, 0x24, 0xFE, 0, -1, -1,
           16, "0200 0201 0202 0300" },
-        { "plp to I=1 still takes a pending irq", 0x200, 0x20, 0xFE, 0, -1,
+        { "plp to I=1 still takes a pending irq", PROG_PLP_SET, 0x200, 0x20, 0xFE, 0, -1,
           -1, 16, "0200 0201 0300" },
-        { "irq masked by I", 0x200, 0x24, 0xFF, 0, -1, -1, 8,
+        { "irq masked by I", PROG_NOP, 0x200, 0x24, 0xFF, 0, -1, -1, 8,
           "0200 0201 0202 0203" },
-        { "taken branch, irq before the operand", 0x200, 0x20, 0xFF, 0, -1,
+        { "taken branch, irq before the operand", PROG_BRANCH, 0x200, 0x20, 0xFF, 0, -1,
           -1, 14, "0200 0202 0300" },
-        { "taken branch, irq during the operand", 0x200, 0x20, 0xFF, 1, -1,
+        { "taken branch, irq during the operand", PROG_BRANCH, 0x200, 0x20, 0xFF, 1, -1,
           -1, 14, "0200 0202 0203 0300" },
-        { "taken branch over a page, irq late", 0x2FD, 0x20, 0xFF, 2, -1,
+        { "taken branch over a page, irq late", PROG_BRANCH_PAGE, 0x2FD, 0x20, 0xFF, 2, -1,
           -1, 14, "02FD 0302 0300" },
-        { "taken branch over a page, too late", 0x2FD, 0x20, 0xFF, 3, -1,
+        { "taken branch over a page, too late", PROG_BRANCH_PAGE, 0x2FD, 0x20, 0xFF, 3, -1,
           -1, 14, "02FD 0302 0303 0300" },
-        { "nmi held is taken once", 0x200, 0x24, 0xFF, -1, 0, -1, 40,
+        { "nmi held is taken once", PROG_NOP, 0x200, 0x24, 0xFF, -1, 0, -1, 40,
           "0200 0201 0400 0201 0202 0203 0204 0205 0206 0207 0208 0209 "
           "020A 020B 020C 020D" },
-        { "nmi pulse is taken once", 0x200, 0x24, 0xFF, -1, 0, 3, 40,
+        { "nmi pulse is taken once", PROG_NOP, 0x200, 0x24, 0xFF, -1, 0, 3, 40,
           "0200 0201 0400 0201 0202 0203 0204 0205 0206 0207 0208 0209 "
           "020A 020B 020C 020D" },
     };
@@ -138,33 +145,27 @@ int main(void)
             const case_t *c = &cases[i];
 
             setup();
-            if (strstr(c->name, "cli") != NULL)
+            switch (c->prog)
             {
-                ram[0x200] = 0x58;
-            }
-            else if (strstr(c->name, "sei") != NULL)
-            {
-                ram[0x200] = 0x78;
-            }
-            else if (strstr(c->name, "plp to I=0") != NULL)
-            {
+            case PROG_CLI: ram[0x200] = 0x58; break;
+            case PROG_SEI: ram[0x200] = 0x78; break;
+            case PROG_PLP_CLEAR:
                 ram[0x200] = 0x28;
                 ram[0x1FF] = 0x20;
-            }
-            else if (strstr(c->name, "plp to I=1") != NULL)
-            {
+                break;
+            case PROG_PLP_SET:
                 ram[0x200] = 0x28;
                 ram[0x1FF] = 0x24;
-            }
-            else if (strstr(c->name, "branch over a page") != NULL)
-            {
+                break;
+            case PROG_BRANCH_PAGE:
                 ram[0x2FD] = 0xD0;
                 ram[0x2FE] = 0x03;
-            }
-            else if (strstr(c->name, "taken branch") != NULL)
-            {
+                break;
+            case PROG_BRANCH:
                 ram[0x200] = 0xD0;
                 ram[0x201] = 0x00;
+                break;
+            case PROG_NOP: break;
             }
             run_case(k_models[m], c);
         }

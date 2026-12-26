@@ -26,6 +26,8 @@ HARTE = ("https://github.com/SingleStepTests/65x02.git",
          "2f6980a2d95757486c7bee24355c360e40e2a224")
 SETS = ("6502", "nes6502", "synertek65c02", "wdc65c02", "rockwell65c02")
 SAMPLE_STRIDE = 7
+# Always in the sample: the fixed NOP, JMP (ind) and the unstable stores and loads.
+SAMPLE_EXTRA = (0x5C, 0x6C, 0x9B, 0x9C, 0x9E, 0x9F, 0xA7, 0xA9, 0xAB, 0xBB)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "build", "cpu-tests")
@@ -189,7 +191,8 @@ def extended():
 
 
 def opcodes(everything):
-    return range(256) if everything else range(0, 256, SAMPLE_STRIDE)
+    return range(256) if everything else sorted(
+        set(range(0, 256, SAMPLE_STRIDE)) | set(SAMPLE_EXTRA))
 
 
 def main():

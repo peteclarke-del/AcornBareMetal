@@ -281,31 +281,30 @@ static void extended_nobit_run(const char *dir, const cpu_model_t *m)
  * every bus cycle before and after. The files come from harte.git.
  *
  * Differences from the reference that are understood are listed by
- * known_why; they are printed as such and do not fail the run. */
-static const char k_jam[] =
-    "the reference runs on after a JAM; the core halts, as the part does";
-static const char k_undef[] =
-    "undefined opcode: the core follows the 65C12 table (1-byte NOP), the "
-    "reference a longer NOP";
-static const char k_decimal[] =
-    "decimal-mode extra cycle: same length, the dummy read address differs";
+ * lenient_mode, and each is relaxed only as far as the difference goes. */
+enum {
+    EXACT = 0,
+    AFTER_JAM,  /* the reference runs on after a JAM; the core halts */
+    NOP_ONLY,   /* the reference has a longer NOP; the core a 1-byte one */
+    DUMMY_ADDR  /* decimal-mode extra cycle reads another dummy address */
+};
 
-static const char *known_why(const char *set, unsigned op)
+static int lenient_mode(const char *set, unsigned op)
 {
     if (strcmp(set, "6502") == 0 && (op & 0x0Fu) == 2 &&
         op != 0x82 && op != 0xA2 && op != 0xC2 && op != 0xE2) {
-        return k_jam;
+        return AFTER_JAM;
     }
     if (strcmp(set, "synertek65c02") == 0) {
         if ((op & 0x0Fu) == 0x07 || (op & 0x0Fu) == 0x0F || op == 0x5C ||
             op == 0xCB || op == 0xDB) {
-            return k_undef;
+            return NOP_ONLY;
         }
         if (op == 0x69) {
-            return k_decimal;
+            return DUMMY_ADDR;
         }
     }
-    return NULL;
+    return EXACT;
 }
 
 typedef struct {
@@ -325,6 +324,21 @@ typedef struct {
 /* The default run takes every SAMPLE_STRIDE-th opcode; fetch.py fetches the
  * same ones. */
 enum { MAX_CYCLES = 16, SAMPLE_STRIDE = 7 };
+
+/* Matches SAMPLE_EXTRA in fetch.py. */
+static int in_sample_extra(unsigned op)
+{
+    static const uint8_t extra[] = {0x5C, 0x6C, 0x9B, 0x9C, 0x9E,
+                                    0x9F, 0xA7, 0xA9, 0xAB, 0xBB};
+    size_t i;
+
+    for (i = 0; i < sizeof(extra); i++) {
+        if (extra[i] == op) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 typedef struct {
     cpu_state_t init, fin;
@@ -436,8 +450,8 @@ static void parse_test(jp_t *j, step_test_t *t)
 }
 
 /* Run one test; returns 0 on a match, else a short reason in why. */
-static int step_run(const cpu_model_t *m, const step_test_t *t, char *why,
-                    size_t why_n)
+static int step_run(const cpu_model_t *m, const step_test_t *t, int mode,
+                    char *why, size_t why_n)
 {
     static uint16_t written[MAX_CYCLES];
     qe6502_t cpu;
@@ -457,11 +471,27 @@ static int step_run(const cpu_model_t *m, const step_test_t *t, char *why,
     qe6502_set_p(&cpu, t->init.p);
     tick = qe6502_goto(&cpu, t->init.pc);
     why[0] = 0;
+    if (mode == NOP_ONLY) {
+        /* Only that the instruction ends and changes no register. */
+        for (i = 0; i < 8 && (i == 0 || !qe6502_is_fetch(tick)); i++) {
+            tick = qe6502_tick(&cpu, g_ram[tick.address]);
+        }
+        if (!qe6502_is_fetch(tick) || qe6502_get_a(&cpu) != t->init.a ||
+            qe6502_get_x(&cpu) != t->init.x || qe6502_get_y(&cpu) != t->init.y ||
+            qe6502_get_s(&cpu) != t->init.s ||
+            (qe6502_get_p(&cpu) & 0xCFu) != (t->init.p & 0xCFu)) {
+            snprintf(why, why_n, "an undefined opcode changed a register");
+        }
+        goto restore;
+    }
     for (i = 0; i < t->ncycles && why[0] == 0; i++) {
         const cycle_t *c = &t->cycles[i];
         uint8_t data;
 
         if (qe6502_is_jammed(tick)) {
+            if (mode == AFTER_JAM) {
+                goto restore;
+            }
             snprintf(why, why_n, "jammed in cycle %d", i + 1);
             break;
         }
@@ -476,6 +506,11 @@ static int step_run(const cpu_model_t *m, const step_test_t *t, char *why,
             written[nwritten++ & (MAX_CYCLES - 1)] = tick.address;
         } else {
             data = g_ram[tick.address];
+        }
+        if (mode == DUMMY_ADDR && i == t->ncycles - 1 && !c->write &&
+            !qe6502_is_write(tick)) {
+            tick = qe6502_tick(&cpu, data);
+            continue; /* the extra read's address is not compared */
         }
         if (tick.address != c->addr ||
             (qe6502_is_write(tick) != 0) != (c->write != 0) ||
@@ -516,6 +551,7 @@ static int step_run(const cpu_model_t *m, const step_test_t *t, char *why,
             }
         }
     }
+restore:
     /* Put RAM back to zero for the next test. */
     for (i = 0; i < t->init.nram; i++) {
         g_ram[t->init.ram[i].addr] = 0;
@@ -572,12 +608,13 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
         size_t n;
         char *buf;
         jp_t j;
+        int mode = lenient_mode(m->harte, op);
         unsigned long bad = 0;
         unsigned long count = 0;
         char first[160] = "";
         char why[160];
 
-        if (!verbose && op % SAMPLE_STRIDE != 0) {
+        if (!verbose && op % SAMPLE_STRIDE != 0 && !in_sample_extra(op)) {
             continue;
         }
         snprintf(path, sizeof(path), "%s/harte.git/%s/v1/%02x.json", dir,
@@ -588,6 +625,7 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
             continue;
         }
         files++;
+        known_ops += mode != EXACT;
         j.p = buf;
         j.end = buf + n;
         j.bad = 0;
@@ -600,7 +638,7 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
                 break;
             }
             count++;
-            if (step_run(m, &t, why, sizeof(why))) {
+            if (step_run(m, &t, mode, why, sizeof(why))) {
                 if (bad++ == 0) {
                     snprintf(first, sizeof(first), "%s", why);
                 }
@@ -613,20 +651,12 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
         free(buf);
         total += count;
         if (bad != 0) {
-            const char *known = known_why(m->harte, op);
-
             bad_total += bad;
-            if (known != NULL) {
-                known_ops++;
-            } else {
-                bad_ops++;
-                g_failures++;
-            }
-            if (known != NULL || verbose || bad_ops <= 12) {
-                printf("%s %-6s %-22s %02X %lu/%lu: %s%s%s\n",
-                       known != NULL ? "known" : "FAIL", m->name, what, op, bad,
-                       count, known != NULL ? known : first,
-                       known != NULL ? " | " : "", known != NULL ? first : "");
+            bad_ops++;
+            g_failures++;
+            if (verbose || bad_ops <= 12) {
+                printf("FAIL %-6s %-22s %02X %lu/%lu: %s\n", m->name, what, op,
+                       bad, count, first);
             }
         }
     }
@@ -634,7 +664,7 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
         printf("skip %-6s %-22s not fetched\n", m->name, what);
         g_skips++;
     } else if (bad_ops == 0) {
-        pass(m->name, what, "%u opcodes, %lu tests, %u known differences", files,
+        pass(m->name, what, "%u opcodes, %lu tests, %u relaxed opcodes", files,
              total, known_ops);
     } else {
         printf("FAIL %-6s %-22s %u of %u opcodes differ (%lu tests)\n", m->name,
