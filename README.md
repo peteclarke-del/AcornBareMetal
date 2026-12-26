@@ -189,21 +189,6 @@ Not built, or not proven:
 - Tapes save to UEF only, and the later second processors are not built (see
   [Planned](#planned)).
 
-A pad also drives the menu, so the emulator is usable with no keyboard: Start
-opens and closes it, the d-pad or the left stick steers (a held direction
-repeats after 0.4 s and then every 0.1 s), A is Enter and B is Back. Pages
-that take typed text, such as the control port password, still need a
-keyboard.
-
-The control port's `joy PORT X Y BUTTONS` command drives a port with a stick
-(see `docs/control.md`), for tests and for the hardware suite. A port on
-`auto` follows it once a client has used it, and `joy PORT off` hands the
-port back.
-
-The pad and ADC paths add 0.5 to 1.8 percent to the QEMU instruction count of the
-idle scenarios (`make qemu-perf`: mode 7 idle +1.3, Master idle +0.5, Electron
-idle +1.8), inside the 2 percent margin of `test/perf/baseline.json`.
-
 ## Building and testing
 
 Host builds need a C17 compiler and Python 3; the Pi kernels need an

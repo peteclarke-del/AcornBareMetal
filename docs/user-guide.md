@@ -367,8 +367,9 @@ Not done: saving to CSW or WAV, overwriting blocks in the middle of a tape,
 
 ### Joysticks
 
-USB gamepads (Circle's standard, PS3, PS4, Xbox 360 and One, 8BitDo and
-Switch Pro drivers) drive the BBC's analogue port and the Electron's Plus 1 or
+USB gamepads (the PS3, PS4, Xbox 360 and One, 8BitDo and Switch Pro drivers,
+and any generic HID pad, whose first ten buttons are read as A, B, X, Y, LB,
+RB, Back, Start, L3 and R3 and whose hat switch is the d-pad) drive the BBC's analogue port and the Electron's Plus 1 or
 First Byte interface. A port takes its stick from a pad, from the keyboard, or
 from nothing. Nothing here has been tried on real hardware: no pad has been
 connected to a Pi, and QEMU has no gamepad to plug in.
@@ -395,6 +396,21 @@ the two fire buttons, the six keyboard-joystick keys and, on a sub-page, the
 key each pad button presses. Enter steps a row to its next value (the menu has
 no left and right to adjust with). The foot of the page shows each pad's
 sticks and buttons as they are now.
+
+A pad also drives the menu, so the emulator is usable with no keyboard: Start
+opens and closes it, the d-pad or the left stick steers (a held direction
+repeats after 0.4 s and then every 0.1 s), A is Enter and B is Back. Pages
+that take typed text, such as the control port password, still need a
+keyboard.
+
+The control port's `joy PORT X Y BUTTONS` command drives a port with a stick
+(see `docs/control.md`), for tests and for the hardware suite. A port on
+`auto` follows it once a client has used it, and `joy PORT off` hands the
+port back.
+
+The pad and ADC paths add 0.5 to 1.8 percent to the QEMU instruction count of the
+idle scenarios (`make qemu-perf`: mode 7 idle +1.3, Master idle +0.5, Electron
+idle +1.8), inside the 2 percent margin of `test/perf/baseline.json`.
 
 ## Expansions
 

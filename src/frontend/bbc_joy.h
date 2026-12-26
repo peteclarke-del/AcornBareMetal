@@ -60,6 +60,12 @@ typedef struct
 
 void bbc_joy_config_defaults(bbc_joy_config_t *c);
 
+/* The buttons and d-pad of a pad whose driver does not normalise them (a
+ * generic HID pad). raw holds HID buttons 1 to 12 in bits 0 to 11, laid out as
+ * the common A, B, X, Y, LB, RB, Back, Start, L3, R3; each hat reads 0 to 7
+ * clockwise from up, anything else is centred. Sets pad->buttons and hat. */
+void bbc_pad_from_hid(bbc_pad_t *pad, uint32_t raw, const int *hats, int nhats);
+
 /* Button name as written in acorn.ini ("a", "lb", "start"...), or -1. */
 int bbc_joy_button_find(const char *name);
 const char *bbc_joy_button_name(int button);

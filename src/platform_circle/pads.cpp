@@ -9,6 +9,8 @@
  * USB completion path and is the only writer; seq is odd while it writes. */
 struct pad_slot {
     CUSBGamePadDevice *device;
+    /* The driver normalises buttons and d-pad to GamePadButton* bits. */
+    volatile unsigned known;
     volatile unsigned seq;
     bbc_pad_t state;
 };
@@ -52,24 +54,29 @@ static void handler(unsigned index, const TGamePadState *s)
     pad.ly = axis(s, GamePadAxisLeftY);
     pad.rx = axis(s, GamePadAxisRightX);
     pad.ry = axis(s, GamePadAxisRightY);
-    pad.buttons = button(b, GamePadButtonA, BBC_PAD_A) |
-                  button(b, GamePadButtonB, BBC_PAD_B) |
-                  button(b, GamePadButtonX, BBC_PAD_X) |
-                  button(b, GamePadButtonY, BBC_PAD_Y) |
-                  button(b, GamePadButtonLB, BBC_PAD_LB) |
-                  button(b, GamePadButtonRB, BBC_PAD_RB) |
-                  button(b, GamePadButtonLT, BBC_PAD_LT) |
-                  button(b, GamePadButtonRT, BBC_PAD_RT) |
-                  button(b, GamePadButtonSelect | GamePadButtonMinus,
-                         BBC_PAD_BACK) |
-                  button(b, GamePadButtonStart | GamePadButtonPlus,
-                         BBC_PAD_START) |
-                  button(b, GamePadButtonL3, BBC_PAD_L3) |
-                  button(b, GamePadButtonR3, BBC_PAD_R3);
-    pad.hat = (uint8_t)((((b & GamePadButtonUp) != 0u) ? BBC_PAD_HAT_UP : 0u) |
-                        (((b & GamePadButtonDown) != 0u) ? BBC_PAD_HAT_DOWN : 0u) |
-                        (((b & GamePadButtonLeft) != 0u) ? BBC_PAD_HAT_LEFT : 0u) |
-                        (((b & GamePadButtonRight) != 0u) ? BBC_PAD_HAT_RIGHT : 0u));
+    if (s_slots[index].known != 0u) {
+        pad.buttons = button(b, GamePadButtonA, BBC_PAD_A) |
+                      button(b, GamePadButtonB, BBC_PAD_B) |
+                      button(b, GamePadButtonX, BBC_PAD_X) |
+                      button(b, GamePadButtonY, BBC_PAD_Y) |
+                      button(b, GamePadButtonLB, BBC_PAD_LB) |
+                      button(b, GamePadButtonRB, BBC_PAD_RB) |
+                      button(b, GamePadButtonLT, BBC_PAD_LT) |
+                      button(b, GamePadButtonRT, BBC_PAD_RT) |
+                      button(b, GamePadButtonSelect | GamePadButtonMinus,
+                             BBC_PAD_BACK) |
+                      button(b, GamePadButtonStart | GamePadButtonPlus,
+                             BBC_PAD_START) |
+                      button(b, GamePadButtonL3, BBC_PAD_L3) |
+                      button(b, GamePadButtonR3, BBC_PAD_R3);
+        pad.hat = (uint8_t)((((b & GamePadButtonUp) != 0u) ? BBC_PAD_HAT_UP : 0u) |
+                            (((b & GamePadButtonDown) != 0u) ? BBC_PAD_HAT_DOWN : 0u) |
+                            (((b & GamePadButtonLeft) != 0u) ? BBC_PAD_HAT_LEFT : 0u) |
+                            (((b & GamePadButtonRight) != 0u) ? BBC_PAD_HAT_RIGHT : 0u));
+    } else {
+        /* A generic HID pad: raw button bits and a hat switch. */
+        bbc_pad_from_hid(&pad, b, s->hats, s->nhats);
+    }
 
     pad_slot *slot = &s_slots[index];
 
@@ -100,6 +107,7 @@ void pads_attach(CDeviceNameService *devices)
             continue;
         }
         slot->device = (CUSBGamePadDevice *)found;
+        slot->known = (slot->device->GetProperties() & GamePadPropertyIsKnown) != 0u;
         slot->device->RegisterStatusHandler(handler);
     }
 }

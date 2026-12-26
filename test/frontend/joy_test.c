@@ -232,8 +232,27 @@ static void test_nav(void)
     CHECK(bbc_joy_nav(&st, &pad, 2400000, &start) == BBC_JOY_NAV_NONE && !start);
 }
 
+static void test_hid(void)
+{
+    bbc_pad_t pad;
+    int hat = 2;
+    int none = 8;
+
+    bbc_pad_from_hid(&pad, 0x03u, &hat, 1);
+    CHECK(pad.buttons == ((1u << BBC_PAD_A) | (1u << BBC_PAD_B)));
+    CHECK(pad.hat == BBC_PAD_HAT_RIGHT);
+    bbc_pad_from_hid(&pad, 0x80u, &none, 1);
+    CHECK(pad.buttons == (1u << BBC_PAD_START) && pad.hat == 0);
+    hat = 7;
+    bbc_pad_from_hid(&pad, 0, &hat, 1);
+    CHECK(pad.hat == (BBC_PAD_HAT_UP | BBC_PAD_HAT_LEFT));
+    bbc_pad_from_hid(&pad, 0xF000u, &hat, 0);
+    CHECK(pad.buttons == 0 && pad.hat == 0);
+}
+
 int main(void)
 {
+    test_hid();
     test_nav();
     test_buttons();
     test_padkeys();

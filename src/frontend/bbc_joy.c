@@ -323,6 +323,38 @@ void bbc_joy_keys_strip(const bbc_joy_keys_t *k, uint8_t keys[6],
     }
 }
 
+void bbc_pad_from_hid(bbc_pad_t *pad, uint32_t raw, const int *hats, int nhats)
+{
+    static const int8_t k_map[] = {
+        BBC_PAD_A,    BBC_PAD_B,  BBC_PAD_X,     BBC_PAD_Y,
+        BBC_PAD_LB,   BBC_PAD_RB, BBC_PAD_BACK,  BBC_PAD_START,
+        BBC_PAD_L3,   BBC_PAD_R3, -1,            -1};
+    /* Up, up-right, right, ... up-left. */
+    static const uint8_t k_hat[8] = {
+        BBC_PAD_HAT_UP,
+        BBC_PAD_HAT_UP | BBC_PAD_HAT_RIGHT,
+        BBC_PAD_HAT_RIGHT,
+        BBC_PAD_HAT_DOWN | BBC_PAD_HAT_RIGHT,
+        BBC_PAD_HAT_DOWN,
+        BBC_PAD_HAT_DOWN | BBC_PAD_HAT_LEFT,
+        BBC_PAD_HAT_LEFT,
+        BBC_PAD_HAT_UP | BBC_PAD_HAT_LEFT};
+
+    pad->buttons = 0;
+    pad->hat = 0;
+    for (unsigned i = 0; i < sizeof(k_map); i++)
+    {
+        if (k_map[i] >= 0 && ((raw >> i) & 1u) != 0u)
+        {
+            pad->buttons |= 1u << k_map[i];
+        }
+    }
+    if (nhats > 0 && hats[0] >= 0 && hats[0] < 8)
+    {
+        pad->hat = k_hat[hats[0]];
+    }
+}
+
 bbc_joy_nav_key_t bbc_joy_nav(bbc_joy_nav_t *st, const bbc_pad_t *pad,
                               uint64_t now_us, int *start)
 {
