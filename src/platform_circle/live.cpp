@@ -389,7 +389,12 @@ static void drain_pads(void)
                        : src == BBC_JOY_PORT_PAD1 ? 0u
                                                   : (unsigned)port;
 
-        if (src == BBC_JOY_PORT_KEYS) {
+        int remote = (src == BBC_JOY_PORT_REMOTE || src == BBC_JOY_PORT_AUTO) &&
+                     bbc_control_joy(port, &stick[port]);
+
+        if (remote || src == BBC_JOY_PORT_REMOTE) {
+            /* A port on the remote source rests until a client drives it. */
+        } else if (src == BBC_JOY_PORT_KEYS) {
             bbc_joy_keys_stick(&s_config.joy.keys, s_last_report.keys,
                                s_last_report.modifiers, &stick[port]);
         } else if ((src == BBC_JOY_PORT_AUTO || src == BBC_JOY_PORT_PAD1 ||

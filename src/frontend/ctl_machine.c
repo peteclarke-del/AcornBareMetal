@@ -377,6 +377,45 @@ static const char *allegro_name(uint32_t code)
     return one;
 }
 
+/* A signed decimal within -32768 to 32767. */
+static int parse_axis(const char *text, int16_t *out)
+{
+    int neg = text[0] == '-';
+    uint32_t v;
+
+    if (ctl_parse_dec(text + neg, &v) != 0 || v > (neg ? 32768u : 32767u))
+    {
+        return -1;
+    }
+    *out = (int16_t)(neg ? -(int32_t)v : (int32_t)v);
+    return 0;
+}
+
+/* joy PORT X Y BUTTONS, or joy PORT off. */
+static int cmd_joy(ctl_proto_t *p, int argc, char **argv)
+{
+    uint32_t port;
+    uint32_t buttons = 0;
+    joy_stick_t stick;
+    int release = argc == 3 && strcmp(argv[2], "off") == 0;
+
+    memset(&stick, 0, sizeof stick);
+    if ((argc != 5 && !release) || ctl_parse_dec(argv[1], &port) != 0 ||
+        port < 1u || port > 2u ||
+        (!release && (parse_axis(argv[2], &stick.x) != 0 ||
+                      parse_axis(argv[3], &stick.y) != 0 ||
+                      ctl_parse_dec(argv[4], &buttons) != 0 || buttons > 3u)))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "joy PORT X Y BUTTONS|off");
+    }
+    stick.buttons = (uint8_t)buttons;
+    return p->ops->joy == NULL
+               ? ctl_reply_err(p, CTL_E_NO_MACHINE, NULL)
+               : p->ops->joy(p->user, (int)port - 1, release, &stick) != 0
+                     ? ctl_reply_err(p, CTL_E_ARG, NULL)
+                     : ctl_reply_ok(p);
+}
+
 static int cmd_key(ctl_proto_t *p, int argc, char **argv)
 {
     uint32_t code;
@@ -461,4 +500,5 @@ const ctl_command_t ctl_machine_commands[] = {
     {"find", cmd_find, 0},
     {"watch", cmd_watch, 0},   {"watched", cmd_watched, 0},
     {"key", cmd_key, 0},       {"shot", cmd_shot, 0},
+    {"joy", cmd_joy, 0},
     {NULL, NULL, 0}};

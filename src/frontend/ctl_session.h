@@ -22,7 +22,14 @@ typedef struct
     const char *caps;
     char held_key[8]; /* a key a reset holds down, and for how long */
     int held_fields;
+    /* Sticks a client drives, by port, and whether it does. */
+    joy_stick_t joy[2];
+    int joy_driven[2];
 } ctl_session_t;
+
+/* The stick a client drives a port with: 1 and the stick, or 0 when none
+ * does. */
+int ctl_session_joy(const ctl_session_t *s, int port, joy_stick_t *out);
 
 void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps);
 /* Use a new machine (NULL for none); a stopped machine is released. */

@@ -195,6 +195,11 @@ repeats after 0.4 s and then every 0.1 s), A is Enter and B is Back. Pages
 that take typed text, such as the control port password, still need a
 keyboard.
 
+The control port's `joy PORT X Y BUTTONS` command drives a port with a stick
+(see `docs/control.md`), for tests and for the hardware suite. A port on
+`auto` follows it once a client has used it, and `joy PORT off` hands the
+port back.
+
 ## Building and testing
 
 Host builds need a C17 compiler and Python 3; the Pi kernels need an

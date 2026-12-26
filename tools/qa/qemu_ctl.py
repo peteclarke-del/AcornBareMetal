@@ -274,6 +274,21 @@ def media(port: int, scratch: pathlib.Path) -> None:
     cli(port, "resume")
 
 
+def joystick(ctl: Ctl) -> None:
+    """A stick given to the control port reads back through ADVAL."""
+    expect("joy", ctl.ask("joy 1 32767 -32768 1") == "ok")
+    expect("typing", ctl.ask("basic type PRINT ADVAL(1);\":\";ADVAL(2);\":\";ADVAL(0)") == "ok")
+    seen = ""
+    for _ in range(20):
+        time.sleep(1)
+        text = ctl.ask("peek 7C00 1000").replace(" ", "")
+        seen = bytes.fromhex(text).decode("latin-1")
+        if "65520:0:1" in seen:
+            break
+    expect("ADVAL reads the stick", "65520:0:1" in seen, seen)
+    expect("joy off", ctl.ask("joy 1 off") == "ok")
+
+
 def adapter(port: int) -> None:
     """The VS Code adapter's headless test, against this machine."""
     folder = ROOT / "tools" / "vscode-debug"
@@ -330,6 +345,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
         files(ctl)
         observe(ctl)
         tooling(ctl)
+        joystick(ctl)
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()

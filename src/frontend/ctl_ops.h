@@ -11,6 +11,7 @@
 
 #include "acorn_debug.h"
 #include "acorn_space.h"
+#include "joy.h"
 
 typedef struct
 {
@@ -219,6 +220,9 @@ typedef struct ctl_ops
                 const uint8_t *in, size_t len);
     /* Press or release a key by name (lower case: "a", "return", "shift"). */
     int (*key)(void *user, const char *name, int down);
+    /* Drive joystick port 0 or 1 with a stick, or with release set give the
+     * port back to its configured source. */
+    int (*joy)(void *user, int port, int release, const joy_stick_t *stick);
     /* The Elkulator watch: replace every watch with one over addr, len bytes;
      * rom counts only writes made by code at &8000 and above. */
     int (*watch_set)(void *user, uint16_t addr, uint16_t len, int rom);

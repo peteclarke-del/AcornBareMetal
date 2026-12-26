@@ -176,6 +176,31 @@ static int op_key(void *user, const char *name, int down)
     return acorn_machine_key_named(s->machine, name, down) == 0 ? 0 : CTL_E_ARG;
 }
 
+static int op_joy(void *user, int port, int release, const joy_stick_t *stick)
+{
+    ctl_session_t *s = user;
+    joy_stick_t none;
+
+    memset(&none, 0, sizeof none);
+    s->joy_driven[port] = !release;
+    s->joy[port] = release ? none : *stick;
+    if (s->machine != NULL)
+    {
+        acorn_machine_set_stick(s->machine, port, &s->joy[port]);
+    }
+    return 0;
+}
+
+int ctl_session_joy(const ctl_session_t *s, int port, joy_stick_t *out)
+{
+    if (!s->joy_driven[port])
+    {
+        return 0;
+    }
+    *out = s->joy[port];
+    return 1;
+}
+
 static int op_type_text(void *user, const char *text)
 {
     ctl_session_t *s = user;
@@ -285,6 +310,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->peek = op_peek;
     ops->poke = op_poke;
     ops->key = op_key;
+    ops->joy = op_joy;
     ops->type_text = op_type_text;
     ops->keys_pending = op_keys_pending;
     ops->watch_set = op_watch_set;

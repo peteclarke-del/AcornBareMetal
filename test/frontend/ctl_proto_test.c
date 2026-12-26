@@ -115,6 +115,18 @@ static int m_key(void *user, const char *name, int down)
     return 0;
 }
 
+static int joy_port = -1, joy_release;
+static joy_stick_t joy_stick;
+
+static int m_joy(void *user, int port, int release, const joy_stick_t *stick)
+{
+    (void)user;
+    joy_port = port;
+    joy_release = release;
+    joy_stick = *stick;
+    return 0;
+}
+
 static int m_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
 {
     (void)user;
@@ -277,6 +289,7 @@ static const ctl_ops_t ops = {.media = &media_ops,
                               .peek = m_peek,
                               .poke = m_poke,
                               .key = m_key,
+                              .joy = m_joy,
                               .watch_set = m_watch_set,
                               .watched = m_watched,
                               .shot = m_shot};
@@ -760,6 +773,15 @@ static void test_elkulator(void)
     CHECK(strcmp(talk(&p, "key SHIFT 1\n"), "ok\n") == 0 && strcmp(last_key, "shift") == 0);
     CHECK(strncmp(talk(&p, "key 9999 1\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "key 1 2\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "joy 2 -32768 32767 3\n"), "ok\n") == 0);
+    CHECK(joy_port == 1 && !joy_release && joy_stick.x == -32768 &&
+          joy_stick.y == 32767 && joy_stick.buttons == 3);
+    CHECK(strcmp(talk(&p, "joy 1 off\n"), "ok\n") == 0 && joy_port == 0 &&
+          joy_release && joy_stick.x == 0);
+    CHECK(strncmp(talk(&p, "joy 3 0 0 0\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "joy 1 32768 0 0\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "joy 1 0 0 4\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "joy 1 0 0\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "shot /shots/a.bmp\n"), "ok\n") == 0);
     CHECK(strcmp(shot_path, "/shots/a.bmp") == 0);
     CHECK(strcmp(talk(&p, "status\n"),

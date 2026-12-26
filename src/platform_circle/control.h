@@ -61,6 +61,10 @@ void bbc_control_tick(void);
  * pending and restarts. */
 int bbc_control_reboot_due(void);
 
+/* The stick a client drives a joystick port (0 or 1) with: 1 and the stick,
+ * or 0 when no client does. */
+int bbc_control_joy(int port, joy_stick_t *out);
+
 /* One line for the menu. */
 void bbc_control_describe(char *out, size_t cap);
 

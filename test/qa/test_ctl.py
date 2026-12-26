@@ -382,6 +382,15 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(int.from_bytes(data[2:6], "little"), len(data))
         self.assertEqual(c.ask("shot ../x.bmp"), "err 10 refused")
 
+    def test_joy(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertEqual(c.ask("joy 1 32767 -32768 1"), "ok")
+        self.assertEqual(c.ask("joy 2 0 0 0"), "ok")
+        self.assertEqual(c.ask("joy 1 off"), "ok")
+        for bad in ("joy 0 0 0 0", "joy 1 40000 0 0", "joy 1 0 0 4", "joy 1", "joy 1 a b c"):
+            self.assertTrue(c.ask(bad).startswith("err 2"), bad)
+
     def test_pause_step_resume(self) -> None:
         for extra in ((), ("--electron",)):
             port, _ = self.start(*extra)

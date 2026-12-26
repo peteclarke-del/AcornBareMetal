@@ -113,6 +113,7 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 | Command | Effect |
 | --- | --- |
 | `reset break\|power\|ctrl\|shift` | `break` is a soft BREAK. `power` is a power-on reset that clears RAM. `ctrl` and `shift` are BREAK with that key held for two seconds of machine time, as CTRL+BREAK and SHIFT+BREAK (boot the disc). |
+| `joy PORT X Y BUTTONS` | Drive joystick port 1 or 2 with a stick: X and Y run -32768 to 32767 with 0 at the centre (right and down are positive), BUTTONS is 0 to 3 (bit 0 fire 1, bit 1 fire 2). Ports on `auto` or `remote` follow it. `joy PORT off` gives the port back to its configured source. |
 | `disc insert DRIVE PATH [ro\|rw]` | Mount the disc image at card path PATH in drive 0 or 1, any other is refused (`.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`). The same image cannot be in two drives, and a machine that cannot read ADFS refuses an ADFS image, as in the menu. |
 | `disc eject DRIVE` | Empty the drive. |
 | `disc protect DRIVE on\|off` | Set write protect on the disc in the drive. |

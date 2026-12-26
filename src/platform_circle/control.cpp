@@ -512,6 +512,11 @@ void bbc_control_set_machine(acorn_machine_t *machine, const char *name)
     ctl_session_set_machine(&s_session, machine, name);
 }
 
+int bbc_control_joy(int port, joy_stick_t *out)
+{
+    return ctl_session_joy(&s_session, port, out);
+}
+
 void bbc_control_set_media(const ctl_media_ops_t *media)
 {
     init_once();
