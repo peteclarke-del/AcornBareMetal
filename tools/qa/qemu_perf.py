@@ -80,6 +80,9 @@ BOARDS = [
 # Distinct screens must differ by at least this many pixels between the two
 # screendumps of a scenario that is running a program.
 MOVING_PIXELS = 200
+# The most an idle screen may change between two screendumps: the cursor
+# blink (one text cell) is a few thousand pixels at most.
+IDLE_PIXELS = 4000
 
 BIG_LOAD = 0x1000
 LOAD_ADDRESS = 0x3000
@@ -606,7 +609,7 @@ def check_alive(scenario: Scenario, shots: list[pathlib.Path],
     result["screen_change_pixels"] = moved
     if scenario.moving and moved < MOVING_PIXELS:
         return f"the screen did not change ({moved} pixels)"
-    if not scenario.moving and moved >= MOVING_PIXELS:
+    if not scenario.moving and moved >= IDLE_PIXELS:
         return f"the screen changed at idle ({moved} pixels)"
     if scenario.name == "mode2-graphics":
         count = colours(shots[1])
