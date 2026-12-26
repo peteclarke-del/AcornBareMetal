@@ -73,7 +73,8 @@ enum
     CTL_XFER_CRC,
     CTL_XFER_PUT,
     CTL_XFER_BASIC_GET,
-    CTL_XFER_BASIC_PUT
+    CTL_XFER_BASIC_PUT,
+    CTL_XFER_SHOT
 };
 
 typedef struct
@@ -116,6 +117,7 @@ extern const ctl_command_t ctl_debug_commands[];
 extern const ctl_command_t ctl_files_commands[];
 extern const ctl_command_t ctl_basic_commands[];
 extern const ctl_command_t ctl_media_commands[];
+extern const ctl_command_t ctl_screen_commands[];
 
 /* watch add|del|list|clear, called by the Elkulator watch command. */
 int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv);
@@ -179,6 +181,9 @@ void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms);
 void ctl_proto_pump(ctl_proto_t *p);
 /* The connection ended: drop a half-received put. */
 void ctl_files_abort(ctl_proto_t *p);
+/* One slice of a screen capture, and the capture dropped with its client. */
+void ctl_screen_pump(ctl_proto_t *p);
+void ctl_screen_abort(ctl_proto_t *p);
 /* True while a file transfer is running. */
 int ctl_proto_transferring(const ctl_proto_t *p);
 

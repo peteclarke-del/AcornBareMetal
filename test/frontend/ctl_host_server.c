@@ -118,6 +118,51 @@ static int card_path(const char *path, char *out, size_t cap)
                : -1;
 }
 
+static bbc_frame_t screen_frame;
+static int screen_held;
+
+static int op_screen_begin(void *user, ctl_screen_t which, unsigned *w,
+                           unsigned *h)
+{
+    (void)user;
+    if (which != CTL_SCREEN_FRAME)
+    {
+        return CTL_E_UNSUPPORTED;
+    }
+    if (screen_held != 0)
+    {
+        return CTL_E_BUSY;
+    }
+    acorn_machine_render(machine, &screen_frame);
+    screen_held = 1;
+    *w = screen_frame.width;
+    *h = ctl_bmp_height(&screen_frame);
+    return 0;
+}
+
+static void op_screen_row(void *user, unsigned y, uint8_t *rgb)
+{
+    unsigned repeat = screen_frame.line_repeat != 0 ? screen_frame.line_repeat : 1u;
+    const uint8_t *src = screen_frame.pixels + (size_t)(y / repeat) * screen_frame.width;
+
+    (void)user;
+    for (unsigned x = 0; x < screen_frame.width; x++)
+    {
+        rgb[3 * x] = (src[x] & 1u) != 0 ? 255 : 0;
+        rgb[3 * x + 1] = (src[x] & 2u) != 0 ? 255 : 0;
+        rgb[3 * x + 2] = (src[x] & 4u) != 0 ? 255 : 0;
+    }
+}
+
+static void op_screen_end(void *user)
+{
+    (void)user;
+    screen_held = 0;
+}
+
+static const ctl_screen_ops_t screen_ops = {op_screen_begin, op_screen_row,
+                                            op_screen_end};
+
 static int op_shot(void *user, const char *path)
 {
     static bbc_frame_t frame;
@@ -273,6 +318,7 @@ int main(int argc, char **argv)
     ctl_session_fill_ops(&ops);
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;
+    ops.screen = &screen_ops;
     ctl_host_card_root(root);
     ctl_recover_old(&ctl_host_card, NULL, log_line);
     ops.card = &ctl_host_card;

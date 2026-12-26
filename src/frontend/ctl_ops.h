@@ -148,6 +148,23 @@ typedef struct ctl_media_ops
     int (*describe)(void *user, ctl_describe_emit_t emit, void *ctx);
 } ctl_media_ops_t;
 
+/* A held copy of the screen for a capture. begin takes the copy and gives
+ * its size, or returns a CTL_E_* number (CTL_E_BUSY when one is held); row
+ * writes the RGB bytes of row y; end releases it. */
+typedef enum
+{
+    CTL_SCREEN_FRAME,  /* the emulated picture */
+    CTL_SCREEN_DISPLAY /* the composed output with overlays and menu */
+} ctl_screen_t;
+
+typedef struct ctl_screen_ops
+{
+    int (*begin)(void *user, ctl_screen_t which, unsigned *width,
+                 unsigned *height);
+    void (*row)(void *user, unsigned y, uint8_t *rgb);
+    void (*end)(void *user);
+} ctl_screen_ops_t;
+
 typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
@@ -184,6 +201,8 @@ typedef struct ctl_ops
     int (*keys_pending)(void *user);
     /* Write the screen as a BMP to a card path. */
     int (*shot)(void *user, const char *path);
+    /* Screen capture, or NULL. */
+    const ctl_screen_ops_t *screen;
     /* The card, or NULL when the file commands are not offered. */
     const ctl_card_ops_t *card;
     /* Reset, discs and tape, or NULL. */

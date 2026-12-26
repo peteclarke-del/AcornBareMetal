@@ -338,6 +338,95 @@ static void test_framing(void)
     CHECK(strncmp(talk(&p, "say \"open\n"), "err 2", 5) == 0);
 }
 
+static int screen_held;
+static int screen_ended;
+
+static int s_begin(void *user, ctl_screen_t which, unsigned *w, unsigned *h)
+{
+    (void)user;
+    if (which == CTL_SCREEN_DISPLAY)
+        return CTL_E_UNSUPPORTED;
+    if (screen_held != 0)
+        return CTL_E_BUSY;
+    screen_held = 1;
+    *w = 4;
+    *h = 3;
+    return 0;
+}
+
+static void s_row(void *user, unsigned y, uint8_t *rgb)
+{
+    (void)user;
+    for (unsigned x = 0; x < 4; x++)
+    {
+        rgb[3 * x] = (uint8_t)(y * 16 + x);
+        rgb[3 * x + 1] = 1;
+        rgb[3 * x + 2] = 2;
+    }
+}
+
+static void s_end(void *user)
+{
+    (void)user;
+    screen_held = 0;
+    screen_ended++;
+}
+
+static const ctl_screen_ops_t screen_ops = {s_begin, s_row, s_end};
+
+/* Everything the pump writes until the capture is done. */
+static size_t drain_capture(ctl_proto_t *p, uint8_t *out, size_t cap)
+{
+    size_t total = 0;
+    size_t n;
+
+    for (int pass = 0; pass < 100 && p->xfer.kind != CTL_XFER_NONE; pass++)
+    {
+        const uint8_t *data;
+
+        ctl_proto_pump(p);
+        data = ctl_proto_pending(p, &n);
+        if (total + n <= cap)
+            memcpy(out + total, data, n);
+        total += n;
+        ctl_proto_sent(p, n);
+    }
+    return total;
+}
+
+static void test_screen(void)
+{
+    ctl_ops_t sops = ops;
+    ctl_proto_t p;
+    ctl_proto_t q;
+    uint8_t img[512];
+    size_t n;
+
+    sops.screen = &screen_ops;
+    ctl_proto_init(&p, &sops, NULL, 0, NULL);
+    ctl_proto_init(&q, &sops, NULL, 0, NULL);
+    CHECK(strncmp(talk(&p, "screen\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "screen shot bmp\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "screen shot display\n"), "err 13", 6) == 0);
+    CHECK(strcmp(talk(&p, "screen shot\n"), "data 47 w=4 h=3 fmt=ppm\n") == 0);
+    CHECK(strncmp(talk(&q, "screen shot\n"), "err 6", 5) == 0);
+    n = drain_capture(&p, img, sizeof img);
+    CHECK(n == 47 + 1);
+    CHECK(memcmp(img, "P6\n4 3\n255\n", 11) == 0);
+    CHECK(img[11 + 3 * 4 * 2] == 32 && img[11 + 1] == 1 && img[11 + 2] == 2);
+    CHECK(img[n - 1] == '\n');
+    CHECK(screen_held == 0 && screen_ended == 1);
+
+    /* A capture dropped with its client frees the hold. */
+    CHECK(strncmp(talk(&p, "screen shot frame png\n"), "data ", 5) == 0);
+    CHECK(screen_held == 1);
+    ctl_files_abort(&p);
+    CHECK(screen_held == 0 && p.xfer.kind == CTL_XFER_NONE);
+
+    sops.screen = NULL;
+    CHECK(strncmp(talk(&p, "screen shot\n"), "err 13", 6) == 0);
+}
+
 static void test_session(void)
 {
     ctl_proto_t p;
@@ -773,6 +862,7 @@ int main(void)
     test_owed_events();
     test_debugger();
     test_media();
+    test_screen();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

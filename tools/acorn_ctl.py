@@ -128,6 +128,10 @@ class Client:
         """The 5-second figures and the build id, as key=value."""
         return fields(self.command("health"))
 
+    def screen_shot(self, which: str = "frame", fmt: str = "ppm") -> bytes:
+        """The emulated frame or the composed display as PPM or PNG bytes."""
+        return self.payload("screen", "shot", which, fmt)
+
     def regs(self) -> dict[str, int]:
         pc, a, x, y, s = self.command("regs").split()[:5]
         return {"pc": int(pc, 16), "a": int(a, 16), "x": int(x, 16),

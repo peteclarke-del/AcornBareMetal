@@ -80,6 +80,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `auth HEX` | Log in. |
 | `status` | State (`running` or `paused`), PC, field count. |
 | `health` | The last 5-second figures as `key=value`: `fields`, `busiest_ms`, `late_ms`, `resyncs`, `underruns`, `clock_mhz`, `temp_c`, `throttled` (the firmware flags), `free_kb`, `uptime_s` and `build`. On the host server only `fields` is live. |
+| `screen shot [frame\|display] [ppm\|png]` | The emulated picture (`frame`, the default) or the composed output with overlays and menu (`display`) as an image. The reply is `data N w=W h=H fmt=F` and the image follows in slices, so the machine is never held up. One capture is held at a time (error 6 for a second). PNG is uncompressed. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |
 | `peek`, `poke` | Memory by space: `ram:`, `shadow:`, `andy:`, `hazel:`, `mos:`, `io:` (read only, no side effects), `romN:`, `@N:` (sideways slot N). |
 | `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
