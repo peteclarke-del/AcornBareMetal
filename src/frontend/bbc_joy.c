@@ -209,6 +209,65 @@ unsigned bbc_joy_usage_find(const char *name)
     return 0;
 }
 
+int bbc_joy_padkeys_set(bbc_joy_padkeys_t *p, int button, unsigned usage)
+{
+    for (int i = 0; i < p->count; i++)
+    {
+        if (p->key[i].button != button)
+        {
+            continue;
+        }
+        if (usage == 0u)
+        {
+            p->count--;
+            p->key[i] = p->key[p->count];
+            memset(&p->key[p->count], 0, sizeof(p->key[0]));
+        }
+        else
+        {
+            p->key[i].usage = (uint8_t)usage;
+        }
+        return 0;
+    }
+    if (usage == 0u)
+    {
+        return 0;
+    }
+    if (p->count >= BBC_JOY_PADKEYS)
+    {
+        return -1;
+    }
+    p->key[p->count].button = (int8_t)button;
+    p->key[p->count].usage = (uint8_t)usage;
+    p->count++;
+    return 0;
+}
+
+int bbc_joy_padkeys_usages(const bbc_joy_padkeys_t *p, uint32_t buttons,
+                           uint8_t out[BBC_JOY_PADKEYS])
+{
+    int n = 0;
+
+    for (int i = 0; i < p->count; i++)
+    {
+        int dup = 0;
+
+        if ((buttons & (1u << p->key[i].button)) == 0u)
+        {
+            continue;
+        }
+        for (int j = 0; j < n; j++)
+        {
+            dup |= out[j] == p->key[i].usage;
+        }
+        if (dup == 0)
+        {
+            out[n++] = p->key[i].usage;
+        }
+    }
+    return n;
+}
+
 /* Opposite keys together cancel. */
 static int16_t direction(int negative, int positive)
 {

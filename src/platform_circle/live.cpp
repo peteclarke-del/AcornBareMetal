@@ -325,6 +325,10 @@ static void attach_keyboard(const bbc_live_devices &dev)
 static joy_stick_t s_stick_sent[2];
 static acorn_machine_t *s_stick_machine;
 static unsigned s_pads_seen;
+/* The keys the pads' buttons press now. */
+static uint8_t s_pad_usage[BBC_JOY_PADKEYS];
+static int s_pad_usage_n;
+static void push_keys(const usb_report &report);
 
 static int keys_drive_a_stick(void)
 {
@@ -359,6 +363,26 @@ static void drain_pads(void)
                     src == BBC_JOY_PORT_PAD2) &&
                    pads_poll(nth, &pad)) {
             bbc_joy_stick_from_pad(&s_config.joy.map, port, &pad, &stick[port]);
+        }
+    }
+    {
+        uint8_t usage[BBC_JOY_PADKEYS];
+        uint32_t buttons = 0;
+        int n;
+        bbc_pad_t pad;
+
+        for (unsigned i = 0; i < pads_count() && !s_menu_open; i++) {
+            if (pads_poll(i, &pad)) {
+                buttons |= pad.buttons;
+            }
+        }
+        n = bbc_joy_padkeys_usages(&s_config.joy.padkeys, buttons, usage);
+        if (n != s_pad_usage_n || memcmp(usage, s_pad_usage, (size_t)n) != 0) {
+            memcpy(s_pad_usage, usage, (size_t)n);
+            s_pad_usage_n = n;
+            if (!s_menu_open) {
+                push_keys(s_last_report);
+            }
         }
     }
     if (s_machine != s_stick_machine) {
@@ -2926,6 +2950,42 @@ static int repeats(int key)
            key == BBC_MENU_KEY_PAGE_UP || key == BBC_MENU_KEY_PAGE_DOWN;
 }
 
+/* What the machine's keyboard sees: the report without a keyboard
+ * joystick's keys, and with the keys the pad buttons press. */
+static void push_keys(const usb_report &report)
+{
+    usb_report m = report;
+
+    if (keys_drive_a_stick()) {
+        bbc_joy_keys_strip(&s_config.joy.keys, m.keys, &m.modifiers);
+    }
+    if (m.keys[0] != 0x01u) {
+        for (int i = 0; i < s_pad_usage_n; i++) {
+            uint8_t usage = s_pad_usage[i];
+            int slot = -1;
+
+            if (usage >= 0xE0u && usage <= 0xE7u) {
+                m.modifiers |= (unsigned char)(1u << (usage - 0xE0u));
+                continue;
+            }
+            for (int k = 0; k < 6; k++) {
+                if (m.keys[k] == usage) {
+                    slot = -2;
+                    break;
+                }
+                if (m.keys[k] == 0u && slot == -1) {
+                    slot = k;
+                }
+            }
+            if (slot >= 0) {
+                m.keys[slot] = usage;
+            }
+        }
+    }
+    bbc_keymap_usb_report(&s_usb_keys, m.modifiers, m.keys, machine_key,
+                          nullptr);
+}
+
 /* F11 and Alt+M open and close the menu. Otherwise keys go to the menu while
  * it is open and to the machine while it is not. */
 static void drain_keys(uint64_t now)
@@ -2975,13 +3035,7 @@ static void drain_keys(uint64_t now)
             continue;
         }
         if (!s_menu_open) {
-            /* A keyboard joystick's keys do not also press matrix keys. */
-            if (keys_drive_a_stick()) {
-                bbc_joy_keys_strip(&s_config.joy.keys, report.keys,
-                                   &report.modifiers);
-            }
-            bbc_keymap_usb_report(&s_usb_keys, report.modifiers, report.keys,
-                                  machine_key, nullptr);
+            push_keys(report);
             continue;
         }
         if (s_repeat_usage != 0 && !has_usage(report.keys, s_repeat_usage)) {

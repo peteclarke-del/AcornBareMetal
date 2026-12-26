@@ -204,6 +204,7 @@ The `[joystick]` section of `config/acorn.ini` sets:
 | `invert_x1`, `invert_y1`, `invert_x2`, `invert_y2` | `on` or `off` |
 | `fire1`, `fire2` | the pad button for each fire button: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `back`, `start`, `l3`, `r3` or `none` (default `a` and `b`) |
 | `keys` | the keyboard joystick as six key names for up, down, left, right, fire and fire 2, default `up,down,left,right,rctrl,ralt` |
+| `padkey` | `button key`: a pad button that presses a keyboard key (for example `padkey = x space`); one line per button, up to 12, and `padkey = x none` takes one out. Keys are named as for `keys` |
 
 The BBC analogue port has only one fire button per stick, so `fire2` only
 matters to the Electron's First Byte interface. Keys that make up a

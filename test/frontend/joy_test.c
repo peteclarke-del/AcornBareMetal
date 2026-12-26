@@ -48,6 +48,33 @@ static void test_key_names(void)
     }
 }
 
+static void test_padkeys(void)
+{
+    bbc_joy_padkeys_t p;
+    uint8_t usage[BBC_JOY_PADKEYS];
+
+    memset(&p, 0, sizeof(p));
+    CHECK(bbc_joy_padkeys_set(&p, BBC_PAD_X, 0x2C) == 0 && p.count == 1);
+    CHECK(bbc_joy_padkeys_set(&p, BBC_PAD_Y, 0x28) == 0 && p.count == 2);
+    CHECK(bbc_joy_padkeys_set(&p, BBC_PAD_X, 0x04) == 0 && p.count == 2);
+    CHECK(bbc_joy_padkeys_usages(&p, 0, usage) == 0);
+    CHECK(bbc_joy_padkeys_usages(&p, 1u << BBC_PAD_X, usage) == 1 &&
+          usage[0] == 0x04);
+    CHECK(bbc_joy_padkeys_usages(&p, 1u << BBC_PAD_X | 1u << BBC_PAD_Y,
+                                 usage) == 2);
+    /* Two buttons on one key press it once. */
+    CHECK(bbc_joy_padkeys_set(&p, BBC_PAD_Y, 0x04) == 0);
+    CHECK(bbc_joy_padkeys_usages(&p, 1u << BBC_PAD_X | 1u << BBC_PAD_Y,
+                                 usage) == 1);
+    CHECK(bbc_joy_padkeys_set(&p, BBC_PAD_X, 0) == 0 && p.count == 1);
+    CHECK(bbc_joy_padkeys_set(&p, BBC_PAD_RB, 0) == 0 && p.count == 1);
+    for (int i = 0; i < BBC_PAD_BUTTONS; i++)
+    {
+        CHECK(bbc_joy_padkeys_set(&p, i, 0x05) == 0);
+    }
+    CHECK(p.count == BBC_PAD_BUTTONS);
+}
+
 static void test_dead_zone(void)
 {
     bbc_joy_config_t c;
@@ -160,6 +187,7 @@ static void test_keys(void)
 int main(void)
 {
     test_buttons();
+    test_padkeys();
     test_key_names();
     test_dead_zone();
     test_sources();

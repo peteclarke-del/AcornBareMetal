@@ -465,6 +465,31 @@ static int joy_setting(bbc_config_joy_t *j, const char *key, const char *value)
     {
         return joy_keys_setting(&j->keys, value);
     }
+    if (strcmp(key, "padkey") == 0)
+    {
+        /* "button key", or "button none" to take a button out. */
+        char button[BBC_JOY_NAME_MAX + 1];
+        size_t n = 0;
+        const char *p = value;
+        unsigned usage;
+
+        while (*p != '\0' && *p != ' ' && n < BBC_JOY_NAME_MAX)
+        {
+            button[n++] = *p++;
+        }
+        button[n] = '\0';
+        while (*p == ' ')
+        {
+            p++;
+        }
+        v = bbc_joy_button_find(button);
+        usage = equal_nocase(p, "none") ? 0u : bbc_joy_usage_find(p);
+        if (v < 0 || *p == '\0' || (usage == 0u && !equal_nocase(p, "none")))
+        {
+            return -1;
+        }
+        return bbc_joy_padkeys_set(&j->padkeys, v, usage);
+    }
     return -1;
 }
 
@@ -1407,6 +1432,18 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
             strcat(list, keys[i]);
         }
         put(&t, "keys = %s%s\n", list, "");
+        for (int i = 0; i < j->padkeys.count; i++)
+        {
+            const char *u = bbc_joy_usage_name(j->padkeys.key[i].usage, name);
+
+            if (u == NULL)
+            {
+                continue;
+            }
+            (void)bbc_snprintf(list, sizeof(list), "%s %s",
+                               bbc_joy_button_name(j->padkeys.key[i].button), u);
+            put(&t, "padkey = %s%s\n", list, "");
+        }
     }
     return t.overflow ? -1 : (int)t.len;
 }

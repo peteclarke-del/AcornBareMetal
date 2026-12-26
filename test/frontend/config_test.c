@@ -1217,7 +1217,11 @@ static void test_joystick(void)
         "invert_x2 = 1\n"
         "fire1 = x\n"
         "fire2 = none\n"
-        "keys = w, s, a, d, space, lshift\n";
+        "keys = w, s, a, d, space, lshift\n"
+        "padkey = x enter\n"
+        "padkey = start esc\n"
+        "padkey = x space\n"
+        "padkey = start none\n";
     bbc_config_t a;
     bbc_config_t b;
     char text[8192];
@@ -1238,6 +1242,8 @@ static void test_joystick(void)
     CHECK(a.joy.keys.up == 0x1A && a.joy.keys.down == 0x16 &&
           a.joy.keys.left == 0x04 && a.joy.keys.right == 0x07 &&
           a.joy.keys.fire == 0x2C && a.joy.keys.fire2 == 0xE1);
+    CHECK(a.joy.padkeys.count == 1 && a.joy.padkeys.key[0].button == BBC_PAD_X &&
+          a.joy.padkeys.key[0].usage == 0x2C);
     n = bbc_config_format(&a, text, sizeof(text));
     CHECK(n > 0);
     bbc_config_defaults(&b);
@@ -1251,6 +1257,10 @@ static void test_joystick(void)
     CHECK(bbc_config_parse(&b, "[joystick]\nfire1 = nope\nkeys = a,b\n", 35) == 2);
     CHECK(bbc_config_parse(&b, "[joystick]\nkeys = a,b,c,d,e,f,g\n", 31) == 1);
     CHECK(bbc_config_parse(&b, "[joystick]\nunknown = 1\n", 23) == 1);
+    CHECK(bbc_config_parse(&b, "[joystick]\npadkey = q enter\n", 28) == 1);
+    CHECK(bbc_config_parse(&b, "[joystick]\npadkey = a\n", 22) == 1);
+    CHECK(bbc_config_parse(&b, "[joystick]\npadkey = a nokey\n", 28) == 1);
+    CHECK(b.joy.padkeys.count == 1);
     CHECK(b.joy.port[0] == BBC_JOY_PORT_PAD2 && b.joy.keys.up == 0x1A);
 }
 

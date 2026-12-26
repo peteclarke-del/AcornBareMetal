@@ -95,4 +95,28 @@ void bbc_joy_keys_stick(const bbc_joy_keys_t *k, const uint8_t keys[6],
 void bbc_joy_keys_strip(const bbc_joy_keys_t *k, uint8_t keys[6],
                         uint8_t *modifiers);
 
+/* Pad buttons that press keyboard keys: the key a button is, by USB usage. A
+ * button has one key. */
+#define BBC_JOY_PADKEYS 16
+
+typedef struct
+{
+    int8_t button;      /* BBC_PAD_ */
+    uint8_t usage;
+} bbc_joy_padkey_t;
+
+typedef struct
+{
+    bbc_joy_padkey_t key[BBC_JOY_PADKEYS];
+    int count;
+} bbc_joy_padkeys_t;
+
+/* Make a button press a key, replacing its old key; usage 0 takes the button
+ * out. Returns -1 when the list is full. */
+int bbc_joy_padkeys_set(bbc_joy_padkeys_t *p, int button, unsigned usage);
+
+/* The keys the pressed buttons make, without repeats; returns how many. */
+int bbc_joy_padkeys_usages(const bbc_joy_padkeys_t *p, uint32_t buttons,
+                           uint8_t out[BBC_JOY_PADKEYS]);
+
 #endif

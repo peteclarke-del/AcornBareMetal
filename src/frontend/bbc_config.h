@@ -221,6 +221,7 @@ typedef struct
     bbc_joy_port_src_t port[2];
     bbc_joy_config_t map;
     bbc_joy_keys_t keys;
+    bbc_joy_padkeys_t padkeys;
 } bbc_config_joy_t;
 
 typedef struct
