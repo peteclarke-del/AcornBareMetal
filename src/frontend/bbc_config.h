@@ -255,8 +255,6 @@ typedef struct
     /* Test setting: act as this board instead of the one detected.
      * BBC_HOST_UNKNOWN means use the detected board. */
     bbc_host_family_t host;
-    /* Scroll Lock shows the keyboard overlay. */
-    int keyboard;
     /* The cassette image in the tape deck, or empty. */
     char tape[BBC_CONFIG_PATH_MAX];
     /* What happens to each kind of notice. */

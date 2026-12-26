@@ -9,7 +9,7 @@
 
 static const char *const k_global[] = {
     "machine",    "fps",       "picture",    "scanlines",   "statusbar",
-    "keyboard",   "tape",      "drive0",     "drive1",      "drive0_protect",
+    "tape",       "drive0",    "drive1",     "drive0_protect",
     "drive1_protect", "mmb",   "mmb_protect", "rom_folder", NULL};
 
 static int equal(const char *a, const char *b)
@@ -146,8 +146,6 @@ static bbc_menu_action_t action_for(const char *name, int *drive)
         return BBC_MENU_SCANLINES;
     if (equal(name, "statusbar"))
         return BBC_MENU_STATUSBAR;
-    if (equal(name, "keyboard"))
-        return BBC_MENU_KEYBOARD;
     if (equal(name, "tape"))
         return BBC_MENU_TAPE;
     if (strncmp(name, "notice.", 7) == 0)

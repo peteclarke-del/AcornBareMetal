@@ -2954,7 +2954,7 @@ static void drain_remote(void)
                 toggle_menu();
             } else if (chord == BBC_CHORD_KEYBOARD && s_overlay_open) {
                 close_overlay();
-            } else if (chord == BBC_CHORD_KEYBOARD && s_config.keyboard &&
+            } else if (chord == BBC_CHORD_KEYBOARD &&
                        !s_menu_open && s_machine != nullptr) {
                 open_overlay();
             }
@@ -2963,7 +2963,7 @@ static void drain_remote(void)
             if (down) {
                 close_overlay();
             }
-        } else if (keysym == BBC_KEYSYM_SCROLL_LOCK && s_config.keyboard) {
+        } else if (keysym == BBC_KEYSYM_SCROLL_LOCK) {
             if (down && !s_menu_open && s_machine != nullptr) {
                 open_overlay();
             }
@@ -3116,8 +3116,13 @@ static void menu_act(bbc_menu_action_t action)
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
                                                          : "4:3");
         break;
-    case BBC_MENU_KEYBOARD:
-        s_config.keyboard = bbc_menu_config(&s_menu)->keyboard;
+    case BBC_MENU_SHOW_KEYBOARD:
+        if (s_machine == nullptr) {
+            menu_status("No machine: choose a system ROM, then apply");
+        } else {
+            close_menu();
+            open_overlay();
+        }
         break;
     case BBC_MENU_JOYSTICK:
         s_config.joy = bbc_menu_config(&s_menu)->joy;
@@ -3401,7 +3406,7 @@ static void drain_keys(uint64_t now)
             }
             continue;
         }
-        if (s_config.keyboard && !s_menu_open && s_machine != nullptr &&
+        if (!s_menu_open && s_machine != nullptr &&
             (alt_k || (has_usage(report.keys, BBC_KBDLAY_USB_HOTKEY) &&
                        !has_usage(prev.keys, BBC_KBDLAY_USB_HOTKEY)))) {
             open_overlay();

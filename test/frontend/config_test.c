@@ -773,16 +773,9 @@ static void test_net(void)
         CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
         CHECK(strstr(t2, "picture = stretch") && strstr(t2, "scanlines = strong"));
     }
-    CHECK(a.keyboard == 0 && strstr(text, "keyboard = off"));
-    {
-        bbc_config_t c;
-        char t2[4096];
-
-        bbc_config_defaults(&c);
-        c.keyboard = 1;
-        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
-        CHECK(parse_text(&b, t2) == 0 && b.keyboard == 1);
-    }
+    /* The old overlay switch is read and dropped. */
+    CHECK(strstr(text, "keyboard") == NULL);
+    CHECK(parse_text(&b, "keyboard = on\n") == 0);
     CHECK(parse_text(&b, "keyboard = maybe\n") == 1);
     CHECK(a.tape[0] == '\0' && strstr(text, "tape =") == NULL);
     CHECK(parse_text(&b, "tape = software/tapes/game.txt\n") == 0 &&

@@ -66,8 +66,8 @@ DISC = "DISCS/BLANK.SSD"
 
 # Rows of the main menu, counted from Resume, so a path is a number of Down
 # presses and then Enter.
-MAIN = {"machine": 1, "drives": 2, "roms": 3, "expansions": 4, "reset": 5,
-        "speed": 6, "display": 7, "joysticks": 8, "settings": 9}
+MAIN = {"keyboard": 1, "machine": 2, "drives": 3, "roms": 4, "expansions": 5,
+        "reset": 6, "speed": 7, "display": 8, "joysticks": 9, "settings": 10}
 MMB = "TEST.MMB"
 
 # The Model B ROM set with MMFS in slot 13, below DFS, so that DFS stays the
@@ -368,15 +368,15 @@ def check_joysticks(machine: Machine) -> None:
 
 
 def check_keyboard_overlay(machine: Machine) -> None:
-    """The Display page switches the overlay on, Scroll Lock shows it and
-    any key closes it."""
+    """The main menu shows the overlay and any key closes it; Scroll Lock
+    shows it too."""
     machine.key("f11")
     machine.wait_for("menu: open")
-    open_page(machine, "display")
-    machine.key("down", 8)
+    machine.key("down", MAIN["keyboard"])
     machine.key("ret")
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    machine.wait_for("live: keyboard overlay open")
+    machine.key("spc")
+    machine.wait_for("live: keyboard overlay closed")
     machine.key("scroll_lock")
     machine.wait_for("live: keyboard overlay open")
     time.sleep(1)
@@ -418,7 +418,7 @@ def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
 BAR_ROWS = (-32, 0)
 PICTURE_ROWS = (0, -32)
 # The Display page's Status bar row, counted down from the first row.
-DISPLAY_STATUS_ROW = 10
+DISPLAY_STATUS_ROW = 9
 
 
 def snap(machine: Machine, path: pathlib.Path) -> None:

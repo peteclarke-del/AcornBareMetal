@@ -1401,8 +1401,9 @@ key for it) and finds the PC label of a BBC key by searching
 labels). A remote viewer maps by character, so its keys can differ from the
 labels. `bbc_kbdlay_render()` writes
 an 80 by 32 text grid, dropping keys the Electron lacks through
-`elk_key_from_bbc_ikn()`. With `keyboard = on`, Scroll Lock (USB 0x47, or the
-X11 keysym 0xFF14 from a viewer) or Alt+K (`bbc_chord_alt_k()`, the same
+`elk_key_from_bbc_ikn()`. The main menu row "Show keyboard"
+(`BBC_MENU_SHOW_KEYBOARD`), Scroll Lock (USB 0x47, or the X11 keysym 0xFF14
+from a viewer) or Alt+K (`bbc_chord_alt_k()`, the same
 chord from a viewer; the keys the emulator keeps are listed in
 `src/frontend/bbc_hotkey.h`) in `live.cpp` renders the grid and draws it
 as a menu-sized panel without blacking the screen (`presenter::draw_panel`);

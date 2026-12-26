@@ -680,13 +680,11 @@ static void test_statusbar_held_back(void)
 static void test_keyboard_row(void)
 {
     open_menu();
+    CHECK(go("Show keyboard"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SHOW_KEYBOARD);
+    open_menu();
     choose("Display and remote");
-    CHECK(go("Keyboard overlay") && !bbc_menu_config(&menu)->keyboard);
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_KEYBOARD);
-    CHECK(bbc_menu_config(&menu)->keyboard == 1);
-    CHECK(menu.running.keyboard == 1);
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_KEYBOARD);
-    CHECK(bbc_menu_config(&menu)->keyboard == 0);
+    CHECK(!has_row("Keyboard overlay", ""));
 }
 
 static void test_notices(void)

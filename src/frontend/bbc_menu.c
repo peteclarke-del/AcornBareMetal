@@ -64,7 +64,7 @@ enum
     I_CPU_CLOCK,
     I_PICTURE,
     I_SCANLINES,
-    I_KEYBOARD,
+    I_SHOW_KEYBOARD,
     I_STATUSBAR,
     I_FAN_PIN,
     I_FAN_ON,
@@ -329,13 +329,13 @@ static void speed_row(const bbc_menu_t *menu, int i, row_t *r);
 /* Rows on the pages built from a fixed list. */
 enum
 {
-    MAIN_ROWS = 10,
+    MAIN_ROWS = 11,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
     DRIVES_ROWS = 20,
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 14,
+    DISPLAY_ROWS = 13,
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
@@ -2226,10 +2226,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_PADKEY:
         joy_change(menu, r);
         return BBC_MENU_JOYSTICK;
-    case I_KEYBOARD:
-        menu->edit.keyboard = !menu->edit.keyboard;
-        menu->running.keyboard = menu->edit.keyboard;
-        return BBC_MENU_KEYBOARD;
+    case I_SHOW_KEYBOARD:
+        return BBC_MENU_SHOW_KEYBOARD;
     case I_FAN_PIN:
     {
         /* Off, then each pin the board offers, then off again. */
@@ -2480,29 +2478,33 @@ static void main_row(const bbc_menu_t *menu, int i, row_t *r)
         r->id = I_RESUME;
         break;
     case 1:
+        set_row(r, ROW_ITEM, "Show keyboard", "");
+        r->id = I_SHOW_KEYBOARD;
+        break;
+    case 2:
         open_row(r, "Machine", bbc_config_model_title(menu->edit.machine),
                  PAGE_MACHINE, 1);
         break;
-    case 2:
+    case 3:
         open_row(r, "Disc drives", "", PAGE_DRIVES, 1);
         break;
-    case 3:
+    case 4:
         open_row(r, "ROMs and RAM", "", PAGE_ROMS, 1);
         break;
-    case 4:
+    case 5:
         open_row(r, "Expansions", "", PAGE_EXPANSIONS, 1);
         break;
-    case 5:
+    case 6:
         open_row(r, "Reset", pending(menu) ? "(changes waiting)" : "",
                  PAGE_RESET, 1);
         break;
-    case 6:
+    case 7:
         open_row(r, "Speed", "", PAGE_SPEED, 1);
         break;
-    case 7:
+    case 8:
         open_row(r, "Display and remote", "", PAGE_DISPLAY, 1);
         break;
-    case 8:
+    case 9:
         open_row(r, "Joysticks", "", PAGE_JOYSTICKS, 1);
         break;
     default:
@@ -3087,14 +3089,14 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             r->id = I_PICTURE;
             return;
         }
-        if (i == 9)
+        if (i == 8)
         {
             set_row(r, ROW_TOGGLE, "Wait for network at boot", "");
             r->id = I_NETWAIT;
             r->on = menu->edit.net.wait;
             return;
         }
-        if (i == 11)
+        if (i == 10)
         {
             char value[BBC_MENU_COLS + 1];
 
@@ -3114,7 +3116,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             r->id = I_FAN_PIN;
             return;
         }
-        if (i == 13)
+        if (i == 12)
         {
             if (cpu_clock_ok(menu))
             {
@@ -3129,7 +3131,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             r->id = I_CPU_CLOCK;
             return;
         }
-        if (i == 12)
+        if (i == 11)
         {
             char value[BBC_MENU_COLS + 1];
 
@@ -3140,7 +3142,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             r->enabled = menu->edit.fan.pin != BBC_FAN_NO_PIN;
             return;
         }
-        if (i == 10)
+        if (i == 9)
         {
             char value[BBC_MENU_COLS + 1];
             int held = statusbar_ok(menu, menu->edit.statusbar);
@@ -3165,13 +3167,6 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                 set_row(r, ROW_ITEM, "Status bar", value);
             }
             r->id = I_STATUSBAR;
-            return;
-        }
-        if (i == 8)
-        {
-            set_row(r, ROW_TOGGLE, "Keyboard overlay", "");
-            r->id = I_KEYBOARD;
-            r->on = menu->edit.keyboard;
             return;
         }
         if (i == 7)

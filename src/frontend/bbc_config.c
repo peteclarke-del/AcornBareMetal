@@ -794,7 +794,10 @@ static int global_setting(bbc_config_t *config, const char *key,
     }
     if (strcmp(key, "keyboard") == 0)
     {
-        return parse_remote(value, &config->keyboard);
+        /* Once a setting; the overlay is always available now. */
+        int ignored;
+
+        return parse_remote(value, &ignored);
     }
     if (strcmp(key, "host") == 0)
     {
@@ -1296,7 +1299,6 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "host = %s%s\n", bbc_host_key(config->host), "");
     }
-    put(&t, "keyboard = %s%s\n", config->keyboard ? "on" : "off", "");
     if (config->tape[0] != '\0')
     {
         put(&t, "tape = %s%s\n", config->tape, "");
