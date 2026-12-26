@@ -186,6 +186,29 @@ Not built, or not proven:
 - Tapes save to UEF only, and the later second processors are not built (see
   [Planned](#planned)).
 
+### Joysticks
+
+USB gamepads (Circle's standard, PS3, PS4, Xbox 360 and One, 8BitDo and
+Switch Pro drivers) drive the BBC's analogue port and the Electron's Plus 1 or
+First Byte interface. A port takes its stick from a pad, from the keyboard, or
+from nothing. Nothing here has been tried on real hardware: no pad has been
+connected to a Pi, and QEMU has no gamepad to plug in.
+
+The `[joystick]` section of `config/acorn.ini` sets:
+
+| Key | Meaning |
+| --- | --- |
+| `joy1`, `joy2` | `auto` (the first pad on port 1, the second on port 2), `off`, `pad1`, `pad2`, `keys` or `remote` |
+| `source` | `stick`, `dpad` or `both` (the d-pad wins while it is pressed) |
+| `deadzone` | 0 to 50 percent of the travel, default 15; the rest is stretched over the full range |
+| `invert_x1`, `invert_y1`, `invert_x2`, `invert_y2` | `on` or `off` |
+| `fire1`, `fire2` | the pad button for each fire button: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `back`, `start`, `l3`, `r3` or `none` (default `a` and `b`) |
+| `keys` | the keyboard joystick as six key names for up, down, left, right, fire and fire 2, default `up,down,left,right,rctrl,ralt` |
+
+The BBC analogue port has only one fire button per stick, so `fire2` only
+matters to the Electron's First Byte interface. Keys that make up a
+keyboard joystick do not also press matrix keys.
+
 ## Building and testing
 
 Host builds need a C17 compiler and Python 3; the Pi kernels need an

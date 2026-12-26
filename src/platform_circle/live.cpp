@@ -4,6 +4,7 @@
 #include "control.h"
 #include "format.h"
 #include "netwatch.h"
+#include "pads.h"
 #include "remote.h"
 #include "boot_screen.h"
 
@@ -19,6 +20,7 @@ extern "C" {
 #include "bbc_statusbar.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
+#include "bbc_joy.h"
 #include "bbc_kbdlay.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
@@ -315,6 +317,61 @@ static void attach_keyboard(const bbc_live_devices &dev)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
         s_keyboard = keyboard;
         log_notice(BBC_NOTICE_INPUT, "live: keyboard attached");
+    }
+}
+
+/* The sticks last given to the machine, so a field with no change costs a
+ * compare. A new machine starts with centred sticks. */
+static joy_stick_t s_stick_sent[2];
+static acorn_machine_t *s_stick_machine;
+static unsigned s_pads_seen;
+
+static int keys_drive_a_stick(void)
+{
+    return s_config.joy.port[0] == BBC_JOY_PORT_KEYS ||
+           s_config.joy.port[1] == BBC_JOY_PORT_KEYS;
+}
+
+/* Each port's stick from its source, while the menu is closed. */
+static void drain_pads(void)
+{
+    joy_stick_t stick[2];
+
+    memset(stick, 0, sizeof(stick));
+    if (s_machine == nullptr) {
+        return;
+    }
+    if (pads_count() != s_pads_seen) {
+        s_pads_seen = pads_count();
+        log_notice(BBC_NOTICE_INPUT, "live: %u pad(s)", s_pads_seen);
+    }
+    for (int port = 0; port < 2 && !s_menu_open; port++) {
+        bbc_joy_port_src_t src = s_config.joy.port[port];
+        bbc_pad_t pad;
+        unsigned nth = src == BBC_JOY_PORT_PAD2 ? 1u
+                       : src == BBC_JOY_PORT_PAD1 ? 0u
+                                                  : (unsigned)port;
+
+        if (src == BBC_JOY_PORT_KEYS) {
+            bbc_joy_keys_stick(&s_config.joy.keys, s_last_report.keys,
+                               s_last_report.modifiers, &stick[port]);
+        } else if ((src == BBC_JOY_PORT_AUTO || src == BBC_JOY_PORT_PAD1 ||
+                    src == BBC_JOY_PORT_PAD2) &&
+                   pads_poll(nth, &pad)) {
+            bbc_joy_stick_from_pad(&s_config.joy.map, port, &pad, &stick[port]);
+        }
+    }
+    if (s_machine != s_stick_machine) {
+        memset(s_stick_sent, 0, sizeof(s_stick_sent));
+        s_stick_machine = s_machine;
+        acorn_machine_set_stick(s_machine, 0, &s_stick_sent[0]);
+        acorn_machine_set_stick(s_machine, 1, &s_stick_sent[1]);
+    }
+    for (int port = 0; port < 2; port++) {
+        if (memcmp(&stick[port], &s_stick_sent[port], sizeof(stick[port])) != 0) {
+            s_stick_sent[port] = stick[port];
+            acorn_machine_set_stick(s_machine, port, &stick[port]);
+        }
     }
 }
 
@@ -2918,6 +2975,11 @@ static void drain_keys(uint64_t now)
             continue;
         }
         if (!s_menu_open) {
+            /* A keyboard joystick's keys do not also press matrix keys. */
+            if (keys_drive_a_stick()) {
+                bbc_joy_keys_strip(&s_config.joy.keys, report.keys,
+                                   &report.modifiers);
+            }
             bbc_keymap_usb_report(&s_usb_keys, report.modifiers, report.keys,
                                   machine_key, nullptr);
             continue;
@@ -3603,10 +3665,12 @@ void bbc_live_run(const bbc_live_devices &dev)
             (void)dev.usb->UpdatePlugAndPlay();
         }
         attach_keyboard(dev);
+        pads_attach(dev.devices);
         if (bbc_control_reboot_due() && ++reboot_fields >= REBOOT_FIELDS) {
             restart_board();
         }
         drain_keys(now_us());
+        drain_pads();
         drain_remote();
         if (bbc_break_tick(&s_chord) == BBC_BREAK_MENU) {
             toggle_menu();

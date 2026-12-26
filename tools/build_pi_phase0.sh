@@ -135,6 +135,7 @@ OBJS := \\
 	src/platform_circle/kernel.o \\
 	src/platform_circle/board.o \\
 	src/platform_circle/live.o \\
+	src/platform_circle/pads.o \\
 	src/platform_circle/boot_screen.o \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\
