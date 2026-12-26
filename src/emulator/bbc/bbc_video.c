@@ -2,11 +2,15 @@
 
 #include <string.h>
 
-/* Field renderer for the 6845 CRTC, the Video ULA and the SAA5050.
+#include "bbc_crtc.h"
+
+/* Renderer for the 6845 CRTC, the Video ULA and the SAA5050.
  *
- * It draws a whole field from the register and memory state at the end of
- * the field. Changes made part way through a field (split modes, palette
- * changes on a raster) are not shown yet. */
+ * bbc_video_render draws a whole field from the register and memory state
+ * at the end of the field; it is the path for a frame with no changes.
+ * bbc_video_render_log draws a frame whose registers changed, applying each
+ * change at the character clock where it happened. Display memory is read
+ * as it is when the frame is drawn. */
 
 #define TELETEXT_CELL_WIDTH 12
 #define TELETEXT_CELL_LINES 20
@@ -444,4 +448,156 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
     } else {
         render_bitmap(state, frame);
     }
+}
+
+/* Scan lines replayed at most: a frame whose counters never wrap stops here. */
+#define REPLAY_MAX_LINES 1024
+
+typedef struct {
+    bbc_video_state_t s;
+    bitmap_mode_t md;
+    bbc_frame_t *f;
+    unsigned width;
+    unsigned x;         /* pixel column the next character starts at */
+    unsigned shown;     /* characters drawn on this line so far */
+} replay_t;
+
+/* Draw characters up to 'upto' of the line being replayed, with the state in
+ * force now. */
+static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
+                        unsigned upto)
+{
+    unsigned chars = r->s.crtc[1];
+    unsigned count;
+
+    if (upto > chars) {
+        upto = chars;
+    }
+    if (upto <= r->shown) {
+        return;
+    }
+    count = upto - r->shown;
+    if (r->x + count * r->md.char_px > r->width) {
+        count = r->x < r->width ? (r->width - r->x) / r->md.char_px : 0u;
+    }
+    if (count != 0u) {
+        unsigned cursor_ma = ((unsigned)(r->s.crtc[14] & 0x3Fu) << 8) |
+                             r->s.crtc[15];
+
+        bitmap_span(&r->s, &r->md, r->f->pixels + (size_t)y * r->width + r->x,
+                    c->ma_row, c->sc, r->shown, count, cursor_ma,
+                    cursor_on_raster(&r->s, c->sc));
+    }
+    r->x += (upto - r->shown) * r->md.char_px;
+    r->shown = upto;
+}
+
+static void replay_apply(replay_t *r, bbc_crtc_t *c, uint8_t *crtc,
+                         uint8_t *palette, const bbc_videv_t *e,
+                         const bbc_video_state_t *base)
+{
+    switch (e->kind) {
+    case BBC_VEV_CRTC:
+        crtc[e->reg] = e->value;
+        bbc_crtc_write(c, e->reg, e->value);
+        break;
+    case BBC_VEV_ULA:
+        r->s.ula_control = e->value;
+        c->char_cycles = (e->value & 0x10u) != 0u ? 1u : 2u;
+        break;
+    case BBC_VEV_PALETTE:
+        palette[(e->value >> 4) & 0x0Fu] = e->value;
+        break;
+    case BBC_VEV_LATCH:
+        r->s.screen_size_bits = (uint8_t)((r->s.screen_size_bits &
+                                           ~(1u << (e->reg - 4u))) |
+                                          (e->value << (e->reg - 4u)));
+        break;
+    default:
+        r->s.ram_high = e->value != 0u ? base->ram_shadow : base->ram_low;
+        break;
+    }
+    bitmap_mode(&r->s, &r->md);
+}
+
+int bbc_video_render_log(const bbc_vidlog_t *log,
+                         const bbc_video_state_t *base, bbc_frame_t *frame)
+{
+    uint8_t crtc[18];
+    uint8_t palette[16];
+    replay_t r;
+    bbc_crtc_t c;
+    uint64_t t0;
+    unsigned ev = 0;
+    unsigned y = 0;
+    unsigned chars;
+
+    if (log == NULL || base == NULL || frame == NULL || !log->exact ||
+        log->overflow) {
+        return 0;
+    }
+    if ((log->ula_control & 0x02u) != 0u) {
+        return 0;
+    }
+    for (unsigned i = 0; i < log->count; i++) {
+        if (log->ev[i].kind == BBC_VEV_ULA && (log->ev[i].value & 2u) != 0u) {
+            return 0;
+        }
+    }
+    memcpy(crtc, log->crtc, sizeof(crtc));
+    memcpy(palette, log->palette, sizeof(palette));
+    r.s = *base;
+    r.s.crtc = crtc;
+    r.s.ula_palette = palette;
+    r.s.ula_control = log->ula_control;
+    r.s.screen_size_bits = (uint8_t)(log->latch[0] | (log->latch[1] << 1));
+    r.s.ram_high = log->shadow != 0u ? base->ram_shadow : base->ram_low;
+    r.f = frame;
+    bitmap_mode(&r.s, &r.md);
+    chars = crtc[1];
+    if (chars * r.md.char_px > BBC_VIDEO_MAX_WIDTH) {
+        chars = BBC_VIDEO_MAX_WIDTH / r.md.char_px;
+    }
+    r.width = chars * r.md.char_px;
+    frame->width = (uint16_t)r.width;
+    frame->line_repeat = 2;
+    frame->teletext = 0;
+
+    c = log->model;
+    t0 = c.origin;
+    for (unsigned n = 0; n < REPLAY_MAX_LINES; n++) {
+        uint64_t start = c.origin;
+        uint64_t end = start + bbc_crtc_line_cycles(&c);
+        int show = c.vdispen != 0u && y < BBC_VIDEO_MAX_HEIGHT;
+
+        r.x = 0;
+        r.shown = 0;
+        if (show) {
+            memset(frame->pixels + (size_t)y * r.width, 0, r.width);
+        }
+        while (ev < log->count && t0 + log->ev[ev].cycle < end) {
+            uint64_t when = t0 + log->ev[ev].cycle;
+            /* The character after the one on the beam when the write lands. */
+            unsigned at = when < start
+                              ? 0u
+                              : (unsigned)((when - start) / c.char_cycles) + 1u;
+
+            if (show) {
+                replay_draw(&r, &c, y, at);
+            }
+            replay_apply(&r, &c, crtc, palette, &log->ev[ev], base);
+            ev++;
+        }
+        if (show) {
+            replay_draw(&r, &c, y, r.s.crtc[1]);
+            y++;
+        }
+        /* The picture ends where the next one starts, at vertical sync. */
+        if ((bbc_crtc_end_line(&c) & BBC_CRTC_VSYNC_ON) != 0u) {
+            break;
+        }
+        c.origin = end;
+    }
+    frame->height = (uint16_t)y;
+    return 1;
 }

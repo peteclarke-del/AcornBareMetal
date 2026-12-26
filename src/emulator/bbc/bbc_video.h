@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "bbc_vidlog.h"
+
 /* Largest field the renderer produces: 640 pixels across the 40 us
  * displayed line, and up to 512 lines: bitmap scan lines, or 25 rows of 20
  * teletext lines (MODE 7, both interlaced fields). */
@@ -33,11 +35,21 @@ typedef struct {
      * point at the &0000 base of their 32 KB view. */
     const uint8_t *ram_low;
     const uint8_t *ram_high;
+    const uint8_t *ram_shadow;      /* the high view when shadow RAM shows */
     const uint8_t *teletext_font;   /* SAA5050 ROM, or NULL */
     uint32_t field;                 /* field counter for flash and blink */
 } bbc_video_state_t;
 
 void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame);
+
+/* Draw one frame from its log: the state at the frame start with every
+ * change applied at the character where it happened, stepping the CRTC
+ * counters a scan line at a time. state supplies the memory, font and field
+ * count. Returns 0, drawing nothing, when the log cannot be replayed (the
+ * counters were not running, the log overflowed, or the frame is teletext):
+ * the caller then uses bbc_video_render. */
+int bbc_video_render_log(const bbc_vidlog_t *log,
+                         const bbc_video_state_t *state, bbc_frame_t *frame);
 
 /* Physical colour to 0xRRGGBB. */
 uint32_t bbc_video_rgb(uint8_t colour);

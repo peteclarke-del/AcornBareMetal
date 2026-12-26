@@ -246,6 +246,22 @@ pays one compare per tick, and the counters catch up only when a register
 that changes them is written. While R0 or R4 is zero the frame keeps the
 40000 cycle period.
 
+A picture runs from one vertical sync to the next, and the log starts there.
+A picture with no logged change is drawn by `bbc_video_render` from the
+registers as they stand. One with changes is drawn by `bbc_video_render_log`,
+which replays the counters from the snapshot a scan line at a time and
+applies each logged change at the character after the one on the beam when
+the write landed: one character clock, 8 or 16 pixels, the finest step the
+6845 and the ULA share. Palette, ULA control (clock, pixel rate, cursor
+width, flash), screen wrap and the display bank take effect in the span after
+the write. CRTC writes go to the counters, so R12 and R13 are taken at the
+start of the next CRTC frame as on the part, and a frame cut short by R4
+(vertical rupture) starts a second screen part way down the picture. The
+picture keeps the width it started with; lines with fewer characters are
+padded with black. Display memory is read when the picture is drawn, so a CPU
+write to screen RAM during the picture is not placed on the beam. Teletext
+pictures use the whole-field renderer for now.
+
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:

@@ -42,8 +42,9 @@ void bbc_video_note(bbc_machine_t *m, bbc_vev_kind_t kind, uint8_t reg,
     log->count++;
 }
 
-/* Start a frame: the log of the frame just ended becomes the one the
- * renderer reads and the state now is the new frame's starting point. */
+/* Start a picture, which runs from one vertical sync to the next: the log of
+ * the one just ended becomes the one the renderer reads and the state now is
+ * the new picture's starting point. */
 static void video_frame_start(bbc_machine_t *m)
 {
     bbc_vidlog_t *log;
@@ -66,8 +67,12 @@ static void video_frame_start(bbc_machine_t *m)
     m->vlog_start = m->cycles;
 }
 
-#define VIDEO_EVENTS \
-    (BBC_CRTC_VSYNC_ON | BBC_CRTC_VSYNC_OFF | BBC_CRTC_FRAME)
+#define VIDEO_EVENTS (BBC_CRTC_VSYNC_ON | BBC_CRTC_VSYNC_OFF)
+
+/* Longest wait for vertical sync. Registers that never reach it (R7 beyond
+ * R4) are treated as a picture boundary this far on, like an unprogrammed
+ * part. */
+#define VIDEO_SYNC_LIMIT (2u * BBC_MACHINE_FIELD_CYCLES)
 
 /* Vertical sync reaches CA1 of the system VIA, which latches the edge the
  * PCR selects. */
@@ -94,9 +99,11 @@ static void video_schedule(bbc_machine_t *m)
     {
         bbc_crtc_t peek = m->video;
 
-        m->video_flags = (uint8_t)bbc_crtc_run_to(&peek, UINT64_MAX,
-                                                  VIDEO_EVENTS, NULL, NULL);
-        m->video_due = peek.origin;
+        uint64_t limit = m->cycles + VIDEO_SYNC_LIMIT;
+
+        m->video_flags = (uint8_t)bbc_crtc_run_to(&peek, limit, VIDEO_EVENTS,
+                                                  NULL, NULL);
+        m->video_due = m->video_flags != 0u ? peek.origin : limit;
     }
     else
     {
@@ -171,6 +178,11 @@ static void video_event(bbc_machine_t *m)
         unsigned flags = m->video_flags;
 
         bbc_crtc_run_to(&m->video, m->cycles, VIDEO_EVENTS, NULL, NULL);
+        if (flags == 0u)
+        {
+            m->fields++;
+            video_frame_start(m);
+        }
         if ((flags & BBC_CRTC_VSYNC_OFF) != 0u)
         {
             video_set_ca1(m, 0);
@@ -178,9 +190,6 @@ static void video_event(bbc_machine_t *m)
         if ((flags & BBC_CRTC_VSYNC_ON) != 0u)
         {
             video_set_ca1(m, 1);
-        }
-        if ((flags & BBC_CRTC_FRAME) != 0u)
-        {
             m->fields++;
             video_frame_start(m);
         }
@@ -2071,6 +2080,7 @@ int bbc_machine_set_teletext_font(bbc_machine_t *machine, const uint8_t *data,
 void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
 {
     bbc_video_state_t state;
+    const bbc_vidlog_t *log;
     int shadow;
 
     if (machine == NULL || frame == NULL)
@@ -2084,10 +2094,18 @@ void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
     state.screen_size_bits = (uint8_t)(machine->via_latch[4] |
                                        (machine->via_latch[5] << 1));
     state.ram_low = machine->base;
-    state.ram_high = shadow ? machine->lynne - 0x3000 : machine->base;
+    state.ram_shadow = machine->lynne - 0x3000;
+    state.ram_high = shadow ? state.ram_shadow : machine->base;
     state.teletext_font =
         machine->have_teletext_font ? machine->teletext_font : NULL;
     state.field = machine->fields;
+    /* A frame whose registers changed is drawn from its log; the frame just
+     * finished is the one the log holds. */
+    log = &machine->vlog[machine->vlog_cur ^ 1u];
+    if (log->count != 0u && bbc_video_render_log(log, &state, frame) != 0)
+    {
+        return;
+    }
     bbc_video_render(&state, frame);
 }
 

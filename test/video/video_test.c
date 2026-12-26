@@ -1,6 +1,7 @@
 /* Unit tests for the field renderer, using register and memory state set up
  * by hand. No ROM images are needed. */
 
+#include "bbc_crtc.h"
 #include "bbc_video.h"
 
 #include <stdio.h>
@@ -238,6 +239,147 @@ static void test_teletext_double_height(void)
           "row below shows the bottom half");
 }
 
+
+/* A frame log for MODE 0 timing (2 MHz character clock, 128 cycles a line)
+ * with registers as bitmap_setup left them, five character rows of eight
+ * lines of which the first three show. The counters start at line 0. */
+static bbc_vidlog_t log_store;
+
+static bbc_vidlog_t *log_start(uint8_t ula_control)
+{
+    bbc_vidlog_t *l = &log_store;
+    bbc_crtc_t *c = &l->model;
+
+    memset(l, 0, sizeof(*l));
+    crtc[0] = 127;
+    if (crtc[4] == 0u) {
+        crtc[4] = 4;
+    }
+    memcpy(l->crtc, crtc, 18);
+    memcpy(l->palette, palette, sizeof(palette));
+    l->ula_control = ula_control;
+    l->exact = 1;
+    bbc_crtc_reset(c, 1000);
+    for (unsigned i = 0; i < 16; i++) {
+        bbc_crtc_write(c, i, crtc[i]);
+    }
+    c->char_cycles = (ula_control & 0x10u) != 0u ? 1u : 2u;
+    c->ma = c->ma_row = (uint16_t)((crtc[12] << 8) | crtc[13]);
+    c->vdispen = crtc[6] != 0u;
+    return l;
+}
+
+static void log_event(bbc_vidlog_t *l, unsigned cycle, bbc_vev_kind_t kind,
+                      unsigned reg, unsigned value)
+{
+    bbc_videv_t *e = &l->ev[l->count++];
+
+    e->cycle = cycle;
+    e->kind = (uint8_t)kind;
+    e->reg = (uint8_t)reg;
+    e->value = (uint8_t)value;
+}
+
+/* With nothing logged the replay draws what the whole-field renderer draws. */
+static void test_log_matches_field(void)
+{
+    static bbc_frame_t whole;
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    bitmap_setup(80, 0x0100);
+    for (unsigned i = 0; i < sizeof(ram); i++) {
+        ram[i] = (uint8_t)(i * 7u + (i >> 5));
+    }
+    set_palette(1, 1);
+    set_palette(5, 2);
+    s = state(0x9Cu);
+    bbc_video_render(&s, &whole);
+    l = log_start(0x9Cu);
+    s.crtc = crtc;
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "log replays");
+    CHECK(frame.width == whole.width && frame.height == whole.height,
+          "log frame size");
+    CHECK(memcmp(frame.pixels, whole.pixels,
+                 (size_t)whole.width * whole.height) == 0,
+          "log frame matches the field render");
+
+    bitmap_setup(40, 0x0300);
+    for (unsigned i = 0; i < sizeof(ram); i++) {
+        ram[i] = (uint8_t)(i * 13u + (i >> 3));
+    }
+    crtc[10] = 0x07;
+    crtc[11] = 0x07;
+    crtc[14] = 0x03;
+    crtc[15] = 0x05;
+    s = state(0x84u);
+    bbc_video_render(&s, &whole);
+    l = log_start(0x84u);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "log replays MODE 1");
+    CHECK(memcmp(frame.pixels, whole.pixels,
+                 (size_t)whole.width * whole.height) == 0,
+          "log frame matches with a cursor");
+}
+
+/* A palette write in the middle of line 3, as a status panel does. Logical
+ * colour 0 is white until the write: the characters up to and including the
+ * one on the beam stay white, the rest of the line and all later lines show
+ * yellow. Lines 0 to 2 stay white. */
+static void test_log_palette_split(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    bitmap_setup(80, 0);
+    crtc[6] = 3;
+    for (unsigned i = 0; i < 16; i++) {
+        palette[i] = (uint8_t)(i << 4);
+    }
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    /* Cycle 40 of line 3: character 40 is on the beam, so 41 characters of
+     * eight pixels keep the old colour. A byte of zeroes shows logical
+     * colours 0, 1, 3 and 7 as the ULA shifts ones in, so the program writes
+     * those four entries, as the MOS palette setup does for a two colour
+     * mode. */
+    for (unsigned i = 0; i < 8; i++) {
+        if (i == 0 || i == 1 || i == 3 || i == 7) {
+            log_event(l, 3u * 128u + 40u, BBC_VEV_PALETTE, 0, (i << 4) | 4u);
+        }
+    }
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "palette split replays");
+    CHECK(frame.height == 24, "palette split height");
+    CHECK(pixel(0, 0) == 7 && pixel(639, 2) == 7, "before the split is white");
+    CHECK(pixel(0, 3) == 7 && pixel(327, 3) == 7, "left of the write is white");
+    CHECK(pixel(328, 3) == 3 && pixel(639, 3) == 3, "right of the write is yellow");
+    CHECK(pixel(0, 4) == 3 && pixel(639, 23) == 3 && frame.height == 24, "later lines are yellow");
+}
+
+/* At the end of line 7 the program switches to MODE 1 timing and 40
+ * characters a line. The picture keeps the width it started with: lines 8
+ * on fill half of it and the rest is black. */
+static void test_log_mode_split(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    bitmap_setup(80, 0);
+    crtc[6] = 3;
+    memset(ram, 0xFF, sizeof(ram));
+    for (unsigned i = 0; i < 16; i++) {
+        palette[i] = (uint8_t)(i << 4);
+    }
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    log_event(l, 8u * 128u - 1u, BBC_VEV_ULA, 0, 0x98u);
+    log_event(l, 8u * 128u - 1u, BBC_VEV_CRTC, 1, 40);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "mode split replays");
+    CHECK(frame.width == 640, "mode split width");
+    CHECK(pixel(0, 0) == 7 && pixel(639, 7) == 7, "first mode fills the width");
+    CHECK(pixel(0, 8) == 7 && pixel(319, 8) == 7, "second mode shows 40 characters");
+    CHECK(pixel(320, 8) == 0 && pixel(639, 8) == 0, "the rest of the line is black");
+}
+
 int main(void)
 {
     test_mode0_pixels();
@@ -249,6 +391,9 @@ int main(void)
     test_teletext_background();
     test_teletext_mosaic();
     test_teletext_double_height();
+    test_log_matches_field();
+    test_log_palette_split();
+    test_log_mode_split();
     if (failures != 0) {
         printf("%d video check(s) failed\n", failures);
         return 1;
