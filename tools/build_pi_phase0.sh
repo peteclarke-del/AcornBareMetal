@@ -208,6 +208,7 @@ OBJS := \\
 	src/emulator/electron/elk_exp.o \\
 	src/emulator/electron/elk_ap5.o \\
 	src/emulator/electron/elk_sd.o \\
+	src/emulator/shared/sd_spi.o \\
 	src/emulator/shared/tape.o \\
 	src/emulator/shared/tape_src.o \\
 	src/emulator/shared/tape_uef.o \\
