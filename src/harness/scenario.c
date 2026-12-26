@@ -1023,6 +1023,12 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
     }
     if (strcmp(command, "expect_frame") == 0) {
         step->kind = BBC_SCENARIO_STEP_EXPECT_FRAME;
+        if (strlen(cursor) >= sizeof(step->text)) {
+            scenario_error(err, errcap, line, "expect_frame line is too long");
+            return -1;
+        }
+        memcpy(step->text, cursor, strlen(cursor) + 1u);
+        step->has_text = 1;
         return parse_expect_frame(cursor, line, err, errcap);
     }
     if (strcmp(command, "expect_audio") == 0) {

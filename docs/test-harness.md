@@ -497,7 +497,7 @@ Step types:
 | `cartridge_mode N rom/ram/absent` | Set a cartridge bank type before reset |
 | `insert mmc asset`, `replace mmc asset`, `eject mmc` | Attach, swap or remove the MMC backing file |
 | `expect_text "pattern"` | Check the current Mode 7 text snapshot |
-| `expect_frame region=... hash=...` | Compare a region or full frame against a golden hash |
+| `expect_frame region=x,y,w,h hash=...` | Hash the rendered frame, or a region of it, and compare. The hash is 64 bit FNV-1a over the width and height as whole numbers, then the region's pixel bytes (physical colours, 0 to 7) row by row. A step without `hash=` fails and reports the hash it got |
 | `expect_mem addr=... bytes=...` or `ascii="..."` | Compare guest memory bytes or an ASCII string |
 | `expect_serial_tx "pattern"` | Check captured RS423 transmit bytes |
 | `expect_cassette_motor on/off` | Check the cassette motor relay state |
@@ -511,6 +511,14 @@ Step types:
 Text and byte pattern checks (`expect_text`, `expect_serial_tx` and
 `expect_printer`) match as a substring by default. A pattern that starts with
 `^` and ends with `$` must match the whole captured text or byte stream.
+
+`expect_frame` hashes the frame as `acorn_machine_render` draws it: the picture
+from the last complete vertical sync, one entry per emulated scan line. The
+raster scenarios (`video.bbc.*`, `electron.video.*`) use synthetic operating
+system images that split the screen at a chosen line and character, and check
+regions that are one colour or a repeated stripe, so each hash is computed
+outside the emulator. The line where the change lands is checked only on the
+side of the change that is far from it.
 
 Mode 7 text is used for prompt-ready and banner checks because the screen RAM
 already contains character codes. This is a screen-memory decode, not OCR.

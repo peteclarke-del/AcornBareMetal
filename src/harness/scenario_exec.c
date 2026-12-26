@@ -397,6 +397,85 @@ static size_t take_mono(acorn_machine_t *machine)
     return total;
 }
 
+/* A 64 bit FNV-1a hash of the frame size and pixels, over the whole frame or
+ * a region given as x,y,w,h. The hash is the 16 hex digits in the step, and a
+ * mismatch reports the actual one. */
+static bbc_scenario_exec_result_t step_expect_frame(
+    acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    char *detail, size_t detail_cap)
+{
+    static bbc_frame_t frame;
+    static const char digits[] = "0123456789abcdef";
+    const char *want = strstr(step->text, "hash=");
+    const char *region = strstr(step->text, "region=");
+    unsigned long x = 0;
+    unsigned long y = 0;
+    unsigned long w;
+    unsigned long h;
+    uint64_t hash = 14695981039346656037ull;
+    char actual[17];
+
+    acorn_machine_render(machine, &frame);
+    w = frame.width;
+    h = frame.height;
+    if (region != NULL)
+    {
+        char *end;
+
+        region += 7;
+        x = strtoul(region, &end, 10);
+        y = *end == ',' ? strtoul(end + 1, &end, 10) : 0ul;
+        w = *end == ',' ? strtoul(end + 1, &end, 10) : 0ul;
+        h = *end == ',' ? strtoul(end + 1, &end, 10) : 0ul;
+        if (w == 0ul || h == 0ul || x + w > frame.width ||
+            y + h > frame.height)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (expect_frame): region outside the "
+                               "%ux%u frame",
+                               index + 1, (unsigned)frame.width,
+                               (unsigned)frame.height);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+    }
+    hash = (hash ^ w) * 1099511628211ull;
+    hash = (hash ^ h) * 1099511628211ull;
+    for (unsigned long row = y; row < y + h; row++)
+    {
+        const uint8_t *px = frame.pixels + row * frame.width + x;
+
+        for (unsigned long col = 0; col < w; col++)
+        {
+            hash = (hash ^ px[col]) * 1099511628211ull;
+        }
+    }
+    for (int i = 0; i < 16; i++)
+    {
+        actual[i] = digits[(hash >> (60 - 4 * i)) & 15u];
+    }
+    actual[16] = '\0';
+    if (want == NULL)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (expect_frame): hash=%s (%lux%lu)",
+                           index + 1, actual, w, h);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    if (strncmp(want + 5, actual, 16) != 0)
+    {
+        char expected[17];
+
+        (void)memcpy(expected, want + 5, 16);
+        expected[16] = '\0';
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (expect_frame): hash %s, expected "
+                           "%s (%lux%lu)",
+                           index + 1, actual, expected, w, h);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
 static bbc_scenario_exec_result_t step_expect_audio(
     acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     char *detail, size_t detail_cap)
@@ -1638,6 +1717,9 @@ static bbc_scenario_exec_result_t run_step(
         }
         return BBC_SCENARIO_EXEC_PASS;
 
+    case BBC_SCENARIO_STEP_EXPECT_FRAME:
+        return step_expect_frame(machine, step, index, detail, detail_cap);
+
     case BBC_SCENARIO_STEP_EXPECT_AUDIO:
         return step_expect_audio(machine, step, index, detail, detail_cap);
 
@@ -1731,7 +1813,9 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
             strcmp(rom_name, "bplus_system_rom") == 0 ||
             strcmp(rom_name, "electron_os_basic_rom") == 0 ||
             strcmp(rom_name, "synthetic_elk_contention_os_rom") == 0 ||
-            strcmp(rom_name, "synthetic_elk_overclock_os_rom") == 0)
+            strcmp(rom_name, "synthetic_elk_overclock_os_rom") == 0 ||
+            (strncmp(rom_name, "synthetic_", 10) == 0 &&
+             strstr(rom_name, "_video_os_rom") != NULL))
         {
             char path[768];
             uint8_t *rom;
