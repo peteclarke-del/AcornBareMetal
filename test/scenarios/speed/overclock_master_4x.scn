@@ -1,0 +1,14 @@
+# A RAM loop counts 4 times as fast as at 1x over five vsyncs while the
+# System VIA T1 timeouts and the vsyncs stay at real time.
+id: speed.overclock.master.4x
+tags: speed, overclock, cpu
+model: master128
+requires: master128_system_rom, synthetic_overclock_rom
+timeout_fields: 400
+profile: slots=8:synthetic_overclock_rom language=8 overclock=4
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "VS 05"
+  expect_text "OC LOOP 0158 T1 0A VS 05"

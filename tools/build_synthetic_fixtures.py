@@ -2964,11 +2964,108 @@ irq:
     return bytes(image)
 
 
+# ---------------------------------------------------------------------------
+# ROM: synthetic_overclock_rom
+
+
+def build_overclock_rom() -> bytes:
+    """Counts a RAM loop over five vsyncs, with a System VIA T1 free run
+    beside it, and prints the loop count, the T1 timeouts and the vsyncs."""
+    source = (
+        "main:\n"
+        "    SEI\n"
+        "    LDA #$7F\n"
+        "    STA $FE4E\n"
+        "    LDA #$40\n"
+        "    STA $FE4B\n"
+        "    LDA #$0E\n"
+        "    STA $FE44\n"
+        "    LDA #$27\n"
+        "    STA $FE45\n"
+        "    LDA #$02\n"
+        "    STA $FE4D\n"
+        "sync:\n"
+        "    LDA $FE4D\n"
+        "    AND #$02\n"
+        "    BEQ sync\n"
+        "    LDA #$42\n"
+        "    STA $FE4D\n"
+        "    LDA #0\n"
+        "    STA $70\n"
+        "    STA $71\n"
+        "    STA $72\n"
+        "    STA $73\n"
+        "    STA $74\n"
+        "inner:\n"
+        "    INC $70\n"
+        "    BNE inner\n"
+        "    INC $71\n"
+        "    BNE poll\n"
+        "    INC $72\n"
+        "poll:\n"
+        "    LDA $FE4D\n"
+        "    AND #$42\n"
+        "    BEQ inner\n"
+        "    TAX\n"
+        "    AND #$40\n"
+        "    BEQ vsync\n"
+        "    INC $73\n"
+        "    LDA #$40\n"
+        "    STA $FE4D\n"
+        "vsync:\n"
+        "    TXA\n"
+        "    AND #$02\n"
+        "    BEQ inner\n"
+        "    LDA #$02\n"
+        "    STA $FE4D\n"
+        "    INC $74\n"
+        "    LDA $74\n"
+        "    CMP #5\n"
+        "    BNE inner\n"
+        + puts_call("msg_loop")
+        + "    LDA $72\n"
+        "    JSR print_hex\n"
+        "    LDA $71\n"
+        "    JSR print_hex\n"
+        + puts_call("msg_t1")
+        + "    LDA $73\n"
+        "    JSR print_hex\n"
+        + puts_call("msg_vs")
+        + "    LDA $74\n"
+        "    JSR print_hex\n"
+        "halt:\n"
+        "    JMP halt\n"
+        "print_hex:\n"
+        "    PHA\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    JSR hex_digit\n"
+        "    PLA\n"
+        "    AND #$0F\n"
+        "hex_digit:\n"
+        "    CMP #10\n"
+        "    BCC hex_low\n"
+        "    ADC #6\n"
+        "hex_low:\n"
+        "    ADC #$30\n"
+        "    JMP OSWRCH\n"
+        + PRINT_ROUTINE
+        + string_data("msg_loop", "OC LOOP ", cr=False)
+        + string_data("msg_t1", " T1 ", cr=False)
+        + string_data("msg_vs", " VS ", cr=False)
+    )
+    return rom_from_source("SYNTH OVERCLOCK", 0xC2, source,
+                           constants={"OSWRCH": int(OSWRCH[1:], 16)})
+
+
 def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
     rom_builders = {
         "synthetic_memory_paging_rom": build_memory_paging_rom,
         "synthetic_elk_contention_os_rom": build_elk_contention_os,
         "synthetic_rs423_rom": build_rs423_rom,
+        "synthetic_overclock_rom": build_overclock_rom,
         "synthetic_tape_rom": build_tape_rom,
         "synthetic_printer_rom": build_printer_rom,
         "synthetic_user_via_rom": build_user_via_rom,

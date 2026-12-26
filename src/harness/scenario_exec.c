@@ -1118,6 +1118,20 @@ static bbc_scenario_exec_result_t configure_profile(
             acorn_machine_set_slot_ram(machine, base + 1);
             acorn_machine_set_abr(machine, base == 2 ? 0 : 1, base);
         }
+        else if (strcmp(token, "overclock") == 0)
+        {
+            unsigned ratio = strcmp(equals, "max") == 0
+                                 ? 8u
+                                 : (unsigned)atoi(equals);
+
+            if (ratio != 1u && ratio != 2u && ratio != 4u && ratio != 8u)
+            {
+                set_detail(detail, detail_cap,
+                           "profile overclock is 1, 2, 4, 8 or max");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            acorn_machine_set_overclock(machine, ratio);
+        }
         else if (strcmp(token, "board") == 0)
         {
             if (strcmp(equals, "mrb-normal") == 0)

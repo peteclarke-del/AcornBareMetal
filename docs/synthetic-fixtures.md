@@ -11,6 +11,7 @@ relative to a fixture build folder that is added to the asset source folder:
 | --- | --- | --- | --- |
 | `synthetic_memory_paging_rom` | `roms/synthetic_memory_paging_rom.rom` | 16384 | ROM |
 | `synthetic_rs423_rom` | `roms/synthetic_rs423_rom.rom` | 16384 | ROM |
+| `synthetic_overclock_rom` | `roms/synthetic_overclock_rom.rom` | 16384 | ROM |
 | `synthetic_tape_rom` | `roms/synthetic_tape_rom.rom` | 16384 | ROM |
 | `synthetic_printer_rom` | `roms/synthetic_printer_rom.rom` | 16384 | ROM |
 | `synthetic_user_via_rom` | `roms/synthetic_user_via_rom.rom` | 16384 | ROM |
