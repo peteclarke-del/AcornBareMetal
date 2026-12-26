@@ -32,7 +32,7 @@ static bbc_machine_t *run(bbc_model_t model, const uint8_t *code, size_t len)
     bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
     while (m->tick.address != 0xC000u + len - 3u || !qe6502_is_fetch(m->tick))
     {
-        step_cpu(m, 0);
+        step_cpu(m, 0, 1);
         if (m->cycles >= 20000u)
         {
             CHECK(0);
@@ -100,7 +100,7 @@ static void run_to_cycle(bbc_machine_t *m, uint64_t cycle)
 {
     while (m->cycles < cycle)
     {
-        step_cpu(m, 0);
+        step_cpu(m, 0, 1);
     }
 }
 
