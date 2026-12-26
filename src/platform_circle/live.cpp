@@ -120,6 +120,8 @@ static int s_overlay_open;
 static int s_report_open;
 static int s_report_dirty;
 static int s_report_screen_dirty;
+static int s_report_firstrun;
+static char s_report_remote[96];
 static size_t s_report_page;
 static size_t s_report_pages;
 static uint64_t s_report_until;
@@ -4148,10 +4150,18 @@ static void open_overlay(void)
 
 static void report_draw(void)
 {
-    s_report_pages = bbc_report_layout(
-        s_report_text, s_report_cell, "Start-up problems", s_report_page,
-        s_machine != nullptr ? "Press any key to continue"
-                             : "Press any key to open the menu");
+    if (s_report_firstrun) {
+        bbc_remote_describe(s_report_remote, sizeof(s_report_remote));
+        bbc_report_firstrun(s_report_text, s_report_cell,
+                            bbc_config_model_title(s_config.machine),
+                            s_report_remote);
+        s_report_pages = 1;
+    } else {
+        s_report_pages = bbc_report_layout(
+            s_report_text, s_report_cell, "Start-up problems", s_report_page,
+            s_machine != nullptr ? "Press any key to continue"
+                                 : "Press any key to open the menu");
+    }
     s_report_dirty = 1;
     s_report_screen_dirty = 1;
 }
@@ -4164,6 +4174,11 @@ static void report_open(void)
     }
     bbc_break_clear(&s_chord);
     s_report_page = 0;
+    /* No machine for want of a system ROM: say where ROMs go. */
+    s_report_firstrun = s_machine == nullptr &&
+                        (bbc_problems_has(BBC_PROB_ROM_SYSTEM_MISSING) ||
+                         bbc_problems_has(BBC_PROB_ROM_SYSTEM_SIZE) ||
+                         bbc_problems_has(BBC_PROB_ROM_SYSTEM_BAD));
     s_report_until = now_us() + (uint64_t)REPORT_SECONDS * 1000000u;
     s_report_open = 1;
     log_notice(BBC_NOTICE_MENU, "live: start-up report open");
@@ -4426,6 +4441,15 @@ void bbc_live_run(const bbc_live_devices &dev)
             audio = AUDIO_FIELD;
             if (bbc_control_enabled()) {
                 bbc_control_tick();
+            }
+            if (s_report_firstrun && fields % REMOTE_INFO_FIELDS == 0u) {
+                /* The address appears once the network is up. */
+                char now_remote[sizeof(s_report_remote)];
+
+                bbc_remote_describe(now_remote, sizeof(now_remote));
+                if (strcmp(now_remote, s_report_remote) != 0) {
+                    report_draw();
+                }
             }
             remote_canvas();
             if (s_menu_dirty) {

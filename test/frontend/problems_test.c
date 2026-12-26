@@ -169,8 +169,35 @@ static void test_layout(void)
     bbc_problems_clear();
 }
 
+static int row_has(const char *needle)
+{
+    for (int r = 0; r < BBC_MENU_ROWS; r++) {
+        if (strstr(s_text[r], needle) != NULL) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void test_firstrun(void)
+{
+    bbc_problems_clear();
+    bbc_problems_add(BBC_PROB_ROM_SYSTEM_MISSING, "roms/OS12.ROM", 0, NULL);
+    CHECK(bbc_problems_has(BBC_PROB_ROM_SYSTEM_MISSING));
+    CHECK(!bbc_problems_has(BBC_PROB_ROM_SIZE));
+    bbc_report_firstrun(s_text, s_cell, "BBC B", "http://192.168.1.5:5900");
+    CHECK(strncmp(s_text[0], "First run", 9) == 0);
+    CHECK(row_has("roms/OS12.ROM") && row_has("BPOS2.ROM") &&
+          row_has("MOS320.ROM") && row_has("ELECTRON.ROM"));
+    CHECK(row_has("System ROM not found"));
+    CHECK(row_has("192.168.1.5:5900") && row_has("control port"));
+    CHECK(row_has("Press any key or F11 for the menu"));
+    bbc_problems_clear();
+}
+
 int main(void)
 {
+    test_firstrun();
     test_layout();
     test_add_and_clear();
     test_full();

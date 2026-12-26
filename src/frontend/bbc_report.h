@@ -12,4 +12,11 @@ size_t bbc_report_layout(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
                          uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS],
                          const char *title, size_t page, const char *hint);
 
+/* The page for a card with no usable system ROM: the folders and file names
+ * expected for each machine, what was found for the chosen one (the system
+ * ROM problems in the list) and the remote display's state. */
+void bbc_report_firstrun(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
+                         uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS],
+                         const char *machine, const char *remote);
+
 #endif

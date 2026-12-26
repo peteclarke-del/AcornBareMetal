@@ -87,3 +87,95 @@ size_t bbc_report_layout(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
             BBC_MENU_CELL_DIM);
     return pages;
 }
+
+typedef struct
+{
+    char (*text)[BBC_MENU_COLS + 1];
+    uint8_t (*cell)[BBC_MENU_COLS];
+    int row;
+    uint8_t kind;
+} grid_t;
+
+static void grid_line(void *context, const char *line)
+{
+    grid_t *g = context;
+
+    if (g->row < BBC_MENU_ROWS - 1)
+    {
+        put_row(g->text, g->cell, g->row++, line, strlen(line), g->kind);
+    }
+}
+
+static void grid_para(grid_t *g, uint8_t kind, unsigned indent,
+                      const char *text)
+{
+    g->kind = kind;
+    (void)bbc_wrap(text, BBC_MENU_COLS - 2u, indent, grid_line, g);
+}
+
+static void grid_gap(grid_t *g)
+{
+    if (g->row < BBC_MENU_ROWS - 1)
+    {
+        g->row++;
+    }
+}
+
+void bbc_report_firstrun(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
+                         uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS],
+                         const char *machine, const char *remote)
+{
+    grid_t g = {text, cell, 0, BBC_MENU_CELL_TEXT};
+    char line[BBC_MENU_COLS * 2];
+
+    for (int row = 0; row < BBC_MENU_ROWS; row++)
+    {
+        memset(text[row], ' ', BBC_MENU_COLS);
+        text[row][BBC_MENU_COLS] = '\0';
+    }
+    memset(cell, BBC_MENU_CELL_TEXT, (size_t)BBC_MENU_ROWS * BBC_MENU_COLS);
+    grid_para(&g, BBC_MENU_CELL_TITLE, 0, "First run: no system ROM");
+    grid_gap(&g);
+    (void)bbc_snprintf(line, sizeof(line),
+                       "The card has no usable system ROM for the %s. The "
+                       "ROMs are not supplied: copy your own onto the card.",
+                       machine);
+    grid_para(&g, BBC_MENU_CELL_TEXT, 0, line);
+    grid_gap(&g);
+    grid_para(&g, BBC_MENU_CELL_TEXT, 0,
+              "Put them in the roms folder on the card, with the standard "
+              "names below, or in the machine folders roms/BBC B, roms/BBC "
+              "B+, roms/BBC Master and roms/Electron.");
+    grid_gap(&g);
+    grid_para(&g, BBC_MENU_CELL_ON, 0, "Expected, by machine:");
+    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "BBC B       roms/OS12.ROM        16 KB");
+    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "BBC B+      roms/BPOS2.ROM       32 KB");
+    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "BBC Master  roms/MOS320.ROM     128 KB");
+    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "Electron    roms/ELECTRON.ROM    32 KB (or 16 KB)");
+    grid_gap(&g);
+    grid_para(&g, BBC_MENU_CELL_ON, 0, "Found:");
+    for (size_t i = 0;; i++)
+    {
+        const bbc_problem_t *p = bbc_problems_get(i);
+        char summary[BBC_PROB_FILE_MAX + BBC_PROB_DETAIL_MAX + 160];
+
+        if (p == NULL)
+        {
+            break;
+        }
+        if (p->code >= BBC_PROB_ROM_SYSTEM_MISSING &&
+            p->code <= BBC_PROB_ROM_SYSTEM_BAD)
+        {
+            (void)bbc_problem_summary(p, summary, sizeof(summary));
+            grid_para(&g, BBC_MENU_CELL_OFF, 2, summary);
+        }
+    }
+    grid_gap(&g);
+    (void)bbc_snprintf(line, sizeof(line),
+                       "The remote display and the control port still work "
+                       "without a ROM. Remote display: %s",
+                       remote);
+    grid_para(&g, BBC_MENU_CELL_TEXT, 0, line);
+    put_row(text, cell, BBC_MENU_ROWS - 1, "Press any key or F11 for the menu",
+            34, BBC_MENU_CELL_DIM);
+}

@@ -57,6 +57,9 @@ Common to all four:
   image missing or the wrong size, an add-on that cannot be fitted) are listed
   on screen and on the remote display with the file, the line and the fix. The
   list waits for a key, or 15 seconds if the machine can still start.
+- A card with no usable system ROM shows a page of its own: the folders and
+  file names each machine expects, what was found, and the remote display
+  address once the network is up. It reads the same with no keyboard fitted.
 
 ## Planned
 

@@ -1471,7 +1471,9 @@ images, each a code with a file, a line and a detail; the texts and fixes are
 in one table. `bbc_report.c` lays the list out as pages of the menu's grid.
 The live loop shows it before the machine runs: it times out when a machine
 exists and waits for a key when none does. A clean start adds nothing and
-draws nothing.
+draws nothing. With no machine for want of a
+system ROM the page is the first-run page, `bbc_report_firstrun()`, which also
+shows the remote display address as soon as the network has one.
 
 **Notices.** Every message about what the machine and its surroundings are
 doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,

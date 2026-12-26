@@ -149,6 +149,18 @@ size_t bbc_problems_count(void)
     return s_count;
 }
 
+int bbc_problems_has(bbc_prob_code_t code)
+{
+    for (size_t i = 0; i < s_count; i++)
+    {
+        if (s_list[i].code == (uint8_t)code)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 size_t bbc_problems_errors(void)
 {
     size_t n = 0;

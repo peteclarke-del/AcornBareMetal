@@ -80,6 +80,9 @@ void bbc_problems_clear_source(bbc_prob_src_t source);
 
 size_t bbc_problems_count(void);
 size_t bbc_problems_errors(void);
+
+/* Whether a problem with that code is listed. */
+int bbc_problems_has(bbc_prob_code_t code);
 size_t bbc_problems_dropped(void);
 const bbc_problem_t *bbc_problems_get(size_t index);
 
