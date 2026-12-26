@@ -38,6 +38,9 @@ CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
 # The least idle share the best statistics line must show.
 IDLE_FLOOR = 10
+# The idle share, percent, each worker core must reach at the idle prompt
+# with nothing installed on it.
+CORE_IDLE_FLOOR = 95
 # The worst field start delay, in ms, a quiet statistics line (no resyncs)
 # may show: sleeping between fields must not make a field start late. Lines
 # with resyncs are QEMU running slower than real time and say nothing here.
@@ -652,7 +655,27 @@ def check_idle() -> list[str]:
     if late and max(late) >= LATE_CEILING_MS:
         return [f"a field started {max(late):.2f} ms late "
                 f"(ceiling {LATE_CEILING_MS} ms)"]
-    return []
+    return check_core_idle(log)
+
+
+def check_core_idle(log: str) -> list[str]:
+    """Cores 1 to 3 have no worker at the idle prompt: each sleeps nearly all
+    the time. Under QEMU load the share can fall short; then the core must at
+    least have been parked, with no wakes in the window."""
+    rows = re.findall(
+        r"cores idle (\d+)/(\d+)/(\d+)%, wakes (\d+)/(\d+)/(\d+)", log)
+    if not rows:
+        return ["the serial log has no 'cores idle' statistics line"]
+    problems = []
+    for core in range(3):
+        best = max(int(r[core]) for r in rows)
+        wakes = min(int(r[3 + core]) for r in rows)
+        print(f"menu: core {core + 1} idle up to {best}%, "
+              f"fewest wakes in a window {wakes}")
+        if best < CORE_IDLE_FLOOR and wakes != 0:
+            problems.append(f"core {core + 1} slept at most {best}% and "
+                            f"woke {wakes} times in its quietest window")
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:
