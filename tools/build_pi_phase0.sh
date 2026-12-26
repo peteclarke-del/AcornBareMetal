@@ -105,6 +105,14 @@ mkdir -p "$STAGE/test/cpu"
 cp -R "$ROOT/src" "$STAGE/src"
 cp -R "$ROOT/test/cpu/klaus2m5" "$STAGE/test/cpu/klaus2m5"
 
+# The boot owl's table, made from its picture and kept between builds.
+OWL="$BUILD_DIR/bbc_owl_art.inc"
+if [ ! -f "$OWL" ] || [ "$ROOT/src/frontend/owl.png" -nt "$OWL" ] ||
+   [ "$ROOT/tools/owl_to_c.py" -nt "$OWL" ]; then
+    python3 "$ROOT/tools/owl_to_c.py" "$OWL"
+fi
+cp "$OWL" "$STAGE/src/frontend/bbc_owl_art.inc"
+
 cat > "$STAGE/Makefile" <<EOF
 CIRCLEHOME := $CIRCLEHOME
 AARCH := 64

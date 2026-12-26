@@ -1,7 +1,7 @@
 #ifndef BBC_CIRCLE_BOOT_SCREEN_H
 #define BBC_CIRCLE_BOOT_SCREEN_H
 
-/* The boot screen: a text-art owl and one status line, drawn straight into
+/* The boot screen: an owl and one status line, drawn straight into
  * the frame buffer while the kernel starts and the first machine is built.
  * While it is up the console text goes to the status line instead of
  * scrolling over the owl. bbc_boot_end() clears the screen; whatever draws

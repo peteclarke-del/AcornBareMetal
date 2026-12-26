@@ -1,9 +1,8 @@
-/* The boot screen owl is shade cells, every line the same width, and fits a
- * 720-line screen with its status line at four pixels a cell or more. */
+/* The boot screen owl is a brightness map cropped to its ink that fits a
+ * 720-line screen with its status line. */
 #include "bbc_owl.h"
 
 #include <stdio.h>
-#include <string.h>
 
 static int failures;
 
@@ -19,24 +18,31 @@ int main(void)
 {
     int width = bbc_owl_width();
     int height = bbc_owl_height();
-    int ink = 0;
+    const unsigned char *owl = bbc_owl_pixels();
+    long ink = 0;
+    long full = 0;
 
-    CHECK(width > 0 && width * 4 <= 1280);
-    /* A cell is twice as tall as wide; the status line takes 57 lines. */
-    CHECK(height > 0 && height * 8 + 57 <= 720);
-    for (int y = 0; y < height; y++) {
-        const char *line = bbc_owl_line(y);
-
-        CHECK((int)strlen(line) == width);
-        for (int x = 0; line[x] != '\0'; x++) {
-            CHECK(line[x] == ' ' ||
-                  (line[x] >= '1' && line[x] <= '0' + BBC_OWL_SHADES));
-            ink += line[x] != ' ';
-        }
+    /* It fits a 720-line screen above the status line, which takes 57. */
+    CHECK(width > 100 && width <= 1280);
+    CHECK(height > 100 && height + 57 <= 720);
+    for (long i = 0; i < (long)width * height; i++) {
+        ink += owl[i] != 0;
+        full += owl[i] == 255;
     }
-    CHECK(ink > 150);
-    CHECK(bbc_owl_line(0)[0] != '\0');
-    CHECK(bbc_owl_line(-1)[0] == '\0' && bbc_owl_line(height)[0] == '\0');
+    /* Cropped to its ink: every edge has some. Mostly solid, not grey. */
+    CHECK(ink > (long)width * height / 10 && ink < (long)width * height);
+    CHECK(full > ink / 2);
+    for (int edge = 0; edge < 4; edge++) {
+        int any = 0;
+
+        for (int i = 0; i < (edge < 2 ? width : height); i++) {
+            int x = edge < 2 ? i : (edge == 2 ? 0 : width - 1);
+            int y = edge < 2 ? (edge == 0 ? 0 : height - 1) : i;
+
+            any |= owl[y * width + x] != 0;
+        }
+        CHECK(any);
+    }
     if (failures != 0) {
         printf("owl: %d failures\n", failures);
         return 1;

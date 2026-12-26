@@ -1324,13 +1324,13 @@ first new press closes it. Held keys are released on opening and ignored on
 closing, as for the menu.
 
 **Boot screen.** `src/platform_circle/boot_screen.cpp` draws the owl
-(`src/frontend/owl.txt`, a picture in the four shade block characters;
-`tools/owl_to_c.py` makes the table `bbc_owl_art.inc` from it and a host test
-checks the two agree and that the picture fits a 720-line screen) straight
-into the frame buffer as soon as the screen starts. Each character is a
-filled cell twice as tall as it is wide, at a quarter, a half, three quarters
-or all of the owl's colour, in the largest whole cell that fits. One status
-line in the console font sits below it. While it is up `write_all_console()` sends text to the status
+(`src/frontend/owl.png`, dark ink on a transparent background; the build
+runs `tools/owl_to_c.py`, which crops it to its ink, scales it to 600 lines
+and writes one brightness byte a pixel to `bbc_owl_art.inc` in the build
+folder, and a host test checks the result fits a 720-line screen) straight
+into the frame buffer as soon as the screen starts, white on black, at the
+largest whole zoom that fits. One status line in the console font sits below
+it. While it is up `write_all_console()` sends text to the status
 line instead of the screen; the serial port still gets everything.
 `bbc_boot_end()` clears the screen. It is called before the first frame is
 drawn, and when the live loop returns for a card with no live machine, so

@@ -12,7 +12,7 @@ int bbc_owl_height(void)
     return OWL_ART_HEIGHT;
 }
 
-const char *bbc_owl_line(int row)
+const unsigned char *bbc_owl_pixels(void)
 {
-    return row >= 0 && row < OWL_ART_HEIGHT ? k_owl[row] : "";
+    return k_owl;
 }

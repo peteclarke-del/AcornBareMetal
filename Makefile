@@ -292,17 +292,15 @@ $(KBDLAY_TEST_BIN): test/frontend/kbdlay_test.c src/frontend/bbc_kbdlay.c src/fr
 	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/emulator/electron $(CFLAGS) test/frontend/kbdlay_test.c src/frontend/bbc_kbdlay.c src/frontend/bbc_keymap.c src/emulator/electron/elk_keys.c -o $@ $(LDFLAGS)
 
 owl: $(OWL_TEST_BIN)
-	python3 tools/owl_to_c.py --check
 	$(OWL_TEST_BIN)
 
-# The owl's table is kept in the tree so the Pi build needs no generator;
-# it is remade here when the picture changes.
-src/frontend/bbc_owl_art.inc: src/frontend/owl.txt tools/owl_to_c.py
-	python3 tools/owl_to_c.py
+# The owl's picture is made into a table for bbc_owl.c to include.
+$(BUILD_DIR)/bbc_owl_art.inc: src/frontend/owl.png tools/owl_to_c.py
+	python3 tools/owl_to_c.py $@
 
-$(OWL_TEST_BIN): test/frontend/owl_test.c src/frontend/bbc_owl.c src/frontend/bbc_owl.h src/frontend/bbc_owl_art.inc Makefile
+$(OWL_TEST_BIN): test/frontend/owl_test.c src/frontend/bbc_owl.c src/frontend/bbc_owl.h $(BUILD_DIR)/bbc_owl_art.inc Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/owl_test.c src/frontend/bbc_owl.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -I$(BUILD_DIR) $(CFLAGS) test/frontend/owl_test.c src/frontend/bbc_owl.c -o $@ $(LDFLAGS)
 
 fps: $(FPS_TEST_BIN)
 	$(FPS_TEST_BIN)

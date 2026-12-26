@@ -515,8 +515,7 @@ added to the name; the real card's battery is unconfirmed.
   while it is up (the board line, reading settings, building the machine,
   loading discs) replaces the status line. A card with no live machine, and
   any error that stops the boot, still get the plain text console. The owl
-  is `src/frontend/owl.txt`, drawn in the shade characters ░ ▒ ▓ █; edit it
-  and run `make owl` to change the picture.
+  is `src/frontend/owl.png`; replace it and build again to change the picture.
 - Notices are the short messages about a remote viewer or control client
   arriving or leaving, discs and the MMC card being saved, the network
   coming up, and the like. Each belongs to a kind, and the Notices page under
