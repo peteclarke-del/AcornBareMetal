@@ -58,6 +58,7 @@ class Argv(unittest.TestCase):
         argv = to_argv(good(fan_pin=" 14 "))
         self.assertEqual(make_card.parse_args(argv).fan_pin, 14)
         self.assertNotIn("fan", problems(good(fan_pin="14"), MACHINES))
+        self.assertNotIn("fan", problems(good(fan_pin="18"), MACHINES))
         for bad in ("2", "x", "15"):
             self.assertIn("fan", problems(good(fan_pin=bad), MACHINES))
 

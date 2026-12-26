@@ -317,6 +317,8 @@ class Config(unittest.TestCase):
     def test_fan(self):
         text = make_card.generate_config(self.args("--fan-pin", "14"), {})
         self.assertIn("fan_pin = 14", text.splitlines())
+        text = make_card.generate_config(self.args("--fan-pin", "18"), {})
+        self.assertIn("fan_pin = 18", text.splitlines())
         self.assertNotIn("fan_on", text)
         text = make_card.generate_config(
             self.args("--fan-pin", "4", "--fan-on", "65", "--fan-off", "55"), {})

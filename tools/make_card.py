@@ -607,7 +607,8 @@ def check_settings(args: argparse.Namespace) -> None:
 
 # Header pins a fan may use on a Pi 3 or Pi 4, and the Pi 5 fan header. The
 # firmware's own list is in src/frontend/bbc_fan.c.
-FAN_PINS = (4, 5, 6, 12, 13, 14, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 45)
+FAN_PINS = (4, 5, 6, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+            45)
 
 
 def check_fan(args: argparse.Namespace) -> None:
