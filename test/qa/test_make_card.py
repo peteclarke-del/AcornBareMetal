@@ -899,17 +899,24 @@ class Image(unittest.TestCase):
             found = self.wifi_card(*extra)
             self.assertTrue(all(v is None for v in found.values()), extra)
 
-    def test_failed_firmware_fetch_is_a_card_error(self):
+    def test_failed_firmware_fetch_leaves_the_card_without_it(self):
         def refuse(cache):
             raise wifi_firmware.FirmwareError("no network")
         old = wifi_firmware.fetch
         wifi_firmware.fetch = refuse
+        err = io.StringIO()
         try:
-            with tempfile.TemporaryDirectory() as tmp:
-                with self.assertRaises(make_card.CardError):
-                    self.build(pathlib.Path(tmp), *self.WIFI)
+            with tempfile.TemporaryDirectory() as tmp, \
+                    contextlib.redirect_stderr(err):
+                self.build(pathlib.Path(tmp), *self.WIFI)
+                volume = fat_image.FatVolume(pathlib.Path(tmp) / "card.img")
+                try:
+                    self.assertIsNone(volume.find("firmware/SOURCE"))
+                finally:
+                    volume.close()
         finally:
             wifi_firmware.fetch = old
+        self.assertIn("no Wi-Fi firmware on the card", err.getvalue())
 
     def built_with(self, kernel_data, *extra):
         """The card's file names and what the build printed."""
@@ -934,7 +941,7 @@ class Image(unittest.TestCase):
         self.assertEqual(len(found), 2)
         self.assertIn("GPL-2-only", text)
         self.assertIn("not to be shared", text)
-        self.assertIn("--no-wifi-driver", text)
+        self.assertIn("--with wifi", text)
 
     def test_kernel_without_marker_counts_as_having_the_driver(self):
         found, text = self.built_with(b"k", *self.WIFI)
@@ -1256,6 +1263,58 @@ class Image(unittest.TestCase):
                 "--kernel", f"{tmp}/k"])
             with self.assertRaises(make_card.CardError):
                 make_card.build_image(args)
+
+
+class WifiPart(unittest.TestCase):
+    def test_the_driver_is_only_built_when_asked_for(self):
+        self.assertFalse(make_card.wants_driver(card_args()))
+        self.assertFalse(make_card.wants_driver(
+            card_args("--link", "ethernet")))
+        self.assertTrue(make_card.wants_driver(card_args("--with", "wifi")))
+        self.assertTrue(make_card.wants_driver(
+            card_args("--wifi-firmware", "/x")))
+        self.assertTrue(make_card.wants_driver(card_args("--link", "wifi")))
+        self.assertFalse(make_card.wants_driver(
+            card_args("--with", "wifi", "--no-wifi-driver")))
+
+    def test_the_flag_refuses_the_part(self):
+        with self.assertRaises(make_card.CardError):
+            make_card.check_settings(
+                card_args("--with", "wifi", "--no-wifi-driver"))
+
+    def test_missing_tools_are_listed(self):
+        with mock.patch.object(make_card.shutil, "which", return_value=None), \
+                mock.patch.object(make_card, "CIRCLE_SOURCE",
+                                  pathlib.Path("/no/such/circle")):
+            missing = make_card.wifi_missing()
+        text = " ".join(missing)
+        self.assertIn("toolchain", text)
+        self.assertIn("make", text)
+        self.assertIn("Circle sources", text)
+
+    def test_dropping_the_part_clears_the_wifi_settings(self):
+        args = card_args("--with", "wifi", "--wifi-ssid", "n", "--link",
+                         "wifi")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            make_card.drop_wifi(args, "missing make")
+        self.assertFalse(make_card.wants_driver(args))
+        self.assertIsNone(args.wifi_ssid)
+        self.assertEqual(args.link, "auto")
+        self.assertIn("built without Wi-Fi: missing make", err.getvalue())
+
+    def test_a_built_kernel_is_checked_for_the_driver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kernel = pathlib.Path(tmp) / "k.img"
+            kernel.write_bytes(DRIVER_OUT)
+            built = {b: kernel for b in make_card.KERNELS}
+            with mock.patch.object(make_card, "build_kernel",
+                                   return_value=kernel), \
+                    mock.patch.object(make_card, "KERNEL_BUILT", built), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(make_card.CardError):
+                    make_card.choose_kernels(
+                        card_args("--with", "wifi", "--rebuild"))
 
 
 class OptionalParts(unittest.TestCase):

@@ -82,11 +82,15 @@ Jouni Malinen and contributors). The chip driver in `addon/wlan`
 Public License 1.02. GPL version 2 only does not combine with this project's
 GPL version 3 in a distributed binary.
 
-Kernels that include the driver (`make pi-kernels`, and the default of
-`tools/make_card.py`) are for building and running a card yourself, and are
-not to be shared. Kernels to share are built without it: `make
-release-kernels`, or `tools/make_card.py --no-wifi-driver`. Both check the
-result for the driver's symbols and for the marker every kernel carries.
+Kernels that include the driver (`make pi-kernels`, and `tools/make_card.py
+--with wifi` or the installer's Wi-Fi kernel) are for building and running a
+card yourself, and are not to be shared. They are always built on the user's
+machine from this source tree; no prebuilt kernel with the driver is hosted or
+fetched. Kernels to share are built without it: `make release-kernels`, or
+`tools/make_card.py` without `--with wifi`. Both check the result for the
+driver's symbols and for the marker every kernel carries, and
+`tools/check_wifi_driver.py --expect in` checks a locally built Wi-Fi kernel
+before it goes on the card.
 
 The driver's author has been asked to relicense it. His answer is not
 recorded here, so no shared kernel contains the driver. When permission is

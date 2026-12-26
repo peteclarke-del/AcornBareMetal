@@ -137,8 +137,8 @@ The Wi-Fi libraries add about 0.45 MB to each kernel, well inside the
 
 ### Kernels with and without the driver
 
-`make pi-kernels` and `tools/make_card.py` build kernels that include the Wi-Fi
-driver. The chip driver in `addon/wlan` is GPL-2-only (see
+`make pi-kernels` and `tools/make_card.py --with wifi` (also implied by any
+Wi-Fi option) build kernels that include the Wi-Fi driver. The chip driver in `addon/wlan` is GPL-2-only (see
 `docs/third-party.md`), so those kernels, and cards and images made from them,
 are for your own use and are not to be shared. `make_card.py` prints a note
 saying so when it writes one.
@@ -147,7 +147,7 @@ For something to share, leave the driver out:
 
 ```sh
 make release-kernels                 # build/release/kernel8.img, kernel8-rpi4.img, kernel_2712.img
-tools/make_card.py --no-wifi-driver  # a card image built from such kernels
+tools/make_card.py                   # a card image built from such kernels
 ```
 
 `WIFI_DRIVER=0 tools/build_pi_phase0.sh build/circle-pi4` builds one kernel
@@ -160,9 +160,10 @@ Wi-Fi driver built in` or `not built in` at start-up.
 
 A kernel without the driver runs the remote display over Ethernet. With
 `link = wifi` the menu says `Wi-Fi: not in this build`; with `auto` a stored
-Wi-Fi network is ignored. `make_card.py` reads the marker of kernels given
-with `--kernel*`, and asks the Wi-Fi questions and copies the firmware only
-when the driver is in; `--no-wifi-driver` refuses the Wi-Fi options and any
+Wi-Fi network is ignored. `make_card.py` builds kernels without the driver unless `--with wifi` or a
+Wi-Fi option asks for it, reads the marker of kernels given with `--kernel*`,
+and asks the Wi-Fi questions and copies the firmware only when the driver is
+in; `--no-wifi-driver` refuses `--with wifi`, the Wi-Fi options the Wi-Fi options and any
 kernel whose marker says the driver is in. It trusts the marker, so give it
 kernels from `make release-kernels`.
 

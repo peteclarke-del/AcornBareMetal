@@ -291,7 +291,48 @@ def firmware_files(folder: pathlib.Path | None) -> list[tuple[str, pathlib.Path]
 
 GPL2_NOTE = ("note: this image contains Circle's Wi-Fi driver, which is "
              "GPL-2-only code. It is for your own use and is not to be "
-             "shared. --no-wifi-driver builds one that can be shared.")
+             "shared. Kernels without --with wifi can be shared.")
+
+CIRCLE_SOURCE = ROOT / "external" / "circle"
+WIFI_OPTIONS = ("wifi_ssid", "wifi_pass", "wifi_pass_file", "wifi_country",
+                "wifi_firmware")
+
+
+def wants_driver(args: argparse.Namespace) -> bool:
+    """Whether the kernels are to have Circle's Wi-Fi driver: only when the
+    user asked for the wifi part or for any Wi-Fi setting, which needs it."""
+    if args.no_wifi_driver:
+        return False
+    return ("wifi" in args.with_part or args.link == "wifi"
+            or any(getattr(args, key) for key in WIFI_OPTIONS))
+
+
+def wifi_missing() -> list[str]:
+    """What a local build of a kernel with the Wi-Fi driver lacks here."""
+    path = os.environ.get("PATH", "")
+    if TOOLCHAIN.is_dir():
+        path = f"{TOOLCHAIN}{os.pathsep}{path}"
+    missing = []
+    if shutil.which("aarch64-none-elf-gcc", path=path) is None:
+        missing.append("the aarch64-none-elf toolchain (aarch64-none-elf-gcc "
+                       "on PATH, or in ~/aarch64-toolchain/bin)")
+    if shutil.which("make", path=path) is None:
+        missing.append("make")
+    if not (CIRCLE_SOURCE / "Rules.mk").is_file():
+        missing.append("the Circle sources (git submodule update --init)")
+    return missing
+
+
+def drop_wifi(args: argparse.Namespace, why: str) -> None:
+    """Build the card without the Wi-Fi kernel and say why."""
+    print(f"note: no Wi-Fi kernel, the card is built without Wi-Fi: {why}",
+          file=sys.stderr)
+    args.no_wifi_driver = True
+    args.with_part = [p for p in args.with_part if p != "wifi"]
+    for key in WIFI_OPTIONS:
+        setattr(args, key, None)
+    if args.link == "wifi":
+        args.link = "auto"
 
 
 def kernel_has_driver(kernel: pathlib.Path) -> bool:
@@ -358,7 +399,7 @@ def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
              "pi5": args.kernel_pi5}
     chosen = {b: k for b, k in given.items() if k}
     if not chosen:
-        driver = not args.no_wifi_driver
+        driver = wants_driver(args)
         built = KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI
         chosen = {}
         for board in KERNELS:
@@ -369,6 +410,11 @@ def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
                 chosen[board] = built[board]
             else:
                 chosen[board] = build_kernel(board, driver)
+                if driver:
+                    problems = check_wifi_driver.check(chosen[board], "in")
+                    if problems:
+                        raise CardError(f"{chosen[board]}: "
+                                        + "; ".join(problems))
     for board, kernel in chosen.items():
         if not kernel.is_file():
             raise CardError(f"{kernel}: {board} kernel not found")
@@ -620,9 +666,10 @@ def check_settings(args: argparse.Namespace) -> None:
             raise CardError(f"--with-file {spec}: no such file")
     if args.no_wifi_driver and (args.wifi_ssid or args.wifi_pass
                                 or args.wifi_country or args.wifi_firmware
-                                or args.link == "wifi"):
-        raise CardError("--no-wifi-driver cannot be used with the Wi-Fi "
-                        "options")
+                                or args.link == "wifi"
+                                or "wifi" in args.with_part):
+        raise CardError("--no-wifi-driver cannot be used with --with wifi "
+                        "or the Wi-Fi options")
 
 
 # Header pins a fan may use on a Pi 3 or Pi 4, and the Pi 5 fan header. The
@@ -846,8 +893,9 @@ def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
 # Image
 
 def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
-    """The supplicant configuration and the chip firmware with its
-    licences."""
+    """The chip firmware with its licences, and the supplicant
+    configuration when a network was given. Raises CardError when the
+    firmware cannot be had."""
     cache = args.wifi_firmware or wifi_firmware.CACHE
     try:
         wifi_firmware.fetch(cache)
@@ -858,8 +906,10 @@ def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
             f"github.com/{wifi_firmware.REPOSITORY} at commit "
             f"{wifi_firmware.REVISION}; run tools/wifi_firmware.py --cache "
             "DIR and pass DIR with --wifi-firmware") from exc
-    files = [("config/wpa_supplicant.conf", wifi_conf(
-        args.wifi_ssid, args.wifi_pass, args.wifi_country).encode())]
+    files = []
+    if args.wifi_ssid:
+        files.append(("config/wpa_supplicant.conf", wifi_conf(
+            args.wifi_ssid, args.wifi_pass, args.wifi_country).encode()))
     files += [(f"firmware/{n}", d) for n, d in sorted(blobs.items())]
     return files
 
@@ -877,7 +927,13 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
                 raise CardError(f"{kernel}: kernel not found")
         driver = any(kernel_has_driver(k) for k in given)
     else:
-        driver = not args.no_wifi_driver
+        if wants_driver(args) and not args.no_build:
+            missing = wifi_missing() if any(
+                args.rebuild or not kernel_current(b) for b in KERNELS) \
+                else []
+            if missing:
+                drop_wifi(args, "missing " + "; ".join(missing))
+        driver = wants_driver(args)
     roms = find_roms(args)
     if should_prompt(args):
         prompt_settings(args, bootable_machines(roms), wifi=driver)
@@ -953,8 +1009,12 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         print("note: the kernels have no Wi-Fi driver, so Wi-Fi is not set up")
     elif args.wifi_ssid and args.remote == "off":
         print("note: the remote display is off, so Wi-Fi is not set up")
-    elif args.wifi_ssid:
-        files += wifi_card_files(args)
+    elif args.wifi_ssid or "wifi" in args.with_part:
+        try:
+            files += wifi_card_files(args)
+        except CardError as exc:
+            print(f"note: no Wi-Fi firmware on the card, Wi-Fi will not "
+                  f"work: {exc}", file=sys.stderr)
 
     if args.config:
         files.append(("config/acorn.ini", args.config.read_bytes()))

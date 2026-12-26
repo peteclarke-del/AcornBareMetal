@@ -29,11 +29,13 @@ make release-kernels                       # the same three, without the Wi-Fi d
 make qemu-pi4                              # start the Pi 4 image in QEMU's raspi4b
 ```
 
-`make pi-kernels` and `make card` build kernels that include Circle's Wi-Fi
-driver, which is GPL-2-only code (see [Licence](../README.md#licence)). Those kernels and
-any card built from them are for your own use. For a kernel or card to give to
-others, use `make release-kernels` or `tools/make_card.py --no-wifi-driver`;
-both leave the driver out. `make release-kernels` also checks the
+`make pi-kernels` builds kernels that include Circle's Wi-Fi driver, which is
+GPL-2-only code (see [Licence](../README.md#licence)), and so does
+`tools/make_card.py --with wifi`, which builds them on your machine when the
+toolchain is there and says what is missing when it is not. Those kernels and
+any card built from them are for your own use. `make card` and
+`make release-kernels` leave the driver out, so a kernel or card from them can
+be given to others. `make release-kernels` also checks the
 built ELF for the driver's symbols. Every kernel logs
 `network: Wi-Fi driver built in` or `not built in` at start-up.
 

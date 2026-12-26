@@ -205,9 +205,9 @@ make pi-kernels      # kernels for the Pi 3B+, Pi 4 and Pi 5/500
 make qemu-menu       # drive the menu in the Pi image under QEMU
 ```
 
-`make pi-kernels` and `make card` include Circle's Wi-Fi driver, which is
-GPL-2-only, so those kernels are for your own use. `make release-kernels` and
-`make_card.py --no-wifi-driver` leave it out. Every target is described in
+`make pi-kernels` includes Circle's Wi-Fi driver, which is GPL-2-only, so those
+kernels are for your own use. `make card` and `make release-kernels` leave it
+out; `make_card.py --with wifi` builds kernels that have it. Every target is described in
 [docs/development.md](docs/development.md).
 
 ## Documents
