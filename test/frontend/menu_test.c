@@ -1620,11 +1620,60 @@ static void test_rom_index(void)
 
 /* Every page opened from the main page takes the same keys: Enter and Right
  * open it, Left and Backspace go back, Esc closes the menu. */
+static void test_joysticks(void)
+{
+    bbc_joy_live_t live;
+
+    open_menu();
+    choose("Joysticks");
+    CHECK(screen_has("joysticks"));
+    CHECK(go("Joystick 1") && has_row("Joystick 1", "Auto"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_JOYSTICK);
+    CHECK(has_row("Joystick 1", "Off"));
+    CHECK(bbc_menu_config(&menu)->joy.port[0] == BBC_JOY_PORT_OFF);
+    CHECK(menu.running.joy.port[0] == BBC_JOY_PORT_OFF);
+    /* The sources cycle round to where they began. */
+    press(BBC_MENU_KEY_ENTER, 6);
+    CHECK(has_row("Joystick 1", "Off"));
+    CHECK(go("Dead zone") && has_row("Dead zone", "15%"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_JOYSTICK);
+    CHECK(has_row("Dead zone", "20%"));
+    press(BBC_MENU_KEY_ENTER, 6);
+    CHECK(has_row("Dead zone", "0%"));
+    CHECK(go("Invert Y of stick 2"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_JOYSTICK);
+    CHECK(bbc_menu_config(&menu)->joy.map.invert_y[1] == 1);
+    CHECK(go("Fire 2 button") && bbc_menu_config(&menu)->joy.map.fire2 == BBC_PAD_B);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(has_row("Fire 2 button", "x"));
+    CHECK(go("Pad stick") && has_row("Pad stick", "Both"));
+    CHECK(go("Key for up") && has_row("Key for up", "up"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(bbc_menu_config(&menu)->joy.keys.up != BBC_MENU_NONE);
+
+    CHECK(has_row("Pad 1", "not plugged in"));
+    memset(&live, 0, sizeof(live));
+    live.pad[0].present = 1;
+    live.pad[0].lx = 12800;
+    live.pad[0].buttons = 1u << BBC_PAD_A;
+    bbc_menu_set_joy(&menu, &live);
+    CHECK(has_row("Pad 1", "L   50    0  R    0    0  A-----------"));
+
+    CHECK(go("Keys on pad buttons"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(screen_has("pad buttons that press keys"));
+    CHECK(go("start") && has_row("start", "none"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_JOYSTICK);
+    CHECK(bbc_menu_config(&menu)->joy.padkeys.count == 1 &&
+          bbc_menu_config(&menu)->joy.padkeys.key[0].button == BBC_PAD_START);
+    CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 1);
+}
+
 static void test_every_page_keys(void)
 {
     static const char *const k_pages[] = {
         "Machine", "Disc drives", "ROMs and RAM", "Reset",
-        "Display and remote", "Settings management"};
+        "Display and remote", "Joysticks", "Settings management"};
 
     for (size_t i = 0; i < sizeof(k_pages) / sizeof(k_pages[0]); i++) {
         open_menu();
@@ -2078,6 +2127,7 @@ int main(void)
     test_apply_without_scan();
     test_software_folder();
     test_every_page_keys();
+    test_joysticks();
     test_tube_page();
     test_every_page_walk();
     test_slot_image_rules();

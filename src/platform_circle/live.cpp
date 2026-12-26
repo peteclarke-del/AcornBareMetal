@@ -2773,6 +2773,9 @@ static void menu_act(bbc_menu_action_t action)
     case BBC_MENU_KEYBOARD:
         s_config.keyboard = bbc_menu_config(&s_menu)->keyboard;
         break;
+    case BBC_MENU_JOYSTICK:
+        s_config.joy = bbc_menu_config(&s_menu)->joy;
+        break;
     case BBC_MENU_STATUSBAR:
         s_config.statusbar = bbc_menu_config(&s_menu)->statusbar;
         display_options();
@@ -3731,6 +3734,18 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
         if (s_menu_open && fields % REMOTE_INFO_FIELDS == 0u) {
             remote_info();
+        }
+        if (s_menu_open) {
+            bbc_joy_live_t live;
+
+            memset(&live, 0, sizeof(live));
+            for (unsigned i = 0; i < 2; i++) {
+                (void)pads_poll(i, &live.pad[i]);
+            }
+            if (memcmp(&live, &s_menu.joy_live, sizeof(live)) != 0) {
+                bbc_menu_set_joy(&s_menu, &live);
+                s_menu_dirty = 1;
+            }
         }
         if (s_menu_open) {
             /* The machine stands still and the sound is silent. */

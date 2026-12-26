@@ -209,6 +209,20 @@ unsigned bbc_joy_usage_find(const char *name)
     return 0;
 }
 
+unsigned bbc_joy_usage_next(unsigned usage)
+{
+    char buf[BBC_JOY_NAME_MAX];
+
+    for (unsigned u = usage + 1u; u < 256u; u++)
+    {
+        if (bbc_joy_usage_name(u, buf) != NULL)
+        {
+            return u;
+        }
+    }
+    return 0;
+}
+
 int bbc_joy_padkeys_set(bbc_joy_padkeys_t *p, int button, unsigned usage)
 {
     for (int i = 0; i < p->count; i++)

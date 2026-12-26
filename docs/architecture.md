@@ -1172,7 +1172,7 @@ paused machine; F11 or Escape closes it. The menu logic
 80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It has the
 look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
-ROMs and RAM, Expansions, Reset, Display and remote, Settings management),
+ROMs and RAM, Expansions, Reset, Display and remote, Joysticks, Settings management),
 each built row by row on demand, with a framed message box for errors. Up
 and Down wrap, Left or Backspace goes up a page, Esc or F11 closes the menu.
 Settings management saves the settings, loads the saved ones or restores the
@@ -1348,7 +1348,10 @@ of stick or d-pad, the per-port inversion and the two fire buttons. A
 keyboard joystick is six USB usages (cursor keys, right Ctrl and right Alt by
 default; modifiers are usages 0xE0 to 0xE7). `bbc_joy_keys_strip()` removes
 them from a report so they do not also press matrix keys. The module has no
-hardware code and is covered by `test/frontend/joy_test.c`.
+hardware code and is covered by `test/frontend/joy_test.c`. The Joysticks
+page (`PAGE_JOYSTICKS`, with `PAGE_PADKEYS` under it) edits `config.joy`; the
+`BBC_MENU_JOYSTICK` action makes the live loop copy it, and the live loop
+feeds the pads' state to `bbc_menu_set_joy()` while the menu is open.
 
 **Boot screen.** `src/platform_circle/boot_screen.cpp` draws the owl
 (`src/frontend/owl.png`, dark ink on a transparent background; the build

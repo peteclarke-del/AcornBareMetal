@@ -89,6 +89,9 @@ typedef enum
     BBC_MENU_TAPE_REWIND,
     /* Make an empty tape and put it in the deck. */
     BBC_MENU_TAPE_NEW,
+    /* A joystick setting changed: bbc_menu_config()->joy. It applies at
+     * once. */
+    BBC_MENU_JOYSTICK,
     /* Write bbc_menu_config() to the card. */
     BBC_MENU_SAVE,
     /* Read the saved settings and give them to bbc_menu_replace_edit(). */
@@ -130,6 +133,12 @@ typedef struct
     uint8_t is_dir;
 } bbc_menu_entry_t;
 
+/* The pads as last read, for the Joysticks page's live lines. */
+typedef struct
+{
+    bbc_pad_t pad[2];
+} bbc_joy_live_t;
+
 typedef struct
 {
     bbc_config_t running;
@@ -165,6 +174,7 @@ typedef struct
     char remote_info[BBC_MENU_COLS + 1];
     char control_info[BBC_MENU_COLS + 1];
     char board_info[BBC_MENU_COLS + 1];
+    bbc_joy_live_t joy_live;
     bbc_host_t host;
     bbc_menu_list_fn list;
     void *list_context;
@@ -232,6 +242,8 @@ const char *bbc_menu_take_log(bbc_menu_t *menu);
  * "On  10.0.2.15:5900" or "On  waiting for network". It is kept until
  * changed. */
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text);
+/* The pads' state, shown live while the Joysticks page is open. */
+void bbc_menu_set_joy(bbc_menu_t *menu, const bbc_joy_live_t *live);
 /* The control port's state line, shown under its switch. */
 void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text);
 /* A line about the host board for the foot of the main page, such as

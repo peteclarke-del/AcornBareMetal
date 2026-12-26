@@ -29,6 +29,8 @@ enum
     PAGE_BOARD,
     PAGE_NOTICES,
     PAGE_HARDDISC,
+    PAGE_JOYSTICKS,
+    PAGE_PADKEYS,
     PAGE_COUNT
 };
 
@@ -86,6 +88,13 @@ enum
     I_HD_ATTACH,     /* arg is the unit */
     I_MUSIC5000,
     I_BEEBSID,
+    I_JOY_PORT,   /* arg is the port */
+    I_JOY_SOURCE,
+    I_JOY_DEADZONE,
+    I_JOY_INVERT, /* arg is port * 2 + axis */
+    I_JOY_FIRE,   /* arg is 0 or 1 */
+    I_JOY_KEY,    /* arg is the key's index in bbc_joy_keys_t */
+    I_PADKEY,     /* arg is the pad button */
     I_OPEN = 100
 };
 
@@ -273,6 +282,9 @@ static void set_row(row_t *r, row_kind_t kind, const char *label,
 
 static void main_row(const bbc_menu_t *menu, int i, row_t *r);
 static void notice_row(const bbc_menu_t *menu, int i, row_t *r);
+static void joy_row(const bbc_menu_t *menu, int i, row_t *r);
+static void joy_change(bbc_menu_t *menu, const row_t *r);
+static void padkey_row(const bbc_menu_t *menu, int i, row_t *r);
 static void harddisc_row(const bbc_menu_t *menu, int i, row_t *r);
 static void machine_row(const bbc_menu_t *menu, int i, row_t *r);
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -310,14 +322,17 @@ static void board_row(const bbc_menu_t *menu, int i, row_t *r);
 /* Rows on the pages built from a fixed list. */
 enum
 {
-    MAIN_ROWS = 8,
+    MAIN_ROWS = 9,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
     DRIVES_ROWS = 20,
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 11,
-    SETTINGS_ROWS = 3
+    SETTINGS_ROWS = 3,
+    /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
+     * the pad key list, then one live line per pad. */
+    JOY_ROWS = 2 + 2 + 4 + 2 + 6 + 1 + 2
 };
 
 static int page_count(const bbc_menu_t *menu)
@@ -355,6 +370,10 @@ static int page_count(const bbc_menu_t *menu)
         return BBC_NOTICE_KINDS;
     case PAGE_HARDDISC:
         return BBC_CONFIG_HD_UNITS;
+    case PAGE_JOYSTICKS:
+        return JOY_ROWS;
+    case PAGE_PADKEYS:
+        return BBC_PAD_BUTTONS;
     default:
         return MAIN_ROWS;
     }
@@ -407,6 +426,12 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_HARDDISC:
         harddisc_row(menu, i, r);
+        break;
+    case PAGE_JOYSTICKS:
+        joy_row(menu, i, r);
+        break;
+    case PAGE_PADKEYS:
+        padkey_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -2110,6 +2135,15 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->running.notice = menu->edit.notice;
         return BBC_MENU_NOTICES;
     }
+    case I_JOY_PORT:
+    case I_JOY_SOURCE:
+    case I_JOY_DEADZONE:
+    case I_JOY_INVERT:
+    case I_JOY_FIRE:
+    case I_JOY_KEY:
+    case I_PADKEY:
+        joy_change(menu, r);
+        return BBC_MENU_JOYSTICK;
     case I_KEYBOARD:
         menu->edit.keyboard = !menu->edit.keyboard;
         menu->running.keyboard = menu->edit.keyboard;
@@ -2310,6 +2344,9 @@ static void main_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case 6:
         open_row(r, "Display and remote", "", PAGE_DISPLAY, 1);
+        break;
+    case 7:
+        open_row(r, "Joysticks", "", PAGE_JOYSTICKS, 1);
         break;
     default:
         open_row(r, "Settings management", "", PAGE_SETTINGS, 1);
@@ -3757,13 +3794,211 @@ static void draw_row(bbc_menu_t *menu, int screen, const row_t *r, int selected)
     put_value(menu, screen, VALUE_COL, r->value);
 }
 
+static const char *const k_joy_port_src[] = {"Auto",  "Off",  "Pad 1",
+                                             "Pad 2", "Keys", "Remote"};
+static const char *const k_joy_source[] = {"Left stick", "D-pad", "Both"};
+static const char *const k_joy_key_what[] = {"Key for up",    "Key for down",
+                                             "Key for left",  "Key for right",
+                                             "Key for fire 1", "Key for fire 2"};
+
+static uint8_t *joy_key_slot(bbc_config_joy_t *j, int n)
+{
+    uint8_t *k[6] = {&j->keys.up,   &j->keys.down, &j->keys.left,
+                     &j->keys.right, &j->keys.fire, &j->keys.fire2};
+
+    return k[n];
+}
+
+/* The key's name, or "none" for no key. */
+static void usage_text(char *out, size_t cap, unsigned usage)
+{
+    char buf[BBC_JOY_NAME_MAX];
+    const char *n = usage != 0u ? bbc_joy_usage_name(usage, buf) : NULL;
+
+    set_text(out, cap, n != NULL ? n : "none");
+}
+
+static void joy_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    static const char *const k_axis[] = {"Invert X of stick 1",
+                                         "Invert Y of stick 1",
+                                         "Invert X of stick 2",
+                                         "Invert Y of stick 2"};
+    const bbc_config_joy_t *j = &menu->edit.joy;
+    char text[BBC_MENU_COLS + 1];
+
+    if (i < 2)
+    {
+        (void)bbc_snprintf(text, sizeof(text), "Joystick %d", i + 1);
+        set_row(r, ROW_ITEM, text, k_joy_port_src[j->port[i]]);
+        r->id = I_JOY_PORT;
+        r->arg = i;
+    }
+    else if (i == 2)
+    {
+        set_row(r, ROW_ITEM, "Pad stick", k_joy_source[j->map.source]);
+        r->id = I_JOY_SOURCE;
+    }
+    else if (i == 3)
+    {
+        (void)bbc_snprintf(text, sizeof(text), "%u%%", j->map.deadzone);
+        set_row(r, ROW_ITEM, "Dead zone", text);
+        r->id = I_JOY_DEADZONE;
+    }
+    else if (i < 8)
+    {
+        int n = i - 4;
+
+        set_row(r, ROW_TOGGLE, k_axis[n], "");
+        r->id = I_JOY_INVERT;
+        r->arg = n;
+        r->on = n % 2 == 0 ? j->map.invert_x[n / 2] : j->map.invert_y[n / 2];
+    }
+    else if (i < 10)
+    {
+        (void)bbc_snprintf(text, sizeof(text), "Fire %d button", i - 7);
+        set_row(r, ROW_ITEM, text,
+                bbc_joy_button_name(i == 8 ? j->map.fire1 : j->map.fire2));
+        r->id = I_JOY_FIRE;
+        r->arg = i - 8;
+    }
+    else if (i < 16)
+    {
+        usage_text(text, sizeof(text),
+                   *joy_key_slot((bbc_config_joy_t *)j, i - 10));
+        set_row(r, ROW_ITEM, k_joy_key_what[i - 10], text);
+        r->id = I_JOY_KEY;
+        r->arg = i - 10;
+    }
+    else if (i == 16)
+    {
+        open_row(r, "Keys on pad buttons", "", PAGE_PADKEYS, 1);
+    }
+    else
+    {
+        const bbc_pad_t *p = &menu->joy_live.pad[i - 17];
+
+        (void)bbc_snprintf(text, sizeof(text), "Pad %d", i - 16);
+        set_row(r, ROW_ITEM, text, "");
+        r->enabled = 0;
+        if (p->present)
+        {
+            size_t at;
+
+            (void)bbc_snprintf(r->value, sizeof(r->value),
+                               "L %4d %4d  R %4d %4d  ", p->lx / 256,
+                               p->ly / 256, p->rx / 256, p->ry / 256);
+            at = strlen(r->value);
+            for (int b = 0; b < BBC_PAD_BUTTONS && at + 1 < sizeof(r->value);
+                 b++)
+            {
+                const char *n = bbc_joy_button_name(b);
+
+                r->value[at++] = (p->buttons >> b) & 1u ? (char)(n[0] & ~0x20)
+                                                       : '-';
+            }
+            r->value[at] = '\0';
+        }
+        else
+        {
+            set_text(r->value, sizeof(r->value), "not plugged in");
+        }
+    }
+}
+
+static void padkey_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    char text[BBC_MENU_COLS + 1];
+    unsigned usage = 0;
+
+    for (int n = 0; n < menu->edit.joy.padkeys.count; n++)
+    {
+        if (menu->edit.joy.padkeys.key[n].button == i)
+        {
+            usage = menu->edit.joy.padkeys.key[n].usage;
+        }
+    }
+    usage_text(text, sizeof(text), usage);
+    set_row(r, ROW_ITEM, bbc_joy_button_name(i), text);
+    r->id = I_PADKEY;
+    r->arg = i;
+}
+
+/* Enter on a joystick row steps its value to the next one; the menu has no
+ * left and right to adjust with. */
+static void joy_change(bbc_menu_t *menu, const row_t *r)
+{
+    bbc_config_joy_t *j = &menu->edit.joy;
+
+    switch (r->id)
+    {
+    case I_JOY_PORT:
+        j->port[r->arg] = (bbc_joy_port_src_t)((j->port[r->arg] + 1) %
+                                               (int)(sizeof(k_joy_port_src) /
+                                                     sizeof(k_joy_port_src[0])));
+        break;
+    case I_JOY_SOURCE:
+        j->map.source = (bbc_joy_source_t)((j->map.source + 1) % 3);
+        break;
+    case I_JOY_DEADZONE:
+        j->map.deadzone = j->map.deadzone >= 50u ? 0u : j->map.deadzone + 5u;
+        break;
+    case I_JOY_INVERT:
+        if (r->arg % 2 == 0)
+        {
+            j->map.invert_x[r->arg / 2] = !j->map.invert_x[r->arg / 2];
+        }
+        else
+        {
+            j->map.invert_y[r->arg / 2] = !j->map.invert_y[r->arg / 2];
+        }
+        break;
+    case I_JOY_FIRE:
+    {
+        int *b = r->arg == 0 ? &j->map.fire1 : &j->map.fire2;
+
+        *b = (*b + 1) % BBC_PAD_BUTTONS;
+        break;
+    }
+    case I_JOY_KEY:
+    {
+        uint8_t *k = joy_key_slot(j, r->arg);
+
+        *k = (uint8_t)bbc_joy_usage_next(*k);
+        break;
+    }
+    default:
+    {
+        unsigned usage = 0;
+
+        for (int n = 0; n < j->padkeys.count; n++)
+        {
+            if (j->padkeys.key[n].button == r->arg)
+            {
+                usage = j->padkeys.key[n].usage;
+            }
+        }
+        (void)bbc_joy_padkeys_set(&j->padkeys, r->arg,
+                                  bbc_joy_usage_next(usage));
+        break;
+    }
+    }
+    menu->running.joy = *j;
+}
+
+void bbc_menu_set_joy(bbc_menu_t *menu, const bbc_joy_live_t *live)
+{
+    menu->joy_live = *live;
+}
+
 static const char *page_title(const bbc_menu_t *menu)
 {
     static const char *const k_titles[PAGE_COUNT] = {
         "main menu",  "machine", "disc drives",        "ROMs and RAM",
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", "",
-        "add a RAM board", "RAM board", "notices", "hard disc images"};
+        "add a RAM board", "RAM board", "notices", "hard disc images",
+        "joysticks", "pad buttons that press keys"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {

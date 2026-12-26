@@ -86,6 +86,10 @@ const char *bbc_joy_usage_name(unsigned usage, char *buf);
 /* The usage a name stands for, or 0. */
 unsigned bbc_joy_usage_find(const char *name);
 
+/* The next key after usage in a cycle of the named keys, and 0 (no key)
+ * between the end and the start. */
+unsigned bbc_joy_usage_next(unsigned usage);
+
 /* The stick the keys held in a boot-protocol report make. */
 void bbc_joy_keys_stick(const bbc_joy_keys_t *k, const uint8_t keys[6],
                         uint8_t modifiers, joy_stick_t *out);

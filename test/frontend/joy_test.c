@@ -39,6 +39,17 @@ static void test_key_names(void)
     CHECK(bbc_joy_usage_find("RCtrl") == 0xE4);
     CHECK(bbc_joy_usage_find("up") == 0x52 && bbc_joy_usage_find("z") == 0x1D);
     CHECK(bbc_joy_usage_find("f10") == 0x43);
+    {
+        unsigned u = 0, n = 0;
+
+        /* The cycle visits each named key once and ends at no key. */
+        do {
+            u = bbc_joy_usage_next(u);
+            n++;
+        } while (u != 0 && n < 300);
+        CHECK(n > 50 && n < 300);
+        CHECK(bbc_joy_usage_next(0) == 0x04);
+    }
     CHECK(bbc_joy_usage_find("nothing") == 0 && bbc_joy_usage_find("") == 0);
     for (unsigned u = 1; u < 256u; u++)
     {

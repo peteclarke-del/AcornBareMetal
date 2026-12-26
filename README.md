@@ -27,7 +27,7 @@ on real hardware; see [Supported boards](#supported-boards).
 | RAM options | 16 or 32 KB, sideways RAM boards | 64 KB or B+128, boards | built in, cartridges | RAM boards, Plus 1, cartridges |
 | Printer, user port, RS423 | yes | yes | yes | printer through the Plus 1 |
 | Tube second processor | 65C02, Z80, 6809, ARM2; needs a DFS ROM with the host code | the same | the same and 65C102, 80186; internal or external | 65C02, Z80, 6809, ARM2, with the AP5 and a Plus 1 ROM that has the host code |
-| Analogue port | uPD7002 ADC at &FEC0, two sticks, fire on PB4 and PB5 | the same | ADC at &FE18 | Plus 1 ADC, idle; First Byte interface at &FCC0 |
+| Analogue port | uPD7002 ADC at &FEC0, two sticks, fire on PB4 and PB5 | the same | ADC at &FE18 | Plus 1 ADC; First Byte interface at &FCC0 |
 | 1 MHz bus | JIM RAM, BeebSID, Music 5000, ADFS hard disc | the same | the same | the same, behind the AP5 |
 
 Common to all four:
@@ -40,6 +40,9 @@ Common to all four:
 - Disc images are mounted from the SD card and written back after changes.
 - The F11 menu picks the machine, ROMs, RAM, drives, expansions and display
   options, and saves them to `config/acorn.ini`.
+- USB gamepads and keyboard keys as joysticks, set on the Joysticks page of
+  the menu and in the `[joystick]` section; see the
+  [user guide](docs/user-guide.md#joysticks).
 - A VNC remote display over Ethernet or Wi-Fi, with keyboard and pasted text.
 - A password-protected control port for debugging, a command line client and a
   VS Code debugger extension.
@@ -175,7 +178,7 @@ Not built, or not proven:
   Pi 400, Pi 5, Pi 500 and Zero 2 W have not been tried.
 - The Pi 5 and 500 may not give 50 Hz: Circle cannot yet set the display mode
   there, so the picture can follow the display's own refresh rate.
-- The HDMI picture is the only video output. GPIO video, 15 kHz RGB for a
+- The HDMI picture is the only video output. GPIO video and 15 kHz RGB for a
   CRT are not built.
 - Wi-Fi needs a kernel built with Circle's driver. Release kernels leave it
   out (see [Licence](#licence)), so they use Ethernet.
@@ -185,30 +188,6 @@ Not built, or not proven:
   field while a recording plays.
 - Tapes save to UEF only, and the later second processors are not built (see
   [Planned](#planned)).
-
-### Joysticks
-
-USB gamepads (Circle's standard, PS3, PS4, Xbox 360 and One, 8BitDo and
-Switch Pro drivers) drive the BBC's analogue port and the Electron's Plus 1 or
-First Byte interface. A port takes its stick from a pad, from the keyboard, or
-from nothing. Nothing here has been tried on real hardware: no pad has been
-connected to a Pi, and QEMU has no gamepad to plug in.
-
-The `[joystick]` section of `config/acorn.ini` sets:
-
-| Key | Meaning |
-| --- | --- |
-| `joy1`, `joy2` | `auto` (the first pad on port 1, the second on port 2), `off`, `pad1`, `pad2`, `keys` or `remote` |
-| `source` | `stick`, `dpad` or `both` (the d-pad wins while it is pressed) |
-| `deadzone` | 0 to 50 percent of the travel, default 15; the rest is stretched over the full range |
-| `invert_x1`, `invert_y1`, `invert_x2`, `invert_y2` | `on` or `off` |
-| `fire1`, `fire2` | the pad button for each fire button: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `back`, `start`, `l3`, `r3` or `none` (default `a` and `b`) |
-| `keys` | the keyboard joystick as six key names for up, down, left, right, fire and fire 2, default `up,down,left,right,rctrl,ralt` |
-| `padkey` | `button key`: a pad button that presses a keyboard key (for example `padkey = x space`); one line per button, up to 12, and `padkey = x none` takes one out. Keys are named as for `keys` |
-
-The BBC analogue port has only one fire button per stick, so `fire2` only
-matters to the Electron's First Byte interface. Keys that make up a
-keyboard joystick do not also press matrix keys.
 
 ## Building and testing
 
