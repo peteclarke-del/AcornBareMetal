@@ -88,6 +88,70 @@ static void test_every_mode(void)
     }
 }
 
+/* The slot sizes the presenter derives from the font (8 x 16 cells, a
+ * 12 character reading) and the scale it draws at: the picture is never
+ * touched and no overlay falls onto it where a margin could hold it. */
+static void test_presenter_sizes(void)
+{
+    for (unsigned s = 0; s < sizeof(screens) / sizeof(screens[0]); s++)
+    {
+        const screen_t *sc = &screens[s];
+
+        for (unsigned m = 0; m < BBC_PICTURE_COUNT; m++)
+        {
+            for (int bar = 0; bar < 2; bar++)
+            {
+                bbc_scale_plan_t plan;
+                bbc_statusbar_layout_t bl;
+                bbc_layout_t l;
+                unsigned scale, cw, ch, nh;
+
+                bbc_scale_plan(m, 640, 256, 2, sc->w, sc->h, MAXW, &plan);
+                if (bar && !bbc_statusbar_layout(sc->w, sc->h, &plan, &bl))
+                {
+                    continue;
+                }
+                scale = plan.scale_x != 0u
+                            ? plan.scale_x
+                            : (plan.out_w / 640u > 1u ? plan.out_w / 640u
+                                                      : 1u);
+                bbc_layout_counter_slot(12u, 8u, 16u, scale, &cw, &ch);
+                nh = bbc_layout_notice_slot(16u, scale);
+                bbc_layout_make(sc->w, sc->h, &plan, bar ? &bl : NULL, cw,
+                                ch, nh, &l);
+                CHECK(l.counter.w == cw && l.counter.h == ch);
+                CHECK(l.notice.h == nh);
+                CHECK(inside(&l.counter, &l.surround));
+                CHECK(inside(&l.notice, &l.surround));
+                CHECK(!bbc_layout_meets(&l.counter, &l.bar));
+                CHECK(!bbc_layout_meets(&l.notice, &l.bar));
+                if (!l.counter_over_picture)
+                {
+                    CHECK(!bbc_layout_meets(&l.counter, &l.picture));
+                }
+                if (!l.notice_over_picture)
+                {
+                    CHECK(!bbc_layout_meets(&l.notice, &l.picture));
+                }
+                /* A 4:3 picture leaves side margins on any wide screen,
+                 * which hold the counter. Its rows above and below hold
+                 * the notice at 720p; at 1080p the 2x text needs more than
+                 * the 28 rows each side, so the notice falls back onto the
+                 * picture. */
+                if (m == BBC_PICTURE_4_3 && sc->w >= 1280u)
+                {
+                    CHECK(!l.counter_over_picture);
+                    CHECK(l.notice_over_picture == (sc->h == 1080u));
+                }
+                if (m == BBC_PICTURE_4_3 && sc->h == 720u)
+                {
+                    CHECK(!l.notice_over_picture);
+                }
+            }
+        }
+    }
+}
+
 static void test_margins(void)
 {
     bbc_scale_plan_t plan;
@@ -158,6 +222,7 @@ static void test_none(void)
 int main(void)
 {
     test_every_mode();
+    test_presenter_sizes();
     test_margins();
     test_top_margin_only();
     test_remote_fallback();

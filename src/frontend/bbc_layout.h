@@ -37,6 +37,13 @@ void bbc_layout_make(unsigned dst_w, unsigned dst_h,
                      unsigned counter_h, unsigned notice_h,
                      bbc_layout_t *out);
 
+/* Slot sizes for text drawn in cells of cell_w x cell_h at the given scale:
+ * the panel (text plus a 2 pixel border each side) and the margin the
+ * drawing leaves. A counter slot holds chars characters. */
+void bbc_layout_counter_slot(unsigned chars, unsigned cell_w, unsigned cell_h,
+                             unsigned scale, unsigned *w, unsigned *h);
+unsigned bbc_layout_notice_slot(unsigned cell_h, unsigned scale);
+
 /* Whether two rectangles share a pixel; an empty one shares none. */
 int bbc_layout_meets(const bbc_fps_rect_t *a, const bbc_fps_rect_t *b);
 

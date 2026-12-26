@@ -1476,7 +1476,8 @@ takes the top right of the screen beside the picture, else the top margin
 on the picture's right edge. The notice takes the margin between the
 picture and the bar (or the screen's bottom), else the top margin when the
 counter is not there. Only when no margin is big enough does an overlay
-fall back onto the picture (the counter on its top right corner, the notice
+fall back onto the picture (at 1080p the 2x notice does not fit the 28 rows
+round a 2x picture; the counter on its top right corner, the notice
 on its bottom rows, never over the bar); the presenter then leaves that
 area out of the frame copy, so it does not flicker. A slot that an overlay
 has left is cleared to black. The layout also names a `surround` rectangle,

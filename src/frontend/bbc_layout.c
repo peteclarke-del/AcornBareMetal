@@ -100,3 +100,21 @@ void bbc_layout_make(unsigned dst_w, unsigned dst_h,
     place_counter(dst_w, &out->picture, counter_w, counter_h, out);
     place_notice(&out->picture, floor_y, notice_h, out);
 }
+
+void bbc_layout_counter_slot(unsigned chars, unsigned cell_w, unsigned cell_h,
+                             unsigned scale, unsigned *w, unsigned *h)
+{
+    unsigned sc = scale != 0u ? scale : 1u;
+
+    *w = (chars * cell_w + 4u) * sc + 4u * sc;
+    *h = (cell_h + 4u) * sc + 4u * sc;
+}
+
+unsigned bbc_layout_notice_slot(unsigned cell_h, unsigned scale)
+{
+    unsigned w;
+    unsigned h;
+
+    bbc_layout_counter_slot(0u, 0u, cell_h, scale, &w, &h);
+    return h;
+}

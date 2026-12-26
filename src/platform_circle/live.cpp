@@ -3556,12 +3556,11 @@ public:
 
         /* Slots are the drawn panel plus the margin the drawing leaves. */
         if (fps != nullptr) {
-            counter_w = ((unsigned)strlen(fps->text) * style.cell_w + 4u) *
-                            sc + 4u * sc;
-            counter_h = (style.cell_h + 4u) * sc + 4u * sc;
+            bbc_layout_counter_slot((unsigned)strlen(fps->text), style.cell_w,
+                                    style.cell_h, sc, &counter_w, &counter_h);
         }
         if (toast != nullptr) {
-            notice_h = (style.cell_h + 4u) * sc + 4u * sc;
+            notice_h = bbc_layout_notice_slot(style.cell_h, sc);
         }
         bbc_layout_make(width, height, &plan, bar != nullptr ? &bl : nullptr,
                         counter_w, counter_h, notice_h, &lay);
