@@ -1,0 +1,173 @@
+#include "bbc_joy.h"
+
+#include <stddef.h>
+#include <string.h>
+
+static const char *const k_button_names[BBC_PAD_BUTTONS] = {
+    "a", "b", "x", "y", "lb", "rb", "lt", "rt", "back", "start", "l3", "r3"};
+
+void bbc_joy_config_defaults(bbc_joy_config_t *c)
+{
+    memset(c, 0, sizeof(*c));
+    c->deadzone = 15;
+    c->source = BBC_JOY_SRC_BOTH;
+    c->fire1 = BBC_PAD_A;
+    c->fire2 = BBC_PAD_B;
+}
+
+int bbc_joy_button_find(const char *name)
+{
+    for (int i = 0; i < BBC_PAD_BUTTONS; i++)
+    {
+        const char *a = name;
+        const char *b = k_button_names[i];
+
+        while (*a != '\0' && *b != '\0' &&
+               (*a | 0x20) == *b)
+        {
+            a++;
+            b++;
+        }
+        if (*a == '\0' && *b == '\0')
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+const char *bbc_joy_button_name(int button)
+{
+    return button >= 0 && button < BBC_PAD_BUTTONS ? k_button_names[button]
+                                                   : NULL;
+}
+
+/* Past the dead zone the travel left is spread over the whole range. */
+static int axis(int v, unsigned deadzone)
+{
+    int dz = (int)(32767u * deadzone / 100u);
+    int mag = v < 0 ? -v : v;
+
+    if (mag <= dz)
+    {
+        return 0;
+    }
+    mag = (int)((int64_t)(mag - dz) * 32767 / (32767 - dz));
+    mag = mag > 32767 ? 32767 : mag;
+    return v < 0 ? -mag : mag;
+}
+
+static int16_t flip(int v, int invert)
+{
+    v = invert != 0 ? -v : v;
+    return (int16_t)(v > 32767 ? 32767 : v);
+}
+
+void bbc_joy_stick_from_pad(const bbc_joy_config_t *c, int port,
+                            const bbc_pad_t *pad, joy_stick_t *out)
+{
+    int x = 0;
+    int y = 0;
+    int p = port != 0 ? 1 : 0;
+
+    out->buttons = 0;
+    if (pad == NULL || pad->present == 0)
+    {
+        out->x = 0;
+        out->y = 0;
+        return;
+    }
+    if (c->source != BBC_JOY_SRC_DPAD)
+    {
+        x = axis(pad->lx, c->deadzone);
+        y = axis(pad->ly, c->deadzone);
+    }
+    if (c->source != BBC_JOY_SRC_STICK && pad->hat != 0u)
+    {
+        x = (pad->hat & BBC_PAD_HAT_RIGHT) != 0u ? 32767
+            : (pad->hat & BBC_PAD_HAT_LEFT) != 0u ? -32768 : x;
+        y = (pad->hat & BBC_PAD_HAT_DOWN) != 0u ? 32767
+            : (pad->hat & BBC_PAD_HAT_UP) != 0u ? -32768 : y;
+    }
+    out->x = flip(x, c->invert_x[p]);
+    out->y = flip(y, c->invert_y[p]);
+    if (c->fire1 >= 0 && (pad->buttons & (1u << c->fire1)) != 0u)
+    {
+        out->buttons |= JOY_FIRE1;
+    }
+    if (c->fire2 >= 0 && (pad->buttons & (1u << c->fire2)) != 0u)
+    {
+        out->buttons |= JOY_FIRE2;
+    }
+}
+
+void bbc_joy_keys_defaults(bbc_joy_keys_t *k)
+{
+    k->up = 0x52;
+    k->down = 0x51;
+    k->left = 0x50;
+    k->right = 0x4F;
+    k->fire = 0xE4;     /* right Ctrl */
+    k->fire2 = 0xE6;    /* right Alt */
+}
+
+static int held(const uint8_t keys[6], uint8_t modifiers, uint8_t usage)
+{
+    if (usage == 0u)
+    {
+        return 0;
+    }
+    if (usage >= 0xE0u && usage <= 0xE7u)
+    {
+        return (modifiers & (1u << (usage - 0xE0u))) != 0u;
+    }
+    for (int i = 0; i < 6; i++)
+    {
+        if (keys[i] == usage)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Opposite keys together cancel. */
+static int16_t direction(int negative, int positive)
+{
+    return negative == positive ? 0 : (int16_t)(positive != 0 ? 32767 : -32768);
+}
+
+void bbc_joy_keys_stick(const bbc_joy_keys_t *k, const uint8_t keys[6],
+                        uint8_t modifiers, joy_stick_t *out)
+{
+    out->x = direction(held(keys, modifiers, k->left),
+                       held(keys, modifiers, k->right));
+    out->y = direction(held(keys, modifiers, k->up),
+                       held(keys, modifiers, k->down));
+    out->buttons = (uint8_t)((held(keys, modifiers, k->fire) ? JOY_FIRE1 : 0u) |
+                             (held(keys, modifiers, k->fire2) ? JOY_FIRE2
+                                                              : 0u));
+}
+
+void bbc_joy_keys_strip(const bbc_joy_keys_t *k, uint8_t keys[6],
+                        uint8_t *modifiers)
+{
+    const uint8_t bound[6] = {k->up, k->down, k->left, k->right, k->fire,
+                              k->fire2};
+
+    for (int b = 0; b < 6; b++)
+    {
+        if (bound[b] >= 0xE0u && bound[b] <= 0xE7u)
+        {
+            *modifiers &= (uint8_t)~(1u << (bound[b] - 0xE0u));
+            continue;
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            if (bound[b] != 0u && keys[i] == bound[b])
+            {
+                keys[i] = 0;
+            }
+        }
+    }
+}

@@ -1339,6 +1339,17 @@ fills. While it is open the presenter, counter and toasts are skipped and every 
 first new press closes it. Held keys are released on opening and ignored on
 closing, as for the menu.
 
+**Joysticks.** `src/frontend/bbc_joy.c` turns host input into the
+`joy_stick_t` the machines take (`acorn_machine_set_stick`). The platform
+normalises a pad into a `bbc_pad_t` (left stick, right stick, d-pad bits and
+buttons by number); `bbc_joy_stick_from_pad()` then applies the dead zone,
+which is cut off and the rest rescaled so full travel stays full, the choice
+of stick or d-pad, the per-port inversion and the two fire buttons. A
+keyboard joystick is six USB usages (cursor keys, right Ctrl and right Alt by
+default; modifiers are usages 0xE0 to 0xE7). `bbc_joy_keys_strip()` removes
+them from a report so they do not also press matrix keys. The module has no
+hardware code and is covered by `test/frontend/joy_test.c`.
+
 **Boot screen.** `src/platform_circle/boot_screen.cpp` draws the owl
 (`src/frontend/owl.png`, dark ink on a transparent background; the build
 runs `tools/owl_to_c.py`, which crops it to its ink, scales it to 600 lines

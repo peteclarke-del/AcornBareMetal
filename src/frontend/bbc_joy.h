@@ -1,0 +1,90 @@
+#ifndef BBC_JOY_H
+#define BBC_JOY_H
+
+/* Joysticks from the host: a gamepad's stick or d-pad, or keys. The platform
+ * normalises each pad into a bbc_pad_t; everything here is portable. */
+
+#include <stdint.h>
+
+#include "joy.h"
+
+/* Normalised pad buttons: bit numbers in bbc_pad_t.buttons. */
+enum
+{
+    BBC_PAD_A,
+    BBC_PAD_B,
+    BBC_PAD_X,
+    BBC_PAD_Y,
+    BBC_PAD_LB,
+    BBC_PAD_RB,
+    BBC_PAD_LT,
+    BBC_PAD_RT,
+    BBC_PAD_BACK,
+    BBC_PAD_START,
+    BBC_PAD_L3,
+    BBC_PAD_R3,
+    BBC_PAD_BUTTONS
+};
+
+#define BBC_PAD_HAT_UP 0x01u
+#define BBC_PAD_HAT_DOWN 0x02u
+#define BBC_PAD_HAT_LEFT 0x04u
+#define BBC_PAD_HAT_RIGHT 0x08u
+
+/* One pad as last reported. Axes run -32768..32767 with 0 at the centre, right
+ * and down positive; hat is the d-pad as BBC_PAD_HAT_ bits. */
+typedef struct
+{
+    int16_t lx, ly, rx, ry;
+    uint32_t buttons;
+    uint8_t hat;
+    uint8_t present;
+} bbc_pad_t;
+
+typedef enum
+{
+    BBC_JOY_SRC_STICK,
+    BBC_JOY_SRC_DPAD,
+    BBC_JOY_SRC_BOTH
+} bbc_joy_source_t;
+
+typedef struct
+{
+    unsigned deadzone;      /* percent of full travel, 0 to 50 */
+    bbc_joy_source_t source;
+    int fire1;              /* BBC_PAD_ button numbers */
+    int fire2;
+    int invert_x[2];        /* per port */
+    int invert_y[2];
+} bbc_joy_config_t;
+
+void bbc_joy_config_defaults(bbc_joy_config_t *c);
+
+/* Button name as written in acorn.ini ("a", "lb", "start"...), or -1. */
+int bbc_joy_button_find(const char *name);
+const char *bbc_joy_button_name(int button);
+
+/* The stick a pad gives a port: the left stick past the dead zone, rescaled so
+ * that full travel is still full, and/or the d-pad at full travel. */
+void bbc_joy_stick_from_pad(const bbc_joy_config_t *c, int port,
+                            const bbc_pad_t *pad, joy_stick_t *out);
+
+/* A joystick on the keyboard. Keys are USB usages; the modifiers are 0xE0
+ * to 0xE7 as in the HID keyboard page. */
+typedef struct
+{
+    uint8_t up, down, left, right, fire, fire2;
+} bbc_joy_keys_t;
+
+void bbc_joy_keys_defaults(bbc_joy_keys_t *k);
+
+/* The stick the keys held in a boot-protocol report make. */
+void bbc_joy_keys_stick(const bbc_joy_keys_t *k, const uint8_t keys[6],
+                        uint8_t modifiers, joy_stick_t *out);
+
+/* Take the joystick's keys out of a report so they do not also reach the
+ * keyboard matrix. */
+void bbc_joy_keys_strip(const bbc_joy_keys_t *k, uint8_t keys[6],
+                        uint8_t *modifiers);
+
+#endif
