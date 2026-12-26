@@ -285,10 +285,11 @@ The card needs `control = on`, a password and `control_firmware = on`
 (`make_card.py --control-password-file --control-firmware`); `hello` reports
 `firmware=1` on such a card, and the tool refuses any other before sending
 anything. Without `--kernel` it builds the kernel for the board that
-`machine info` names (`board=`) with `make pi-kernels`. It puts the image on the
-card, checks its CRC, sends `reboot`, waits for the control port to return, and
+`machine info` names (`board=`) with `make pi-kernels`. It keeps the old image as `<name>.prev`, puts the new one on the
+card, checks its CRC (a mismatch puts the old one back), sends `reboot`, waits for the control port to return, and
 compares the build id the board reports with the one compiled into the image.
-`--no-kernel` skips the send and the restart and runs the suite on the kernel
+A kernel that does not boot leaves no control port: copy `<name>.prev` back
+over the kernel on another machine. `--no-kernel` skips the send and the restart and runs the suite on the kernel
 already there. Whatever a run puts on the card goes under `pitest/` and is
 removed afterwards; settings it changes are put back. On a failure the card's
 `ACORN.LOG` is saved under `pi_test_logs/`. The exit status is 0 when every

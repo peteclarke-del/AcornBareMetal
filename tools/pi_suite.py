@@ -57,17 +57,37 @@ class Run:
         """Put a file under the test folder; returns its card path."""
         path = f"{TEST_DIR}/{name}"
         if not self.sent:
-            try:
-                self.ctl.command("mkdir", TEST_DIR)
-            except acorn_ctl.CtlError:
-                pass
+            self.sweep()
+            self.ctl.command("mkdir", TEST_DIR)
         self.ctl.put(path, data)
         self.sent.append(path)
         return path
 
+    def sweep(self) -> None:
+        """Remove what an earlier run that died left in the test folder."""
+        try:
+            names = self.ctl.ls(TEST_DIR)
+        except acorn_ctl.CtlError:
+            return
+        self.release_media()
+        for name, _size, is_dir in names:
+            self.ctl.command("rmdir" if is_dir else "rm", f"{TEST_DIR}/{name}")
+        self.ctl.command("rmdir", TEST_DIR)
+
+    def release_media(self) -> None:
+        """Eject the discs and tape so their files can be removed."""
+        for eject in (lambda: self.ctl.disc_eject(0),
+                      lambda: self.ctl.disc_eject(1), self.ctl.tape_eject):
+            try:
+                eject()
+            except acorn_ctl.CtlError:
+                pass
+
     def clean(self) -> list[str]:
         """Remove what the run put on the card and restore its settings."""
         problems = []
+        if self.sent:
+            self.release_media()
         for path in reversed(self.sent):
             try:
                 self.ctl.command("rm", path)

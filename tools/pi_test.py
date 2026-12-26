@@ -80,6 +80,7 @@ def restart(client: acorn_ctl.Client, host: str, port: int,
             password: str | None) -> acorn_ctl.Client:
     """Reboot the board and return a new connection once it is back."""
     before = int(client.health().get("uptime_s", "0"))
+    asked = time.monotonic()
     client.command("reboot")
     try:
         client.sock.settimeout(30)
@@ -93,7 +94,10 @@ def restart(client: acorn_ctl.Client, host: str, port: int,
     while time.monotonic() < deadline:
         try:
             fresh = acorn_ctl.connect(host, port, password, 10.0)
-            if int(fresh.health().get("uptime_s", "0")) < before or before == 0:
+            # A board that did not restart has run for at least `before` plus
+            # the time since the request; one that did has run for less.
+            up = int(fresh.health().get("uptime_s", "0"))
+            if up + 2 <= before + (time.monotonic() - asked):
                 return fresh
             fresh.close()
         except (OSError, EOFError, acorn_ctl.CtlError):
@@ -103,8 +107,25 @@ def restart(client: acorn_ctl.Client, host: str, port: int,
 
 
 def send_kernel(client: acorn_ctl.Client, name: str, image: bytes) -> None:
+    """Replace the kernel, keeping the old one as NAME.prev. A kernel that does
+    not boot leaves no control port, so the card must be fixed by hand: put
+    NAME.prev back over NAME."""
+    backup = f"{name}.prev"
+    kept = False
+    try:
+        client.command("rm", backup)
+    except acorn_ctl.CtlError:
+        pass
+    try:
+        client.command("mv", name, backup)
+        kept = True
+    except acorn_ctl.CtlError:
+        pass
     client.put(name, image)
     if client.crc(name) != zlib.crc32(image) & 0xFFFFFFFF:
+        if kept:
+            client.command("rm", name)
+            client.command("mv", backup, name)
         raise Refused("the kernel on the card does not match what was sent")
 
 
