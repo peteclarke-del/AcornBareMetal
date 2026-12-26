@@ -133,6 +133,7 @@ TAPE_SRC_TEST_BIN := $(BUILD_DIR)/tape-src-test
 TAPE_WRITE_TEST_BIN := $(BUILD_DIR)/tape-write-test
 TAPE_PCM_TEST_BIN := $(BUILD_DIR)/tape-pcm-test
 TAPE_WAV_TEST_BIN := $(BUILD_DIR)/tape-wav-test
+ELK_VIDEO_TEST_BIN := $(BUILD_DIR)/elk-video-test
 ELK_MACHINE_TEST_BIN := $(BUILD_DIR)/elk-machine-test
 ELK_AP5_TEST_BIN := $(BUILD_DIR)/elk-ap5-test
 ELK_SD_TEST_BIN := $(BUILD_DIR)/elk-sd-test
@@ -173,7 +174,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -196,7 +197,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps speed scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus cpu-tests
+unit: video keymap keysym keychord canvas fps speed scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -474,6 +475,13 @@ elkmachine: $(ELK_MACHINE_TEST_BIN)
 $(ELK_MACHINE_TEST_BIN): test/emulator/electron/elk_machine_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_machine_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+
+elkvideo: $(ELK_VIDEO_TEST_BIN)
+	$(ELK_VIDEO_TEST_BIN)
+
+$(ELK_VIDEO_TEST_BIN): test/emulator/electron/elk_video_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_video_test.c $(filter-out src/emulator/electron/elk_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 elktape: $(ELK_TAPE_TEST_BIN)
 	$(ELK_TAPE_TEST_BIN)

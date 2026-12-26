@@ -537,9 +537,13 @@ holds the CPU before each bus cycle (`elk_cycle_ticks` in `elk_timing.c`):
 rules and checks the counts the contention scenario prints.
 
 The ULA (`elk_ula.c`) holds the interrupt, ROM page, mode, palette and screen
-address registers and draws one scan line at a time into a 640 by 256 plane,
-so a mode or palette change part way down the field shows. Modes 0 to 6 are
-drawn; there is no teletext. The real time clock interrupt comes at the start
+address registers and draws into a 640 by 256 plane as the beam moves. The
+beam covers one screen byte a tick (8 pixels in the 80 byte modes, 16 in the
+40 byte modes), so a write to the mode or a palette register splits the line
+at the byte after the one being fetched: the pixels already drawn keep the old
+colours and the rest of the line takes the new ones. A mode change moves the
+display end interrupt, which compares against the mode's line count at its
+tick. Modes 0 to 6 are drawn; there is no teletext. The real time clock interrupt comes at the start
 of line 100 and the display end interrupt at tick 112 of the last line with
 pixels. The renderer returns the plane with `line_repeat` 2, so the canvas,
 frame rate counter and remote display need no change.

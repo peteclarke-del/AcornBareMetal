@@ -75,6 +75,7 @@ struct elk_machine
     acorn_debug_t *dbg;
     unsigned line;
     unsigned lt;
+    uint16_t drawn_x;       /* pixels of the current line already drawn */
     uint8_t plane[ELK_ACTIVE_LINES][ELK_LINE_PIXELS];
 
     uint8_t keys[14];
@@ -173,15 +174,39 @@ static void process_keys(elk_machine_t *m)
     }
 }
 
+/* Draw the part of the current line the beam has passed, with the mode and
+ * palette as they are before a register changes. The beam covers one byte
+ * of eight pixels a tick, so a change lands on a byte boundary. */
+static void draw_to(elk_machine_t *m, unsigned line, unsigned x)
+{
+    unsigned px = ELK_LINE_PIXELS / elk_mode_bytes(m->ula.mode);
+    unsigned from = (m->drawn_x + px - 1u) / px * px;
+
+    if (line >= ELK_ACTIVE_LINES)
+    {
+        return;
+    }
+    x = x / px * px;
+    if (x > from)
+    {
+        elk_ula_draw_span(&m->ula, m->ram, line, from, x, m->plane[line]);
+        m->drawn_x = (uint16_t)x;
+    }
+}
+
 static void line_start(elk_machine_t *m)
 {
+    unsigned prev = m->line == 0u ? ELK_FIELD_LINES - 1u : m->line - 1u;
+
+    if (prev < ELK_ACTIVE_LINES)
+    {
+        draw_to(m, prev, ELK_LINE_PIXELS);
+        elk_ula_end_line(&m->ula);
+    }
+    m->drawn_x = 0;
     if (m->line == 0u)
     {
         elk_ula_field_start(&m->ula);
-    }
-    if (m->line < ELK_ACTIVE_LINES)
-    {
-        elk_ula_draw_line(&m->ula, m->ram, m->line, m->plane[m->line]);
     }
     if (m->line == RTC_LINE)
     {
@@ -518,6 +543,10 @@ mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         {
             elk_tape_tx_write(&m->tape, v);
         }
+        if (reg == 7u || reg >= 8u)
+        {
+            draw_to(m, m->line, m->lt * 8u);
+        }
         if (elk_ula_write(&m->ula, reg, v) != 0)
         {
             sound_update(m, reg);
@@ -798,6 +827,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
     m->snd_on = 0;
     m->line = 0;
     m->lt = 0;
+    m->drawn_x = 0;
     line_start(m);
     m->cpu = qe6502_setup(qe6502_model_nmos);
     m->tick = qe6502_restart(&m->cpu);

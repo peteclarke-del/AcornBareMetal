@@ -182,25 +182,39 @@ void elk_ula_field_start(elk_ula_t *u)
     u->ra = 0;
 }
 
-void elk_ula_draw_line(elk_ula_t *u, const uint8_t *ram, unsigned line,
-                       uint8_t *out)
+/* Pixels one screen byte spans: 8 in the 80 byte modes, 16 in the 40 byte
+ * modes. */
+static unsigned byte_pixels(unsigned mode)
+{
+    return ELK_LINE_PIXELS / elk_mode_bytes(mode);
+}
+
+void elk_ula_draw_span(elk_ula_t *u, const uint8_t *ram, unsigned line,
+                       unsigned x0, unsigned x1, uint8_t *out)
 {
     const unsigned mode = u->mode & 7u;
     const unsigned size = k_mode_size[mode];
-    const unsigned row_lines = k_mode_row_lines[mode];
+    const unsigned span = byte_pixels(mode);
 
+    if (x1 > ELK_LINE_PIXELS)
+    {
+        x1 = ELK_LINE_PIXELS;
+    }
+    if (x0 >= x1)
+    {
+        return;
+    }
     if (line >= k_mode_lines[mode] || u->ra >= 8u)
     {
-        memset(out, 0, ELK_LINE_PIXELS);
+        memset(out + x0, 0, x1 - x0);
     }
     else
     {
-        const unsigned bytes = elk_mode_bytes(mode);
         const unsigned bpp = k_mode_bpp[mode];
-        const unsigned wide = bpp * (80u / bytes);
-        uint8_t *p = out;
+        const unsigned wide = bpp * (80u / elk_mode_bytes(mode));
+        uint8_t *p = out + x0;
 
-        for (unsigned x = 0; x < bytes; x++)
+        for (unsigned x = x0 / span; x < (x1 + span - 1u) / span; x++)
         {
             unsigned a = (unsigned)u->addr + x * 8u;
             unsigned d;
@@ -226,18 +240,31 @@ void elk_ula_draw_line(elk_ula_t *u, const uint8_t *ram, unsigned line,
             }
         }
     }
+}
+
+void elk_ula_end_line(elk_ula_t *u)
+{
+    const unsigned mode = u->mode & 7u;
+
     if (u->ra < 8u)
     {
         u->addr++;
     }
     u->ra++;
-    if (u->ra == row_lines)
+    if (u->ra == k_mode_row_lines[mode])
     {
         u->ra = 0;
         u->addr = (uint16_t)(u->addr + ((mode & 4u) != 0u ? 0x138u : 0x278u));
     }
     if ((u->addr & 0x8000u) != 0u)
     {
-        u->addr = (uint16_t)(u->addr - size);
+        u->addr = (uint16_t)(u->addr - k_mode_size[mode]);
     }
+}
+
+void elk_ula_draw_line(elk_ula_t *u, const uint8_t *ram, unsigned line,
+                       uint8_t *out)
+{
+    elk_ula_draw_span(u, ram, line, 0, ELK_LINE_PIXELS, out);
+    elk_ula_end_line(u);
 }

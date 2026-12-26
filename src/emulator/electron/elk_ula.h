@@ -76,8 +76,17 @@ unsigned elk_mode_bytes(unsigned mode);
 /* Latch the screen start at the top of the field. */
 void elk_ula_field_start(elk_ula_t *u);
 
-/* Draw scan line 'line' of the field into 640 pixels of physical colour from
- * the 32 KB motherboard RAM, then advance the address counter. */
+/* Draw pixels x0 up to x1 of scan line 'line' of the field into the 640
+ * pixels of physical colour at 'out', from the 32 KB motherboard RAM, with
+ * the mode and palette as they are now. x0 and x1 fall on screen byte
+ * boundaries (8 pixels in the 80 byte modes, 16 in the 40 byte modes). */
+void elk_ula_draw_span(elk_ula_t *u, const uint8_t *ram, unsigned line,
+                       unsigned x0, unsigned x1, uint8_t *out);
+
+/* Advance the address counter past the scan line just drawn. */
+void elk_ula_end_line(elk_ula_t *u);
+
+/* Draw a whole scan line, then advance the address counter. */
 void elk_ula_draw_line(elk_ula_t *u, const uint8_t *ram, unsigned line,
                        uint8_t *out);
 
