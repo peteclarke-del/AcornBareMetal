@@ -167,3 +167,21 @@ fall-through warnings are silenced in `fastsid.c`. `bus_beebsid.c` puts it on
 the 1 MHz bus at `&FC20` to `&FC3F` as a 6581 with the filter on, and replays
 register writes against the output clock. FastSID keeps its clock in a global,
 so one BeebSID exists at a time.
+
+## CPU conformance tests
+
+`make cpu-tests` runs two third-party test sets against the qe6502 core. Neither
+is vendored; `tools/cpu/fetch.py` fetches each from git at a pinned commit into
+`build/cpu-tests/`, and git's object hashes are the checksum. Offline, the
+target prints a skip.
+
+- Klaus Dormann's 6502 and 65C02 functional tests
+  (`Klaus2m5/6502_65C02_functional_tests`, commit `7954e2db`), GPL version 3.
+  The functional and extended-opcode binaries are used as published. The
+  decimal and interrupt tests are assembled from his source at fetch time. The
+  prebuilt images under `test/cpu/klaus2m5/` are a separate copy that the Pi
+  kernel embeds.
+- Thomas Harte's single-step tests (`SingleStepTests/65x02`, commit
+  `2f6980a2`), MIT. Each test gives the registers, RAM and bus cycle list of
+  one instruction. The sets are hundreds of megabytes, so the default run
+  samples a fixed subset of opcodes and `make cpu-tests-full` runs all.
