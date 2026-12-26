@@ -37,12 +37,12 @@ configuration value, defaulting to 10 MHz.
 | Memory | The 128 KB DRAM is one physical pool behind a memory controller. Shadow, HAZEL, ANDY and sideways RAM are views of it. | Mid-frame ACCCON effects depend on the shared pool. |
 | Sideways slots | All 16 slots take ROM or RAM, including 32 KB pairs. | View, ViewSheet, AMX and other support ROMs must run with unmodified MOS paging. |
 | Display rate | 50 Hz is a real 50.000 Hz HDMI mode, paced by a 20 ms field deadline. | A 50 fps timer on a 60 Hz display does not reproduce the machine. |
-| Cores | Core 0: host scheduler and CPU. Core 1: Tube parasite. Core 2: presenter. Core 3: I/O. Only core 0 changes Master state. | Uses all four Pi 3B+ cores with a single writer. |
+| Cores | Core 0: host scheduler and CPU. Core 1: Tube parasite. Core 2: audio synthesis. Core 3: hard disc, VNC encoding and the MMB. Only core 0 changes Master state. | Uses all four Pi 3B+ cores with a single writer. |
 | Tube and 1 MHz bus | PiTubeDirect-lineage coprocessors and Pi1MHz-lineage 1 MHz bus devices run on the same Pi as the Master, connected in memory. There is no external Tube or 1 MHz bus. | No GPIO bus timing; works on every supported Pi. |
 | GPIO header | Free for peripherals that need real pins, such as RS423 on the UART. | The emulated buses never leave the Pi. |
 | Coprocessors | Master 512 uses the PiTubeDirect-lineage 80x86 core; 65C102 reuses PiTubeDirect work. | Both are known to boot the target software. |
 | Host CPU | The 65C12 core is accepted only after functional and cycle-timing tests. No JIT. A faster core or assembly hot path is used only if measurement shows the C core cannot hold the 20 ms field on a Pi 3B+. | CPU accuracy underpins video, Tube and timing-sensitive software. |
-| Display targets | Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 and 500 run, but 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
+| Display targets | Pi 3B+ and Pi 4 at 1280x720p50. The Pi 5 kernel builds but has not been run, and the Pi 500 is untried; 50 Hz HDMI is not claimed until bare-metal mode setting works. | Circle cannot yet set the HDMI mode on a Pi 5. |
 | ROMs and media | Copyrighted ROMs and software are never stored in the repository or built images. Tests use open ROMs or a private asset pack. | Keeps the project distributable. |
 | Testing | One C17 scenario engine runs headless on a PC and bare metal on the Pi, with a Python host runner and a private asset pack. | The whole machine is tested the same way on both targets. |
 | MMC | The unmodified MMFS 1.60 user-port builds (`MMFS/U/MMFS.rom` for the B and B+, `MMFS/U/MAMMFS.rom` for the Master) on a card at the User VIA, backed by a virtual FAT32 volume holding the `BEEB.MMB` named by `mmb` in the configuration. | The ROM already implements SD, FAT32 and MMB access; the emulated machine never sees the Pi's own filesystem. |

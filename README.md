@@ -176,6 +176,8 @@ Not built, or not proven:
   out (see [Licence](#licence)), so they use Ethernet.
 - The cost of second processors and 1 MHz bus devices on a Pi is estimated
   from instruction counts in QEMU; it has not been measured on one.
+- A WAV tape is read inside the machine tick, so a slow card read can cost a
+  field while a recording plays.
 - Tapes save to UEF only, and the later second processors are not built (see
   [Planned](#planned)).
 

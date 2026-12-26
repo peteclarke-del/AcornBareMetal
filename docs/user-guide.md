@@ -627,6 +627,8 @@ Not built, or not proven:
   leave it out and use Ethernet; see [docs/network.md](network.md).
 - The load that second processors and 1 MHz bus devices put on a Pi is
   estimated from instruction counts in QEMU. It has not been measured on a Pi.
+- A WAV tape is read inside the machine tick, so a slow card read can cost a
+  field while a recording plays.
 - Saving tapes to CSW or WAV, and the 32016, 65816, PDP-11, OPC, F100 and
   RISC-V second processors.
 

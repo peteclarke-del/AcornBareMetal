@@ -86,7 +86,7 @@ tools/acorn_remote.py reboot
 ```
 
 `put` writes `kernel8-rpi4.img.part` and renames it into place only when the
-size and CRC match, so a dropped transfer leaves the old kernel. `reboot`
+size matches and, when a CRC is sent, the CRC matches, so a dropped transfer leaves the old kernel. `reboot`
 closes the connection, saves the pending card writes and the log, and
 restarts the board. Without `--control-firmware` the boot files cannot be
 changed over the port and `reboot` is refused. The host is `acorn.local`
