@@ -258,19 +258,23 @@ the write. CRTC writes go to the counters, so R12 and R13 are taken at the
 start of the next CRTC frame as on the part, and a frame cut short by R4
 (vertical rupture) starts a second screen part way down the picture. The
 display delay (R8 bits 5:4) shifts the picture right by whole characters, and
-interlace sync and video draws the even or odd rasters by field. R0 to R11
+interlace sync and video shows both the even and the odd raster of each
+counter line, as a whole-frame picture does, so a picture is the same
+height with or without a logged change. R0 to R11
 read back as 0 and R12 to R15 as written, as on the part; R16 and R17, the
-light pen latch, read 0 because nothing strobes the pen input. The
+light pen latch, read 0 because nothing strobes the pen input. The memory
+view of the debugger shows the values last written to R0 to R11. The
 picture keeps the width it started with; lines with fewer characters are
-padded with black. Display memory is read when the picture is drawn, so a CPU
+padded with black. A line's length uses the character clock in force at its
+end, so a clock change part way along rescales the whole line. Display memory is read when the picture is drawn, so a CPU
 write to screen RAM during the picture is not placed on the beam. A
 teletext picture is replayed row by row with the SAA5050 state carried across
 the character spans of each line, so a CRTC change inside it applies where it
 happens; a picture that switches between teletext and bitmap uses the
 whole-field renderer. Teletext flash follows the SAA5050's six bit counter:
-text is hidden for 16 fields of 64. The glyph rounding was compared dot for
-dot with beebjit's smoothed glyphs for all 96 characters of the font ROM and
-matches; the glyph sits in columns 1 to 5 of its cell, as in b-em and beebjit.
+text is hidden for 16 fields of 64; b-em uses 32 and 16. The glyph rounding
+was compared by hand with beebjit's smoothed glyphs and no test pins it; the
+glyph sits in columns 1 to 5 of its cell, as in b-em and beebjit.
 
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
@@ -555,7 +559,10 @@ colours and the rest of the line takes the new ones. A mode change moves the
 display end interrupt, which compares against the mode's line count at its
 tick. Modes 0 to 6 are drawn; there is no teletext. The real time clock interrupt comes at the start
 of line 100 and the display end interrupt at tick 112 of the last line with
-pixels. The renderer returns the plane with `line_repeat` 2, so the canvas,
+pixels. These positions are not checked against hardware: the user's Elkulator
+fork raises the real time clock one line earlier, puts the display end at the
+start of the line after the last one drawn, and alternates fields of 312 and
+313 lines where this model keeps 312. The renderer returns the plane with `line_repeat` 2, so the canvas,
 frame rate counter and remote display need no change.
 
 The keyboard is read through ROM address space: for a read in page 8 or 9,
