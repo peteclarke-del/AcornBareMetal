@@ -171,12 +171,12 @@ int bbc_circle_wclose(int commit);
 
 /* Run fn on core 3 while the live machine runs. It is called repeatedly
  * until the image finishes and returns non-zero when it found work, so that
- * core 3 sleeps once every worker is idle; bbc_circle_wake_worker sends the
- * event that wakes it. -1 when the secondary cores are
+ * core 3 sleeps once every worker is idle; bbc_circle_wake_core sends the
+ * interrupt that wakes a sleeping core, and none to one that is running. -1 when the secondary cores are
  * not running. */
 typedef int (*bbc_circle_worker_fn)(void);
 int bbc_circle_add_worker(bbc_circle_worker_fn fn);
-void bbc_circle_wake_worker(void);
+void bbc_circle_wake_core(unsigned core);
 
 /* The same on any secondary core (1 to 3), with a context pointer. Up to
  * eight workers. Returns a handle, or -1. bbc_circle_remove_worker returns 0

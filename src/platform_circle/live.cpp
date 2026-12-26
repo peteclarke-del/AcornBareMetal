@@ -1142,7 +1142,7 @@ static void mmb_job_start(int kind, mmb_chunk *c)
     }
     if (s_mmb_async) {
         __atomic_store_n(&s_job.state, JOB_REQUESTED, __ATOMIC_RELEASE);
-        bbc_circle_wake_worker();
+        bbc_circle_wake_core(3u);
         return;
     }
     s_job.state = mmb_run_job() == 0 ? JOB_OK : JOB_FAILED;
@@ -1660,7 +1660,7 @@ static int hd_transfer(hd_image *img, int write, uint64_t offset,
             memcpy(img->data, in, BUS_SCSI_SECTOR);
         }
         __atomic_store_n(&img->state, HD_REQUESTED, __ATOMIC_RELEASE);
-        bbc_circle_wake_worker();
+        bbc_circle_wake_core(3u);
         return BUS_SCSI_BUSY;
     case HD_DONE:
     case HD_FAILED: {
@@ -1768,7 +1768,7 @@ static int tube_worker(void *ctx)
 
 static void tube_wake(void *)
 {
-    bbc_circle_wake_worker();
+    bbc_circle_wake_core(1u);
 }
 
 /* Returns -1 when core 1 may still be inside the parasite: the machine must
@@ -1817,7 +1817,7 @@ static int audio_worker(void *ctx)
 
 static void audio_wake(void *)
 {
-    bbc_circle_wake_worker();
+    bbc_circle_wake_core(2u);
 }
 
 /* Returns -1 when core 2 may still be inside the synths, as for the Tube. */

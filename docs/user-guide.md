@@ -68,8 +68,10 @@ A hot board costs speed, not accuracy. A field needs about a third of its
 board by itself: WFI gates the core's clock, but the Cortex-A72 cluster stays
 powered, and power falls mainly with the ARM clock and voltage. Whether the
 sleep lowers the temperature has not been measured on a Pi. Cores 1 to 3 are
-parked in WFI until they have a job and nothing wakes a core that has none. A Tube coprocessor on core 1 adds heat. Without a
-heatsink, a Pi 4 with a Tube can still reach the limit. When the ARM is held below its top clock, the 5-second log line
+parked in WFI until they have a job; once running, only a start-up or shutdown
+step touches a core that has no worker. A Tube coprocessor on core 1 adds
+heat. Without a heatsink, a Pi 4 with a Tube can still reach the limit. When
+the ARM is held below its top clock, the 5-second log line
 says `(throttled)`, the status bar shows `THR`, `machine info` on the control
 port reports `throttled=1`, and a notice says "CPU throttled at N C" once
 for each episode. At the minimum clock a field takes about twice as long and

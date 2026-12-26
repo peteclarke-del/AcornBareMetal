@@ -1753,10 +1753,13 @@ Cores 1 to 3 run `CProofMultiCore::Run`. A core with a worker loops over its
 workers; when none had work it masks IRQs, checks its wake flag and executes
 WFI, so a wake sent after the check makes WFI return at once. Wakes are
 inter-processor interrupts (`CMultiCoreSupport::SendIPI`, `IPI_USER`): the
-sender sets the target's flag, then sends the interrupt, and the handler does
-nothing, the loop looks. `bbc_circle_wake_worker` (once a field) and
-`add_worker`, `remove_worker` and the release at shutdown send them only to
-cores that have an active worker, so a core with none is never woken. `SEV` is
+sender sets the target's flag and sends the interrupt only if the core has
+announced a sleep (`s_core_since`, stored before the flag is checked, both
+sequentially consistent), so a running core takes none; the handler does
+nothing, the loop looks. `bbc_circle_wake_core` (from the Tube, bus audio,
+disc and encoder hand-offs) wakes only the core named, and only if it has an
+active worker. `add_worker`, `remove_worker` and the release at start-up and
+shutdown kick cores regardless. `SEV` is
 not used: it does not wake a core in WFI with IRQs masked. The Pi 5 uses the
 same calls and has not been tried on hardware.
 

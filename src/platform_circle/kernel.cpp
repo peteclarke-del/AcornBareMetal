@@ -1065,14 +1065,18 @@ static void calibrate_counter(void)
     s_counter_hz = bbc_counter_choose_hz(bbc_counter_hz(c1 - c0, t1 - t0), nominal);
 }
 
-/* Wakes a worker core from its sleep. The flag is set before the interrupt
- * so a core about to sleep sees it, and a core already asleep takes the
- * interrupt. */
+/* Wakes a worker core from its sleep. A core announces a sleep (s_core_since)
+ * before it checks the wake flag, and a waker sets the flag before it looks
+ * at the announcement, all sequentially consistent: either the core sees the
+ * flag and does not sleep, or the waker sees the sleep and sends the
+ * interrupt. A core that is running gets no interrupt. */
 static void kick_core(unsigned core)
 {
-    __atomic_store_n(&s_core_wake[core], 1u, __ATOMIC_RELEASE);
-    DataSyncBarrier();
-    CMultiCoreSupport::SendIPI(core, IPI_USER);
+    __atomic_store_n(&s_core_wake[core], 1u, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&s_core_since[core], __ATOMIC_SEQ_CST) != 0u) {
+        DataSyncBarrier();
+        CMultiCoreSupport::SendIPI(core, IPI_USER);
+    }
 }
 
 class CProofMultiCore : public CMultiCoreSupport
@@ -1122,16 +1126,19 @@ public:
                 /* With interrupts masked, a wake that arrives after the
                  * check makes WFI return at once instead of being lost. */
                 DisableIRQs();
-                if (__atomic_load_n(&s_core_wake[nCore], __ATOMIC_ACQUIRE) == 0 &&
+                asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
+                __atomic_store_n(&s_core_since[nCore], before, __ATOMIC_SEQ_CST);
+                if (__atomic_load_n(&s_core_wake[nCore], __ATOMIC_SEQ_CST) == 0 &&
                     AtomicGet(&s_mc_go) == 0) {
-                    asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
-                    __atomic_store_n(&s_core_since[nCore], before, __ATOMIC_RELEASE);
                     asm volatile("wfi" ::: "memory");
                     asm volatile("mrs %0, CNTVCT_EL0" : "=r"(after));
                     slept = 1;
                 }
                 __atomic_store_n(&s_core_wake[nCore], 0u, __ATOMIC_RELAXED);
                 EnableIRQs();
+                if (!slept) {
+                    __atomic_store_n(&s_core_since[nCore], 0u, __ATOMIC_RELEASE);
+                }
                 if (slept) {
                     __atomic_store_n(&s_core_wakes[nCore], s_core_wakes[nCore] + 1u,
                                      __ATOMIC_RELAXED);
@@ -1328,15 +1335,16 @@ extern "C" int bbc_circle_remove_worker(int handle)
 #endif
 }
 
-extern "C" void bbc_circle_wake_worker(void)
+extern "C" void bbc_circle_wake_core(unsigned core)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
-    /* Cores with no worker stay asleep. */
-    for (unsigned core = 1; core < 4u; core++) {
-        if (__atomic_load_n(&s_core_workers[core], __ATOMIC_RELAXED) != 0) {
-            kick_core(core);
-        }
+    /* A core with no worker stays asleep. */
+    if (core >= 1u && core < 4u &&
+        __atomic_load_n(&s_core_workers[core], __ATOMIC_RELAXED) != 0) {
+        kick_core(core);
     }
+#else
+    (void)core;
 #endif
 }
 

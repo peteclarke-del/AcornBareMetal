@@ -191,7 +191,7 @@ static void start_job(rfb_server_t *rfb)
     memcpy(s_job_palette, s_palette, sizeof(s_job_palette));
     s_job_server = rfb;
     __atomic_store_n(&s_job, 1, __ATOMIC_RELEASE);
-    bbc_circle_wake_worker();
+    bbc_circle_wake_core(3u);
 }
 
 /* The newest viewer that has connected and not yet been served. Without a
