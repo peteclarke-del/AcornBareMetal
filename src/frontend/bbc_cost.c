@@ -175,13 +175,15 @@ const char *bbc_cost_needs(bbc_picture_t picture, bbc_scanlines_t scanlines,
     return "a faster board";
 }
 
-/* One extra CPU tick per hardware cycle: 40000 cycles a field at about 50
- * AArch64 instructions a tick. A first estimate until measured. */
-#define OVERCLOCK_TICK_K 2000u
+/* Measured instruction counts per field (k) of the overclocked loop on the
+ * MODE 7 prompt: 5682 at 2x, 29408-16294 at 4x on the Master, 33088 at 8x.
+ * A line through the 2x and 8x points, which sits above the 4x one. */
+#define OVERCLOCK_FIXED_K 1114u
+#define OVERCLOCK_TICK_K 4568u
 
 static unsigned ratio_k(unsigned ratio)
 {
-    return (ratio - 1u) * OVERCLOCK_TICK_K;
+    return ratio <= 1u ? 0u : OVERCLOCK_FIXED_K + (ratio - 1u) * OVERCLOCK_TICK_K;
 }
 
 unsigned bbc_cost_overclock_k(bbc_overclock_t rate)
