@@ -667,10 +667,14 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Scanlines | no | yes (not a 3B at 1.2 GHz) | yes | yes |
 | Status bar | no | yes (not a 3B at 1.2 GHz) | yes | yes |
 | Stretch with scanlines | no | no | yes | yes |
+| CPU overclock 2x, 4x | no | no | yes | yes |
+| CPU overclock 8x | no | no | no | yes |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
 
-The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
+The overclock rows come from measured instruction counts (the MODE 7 prompt costs
+5.7 M instructions a field more at 2x and 33 M more at 8x), and a stretched picture
+lowers the rate a board holds. The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
 running below its usual clock counts for less. A board the firmware does not
 identify counts as a Zero 2 W. The remote display ignores both options. The
 FPS counter costs 0.4%, the keyboard overlay and notices draw only text while
