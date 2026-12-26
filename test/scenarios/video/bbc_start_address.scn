@@ -3,6 +3,8 @@
 # The CRTC latches the start at the top of the next frame, so after a few
 # fields every row shows the memory row below it: the stripes swap colour and
 # the last row shows the first row of memory again after the screen wrap.
+# The picture that holds the write still shows the old start: the first
+# hash is the original stripes, white first, and the second the swapped ones.
 id: video.bbc.start_address
 tags: video, bbc, synthetic, crtc
 model: modelb
@@ -12,5 +14,7 @@ run_in: both
 
 steps:
   reset cold
-  run_fields 20
+  run_fields 5
+  expect_frame region=0,0,640,256 hash=4e11b0706b9a3f6d
+  run_fields 15
   expect_frame region=0,0,640,256 hash=cb17828a679a3f6d

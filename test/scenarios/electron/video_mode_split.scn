@@ -2,8 +2,9 @@
 # back after the picture. The screen holds &F0, so MODE 0 shows four white
 # pixels then four black and MODE 4, where a byte is sixteen pixels wide,
 # eight white then eight black. Rows 0 to 149 are MODE 0 stripes, rows 151 to
-# 255 MODE 4 stripes; line 150 changes part way along and is not checked.
-# Hashes are computed outside the emulator.
+# 255 MODE 4 stripes; line 150 changes part way along, near pixel 550: its first 480 pixels are
+# MODE 0 and its last 64 MODE 4. Hashes are computed outside the
+# emulator.
 id: electron.video.mode_split
 tags: electron, video, synthetic, raster
 model: electron
@@ -16,3 +17,5 @@ steps:
   run_fields 45
   expect_frame region=0,0,640,150 hash=17e567c962c60e0b
   expect_frame region=0,151,640,105 hash=2d819791d5dc3d82
+  expect_frame region=0,150,480,1 hash=4b24801493e0e66a
+  expect_frame region=576,150,64,1 hash=119747ea5965d25a
