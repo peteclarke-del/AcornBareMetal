@@ -1705,6 +1705,11 @@ separately holds the clock at 1.2 GHz from `temp_soft_limit` (default 60 C,
 at most 70), so `[pi3+]` sets 70. `temp_soft_limit` applies to the 3A+ and 3B+ only. The Pi 4 and Pi 5
 firmware throttle from about 80 C, so the 75 C limit acts first on them.
 
+`bbc_thermal_update` compares the clock with the board's maximum every 250
+fields. Below it, the log line ends the temperature with "(throttled)" and a
+notice "CPU throttled at N C" is logged once until the clock is back at the
+maximum.
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest

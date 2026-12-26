@@ -19,6 +19,7 @@ extern "C" {
 #include "bbc_scale.h"
 #include "bbc_toast.h"
 #include "bbc_statusbar.h"
+#include "bbc_thermal.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
 #include "bbc_joy.h"
@@ -128,6 +129,7 @@ static bbc_fps_t s_fps;
 /* The status bar: what the machine shows, and what the live loop adds. */
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
+static bbc_thermal_t s_thermal;
 static bbc_status_cells_t s_bar_cells;
 static int s_bar_shown; /* the bar is up on the remote display too */
 static bbc_status_rate_t s_rate;
@@ -4125,6 +4127,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         if (++fields == STATS_FIELDS) {
             unsigned mhz;
             unsigned celsius;
+            bbc_thermal_reading_t thermal;
 
             bbc_circle_cpu_status(&mhz, &celsius);
             s_health.fields = fields;
@@ -4137,9 +4140,10 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.clock_mhz = mhz;
             s_health.temp_c = celsius;
             s_health.free_kb = bbc_circle_free_kb();
+            thermal = bbc_thermal_update(&s_thermal, mhz, s_board.arm_max_mhz);
             log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
-                     "Pi %u, ARM %u MHz, %u C, idle %u%%",
+                     "Pi %u, ARM %u MHz, %u C%s, idle %u%%",
                      fields, (unsigned)((now - stats_start) / 1000u),
                      (unsigned)(worst_busy / 1000u),
                      (unsigned)(worst_busy % 1000u / 10u),
@@ -4147,7 +4151,11 @@ void bbc_live_run(const bbc_live_devices &dev)
                      (unsigned)(worst_start % 1000u / 10u), late,
                      underruns,
                      s_board.build, mhz, celsius,
+                     thermal.throttled ? " (throttled)" : "",
                      bbc_circle_idle_percent(now - stats_start));
+            if (thermal.notice) {
+                log_notice(BBC_NOTICE_MACHINE, "CPU throttled at %u C", celsius);
+            }
             if (s_tube_run != nullptr) {
                 static uint64_t last_cycles;
                 static unsigned last_behind;
