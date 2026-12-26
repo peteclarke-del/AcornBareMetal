@@ -119,6 +119,12 @@ made while overclocked.
   within one hardware cycle, never later than at 1x.
 - Software timing loops run N times faster. A loop that counts a VIA timer
   sees N times more instructions per interval.
+- On the Electron the extra ticks are not held by the ULA: contention is paid
+  once per hardware cycle, as if the faster CPU had its own RAM. A RAM loop
+  in MODE 6 runs about 1.7x at 2x, 3.4x at 4x and 7.9x at 8x. An access
+  from &FC00 up ends the burst, so the expansion windows, the ULA and
+  paging are made at real-time edges. The turbo boards are separate and
+  change the memory the CPU sees, not its rate.
 - The debugger runs the 1x loop. The Tube parasite keeps its own clock
   setting.
 

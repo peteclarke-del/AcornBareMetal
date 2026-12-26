@@ -648,11 +648,16 @@ void acorn_machine_set_overclock(acorn_machine_t *m, unsigned ratio)
     {
         bbc_machine_set_overclock(m->bbc, ratio);
     }
+    else
+    {
+        elk_machine_set_overclock(m->elk, ratio);
+    }
 }
 
 unsigned acorn_machine_overclock(const acorn_machine_t *m)
 {
-    return m->kind == ACORN_BBC ? bbc_machine_overclock(m->bbc) : 1u;
+    return m->kind == ACORN_BBC ? bbc_machine_overclock(m->bbc)
+                                : elk_machine_overclock(m->elk);
 }
 
 void acorn_machine_set_board(acorn_machine_t *m, elk_board_t board, int option)

@@ -368,11 +368,11 @@ static void test_stereo(acorn_kind_t kind)
 /* A counting loop in RAM: INC zp; JMP. With the CPU at N ticks per hardware
  * cycle it counts N times as fast over the same hardware time, a reset keeps
  * the ratio, and the hardware cycle count does not depend on it. */
-static unsigned count_after(unsigned ratio, unsigned cycles, uint64_t *hw,
-                            uint64_t *ticks)
+static unsigned count_after(acorn_kind_t kind, unsigned ratio,
+                            unsigned cycles, uint64_t *hw, uint64_t *ticks)
 {
     static const uint8_t prog[] = {0xE6, 0x80, 0x4C, 0x00, 0x04};
-    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    acorn_machine_t *m = acorn_machine_create(kind);
     uint8_t n = 0;
     unsigned got = 0;
 
@@ -387,7 +387,7 @@ static unsigned count_after(unsigned ratio, unsigned cycles, uint64_t *hw,
     *hw = acorn_machine_cycles(m);
     acorn_machine_run_cycles(m, cycles);
     *hw = acorn_machine_cycles(m) - *hw;
-    *ticks = acorn_machine_bbc(m)->cpu_ticks;
+    *ticks = kind == ACORN_BBC ? acorn_machine_bbc(m)->cpu_ticks : 0u;
     CHECK(acorn_machine_peek(m, ACORN_SPACE_CPU, 0, 0x0080, &n, 1) == 0);
     got = n;
     acorn_machine_destroy(m);
@@ -398,8 +398,8 @@ static void test_overclock(void)
 {
     uint64_t hw1, hw4, t1, t4;
     /* 8 cycles per pass: 25 passes in 200 cycles at 1x, 100 at 4x. */
-    unsigned c1 = count_after(1, 200, &hw1, &t1);
-    unsigned c4 = count_after(4, 200, &hw4, &t4);
+    unsigned c1 = count_after(ACORN_BBC, 1, 200, &hw1, &t1);
+    unsigned c4 = count_after(ACORN_BBC, 4, 200, &hw4, &t4);
     unsigned c8;
     uint64_t hw8, t8;
 
@@ -408,8 +408,22 @@ static void test_overclock(void)
     CHECK(c1 >= 24u && c1 <= 26u);
     CHECK(c4 >= 4u * c1 - 4u && c4 <= 4u * c1 + 4u);
     CHECK(t4 > 3u * 200u);
-    c8 = count_after(8, 100, &hw8, &t8);
+    c8 = count_after(ACORN_BBC, 8, 100, &hw8, &t8);
     CHECK(hw8 == 100u && c8 >= 96u && c8 <= 104u);
+}
+
+/* The Electron's ULA holds a RAM access during display lines. The extra
+ * ticks of an overclocked cycle are not held, so the loop runs at least
+ * 3x as fast at 4x, over the same number of hardware cycles. */
+static void test_overclock_electron(void)
+{
+    uint64_t hw1, hw4, t;
+    unsigned c1 = count_after(ACORN_ELECTRON, 1, 400, &hw1, &t);
+    unsigned c4 = count_after(ACORN_ELECTRON, 4, 400, &hw4, &t);
+
+    CHECK(c1 > 0u);
+    CHECK(hw1 == hw4);
+    CHECK(c4 >= 3u * c1);
 }
 
 int main(void)
@@ -431,6 +445,7 @@ int main(void)
     test_tube_fit(BBC_MODEL_MASTER128);
     test_tube_ap5();
     test_overclock();
+    test_overclock_electron();
     test_stereo(ACORN_BBC);
     test_stereo(ACORN_ELECTRON);
     if (failures != 0)

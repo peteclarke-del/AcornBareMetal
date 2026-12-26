@@ -113,6 +113,10 @@ typedef enum
 
 void elk_machine_set_board(elk_machine_t *machine, elk_board_t board,
                            int option);
+/* CPU ticks per hardware cycle: 1 is off. Independent of the turbo boards
+ * above, which change the memory the CPU sees, not the CPU rate. */
+void elk_machine_set_overclock(elk_machine_t *machine, unsigned ratio);
+unsigned elk_machine_overclock(const elk_machine_t *machine);
 void elk_machine_set_unrestricted(elk_machine_t *machine, int on);
 
 /* Plus 3 drives. The image buffer belongs to the caller. */

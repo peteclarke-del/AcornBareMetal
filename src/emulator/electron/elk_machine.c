@@ -68,6 +68,8 @@ struct elk_machine
     tube_t *tube;               /* on the AP5, owned */
     uint32_t tube_due;
     uint64_t cycles;
+    uint64_t cpu_ticks;         /* CPU ticks made while overclocked */
+    uint32_t cpu_ratio;         /* CPU ticks per hardware cycle; 0 or 1 = off */
     uint32_t field_count;
     uint32_t field_goal;        /* field a stopped debug run is finishing, or 0 */
     acorn_debug_t *dbg;
@@ -562,7 +564,11 @@ static uint16_t wrchv(const elk_machine_t *m)
     return (uint16_t)(page[0x020E] | (page[0x020F] << 8));
 }
 
-static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m)
+/* One CPU tick. With hw set the ULA, sound and tape advance with it and a
+ * contended access is held; clear, only the CPU runs, for the extra ticks
+ * of an overclocked cycle. */
+static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m,
+                                                          int hw)
 {
     qe6502_tick_t tick = m->tick;
     unsigned cost;
@@ -570,7 +576,10 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m)
 
     if (qe6502_is_jammed(tick) != 0u)
     {
-        advance(m, 1);
+        if (hw != 0)
+        {
+            advance(m, 1);
+        }
         return;
     }
     if (m->text_pending != 0)
@@ -587,11 +596,14 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m)
     {
         m->fetch_in_mos = (tick.address & 0xE000u) == 0xC000u;
     }
-    cost = elk_cycle_ticks(m->ula.mode, m->line, m->lt,
-                           classify(m, tick.address));
-    if (cost > 1u)
+    if (hw != 0)
     {
-        advance(m, cost - 1u);
+        cost = elk_cycle_ticks(m->ula.mode, m->line, m->lt,
+                               classify(m, tick.address));
+        if (cost > 1u)
+        {
+            advance(m, cost - 1u);
+        }
     }
     update_irq(m);
     if (qe6502_is_write(tick) != 0u)
@@ -611,7 +623,48 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m)
         }
     }
     m->tick = qe6502_tick(&m->cpu, data);
-    advance(m, 1);
+    if (hw != 0)
+    {
+        advance(m, 1);
+    }
+}
+
+/* The CPU runs cpu_ratio ticks per hardware cycle until 'end' hardware
+ * cycles, or, with by_field set, until the field counter moves. A tick at
+ * &FC00 or above (ULA, paging, expansions, vectors) ends the burst and is
+ * made on a hardware cycle. The extra ticks see memory as if on a board
+ * with its own RAM: the ULA's contention is paid once per hardware cycle. */
+static __attribute__((noinline)) void run_overclocked(elk_machine_t *m,
+                                                      uint64_t end,
+                                                      int by_field)
+{
+    const unsigned ratio = m->cpu_ratio;
+    const uint32_t field = m->field_count;
+    unsigned k;
+
+    while (by_field != 0 ? m->field_count == field : m->cycles < end)
+    {
+        step_cpu(m, 1);
+        m->cpu_ticks++;
+        for (k = 1; k < ratio && m->tick.address < 0xFC00u; k++)
+        {
+            step_cpu(m, 0);
+            m->cpu_ticks++;
+        }
+    }
+}
+
+void elk_machine_set_overclock(elk_machine_t *m, unsigned ratio)
+{
+    if (m != NULL)
+    {
+        m->cpu_ratio = ratio < 2u ? 1u : ratio;
+    }
+}
+
+unsigned elk_machine_overclock(const elk_machine_t *m)
+{
+    return m != NULL && m->cpu_ratio > 1u ? m->cpu_ratio : 1u;
 }
 
 /* Interface ---------------------------------------------------------------*/
@@ -854,7 +907,7 @@ static int debug_loop(elk_machine_t *m, uint64_t end, uint32_t goal,
             }
             return 1;
         }
-        step_cpu(m);
+        step_cpu(m, 1);
     }
 }
 
@@ -950,9 +1003,14 @@ void elk_machine_run_cycles(elk_machine_t *m, uint64_t cycles)
         debug_loop(m, end, 0, NULL);
         return;
     }
+    if (m->cpu_ratio > 1u)
+    {
+        run_overclocked(m, end, 0);
+        return;
+    }
     while (m->cycles < end)
     {
-        step_cpu(m);
+        step_cpu(m, 1);
     }
 }
 
@@ -998,9 +1056,14 @@ void elk_machine_run_field(elk_machine_t *m)
     }
     m->field_goal = 0;
     field = m->field_count;
+    if (m->cpu_ratio > 1u)
+    {
+        run_overclocked(m, 0, 1);
+        return;
+    }
     while (m->field_count == field)
     {
-        step_cpu(m);
+        step_cpu(m, 1);
     }
 }
 
