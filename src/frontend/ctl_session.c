@@ -101,6 +101,14 @@ static void op_info(void *user, ctl_info_t *out)
     out->fields = s->machine != NULL ? acorn_machine_field_count(s->machine) : 0;
 }
 
+static int op_health(void *user, ctl_health_t *out)
+{
+    ctl_session_t *s = user;
+
+    out->fields = s->machine != NULL ? acorn_machine_field_count(s->machine) : 0;
+    return 0;
+}
+
 static int op_regs(void *user, ctl_regs_t *out)
 {
     return regs_of(user, out);
@@ -259,6 +267,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
 {
     ops->info = op_info;
     ops->regs = op_regs;
+    ops->health = op_health;
     ops->set_reg = op_set_reg;
     ops->peek = op_peek;
     ops->poke = op_poke;

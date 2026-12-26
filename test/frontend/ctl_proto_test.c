@@ -50,6 +50,22 @@ static int m_regs(void *user, ctl_regs_t *r)
     return 0;
 }
 
+static int m_health(void *user, ctl_health_t *h)
+{
+    (void)user;
+    h->fields = 250;
+    h->busiest_us = 12345;
+    h->late_us = 250;
+    h->resyncs = 1;
+    h->underruns = 2;
+    h->clock_mhz = 1800;
+    h->temp_c = 51;
+    h->throttled = 0x50000;
+    h->free_kb = 9000;
+    h->uptime_s = 77;
+    return 0;
+}
+
 static acorn_space_t seen_space;
 static int seen_bank;
 static uint32_t seen_addr;
@@ -253,6 +269,7 @@ static const ctl_ops_t ops = {.media = &media_ops,
                               .debug = m_debug,
                               .now_ms = m_now,
                               .regs = m_regs,
+                              .health = m_health,
                               .peek = m_peek,
                               .poke = m_poke,
                               .key = m_key,
@@ -326,6 +343,11 @@ static void test_session(void)
     ctl_proto_t p;
 
     ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    CHECK(strcmp(talk(&p, "health\n"),
+                 "ok fields=250 busiest_ms=12.34 late_ms=0.25 resyncs=1 "
+                 "underruns=2 clock_mhz=1800 temp_c=51 throttled=0x50000 "
+                 "free_kb=9000 uptime_s=77 build=b1\n") == 0);
+    CHECK(strncmp(talk(&p, "health now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "hello\n"),
                  "ok name=acorn-pi proto=1 fw=v1 build=b1 machine=modelb cpu=6502 "
                  "auth=open caps=debug,files\n") == 0);

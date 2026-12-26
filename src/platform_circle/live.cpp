@@ -89,6 +89,7 @@ static acorn_machine_t *s_machine;
 static bbc_config_t s_config;
 static bbc_menu_t s_menu;
 static int s_menu_open;
+static ctl_health_t s_health;
 static int s_menu_dirty;
 /* The keyboard overlay: the panel is drawn once over the stale picture. */
 static int s_overlay_open;
@@ -3298,6 +3299,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     audio_attach(s_machine);
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     bbc_control_set_media(&s_media_ops);
+    bbc_control_set_health(&s_health);
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */
         return;
@@ -3532,6 +3534,16 @@ void bbc_live_run(const bbc_live_devices &dev)
             unsigned celsius;
 
             bbc_circle_cpu_status(&mhz, &celsius);
+            s_health.fields = fields;
+            s_health.busiest_us = (uint32_t)worst_busy;
+            s_health.late_us = (uint32_t)worst_start;
+            s_health.resyncs = late;
+            const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
+            s_health.underruns = underruns;
+            s_health.clock_mhz = mhz;
+            s_health.temp_c = celsius;
+            s_health.throttled = bbc_circle_throttled();
+            s_health.free_kb = bbc_circle_free_kb();
             log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
                      "Pi %u, ARM %u MHz, %u C",
@@ -3540,7 +3552,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                      (unsigned)(worst_busy % 1000u / 10u),
                      (unsigned)(worst_start / 1000u),
                      (unsigned)(worst_start % 1000u / 10u), late,
-                     sound != nullptr ? sound->take_underruns() : 0u,
+                     underruns,
                      s_board.build, mhz, celsius);
             if (s_tube_run != nullptr) {
                 static uint64_t last_cycles;

@@ -124,6 +124,10 @@ class Client:
 
     # State -------------------------------------------------------------
 
+    def health(self) -> dict[str, str]:
+        """The 5-second figures and the build id, as key=value."""
+        return fields(self.command("health"))
+
     def regs(self) -> dict[str, int]:
         pc, a, x, y, s = self.command("regs").split()[:5]
         return {"pc": int(pc, 16), "a": int(a, 16), "x": int(x, 16),

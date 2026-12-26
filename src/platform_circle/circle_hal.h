@@ -24,6 +24,12 @@ void bbc_circle_cpu_update(void);
  * board cannot say. Each asks the firmware, so call it rarely. */
 void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius);
 
+/* The firmware's throttle flags (under-voltage, capped, throttled), or 0
+ * where it cannot say. Asks the firmware, so call it rarely. */
+unsigned bbc_circle_throttled(void);
+/* Free heap in KiB. */
+unsigned bbc_circle_free_kb(void);
+
 /* The board the image runs on, from the firmware's revision code. */
 typedef struct {
     char name[32];      /* "Raspberry Pi 4 Model B" */

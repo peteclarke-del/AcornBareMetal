@@ -10,6 +10,47 @@
 #define PEEK_MAX 4096
 #define POKE_MAX 120
 
+static int cmd_health(ctl_proto_t *p, int argc, char **argv)
+{
+    ctl_health_t h;
+    ctl_info_t info;
+    int err;
+
+    (void)argv;
+    if (argc != 1)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "health");
+    }
+    if (p->ops->health == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    memset(&h, 0, sizeof h);
+    err = p->ops->health(p->user, &h);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    memset(&info, 0, sizeof info);
+    info.build = "unknown";
+    if (p->ops->info != NULL)
+    {
+        p->ops->info(p->user, &info);
+    }
+    return ctl_reply(p,
+                     "ok fields=%u busiest_ms=%u.%02u late_ms=%u.%02u "
+                     "resyncs=%u underruns=%u clock_mhz=%u temp_c=%u "
+                     "throttled=0x%x free_kb=%u uptime_s=%u build=%s",
+                     (unsigned)h.fields, (unsigned)(h.busiest_us / 1000u),
+                     (unsigned)(h.busiest_us % 1000u / 10u),
+                     (unsigned)(h.late_us / 1000u),
+                     (unsigned)(h.late_us % 1000u / 10u),
+                     (unsigned)h.resyncs, (unsigned)h.underruns,
+                     (unsigned)h.clock_mhz, (unsigned)h.temp_c,
+                     (unsigned)h.throttled, (unsigned)h.free_kb,
+                     (unsigned)h.uptime_s, info.build);
+}
+
 static int cmd_regs(ctl_proto_t *p, int argc, char **argv)
 {
     ctl_regs_t r;
@@ -415,6 +456,7 @@ static int cmd_status(ctl_proto_t *p, int argc, char **argv)
 
 const ctl_command_t ctl_machine_commands[] = {
     {"status", cmd_status, 0}, {"regs", cmd_regs, 0},
+    {"health", cmd_health, 0},
     {"peek", cmd_peek, 0},     {"poke", cmd_poke, 0},
     {"find", cmd_find, 0},
     {"watch", cmd_watch, 0},   {"watched", cmd_watched, 0},

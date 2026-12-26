@@ -418,6 +418,23 @@ public:
     }
 };
 
+static const ctl_health_t *s_health;
+
+static int op_health(void *user, ctl_health_t *out)
+{
+    (void)user;
+    if (s_health != nullptr) {
+        *out = *s_health;
+    }
+    out->uptime_s = now_ms() / 1000u;
+    return 0;
+}
+
+void bbc_control_set_health(const ctl_health_t *health)
+{
+    s_health = health;
+}
+
 static void start_listener(void)
 {
     new control_listener;
@@ -434,6 +451,7 @@ static void init_once(void)
         s_session.build = bbc_build_id + BBC_BUILD_MARKER_LEN;
         ctl_session_fill_ops(&s_ops);
         s_ops.now_ms = op_now_ms;
+        s_ops.health = op_health;
         card_init();
         s_ops.card = &s_card;
     }

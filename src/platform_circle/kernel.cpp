@@ -8,6 +8,7 @@
 #include <circle/alloc.h>
 #include <circle/atomic.h>
 #include <circle/bcmframebuffer.h>
+#include <circle/bcmpropertytags.h>
 #include <circle/input/mouse.h>
 #include <circle/machineinfo.h>
 #include <circle/memory.h>
@@ -109,6 +110,23 @@ extern "C" void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius)
         *mhz = throttle->GetClockRate() / 1000000u;
         *celsius = throttle->GetTemperature();
     }
+}
+
+extern "C" unsigned bbc_circle_throttled(void)
+{
+    CBcmPropertyTags tags;
+    TPropertyTagSimple tag;
+
+    tag.nValue = 0;
+    if (!tags.GetTag(PROPTAG_GET_THROTTLED, &tag, sizeof tag, 4)) {
+        return 0;
+    }
+    return tag.nValue;
+}
+
+extern "C" unsigned bbc_circle_free_kb(void)
+{
+    return (unsigned)(CMemorySystem::Get()->GetHeapFreeSpace(HEAP_ANY) / 1024u);
 }
 
 extern "C" uint64_t bbc_circle_now_ns(void)

@@ -23,6 +23,22 @@ typedef struct
     uint32_t fields;
 } ctl_info_t;
 
+/* The figures the live loop gathers every 5 seconds. Times are in
+ * microseconds. */
+typedef struct
+{
+    uint32_t fields;
+    uint32_t busiest_us;
+    uint32_t late_us;
+    uint32_t resyncs;
+    uint32_t underruns;
+    uint32_t clock_mhz;
+    uint32_t temp_c;
+    uint32_t throttled;
+    uint32_t free_kb;
+    uint32_t uptime_s;
+} ctl_health_t;
+
 typedef struct
 {
     uint16_t pc;
@@ -136,6 +152,8 @@ typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
     int (*regs)(void *user, ctl_regs_t *out);
+    /* The last 5-second figures; NULL where the host has none. */
+    int (*health)(void *user, ctl_health_t *out);
     /* Write a register: A X Y S P PC. Only while stopped. */
     int (*set_reg)(void *user, int reg, uint16_t value);
     int (*peek)(void *user, acorn_space_t space, int bank, uint32_t addr,

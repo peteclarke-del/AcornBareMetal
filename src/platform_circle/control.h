@@ -40,6 +40,9 @@ int bbc_control_enabled(void);
  * the machine ran. */
 int bbc_control_field(void);
 
+/* The 5-second figures the live loop keeps; the port reads them on demand. */
+void bbc_control_set_health(const ctl_health_t *health);
+
 /* Clients that have logged in, for the status bar. */
 unsigned bbc_control_clients(void);
 
