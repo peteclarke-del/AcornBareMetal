@@ -236,8 +236,9 @@ menu switches between them.
   Master RAM Board (normal, turbo and 64K shadow) and the OSTC give 2 MHz RAM
   as the real boards do; "Unrestricted 2 MHz" in the menu is not real
   hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
-  SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot);
-  its Tube connector reads as empty.
+  SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot).
+  Its Tube connector and the 1 MHz bus are described under
+  [Expansions](#expansions).
 - The three BBC models have the SN76489 sound chip on the System VIA, producing 48
   kHz audio, 960 samples a field.
 - On the Pi the machine runs in real time from ROMs on the SD card, drawn to
@@ -322,6 +323,59 @@ menu switches between them.
   and 15 like any other ROM. The ElkSD128 (one or the other) has 128 KB of
   RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
   7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
+
+## Expansions
+
+The Expansions page of the menu holds the second processor and the 1 MHz bus
+devices. On the Electron it also holds the Plus 1, Plus 3, AP5 and the other
+boards on the edge connector. Choices are made on the page and applied with
+Reset, "Apply and reset".
+
+### Tube second processor
+
+The Tube coprocessor group lists None and then each processor that suits the
+machine and that the board can run and still make every 20 ms field.
+
+| Processor | Machines | Client ROM |
+| --- | --- | --- |
+| 65C02, 3 MHz or 8 MHz | all four | the 6502 client |
+| 65C102, 4 MHz | Master 128 | the 6502 client |
+| Z80, 6 MHz | all four | the Z80 client |
+| 6809, 2 MHz | all four | the 6809 client |
+| ARM2, 8 MHz | all four | the ARM client |
+| 80186, 10 MHz | Master 128 | the 80186 client |
+
+The client ROM row chooses which ROM the processor boots. The list holds the
+ROMs the scan recognises as Tube client ROMs, which it shows as "Tube Z80
+client" and the like; `tools/make_card.py` unpacks MAME's `bbc_tube_*.zip`
+sets from the ROM tree for them. A processor with no readable client ROM is
+left out and the log says so. The keys are `tube`, `tube_rom`, `tube_clock`
+and `tube_fit`; see [Settings](#settings).
+
+Each machine reaches its Tube differently:
+
+- The Master has the Tube host in its MOS. Its connector is internal unless
+  "External connector" is switched on (`tube_fit = external`).
+- The Model B and B+ have it in a filing system ROM, as the real machines do.
+  DNFS, an Acorn 1770 DFS 2.xx and the third-party DFS ROMs the scan knows by
+  hash all carry it. Acorn's ADFS 1.30 does not. The default sets already
+  hold one (DNFS on the B, DFS 2.23 on the B+). With none fitted the page
+  says which ROM is needed and the saved setting is kept.
+- The Electron's Tube connector is at `&FCE0` to `&FCEF` and needs the AP5
+  switched on and a ROM that carries the Tube host code in the Plus 1 slot
+  (slot 12). The Plus 1 support ROM (RetroHardware 1.33b) is one. Without
+  them the Tube is left out. Of the Z80 and 80186 client ROMs only the Z80
+  1.20 and 80186 1.01 images are patched to reach `&FCE0`; other Z80 and
+  80186 clients are not fitted on the Electron.
+
+On a board with more than one core a processor that does not fit on core 0
+with the machine runs on core 1; the log gives its speed and how often it fell
+behind. One dim line at the foot of the group names what the board left out.
+The figures are estimates for the Pi 3 and Zero 2 W (see
+[Display options and boards](#display-options-and-boards)).
+
+The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors are not
+built.
 
 ## Display, notices and the network
 
