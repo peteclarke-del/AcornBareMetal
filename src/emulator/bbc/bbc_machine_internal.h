@@ -74,10 +74,6 @@ struct bbc_machine
     uint16_t lock_on; /* banks write protected at power on */
     uint8_t abr[2];   /* first bank of the ABR in each Master slot, plus 1 */
     aqr_t aqr[2];     /* the AQR in each Master slot */
-    sd_spi_t msd;     /* the MasterSD cartridge's SD interface */
-    int msd_fitted;
-    uint8_t msd_image[BBC_MACHINE_ROM_SIZE]; /* MMFS, put back at power on */
-    int msd_bank;                            /* its RAM bank, plus 1 */
     uint8_t stub[STUB_SIZE];
 
     int language_slot;
@@ -238,6 +234,13 @@ struct bbc_machine
     uint8_t sys_ca1;           /* vertical sync as the system VIA sees it */
     uint64_t vlog_start;
     acorn_debug_t *dbg; /* NULL until the debugger is enabled */
+
+    /* The MasterSD: after everything the machine runs on, so none of those
+     * fields move. */
+    sd_spi_t msd;     /* the MasterSD cartridge's SD interface */
+    int msd_fitted;
+    uint8_t msd_image[BBC_MACHINE_ROM_SIZE]; /* MMFS, put back at power on */
+    int msd_bank;                            /* its RAM bank, plus 1 */
 };
 
 /* bbc_rtc.c */

@@ -31,8 +31,8 @@ typedef enum
 
 typedef struct
 {
-    elk_sd_kind_t kind;
     sd_spi_t spi;       /* the 128 and the Plus 1 */
+    elk_sd_kind_t kind;
     uint8_t miso;       /* ElkSD64: last level of MISO, as bit 7 */
     uint8_t lock;       /* &FC82 */
 } elk_sd_t;
