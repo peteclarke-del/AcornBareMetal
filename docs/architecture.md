@@ -1447,11 +1447,19 @@ kind has a level in `config/acorn.ini` as `notice.<kind> = show`, `log` or
 the log, quiet does neither. The defaults show `viewer`, `control`, `disc`
 and `network` and log the rest. `error` is always shown and the parser
 refuses any other level for it. Only the levels that differ from the default
-are written. A shown notice is one line over the bottom of the picture
-(`src/frontend/bbc_toast.c`, drawn like the frame rate counter), on HDMI and
-on the remote canvas, and is hidden while the menu is open. On HDMI the
-presenter leaves the line's area out of the frame copy, so it does not
-flicker. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
+are written. A shown notice is one line (`src/frontend/bbc_toast.c`, drawn
+like the frame rate counter) on HDMI and on the remote canvas, and is hidden
+while the menu is open. `bbc_layout_make()` (`src/frontend/bbc_layout.c`)
+places it, and the counter, in the margins round the picture. The counter
+takes the top right of the screen beside the picture, else the top margin
+on the picture's right edge. The notice takes the margin between the
+picture and the bar (or the screen's bottom), else the top margin when the
+counter is not there. Only when no margin is big enough does an overlay
+fall back onto the picture (the counter on its top right corner, the notice
+on its bottom rows, never over the bar); the presenter then leaves that
+area out of the frame copy, so it does not flicker. A slot that an overlay
+has left is cleared to black. The layout also names a `surround` rectangle,
+the whole screen, for a later bezel. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
 layer's log lines, the remote display and the control port all post through
 it, and ACORN.LOG gets every notice that is not quiet. The serial console
 is not filtered. The Notices page under Display and remote cycles each kind and applies at
@@ -1460,7 +1468,8 @@ seconds.
 
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of
-the picture, on HDMI and on the remote canvas. It applies at once and is not
+the screen, outside the picture when there is a margin and on its corner
+when there is none, on HDMI and on the remote canvas. It applies at once and is not
 held for "Apply and reset". It is drawn over the output after the field has
 been rendered, so the machine never sees it and the scenario harness and
 host/Pi parity are unaffected. While the menu is open it is hidden and its

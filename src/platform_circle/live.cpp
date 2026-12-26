@@ -15,6 +15,7 @@ extern "C" {
 #include "bbc_cost.h"
 #include "bbc_speed.h"
 #include "bbc_fps.h"
+#include "bbc_layout.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
 #include "bbc_toast.h"
@@ -3443,7 +3444,7 @@ public:
         bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
         bbc_fps_rect_t note = {0u, 0u, 0u, 0u};
         bbc_statusbar_layout_t bl = {0u, 0u, 0u, 0u, 1u, 0u};
-        unsigned note_bottom;
+        bbc_layout_t lay;
 
         if ((depth != 16u && depth != 32u) || frame->width == 0u ||
             frame->height == 0u) {
@@ -3467,34 +3468,68 @@ public:
         }
         /* Rows from here down belong to the bar. */
         unsigned bar_y = bar != nullptr ? bl.y : height;
+        bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
+        unsigned counter_w = 0u;
+        unsigned counter_h = 0u;
+        unsigned notice_h = 0u;
 
-        note_bottom = y0 + out_h < bar_y ? y0 + out_h : bar_y;
-        m_note_bottom = note_bottom;
-        m_right = x0 + out_w;
-        m_top = y0;
         m_scale = plan.scale_x != 0u ? plan.scale_x
                                      : (out_w / frame->width > 1u
                                             ? out_w / frame->width
                                             : 1u);
-        if (fps != nullptr) {
-            bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
-            bbc_fps_style_t style = fps_style(bytes);
 
-            if (!bbc_fps_panel(&surface, &style, fps, m_right, m_top,
-                               &hole) ||
-                hole.x < x0 || hole.x + hole.w > x0 + out_w) {
-                hole.w = 0u;
-            }
+        bbc_fps_style_t style = fps_style(bytes);
+        unsigned sc = style.scale != 0u ? style.scale : 1u;
+
+        /* Slots are the drawn panel plus the margin the drawing leaves. */
+        if (fps != nullptr) {
+            counter_w = ((unsigned)strlen(fps->text) * style.cell_w + 4u) *
+                            sc + 4u * sc;
+            counter_h = (style.cell_h + 4u) * sc + 4u * sc;
         }
         if (toast != nullptr) {
-            bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
-            bbc_fps_style_t style = fps_style(bytes);
-
-            if (!bbc_toast_rect(&surface, &style, toast, x0, x0 + out_w,
-                                note_bottom, &note)) {
-                note.w = 0u;
-            }
+            notice_h = (style.cell_h + 4u) * sc + 4u * sc;
         }
+        bbc_layout_make(width, height, &plan, bar != nullptr ? &bl : nullptr,
+                        counter_w, counter_h, notice_h, &lay);
+        m_lay = lay;
+        if (lay.counter_over_picture && lay.counter.h != 0u &&
+            (!bbc_fps_panel(&surface, &style, fps,
+                            lay.counter.x + lay.counter.w, lay.counter.y,
+                            &hole) ||
+             hole.x < x0 || hole.x + hole.w > x0 + out_w)) {
+            hole.w = 0u;
+        }
+        if (lay.notice_over_picture && lay.notice.h != 0u &&
+            !bbc_toast_rect(&surface, &style, toast, lay.notice.x,
+                            lay.notice.x + lay.notice.w,
+                            lay.notice.y + lay.notice.h, &note)) {
+            note.w = 0u;
+        }
+        /* A reading or notice that was in a margin and is now elsewhere,
+         * or shorter, is cleared to black. */
+        bbc_fps_rect_t counter_slot = {0u, 0u, 0u, 0u};
+        bbc_fps_rect_t notice_slot = {0u, 0u, 0u, 0u};
+        int toast_same = toast == nullptr ? m_toast_text[0] == '\0'
+                                          : strcmp(toast, m_toast_text) == 0;
+
+        if (lay.counter.h != 0u && !lay.counter_over_picture) {
+            counter_slot = lay.counter;
+        }
+        if (toast != nullptr && lay.notice.h != 0u &&
+            !lay.notice_over_picture) {
+            notice_slot = lay.notice;
+        }
+        if (!same_rect(counter_slot, m_counter_slot)) {
+            clear_rect(&surface, m_counter_slot);
+        }
+        if (!toast_same || !same_rect(notice_slot, m_notice_slot)) {
+            clear_rect(&surface, m_notice_slot);
+        }
+        m_counter_slot = counter_slot;
+        m_notice_slot = notice_slot;
+        strncpy(m_toast_text, toast != nullptr ? toast : "",
+                sizeof(m_toast_text) - 1u);
         if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
             y0 != m_y0 || bar_y != m_bar_y) {
             for (unsigned y = 0; y < height; y++) {
@@ -3600,7 +3635,7 @@ public:
         return 1;
     }
 
-    /* The frame rate reading over the top right of the picture. */
+    /* The frame rate reading in its slot from the last draw(). */
     void draw_fps(CBcmFrameBuffer *fb, const bbc_fps_t *fps)
     {
         unsigned bytes = fb->GetDepth() / 8u;
@@ -3609,12 +3644,13 @@ public:
                                      fb->GetHeight()};
         bbc_fps_style_t style = fps_style(bytes);
 
-        if (bytes == 2u || bytes == 4u) {
-            bbc_fps_draw(&surface, &style, fps, m_right, m_top);
+        if (m_lay.counter.h != 0u && (bytes == 2u || bytes == 4u)) {
+            bbc_fps_draw(&surface, &style, fps,
+                         m_lay.counter.x + m_lay.counter.w, m_lay.counter.y);
         }
     }
 
-    /* The notice line over the bottom of the picture. */
+    /* The notice line in its row from the last draw(). */
     void draw_toast(CBcmFrameBuffer *fb, const char *text)
     {
         unsigned bytes = fb->GetDepth() / 8u;
@@ -3623,9 +3659,10 @@ public:
                                      fb->GetHeight()};
         bbc_fps_style_t style = fps_style(bytes);
 
-        if (bytes == 2u || bytes == 4u) {
-            bbc_toast_draw(&surface, &style, text, m_x0, m_x0 + m_out_w,
-                           m_note_bottom);
+        if (m_lay.notice.h != 0u && (bytes == 2u || bytes == 4u)) {
+            bbc_toast_draw(&surface, &style, text, m_lay.notice.x,
+                           m_lay.notice.x + m_lay.notice.w,
+                           m_lay.notice.y + m_lay.notice.h);
         }
     }
 
@@ -3736,6 +3773,21 @@ public:
     }
 
 private:
+    static int same_rect(const bbc_fps_rect_t &a, const bbc_fps_rect_t &b)
+    {
+        return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+    }
+
+    /* Black over a margin slot; the picture never reaches one. */
+    static void clear_rect(const bbc_fps_surface_t *surface,
+                           const bbc_fps_rect_t &r)
+    {
+        for (unsigned y = r.y; y < r.y + r.h && y < surface->height; y++) {
+            memset(surface->base + y * surface->pitch + r.x * surface->bytes,
+                   0, r.w * surface->bytes);
+        }
+    }
+
     bbc_fps_style_t fps_style(unsigned bytes)
     {
         bbc_fps_style_t style = {pack(0xFFFFFFu, bytes),
@@ -3828,9 +3880,10 @@ private:
     unsigned m_map_src = 0;
     unsigned m_out_w = 0;
     unsigned m_out_h = 0;
-    unsigned m_right = 0;
-    unsigned m_top = 0;
-    unsigned m_note_bottom = 0;
+    bbc_layout_t m_lay = {};
+    bbc_fps_rect_t m_counter_slot = {};
+    bbc_fps_rect_t m_notice_slot = {};
+    char m_toast_text[96] = {};
     unsigned m_bar_y = 0;
     int m_bar_drawn = 0;
     bbc_status_cells_t m_bar_cells = {};
