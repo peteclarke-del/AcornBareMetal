@@ -1486,10 +1486,10 @@ void elk_machine_status(const elk_machine_t *m, acorn_status_t *out)
             out->drive[d].io_write = e->wdc.io_write[d];
         }
     }
-    if (e->sd.card_attached != 0 || e->ap5.card_attached != 0)
+    if (e->sd.spi.card_attached != 0 || e->ap5.card_attached != 0)
     {
-        const sdcard_t *c = e->sd.card_attached != 0 ? &e->sd.card
-                                                      : &e->ap5.card;
+        const sdcard_t *c = e->sd.spi.card_attached != 0 ? &e->sd.spi.card
+                                                         : &e->ap5.card;
 
         out->has |= ACORN_STATUS_HAS_MMC;
         out->mmc_loaded = 1;
