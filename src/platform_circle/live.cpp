@@ -295,6 +295,13 @@ static int s_levels_set;
 
 /* A notice from anywhere in the platform layer: the log gets it unless its
  * kind is quiet, and the screen gets it if its kind is shown. */
+extern "C" void bbc_circle_problem(int code, const char *detail)
+{
+    if (!bbc_problems_has((bbc_prob_code_t)code)) {
+        (void)bbc_problems_add((bbc_prob_code_t)code, nullptr, 0, detail);
+    }
+}
+
 extern "C" void bbc_circle_notice(int kind, const char *text)
 {
     if (!s_levels_set) {
@@ -362,6 +369,36 @@ static void key_report(unsigned char modifiers, const unsigned char keys[6])
     s_reports[tail] = s_irq_last;
     DataMemBarrier();
     s_report_tail = next;
+}
+
+/* A board with no keyboard says so once, with where the remote display is,
+ * when something else can drive it. */
+#define KEYBOARD_WAIT_FIELDS 400u
+static int s_kbd_noted;
+
+static void keyboard_note(const bbc_live_devices &dev)
+{
+    char where[96];
+    const char *sep;
+
+    if (s_kbd_noted || s_keyboard != nullptr || dev.usb == nullptr ||
+        !(s_config.net.remote || s_config.control.on)) {
+        return;
+    }
+    bbc_remote_describe(where, sizeof(where));
+    sep = nullptr;
+    for (const char *c = where; *c != '\0'; c++) {
+        if (*c == ' ') {
+            sep = c; /* the address follows the last space */
+        }
+    }
+    if (sep == nullptr || sep[1] < '0' || sep[1] > '9') {
+        return; /* no address yet */
+    }
+    s_kbd_noted = 1;
+    bbc_circle_problem(BBC_PROB_NO_KEYBOARD, where);
+    log_notice(BBC_NOTICE_NETWORK, "live: no keyboard; remote display at %s",
+               where);
 }
 
 static void attach_keyboard(const bbc_live_devices &dev)
@@ -4435,6 +4472,9 @@ void bbc_live_run(const bbc_live_devices &dev)
                 bbc_menu_set_joy(&s_menu, &live);
                 s_menu_dirty = 1;
             }
+        }
+        if (fields >= KEYBOARD_WAIT_FIELDS && fields % REMOTE_INFO_FIELDS == 0u) {
+            keyboard_note(dev);
         }
         if (s_report_open && s_machine != nullptr && now_us() >= s_report_until) {
             report_key();

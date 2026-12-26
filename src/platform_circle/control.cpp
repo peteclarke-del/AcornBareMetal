@@ -4,6 +4,7 @@
 #include "version.h"
 
 #include "bbc_notice.h"
+#include "bbc_problems.h"
 #include "circle_hal.h"
 #include "format.h"
 
@@ -390,6 +391,7 @@ public:
         if (s_cfg.open) {
             log_text(BBC_NOTICE_ERROR, "control: %s", "WARNING: no password, anyone on the "
                                     "network has full access");
+            bbc_circle_problem(BBC_PROB_CONTROL_NO_PASSWORD, nullptr);
         }
         for (;;) {
             CIPAddress from;

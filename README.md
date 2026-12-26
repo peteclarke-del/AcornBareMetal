@@ -60,6 +60,10 @@ Common to all four:
 - A card with no usable system ROM shows a page of its own: the folders and
   file names each machine expects, what was found, and the remote display
   address once the network is up. It reads the same with no keyboard fitted.
+- A board with no keyboard says so in a short notice, with the remote display
+  address, once the network is up (the remote display must be on). The note
+  goes when a keyboard is plugged in. A remote display or control port with no
+  password gets a notice too.
 
 ## Planned
 

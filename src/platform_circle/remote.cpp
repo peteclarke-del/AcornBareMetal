@@ -1,6 +1,7 @@
 #include "remote.h"
 
 #include "bbc_notice.h"
+#include "bbc_problems.h"
 #include "circle_hal.h"
 #include "format.h"
 #include "netwatch.h"
@@ -260,6 +261,11 @@ public:
 
             bbc_remote_describe(line, sizeof(line));
             log_text(BBC_NOTICE_NETWORK, "remote: listening on %s", line);
+        }
+        if (s_password[0] == '\0') {
+            log_text(BBC_NOTICE_ERROR, "remote: %s", "WARNING: no password, anyone on the "
+                                    "network can view and type");
+            bbc_circle_problem(BBC_PROB_REMOTE_NO_PASSWORD, nullptr);
         }
         bbc_net_publish("_rfb._tcp", BBC_REMOTE_PORT);
         s_listener = &listener;
