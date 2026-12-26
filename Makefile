@@ -50,6 +50,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/bbc_media.c \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
+	src/emulator/bbc/bbc_crtc.c \
 	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c \
 	src/emulator/shared/wd1770.c \
 	src/emulator/shared/sdcard.c \
@@ -164,6 +165,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_media.c \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
+	src/emulator/bbc/bbc_crtc.c \
 	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \

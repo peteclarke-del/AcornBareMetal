@@ -236,6 +236,16 @@ with its CPU cycle offset into the frame. The log of the frame just finished
 and the one in progress swap at each frame start. An unchanged write is not
 logged, and a frame with more than 4096 changes is marked incomplete.
 
+Vertical sync comes from a model of the 6845 counters (`bbc_crtc.c`) that
+steps a scan line at a time: R0 sets the line length, R4, R5 and R9 the
+frame, R7 and R3 the sync position and width, and interlace sync and video
+adds half a line to each field. Sync raises and drops CA1 of the system VIA
+at the line it starts and ends, and the PCR chooses the edge that sets the
+flag. The machine looks up the next event on a copy of the counters, so it
+pays one compare per tick, and the counters catch up only when a register
+that changes them is written. While R0 or R4 is zero the frame keeps the
+40000 cycle period.
+
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:

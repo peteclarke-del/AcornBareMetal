@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "bbc_crtc.h"
+
 /* Video state at the start of a frame and every change to it during the
  * frame, stamped with the CPU cycle offset from the frame start. The log
  * lets the renderer replay the frame with each change applied where the
@@ -33,6 +35,8 @@ typedef struct {
     uint8_t latch[2];
     uint8_t shadow;
     uint8_t overflow;       /* more events than fit: the log is incomplete */
+    uint8_t exact;          /* the CRTC counters were running at the start */
+    bbc_crtc_t model;       /* counter state at the frame start */
     uint32_t count;
     bbc_videv_t ev[BBC_VIDLOG_EVENTS];
 } bbc_vidlog_t;

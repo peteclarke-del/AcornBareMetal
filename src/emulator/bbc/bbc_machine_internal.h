@@ -213,6 +213,7 @@ struct bbc_machine
     uint64_t cycles;
     uint64_t cpu_ticks;        /* CPU ticks made while overclocked */
     uint8_t cpu_ratio;         /* CPU ticks per hardware cycle; 1 = off */
+    uint64_t video_due;        /* cycle of the next CRTC event */
     uint8_t wait;              /* 1 MHz access: held cycles left, plus one */
     tube_t *tube;              /* fitted by the caller, not owned */
     uint32_t tube_due;         /* host cycles to the next parasite catch-up */
@@ -227,6 +228,9 @@ struct bbc_machine
     /* Video changes during the frame in progress and the frame before. */
     bbc_vidlog_t vlog[2];
     uint8_t vlog_cur;
+    bbc_crtc_t video;          /* the 6845 counters */
+    uint8_t video_flags;       /* what happens at video_due */
+    uint8_t sys_ca1;           /* vertical sync as the system VIA sees it */
     uint64_t vlog_start;
     acorn_debug_t *dbg; /* NULL until the debugger is enabled */
 };

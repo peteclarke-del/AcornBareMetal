@@ -42,26 +42,203 @@ void bbc_video_note(bbc_machine_t *m, bbc_vev_kind_t kind, uint8_t reg,
     log->count++;
 }
 
+/* Start a frame: the log of the frame just ended becomes the one the
+ * renderer reads and the state now is the new frame's starting point. */
+static void video_frame_start(bbc_machine_t *m)
+{
+    bbc_vidlog_t *log;
+    uint32_t wrchv = (uint32_t)m->base[0x020E] |
+                     ((uint32_t)m->base[0x020F] << 8);
+
+    m->wrch_target = wrchv >= 0xC000u && wrchv < 0xFC00u ? wrchv : 0x10000u;
+    m->vlog_cur ^= 1u;
+    log = &m->vlog[m->vlog_cur];
+    memcpy(log->crtc, m->crtc, sizeof(log->crtc));
+    log->ula_control = m->video_ula_control;
+    memcpy(log->palette, m->video_ula_palette, sizeof(log->palette));
+    log->latch[0] = m->via_latch[4];
+    log->latch[1] = m->via_latch[5];
+    log->shadow = (uint8_t)display_shadow(m);
+    log->overflow = 0;
+    log->count = 0;
+    log->exact = (uint8_t)bbc_crtc_running(&m->video);
+    log->model = m->video;
+    m->vlog_start = m->cycles;
+}
+
+#define VIDEO_EVENTS \
+    (BBC_CRTC_VSYNC_ON | BBC_CRTC_VSYNC_OFF | BBC_CRTC_FRAME)
+
+/* Vertical sync reaches CA1 of the system VIA, which latches the edge the
+ * PCR selects. */
+static void video_set_ca1(bbc_machine_t *m, int level)
+{
+    if (level == m->sys_ca1)
+    {
+        return;
+    }
+    m->sys_ca1 = (uint8_t)level;
+    if (level != 0 ? (m->sysvia.pcr & 0x01u) != 0u
+                   : (m->sysvia.pcr & 0x01u) == 0u)
+    {
+        m->sysvia.ifr |= 0x02u;
+    }
+}
+
+/* Find the next CRTC event on a copy of the counters, so a register write
+ * before it can still change the answer. While R0 or R4 are zero the frame
+ * keeps the 40000 cycle period of an unprogrammed part. */
+static void video_schedule(bbc_machine_t *m)
+{
+    if (bbc_crtc_running(&m->video))
+    {
+        bbc_crtc_t peek = m->video;
+
+        m->video_flags = (uint8_t)bbc_crtc_run_to(&peek, UINT64_MAX,
+                                                  VIDEO_EVENTS, NULL, NULL);
+        m->video_due = peek.origin;
+    }
+    else
+    {
+        m->video_flags = 0;
+        m->video_due = (m->cycles / BBC_MACHINE_FIELD_CYCLES + 1u) *
+                       BBC_MACHINE_FIELD_CYCLES;
+    }
+}
+
+/* Bring the counters up to the current cycle before a register changes. */
+static void video_catch_up(bbc_machine_t *m)
+{
+    if (bbc_crtc_running(&m->video))
+    {
+        bbc_crtc_run_to(&m->video, m->cycles, 0, NULL, NULL);
+    }
+}
+
+static void video_start_model(bbc_machine_t *m)
+{
+    bbc_crtc_t *c = &m->video;
+
+    c->vc = 0;
+    c->sc = 0;
+    c->adjust = 0;
+    c->vsync_left = 0;
+    c->line = 0;
+    c->ma = c->ma_row = (uint16_t)((c->r[12] << 8 | c->r[13]) & 0x3FFFu);
+    c->vdispen = c->r[6] != 0;
+    c->origin = m->cycles;
+}
+
+static void video_clock(bbc_machine_t *m)
+{
+    m->video.char_cycles = (m->video_ula_control & 0x10u) != 0u ? 1u : 2u;
+}
+
+/* Registers whose value changes when the next event happens. */
+static int video_timing_reg(unsigned reg)
+{
+    return reg <= 9u && reg != 1u && reg != 2u && reg != 6u;
+}
+
+/* The counters start from the registers as they stand: after a reset, or
+ * when R0 and R4 first become non-zero. */
+static void video_reset(bbc_machine_t *m)
+{
+    unsigned i;
+
+    bbc_crtc_reset(&m->video, m->cycles);
+    for (i = 0; i < 16; i++)
+    {
+        bbc_crtc_write(&m->video, i, m->crtc[i]);
+    }
+    video_clock(m);
+    m->sys_ca1 = 0;
+    video_start_model(m);
+    video_frame_start(m);
+    video_schedule(m);
+}
+
+static void video_event(bbc_machine_t *m)
+{
+    if (!bbc_crtc_running(&m->video))
+    {
+        m->sysvia.ifr |= 0x02u;
+        m->fields++;
+        video_frame_start(m);
+    }
+    else
+    {
+        unsigned flags = m->video_flags;
+
+        bbc_crtc_run_to(&m->video, m->cycles, VIDEO_EVENTS, NULL, NULL);
+        if ((flags & BBC_CRTC_VSYNC_OFF) != 0u)
+        {
+            video_set_ca1(m, 0);
+        }
+        if ((flags & BBC_CRTC_VSYNC_ON) != 0u)
+        {
+            video_set_ca1(m, 1);
+        }
+        if ((flags & BBC_CRTC_FRAME) != 0u)
+        {
+            m->fields++;
+            video_frame_start(m);
+        }
+    }
+    video_schedule(m);
+}
+
 void bbc_video_crtc_write(bbc_machine_t *m, uint8_t value)
 {
     unsigned reg = m->crtc_address & 0x1Fu;
+    int was;
 
-    if (m->crtc[reg] != value)
+    if (m->crtc[reg] == value)
+    {
+        return;
+    }
+    if (reg >= 18)
     {
         m->crtc[reg] = value;
-        if (reg < 18)
-        {
-            bbc_video_note(m, BBC_VEV_CRTC, (uint8_t)reg, value);
-        }
+        return;
+    }
+    was = bbc_crtc_running(&m->video);
+    video_catch_up(m);
+    m->crtc[reg] = value;
+    bbc_video_note(m, BBC_VEV_CRTC, (uint8_t)reg, value);
+    bbc_crtc_write(&m->video, reg, value);
+    if (!was && bbc_crtc_running(&m->video))
+    {
+        video_start_model(m);
+        m->fields++;
+        video_frame_start(m);
+        video_schedule(m);
+    }
+    else if (was != bbc_crtc_running(&m->video) ||
+             (was != 0 && video_timing_reg(reg)))
+    {
+        video_schedule(m);
     }
 }
 
 void bbc_video_ula_write(bbc_machine_t *m, uint8_t value)
 {
-    if (m->video_ula_control != value)
+    uint8_t changed = (uint8_t)(m->video_ula_control ^ value);
+
+    if (changed == 0u)
     {
-        m->video_ula_control = value;
-        bbc_video_note(m, BBC_VEV_ULA, 0, value);
+        return;
+    }
+    if ((changed & 0x10u) != 0u)
+    {
+        video_catch_up(m);
+    }
+    m->video_ula_control = value;
+    bbc_video_note(m, BBC_VEV_ULA, 0, value);
+    if ((changed & 0x10u) != 0u)
+    {
+        video_clock(m);
+        video_schedule(m);
     }
 }
 
@@ -85,25 +262,6 @@ void bbc_video_acccon_write(bbc_machine_t *m, uint8_t value)
     {
         bbc_video_note(m, BBC_VEV_SHADOW, 0, (uint8_t)!was);
     }
-}
-
-/* Start a frame: the log of the frame just ended becomes the one the
- * renderer reads and the state now is the new frame's starting point. */
-static void video_frame_start(bbc_machine_t *m)
-{
-    bbc_vidlog_t *log;
-
-    m->vlog_cur ^= 1u;
-    log = &m->vlog[m->vlog_cur];
-    memcpy(log->crtc, m->crtc, sizeof(log->crtc));
-    log->ula_control = m->video_ula_control;
-    memcpy(log->palette, m->video_ula_palette, sizeof(log->palette));
-    log->latch[0] = m->via_latch[4];
-    log->latch[1] = m->via_latch[5];
-    log->shadow = (uint8_t)display_shadow(m);
-    log->overflow = 0;
-    log->count = 0;
-    m->vlog_start = m->cycles;
 }
 
 static void system_via_port_b_write(bbc_machine_t *m, via6522_t *v,
@@ -1025,15 +1183,9 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
     {
         tube_step(m);
     }
-    if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
+    if (m->cycles == m->video_due)
     {
-        uint32_t wrchv = (uint32_t)m->base[0x020E] |
-                         ((uint32_t)m->base[0x020F] << 8);
-
-        m->sysvia.ifr |= 0x02u;
-        m->fields++;
-        m->wrch_target = wrchv >= 0xC000u && wrchv < 0xFC00u ? wrchv : 0x10000u;
-        video_frame_start(m);
+        video_event(m);
     }
     if (m->system_rom_active != 0 && m->via_latch[3] != 0u &&
         (m->cycles & 31u) == 0u && bbc_key_any_down(m) != 0)
@@ -1583,7 +1735,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     }
     i8271_reset(&machine->fdc);
     bbc_drive_control_write(machine, 0);
-    video_frame_start(machine);
+    video_reset(machine);
     start_cpu(machine);
     if (machine->dbg != NULL)
     {

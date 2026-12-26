@@ -90,11 +90,74 @@ static void test_frame_swap(void)
     free(m);
 }
 
+static void crtc_set(bbc_machine_t *m, unsigned reg, uint8_t value)
+{
+    m->crtc_address = (uint8_t)reg;
+    bbc_video_crtc_write(m, value);
+}
+
+static void run_to_cycle(bbc_machine_t *m, uint64_t cycle)
+{
+    while (m->cycles < cycle)
+    {
+        step_cpu(m, 0);
+    }
+}
+
+/* MODE 1 as the MOS programs it, at the 2 MHz character clock: 128 cycles a
+ * line, 312 lines, vertical sync from line 272 for 2 lines. The system VIA
+ * sees CA1 rise at the start of sync and fall at its end. */
+static void test_vsync(void)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    static const uint8_t mode1[14] = { 127, 80, 98, 0x28, 38, 0, 32, 34,
+                                       1, 7, 0x67, 8, 0x0B, 0x00 };
+    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    uint64_t t0;
+    unsigned i;
+
+    bbc_video_ula_write(m, 0x9Cu);
+    m->sysvia.ifr = 0;
+    /* Unprogrammed, the vertical sync keeps the 40000 cycle period. */
+    CHECK(m->video_due % BBC_MACHINE_FIELD_CYCLES == 0);
+    t0 = m->cycles;
+    for (i = 0; i < 14; i++)
+    {
+        crtc_set(m, i, mode1[i]);
+    }
+    CHECK(m->video_due == t0 + 272u * 128u);
+
+    /* The PCR selects the falling edge after a reset: the interrupt comes
+     * when sync ends. */
+    m->sysvia.pcr = 0x00;
+    run_to_cycle(m, t0 + 274u * 128u - 1u);
+    CHECK((m->sysvia.ifr & 0x02u) == 0u);
+    run_to_cycle(m, t0 + 274u * 128u);
+    CHECK((m->sysvia.ifr & 0x02u) != 0u);
+
+    /* Rising edge: the interrupt comes when sync starts, one frame on. */
+    m->sysvia.ifr = 0;
+    m->sysvia.pcr = 0x01;
+    run_to_cycle(m, t0 + (312u + 272u) * 128u - 1u);
+    CHECK((m->sysvia.ifr & 0x02u) == 0u);
+    run_to_cycle(m, t0 + (312u + 272u) * 128u);
+    CHECK((m->sysvia.ifr & 0x02u) != 0u);
+
+    /* A shorter vertical total moves the next sync. */
+    m->sysvia.ifr = 0;
+    t0 = m->cycles;
+    crtc_set(m, 4, 20);
+    crtc_set(m, 7, 18);
+    CHECK(m->video_due > t0);
+    free(m);
+}
+
 int main(void)
 {
     test_events(BBC_MODEL_B);
     test_events(BBC_MODEL_MASTER128);
     test_frame_swap();
+    test_vsync();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;
