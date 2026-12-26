@@ -823,9 +823,9 @@ def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
 # Image
 
 def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
-    """The chip firmware with its licences, and the supplicant
-    configuration when a network was given. Raises CardError when the
-    firmware cannot be had."""
+    """The supplicant configuration when a network was given, then the chip
+    firmware with its licences. Raises CardError when the firmware cannot be
+    had; the caller keeps the configuration it was handed first."""
     cache = args.wifi_firmware or wifi_firmware.CACHE
     try:
         wifi_firmware.fetch(cache)
@@ -836,12 +836,7 @@ def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
             f"github.com/{wifi_firmware.REPOSITORY} at commit "
             f"{wifi_firmware.REVISION}; run tools/wifi_firmware.py --cache "
             "DIR and pass DIR with --wifi-firmware") from exc
-    files = []
-    if args.wifi_ssid:
-        files.append(("config/wpa_supplicant.conf", wifi_conf(
-            args.wifi_ssid, args.wifi_pass, args.wifi_country).encode()))
-    files += [(f"firmware/{n}", d) for n, d in sorted(blobs.items())]
-    return files
+    return [(f"firmware/{n}", d) for n, d in sorted(blobs.items())]
 
 
 def build_image(args: argparse.Namespace) -> pathlib.Path:
@@ -925,6 +920,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     if args.wifi_ssid and args.remote == "off":
         print("note: the remote display is off, so Wi-Fi is not set up")
     elif args.wifi_ssid:
+        files.append(("config/wpa_supplicant.conf", wifi_conf(
+            args.wifi_ssid, args.wifi_pass, args.wifi_country).encode()))
         try:
             files += wifi_card_files(args)
         except CardError as exc:

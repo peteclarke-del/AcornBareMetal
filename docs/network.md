@@ -149,9 +149,12 @@ menu says `Wi-Fi: not in this build`.
 The chip's firmware is fetched when `make_card.py` builds a card with a
 network name. If it cannot be fetched, the card is built without it and the
 command prints `note: no Wi-Fi firmware on the card, Wi-Fi will not work`.
-The Pi then boots and runs over Ethernet; with `link = wifi` the menu and the
-log show `Wi-Fi: no firmware on the card`. `tools/wifi_firmware.py --cache DIR`
-fetches it later, and `--wifi-firmware DIR` puts it on a card.
+The network name and password are still on the card. The Pi boots and runs
+over Ethernet; with `link = wifi` the menu and the log show `Wi-Fi: no
+firmware on the card`. Build the card again once the firmware is available:
+`tools/wifi_firmware.py --cache DIR` fetches it, and `--wifi-firmware DIR`
+makes `make_card.py` use it. The firmware goes on a card only together with a
+network name (`--wifi-ssid`); it cannot be added by editing the config.
 
 ## Remote display
 

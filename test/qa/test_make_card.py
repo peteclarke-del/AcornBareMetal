@@ -813,7 +813,7 @@ class Image(unittest.TestCase):
             found = self.wifi_card(*extra)
             self.assertTrue(all(v is None for v in found.values()), extra)
 
-    def test_failed_firmware_fetch_leaves_the_card_without_it(self):
+    def test_failed_firmware_fetch_keeps_the_network_settings(self):
         def refuse(cache):
             raise wifi_firmware.FirmwareError("no network")
         old = wifi_firmware.fetch
@@ -826,6 +826,8 @@ class Image(unittest.TestCase):
                 volume = fat_image.FatVolume(pathlib.Path(tmp) / "card.img")
                 try:
                     self.assertIsNone(volume.find("firmware/SOURCE"))
+                    self.assertIsNotNone(
+                        volume.find("config/wpa_supplicant.conf"))
                 finally:
                     volume.close()
         finally:
