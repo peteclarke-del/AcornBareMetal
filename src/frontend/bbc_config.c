@@ -759,6 +759,22 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return parse_remote(value, &config->show_fps);
     }
+    if (strcmp(key, "cpu_clock") == 0)
+    {
+        if (equal_nocase(value, "maximum"))
+        {
+            config->cpu_auto = 0;
+        }
+        else if (equal_nocase(value, "automatic"))
+        {
+            config->cpu_auto = 1;
+        }
+        else
+        {
+            return -1;
+        }
+        return 0;
+    }
     if (strncmp(key, "notice.", 7) == 0)
     {
         int kind = bbc_notice_kind_parse(key + 7);
@@ -1270,6 +1286,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "rom_folder = %s%s\n", config->rom_folder, "");
     }
     put(&t, "fps = %s%s\n", config->show_fps ? "on" : "off", "");
+    put(&t, "cpu_clock = %s%s\n", config->cpu_auto ? "automatic" : "maximum", "");
     put(&t, "picture = %s%s\n",
         config->picture == BBC_PICTURE_STRETCH ? "stretch"
         : config->picture == BBC_PICTURE_WHOLE ? "whole"

@@ -61,6 +61,7 @@ enum
     I_CONTROL,
     I_NETWAIT,
     I_FPS,
+    I_CPU_CLOCK,
     I_PICTURE,
     I_SCANLINES,
     I_KEYBOARD,
@@ -334,7 +335,7 @@ enum
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 13,
+    DISPLAY_ROWS = 14,
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
@@ -1765,6 +1766,16 @@ static bbc_host_t option_host(const bbc_menu_t *menu)
     return host;
 }
 
+/* Whether the board holds 50 Hz on the busiest machine, which the automatic
+ * clock needs: it lowers the clock only by what the measured field time
+ * allows. */
+static int cpu_clock_ok(const bbc_menu_t *menu)
+{
+    bbc_host_t host = option_host(menu);
+
+    return host.budget_k >= BBC_COST_BASE_K;
+}
+
 static int picture_ok(const bbc_menu_t *menu, bbc_picture_t picture)
 {
     bbc_host_t host = option_host(menu);
@@ -2152,6 +2163,14 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.show_fps = !menu->edit.show_fps;
         menu->running.show_fps = menu->edit.show_fps;
         return BBC_MENU_FPS;
+    case I_CPU_CLOCK:
+        if (!cpu_clock_ok(menu))
+        {
+            return BBC_MENU_NONE;
+        }
+        menu->edit.cpu_auto = !menu->edit.cpu_auto;
+        menu->running.cpu_auto = menu->edit.cpu_auto;
+        return BBC_MENU_CPU_CLOCK;
     case I_PICTURE:
     {
         /* A saved choice the board cannot hold shows as 4:3, so cycling
@@ -3093,6 +3112,21 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             }
             set_row(r, ROW_ITEM, "Fan pin", value);
             r->id = I_FAN_PIN;
+            return;
+        }
+        if (i == 13)
+        {
+            if (cpu_clock_ok(menu))
+            {
+                set_row(r, ROW_ITEM, "CPU clock",
+                        menu->edit.cpu_auto ? "Automatic" : "Maximum");
+            }
+            else
+            {
+                set_row(r, ROW_ITEM, "CPU clock", "(needs a faster board)");
+                r->enabled = 0;
+            }
+            r->id = I_CPU_CLOCK;
             return;
         }
         if (i == 12)

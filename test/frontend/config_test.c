@@ -697,6 +697,12 @@ static void test_net(void)
     CHECK(n > 0 && strstr(text, "fps = on") != NULL);
     CHECK(parse_text(&b, "fps = off\n") == 0 && b.show_fps == 0);
     CHECK(parse_text(&b, "fps = sometimes\n") == 1);
+    CHECK(a.cpu_auto == 0 && strstr(text, "cpu_clock = maximum") != NULL);
+    CHECK(parse_text(&b, "cpu_clock = Automatic\n") == 0 && b.cpu_auto == 1);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "cpu_clock = automatic") != NULL);
+    CHECK(parse_text(&b, "cpu_clock = maximum\n") == 0 && b.cpu_auto == 0);
+    CHECK(parse_text(&b, "cpu_clock = eco\n") == 1 && b.cpu_auto == 0);
     CHECK(a.picture == BBC_PICTURE_4_3 && strstr(text, "picture = 4:3"));
     for (int m = 0; m < BBC_PICTURE_COUNT; m++) {
         bbc_config_t c;

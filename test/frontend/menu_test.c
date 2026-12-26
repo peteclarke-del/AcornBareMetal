@@ -745,6 +745,32 @@ static void test_fps(void)
     CHECK(ticked("FPS counter"));
 }
 
+static void test_cpu_clock(void)
+{
+    bbc_host_t host;
+
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_PI4, 0);
+    bbc_menu_set_host(&menu, &host);
+    choose("Display and remote");
+    CHECK(go("CPU clock") && has_row("CPU clock", "Maximum"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_CPU_CLOCK);
+    CHECK(bbc_menu_config(&menu)->cpu_auto == 1 && menu.running.cpu_auto == 1);
+    CHECK(has_row("CPU clock", "Automatic"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_CPU_CLOCK);
+    CHECK(bbc_menu_config(&menu)->cpu_auto == 0);
+
+    /* A board that cannot hold 50 Hz on the busiest machine keeps the
+     * maximum clock and the row is grey. */
+    open_menu();
+    host.budget_k = 1000;
+    bbc_menu_set_host(&menu, &host);
+    choose("Display and remote");
+    CHECK(go("CPU clock") && has_row("CPU clock", "(needs a faster board)"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->cpu_auto == 0);
+}
+
 static void test_board_info(void)
 {
     open_menu();
@@ -2191,6 +2217,7 @@ int main(void)
     test_reset();
     test_settings();
     test_fps();
+    test_cpu_clock();
     test_picture();
     test_scanlines();
     test_host_gate();

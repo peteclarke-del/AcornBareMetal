@@ -241,6 +241,9 @@ typedef struct
     bbc_model_t machine;
     /* Show the frame rate over the picture. */
     int show_fps;
+    /* Let the ARM clock follow the load, keeping the field time. Off holds
+     * the board's maximum clock. */
+    int cpu_auto;
     /* How the picture fills the HDMI screen. */
     bbc_picture_t picture;
     /* A CRT look for the HDMI picture. */
