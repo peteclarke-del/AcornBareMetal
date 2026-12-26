@@ -205,6 +205,7 @@ static void test_overclock(void)
     CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_2X) > 0u);
     CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_4X) > bbc_cost_overclock_k(BBC_OVERCLOCK_2X));
     CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_8X) > bbc_cost_overclock_k(BBC_OVERCLOCK_4X));
+    CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_MAX) == bbc_cost_overclock_k(BBC_OVERCLOCK_2X));
     bbc_host_make(&h, BBC_HOST_ZERO2W, 0);
     h.budget_k = 0u;
     CHECK(bbc_cost_overclock_fits(&h, BBC_OVERCLOCK_OFF, BBC_PICTURE_4_3,

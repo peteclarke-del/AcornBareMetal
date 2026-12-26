@@ -188,8 +188,9 @@ static unsigned ratio_k(unsigned ratio)
 
 unsigned bbc_cost_overclock_k(bbc_overclock_t rate)
 {
-    /* Max costs what the loop makes of it, which is held to the budget. */
-    return rate == BBC_OVERCLOCK_MAX ? 0u : ratio_k(bbc_overclock_ratio(rate));
+    /* Max starts at 2x and climbs only while the fields stay short, so 2x is
+     * its floor. */
+    return rate == BBC_OVERCLOCK_MAX ? ratio_k(2u) : ratio_k(bbc_overclock_ratio(rate));
 }
 
 static int ratio_fits_k(const bbc_host_t *host, unsigned ratio, unsigned extra_k)

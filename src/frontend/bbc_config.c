@@ -2732,7 +2732,9 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
         rate = bbc_cost_overclock_effective_k(io->host, rate, io->core0_extra_k);
     }
     own.core0_extra_k += bbc_cost_overclock_k(rate);
-    acorn_machine_set_overclock(machine, bbc_overclock_ratio(rate));
+    /* Max starts at the governor floor, not the host ceiling. */
+    acorn_machine_set_overclock(machine, rate == BBC_OVERCLOCK_MAX
+                                             ? 2u : bbc_overclock_ratio(rate));
     if (acorn_machine_kind(machine) == ACORN_BBC)
     {
         int rc = bbc_config_build(config, acorn_machine_bbc(machine), io);
