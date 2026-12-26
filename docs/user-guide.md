@@ -322,6 +322,21 @@ menu switches between them.
   RAM in banks 0 to 7 and a byte-wide SPI engine at &FC80 to &FC81; banks 6 and
   7 lock through &FC82, and the Plus 1's joystick ADC answers idle.
 
+### Applying changes
+
+The menu edits a copy of the settings. Disc and tape changes and the display
+options take effect as you make them. A change to the machine, its ROMs and
+RAM, the expansions, the Tube or the 1 MHz bus waits until Reset, "Apply and
+reset" builds the machine again with it. Apply refuses a ROM that does not
+suit the machine and says which.
+
+Left goes up a page and never changes a switch; on the main page it closes the
+menu. Esc and F11 close the menu from any page. Opening the menu starts again
+from the settings the machine is running, so a machine change that was waiting
+is dropped when the menu closes. "Save settings" writes what the menu shows,
+waiting changes included, so a saved file can hold a machine that is not
+running yet.
+
 ### Cassette tapes
 
 All four machines load tapes from UEF (plain or gzip), CSW and WAV files and
