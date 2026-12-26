@@ -374,6 +374,22 @@ First Byte interface. A port takes its stick from a pad, from the keyboard, or
 from nothing. Nothing here has been tried on real hardware: no pad has been
 connected to a Pi, and QEMU has no gamepad to plug in.
 
+What the models follow: the register layout and the CB1 polarity of the BBC
+ADC match b-em's `adc.c`, but b-em's conversion is a fixed stub, so the
+formats and times come from the MOS ADVAL code and the BBC user guide (4 ms
+for 8 bits, 10 ms for 12; other sources quote up to 24 ms for 12 bits, which
+is unchecked). The Plus 1 conversion and mapping follow Elkulator's `adc.c`
+and the First Byte interface its `firstbyte.c`.
+
+A stick pushed right or down reads high on the BBC (as in b-em) and low on the
+Electron's Plus 1 (as in Elkulator), so the same pad direction gives opposite
+ADVAL values on the two machines. Both emulators play real software, but
+neither polarity has been checked against hardware. The inversion settings
+below turn either one round.
+
+Not done: a digital joystick on the BBC user port. No pin list for one is on
+hand to check against, so it is left until there is one.
+
 The `[joystick]` section of `config/acorn.ini` sets:
 
 | Key | Meaning |

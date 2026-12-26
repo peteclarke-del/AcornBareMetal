@@ -276,10 +276,11 @@ model, not a USB limitation.
 **VIAs, RTC and ADC.** Both 6522 VIAs need timers, shift registers, control
 lines and interrupt flags. The system VIA also drives the slow data bus and the
 screen-start latch. The 146818 supplies time and 50 bytes of CMOS, persisted in
-a file. The uPD7002 ADC is at `&FE18-&FE1A` on the Master (not `&FEC0`, which
+a file. The uPD7002 ADC is at `&FE18-&FE1B` on the Master (not `&FEC0`, which
 is the BBC B/B+ address). `bbc_adc.c` models the four channels as two
 sticks (`acorn_machine_set_stick`): a write to the control register starts a
-conversion of 4 ms (8-bit) or 10 ms (12-bit), the status register shows busy,
+conversion of 4 ms (8-bit) or 10 ms (12-bit; the times are the BBC user
+guide's and not checked on hardware), the status register shows busy,
 then complete with the top two result bits, and the system VIA's CB1 is high
 while busy and falls at the end. The machine checks one compare per cycle for
 the completion time. Fire 1 of each stick is system VIA PB4 and PB5. A USB
@@ -380,7 +381,7 @@ of the stock Master. It can be a later plugin.
 | `&FE00-&FE07` | 6845 CRTC, address at `&FE00`, data at `&FE01` |
 | `&FE08-&FE0F` | 6850 ACIA serial |
 | `&FE10-&FE17` | Serial ULA |
-| `&FE18-&FE1A` | uPD7002 ADC (Master) |
+| `&FE18-&FE1B` | uPD7002 ADC (Master) |
 | `&FE1C` | Floating; the MMC card is on the user port, not here |
 | `&FE20-&FE23` | Video ULA control and palette; `&FE22-&FE23` are the VideoNuLA control and auxiliary palette when fitted |
 | `&FE24-&FE27` | Floppy drive control |
