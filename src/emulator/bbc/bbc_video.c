@@ -563,15 +563,19 @@ static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
         unsigned cursor_ma = ((unsigned)(r->s.crtc[14] & 0x3Fu) << 8) |
                              r->s.crtc[15];
 
-        /* With interlace sync and video a field carries every other raster,
-         * the odd field the odd ones. */
-        unsigned ra = bbc_crtc_interlace_video(c)
-                          ? ((c->sc & 3u) << 1) | c->odd_field
-                          : c->sc;
+        /* With interlace sync and video a field carries every other raster.
+         * The picture shows both: the scan line the counters are on and the
+         * one after it hold the even and odd raster, as a whole frame does. */
+        unsigned lines = bbc_crtc_interlace_video(c) ? 2u : 1u;
 
-        bitmap_span(&r->s, &r->md, r->f->pixels + (size_t)y * r->width + r->x,
-                    c->ma_row, ra, r->shown, count, cursor_ma,
-                    cursor_on_raster(&r->s, ra));
+        for (unsigned k = 0; k < lines; k++) {
+            unsigned ra = lines == 2u ? ((c->sc & 3u) << 1) | k : c->sc;
+
+            bitmap_span(&r->s, &r->md,
+                        r->f->pixels + (size_t)(y + k) * r->width + r->x,
+                        c->ma_row, ra, r->shown, count, cursor_ma,
+                        cursor_on_raster(&r->s, ra));
+        }
     }
     r->x += (upto - r->shown) * r->md.char_px;
     r->shown = upto;
@@ -663,7 +667,8 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
     for (unsigned n = 0; n < REPLAY_MAX_LINES; n++) {
         uint64_t start = c.origin;
         uint64_t end = start + bbc_crtc_line_cycles(&c);
-        int show = c.vdispen != 0u && y < BBC_VIDEO_MAX_HEIGHT;
+        unsigned step = !r.tele && bbc_crtc_interlace_video(&c) ? 2u : 1u;
+        int show = c.vdispen != 0u && y + step <= BBC_VIDEO_MAX_HEIGHT;
 
         if (show && r.tele) {
             /* Rows of twenty virtual lines, two to a scan line. */
@@ -693,7 +698,7 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
                 }
             }
         } else if (show) {
-            memset(frame->pixels + (size_t)y * r.width, 0, r.width);
+            memset(frame->pixels + (size_t)y * r.width, 0, r.width * step);
         }
         while (ev < log->count && t0 + log->ev[ev].cycle < end) {
             uint64_t when = t0 + log->ev[ev].cycle;
@@ -710,7 +715,7 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
         }
         if (show) {
             replay_draw(&r, &c, y, r.s.crtc[1]);
-            y++;
+            y += step;
         }
         /* The picture ends where the next one starts, at vertical sync. */
         if ((bbc_crtc_end_line(&c) & BBC_CRTC_VSYNC_ON) != 0u) {

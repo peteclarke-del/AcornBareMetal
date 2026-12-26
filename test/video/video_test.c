@@ -530,11 +530,14 @@ static void test_log_skew(void)
     CHECK(pixel(8, 0) == 7 && pixel(639, 0) == 7, "picture starts one character in");
 }
 
-/* Interlace sync and video: each character row has four lines per field and
- * the field picks the even or odd rasters of the eight in memory. Memory has
- * white only in raster 0 of each character. */
+/* Interlace sync and video: each character row has four counter lines per
+ * field, each standing for an even and an odd raster of the eight in memory.
+ * The replayed picture shows all of them, as the whole-frame renderer does,
+ * whichever field it was logged in. Memory has white only in raster 0 of each
+ * character. */
 static void test_log_interlace(void)
 {
+    static bbc_frame_t whole;
     bbc_video_state_t s;
     bbc_vidlog_t *l;
 
@@ -547,14 +550,19 @@ static void test_log_interlace(void)
     s = state(0x9Cu);
     l = log_start(0x9Cu);
     CHECK(bbc_video_render_log(l, &s, &frame) == 1, "even field replays");
-    CHECK(frame.height == 8, "two rows of four lines");
-    CHECK(pixel(0, 0) == 7 && pixel(0, 1) == 0 && pixel(0, 3) == 0,
-          "even field shows raster 0 first");
-    CHECK(pixel(0, 4) == 7, "and again on the next row");
+    CHECK(frame.height == 16, "two rows of eight lines");
+    CHECK(pixel(0, 0) == 7 && pixel(0, 1) == 0 && pixel(0, 7) == 0,
+          "raster 0 is lit, the rest not");
+    CHECK(pixel(0, 8) == 7, "and again on the next row");
+    bbc_video_render(&s, &whole);
+    CHECK(whole.height == frame.height &&
+              memcmp(whole.pixels, frame.pixels,
+                     (size_t)frame.width * frame.height) == 0,
+          "same picture as the whole-frame renderer");
     l = log_start(0x9Cu);
     l->model.odd_field = 1;
     CHECK(bbc_video_render_log(l, &s, &frame) == 1, "odd field replays");
-    CHECK(pixel(0, 0) == 0 && pixel(0, 4) == 0, "odd field shows raster 1 first");
+    CHECK(pixel(0, 0) == 7 && pixel(0, 8) == 7, "odd field gives the same");
 }
 
 /* The display bank changes at the end of line 7, as a Master program that
