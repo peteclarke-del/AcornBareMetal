@@ -264,6 +264,11 @@ static void test_crtc_reads(bbc_model_t model)
             CHECK(got == (uint8_t)((0x31 + reg) & (reg == 12 || reg == 14 ? 0x3F : 0xFF)));
         }
     }
+    /* The debugger's view shows what was written. */
+    m->crtc_address = 1;
+    CHECK(bbc_peek_io(m, 0xFE01) == 0x32);
+    m->crtc_address = 12;
+    CHECK(bbc_peek_io(m, 0xFE01) == (0x31 + 12));
     free(m);
 }
 

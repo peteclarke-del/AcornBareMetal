@@ -63,6 +63,15 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     return 0xFFu;
 }
 
+/* The CRTC register the address register selects as the debugger sees it:
+ * the value last written, though the part reads R0 to R11 back as 0. */
+static uint8_t crtc_peek(const bbc_machine_t *m)
+{
+    unsigned reg = m->crtc_address & 0x1Fu;
+
+    return reg < 16u ? m->video.r[reg] : bbc_crtc_read(&m->video, reg);
+}
+
 /* The Master map of bbc_master_sheila_read, without effects. */
 static uint8_t master_sheila_peek(const bbc_machine_t *m, uint16_t addr)
 {
@@ -72,7 +81,7 @@ static uint8_t master_sheila_peek(const bbc_machine_t *m, uint16_t addr)
     }
     if (addr == 0xFE01u)
     {
-        return bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
+        return crtc_peek(m);
     }
     if (addr >= 0xFE08u && addr <= 0xFE0Fu)
     {
@@ -138,7 +147,7 @@ uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr)
         if (addr < 0xFE08u)
         {
             return (addr & 1u) == 0u ? m->crtc_address
-                                     : bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
+                                     : crtc_peek(m);
         }
         return addr < 0xFE10u ? bbc_acia_peek(m, addr) : 0xFEu;
     case 0xFE80u:
