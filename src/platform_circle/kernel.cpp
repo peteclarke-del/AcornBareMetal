@@ -925,7 +925,7 @@ static volatile int s_mc_entered = 0;
 static volatile int s_mc_ack[4];
 static volatile int s_mc_work[4];
 static volatile uint64_t s_mc_time[4];
-static volatile uint64_t s_core_slept[4]; /* us inside WaitForEvent */
+static volatile uint64_t s_core_slept[4]; /* counter ticks inside WaitForEvent */
 static uint64_t s_core_taken[4];
 static int s_mc_ok = 0;
 
@@ -958,11 +958,14 @@ public:
             }
             __atomic_add_fetch(&s_worker_pass[nCore], 1u, __ATOMIC_RELEASE);
             if (!busy) {
-                uint64_t before = now_us();
+                uint64_t before;
+                uint64_t after;
 
+                asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
                 WaitForEvent();
+                asm volatile("mrs %0, CNTVCT_EL0" : "=r"(after));
                 __atomic_store_n(&s_core_slept[nCore],
-                                 s_core_slept[nCore] + (now_us() - before),
+                                 s_core_slept[nCore] + (after - before),
                                  __ATOMIC_RELAXED);
             }
         }
@@ -986,14 +989,21 @@ extern "C" unsigned bbc_circle_core_idle_percent(unsigned core,
 #ifdef ARM_ALLOW_MULTI_CORE
     uint64_t slept;
     uint64_t part;
+    uint64_t freq;
+    uint64_t window;
 
     if (core == 0u || core >= 4u || window_us == 0u) {
         return 0;
     }
+    asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(freq));
+    window = window_us * freq / 1000000ull;
     slept = __atomic_load_n(&s_core_slept[core], __ATOMIC_RELAXED);
     part = slept - s_core_taken[core];
     s_core_taken[core] = slept;
-    return part >= window_us ? 100u : (unsigned)(part * 100u / window_us);
+    if (window == 0u) {
+        return 0;
+    }
+    return part >= window ? 100u : (unsigned)(part * 100u / window);
 #else
     (void)core;
     (void)window_us;
