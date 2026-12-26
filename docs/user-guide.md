@@ -64,8 +64,11 @@ the temperature above which the kernel drops the ARM to its minimum clock
 throttle from 80 C, so the kernel's own step comes first.
 
 A hot board costs speed, not accuracy. A field needs about a third of its
-20 ms and core 0 sleeps for the rest. A Tube coprocessor on core 1 adds heat;
-how much of the time that core sleeps has not been measured. Without a
+20 ms and core 0 sleeps for the rest. Sleeping is not expected to cool a hot
+board by itself: WFI gates the core's clock, but the Cortex-A72 cluster stays
+powered, and power falls mainly with the ARM clock and voltage. Whether the
+sleep lowers the temperature has not been measured on a Pi. Cores 1 to 3 are
+parked in WFI until they have a job and nothing wakes a core that has none. A Tube coprocessor on core 1 adds heat. Without a
 heatsink, a Pi 4 with a Tube can still reach the limit. When the ARM is held below its top clock, the 5-second log line
 says `(throttled)`, the status bar shows `THR`, `machine info` on the control
 port reports `throttled=1`, and a notice says "CPU throttled at N C" once
@@ -604,6 +607,17 @@ added to the name; the real card's battery is unconfirmed.
   menu sets them at once; Page Down held fast forwards unlimited, and Page Up
   steps the fast forward mode through off, 2x, 4x and unlimited; the mode Page Up
   leaves is saved with the next menu save.
+- CPU clock ("CPU clock" on the Display page, `cpu_clock = maximum` or
+  `automatic` in `acorn.ini`) lets the ARM clock follow the load. In automatic
+  mode each 5-second window sets the clock to the lowest 100 MHz step at which
+  the busiest field would use at most 60% of its 20 ms (estimated from the
+  busiest field of that window, which is high, never low), raises it at once
+  past 70% and lowers it after three windows in a row that allow it. The
+  temperature limit still drops the clock to the minimum. The row is offered
+  only where the board holds 50 Hz on the busiest machine. The default is
+  `maximum`: the saving has not been measured on hardware, and a Model B at
+  600 MHz needs about 14 ms of its 20 ms on a Pi 4, which leaves little room
+  for a Tube or a viewer.
 - The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
   or `activity`, off by default) is one row of lights along the bottom of
   the screen, on HDMI and on the remote display, in the manner of VICE. From

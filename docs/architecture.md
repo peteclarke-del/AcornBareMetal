@@ -1744,9 +1744,45 @@ tick is certain to come before the spin margin.
 
 `bbc_idle.c` holds the plan (sleep, spin or done) and the accumulator behind
 the "idle N%" figure in the 5-second log line: the share of the window core 0
-spent inside WFI. Worker cores already wait for an event when they have no
-job (`CProofMultiCore::Run`); a core 0 `SEV` wakes them. The same line gives
-"cores idle A/B/C%", the share of the window that cores 1 to 3 spent waiting.
+spent inside WFI. The sleep is timed with the generic counter, converted at
+a rate measured against the system timer at start-up (`CNTFRQ_EL0` is not
+trusted); the 5-second line adds `counter N MHz` when the two differ by over
+2%.
+
+Cores 1 to 3 run `CProofMultiCore::Run`. A core with a worker loops over its
+workers; when none had work it masks IRQs, checks its wake flag and executes
+WFI, so a wake sent after the check makes WFI return at once. Wakes are
+inter-processor interrupts (`CMultiCoreSupport::SendIPI`, `IPI_USER`): the
+sender sets the target's flag, then sends the interrupt, and the handler does
+nothing, the loop looks. `bbc_circle_wake_worker` (once a field) and
+`add_worker`, `remove_worker` and the release at shutdown send them only to
+cores that have an active worker, so a core with none is never woken. `SEV` is
+not used: it does not wake a core in WFI with IRQs masked. The Pi 5 uses the
+same calls and has not been tried on hardware.
+
+A core's idle share counts a sleep still in progress, so a parked core reads
+close to 100%. The 5-second line also shows `wakes A/B/C` for cores 1 to 3.
+`bbc_stats_line` (bbc_stats.c) formats the line into a buffer that holds its
+longest possible form and cuts only between fields.
+
+`health` on the control port returns the last window's per-core idle and wakes
+and 60 samples, 5 seconds apart, of temperature, ARM clock and core 0 idle
+(`bbc_history_t`).
+
+### ARM clock
+
+`bbc_eco.c` chooses the clock for `cpu_clock = automatic`: from the busiest
+field time of a window and the clock it ran at, the lowest 100 MHz step that
+keeps that field within 60% of 20 ms, assuming a fixed cycle count per field
+(memory stalls do not shrink with the clock, so the estimate is high). A rise
+is immediate when the busiest field passes 70% of the field; a fall needs three
+windows in a row. Circle's `CCPUThrottle` knows only its minimum and maximum,
+so `kernel.cpp` sets the clock with the firmware's set-clock-rate tag
+(`bbc_circle_cpu_set_mhz`) and, while the mode is on, does not call
+`CCPUThrottle::Update`: it applies the same rule itself every 4 seconds
+(the minimum above `socmaxtemp`, the requested clock again 3 C below it). The
+option is offered only where the board's budget holds the busiest machine
+(`bbc_cost`). Default `maximum`.
 
 ### Pi 5 display limit
 

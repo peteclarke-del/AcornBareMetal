@@ -249,4 +249,13 @@ canvas and hands it over, skipping a field when core 3 is still busy, and
 the network task gets a short turn once a field. The serial log prints a line every 250 fields with the busiest field
 time, the worst start delay and `idle`, the share of that time core 0 spent
 asleep between fields; `resyncs` above zero there means the machine
-fell behind real time.
+fell behind real time. The same line gives the ARM clock and temperature,
+`cores idle A/B/C%` (the share of the window that cores 1 to 3 slept) and
+`wakes A/B/C` (how many times each woke); a core with nothing to do shows
+close to 100% and no wakes. `counter N MHz` appears when the counter that
+times the sleeps does not run at the rate the CPU reports; the idle shares
+use the measured rate.
+
+To compare boards or settings, the control port's `health` command reports
+`core_idle`, `core_wakes` and the last five minutes of temperature, ARM clock
+and core 0 idle, 5 seconds apart (`tools/acorn_remote.py health`).
