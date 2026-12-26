@@ -1699,16 +1699,20 @@ QEMU's `raspi4b`.
 ### Temperature
 
 `CCPUThrottle` holds the ARM at its firmware maximum and drops it to the
-minimum from `socmaxtemp` (cmdline.txt; Circle's default is 60 C, its range
-40 to 78 C) until the SoC cools. The card sets 75 C. On a 3B+ the firmware
+minimum above `socmaxtemp` (cmdline.txt; Circle's default is 60 C, its range
+40 to 78 C) until the SoC is 3 C below it. The card sets 78 C, the most Circle
+allows. On a 3B+ the firmware
 separately holds the clock at 1.2 GHz from `temp_soft_limit` (default 60 C,
 at most 70), so `[pi3+]` sets 70. `temp_soft_limit` applies to the 3A+ and 3B+ only. The Pi 4 and Pi 5
-firmware throttle from about 80 C, so the 75 C limit acts first on them.
+firmware throttle from about 80 C (hard limit 85 C), so the 78 C limit acts
+first on them. Circle checks every 4 s and the SoC warms slowly, so the 2 C
+margin holds. The step is all or nothing, 1500 to 600 MHz on a Pi 4, which
+doubles the busiest field.
 
 `bbc_thermal_update` compares the clock with the board's maximum every 250
-fields. Below it, the log line ends the temperature with "(throttled)" and a
-notice "CPU throttled at N C" is logged once until the clock is back at the
-maximum.
+fields. Below it, the log line ends the temperature with "(throttled)", the
+status bar shows THR, `machine info` reports `throttled=1`, and a notice
+"CPU throttled at N C" is logged once until the clock is back at the maximum.
 
 ### Idle
 

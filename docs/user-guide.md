@@ -58,9 +58,20 @@ control port on from the start, and `--control-firmware` makes a development
 card (see [docs/development.md](development.md)).
 
 `config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
-otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=75`,
-the temperature at which the kernel drops the ARM to its minimum clock
-(Circle's default is 60 C and its limit 78 C).
+otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=78`,
+the temperature above which the kernel drops the ARM to its minimum clock
+(Circle's default is 60 C and its limit 78 C). The Pi 4 and Pi 5 firmware
+throttle from 80 C, so the kernel's own step comes first.
+
+A hot board costs speed, not accuracy. A field needs about a third of its
+20 ms and core 0 sleeps for the rest; a Tube coprocessor on core 1 works its
+core all the time and adds heat. Without a heatsink, a Pi 4 with a Tube can
+still reach the limit. When the ARM is held below its top clock, the 5-second log line
+says `(throttled)`, the status bar shows `THR`, `machine info` on the control
+port reports `throttled=1`, and a notice says "CPU throttled at N C" once
+for each episode. At the minimum clock a field takes about twice as long and
+a heavy machine can fall below 50 Hz. If that happens, fit a heatsink or a
+fan, or open the case; the clock returns to maximum 3 C below the limit.
 
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
 options (`--remote-password`, `--remote-password-file`, `--hostname`, `--ip` and so on) or the Wi-Fi

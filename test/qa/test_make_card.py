@@ -1194,7 +1194,7 @@ class Image(unittest.TestCase):
                              "kernel=kernel8-rpi4.img", "[pi5]",
                              "kernel=kernel_2712.img"):
                     self.assertIn(line, config.splitlines())
-                self.assertIn(b"socmaxtemp=75", volume.read_file("cmdline.txt"))
+                self.assertIn(b"socmaxtemp=78", volume.read_file("cmdline.txt"))
             finally:
                 volume.close()
 

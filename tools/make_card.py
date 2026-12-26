@@ -154,9 +154,12 @@ def config_txt(boards: list[str]) -> str:
                                   if b in boards) + "\n[all]\n")
 
 
-# socmaxtemp is the SoC temperature at which Circle drops the ARM to its
-# minimum clock; the default is 60 C. Circle allows 40 to 78.
-CMDLINE_TXT = "width=1280 height=720 socmaxtemp=75\n"
+# socmaxtemp is the SoC temperature above which Circle drops the ARM to its
+# minimum clock, which it leaves at 3 C below. The default is 60 C and Circle
+# allows 40 to 78. The firmware itself throttles from 80 C on a Pi 4 and Pi 5
+# (the hard limit is 85), so 78 keeps Circle's step ahead of it, and a
+# sleeping core 0 keeps a board well under it with an ordinary machine.
+CMDLINE_TXT = "width=1280 height=720 socmaxtemp=78\n"
 
 MACHINE_ROM = {"modelb": "OS12.ROM", "bplus": "BPOS2.ROM",
                "master128": "MOS320.ROM", "electron": "ELECTRON.ROM"}
