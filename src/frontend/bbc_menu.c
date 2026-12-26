@@ -2230,10 +2230,20 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_FAN;
     }
     case I_FAN_ON:
-        /* The off point follows, ten degrees below. */
-        menu->edit.fan.on_c = menu->edit.fan.on_c >= 80 ? 50
-                                                        : menu->edit.fan.on_c + 5;
-        menu->edit.fan.off_c = menu->edit.fan.on_c - 10;
+        /* The off point keeps its gap below the on point. */
+        {
+            unsigned gap = menu->edit.fan.on_c - menu->edit.fan.off_c;
+
+            menu->edit.fan.on_c = menu->edit.fan.on_c >= 80
+                                      ? 50 : menu->edit.fan.on_c + 5;
+            if (gap == 0 || gap >= menu->edit.fan.on_c ||
+                !bbc_fan_temps_ok(menu->edit.fan.on_c,
+                                  menu->edit.fan.on_c - gap))
+            {
+                gap = 10;
+            }
+            menu->edit.fan.off_c = menu->edit.fan.on_c - gap;
+        }
         menu->running.fan.on_c = menu->edit.fan.on_c;
         menu->running.fan.off_c = menu->edit.fan.off_c;
         return BBC_MENU_FAN;

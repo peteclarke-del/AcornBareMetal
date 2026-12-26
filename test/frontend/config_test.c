@@ -345,6 +345,10 @@ static void test_fan(void)
           strstr(text, "fan_off = 55") != NULL && strstr(text, "fan_active = low") != NULL);
     a = b;
     CHECK(parse_text(&a, "fan_pin = off\n") == 0 && a.fan.pin == BBC_FAN_NO_PIN);
+    /* Thresholds and level survive a save with the pin off. */
+    (void)bbc_config_format(&a, text, sizeof(text));
+    CHECK(strstr(text, "fan_pin") == NULL && strstr(text, "fan_on = 65") != NULL &&
+          strstr(text, "fan_off = 55") != NULL && strstr(text, "fan_active = low") != NULL);
 
     /* The pair may come in either order. */
     b = a;

@@ -1346,6 +1346,14 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
 
         (void)bbc_snprintf(num, sizeof(num), "%d", config->fan.pin);
         put(&t, "fan_pin = %s%s\n", num, "");
+    }
+    /* The thresholds and level are kept while the pin is off. */
+    if (config->fan.pin != BBC_FAN_NO_PIN ||
+        config->fan.on_c != BBC_FAN_ON_DEFAULT ||
+        config->fan.off_c != BBC_FAN_OFF_DEFAULT || !config->fan.active_high)
+    {
+        char num[8];
+
         (void)bbc_snprintf(num, sizeof(num), "%u", config->fan.on_c);
         put(&t, "fan_on = %s%s\n", num, "");
         (void)bbc_snprintf(num, sizeof(num), "%u", config->fan.off_c);
