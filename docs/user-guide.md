@@ -31,6 +31,8 @@ make card                                    # writes build/acorn-card.img
 tools/make_card.py --machine bplus --remote on --hostname beeb \
     --disc elite.ssd --drive0 game.ssd --roms path/to/roms
 tools/make_card.py --mmb other.MMB           # a container other than mmc/BEEB.MMB
+tools/make_card.py --list-parts              # optional parts and where they come from
+tools/make_card.py --with mastersd-rom       # build the MasterSD ROM on this machine
 tools/make_card.py --list                    # candidate SD card devices
 tools/make_card.py --device /dev/sdX         # build, then write with sudo
 ```
@@ -51,6 +53,15 @@ built from (`src/`, the build script and that board's Circle libraries), so
 a second card takes seconds; `--rebuild` builds them anyway and `--no-build`
 uses the images already built. `--kernel`, `--kernel-pi4` and `--kernel-pi5`
 name kernels instead, and the card then boots only the boards named.
+
+Parts that cannot be shipped are fetched or built only when asked for with
+`--with PART` (`--list-parts` shows each part's source, pinned checksum and
+licence). `--with mastersd-rom` downloads the pinned MMFS source (the
+`dmcoles/MMFS` fork at commit `97927fa932bb`, SHA-256 checked, cached under
+`~/.cache/acorn-pi/parts`), builds the MasterSD ROM with BeebAsm and puts it
+at `roms/BBC Master/MASTERSD.ROM`; `--with-file mastersd-rom=PATH` uses a ROM
+you already have. If the part cannot be made the card is built without it and
+the run says why.
 
 `--status-bar off|on|activity` writes the `statusbar` key; without it the key
 is left out and the bar stays off. `--control-password-file FILE` switches the

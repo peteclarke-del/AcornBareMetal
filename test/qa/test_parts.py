@@ -144,6 +144,7 @@ class RomTests(unittest.TestCase):
 
         def fake_run(cmd, cwd, **kw):
             calls.append((cmd, cwd.name))
+            assert (cwd / "DEVICE.asm").read_text() == parts.DEVICE_ASM
             pathlib.Path(cmd[-1]).write_bytes(rom)
             return type("R", (), {"returncode": 0, "stdout": "",
                                   "stderr": ""})()

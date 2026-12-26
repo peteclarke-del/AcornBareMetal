@@ -38,6 +38,12 @@ MMFS_SHA256 = (
     "018fc316e4e55ef3d3e3e38e7f87aa06b95e5f5de0f30be9242c555d83a084e7")
 MMFS_TOP = "top_MSD.asm"
 ROM_SIZE = 16384
+DEVICE_ASM = (
+    '_DEVICE_ = "S"\n'
+    "MACRO SYSTEM_NAME\n"
+    '    EQUS "MMFS"\n'
+    "ENDMACRO\n"
+    "_MM32_      = FALSE\n")
 
 
 class PartError(Exception):
@@ -167,12 +173,19 @@ def build_mastersd_rom(archive: pathlib.Path, run=subprocess.run) -> bytes:
         tops = list(work.glob("*/" + MMFS_TOP))
         if len(tops) != 1:
             raise PartError(f"{MMFS_TOP} not found in the MMFS source")
+        # What the project's build script writes before each device build:
+        # the MMFS system on the MasterSD (SPI) device, without MM32.
+        (tops[0].parent / "DEVICE.asm").write_text(DEVICE_ASM)
         out = work / "mastersd.rom"
         result = run(["beebasm", "-i", MMFS_TOP, "-o", str(out)],
                      cwd=tops[0].parent, capture_output=True, text=True)
         if result.returncode != 0 or not out.is_file():
             tail = (result.stderr or result.stdout or "").strip()[-300:]
-            raise PartError(f"beebasm failed: {tail}")
+            snap = " (a snap BeebAsm reads only visible folders in your " \
+                "home, so set TMPDIR to one)" \
+                if (shutil.which("beebasm") or "").startswith("/snap/") \
+                else ""
+            raise PartError(f"beebasm failed: {tail}{snap}")
         data = out.read_bytes()
     data = data[:ROM_SIZE] if len(data) > ROM_SIZE else data
     check_rom(data)

@@ -1258,5 +1258,68 @@ class Image(unittest.TestCase):
                 make_card.build_image(args)
 
 
+class OptionalParts(unittest.TestCase):
+    def rom(self):
+        data = bytearray(16384)
+        data[6], data[7] = 0x82, 0x0E
+        data[0x0E:0x12] = b"\0(C)"
+        return bytes(data)
+
+    def test_list_parts_prints_and_stops(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(make_card.main(["--list-parts"]), 0)
+        self.assertIn("mastersd-rom", out.getvalue())
+        self.assertIn("SHA-256", out.getvalue())
+
+    def test_nothing_is_made_unless_asked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(
+                make_card.optional_roms(card_args(), pathlib.Path(tmp)), [])
+
+    def test_a_given_file_is_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / "msd.rom"
+            source.write_bytes(self.rom())
+            args = card_args("--with", "mastersd-rom", "--with-file",
+                             f"mastersd-rom={source}")
+            with mock.patch.object(make_card.parts, "fetch",
+                                   side_effect=AssertionError("fetched")):
+                found = make_card.optional_roms(args, pathlib.Path(tmp))
+            self.assertEqual([n for n, _ in found],
+                             [make_card.MASTERSD_CARD_PATH])
+            self.assertEqual(found[0][1].read_bytes(), self.rom())
+
+    def test_a_bad_file_skips_the_part_and_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / "msd.rom"
+            source.write_bytes(b"short")
+            args = card_args("--with", "mastersd-rom", "--with-file",
+                             f"mastersd-rom={source}")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                found = make_card.optional_roms(args, pathlib.Path(tmp))
+            self.assertEqual(found, [])
+            self.assertIn("no MasterSD ROM on the card", err.getvalue())
+
+    def test_without_beebasm_it_says_what_to_do(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = card_args("--with", "mastersd-rom")
+            err = io.StringIO()
+            with mock.patch.object(make_card.parts, "missing_tools",
+                                   return_value=["beebasm"]), \
+                    contextlib.redirect_stderr(err):
+                found = make_card.optional_roms(args, pathlib.Path(tmp))
+            self.assertEqual(found, [])
+            self.assertIn("beebasm is not installed", err.getvalue())
+            self.assertIn("--with-file", err.getvalue())
+
+    def test_with_file_is_checked(self):
+        for bad in ("mastersd-rom", "nope=/etc/hostname",
+                    "mastersd-rom=/no/such/file"):
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(card_args("--with-file", bad))
+
+
 if __name__ == "__main__":
     unittest.main()

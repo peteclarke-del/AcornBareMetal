@@ -42,6 +42,8 @@ Usage:
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
       [--mmb FILE | --no-mmb]
+      [--with PART]... [--with-file PART=PATH]...
+  tools/make_card.py --list-parts
   tools/make_card.py --list
   tools/make_card.py --device /dev/sdX [--yes] [--force-large]
       (builds as you, then runs sudo for the write alone)
@@ -76,6 +78,7 @@ import check_wifi_driver  # noqa: E402
 import fat_image  # noqa: E402
 import gen_romcat  # noqa: E402
 import make_sd  # noqa: E402
+import parts  # noqa: E402
 import run  # noqa: E402
 import wifi_firmware  # noqa: E402
 
@@ -467,6 +470,47 @@ def tree_roms(tree: pathlib.Path, boot: dict[str, pathlib.Path],
     return found
 
 
+# Optional parts the user asked for with --with. A part that cannot be made
+# is skipped with a message and the card is built without it.
+MASTERSD_CARD_PATH = "roms/BBC Master/MASTERSD.ROM"
+
+
+def mastersd_rom(given: pathlib.Path | None) -> bytes:
+    """The MasterSD ROM image: the file the user points at, else built from
+    the pinned MMFS source with BeebAsm."""
+    part = parts.PARTS["mastersd-rom"]
+    if given is not None:
+        data = given.read_bytes()
+        parts.check_rom(data)
+        return data
+    missing = parts.missing_tools(part)
+    if missing:
+        raise parts.PartError(
+            f"{', '.join(missing)} is not installed; install it, or give "
+            "the ROM with --with-file mastersd-rom=PATH")
+    print(f"fetching {part.url}")
+    return parts.build_mastersd_rom(parts.fetch(part))
+
+
+def optional_roms(args: argparse.Namespace,
+                  scratch: pathlib.Path) -> list[tuple[str, pathlib.Path]]:
+    """Card path and source file of each ROM the --with parts make."""
+    found = []
+    if "mastersd-rom" in args.with_part:
+        given = dict(spec.partition("=")[::2] for spec in args.with_file)
+        path = given.get("mastersd-rom")
+        try:
+            data = mastersd_rom(pathlib.Path(path) if path else None)
+        except (parts.PartError, OSError) as exc:
+            print(f"note: no MasterSD ROM on the card: {exc}",
+                  file=sys.stderr)
+        else:
+            target = scratch / "MASTERSD.ROM"
+            target.write_bytes(data)
+            found.append((MASTERSD_CARD_PATH, target))
+    return found
+
+
 ROMINDEX = ROOT / "build" / "romindex"
 ROM_INDEX_FILE = "roms/INDEX.TXT"
 
@@ -567,6 +611,13 @@ def check_settings(args: argparse.Namespace) -> None:
     if bool(args.ip) != bool(args.netmask):
         raise CardError("--ip and --netmask go together")
     check_wifi(args)
+    for spec in args.with_file:
+        name, sep, path = spec.partition("=")
+        if not sep or name not in parts.PARTS or not path:
+            raise CardError(f"--with-file {spec}: expected PART=PATH with "
+                            "a part from --list-parts")
+        if not pathlib.Path(path).is_file():
+            raise CardError(f"--with-file {spec}: no such file")
     if args.no_wifi_driver and (args.wifi_ssid or args.wifi_pass
                                 or args.wifi_country or args.wifi_firmware
                                 or args.link == "wifi"):
@@ -854,6 +905,9 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     files.append(("config.txt", config_txt(list(kernels)).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     on_card = [(f"roms/{n}", p) for n, p in sorted(roms.items())]
+    parts_dir = pathlib.Path(tempfile.mkdtemp(prefix="card-parts-"))
+    atexit.register(shutil.rmtree, parts_dir, ignore_errors=True)
+    on_card += optional_roms(args, parts_dir)
     files += [(n, p.read_bytes()) for n, p in on_card]
     tree = args.rom_tree
     if tree is None and not args.no_rom_tree and ROM_TREE.is_dir():
@@ -1233,6 +1287,16 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--wifi-firmware", type=pathlib.Path,
                    help="folder for the Wi-Fi firmware (default: "
                    "build/firmware/wifi, fetched when empty)")
+    p.add_argument("--list-parts", action="store_true",
+                   help="show the optional parts, what each needs and where "
+                   "it comes from, then stop")
+    p.add_argument("--with", dest="with_part", action="append", default=[],
+                   choices=sorted(parts.PARTS), metavar="PART",
+                   help="fetch or build an optional part for the card "
+                   "(see --list-parts); nothing is fetched without it")
+    p.add_argument("--with-file", action="append", default=[],
+                   metavar="PART=PATH",
+                   help="use this file for a part instead of fetching it")
     p.add_argument("--no-prompt", action="store_true",
                    help="do not ask about the machine and remote display")
     for key in ("ip", "netmask", "gateway", "dns"):
@@ -1266,6 +1330,9 @@ def main(argv: list[str] | None = None) -> int:
         # A front end cancels with SIGTERM: unwind like Ctrl-C.
         signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
+        if args.list_parts:
+            print(parts.list_text(), end="")
+            return 0
         if args.list:
             return list_devices()
         if args.write_image:
