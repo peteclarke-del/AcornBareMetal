@@ -44,7 +44,7 @@ static bbc_stats_t longest(void)
 static void test_typical(void)
 {
     bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}, {0, 0, 0}, 0, 0};
-    char line[320];
+    char line[BBC_STATS_LINE_MAX];
     size_t n = bbc_stats_line(line, sizeof(line), &s);
 
     CHECK(n == strlen(line));
@@ -63,10 +63,11 @@ static void test_typical(void)
 static void test_longest_fits(void)
 {
     bbc_stats_t s = longest();
-    char line[320];
+    char line[BBC_STATS_LINE_MAX];
     size_t n = bbc_stats_line(line, sizeof(line), &s);
 
     CHECK(n < sizeof(line) - 3u);
+    CHECK(n + 1u <= BBC_STATS_LINE_MAX);
     CHECK(n > 150u);
     CHECK(strstr(line, "(throttled)") != NULL);
     CHECK(strstr(line, "wakes 4294967295/4294967295/4294967295, counter 4294967295 MHz") != NULL);
@@ -76,7 +77,7 @@ static void test_longest_fits(void)
 static void test_cut_on_field_boundary(void)
 {
     bbc_stats_t s = longest();
-    char full[320];
+    char full[BBC_STATS_LINE_MAX];
     char cut[100];
     size_t nfull = bbc_stats_line(full, sizeof(full), &s);
     size_t n = bbc_stats_line(cut, sizeof(cut), &s);

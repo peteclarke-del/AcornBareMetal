@@ -285,7 +285,7 @@ extern "C" void bbc_circle_notice(int kind, const char *text)
 /* Serial gets every line; the log and the screen follow the notice kind. */
 static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
 {
-    char text[320];
+    char text[BBC_STATS_LINE_MAX];
     va_list ap;
     int n;
 
@@ -4318,7 +4318,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             thermal = bbc_thermal_update(&s_thermal, mhz, s_board.arm_max_mhz);
             fan_reading(celsius);
             bbc_stats_t stats;
-            char line[320];
+            char line[BBC_STATS_LINE_MAX];
 
             stats.fields = fields;
             stats.window_ms = (unsigned)((now - stats_start) / 1000u);

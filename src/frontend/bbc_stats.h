@@ -9,6 +9,9 @@
 extern "C" {
 #endif
 
+/* A buffer that holds the longest line, with every value at its largest. */
+#define BBC_STATS_LINE_MAX 320u
+
 typedef struct
 {
     unsigned fields;
