@@ -15,7 +15,7 @@
 # KERNEL_MAX_SIZE is the room Circle leaves for the kernel image and its BSS
 # before the core 0 stack; Circle halts at start-up, with nothing on screen,
 # when the kernel ends past it. Its default of 2 MB is too small for the
-# emulator's static state, so it is raised to 4 MB (a multiple of 16 KB).
+# emulator's static state, so it is raised to 8 MB (a multiple of 16 KB).
 set -eu
 
 target=${1:-}
@@ -68,7 +68,7 @@ cd "$dest"
 for p in "$top"/tools/circle-patches/*.patch; do
     patch -p1 --quiet < "$p"
 done
-./configure -r $rasppi -p "$prefix" --multicore -d KERNEL_MAX_SIZE=0x400000 $extra -f
+./configure -r $rasppi -p "$prefix" --multicore -d KERNEL_MAX_SIZE=0x800000 $extra -f
 ./makeall --nosample -j"$(nproc)" >/dev/null
 make -C addon/SDCard -j"$(nproc)" >/dev/null
 make -C addon/fatfs -j"$(nproc)" >/dev/null

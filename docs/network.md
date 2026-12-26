@@ -132,8 +132,8 @@ empty, and when that fails it prints the command to run:
 git -C external/circle submodule update --init addon/wlan/hostap
 ```
 
-The Wi-Fi libraries add about 0.45 MB to each kernel, well inside Circle's
-4 MB limit.
+The Wi-Fi libraries add about 0.45 MB to each kernel, well inside the
+8 MB the build gives Circle for a kernel.
 
 ### Kernels with and without the driver
 
