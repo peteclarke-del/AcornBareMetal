@@ -25,6 +25,7 @@ import collections
 import json
 import os
 import pathlib
+import shutil
 import signal
 import socket
 import statistics
@@ -48,6 +49,7 @@ KERNEL = BUILD / "pi-phase0-qemu" / "kernel8.img"
 PLUGIN = BUILD / "qemu-plugins" / "libperfprof.so"
 REPORT = BUILD / "qemu-perf.json"
 BASELINE = ROOT / "test" / "perf" / "baseline.json"
+SHOTS = ROOT / "build" / "qemu-perf-shots"
 NM = os.environ.get("PREFIX64", "aarch64-none-elf-") + "nm"
 
 # Fields from the keyboard attaching to the machine being at its prompt.
@@ -611,6 +613,11 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
         "wall_seconds": round(wall),
     }
     result["alive"] = check_alive(scenario, shots, result)
+    if result["alive"]:
+        # The screens a failed scenario was judged on, for a look afterwards.
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        for i, shot in enumerate(shots):
+            shutil.copy(shot, SHOTS / f"{scenario.name}-{i}.ppm")
     return result
 
 
