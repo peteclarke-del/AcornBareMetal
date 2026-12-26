@@ -132,6 +132,40 @@ static void test_plus3_registers(void)
     elk_machine_destroy(m);
 }
 
+static void test_firstbyte(void)
+{
+    static const uint8_t code[] = {
+        0xAD, 0xC0, 0xFC, 0x8D, 0x00, 0x03}; /* LDA &FCC0, STA &0300 */
+    joy_stick_t stick = {0, 0, 0};
+    elk_machine_t *m = elk_machine_create();
+
+    load(m, code, sizeof code);
+    elk_machine_run_cycles(m, 400);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0xFF);
+    elk_machine_set_expansions(m, ELK_EXP_FIRSTBYTE);
+    stick.x = -20000;
+    stick.y = 9000;
+    stick.buttons = JOY_FIRE2;
+    elk_machine_set_stick(m, 0, &stick);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    elk_machine_run_cycles(m, 400);
+    /* left, down and fire */
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0xFF - 0x02 - 0x04 - 0x10);
+    stick.x = 8191;
+    stick.y = -8193;
+    stick.buttons = 0;
+    elk_machine_set_stick(m, 0, &stick);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    elk_machine_run_cycles(m, 400);
+    /* only up: 8191 is inside the dead band, -8193 is outside */
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0xFE);
+    elk_machine_set_expansions(m, ELK_EXP_FIRSTBYTE | ELK_EXP_PLUS3);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    elk_machine_run_cycles(m, 400);
+    CHECK(elk_machine_peek_memory(m, 0x0300) != 0xFE);
+    elk_machine_destroy(m);
+}
+
 static void test_plus1(void)
 {
     /* Start a conversion of channel 2, read the status at once and after a
@@ -299,6 +333,7 @@ int main(void)
     test_rom_paging();
     test_plus3_registers();
     test_plus1();
+    test_firstbyte();
     test_ap5();
     test_turbo_boards();
     if (failures != 0)

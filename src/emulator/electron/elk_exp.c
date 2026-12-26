@@ -8,6 +8,8 @@
 /* An ADC0844 conversion takes about 80 us. */
 #define ADC_TICKS 160u
 
+#define JOY_FIRSTBYTE_LIMIT 8192
+
 #define PLUS3_CONTROL 0xFCC0u
 #define PLUS3_FDC 0xFCC4u
 
@@ -42,6 +44,20 @@ static uint8_t adc_convert(const elk_exp_t *e, uint8_t control)
     dat1 = dat1 > 127 ? 127 : dat1;
     dat2 = dat2 > 127 ? 127 : dat2;
     return (uint8_t)(dat1 - dat2 + 128);
+}
+
+/* Active low: up, down, left, right and fire, past a quarter of the travel. */
+static uint8_t firstbyte_read(const elk_exp_t *e)
+{
+    const joy_stick_t *s = &e->stick[0];
+    uint8_t v = 0xFFu;
+
+    v &= (uint8_t)~(s->y < -JOY_FIRSTBYTE_LIMIT ? 0x01u : 0u);
+    v &= (uint8_t)~(s->y >= JOY_FIRSTBYTE_LIMIT ? 0x02u : 0u);
+    v &= (uint8_t)~(s->x < -JOY_FIRSTBYTE_LIMIT ? 0x04u : 0u);
+    v &= (uint8_t)~(s->x >= JOY_FIRSTBYTE_LIMIT ? 0x08u : 0u);
+    v &= (uint8_t)~((s->buttons & (JOY_FIRE1 | JOY_FIRE2)) != 0u ? 0x10u : 0u);
+    return v;
 }
 
 void elk_exp_init(elk_exp_t *e)
@@ -120,6 +136,12 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
     {
         *value = (uint8_t)(0xFFu & ~((e->stick[0].buttons & JOY_FIRE1) != 0u
                                        ? 0x10u : 0u));
+        return 1;
+    }
+    if ((e->flags & ELK_EXP_FIRSTBYTE) != 0u &&
+        (e->flags & ELK_EXP_PLUS3) == 0u && addr == 0xFCC0u)
+    {
+        *value = firstbyte_read(e);
         return 1;
     }
     if ((e->flags & ELK_EXP_AP5) != 0u && addr >= ELK_AP5_VIA &&

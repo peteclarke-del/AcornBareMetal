@@ -583,6 +583,12 @@ The axes are negated, so right and down read low. Nothing on the Pi feeds the
 sticks yet: `elk_machine_set_stick` (through `acorn_machine_set_stick`) is
 there for a pad driver, and until one calls it they read centre with no fire.
 
+The First Byte joystick interface (`ELK_EXP_FIRSTBYTE`) is one read-only
+register at `&FCC0`: bits 0 to 4 are up, down, left, right and fire, low when
+active, from stick 0 with a dead band of a quarter of the travel. The Plus 3's
+drive control and the ElkSD128 use the same address and take it first; the
+configuration leaves the interface out when either is fitted.
+
 The AP5 (`elk_ap5.c`) has one 6522 at `&FCB0`, run from the 1 MHz bus clock
 (every second tick), with T1, T2, the shift register and its interrupt joined
 to IRQ. Port B and CB1/CB2 are the user port, wired as on the BBC: an SD card

@@ -1191,7 +1191,10 @@ static void test_electron_expansions(void)
     /* Tick marks and headings: a heading is skipped by the cursor. */
     go("None");
     press(BBC_MENU_KEY_UP, 1);
-    CHECK(selected("Electron AP5") && !selected("Turbo board"));
+    CHECK(selected("First Byte joystick") && !selected("Turbo board"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(ticked("First Byte joystick") &&
+          (m->expansions & ELK_EXP_FIRSTBYTE) != 0u);
     /* The SD interface is out while the Plus 1 is fitted. */
     CHECK(has_row("Ramtop ElkSD64", "(not with the Plus 1)"));
     go("Electron Plus 1");
@@ -1207,6 +1210,8 @@ static void test_electron_expansions(void)
     CHECK(ticked("Ramtop ElkSD128") && !ticked("Ramtop ElkSD64") &&
           strcmp(m->fitted[0].id, "elksd128") == 0 &&
           m->fitted[1].id[0] == '\0');
+    CHECK(has_row("First Byte joystick", "(not with the Plus 3 or ElkSD128)") &&
+          !ticked("First Byte joystick"));
 }
 
 static void test_electron_slots(void)

@@ -37,6 +37,9 @@
 #define ELK_EXP_PLUS1 0x01u
 #define ELK_EXP_PLUS3 0x02u
 #define ELK_EXP_AP5 0x04u
+/* A First Byte joystick interface: stick 0 as bits at &FCC0. It shares
+ * that address with the Plus 3 and the ElkSD128, which win. */
+#define ELK_EXP_FIRSTBYTE 0x08u
 
 #define ELK_EXP_PRINTER_MAX 4096u
 

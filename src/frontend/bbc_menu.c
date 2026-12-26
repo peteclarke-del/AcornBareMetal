@@ -48,6 +48,7 @@ enum
     I_ELKSD128,
     I_PLUS3,
     I_AP5,
+    I_FIRSTBYTE,
     I_BOARD,
     I_UNRESTRICTED,
     I_APPLY,
@@ -201,8 +202,9 @@ static int compare_nocase(const char *a, const char *b)
 static unsigned board_flag(int item)
 {
     return item == I_PLUS1   ? ELK_EXP_PLUS1
-           : item == I_PLUS3 ? ELK_EXP_PLUS3
-                             : ELK_EXP_AP5;
+           : item == I_PLUS3     ? ELK_EXP_PLUS3
+           : item == I_FIRSTBYTE ? ELK_EXP_FIRSTBYTE
+                                 : ELK_EXP_AP5;
 }
 
 static bbc_config_model_t *edit_model(bbc_menu_t *menu)
@@ -1878,9 +1880,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_PLUS1:
     case I_PLUS3:
     case I_AP5:
+    case I_FIRSTBYTE:
         m->expansions ^= board_flag(r->id);
         (void)bbc_config_drop_unfit(m, menu->edit.machine);
-        if (r->id != I_AP5)
+        if (r->id == I_PLUS1 || r->id == I_PLUS3)
         {
             if ((m->expansions & board_flag(r->id)) != 0u)
             {
@@ -2760,6 +2763,16 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
             set_text(r->value, sizeof(r->value), "(not with an ElkSD)");
             r->enabled = 0;
         }
+    }
+    else if (i == 3)
+    {
+        int blocked = bbc_config_firstbyte_blocked(m);
+
+        set_row(r, ROW_TOGGLE, "First Byte joystick",
+                blocked ? "(not with the Plus 3 or ElkSD128)" : "");
+        r->id = I_FIRSTBYTE;
+        r->on = !blocked && (m->expansions & ELK_EXP_FIRSTBYTE) != 0u;
+        r->enabled = !blocked;
     }
     else if (i == 4)
     {

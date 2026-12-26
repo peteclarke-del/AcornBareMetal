@@ -606,7 +606,7 @@ static const struct
     const char *key;
     unsigned flag;
 } k_boards[] = {{"plus1", ELK_EXP_PLUS1}, {"plus3", ELK_EXP_PLUS3},
-  {"ap5", ELK_EXP_AP5}};
+  {"ap5", ELK_EXP_AP5}, {"firstbyte", ELK_EXP_FIRSTBYTE}};
 
 /* "id" or "id,wp": a board of the catalogue that suits the model, or for a
  * cartridge socket a cartridge. Empty or "none" clears it. Whether it fits
@@ -1342,6 +1342,29 @@ static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
                                          bbc_model_t model, int c,
                                          const char **ids, int n,
                                          const bbc_config_io_t *io);
+
+int bbc_config_firstbyte_blocked(const bbc_config_model_t *m)
+{
+    if ((m->expansions & ELK_EXP_PLUS3) != 0u)
+    {
+        return 1;
+    }
+    for (int i = 0; i < BBC_BOARD_MAX; i++)
+    {
+        if (strcmp(m->fitted[i].id, "elksd128") == 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+unsigned bbc_config_expansions(const bbc_config_model_t *m)
+{
+    return bbc_config_firstbyte_blocked(m) != 0
+               ? m->expansions & ~(unsigned)ELK_EXP_FIRSTBYTE
+               : m->expansions;
+}
 
 int bbc_config_drop_unfit(bbc_config_model_t *m, bbc_model_t model)
 {
@@ -2481,7 +2504,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
         note(io, "%s is not a 16 or 32 KB system ROM", m->system_rom);
         return -1;
     }
-    acorn_machine_set_expansions(machine, m->expansions);
+    acorn_machine_set_expansions(machine, bbc_config_expansions(m));
     acorn_machine_set_board(machine, (elk_board_t)m->board,
                             m->board == ELK_BOARD_MRB ? m->mrb_mode
                                                       : m->ostc_switch);

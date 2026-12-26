@@ -1178,6 +1178,33 @@ static void test_harddisc(void)
     acorn_machine_destroy(m);
 }
 
+static void test_firstbyte(void)
+{
+    bbc_config_t a;
+    bbc_config_t b;
+    bbc_config_model_t *e;
+    char text[8192];
+    int n;
+
+    bbc_config_defaults(&a);
+    e = &a.model[BBC_MODEL_ELECTRON];
+    CHECK(bbc_config_parse(&a, "[electron]\nfirstbyte = on\n", 26) == 0);
+    CHECK((e->expansions & ELK_EXP_FIRSTBYTE) != 0u);
+    CHECK(bbc_config_expansions(e) == ELK_EXP_FIRSTBYTE);
+    n = bbc_config_format(&a, text, sizeof(text));
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK((b.model[BBC_MODEL_ELECTRON].expansions & ELK_EXP_FIRSTBYTE) != 0u);
+
+    e->expansions |= ELK_EXP_PLUS3;
+    CHECK(bbc_config_firstbyte_blocked(e) == 1);
+    CHECK((bbc_config_expansions(e) & ELK_EXP_FIRSTBYTE) == 0u);
+    e->expansions &= ~ELK_EXP_PLUS3;
+    CHECK(bbc_config_board_add(e, "elksd128") >= 0);
+    CHECK(bbc_config_firstbyte_blocked(e) == 1);
+    CHECK(bbc_config_expansions(e) == 0u);
+}
+
 int main(void)
 {
     test_harddisc();
@@ -1202,6 +1229,7 @@ int main(void)
     test_drop_unfit();
     test_disc_kind();
     test_build();
+    test_firstbyte();
     if (failures != 0) {
         printf("config: %d failures\n", failures);
         return 1;

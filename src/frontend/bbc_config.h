@@ -276,6 +276,11 @@ int bbc_config_carts_offered(const bbc_config_model_t *m, bbc_model_t model,
 /* Take out the boards and cartridges that no longer fit what else is on the
  * machine (after a change of RAM size or of the Plus 1). Returns how many. */
 int bbc_config_drop_unfit(bbc_config_model_t *m, bbc_model_t model);
+/* The First Byte joystick interface answers at &FCC0, which the Plus 3 and
+ * the ElkSD128 also use. */
+int bbc_config_firstbyte_blocked(const bbc_config_model_t *m);
+/* The expansion flags the machine is built with. */
+unsigned bbc_config_expansions(const bbc_config_model_t *m);
 /* Fit a board in the first free place, or take one out and close the gap.
  * Add returns -1 when there is no place. */
 int bbc_config_board_add(bbc_config_model_t *m, const char *id);

@@ -650,8 +650,9 @@ goes in slot 15), with `DFS223.ROM` in slot 14; a 16 KB MOS 2.00 also works,
 with BASIC in a slot of its own. The Master 128 defaults to `MOS320.ROM`, the
 whole 128 KB system ROM. The Electron
 defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
-`[electron]` section sets `plus1 = on`, `plus3 = on` and `ap5 = on` for the expansions
-(also in the menu), with their ROMs in slots as `slotN = file` (the menu fits the Plus 1 ROM in slot 12
+`[electron]` section sets `plus1 = on`, `plus3 = on`, `ap5 = on` and `firstbyte = on` for the expansions
+(also in the menu; the First Byte joystick interface reads at &FCC0, so it is
+off while the Plus 3 or an ElkSD128 is fitted), with their ROMs in slots as `slotN = file` (the menu fits the Plus 1 ROM in slot 12
 and the Plus 3's ADFS ROM in slot 13 when you switch them on and the slot is empty): the Plus 1
 ROM in slot 12, the ADFS ROM of the Plus 3 in any other free slot (slots 4 and
 13 are tested; 13 is the menu's choice, not a bank the board fixes), and

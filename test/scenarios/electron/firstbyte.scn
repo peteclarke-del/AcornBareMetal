@@ -1,0 +1,21 @@
+# The First Byte joystick interface answers at &FCC0: active low, bit 0 up,
+# 1 down, 2 left, 3 right, 4 fire.
+id: electron.firstbyte.joystick
+tags: electron, joystick
+model: electron
+requires: electron_os_basic_rom
+timeout_fields: 900
+profile: expansions=firstbyte
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "PRINT ?&FCC0"
+  press RETURN
+  run_until_text "255"
+  stick 0 32767 -32768 1
+  type "PRINT ?&FCC0"
+  press RETURN
+  run_until_text "230"

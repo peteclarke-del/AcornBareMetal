@@ -950,6 +950,10 @@ static bbc_scenario_exec_result_t configure_profile(
             {
                 flags |= ELK_EXP_AP5;
             }
+            if (strstr(equals, "firstbyte") != NULL)
+            {
+                flags |= ELK_EXP_FIRSTBYTE;
+            }
             acorn_machine_set_expansions(machine, flags);
             hw.config.model[hw.config.machine].expansions = flags;
         }
