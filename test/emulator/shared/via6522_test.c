@@ -58,6 +58,9 @@ static void test_t1(void)
     /* One shot: stopped, and a read of T1 low clears the flag. */
     CHECK(v.t1_running == 0);
     CHECK(via6522_read(&v, T1CL, 0) == 0xFF && via6522_irq(&v) == 1);
+    /* The counter runs on past the timeout. */
+    run(&v, 1);
+    CHECK(via6522_read(&v, T1CL, 0) == 0xFE);
     via6522_read(&v, T1CL, 1);
     CHECK(via6522_irq(&v) == 0);
     /* Free run reloads from the latch. */

@@ -283,6 +283,7 @@ void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
         if ((v->acr & 0x40u) != 0u && (value & 0x40u) == 0u)
         {
             v->t1_running = 0;
+            v->t1_reload = 0;
         }
         if (((v->acr ^ value) & 0x1Cu) != 0u)
         {

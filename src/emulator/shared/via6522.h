@@ -63,27 +63,25 @@ static inline void via6522_tick(via6522_t *v)
     {
         via6522_sr_tick(v);
     }
-    if (v->t1_running != 0)
+    /* The counter runs N to 0, then reads 0xFFFF for a cycle as it
+     * underflows and raises the flag. It keeps counting after a one-shot
+     * has flagged; t1_running says whether the next underflow flags.
+     * Free run reloads one cycle later, so the period is N + 2. */
+    if (v->t1_reload != 0u)
     {
-        /* The counter runs N to 0, then reads 0xFFFF for a cycle as it
-         * underflows and raises the flag. Free run reloads one cycle later,
-         * so the period is N + 2. */
-        if (v->t1_reload != 0u)
+        v->t1_counter = v->t1_latch;
+        v->t1_reload = 0u;
+    }
+    else if (v->t1_counter-- == 0u && v->t1_running != 0)
+    {
+        v->ifr |= 0x40u;
+        if ((v->acr & 0x40u) != 0u)
         {
-            v->t1_counter = v->t1_latch;
-            v->t1_reload = 0u;
+            v->t1_reload = 1u;
         }
-        else if (v->t1_counter-- == 0u)
+        else
         {
-            v->ifr |= 0x40u;
-            if ((v->acr & 0x40u) != 0u)
-            {
-                v->t1_reload = 1u;
-            }
-            else
-            {
-                v->t1_running = 0;
-            }
+            v->t1_running = 0;
         }
     }
     /* ACR bit 5 makes T2 count PB6 pulses, which nothing drives yet.
