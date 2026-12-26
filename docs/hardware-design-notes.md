@@ -786,6 +786,13 @@ What each mode removes from other uses:
   bus unless the display uses a narrow mode and the bus fits in the pins that
   remain.
 
+A cooling fan switched by a pin (`fan_pin` in `acorn.ini`) is one more owner.
+It is refused on GPIO 0 to 3, 7 to 11, 15, 18 and 19 and accepted on GPIO 4 to
+6, 12, 13, 16, 17 and 20 to 27, which includes pins DPI format 2 leaves free
+(20 to 27) and pins it takes (4 to 6, 12, 13, 16, 17), so a build with DPI
+video or a bus board must choose a pin from 20 to 27. GPIO 14, the official
+case fan's wire, is the serial transmit pin and a DPI data pin.
+
 AHAL therefore models each header pin as a resource with an owner: DPI,
 `bus`, serial or free. A provider declares the pins it needs. The resolver
 refuses an assignment that shares a pin and says which owner holds it (AHAL

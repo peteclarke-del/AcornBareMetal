@@ -19,6 +19,7 @@ extern "C" {
 #include "bbc_scale.h"
 #include "bbc_toast.h"
 #include "bbc_statusbar.h"
+#include "bbc_fan.h"
 #include "bbc_thermal.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
@@ -130,6 +131,9 @@ static bbc_fps_t s_fps;
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
 static bbc_thermal_t s_thermal;
+/* The fan: whether one is driven, and its state. */
+static bbc_fan_t s_fan;
+static int s_fan_driven;
 static bbc_circle_board_t s_board;
 static bbc_status_cells_t s_bar_cells;
 static int s_bar_shown; /* the bar is up on the remote display too */
@@ -276,7 +280,7 @@ static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
     va_start(ap, fmt);
     n = bbc_vsnprintf(text, sizeof(text) - 2u, fmt, ap);
     va_end(ap);
-    if (n < 0 || s_serial == nullptr) {
+    if (n < 0) {
         return;
     }
     if ((size_t)n > sizeof(text) - 3u) {
@@ -286,7 +290,9 @@ static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
     bbc_circle_notice((int)kind, text);
     text[n++] = '\r';
     text[n++] = '\n';
-    (void)s_serial->Write(text, (size_t)n);
+    if (s_serial != nullptr) {
+        (void)s_serial->Write(text, (size_t)n);
+    }
 }
 
 static uint64_t now_us(void)
@@ -2002,6 +2008,8 @@ static void restart_board(void)
     reboot();
 }
 
+static void board_line(char *text, size_t cap);
+
 static void open_menu(void)
 {
     static const unsigned char none[6] = {0, 0, 0, 0, 0, 0};
@@ -2011,6 +2019,12 @@ static void open_menu(void)
     bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
     bbc_break_clear(&s_chord);
     bbc_menu_open(&s_menu, &s_config);
+    {
+        char text[BBC_MENU_COLS + 1];
+
+        board_line(text, sizeof(text));
+        bbc_menu_set_board_info(&s_menu, text);
+    }
     tape_note_update();
     if (s_machine == nullptr) {
         bbc_menu_set_status(&s_menu, s_build_note);
@@ -2193,6 +2207,7 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
         emit(ctx, "temp_c", value);
         emit(ctx, "throttled",
              bbc_thermal_is_throttled(mhz, s_board.arm_max_mhz) ? "1" : "0");
+        emit(ctx, "fan", !s_fan_driven ? "none" : s_fan.on ? "on" : "off");
     }
     emit(ctx, "tape", s_config.tape);
     emit(ctx, "menu", s_menu_open ? "open" : "closed");
@@ -2532,6 +2547,31 @@ static void display_options(void)
     overclock_options();
 }
 
+/* The board, and while it is running its clock, temperature and fan. */
+static void board_line(char *text, size_t cap)
+{
+    unsigned mhz;
+    unsigned celsius;
+    size_t n;
+
+    bbc_circle_cpu_status(&mhz, &celsius);
+    n = (size_t)bbc_snprintf(text, cap, "Board  %s  %u MB  ARM ", s_board.name,
+                             s_board.ram_mb);
+    if (mhz != 0 && mhz != s_board.arm_max_mhz && n < cap) {
+        n += (size_t)bbc_snprintf(text + n, cap - n, "%u of ", mhz);
+    }
+    if (n < cap) {
+        n += (size_t)bbc_snprintf(text + n, cap - n, "%u MHz",
+                                  s_board.arm_max_mhz);
+    }
+    if (celsius != 0 && n < cap) {
+        n += (size_t)bbc_snprintf(text + n, cap - n, "  %u C", celsius);
+    }
+    if (s_fan_driven && n < cap) {
+        (void)bbc_snprintf(text + n, cap - n, "  fan %s", s_fan.on ? "on" : "off");
+    }
+}
+
 static void board_info(void)
 {
     char text[BBC_MENU_COLS + 1];
@@ -2539,10 +2579,61 @@ static void board_info(void)
     bbc_circle_board(&s_board);
     bbc_circle_host(&s_host);
     display_options();
-    (void)bbc_snprintf(text, sizeof(text), "Board  %s  %u MB  ARM %u MHz",
-                       s_board.name, s_board.ram_mb, s_board.arm_max_mhz);
+    board_line(text, sizeof(text));
     bbc_menu_set_board_info(&s_menu, text);
     bbc_menu_set_host(&s_menu, &s_host);
+}
+
+static void fan_log(const char *what, unsigned celsius)
+{
+    if (celsius != 0) {
+        log_notice(BBC_NOTICE_MACHINE, "fan: %s at %u C", what, celsius);
+    } else {
+        log_notice(BBC_NOTICE_MACHINE, "fan: %s", what);
+    }
+}
+
+/* Takes the fan pin named in the settings, with the fan running until the
+ * first temperature reading. A pin shared with the serial log wins: the log
+ * stays on the card and the screen. */
+static void fan_start(void)
+{
+    const bbc_fan_settings_t *f = &s_config.fan;
+    const char *why;
+
+    s_fan_driven = 0;
+    if (f->pin == BBC_FAN_NO_PIN) {
+        return;
+    }
+    why = bbc_fan_pin_refusal(f->pin, s_host.family == BBC_HOST_PI5);
+    if (why != nullptr) {
+        log_notice(BBC_NOTICE_ERROR, "fan: GPIO %d refused, %s", f->pin, why);
+        return;
+    }
+    if (bbc_fan_takes_serial(f->pin)) {
+        log_notice(BBC_NOTICE_MACHINE,
+                   "fan: GPIO %d is the serial transmit pin; serial log off",
+                   f->pin);
+        s_serial = nullptr;
+        bbc_circle_serial_release();
+    }
+    if (bbc_circle_fan_start(f->pin, bbc_fan_active_high(f)) != 0) {
+        log_notice(BBC_NOTICE_ERROR, "fan: GPIO %d would not start", f->pin);
+        return;
+    }
+    bbc_fan_init(&s_fan);
+    s_fan_driven = 1;
+    log_notice(BBC_NOTICE_MACHINE, "fan: on at boot (GPIO %d)", f->pin);
+}
+
+/* A temperature reading, every few seconds. */
+static void fan_reading(unsigned celsius)
+{
+    if (s_fan_driven &&
+        bbc_fan_update(&s_fan, &s_config.fan, celsius) != 0) {
+        bbc_circle_fan_set(s_fan.on);
+        fan_log(s_fan.on ? "on" : "off", celsius);
+    }
 }
 
 static void control_info(void)
@@ -2966,6 +3057,12 @@ static void menu_act(bbc_menu_action_t action)
                    s_config.statusbar == BBC_STATUSBAR_ON         ? "on"
                    : s_config.statusbar == BBC_STATUSBAR_ACTIVITY ? "on activity"
                                                                   : "off");
+        break;
+    case BBC_MENU_FAN:
+        s_config.fan.on_c = bbc_menu_config(&s_menu)->fan.on_c;
+        s_config.fan.off_c = bbc_menu_config(&s_menu)->fan.off_c;
+        log_notice(BBC_NOTICE_MENU, "live: fan on at %u C, off at %u C",
+                   s_config.fan.on_c, s_config.fan.off_c);
         break;
     case BBC_MENU_NOTICES:
         s_config.notice = bbc_menu_config(&s_menu)->notice;
@@ -3841,6 +3938,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     have_file = read_config(&s_config);
     s_levels = s_config.notice;
     s_levels_set = 1;
+    bbc_circle_host(&s_host);
+    fan_start();
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
@@ -4154,6 +4253,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.temp_c = celsius;
             s_health.free_kb = bbc_circle_free_kb();
             thermal = bbc_thermal_update(&s_thermal, mhz, s_board.arm_max_mhz);
+            fan_reading(celsius);
             log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "
                      "Pi %u, ARM %u MHz, %u C%s, idle %u%%, cores idle %u/%u/%u%%",

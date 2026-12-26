@@ -30,6 +30,15 @@ unsigned bbc_circle_throttled(void);
 /* Free heap in KiB. */
 unsigned bbc_circle_free_kb(void);
 
+/* Takes a GPIO pin as the fan output with the fan running. active_high says
+ * which level runs it. Returns nonzero if the pin cannot be used. */
+int bbc_circle_fan_start(int pin, int active_high);
+/* Runs or stops the fan. A no-op before bbc_circle_fan_start. */
+void bbc_circle_fan_set(int on);
+/* Stops using the serial port, for a fan on its transmit pin. Notices still
+ * reach the screen and the log. */
+void bbc_circle_serial_release(void);
+
 /* Waits until now_us() reaches deadline_us, sleeping (wait for interrupt)
  * while the deadline is far off and spinning the last stretch. It may return
  * early, on any interrupt, so call it in a loop that re-checks the time.

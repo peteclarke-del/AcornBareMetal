@@ -65,6 +65,8 @@ enum
     I_SCANLINES,
     I_KEYBOARD,
     I_STATUSBAR,
+    I_FAN_PIN,
+    I_FAN_ON,
     I_NOTICE, /* arg is the notice kind */
     I_SAVE,
     I_LOAD,
@@ -332,7 +334,7 @@ enum
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 11,
+    DISPLAY_ROWS = 13,
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
@@ -2209,6 +2211,32 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.keyboard = !menu->edit.keyboard;
         menu->running.keyboard = menu->edit.keyboard;
         return BBC_MENU_KEYBOARD;
+    case I_FAN_PIN:
+    {
+        /* Off, then each pin the board offers, then off again. */
+        int pi5 = menu->host.family == BBC_HOST_PI5;
+        int count = bbc_fan_menu_pins(pi5);
+        int next = 0;
+
+        for (int n = 0; n < count; n++)
+        {
+            if (bbc_fan_menu_pin(n, pi5) == menu->edit.fan.pin)
+            {
+                next = n + 1;
+            }
+        }
+        menu->edit.fan.pin = next < count ? bbc_fan_menu_pin(next, pi5)
+                                          : BBC_FAN_NO_PIN;
+        return BBC_MENU_FAN;
+    }
+    case I_FAN_ON:
+        /* The off point follows, ten degrees below. */
+        menu->edit.fan.on_c = menu->edit.fan.on_c >= 80 ? 50
+                                                        : menu->edit.fan.on_c + 5;
+        menu->edit.fan.off_c = menu->edit.fan.on_c - 10;
+        menu->running.fan.on_c = menu->edit.fan.on_c;
+        menu->running.fan.off_c = menu->edit.fan.off_c;
+        return BBC_MENU_FAN;
     case I_STATUSBAR:
         for (int n = 1; n < BBC_STATUSBAR_COUNT; n++)
         {
@@ -3035,6 +3063,37 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             set_row(r, ROW_TOGGLE, "Wait for network at boot", "");
             r->id = I_NETWAIT;
             r->on = menu->edit.net.wait;
+            return;
+        }
+        if (i == 11)
+        {
+            char value[BBC_MENU_COLS + 1];
+
+            if (menu->edit.fan.pin == BBC_FAN_NO_PIN)
+            {
+                (void)bbc_snprintf(value, sizeof(value), "Off");
+            }
+            else
+            {
+                (void)bbc_snprintf(value, sizeof(value), "GPIO %d%s",
+                                   menu->edit.fan.pin,
+                                   menu->edit.fan.pin != menu->running.fan.pin
+                                       ? " (next start)"
+                                       : "");
+            }
+            set_row(r, ROW_ITEM, "Fan pin", value);
+            r->id = I_FAN_PIN;
+            return;
+        }
+        if (i == 12)
+        {
+            char value[BBC_MENU_COLS + 1];
+
+            (void)bbc_snprintf(value, sizeof(value), "%u C, off at %u C",
+                               menu->edit.fan.on_c, menu->edit.fan.off_c);
+            set_row(r, ROW_ITEM, "Fan on at", value);
+            r->id = I_FAN_ON;
+            r->enabled = menu->edit.fan.pin != BBC_FAN_NO_PIN;
             return;
         }
         if (i == 10)

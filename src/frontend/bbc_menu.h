@@ -89,6 +89,9 @@ typedef enum
     /* The fast forward mode changed: bbc_menu_config()->fastfwd. It applies
      * at once. */
     BBC_MENU_FASTFWD,
+    /* The fan settings changed: bbc_menu_config()->fan. The temperatures
+     * apply at once, the pin at the next start. */
+    BBC_MENU_FAN,
     /* The tape in the deck changed (or was ejected): bbc_menu_config()->tape. */
     BBC_MENU_TAPE,
     /* Wind the tape back to its start. */

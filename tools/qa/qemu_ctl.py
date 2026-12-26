@@ -91,7 +91,7 @@ def connect(port: int) -> Ctl:
 
 def make_card(scratch: pathlib.Path) -> None:
     config = scratch / "acorn.ini"
-    config.write_text("machine = modelb\nremote = off\ncontrol = on\n"
+    config.write_text("machine = modelb\nremote = off\ncontrol = on\nfan_pin = 4\n"
                       f"control_password = {PASSWORD}\n")
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD),
@@ -284,7 +284,7 @@ def media(port: int, scratch: pathlib.Path) -> None:
     expect("the disc is mounted", "disc0=T.SSD" in info)
     expect("the options are listed", all(k in info for k in ("picture=", "scanlines=", "slots=")))
     expect("the clock and temperature are listed",
-           all(k in info for k in ("clock_mhz=", "temp_c=", "throttled=0")))
+           all(k in info for k in ("clock_mhz=", "temp_c=", "throttled=0", "fan=on")))
     cli(port, "reset", "break")
     cli(port, "reset", "power")
     time.sleep(2)
@@ -340,6 +340,7 @@ def adapter(port: int) -> None:
 
 def drive(machine: qemu_vnc.Machine, port: int,
           scratch: pathlib.Path) -> None:
+    machine.wait_for("fan: on at boot (GPIO 4)", timeout=600)
     machine.wait_for("live: BBC Model B running", timeout=600)
     machine.wait_for("control: listening", timeout=120)
 

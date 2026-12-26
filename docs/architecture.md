@@ -1714,6 +1714,20 @@ fields. Below it, the log line ends the temperature with "(throttled)", the
 status bar shows THR, `machine info` reports `throttled=1`, and a notice
 "CPU throttled at N C" is logged once until the clock is back at the maximum.
 
+### Fan
+
+`bbc_fan.c` holds the pin rules (which header pins a fan may use, and that the
+Pi 5 only has pin 45, active low) and the hysteresis: a fan that runs until its
+first reading, then comes on at `fan_on` and goes off at `fan_off`, and runs
+whenever a reading fails. `fan_start` in live.cpp takes the pin once the
+settings are read; `bbc_circle_fan_start` and `bbc_circle_fan_set` in
+kernel.cpp drive it through `CGPIOPin`. The 5-second statistics block gives it
+a temperature reading. Circle's own `gpiofanpin=` is not used: it stops the
+clock throttle and has one threshold. A fan on GPIO 14 releases the serial
+port (`bbc_circle_serial_release`) because the UART owns that pin. Pi 5: Circle
+names pin 45 for the fan header and treats it active low; nothing else in its
+sources drives the fan, so the same is done here.
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest

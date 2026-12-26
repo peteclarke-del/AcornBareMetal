@@ -624,6 +624,44 @@ static void test_statusbar_row(void)
     CHECK(menu.running.statusbar == BBC_STATUSBAR_OFF);
 }
 
+static void test_fan_rows(void)
+{
+    bbc_host_t host;
+
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Fan pin") && has_row("Fan pin", "Off"));
+    CHECK(go("Fan on at") && has_row("Fan on at", "60 C, off at 50 C"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(go("Fan pin"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    CHECK(bbc_menu_config(&menu)->fan.pin == 4);
+    CHECK(has_row("Fan pin", "GPIO 4 (next start)"));
+    CHECK(menu.running.fan.pin == BBC_FAN_NO_PIN);
+    CHECK(go("Fan on at") && press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    CHECK(bbc_menu_config(&menu)->fan.on_c == 65 &&
+          bbc_menu_config(&menu)->fan.off_c == 55);
+    CHECK(menu.running.fan.on_c == 65 && has_row("Fan on at", "65 C, off at 55 C"));
+    for (int i = 0; i < 4; i++) {
+        CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    }
+    CHECK(bbc_menu_config(&menu)->fan.on_c == 50 &&
+          bbc_menu_config(&menu)->fan.off_c == 40);
+    /* Round the pins and back to none. */
+    CHECK(go("Fan pin"));
+    for (int i = 0; i < 15; i++) {
+        CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    }
+    CHECK(bbc_menu_config(&menu)->fan.pin == 27);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    CHECK(bbc_menu_config(&menu)->fan.pin == BBC_FAN_NO_PIN);
+    /* The Pi 5 offers its fan header only. */
+    bbc_host_make(&host, BBC_HOST_PI5, 0);
+    bbc_menu_set_host(&menu, &host);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    CHECK(bbc_menu_config(&menu)->fan.pin == 45);
+}
+
 static void test_statusbar_held_back(void)
 {
     bbc_host_t host;
@@ -2161,6 +2199,7 @@ int main(void)
     test_speed_page();
     test_statusbar_row();
     test_statusbar_held_back();
+    test_fan_rows();
     test_notices();
     test_board_info();
     test_remote();

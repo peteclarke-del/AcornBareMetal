@@ -10,6 +10,7 @@
 #include <circle/atomic.h>
 #include <circle/bcmframebuffer.h>
 #include <circle/bcmpropertytags.h>
+#include <circle/gpiopin.h>
 #include <circle/input/mouse.h>
 #include <circle/machineinfo.h>
 #include <circle/memory.h>
@@ -129,6 +130,35 @@ extern "C" unsigned bbc_circle_throttled(void)
 extern "C" unsigned bbc_circle_free_kb(void)
 {
     return (unsigned)(CMemorySystem::Get()->GetHeapFreeSpace(HEAP_ANY) / 1024u);
+}
+
+static CGPIOPin s_fan_pin;
+static int s_fan_started;
+static int s_fan_active_high = 1;
+
+extern "C" int bbc_circle_fan_start(int pin, int active_high)
+{
+    if (pin < 0 || s_fan_started) {
+        return -1;
+    }
+    s_fan_pin.AssignPin((unsigned)pin);
+    s_fan_pin.SetMode(GPIOModeOutput, FALSE);
+    s_fan_active_high = active_high;
+    s_fan_started = 1;
+    bbc_circle_fan_set(1);
+    return 0;
+}
+
+extern "C" void bbc_circle_fan_set(int on)
+{
+    if (s_fan_started) {
+        s_fan_pin.Write((on != 0) == (s_fan_active_high != 0) ? HIGH : LOW);
+    }
+}
+
+extern "C" void bbc_circle_serial_release(void)
+{
+    s_pSerial = nullptr;
 }
 
 /* Idle wait for the live loop. Core 0 sleeps in WFI until a one-shot wake

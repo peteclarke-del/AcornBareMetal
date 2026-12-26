@@ -73,6 +73,31 @@ for each episode. At the minimum clock a field takes about twice as long and
 a heavy machine can fall below 50 Hz. If that happens, fit a heatsink or a
 fan, or open the case; the clock returns to maximum 3 C below the limit.
 
+A fan can be switched by a GPIO pin. Set `fan_pin = N` in `acorn.ini` (BCM
+number, not header position; `fan_pin = off` is the default), or give
+`--fan-pin N` to `make_card.py`; the menu's Display page has "Fan pin" (used
+from the next start) and "Fan on at". The fan runs from the moment the
+settings are read until the first temperature reading, runs whenever a
+reading fails, comes on at `fan_on` (60 C) and goes off at `fan_off` (50 C),
+which must be lower. `fan_active = low` is for a fan that runs on a low level.
+The log says "fan: on at boot", "fan: on at N C" and "fan: off at N C",
+`machine info` has `fan=on`, `off` or `none`, and the menu's board line shows
+the clock, temperature and fan. Pins accepted on a Pi 3 or Pi 4: 4, 5, 6, 12,
+13, 14, 16, 17 and 20 to 27. Refused: 0 and 1 (HAT ID), 2 and 3 (I2C), 7 to 11
+(SPI), 15 (serial receive), 18 and 19 (video output). These also stay clear of
+the pins that DPI video and the planned bus boards claim
+(`docs/hardware-design-notes.md`, section 7). On a Pi 5 or Pi 500 only pin 45,
+the fan header, is accepted, driven active low as Circle does; that has not been
+tried on a Pi 5. The fan runs on or off only; there is no PWM. This is separate
+from the clock protection, which stays in force at `socmaxtemp`.
+
+The official Pi 4 case fan's control wire is on GPIO 14, the serial transmit
+pin. With `fan_pin = 14` the fan wins: the serial log is switched off once the
+settings are read and the pin becomes the fan output (the log stays on the card
+and on the screen). Before the settings are read the pin carries the UART's
+idle level, high, which runs an active-high fan. To keep the serial log, move
+the wire to another allowed pin.
+
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
 options (`--remote-password`, `--remote-password-file`, `--hostname`, `--ip` and so on) or the Wi-Fi
 options (`--wifi-ssid`, `--wifi-pass`, `--wifi-pass-file`, `--wifi-country`)
