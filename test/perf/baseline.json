@@ -33,6 +33,9 @@
     "parasite-z80": 24883597,
     "parasite-6809": 19342780,
     "parasite-80186": 24402748,
-    "parasite-arm2": 31849961
+    "parasite-arm2": 31849961,
+    "bbc_b_overclock_2x": 21686392,
+    "bbc_b_overclock_8x": 49092054,
+    "master_overclock_4x": 29408168
   }
 }

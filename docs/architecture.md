@@ -1325,8 +1325,11 @@ platform can run them. A machine that cannot hold 50 Hz alone, a BBC model on
 a Zero 2 W, is given no add-ons. The menu lists only the add-ons that fit and
 names the rest in one line (`bbc_addon_left_out`).
 
-**Overclock.** Each extra CPU tick per hardware cycle costs a fixed number
-of instructions, so `bbc_cost_overclock_k()` grows with the ratio. It is
+**Overclock.** The overclocked loop costs about 1.1 M instructions a field
+plus 4.6 M for each extra CPU tick per hardware cycle (measured at the MODE 7
+prompt: 5.7 M at 2x, 33 M at 8x; a Master at 4x takes 13 M), so
+`bbc_cost_overclock_k()` grows with the ratio. A Pi 4 holds up to 4x, a Pi 5
+holds 8x, and a Pi 3 and a Zero 2 W hold none. It is
 judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;

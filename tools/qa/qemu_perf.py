@@ -240,6 +240,16 @@ SCENARIOS = [
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
              machine="electron", warm=150, moving=False),
+    Scenario("bbc_b_overclock_2x", "Model B at the MODE 7 BASIC prompt with "
+             "the CPU at 2x", warm=150, moving=False,
+             settings=HOST_PI4 + "[modelb]\noverclock = 2x\n"),
+    Scenario("bbc_b_overclock_8x", "Model B at the MODE 7 BASIC prompt with "
+             "the CPU at 8x", warm=150, moving=False,
+             settings="host = pi5\n[modelb]\noverclock = 8x\n"),
+    Scenario("master_overclock_4x", "Master 128 at the MODE 7 BASIC prompt "
+             "with the CPU at 4x", machine="master128", warm=150,
+             moving=False,
+             settings=HOST_PI4 + "[master128]\noverclock = 4x\n"),
     Scenario("electron-turbo", "Electron with the Slogger board in turbo mode, "
              "at the BASIC prompt", machine="electron", warm=150, moving=False,
              settings="[electron]\nboard = mrb\nmrb_mode = turbo\n"),

@@ -265,6 +265,9 @@ warm-up and then 100 fields counted:
 | `master-idle` | Master 128 at the BASIC prompt |
 | `electron-idle` | Electron at the BASIC prompt |
 | `electron-turbo` | Electron with the Slogger Master RAM Board in turbo mode, at the BASIC prompt |
+| `bbc_b_overclock_2x` | the MODE 7 prompt with the CPU at 2x; `host = pi4` |
+| `bbc_b_overclock_8x` | the same at 8x; `host = pi5`, the only board that holds it |
+| `master_overclock_4x` | Master 128 at the BASIC prompt with the CPU at 4x |
 
 The bar scenarios must stay within 0.5% (idle) or 2.5% (disc loading) of the run without the bar; the measured growth is 0.07% and 1.6%. The display scenarios set `host = pi4` in `acorn.ini`: QEMU's board reports a
 Pi 3B, which would hold back the options being measured.
