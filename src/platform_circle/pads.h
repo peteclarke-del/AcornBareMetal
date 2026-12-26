@@ -13,8 +13,8 @@ extern "C" {
 
 #define PADS_MAX 4u
 
-/* Notice new pads and forget unplugged ones. Called every field: it only
- * looks up PADS_MAX names. */
+/* Notice new pads and forget unplugged ones. Called every field; it looks up
+ * the PADS_MAX names once in 25 fields. */
 void pads_attach(CDeviceNameService *devices);
 
 /* How many pads are plugged in. */

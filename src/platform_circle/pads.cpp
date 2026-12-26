@@ -87,8 +87,18 @@ static void handler(unsigned index, const TGamePadState *s)
     slot->seq++;
 }
 
+/* Plugging a pad in takes far longer than the poll interval, so a device
+ * pointer seen twice is the same device. */
+#define ATTACH_EVERY_FIELDS 25u
+
 void pads_attach(CDeviceNameService *devices)
 {
+    static unsigned field;
+
+    if (++field < ATTACH_EVERY_FIELDS) {
+        return;
+    }
+    field = 0;
     for (unsigned i = 0; i < PADS_MAX; i++) {
         CDevice *found = devices->GetDevice("upad", i + 1u, FALSE);
         pad_slot *slot = &s_slots[i];
@@ -96,19 +106,20 @@ void pads_attach(CDeviceNameService *devices)
         if (found == (CDevice *)slot->device) {
             continue;
         }
+        /* An unplugged pad's handler is gone with it, so from here until a new
+         * handler is registered nothing writes the slot: this is the only
+         * writer then, and pads_poll skips a slot with no device. */
+        slot->device = nullptr;
         if (found == nullptr) {
-            /* Unplugged: the device is gone, so nothing calls the handler. */
-            slot->device = nullptr;
-            slot->seq++;
-            DataMemBarrier();
-            memset(&slot->state, 0, sizeof(slot->state));
-            DataMemBarrier();
-            slot->seq++;
             continue;
         }
+        memset(&slot->state, 0, sizeof(slot->state));
+        slot->seq = 0;
+        slot->known = (((CUSBGamePadDevice *)found)->GetProperties() &
+                       GamePadPropertyIsKnown) != 0u;
+        DataMemBarrier();
+        ((CUSBGamePadDevice *)found)->RegisterStatusHandler(handler);
         slot->device = (CUSBGamePadDevice *)found;
-        slot->known = (slot->device->GetProperties() & GamePadPropertyIsKnown) != 0u;
-        slot->device->RegisterStatusHandler(handler);
     }
 }
 
@@ -131,13 +142,18 @@ int pads_poll(unsigned nth, bbc_pad_t *out)
         if (slot->device == nullptr || nth-- != 0u) {
             continue;
         }
-        do {
+        /* The handler writes in a few instructions; a pad that is mid-write
+         * on every try reads as absent for this field. */
+        for (unsigned tries = 0; tries < 8u; tries++) {
             seq = slot->seq;
             DataMemBarrier();
             *out = slot->state;
             DataMemBarrier();
-        } while ((seq & 1u) != 0u || seq != slot->seq);
-        return out->present;
+            if ((seq & 1u) == 0u && seq == slot->seq) {
+                return out->present;
+            }
+        }
+        return 0;
     }
     return 0;
 }
