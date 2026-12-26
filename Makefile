@@ -187,7 +187,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout hostboard cost status statusbar addon notice problems netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout hostboard cost status statusbar addon notice problems netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -951,6 +951,13 @@ qemu-net:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu
 	python3 tools/qa/qemu_net.py $(QEMU_FLAGS)
+
+# Boots a card with no ROMs and a card with a bad acorn.ini and checks the
+# start-up problem report and the control port's problems command.
+qemu-firstrun:
+	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
+	tools/build_pi_phase0.sh build/circle-qemu
+	python3 tools/qa/qemu_firstrun.py $(QEMU_FLAGS)
 
 qemu-ctl:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu

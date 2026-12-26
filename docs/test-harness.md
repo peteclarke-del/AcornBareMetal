@@ -191,6 +191,12 @@ is not run under QEMU. The pad-to-stick mapping and the menu steering are
 unit tested on synthetic pad states, and the rest of the path is run with the
 control port's `joy` command.
 
+`make qemu-firstrun` (`tools/qa/qemu_firstrun.py`) boots a card with no ROMs
+and checks that the log and the control port's `problems` command name the
+missing system ROM. With the ROMs in the asset index it then boots a card
+with a bad line in acorn.ini and a missing disc image and checks both are
+listed and that the start-up report closes by itself.
+
 `make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to
 end. It boots a Model B card with `remote = on`, `statusbar = on` and a password, forwards a
 host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`), and
