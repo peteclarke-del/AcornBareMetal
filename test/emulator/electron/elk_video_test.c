@@ -105,11 +105,95 @@ static void test_mode_split(void)
     free(m);
 }
 
+/* The display end interrupt follows the mode in force when its tick comes:
+ * MODE 0 ends after 256 lines, MODE 3 after 250. */
+static void test_display_end_follows_mode(void)
+{
+    elk_machine_t *m = setup();
+
+    mem_write(m, 0xFE07, 3u << 3);
+    m->ula.status = 0;
+    run_to(m, 249, DISPLAY_END_TICK - 1u);
+    CHECK((m->ula.status & ELK_INT_DISPLAY_END) == 0u);
+    advance(m, 1);
+    CHECK((m->ula.status & ELK_INT_DISPLAY_END) != 0u);
+    free(m);
+
+    m = setup();
+    m->ula.status = 0;
+    run_to(m, 100, 0);
+    mem_write(m, 0xFE07, 3u << 3);
+    run_to(m, 249, DISPLAY_END_TICK - 1u);
+    advance(m, 1);
+    CHECK((m->ula.status & ELK_INT_DISPLAY_END) != 0u);
+    free(m);
+
+    m = setup();
+    m->ula.status = 0;
+    run_to(m, 255, DISPLAY_END_TICK - 1u);
+    CHECK((m->ula.status & ELK_INT_DISPLAY_END) == 0u);
+    advance(m, 1);
+    CHECK((m->ula.status & ELK_INT_DISPLAY_END) != 0u);
+    free(m);
+}
+
+/* The real time clock interrupt comes at the start of line 100. */
+static void test_rtc_line(void)
+{
+    elk_machine_t *m = setup();
+
+    m->ula.status = 0;
+    run_to(m, 99, ELK_LINE_TICKS - 1u);
+    CHECK((m->ula.status & ELK_INT_RTC) == 0u);
+    advance(m, 1);
+    CHECK((m->ula.status & ELK_INT_RTC) != 0u);
+    free(m);
+}
+
+/* A screen start written in the middle of a field applies from the next
+ * field; the address counter of the one being drawn is not disturbed. */
+static void test_start_latched_at_field_start(void)
+{
+    elk_machine_t *m = setup();
+    uint16_t addr;
+
+    run_to(m, 50, 10);
+    addr = m->ula.addr;
+    mem_write(m, 0xFE02, 0x80);
+    mem_write(m, 0xFE03, 0x10);
+    CHECK(m->ula.addr == addr);
+    run_to(m, 0, 1);
+    CHECK(m->ula.addr == m->ula.start);
+    free(m);
+}
+
+/* The CPU's cost for a RAM cycle follows the live mode and beam position: the
+ * same cycle waits for the fetch in MODE 0 and does not in MODE 4 once the
+ * mode register has been written. */
+static void test_contention_follows_mode(void)
+{
+    elk_machine_t *m = setup();
+    unsigned slow;
+    unsigned fast;
+
+    run_to(m, 10, 20);
+    slow = elk_cycle_ticks(m->ula.mode, m->line, m->lt, ELK_CLASS_RAM);
+    mem_write(m, 0xFE07, 4u << 3);
+    fast = elk_cycle_ticks(m->ula.mode, m->line, m->lt, ELK_CLASS_RAM);
+    CHECK(slow > fast);
+    CHECK(slow == ELK_FETCH_TICKS - m->lt + 2u);
+    free(m);
+}
+
 int main(void)
 {
     test_palette_split();
     test_palette_at_line_start();
     test_mode_split();
+    test_display_end_follows_mode();
+    test_rtc_line();
+    test_start_latched_at_field_start();
+    test_contention_follows_mode();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
