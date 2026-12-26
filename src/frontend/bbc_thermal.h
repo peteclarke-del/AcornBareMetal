@@ -24,6 +24,9 @@ typedef struct
     int notice; /* the "CPU throttled" notice is due now */
 } bbc_thermal_reading_t;
 
+/* The clock is below the maximum. Zero where either is unknown. */
+int bbc_thermal_is_throttled(unsigned mhz, unsigned max_mhz);
+
 void bbc_thermal_init(bbc_thermal_t *t);
 /* A clock of zero, or an unknown maximum, is no reading: the state is kept. */
 bbc_thermal_reading_t bbc_thermal_update(bbc_thermal_t *t, unsigned mhz,

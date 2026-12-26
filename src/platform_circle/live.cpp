@@ -130,6 +130,7 @@ static bbc_fps_t s_fps;
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
 static bbc_thermal_t s_thermal;
+static bbc_circle_board_t s_board;
 static bbc_status_cells_t s_bar_cells;
 static int s_bar_shown; /* the bar is up on the remote display too */
 static bbc_status_rate_t s_rate;
@@ -2181,6 +2182,18 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
         emit(ctx, key, s_discs[i].data != nullptr && s_discs[i].write_protect
                            ? "1" : "0");
     }
+    {
+        unsigned mhz;
+        unsigned celsius;
+
+        bbc_circle_cpu_status(&mhz, &celsius);
+        bbc_snprintf(value, sizeof(value), "%u", mhz);
+        emit(ctx, "clock_mhz", value);
+        bbc_snprintf(value, sizeof(value), "%u", celsius);
+        emit(ctx, "temp_c", value);
+        emit(ctx, "throttled",
+             bbc_thermal_is_throttled(mhz, s_board.arm_max_mhz) ? "1" : "0");
+    }
     emit(ctx, "tape", s_config.tape);
     emit(ctx, "menu", s_menu_open ? "open" : "closed");
     emit(ctx, "picture", s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
@@ -2437,7 +2450,6 @@ static void save_config(void)
 
 /* The board line at the foot of the menu, and the family tag the
  * statistics line carries. */
-static bbc_circle_board_t s_board;
 
 /* The picture size and scanlines the presenter uses: what the configuration
  * asks for, less what this board cannot hold at 50 Hz. The configuration and

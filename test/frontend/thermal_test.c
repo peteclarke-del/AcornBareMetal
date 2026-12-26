@@ -53,10 +53,19 @@ static void test_unknown(void)
     CHECK(!r.throttled);
 }
 
+static void test_is_throttled(void)
+{
+    CHECK(bbc_thermal_is_throttled(600, 1500));
+    CHECK(!bbc_thermal_is_throttled(1500, 1500));
+    CHECK(!bbc_thermal_is_throttled(0, 1500));
+    CHECK(!bbc_thermal_is_throttled(600, 0));
+}
+
 int main(void)
 {
     test_episode();
     test_unknown();
+    test_is_throttled();
     if (failures != 0) {
         printf("%d failures\n", failures);
         return 1;
