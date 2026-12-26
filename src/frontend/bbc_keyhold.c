@@ -56,6 +56,10 @@ void bbc_keyhold_report(bbc_keyhold_t *hold, uint8_t keys[6])
 {
     uint8_t seen[6];
 
+    /* A rollover report says nothing about which keys were released. */
+    if (keys[0] == 0x01u) {
+        return;
+    }
     memcpy(seen, keys, sizeof(seen));
     for (unsigned i = 0; i < BBC_KEYHOLD_MAX; i++) {
         uint8_t usage = hold->usages[i];

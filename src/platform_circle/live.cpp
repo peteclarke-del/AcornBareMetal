@@ -3431,6 +3431,11 @@ static void drain_keys(uint64_t now)
         }
         (void)bbc_pckbd_variant(&s_pckbd_seen, report.keys);
         if (s_overlay_open) {
+            uint8_t held[6];
+
+            /* Release the holds armed when the menu closed to open this. */
+            memcpy(held, report.keys, sizeof(held));
+            bbc_keyhold_report(&s_hold, held);
             if (alt_k || alt_m) {
                 close_overlay();
                 continue;

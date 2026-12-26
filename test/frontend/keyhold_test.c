@@ -49,6 +49,15 @@ int main(void)
     bbc_keyhold_report(&h, keys);
     CHECK(keys[0] == 0x01u);
 
+    /* A rollover report does not release a hold. */
+    bbc_keyhold_clear(&h);
+    bbc_keyhold_arm_usb(&h, held);
+    memcpy(keys, (uint8_t[6]){1, 1, 1, 1, 1, 1}, 6);
+    bbc_keyhold_report(&h, keys);
+    memcpy(keys, held, 6);
+    bbc_keyhold_report(&h, keys);
+    CHECK(keys[0] == 0u); /* still held after the rollover */
+
     /* Keysyms: repeats and the release are swallowed once. */
     bbc_keyhold_clear(&h);
     bbc_keyhold_arm_keysym(&h, 0xff1bu);
