@@ -1,0 +1,16 @@
+# The MasterSD's registers answer only with IFJ (ACCCON bit 5) set: without it &FC81 reads the 1 MHz bus, with it the SPI status.
+id: cartridge.mastersd.ifj
+tags: cartridge, mastersd, ifj, master128
+model: master128
+requires: master128_system_rom, synthetic_mastersd_rom
+timeout_fields: 1500
+profile: cart1=mastersd:synthetic_mastersd_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "?&900=?&FC81:?&FE34=&20:?&901=?&FC81:?&FE34=0:?&902=?&FC81"
+  press RETURN
+  run_fields 100
+  expect_mem addr=0x900 bytes=0xFF,0x00,0xFF
