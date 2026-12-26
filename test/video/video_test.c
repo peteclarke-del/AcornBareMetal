@@ -191,6 +191,29 @@ static void test_teletext_text_and_colour(void)
     CHECK(pixel(0, 20) == 0, "next row starts white on black");
 }
 
+/* Flashing text is hidden for 16 fields in 64, as the SAA5050's six bit
+ * counter does. */
+static void test_teletext_flash(void)
+{
+    bbc_video_state_t s;
+
+    teletext_setup();
+    put_text(0, 0, "\x08" "A");
+    s = state(0x4B);
+    s.field = 15;
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(12, 0) == 0 && pixel(14, 0) == 0, "flash text hidden at field 15");
+    s.field = 16;
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(12, 0) == 7, "flash text shown at field 16");
+    s.field = 63;
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(12, 0) == 7, "flash text shown at field 63");
+    s.field = 64;
+    bbc_video_render(&s, &frame);
+    CHECK(pixel(12, 0) == 0, "flash text hidden again at field 64");
+}
+
 static void test_teletext_background(void)
 {
     bbc_video_state_t s;
@@ -504,6 +527,30 @@ static void test_log_interlace(void)
     CHECK(pixel(0, 0) == 0 && pixel(0, 4) == 0, "odd field shows raster 1 first");
 }
 
+/* The display bank changes at the end of line 7, as a Master program that
+ * switches shadow RAM on does: the first row reads main RAM (white), the
+ * second shadow RAM (black). Both screens start at &3000. */
+static void test_log_shadow(void)
+{
+    static uint8_t shadow_ram[0x8000];
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    bitmap_setup(80, 0x0600);
+    for (unsigned i = 0; i < 16; i++) {
+        palette[i] = (uint8_t)((i << 4) | (i == 15 ? 0u : 7u));
+    }
+    memset(ram + 0x3000, 0xFF, 0x2000);
+    memset(shadow_ram, 0, sizeof(shadow_ram));
+    s = state(0x9Cu);
+    s.ram_shadow = shadow_ram;
+    l = log_start(0x9Cu);
+    log_event(l, 8u * 128u - 1u, BBC_VEV_SHADOW, 0, 1);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "shadow switch replays");
+    CHECK(pixel(0, 7) == 7 && pixel(639, 7) == 7, "main RAM before the switch");
+    CHECK(pixel(0, 8) == 0 && pixel(639, 15) == 0, "shadow RAM after it");
+}
+
 int main(void)
 {
     test_mode0_pixels();
@@ -512,6 +559,7 @@ int main(void)
     test_scroll_wrap();
     test_cursor();
     test_teletext_text_and_colour();
+    test_teletext_flash();
     test_teletext_background();
     test_teletext_mosaic();
     test_teletext_double_height();
@@ -522,6 +570,7 @@ int main(void)
     test_log_start_latch();
     test_log_display_end();
     test_log_skew();
+    test_log_shadow();
     test_log_interlace();
     if (failures != 0) {
         printf("%d video check(s) failed\n", failures);

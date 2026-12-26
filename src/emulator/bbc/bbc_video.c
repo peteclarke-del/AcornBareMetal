@@ -273,7 +273,9 @@ static void render_teletext(const bbc_video_state_t *s, bbc_frame_t *f)
     unsigned rows = r[6] & 0x7Fu;
     unsigned ma_row = ((unsigned)(r[12] & 0x3Fu) << 8) | r[13];
     unsigned cursor_ma = ((unsigned)(r[14] & 0x3Fu) << 8) | r[15];
-    int flash_visible = (s->field % 48u) < 36u;
+    /* The SAA5050 flash counter is six bits of the field count: hidden for
+     * the first 16 fields of 64. */
+    int flash_visible = (s->field & 63u) >= 16u;
     int lower_half = 0;
 
     if (chars * TELETEXT_CELL_WIDTH > BBC_VIDEO_MAX_WIDTH) {
