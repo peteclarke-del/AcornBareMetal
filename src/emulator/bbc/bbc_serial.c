@@ -74,6 +74,7 @@ void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     else
     {
         m->acia_pending = 1;
+        m->acia_pending_cycle = m->cycles;
         m->acia_pending_byte = value;
         m->acia_status &= (uint8_t)~0x02u;
     }

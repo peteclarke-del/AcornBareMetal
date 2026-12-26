@@ -82,6 +82,7 @@ struct bbc_machine
     uint8_t acia_rx_data;
     uint8_t acia_pending_byte;
     int acia_pending;
+    uint64_t acia_pending_cycle;
     int acia_irq_line;
     /* DCD: the input level, the latched status bit and the first half of
      * the status-then-data read that clears it. */

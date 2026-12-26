@@ -88,10 +88,13 @@ void bbc_cassette_tick(bbc_machine_t *m)
 }
 
 /* Next output bit: the frame being shifted, else a byte waiting in TDR,
- * else idle mark. TDR empties at the bit boundary that loads it. */
+ * else idle mark. TDR empties at the bit boundary that loads it. A byte
+ * written to an idle transmitter waits at least one bit time, so TDRE does
+ * not come back before the MOS has fetched its next byte. */
 static int cassette_next_bit(bbc_machine_t *m)
 {
-    if (m->cas_tx_active == 0 && m->acia_pending != 0)
+    if (m->cas_tx_active == 0 && m->acia_pending != 0 &&
+        m->cycles - m->acia_pending_cycle >= 2000000u / cassette_baud(m))
     {
         unsigned format = (m->acia_control >> 2) & 7u;
         unsigned data_bits = format >= 4u ? 8u : 7u;
