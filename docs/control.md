@@ -83,7 +83,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 
 | Command | What it does |
 | --- | --- |
-| `hello`, `version` | Name, protocol, firmware, build id, machine, CPU and capabilities as `key=value`. The build id is the git description and build time of the kernel. |
+| `hello`, `version` | Name, protocol, firmware, build id, machine, CPU and capabilities as `key=value`. The build id is the git description and build time of the kernel. `firmware=1` means the card allows firmware files and `reboot`, as a development card does. |
 | `auth HEX` | Log in. |
 | `status` | State (`running` or `paused`), PC, field count. |
 | `health` | The last 5-second figures as `key=value`: `fields`, `busiest_ms`, `late_ms`, `resyncs`, `underruns`, `clock_mhz`, `temp_c`, `throttled` (the firmware flags), `free_kb`, `uptime_s` and `build`. On the host server only `fields` is live. |
@@ -271,6 +271,29 @@ the first step.
 
 If a `put` is cut short by a power loss, the card is repaired at the next
 boot (see "Card files"). The port never changes `config/` or the Wi-Fi file.
+
+## Hardware tests
+
+`tools/pi_test.py` sends a kernel to a development card, restarts the board and
+runs the checks on it:
+
+```sh
+tools/pi_test.py --host acorn.local --password-file ~/.acorn-pw --suite quick
+```
+
+The card needs `control = on`, a password and `control_firmware = on`
+(`make_card.py --control-password-file --control-firmware`); `hello` reports
+`firmware=1` on such a card, and the tool refuses any other before sending
+anything. Without `--kernel` it builds the kernel for the board that
+`machine info` names (`board=`) with `make pi-kernels`. It puts the image on the
+card, checks its CRC, sends `reboot`, waits for the control port to return, and
+compares the build id the board reports with the one compiled into the image.
+`--no-kernel` skips the send and the restart and runs the suite on the kernel
+already there. Whatever a run puts on the card goes under `pitest/` and is
+removed afterwards; settings it changes are put back. On a failure the card's
+`ACORN.LOG` is saved under `pi_test_logs/`. The exit status is 0 when every
+check passed, 1 when one failed and 2 when the card was refused or the board
+did not come back.
 
 ## Cost
 

@@ -2031,6 +2031,7 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     if (s_machine == nullptr) {
         return CTL_E_NO_MACHINE;
     }
+    emit(ctx, "board", bbc_host_key(s_host.family));
     emit(ctx, "machine", bbc_config_model_id(s_config.machine));
     bbc_snprintf(value, sizeof(value), "%d",
                  bbc_config_ram_kb(&s_config.model[s_config.machine],

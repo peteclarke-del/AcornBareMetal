@@ -46,6 +46,7 @@ static const char *os_path;
 static const char *rom_args[16];
 static int rom_count;
 static int speed = 1;
+static int firmware;
 
 static size_t read_file(const char *path, uint8_t *buf, size_t cap)
 {
@@ -272,6 +273,17 @@ static int send_all(int fd, const uint8_t *data, size_t len)
     return 0;
 }
 
+/* --firmware: the card allows firmware files and reboot. A reboot closes
+ * every connection and stops answering for a moment, as the board does. */
+static ctl_card_ops_t card_ops;
+static int reboot_requested;
+
+static void host_reboot(void *user)
+{
+    (void)user;
+    reboot_requested = 1;
+}
+
 static void drop(client_t *c)
 {
     ctl_files_abort(&c->proto);
@@ -356,6 +368,10 @@ int main(int argc, char **argv)
         {
             speed = atoi(argv[++i]);
         }
+        else if (strcmp(argv[i], "--firmware") == 0)
+        {
+            firmware = 1;
+        }
         else if (strcmp(argv[i], "--password") == 0 && i + 1 < argc)
         {
             password = argv[++i];
@@ -370,7 +386,13 @@ int main(int argc, char **argv)
     ops.config = &config_ops;
     ctl_host_card_root(root);
     ctl_recover_old(&ctl_host_card, NULL, log_line);
-    ops.card = &ctl_host_card;
+    card_ops = ctl_host_card;
+    if (firmware)
+    {
+        card_ops.firmware_ok = 1;
+        card_ops.reboot = host_reboot;
+    }
+    ops.card = &card_ops;
     ops.media = &ctl_host_media;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
     if (os_path != NULL)
@@ -455,6 +477,20 @@ int main(int argc, char **argv)
                 c->pending_len += (size_t)n;
             }
             serve(c);
+        }
+        if (reboot_requested)
+        {
+            struct timespec pause = {1, 0};
+
+            reboot_requested = 0;
+            for (int i = 0; i < MAX_CLIENTS; i++)
+            {
+                if (clients[i].fd >= 0)
+                {
+                    drop(&clients[i]);
+                }
+            }
+            nanosleep(&pause, NULL);
         }
         clock_gettime(CLOCK_MONOTONIC, &now);
         elapsed = (now.tv_sec - last.tv_sec) * 1000 +

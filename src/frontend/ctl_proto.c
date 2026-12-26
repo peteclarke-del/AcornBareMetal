@@ -227,10 +227,11 @@ static int cmd_hello(ctl_proto_t *p, int argc, char **argv)
     }
     return ctl_reply(p,
                      "ok name=acorn-pi proto=%d fw=%s build=%s machine=%s "
-                     "cpu=%s auth=%s caps=%s",
+                     "cpu=%s auth=%s caps=%s firmware=%d",
                      PROTO_VERSION, info.fw, info.build, info.machine, info.cpu,
                      p->password_required != 0 ? "required" : "open",
-                     info.caps);
+                     info.caps,
+                     p->ops->card != NULL && p->ops->card->firmware_ok != 0);
 }
 
 static int cmd_ping(ctl_proto_t *p, int argc, char **argv)

@@ -610,7 +610,7 @@ static void test_session(void)
     CHECK(strncmp(talk(&p, "health now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "hello\n"),
                  "ok name=acorn-pi proto=1 fw=v1 build=b1 machine=modelb cpu=6502 "
-                 "auth=open caps=debug,files\n") == 0);
+                 "auth=open caps=debug,files firmware=0\n") == 0);
     CHECK(strcmp(talk(&p, "events on\n"), "ok\n") == 0 && p.events == 1);
     CHECK(strcmp(talk(&p, "events off\n"), "ok\n") == 0 && p.events == 0);
     CHECK(strncmp(talk(&p, "events\n"), "err 2", 5) == 0);
