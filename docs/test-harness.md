@@ -512,7 +512,9 @@ to the captured artefacts.
 
 ## 6. Test catalog
 
-This catalog is the plan. Suites for the Tube, the 80186, SCSI, the ADC and the
+This catalog is the plan. The Tube scenarios under `test/scenarios/tube/`
+boot each second processor from a host ROM, and the JIM RAM and SCSI read
+scenarios cover the 1 MHz bus. Suites for the ADC and for DOS Plus on the
 Master 512 are design, not built; the scenarios that exist are under
 `test/scenarios/`.
 

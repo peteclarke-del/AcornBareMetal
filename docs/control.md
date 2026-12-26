@@ -102,7 +102,7 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 | `disc insert DRIVE PATH [ro\|rw]` | Mount the disc image at card path PATH in drive 0 or 1, any other is refused (`.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`). The same image cannot be in two drives, and a machine that cannot read ADFS refuses an ADFS image, as in the menu. |
 | `disc eject DRIVE` | Empty the drive. |
 | `disc protect DRIVE on\|off` | Set write protect on the disc in the drive. |
-| `tape insert PATH`, `tape eject`, `tape rewind` | Cassette capture in the deck, wound to its start. |
+| `tape insert PATH`, `tape eject`, `tape rewind` | Put the UEF, CSW, WAV or text capture at card path PATH in the deck, wound to its start; eject it; or wind it back. |
 | `machine info` | `data N` and `KEY=VALUE` lines: `machine`, `ram_kb`, `drives`, `disc0`, `protect0`, `disc1`, `protect1`, `tape`, `menu`, `picture` (`4:3`, `stretch` or `whole`), `scanlines`, `expansions` (hex mask of the Electron boards), `board` (the Electron turbo board) and `slots` (one character per sideways slot: `R` ROM, `W` RAM, `-` empty). Works with the menu open. |
 
 `reset`, `disc` and `tape` act on a running machine: reading or writing a disc image on the card takes the Pi several fields, so `pause` first when a clean frame rate matters.
