@@ -26,6 +26,8 @@ EXPECTED_SIZES = {
     "synthetic_bbc_mode_video_os_rom": (16384, "rom"),
     "synthetic_bbc_rupture_video_os_rom": (16384, "rom"),
     "synthetic_bbc_start_video_os_rom": (16384, "rom"),
+    "synthetic_elk_palette_video_os_rom": (16384, "rom"),
+    "synthetic_elk_mode_video_os_rom": (16384, "rom"),
     "synthetic_user_via_rom": (16384, "rom"),
     "synthetic_cart_ram_rom": (16384, "rom"),
     "synthetic_cart_ifj_rom": (16384, "rom"),

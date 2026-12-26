@@ -1,0 +1,18 @@
+# An Electron mode change in the middle of line 150: MODE 0 to MODE 4, then
+# back after the picture. The screen holds &F0, so MODE 0 shows four white
+# pixels then four black and MODE 4, where a byte is sixteen pixels wide,
+# eight white then eight black. Rows 0 to 149 are MODE 0 stripes, rows 151 to
+# 255 MODE 4 stripes; line 150 changes part way along and is not checked.
+# Hashes are computed outside the emulator.
+id: electron.video.mode_split
+tags: electron, video, synthetic, raster
+model: electron
+requires: synthetic_elk_mode_video_os_rom
+timeout_fields: 80
+run_in: both
+
+steps:
+  reset cold
+  run_fields 45
+  expect_frame region=0,0,640,150 hash=17e567c962c60e0b
+  expect_frame region=0,151,640,105 hash=2d819791d5dc3d82

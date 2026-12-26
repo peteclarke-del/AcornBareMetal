@@ -3080,6 +3080,10 @@ def _bbc_crtc(prog: _Program, reg: int, value: int) -> None:
 BBC_BLUE, BBC_GREEN = 4, 2
 BBC_ROW_STRIPES = lambda row: 0xFF if row % 2 == 0 else 0x00  # noqa: E731
 BBC_BLACK_WHITE = lambda entry: 0 if entry < 8 else 7  # noqa: E731
+# One bit pixels use the pair of palette registers at &FE08 and &FE09: white
+# on black, or red on black, for the pixel set to one.
+ELK_PALETTE_WHITE = [0xBB, 0xFB] + [0xFF] * 6
+ELK_PALETTE_RED = [0xFF, 0xFB] + [0xFF] * 6
 
 
 def build_bbc_video_os(fill, palette, events, repeat: bool = True,
@@ -3179,6 +3183,93 @@ irq:
     image = bytearray(b"\xFF" * 16384)
     if len(code) > 0x3F00:
         raise AsmError("bbc_video image too large")
+    image[0:len(code)] = code
+    for offset, label in ((0x3FFA, "irq"), (0x3FFC, "reset"),
+                          (0x3FFE, "irq")):
+        addr = assembler.symbols[label]
+        image[offset] = addr & 0xFF
+        image[offset + 1] = addr >> 8
+    return bytes(image)
+
+
+ELK_LINE_TICKS = 128
+ELK_RTC_LINE = 100
+
+
+def build_elk_video_os(fill: int, mode: int, palette: list[int], events,
+                       start: int = 0x1800) -> bytes:
+    """Electron operating system image that draws a screen of one repeated
+    byte and changes the mode or palette registers at chosen points of the
+    field. 'events' is a list of (line, tick, writes) timed from the real
+    time clock interrupt at the start of line 100, each write being
+    ('mode', value) or ('palette', eight register values). The program
+    restores what it changed after the picture. Needs no BASIC and no
+    keyboard."""
+    def palette_writes(prog: _Program, values: list[int]) -> None:
+        for reg, value in enumerate(values):
+            prog.store(0xFE08 + reg, value)
+
+    prog = _Program()
+    prog.store(0xFE07, mode << 3)
+    prog.store(0xFE02, start & 0xFF)
+    prog.store(0xFE03, start >> 8)
+    palette_writes(prog, palette)
+    init = prog.source()
+    labels = prog.labels
+
+    prog = _Program()
+    prog.labels = labels
+    frame = prog.label()
+    prog.raw(f"{frame}:")
+    wait = prog.label()
+    prog.raw(f"{wait}:")
+    prog.op("LDA $FE00", 4)
+    prog.op("AND #8", 2)
+    prog.op(f"BEQ {wait}", 3)
+    prog.store(0xFE05, 0x20)
+    prog.cycles = 0
+    for line, tick, writes in events:
+        due = ((line - ELK_RTC_LINE) % 312) * ELK_LINE_TICKS + tick
+        prog.delay(due - 3 - prog.cycles)
+        for write in writes:
+            if write[0] == "mode":
+                prog.store(0xFE07, write[1] << 3)
+            else:
+                palette_writes(prog, write[1])
+    prog.raw(f"    JMP {frame}")
+    loop = prog.source()
+    source = f"""
+reset:
+    SEI
+    CLD
+    LDX #$FF
+    TXS
+    LDA #$20
+    STA $FE05
+{init}
+    LDA #0
+    STA $0070
+    LDA #$30
+    STA $0071
+    LDY #0
+fill:
+    LDA #{fill}
+    STA ($70),Y
+    INY
+    BNE fill
+    INC $0071
+    LDA $0071
+    CMP #$80
+    BNE fill
+{loop}
+irq:
+    RTI
+"""
+    assembler = Assembler(0xC000)
+    code = assembler.assemble(source, "elk_video")
+    image = bytearray(b"\xFF" * 16384)
+    if len(code) > 0x3F00:
+        raise AsmError("elk_video image too large")
     image[0:len(code)] = code
     for offset, label in ((0x3FFA, "irq"), (0x3FFC, "reset"),
                           (0x3FFE, "irq")):
@@ -3426,6 +3517,13 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
             BBC_ROW_STRIPES, BBC_BLACK_WHITE,
             [(100, 70, [("crtc", 12, 0x06), ("crtc", 13, 0x50)])],
             repeat=False),
+        "synthetic_elk_palette_video_os_rom": lambda: build_elk_video_os(
+            0xFF, 0, ELK_PALETTE_WHITE,
+            [(150, 50, [("palette", ELK_PALETTE_RED)]),
+             (280, 0, [("palette", ELK_PALETTE_WHITE)])]),
+        "synthetic_elk_mode_video_os_rom": lambda: build_elk_video_os(
+            0xF0, 0, ELK_PALETTE_WHITE,
+            [(150, 50, [("mode", 4)]), (280, 0, [("mode", 0)])]),
         "synthetic_rs423_rom": build_rs423_rom,
         "synthetic_overclock_rom": build_overclock_rom,
         "synthetic_elk_overclock_os_rom": build_elk_overclock_os,

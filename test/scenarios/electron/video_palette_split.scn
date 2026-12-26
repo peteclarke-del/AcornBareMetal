@@ -1,0 +1,21 @@
+# An Electron palette change in the middle of line 150, timed from the real
+# time clock interrupt. The screen holds set pixels in MODE 0, white at first;
+# the OS writes the palette registers so that they turn red, then restores
+# them after the picture. The ULA takes a byte of eight pixels a tick, so the
+# change lands part way along line 150: rows 0 to 149 are white, rows 151 to
+# 255 red, and line 150 is white to its left and red to its right. Hashes are
+# computed outside the emulator.
+id: electron.video.palette_split
+tags: electron, video, synthetic, raster
+model: electron
+requires: synthetic_elk_palette_video_os_rom
+timeout_fields: 80
+run_in: both
+
+steps:
+  reset cold
+  run_fields 45
+  expect_frame region=0,0,640,150 hash=4cfef9cbd7c3d98b
+  expect_frame region=0,151,640,105 hash=f6b667e149cd0a42
+  expect_frame region=0,150,512,1 hash=c56cf56de9a40a3a
+  expect_frame region=600,150,40,1 hash=74aa08c74c5f85fa
