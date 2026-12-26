@@ -908,6 +908,12 @@ static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
 
 /* Fill the drives from the configuration, which then says what they hold.
  * Returns 0, or -1 with the last problem in err. */
+static void media_problem(bbc_prob_code_t code, const char *path,
+                          const char *err)
+{
+    (void)bbc_problems_add(code, path, 0, err);
+}
+
 static int load_discs(bbc_config_t *config, char *err, size_t cap)
 {
     int result = 0;
@@ -915,6 +921,7 @@ static int load_discs(bbc_config_t *config, char *err, size_t cap)
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
         if (load_disc(drive, &config->drive[drive], err, cap) != 0) {
             log_notice(BBC_NOTICE_ERROR, "live: %s", err);
+            media_problem(BBC_PROB_DISC_FAIL, config->drive[drive].path, err);
             result = -1;
         }
         drive_now(drive, &config->drive[drive]);
@@ -1488,6 +1495,7 @@ static int load_mmb(bbc_config_t *config, char *err, size_t cap)
 
     if (result != 0) {
         log_notice(BBC_NOTICE_ERROR, "live: %s", err);
+        media_problem(BBC_PROB_MMB_FAIL, config->mmb.path, err);
     }
     mmb_now(&config->mmb);
     return result;
@@ -1573,6 +1581,17 @@ static int load_tape(const char *path, char *err, size_t cap)
         log_notice(BBC_NOTICE_DISC, "live: tape chunk &%04X skipped", id);
     }
     return 0;
+}
+
+/* load_tape for the start and for apply, which also list a failure. */
+static int load_tape_noted(const char *path, char *err, size_t cap)
+{
+    int result = load_tape(path, err, cap);
+
+    if (result != 0) {
+        media_problem(BBC_PROB_TAPE_FAIL, path, err);
+    }
+    return result;
 }
 
 /* ---- Building the machine ---- */
@@ -1759,6 +1778,13 @@ static void card_note(void *context, const char *text)
     bbc_snprintf(s_build_note, sizeof(s_build_note), "%s", text);
 }
 
+static void card_report(void *context, bbc_prob_code_t code, const char *file,
+                        const char *detail)
+{
+    (void)context;
+    (void)bbc_problems_add(code, file, 0, detail);
+}
+
 /* The board and the display options in force, which add-ons are fitted
  * around. */
 static bbc_host_t s_host;
@@ -1872,7 +1898,8 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
     bbc_host_t board = s_host;
     bbc_config_io_t io = {nullptr, card_read, card_note, &board,
                           bbc_cost_options_k(s_picture, s_scan, s_bar),
-                          bbc_circle_workers_available(), card_open_image};
+                          bbc_circle_workers_available(), card_open_image,
+                          card_report};
     acorn_machine_t *machine =
         acorn_machine_create(bbc_config_model_kind(config->machine));
 
@@ -1880,9 +1907,11 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
         bbc_host_make(&board, config->host, 0);
     }
     s_build_note[0] = '\0';
+    bbc_problems_clear_source(BBC_PROB_SRC_BUILD);
     if (machine == nullptr) {
         bbc_snprintf(s_build_note, sizeof(s_build_note),
                      "No memory for the machine");
+        (void)bbc_problems_add(BBC_PROB_MACHINE_NO_MEMORY, nullptr, 0, nullptr);
         return nullptr;
     }
     if (bbc_config_build_acorn(config, machine, &io) != 0) {
@@ -1894,14 +1923,22 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
 
 /* The configuration file, else the defaults with any DRIVEn images in the
  * root. Returns 1 if the file was there. */
+static void config_bad(void *context, unsigned line, bbc_prob_code_t why,
+                       const char *text)
+{
+    (void)context;
+    (void)bbc_problems_add(why, BBC_CONFIG_FILE, line, text);
+}
+
 static int read_config(bbc_config_t *config)
 {
     size_t size = 0;
     char *text = (char *)bbc_circle_read_file(BBC_CONFIG_FILE, &size);
 
     bbc_config_defaults(config);
+    bbc_problems_clear_source(BBC_PROB_SRC_CONFIG);
     if (text != nullptr) {
-        int bad = bbc_config_parse(config, text, size);
+        int bad = bbc_config_parse_ex(config, text, size, config_bad, nullptr);
 
         free(text);
         log_notice(BBC_NOTICE_CARD, "live: %s read%s", BBC_CONFIG_FILE,
@@ -1922,6 +1959,22 @@ static int read_config(bbc_config_t *config)
         }
     }
     return 0;
+}
+
+/* Every start-up problem, one log line each. */
+static void log_problems(void)
+{
+    for (size_t i = 0;; i++) {
+        const bbc_problem_t *p = bbc_problems_get(i);
+        char text[BBC_PROB_FILE_MAX + BBC_PROB_DETAIL_MAX + 160];
+
+        if (p == nullptr) {
+            break;
+        }
+        bbc_problem_summary(p, text, sizeof(text));
+        log_notice(BBC_NOTICE_CARD, "live: %s: %s",
+                   p->level == BBC_PROB_ERROR ? "error" : "warning", text);
+    }
 }
 
 /* ---- Menu ---- */
@@ -2481,11 +2534,12 @@ static void apply_config(const bbc_config_t *config)
     display_options();
     s_levels = config->notice;
     s_levels_set = 1;
+    bbc_problems_clear_source(BBC_PROB_SRC_MEDIA);
     discs_ok = load_discs(&s_config, err, sizeof(err)) == 0;
     if (load_mmb(&s_config, err, sizeof(err)) != 0) {
         discs_ok = 0;
     }
-    if (load_tape(s_config.tape, err, sizeof(err)) != 0) {
+    if (load_tape_noted(s_config.tape, err, sizeof(err)) != 0) {
         discs_ok = 0;
     }
     acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
@@ -4156,13 +4210,15 @@ void bbc_live_run(const bbc_live_devices &dev)
         char err[BBC_MENU_COLS + 1];
 
         bbc_boot_status("Loading discs");
+        bbc_problems_clear_source(BBC_PROB_SRC_MEDIA);
         (void)load_discs(&s_config, err, sizeof(err));
         (void)load_mmb(&s_config, err, sizeof(err));
-        if (load_tape(s_config.tape, err, sizeof(err)) != 0) {
+        if (load_tape_noted(s_config.tape, err, sizeof(err)) != 0) {
             log_notice(BBC_NOTICE_ERROR, "live: %s", err);
         }
         bbc_menu_set_mmb(&s_menu, &s_config.mmb);
     }
+    log_problems();
     nvram_rebase();
     if (s_machine != nullptr) {
         acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);

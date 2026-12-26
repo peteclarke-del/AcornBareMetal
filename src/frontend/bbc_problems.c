@@ -67,6 +67,18 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
     [BBC_PROB_NO_MEMORY] = {BBC_PROB_WARN, BBC_PROB_SRC_BUILD,
         "Not enough memory for an add-on",
         "Turn off other add-ons or lower the RAM or JIM RAM size."},
+    [BBC_PROB_MACHINE_NO_MEMORY] = {BBC_PROB_ERROR, BBC_PROB_SRC_BUILD,
+        "Not enough memory to create the machine",
+        "Turn off add-ons or lower the RAM size in the menu, then apply."},
+    [BBC_PROB_DISC_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
+        "Disc image not inserted",
+        "Check the file is on the card and is a whole .ssd, .dsd, .adf, .adm or .adl image."},
+    [BBC_PROB_MMB_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
+        "MMC image not attached",
+        "Check the file is on the card and is a whole MMB image."},
+    [BBC_PROB_TAPE_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
+        "Tape image not loaded",
+        "Check the file is on the card and is a .uef, .csw or .wav tape."},
 };
 
 static bbc_problem_t s_list[BBC_PROB_MAX];
