@@ -97,6 +97,24 @@ class ScreenTests(HostServerCase):
         self.assertEqual(lines[1], "WORLD")
         self.assertEqual(c.command("ping"), "ok")
 
+    def test_waits(self) -> None:
+        c = self.start()
+        c.pause_now()
+        c.poke("FE20", bytes([0x4B]))
+        c.mem_load("7C00", b"HELLO")
+        c.wait_text("HELLO", 1000)
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.wait_text("NOPE", 200)
+        self.assertEqual(e.exception.code, 14)
+        c.wait_idle(500)
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.wait_fields(3, 300)  # paused: no fields run
+        self.assertEqual(e.exception.code, 14)
+        c.resume_quiet()
+        c.wait_fields(3, 3000)
+        c.pause_now()
+        self.assertEqual(c.command("ping"), "ok")
+
     def test_needs_login(self) -> None:
         c = self.start("--password", "swordfish1")
         with self.assertRaises(acorn_ctl.CtlError) as e:

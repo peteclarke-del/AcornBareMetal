@@ -122,6 +122,21 @@ extern const ctl_command_t ctl_screen_commands[];
 /* watch add|del|list|clear, called by the Elkulator watch command. */
 int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv);
 
+/* What a parked `wait` is waiting for, besides a stop. */
+#define CTL_COND_TEXT 64
+typedef enum
+{
+    CTL_COND_NONE,
+    CTL_COND_TEXT_ON_SCREEN,
+    CTL_COND_PC,
+    CTL_COND_FIELDS,
+    CTL_COND_IDLE
+} ctl_cond_t;
+
+/* True when the parked condition of p holds. The transport polls this from
+ * the control task, between fields, so the field loop pays nothing. */
+int ctl_cond_met(ctl_proto_t *p);
+
 struct ctl_proto
 {
     const ctl_ops_t *ops;
@@ -139,6 +154,9 @@ struct ctl_proto
     uint8_t auth_failures; /* failed logins on this connection */
     const char *password;  /* checked by auth; not copied */
     uint32_t wait_until; /* now_ms value at which it gives up */
+    uint8_t cond;        /* ctl_cond_t of the parked wait, 0 for a plain wait */
+    uint32_t cond_arg;   /* the address, or the field count to reach */
+    char cond_text[CTL_COND_TEXT + 1];
     ctl_hub_t *hub;
     char nonce[CTL_NONCE_HEX + 1];
     /* Wait replies and events that could not be written yet: the output was

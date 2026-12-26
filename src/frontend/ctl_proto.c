@@ -572,7 +572,7 @@ void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
         {
             continue;
         }
-        if (p->waiting != 0)
+        if (p->waiting != 0 && p->cond == CTL_COND_NONE)
         {
             p->waiting = 0;
             bbc_snprintf(line, sizeof line, "ok state=paused %s", text);
@@ -605,11 +605,32 @@ void ctl_hub_poll(ctl_hub_t *hub, uint32_t now_ms)
     {
         ctl_proto_t *p = hub->client[i];
 
-        if (p != NULL && p->waiting != 0 &&
-            (int32_t)(now_ms - p->wait_until) >= 0)
+        if (p == NULL || p->waiting == 0)
+        {
+            continue;
+        }
+        if (p->cond != CTL_COND_NONE && ctl_cond_met(p))
         {
             p->waiting = 0;
-            emit_line(p, "ok state=running");
+            p->cond = CTL_COND_NONE;
+            emit_line(p, "ok");
+        }
+        else if ((int32_t)(now_ms - p->wait_until) >= 0)
+        {
+            char line[CTL_OWED_LINE];
+
+            p->waiting = 0;
+            if (p->cond != CTL_COND_NONE)
+            {
+                p->cond = CTL_COND_NONE;
+                bbc_snprintf(line, sizeof line, "err %d %s", CTL_E_TIMEOUT,
+                             ctl_error_text(CTL_E_TIMEOUT));
+                emit_line(p, line);
+            }
+            else
+            {
+                emit_line(p, "ok state=running");
+            }
         }
     }
 }

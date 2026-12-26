@@ -19,9 +19,12 @@ static int failures;
 
 static int is_paused;
 
+static uint32_t field_count;
+
 static void info(void *user, ctl_info_t *out)
 {
     (void)user;
+    out->fields = field_count;
     out->machine = "modelb";
     out->fw = "v1";
     out->build = "b1";
@@ -425,6 +428,94 @@ static void test_screen(void)
 
     sops.screen = NULL;
     CHECK(strncmp(talk(&p, "screen shot\n"), "err 13", 6) == 0);
+}
+
+static char shown[64] = "READY\n>";
+static int keys_left;
+
+static int m_screen_text(void *user, char *out, size_t cap)
+{
+    (void)user;
+    snprintf(out, cap, "%s", shown);
+    return 0;
+}
+
+static int m_keys_pending(void *user)
+{
+    (void)user;
+    return keys_left;
+}
+
+static void test_conditions(void)
+{
+    ctl_ops_t cops = ops;
+    ctl_proto_t p;
+    ctl_hub_t hub;
+
+    cops.screen_text = m_screen_text;
+    cops.keys_pending = m_keys_pending;
+    memset(&hub, 0, sizeof hub);
+    ctl_proto_init(&p, &cops, NULL, 0, NULL);
+    ctl_hub_add(&hub, &p);
+    clock_ms = 1000;
+    is_paused = 0;
+    field_count = 100;
+
+    CHECK(strcmp(talk(&p, "wait text READY 500\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "wait text Loading 500\n"), "") == 0 && p.waiting);
+    ctl_hub_poll(&hub, 1200);
+    CHECK(p.waiting == 1);
+    strcpy(shown, "Loading\n");
+    ctl_hub_poll(&hub, 1300);
+    CHECK(p.waiting == 0 && strcmp(talk(&p, "\n"), "ok\n") == 0);
+
+    CHECK(strcmp(talk(&p, "wait text NEVER 100\n"), "") == 0);
+    ctl_hub_poll(&hub, 1500);
+    CHECK(strcmp(talk(&p, "\n"), "err 14 timeout\n") == 0);
+
+    CHECK(strcmp(talk(&p, "wait pc E1A2 100\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "wait pc 1234 100\n"), "") == 0);
+    ctl_hub_poll(&hub, 1700);
+    CHECK(strcmp(talk(&p, "\n"), "err 14 timeout\n") == 0);
+
+    CHECK(strcmp(talk(&p, "wait fields 5\n"), "") == 0);
+    field_count = 104;
+    ctl_hub_poll(&hub, 1710);
+    CHECK(p.waiting == 1);
+    field_count = 105;
+    ctl_hub_poll(&hub, 1720);
+    CHECK(strcmp(talk(&p, "\n"), "ok\n") == 0);
+
+    keys_left = 3;
+    CHECK(strcmp(talk(&p, "wait idle 1000\n"), "") == 0);
+    keys_left = 0;
+    ctl_hub_poll(&hub, 1730);
+    CHECK(strcmp(talk(&p, "\n"), "ok\n") == 0);
+
+    /* A stop does not end a condition wait. */
+    keys_left = 1;
+    CHECK(strcmp(talk(&p, "wait idle 1000\n"), "") == 0);
+    {
+        acorn_stop_t stop = {ACORN_STOP_BP, 1, 0x0E23, 0, 0, 0};
+        ctl_regs_t regs;
+
+        m_regs(NULL, &regs);
+        ctl_hub_stopped(&hub, &stop, &regs);
+    }
+    CHECK(p.waiting == 1);
+    keys_left = 0;
+    ctl_hub_poll(&hub, 1740);
+    CHECK(strcmp(talk(&p, "\n"), "ok\n") == 0);
+
+    CHECK(strncmp(talk(&p, "wait text\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "wait pc ZZ 10\n"), "err 3", 5) == 0);
+    CHECK(strncmp(talk(&p, "wait fields x\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "wait idle 99999999\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "wait text \"\" 10\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "wait text aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 10\n"),
+                  "err", 3) == 0);
+    cops.screen_text = NULL;
+    CHECK(strncmp(talk(&p, "wait idle\n"), "err 13", 6) == 0);
 }
 
 static void test_session(void)
@@ -863,6 +954,7 @@ int main(void)
     test_debugger();
     test_media();
     test_screen();
+    test_conditions();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

@@ -87,6 +87,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
 | `trace on\|off`, `trace get [N]` | Record every executed instruction in a ring of 1024 (this arms the slower debug loop; keep it off otherwise). `get` returns the last N (up to 256), oldest first, as `PC A X Y S P ROM` hex lines. |
 | `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
+| `wait text STRING MS`, `wait pc ADDR MS`, `wait fields N [MS]`, `wait idle [MS]` | Park until the screen shows STRING (1 to 64 characters, quote it if it holds spaces), the program counter reads ADDR, N more fields have run, or every typed key has been taken. The reply is `ok`, or `err 14 timeout` after MS (at most 600000, default 5000). The conditions are checked between fields by the control task, never in the field loop. `pc` samples, so it catches a program sitting at ADDR (an idle loop), not one passing through. A stop does not end these waits. One wait is parked per connection. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes. |
 | `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. |

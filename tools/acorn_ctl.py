@@ -136,6 +136,30 @@ class Client:
         """The characters on the emulated screen, one line per row."""
         return self.payload("screen", "text").decode("latin-1")
 
+    def wait_text(self, text: str, timeout_ms: int = 5000) -> None:
+        """Block until text is on the screen; CtlError 14 on timeout."""
+        self._wait(("text", quote(text), str(timeout_ms)), timeout_ms)
+
+    def wait_pc(self, addr: int, timeout_ms: int = 5000) -> None:
+        """Block until the program counter reads addr when sampled."""
+        self._wait(("pc", f"{addr:04X}", str(timeout_ms)), timeout_ms)
+
+    def wait_fields(self, count: int, timeout_ms: int = 5000) -> None:
+        """Block until count more fields have run."""
+        self._wait(("fields", str(count), str(timeout_ms)), timeout_ms)
+
+    def wait_idle(self, timeout_ms: int = 5000) -> None:
+        """Block until the typed keys have all been taken."""
+        self._wait(("idle", str(timeout_ms)), timeout_ms)
+
+    def _wait(self, words: tuple[str, ...], timeout_ms: int) -> None:
+        old = self.sock.gettimeout()
+        self.sock.settimeout(timeout_ms / 1000 + 5)
+        try:
+            self.command("wait", *words)
+        finally:
+            self.sock.settimeout(old)
+
     def regs(self) -> dict[str, int]:
         pc, a, x, y, s = self.command("regs").split()[:5]
         return {"pc": int(pc, 16), "a": int(a, 16), "x": int(x, 16),
