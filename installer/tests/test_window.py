@@ -72,7 +72,7 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(win.back_button.get_sensitive())
         self.assertTrue(win.next_button.get_sensitive())
         self.assertEqual(win.nav.get_visible_page_tag(), "machine")
-        self.assertIn("Step 1 of 6", win.title.get_subtitle())
+        self.assertIn("Step 1 of 7", win.title.get_subtitle())
 
     def test_one_topic_per_page(self) -> None:
         win = self.make()
@@ -112,7 +112,7 @@ class WindowTests(unittest.TestCase):
     def test_card_page_needs_a_card_unless_saving_an_image(self) -> None:
         self.disks = [SYSTEM]
         win = self.make()
-        for _ in range(4):
+        for _ in range(5):
             win.next()
         self.assertEqual(win.step, "card")
         self.assertFalse(win.next_button.get_sensitive())
@@ -158,10 +158,8 @@ class WindowTests(unittest.TestCase):
 
     def test_image_mode_has_no_erase_confirmation(self) -> None:
         win = self.make()
-        win.next()
-        win.next()
-        win.next()
-        win.next()
+        for _ in range(5):
+            win.next()
         win.pages["card"].image_switch.set_active(True)
         win.next()
         self.assertEqual(win.next_button.get_label(), "Save image")
@@ -170,14 +168,20 @@ class WindowTests(unittest.TestCase):
         gs.wait_until(lambda: win.step == flow.DONE, "done page")
         self.assertIsNone(FakeRun.last.disk)
 
-    def test_driver_off_hides_wifi_and_note_is_on_the_network_page(self) -> None:
+    def test_wifi_kernel_is_chosen_on_the_parts_page(self) -> None:
         win = self.make()
         win.next()
         win.next()
-        page = win.pages["network"]
-        self.assertIn("GPL-2-only", page.notice.get_description())
-        page.driver_row.set_active(False)
-        self.assertFalse(page.connect_row.get_visible())
+        self.assertEqual(win.step, "parts")
+        parts = win.pages["parts"]
+        network = win.pages["network"]
+        self.assertFalse(win.settings.wifi_driver)
+        self.assertFalse(network.connect_row.get_visible())
+        self.assertTrue(network.driver_note.get_visible())
+        parts.switches["wifi"].set_active(True)
+        self.assertTrue(win.settings.wifi_driver)
+        self.assertTrue(network.connect_row.get_visible())
+        self.assertFalse(network.driver_note.get_visible())
 
     def test_answers_are_remembered_for_the_next_run(self) -> None:
         win = self.make()
@@ -221,12 +225,12 @@ class WindowTests(unittest.TestCase):
             self.assertFalse(win._key(None, Gdk.KEY_Escape, 0, 0))
         self.assertEqual(win.step, "remote")
 
-    def test_driver_note_comes_before_the_wi_fi_rows(self) -> None:
+    def test_licence_comes_with_each_part(self) -> None:
         win = self.make()
-        page = win.pages["network"]
-        order = [w for w in gs.walk(page)
-                 if w in (page.notice, page.ssid_row)]
-        self.assertEqual(order[0], page.notice)
+        texts = [w.get_description() for w in gs.walk(win.pages["parts"])
+                 if hasattr(w, "get_description") and w.get_description()]
+        self.assertTrue(any("GPLv2" in t for t in texts), texts)
+        self.assertTrue(any("licence file" in t for t in texts), texts)
 
     def test_close_while_building_cancels_and_while_writing_refuses(self) -> None:
         win = self.make()

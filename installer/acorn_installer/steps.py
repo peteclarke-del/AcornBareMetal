@@ -17,14 +17,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
+from . import parts  # noqa: E402
 from .devices import Disk, offered, refused  # noqa: E402
+from .parts import PartRow  # noqa: E402
 from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings  # noqa: E402
 
-DRIVER_NOTE = (
-    "For your own use only. Circle's Wi-Fi driver is GPL-2-only, so a card "
-    "that has it cannot be shared. Off builds kernels without it, which can "
-    "be shared, and leaves Wi-Fi out."
-)
 NO_MACHINE = (
     "No machine has its ROMs. Put the ROM files in the roms folder of the "
     "repository, or choose another ROM folder on the ROMs and discs page."
@@ -214,14 +211,63 @@ class RemotePage(StepPage):
         self.hostname_row.set_visible(on)
 
 
+class PartsPage(StepPage):
+    title_text = "Optional parts"
+    intro = ("Parts that cannot be shipped with the emulator. Nothing is "
+             "downloaded unless you switch it on; if a part cannot be made "
+             "the card is built without it and the log says why.")
+
+    def __init__(self, settings: Settings, on_change: Callable[[], None],
+                 rows: list[PartRow] | None = None) -> None:
+        self._rows = parts.rows() if rows is None else rows
+        super().__init__(settings, on_change)
+
+    def build(self) -> None:
+        self.switches: dict[str, Adw.SwitchRow] = {}
+        for row in self._rows:
+            group = Adw.PreferencesGroup(title=row.title,
+                                         description=row.licence)
+            switch = Adw.SwitchRow(title=f"Add the {row.title}",
+                                   subtitle=row.enables)
+            switch.connect("notify::active", self.changed)
+            source = Adw.ActionRow(title="Where it comes from",
+                                   subtitle=row.source)
+            source.set_subtitle_lines(0)
+            group.add(switch)
+            group.add(source)
+            if row.missing:
+                group.add(Adw.ActionRow(
+                    title="Not available on this computer",
+                    subtitle="Needs " + "; ".join(row.missing)))
+            self.switches[row.name] = switch
+            self.add(group)
+
+    def sync_from_settings(self) -> None:
+        was, self._loading = self._loading, True
+        s = self.settings
+        for name, switch in self.switches.items():
+            switch.set_active(s.wifi_driver if name == "wifi"
+                              else name in s.parts)
+        self._loading = was
+
+    def read_widgets(self) -> None:
+        s = self.settings
+        if "wifi" in self.switches:
+            s.wifi_driver = self.switches["wifi"].get_active()
+        s.parts = tuple(n for n, sw in self.switches.items()
+                        if n != "wifi" and sw.get_active())
+
+
 class NetworkPage(StepPage):
     title_text = "Network"
     intro = "How the Pi reaches your network. Ethernet needs nothing more."
 
     def build(self) -> None:
-        self.notice = notice = Adw.PreferencesGroup(title="Wi-Fi driver", description=DRIVER_NOTE)
         group = Adw.PreferencesGroup()
-        self.driver_row = Adw.SwitchRow(title="Include the Wi-Fi driver")
+        self.driver_note = Adw.ActionRow(
+            title="Wi-Fi needs the Wi-Fi kernel",
+            subtitle="Choose it on the Optional parts page.",
+        )
         self.connect_row = Adw.ComboRow(
             title="Connect with", model=Gtk.StringList.new(["Ethernet", "Wi-Fi"])
         )
@@ -232,21 +278,17 @@ class NetworkPage(StepPage):
         self.ssid_row = Adw.EntryRow(title="Network name")
         self.passphrase_row = Adw.PasswordEntryRow(title="Passphrase")
         self.country_row = Adw.EntryRow(title="Country code, such as GB")
-        self.driver_row.connect("notify::active", self.changed)
         self.connect_row.connect("notify::selected", self.changed)
         for row in (self.ssid_row, self.passphrase_row, self.country_row):
             row.connect("changed", self.changed)
-        notice.add(self.driver_row)
-        for row in (self.connect_row, self.remote_note, self.ssid_row,
-                    self.passphrase_row, self.country_row):
+        for row in (self.driver_note, self.connect_row, self.remote_note,
+                    self.ssid_row, self.passphrase_row, self.country_row):
             group.add(row)
-        self.add(notice)
         self.add(group)
 
     def sync_from_settings(self) -> None:
         was, self._loading = self._loading, True
         s = self.settings
-        self.driver_row.set_active(s.wifi_driver)
         self.connect_row.set_selected(1 if s.wifi else 0)
         self.ssid_row.set_text(s.ssid)
         self.passphrase_row.set_text(s.passphrase)
@@ -256,7 +298,6 @@ class NetworkPage(StepPage):
 
     def read_widgets(self) -> None:
         s = self.settings
-        s.wifi_driver = self.driver_row.get_active()
         s.wifi = self.connect_row.get_selected() == 1
         s.ssid = self.ssid_row.get_text()
         s.passphrase = self.passphrase_row.get_text()
@@ -265,6 +306,7 @@ class NetworkPage(StepPage):
     def refresh(self) -> None:
         s = self.settings
         can = s.wifi_driver and s.remote
+        self.driver_note.set_visible(not s.wifi_driver)
         self.connect_row.set_visible(can)
         self.remote_note.set_visible(s.wifi_driver and not s.remote)
         for row in (self.ssid_row, self.passphrase_row, self.country_row):
@@ -434,5 +476,5 @@ class CardPage(StepPage):
         self._on_change()
 
 
-__all__ = ["CardPage", "Choosers", "ContentsPage", "DRIVER_NOTE", "MachinePage",
+__all__ = ["CardPage", "Choosers", "ContentsPage", "MachinePage", "PartsPage",
            "NetworkPage", "RemotePage", "StepPage"]

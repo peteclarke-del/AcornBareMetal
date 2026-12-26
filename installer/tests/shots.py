@@ -34,7 +34,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 OUT = ROOT / "docs" / "images"
 HELP = ROOT / "installer" / "acorn_installer" / "help_images"
-HELP_SHOTS = {"machine", "network", "contents", "summary", "done"}
+HELP_SHOTS = {"machine", "parts", "network", "contents", "summary", "done"}
 WIDTH, HEIGHT = 720, 640
 DISKS = [
     Disk("/dev/sdb", 31_900_000_000, "SD Reader"),
@@ -96,6 +96,10 @@ def walk(app: InstallerApplication) -> None:
     shot(win, "machine")
     win.next()
     shot(win, "remote")
+    win.next()
+    win.pages["parts"].switches["wifi"].set_active(True)
+    win.pages["parts"].switches["mastersd-rom"].set_active(True)
+    shot(win, "parts")
     win.next()
     win.pages["network"].connect_row.set_selected(1)
     win.pages["network"].ssid_row.set_text("Home network")

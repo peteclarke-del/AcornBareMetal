@@ -5,7 +5,7 @@ import unittest
 
 from tests import gtk_support as gs  # isort: skip
 
-from acorn_installer import steps  # noqa: E402
+from acorn_installer import parts, steps  # noqa: E402
 from acorn_installer.devices import Disk  # noqa: E402
 from acorn_installer.settings import Settings  # noqa: E402
 
@@ -18,7 +18,7 @@ MACHINES = ["modelb", "master128"]
 class Base(unittest.TestCase):
     def setUp(self) -> None:
         gs.shared_application()
-        self.settings = Settings(machine="modelb")
+        self.settings = Settings(machine="modelb", wifi_driver=True)
         self.changes = 0
 
     def changed(self) -> None:
@@ -72,6 +72,51 @@ class RemoteTests(Base):
                          ("pw", "beeb"))
 
 
+class PartsTests(Base):
+    ROWS = [
+        parts.PartRow("wifi", "Wi-Fi kernel", "Wi-Fi networking",
+                      "GPLv2 only driver", "built here", ()),
+        parts.PartRow("mastersd-rom", "MasterSD ROM", "the SD card",
+                      "no licence file", "fetched", ("beebasm",)),
+    ]
+
+    def page(self):
+        return steps.PartsPage(self.settings, self.changed, self.ROWS)
+
+    def test_nothing_is_on_until_asked_for(self) -> None:
+        self.settings.wifi_driver = False
+        page = self.page()
+        self.assertEqual({n: s.get_active() for n, s in page.switches.items()},
+                         {"wifi": False, "mastersd-rom": False})
+        self.assertEqual(self.settings.parts, ())
+
+    def test_switches_set_the_settings(self) -> None:
+        page = self.page()
+        page.switches["mastersd-rom"].set_active(True)
+        self.assertEqual(self.settings.parts, ("mastersd-rom",))
+        page.switches["wifi"].set_active(False)
+        self.assertFalse(self.settings.wifi_driver)
+        self.assertGreater(self.changes, 0)
+
+    def test_licence_source_and_missing_tools_are_shown(self) -> None:
+        texts = []
+        for widget in gs.walk(self.page()):
+            for getter in ("get_title", "get_subtitle", "get_description"):
+                if hasattr(widget, getter) and getattr(widget, getter)():
+                    texts.append(getattr(widget, getter)())
+        joined = "\n".join(texts)
+        for want in ("GPLv2 only driver", "no licence file", "fetched",
+                     "Needs beebasm"):
+            self.assertIn(want, joined)
+
+    def test_a_missing_tool_does_not_stop_next(self) -> None:
+        from acorn_installer import flow
+        f = flow.Flow(Settings(machine="modelb", password="secret",
+                               device="/dev/sdb", parts=("mastersd-rom",)),
+                      ["modelb"])
+        self.assertEqual(f.problem("parts"), "")
+
+
 class NetworkTests(Base):
     def test_wifi_fields_only_when_wifi_chosen(self) -> None:
         page = steps.NetworkPage(self.settings, self.changed)
@@ -81,17 +126,13 @@ class NetworkTests(Base):
         for row in (page.ssid_row, page.passphrase_row, page.country_row):
             self.assertTrue(row.get_visible())
 
-    def test_driver_off_hides_wifi(self) -> None:
+    def test_without_the_wifi_kernel_wifi_is_hidden_and_explained(self) -> None:
         self.settings.wifi = True
+        self.settings.wifi_driver = False
         page = steps.NetworkPage(self.settings, self.changed)
-        page.driver_row.set_active(False)
-        self.assertFalse(self.settings.wifi_driver)
+        self.assertTrue(page.driver_note.get_visible())
         self.assertFalse(page.connect_row.get_visible())
         self.assertFalse(page.ssid_row.get_visible())
-
-    def test_driver_note_is_shown(self) -> None:
-        page = steps.NetworkPage(self.settings, self.changed)
-        self.assertIn("GPL-2-only", page.notice.get_description())
 
     def test_remote_off_explains_instead_of_offering_wifi(self) -> None:
         self.settings.remote = False

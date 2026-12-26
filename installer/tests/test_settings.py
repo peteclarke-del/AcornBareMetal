@@ -21,7 +21,7 @@ MACHINES = ["modelb", "master128"]
 
 def good(**over) -> Settings:
     s = Settings(machine="modelb", password="secret", hostname="acorn",
-                 to_image=True)
+                 to_image=True, wifi_driver=True)
     for key, value in over.items():
         setattr(s, key, value)
     return s
@@ -102,6 +102,16 @@ class Argv(unittest.TestCase):
         self.assertIn("--no-wifi-driver",
                       to_argv(good(wifi_driver=False)))
         self.assertEqual(flag(to_argv(good(remote=False)), "--remote"), "off")
+
+    def test_parts_are_asked_for_by_name(self) -> None:
+        argv = to_argv(good(parts=("mastersd-rom",), wifi_driver=False))
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv)
+                          if a == "--with"], ["mastersd-rom"])
+        make_card.check_settings(make_card.parse_args(argv))
+        argv = to_argv(good())
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv)
+                          if a == "--with"], ["wifi"])
+        self.assertNotIn("--with", to_argv(good(wifi_driver=False)))
 
     def test_remote_off_drops_password_and_hostname(self) -> None:
         argv = to_argv(good(remote=False))

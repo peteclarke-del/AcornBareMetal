@@ -10,7 +10,8 @@ CARD = Disk("/dev/sdb", 31_900_000_000, "SD Reader")
 
 
 def make(**kw) -> flow.Flow:
-    base = dict(machine="modelb", password="secret", device="/dev/sdb")
+    base = dict(machine="modelb", password="secret", device="/dev/sdb",
+                wifi_driver=True)
     base.update(kw)
     return flow.Flow(Settings(**base), MACHINES)
 
@@ -50,8 +51,8 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(make(device="", to_image=True).problem("card"), "")
 
     def test_positions(self) -> None:
-        self.assertEqual(flow.Flow.position("machine"), "Step 1 of 6")
-        self.assertEqual(flow.Flow.position(flow.SUMMARY), "Step 6 of 6")
+        self.assertEqual(flow.Flow.position("machine"), "Step 1 of 7")
+        self.assertEqual(flow.Flow.position(flow.SUMMARY), "Step 7 of 7")
         self.assertEqual(flow.Flow.position(flow.WORKING), "")
 
     def test_summary_hides_secrets_and_names_the_disk(self) -> None:
@@ -68,6 +69,14 @@ class FlowTests(unittest.TestCase):
         s.status_bar = "activity"
         self.assertEqual(dict(flow.summary(s, None))["Status bar"],
                          "Only on activity")
+
+    def test_summary_lists_the_optional_parts(self) -> None:
+        s = Settings(machine="modelb", to_image=True, wifi_driver=True,
+                     parts=("mastersd-rom",))
+        rows = dict(flow.summary(s, None))
+        self.assertEqual(rows["Optional parts"], "Wi-Fi kernel, MasterSD ROM")
+        s = Settings(machine="modelb", to_image=True)
+        self.assertEqual(dict(flow.summary(s, None))["Optional parts"], "none")
 
     def test_summary_for_an_image(self) -> None:
         s = Settings(machine="modelb", to_image=True, wifi_driver=False,

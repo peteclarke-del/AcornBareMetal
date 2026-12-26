@@ -75,6 +75,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.pages: dict[str, Gtk.Widget] = {
             "machine": steps.MachinePage(self.settings, self._changed, machines),
             "remote": steps.RemotePage(self.settings, self._changed),
+            "parts": steps.PartsPage(self.settings, self._changed),
             "network": steps.NetworkPage(self.settings, self._changed),
             "contents": steps.ContentsPage(self.settings, self._changed, choosers,
                                            make_card.ROM_TREE, make_card.MMB_DEFAULT),
@@ -135,6 +136,8 @@ class MainWindow(Adw.ApplicationWindow):
             self._update()
 
     def _changed(self) -> None:
+        # The Wi-Fi rows depend on answers given on other pages.
+        self.pages["network"].refresh()
         self._update()
 
     def _update(self) -> None:

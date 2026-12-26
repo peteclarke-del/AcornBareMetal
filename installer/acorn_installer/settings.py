@@ -42,7 +42,8 @@ class Settings:
     ssid: str = ""
     passphrase: str = ""
     country: str = ""
-    wifi_driver: bool = True
+    wifi_driver: bool = False
+    parts: tuple[str, ...] = ()  # downloaded parts other than the Wi-Fi kernel
     rom_tree: pathlib.Path | None = None
     mmb: pathlib.Path | None = None
     use_mmb: bool = True
@@ -78,10 +79,14 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
             argv += ["--hostname", s.hostname]
     if not s.wifi_driver:
         argv.append("--no-wifi-driver")
-    elif s.wifi_wanted:
-        argv += ["--wifi-ssid", s.ssid, "--wifi-country", s.country]
-        if passphrase_file is not None:
-            argv += ["--wifi-pass-file", str(passphrase_file)]
+    else:
+        argv += ["--with", "wifi"]
+        if s.wifi_wanted:
+            argv += ["--wifi-ssid", s.ssid, "--wifi-country", s.country]
+            if passphrase_file is not None:
+                argv += ["--wifi-pass-file", str(passphrase_file)]
+    for part in s.parts:
+        argv += ["--with", part]
     if s.rom_tree is not None:
         argv += ["--rom-tree", str(s.rom_tree)]
     if not s.use_mmb:

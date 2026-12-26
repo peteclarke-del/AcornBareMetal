@@ -24,12 +24,13 @@ HELP_TOPICS = (
     HelpTopic(
         "overview",
         "Making a card",
-        "Six short pages, then the card is built and written.",
+        "Seven short pages, then the card is built and written.",
         "installer-machine.png",
         (
             HelpSection("The pages", (
                 "Each page asks about one thing: the machine, the remote "
-                "display, the network, the ROMs and discs, and the card. "
+                "display, the optional parts, the network, the ROMs and "
+                "discs, and the card. "
                 "The summary shows everything chosen. Back changes an "
                 "answer; Next is off until the page is valid and says why.",
                 "Enter is Next and Escape is Back.",
@@ -60,14 +61,29 @@ HELP_TOPICS = (
                 "is not encrypted: keep it on a trusted network.",
             )),
             HelpSection("Wi-Fi", (
-                "Ethernet needs nothing more. For Wi-Fi, give the network "
+                "Ethernet needs nothing more. For Wi-Fi, choose the Wi-Fi "
+                "kernel on the Optional parts page, then give the network "
                 "name, the passphrase and a two-letter country code. The "
                 "network must be WPA2-PSK. The passphrase is stored hashed "
                 "on the card.",
-                "Circle's Wi-Fi driver is GPL-2-only. A card that has it is "
-                "for your own use and cannot be shared. Turn the driver off "
-                "to build kernels that can be shared; Wi-Fi is then left "
-                "out.",
+            )),
+        ),
+    ),
+    HelpTopic(
+        "parts",
+        "Optional parts",
+        "Things that cannot be shipped with the emulator.",
+        "installer-parts.png",
+        (
+            HelpSection("What they are", (
+                "The Wi-Fi kernel is built on this computer, because "
+                "Circle's Wi-Fi driver is GPL-2-only: a card that has it is "
+                "for your own use and cannot be shared. The MasterSD ROM is "
+                "built from the MMFS source, which is fetched and checked "
+                "against a pinned checksum.",
+                "Nothing is downloaded unless you switch the part on. If a "
+                "program is missing or a download does not match, the card "
+                "is built without the part and the log says why.",
             )),
         ),
     ),

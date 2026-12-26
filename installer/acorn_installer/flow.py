@@ -6,11 +6,12 @@ from __future__ import annotations
 import dataclasses
 
 from . import devices
+from .card import make_card
 from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings, problems
 
 # Pages the user fills in, in order. The summary, the working page and the
 # done page follow them.
-SETUP = ("machine", "remote", "network", "contents", "card")
+SETUP = ("machine", "remote", "parts", "network", "contents", "card")
 SUMMARY = "summary"
 WORKING = "working"
 DONE = "done"
@@ -19,6 +20,7 @@ ORDER = (*SETUP, SUMMARY, WORKING, DONE)
 TITLES = {
     "machine": "Machine",
     "remote": "Remote display",
+    "parts": "Optional parts",
     "network": "Network",
     "contents": "ROMs and discs",
     "card": "Card",
@@ -31,6 +33,7 @@ TITLES = {
 OWNS = {
     "machine": ("machine", "fan"),
     "remote": ("password", "hostname"),
+    "parts": (),
     "network": ("wifi",),
     "contents": ("rom_tree", "mmb", "built"),
     "card": ("target",),
@@ -92,6 +95,10 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
         rows.append(("Network", f"Wi-Fi {s.ssid}, country {s.country}"))
     else:
         rows.append(("Network", "Ethernet"))
+    wanted = ["Wi-Fi kernel"] if s.wifi_driver else []
+    wanted += [make_card.parts.PARTS[p].title for p in s.parts
+               if p in make_card.parts.PARTS]
+    rows.append(("Optional parts", ", ".join(wanted) or "none"))
     rows.append(("ROMs", str(s.rom_tree or "the repository's roms folder")))
     rows.append(("Discs", str(s.mmb or "mmc/BEEB.MMB") if s.use_mmb else "none"))
     if s.use_built:

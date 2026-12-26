@@ -81,7 +81,7 @@ PARTS = {
         name="wifi",
         title="Wi-Fi kernel",
         enables="Wi-Fi networking in the kernel and its firmware",
-        licence=("the Wi-Fi driver derives from Plan 9 code under GPLv2 "
+        licence=("The Wi-Fi driver derives from Plan 9 code under GPLv2 "
                  "only, so a kernel with it is built on your machine and "
                  "not shared; the chip firmware is fetched under the "
                  "Cypress and Synaptics licences"),
