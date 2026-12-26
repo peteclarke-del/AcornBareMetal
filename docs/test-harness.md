@@ -768,6 +768,17 @@ Some checks need a person:
 - Visual tearing, flicker and geometry are checked by eye for the final
   acceptance run. The automated capture checks pixels and timing.
 
+**Driving a board from a PC.** `tools/pi_test.py` runs the checks on a
+development card through the control port (docs/control.md, "Hardware tests"):
+it sends a kernel, restarts the board, confirms the build id and runs the
+`quick` or `full` suite from `tools/pi_cases.py`. A case reads the screen with
+`screen text`, waits with `wait text`, drives the menu with `menu key`, changes
+settings with `config set` and looks at the picture with `screen shot`; it
+needs no OCR and nothing on the Pi but the normal kernel. The runner and its
+cases are tested against the host control server (`test/qa/test_pi_test.py`,
+`test/qa/test_pi_cases.py`) and the command set on the Pi image in QEMU
+(`make qemu-ctl`).
+
 ## 10. Non-goals
 
 - The harness does not replace real hardware for analogue video artefacts,

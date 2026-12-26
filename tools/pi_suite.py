@@ -121,8 +121,10 @@ def table(results: list[Result]) -> str:
 
 
 def quick() -> list[tuple[str, Case]]:
-    return []
+    import pi_cases
+    return pi_cases.quick()
 
 
 def full() -> list[tuple[str, Case]]:
-    return quick()
+    import pi_cases
+    return pi_cases.full()

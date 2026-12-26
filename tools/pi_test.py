@@ -4,7 +4,7 @@
   tools/pi_test.py --host H --password-file F [--kernel PATH] [--suite quick|full]
 
 The card must allow firmware changes (control_firmware = on); anything else
-is refused before a byte is sent. Without --kernel the kernel for the board is
+is refused before a byte is sent. `--only a,b` runs just those cases. Without --kernel the kernel for the board is
 built with `make pi-kernels`. With --no-kernel nothing is sent and the board
 is not restarted. On a failure ACORN.LOG is fetched into ./pi_test_logs/.
 Exit status: 0 all passed, 1 a check failed, 2 refused or could not reach
@@ -134,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-kernel", action="store_true",
                         help="run the suite on the kernel already there")
     parser.add_argument("--suite", choices=("quick", "full"), default="quick")
+    parser.add_argument("--only", help="run just these cases, comma separated")
     parser.add_argument("--logs", default="pi_test_logs")
     ns = parser.parse_args(argv)
     password = password_of(ns)
@@ -159,6 +160,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"board build {hello.get('build')}")
         run = pi_suite.Run(client, machines=[], full=ns.suite == "full")
         cases = pi_suite.full() if run.full else pi_suite.quick()
+        if ns.only:
+            names = set(ns.only.split(","))
+            unknown = names - {name for name, _ in cases}
+            if unknown:
+                raise Refused(f"no such case: {', '.join(sorted(unknown))}")
+            cases = [(n, c) for n, c in cases if n in names]
         try:
             results = pi_suite.run_cases(run, cases)
         finally:

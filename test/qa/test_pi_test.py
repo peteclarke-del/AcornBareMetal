@@ -31,16 +31,18 @@ class PiTestTests(HostServerCase):
 
     def test_runs_the_suite_without_a_kernel(self) -> None:
         c = self.start("--firmware")
-        r = self.run_tool(c, "--no-kernel")
+        r = self.run_tool(c, "--no-kernel", "--only", "boot_electron")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("status", r.stdout)
+        self.assertIn("boot_electron  SKIP", r.stdout)
+        r = self.run_tool(c, "--no-kernel", "--only", "nonesuch")
+        self.assertEqual(r.returncode, 2)
 
     def test_sends_a_kernel_and_waits_for_the_restart(self) -> None:
         c = self.start("--firmware")
         kernel = self.root.parent / "test-kernel.img"
         kernel.write_bytes(b"\0" * 100 + b"ACORNBUILD:host\0" + b"\0" * 100)
         self.addCleanup(kernel.unlink)
-        r = self.run_tool(c, "--kernel", str(kernel))
+        r = self.run_tool(c, "--kernel", str(kernel), "--only", "boot_electron")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("build host", r.stdout)
         self.assertEqual((self.root / "kernel8-rpi4.img").read_bytes(),

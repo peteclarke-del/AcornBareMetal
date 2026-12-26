@@ -1,0 +1,160 @@
+"""The checks pi_test.py runs. Each takes a pi_suite.Run and raises
+Failure or SkipCase."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import acorn_ctl  # noqa: E402
+import make_mmb  # noqa: E402
+import make_tapes  # noqa: E402
+from pi_suite import Case, Failure, Run, SkipCase  # noqa: E402
+
+MACHINES = ("modelb", "bplus", "master128", "electron")
+PROMPT_MS = 20000
+STEADY_SECONDS = 60
+STEADY_FIELDS_PER_5S = 245
+
+
+def has_system_rom(run: Run, machine: str) -> bool:
+    """Whether the card holds the machine's system ROM, by name."""
+    wanted = run.ctl.config_get(f"{machine}.system_rom").rsplit("/", 1)[-1].lower()
+    if not wanted:
+        return False
+    folder = run.ctl.config_get("rom_folder") or "roms"
+    pending, depth = [folder], 0
+    while pending and depth < 3:
+        following = []
+        for path in pending:
+            try:
+                entries = run.ctl.ls(path)
+            except acorn_ctl.CtlError:
+                continue
+            for name, _size, is_dir in entries:
+                if is_dir:
+                    following.append(f"{path}/{name}")
+                elif name.lower() == wanted:
+                    return True
+        pending, depth = following, depth + 1
+    return False
+
+
+def machines_with_roms(run: Run) -> list[str]:
+    return [m for m in MACHINES if has_system_rom(run, m)]
+
+
+def start_machine(run: Run, machine: str) -> None:
+    """Switch to a machine and wait for BASIC's prompt."""
+    if run.ctl.config_get("machine") != machine:
+        run.setting("machine", machine)
+        run.ctl.config_apply()
+    run.ctl.wait_text("BASIC", PROMPT_MS)
+    run.ctl.wait_idle(2000)
+
+
+def boot_case(machine: str) -> Case:
+    def case(run: Run) -> None:
+        if not has_system_rom(run, machine):
+            raise SkipCase("no system ROM on the card")
+        start_machine(run, machine)
+        text = run.ctl.screen_text()
+        run.expect(">" in text, f"no prompt on screen:\n{text}")
+    return case
+
+
+def basic_line(run: Run) -> None:
+    run.ctl.wait_text("BASIC", PROMPT_MS)
+    run.ctl.type_text("PRINT 6*7+100")
+    run.ctl.wait_text("142", 5000)
+
+
+def pick_bbc(run: Run) -> str:
+    """A BBC with a disc filing system: the Model B or the B+."""
+    for machine in ("modelb", "bplus"):
+        if has_system_rom(run, machine):
+            return machine
+    raise SkipCase("no Model B or B+ ROMs on the card")
+
+
+def disc_cat(run: Run) -> None:
+    start_machine(run, pick_bbc(run))
+    image = make_mmb.dfs_disc("PITEST", [("$.HELLO", 0x1900, 0x1900, b"x" * 300)])
+    path = run.send("test.ssd", image)
+    run.ctl.disc_insert(0, path, read_only=True)
+    run.ctl.type_text("*CAT")
+    run.ctl.wait_text("PITEST", 5000)
+    run.ctl.wait_text("HELLO", 5000)
+    run.ctl.disc_eject(0)
+
+
+def tape_load(run: Run) -> None:
+    start_machine(run, pick_bbc(run))
+    program = make_tapes.hello_program("PITEST TAPE")
+    blocks = make_tapes.cfs_blocks("HELLO", 0xFFFF1900, 0xFFFF801F, program)
+    path = run.send("hello.uef", make_tapes.uef(blocks))
+    run.ctl.tape_insert(path)
+    run.ctl.type_text("*TAPE")
+    run.ctl.type_text('CHAIN "HELLO"')
+    run.ctl.wait_text("PITEST TAPE", 60000)
+    run.ctl.tape_eject()
+
+
+def steady(run: Run) -> None:
+    """Sixty seconds at 50 Hz: no resyncs, no underruns."""
+    first = run.ctl.health()
+    for key in ("resyncs", "underruns", "fields"):
+        if key not in first:
+            raise SkipCase(f"health has no {key}")
+    start = time.monotonic()
+    worst = 0
+    while time.monotonic() - start < STEADY_SECONDS:
+        time.sleep(5)
+        h = run.ctl.health()
+        run.expect(int(h["fields"]) >= STEADY_FIELDS_PER_5S,
+                   f"only {h['fields']} fields in 5 s")
+        worst = max(worst, int(h["resyncs"]) + int(h["underruns"]))
+        run.expect(int(h["resyncs"]) == 0, f"resyncs {h['resyncs']}")
+        run.expect(int(h["underruns"]) == 0, f"underruns {h['underruns']}")
+
+
+def menu_open_close(run: Run) -> None:
+    run.ctl.menu_open()
+    state = run.ctl.menu_state()
+    run.expect(state["open"] is True and len(state["rows"]) > 0,  # type: ignore[arg-type]
+               "the menu did not open")
+    run.ctl.menu_close()
+    run.expect(run.ctl.menu_state()["open"] is False, "the menu did not close")
+
+
+def screenshot(run: Run) -> None:
+    """The prompt as an image: mostly black with some white text."""
+    start_machine(run, run.ctl.config_get("machine") or "modelb")
+    data = run.ctl.screen_shot("frame", "ppm")
+    magic, size, _depth, body = data.split(b"\n", 3)
+    run.expect(magic == b"P6", "not a PPM")
+    w, h = (int(v) for v in size.split())
+    run.expect(len(body) == w * h * 3, "short image")
+    pixels = len(body) // 3
+    white = sum(1 for i in range(0, len(body), 3 * 7)
+                if body[i] > 200 and body[i + 1] > 200 and body[i + 2] > 200)
+    sampled = pixels // 7
+    run.expect(0 < white < sampled * 0.2, f"{white} of {sampled} sampled pixels are white")
+    black = sum(1 for i in range(0, len(body), 3 * 7)
+                if body[i] < 40 and body[i + 1] < 40 and body[i + 2] < 40)
+    run.expect(black > sampled * 0.7, "the picture is not mostly black")
+
+
+def quick() -> list[tuple[str, Case]]:
+    cases: list[tuple[str, Case]] = [(f"boot_{m}", boot_case(m)) for m in MACHINES]
+    cases += [("basic_line", basic_line), ("disc_cat", disc_cat),
+              ("tape_load", tape_load), ("screenshot", screenshot),
+              ("menu_open_close", menu_open_close), ("steady_60s", steady)]
+    return cases
+
+
+def full() -> list[tuple[str, Case]]:
+    return quick()

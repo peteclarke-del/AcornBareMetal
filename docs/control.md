@@ -295,6 +295,14 @@ removed afterwards; settings it changes are put back. On a failure the card's
 check passed, 1 when one failed and 2 when the card was refused or the board
 did not come back.
 
+The `quick` suite boots to the BASIC prompt on each machine whose system ROM is
+on the card (a machine without one is skipped), types and runs a BASIC line,
+lists a synthetic DFS disc and loads a synthetic UEF tape, checks a frame
+capture of the prompt, opens and closes the menu, and watches 60 seconds for
+245 or more fields every 5 seconds with no resyncs or underruns. The discs and
+tapes are built by the tool from `tools/make_mmb.py` and `tools/make_tapes.py`;
+no commercial software is used.
+
 ## Cost
 
 With nothing armed the machine runs the same loop as without the port. The
