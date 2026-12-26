@@ -3,7 +3,8 @@
 emulator, which the installer fetches or builds on the user's machine.
 
 Each part names what it enables, its licence and a pinned download that is
-built on the user's machine. Nothing is fetched unless the user asks for the part.
+built on the user's machine. Nothing is fetched unless the user asks for
+the part.
 Downloads are checked against a pinned SHA-256 before they are used, kept in
 the user's cache folder and never written to the source tree. A part that
 fails leaves the card as it would be without it.

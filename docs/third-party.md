@@ -85,7 +85,10 @@ is Plan 9 code. It is in the 9legacy version of Plan 9, mirrored at
 the MIT licence below. The driver's author confirmed on 2026-12-25 that it is
 available on those terms. MIT combines with this project's GPL version 3.
 Circle's copies carry its author's porting changes and are part of Circle,
-which is GPL version 3 or later.
+which is GPL version 3 or later. Circle also ships the generic Plan 9 licence
+(`addon/wlan/Plan9License`, GPL version 2 or the Lucent Public License)
+beside them; the MIT grant above covers the driver files and is the
+licence this project relies on for them.
 
 > Copyright 2021 Plan 9 Foundation
 >
