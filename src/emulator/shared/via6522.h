@@ -17,6 +17,7 @@ struct via6522
     uint8_t orb, ora, ddrb, ddra, acr, pcr, ifr, ier;
     uint16_t t1_latch, t1_counter, t2_latch, t2_counter;
     uint8_t t1_running, t2_running;
+    uint8_t t1_reload; /* free run: the latch loads on the next cycle */
     /* Shift register: bits left in the current group, VIA cycles to the next
      * clock edge and per half clock, and the levels the VIA drives on CB1
      * and CB2 and sees from outside. clk_seen is the last CB1 wire level. */
@@ -64,16 +65,20 @@ static inline void via6522_tick(via6522_t *v)
     }
     if (v->t1_running != 0)
     {
-        if (v->t1_counter > 0u)
+        /* The counter runs N to 0, then reads 0xFFFF for a cycle as it
+         * underflows and raises the flag. Free run reloads one cycle later,
+         * so the period is N + 2. */
+        if (v->t1_reload != 0u)
         {
-            v->t1_counter--;
+            v->t1_counter = v->t1_latch;
+            v->t1_reload = 0u;
         }
-        if (v->t1_counter == 0u)
+        else if (v->t1_counter-- == 0u)
         {
             v->ifr |= 0x40u;
             if ((v->acr & 0x40u) != 0u)
             {
-                v->t1_counter = v->t1_latch;
+                v->t1_reload = 1u;
             }
             else
             {
@@ -86,7 +91,7 @@ static inline void via6522_tick(via6522_t *v)
     if ((v->acr & 0x20u) == 0u)
     {
         v->t2_counter--;
-        if (v->t2_counter == 0u && v->t2_running != 0)
+        if (v->t2_counter == 0xFFFFu && v->t2_running != 0)
         {
             v->ifr |= 0x20u;
             v->t2_running = 0;

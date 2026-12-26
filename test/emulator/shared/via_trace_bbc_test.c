@@ -22,7 +22,7 @@ static const uint64_t golden[VIA_TRACE_CHECKS] = {
     0xb72e1c45b18b13c1ull,
     0xc6e4a01d53feb8fdull,
     0xdbcfed0963a5bb5bull,
-    0xf7845619b0abf123ull,
+    0xf9d78dda44ff9609ull,
 };
 
 static bbc_machine_t *g_m;

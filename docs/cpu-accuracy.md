@@ -60,6 +60,12 @@ that SEI and a PLP that sets I still take it, that a taken branch within its
 page skips the poll and one over a page does not, and that NMI is edge
 triggered.
 
+VIA timers follow the 6522: a one-shot T1 or T2 loaded with N flags N + 1 VIA
+cycles after the write, T1 reads 0xFFFF for the cycle of the underflow, and
+free-run T1 has a period of N + 2. `make via6522` and `make via` check the
+register and the machine paths. The Electron has no VIAs; its ULA interrupts
+are tied to the video fields.
+
 ## Known differences
 
 - The NMOS interrupt test builds without two traps that Dormann's source says

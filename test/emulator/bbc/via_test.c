@@ -238,6 +238,33 @@ static void test_port_b(void)
     bbc_machine_destroy(m);
 }
 
+/* A one-shot T1 loaded with N flags N + 1 VIA cycles after the write and raises
+ * the interrupt then. T2 does the same. */
+static void test_timer_latency(void)
+{
+    stub_t s;
+    bbc_machine_t *m = fresh(&s);
+    int n;
+
+    wr(m, 0xE, 0xE0);                        /* enable T1 and T2 */
+    wr(m, 0x4, 10);
+    wr(m, 0x5, 0);
+    for (n = 0; n < 100 && (rd(m, IFR) & 0x40u) == 0u; n++)
+    {
+        via_cycles(m, 1);
+    }
+    CHECK(n == 11);
+    CHECK(via6522_irq(&m->uservia) == 1);
+
+    wr(m, 0x8, 10);
+    wr(m, 0x9, 0);
+    for (n = 0; n < 100 && (rd(m, IFR) & 0x20u) == 0u; n++)
+    {
+        via_cycles(m, 1);
+    }
+    CHECK(n == 11);
+}
+
 int main(void)
 {
     test_mode0();
@@ -245,6 +272,7 @@ int main(void)
     test_mode6_out();
     test_mode3_external();
     test_port_b();
+    test_timer_latency();
     if (failures != 0)
     {
         printf("via test: %d failure(s)\n", failures);

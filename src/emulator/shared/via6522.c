@@ -6,7 +6,7 @@ void via6522_reset(via6522_t *v)
 {
     v->orb = v->ora = v->ddrb = v->ddra = v->acr = v->pcr = 0;
     v->ifr = v->ier = 0;
-    v->t1_running = v->t2_running = 0;
+    v->t1_running = v->t2_running = v->t1_reload = 0;
     v->t1_latch = v->t1_counter = v->t2_latch = v->t2_counter = 0xFFFFu;
     v->sr = v->sr_count = v->sr_run = 0;
     v->sr_div = v->sr_half = 0;
@@ -254,6 +254,7 @@ void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
                                  ((uint16_t)value << 8));
         v->t1_counter = v->t1_latch;
         v->t1_running = 1;
+        v->t1_reload = 0;
         v->ifr &= (uint8_t)~0x40u;
         break;
     case 0x6:

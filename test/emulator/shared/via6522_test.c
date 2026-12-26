@@ -49,14 +49,15 @@ static void test_t1(void)
     via6522_write(&v, IER, 0xC0);
     via6522_write(&v, T1CL, 5);
     via6522_write(&v, T1CH, 0);
-    run(&v, 4);
+    /* The flag rises on the underflow, N + 1 cycles after the load. */
+    run(&v, 5);
     CHECK(via6522_irq(&v) == 0);
     run(&v, 1);
     CHECK(via6522_irq(&v) == 1);
     CHECK(via6522_read(&v, IFR, 1) == 0xC0);
     /* One shot: stopped, and a read of T1 low clears the flag. */
     CHECK(v.t1_running == 0);
-    CHECK(via6522_read(&v, T1CL, 0) == 0 && via6522_irq(&v) == 1);
+    CHECK(via6522_read(&v, T1CL, 0) == 0xFF && via6522_irq(&v) == 1);
     via6522_read(&v, T1CL, 1);
     CHECK(via6522_irq(&v) == 0);
     /* Free run reloads from the latch. */
@@ -64,7 +65,17 @@ static void test_t1(void)
     via6522_write(&v, T1CL, 3);
     via6522_write(&v, T1CH, 0);
     run(&v, 3);
-    CHECK((v.ifr & 0x40u) != 0 && v.t1_counter == 3 && v.t1_running == 1);
+    CHECK((v.ifr & 0x40u) == 0);
+    run(&v, 1);
+    CHECK((v.ifr & 0x40u) != 0 && v.t1_counter == 0xFFFF && v.t1_running == 1);
+    run(&v, 1);
+    CHECK(v.t1_counter == 3);
+    /* The period is N + 2. */
+    via6522_write(&v, IFR, 0x40);
+    run(&v, 3);
+    CHECK((v.ifr & 0x40u) == 0);
+    run(&v, 1);
+    CHECK((v.ifr & 0x40u) != 0);
     via6522_write(&v, ACR, 0);
     CHECK(v.t1_running == 0);
 }
@@ -82,6 +93,8 @@ static void test_t2_and_ier(void)
     via6522_write(&v, T2CL, 2);
     via6522_write(&v, T2CH, 0);
     run(&v, 2);
+    CHECK(via6522_irq(&v) == 0);
+    run(&v, 1);
     CHECK((via6522_read(&v, IFR, 1) & 0xA0u) == 0xA0u);
     via6522_write(&v, IFR, 0x20);
     CHECK(via6522_irq(&v) == 0);
