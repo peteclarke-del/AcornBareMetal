@@ -40,42 +40,57 @@ built ELF for the driver's symbols. Every kernel logs
 [docs/pi-phase0.md](pi-phase0.md) covers the toolchain, SD card layout
 and running the checks on the board.
 
-## Test targets
+## Checks
+
+Run them cheapest first. The targets down to `make pi-kernels` need no QEMU.
+The `qemu-` targets boot the Pi image and are for a finished piece of work,
+one at a time.
 
 | Target | What it runs |
 | --- | --- |
-| `make unit` | Every host unit test, one target for each module (for example `make cost`, `make menu`, `make ctl`). |
-| `make scenarios` | Machine scenarios on the host; `make fixtures` builds the open test ROMs first. |
+| `make unit` | Every host unit test, one target for each module (for example `make cost`, `make menu`, `make ctl`, `make bus1m`). |
+| `make fixtures` | Builds the open test ROMs and disc images the scenarios use, and adds them to the asset index. |
+| `make scenarios` | Machine scenarios on the host. |
 | `make test-qa` | Python tests for the runner, the asset tools and the card builder. |
 | `make installer-test` | The installer's tests. |
 | `make test-vscode` | The debugger adapter against the host control server (`make vscode-deps` first). |
+| `make tsan` | The Tube own-core and 1 MHz bus tests, the two that use threads, under ThreadSanitizer. |
+| `make pi-kernels` | The three kernels, with the compiler warnings on; needs the `aarch64-none-elf` toolchain on `PATH`. |
 | `make qemu-menu` | The menu, driven by keys, in the Pi image under QEMU. |
 | `make qemu-vnc` | A VNC login, typing, pasting and the menu. |
 | `make qemu-net` | A boot with the network down, the wait and the recovery. |
 | `make qemu-ctl` | The control port, the command line client and the VS Code adapter. |
 | `make qemu-perf` | Instructions per field in fixed scenarios against `test/perf/baseline.json`. |
 
-Run the heavy QEMU targets one at a time; each boots the Pi image.
-
 ## Development card
 
 A card built with a control password and `--control-firmware` lets the build
 machine replace the kernels and restart the Pi, so a change is tried without
-taking the card out:
+taking the card out. Build the card once:
 
 ```sh
 tools/make_card.py --device /dev/sdX --control-password-file pw.txt \
     --control-firmware
+```
+
+`--control-password-file` switches the control port on from the start with
+that password. `--control-firmware` needs it and sets `control_firmware = on`,
+which lets a client change the kernels and boot files and restart the board.
+After that the loop is:
+
+```sh
 make pi-kernels
 export ACORN_PASSWORD=$(cat pw.txt)
 tools/acorn_remote.py put build/pi-phase0-pi4/kernel8-rpi4.img kernel8-rpi4.img
 tools/acorn_remote.py reboot
 ```
 
-`put` writes the file beside the old one and swaps it in only when the size
-and CRC match, so a dropped transfer leaves the old kernel. `reboot` saves the
-pending card writes and the log first. Without `--control-firmware` the boot
-files cannot be changed over the port.
+`put` writes `kernel8-rpi4.img.part` and renames it into place only when the
+size and CRC match, so a dropped transfer leaves the old kernel. `reboot`
+closes the connection, saves the pending card writes and the log, and
+restarts the board. Without `--control-firmware` the boot files cannot be
+changed over the port and `reboot` is refused. The host is `acorn.local`
+unless `--host` or `ACORN_HOST` says otherwise.
 
 ## Control port
 
@@ -83,12 +98,10 @@ files cannot be changed over the port.
 `config/acorn.ini` open a text protocol on port 6500 for debugging the running
 machine; the Display and remote page of the menu has a switch for it. The
 port stays shut without a password. [docs/control.md](control.md) has the
-settings, the login and the commands. `make_card.py --control-password-file FILE`
-switches it on from the start, and `--control-firmware` makes a development
-card: a client may then replace the kernels and restart the board with
-`reboot`, so a new build is tried without taking the card out. `make qemu-ctl` logs in to the Pi image
-in QEMU, stops and steps it, moves files and BASIC with the command line
-client, and attaches the VS Code adapter.
+settings, the login and the commands. The development card above switches it on
+from the start. `make qemu-ctl` logs in to the Pi image in QEMU, stops and
+steps it, moves files and BASIC with the command line client, and attaches the
+VS Code adapter.
 
 ## Testing in QEMU
 
