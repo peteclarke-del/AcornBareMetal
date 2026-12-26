@@ -169,6 +169,9 @@ typedef struct ctl_media_ops
      * so. */
     int (*speed_set)(void *user, ctl_speed_t what, int value, char *why,
                      size_t cap);
+    /* Per-core idle shares, wake counts and the temperature, clock and idle
+     * history, as key and value pairs added to the `health` reply. Optional. */
+    int (*health)(void *user, ctl_describe_emit_t emit, void *ctx);
 } ctl_media_ops_t;
 
 /* A held copy of the screen for a capture. begin takes the copy and gives

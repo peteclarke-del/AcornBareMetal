@@ -2,6 +2,7 @@
 #include "bbc_idle.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -92,6 +93,39 @@ static void test_ticks_percent(void)
     CHECK(bbc_idle_ticks_percent(135000000u, 5u * 27000000u) == 100);
 }
 
+static void test_history(void)
+{
+    bbc_history_t h;
+    char text[512];
+
+    bbc_history_init(&h);
+    CHECK(bbc_history_format(&h, text, sizeof text) == 0 && text[0] == '\0');
+    bbc_history_push(&h, 70);
+    bbc_history_push(&h, 74);
+    bbc_history_push(&h, 100000);
+    CHECK(bbc_history_format(&h, text, sizeof text) == strlen(text));
+    CHECK(strcmp(text, "70,74,65535") == 0);
+    /* Past the capacity the oldest samples drop and the newest stays last. */
+    for (unsigned i = 0; i < BBC_HISTORY_SLOTS + 5u; i++) {
+        bbc_history_push(&h, i);
+    }
+    CHECK(h.count == BBC_HISTORY_SLOTS);
+    bbc_history_format(&h, text, sizeof text);
+    CHECK(strncmp(text, "5,6,7,", 6) == 0);
+    CHECK(strcmp(text + strlen(text) - 3, ",64") == 0);
+    {
+        unsigned commas = 0;
+
+        for (const char *c = text; *c != '\0'; c++) {
+            commas += *c == ',';
+        }
+        CHECK(commas == BBC_HISTORY_SLOTS - 1u);
+    }
+    /* A short buffer cuts after a whole number. */
+    CHECK(bbc_history_format(&h, text, 10) == 9 && strcmp(text, "5,6,7,8,9") == 0);
+    CHECK(bbc_history_format(&h, text, 0) == 0);
+}
+
 int main(void)
 {
     test_plan();
@@ -99,6 +133,7 @@ int main(void)
     test_accumulator();
     test_counter();
     test_ticks_percent();
+    test_history();
     if (failures != 0) {
         printf("%d failures\n", failures);
         return 1;

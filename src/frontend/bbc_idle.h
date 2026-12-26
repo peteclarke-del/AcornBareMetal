@@ -8,6 +8,7 @@
  * pure spin. bbc_idle_plan says which. The accumulator counts the time
  * actually spent asleep, for the "idle N%" figure in the statistics line. */
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -57,6 +58,23 @@ uint64_t bbc_counter_hz(uint64_t ticks, uint64_t us);
 uint64_t bbc_counter_choose_hz(uint64_t measured_hz, uint64_t nominal_hz);
 /* Whole percent of window_ticks spent asleep, 0 to 100. */
 unsigned bbc_idle_ticks_percent(uint64_t slept_ticks, uint64_t window_ticks);
+
+/* The last few minutes of the statistics window, for the control port: one
+ * sample per window, 5 seconds apart, the newest last. */
+#define BBC_HISTORY_SLOTS 60
+
+typedef struct
+{
+    uint16_t value[BBC_HISTORY_SLOTS];
+    unsigned count; /* samples held, up to BBC_HISTORY_SLOTS */
+    unsigned next;  /* slot the next sample goes in */
+} bbc_history_t;
+
+void bbc_history_init(bbc_history_t *h);
+void bbc_history_push(bbc_history_t *h, unsigned value);
+/* Oldest to newest as decimal numbers separated by commas; cut after a whole
+ * number if cap is short. Returns the length. */
+size_t bbc_history_format(const bbc_history_t *h, char *out, size_t cap);
 
 #ifdef __cplusplus
 }

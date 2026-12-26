@@ -151,7 +151,7 @@ static int cmd_tape(ctl_proto_t *p, int argc, char **argv)
 
 typedef struct
 {
-    char text[1024];
+    char text[2048];
     size_t len;
 } describe_t;
 
@@ -167,23 +167,21 @@ static void describe_emit(void *ctx, const char *key, const char *value)
     }
 }
 
-/* machine info: one KEY=VALUE per line. Paths may hold spaces. */
-static int cmd_machine(ctl_proto_t *p, int argc, char **argv)
+/* Runs one of the media ops that describes the machine and replies with its
+ * KEY=VALUE lines. Paths may hold spaces. */
+static int reply_description(ctl_proto_t *p,
+                             int (*op)(void *, ctl_describe_emit_t, void *))
 {
     describe_t d;
     int err;
 
-    if (argc != 2 || !ctl_streq(argv[1], "info"))
-    {
-        return ctl_reply_err(p, CTL_E_ARG, "machine info");
-    }
-    if (media(p) == NULL || media(p)->describe == NULL)
+    if (op == NULL)
     {
         return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
     }
     d.len = 0;
     d.text[0] = '\0';
-    err = media(p)->describe(p->user, describe_emit, &d);
+    err = op(p->user, describe_emit, &d);
     if (err != 0)
     {
         return ctl_reply_err(p, err, NULL);
@@ -193,6 +191,15 @@ static int cmd_machine(ctl_proto_t *p, int argc, char **argv)
         d.len--; /* ctl_reply_data adds the newline */
     }
     return ctl_reply_data(p, d.text, d.len);
+}
+
+static int cmd_machine(ctl_proto_t *p, int argc, char **argv)
+{
+    if (argc != 2 || !ctl_streq(argv[1], "info"))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "machine info");
+    }
+    return reply_description(p, media(p) != NULL ? media(p)->describe : NULL);
 }
 
 /* config get KEY | set KEY VALUE | list [PREFIX] | apply */

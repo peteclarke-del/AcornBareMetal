@@ -14,7 +14,7 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | sync LOCALDIR REMOTEDIR
   basic info | basic put FILE [--force] [--run] [--raw] | basic send FILE [--run]
-  reset break|power|ctrl|shift | machine info
+  reset break|power|ctrl|shift | machine info | health
   disc insert DRIVE PATH [ro] | disc eject DRIVE | disc protect DRIVE on|off
   tape insert PATH | tape eject | tape rewind
   basic get [FILE] [--lines A-B] [--raw] | basic new | basic run

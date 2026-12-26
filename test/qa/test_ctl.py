@@ -246,6 +246,12 @@ class ControlTests(unittest.TestCase):
                     "clock_mhz", "temp_c", "throttled", "free_kb", "uptime_s", "window"):
             self.assertIn(key, h)
         self.assertEqual(h["build"], "host")
+        self.assertEqual(len(h["core_idle"].split(",")), 4)
+        self.assertEqual(len(h["core_wakes"].split(",")), 4)
+        for key in ("temp_history", "clock_history", "idle_history"):
+            samples = [int(v) for v in h[key].split(",")]
+            self.assertTrue(0 < len(samples) <= 60, key)
+        self.assertTrue(c.ask("health now").startswith("err 2"))
 
     def test_notice_and_model_keys_stay_in_their_sections(self) -> None:
         port, _ = self.start()

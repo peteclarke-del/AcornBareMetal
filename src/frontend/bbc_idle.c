@@ -1,5 +1,7 @@
 #include "bbc_idle.h"
 
+#include "format.h"
+
 bbc_idle_plan_t bbc_idle_plan(uint64_t now_us, uint64_t deadline_us,
                               uint32_t margin_us, int wake_timer,
                               uint64_t tick_next_us)
@@ -81,4 +83,44 @@ unsigned bbc_idle_ticks_percent(uint64_t slept_ticks, uint64_t window_ticks)
         return 100;
     }
     return (unsigned)(slept_ticks * 100u / window_ticks);
+}
+
+void bbc_history_init(bbc_history_t *h)
+{
+    h->count = 0;
+    h->next = 0;
+}
+
+void bbc_history_push(bbc_history_t *h, unsigned value)
+{
+    h->value[h->next] = (uint16_t)(value > 0xFFFFu ? 0xFFFFu : value);
+    h->next = (h->next + 1u) % BBC_HISTORY_SLOTS;
+    if (h->count < BBC_HISTORY_SLOTS) {
+        h->count++;
+    }
+}
+
+size_t bbc_history_format(const bbc_history_t *h, char *out, size_t cap)
+{
+    size_t len = 0;
+    unsigned first = (h->next + BBC_HISTORY_SLOTS - h->count) % BBC_HISTORY_SLOTS;
+
+    if (cap == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    for (unsigned i = 0; i < h->count; i++) {
+        char piece[8];
+        int n = bbc_snprintf(piece, sizeof piece, i != 0 ? ",%u" : "%u",
+                             (unsigned)h->value[(first + i) % BBC_HISTORY_SLOTS]);
+
+        if (n < 0 || len + (size_t)n >= cap) {
+            break;
+        }
+        for (int k = 0; k <= n; k++) {
+            out[len + (size_t)k] = piece[k];
+        }
+        len += (size_t)n;
+    }
+    return len;
 }

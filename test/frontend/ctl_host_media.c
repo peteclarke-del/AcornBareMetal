@@ -1,4 +1,5 @@
 #include "ctl_host_media.h"
+#include "bbc_idle.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -218,9 +219,40 @@ static int op_describe(void *user, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+/* The host has no cores or sensors: the figures are synthetic, the histories
+ * 12 samples long. */
+static int op_health(void *user, ctl_describe_emit_t emit, void *ctx)
+{
+    bbc_history_t temp;
+    bbc_history_t clock;
+    bbc_history_t idle;
+    char text[BBC_HISTORY_SLOTS * 6];
+
+    (void)user;
+    bbc_history_init(&temp);
+    bbc_history_init(&clock);
+    bbc_history_init(&idle);
+    for (unsigned i = 0; i < 12; i++)
+    {
+        bbc_history_push(&temp, 60 + i);
+        bbc_history_push(&clock, i % 2 ? 600 : 1500);
+        bbc_history_push(&idle, 70);
+    }
+    emit(ctx, "core_idle", "0,0,0,0");
+    emit(ctx, "core_wakes", "0,0,0,0");
+    bbc_history_format(&temp, text, sizeof text);
+    emit(ctx, "temp_history", text);
+    bbc_history_format(&clock, text, sizeof text);
+    emit(ctx, "clock_history", text);
+    bbc_history_format(&idle, text, sizeof text);
+    emit(ctx, "idle_history", text);
+    return 0;
+}
+
 const ctl_media_ops_t ctl_host_media = {.reset = op_reset,
                                         .disc_insert = op_insert,
                                         .disc_eject = op_eject,
                                         .disc_protect = op_protect,
                                         .tape = op_tape,
-                                        .describe = op_describe};
+                                        .describe = op_describe,
+                                        .health = op_health};

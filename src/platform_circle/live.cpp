@@ -21,6 +21,7 @@ extern "C" {
 #include "bbc_statusbar.h"
 #include "bbc_fan.h"
 #include "bbc_thermal.h"
+#include "bbc_idle.h"
 #include "bbc_stats.h"
 #include "bbc_keysym.h"
 #include "bbc_keychord.h"
@@ -132,6 +133,15 @@ static bbc_fps_t s_fps;
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
 static bbc_thermal_t s_thermal;
+
+/* The last statistics windows, reported by the health command. */
+static struct {
+    bbc_history_t temp;
+    bbc_history_t clock;
+    bbc_history_t idle;
+    unsigned core_idle[4];
+    unsigned core_wakes[4];
+} s_history;
 /* The fan: whether one is driven, and its state. */
 static bbc_fan_t s_fan;
 static int s_fan_driven;
@@ -2174,6 +2184,31 @@ static int media_tape(void *, ctl_tape_t what, const char *path, char *why,
     return 0;
 }
 
+static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
+{
+    char text[BBC_HISTORY_SLOTS * 6];
+    char idle[40];
+    char wakes[64];
+    size_t ni = 0;
+    size_t nw = 0;
+
+    for (unsigned c = 0; c < 4u; c++) {
+        ni += (size_t)bbc_snprintf(idle + ni, sizeof(idle) - ni, c != 0 ? ",%u" : "%u",
+                                   s_history.core_idle[c]);
+        nw += (size_t)bbc_snprintf(wakes + nw, sizeof(wakes) - nw, c != 0 ? ",%u" : "%u",
+                                   s_history.core_wakes[c]);
+    }
+    emit(ctx, "core_idle", idle);
+    emit(ctx, "core_wakes", wakes);
+    bbc_history_format(&s_history.temp, text, sizeof(text));
+    emit(ctx, "temp_history", text);
+    bbc_history_format(&s_history.clock, text, sizeof(text));
+    emit(ctx, "clock_history", text);
+    bbc_history_format(&s_history.idle, text, sizeof(text));
+    emit(ctx, "idle_history", text);
+    return 0;
+}
+
 static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
 {
     char key[16];
@@ -2370,7 +2405,7 @@ static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
 static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
                                             media_disc_eject, media_disc_protect,
                                             media_tape,       media_describe,
-                                            media_speed_get,  media_speed_set};
+                                            media_speed_get,  media_speed_set,  media_health};
 
 static void display_options(void);
 
@@ -4282,6 +4317,15 @@ void bbc_live_run(const bbc_live_devices &dev)
                 last_wakes[c] = wakes;
             }
             stats.counter_mhz = bbc_circle_counter_mhz();
+            s_history.core_idle[0] = stats.idle_percent;
+            s_history.core_wakes[0] = 0;
+            for (unsigned c = 0; c < 3u; c++) {
+                s_history.core_idle[c + 1u] = stats.core_idle[c];
+                s_history.core_wakes[c + 1u] = stats.core_wakes[c];
+            }
+            bbc_history_push(&s_history.temp, celsius);
+            bbc_history_push(&s_history.clock, mhz);
+            bbc_history_push(&s_history.idle, stats.idle_percent);
             (void)bbc_stats_line(line, sizeof(line), &stats);
             log_notice(BBC_NOTICE_TIMING, "%s", line);
             if (thermal.notice) {

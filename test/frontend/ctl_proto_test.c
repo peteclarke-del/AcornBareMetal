@@ -292,9 +292,18 @@ static int m_speed_set(void *user, ctl_speed_t what, int value, char *why,
     return speed_err;
 }
 
+static int m_media_health(void *user, ctl_describe_emit_t emit, void *ctx)
+{
+    (void)user;
+    emit(ctx, "core_idle", "0,99,98,97");
+    emit(ctx, "temp_history", "70,71");
+    return 0;
+}
+
 static const ctl_media_ops_t media_ops = {.reset = m_reset,
                                           .speed_get = m_speed_get,
                                           .speed_set = m_speed_set,
+                                          .health = m_media_health,
                                           .tape = m_tape,
                                           .describe = m_describe,
                                           .disc_insert = m_disc_insert,
@@ -645,7 +654,8 @@ static void test_session(void)
     CHECK(strcmp(talk(&p, "health\n"),
                  "ok fields=250 busiest_ms=12.34 late_ms=0.25 resyncs=1 "
                  "underruns=2 clock_mhz=1800 temp_c=51 throttled=0x50000 "
-                 "free_kb=9000 uptime_s=77 window=9 build=b1\n") == 0);
+                 "free_kb=9000 uptime_s=77 window=9 build=b1 "
+                 "core_idle=0,99,98,97 temp_history=70,71\n") == 0);
     CHECK(strncmp(talk(&p, "health now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "hello\n"),
                  "ok name=acorn-pi proto=1 fw=v1 build=b1 machine=modelb cpu=6502 "
