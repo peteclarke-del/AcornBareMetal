@@ -15,7 +15,7 @@ static int failures;
         }                                                                      \
     } while (0)
 
-static const bbc_status_live_t live0 = {1, 100, 500, 0, 0, 0, 0, 0};
+static const bbc_status_live_t live0 = {1, 100, 500, 0, 0, 0, 0, 0, 0};
 
 static void test_hold(void)
 {
@@ -213,7 +213,7 @@ static void test_row_electron(void)
     bbc_status_t s;
     acorn_status_t m;
     bbc_status_cells_t c;
-    bbc_status_live_t live = {1, 0, 0, 0, 0, 0, 0, 0};
+    bbc_status_live_t live = {1, 0, 0, 0, 0, 0, 0, 0, 0};
     char t[BBC_STATUS_COLS + 1];
     bbc_status_cells_t again;
 
