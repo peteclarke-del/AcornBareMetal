@@ -1,5 +1,6 @@
 /* Unit tests for the problem list, its texts and the line wrapping. */
 #include "bbc_problems.h"
+#include "bbc_report.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -131,8 +132,46 @@ static void test_format(void)
     bbc_problems_clear();
 }
 
+static char s_text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
+static uint8_t s_cell[BBC_MENU_ROWS][BBC_MENU_COLS];
+
+static void test_layout(void)
+{
+    size_t pages;
+
+    bbc_problems_clear();
+    pages = bbc_report_layout(s_text, s_cell, "Start-up problems", 0, "Press a key");
+    CHECK(pages == 1);
+    CHECK(strncmp(s_text[0], "Start-up problems ", 18) == 0);
+    CHECK(strncmp(s_text[BBC_MENU_ROWS - 1], "Press a key ", 12) == 0);
+    CHECK(strlen(s_text[5]) == BBC_MENU_COLS);
+
+    bbc_problems_add(BBC_PROB_ROM_SYSTEM_MISSING, "roms/OS12.ROM", 0, NULL);
+    bbc_problems_add(BBC_PROB_INI_KEY_UNKNOWN, "acorn.ini", 7, "bogus = 1");
+    pages = bbc_report_layout(s_text, s_cell, "Start-up problems", 0, "Press a key");
+    CHECK(pages == 1);
+    CHECK(strncmp(s_text[2], "Error: System ROM not found", 27) == 0);
+    CHECK(s_cell[2][0] == BBC_MENU_CELL_OFF && s_cell[3][0] == BBC_MENU_CELL_OFF);
+    CHECK(strstr(s_text[2], "roms/OS12.ROM") != NULL);
+
+    /* Enough problems to spill onto a second page, with none cut. */
+    for (int i = 0; i < 12; i++) {
+        bbc_problems_add(BBC_PROB_INI_KEY_UNKNOWN, "acorn.ini", (uint32_t)i + 1u, "x");
+    }
+    pages = bbc_report_layout(s_text, s_cell, "Start-up problems", 0, "Press a key");
+    CHECK(pages == 2);
+    CHECK(strstr(s_text[0], "(page 1 of 2)") != NULL);
+    pages = bbc_report_layout(s_text, s_cell, "Start-up problems", 1, "Press a key");
+    CHECK(strstr(s_text[0], "(page 2 of 2)") != NULL);
+    CHECK(s_text[2][0] != ' ');
+    pages = bbc_report_layout(s_text, s_cell, "Start-up problems", 9, "Press a key");
+    CHECK(strstr(s_text[0], "(page 2 of 2)") != NULL);
+    bbc_problems_clear();
+}
+
 int main(void)
 {
+    test_layout();
     test_add_and_clear();
     test_full();
     test_texts();

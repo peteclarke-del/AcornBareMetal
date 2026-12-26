@@ -32,6 +32,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_romscan.c \
 	src/frontend/bbc_notice.c \
 	src/frontend/bbc_problems.c \
+	src/frontend/bbc_report.c \
 	src/frontend/bbc_board.c \
 	src/frontend/bbc_host.c \
 	src/frontend/bbc_addon.c \
@@ -308,9 +309,9 @@ notice: $(NOTICE_TEST_BIN)
 problems: $(PROBLEMS_TEST_BIN)
 	$(PROBLEMS_TEST_BIN)
 
-$(PROBLEMS_TEST_BIN): test/frontend/problems_test.c src/frontend/bbc_problems.c src/frontend/bbc_problems.h src/harness/format.c Makefile
+$(PROBLEMS_TEST_BIN): test/frontend/problems_test.c src/frontend/bbc_problems.c src/frontend/bbc_problems.h src/frontend/bbc_report.c src/frontend/bbc_report.h src/harness/format.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/harness $(CFLAGS) test/frontend/problems_test.c src/frontend/bbc_problems.c src/harness/format.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/harness $(CFLAGS) test/frontend/problems_test.c src/frontend/bbc_problems.c src/frontend/bbc_report.c src/harness/format.c -o $@ $(LDFLAGS)
 
 $(NOTICE_TEST_BIN): test/frontend/notice_test.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h Makefile
 	mkdir -p $(BUILD_DIR)

@@ -1465,6 +1465,14 @@ line instead of the screen; the serial port still gets everything.
 drawn, and when the live loop returns for a card with no live machine, so
 the runner's and any fatal error's text starts on a clean console.
 
+**Start-up problems.** `src/frontend/bbc_problems.c` holds a fixed list of
+problems found while reading `acorn.ini`, building the machine and loading
+images, each a code with a file, a line and a detail; the texts and fixes are
+in one table. `bbc_report.c` lays the list out as pages of the menu's grid.
+The live loop shows it before the machine runs: it times out when a machine
+exists and waits for a key when none does. A clean start adds nothing and
+draws nothing.
+
 **Notices.** Every message about what the machine and its surroundings are
 doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,
 `card`, `network`, `menu`, `timing`, `input`, `machine` and `error`. Each

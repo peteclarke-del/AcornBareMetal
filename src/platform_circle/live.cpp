@@ -12,6 +12,7 @@ extern "C" {
 #include "acorn_machine.h"
 #include "bbc_canvas.h"
 #include "bbc_config.h"
+#include "bbc_report.h"
 #include "bbc_cost.h"
 #include "bbc_speed.h"
 #include "bbc_fps.h"
@@ -112,6 +113,18 @@ static ctl_health_t s_health;
 static int s_menu_dirty;
 /* The keyboard overlay: the panel is drawn once over the stale picture. */
 static int s_overlay_open;
+
+/* The start-up problem report: a page of the menu's grid shown before the
+ * machine runs. With a machine it times out; without one it waits. */
+#define REPORT_SECONDS 15u
+static int s_report_open;
+static int s_report_dirty;
+static int s_report_screen_dirty;
+static size_t s_report_page;
+static size_t s_report_pages;
+static uint64_t s_report_until;
+static char s_report_text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
+static uint8_t s_report_cell[BBC_MENU_ROWS][BBC_MENU_COLS];
 static int s_overlay_remote_dirty;
 static char s_overlay_text[BBC_MENU_ROWS][BBC_MENU_COLS + 1];
 static uint8_t s_overlay_cell[BBC_MENU_ROWS][BBC_MENU_COLS];
@@ -2964,6 +2977,16 @@ static void remote_canvas(void)
 {
     int serving = bbc_remote_serving();
 
+    if (s_report_open) {
+        if (serving && (s_report_dirty || !s_was_serving)) {
+            bbc_canvas_panel(s_canvas, s_report_text, s_report_cell,
+                             canvas_glyph, &s_canvas_font);
+            bbc_remote_frame();
+            s_report_dirty = 0;
+        }
+        s_was_serving = serving;
+        return;
+    }
     if (s_overlay_open) {
         if (serving && (s_overlay_remote_dirty || !s_was_serving)) {
             bbc_canvas_panel(s_canvas, s_overlay_text, s_overlay_cell,
@@ -2995,10 +3018,13 @@ static void remote_canvas(void)
 static void menu_key(int key);
 static void open_overlay(void);
 static void close_overlay(void);
+static void report_key(void);
 
 static void toggle_menu(void)
 {
-    if (s_menu_open) {
+    if (s_report_open) {
+        report_key();
+    } else if (s_menu_open) {
         close_menu_request();
     } else {
         open_menu();
@@ -3044,6 +3070,11 @@ static void drain_remote(void)
             }
         } else if (bbc_keyhold_keysym(&s_hold, keysym, down)) {
             /* The key that closed the menu is still down. */
+        } else if (s_report_open) {
+            /* Any key moves the report on and is not passed to the machine. */
+            if (down) {
+                report_key();
+            }
         } else if (s_overlay_open) {
             /* Any key closes the overlay and is not passed on. */
             if (down) {
@@ -3484,6 +3515,14 @@ static void drain_keys(uint64_t now)
             fastfwd_cycle();
         }
         (void)bbc_pckbd_variant(&s_pckbd_seen, report.keys);
+        if (s_report_open) {
+            for (unsigned i = 0; i < 6u && s_report_open; i++) {
+                if (report.keys[i] > 1u && !has_usage(prev.keys, report.keys[i])) {
+                    report_key();
+                }
+            }
+            continue;
+        }
         if (s_overlay_open) {
             uint8_t held[6];
 
@@ -4107,6 +4146,48 @@ static void open_overlay(void)
     present_overlay_now();
 }
 
+static void report_draw(void)
+{
+    s_report_pages = bbc_report_layout(
+        s_report_text, s_report_cell, "Start-up problems", s_report_page,
+        s_machine != nullptr ? "Press any key to continue"
+                             : "Press any key to open the menu");
+    s_report_dirty = 1;
+    s_report_screen_dirty = 1;
+}
+
+/* Show the problems found while starting, if there are any. */
+static void report_open(void)
+{
+    if (bbc_problems_count() == 0u) {
+        return;
+    }
+    bbc_break_clear(&s_chord);
+    s_report_page = 0;
+    s_report_until = now_us() + (uint64_t)REPORT_SECONDS * 1000000u;
+    s_report_open = 1;
+    log_notice(BBC_NOTICE_MENU, "live: start-up report open");
+    report_draw();
+}
+
+/* A key, or the timeout: the next page, then the machine or the menu. */
+static void report_key(void)
+{
+    if (s_report_page + 1u < s_report_pages) {
+        s_report_page++;
+        s_report_until = now_us() + (uint64_t)REPORT_SECONDS * 1000000u;
+        report_draw();
+        return;
+    }
+    /* Keys still held are not pressed on the machine. */
+    s_usb_keys.modifiers = s_last_report.modifiers;
+    memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
+    s_report_open = 0;
+    s_menu_dirty = 1;
+    s_presenter.invalidate();
+    log_notice(BBC_NOTICE_MENU, "live: start-up report closed");
+}
+
 static void close_overlay(void)
 {
     hold_closing_keys();
@@ -4228,6 +4309,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     } else {
         open_menu();
     }
+    report_open();
 
     if (s_config.net.remote || s_config.control.on) {
         remote_apply();
@@ -4258,6 +4340,13 @@ void bbc_live_run(const bbc_live_devices &dev)
 #endif
 
     bbc_boot_end();
+    if (s_report_open) {
+        /* The owl and the network wait came first: time the report from here
+         * and draw it on the cleared screen. */
+        s_report_until = now_us() + (uint64_t)REPORT_SECONDS * 1000000u;
+        s_report_screen_dirty = 1;
+        s_report_dirty = 1;
+    }
     s_no_sound = sound == nullptr;
     next = now_us();
     stats_start = next;
@@ -4316,7 +4405,22 @@ void bbc_live_run(const bbc_live_devices &dev)
                 s_menu_dirty = 1;
             }
         }
-        if (s_menu_open) {
+        if (s_report_open && s_machine != nullptr && now_us() >= s_report_until) {
+            report_key();
+        }
+        if (s_report_open) {
+            /* The machine has not started: silent, with the report up. */
+            memset(s_field_audio, 0, 2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
+            audio = AUDIO_FIELD;
+            if (bbc_control_enabled()) {
+                bbc_control_tick();
+            }
+            remote_canvas();
+            if (s_report_screen_dirty && s_screen != nullptr) {
+                s_presenter.draw_panel(s_screen, s_report_text, s_report_cell, 1);
+                s_report_screen_dirty = 0;
+            }
+        } else if (s_menu_open) {
             /* The machine stands still and the sound is silent. */
             memset(s_field_audio, 0, 2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
             audio = AUDIO_FIELD;

@@ -53,6 +53,10 @@ Common to all four:
   held back on boards too slow to keep 50 Hz with them.
 - Second processors and 1 MHz bus devices are offered only where the board
   can still make every field; the Expansions page says what was left out.
+- Problems found at start-up (a line of `acorn.ini` not understood, a ROM or
+  image missing or the wrong size, an add-on that cannot be fitted) are listed
+  on screen and on the remote display with the file, the line and the fix. The
+  list waits for a key, or 15 seconds if the machine can still start.
 
 ## Planned
 
