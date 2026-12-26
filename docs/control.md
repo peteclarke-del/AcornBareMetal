@@ -81,7 +81,9 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `status` | State (`running` or `paused`), PC, field count. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |
 | `peek`, `poke` | Memory by space: `ram:`, `shadow:`, `andy:`, `hazel:`, `mos:`, `io:` (read only, no side effects), `romN:`, `@N:` (sideways slot N). |
-| `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run`, `wait [MS]` | Run control. |
+| `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
+| `trace on\|off`, `trace get [N]` | Record every executed instruction in a ring of 1024 (this arms the slower debug loop; keep it off otherwise). `get` returns the last N (up to 256), oldest first, as `PC A X Y S P ROM` hex lines. |
+| `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes. |
 | `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. |
