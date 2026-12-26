@@ -79,6 +79,7 @@ CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 SPEED_TEST_BIN := $(BUILD_DIR)/speed-test
 SCALE_TEST_BIN := $(BUILD_DIR)/scale-test
+LAYOUT_TEST_BIN := $(BUILD_DIR)/layout-test
 HOST_TEST_BIN := $(BUILD_DIR)/host-test
 COST_TEST_BIN := $(BUILD_DIR)/cost-test
 STATUS_TEST_BIN := $(BUILD_DIR)/status-test
@@ -180,7 +181,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale layout hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming elktext acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -203,7 +204,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps speed scale hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
+unit: video keymap keysym keychord canvas fps speed scale layout hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming elktext acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -239,6 +240,13 @@ canvas: $(CANVAS_TEST_BIN)
 $(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_canvas.h src/frontend/bbc_menu.h src/frontend/bbc_config.h src/emulator/bbc/bbc_video.c $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_statusbar.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c -o $@ $(LDFLAGS)
+
+layout: $(LAYOUT_TEST_BIN)
+	$(LAYOUT_TEST_BIN)
+
+$(LAYOUT_TEST_BIN): test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_layout.h src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_statusbar.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
 
 scale: $(SCALE_TEST_BIN)
 	$(SCALE_TEST_BIN)
