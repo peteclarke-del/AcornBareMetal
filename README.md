@@ -23,9 +23,11 @@ on real hardware; see [Supported boards](#supported-boards).
 | Sound | SN76489 | SN76489 | SN76489 | one channel |
 | Disc interface | 8271 (DFS, .ssd .dsd) | 1770 (.ssd .dsd) | 1770 (.ssd .dsd, ADFS .adf .adm .adl) | Plus 3 1770 (ADFS) |
 | MMFS (`BEEB.MMB`) | yes | yes | yes | with the AP5 |
-| Cassette | text capture images, 1200 and 300 baud | the same | the same | 1200 baud |
+| Cassette | UEF, CSW, WAV and text capture, 1200 and 300 baud; saves to UEF | the same | the same | the same at 1200 baud |
 | RAM options | 16 or 32 KB, sideways RAM boards | 64 KB or B+128, boards | built in, cartridges | RAM boards, Plus 1, cartridges |
 | Printer, user port, RS423 | yes | yes | yes | printer through the Plus 1 |
+| Tube second processor | 65C02, Z80, 6809, ARM2; needs a DFS ROM with the host code | the same | the same and 65C102, 80186; internal or external | 65C02, Z80, 6809, ARM2, with the AP5 and a Plus 1 ROM that has the host code |
+| 1 MHz bus | JIM RAM, BeebSID, Music 5000, ADFS hard disc | the same | the same | the same, behind the AP5 |
 
 Common to all four:
 
@@ -40,21 +42,24 @@ Common to all four:
 - A VNC remote display over Ethernet or Wi-Fi, with keyboard and pasted text.
 - A password-protected control port for debugging, a command line client and a
   VS Code debugger extension.
-- Picture size (4:3, whole numbers, stretch), scanlines, a frame rate counter
-  and on-screen notices, held back on boards too slow to keep 50 Hz with them.
+- Picture size (4:3, whole numbers, stretch), scanlines, a status bar of
+  drive, tape and card lights, a frame rate counter and on-screen notices,
+  held back on boards too slow to keep 50 Hz with them.
+- Second processors and 1 MHz bus devices are offered only where the board
+  can still make every field; the Expansions page says what was left out.
 
 ## Planned
 
 None of this exists yet.
 
-- UEF, CSW and WAV tape images.
 - The BBC's analogue ports, the AMX mouse and VideoNuLA.
-- Tube coprocessors and 1 MHz bus devices, based on PiTubeDirect and Pi1MHz.
-- Hard discs through Pi1MHz BeebSCSI, and real floppies through a USB
-  Greaseweazle.
+- The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors.
+- The BeebSCSI services port (VFS, LV-DOS volumes), and real floppies through
+  a USB Greaseweazle.
+- Saving tapes to CSW or WAV.
 - The Model A, Master Compact and Atom.
 - Blank discs created from the menu, and named configurations.
-- A status bar, and an overclock mode.
+- An overclock mode.
 - A "super Electron" beyond anything Acorn made.
 
 ## Quick start
@@ -92,10 +97,13 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
   protect. Changes reach the card about two seconds after the last write.
 - MMFS: a `BEEB.MMB` container under `software/mmc/` serves its discs
   through the user port. `tools/make_mmb.py` builds one from `.ssd` images.
-- Tapes: the Cassette tape row inserts an image from `software/tapes/`. Only
-  the project's own text capture format is read.
-- Display: Picture size and Scanlines on the Display and remote page. Rows the
-  board cannot hold are greyed with the reason.
+- Tapes: the Cassette tape row inserts a UEF, CSW or WAV image from
+  `software/tapes/`, rewinds or ejects it, or makes a blank UEF. `SAVE` and
+  `*SPOOL` append to the inserted UEF.
+- Expansions: the Expansions page fits a Tube second processor and 1 MHz bus
+  devices, and on the Electron the Plus 1, Plus 3, AP5 and RAM boards.
+- Display: Picture size, Scanlines and Status bar on the Display and remote
+  page. Rows the board cannot hold are greyed with the reason.
 - Keyboard: F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are BREAK, End is
   COPY, F11 or Alt+M opens the menu.
 
