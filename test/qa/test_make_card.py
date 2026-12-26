@@ -637,15 +637,25 @@ class KernelReuse(unittest.TestCase):
         self.kernel = root / "kernel8-rpi4.img"
         self.kernel.write_bytes(DRIVER_OUT)
         self.saved = (make_card.KERNEL_INPUTS, make_card.CIRCLE_INPUTS,
-                      dict(make_card.KERNEL_BUILT))
+                      dict(make_card.KERNEL_BUILT),
+                      dict(make_card.KERNEL_BUILT_NOWIFI))
         make_card.KERNEL_INPUTS = (str(self.source),)
         make_card.CIRCLE_INPUTS = ()
+        for board in make_card.KERNELS:
+            other = root / f"{board}.img"
+            other.write_bytes(DRIVER_OUT)
+            make_card.KERNEL_BUILT[board] = other
+            make_card.KERNEL_BUILT_NOWIFI[board] = other
         make_card.KERNEL_BUILT["pi4"] = self.kernel
+        make_card.KERNEL_BUILT_NOWIFI["pi4"] = self.kernel
 
     def tearDown(self):
-        (make_card.KERNEL_INPUTS, make_card.CIRCLE_INPUTS, built) = self.saved
+        (make_card.KERNEL_INPUTS, make_card.CIRCLE_INPUTS, built,
+         nowifi) = self.saved
         make_card.KERNEL_BUILT.clear()
         make_card.KERNEL_BUILT.update(built)
+        make_card.KERNEL_BUILT_NOWIFI.clear()
+        make_card.KERNEL_BUILT_NOWIFI.update(nowifi)
         self.tmp.cleanup()
 
     def age(self, path, seconds):
