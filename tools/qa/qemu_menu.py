@@ -57,6 +57,9 @@ SLOT_PICTURE = BUILD / "qemu-menu-slots.ppm"
 LIST_PICTURE = BUILD / "qemu-menu-insert.ppm"
 RAM_PICTURE = BUILD / "qemu-menu-ram.ppm"
 OVERLAY_PICTURE = BUILD / "qemu-menu-keys.ppm"
+ESC_BEFORE = BUILD / "qemu-esc-before.ppm"
+ESC_AFTER = BUILD / "qemu-esc-after.ppm"
+MMB_SHOT = BUILD / "qemu-menu-mmb.ppm"
 FAIL_PICTURE = BUILD / "qemu-menu-fail.ppm"
 BAR_BEFORE = BUILD / "qemu-bar-off.ppm"
 BAR_AFTER = BUILD / "qemu-bar-on.ppm"
@@ -250,6 +253,21 @@ def corner_pixels(path: pathlib.Path) -> int:
     return count
 
 
+def margin_pixels(path: pathlib.Path) -> int:
+    """Bright pixels in the top right 80 x 40 of the screen, outside the
+    picture on a 1280 x 720 screen, where the counter is drawn."""
+    data = path.read_bytes()
+    fields = data.split(None, 4)
+    width, height = int(fields[1]), int(fields[2])
+    pixels = data[len(data) - width * height * 3:]
+    count = 0
+    for y in range(0, 40):
+        for x in range(width - 80, width):
+            if max(pixels[(y * width + x) * 3:(y * width + x) * 3 + 3]) > 160:
+                count += 1
+    return count
+
+
 def title_bar_pixels(path: pathlib.Path) -> int:
     """Light pixels in the band where the overlay's title bar sits, 640
     pixels wide and centred, 56 rows down on a 720 line screen. The BASIC
@@ -267,6 +285,22 @@ def title_bar_pixels(path: pathlib.Path) -> int:
             if min(pixels[at:at + 3]) > 200:
                 count += 1
     return count
+
+
+def close_menu(machine: Machine, discard: bool = False) -> None:
+    """Close the menu from any page with F11. With a change waiting for a
+    reset the close asks first; F11 on the question keeps the change and
+    discard drops it."""
+    machine.key("f11")
+    try:
+        machine.wait_for("menu: close", timeout=3)
+    except RuntimeError:
+        if discard:
+            machine.key("down")
+            machine.key("ret")
+        else:
+            machine.key("f11")
+        machine.wait_for("menu: close")
 
 
 def open_page(machine: Machine, page: str) -> None:
@@ -318,23 +352,24 @@ def switch_on_fps(machine: Machine) -> None:
     """Turn the frame rate counter on from the menu and look for it."""
     machine.command(f'screendump "{FPS_BEFORE}"')
     time.sleep(1)
-    if corner_pixels(FPS_BEFORE) > 4:
+    if corner_pixels(FPS_BEFORE) > 4 or margin_pixels(FPS_BEFORE) > 4:
         raise RuntimeError("the top right is not empty before the counter")
     machine.key("f11")
     machine.wait_for("menu: open")
     open_page(machine, "display")
     machine.key("ret")
     machine.wait_for("live: frame rate counter on")
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    close_menu(machine)
     # The first reading comes a second after the machine runs again.
     time.sleep(3)
     machine.command(f'screendump "{FPS_AFTER}"')
     time.sleep(1)
-    found = corner_pixels(FPS_AFTER)
+    found = margin_pixels(FPS_AFTER)
     if found < 30:
         raise RuntimeError(f"no frame rate counter top right ({found} px)")
-    print(f"ok: frame rate counter top right ({found} px)")
+    if corner_pixels(FPS_AFTER) > 4:
+        raise RuntimeError("the frame rate counter is over the picture")
+    print(f"ok: frame rate counter in the top right margin ({found} px)")
 
 
 def change_notices(machine: Machine) -> None:
@@ -346,8 +381,7 @@ def change_notices(machine: Machine) -> None:
     machine.key("ret")
     machine.key("ret")
     machine.wait_for("live: notice levels changed")
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    close_menu(machine)
     print("ok: a notice level changed from the menu")
 
 
@@ -362,8 +396,7 @@ def check_joysticks(machine: Machine) -> None:
     time.sleep(1)
     machine.command(f'screendump "{JOY_PICTURE}"')
     machine.key("ret", 5)  # round the six sources to auto again
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    close_menu(machine)
     print("ok: the Joysticks page opened and a source changed")
 
 
@@ -389,6 +422,11 @@ def check_keyboard_overlay(machine: Machine) -> None:
     machine.key("spc")
     machine.wait_for("live: keyboard overlay closed")
     print("ok: Scroll Lock shows the keyboard and a key closes it")
+    machine.key("alt-k")
+    machine.wait_for("live: keyboard overlay open")
+    machine.key("alt-k")
+    machine.wait_for("live: keyboard overlay closed")
+    print("ok: Alt+K shows and hides the keyboard")
 
 
 def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
@@ -421,6 +459,13 @@ PICTURE_ROWS = (0, -32)
 DISPLAY_STATUS_ROW = 9
 
 
+def bar_ends(path: pathlib.Path) -> int:
+    """Light pixels at the two ends of the bar row. A notice sits in the
+    middle of its own row, so it is not counted."""
+    return (lit_pixels(path, BAR_ROWS, (0.25, 0.35)) +
+            lit_pixels(path, BAR_ROWS, (0.65, 0.75)))
+
+
 def snap(machine: Machine, path: pathlib.Path) -> None:
     machine.command(f'screendump "{path}"')
     time.sleep(1)
@@ -429,12 +474,12 @@ def snap(machine: Machine, path: pathlib.Path) -> None:
 def cycle_status_bar(machine: Machine, expect: str) -> None:
     machine.key("f11")
     machine.wait_for("menu: open")
+    time.sleep(1)  # keys sent while the menu is busy are dropped
     open_page(machine, "display")
     machine.key("down", DISPLAY_STATUS_ROW)
     machine.key("ret")
     machine.wait_for(f"live: status bar {expect}")
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    close_menu(machine)
 
 
 def check_status_bar(machine: Machine) -> None:
@@ -442,7 +487,7 @@ def check_status_bar(machine: Machine) -> None:
     Off. On shows the left and right ends of the row and keeps the picture;
     an idle machine hides the activity bar; Off clears it."""
     snap(machine, BAR_BEFORE)
-    if lit_pixels(BAR_BEFORE, BAR_ROWS) > 0:
+    if bar_ends(BAR_BEFORE) > 0:
         raise RuntimeError("the bottom rows are not empty before the bar")
     picture = lit_pixels(BAR_BEFORE, PICTURE_ROWS)
     if picture == 0:
@@ -463,16 +508,66 @@ def check_status_bar(machine: Machine) -> None:
     cycle_status_bar(machine, "on activity")
     time.sleep(6)
     snap(machine, BAR_AFTER)
-    if lit_pixels(BAR_AFTER, BAR_ROWS) > 0:
+    if bar_ends(BAR_AFTER) > 0:
         raise RuntimeError("the activity bar stays up on an idle machine")
     print("ok: the activity bar hides when idle")
 
     cycle_status_bar(machine, "off")
     time.sleep(2)
     snap(machine, BAR_AFTER)
-    if lit_pixels(BAR_AFTER, BAR_ROWS) > 0:
+    if bar_ends(BAR_AFTER) > 0:
         raise RuntimeError("the status bar stays up when off")
     print("ok: status bar off")
+
+
+def check_escape(machine: Machine, have_master: bool) -> None:
+    """Escape goes back one level and closes only from the main page; the
+    key that closes the menu does not reach the machine; a change waiting
+    for a reset makes the close ask."""
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    open_page(machine, "display")
+    machine.key("esc")
+    time.sleep(1.5)
+    if "menu: close" in SERIAL.read_bytes().decode("latin-1")[machine.seen:]:
+        raise RuntimeError("Escape on a page closed the whole menu")
+    close_menu(machine)
+    print("ok: Escape on a page goes back, it does not close the menu")
+
+    if have_master:
+        machine.key("f11")
+        machine.wait_for("menu: open")
+        open_page(machine, "machine")
+        machine.key("down", 2)
+        machine.key("ret")
+        machine.key("esc")
+        machine.key("esc")  # main page: the close asks
+        time.sleep(1.5)
+        if "menu: close" in SERIAL.read_bytes().decode("latin-1")[machine.seen:]:
+            raise RuntimeError("closing dropped a waiting machine change")
+        machine.key("down")  # the cursor starts on Keep; Discard is next
+        machine.key("ret")
+        machine.wait_for("menu: close")
+        print("ok: a waiting machine change makes the close ask first")
+
+    machine.type("10 GOTO 10\n")
+    machine.type("RUN\n")
+    time.sleep(2)
+    snap(machine, ESC_BEFORE)
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    time.sleep(2)
+    snap(machine, ESC_AFTER)
+    before = lit_pixels(ESC_BEFORE, PICTURE_ROWS)
+    after = lit_pixels(ESC_AFTER, PICTURE_ROWS)
+    machine.key("esc")  # ends the program
+    time.sleep(1)
+    if after > before + 100:
+        raise RuntimeError(f"Escape that closed the menu reached the "
+                           f"machine ({before} -> {after} px)")
+    print("ok: the key that closes the menu does not reach the machine")
 
 
 def count_breaks() -> int:
@@ -524,13 +619,20 @@ def mount_mmb(machine: Machine) -> None:
     machine.wait_for(f"live: {MMB} on the MMC card")
     machine.wait_for("menu: apply, BBC Model B running")
     machine.wait_for("menu: close")
-    time.sleep(3)
+    # The apply restarts the machine; a loaded host can take a minute to
+    # reach the banner, so wait for text before typing.
+    for _ in range(60):
+        time.sleep(5)
+        snap(machine, MMB_SHOT)
+        if lit_pixels(MMB_SHOT, PICTURE_ROWS, (0.1, 0.9)) > 100:
+            break
+    time.sleep(5)
     machine.type('OSCLI"MMFS"\n')
-    time.sleep(3)
+    time.sleep(10)
     machine.type('OSCLI"DIN 0"\n')
-    time.sleep(2)
+    time.sleep(8)
     machine.type('SAVE "Y"\n')
-    machine.wait_for(f"live: {MMB} saved", timeout=60)
+    machine.wait_for(f"live: {MMB} saved", timeout=240)
 
 
 def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
@@ -544,6 +646,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     check_keyboard_overlay(machine)
     check_status_bar(machine)
     check_menu_keys(machine)
+    check_escape(machine, have_master)
 
     machine.key("f11")
     machine.wait_for("menu: open")
@@ -562,8 +665,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.key("ret")
     time.sleep(1)
     machine.command(f'screendump "{RAM_PICTURE}"')
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    close_menu(machine)
     machine.key("f11")
     machine.wait_for("menu: open")
     # Drive 0's Attach row, then the DISCS folder, past "..", to the disc.
@@ -574,8 +676,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.key("down")
     machine.key("ret")
     machine.wait_for(f"live: {DISC} in drive 0")
-    machine.key("esc")
-    machine.wait_for("menu: close")
+    close_menu(machine)
 
     machine.type('SAVE "X"\n')
     machine.wait_for(f"live: {DISC} saved", timeout=60)
@@ -591,8 +692,9 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.key("ret")  # dismisses the message box
 
     if have_mmfs:
-        machine.key("esc")
-        machine.wait_for("menu: close")
+        # The test ROM is saved; it has no service entry and would stop the
+        # machine at the apply that follows, so the waiting slot is dropped.
+        close_menu(machine, discard=True)
         mount_mmb(machine)
         machine.key("f11")
         machine.wait_for("menu: open")
