@@ -129,17 +129,19 @@ to take when the network did not come up.
 ## Developing for it
 
 A control port on 6500 (off by default, password of at least 8 characters)
-stops, steps and inspects the running machine, moves files on the card and
-loads or reads back BBC BASIC as text. Two clients use it:
+stops, steps and inspects the running machine, searches and saves memory,
+traces instructions, moves files on the card, loads or reads back BBC BASIC as
+text, and resets the machine and changes its discs and tape. Two clients use
+it:
 
 - `tools/acorn_remote.py`, a command line client built on `tools/acorn_ctl.py`;
-- the VS Code debugger in `tools/vscode-debug`, with breakpoints, stepping and
-  registers.
+- the VS Code debugger in `tools/vscode-debug`, with breakpoints, stepping,
+  registers, BeebAsm and ld65 symbols, and a `launch` that sends a build and
+  runs it.
 
-`tools/make_card.py --control-password-file FILE --control-firmware` builds a
-development card: a client may replace the kernels and restart the board, so a
-new build is tried without taking the card out. The protocol is in
-[docs/control.md](docs/control.md) and the workflow in
+A development card, built with `make_card.py --control-password-file FILE
+--control-firmware`, also takes new kernels and a `reboot` over the port. The
+protocol is in [docs/control.md](docs/control.md) and the workflow in
 [docs/development.md](docs/development.md).
 
 ## Supported boards
@@ -184,8 +186,10 @@ Host builds need a C17 compiler and Python 3; the Pi kernels need an
 
 ```sh
 make unit            # unit tests
+make fixtures        # open test ROMs, then:
 make scenarios       # machine scenarios on the host
 make test-qa         # Python tests for the runner and the card tools
+make tsan            # the threaded Tube and bus tests under ThreadSanitizer
 make pi-kernels      # kernels for the Pi 3B+, Pi 4 and Pi 5/500
 make qemu-menu       # drive the menu in the Pi image under QEMU
 ```
