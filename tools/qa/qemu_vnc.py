@@ -41,6 +41,7 @@ MENU_PAPER = 0x000000
 F11 = 0xFFC8
 ESCAPE = 0xFF1B
 SCROLL_LOCK = 0xFF14
+ALT_L = 0xFFE9
 
 
 def descendants(root: int) -> list[int]:
@@ -253,6 +254,17 @@ def drive(machine: Machine, port: int) -> None:
         client.tap(ord("a"))
         machine.wait_for("keyboard overlay closed")
         wait_screen(client, "yellow after the keyboard",
+                    lambda c: share(c, YELLOW) > 0.8)
+        # Alt+K shows it on keyboards with no Scroll Lock; a key closes it.
+        client.key(ALT_L, True)
+        client.tap(ord("k"))
+        client.key(ALT_L, False)
+        machine.wait_for("keyboard overlay open")
+        wait_screen(client, "the keyboard from Alt+K",
+                    lambda c: share(c, MENU_PAPER) > 0.05)
+        client.tap(ord("a"))
+        machine.wait_for("keyboard overlay closed")
+        wait_screen(client, "yellow after Alt+K",
                     lambda c: share(c, YELLOW) > 0.8)
         # A stranger with the wrong password, or none, does not drop the
         # connected viewer.
