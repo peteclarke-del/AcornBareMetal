@@ -18,6 +18,12 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   disc insert DRIVE PATH [ro] | disc eject DRIVE | disc protect DRIVE on|off
   tape insert PATH | tape eject | tape rewind
   basic get [FILE] [--lines A-B] [--raw] | basic new | basic run
+  type TEXT                 type a line, then Return
+  health                    the 5-second figures and the build id
+  screen shot [frame|display] [ppm|png] [FILE] | screen text
+  wait text STRING MS | wait pc ADDR MS | wait fields N [MS] | wait idle [MS]
+  menu state | menu open | menu close | menu key NAME...
+  config get KEY | config set KEY VALUE | config list [PREFIX] | config apply
 """
 
 from __future__ import annotations
@@ -179,8 +185,86 @@ def run_media(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
     print(ctl.command(command, *words))
 
 
+def run_wait(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    kind = args[0] if args else ""
+    if kind == "text" and len(args) == 3:
+        ctl.wait_text(args[1], int(args[2]))
+    elif kind == "pc" and len(args) == 3:
+        ctl.wait_pc(int(args[1], 16), int(args[2]))
+    elif kind == "fields" and len(args) in (2, 3):
+        ctl.wait_fields(int(args[1]), int(args[2]) if len(args) == 3 else 5000)
+    elif kind == "idle" and len(args) in (1, 2):
+        ctl.wait_idle(int(args[1]) if len(args) == 2 else 5000)
+    else:
+        raise acorn_ctl.CtlError(2, "wait text S MS|pc ADDR MS|fields N [MS]|idle [MS]")
+    print("ok")
+
+
+def run_screen(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    if args[:1] == ["text"]:
+        sys.stdout.write(ctl.screen_text() + "\n")
+        return
+    if args[:1] != ["shot"]:
+        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|text")
+    words = [a for a in args[1:] if a in ("frame", "display", "ppm", "png")]
+    files = [a for a in args[1:] if a not in words]
+    which = next((w for w in words if w in ("frame", "display")), "frame")
+    fmt = next((w for w in words if w in ("ppm", "png")), "ppm")
+    if len(files) > 1:
+        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]")
+    image = ctl.screen_shot(which, fmt)
+    if files:
+        pathlib.Path(files[0]).write_bytes(image)
+    else:
+        sys.stdout.buffer.write(image)
+
+
+def run_menu(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    if args[:1] != ["state"]:
+        print(ctl.command("menu", *args))
+        return
+    state = ctl.menu_state()
+    if not state["open"]:
+        print("menu closed")
+        return
+    print(f"{state['title']}  (row {state['cursor']} of {state['count']})")
+    for index, flags, label, value in state["rows"]:  # type: ignore[misc]
+        print(f"{index:3} {flags:3} {label}  {value}")
+
+
+def run_config(ctl: acorn_ctl.Client, args: list[str]) -> None:
+    sub = args[0] if args else ""
+    if sub == "get" and len(args) == 2:
+        print(ctl.config_get(args[1]))
+    elif sub == "set" and len(args) == 3:
+        ctl.config_set(args[1], args[2])
+        print("ok")
+    elif sub == "list" and len(args) <= 2:
+        for key, value in ctl.config_list(*args[1:]).items():
+            print(f"{key}={value}")
+    elif sub == "apply" and len(args) == 1:
+        ctl.config_apply()
+        print("ok")
+    else:
+        raise acorn_ctl.CtlError(2, "config get KEY|set KEY VALUE|list [PREFIX]|apply")
+
+
 def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
-    if command in SIMPLE:
+    if command == "wait" and args[:1] in (["text"], ["pc"], ["fields"], ["idle"]):
+        run_wait(ctl, args)
+    elif command == "type" and len(args) >= 1:
+        ctl.type_text(" ".join(args))
+        print("ok")
+    elif command == "health":
+        for key, value in ctl.health().items():
+            print(f"{key}={value}")
+    elif command == "screen":
+        run_screen(ctl, args)
+    elif command == "menu":
+        run_menu(ctl, args)
+    elif command == "config":
+        run_config(ctl, args)
+    elif command in SIMPLE:
         print(ctl.command(command, *args))
     elif command in ("step", "wait", "eval", "reg", "key", "poke", "bp",
                      "watch", "mv", "rm", "mkdir", "rmdir", "crc"):

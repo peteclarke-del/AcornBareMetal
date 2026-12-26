@@ -54,6 +54,13 @@ tools/acorn_remote.py machine info
 tools/acorn_remote.py pause
 tools/acorn_remote.py basic put game.bas --run
 tools/acorn_remote.py basic get game.bas
+tools/acorn_remote.py type 'PRINT 6*7'
+tools/acorn_remote.py wait text 42 2000
+tools/acorn_remote.py screen text
+tools/acorn_remote.py screen shot png frame.png
+tools/acorn_remote.py menu state
+tools/acorn_remote.py config set picture whole
+tools/acorn_remote.py health
 ```
 
 `sync` sends the files under a local folder that differ in size or CRC from

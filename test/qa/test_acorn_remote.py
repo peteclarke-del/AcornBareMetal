@@ -55,6 +55,34 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("err 11", r.stderr)
 
+    def test_type_screen_menu_config(self) -> None:
+        self.assertEqual(self.cli("pause").stdout.strip(), "ok")
+        r = self.cli("type", 'PRINT "HI"')
+        self.assertEqual(r.stdout.strip(), "ok", r.stderr)
+        self.assertEqual(self.cli("poke", "FE20", "4B").returncode, 0)
+        self.assertEqual(self.cli("poke", "7C00", "48454C4C4F").returncode, 0)
+        self.assertEqual(self.cli("screen", "text").stdout.split("\n")[0], "HELLO")
+        self.assertEqual(self.cli("wait", "text", "HELLO", "500").stdout.strip(), "ok")
+        r = self.cli("wait", "text", "NOPE", "100")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("err 14", r.stderr)
+        with acorn_ctl.connect("127.0.0.1", self.port, "swordfish1") as c:
+            for reg, val in enumerate((127, 80, 98, 0x28, 38, 0, 32, 34, 1, 7)):
+                c.poke("FE00", bytes([reg]))
+                c.poke("FE01", bytes([val]))
+            c.poke("FE20", bytes([0x9C]))
+        out = self.root / "shot.png"
+        self.assertEqual(self.cli("screen", "shot", "png", str(out)).returncode, 0)
+        self.assertEqual(out.read_bytes()[:4], b"\x89PNG")
+        self.assertIn("fields=", self.cli("health").stdout)
+        self.assertEqual(self.cli("config", "set", "picture", "whole").stdout.strip(), "ok")
+        self.assertEqual(self.cli("config", "get", "picture").stdout.strip(), "whole")
+        r = self.cli("config", "set", "control_password", "x")
+        self.assertEqual(r.returncode, 1)
+        r = self.cli("menu", "state")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("err 13", r.stderr)
+
     def test_run_control(self) -> None:
         self.assertIn("state=running", self.cli("status").stdout)
         self.assertEqual(self.cli("pause").stdout.strip(), "ok")
