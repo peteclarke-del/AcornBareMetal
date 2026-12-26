@@ -38,7 +38,7 @@ HARNESS_SOURCES := \
 	src/emulator/electron/elk_timing.c \
 	src/emulator/shared/acorn_text.c \
 	src/emulator/electron/elk_keys.c \
-	src/emulator/bbc/bbc_machine.c src/emulator/shared/acorn_text.c \
+	src/emulator/bbc/bbc_machine.c \
 	src/emulator/bbc/bbc_rtc.c \
 	src/emulator/bbc/bbc_sound.c \
 	src/emulator/bbc/bbc_cassette.c \
