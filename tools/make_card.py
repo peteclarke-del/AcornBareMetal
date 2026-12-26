@@ -103,6 +103,7 @@ DISC_FOLDER = f"{SOFTWARE}/discs"
 TAPE_FOLDER = f"{SOFTWARE}/tapes"
 MMB_CARD_PATH = f"{SOFTWARE}/mmc/BEEB.MMB"
 CARD_README = ROOT / "tools" / "card_readme.txt"
+PLAN9_LICENCE = ROOT / "tools" / "licence_plan9.txt"
 MMB_DEFAULT = ROOT / "mmc" / "BEEB.MMB"
 # Board, image name on the card, where the build leaves it.
 KERNELS = {
@@ -895,6 +896,7 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         files.append((ROM_INDEX_FILE, index))
 
     files.append(("README.txt", CARD_README.read_bytes()))
+    files.append(("firmware/LICENCE.plan9", PLAN9_LICENCE.read_bytes()))
     for folder, what in ((DISC_FOLDER, "disc images"), (TAPE_FOLDER, "tapes")):
         files.append((f"{folder}/README.TXT",
                       f"Put your {what} here.\r\n".encode()))

@@ -76,25 +76,40 @@ from the repository's `debian/copyright`, beside the firmware. The NVRAM
 
 The Wi-Fi link uses Circle's `addon/wlan` and its `hostap` submodule
 (rsta2/hostap, a port of wpa_supplicant and hostapd, BSD licensed, copyright
-Jouni Malinen and contributors). The chip driver in `addon/wlan`
-(`ether4330.c`, `emmc.c` and their headers) is Plan 9 code under Circle's
-`addon/wlan/Plan9License`, which grants GPL version 2 only or the Lucent
-Public License 1.02. GPL version 2 only does not combine with this project's
-GPL version 3 in a distributed binary.
+Jouni Malinen and contributors). Every Pi kernel includes them.
 
-Kernels that include the driver (`make pi-kernels`, and `tools/make_card.py
---with wifi` or the installer's Wi-Fi kernel) are for building and running a
-card yourself, and are not to be shared. They are always built on the user's
-machine from this source tree; no prebuilt kernel with the driver is hosted or
-fetched. Kernels to share are built without it: `make release-kernels`, or
-`tools/make_card.py` without `--with wifi`. Both check the result for the
-driver's symbols and for the marker every kernel carries, and
-`tools/check_wifi_driver.py --expect in` checks a locally built Wi-Fi kernel
-before it goes on the card.
+The chip driver in `addon/wlan` (`ether4330.c`, `emmc.c` and their headers)
+is Plan 9 code. It is in the 9legacy version of Plan 9, mirrored at
+`https://github.com/0intro/9legacy` (`sys/src/9/bcm/ether4330.c` and
+`emmc.c`, commit `2d5f3e142ab5d86ef7a353050af6bd9a7e9f0a88`), which is under
+the MIT licence below. The driver's author confirmed on 2026-12-25 that it is
+available on those terms. MIT combines with this project's GPL version 3.
+Circle's copies carry its author's porting changes and are part of Circle,
+which is GPL version 3 or later.
 
-The driver's author has been asked to relicense it. His answer is not
-recorded here, so no shared kernel contains the driver. When permission is
-recorded in this file, this section says on what terms.
+> Copyright 2021 Plan 9 Foundation
+>
+> Permission is hereby granted, free of charge, to any person obtaining
+> a copy of this software and associated documentation files (the
+> "Software"), to deal in the Software without restriction, including
+> without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to
+> permit persons to whom the Software is furnished to do so, subject to
+> the following conditions:
+>
+> The above copyright notice and this permission notice shall be
+> included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+> EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+> IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+> TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The card carries this text as `firmware/LICENCE.plan9`
+(`tools/licence_plan9.txt`).
 
 ## MMFS for the MasterSD
 

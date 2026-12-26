@@ -790,6 +790,18 @@ class Image(unittest.TestCase):
     WIFI = ["--wifi-ssid", "net", "--wifi-pass", "password1",
             "--wifi-country", "GB"]
 
+    def test_the_driver_licence_is_always_on_the_card(self):
+        found = self.wifi_card()
+        self.assertIsNone(found["config/wpa_supplicant.conf"])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.build(pathlib.Path(tmp))
+            volume = fat_image.FatVolume(pathlib.Path(tmp) / "card.img")
+            try:
+                text = volume.read_file("firmware/LICENCE.plan9")
+            finally:
+                volume.close()
+        self.assertIn(b"Plan 9 Foundation", text)
+
     def test_wifi_files_reach_the_card(self):
         found = self.wifi_card(*self.WIFI)
         self.assertTrue(all(v is not None for v in found.values()), found)

@@ -17,7 +17,8 @@ Where things are on this card:
     mmc/       The MMB container (BEEB.MMB) for the MMC card.
   config/      acorn.ini, the saved settings.
   nvram/       Battery-backed RAM kept between runs.
-  firmware/    Wi-Fi firmware, when the card has the driver.
+  firmware/    Wi-Fi chip firmware with its licences, and the licence of
+               the Wi-Fi driver in the kernels (LICENCE.plan9).
 
 The root holds only what the Pi needs to start: its firmware, the kernels,
 config.txt, cmdline.txt and this file.
