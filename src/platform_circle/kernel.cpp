@@ -944,6 +944,7 @@ static volatile int s_mc_work[4];
 static volatile uint64_t s_mc_time[4];
 static volatile uint64_t s_core_slept[4]; /* counter ticks inside WFI */
 static volatile uint64_t s_core_wakes[4]; /* WFI returns */
+static volatile uint64_t s_core_since[4]; /* counter at the start of the sleep in progress, else 0 */
 static volatile unsigned s_core_workers[4]; /* active workers per core */
 static volatile unsigned s_core_wake[4];    /* a wake was sent since the core last slept */
 static volatile uint64_t s_core_busy[4];  /* passes where a worker had work */
@@ -1030,6 +1031,7 @@ public:
                 if (__atomic_load_n(&s_core_wake[nCore], __ATOMIC_ACQUIRE) == 0 &&
                     AtomicGet(&s_mc_go) == 0) {
                     asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
+                    __atomic_store_n(&s_core_since[nCore], before, __ATOMIC_RELEASE);
                     asm volatile("wfi" ::: "memory");
                     asm volatile("mrs %0, CNTVCT_EL0" : "=r"(after));
                     slept = 1;
@@ -1042,6 +1044,7 @@ public:
                     __atomic_store_n(&s_core_slept[nCore],
                                      s_core_slept[nCore] + (after - before),
                                      __ATOMIC_RELAXED);
+                    __atomic_store_n(&s_core_since[nCore], 0u, __ATOMIC_RELEASE);
                 }
             }
         }
@@ -1069,9 +1072,27 @@ extern "C" unsigned bbc_circle_core_idle_percent(unsigned core,
     if (core == 0u || core >= 4u || window_us == 0u) {
         return 0;
     }
-    slept = __atomic_load_n(&s_core_slept[core], __ATOMIC_RELAXED);
-    part = slept - s_core_taken[core];
-    s_core_taken[core] = slept;
+    /* A core parked since before the window has not added that sleep yet:
+     * count the part of it that has passed. */
+    for (;;) {
+        uint64_t since = __atomic_load_n(&s_core_since[core], __ATOMIC_ACQUIRE);
+        uint64_t now;
+
+        slept = __atomic_load_n(&s_core_slept[core], __ATOMIC_RELAXED);
+        asm volatile("mrs %0, CNTVCT_EL0" : "=r"(now));
+        if (since == __atomic_load_n(&s_core_since[core], __ATOMIC_ACQUIRE)) {
+            if (since != 0u && now > since) {
+                slept += now - since;
+            }
+            break;
+        }
+    }
+    /* A sleep counted in progress can end a little earlier than it was
+     * counted: never go backwards. */
+    part = slept > s_core_taken[core] ? slept - s_core_taken[core] : 0u;
+    if (slept > s_core_taken[core]) {
+        s_core_taken[core] = slept;
+    }
     return bbc_idle_ticks_percent(part, window_us * s_counter_hz / 1000000ull);
 #else
     (void)core;
