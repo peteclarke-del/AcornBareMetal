@@ -1232,6 +1232,7 @@ const tape_src_t *bbc_machine_tape(const bbc_machine_t *machine)
 
 static void start_cpu(bbc_machine_t *m)
 {
+    m->wait = 0u;
     uint16_t entry = 0x8100u;
     int slot = m->language_slot;
 
@@ -1547,6 +1548,7 @@ int bbc_machine_set_reg(bbc_machine_t *m, int reg, uint16_t value)
     case ACORN_REG_PC:
         /* Restart the fetch at the new address. */
         m->tick = qe6502_goto(&m->cpu, value);
+        m->wait = 0u;
         break;
     default: return -1;
     }
