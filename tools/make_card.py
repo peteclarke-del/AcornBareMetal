@@ -33,7 +33,7 @@ Usage:
       [--roms DIR] [--rom OS12.ROM=PATH] [--rom-tree DIR | --no-rom-tree]
       [--asset-index FILE]
       [--machine modelb|bplus|master128|electron] [--remote on|off]
-      [--status-bar off|on|activity]
+      [--status-bar off|on|activity] [--fan-pin GPIO [--fan-on C --fan-off C]]
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
@@ -554,6 +554,7 @@ def check_settings(args: argparse.Namespace) -> None:
         raise CardError("--control-firmware needs --control-password-file")
     if args.net_wait is not None and not 1 <= args.net_wait <= 120:
         raise CardError("--net-wait must be 1 to 120 seconds")
+    check_fan(args)
     if args.hostname is not None and not re.fullmatch(
             r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,30})", args.hostname):
         raise CardError("--hostname must be letters, digits and hyphens, "
@@ -571,6 +572,27 @@ def check_settings(args: argparse.Namespace) -> None:
                                 or args.link == "wifi"):
         raise CardError("--no-wifi-driver cannot be used with the Wi-Fi "
                         "options")
+
+
+# Header pins a fan may use on a Pi 3 or Pi 4, and the Pi 5 fan header. The
+# firmware's own list is in src/frontend/bbc_fan.c.
+FAN_PINS = (4, 5, 6, 12, 13, 14, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 45)
+
+
+def check_fan(args: argparse.Namespace) -> None:
+    """Refuse a fan pin or temperatures the machine would ignore."""
+    if args.fan_pin is None:
+        if args.fan_on is not None or args.fan_off is not None:
+            raise CardError("--fan-on and --fan-off need --fan-pin")
+        return
+    if args.fan_pin not in FAN_PINS:
+        raise CardError("--fan-pin must be one of "
+                        + ", ".join(str(p) for p in FAN_PINS)
+                        + " (GPIO numbers, not header positions)")
+    on = 60 if args.fan_on is None else args.fan_on
+    off = 50 if args.fan_off is None else args.fan_off
+    if not 30 <= off < on <= 85:
+        raise CardError("--fan-off must be below --fan-on, both 30 to 85 C")
 
 
 def check_wifi(args: argparse.Namespace) -> None:
@@ -734,6 +756,12 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"remote_password = {args.remote_password}")
     if args.status_bar:
         lines.append(f"statusbar = {args.status_bar}")
+    if args.fan_pin is not None:
+        lines.append(f"fan_pin = {args.fan_pin}")
+        if args.fan_on is not None:
+            lines.append(f"fan_on = {args.fan_on}")
+        if args.fan_off is not None:
+            lines.append(f"fan_off = {args.fan_off}")
     if args.hostname:
         lines.append(f"hostname = {args.hostname}")
     if args.link:
@@ -759,7 +787,7 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
 
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
-                or args.status_bar or args.hostname or args.link or args.ip or args.netmask or args.gateway
+                or args.status_bar or args.fan_pin is not None or args.hostname or args.link or args.ip or args.netmask or args.gateway
                 or args.dns or args.net_wait is not None
                 or args.control_password_file is not None)
 
@@ -1183,6 +1211,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--control-firmware", action="store_true",
                    help="let the control port replace the kernels and boot "
                    "files and restart the board, for a development card")
+    p.add_argument("--fan-pin", type=int, metavar="GPIO",
+                   help="switch a cooling fan with this GPIO pin (BCM "
+                   "number; 14 is the official Pi 4 case fan and turns the "
+                   "serial log off; 45 on a Pi 5)")
+    p.add_argument("--fan-on", type=int, metavar="C",
+                   help="fan starts at this SoC temperature (default 60)")
+    p.add_argument("--fan-off", type=int, metavar="C",
+                   help="fan stops at this temperature (default 50)")
     p.add_argument("--net-wait", nargs="?", const=20, type=int,
                    metavar="SECONDS", help="hold the machine's start until "
                    "the network is up, or give up after SECONDS (1 to 120, "

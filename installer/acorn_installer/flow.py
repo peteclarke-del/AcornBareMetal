@@ -29,7 +29,7 @@ TITLES = {
 
 # Which problems (the keys of settings.problems) belong to which page.
 OWNS = {
-    "machine": ("machine",),
+    "machine": ("machine", "fan"),
     "remote": ("password", "hostname"),
     "network": ("wifi",),
     "contents": ("rom_tree", "mmb", "built"),
@@ -78,6 +78,8 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
     shown."""
     rows = [("Machine", MACHINE_NAMES.get(s.machine or "", s.machine or ""))]
     rows.append(("Status bar", STATUS_BAR_NAMES.get(s.status_bar, s.status_bar)))
+    if s.fan_pin.strip():
+        rows.append(("Cooling fan", f"GPIO {s.fan_pin.strip()}"))
     if s.remote:
         rows.append(("Remote display",
                      f"on, host {s.hostname or 'acorn'}, "

@@ -314,6 +314,22 @@ class Config(unittest.TestCase):
             "drive0 = DISCS/A.SSD", "remote = on", "remote_password = pw",
             "hostname = beeb", "ip = 10.0.0.5", "dns = 10.0.0.1"])
 
+    def test_fan(self):
+        text = make_card.generate_config(self.args("--fan-pin", "14"), {})
+        self.assertIn("fan_pin = 14", text.splitlines())
+        self.assertNotIn("fan_on", text)
+        text = make_card.generate_config(
+            self.args("--fan-pin", "4", "--fan-on", "65", "--fan-off", "55"), {})
+        self.assertIn("fan_on = 65", text.splitlines())
+        self.assertIn("fan_off = 55", text.splitlines())
+        self.assertTrue(make_card.wants_config(self.args("--fan-pin", "4"), {}))
+        self.assertNotIn("fan_", make_card.generate_config(self.args(), {}))
+        for argv in (("--fan-pin", "2"), ("--fan-pin", "15"),
+                     ("--fan-on", "60"), ("--fan-pin", "4", "--fan-off", "70"),
+                     ("--fan-pin", "4", "--fan-on", "90")):
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(self.args(*argv))
+
     def test_net_wait(self):
         text = make_card.generate_config(self.args("--net-wait"), {})
         self.assertIn("net_wait = on", text.splitlines())

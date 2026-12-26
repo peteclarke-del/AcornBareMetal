@@ -34,6 +34,7 @@ STATUS_BAR_NAMES = {
 class Settings:
     machine: str | None = None
     status_bar: str = "off"
+    fan_pin: str = ""
     remote: bool = True
     password: str = ""
     hostname: str = "acorn"
@@ -67,6 +68,8 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
         argv += ["--machine", s.machine]
     if s.status_bar != "off":
         argv += ["--status-bar", s.status_bar]
+    if s.fan_pin.strip():
+        argv += ["--fan-pin", s.fan_pin.strip()]
     argv += ["--remote", "on" if s.remote else "off"]
     if s.remote:
         if s.password and password_file is not None:
@@ -134,12 +137,16 @@ def _plain(message: str) -> str:
 
 def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     """Field name -> what is wrong with it. Empty when the settings can be
-    built. The keys are machine, password, hostname, wifi, rom_tree, mmb,
+    built. The keys are machine, fan, password, hostname, wifi, rom_tree, mmb,
     target."""
     found: dict[str, str] = {}
     if s.machine not in machines:
         found["machine"] = ("no machine has its ROMs" if not machines
                             else "choose a machine whose ROMs are present")
+    pin = s.fan_pin.strip()
+    if pin and not (pin.isdigit() and int(pin) in make_card.FAN_PINS):
+        found["fan"] = ("the fan pin is a GPIO number: "
+                        + ", ".join(str(p) for p in make_card.FAN_PINS))
     if s.remote:
         probe = make_card.parse_args([])
         probe.remote_password = s.password or None

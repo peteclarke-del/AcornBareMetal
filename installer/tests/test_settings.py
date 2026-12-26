@@ -53,6 +53,14 @@ class Argv(unittest.TestCase):
             self.assertEqual(flag(argv, "--status-bar"), choice)
             self.assertEqual(make_card.parse_args(argv).status_bar, choice)
 
+    def test_fan_pin_reaches_make_card(self) -> None:
+        self.assertNotIn("--fan-pin", to_argv(good()))
+        argv = to_argv(good(fan_pin=" 14 "))
+        self.assertEqual(make_card.parse_args(argv).fan_pin, 14)
+        self.assertNotIn("fan", problems(good(fan_pin="14"), MACHINES))
+        for bad in ("2", "x", "15"):
+            self.assertIn("fan", problems(good(fan_pin=bad), MACHINES))
+
     def test_remote_password_goes_in_a_file_not_the_arguments(self) -> None:
         s = good()
         with password_file(s) as path:

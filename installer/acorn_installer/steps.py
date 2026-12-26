@@ -151,6 +151,11 @@ class MachinePage(StepPage):
         self.status_row.connect("notify::selected", self.changed)
         screen.add(self.status_row)
         self.add(screen)
+        cooling = Adw.PreferencesGroup(title="Cooling")
+        self.fan_row = Adw.EntryRow(title="Fan GPIO pin, blank for none")
+        self.fan_row.connect("changed", self.changed)
+        cooling.add(self.fan_row)
+        self.add(cooling)
 
     def sync_from_settings(self) -> None:
         was, self._loading = self._loading, True
@@ -160,6 +165,7 @@ class MachinePage(StepPage):
         if self.settings.status_bar in self.status_choices:
             self.status_row.set_selected(
                 self.status_choices.index(self.settings.status_bar))
+        self.fan_row.set_text(self.settings.fan_pin)
         self._loading = was
 
     def read_widgets(self) -> None:
@@ -168,6 +174,7 @@ class MachinePage(StepPage):
                 self.settings.machine = machine
         self.settings.status_bar = self.status_choices[
             self.status_row.get_selected()]
+        self.settings.fan_pin = self.fan_row.get_text().strip()
 
 
 class RemotePage(StepPage):
