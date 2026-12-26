@@ -274,7 +274,9 @@ static bbc_vidlog_t *log_start(uint8_t ula_control)
     bbc_crtc_t *c = &l->model;
 
     memset(l, 0, sizeof(*l));
-    crtc[0] = 127;
+    if (crtc[0] == 0u) {
+        crtc[0] = 127;
+    }
     if (crtc[4] == 0u) {
         crtc[4] = 4;
     }
@@ -551,6 +553,81 @@ static void test_log_shadow(void)
     CHECK(pixel(0, 8) == 0 && pixel(639, 15) == 0, "shadow RAM after it");
 }
 
+/* A teletext picture: 64 characters of 2 us in 128 cycles, 25 rows of ten
+ * scan lines (R9 18 with interlace sync and video), each scan line carrying
+ * two virtual lines. */
+static void teletext_log_setup(void)
+{
+    teletext_setup();
+    crtc[0] = 63;
+    crtc[4] = 30;
+    crtc[7] = 27;
+    crtc[8] = 3;
+    for (unsigned i = 0; i < sizeof(font); i++) {
+        font[i] = (uint8_t)(i * 5u + (i >> 3));
+    }
+    for (unsigned i = 0; i < 1000u; i++) {
+        ram[0x7C00 + i] = (uint8_t)((i * 11u + (i >> 4)) & 0x7Fu);
+    }
+    put_text(2, 0, "\x0D" "A\x12" "!" "\x1E" "\x7F");
+    put_text(3, 0, "\x0D" "A");
+}
+
+/* With nothing logged the teletext replay draws what the whole-field
+ * renderer draws, double height rows and held graphics included. */
+static void test_log_teletext_matches_field(void)
+{
+    static bbc_frame_t whole;
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    teletext_log_setup();
+    s = state(0x4Bu);
+    s.field = 20;
+    bbc_video_render(&s, &whole);
+    l = log_start(0x4Bu);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "teletext log replays");
+    CHECK(frame.teletext == 1 && frame.line_repeat == 1 &&
+              frame.width == whole.width && frame.height == whole.height,
+          "teletext log frame kind and size");
+    CHECK(memcmp(frame.pixels, whole.pixels,
+                 (size_t)whole.width * whole.height) == 0,
+          "teletext log frame matches the field render");
+}
+
+/* R6 written to 8 in the middle of row 5 ends the display after eight rows. */
+static void test_log_teletext_rupture(void)
+{
+    static bbc_frame_t whole;
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    teletext_log_setup();
+    s = state(0x4Bu);
+    bbc_video_render(&s, &whole);
+    l = log_start(0x4Bu);
+    log_event(l, 55u * 128u, BBC_VEV_CRTC, 6, 8);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "teletext rupture replays");
+    CHECK(frame.height == 160, "display ends after eight rows");
+    CHECK(memcmp(frame.pixels, whole.pixels, (size_t)whole.width * 160) == 0,
+          "rows before the end are drawn as before");
+}
+
+/* A picture that changes between teletext and bitmap is left to the
+ * whole-field renderer. */
+static void test_log_teletext_switch(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    teletext_log_setup();
+    s = state(0x4Bu);
+    l = log_start(0x4Bu);
+    log_event(l, 55u * 128u, BBC_VEV_ULA, 0, 0x9C);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 0,
+          "teletext to bitmap is not replayed");
+}
+
 int main(void)
 {
     test_mode0_pixels();
@@ -572,6 +649,9 @@ int main(void)
     test_log_skew();
     test_log_shadow();
     test_log_interlace();
+    test_log_teletext_matches_field();
+    test_log_teletext_rupture();
+    test_log_teletext_switch();
     if (failures != 0) {
         printf("%d video check(s) failed\n", failures);
         return 1;

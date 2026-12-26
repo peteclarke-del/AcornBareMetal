@@ -263,9 +263,12 @@ read back as 0 and R12 to R15 as written, as on the part; R16 and R17, the
 light pen latch, read 0 because nothing strobes the pen input. The
 picture keeps the width it started with; lines with fewer characters are
 padded with black. Display memory is read when the picture is drawn, so a CPU
-write to screen RAM during the picture is not placed on the beam. Teletext
-pictures use the whole-field renderer for now. Teletext flash follows the
-SAA5050's six bit counter: text is hidden for 16 fields of 64.
+write to screen RAM during the picture is not placed on the beam. A
+teletext picture is replayed row by row with the SAA5050 state carried across
+the character spans of each line, so a CRTC change inside it applies where it
+happens; a picture that switches between teletext and bitmap uses the
+whole-field renderer. Teletext flash follows the SAA5050's six bit counter:
+text is hidden for 16 fields of 64.
 
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
