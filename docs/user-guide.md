@@ -957,6 +957,10 @@ network) and the notices.
 
 ## Troubleshooting
 
+Start-up problems are listed on screen before the machine runs, with the
+file, the line and the fix; [troubleshooting.md](troubleshooting.md) explains
+each message.
+
 No picture. Use HDMI0, the connector beside the USB-C power socket on a Pi 4.
 `config.txt` forces 720p50 (`hdmi_group=1`, `hdmi_mode=19`) for every board; a
 TV takes that, some PC monitors show nothing, and those two lines can go. The

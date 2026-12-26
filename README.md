@@ -225,6 +225,8 @@ Every target is described in
 
 - [User guide](docs/user-guide.md): the card, the machines, the menu, settings
   and troubleshooting.
+- [Troubleshooting](docs/troubleshooting.md): every start-up message and
+  failure notice, its cause and its fix.
 - [Development guide](docs/development.md): building, testing, the control
   port and the debugger.
 - [Network](docs/network.md) and [control port](docs/control.md).

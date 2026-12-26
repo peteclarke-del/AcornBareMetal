@@ -1,0 +1,89 @@
+# Troubleshooting
+
+Problems found while the machine starts are listed on screen, on the remote
+display and in `ACORN.LOG` on the card. A clean start shows nothing.
+
+- If the machine can still start, the list stays up until a key is pressed or
+  15 seconds pass, longer lists a page at a time. The key is not passed to the
+  machine.
+- If it cannot, the list stays up and any key (or F11) opens the menu.
+- With no system ROM at all the page is a first-run page instead: the folders
+  and file names each machine expects, what was found for the chosen one and
+  the remote display address. It reads the same with no keyboard fitted.
+- The control port lists the same problems with the `problems` command (see
+  [control.md](control.md)), also while the menu is open or no machine is
+  running.
+
+Each entry names what is wrong, the file and line when there is one, and the
+fix. The tables give the same texts.
+
+## acorn.ini
+
+Lines that are not understood are skipped; the rest of the file is used. The
+list shows the line number and the line.
+
+| Message | Cause and fix |
+| --- | --- |
+| Section header not understood | A `[` line with no closing `]` or no name. Write `[modelb]`, `[bplus]`, `[master128]` or `[electron]` on a line of its own. |
+| Unknown machine section | The name in brackets is not a machine. The settings under it are skipped. |
+| Line is not a setting | No `=` on the line. Write `name = value`, or start a comment with `#`. |
+| Name or value too long | A name is up to 31 characters and a value up to 255. |
+| Setting not known | The name is misspelt or not a setting. Save the settings from the menu to see the names. |
+| Value not accepted | The setting does not take that value. The menu shows the choices. |
+| Setting skipped: its section header is wrong | The header above it was bad, so the setting has no machine. |
+
+## ROMs and add-ons
+
+| Message | Cause and fix |
+| --- | --- |
+| System ROM not found | The file named for the machine is not on the card. Copy it there, or choose another in the menu under ROMs. Without one the machine cannot start. |
+| System ROM is the wrong size | The size found is shown. Use a whole image: 16 KB or 32 KB for the Model B, B+ and Electron, 128 KB for the Master 128. |
+| System ROM is not an operating system image | The file is a language or filing system ROM, or damaged. |
+| ROM not found; its slot is empty | A sideways ROM or cartridge named in the settings is missing. Copy it, or take it out of the ROM list. |
+| ROM is the wrong size; its slot is empty | A sideways ROM is 8 KB or 16 KB, a cartridge ROM 16 KB or 32 KB. |
+| ROM not loaded | The slot is taken by a cartridge, is RAM on the fitted board, or no slot is free. The reason follows. |
+| Hard disc image not found, or cannot be used | The drive is left out. The image must be a whole disc image on the card. |
+| Tube not fitted: a ROM it needs is missing | The Tube needs a host ROM in the filing system or Plus 1, or a client ROM. The reason names which. |
+| Add-on not fitted | The board or machine cannot hold it, or the bus is full. The reason follows. |
+| Not enough memory for an add-on | Turn off other add-ons or lower the RAM or JIM RAM size. |
+| Not enough memory to create the machine | As above, then apply again from the menu. |
+
+## Disc, MMC and tape images
+
+| Message | Cause and fix |
+| --- | --- |
+| Disc image not inserted | The file is missing, unreadable, or not a whole `.ssd`, `.dsd`, `.adf`, `.adm` or `.adl` image. |
+| MMC image not attached | The file is missing, unreadable, or not a whole MMB image. |
+| Tape image not loaded | The file is missing, or not a `.uef`, `.csw` or `.wav` tape. |
+
+## Network and input
+
+| Message | Cause and fix |
+| --- | --- |
+| No keyboard attached | Shown once the network has an address, with the remote display address. Plug in a USB keyboard, or use the remote display. |
+| Remote display has no password | Anyone on the network can view and type. Set `remote_password` in acorn.ini. |
+| Control port has no password | Anyone on the network has full access. Set `control_password` in acorn.ini. |
+
+Network start-up messages (no link, waiting for an address, Wi-Fi without
+firmware) are on screen as notices and in the log; see [network.md](network.md).
+
+## Failures while running
+
+A save that fails is reported as an error notice with the reason after a
+colon, for example `game.ssd not saved: card is full`. The reasons are:
+
+| Reason | Meaning |
+| --- | --- |
+| card not readable | The card is not mounted. Check it is a FAT card and seated. |
+| card is write-protected | The card's lock switch is on. |
+| card is full | No room for the file. The old file is kept. |
+| card is full or the folder is full | The folder cannot take another entry. |
+| card has no readable FAT file system | The card must be FAT or FAT32. |
+| file or folder not found | A folder in the path is missing. |
+| file is in use | Another process holds the file. |
+| file name not valid | The name has characters the card layer refuses. |
+| card error, card write failed | A read or write error from the card. Try the card in a PC. |
+
+A disc image, the saved settings, the ROM index and a tape that cannot be saved
+are all reported this way. The machine keeps the copy in memory and tries
+again.
