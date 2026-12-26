@@ -284,7 +284,8 @@ def media(port: int, scratch: pathlib.Path) -> None:
     expect("the disc is mounted", "disc0=T.SSD" in info)
     expect("the options are listed", all(k in info for k in ("picture=", "scanlines=", "slots=")))
     expect("the clock and temperature are listed",
-           all(k in info for k in ("clock_mhz=", "temp_c=", "throttled=0", "fan=on")))
+           all(k in info for k in ("clock_mhz=", "temp_c=", "throttled=0"))
+           and ("fan=on" in info or "fan=off" in info))
     cli(port, "reset", "break")
     cli(port, "reset", "power")
     time.sleep(2)

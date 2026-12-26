@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import pathlib
 import socket
 import subprocess
@@ -35,6 +36,8 @@ import make_mmb  # noqa: E402
 BUILD = ROOT / "build"
 CARD = BUILD / "menu-sd.img"
 SERIAL = BUILD / "menu-serial.log"
+# The least idle share the best statistics line must show.
+IDLE_FLOOR = 10
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
@@ -627,6 +630,20 @@ def check_card(have_mmfs: bool) -> list[str]:
     return problems
 
 
+def check_idle() -> list[str]:
+    """The 5-second line reports how much of the time core 0 slept. QEMU runs
+    slower than a Pi, so the share is far below a real board's; it must
+    still be there and above zero, or the sleep never happens."""
+    log = SERIAL.read_text(errors="replace") if SERIAL.exists() else ""
+    shares = [int(n) for n in re.findall(r"fields in .*?, idle (\d+)%", log)]
+    if not shares:
+        return ["the serial log has no 'idle N%' statistics line"]
+    if max(shares) < IDLE_FLOOR:
+        return [f"core 0 slept at most {max(shares)}% of the time "
+                f"(floor {IDLE_FLOOR}%)"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--headless", action="store_true",
@@ -647,7 +664,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         finally:
             machine.stop()
-    problems = check_card(have_mmfs)
+    problems = check_card(have_mmfs) + check_idle()
     for problem in problems:
         print(f"FAIL: {problem}")
     if problems:
