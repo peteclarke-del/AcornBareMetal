@@ -5,6 +5,8 @@ Everything comes from git at a pinned commit, so git's object hashes are the
 checksums: a file that does not match the commit cannot be checked out.
 
   fetch.py klaus            Klaus Dormann's 6502/65C02 test binaries
+  fetch.py decimal          assemble Dormann's decimal test with ca65 (needs cc65)
+  fetch.py interrupt        the same for the interrupt test
   fetch.py harte SET        one SingleStepTests/65x02 set, sampled opcodes
   fetch.py harte SET --all  the same set, every opcode (about 1.3 GB)
 
@@ -13,6 +15,7 @@ failure, the exit status is 2 and the test runner reports a skip.
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -47,19 +50,150 @@ def checkout(name, source, paths):
     return repo
 
 
+LD65_CONFIG = """\
+MEMORY {
+    ZP:   start = $000A, size = $00F6, file = "";
+    MAIN: start = $0200, size = $FE00, file = %%O, fill = yes;
+}
+SEGMENTS {
+    ZEROPAGE: load = ZP, type = zp;
+    DATA:     load = MAIN, type = rw, optional = yes;
+    CODE:     load = MAIN, type = ro, start = $%04X;
+    VECTORS:  load = MAIN, type = ro, start = $FFFA, optional = yes;
+}
+"""
+
+# Dormann's sources are for AS65. These rewrites turn them into ca65 input;
+# the test logic is untouched. Segment changes follow the origins the
+# interrupt test uses.
+AS65_TO_CA65 = (
+    (r"^\s*noopt\s*(;.*)?$", r""),
+    (r"^\s*data\s*(;.*)?$", r'.segment "DATA"'),
+    (r"^\s*code\s*(;.*)?$", r'.segment "CODE"'),
+    (r"^\s*org\s+zero_page\b.*$", r'.segment "ZEROPAGE"'),
+    (r"^\s*org\s+data_segment\b.*$", r'.segment "DATA"'),
+    (r"^\s*org\s+code_segment\b.*$", r'.segment "CODE"'),
+    (r"^\s*org\s+\$fffa\b.*$", r'.segment "VECTORS"'),
+    (r"^\s*org\s.*$", r""),
+    (r"^(\w+)\s+equ\s+", r"\1 = "),
+    (r"^(\w+)\s+macro\b\s*(.*?)\s*(;.*)?$", r".macro \1 \2"),
+    (r"^\s*endm\b", r".endmacro"),
+    (r"^(\s*)if\s+(.*?)\s*(;.*)?$", r"\1.if \2"),
+    (r"^(\s*)else\b", r"\1.else"),
+    (r"^(\s*)endif\b", r"\1.endif"),
+    (r"^\s*bss\b.*$", r'.segment "ZEROPAGE"'),
+    (r"^(\w+)\s+ds\s+(\S+)", r"\1: .res \2"),
+    (r"^(\s*)ds\s+(\S+)", r"\1.res \2"),
+    (r"^(\s*)db\s+", r"\1.byte "),
+    (r"^(\s*)dw\s+", r"\1.word "),
+    (r"^\s*end\b.*$", r""),
+)
+
+
+def convert(text, defs):
+    """AS65 source to ca65 source; defs overrides config symbols."""
+    out = []
+    params = []
+    header = 0
+    labels = []
+    marked = False
+    src = text.splitlines()
+    for n, line in enumerate(src):
+        for pat, rep in AS65_TO_CA65:
+            line = re.sub(pat, rep, line)
+        for name, value in defs.items():
+            line = re.sub(r"^%s\s*=\s*[-\w$]+" % name,
+                          "%s = %s" % (name, value), line)
+        line = line.replace("!=", "<>")
+        if not marked and re.match(r"\s+success\s*(;.*)?$", line):
+            line = "pass_trap:\n.export pass_trap\n" + line
+            marked = True
+        m = re.match(r"\.macro\s+\w+\s*(.*)$", line)
+        if m:
+            params = m.group(1).split()
+            if not params:
+                used = 0
+                for body in src[n + 1:]:
+                    if re.match(r"\s*endm\b", body):
+                        break
+                    for d in re.findall(r"\\(\d)", body):
+                        used = max(used, int(d))
+                params = ["p%d" % i for i in range(1, used + 1)]
+                line = ".macro %s %s" % (line.split()[1], " ".join(params))
+            header = len(out)
+            labels = []
+        for i, name in enumerate(params, 1):
+            line = line.replace("\\%d" % i, name)
+        for lab in re.findall(r"(\w+)\\\?", line):
+            if lab not in labels:
+                labels.append(lab)
+        line = line.replace("\\?", "")
+        out.append(line)
+        if line.startswith(".endmacro") and labels:
+            out.insert(header + 1, ".local " + ", ".join(labels))
+    return ".feature labels_without_colons\n%s\n" % "\n".join(out)
+
+
+def build(name, cputype, defs, code, nmos_hijack=False):
+    """Assemble to NAME<cputype>.bin, a 64 KB image from $0200, and record
+    the address of the pass trap, if the source has one, in .pass."""
+    src = os.path.join(OUT, "klaus.git", name + ".a65")
+    text = convert(open(src).read(), defs)
+    if nmos_hijack:
+        text = re.sub(r"^\s*trap_ne\s*;(unexpected B-flag!|lost an interrupt)"
+                      r".*$", "        nop", text, flags=re.M)
+    base = os.path.join(OUT, "%s%d" % (name.split("_")[1], cputype))
+    open(base + ".s", "w").write(text)
+    open(base + ".cfg", "w").write(LD65_CONFIG % code)
+    subprocess.run(["ca65", "-o", base + ".o", base + ".s"], check=True)
+    subprocess.run(["ld65", "-C", base + ".cfg", "-o", base + ".bin",
+                    "-Ln", base + ".lbl", base + ".o"], check=True)
+    for line in open(base + ".lbl"):
+        fields = line.split()
+        if fields[2] == ".pass_trap":
+            open(base + ".pass", "w").write(fields[1][-4:] + "\n")
+
+
+def decimal(cputype):
+    """Dormann's decimal test; every flag is checked, and the end is a trap."""
+    defs = {"cputype": cputype, "chk_n": 1, "chk_v": 1, "chk_z": 1}
+    build("6502_decimal_test", cputype, defs, 0x200)
+
+
+def interrupt(cputype):
+    """Dormann's interrupt test, with the feedback port at $BFFC.
+
+    An NMI that lands in a BRK's vector fetch takes the NMI vector with B
+    still set on the stack, and an NMI that arrives with a BRK masks the BRK.
+    The source notes that a real NMOS 6502 does both, so the NMOS build does
+    not trap on them; the runner checks that only the BRK was lost.
+    """
+    defs = {"D_clear": cputype}
+    build("6502_interrupt_test", cputype, defs, 0x400,
+          nmos_hijack=cputype == 0)
+
+
 def opcodes(everything):
     return range(256) if everything else range(0, 256, SAMPLE_STRIDE)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("klaus", "harte"))
+    ap.add_argument("what", choices=("klaus", "decimal", "interrupt", "harte"))
     ap.add_argument("set", nargs="?", choices=SETS)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
     try:
         if args.what == "klaus":
             checkout("klaus", KLAUS, ["bin_files"])
+        elif args.what == "decimal":
+            checkout("klaus", KLAUS, ["6502_decimal_test.a65"])
+            decimal(0)
+            decimal(1)
+        elif args.what == "interrupt":
+            checkout("klaus", KLAUS, ["6502_interrupt_test.a65"])
+            interrupt(0)
+            interrupt(1)
         else:
             if args.set is None:
                 ap.error("harte needs a set")

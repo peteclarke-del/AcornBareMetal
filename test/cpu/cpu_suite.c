@@ -16,6 +16,8 @@
 
 #include <qe6502/qe6502.h>
 
+#include "acorn_cpu.h"
+
 typedef struct {
     const char *name;
     uint8_t model;
@@ -30,6 +32,13 @@ static const cpu_model_t k_models[] = {
 #define N_MODELS (sizeof(k_models) / sizeof(k_models[0]))
 
 static uint8_t g_ram[0x10000];
+/* Dormann's interrupt test drives IRQ (bit 0) and NMI (bit 1) from a byte at
+ * this address, high asserted. */
+#define FEEDBACK 0xBFFCu
+
+static int g_feedback;
+static uint16_t g_trail[16];
+static unsigned g_trail_n;
 static int g_failures;
 static int g_skips;
 
@@ -85,9 +94,16 @@ static long run_trap(qe6502_t *cpu, qe6502_tick_t tick, uint64_t limit,
 {
     uint32_t prev = 0x10000u;
     uint64_t n = 0;
+    int last_irq = -1;
+    int last_nmi = -1;
 
     for (;;) {
         uint8_t data;
+
+        if (g_feedback) {
+            acorn_cpu_irq_level(cpu, &last_irq, (g_ram[FEEDBACK] & 1u) != 0u);
+            acorn_cpu_nmi_level(cpu, &last_nmi, (g_ram[FEEDBACK] & 2u) != 0u);
+        }
 
         if (qe6502_is_fetch(tick)) {
             if (tick.address == prev) {
@@ -95,6 +111,7 @@ static long run_trap(qe6502_t *cpu, qe6502_tick_t tick, uint64_t limit,
                 return tick.address;
             }
             prev = tick.address;
+            g_trail[g_trail_n++ & 15u] = tick.address;
         }
         if (qe6502_is_jammed(tick) || n >= limit) {
             *cycles = n;
@@ -134,6 +151,90 @@ static void klaus_run(const char *dir, const cpu_model_t *m, const char *what,
     }
 }
 
+/* Dormann's decimal test, built by fetch.py. It leaves 0 in ERROR when every
+ * ADC and SBC result matches; the image is placed at 0x200. */
+static void decimal_run(const char *dir, const cpu_model_t *m)
+{
+    enum { ERROR_ADDR = 0x0B, BASE = 0x200 };
+    char file[64];
+    qe6502_t cpu;
+    uint64_t cycles = 0;
+    long trap;
+    FILE *f;
+    char path[1024];
+
+    snprintf(file, sizeof(file), "decimal%d.bin",
+             m->model == qe6502_model_nmos ? 0 : 1);
+    snprintf(path, sizeof(path), "%s/%s", dir, file);
+    memset(g_ram, 0, sizeof(g_ram));
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        printf("skip %-6s %-22s %s not built\n", m->name, "klaus decimal", file);
+        g_skips++;
+        return;
+    }
+    (void)!fread(g_ram + BASE, 1, sizeof(g_ram) - BASE, f);
+    fclose(f);
+    cpu = qe6502_setup(m->model);
+    (void)qe6502_restart(&cpu);
+    trap = run_trap(&cpu, qe6502_goto(&cpu, BASE), 400000000ull, &cycles);
+    if (trap >= 0 && g_ram[ERROR_ADDR] == 0) {
+        pass(m->name, "klaus decimal", "%llu cycles", (unsigned long long)cycles);
+    } else {
+        fail(m->name, "klaus decimal", "ERROR=%u N1=%02X N2=%02X DA=%02X AR=%02X",
+             g_ram[ERROR_ADDR], g_ram[0], g_ram[1], g_ram[4], g_ram[6]);
+    }
+}
+
+/* Dormann's interrupt test. The pass trap's address is recorded by fetch.py;
+ * any other trap is a failure. */
+static void interrupt_run(const char *dir, const cpu_model_t *m)
+{
+    char path[1024];
+    qe6502_t cpu;
+    uint64_t cycles = 0;
+    unsigned pass_addr = 0;
+    long trap;
+    int cmos = m->model != qe6502_model_nmos;
+    FILE *f;
+
+    snprintf(path, sizeof(path), "%s/interrupt%d.pass", dir, cmos);
+    f = fopen(path, "r");
+    if (f == NULL || fscanf(f, "%x", &pass_addr) != 1) {
+        printf("skip %-6s %-22s not built\n", m->name, "klaus interrupt");
+        g_skips++;
+        if (f != NULL) {
+            fclose(f);
+        }
+        return;
+    }
+    fclose(f);
+    snprintf(path, sizeof(path), "interrupt%d.bin", cmos);
+    memset(g_ram, 0, sizeof(g_ram));
+    if (load_file(dir, path, g_ram + 0x200, sizeof(g_ram) - 0x200) != 0) {
+        printf("skip %-6s %-22s not built\n", m->name, "klaus interrupt");
+        g_skips++;
+        return;
+    }
+        g_feedback = 1;
+    cpu = qe6502_setup(m->model);
+    (void)qe6502_restart(&cpu);
+    trap = run_trap(&cpu, qe6502_goto(&cpu, 0x0400), 100000000ull, &cycles);
+    g_feedback = 0;
+    /* I_src at 0x203 holds the interrupts still owed: none on the CMOS
+     * parts, the masked BRK on NMOS. */
+    if (trap == (long)pass_addr && g_ram[0x203] == (cmos ? 0u : 1u)) {
+        pass(m->name, "klaus interrupt", "%llu cycles", (unsigned long long)cycles);
+    } else {
+        fail(m->name, "klaus interrupt", "trapped at %04lX, pass is %04X", trap,
+             pass_addr);
+        for (unsigned i = 0; i < 16; i++) {
+            printf(" %04X", g_trail[(g_trail_n + i) & 15u]);
+        }
+        printf("\n");
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "build/cpu-tests";
@@ -145,6 +246,8 @@ int main(int argc, char **argv)
         klaus_run(dir, m, "klaus functional",
                   "klaus.git/bin_files/6502_functional_test.bin", 0x3469u,
                   200000000ull);
+        decimal_run(dir, m);
+        interrupt_run(dir, m);
     }
     return g_failures != 0;
 }

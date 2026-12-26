@@ -867,6 +867,8 @@ CPU_TEST_DIR := $(BUILD_DIR)/cpu-tests
 # docs/cpu-accuracy.md. Prints a skip when the data cannot be fetched.
 cpu-tests: $(CPU_SUITE_BIN)
 	-python3 tools/cpu/fetch.py klaus
+	-python3 tools/cpu/fetch.py decimal
+	-python3 tools/cpu/fetch.py interrupt
 	$(CPU_SUITE_BIN) $(CPU_TEST_DIR)
 
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c Makefile
