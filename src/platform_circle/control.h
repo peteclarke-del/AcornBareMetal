@@ -42,6 +42,8 @@ int bbc_control_field(void);
 
 /* Screen capture for the control port. */
 void bbc_control_set_screen(const ctl_screen_ops_t *screen);
+/* The menu the control port can read and drive. */
+void bbc_control_set_menu(const ctl_menu_ops_t *menu);
 
 /* The 5-second figures the live loop keeps; the port reads them on demand. */
 void bbc_control_set_health(const ctl_health_t *health);

@@ -3839,6 +3839,96 @@ static void draw_box(bbc_menu_t *menu)
     memset(menu->cell[row] + left + (width - 6) / 2, BBC_MENU_CELL_SELECTED, 6);
 }
 
+const char *bbc_menu_title(const bbc_menu_t *menu)
+{
+    return page_title(menu);
+}
+
+int bbc_menu_row_count(const bbc_menu_t *menu)
+{
+    return page_count(menu);
+}
+
+int bbc_menu_cursor(const bbc_menu_t *menu)
+{
+    return menu->cursor;
+}
+
+void bbc_menu_describe(const bbc_menu_t *menu, int first, int max,
+                       bbc_menu_row_fn emit, void *context)
+{
+    int rows = page_count(menu);
+
+    for (int i = first < 0 ? 0 : first; i < rows && max > 0; i++)
+    {
+        row_t r;
+        char flags[8];
+        size_t n = 0;
+
+        page_row(menu, i, &r);
+        if (r.kind == ROW_BLANK)
+        {
+            continue;
+        }
+        max--;
+        if (i == menu->cursor)
+        {
+            flags[n++] = 's';
+        }
+        if (r.on && (r.kind == ROW_TOGGLE || r.kind == ROW_RADIO))
+        {
+            flags[n++] = 'o';
+        }
+        if (!r.enabled)
+        {
+            flags[n++] = 'd';
+        }
+        flags[n++] = r.kind == ROW_HEAD     ? 'h'
+                     : r.kind == ROW_TOGGLE ? 't'
+                     : r.kind == ROW_RADIO  ? 'r'
+                     : r.kind == ROW_SUBMENU ? 'm'
+                                             : '-';
+        flags[n] = '\0';
+        emit(context, i, flags, r.label, r.value);
+    }
+}
+
+int bbc_menu_key_named(const char *name)
+{
+    static const struct
+    {
+        const char *name;
+        int key;
+    } names[] = {{"up", BBC_MENU_KEY_UP},        {"down", BBC_MENU_KEY_DOWN},
+                 {"left", BBC_MENU_KEY_LEFT},    {"right", BBC_MENU_KEY_RIGHT},
+                 {"enter", BBC_MENU_KEY_ENTER},  {"esc", BBC_MENU_KEY_ESC},
+                 {"back", BBC_MENU_KEY_BACK},    {"delete", BBC_MENU_KEY_DELETE},
+                 {"pgup", BBC_MENU_KEY_PAGE_UP}, {"pgdn", BBC_MENU_KEY_PAGE_DOWN},
+                 {"home", BBC_MENU_KEY_HOME},    {"end", BBC_MENU_KEY_END},
+                 {"space", ' '}};
+
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+    {
+        const char *a = names[i].name;
+        const char *b = name;
+
+        while (*a != '\0' && (*b | 0x20) == *a)
+        {
+            a++;
+            b++;
+        }
+        if (*a == '\0' && *b == '\0')
+        {
+            return names[i].key;
+        }
+    }
+    if (name[0] >= 32 && name[0] < 127 && name[1] == '\0')
+    {
+        return name[0];
+    }
+    return 0;
+}
+
 void bbc_menu_render(bbc_menu_t *menu)
 {
     char line[BBC_MENU_COLS + 1];

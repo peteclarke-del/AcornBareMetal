@@ -165,6 +165,33 @@ typedef struct ctl_screen_ops
     void (*end)(void *user);
 } ctl_screen_ops_t;
 
+/* The menu as text. state describes the page on show: fills info, then calls
+ * emit for up to max rows from row first (-1: a window round the cursor,
+ * and info->first says where it began). Flags are letters: s cursor, o on,
+ * d disabled, h heading, t toggle, r radio, m opens a page. open, close and
+ * key do what the F11 key and the keyboard do; key takes a name such as
+ * "down", "enter", "esc" or one character. */
+typedef struct
+{
+    int open;
+    int cursor;
+    int rows;
+    int first;
+    char title[48];
+} ctl_menu_info_t;
+
+typedef void (*ctl_menu_row_fn)(void *ctx, int index, const char *flags,
+                                const char *label, const char *value);
+
+typedef struct ctl_menu_ops
+{
+    int (*state)(void *user, ctl_menu_info_t *info, int first, int max,
+                 ctl_menu_row_fn emit, void *ctx);
+    int (*open)(void *user);
+    int (*close)(void *user);
+    int (*key)(void *user, const char *name);
+} ctl_menu_ops_t;
+
 typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
@@ -203,6 +230,8 @@ typedef struct ctl_ops
     int (*shot)(void *user, const char *path);
     /* Screen capture, or NULL. */
     const ctl_screen_ops_t *screen;
+    /* The menu, or NULL. */
+    const ctl_menu_ops_t *menu;
     /* The characters on the screen as lines with trailing spaces trimmed. */
     int (*screen_text)(void *user, char *out, size_t cap);
     /* The card, or NULL when the file commands are not offered. */

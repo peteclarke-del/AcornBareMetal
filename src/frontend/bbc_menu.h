@@ -260,6 +260,25 @@ void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text);
  * empty for none. */
 void bbc_menu_set_tape_note(bbc_menu_t *menu, const char *text);
 
+/* The key a name stands for: up down left right enter esc back delete pgup
+ * pgdn home end space, or one printable character. 0 for any other name. */
+int bbc_menu_key_named(const char *name);
+
+/* The page on show as text: its title, how many rows it has, and the row
+ * the cursor is on. */
+const char *bbc_menu_title(const bbc_menu_t *menu);
+int bbc_menu_row_count(const bbc_menu_t *menu);
+int bbc_menu_cursor(const bbc_menu_t *menu);
+
+/* Calls emit for up to max rows of the page from row first, blanks skipped.
+ * flags is a string of letters: s cursor is here, o on, d disabled, h
+ * heading, t toggle, r radio choice, m opens a page. Works whether or not
+ * the page has been rendered. */
+typedef void (*bbc_menu_row_fn)(void *context, int index, const char *flags,
+                                const char *label, const char *value);
+void bbc_menu_describe(const bbc_menu_t *menu, int first, int max,
+                       bbc_menu_row_fn emit, void *context);
+
 /* Fill text and cell with the current page. */
 void bbc_menu_render(bbc_menu_t *menu);
 

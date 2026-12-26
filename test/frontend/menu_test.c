@@ -1825,6 +1825,60 @@ static void test_navigation(void)
               BBC_MENU_CELL_SELECTED);
 }
 
+typedef struct
+{
+    int count;
+    char first[96];
+    char cursor[96];
+} described_t;
+
+static void describe_row(void *context, int index, const char *flags,
+                         const char *label, const char *value)
+{
+    described_t *d = context;
+
+    if (d->count++ == 0)
+    {
+        snprintf(d->first, sizeof d->first, "%d %s %s %s", index, flags, label,
+                 value);
+    }
+    if (strchr(flags, 's') != NULL)
+    {
+        snprintf(d->cursor, sizeof d->cursor, "%d %s %s %s", index, flags,
+                 label, value);
+    }
+}
+
+static void test_describe(void)
+{
+    described_t d;
+
+    open_menu();
+    memset(&d, 0, sizeof d);
+    bbc_menu_describe(&menu, 0, 100, describe_row, &d);
+    CHECK(d.count > 3 && d.count == bbc_menu_row_count(&menu));
+    CHECK(strstr(d.cursor, "s") != NULL &&
+          bbc_menu_cursor(&menu) == atoi(d.cursor));
+    CHECK(strcmp(bbc_menu_title(&menu), "main menu") == 0);
+    memset(&d, 0, sizeof d);
+    bbc_menu_describe(&menu, 1, 2, describe_row, &d);
+    CHECK(d.count == 2 && d.first[0] == '1');
+    memset(&d, 0, sizeof d);
+    bbc_menu_describe(&menu, 500, 2, describe_row, &d);
+    CHECK(d.count == 0);
+
+    CHECK(bbc_menu_key_named("up") == BBC_MENU_KEY_UP);
+    CHECK(bbc_menu_key_named("ENTER") == BBC_MENU_KEY_ENTER);
+    CHECK(bbc_menu_key_named("pgdn") == BBC_MENU_KEY_PAGE_DOWN);
+    CHECK(bbc_menu_key_named("space") == ' ');
+    CHECK(bbc_menu_key_named("r") == 'r');
+    CHECK(bbc_menu_key_named("") == 0);
+    CHECK(bbc_menu_key_named("upx") == 0);
+    CHECK(bbc_menu_key_named("up ") == 0);
+    CHECK(bbc_menu_key_named("rr") == 0);
+    CHECK(bbc_menu_key_named("enterx") == 0);
+}
+
 static void test_main_ram(void)
 {
     open_menu();
@@ -1987,6 +2041,7 @@ static void test_cartridges(void)
 
 int main(void)
 {
+    test_describe();
     test_cartridges();
     test_ram_boards();
     test_main_ram();

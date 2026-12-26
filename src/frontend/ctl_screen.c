@@ -2,6 +2,7 @@
 
 #include "ctl_img.h"
 #include "ctl_proto.h"
+#include "format.h"
 
 /* Screen capture: `screen shot [frame|display] [ppm|png]`. The reply is
  * `data N w=W h=H fmt=F` and the image follows a slice per pump, so the
@@ -126,6 +127,122 @@ static int cmd_text(ctl_proto_t *p)
     return ctl_reply_data(p, text, trim_lines(text));
 }
 
+/* menu state | open | close | key NAME...
+ * The state reply stays inside the reserve every reply may use: the title and
+ * as many rows as fit, from a window round the cursor. */
+
+#define MENU_ROWS 30
+#define MENU_KEYS 8
+#define MENU_TEXT 3600
+
+static struct
+{
+    char text[MENU_TEXT];
+    size_t len;
+    int shown;
+} s_menu_text;
+
+/* Copy at most cap - 1 characters; a control character becomes a space so a
+ * tab or newline cannot break the line format. */
+static void clean(char *dst, size_t cap, const char *src)
+{
+    size_t i = 0;
+
+    for (; src[i] != '\0' && i + 1 < cap; i++)
+    {
+        dst[i] = (unsigned char)src[i] < 32 ? ' ' : src[i];
+    }
+    dst[i] = '\0';
+}
+
+static void menu_row(void *ctx, int index, const char *flags, const char *label,
+                     const char *value)
+{
+    char l[81];
+    char v[101];
+    int n;
+
+    (void)ctx;
+    clean(l, sizeof l, label);
+    clean(v, sizeof v, value);
+    n = bbc_snprintf(s_menu_text.text + s_menu_text.len,
+                     sizeof s_menu_text.text - s_menu_text.len,
+                     "%d\t%s\t%s\t%s\n", index, flags, l, v);
+    if (n > 0 && s_menu_text.len + (size_t)n < sizeof s_menu_text.text)
+    {
+        s_menu_text.len += (size_t)n;
+        s_menu_text.shown++;
+    }
+}
+
+static int menu_state(ctl_proto_t *p, const ctl_menu_ops_t *m)
+{
+    ctl_menu_info_t info;
+    int err;
+
+    memset(&info, 0, sizeof info);
+    err = m->state(p->user, &info, -1, 0, menu_row, NULL);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    if (info.open == 0)
+    {
+        ctl_reply(p, "data 0 open=0");
+        return ctl_out_put(&p->out, "\n", 1);
+    }
+    clean(s_menu_text.text, 49, info.title);
+    s_menu_text.len = strlen(s_menu_text.text);
+    s_menu_text.text[s_menu_text.len++] = '\n';
+    s_menu_text.shown = 0;
+    err = m->state(p->user, &info, -1, MENU_ROWS, menu_row, NULL);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    ctl_reply(p, "data %zu open=1 cursor=%d rows=%d first=%d shown=%d",
+              s_menu_text.len, info.cursor, info.rows, info.first,
+              s_menu_text.shown);
+    ctl_out_put(&p->out, s_menu_text.text, s_menu_text.len);
+    return ctl_out_put(&p->out, "\n", 1);
+}
+
+static int cmd_menu(ctl_proto_t *p, int argc, char **argv)
+{
+    const ctl_menu_ops_t *m = p->ops->menu;
+    int err = 0;
+
+    if (m == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    if (argc == 2 && ctl_streq(argv[1], "state"))
+    {
+        return menu_state(p, m);
+    }
+    if (argc == 2 && ctl_streq(argv[1], "open"))
+    {
+        err = m->open(p->user);
+    }
+    else if (argc == 2 && ctl_streq(argv[1], "close"))
+    {
+        err = m->close(p->user);
+    }
+    else if (argc >= 3 && argc <= 2 + MENU_KEYS && ctl_streq(argv[1], "key"))
+    {
+        for (int i = 2; i < argc && err == 0; i++)
+        {
+            err = m->key(p->user, argv[i]);
+        }
+    }
+    else
+    {
+        return ctl_reply_err(p, CTL_E_ARG,
+                             "menu state|open|close|key NAME (up to 8)");
+    }
+    return err == 0 ? ctl_reply_ok(p) : ctl_reply_err(p, err, NULL);
+}
+
 static int cmd_screen(ctl_proto_t *p, int argc, char **argv)
 {
     if (argc >= 2 && ctl_streq(argv[1], "shot"))
@@ -174,4 +291,5 @@ void ctl_screen_abort(ctl_proto_t *p)
 }
 
 const ctl_command_t ctl_screen_commands[] = {{"screen", cmd_screen, 0},
+                                             {"menu", cmd_menu, 0},
                                              {NULL, NULL, 0}};

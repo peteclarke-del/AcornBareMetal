@@ -2738,6 +2738,70 @@ static void menu_key(int key)
     }
 }
 
+/* The menu for the control port. These run in the control task between
+ * fields, as the media operations do. */
+static int ctl_menu_state(void *, ctl_menu_info_t *info, int first, int max,
+                          ctl_menu_row_fn emit, void *ctx)
+{
+    int rows;
+
+    info->open = s_menu_open;
+    if (!s_menu_open) {
+        return 0;
+    }
+    rows = bbc_menu_row_count(&s_menu);
+    info->cursor = bbc_menu_cursor(&s_menu);
+    info->rows = rows;
+    bbc_snprintf(info->title, sizeof(info->title), "%s",
+                 bbc_menu_title(&s_menu));
+    if (first < 0) {
+        first = info->cursor - max / 2;
+        if (first > rows - max) {
+            first = rows - max;
+        }
+        if (first < 0) {
+            first = 0;
+        }
+    }
+    info->first = first;
+    bbc_menu_describe(&s_menu, first, max, emit, ctx);
+    return 0;
+}
+
+static int ctl_menu_open(void *)
+{
+    if (!s_menu_open) {
+        open_menu();
+    }
+    return 0;
+}
+
+static int ctl_menu_close(void *)
+{
+    if (s_menu_open) {
+        close_menu();
+    }
+    return s_menu_open ? CTL_E_NO_MACHINE : 0;
+}
+
+static int ctl_menu_key(void *, const char *name)
+{
+    int key = bbc_menu_key_named(name);
+
+    if (!s_menu_open) {
+        return CTL_E_REFUSED;
+    }
+    if (key == 0) {
+        return CTL_E_ARG;
+    }
+    menu_key(key);
+    return 0;
+}
+
+static const ctl_menu_ops_t s_ctl_menu_ops = {ctl_menu_state, ctl_menu_open,
+                                              ctl_menu_close, ctl_menu_key};
+
+
 static int repeats(int key)
 {
     return key == BBC_MENU_KEY_UP || key == BBC_MENU_KEY_DOWN ||
@@ -3388,6 +3452,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     bbc_control_set_media(&s_media_ops);
     bbc_control_set_screen(&s_screen_ops);
+    bbc_control_set_menu(&s_ctl_menu_ops);
     bbc_control_set_health(&s_health);
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */

@@ -518,6 +518,86 @@ static void test_conditions(void)
     CHECK(strncmp(talk(&p, "wait idle\n"), "err 13", 6) == 0);
 }
 
+static int menu_is_open;
+static char menu_keys[64];
+
+static int t_menu_state(void *user, ctl_menu_info_t *info, int first, int max,
+                        ctl_menu_row_fn emit, void *ctx)
+{
+    (void)user;
+    info->open = menu_is_open;
+    if (!menu_is_open)
+    {
+        return 0;
+    }
+    info->cursor = 1;
+    info->rows = 2;
+    info->first = first < 0 ? 0 : first;
+    snprintf(info->title, sizeof info->title, "main menu");
+    if (max > 0)
+    {
+        emit(ctx, 0, "m", "Machine", "BBC\tModel B");
+        emit(ctx, 1, "st", "Sound", "On");
+    }
+    return 0;
+}
+
+static int t_menu_open(void *user)
+{
+    (void)user;
+    menu_is_open = 1;
+    return 0;
+}
+
+static int t_menu_close(void *user)
+{
+    (void)user;
+    menu_is_open = 0;
+    return 0;
+}
+
+static int t_menu_key(void *user, const char *name)
+{
+    (void)user;
+    if (!menu_is_open)
+    {
+        return CTL_E_REFUSED;
+    }
+    if (strcmp(name, "bad") == 0)
+    {
+        return CTL_E_ARG;
+    }
+    strncat(menu_keys, name, sizeof menu_keys - strlen(menu_keys) - 2);
+    strcat(menu_keys, ",");
+    return 0;
+}
+
+static const ctl_menu_ops_t menu_ops = {t_menu_state, t_menu_open,
+                                        t_menu_close, t_menu_key};
+
+static void test_menu(void)
+{
+    ctl_ops_t mops = ops;
+    ctl_proto_t p;
+
+    ctl_proto_init(&p, &mops, NULL, 0, NULL);
+    CHECK(strncmp(talk(&p, "menu state\n"), "err 13", 6) == 0);
+    mops.menu = &menu_ops;
+    CHECK(strcmp(talk(&p, "menu state\n"), "data 0 open=0\n\n") == 0);
+    CHECK(strncmp(talk(&p, "menu key up\n"), "err 10", 6) == 0);
+    CHECK(strcmp(talk(&p, "menu open\n"), "ok\n") == 0 && menu_is_open);
+    CHECK(strcmp(talk(&p, "menu state\n"),
+                 "data 48 open=1 cursor=1 rows=2 first=0 shown=2\n"
+                 "main menu\n0\tm\tMachine\tBBC Model B\n1\tst\tSound\tOn\n\n") == 0);
+    CHECK(strcmp(talk(&p, "menu key down enter x\n"), "ok\n") == 0);
+    CHECK(strcmp(menu_keys, "down,enter,x,") == 0);
+    CHECK(strncmp(talk(&p, "menu key bad\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "menu key\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "menu key a b c d e f g h i\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "menu\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "menu close\n"), "ok\n") == 0 && !menu_is_open);
+}
+
 static void test_session(void)
 {
     ctl_proto_t p;
@@ -955,6 +1035,7 @@ int main(void)
     test_media();
     test_screen();
     test_conditions();
+    test_menu();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

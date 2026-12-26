@@ -435,6 +435,11 @@ void bbc_control_set_screen(const ctl_screen_ops_t *screen)
     s_ops.screen = screen;
 }
 
+void bbc_control_set_menu(const ctl_menu_ops_t *menu)
+{
+    s_ops.menu = menu;
+}
+
 void bbc_control_set_health(const ctl_health_t *health)
 {
     s_health = health;

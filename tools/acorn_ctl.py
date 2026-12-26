@@ -136,6 +136,41 @@ class Client:
         """The characters on the emulated screen, one line per row."""
         return self.payload("screen", "text").decode("latin-1")
 
+    def menu_state(self) -> dict[str, object]:
+        """The menu page on show: open, title, cursor, rows and each row.
+
+        A row is (index, flags, label, value); flags are letters: s cursor,
+        o on, d disabled, h heading, t toggle, r radio, m opens a page.
+        """
+        head = self.command("menu", "state")
+        info = fields(head)
+        size = int(head.split()[1])
+        body = self.exact(size).decode("latin-1")
+        self.exact(1)
+        state: dict[str, object] = {"open": info["open"] == "1", "rows": []}
+        if state["open"]:
+            lines = body.split("\n")
+            state["title"] = lines[0]
+            state["cursor"] = int(info["cursor"])
+            state["first"] = int(info["first"])
+            state["count"] = int(info["rows"])
+            for line in lines[1:]:
+                if line:
+                    i, flags, label, value = line.split("\t")
+                    state["rows"].append((int(i), flags, label, value))  # type: ignore[union-attr]
+        return state
+
+    def menu_open(self) -> None:
+        self.command("menu", "open")
+
+    def menu_close(self) -> None:
+        self.command("menu", "close")
+
+    def menu_key(self, *names: str) -> None:
+        """Press menu keys by name: up down left right enter esc back delete
+        pgup pgdn home end space, or one character. At most 8 a call."""
+        self.command("menu", "key", *names)
+
     def wait_text(self, text: str, timeout_ms: int = 5000) -> None:
         """Block until text is on the screen; CtlError 14 on timeout."""
         self._wait(("text", quote(text), str(timeout_ms)), timeout_ms)
