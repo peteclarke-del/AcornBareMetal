@@ -94,25 +94,42 @@ static void fmt_detail(char *detail, size_t cap, const char *fmt, ...)
     va_end(ap);
 }
 
+static int s_cpu_have;
+
 extern "C" void bbc_circle_cpu_update(void)
 {
     CCPUThrottle *throttle = CCPUThrottle::Get();
 
+    s_cpu_have = 0;
     if (throttle != nullptr) {
         (void)throttle->Update();
     }
 }
 
+/* Each reading is two firmware mailbox calls, so a poll is answered from the
+ * last reading when it is under a second old. */
+#define CPU_STATUS_MAX_AGE_US 1000000u
+
 extern "C" void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius)
 {
-    CCPUThrottle *throttle = CCPUThrottle::Get();
+    static unsigned s_mhz, s_celsius;
+    static uint64_t s_read_us;
+    uint64_t now = now_us();
 
-    *mhz = 0;
-    *celsius = 0;
-    if (throttle != nullptr) {
-        *mhz = throttle->GetClockRate() / 1000000u;
-        *celsius = throttle->GetTemperature();
+    if (!s_cpu_have || now - s_read_us >= CPU_STATUS_MAX_AGE_US) {
+        CCPUThrottle *throttle = CCPUThrottle::Get();
+
+        s_mhz = 0;
+        s_celsius = 0;
+        if (throttle != nullptr) {
+            s_mhz = throttle->GetClockRate() / 1000000u;
+            s_celsius = throttle->GetTemperature();
+        }
+        s_read_us = now;
+        s_cpu_have = 1;
     }
+    *mhz = s_mhz;
+    *celsius = s_celsius;
 }
 
 extern "C" unsigned bbc_circle_throttled(void)
