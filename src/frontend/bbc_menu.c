@@ -615,17 +615,21 @@ void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context)
     menu->busy_context = context;
 }
 
-/* Every few files read, tell the host how far the scan is. */
+/* Every few files read, tell the host how far the scan is. The scan runs to
+ * the end before keys are read again, and keys pressed meanwhile are dropped,
+ * so the line says so. */
 #define BUSY_EVERY 16
+#define BUSY_KEYS "Keys are ignored until it ends"
 
 static void scan_progress(void *context, int reads)
 {
     bbc_menu_t *menu = context;
-    char line[48];
+    char line[80];
 
     if (menu->busy != NULL && reads % BUSY_EVERY == 0)
     {
-        bbc_snprintf(line, sizeof(line), "Looking for ROMs: %d files", reads);
+        bbc_snprintf(line, sizeof(line), "Looking for ROMs: %d files. " BUSY_KEYS,
+                     reads);
         menu->busy(menu->busy_context, line);
     }
 }
@@ -1276,7 +1280,7 @@ static void scan_card(bbc_menu_t *menu)
     menu->scan->progress_context = menu;
     if (menu->busy != NULL)
     {
-        menu->busy(menu->busy_context, "Looking for ROMs");
+        menu->busy(menu->busy_context, "Looking for ROMs. " BUSY_KEYS);
     }
     (void)bbc_romscan_folder(menu->scan, menu->list, menu->read,
                              menu->read_context, rom_root(menu), 2);

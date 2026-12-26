@@ -1652,7 +1652,7 @@ static void test_incompatible_configured(void)
 
 static int busy_calls;
 static int busy_done;
-static char busy_first[48];
+static char busy_first[BBC_MENU_COLS + 1];
 
 static void note_busy(void *context, const char *text)
 {
@@ -1756,6 +1756,8 @@ static void test_busy(void)
     choose("Insert a ROM");
     CHECK(busy_calls >= 1);
     CHECK(strncmp(busy_first, "Looking for ROMs", 16) == 0);
+    CHECK(strstr(busy_first, "Keys are ignored until it ends") != NULL);
+    CHECK(strlen(busy_first) <= BBC_MENU_COLS);
     CHECK(busy_done == 1);
 }
 
