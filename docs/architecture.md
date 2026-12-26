@@ -302,8 +302,8 @@ a digital stream after the ULA's data/clock separator, not audio sent through
 the 48 kHz mixer. The emulator models the motor relay, the 1200 Hz cassette
 tone path, input comparator edges and output tone transitions. The MOS tape
 format and 300-baud encoding stay in the ROM. Tape input is a UEF, CSW or captured
-waveform read through `tape_src`. Tape output is captured as a waveform so a
-save can be fed back into a later load, and as UEF chunks so it can be stored. Out-of-range motor and select bits are
+waveform read through `tape_src`. Tape output is recorded as UEF data chunks
+and appended to the inserted UEF. Out-of-range motor and select bits are
 kept as documented by the serial ULA model.
 
 **Printer.** The User VIA drives the parallel printer. Port A (`&FE61`) carries
@@ -669,7 +669,9 @@ fit are noted and left out of the build.
 
 ## 4. Tube and coprocessors
 
-Design, not built: no Tube or coprocessor is emulated.
+Built: `tube_ula.c`, `tube_run.c` and one file for each processor. The
+text below also describes the hardware of the Master Turbo and Master 512,
+which the 65C102 and 80186 second processors model.
 
 The Tube ULA has four byte registers in each direction, each with status and
 control bits. Register 1 from parasite to host is a 24-byte FIFO. Registers 3
@@ -739,17 +741,24 @@ Electron needs the host ROM in the Plus 1 slot. The setting stays in
   `&F800` until its first access to the ULA. `tube_run.c` ties the parasite's
   clock (3 MHz for the 6502 second processor, 4 MHz for the 65C102) to the
   host's 2 MHz cycle count.
-- **80186:** reuse the 80x86 core used by PiTubeDirect's 80x86 coprocessor
-  (Faux86/Fake86 lineage, known to run DOS Plus and GEM). It has the 80186
-  instruction set and enough integrated peripherals for the Master 512 ROM.
-  A new 80186 core from scratch is not planned.
-- Other PiTubeDirect coprocessors (Z80, ARM2, 32016, 6809, 80286/PDP-11) are
-  not required for the Master's standard configurations. They can be added
-  later behind the same Tube endpoint if there is demand.
+- **80186:** the 80x86 core of PiTubeDirect (Faux86/Fake86 lineage), in
+  `src/cpu/cpu80186/` and `tube_80186.c`. It has the 80186 instruction set,
+  up to 1 MB of RAM with the 16 KB client ROM repeated at the top, the Tube on
+  I/O ports `&80` to `&8E`, and a one-channel DMA that the Tube's NMI steps by
+  a byte.
+- **Z80, 6809 and ARM2:** the PiTubeDirect simulators in `src/cpu/yaze/`,
+  `src/cpu/mc6809nc/` and `src/cpu/mame_arm/`, behind `tube_z80.c`,
+  `tube_6809.c` and `tube_arm2.c`. All run on the Model B, B+, Master and
+  Electron. Each simulator keeps its registers in static variables, so one
+  of each kind runs at a time.
+- The 32016, 65816, PDP-11, OPC, F100 and RISC-V parasites are not built. They
+  can be added behind the same Tube endpoint.
 
 ## 5. 1 MHz bus, BeebSCSI and Domesday
 
-Design, not built: there is no 1 MHz bus, BeebSCSI or Domesday support.
+Built: the bus, JIM RAM, the SCSI hard disc adapter, the Music 5000 and
+BeebSID. Not built: the BeebSCSI services port, VFS and LV-DOS volumes, and
+Domesday support.
 
 The external 1 MHz bus exposes:
 
@@ -943,7 +952,7 @@ stream for the mixer. It also exposes the Tube ULA host registers and the
 
 ### 7.2 Core 1: Tube coprocessor
 
-Design, not built: core 1 does not run a coprocessor.
+Built, in `tube_run.c` and `live.cpp`.
 
 When a coprocessor is enabled, core 1 runs the parasite:
 
@@ -1178,8 +1187,8 @@ ways:
 
 | Applies | Options |
 | --- | --- |
-| Immediately | Disc and tape insert/eject, tape rewind, write protect; later VideoNuLA, mouse and joystick mapping, display scaling, audio volume |
-| Apply and reset | Machine, sideways ROM and RAM slots; later coprocessor type and clock, RAM size, 1 MHz bus devices |
+| Immediately | Disc and tape insert/eject, tape rewind, write protect, picture size, scanlines, status bar; later VideoNuLA, mouse and joystick mapping, audio volume |
+| Apply and reset | Machine, sideways ROM and RAM slots, RAM size, expansions, the Tube processor and clock, 1 MHz bus devices |
 
 Named configurations and blank disc images in the menu are still to come.
 
@@ -1610,7 +1619,7 @@ This is the target scope. It is not what is built: [the README](../README.md#wha
 **Later**
 
 - Master AIV VP415 media and LaserDisc overlay.
-- Econet module, additional PiTubeDirect CPU types, cartridge hardware beyond
+- Econet module, the other PiTubeDirect CPU types, cartridge hardware beyond
   ROM/RAM, speech (not fitted to the Master) and analogue video artefacts.
 
 ## 10. Sources
