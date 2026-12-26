@@ -9,6 +9,7 @@
 #include "acorn_debug.h"
 #include "acorn_text.h"
 #include "bbc_machine.h"
+#include "bbc_vidlog.h"
 #include "i8271.h"
 #include "keyq.h"
 
@@ -223,6 +224,10 @@ struct bbc_machine
     int lynne_col;
 
     /* Last, so the fields the run loop reads keep their offsets. */
+    /* Video changes during the frame in progress and the frame before. */
+    bbc_vidlog_t vlog[2];
+    uint8_t vlog_cur;
+    uint64_t vlog_start;
     acorn_debug_t *dbg; /* NULL until the debugger is enabled */
 };
 
@@ -357,6 +362,15 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int user);
 void bbc_ula_write(bbc_machine_t *m, uint8_t value);
+
+/* Video register writes: store the value and, if it changed, log it at the
+ * current cycle (bbc_machine.c). */
+void bbc_video_note(bbc_machine_t *m, bbc_vev_kind_t kind, uint8_t reg,
+                    uint8_t value);
+void bbc_video_crtc_write(bbc_machine_t *m, uint8_t value);
+void bbc_video_ula_write(bbc_machine_t *m, uint8_t value);
+void bbc_video_palette_write(bbc_machine_t *m, uint8_t value);
+void bbc_video_acccon_write(bbc_machine_t *m, uint8_t value);
 void bbc_drive_control_write(bbc_machine_t *m, uint8_t value);
 
 /* bbc_memmap.c */

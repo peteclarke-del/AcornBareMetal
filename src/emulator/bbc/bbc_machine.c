@@ -24,6 +24,88 @@ static uint8_t system_slow_read(bbc_machine_t *m, const via6522_t *v)
     return v->ora;
 }
 
+/* Append a change to the frame log. */
+void bbc_video_note(bbc_machine_t *m, bbc_vev_kind_t kind, uint8_t reg,
+                    uint8_t value)
+{
+    bbc_vidlog_t *log = &m->vlog[m->vlog_cur];
+
+    if (log->count >= BBC_VIDLOG_EVENTS)
+    {
+        log->overflow = 1;
+        return;
+    }
+    log->ev[log->count].cycle = (uint32_t)(m->cycles - m->vlog_start);
+    log->ev[log->count].kind = (uint8_t)kind;
+    log->ev[log->count].reg = reg;
+    log->ev[log->count].value = value;
+    log->count++;
+}
+
+void bbc_video_crtc_write(bbc_machine_t *m, uint8_t value)
+{
+    unsigned reg = m->crtc_address & 0x1Fu;
+
+    if (m->crtc[reg] != value)
+    {
+        m->crtc[reg] = value;
+        if (reg < 18)
+        {
+            bbc_video_note(m, BBC_VEV_CRTC, (uint8_t)reg, value);
+        }
+    }
+}
+
+void bbc_video_ula_write(bbc_machine_t *m, uint8_t value)
+{
+    if (m->video_ula_control != value)
+    {
+        m->video_ula_control = value;
+        bbc_video_note(m, BBC_VEV_ULA, 0, value);
+    }
+}
+
+void bbc_video_palette_write(bbc_machine_t *m, uint8_t value)
+{
+    unsigned idx = (value >> 4) & 0x0Fu;
+
+    if (m->video_ula_palette[idx] != value)
+    {
+        m->video_ula_palette[idx] = value;
+        bbc_video_note(m, BBC_VEV_PALETTE, 0, value);
+    }
+}
+
+void bbc_video_acccon_write(bbc_machine_t *m, uint8_t value)
+{
+    int was = display_shadow(m);
+
+    m->acccon = value;
+    if (display_shadow(m) != was)
+    {
+        bbc_video_note(m, BBC_VEV_SHADOW, 0, (uint8_t)!was);
+    }
+}
+
+/* Start a frame: the log of the frame just ended becomes the one the
+ * renderer reads and the state now is the new frame's starting point. */
+static void video_frame_start(bbc_machine_t *m)
+{
+    bbc_vidlog_t *log;
+
+    m->vlog_cur ^= 1u;
+    log = &m->vlog[m->vlog_cur];
+    memcpy(log->crtc, m->crtc, sizeof(log->crtc));
+    log->ula_control = m->video_ula_control;
+    memcpy(log->palette, m->video_ula_palette, sizeof(log->palette));
+    log->latch[0] = m->via_latch[4];
+    log->latch[1] = m->via_latch[5];
+    log->shadow = (uint8_t)display_shadow(m);
+    log->overflow = 0;
+    log->count = 0;
+    m->vlog_start = m->cycles;
+}
+
 static void system_via_port_b_write(bbc_machine_t *m, via6522_t *v,
                                     uint8_t value)
 {
@@ -34,6 +116,10 @@ static void system_via_port_b_write(bbc_machine_t *m, via6522_t *v,
 
     v->orb = value;
     m->via_latch[idx] = (uint8_t)((value >> 3) & 1u);
+    if (idx >= 4 && idx <= 5 && m->via_latch[idx] != was)
+    {
+        bbc_video_note(m, BBC_VEV_LATCH, (uint8_t)idx, m->via_latch[idx]);
+    }
     if (idx == 0 && was != 0u && m->via_latch[0] == 0u)
     {
         bbc_sound_bus_write(m, v);
@@ -513,7 +599,7 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
             }
             else
             {
-                m->crtc[m->crtc_address & 0x1Fu] = value;
+                bbc_video_crtc_write(m, value);
             }
         }
         else
@@ -530,11 +616,11 @@ static void mem_write_b(bbc_machine_t *m, uint16_t addr, uint8_t value)
     case 0xFE20u:
         if ((addr & 1u) == 0u)
         {
-            m->video_ula_control = value;
+            bbc_video_ula_write(m, value);
         }
         else
         {
-            m->video_ula_palette[(value >> 4) & 0x0Fu] = value;
+            bbc_video_palette_write(m, value);
         }
         return;
     case 0xFE30u:
@@ -626,7 +712,7 @@ static void mem_write_bplus(bbc_machine_t *m, uint16_t addr, uint8_t value)
     {
         if ((addr & 4u) != 0u)
         {
-            m->acccon = value;
+            bbc_video_acccon_write(m, value);
         }
         else
         {
@@ -947,6 +1033,7 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
         m->sysvia.ifr |= 0x02u;
         m->fields++;
         m->wrch_target = wrchv >= 0xC000u && wrchv < 0xFC00u ? wrchv : 0x10000u;
+        video_frame_start(m);
     }
     if (m->system_rom_active != 0 && m->via_latch[3] != 0u &&
         (m->cycles & 31u) == 0u && bbc_key_any_down(m) != 0)
@@ -1496,6 +1583,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     }
     i8271_reset(&machine->fdc);
     bbc_drive_control_write(machine, 0);
+    video_frame_start(machine);
     start_cpu(machine);
     if (machine->dbg != NULL)
     {

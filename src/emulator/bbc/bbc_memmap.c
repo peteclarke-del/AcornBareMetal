@@ -171,7 +171,7 @@ void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
     if (addr == 0xFE01u)
     {
-        m->crtc[m->crtc_address & 0x1Fu] = value;
+        bbc_video_crtc_write(m, value);
         return;
     }
     if (addr >= 0xFE08u && addr <= 0xFE0Fu)
@@ -198,11 +198,11 @@ void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     {
         if ((addr & 1u) == 0u)
         {
-            m->video_ula_control = value;
+            bbc_video_ula_write(m, value);
         }
         else
         {
-            m->video_ula_palette[(value >> 4) & 0x0Fu] = value;
+            bbc_video_palette_write(m, value);
         }
         return;
     }
@@ -213,7 +213,7 @@ void bbc_master_sheila_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
     if (addr == 0xFE34u)
     {
-        m->acccon = value;
+        bbc_video_acccon_write(m, value);
         return;
     }
     if (addr >= 0xFE40u && addr <= 0xFE4Fu)

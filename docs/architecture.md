@@ -229,6 +229,13 @@ scrolling, split screens, mid-line mode changes, cursor and interlace work.
 The digital RGB output is the reference. Analogue composite fringing and UHF
 artefacts are out of scope.
 
+The BBC machine keeps a log of video changes for each frame
+(`bbc_vidlog.h`): the CRTC, video ULA, palette, screen wrap and display-bank
+state at the frame start, then every write that changed one of them, stamped
+with its CPU cycle offset into the frame. The log of the frame just finished
+and the one in progress swap at each frame start. An unchanged write is not
+logged, and a frame with more than 4096 changes is marked incomplete.
+
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:
