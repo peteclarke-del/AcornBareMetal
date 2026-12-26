@@ -132,6 +132,10 @@ class Client:
         """The emulated frame or the composed display as PPM or PNG bytes."""
         return self.payload("screen", "shot", which, fmt)
 
+    def screen_text(self) -> str:
+        """The characters on the emulated screen, one line per row."""
+        return self.payload("screen", "text").decode("latin-1")
+
     def regs(self) -> dict[str, int]:
         pc, a, x, y, s = self.command("regs").split()[:5]
         return {"pc": int(pc, 16), "a": int(a, 16), "x": int(x, 16),

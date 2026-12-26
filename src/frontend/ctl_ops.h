@@ -203,6 +203,8 @@ typedef struct ctl_ops
     int (*shot)(void *user, const char *path);
     /* Screen capture, or NULL. */
     const ctl_screen_ops_t *screen;
+    /* The characters on the screen as lines with trailing spaces trimmed. */
+    int (*screen_text)(void *user, char *out, size_t cap);
     /* The card, or NULL when the file commands are not offered. */
     const ctl_card_ops_t *card;
     /* Reset, discs and tape, or NULL. */

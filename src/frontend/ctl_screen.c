@@ -81,13 +81,62 @@ static int cmd_shot(ctl_proto_t *p, int argc, char **argv)
                      ctl_img_name(fmt));
 }
 
+/* A screen of text: 80 columns by 32 rows at most. */
+#define TEXT_MAX 3072
+
+/* Drop the trailing spaces of every line; returns the new length. */
+static size_t trim_lines(char *text)
+{
+    size_t out = 0;
+
+    for (size_t in = 0; text[in] != '\0'; in++)
+    {
+        if (text[in] == '\n')
+        {
+            while (out > 0 && text[out - 1] == ' ')
+            {
+                out--;
+            }
+        }
+        text[out++] = text[in];
+    }
+    while (out > 0 && text[out - 1] == ' ')
+    {
+        out--;
+    }
+    text[out] = '\0';
+    return out;
+}
+
+static int cmd_text(ctl_proto_t *p)
+{
+    char text[TEXT_MAX];
+    int err;
+
+    if (p->ops->screen_text == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    text[0] = '\0';
+    err = p->ops->screen_text(p->user, text, sizeof text);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    return ctl_reply_data(p, text, trim_lines(text));
+}
+
 static int cmd_screen(ctl_proto_t *p, int argc, char **argv)
 {
     if (argc >= 2 && ctl_streq(argv[1], "shot"))
     {
         return cmd_shot(p, argc, argv);
     }
-    return ctl_reply_err(p, CTL_E_ARG, "screen shot");
+    if (argc == 2 && ctl_streq(argv[1], "text"))
+    {
+        return cmd_text(p);
+    }
+    return ctl_reply_err(p, CTL_E_ARG, "screen shot|text");
 }
 
 void ctl_screen_pump(ctl_proto_t *p)

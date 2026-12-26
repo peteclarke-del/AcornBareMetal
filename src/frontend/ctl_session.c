@@ -109,6 +109,18 @@ static int op_health(void *user, ctl_health_t *out)
     return 0;
 }
 
+static int op_screen_text(void *user, char *out, size_t cap)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    acorn_machine_text_snapshot(s->machine, out, cap);
+    return 0;
+}
+
 static int op_regs(void *user, ctl_regs_t *out)
 {
     return regs_of(user, out);
@@ -268,6 +280,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->info = op_info;
     ops->regs = op_regs;
     ops->health = op_health;
+    ops->screen_text = op_screen_text;
     ops->set_reg = op_set_reg;
     ops->peek = op_peek;
     ops->poke = op_poke;

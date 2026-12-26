@@ -86,10 +86,24 @@ class ScreenTests(HostServerCase):
             c.command("screen")
         self.assertEqual(c.command("ping"), "ok")
 
+    def test_text_of_a_teletext_screen(self) -> None:
+        c = self.start()
+        c.pause_now()
+        c.poke("FE20", bytes([0x4B]))
+        c.mem_load("7C00", b"HELLO")
+        c.mem_load("7C28", b"WORLD")
+        lines = c.screen_text().split("\n")
+        self.assertEqual(lines[0], "HELLO")
+        self.assertEqual(lines[1], "WORLD")
+        self.assertEqual(c.command("ping"), "ok")
+
     def test_needs_login(self) -> None:
         c = self.start("--password", "swordfish1")
         with self.assertRaises(acorn_ctl.CtlError) as e:
             c.command("screen", "shot")
+        self.assertEqual(e.exception.code, 11)
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.command("screen", "text")
         self.assertEqual(e.exception.code, 11)
 
 
