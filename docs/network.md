@@ -135,39 +135,23 @@ git -C external/circle submodule update --init addon/wlan/hostap
 The Wi-Fi libraries add about 0.45 MB to each kernel, well inside the
 8 MB the build gives Circle for a kernel.
 
-### Kernels with and without the driver
+### The driver in every kernel
 
-`make pi-kernels` and `tools/make_card.py --with wifi` (also implied by any
-Wi-Fi option) build kernels that include the Wi-Fi driver. The chip driver in `addon/wlan` is GPL-2-only (see
-`docs/third-party.md`), so those kernels, and cards and images made from them,
-are for your own use and are not to be shared. `make_card.py` prints a note
-saying so when it writes one.
+Every Pi kernel (`make pi-kernels`, `make release-kernels`, the cards from
+`tools/make_card.py` and the installer) includes the Wi-Fi driver. The chip
+driver in `addon/wlan` is Plan 9 code under the MIT licence (see
+`docs/third-party.md`). `make release-kernels` copies the kernels to
+`build/release/`: `kernel8.img`, `kernel8-rpi4.img` and `kernel_2712.img`.
+Every kernel logs `network: Wi-Fi driver built in` at start-up, except the
+QEMU kernel, which has no chip and logs `not built in`; with `link = wifi` its
+menu says `Wi-Fi: not in this build`.
 
-For something to share, leave the driver out:
-
-```sh
-make release-kernels                 # build/release/kernel8.img, kernel8-rpi4.img, kernel_2712.img
-tools/make_card.py                   # a card image built from such kernels
-```
-
-`WIFI_DRIVER=0 tools/build_pi_phase0.sh build/circle-pi4` builds one kernel
-this way (the setting is 0 or 1; anything else is an error). Kernels without the driver are staged in
-`build/pi-phase0-<board>-nowifi/`, apart from the others. `make
-release-kernels` then runs `tools/check_wifi_driver.py`, which fails if a
-kernel carries the driver's symbols or a marker saying it is built in. Every
-kernel holds that marker (`ACORN-WIFI-DRIVER:IN` or `:OUT`) and logs `network:
-Wi-Fi driver built in` or `not built in` at start-up.
-
-A kernel without the driver runs the remote display over Ethernet. With
-`link = wifi` the menu says `Wi-Fi: not in this build`; with `auto` a stored
-Wi-Fi network is ignored. `make_card.py` builds kernels without the driver unless `--with wifi` or a
-Wi-Fi option asks for it, reads the marker of kernels given with `--kernel*`,
-and asks the Wi-Fi questions and copies the firmware only when the driver is
-in. If the local Wi-Fi build fails or its kernel lacks the driver, the card is
-built without Wi-Fi and the reason is printed. `--no-wifi-driver` refuses
-`--with wifi`, the Wi-Fi options and any kernel whose marker says the driver
-is in. It trusts the marker, so give it
-kernels from `make release-kernels`.
+The chip's firmware is fetched when `make_card.py` builds a card with a
+network name. If it cannot be fetched, the card is built without it and the
+command prints `note: no Wi-Fi firmware on the card, Wi-Fi will not work`.
+The Pi then boots and runs over Ethernet; with `link = wifi` the menu and the
+log show `Wi-Fi: no firmware on the card`. `tools/wifi_firmware.py --cache DIR`
+fetches it later, and `--wifi-firmware DIR` puts it on a card.
 
 ## Remote display
 

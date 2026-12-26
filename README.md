@@ -180,8 +180,8 @@ Not built, or not proven:
   there, so the picture can follow the display's own refresh rate.
 - The HDMI picture is the only video output. GPIO video and 15 kHz RGB for a
   CRT are not built.
-- Wi-Fi needs a kernel built with Circle's driver. Release kernels leave it
-  out (see [Licence](#licence)), so they use Ethernet.
+- QEMU's raspi3b has no Wi-Fi chip, so its kernel runs without the driver;
+  every Pi kernel includes it.
 - The cost of second processors and 1 MHz bus devices on a Pi is estimated
   from instruction counts in QEMU; it has not been measured on one.
 - A WAV tape is read inside the machine tick, so a slow card read can cost a
@@ -205,9 +205,8 @@ make pi-kernels      # kernels for the Pi 3B+, Pi 4 and Pi 5/500
 make qemu-menu       # drive the menu in the Pi image under QEMU
 ```
 
-`make pi-kernels` includes Circle's Wi-Fi driver, which is GPL-2-only, so those
-kernels are for your own use. `make card` and `make release-kernels` leave it
-out; `make_card.py --with wifi` builds kernels that have it. Every target is described in
+Every Pi kernel includes Circle's Wi-Fi driver (see [Licence](#licence)).
+Every target is described in
 [docs/development.md](docs/development.md).
 
 ## Documents
@@ -230,8 +229,6 @@ out; `make_card.py --with wifi` builds kernels that have it. Every target is des
 
 GPLv3, as Circle is. The vendored qe6502 core is MIT.
 
-The exception is Circle's Wi-Fi chip driver (`addon/wlan`), which is GPL
-version 2 only or the Lucent Public License. A kernel built with it is for your
-own use only. Kernels and cards meant for sharing are built without it, and
-stay that way until its author's permission is recorded in
-[docs/third-party.md](docs/third-party.md).
+Circle's Wi-Fi chip driver (`addon/wlan`) comes from Plan 9 and is MIT
+licensed, which combines with GPLv3; every Pi kernel includes it. The terms are
+in [docs/third-party.md](docs/third-party.md).

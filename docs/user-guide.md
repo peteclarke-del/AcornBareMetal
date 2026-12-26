@@ -134,10 +134,9 @@ characters; without one anyone on the network can connect), the hostname
 (`acorn`) and whether to use Wi-Fi, and if so the network name, the
 passphrase and the country code. The answers go into `config/acorn.ini`; the
 Wi-Fi network goes into `config/wpa_supplicant.conf` as a key hash, never the
-passphrase, with the chip's firmware under `firmware/`. The Wi-Fi questions and
-firmware are left out when the kernels have no Wi-Fi driver (without
-`--with wifi`, with `--no-wifi-driver`, with prebuilt kernels without it, or
-when the local Wi-Fi build fails). `--no-prompt` skips the questions, and
+passphrase, with the chip's firmware under `firmware/`. If the firmware cannot
+be fetched, the card is still built, with a note, and works over Ethernet; on
+the Pi a Wi-Fi link shows "Wi-Fi: no firmware on the card". `--no-prompt` skips the questions, and
 nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
@@ -169,10 +168,8 @@ Escape is Back. The last answers are remembered, except passwords and the card.
 Disks that cannot be written are listed under "Not offered" with the reason and
 cannot be chosen, and the card can be left alone by saving an image file
 instead. The optional parts page offers what cannot be shipped: the MasterSD
-ROM, built from the pinned MMFS source, and a Wi-Fi kernel, built on your
-computer because Circle's Wi-Fi driver is GPL-2-only. Each shows its licence
-and where it comes from, and nothing is downloaded unless it is switched on.
-Wi-Fi settings on the network page apply once the Wi-Fi kernel is chosen.
+ROM, built from the pinned MMFS source. It shows the licence and where the
+source comes from, and nothing is downloaded unless it is switched on.
 
 ![The optional parts page](images/installer-parts.png)
 
@@ -212,8 +209,7 @@ GTK 4 and libadwaita.
    behind its RP1 USB controller (untested).
 
 A Pi with no cable and no Wi-Fi network still boots; the remote display
-starts when the link comes up. The card is built with the GPL-2-only Wi-Fi
-driver, so it is for your own use.
+starts when the link comes up.
 
 ## MMFS
 

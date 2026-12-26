@@ -25,19 +25,14 @@ Build the Pi image with Circle, for one board or for all three:
 ```sh
 make pi-phase0 CIRCLEDIR=/path/to/circle   # the board CIRCLEDIR is configured for
 make pi-kernels                            # Pi 3B+, Pi 4 and Pi 5/500, building Circle as needed
-make release-kernels                       # the same three, without the Wi-Fi driver, in build/release/
+make release-kernels                       # the same three, copied to build/release/
 make qemu-pi4                              # start the Pi 4 image in QEMU's raspi4b
 ```
 
-`make pi-kernels` builds kernels that include Circle's Wi-Fi driver, which is
-GPL-2-only code (see [Licence](../README.md#licence)), and so does
-`tools/make_card.py --with wifi`, which builds them on your machine when the
-toolchain is there and says what is missing when it is not. Those kernels and
-any card built from them are for your own use. `make card` and
-`make release-kernels` leave the driver out, so a kernel or card from them can
-be given to others. `make release-kernels` also checks the
-built ELF for the driver's symbols. Every kernel logs
-`network: Wi-Fi driver built in` or `not built in` at start-up.
+Every Pi kernel includes Circle's Wi-Fi driver; QEMU's raspi3b has no chip, so
+the QEMU kernel does not. The chip's firmware is fetched when a card with a
+network name is built. Every kernel logs `network: Wi-Fi driver built in` or
+`not built in` at start-up.
 
 [docs/pi-phase0.md](pi-phase0.md) covers the toolchain, SD card layout
 and running the checks on the board.

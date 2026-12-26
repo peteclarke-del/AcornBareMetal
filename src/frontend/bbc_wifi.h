@@ -51,8 +51,7 @@ void bbc_net_describe(char *out, size_t cap, bbc_link_t link,
                       int viewer);
 
 /* Whether this build includes Circle's Wi-Fi driver. The answer comes from a
- * marker string in the image, "ACORN-WIFI-DRIVER:IN" or ":OUT", which
- * tools/make_card.py and tools/check_wifi_driver.py read. */
+ * marker string in the image, "ACORN-WIFI-DRIVER:IN" or ":OUT". */
 int bbc_wifi_driver_built(void);
 
 /* The boot log line that says whether the driver is built in. */
