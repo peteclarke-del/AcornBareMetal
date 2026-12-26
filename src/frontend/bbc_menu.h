@@ -23,8 +23,8 @@
 /* How many pages deep the menu goes. */
 #define BBC_MENU_DEPTH 8
 
-/* Keys: printable ASCII as itself, and these. Esc closes the menu from any
- * page; Back goes up one page. */
+/* Keys: printable ASCII as itself, and these. Esc and Back go up one
+ * page, and Esc closes the menu from the main page. */
 enum
 {
     BBC_MENU_KEY_UP = 0x100,

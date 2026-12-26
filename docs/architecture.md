@@ -559,8 +559,8 @@ colours and the rest of the line takes the new ones. A mode change moves the
 display end interrupt, which compares against the mode's line count at its
 tick. Modes 0 to 6 are drawn; there is no teletext. The real time clock interrupt comes at the start
 of line 100 and the display end interrupt at tick 112 of the last line with
-pixels. These positions are not checked against hardware: the user's Elkulator
-fork raises the real time clock one line earlier, puts the display end at the
+pixels. These positions are not checked against hardware: Elkulator
+raises the real time clock one line earlier, puts the display end at the
 start of the line after the last one drawn, and alternates fields of 312 and
 313 lines where this model keeps 312. The renderer returns the plane with `line_repeat` 2, so the canvas,
 frame rate counter and remote display need no change.
@@ -634,9 +634,9 @@ Plus 1 ROM, which waits on it going low before reading the result; MAME has the
 opposite sense. The channel byte picks the
 channel in bits 0 to 1 and, in bits 2 to 3, the input it is measured against
 (the neighbouring axis, nothing, or stick 1's Y), as Elkulator computes it.
-The axes are negated, so right and down read low. Nothing on the Pi feeds the
-sticks yet: `elk_machine_set_stick` (through `acorn_machine_set_stick`) is
-there for a pad driver, and until one calls it they read centre with no fire.
+The axes are negated, so right and down read low. The Pi's pad and
+keyboard joystick code sets them with `elk_machine_set_stick` (through
+`acorn_machine_set_stick`); with nothing mapped they read centre with no fire.
 
 The First Byte joystick interface (`ELK_EXP_FIRSTBYTE`) is one read-only
 register at `&FCC0`: bits 0 to 4 are up, down, left, right and fire, low when
@@ -738,7 +738,7 @@ fit are noted and left out of the build.
   the cartridge's RAM bank and put back by a cold reset. The engine works only
   when a register is touched, so it adds nothing to the per-field cost. Revision 1's registers are
   not known and are not modelled.
-- **Elkulator.** The user's Elkulator fork can force RAM into any bank
+- **Elkulator.** A fork of Elkulator can force RAM into any bank
   (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
   control channel can peek the paged bank, so plain RAM banks can be
   compared byte for byte; it has no locks or cartridge registers.
@@ -1347,7 +1347,7 @@ board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges
 whether it holds 50 Hz with an option on. Units are thousands of AArch64
 instructions per 20 ms field. A board's budget is 85% of one core
 (`clock x IPC x 20 ms`); an option fits when `16300 + 1.3 x cost` is within
-it, where 16000 is the busiest option-free machine (Master at the BASIC
+it, where 16300 is the busiest option-free machine (Master at the BASIC
 prompt, measured) and 1.3 is the margin on the option's own cost. Options
 that cost nothing are never held back.
 

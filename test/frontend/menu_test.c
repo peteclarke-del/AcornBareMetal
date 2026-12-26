@@ -1797,7 +1797,7 @@ static void test_rom_index(void)
 }
 
 /* Every page opened from the main page takes the same keys: Enter and Right
- * open it, Left and Backspace go back, Esc closes the menu. */
+ * open it, Left, Backspace and Esc go back. */
 static void test_joysticks(void)
 {
     bbc_joy_live_t live;
@@ -1985,7 +1985,7 @@ static void walk_pages(int depth, const int *path)
 }
 
 /* Every page reached by arrows, on each machine, is styled alike and takes
- * the same keys, and Esc closes the menu from each of them. */
+ * the same keys, and Esc goes back from each of them. */
 static void test_every_page_walk(void)
 {
     static const char *const k_machines[] = {"BBC Model B", "Electron",

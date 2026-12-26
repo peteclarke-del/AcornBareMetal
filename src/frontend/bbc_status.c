@@ -167,8 +167,8 @@ static void led(row_t *r, const char *name, int lit)
     put(r, name, lit != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
 }
 
-/* Right-hand items in priority order, most important first: speed, debugger
- * throttle, debugger hold, viewer, control client, mute. At most "keep" are
+/* Right-hand items in priority order, most important first: speed, throttle,
+ * debugger hold, viewer, control client, mute. At most "keep" are
  * put, in that order on screen. */
 #define RIGHT_ITEMS 6u
 
