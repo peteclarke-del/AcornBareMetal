@@ -18,6 +18,7 @@ typedef struct
     acorn_stop_t last_stop;
     const char *machine_name; /* "modelb", "electron", ... */
     const char *fw;
+    const char *build;
     const char *caps;
     char held_key[8]; /* a key a reset holds down, and for how long */
     int held_fields;

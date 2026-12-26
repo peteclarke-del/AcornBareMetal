@@ -24,6 +24,7 @@ static void info(void *user, ctl_info_t *out)
     (void)user;
     out->machine = "modelb";
     out->fw = "v1";
+    out->build = "b1";
     out->caps = "debug,files";
     out->paused = is_paused;
 }
@@ -326,7 +327,7 @@ static void test_session(void)
 
     ctl_proto_init(&p, &ops, NULL, 0, NULL);
     CHECK(strcmp(talk(&p, "hello\n"),
-                 "ok name=acorn-pi proto=1 fw=v1 machine=modelb cpu=6502 "
+                 "ok name=acorn-pi proto=1 fw=v1 build=b1 machine=modelb cpu=6502 "
                  "auth=open caps=debug,files\n") == 0);
     CHECK(strcmp(talk(&p, "events on\n"), "ok\n") == 0 && p.events == 1);
     CHECK(strcmp(talk(&p, "events off\n"), "ok\n") == 0 && p.events == 0);

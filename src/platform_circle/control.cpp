@@ -1,6 +1,7 @@
 #include "control.h"
 
 #include "live.h"
+#include "version.h"
 
 #include "bbc_notice.h"
 #include "circle_hal.h"
@@ -430,6 +431,7 @@ static void init_once(void)
     if (!initialised) {
         initialised = 1;
         ctl_session_init(&s_session, "1", "debug,basic,media");
+        s_session.build = bbc_build_id + BBC_BUILD_MARKER_LEN;
         ctl_session_fill_ops(&s_ops);
         s_ops.now_ms = op_now_ms;
         card_init();

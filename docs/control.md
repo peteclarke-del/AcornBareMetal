@@ -76,7 +76,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 
 | Command | What it does |
 | --- | --- |
-| `hello`, `version` | Name, protocol, machine, CPU and capabilities as `key=value`. |
+| `hello`, `version` | Name, protocol, firmware, build id, machine, CPU and capabilities as `key=value`. The build id is the git description and build time of the kernel. |
 | `auth HEX` | Log in. |
 | `status` | State (`running` or `paused`), PC, field count. |
 | `regs [full]`, `reg NAME VALUE` | Read the registers; write A X Y S P PC while stopped. |

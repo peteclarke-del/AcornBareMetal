@@ -233,6 +233,7 @@ class ControlTests(unittest.TestCase):
         self.assertTrue(reply.startswith("ok name=acorn-pi proto=1 "), reply)
         self.assertIn("machine=modelb", reply)
         self.assertIn("auth=open", reply)
+        self.assertIn(" build=host ", reply)
         self.assertEqual(c.ask("ping"), "ok")
         self.assertEqual(c.ask("nosuch"), "err 1 unknown command")
         self.assertEqual(c.ask("quit"), "ok")

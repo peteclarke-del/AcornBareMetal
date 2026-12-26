@@ -113,6 +113,14 @@ if [ ! -f "$OWL" ] || [ "$ROOT/src/frontend/owl.png" -nt "$OWL" ] ||
 fi
 cp "$OWL" "$STAGE/src/frontend/bbc_owl_art.inc"
 
+# The build id sits after a marker, so a tool can read it out of a kernel image.
+build_id="$(git -C "$ROOT" describe --always --dirty 2>/dev/null || echo unknown)+$(date -u +%Y%m%dT%H%MZ)"
+cat > "$STAGE/src/platform_circle/version.cpp" <<EOF
+#include "version.h"
+
+extern "C" const char bbc_build_id[] = BBC_BUILD_MARKER "$build_id";
+EOF
+
 cat > "$STAGE/Makefile" <<EOF
 CIRCLEHOME := $CIRCLEHOME
 AARCH := 64
@@ -131,6 +139,7 @@ OBJS := \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\
 	src/platform_circle/control.o \\
+	src/platform_circle/version.o \\
 	src/platform_circle/netwatch.o \\
 	src/frontend/ctl_proto.o \\
 	src/frontend/ctl_auth.o \\

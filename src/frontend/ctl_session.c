@@ -6,6 +6,7 @@ void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps)
 {
     memset(s, 0, sizeof *s);
     s->fw = fw;
+    s->build = "host";
     s->caps = caps;
     s->machine_name = "none";
 }
@@ -94,6 +95,7 @@ static void op_info(void *user, ctl_info_t *out)
     out->machine = s->machine_name;
     out->cpu = "6502";
     out->fw = s->fw;
+    out->build = s->build;
     out->caps = s->caps;
     out->paused = s->paused;
     out->fields = s->machine != NULL ? acorn_machine_field_count(s->machine) : 0;

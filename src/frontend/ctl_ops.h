@@ -17,6 +17,7 @@ typedef struct
     const char *machine; /* the name `machine NAME` takes, or "none" */
     const char *cpu;     /* "6502" or "65c02" */
     const char *fw;      /* firmware version text, no spaces */
+    const char *build;   /* build id, no spaces */
     const char *caps;    /* comma separated, no spaces */
     int paused;
     uint32_t fields;

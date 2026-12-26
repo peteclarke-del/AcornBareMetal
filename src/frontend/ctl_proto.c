@@ -205,6 +205,7 @@ static void write_info(ctl_proto_t *p, ctl_info_t *info)
     info->machine = "none";
     info->cpu = "6502";
     info->fw = "unknown";
+    info->build = "unknown";
     info->caps = "";
     if (p->ops != NULL && p->ops->info != NULL)
     {
@@ -225,9 +226,9 @@ static int cmd_hello(ctl_proto_t *p, int argc, char **argv)
                          PROTO_VERSION, info.fw, p->nonce);
     }
     return ctl_reply(p,
-                     "ok name=acorn-pi proto=%d fw=%s machine=%s cpu=%s "
-                     "auth=%s caps=%s",
-                     PROTO_VERSION, info.fw, info.machine, info.cpu,
+                     "ok name=acorn-pi proto=%d fw=%s build=%s machine=%s "
+                     "cpu=%s auth=%s caps=%s",
+                     PROTO_VERSION, info.fw, info.build, info.machine, info.cpu,
                      p->password_required != 0 ? "required" : "open",
                      info.caps);
 }
