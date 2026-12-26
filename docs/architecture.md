@@ -1222,14 +1222,22 @@ there replaces them. In the same way the B+ system ROM brings BASIC into
 slot 15 unless the section fills that slot.
 
 **Runtime menu.** F11 opens a text menu, drawn by the presenter over the
-paused machine; F11 or Escape closes it. The menu logic
+paused machine; F11 closes it, and so does Escape on the main page. The menu logic
 (`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into an
 80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It has the
 look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
 ROMs and RAM, Expansions, Reset, Speed, Display and remote, Joysticks, Settings management),
 each built row by row on demand, with a framed message box for errors. Up
-and Down wrap, Left or Backspace goes up a page, Esc or F11 closes the menu.
+and Down wrap, Left, Backspace or Esc goes up a page, and F11 or Esc on the
+main page closes the menu. Closing goes through `bbc_menu_close_request()`:
+with a machine change waiting (`pending()`: machine, MMB, per-model
+configuration, which holds the Tube) it opens the prompt page instead, with
+Apply and reset, Keep for later (cursor here) and Discard. Keep sets
+`menu->keep`, and the next `bbc_menu_open()` puts the waiting fields back on
+top of the running configuration, so settings applied at once since are not
+undone. Esc on the prompt returns to the main page. Show keyboard keeps the
+waiting changes the same way.
 Settings management saves the settings, loads the saved ones or restores the
 defaults into the copy being edited; Apply puts them to use. A page of choices
 opens with the cursor on the current one.

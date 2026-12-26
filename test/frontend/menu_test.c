@@ -687,6 +687,70 @@ static void test_keyboard_row(void)
     CHECK(!has_row("Keyboard overlay", ""));
 }
 
+/* A machine change waiting when the menu closes. */
+static void make_waiting(void)
+{
+    open_menu();
+    choose("Machine");
+    CHECK(go("BBC Model B+") || go("BBC Master 128"));
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    CHECK(menu.edit.machine != menu.running.machine);
+}
+
+static void test_close_prompt(void)
+{
+    bbc_config_t run;
+
+    /* Nothing waiting: Escape closes from the main page. */
+    open_menu();
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
+    CHECK(bbc_menu_close_request(&menu) == BBC_MENU_RESUME);
+
+    /* Waiting: Escape from a page goes back, then asks. */
+    make_waiting();
+    CHECK(menu.depth == 0);
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE);
+    CHECK(screen_has("changes are waiting") && screen_has("Keep for later"));
+    CHECK(selected("Keep for later"));
+    /* Escape from the prompt is back to the main menu, changes still there. */
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE && menu.depth == 0);
+    CHECK(screen_has("main menu") && menu.edit.machine != menu.running.machine);
+    /* F11 anywhere asks too. */
+    choose("Display and remote");
+    CHECK(bbc_menu_close_request(&menu) == BBC_MENU_NONE &&
+          screen_has("Discard"));
+
+    /* Apply and reset. */
+    CHECK(go("Apply and reset"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
+
+    /* Keep: the next open still has the change, and the main menu says so. */
+    make_waiting();
+    run = menu.running;
+    CHECK(bbc_menu_close_request(&menu) == BBC_MENU_NONE);
+    CHECK(go("Keep for later"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_RESUME);
+    bbc_menu_open(&menu, &run);
+    CHECK(menu.edit.machine != menu.running.machine);
+    CHECK(has_row("Reset", "(changes waiting)"));
+    /* Settings applied at once since are not undone by the kept copy. */
+    run.show_fps = !run.show_fps;
+    bbc_menu_open(&menu, &run);
+    CHECK(menu.edit.show_fps == run.show_fps);
+    CHECK(menu.edit.machine == menu.running.machine);
+
+    /* Discard drops it. */
+    make_waiting();
+    CHECK(bbc_menu_close_request(&menu) == BBC_MENU_NONE);
+    CHECK(go("Discard"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_RESUME);
+    CHECK(menu.edit.machine == menu.running.machine);
+    run = menu.running;
+    bbc_menu_open(&menu, &run);
+    CHECK(menu.edit.machine == menu.running.machine);
+}
+
 static void test_notices(void)
 {
     open_menu();
@@ -1797,6 +1861,7 @@ static void test_every_page_keys(void)
         CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 0);
         CHECK(selected(k_pages[i]));
         press(BBC_MENU_KEY_ENTER, 1);
+        CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE && menu.depth == 0);
         CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
         if (failures != 0) {
             fprintf(stderr, "page %s\n", k_pages[i]);
@@ -1947,7 +2012,13 @@ static void test_every_page_walk(void)
                 press(BBC_MENU_KEY_ENTER, 1);
             }
             CHECK(ok && menu.depth == walked[i].depth);
-            CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
+            /* Escape goes up a level at a time, then closes or asks. */
+            for (int d = walked[i].depth; d > 0; d--) {
+                CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE &&
+                      menu.depth == d - 1);
+            }
+            CHECK(press(BBC_MENU_KEY_ESC, 1) ==
+                  (menu.page != 0 ? BBC_MENU_NONE : BBC_MENU_RESUME));
             open_menu();
             choose("Machine");
             go(k_machines[m]);
@@ -1969,13 +2040,14 @@ static void test_navigation(void)
     CHECK(selected("Resume"));
     press('r', 1);
     CHECK(selected("ROMs and RAM"));
-    /* Esc closes the menu from any page; Back goes up one. */
+    /* Esc and Back go up one page, and close the menu from the main one. */
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("BBC Model B - ROMs and RAM") && menu.depth == 1);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(menu.depth == 2 && screen_has("system ROM"));
-    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_RESUME);
-    CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 1);
+    CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE && menu.depth == 1);
+    CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 0);
+    press(BBC_MENU_KEY_ENTER, 1);
     CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE && menu.depth == 0);
     CHECK(selected("ROMs and RAM"));
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_RESUME);
@@ -2220,6 +2292,7 @@ int main(void)
     test_scanlines();
     test_host_gate();
     test_keyboard_row();
+    test_close_prompt();
     test_net_wait_row();
     test_speed_page();
     test_statusbar_row();

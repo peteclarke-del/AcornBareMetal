@@ -32,6 +32,7 @@ enum
     PAGE_JOYSTICKS,
     PAGE_PADKEYS,
     PAGE_SPEED,
+    PAGE_CLOSE,
     PAGE_COUNT
 };
 
@@ -40,6 +41,8 @@ enum
 {
     I_NONE = 0,
     I_RESUME,
+    I_KEEP,
+    I_DISCARD,
     I_MACHINE,
     I_ATTACH,
     I_DETACH,
@@ -340,7 +343,8 @@ enum
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
     JOY_ROWS = 2 + 2 + 4 + 2 + 6 + 1 + 2,
-    SPEED_ROWS = 2
+    SPEED_ROWS = 2,
+    CLOSE_ROWS = 3
 };
 
 static int page_count(const bbc_menu_t *menu)
@@ -365,6 +369,8 @@ static int page_count(const bbc_menu_t *menu)
         return DISPLAY_ROWS;
     case PAGE_SETTINGS:
         return SETTINGS_ROWS;
+    case PAGE_CLOSE:
+        return CLOSE_ROWS;
     case PAGE_BROWSE:
         return menu->entry_count;
     case PAGE_PICK:
@@ -414,6 +420,7 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
     case PAGE_RESET:
     case PAGE_DISPLAY:
     case PAGE_SETTINGS:
+    case PAGE_CLOSE:
         small_row(menu, i, r);
         break;
     case PAGE_BROWSE:
@@ -640,10 +647,40 @@ static void release_scan(bbc_menu_t *menu)
     menu->scanned = 0;
 }
 
+bbc_menu_action_t bbc_menu_close_request(bbc_menu_t *menu)
+{
+    if (!pending(menu))
+    {
+        return BBC_MENU_RESUME;
+    }
+    if (menu->page == PAGE_CLOSE)
+    {
+        /* Asked again at the prompt: keep them. */
+        menu->keep = 1;
+        return BBC_MENU_RESUME;
+    }
+    menu->depth = 0;
+    go_page(menu, PAGE_MAIN, 0);
+    push_page(menu, PAGE_CLOSE, 1);
+    menu->status[0] = '\0';
+    return BBC_MENU_NONE;
+}
+
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
 {
+    bbc_config_t waiting = menu->edit;
+    int keep = menu->keep;
+
+    menu->keep = 0;
     menu->running = *running;
     menu->edit = *running;
+    if (keep)
+    {
+        /* What was kept for later: the changes that need a reset. */
+        menu->edit.machine = waiting.machine;
+        menu->edit.mmb = waiting.mmb;
+        memcpy(menu->edit.model, waiting.model, sizeof(menu->edit.model));
+    }
     menu->status[0] = '\0';
     menu->depth = 0;
     release_scan(menu);
@@ -1958,6 +1995,12 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     switch (r->id)
     {
     case I_RESUME:
+        return bbc_menu_close_request(menu);
+    case I_KEEP:
+        menu->keep = 1;
+        return BBC_MENU_RESUME;
+    case I_DISCARD:
+        menu->edit = menu->running;
         return BBC_MENU_RESUME;
     case I_MACHINE:
         menu->edit.machine = machine_order(r->arg);
@@ -2404,11 +2447,10 @@ bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key)
         move_cursor(menu, page_count(menu) - 1);
         return BBC_MENU_NONE;
     case BBC_MENU_KEY_ESC:
-        return BBC_MENU_RESUME;
     case BBC_MENU_KEY_BACK:
         if (menu->depth == 0)
         {
-            return BBC_MENU_RESUME;
+            return bbc_menu_close_request(menu);
         }
         pop_page(menu);
         menu->status[0] = '\0';
@@ -3051,6 +3093,15 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
                          : "Power off and on",
                 i == 0 && pending(menu) ? "(changes waiting)" : "");
         r->id = i == 0 ? I_APPLY : i == 1 ? I_BREAK : I_POWER;
+    }
+    else if (menu->page == PAGE_CLOSE)
+    {
+        set_row(r, ROW_ITEM,
+                i == 0 ? "Apply and reset"
+                : i == 1 ? "Keep for later"
+                         : "Discard",
+                "");
+        r->id = i == 0 ? I_APPLY : i == 1 ? I_KEEP : I_DISCARD;
     }
     else if (menu->page == PAGE_DISPLAY)
     {
@@ -4229,7 +4280,8 @@ static const char *page_title(const bbc_menu_t *menu)
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", "",
         "add a RAM board", "RAM board", "notices", "hard disc images",
-        "joysticks", "pad buttons that press keys", "speed"};
+        "joysticks", "pad buttons that press keys", "speed",
+        "changes are waiting"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {

@@ -2069,6 +2069,17 @@ static void close_menu(void)
     log_notice(BBC_NOTICE_MENU, "menu: close");
 }
 
+/* F11 and Alt+M close the menu, or ask what to do with changes that wait
+ * for a reset. */
+static void close_menu_request(void)
+{
+    if (bbc_menu_close_request(&s_menu) == BBC_MENU_RESUME) {
+        close_menu();
+    } else {
+        s_menu_dirty = 1;
+    }
+}
+
 /* ---- Machine control for the control port ---- */
 
 static int media_reset(void *, ctl_reset_t kind)
@@ -2920,7 +2931,7 @@ static void close_overlay(void);
 static void toggle_menu(void)
 {
     if (s_menu_open) {
-        close_menu();
+        close_menu_request();
     } else {
         open_menu();
     }
@@ -3123,6 +3134,8 @@ static void menu_act(bbc_menu_action_t action)
         if (s_machine == nullptr) {
             menu_status("No machine: choose a system ROM, then apply");
         } else {
+            /* Changes that wait for a reset stay waiting. */
+            s_menu.keep = 1;
             close_menu();
             open_overlay();
         }
@@ -3418,11 +3431,7 @@ static void drain_keys(uint64_t now)
         }
         if (alt_m || (has_usage(report.keys, BBC_MENU_USB_HOTKEY) &&
                       !has_usage(prev.keys, BBC_MENU_USB_HOTKEY))) {
-            if (s_menu_open) {
-                close_menu();
-            } else {
-                open_menu();
-            }
+            toggle_menu();
             continue;
         }
         if (!s_menu_open) {

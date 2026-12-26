@@ -179,6 +179,8 @@ typedef struct
     char status[BBC_MENU_COLS + 1];
     /* Restore defaults was chosen once: the next Enter on it does it. */
     int defaults_pending, defaults_armed;
+    /* Machine changes were kept for later: the next open restores them. */
+    int keep;
     /* The ROM the Plus 1 and Plus 3 switches last fitted, so switching off
      * takes out that one and no other. */
     char fitted[2][BBC_CONFIG_PATH_MAX];
@@ -241,6 +243,13 @@ char *bbc_menu_take_index(bbc_menu_t *menu, size_t *len, const char **path);
 void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config);
 /* Open on the main page with the running machine's configuration. */
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
+
+/* The menu is to close (Escape or Resume on the main page, F11 anywhere).
+ * Returns BBC_MENU_RESUME when nothing is waiting. With a machine change
+ * waiting it opens the prompt page (Apply and reset, Keep for later,
+ * Discard) and returns BBC_MENU_NONE. Keep and the next bbc_menu_open() put
+ * the waiting changes back. */
+bbc_menu_action_t bbc_menu_close_request(bbc_menu_t *menu);
 bbc_menu_action_t bbc_menu_key(bbc_menu_t *menu, int key);
 
 /* The configuration as edited, with the disc changes. */
