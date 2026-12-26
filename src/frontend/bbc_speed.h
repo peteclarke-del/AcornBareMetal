@@ -30,6 +30,28 @@ static inline unsigned bbc_overclock_ratio(bbc_overclock_t rate)
 const char *bbc_overclock_name(bbc_overclock_t rate);
 int bbc_overclock_parse(const char *text, bbc_overclock_t *rate);
 
+/* The "max" overclock: the live loop times its fields and moves the ratio
+ * in powers of two to keep the busiest field under BBC_MAX_TARGET_US. */
+#define BBC_MAX_TARGET_US 17000u   /* 85% of a 20 ms field */
+#define BBC_MAX_RAISE_US 8000u     /* raise only while under 40% */
+#define BBC_MAX_WINDOW 50u         /* fields judged together */
+#define BBC_MAX_HOLD_WINDOWS 10u   /* windows to wait after backing off */
+
+typedef struct
+{
+    unsigned ratio;   /* in force, 2 up to the ceiling */
+    unsigned fields;  /* in the window so far */
+    unsigned long long busy_us;
+    unsigned hold;    /* windows left before a raise is tried again */
+} bbc_governor_t;
+
+void bbc_governor_init(bbc_governor_t *g);
+
+/* Count one field that took busy_us of the host. At the end of a window the
+ * ratio may change; it never passes ceiling. Returns the ratio in force. */
+unsigned bbc_governor_field(bbc_governor_t *g, unsigned busy_us,
+                            unsigned ceiling);
+
 typedef enum
 {
     BBC_FASTFWD_OFF = 0,

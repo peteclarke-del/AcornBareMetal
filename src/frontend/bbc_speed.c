@@ -67,3 +67,51 @@ int bbc_fastfwd_parse(const char *text, bbc_fastfwd_t *mode)
     }
     return -1;
 }
+
+void bbc_governor_init(bbc_governor_t *g)
+{
+    g->ratio = 2u;
+    g->fields = 0u;
+    g->busy_us = 0u;
+    g->hold = 0u;
+}
+
+unsigned bbc_governor_field(bbc_governor_t *g, unsigned busy_us,
+                            unsigned ceiling)
+{
+    unsigned long long avg;
+
+    if (ceiling < 2u)
+    {
+        ceiling = 2u;
+    }
+    if (g->ratio > ceiling)
+    {
+        g->ratio = ceiling;
+    }
+    g->busy_us += busy_us;
+    if (++g->fields < BBC_MAX_WINDOW)
+    {
+        return g->ratio;
+    }
+    avg = g->busy_us / g->fields;
+    g->fields = 0u;
+    g->busy_us = 0u;
+    if (avg > BBC_MAX_TARGET_US)
+    {
+        if (g->ratio > 2u)
+        {
+            g->ratio /= 2u;
+            g->hold = BBC_MAX_HOLD_WINDOWS;
+        }
+    }
+    else if (g->hold > 0u)
+    {
+        g->hold--;
+    }
+    else if (avg < BBC_MAX_RAISE_US && g->ratio < ceiling)
+    {
+        g->ratio *= 2u;
+    }
+    return g->ratio;
+}

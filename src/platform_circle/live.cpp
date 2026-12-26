@@ -136,6 +136,8 @@ static bbc_status_rate_t s_rate;
 static unsigned s_ff_hold;
 static bbc_overclock_t s_overclock; /* the overclock in force */
 static void overclock_options(void);
+static bbc_governor_t s_gov;      /* the ratio chosen for "max" */
+static unsigned s_gov_ceiling = 2u; /* the most the board holds */
 #define USB_PAGE_UP 0x4Bu
 #define USB_PAGE_DOWN 0x4Eu
 static bbc_fastfwd_t bbc_live_fastfwd_mode(void);
@@ -2455,8 +2457,37 @@ static void overclock_options(void)
                    bbc_cost_overclock_needs(want, s_picture, s_scan, s_bar),
                    bbc_overclock_name(s_overclock));
     }
+    {
+        bbc_host_t host = s_host;
+
+        if (s_config.host != BBC_HOST_UNKNOWN) {
+            bbc_host_make(&host, s_config.host, 0);
+        }
+        s_gov_ceiling = bbc_cost_overclock_ceiling(&host, s_picture, s_scan, s_bar);
+    }
+    if (s_overclock != BBC_OVERCLOCK_MAX || s_gov.ratio < 2u) {
+        bbc_governor_init(&s_gov);
+    }
     if (s_machine != nullptr) {
-        acorn_machine_set_overclock(s_machine, bbc_overclock_ratio(s_overclock));
+        acorn_machine_set_overclock(s_machine, s_overclock == BBC_OVERCLOCK_MAX
+                                                   ? s_gov.ratio
+                                                   : bbc_overclock_ratio(s_overclock));
+    }
+}
+
+/* "max": time the field the machine just ran and move the ratio. */
+static void governor_field(unsigned busy_us)
+{
+    unsigned ratio;
+
+    if (s_overclock != BBC_OVERCLOCK_MAX || s_machine == nullptr ||
+        bbc_live_fastfwd_mode() != BBC_FASTFWD_OFF) {
+        return;
+    }
+    ratio = bbc_governor_field(&s_gov, busy_us, s_gov_ceiling);
+    if (ratio != acorn_machine_overclock(s_machine)) {
+        acorn_machine_set_overclock(s_machine, ratio);
+        log_notice(BBC_NOTICE_TIMING, "live: overclock max now %ux", ratio);
     }
 }
 
@@ -4037,6 +4068,9 @@ void bbc_live_run(const bbc_live_devices &dev)
         now = now_us();
         if (now - field_start > worst_busy) {
             worst_busy = now - field_start;
+        }
+        if (machine_ran > 0) {
+            governor_field((unsigned)(now - field_start));
         }
         if (now > next + 5u * FIELD_US) {
             /* Too far behind to catch up: start timing again from now. */

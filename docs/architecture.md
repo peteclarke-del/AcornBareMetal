@@ -1330,7 +1330,11 @@ of instructions, so `bbc_cost_overclock_k()` grows with the ratio. It is
 judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;
-the live loop then keeps to `bbc_cost_overclock_ceiling()`.
+the live loop then picks the ratio itself. `bbc_governor_field()` judges
+the host time of each field over windows of 50: above 85% of 20 ms it halves
+the ratio (never under 2x) and waits ten windows, under 40% it doubles it, up
+to `bbc_cost_overclock_ceiling()` (at most 64x). It is idle while fast
+forwarding.
 
 **Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
 B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no

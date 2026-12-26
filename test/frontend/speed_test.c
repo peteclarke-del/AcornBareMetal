@@ -50,6 +50,55 @@ int main(void)
         CHECK(bbc_overclock_parse("16x", &rate) == -1);
         CHECK(bbc_overclock_parse(NULL, &rate) == -1);
     }
+    {
+        bbc_governor_t g;
+        unsigned r;
+
+        /* A light load climbs a step a window to the ceiling and stops. */
+        bbc_governor_init(&g);
+        for (int w = 0; w < 10; w++)
+        {
+            for (unsigned i = 0; i < BBC_MAX_WINDOW; i++)
+            {
+                r = bbc_governor_field(&g, 3000u, 16u);
+            }
+        }
+        CHECK(r == 16u);
+        /* Over the target it halves and waits before trying again. */
+        for (unsigned i = 0; i < BBC_MAX_WINDOW; i++)
+        {
+            r = bbc_governor_field(&g, 18000u, 16u);
+        }
+        CHECK(r == 8u);
+        for (int w = 0; w < (int)BBC_MAX_HOLD_WINDOWS; w++)
+        {
+            for (unsigned i = 0; i < BBC_MAX_WINDOW; i++)
+            {
+                r = bbc_governor_field(&g, 3000u, 16u);
+            }
+        }
+        CHECK(r == 8u);
+        for (unsigned i = 0; i < BBC_MAX_WINDOW; i++)
+        {
+            r = bbc_governor_field(&g, 3000u, 16u);
+        }
+        CHECK(r == 16u);
+        /* A load in the middle band holds the rate. */
+        for (unsigned i = 0; i < BBC_MAX_WINDOW; i++)
+        {
+            r = bbc_governor_field(&g, 12000u, 32u);
+        }
+        CHECK(r == 16u);
+        /* It never falls under 2x and a lower ceiling pulls it down. */
+        bbc_governor_init(&g);
+        for (unsigned i = 0; i < BBC_MAX_WINDOW; i++)
+        {
+            r = bbc_governor_field(&g, 19000u, 16u);
+        }
+        CHECK(r == 2u);
+        g.ratio = 16u;
+        CHECK(bbc_governor_field(&g, 1000u, 4u) == 4u);
+    }
     for (int i = 0; i < BBC_FASTFWD_COUNT; i++)
     {
         CHECK(bbc_fastfwd_parse(bbc_fastfwd_name((bbc_fastfwd_t)i), &mode) == 0);
