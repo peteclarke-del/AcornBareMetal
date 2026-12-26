@@ -313,10 +313,8 @@ menu switches between them.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
   and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
   kept in `nvram/master128-<banks>.bin`.
-  The Master's cartridges do not model the ABR lock registers (an ABR there
-  is plain RAM that locks only through `,wp`), the MasterSD is its 16 KB of
-  RAM without the SD interface, and FRED and JIM are not routed to the
-  cartridges.
+  What the Master's cartridges leave out is under
+  [What each board leaves out](#what-each-board-leaves-out).
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14
@@ -396,6 +394,54 @@ built.
   picture falls back to 4:3 and scanlines to off, and one line says so in
   `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
   a faster Pi. See "Display options and boards" below for which board needs
+### 1 MHz bus
+
+The 1 MHz bus group fits devices on the FRED and JIM pages. The Electron's
+bus sits behind its AP5, so the group is greyed until the AP5 is on.
+
+- JIM RAM, None or 1, 2, 4, 8 or 16 MB (`bus_jim_ram_mb`), is paged through
+  `&FCFE` and `&FCFF` into the `&FD00` window.
+- BeebSID (`bus_beebsid`) puts a SID chip at `&FC20` to `&FC3F`.
+- The Music 5000 synthesiser (`bus_music5000`, `music5000_gain` from 1 to
+  256, 5 if left out) answers JIM pages `&30` to `&3F`, ahead of any JIM RAM.
+- An ADFS hard disc is the Acorn SCSI adapter at `&FC40`. Up to eight `.dat`
+  images fit (`bus_harddisc_image0` to `bus_harddisc_image7`, set from the Hard
+  disc images page, which browses the card). A `.dsc` file of the same name
+  gives the geometry. The images stay on the card and are read and written a
+  sector at a time.
+- "AP5 passes the narrow window" (Electron only, `ap5_bus = narrow`) limits
+  the bus to `&FC00` to `&FC0F`, `&FC80` to `&FC8F`, `&FCA0` to `&FCAF` and
+  `&FCFF`. Every device above needs other addresses, so with it set they are
+  left out with a note. `wide`, the default, passes all of `&FC00` to `&FCFF`.
+
+The sound of BeebSID and the Music 5000 is mixed with the machine's into the
+stereo HDMI output. Where the Pi has a spare core the synths render on core 2,
+a field behind the picture; the hard disc transfers run on core 3. The
+BeebSCSI services port (VFS, LV-DOS volumes) is not built.
+
+### What each board leaves out
+
+An option the board cannot hold at 50 Hz is left out, and the menu names it
+at the foot of the Expansions page. The saved key stays in `acorn.ini`, so
+the same card works in a faster Pi. When a machine is built from the file the
+log says why each add-on was left out: no client ROM, no Tube host ROM, no
+AP5, not enough room on the board, or the bus could not take it.
+
+The Master's two cartridge slots take the Retro Hardware ABR and P.R.E.S. AQR
+as well as the other RAM cartridges. With IFJ set (ACCCON bit 5) FRED and JIM
+go to the cartridge that ROMSEL bit 0 picks: an ABR answers its lock registers
+at `&FCDC` to `&FCDF` and an AQR its page and lock registers at `&FCFC` to
+`&FCFE`. With IFJ clear they stay on the 1 MHz bus, and an empty slot reads
+`&FF`. The Ramtop MasterSD is its 16 KB of RAM without the SD interface: its
+registers are not documented and no copy of its ROM is available to read them
+from.
+
+The P.R.E.S. AQR has 256 KB in 16 pages of 16 KB. A write to `&FCFC` picks the
+page both of its banks show, `&FCFD` unlocks writes and `&FCFE` locks them. A
+power cycle clears the page register and the lock. The Retro Hardware ABR and
+the AQR keep their banks in `nvram/<model>-<banks>.bin`, with the AQR's size
+added to the name; the real card's battery is unconfirmed.
+
   what.
 - `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
   emulator treat the board as that one when it decides which display options
