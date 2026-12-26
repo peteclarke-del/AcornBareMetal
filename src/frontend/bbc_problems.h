@@ -1,0 +1,95 @@
+#ifndef BBC_PROBLEMS_H
+#define BBC_PROBLEMS_H
+
+/* Problems found while the card is read and the machine is built: what is
+ * wrong, in which file and line, and what to do about it. The list is
+ * filled on events only, so a clean boot costs nothing and the live loop
+ * never touches it. The same text goes to the log, the screen and the
+ * control port. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum
+{
+    BBC_PROB_ERROR = 0, /* something does not work */
+    BBC_PROB_WARN       /* works, but is probably not what was meant */
+} bbc_prob_level_t;
+
+/* Where a problem arose. A source is cleared when its step runs again. */
+typedef enum
+{
+    BBC_PROB_SRC_CONFIG = 0, /* acorn.ini */
+    BBC_PROB_SRC_BUILD,      /* the machine's ROMs and add-ons */
+    BBC_PROB_SRC_MEDIA,      /* disc, MMC, tape and hard disc images */
+    BBC_PROB_SRC_CARD,       /* the card itself */
+    BBC_PROB_SRC_NETWORK,    /* remote display, control port, link */
+    BBC_PROB_SRC_INPUT,      /* keyboard */
+    BBC_PROB_SRCS
+} bbc_prob_src_t;
+
+typedef enum
+{
+    BBC_PROB_INI_SECTION_BAD = 0,
+    BBC_PROB_INI_SECTION_UNKNOWN,
+    BBC_PROB_INI_NO_EQUALS,
+    BBC_PROB_INI_TOO_LONG,
+    BBC_PROB_INI_KEY_UNKNOWN,
+    BBC_PROB_INI_VALUE_BAD,
+    BBC_PROB_INI_NO_SECTION,
+    BBC_PROB_ROM_SYSTEM_MISSING,
+    BBC_PROB_ROM_SYSTEM_SIZE,
+    BBC_PROB_ROM_SYSTEM_BAD,
+    BBC_PROB_ROM_MISSING,
+    BBC_PROB_ROM_SIZE,
+    BBC_PROB_CODES
+} bbc_prob_code_t;
+
+#define BBC_PROB_MAX 32
+#define BBC_PROB_FILE_MAX 96
+#define BBC_PROB_DETAIL_MAX 48
+
+typedef struct
+{
+    uint8_t code;
+    uint8_t level;
+    uint8_t source;
+    uint32_t line; /* 0 when no line applies */
+    char file[BBC_PROB_FILE_MAX];
+    char detail[BBC_PROB_DETAIL_MAX]; /* the key, the size found, ... */
+} bbc_problem_t;
+
+/* Add a problem of the given code; its level and source come from the code.
+ * file and detail may be NULL. Returns 0, or -1 when the list is full (the
+ * overflow is counted by bbc_problems_dropped). */
+int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
+                     const char *detail);
+
+void bbc_problems_clear(void);
+void bbc_problems_clear_source(bbc_prob_src_t source);
+
+size_t bbc_problems_count(void);
+size_t bbc_problems_errors(void);
+size_t bbc_problems_dropped(void);
+const bbc_problem_t *bbc_problems_get(size_t index);
+
+/* The short statement and the fix for a code. */
+const char *bbc_problem_what(bbc_prob_code_t code);
+const char *bbc_problem_fix(bbc_prob_code_t code);
+
+/* One line of what is wrong: "what: detail (file, line N)". Returns its
+ * length, truncated to cap - 1 bytes. */
+size_t bbc_problem_summary(const bbc_problem_t *problem, char *out, size_t cap);
+
+/* Break text at spaces into lines of at most width characters; a word
+ * longer than the width is split. Calls emit for each line, with indent
+ * spaces in front of every line after the first. Returns the line count. */
+typedef void (*bbc_wrap_emit_fn)(void *context, const char *line);
+size_t bbc_wrap(const char *text, unsigned width, unsigned indent,
+                bbc_wrap_emit_fn emit, void *context);
+
+/* All problems as wrapped text for the log and the control port: per
+ * problem the summary, then "Fix: ..." indented. Returns the length. */
+size_t bbc_problems_format(char *out, size_t cap, unsigned width);
+
+#endif

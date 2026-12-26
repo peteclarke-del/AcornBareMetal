@@ -1,0 +1,145 @@
+/* Unit tests for the problem list, its texts and the line wrapping. */
+#include "bbc_problems.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(cond)                                                       \
+    do {                                                                  \
+        if (!(cond)) {                                                    \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);        \
+            failures++;                                                   \
+        }                                                                 \
+    } while (0)
+
+typedef struct
+{
+    char line[20][100];
+    int n;
+} lines_t;
+
+static void collect(void *context, const char *line)
+{
+    lines_t *l = context;
+
+    if (l->n < 20) {
+        snprintf(l->line[l->n++], sizeof(l->line[0]), "%s", line);
+    }
+}
+
+static void test_add_and_clear(void)
+{
+    const bbc_problem_t *p;
+
+    bbc_problems_clear();
+    CHECK(bbc_problems_count() == 0 && bbc_problems_errors() == 0);
+    CHECK(bbc_problems_add(BBC_PROB_INI_KEY_UNKNOWN, "acorn.ini", 7, "rom_fodler") == 0);
+    CHECK(bbc_problems_add(BBC_PROB_ROM_SYSTEM_MISSING, "roms/OS12.ROM", 0, NULL) == 0);
+    CHECK(bbc_problems_count() == 2 && bbc_problems_errors() == 1);
+    p = bbc_problems_get(0);
+    CHECK(p != NULL && p->line == 7 && p->level == BBC_PROB_WARN &&
+          p->source == BBC_PROB_SRC_CONFIG);
+    CHECK(bbc_problems_get(2) == NULL);
+    bbc_problems_clear_source(BBC_PROB_SRC_CONFIG);
+    CHECK(bbc_problems_count() == 1);
+    CHECK(strcmp(bbc_problems_get(0)->file, "roms/OS12.ROM") == 0);
+    bbc_problems_clear();
+    CHECK(bbc_problems_count() == 0);
+}
+
+static void test_full(void)
+{
+    bbc_problems_clear();
+    for (int i = 0; i < BBC_PROB_MAX; i++) {
+        CHECK(bbc_problems_add(BBC_PROB_INI_NO_EQUALS, "acorn.ini", (uint32_t)i + 1u, NULL) == 0);
+    }
+    CHECK(bbc_problems_add(BBC_PROB_INI_NO_EQUALS, "acorn.ini", 99, NULL) == -1);
+    CHECK(bbc_problems_dropped() == 1);
+    bbc_problems_clear();
+    CHECK(bbc_problems_dropped() == 0);
+}
+
+/* Every code has a statement and a fix; the file and detail are long
+ * strings that must not overflow. */
+static void test_texts(void)
+{
+    char out[300];
+    char file[200];
+
+    memset(file, 'f', sizeof(file) - 1u);
+    file[sizeof(file) - 1u] = '\0';
+    for (int code = 0; code < BBC_PROB_CODES; code++) {
+        const bbc_problem_t *p;
+
+        CHECK(strlen(bbc_problem_what((bbc_prob_code_t)code)) > 8u);
+        CHECK(strlen(bbc_problem_fix((bbc_prob_code_t)code)) > 8u);
+        bbc_problems_clear();
+        bbc_problems_add((bbc_prob_code_t)code, file, 3, "a detail");
+        p = bbc_problems_get(0);
+        CHECK(p != NULL && strlen(p->file) == BBC_PROB_FILE_MAX - 1u);
+        CHECK(bbc_problem_summary(p, out, sizeof(out)) == strlen(out));
+    }
+    bbc_problems_clear();
+    bbc_problems_add(BBC_PROB_INI_VALUE_BAD, "acorn.ini", 4, "ram");
+    CHECK(bbc_problem_summary(bbc_problems_get(0), out, sizeof(out)) > 0);
+    CHECK(strcmp(out, "Value not accepted: ram (acorn.ini, line 4)") == 0);
+    CHECK(bbc_problem_summary(bbc_problems_get(0), out, 10) == 9);
+    bbc_problems_clear();
+}
+
+static void test_wrap(void)
+{
+    lines_t l = {{{0}}, 0};
+
+    CHECK(bbc_wrap("one two three four", 9, 2, collect, &l) == 3);
+    CHECK(strcmp(l.line[0], "one two") == 0);
+    CHECK(strcmp(l.line[1], "  three") == 0);
+    CHECK(strcmp(l.line[2], "  four") == 0);
+
+    l.n = 0;
+    CHECK(bbc_wrap("abcdefghij kl", 4, 0, collect, &l) == 4);
+    CHECK(strcmp(l.line[0], "abcd") == 0 && strcmp(l.line[1], "efgh") == 0);
+    CHECK(strcmp(l.line[2], "ij") == 0 && strcmp(l.line[3], "kl") == 0);
+
+    l.n = 0;
+    CHECK(bbc_wrap("", 20, 2, collect, &l) == 0);
+    CHECK(bbc_wrap("short", 20, 2, collect, &l) == 1 && strcmp(l.line[0], "short") == 0);
+}
+
+static void test_format(void)
+{
+    char out[1024];
+    size_t n;
+
+    bbc_problems_clear();
+    CHECK(bbc_problems_format(out, sizeof(out), 40) == 0 && out[0] == '\0');
+    bbc_problems_add(BBC_PROB_ROM_SYSTEM_MISSING, "roms/OS12.ROM", 0, NULL);
+    n = bbc_problems_format(out, sizeof(out), 40);
+    CHECK(n == strlen(out) && n > 0);
+    CHECK(strncmp(out, "Error: System ROM not found\n  (roms/OS12.ROM)\n", 46) == 0);
+    CHECK(strstr(out, "  Fix: ") == NULL);
+    CHECK(strstr(out, "Fix: Copy the ROM") != NULL);
+    for (const char *p = out; *p != '\0';) {
+        const char *e = strchr(p, '\n');
+
+        CHECK(e != NULL && (size_t)(e - p) <= 40u);
+        p = e + 1;
+    }
+    CHECK(bbc_problems_format(out, 20, 40) < 20);
+    bbc_problems_clear();
+}
+
+int main(void)
+{
+    test_add_and_clear();
+    test_full();
+    test_texts();
+    test_wrap();
+    test_format();
+    if (failures == 0) {
+        printf("problems tests passed\n");
+    }
+    return failures != 0;
+}

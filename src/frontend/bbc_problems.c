@@ -1,0 +1,312 @@
+#include "bbc_problems.h"
+
+#include "format.h"
+
+#include <string.h>
+
+typedef struct
+{
+    uint8_t level;
+    uint8_t source;
+    const char *what;
+    const char *fix;
+} prob_text_t;
+
+static const prob_text_t k_text[BBC_PROB_CODES] = {
+    [BBC_PROB_INI_SECTION_BAD] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Section header not understood",
+        "Write a header as [modelb], [bplus], [master128] or [electron] on a line of its own."},
+    [BBC_PROB_INI_SECTION_UNKNOWN] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Unknown machine section",
+        "Use [modelb], [bplus], [master128] or [electron]. The settings under it were skipped."},
+    [BBC_PROB_INI_NO_EQUALS] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Line is not a setting",
+        "Write settings as name = value, or start a comment line with #."},
+    [BBC_PROB_INI_TOO_LONG] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Name or value too long",
+        "Shorten it. A path may be up to 255 characters."},
+    [BBC_PROB_INI_KEY_UNKNOWN] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Setting not known",
+        "Check the spelling against docs/ or save the settings from the menu to see the names."},
+    [BBC_PROB_INI_VALUE_BAD] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Value not accepted",
+        "Use a value the setting allows; the menu shows the choices."},
+    [BBC_PROB_INI_NO_SECTION] = {BBC_PROB_WARN, BBC_PROB_SRC_CONFIG,
+        "Setting skipped: its section header is wrong",
+        "Correct the section header above it."},
+    [BBC_PROB_ROM_SYSTEM_MISSING] = {BBC_PROB_ERROR, BBC_PROB_SRC_BUILD,
+        "System ROM not found",
+        "Copy the ROM to that name on the card, or choose another in the menu under ROMs."},
+    [BBC_PROB_ROM_SYSTEM_SIZE] = {BBC_PROB_ERROR, BBC_PROB_SRC_BUILD,
+        "System ROM is the wrong size",
+        "Use a whole image: 16 KB or 32 KB for the Model B, B+ and Electron, 128 KB for the Master 128."},
+    [BBC_PROB_ROM_SYSTEM_BAD] = {BBC_PROB_ERROR, BBC_PROB_SRC_BUILD,
+        "System ROM is not an operating system image",
+        "Check that the file is the OS ROM for this machine and not a language or filing system ROM."},
+    [BBC_PROB_ROM_MISSING] = {BBC_PROB_WARN, BBC_PROB_SRC_BUILD,
+        "ROM not found; its slot is empty",
+        "Copy the ROM to that name on the card, or take it out of the ROM list in the menu."},
+    [BBC_PROB_ROM_SIZE] = {BBC_PROB_WARN, BBC_PROB_SRC_BUILD,
+        "ROM is the wrong size; its slot is empty",
+        "A sideways ROM is 8 KB or 16 KB, a cartridge ROM 16 KB or 32 KB."},
+};
+
+static bbc_problem_t s_list[BBC_PROB_MAX];
+static size_t s_count;
+static size_t s_dropped;
+
+static void copy(char *dst, size_t cap, const char *src)
+{
+    size_t n = src != NULL ? strlen(src) : 0u;
+
+    if (n >= cap)
+    {
+        n = cap - 1u;
+    }
+    if (n > 0u)
+    {
+        memcpy(dst, src, n);
+    }
+    dst[n] = '\0';
+}
+
+int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
+                     const char *detail)
+{
+    bbc_problem_t *p;
+
+    if ((unsigned)code >= BBC_PROB_CODES)
+    {
+        return -1;
+    }
+    if (s_count == BBC_PROB_MAX)
+    {
+        s_dropped++;
+        return -1;
+    }
+    p = &s_list[s_count++];
+    p->code = (uint8_t)code;
+    p->level = k_text[code].level;
+    p->source = k_text[code].source;
+    p->line = line;
+    copy(p->file, sizeof(p->file), file);
+    copy(p->detail, sizeof(p->detail), detail);
+    return 0;
+}
+
+void bbc_problems_clear(void)
+{
+    s_count = 0;
+    s_dropped = 0;
+}
+
+void bbc_problems_clear_source(bbc_prob_src_t source)
+{
+    size_t keep = 0;
+
+    for (size_t i = 0; i < s_count; i++)
+    {
+        if (s_list[i].source != (uint8_t)source)
+        {
+            s_list[keep++] = s_list[i];
+        }
+    }
+    s_count = keep;
+}
+
+size_t bbc_problems_count(void)
+{
+    return s_count;
+}
+
+size_t bbc_problems_errors(void)
+{
+    size_t n = 0;
+
+    for (size_t i = 0; i < s_count; i++)
+    {
+        n += s_list[i].level == BBC_PROB_ERROR;
+    }
+    return n;
+}
+
+size_t bbc_problems_dropped(void)
+{
+    return s_dropped;
+}
+
+const bbc_problem_t *bbc_problems_get(size_t index)
+{
+    return index < s_count ? &s_list[index] : NULL;
+}
+
+const char *bbc_problem_what(bbc_prob_code_t code)
+{
+    return (unsigned)code < BBC_PROB_CODES ? k_text[code].what : "";
+}
+
+const char *bbc_problem_fix(bbc_prob_code_t code)
+{
+    return (unsigned)code < BBC_PROB_CODES ? k_text[code].fix : "";
+}
+
+size_t bbc_problem_summary(const bbc_problem_t *p, char *out, size_t cap)
+{
+    char where[BBC_PROB_FILE_MAX + 24];
+    int n;
+
+    if (cap == 0u)
+    {
+        return 0;
+    }
+    where[0] = '\0';
+    if (p->file[0] != '\0')
+    {
+        if (p->line != 0u)
+        {
+            (void)bbc_snprintf(where, sizeof(where), " (%s, line %u)", p->file,
+                               (unsigned)p->line);
+        }
+        else
+        {
+            (void)bbc_snprintf(where, sizeof(where), " (%s)", p->file);
+        }
+    }
+    n = bbc_snprintf(out, cap, "%s%s%s%s", bbc_problem_what((bbc_prob_code_t)p->code),
+                     p->detail[0] != '\0' ? ": " : "", p->detail, where);
+    return n < 0 ? 0u : (size_t)n < cap ? (size_t)n : cap - 1u;
+}
+
+size_t bbc_wrap(const char *text, unsigned width, unsigned indent,
+                bbc_wrap_emit_fn emit, void *context)
+{
+    char line[160];
+    size_t lines = 0;
+    size_t used = 0;
+    unsigned lead = 0;
+
+    if (width < 2u)
+    {
+        return 0;
+    }
+    if (width >= sizeof(line))
+    {
+        width = (unsigned)sizeof(line) - 1u;
+    }
+    if (indent >= width)
+    {
+        indent = 0;
+    }
+    while (*text != '\0')
+    {
+        const char *end;
+        size_t word;
+
+        while (*text == ' ')
+        {
+            text++;
+        }
+        if (*text == '\0')
+        {
+            break;
+        }
+        end = text;
+        while (*end != '\0' && *end != ' ')
+        {
+            end++;
+        }
+        word = (size_t)(end - text);
+        for (;;)
+        {
+            size_t room = width - lead;
+            size_t need = used == 0u ? word : used + 1u + word;
+
+            if (need <= room)
+            {
+                if (used != 0u)
+                {
+                    line[lead + used++] = ' ';
+                }
+                memcpy(line + lead + used, text, word);
+                used += word;
+                break;
+            }
+            if (used != 0u)
+            {
+                /* The word starts the next line. */
+                line[lead + used] = '\0';
+                emit(context, line);
+                lines++;
+                used = 0;
+                lead = indent;
+                memset(line, ' ', lead);
+                continue;
+            }
+            /* A word longer than the line: split it. */
+            memcpy(line + lead, text, room);
+            line[lead + room] = '\0';
+            emit(context, line);
+            lines++;
+            text += room;
+            word -= room;
+            lead = indent;
+            memset(line, ' ', lead);
+        }
+        text = end;
+    }
+    if (used != 0u)
+    {
+        line[lead + used] = '\0';
+        emit(context, line);
+        lines++;
+    }
+    return lines;
+}
+
+typedef struct
+{
+    char *out;
+    size_t cap;
+    size_t len;
+} sink_t;
+
+static void sink_line(void *context, const char *line)
+{
+    sink_t *s = context;
+    size_t n = strlen(line);
+
+    if (s->len + n + 1u >= s->cap)
+    {
+        return;
+    }
+    memcpy(s->out + s->len, line, n);
+    s->len += n;
+    s->out[s->len++] = '\n';
+    s->out[s->len] = '\0';
+}
+
+size_t bbc_problems_format(char *out, size_t cap, unsigned width)
+{
+    sink_t s = {out, cap, 0};
+    char text[BBC_PROB_FILE_MAX + BBC_PROB_DETAIL_MAX + 160];
+
+    if (cap == 0u)
+    {
+        return 0;
+    }
+    out[0] = '\0';
+    for (size_t i = 0; i < s_count; i++)
+    {
+        const bbc_problem_t *p = &s_list[i];
+
+        (void)bbc_snprintf(text, sizeof(text), "%s: ",
+                           p->level == BBC_PROB_ERROR ? "Error" : "Warning");
+        (void)bbc_problem_summary(p, text + strlen(text),
+                                  sizeof(text) - strlen(text));
+        (void)bbc_wrap(text, width, 2u, sink_line, &s);
+        (void)bbc_snprintf(text, sizeof(text), "Fix: %s",
+                           bbc_problem_fix((bbc_prob_code_t)p->code));
+        (void)bbc_wrap(text, width, 2u, sink_line, &s);
+    }
+    return s.len;
+}
