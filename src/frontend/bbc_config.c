@@ -1684,15 +1684,47 @@ size_t bbc_config_disc_size(bbc_disc_layout_t layout, int sides)
     return (size_t)sides * 80u * (layout == BBC_DISC_ADFS ? 4096u : 2560u);
 }
 
-static void note(const bbc_config_io_t *io, const char *fmt, const char *a)
+/* A path names the file at fault; for the other problems the text itself is
+ * the detail, unless the caller gives one. */
+static void note_detail(const bbc_config_io_t *io, bbc_prob_code_t code,
+                        const char *fmt, const char *a, const char *detail)
 {
     char text[BBC_CONFIG_PATH_MAX + 48];
 
-    if (io != NULL && io->note != NULL)
+    if (io == NULL || (io->note == NULL && io->report == NULL))
     {
-        (void)bbc_snprintf(text, sizeof(text), fmt, a);
+        return;
+    }
+    (void)bbc_snprintf(text, sizeof(text), fmt, a);
+    if (io->note != NULL)
+    {
         io->note(io->context, text);
     }
+    if (io->report != NULL)
+    {
+        int is_path = code >= BBC_PROB_ROM_SYSTEM_MISSING &&
+                      code <= BBC_PROB_HD_BAD;
+
+        io->report(io->context, code, is_path ? a : NULL,
+                   detail != NULL ? detail : is_path ? NULL : text);
+    }
+}
+
+static void note(const bbc_config_io_t *io, bbc_prob_code_t code,
+                 const char *fmt, const char *a)
+{
+    note_detail(io, code, fmt, a, NULL);
+}
+
+/* A ROM of the wrong size: say how big it was. */
+static void note_size(const bbc_config_io_t *io, bbc_prob_code_t code,
+                      const char *fmt, const char *path, size_t size)
+{
+    char found[24];
+
+    (void)bbc_snprintf(found, sizeof(found), "found %u bytes",
+                       (unsigned)size);
+    note_detail(io, code, fmt, path, found);
 }
 
 /* An 8 KB ROM appears twice in its 16 KB slot, as on the real board. */
@@ -1744,7 +1776,7 @@ static int fit_boards(const bbc_config_model_t *m, bbc_model_t model,
 
             (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
                                bbc_board_why(fit));
-            note(io, "board not fitted: %s", why);
+            note(io, BBC_PROB_ADDON_NOT_FITTED, "board not fitted: %s", why);
             continue;
         }
         ids[n] = b->id;
@@ -1974,7 +2006,8 @@ static void load_nvram(const bbc_config_t *config, unsigned banks, size_t want,
     }
     if (put(machine, data, size) != 0)
     {
-        note(io, "%s does not match the battery-backed RAM fitted", path);
+        note(io, BBC_PROB_ADDON_NOT_FITTED,
+             "%s does not match the battery-backed RAM fitted", path);
     }
     free(data);
 }
@@ -2010,7 +2043,7 @@ static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
 
         (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
                            bbc_board_why(fit));
-        note(io, "cartridge not fitted: %s", why);
+        note(io, BBC_PROB_ADDON_NOT_FITTED, "cartridge not fitted: %s", why);
         return NULL;
     }
     return b;
@@ -2149,11 +2182,11 @@ static void fit_mastersd_rom(const bbc_config_model_t *m,
     data = io->read(io->context, m->cart[c].rom, &size);
     if (data == NULL)
     {
-        note(io, "cannot read ROM %s", m->cart[c].rom);
+        note(io, BBC_PROB_ROM_MISSING, "cannot read ROM %s", m->cart[c].rom);
     }
     else if (bbc_machine_set_mastersd_image(machine, base, data, size) != 0)
     {
-        note(io, "%s is not a 16 KB ROM", m->cart[c].rom);
+        note(io, BBC_PROB_ROM_SIZE, "%s is not a 16 KB ROM", m->cart[c].rom);
     }
     free(data);
 }
@@ -2202,7 +2235,7 @@ static uint16_t apply_master_carts(const bbc_config_model_t *m,
         if (strcmp(b->id, "aqr") == 0 &&
             bbc_machine_set_aqr(machine, c, base) != 0)
         {
-            note(io, "%s: no memory for the AQR", b->id);
+            note(io, BBC_PROB_NO_MEMORY, "%s: no memory for the AQR", b->id);
         }
         if (b->ram == 0u && m->cart[c].rom[0] != '\0')
         {
@@ -2212,14 +2245,16 @@ static uint16_t apply_master_carts(const bbc_config_model_t *m,
 
             if (data == NULL)
             {
-                note(io, "cannot read ROM %s", m->cart[c].rom);
+                note(io, BBC_PROB_ROM_MISSING,
+                     "cannot read ROM %s", m->cart[c].rom);
             }
             else if ((size != half && size != 2u * half) ||
                      load_slot(machine, base, data, half) != 0 ||
                      load_slot(machine, base + 1,
                                size > half ? data + half : data, half) != 0)
             {
-                note(io, "%s is not a 16 or 32 KB ROM", m->cart[c].rom);
+                note(io, BBC_PROB_ROM_SIZE,
+                     "%s is not a 16 or 32 KB ROM", m->cart[c].rom);
             }
             free(data);
         }
@@ -2289,14 +2324,16 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
                : NULL;
     if (data == NULL)
     {
-        note(io, "cannot read system ROM %s", m->system_rom);
+        note(io, BBC_PROB_ROM_SYSTEM_MISSING,
+             "cannot read system ROM %s", m->system_rom);
         return -1;
     }
     ok = bbc_machine_load_system_rom(machine, data, size) == 0;
     free(data);
     if (!ok)
     {
-        note(io, "%s is not a system ROM", m->system_rom);
+        note_size(io, BBC_PROB_ROM_SYSTEM_SIZE, "%s is not a system ROM", m->system_rom,
+                  size);
         return -1;
     }
     bbc_machine_set_ram_kb(machine, m->ram_kb);
@@ -2318,18 +2355,21 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
             char where[BBC_CONFIG_PATH_MAX];
 
             (void)bbc_snprintf(where, sizeof(where), "slot %d", slot);
-            note(io, "%s not loaded: a cartridge is there", where);
+            note(io, BBC_PROB_ROM_NOT_FITTED,
+                 "%s not loaded: a cartridge is there", where);
             continue;
         }
         if ((board_ram & (1u << slot)) != 0u && s->kind == BBC_SLOT_ROM)
         {
-            note(io, "%s not loaded: its bank is board RAM", s->path);
+            note(io, BBC_PROB_ROM_NOT_FITTED,
+                 "%s not loaded: its bank is board RAM", s->path);
             continue;
         }
         if (s->kind == BBC_SLOT_ROM &&
             slot_blocked(m, config->machine, slot) != NULL)
         {
-            note(io, "%s not loaded: nowhere to fit it", s->path);
+            note(io, BBC_PROB_ROM_NOT_FITTED,
+                 "%s not loaded: nowhere to fit it", s->path);
             continue;
         }
         if (s->kind == BBC_SLOT_RAM)
@@ -2344,12 +2384,12 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         data = io->read(io->context, s->path, &size);
         if (data == NULL)
         {
-            note(io, "cannot read ROM %s", s->path);
+            note(io, BBC_PROB_ROM_MISSING, "cannot read ROM %s", s->path);
             continue;
         }
         if (load_slot(machine, slot, data, size) != 0)
         {
-            note(io, "%s is not an 8 or 16 KB ROM", s->path);
+            note(io, BBC_PROB_ROM_SIZE, "%s is not an 8 or 16 KB ROM", s->path);
         }
         free(data);
     }
@@ -2362,7 +2402,8 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
         if (data == NULL ||
             bbc_machine_set_teletext_font(machine, data, size) != 0)
         {
-            note(io, "cannot load character ROM %s", m->font_rom);
+            note(io, BBC_PROB_ROM_MISSING,
+                 "cannot load character ROM %s", m->font_rom);
         }
         free(data);
     }
@@ -2389,11 +2430,11 @@ static void fit_elksd_plus1(const bbc_config_model_t *m,
     if (data != NULL &&
         acorn_machine_set_slot_rom(machine, base, data, size) != 0)
     {
-        note(io, "%s is not a 16 KB ROM", m->cart[c].rom);
+        note(io, BBC_PROB_ROM_SIZE, "%s is not a 16 KB ROM", m->cart[c].rom);
     }
     else if (data == NULL && m->cart[c].rom[0] != '\0')
     {
-        note(io, "cannot read ROM %s", m->cart[c].rom);
+        note(io, BBC_PROB_ROM_MISSING, "cannot read ROM %s", m->cart[c].rom);
     }
     free(data);
     acorn_machine_set_top_ram(machine, base, 0x3600u);
@@ -2440,7 +2481,7 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
         if (strcmp(b->id, "aqr") == 0 &&
             acorn_machine_set_aqr(machine, c, base) != 0)
         {
-            note(io, "%s: no memory for the AQR", b->id);
+            note(io, BBC_PROB_NO_MEMORY, "%s: no memory for the AQR", b->id);
         }
         if (strcmp(b->id, "elksdp1") == 0)
         {
@@ -2453,12 +2494,14 @@ static uint16_t apply_carts(const bbc_config_model_t *m,
 
             if (data == NULL)
             {
-                note(io, "cannot read ROM %s", m->cart[c].rom);
+                note(io, BBC_PROB_ROM_MISSING,
+                     "cannot read ROM %s", m->cart[c].rom);
             }
             else if (acorn_machine_set_cartridge(machine, base / 2, data,
                                                  size) != 0)
             {
-                note(io, "%s is not a 16 or 32 KB ROM", m->cart[c].rom);
+                note(io, BBC_PROB_ROM_SIZE,
+                     "%s is not a 16 or 32 KB ROM", m->cart[c].rom);
             }
             free(data);
         }
@@ -2568,7 +2611,7 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
     def = tube_cpu_find(m->tube);
     if (addon == NULL || def == NULL)
     {
-        note(io, "Tube %s is not available", m->tube);
+        note(io, BBC_PROB_TUBE_NO_ROM, "Tube %s is not available", m->tube);
         return;
     }
     if (io->host != NULL)
@@ -2583,20 +2626,23 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
         set.ram_mb = 1024;
         if (bbc_addon_fits(io->host, &set, addon, &core) != BBC_ADDON_FITS)
         {
-            note(io, "%s not fitted: this board cannot hold it", addon->title);
+            note(io, BBC_PROB_ADDON_NOT_FITTED,
+                 "%s not fitted: this board cannot hold it", addon->title);
             return;
         }
     }
     if (config->machine == BBC_MODEL_ELECTRON && !electron_tube_host(m, io))
     {
-        note(io, "%s not fitted: the Plus 1 slot has no Tube host ROM",
+        note(io, BBC_PROB_TUBE_NO_ROM,
+             "%s not fitted: the Plus 1 slot has no Tube host ROM",
              addon->title);
         return;
     }
     if ((config->machine == BBC_MODEL_B || config->machine == BBC_MODEL_BPLUS) &&
         !bbc_tube_host(m, io))
     {
-        note(io, "%s not fitted: no filing system ROM with Tube host code",
+        note(io, BBC_PROB_TUBE_NO_ROM,
+             "%s not fitted: no filing system ROM with Tube host code",
              addon->title);
         return;
     }
@@ -2604,14 +2650,16 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
                                   : NULL;
     if (data == NULL)
     {
-        note(io, "%s not fitted: no client ROM", addon->title);
+        note(io, BBC_PROB_TUBE_NO_ROM,
+             "%s not fitted: no client ROM", addon->title);
         return;
     }
     if (config->machine == BBC_MODEL_ELECTRON &&
         tube_cpu_patch_for_electron(def, data, size) != 0)
     {
         free(data);
-        note(io, "%s not fitted: the Electron needs a client ROM it knows",
+        note(io, BBC_PROB_TUBE_NO_ROM,
+             "%s not fitted: the Electron needs a client ROM it knows",
              addon->title);
         return;
     }
@@ -2624,7 +2672,8 @@ static void apply_tube(const bbc_config_t *config, acorn_machine_t *machine,
     if (rc != 0)
     {
         tube_destroy(tube);
-        note(io, "cannot load the Tube client ROM %s", m->tube_rom);
+        note(io, BBC_PROB_ROM_MISSING,
+             "cannot load the Tube client ROM %s", m->tube_rom);
         return;
     }
     acorn_machine_set_tube(machine, tube,
@@ -2735,13 +2784,15 @@ static int fit_harddisc(const bbc_config_model_t *m, bus1m_t *bus,
                  : open_memory_image(io, m->hd_image[u], &b);
         if (rc != 0)
         {
-            note(io, "cannot open the hard disc image %s", m->hd_image[u]);
+            note(io, BBC_PROB_HD_MISSING,
+                 "cannot open the hard disc image %s", m->hd_image[u]);
             continue;
         }
         dsc = read_geometry(io, m->hd_image[u], &dsc_size);
         if (bus_scsi_attach(scsi, u, &b, dsc, dsc_size, writable) != 0)
         {
-            note(io, "%s is not a usable hard disc image", m->hd_image[u]);
+            note(io, BBC_PROB_HD_BAD,
+                 "%s is not a usable hard disc image", m->hd_image[u]);
             if (b.close != NULL)
             {
                 b.close(b.ctx);
@@ -2779,21 +2830,24 @@ static int fit_music5000(const bbc_config_t *config, bus1m_t *bus,
         bbc_addon_fits(io->host, &set, bbc_addon_find("bus.music5000"),
                        NULL) != BBC_ADDON_FITS)
     {
-        note(io, "%s not fitted: this board cannot hold it", "Music 5000");
+        note(io, BBC_PROB_ADDON_NOT_FITTED,
+             "%s not fitted: this board cannot hold it", "Music 5000");
         return 0;
     }
     synth = bus_music5000_create(m->music5000_gain != 0u ? m->music5000_gain
                                                          : 5u);
     if (synth == NULL)
     {
-        note(io, "%s not fitted: out of memory", "Music 5000");
+        note(io, BBC_PROB_NO_MEMORY,
+             "%s not fitted: out of memory", "Music 5000");
         return 0;
     }
     bus_music5000_device(synth, &dev);
     if (bus1m_add(bus, &dev) < 0)
     {
         bus_music5000_destroy(synth);
-        note(io, "%s not fitted: the bus cannot hold it", "Music 5000");
+        note(io, BBC_PROB_ADDON_NOT_FITTED,
+             "%s not fitted: the bus cannot hold it", "Music 5000");
         return 0;
     }
     return 1;
@@ -2816,20 +2870,22 @@ static int fit_beebsid(const bbc_config_t *config, bus1m_t *bus,
         bbc_addon_fits(io->host, &set, bbc_addon_find("bus.beebsid"), NULL) !=
             BBC_ADDON_FITS)
     {
-        note(io, "%s not fitted: this board cannot hold it", "BeebSID");
+        note(io, BBC_PROB_ADDON_NOT_FITTED,
+             "%s not fitted: this board cannot hold it", "BeebSID");
         return 0;
     }
     sid = bus_beebsid_create();
     if (sid == NULL)
     {
-        note(io, "%s not fitted: out of memory", "BeebSID");
+        note(io, BBC_PROB_NO_MEMORY, "%s not fitted: out of memory", "BeebSID");
         return 0;
     }
     bus_beebsid_device(sid, &dev);
     if (bus1m_add(bus, &dev) < 0)
     {
         bus_beebsid_destroy(sid);
-        note(io, "%s not fitted: the bus cannot hold it", "BeebSID");
+        note(io, BBC_PROB_ADDON_NOT_FITTED,
+             "%s not fitted: the bus cannot hold it", "BeebSID");
         return 0;
     }
     return 1;
@@ -2858,13 +2914,15 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
     if (config->machine == BBC_MODEL_ELECTRON &&
         (m->expansions & ELK_EXP_AP5) == 0u)
     {
-        note(io, "%s not fitted: the Electron needs its AP5", "1 MHz bus devices");
+        note(io, BBC_PROB_ADDON_NOT_FITTED,
+             "%s not fitted: the Electron needs its AP5", "1 MHz bus devices");
         return;
     }
     bus = bus1m_create(m->ap5_narrow != 0 ? BUS1M_AP5_NARROW : BUS1M_WIDE);
     if (bus == NULL)
     {
-        note(io, "%s not fitted: out of memory", "1 MHz bus");
+        note(io, BBC_PROB_NO_MEMORY,
+             "%s not fitted: out of memory", "1 MHz bus");
         return;
     }
     if (m->jim_ram_mb != 0u)
@@ -2882,11 +2940,13 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
         if (io->host != NULL &&
             bbc_addon_fits(io->host, &set, &addon, NULL) != BBC_ADDON_FITS)
         {
-            note(io, "%s not fitted: this board cannot hold it", "JIM RAM");
+            note(io, BBC_PROB_ADDON_NOT_FITTED,
+                 "%s not fitted: this board cannot hold it", "JIM RAM");
         }
         else if ((jim = bus_jim_create(m->jim_ram_mb)) == NULL)
         {
-            note(io, "%s not fitted: out of memory", "JIM RAM");
+            note(io, BBC_PROB_NO_MEMORY,
+                 "%s not fitted: out of memory", "JIM RAM");
         }
         else
         {
@@ -2894,7 +2954,8 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
             if (bus1m_add(bus, &dev) < 0)
             {
                 bus_jim_destroy(jim);
-                note(io, "%s not fitted: the bus cannot hold it", "JIM RAM");
+                note(io, BBC_PROB_ADDON_NOT_FITTED,
+                     "%s not fitted: the bus cannot hold it", "JIM RAM");
             }
             else
             {
@@ -2963,14 +3024,16 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                : NULL;
     if (data == NULL)
     {
-        note(io, "cannot read system ROM %s", m->system_rom);
+        note(io, BBC_PROB_ROM_SYSTEM_MISSING,
+             "cannot read system ROM %s", m->system_rom);
         return -1;
     }
     ok = acorn_machine_load_system_rom(machine, data, size) == 0;
     free(data);
     if (!ok)
     {
-        note(io, "%s is not a 16 or 32 KB system ROM", m->system_rom);
+        note_size(io, BBC_PROB_ROM_SYSTEM_SIZE, "%s is not a 16 or 32 KB system ROM", m->system_rom,
+                  size);
         return -1;
     }
     acorn_machine_set_expansions(machine, bbc_config_expansions(m));
@@ -2989,7 +3052,8 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             char where[BBC_CONFIG_PATH_MAX];
 
             (void)bbc_snprintf(where, sizeof(where), "slot %d", slot);
-            note(io, "%s not loaded: a cartridge is there", where);
+            note(io, BBC_PROB_ROM_NOT_FITTED,
+                 "%s not loaded: a cartridge is there", where);
             continue;
         }
         if ((edge & (1u << slot)) != 0u && s->kind != BBC_SLOT_EMPTY)
@@ -2997,14 +3061,16 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             /* The board already made it RAM, with its own locks. */
             if (s->kind == BBC_SLOT_ROM)
             {
-                note(io, "%s not loaded: its bank is board RAM", s->path);
+                note(io, BBC_PROB_ROM_NOT_FITTED,
+                     "%s not loaded: its bank is board RAM", s->path);
             }
             continue;
         }
         if (s->kind == BBC_SLOT_ROM &&
             slot_blocked(m, BBC_MODEL_ELECTRON, slot) != NULL)
         {
-            note(io, "%s not loaded: nowhere to fit it", s->path);
+            note(io, BBC_PROB_ROM_NOT_FITTED,
+                 "%s not loaded: nowhere to fit it", s->path);
             continue;
         }
         if (s->kind == BBC_SLOT_RAM)
@@ -3016,12 +3082,13 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             data = io->read(io->context, s->path, &size);
             if (data == NULL)
             {
-                note(io, "cannot read ROM %s", s->path);
+                note(io, BBC_PROB_ROM_MISSING, "cannot read ROM %s", s->path);
                 continue;
             }
             if (acorn_machine_set_slot_rom(machine, slot, data, size) != 0)
             {
-                note(io, "%s is not a ROM for its slot", s->path);
+                note(io, BBC_PROB_ROM_SIZE,
+                     "%s is not a ROM for its slot", s->path);
             }
             free(data);
         }

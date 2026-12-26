@@ -409,6 +409,10 @@ typedef struct
      * read-only. Returns 0, with the backing filled in, or -1. */
     int (*open_image)(void *context, const char *path, int writable,
                       bus_scsi_backing_t *out);
+    /* The same problem as a code, with the file at fault or a detail; either
+     * may be NULL. Optional. */
+    void (*report)(void *context, bbc_prob_code_t code, const char *file,
+                   const char *detail);
 } bbc_config_io_t;
 
 /* Set up a newly created machine from the selected model's ROMs, noting

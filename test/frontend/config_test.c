@@ -335,11 +335,72 @@ static void fake_note(void *context, const char *text)
     snprintf(n->last, sizeof(n->last), "%s", text);
 }
 
+typedef struct
+{
+    int n;
+    int code[8];
+    char file[8][BBC_PROB_FILE_MAX];
+    char detail[8][BBC_PROB_DETAIL_MAX];
+} reports_t;
+
+static void fake_report(void *context, bbc_prob_code_t code, const char *file,
+                        const char *detail)
+{
+    reports_t *r = context;
+
+    if (r->n < 8)
+    {
+        r->code[r->n] = (int)code;
+        snprintf(r->file[r->n], sizeof(r->file[0]), "%s", file ? file : "");
+        snprintf(r->detail[r->n], sizeof(r->detail[0]), "%s",
+                 detail ? detail : "");
+        r->n++;
+    }
+}
+
+static void test_build_reports(void)
+{
+    bbc_config_t c;
+    reports_t r;
+    bbc_config_io_t io = {&r, fake_read, NULL, NULL, 0, 0, NULL, fake_report};
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_config_model_t *b = &c.model[BBC_MODEL_B];
+
+    memset(&r, 0, sizeof(r));
+    bbc_config_defaults(&c);
+    b->font_rom[0] = '\0';
+    b->slot[14].kind = BBC_SLOT_EMPTY;
+    strcpy(b->slot[2].path, "odd.rom");
+    b->slot[2].kind = BBC_SLOT_ROM;
+    strcpy(b->slot[3].path, "gone.rom");
+    b->slot[3].kind = BBC_SLOT_ROM;
+    CHECK(bbc_config_build(&c, m, &io) == 0);
+    CHECK(r.n == 2);
+    CHECK(r.code[0] == BBC_PROB_ROM_SIZE && strcmp(r.file[0], "odd.rom") == 0);
+    CHECK(r.code[1] == BBC_PROB_ROM_MISSING &&
+          strcmp(r.file[1], "gone.rom") == 0);
+    bbc_machine_destroy(m);
+
+    m = bbc_machine_create();
+    r.n = 0;
+    c.machine = BBC_MODEL_MASTER128;
+    CHECK(bbc_config_build(&c, m, &io) == -1);
+    CHECK(r.n == 1 && r.code[0] == BBC_PROB_ROM_SYSTEM_MISSING &&
+          strcmp(r.file[0], "roms/MOS320.ROM") == 0);
+    r.n = 0;
+    strcpy(c.model[BBC_MODEL_MASTER128].system_rom, "half.rom");
+    CHECK(bbc_config_build(&c, m, &io) == -1);
+    CHECK(r.n == 1 && r.code[0] == BBC_PROB_ROM_SYSTEM_SIZE &&
+          strcmp(r.file[0], "half.rom") == 0 &&
+          strncmp(r.detail[0], "found ", 6) == 0);
+    bbc_machine_destroy(m);
+}
+
 static void test_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b = &c.model[BBC_MODEL_B];
 
@@ -460,7 +521,7 @@ static void test_board_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
 
@@ -498,7 +559,7 @@ static void test_nvram_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *b;
     uint8_t out[16384];
@@ -542,7 +603,7 @@ static void test_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     acorn_machine_t *m = acorn_machine_create(ACORN_ELECTRON);
     bbc_config_model_t *e;
 
@@ -638,7 +699,7 @@ static void test_master_cart_build(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_machine_t *m = bbc_machine_create();
     bbc_config_model_t *mm;
 
@@ -1124,7 +1185,7 @@ static void test_tube(void)
 {
     bbc_config_t a, b;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_host_t pi3;
     bbc_config_model_t *mm;
     acorn_machine_t *m;
@@ -1223,7 +1284,7 @@ static void test_electron_tube(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_config_model_t *e;
     acorn_machine_t *m;
 
@@ -1259,7 +1320,7 @@ static void test_modelb_tube(void)
 {
     bbc_config_t c;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_config_model_t *b;
     acorn_machine_t *m;
 
@@ -1300,7 +1361,7 @@ static void test_harddisc(void)
 {
     bbc_config_t a, b;
     notes_t notes = {0, ""};
-    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL};
     bbc_config_model_t *mm;
     acorn_machine_t *m;
     char text[8192];
@@ -1450,6 +1511,7 @@ int main(void)
     test_build();
     test_firstbyte();
     test_joystick();
+    test_build_reports();
     if (failures != 0) {
         printf("config: %d failures\n", failures);
         return 1;
