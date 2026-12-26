@@ -424,9 +424,9 @@ The control port's `joy PORT X Y BUTTONS` command drives a port with a stick
 `auto` follows it once a client has used it, and `joy PORT off` hands the
 port back.
 
-The pad and ADC paths add 0.5 to 1.8 percent to the QEMU instruction count of the
-idle scenarios (`make qemu-perf`: mode 7 idle +1.3, Master idle +0.5, Electron
-idle +1.8), inside the 2 percent margin of `test/perf/baseline.json`.
+The pad and ADC paths cost a 64-bit compare per machine cycle and a few
+instructions per field. `make qemu-perf` keeps the idle scenarios (mode 7,
+Master and Electron) inside the 2 percent margin of `test/perf/baseline.json`.
 
 ## Expansions
 
