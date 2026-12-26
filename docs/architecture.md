@@ -512,8 +512,11 @@ Electron by BBC key number and the legend on the key.
 
 Sound is the ULA's single square wave, `1 MHz / (32 * (divider + 1))`, in
 48 kHz samples. The Electron has no text screen in memory, so scenarios read
-`elk_text.c`, a character grid built from the bytes passed to the OSWRCH
-routine.
+`acorn_text.c`, a character grid built from the bytes passed to the OSWRCH
+routine. The BBC uses the same grid for every mode but MODE 7: it follows a
+fetch at the address WRCHV holds (refreshed each field), and MODE 7 is read
+from screen memory. Text a program writes straight to screen memory in the
+other modes is not in the grid.
 
 The Electron is the `electron` model in `config/acorn.ini`; its default
 system ROM is `ELECTRON.ROM`, the 32 KB image holding BASIC 2 and OS 1.00

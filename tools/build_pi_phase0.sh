@@ -208,7 +208,7 @@ OBJS := \\
 	src/emulator/electron/elk_ula.o \\
 	src/emulator/electron/elk_tape.o \\
 	src/emulator/electron/elk_timing.o \\
-	src/emulator/electron/elk_text.o \\
+	src/emulator/shared/acorn_text.o \\
 	src/emulator/electron/elk_keys.o \\
 	src/emulator/bbc/bbc_machine.o \\
 	src/emulator/bbc/bbc_rtc.o \\

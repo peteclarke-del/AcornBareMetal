@@ -1,4 +1,4 @@
-#include "elk_text.h"
+#include "acorn_text.h"
 
 #include <string.h>
 
@@ -6,14 +6,14 @@ static const uint8_t k_vdu_params[32] = {
     0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 1, 2, 5, 0, 0, 1, 9, 8, 5, 0, 0, 4, 4, 0, 2};
 
-static void clear(elk_text_t *t)
+static void clear(acorn_text_t *t)
 {
     memset(t->grid, ' ', sizeof(t->grid));
     t->x = 0;
     t->y = 0;
 }
 
-void elk_text_reset(elk_text_t *t)
+void acorn_text_reset(acorn_text_t *t)
 {
     memset(t, 0, sizeof(*t));
     t->cols = 40;
@@ -21,7 +21,7 @@ void elk_text_reset(elk_text_t *t)
     clear(t);
 }
 
-static void set_mode(elk_text_t *t, unsigned mode)
+static void set_mode(acorn_text_t *t, unsigned mode)
 {
     static const uint8_t cols[8] = {80, 40, 20, 80, 40, 20, 40, 40};
     static const uint8_t rows[8] = {32, 32, 32, 25, 32, 32, 25, 25};
@@ -31,13 +31,13 @@ static void set_mode(elk_text_t *t, unsigned mode)
     clear(t);
 }
 
-static void scroll(elk_text_t *t)
+static void scroll(acorn_text_t *t)
 {
     memmove(t->grid[0], t->grid[1], sizeof(t->grid[0]) * (t->rows - 1u));
     memset(t->grid[t->rows - 1u], ' ', sizeof(t->grid[0]));
 }
 
-static void line_feed(elk_text_t *t)
+static void line_feed(acorn_text_t *t)
 {
     if (t->y + 1u >= t->rows)
     {
@@ -49,7 +49,7 @@ static void line_feed(elk_text_t *t)
     }
 }
 
-static void control(elk_text_t *t)
+static void control(acorn_text_t *t)
 {
     switch (t->code)
     {
@@ -65,7 +65,7 @@ static void control(elk_text_t *t)
     }
 }
 
-void elk_text_put(elk_text_t *t, uint8_t b)
+void acorn_text_put(acorn_text_t *t, uint8_t b)
 {
     if (t->wanted != 0u)
     {
@@ -137,7 +137,7 @@ void elk_text_put(elk_text_t *t, uint8_t b)
     }
 }
 
-void elk_text_snapshot(const elk_text_t *t, char *out, size_t cap)
+void acorn_text_snapshot(const acorn_text_t *t, char *out, size_t cap)
 {
     size_t n = 0;
 
@@ -165,10 +165,10 @@ void elk_text_snapshot(const elk_text_t *t, char *out, size_t cap)
     out[n] = '\0';
 }
 
-int elk_text_contains(const elk_text_t *t, const char *text)
+int acorn_text_contains(const acorn_text_t *t, const char *text)
 {
-    char snapshot[ELK_TEXT_MAX_ROWS * (ELK_TEXT_MAX_COLS + 1) + 1];
+    char snapshot[ACORN_TEXT_MAX_ROWS * (ACORN_TEXT_MAX_COLS + 1) + 1];
 
-    elk_text_snapshot(t, snapshot, sizeof(snapshot));
+    acorn_text_snapshot(t, snapshot, sizeof(snapshot));
     return strstr(snapshot, text) != NULL;
 }

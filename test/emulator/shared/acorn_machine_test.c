@@ -37,6 +37,47 @@ static void test_bbc(void)
     acorn_machine_destroy(NULL);
 }
 
+/* A program that prints through its own WRCHV routine once the field tick has
+ * seen the vector; the grid then holds the text, and teletext still reads
+ * screen memory. */
+static void test_bbc_text(void)
+{
+    static const uint8_t code[] = {
+        0xA9, 0x00, 0x8D, 0x0E, 0x02, 0xA9, 0xC2, 0x8D, 0x0F, 0x02, /* vector */
+        0xA2, 0x00,             /* C00A: LDX #0 */
+        0xBD, 0x00, 0xC1,       /* C00C: LDA &C100,X */
+        0xF0, 0x07,             /* BEQ C018 */
+        0x20, 0x00, 0xC2,       /* JSR &C200 */
+        0xE8,                   /* INX */
+        0x4C, 0x0C, 0xC0,       /* JMP C00C */
+        0x4C, 0x0A, 0xC0        /* C018: JMP C00A */
+    };
+    uint8_t rom[16384] = {0};
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    bbc_machine_t *bbc = acorn_machine_bbc(m);
+    char text[4096];
+
+    memcpy(rom, code, sizeof code);
+    memcpy(rom + 0x100, "HELLO\0", 6);
+    rom[0x200] = 0x60;
+    rom[0x3FFC] = 0x00;
+    rom[0x3FFD] = 0xC0;
+    acorn_machine_load_system_rom(m, rom, sizeof rom);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    for (int i = 0; i < 3; i++)
+        acorn_machine_run_field(m);
+    acorn_machine_text_snapshot(m, text, sizeof text);
+    CHECK(strstr(text, "HELLOHELLO") != NULL);
+    CHECK(acorn_machine_text_contains(m, "HELLO") != 0);
+    /* Teletext is read from the screen RAM, not from the print stream. */
+    bbc->video_ula_control = 2u;
+    memset(bbc->base + 0x7C00, ' ', 1024);
+    memcpy(bbc->base + 0x7C00, "TELETEXT", 8);
+    acorn_machine_text_snapshot(m, text, sizeof text);
+    CHECK(strncmp(text, "TELETEXT", 8) == 0);
+    acorn_machine_destroy(m);
+}
+
 /* An empty image takes the tape out; a capture puts it back. */
 static void test_bbc_tape(void)
 {
@@ -327,6 +368,7 @@ static void test_stereo(acorn_kind_t kind)
 int main(void)
 {
     test_bbc();
+    test_bbc_text();
     test_bbc_tape();
     test_electron();
     test_spaces(ACORN_BBC, BBC_MODEL_B, 0);

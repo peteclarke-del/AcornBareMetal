@@ -907,8 +907,12 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
     }
     if ((m->cycles % BBC_MACHINE_FIELD_CYCLES) == 0u)
     {
+        uint32_t wrchv = (uint32_t)m->base[0x020E] |
+                         ((uint32_t)m->base[0x020F] << 8);
+
         m->sysvia.ifr |= 0x02u;
         m->fields++;
+        m->wrch_target = wrchv >= 0xC000u && wrchv < 0xFC00u ? wrchv : 0x10000u;
     }
     if (m->system_rom_active != 0 && m->via_latch[3] != 0u &&
         (m->cycles & 31u) == 0u && bbc_key_any_down(m) != 0)
@@ -952,6 +956,16 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
         return;
     }
     tick = m->tick;
+    if (m->text_pending != 0)
+    {
+        /* An interrupt turns the fetched opcode into a BRK-like sequence that
+         * reads the same address again; only a real instruction moves on. */
+        m->text_pending = 0;
+        if (tick.address == (uint16_t)(m->text_pc + 1u))
+        {
+            acorn_text_put(&m->text, m->text_char);
+        }
+    }
     if (tick.address >= 0xFC00u)
     {
         /* An access to a 1 MHz device holds the bus until the next 1 MHz
@@ -1002,6 +1016,12 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
 
     if (is_fetch != 0)
     {
+        if (tick.address == m->wrch_target)
+        {
+            m->text_pending = 1;
+            m->text_char = qe6502_get_a(&m->cpu);
+            m->text_pc = tick.address;
+        }
         m->prev_fetch_hazel =
             tick.address >= 0xC000u && tick.address <= 0xDFFFu;
         m->prev_fetch_paged =
@@ -1031,6 +1051,8 @@ bbc_machine_t *bbc_machine_create(void)
         return NULL;
     }
     user_port_reset(m);
+    acorn_text_reset(&m->text);
+    m->wrch_target = 0x10000u;
     tape_writer_init(&m->tape_wr);
     keyq_init(&m->keyq, m->keyq_ev, BBC_KEY_EVENTS, BBC_KEY_EVENTS - 1u);
     m->language_slot = 0;
@@ -1271,6 +1293,9 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         return;
     }
 
+    acorn_text_reset(&machine->text);
+    machine->wrch_target = 0x10000u;
+    machine->text_pending = 0;
     if (kind == BBC_MACHINE_RESET_COLD)
     {
         memset(machine->base, 0, sizeof(machine->base));

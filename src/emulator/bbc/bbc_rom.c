@@ -404,6 +404,11 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
     {
         return;
     }
+    if ((machine->video_ula_control & 2u) == 0u)
+    {
+        acorn_text_snapshot(&machine->text, out, cap);
+        return;
+    }
     screen = display_shadow(machine) ? machine->lynne + 0x4C00u
                  : machine->base + 0x7C00u;
     /* With MA13 set the CRTC addresses the 1 KB MODE 7 screen, and the MOS
@@ -446,7 +451,7 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
 
 int bbc_machine_text_contains(const bbc_machine_t *machine, const char *text)
 {
-    char snapshot[(BBC_MACHINE_TEXT_ROWS * (BBC_MACHINE_TEXT_COLS + 1)) + 1];
+    char snapshot[ACORN_TEXT_MAX_ROWS * (ACORN_TEXT_MAX_COLS + 1) + 1];
 
     if (text == NULL)
     {

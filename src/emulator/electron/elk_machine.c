@@ -5,7 +5,7 @@
 #include "audio_ring.h"
 #include "elk_exp.h"
 #include "elk_tape.h"
-#include "elk_text.h"
+#include "acorn_text.h"
 #include "elk_timing.h"
 #include "elk_ula.h"
 #include "keyq.h"
@@ -90,7 +90,7 @@ struct elk_machine
     uint32_t snd_phase;
     audio_ring_t audio;
 
-    elk_text_t text;
+    acorn_text_t text;
 };
 
 /* Sound and display -------------------------------------------------------*/
@@ -580,7 +580,7 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m)
         m->text_pending = 0;
         if (tick.address == (uint16_t)(m->text_pc + 1u))
         {
-            elk_text_put(&m->text, m->text_char);
+            acorn_text_put(&m->text, m->text_char);
         }
     }
     if (qe6502_is_fetch(tick) != 0u)
@@ -633,7 +633,7 @@ elk_machine_t *elk_machine_create(void)
     elk_ula_reset(&m->ula, 1);
     elk_exp_init(&m->exp);
     elk_tape_init(&m->tape);
-    elk_text_reset(&m->text);
+    acorn_text_reset(&m->text);
     keyq_init(&m->keyq, m->keyq_ev, KEY_EVENTS, KEY_EVENTS);
     m->last_irq = -1;
     m->last_nmi = -1;
@@ -733,7 +733,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
                 aqr_load(q, m->slot[q->first - 1]);
             }
         }
-        elk_text_reset(&m->text);
+        acorn_text_reset(&m->text);
         elk_ula_reset(&m->ula, 1);
         memset(m->keys, 0, sizeof(m->keys));
         keyq_init(&m->keyq, m->keyq_ev, KEY_EVENTS, KEY_EVENTS);
@@ -1411,7 +1411,7 @@ void elk_machine_text_snapshot(const elk_machine_t *m, char *out, size_t cap)
 {
     if (m != NULL)
     {
-        elk_text_snapshot(&m->text, out, cap);
+        acorn_text_snapshot(&m->text, out, cap);
     }
     else if (cap > 0u)
     {
@@ -1421,7 +1421,7 @@ void elk_machine_text_snapshot(const elk_machine_t *m, char *out, size_t cap)
 
 int elk_machine_text_contains(const elk_machine_t *m, const char *text)
 {
-    return m != NULL && elk_text_contains(&m->text, text);
+    return m != NULL && acorn_text_contains(&m->text, text);
 }
 
 uint8_t elk_machine_peek_memory(const elk_machine_t *m, uint16_t addr)

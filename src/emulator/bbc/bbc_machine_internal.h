@@ -7,6 +7,7 @@
 #include "../shared/aqr.h"
 #include "acorn_cpu.h"
 #include "acorn_debug.h"
+#include "acorn_text.h"
 #include "bbc_machine.h"
 #include "i8271.h"
 #include "keyq.h"
@@ -193,6 +194,14 @@ struct bbc_machine
     qe6502_tick_t tick;
     int cpu_active;
     int access_fetch;
+    /* What the MOS printed, followed from OSWRCH: the text of the modes that
+     * have no text screen in memory. wrch_target is the address WRCHV points
+     * at, refreshed each field; a fetch there with A set is one character. */
+    acorn_text_t text;
+    uint32_t wrch_target;
+    int text_pending;
+    uint8_t text_char;
+    uint16_t text_pc;
     int prev_fetch_hazel;
     int prev_fetch_paged;
     uint64_t cycles;
