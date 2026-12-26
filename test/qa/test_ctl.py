@@ -247,6 +247,26 @@ class ControlTests(unittest.TestCase):
             self.assertIn(key, h)
         self.assertEqual(h["build"], "host")
 
+    def test_notice_and_model_keys_stay_in_their_sections(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertEqual(c.ask("config set notice.timing quiet"), "ok")
+        c.sock.sendall(b"config list notice.\n")
+        self.assertIn("notice.timing=quiet", c.data())
+        c.sock.sendall(b"config get notice.timing\n")
+        self.assertEqual(c.data(), ["quiet"])
+        self.assertEqual(c.ask("config set electron.plus1 on"), "ok")
+        for key in ("control_password", "remote_password", "control"):
+            for full in (f"modelb.{key}", f"notice.{key}"):
+                self.assertTrue(c.ask(f"config set {full} x").startswith("err 2"),
+                                full)
+                head = c.ask(f"config get {full}")
+                if head.startswith("data "):
+                    self.assertEqual(head, "data 0", full)
+                    c.exact(1)
+                else:
+                    self.assertTrue(head.startswith("err"), full)
+
     def test_password_gate(self) -> None:
         port, _ = self.start("--password", "secret")
         c = self.client(port)

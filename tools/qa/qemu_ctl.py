@@ -218,6 +218,9 @@ def tooling(ctl: Ctl) -> None:
            ctl.ask("config set control_password x").startswith("err 2"))
     expect("a bad value is refused",
            ctl.ask("config set machine zx81").startswith("err 2"))
+    expect("apply with nothing changed", ctl.ask("config apply") == "ok")
+    expect("the machine is back at its prompt",
+           ctl.ask("wait text BASIC 20000") == "ok")
     expect("tooling leaves the port working", ctl.ask("ping") == "ok")
 
 
