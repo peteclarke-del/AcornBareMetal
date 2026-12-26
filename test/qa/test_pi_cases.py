@@ -21,7 +21,8 @@ class FakeBoard:
     """Just enough of the client for the cases."""
 
     def __init__(self, roms: tuple[str, ...] = ("modelb",)) -> None:
-        self.config = {"machine": "modelb", "rom_folder": "roms"}
+        self.config = {"machine": "modelb", "rom_folder": "roms",
+                       "picture": "4:3"}
         for m in pi_cases.MACHINES:
             self.config[f"{m}.system_rom"] = f"{m.upper()}.ROM"
         self.files = {f"roms/{m.upper()}.ROM" for m in roms}
@@ -30,6 +31,7 @@ class FakeBoard:
         self.applied = 0
         self.puts: list[str] = []
         self.menu_open_state = False
+        self.memory: dict[str, bytes] = {}
 
     def config_get(self, key: str) -> str:
         return self.config.get(key, "")
@@ -41,9 +43,11 @@ class FakeBoard:
         self.applied += 1
 
     def ls(self, path: str):
-        if path != "roms":
+        names = [(f.rsplit("/", 1)[1], 1, False) for f in self.files
+                 if f.rsplit("/", 1)[0] == path]
+        if not names and path != "roms":
             raise acorn_ctl.CtlError(7, "not found")
-        return [(f.split("/")[1], 1, False) for f in self.files]
+        return names
 
     def command(self, *words: str) -> str:
         return "ok"
@@ -81,6 +85,24 @@ class FakeBoard:
 
     def disc_insert(self, drive: int, path: str, read_only: bool = False) -> None:
         self.screen += "\nPITEST (00)\n    HELLO"
+
+    def pause_now(self) -> bool:
+        return True
+
+    def resume_quiet(self) -> None:
+        pass
+
+    def poke(self, addr: str, data: bytes) -> None:
+        self.memory[addr] = data
+
+    def peek(self, addr: str, length: int) -> bytes:
+        return self.memory.get(addr, b"\0")
+
+    def wait_fields(self, count: int, timeout_ms: int = 0) -> None:
+        pass
+
+    def screen_shot(self, which: str = "frame", fmt: str = "ppm") -> bytes:
+        return b"P6\n1 1\n255\n" + bytes([hash(self.config["picture"]) % 255] * 3)
 
     def disc_eject(self, drive: int) -> None:
         pass
@@ -153,6 +175,28 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(board.config["machine"], "electron")
         self.assertEqual(run.clean(), [])
         self.assertEqual(board.config["machine"], "modelb")
+
+    def test_music5000_reads_back_what_it_was_given(self) -> None:
+        board = FakeBoard()
+        self.assertEqual(self.outcome(pi_cases.music5000, board), "PASS")
+        board.peek = lambda addr, length: b"\0"  # type: ignore[method-assign]
+        self.assertEqual(self.outcome(pi_cases.music5000, board), "FAIL")
+
+    def test_tube_needs_its_client_rom(self) -> None:
+        board = FakeBoard(roms=("modelb",))
+        self.assertEqual(self.outcome(pi_cases.tube_65c02, board), "SKIP")
+        board.files.add("roms/Tube/6502.rom")
+        board.screen = "BBC Computer\n\nBASIC\n\n>\n800"
+        self.assertEqual(self.outcome(pi_cases.tube_65c02, board), "PASS")
+
+    def test_picture_modes(self) -> None:
+        board = FakeBoard()
+        self.assertEqual(self.outcome(pi_cases.picture_modes, board), "PASS")
+
+    def test_full_suite_adds_cases(self) -> None:
+        names = [n for n, _ in pi_cases.full()]
+        self.assertTrue({"tube_65c02", "music5000", "picture_modes"} <= set(names))
+        self.assertTrue({n for n, _ in pi_cases.quick()} < set(names))
 
     def test_synthetic_disc_has_its_title(self) -> None:
         image = make_mmb.dfs_disc("PITEST", [("$.HELLO", 0x1900, 0x1900, b"x")])

@@ -156,5 +156,75 @@ def quick() -> list[tuple[str, Case]]:
     return cases
 
 
+def first_machine(run: Run, wanted: tuple[str, ...]) -> str:
+    for machine in wanted:
+        if has_system_rom(run, machine):
+            return machine
+    raise SkipCase(f"no ROMs for {' or '.join(wanted)}")
+
+
+def tube_65c02(run: Run) -> None:
+    """A 65C02 second processor: BASIC on the Tube starts its PAGE at &800."""
+    machine = first_machine(run, ("master128", "modelb", "bplus"))
+    rom = run.ctl.config_get(f"{machine}.tube_rom") or "roms/Tube/6502.rom"
+    try:
+        names = {n.lower() for n, _s, _d in run.ctl.ls(rom.rsplit("/", 1)[0])}
+    except acorn_ctl.CtlError:
+        names = set()
+    if rom.rsplit("/", 1)[-1].lower() not in names:
+        raise SkipCase("no Tube client ROM on the card")
+    run.setting("machine", machine)
+    try:
+        run.setting(f"{machine}.tube", "65c02")
+    except acorn_ctl.CtlError as error:
+        raise SkipCase(f"the Tube is not offered: {error}") from error
+    run.ctl.config_apply()
+    run.ctl.wait_text("BASIC", PROMPT_MS)
+    run.ctl.wait_idle(2000)
+    run.ctl.type_text("PRINT ~PAGE")
+    run.ctl.wait_text("800", 5000)
+
+
+def music5000(run: Run) -> None:
+    """A write to the synth's register RAM in a JIM page reads back."""
+    machine = first_machine(run, ("modelb", "bplus", "master128"))
+    run.setting("machine", machine)
+    try:
+        run.setting(f"{machine}.bus_music5000", "on")
+    except acorn_ctl.CtlError as error:
+        raise SkipCase(f"the Music 5000 is not offered: {error}") from error
+    run.ctl.config_apply()
+    run.ctl.wait_text("BASIC", PROMPT_MS)
+    run.ctl.pause_now()
+    try:
+        run.ctl.poke("FCFF", bytes([0x3E]))
+        run.ctl.poke("FD10", bytes([0xA5]))
+        got = run.ctl.peek("FD10", 1)
+        run.expect(got == bytes([0xA5]), f"wrote A5 to &3E10, read {got.hex()}")
+    finally:
+        run.ctl.resume_quiet()
+
+
+def picture_modes(run: Run) -> None:
+    """Each picture size draws, and none of them costs the 50 Hz."""
+    start_machine(run, run.ctl.config_get("machine") or "modelb")
+    before = run.ctl.health()
+    shots = {}
+    for mode in ("4:3", "stretch", "whole"):
+        run.setting("picture", mode)
+        run.ctl.wait_fields(3, 2000)
+        try:
+            shots[mode] = run.ctl.screen_shot("display", "ppm")
+        except acorn_ctl.CtlError as error:
+            raise SkipCase(f"no display capture: {error}") from error
+    run.expect(len({hash(v) for v in shots.values()}) > 1,
+               "the three picture sizes drew the same image")
+    after = run.ctl.health()
+    for key in ("resyncs", "underruns"):
+        run.expect(after.get(key) == before.get(key),
+                   f"{key} went from {before.get(key)} to {after.get(key)}")
+
+
 def full() -> list[tuple[str, Case]]:
-    return quick()
+    return quick() + [("tube_65c02", tube_65c02), ("music5000", music5000),
+                      ("picture_modes", picture_modes)]

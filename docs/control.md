@@ -303,6 +303,11 @@ capture of the prompt, opens and closes the menu, and watches 60 seconds for
 tapes are built by the tool from `tools/make_mmb.py` and `tools/make_tapes.py`;
 no commercial software is used.
 
+The `full` suite adds a 65C02 second processor (PAGE reads `&800` on the Tube;
+skipped without the Tube client ROM), the Music 5000 (a write to its register
+RAM in a JIM page reads back) and the three picture sizes (each draws a
+different display and none costs a resync or an underrun).
+
 ## Cost
 
 With nothing armed the machine runs the same loop as without the port. The
