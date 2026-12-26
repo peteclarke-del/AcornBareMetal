@@ -406,8 +406,17 @@ void bbc_machine_text_snapshot(const bbc_machine_t *machine, char *out,
     }
     if ((machine->video_ula_control & 2u) == 0u)
     {
+        /* Text the MOS printed. A program that never calls it has put its
+         * text in screen memory, which is read below. */
         acorn_text_snapshot(&machine->text, out, cap);
-        return;
+        for (size_t i = 0; out[i] != '\0'; i++)
+        {
+            if (out[i] != ' ' && out[i] != '\n')
+            {
+                return;
+            }
+        }
+        out[0] = '\0';
     }
     screen = display_shadow(machine) ? machine->lynne + 0x4C00u
                  : machine->base + 0x7C00u;
