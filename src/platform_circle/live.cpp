@@ -2545,10 +2545,31 @@ static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
     return 0;
 }
 
+static int media_problems(void *, ctl_problem_emit_t emit, void *ctx)
+{
+    for (size_t i = 0;; i++) {
+        const bbc_problem_t *p = bbc_problems_get(i);
+        char what[BBC_PROB_FILE_MAX + BBC_PROB_DETAIL_MAX + 160];
+        char line[BBC_PROB_FILE_MAX + BBC_PROB_DETAIL_MAX + 240];
+
+        if (p == nullptr) {
+            break;
+        }
+        bbc_problem_text(p, what, sizeof(what));
+        bbc_snprintf(line, sizeof(line), "%s\t%s\t%s\t%s\t%u\t%s",
+                     p->level == BBC_PROB_ERROR ? "error" : "warn",
+                     bbc_problem_source_name((bbc_prob_src_t)p->source),
+                     bbc_problem_id((bbc_prob_code_t)p->code), p->file,
+                     (unsigned)p->line, what);
+        emit(ctx, line);
+    }
+    return 0;
+}
+
 static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
                                             media_disc_eject, media_disc_protect,
                                             media_tape,       media_describe,
-                                            media_speed_get,  media_speed_set,  media_health};
+                                            media_speed_get,  media_speed_set,  media_health, media_problems};
 
 static void display_options(void);
 

@@ -122,6 +122,7 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
 | `speed` | `overclock=N fastfwd=MODE pct=P` as one `data` line: the CPU ticks per hardware cycle in force (1 when off), the fast forward mode, and the speed cell as a percentage. |
 | `speed overclock off\|2x\|4x\|8x\|max` | Set the CPU overclock of the running machine. A board that cannot hold the rate beside the display options replies `err 10 board cannot hold 8x` and changes nothing. Refused with the menu open. |
 | `speed fastfwd off\|2x\|4x\|unlimited` | Set the fast forward mode. The sound is muted while it runs. Refused with the menu open. The mode is the configured one: the next menu save writes it to `acorn.ini`. |
+| `problems` | `data N` and one line per start-up problem, or `ok` when there are none. Each line has tab-separated fields: `error` or `warn`, the source (`config`, `build`, `media`, `card`, `network`, `input`), the code (such as `rom_system_missing`), the file, the line number (0 when none) and the text. Works with the menu open and with no machine. |
 
 `reset`, `disc` and `tape` act on a running machine: reading or writing a disc image on the card takes the Pi several fields, so `pause` first when a clean frame rate matters.
 

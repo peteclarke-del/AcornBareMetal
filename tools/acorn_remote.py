@@ -14,7 +14,7 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | sync LOCALDIR REMOTEDIR
   basic info | basic put FILE [--force] [--run] [--raw] | basic send FILE [--run]
-  reset break|power|ctrl|shift | machine info | health
+  reset break|power|ctrl|shift | machine info | health | problems
   disc insert DRIVE PATH [ro] | disc eject DRIVE | disc protect DRIVE on|off
   tape insert PATH | tape eject | tape rewind
   basic get [FILE] [--lines A-B] [--raw] | basic new | basic run
@@ -271,6 +271,8 @@ def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
         print(ctl.command(command, *args))
     elif command in ("reset", "disc", "tape", "machine"):
         run_media(ctl, command, args)
+    elif command == "problems":
+        print(ctl.problems(), end="")
     elif command == "ls":
         run_ls(ctl, args)
     elif command == "get":

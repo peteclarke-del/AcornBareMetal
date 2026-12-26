@@ -90,6 +90,47 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
         "Check the file is on the card and is a .uef, .csw or .wav tape."},
 };
 
+static const char *const k_ids[BBC_PROB_CODES] = {
+    "ini_section_bad",
+    "ini_section_unknown",
+    "ini_no_equals",
+    "ini_too_long",
+    "ini_key_unknown",
+    "ini_value_bad",
+    "ini_no_section",
+    "rom_system_missing",
+    "rom_system_size",
+    "rom_system_bad",
+    "rom_missing",
+    "rom_size",
+    "hd_missing",
+    "hd_bad",
+    "rom_not_fitted",
+    "tube_no_rom",
+    "addon_not_fitted",
+    "no_memory",
+    "machine_no_memory",
+    "disc_fail",
+    "mmb_fail",
+    "tape_fail",
+    "no_keyboard",
+    "remote_no_password",
+    "control_no_password"
+};
+
+static const char *const k_sources[BBC_PROB_SRCS] = {
+    "config", "build", "media", "card", "network", "input"};
+
+const char *bbc_problem_id(bbc_prob_code_t code)
+{
+    return (unsigned)code < BBC_PROB_CODES ? k_ids[code] : "";
+}
+
+const char *bbc_problem_source_name(bbc_prob_src_t source)
+{
+    return (unsigned)source < BBC_PROB_SRCS ? k_sources[source] : "";
+}
+
 static bbc_problem_t s_list[BBC_PROB_MAX];
 static size_t s_count;
 static size_t s_dropped;
@@ -201,6 +242,19 @@ const char *bbc_problem_fix(bbc_prob_code_t code)
     return (unsigned)code < BBC_PROB_CODES ? k_text[code].fix : "";
 }
 
+size_t bbc_problem_text(const bbc_problem_t *p, char *out, size_t cap)
+{
+    int n;
+
+    if (cap == 0u)
+    {
+        return 0;
+    }
+    n = bbc_snprintf(out, cap, "%s%s%s", bbc_problem_what((bbc_prob_code_t)p->code),
+                     p->detail[0] != '\0' ? ": " : "", p->detail);
+    return n < 0 ? 0u : (size_t)n < cap ? (size_t)n : cap - 1u;
+}
+
 size_t bbc_problem_summary(const bbc_problem_t *p, char *out, size_t cap)
 {
     char where[BBC_PROB_FILE_MAX + 24];
@@ -223,9 +277,12 @@ size_t bbc_problem_summary(const bbc_problem_t *p, char *out, size_t cap)
             (void)bbc_snprintf(where, sizeof(where), " (%s)", p->file);
         }
     }
-    n = bbc_snprintf(out, cap, "%s%s%s%s", bbc_problem_what((bbc_prob_code_t)p->code),
-                     p->detail[0] != '\0' ? ": " : "", p->detail, where);
-    return n < 0 ? 0u : (size_t)n < cap ? (size_t)n : cap - 1u;
+    n = (int)bbc_problem_text(p, out, cap);
+    if ((size_t)n + 1u < cap)
+    {
+        n += bbc_snprintf(out + n, cap - (size_t)n, "%s", where);
+    }
+    return (size_t)n < cap ? (size_t)n : cap - 1u;
 }
 
 size_t bbc_wrap(const char *text, unsigned width, unsigned indent,

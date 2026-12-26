@@ -145,6 +145,9 @@ typedef struct
     unsigned fastfwd;   /* a bbc_fastfwd_t */
     unsigned pct;       /* emulated fields per second, as a percentage */
 } ctl_speed_info_t;
+/* Receives one problem as a line: level, source, code, file, line number and
+ * text, separated by tabs. */
+typedef void (*ctl_problem_emit_t)(void *ctx, const char *line);
 
 typedef struct ctl_media_ops
 {
@@ -172,6 +175,9 @@ typedef struct ctl_media_ops
     /* Per-core idle shares, wake counts and the temperature, clock and idle
      * history, as key and value pairs added to the `health` reply. Optional. */
     int (*health)(void *user, ctl_describe_emit_t emit, void *ctx);
+    /* The problems found at start-up. Works with the menu open and with no
+     * machine. */
+    int (*problems)(void *user, ctl_problem_emit_t emit, void *ctx);
 } ctl_media_ops_t;
 
 /* A held copy of the screen for a capture. begin takes the copy and gives

@@ -345,7 +345,55 @@ static int cmd_speed(ctl_proto_t *p, int argc, char **argv)
                          "speed [overclock RATE|fastfwd MODE]");
 }
 
+typedef struct
+{
+    char text[2048];
+    size_t len;
+} lines_t;
+
+static void problem_emit(void *ctx, const char *line)
+{
+    lines_t *d = ctx;
+    int n = bbc_snprintf(d->text + d->len, sizeof d->text - d->len, "%s\n", line);
+
+    if (n > 0 && d->len + (size_t)n < sizeof d->text)
+    {
+        d->len += (size_t)n;
+    }
+}
+
+/* problems: one line per start-up problem, tab-separated fields. */
+static int cmd_problems(ctl_proto_t *p, int argc, char **argv)
+{
+    lines_t d;
+    int err;
+
+    (void)argv;
+    if (argc != 1)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "problems");
+    }
+    if (media(p) == NULL || media(p)->problems == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    d.len = 0;
+    d.text[0] = '\0';
+    err = media(p)->problems(p->user, problem_emit, &d);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, NULL);
+    }
+    if (d.len == 0)
+    {
+        return ctl_reply_ok(p);
+    }
+    d.len--; /* ctl_reply_data adds the newline */
+    return ctl_reply_data(p, d.text, d.len);
+}
+
 const ctl_command_t ctl_media_commands[] = {{"config", cmd_config, 0},
+                                            {"problems", cmd_problems, 0},
                                             {"reset", cmd_reset, 0},
                                             {"disc", cmd_disc, 0},
                                             {"tape", cmd_tape, 0},

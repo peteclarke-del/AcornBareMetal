@@ -93,6 +93,15 @@ const bbc_problem_t *bbc_problems_get(size_t index);
 const char *bbc_problem_what(bbc_prob_code_t code);
 const char *bbc_problem_fix(bbc_prob_code_t code);
 
+/* The code's short name (such as "rom_system_missing") and its source's
+ * ("config", "build", "media", "card", "network", "input"), as the control
+ * port lists them. */
+const char *bbc_problem_id(bbc_prob_code_t code);
+const char *bbc_problem_source_name(bbc_prob_src_t source);
+
+/* What is wrong without the place: "what: detail". */
+size_t bbc_problem_text(const bbc_problem_t *problem, char *out, size_t cap);
+
 /* One line of what is wrong: "what: detail (file, line N)". Returns its
  * length, truncated to cap - 1 bytes. */
 size_t bbc_problem_summary(const bbc_problem_t *problem, char *out, size_t cap);

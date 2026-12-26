@@ -300,10 +300,25 @@ static int m_media_health(void *user, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+static int problem_count = 2;
+
+static int m_problems(void *user, ctl_problem_emit_t emit, void *ctx)
+{
+    (void)user;
+    if (problem_count > 0) {
+        emit(ctx, "error\tbuild\trom_system_missing\troms/OS12.ROM\t0\tSystem ROM not found");
+    }
+    if (problem_count > 1) {
+        emit(ctx, "warn\tconfig\tini_key_unknown\tconfig/acorn.ini\t7\tSetting not known: bogus = 1");
+    }
+    return 0;
+}
+
 static const ctl_media_ops_t media_ops = {.reset = m_reset,
                                           .speed_get = m_speed_get,
                                           .speed_set = m_speed_set,
                                           .health = m_media_health,
+                                          .problems = m_problems,
                                           .tape = m_tape,
                                           .describe = m_describe,
                                           .disc_insert = m_disc_insert,
@@ -1079,6 +1094,13 @@ static void test_media(void)
     CHECK(strcmp(talk(&p, "speed overclock 8x\n"),
                  "err 10 board cannot hold 8x\n") == 0);
     speed_err = 0;
+    CHECK(strcmp(talk(&p, "problems\n"),
+                 "data 143\nerror\tbuild\trom_system_missing\troms/OS12.ROM\t0\t"
+                 "System ROM not found\nwarn\tconfig\tini_key_unknown\t"
+                 "config/acorn.ini\t7\tSetting not known: bogus = 1\n") == 0);
+    problem_count = 0;
+    CHECK(strcmp(talk(&p, "problems\n"), "ok\n") == 0);
+    CHECK(strncmp(talk(&p, "problems x\n"), "err 2", 5) == 0);
     disc_err = CTL_E_UNSUPPORTED;
     CHECK(strcmp(talk(&p, "disc insert 0 a.ssd\n"), "err 13 no luck\n") == 0);
     disc_err = 0;
@@ -1089,6 +1111,7 @@ static void test_media(void)
     CHECK(strncmp(talk(&p, "tape rewind\n"), "err 13", 6) == 0);
     CHECK(strncmp(talk(&p, "machine info\n"), "err 13", 6) == 0);
     CHECK(strncmp(talk(&p, "speed\n"), "err 13", 6) == 0);
+    CHECK(strncmp(talk(&p, "problems\n"), "err 13", 6) == 0);
 }
 
 int main(void)

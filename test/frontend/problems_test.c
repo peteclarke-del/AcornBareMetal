@@ -179,6 +179,28 @@ static int row_has(const char *needle)
     return 0;
 }
 
+static void test_ids(void)
+{
+    bbc_problem_t p;
+
+    CHECK(strcmp(bbc_problem_id(BBC_PROB_ROM_SYSTEM_MISSING), "rom_system_missing") == 0);
+    CHECK(strcmp(bbc_problem_id((bbc_prob_code_t)(BBC_PROB_CODES - 1)), "") != 0);
+    CHECK(strcmp(bbc_problem_source_name(BBC_PROB_SRC_INPUT), "input") == 0);
+    for (int code = 0; code < BBC_PROB_CODES; code++) {
+        CHECK(bbc_problem_id((bbc_prob_code_t)code)[0] != '\0');
+    }
+    memset(&p, 0, sizeof(p));
+    p.code = BBC_PROB_ROM_SYSTEM_SIZE;
+    snprintf(p.detail, sizeof(p.detail), "found 12 bytes");
+    snprintf(p.file, sizeof(p.file), "roms/OS12.ROM");
+    {
+        char out[200];
+
+        bbc_problem_text(&p, out, sizeof(out));
+        CHECK(strcmp(out, "System ROM is the wrong size: found 12 bytes") == 0);
+    }
+}
+
 static void test_firstrun(void)
 {
     bbc_problems_clear();
@@ -197,6 +219,7 @@ static void test_firstrun(void)
 
 int main(void)
 {
+    test_ids();
     test_firstrun();
     test_layout();
     test_add_and_clear();

@@ -460,6 +460,18 @@ class Client:
     def tape_rewind(self) -> None:
         self.command("tape", "rewind")
 
+    def problems(self) -> str:
+        """The start-up problems, one per line: level, source, code, file,
+        line and text, separated by tabs. Empty when there are none."""
+        head = self.command("problems")
+        if head == "ok":
+            return ""
+        if not head.startswith("data "):
+            raise CtlError(0, f"expected data, got {head}")
+        body = self.exact(int(head.split()[1]))
+        self.exact(1)
+        return body.decode("latin-1") + "\n"
+
     def machine_info(self) -> dict[str, str]:
         text = self.payload("machine", "info").decode("latin-1")
         return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
