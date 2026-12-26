@@ -29,6 +29,7 @@ extern "C" {
 #include "bbc_hotkey.h"
 #include "bbc_keychord.h"
 #include "bbc_joy.h"
+#include "bbc_keyhold.h"
 #include "bbc_kbdlay.h"
 #include "bbc_pckbd.h"
 #include "bbc_keymap.h"
@@ -92,6 +93,10 @@ static volatile unsigned s_report_head;
 static volatile unsigned s_report_tail;
 static usb_report s_reports[REPORT_RING];
 static usb_report s_last_report;
+/* The key that closed the menu or overlay, held back from the machine. */
+static bbc_keyhold_t s_hold;
+/* Viewer key being handled, so a close can hold it. */
+static uint32_t s_remote_keysym;
 static bbc_usb_keys_t s_usb_keys;
 static CDevice *s_keyboard;
 
@@ -351,6 +356,7 @@ static void attach_keyboard(const bbc_live_devices &dev)
     if (keyboard != nullptr && keyboard != s_keyboard) {
         memset(&s_usb_keys, 0, sizeof(s_usb_keys));
         memset(&s_last_report, 0, sizeof(s_last_report));
+        bbc_keyhold_clear(&s_hold);
         bbc_break_drop(&s_chord, BBC_BREAK_SRC_USB);
         memset(&s_irq_last, 0, sizeof(s_irq_last));
         ((CUSBKeyboardDevice *)keyboard)
@@ -1978,6 +1984,16 @@ static void busy_note(void *context, const char *text)
     CScheduler::Get()->Yield();
 }
 
+/* Keys down as the menu or overlay closes are not pressed on the machine
+ * and their releases are not seen by it. */
+static void hold_closing_keys(void)
+{
+    bbc_keyhold_arm_usb(&s_hold, s_last_report.keys);
+    bbc_keyhold_arm_keysym(&s_hold, s_remote_keysym);
+    s_usb_keys.modifiers = s_last_report.modifiers;
+    memset(s_usb_keys.keys, 0, sizeof(s_usb_keys.keys));
+}
+
 /* Drop the keys that arrived while the menu was busy, so a held or
  * repeated key does not act on what it never saw. Keys still held are
  * not new presses afterwards. */
@@ -2062,9 +2078,7 @@ static void close_menu(void)
         return;
     }
     bbc_break_clear(&s_chord);
-    /* Keys still held from the menu are not pressed on the machine. */
-    s_usb_keys.modifiers = s_last_report.modifiers;
-    memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
+    hold_closing_keys();
     s_menu_open = 0;
     log_notice(BBC_NOTICE_MENU, "menu: close");
 }
@@ -2957,7 +2971,9 @@ static void drain_remote(void)
         int shift;
         int chord;
 
+        s_remote_keysym = down ? keysym : 0u;
         if (keysym == 0u) {
+            bbc_keyhold_keysym(&s_hold, 0u, 0);
             bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
             bbc_break_drop(&s_chord, BBC_BREAK_SRC_REMOTE);
             bbc_chord_remote_reset(&s_chord);
@@ -2972,6 +2988,8 @@ static void drain_remote(void)
                        !s_menu_open && s_machine != nullptr) {
                 open_overlay();
             }
+        } else if (bbc_keyhold_keysym(&s_hold, keysym, down)) {
+            /* The key that closed the menu is still down. */
         } else if (s_overlay_open) {
             /* Any key closes the overlay and is not passed on. */
             if (down) {
@@ -3005,6 +3023,7 @@ static void drain_remote(void)
                              nullptr);
             s_remote_key_wait = 2u;
         }
+        s_remote_keysym = 0u;
     }
     if (s_menu_open || s_machine == nullptr ||
         acorn_machine_keys_pending(s_machine)) {
@@ -3346,6 +3365,7 @@ static void push_keys(const usb_report &report)
 {
     usb_report m = report;
 
+    bbc_keyhold_report(&s_hold, m.keys);
     if (keys_drive_a_stick()) {
         bbc_joy_keys_strip(&s_config.joy.keys, m.keys, &m.modifiers);
     }
@@ -4031,9 +4051,7 @@ static void open_overlay(void)
 
 static void close_overlay(void)
 {
-    /* Keys still held are not pressed on the machine. */
-    s_usb_keys.modifiers = s_last_report.modifiers;
-    memcpy(s_usb_keys.keys, s_last_report.keys, 6u);
+    hold_closing_keys();
     s_overlay_open = 0;
     log_notice(BBC_NOTICE_INPUT, "live: keyboard overlay closed");
     s_presenter.invalidate();

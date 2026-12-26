@@ -1238,6 +1238,10 @@ Apply and reset, Keep for later (cursor here) and Discard. Keep sets
 top of the running configuration, so settings applied at once since are not
 undone. Esc on the prompt returns to the main page. Show keyboard keeps the
 waiting changes the same way.
+The key that closes the menu or the keyboard overlay is held back by
+`bbc_keyhold`: the USB usages down in the last report and the viewer keysym
+that closed it are stripped from what the machine sees until each has been
+released, so Escape does not reach the BBC.
 Settings management saves the settings, loads the saved ones or restores the
 defaults into the copy being edited; Apply puts them to use. A page of choices
 opens with the cursor on the current one.

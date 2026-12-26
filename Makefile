@@ -75,6 +75,7 @@ VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 KEYSYM_TEST_BIN := $(BUILD_DIR)/keysym-test
 KEYCHORD_TEST_BIN := $(BUILD_DIR)/keychord-test
+KEYHOLD_TEST_BIN := $(BUILD_DIR)/keyhold-test
 CANVAS_TEST_BIN := $(BUILD_DIR)/canvas-test
 FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 SPEED_TEST_BIN := $(BUILD_DIR)/speed-test
@@ -182,7 +183,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale layout hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -205,7 +206,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps speed scale layout hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
+unit: video keymap keysym keychord keyhold canvas fps speed scale layout hostboard cost status statusbar addon notice netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine elkvideo acstatus cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -227,6 +228,13 @@ keychord: $(KEYCHORD_TEST_BIN)
 $(KEYCHORD_TEST_BIN): test/frontend/keychord_test.c src/frontend/bbc_keychord.c src/frontend/bbc_keychord.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keychord_test.c src/frontend/bbc_keychord.c -o $@ $(LDFLAGS)
+
+keyhold: $(KEYHOLD_TEST_BIN)
+	$(KEYHOLD_TEST_BIN)
+
+$(KEYHOLD_TEST_BIN): test/frontend/keyhold_test.c src/frontend/bbc_keyhold.c src/frontend/bbc_keyhold.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/keyhold_test.c src/frontend/bbc_keyhold.c -o $@ $(LDFLAGS)
 
 keysym: $(KEYSYM_TEST_BIN)
 	$(KEYSYM_TEST_BIN)

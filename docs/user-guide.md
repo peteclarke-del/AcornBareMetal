@@ -321,7 +321,8 @@ menu switches between them.
   F11 anywhere close the menu. If a machine change is waiting for a reset
   (a different machine, a Tube, a ROM or a MMB), closing asks "Apply and
   reset", "Keep for later" or "Discard"; Keep leaves it waiting, shown as
-  "(changes waiting)" on Reset, until the menu is opened again. A keyboard with no
+  "(changes waiting)" on Reset, until the menu is opened again. The key that
+  closes the menu is not passed to the machine, on USB or the remote display. A keyboard with no
   F11, such as a real BBC or Electron keyboard, uses Alt+M or holds BREAK
   for two seconds, which opens the menu and, held again, closes it. BREAK
   holds the machine still while it is down: a short press resets it on
@@ -334,7 +335,8 @@ menu switches between them.
   sideways ROM images it finds by their titles. `roms/INDEX.TXT`, which the
   card builder writes, holds what is known about each ROM, so only files not in
   it are read; the Pi rewrites it when it finds new ones. Long scans show a
-  status line and keep the remote display served; "Sideways ROMs/RAM" shows what
+  status line that counts files and says keys are ignored until it ends, and
+  keep the remote display served; "Sideways ROMs/RAM" shows what
   each slot holds and which slots take a ROM, RAM or neither. "Insert a
   ROM" picks a detected sideways ROM first and then asks which slot to put it
   in, showing what each slot would replace and greying the slots the ROM cannot
