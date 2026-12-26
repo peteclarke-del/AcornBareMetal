@@ -128,6 +128,10 @@ class Client:
         """The 5-second figures and the build id, as key=value."""
         return fields(self.command("health"))
 
+    def type_text(self, text: str) -> None:
+        """Type a line into the machine as key presses, then Return."""
+        self.command("basic", "type", quote(text))
+
     def screen_shot(self, which: str = "frame", fmt: str = "ppm") -> bytes:
         """The emulated frame or the composed display as PPM or PNG bytes."""
         return self.payload("screen", "shot", which, fmt)
@@ -159,6 +163,27 @@ class Client:
                     i, flags, label, value = line.split("\t")
                     state["rows"].append((int(i), flags, label, value))  # type: ignore[union-attr]
         return state
+
+    def config_get(self, key: str) -> str:
+        """A setting from acorn.ini by name: KEY, or MODEL.KEY for a machine."""
+        return self.payload("config", "get", key).decode("latin-1")
+
+    def config_set(self, key: str, value: str) -> None:
+        """Change a setting as the menu would. Machine, ROM and board changes
+        wait for config_apply."""
+        self.command("config", "set", key, quote(value))
+
+    def config_apply(self) -> None:
+        self.command("config", "apply")
+
+    def config_list(self, prefix: str = "") -> dict[str, str]:
+        args = ("config", "list", prefix) if prefix else ("config", "list")
+        out = {}
+        for line in self.payload(*args).decode("latin-1").split("\n"):
+            if "=" in line:
+                key, value = line.split("=", 1)
+                out[key] = value
+        return out
 
     def menu_open(self) -> None:
         self.command("menu", "open")

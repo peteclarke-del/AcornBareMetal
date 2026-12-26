@@ -154,6 +154,7 @@ OBJS := \\
 	src/frontend/ctl_screen.o \\
 	src/frontend/ctl_img.o \\
 	src/frontend/ctl_bmp.o \\
+	src/frontend/ctl_config.o \\
 	src/frontend/basic_tok.o \\
 	src/frontend/basic_tokens.o \\
 	src/frontend/dis6502.o \\

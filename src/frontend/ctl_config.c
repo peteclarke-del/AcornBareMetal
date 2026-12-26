@@ -1,0 +1,298 @@
+#include "ctl_config.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "format.h"
+
+#define TEXT_MAX 16384
+
+static const char *const k_global[] = {
+    "machine",    "fps",       "picture",    "scanlines",   "statusbar",
+    "keyboard",   "tape",      "drive0",     "drive1",      "drive0_protect",
+    "drive1_protect", "mmb",   "mmb_protect", "rom_folder", NULL};
+
+static int equal(const char *a, const char *b)
+{
+    return strcmp(a, b) == 0;
+}
+
+/* Split key into the section (a model id, or "" for the globals) and the name.
+ * Returns 0 for a key that is offered. */
+static int split(const char *key, char *section, size_t section_cap,
+                 const char **name)
+{
+    const char *dot = strchr(key, '.');
+
+    section[0] = '\0';
+    *name = key;
+    if (dot != NULL)
+    {
+        bbc_model_t model;
+        size_t n = (size_t)(dot - key);
+
+        if (strncmp(key, "notice.", 7) == 0)
+        {
+            return key[7] != '\0' ? 0 : -1;
+        }
+        if (n == 0 || n >= section_cap)
+        {
+            return -1;
+        }
+        memcpy(section, key, n);
+        section[n] = '\0';
+        *name = dot + 1;
+        return bbc_config_model_from_id(section, &model) == 0 && **name != '\0'
+                   ? 0
+                   : -1;
+    }
+    for (int i = 0; k_global[i] != NULL; i++)
+    {
+        if (equal(key, k_global[i]))
+        {
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static int has_control(const char *s)
+{
+    for (; *s != '\0'; s++)
+    {
+        if ((unsigned char)*s < 32)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int ctl_config_get(const bbc_config_t *config, const char *key, char *out,
+                   size_t cap)
+{
+    char section[16];
+    char current[16] = "";
+    const char *name;
+    char *text;
+    const char *p;
+
+    if (split(key, section, sizeof section, &name) != 0)
+    {
+        return -1;
+    }
+    text = malloc(TEXT_MAX);
+    if (text == NULL || bbc_config_format(config, text, TEXT_MAX) < 0)
+    {
+        free(text);
+        return -1;
+    }
+    p = text;
+    out[0] = '\0';
+    while (*p != '\0')
+    {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol != NULL ? (size_t)(eol - p) : strlen(p);
+
+        if (*p == '[')
+        {
+            size_t n = len > 2 ? len - 2 : 0;
+
+            if (n >= sizeof current)
+            {
+                n = sizeof current - 1;
+            }
+            memcpy(current, p + 1, n);
+            current[n] = '\0';
+        }
+        else if (equal(current, section) && *p != '#')
+        {
+            size_t kn = strlen(name);
+
+            if (len > kn + 2 && strncmp(p, name, kn) == 0 && p[kn] == ' ' &&
+                p[kn + 1] == '=')
+            {
+                size_t vn = len - kn - 2;
+                const char *v = p + kn + 2;
+
+                if (*v == ' ')
+                {
+                    v++;
+                    vn--;
+                }
+                if (vn >= cap)
+                {
+                    vn = cap - 1;
+                }
+                memcpy(out, v, vn);
+                out[vn] = '\0';
+                break;
+            }
+        }
+        p += len + (eol != NULL ? 1 : 0);
+    }
+    free(text);
+    return 0;
+}
+
+static bbc_menu_action_t action_for(const char *name, int *drive)
+{
+    *drive = 0;
+    if (equal(name, "fps"))
+        return BBC_MENU_FPS;
+    if (equal(name, "picture"))
+        return BBC_MENU_PICTURE;
+    if (equal(name, "scanlines"))
+        return BBC_MENU_SCANLINES;
+    if (equal(name, "statusbar"))
+        return BBC_MENU_STATUSBAR;
+    if (equal(name, "keyboard"))
+        return BBC_MENU_KEYBOARD;
+    if (equal(name, "tape"))
+        return BBC_MENU_TAPE;
+    if (strncmp(name, "notice.", 7) == 0)
+        return BBC_MENU_NOTICES;
+    if (strncmp(name, "drive", 5) == 0 && name[5] >= '0' && name[5] <= '1' &&
+        (name[6] == '\0' || equal(name + 6, "_protect")))
+    {
+        *drive = name[5] - '0';
+        return BBC_MENU_DRIVE;
+    }
+    return BBC_MENU_NONE;
+}
+
+int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
+                   bbc_menu_action_t *action, int *drive)
+{
+    char text[BBC_CONFIG_PATH_MAX + 64];
+    bbc_config_t *trial;
+    char section[16];
+    const char *name;
+    int n;
+    int bad;
+
+    if (split(key, section, sizeof section, &name) != 0)
+    {
+        return -1;
+    }
+    if (has_control(value) || strlen(value) >= BBC_CONFIG_PATH_MAX)
+    {
+        return -2;
+    }
+    if (section[0] != '\0')
+    {
+        n = bbc_snprintf(text, sizeof text, "[%s]\n%s = %s\n", section, name,
+                         value);
+    }
+    else
+    {
+        n = bbc_snprintf(text, sizeof text, "%s = %s\n", key, value);
+    }
+    trial = malloc(sizeof *trial);
+    if (trial == NULL || n < 0 || (size_t)n >= sizeof text)
+    {
+        free(trial);
+        return -2;
+    }
+    *trial = *config;
+    bad = bbc_config_parse(trial, text, (size_t)n);
+    if (bad == 0)
+    {
+        *config = *trial;
+    }
+    free(trial);
+    if (bad != 0)
+    {
+        return -2;
+    }
+    *action = section[0] != '\0' ? BBC_MENU_NONE : action_for(name, drive);
+    if (section[0] != '\0')
+    {
+        *drive = 0;
+    }
+    return 0;
+}
+
+void ctl_config_list(const bbc_config_t *config, ctl_config_emit_fn emit,
+                     void *context)
+{
+    char section[16] = "";
+    char *text = malloc(TEXT_MAX);
+    const char *p = text;
+
+    if (text == NULL || bbc_config_format(config, text, TEXT_MAX) < 0)
+    {
+        free(text);
+        return;
+    }
+    while (*p != '\0')
+    {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol != NULL ? (size_t)(eol - p) : strlen(p);
+        const char *eq = p;
+
+        while (eq < p + len && *eq != '=')
+        {
+            eq++;
+        }
+        if (eq == p + len)
+        {
+            eq = NULL;
+        }
+        if (*p == '[')
+        {
+            size_t n = len > 2 ? len - 2 : 0;
+
+            if (n >= sizeof section)
+            {
+                n = sizeof section - 1;
+            }
+            memcpy(section, p + 1, n);
+            section[n] = '\0';
+        }
+        else if (*p != '#' && eq != NULL && eq > p)
+        {
+            char name[32];
+            size_t kn = (size_t)(eq - p);
+            char full[48];
+            char section_tmp[16];
+            const char *unused;
+
+            while (kn > 0 && p[kn - 1] == ' ')
+            {
+                kn--;
+            }
+            if (kn < sizeof name)
+            {
+                memcpy(name, p, kn);
+                name[kn] = '\0';
+                (void)bbc_snprintf(full, sizeof full, "%s%s%s", section,
+                                   section[0] != '\0' ? "." : "", name);
+                if (split(full, section_tmp, sizeof section_tmp, &unused) == 0)
+                {
+                    const char *v = eq + 1;
+                    size_t vn = (size_t)(p + len - v);
+
+                    if (*v == ' ')
+                    {
+                        v++;
+                        vn--;
+                    }
+                    {
+                        static char value[BBC_CONFIG_PATH_MAX];
+
+                        if (vn >= sizeof value)
+                        {
+                            vn = sizeof value - 1;
+                        }
+                        memcpy(value, v, vn);
+                        value[vn] = '\0';
+                        emit(context, full, value);
+                    }
+                }
+            }
+        }
+        p += len + (eol != NULL ? 1 : 0);
+    }
+    free(text);
+}

@@ -194,7 +194,96 @@ static int cmd_machine(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_data(p, d.text, d.len);
 }
 
-const ctl_command_t ctl_media_commands[] = {{"reset", cmd_reset, 0},
+/* config get KEY | set KEY VALUE | list [PREFIX] | apply */
+
+#define CONFIG_VALUE_MAX 260
+#define CONFIG_LIST_MAX 3600
+
+typedef struct
+{
+    char text[CONFIG_LIST_MAX];
+    size_t len;
+    const char *prefix;
+} config_list_t;
+
+static void config_list_emit(void *ctx, const char *key, const char *value)
+{
+    config_list_t *l = ctx;
+    size_t pl = strlen(l->prefix);
+    int n;
+
+    if (strncmp(key, l->prefix, pl) != 0)
+    {
+        return;
+    }
+    n = bbc_snprintf(l->text + l->len, sizeof l->text - l->len, "%s=%s\n", key,
+                     value);
+    if (n > 0 && l->len + (size_t)n < sizeof l->text)
+    {
+        l->len += (size_t)n;
+    }
+}
+
+static int cmd_config(ctl_proto_t *p, int argc, char **argv)
+{
+    const ctl_config_ops_t *c = p->ops->config;
+    char why[WHY_MAX] = "";
+    int err;
+
+    if (argc < 2)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "config get|set|list|apply");
+    }
+    if (c == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    if (ctl_streq(argv[1], "get") && argc == 3)
+    {
+        char value[CONFIG_VALUE_MAX];
+
+        err = c->get(p->user, argv[2], value, sizeof value);
+        if (err != 0)
+        {
+            return ctl_reply_err(p, err, "no such setting");
+        }
+        return ctl_reply_data(p, value, strlen(value));
+    }
+    if (ctl_streq(argv[1], "set") && argc == 4)
+    {
+        err = c->set(p->user, argv[2], argv[3], why, sizeof why);
+        return err == 0 ? ctl_reply_ok(p)
+                        : ctl_reply_err(p, err, why[0] != '\0' ? why : NULL);
+    }
+    if (ctl_streq(argv[1], "apply") && argc == 2)
+    {
+        err = c->apply(p->user, why, sizeof why);
+        return err == 0 ? ctl_reply_ok(p)
+                        : ctl_reply_err(p, err, why[0] != '\0' ? why : NULL);
+    }
+    if (ctl_streq(argv[1], "list") && argc <= 3)
+    {
+        static config_list_t l;
+
+        l.len = 0;
+        l.text[0] = '\0';
+        l.prefix = argc == 3 ? argv[2] : "";
+        err = c->list(p->user, config_list_emit, &l);
+        if (err != 0)
+        {
+            return ctl_reply_err(p, err, NULL);
+        }
+        if (l.len > 0)
+        {
+            l.len--; /* ctl_reply_data adds the newline */
+        }
+        return ctl_reply_data(p, l.text, l.len);
+    }
+    return ctl_reply_err(p, CTL_E_ARG, "config get KEY|set KEY VALUE|list [PREFIX]|apply");
+}
+
+const ctl_command_t ctl_media_commands[] = {{"config", cmd_config, 0},
+                                            {"reset", cmd_reset, 0},
                                             {"disc", cmd_disc, 0},
                                             {"tape", cmd_tape, 0},
                                             {"machine", cmd_machine, 0},

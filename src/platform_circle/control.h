@@ -44,6 +44,8 @@ int bbc_control_field(void);
 void bbc_control_set_screen(const ctl_screen_ops_t *screen);
 /* The menu the control port can read and drive. */
 void bbc_control_set_menu(const ctl_menu_ops_t *menu);
+/* The settings the control port can read and change. */
+void bbc_control_set_config(const ctl_config_ops_t *config);
 
 /* The 5-second figures the live loop keeps; the port reads them on demand. */
 void bbc_control_set_health(const ctl_health_t *health);

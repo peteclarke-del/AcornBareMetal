@@ -27,6 +27,7 @@ extern "C" {
 #include "bbc_machine.h"
 #include "bbc_video.h"
 #include "ctl_bmp.h"
+#include "ctl_config.h"
 #include "mmc_volume.h"
 #include "tape_file.h"
 }
@@ -2609,16 +2610,9 @@ static void write_rom_index(void)
     free(text);
 }
 
-static void menu_key(int key)
+/* Carry out what the menu asked for, or what a setting changed asks for. */
+static void menu_act(bbc_menu_action_t action)
 {
-    uint64_t started = now_us();
-    bbc_menu_action_t action = bbc_menu_key(&s_menu, key);
-    const char *note = bbc_menu_take_log(&s_menu);
-
-    if (note != nullptr) {
-        log_notice(BBC_NOTICE_MENU, "menu: %s", note);
-    }
-    s_menu_dirty = 1;
     switch (action) {
     case BBC_MENU_RESUME:
         close_menu();
@@ -2730,6 +2724,19 @@ static void menu_key(int key)
     default:
         break;
     }
+}
+
+static void menu_key(int key)
+{
+    uint64_t started = now_us();
+    bbc_menu_action_t action = bbc_menu_key(&s_menu, key);
+    const char *note = bbc_menu_take_log(&s_menu);
+
+    if (note != nullptr) {
+        log_notice(BBC_NOTICE_MENU, "menu: %s", note);
+    }
+    s_menu_dirty = 1;
+    menu_act(action);
     write_rom_index();
     /* Keys queued during slow work are not meant for what follows. */
     if (now_us() - started > FIELD_US) {
@@ -2800,6 +2807,59 @@ static int ctl_menu_key(void *, const char *name)
 
 static const ctl_menu_ops_t s_ctl_menu_ops = {ctl_menu_state, ctl_menu_open,
                                               ctl_menu_close, ctl_menu_key};
+
+/* Settings for the control port: the menu's edited configuration, changed
+ * through the menu's own action path. */
+static int ctl_cfg_get(void *, const char *key, char *out, size_t cap)
+{
+    return ctl_config_get(bbc_menu_config(&s_menu), key, out, cap) == 0
+               ? 0 : CTL_E_ARG;
+}
+
+static int ctl_cfg_set(void *, const char *key, const char *value, char *why,
+                       size_t cap)
+{
+    bbc_menu_action_t action = BBC_MENU_NONE;
+    bbc_config_t *edit = static_cast<bbc_config_t *>(malloc(sizeof(*edit)));
+    int drive = 0;
+    int r;
+
+    if (edit == nullptr) {
+        return CTL_E_BUSY;
+    }
+    *edit = *bbc_menu_config(&s_menu);
+    r = ctl_config_set(edit, key, value, &action, &drive);
+    if (r == 0) {
+        bbc_menu_replace_edit(&s_menu, edit);
+    }
+    free(edit);
+    if (r != 0) {
+        bbc_snprintf(why, cap, r == -1 ? "no such setting" : "bad value");
+        return CTL_E_ARG;
+    }
+    s_menu.drive = drive;
+    s_menu_dirty = 1;
+    if (action != BBC_MENU_NONE) {
+        menu_act(action);
+    }
+    return 0;
+}
+
+static int ctl_cfg_apply(void *, char *, size_t)
+{
+    menu_act(BBC_MENU_APPLY);
+    s_menu_dirty = 1;
+    return 0;
+}
+
+static int ctl_cfg_list(void *, ctl_describe_emit_t emit, void *ctx)
+{
+    ctl_config_list(bbc_menu_config(&s_menu), emit, ctx);
+    return 0;
+}
+
+static const ctl_config_ops_t s_ctl_config_ops = {ctl_cfg_get, ctl_cfg_set,
+                                                  ctl_cfg_apply, ctl_cfg_list};
 
 
 static int repeats(int key)
@@ -3453,6 +3513,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_control_set_media(&s_media_ops);
     bbc_control_set_screen(&s_screen_ops);
     bbc_control_set_menu(&s_ctl_menu_ops);
+    bbc_control_set_config(&s_ctl_config_ops);
     bbc_control_set_health(&s_health);
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */

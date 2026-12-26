@@ -1,0 +1,33 @@
+#ifndef CTL_CONFIG_H
+#define CTL_CONFIG_H
+
+/* Settings over the control port: the acorn.ini keys a test may read and
+ * write, checked by the parser the menu loads with. A key is KEY for the
+ * global settings, or MODEL.KEY for one machine's section (modelb.tube,
+ * master128.slot4). Passwords, the control port and the network are not
+ * offered. */
+
+#include <stddef.h>
+
+#include "bbc_config.h"
+#include "bbc_menu.h"
+
+/* Writes the value of key as text (empty when the file would not hold it).
+ * Returns 0, or -1 for a key that is not offered. */
+int ctl_config_get(const bbc_config_t *config, const char *key, char *out,
+                   size_t cap);
+
+/* Parses key = value into config as the menu's loader would. On success
+ * *action is what the menu does for the key (BBC_MENU_NONE for a change that
+ * waits for Apply) and *drive the disc drive it names. Returns 0, -1 for a
+ * key that is not offered, -2 for a value the parser refuses. */
+int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
+                   bbc_menu_action_t *action, int *drive);
+
+/* Calls emit for every key offered that the file holds, with its value. */
+typedef void (*ctl_config_emit_fn)(void *context, const char *key,
+                                   const char *value);
+void ctl_config_list(const bbc_config_t *config, ctl_config_emit_fn emit,
+                     void *context);
+
+#endif

@@ -192,6 +192,18 @@ typedef struct ctl_menu_ops
     int (*key)(void *user, const char *name);
 } ctl_menu_ops_t;
 
+/* The settings a test may read and write (see ctl_config.h for the keys).
+ * set takes effect as the menu's change would; a change of machine, ROMs or
+ * boards waits for apply. why holds a short reason when set or apply fails. */
+typedef struct ctl_config_ops
+{
+    int (*get)(void *user, const char *key, char *out, size_t cap);
+    int (*set)(void *user, const char *key, const char *value, char *why,
+               size_t cap);
+    int (*apply)(void *user, char *why, size_t cap);
+    int (*list)(void *user, ctl_describe_emit_t emit, void *ctx);
+} ctl_config_ops_t;
+
 typedef struct ctl_ops
 {
     void (*info)(void *user, ctl_info_t *out);
@@ -232,6 +244,8 @@ typedef struct ctl_ops
     const ctl_screen_ops_t *screen;
     /* The menu, or NULL. */
     const ctl_menu_ops_t *menu;
+    /* The settings, or NULL. */
+    const ctl_config_ops_t *config;
     /* The characters on the screen as lines with trailing spaces trimmed. */
     int (*screen_text)(void *user, char *out, size_t cap);
     /* The card, or NULL when the file commands are not offered. */

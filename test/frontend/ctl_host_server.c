@@ -7,6 +7,7 @@
  * directory standing in for the card. The server runs until it is killed. */
 #include "acorn_machine.h"
 #include "ctl_bmp.h"
+#include "ctl_config.h"
 #include "ctl_host_card.h"
 #include "ctl_host_media.h"
 #include "ctl_proto.h"
@@ -117,6 +118,61 @@ static int card_path(const char *path, char *out, size_t cap)
                ? 0
                : -1;
 }
+
+/* Settings: the parser and key checks are the real ones; there is no menu,
+ * so a change only edits the held configuration and apply does nothing. */
+static bbc_config_t host_config;
+static int host_config_ready;
+
+static bbc_config_t *edit_config(void)
+{
+    if (!host_config_ready)
+    {
+        bbc_config_defaults(&host_config);
+        host_config_ready = 1;
+    }
+    return &host_config;
+}
+
+static int op_config_get(void *user, const char *key, char *out, size_t cap)
+{
+    (void)user;
+    return ctl_config_get(edit_config(), key, out, cap) == 0 ? 0 : CTL_E_ARG;
+}
+
+static int op_config_set(void *user, const char *key, const char *value,
+                         char *why, size_t cap)
+{
+    bbc_menu_action_t action;
+    int drive;
+    int r = ctl_config_set(edit_config(), key, value, &action, &drive);
+
+    (void)user;
+    if (r != 0)
+    {
+        snprintf(why, cap, r == -1 ? "no such setting" : "bad value");
+        return CTL_E_ARG;
+    }
+    return 0;
+}
+
+static int op_config_apply(void *user, char *why, size_t cap)
+{
+    (void)user;
+    (void)why;
+    (void)cap;
+    return 0;
+}
+
+static int op_config_list(void *user, ctl_describe_emit_t emit, void *ctx)
+{
+    (void)user;
+    ctl_config_list(edit_config(), emit, ctx);
+    return 0;
+}
+
+static const ctl_config_ops_t config_ops = {op_config_get, op_config_set,
+                                            op_config_apply, op_config_list};
 
 static bbc_frame_t screen_frame;
 static int screen_held;
@@ -311,6 +367,7 @@ int main(int argc, char **argv)
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;
     ops.screen = &screen_ops;
+    ops.config = &config_ops;
     ctl_host_card_root(root);
     ctl_recover_old(&ctl_host_card, NULL, log_line);
     ops.card = &ctl_host_card;

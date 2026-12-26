@@ -440,6 +440,11 @@ void bbc_control_set_menu(const ctl_menu_ops_t *menu)
     s_ops.menu = menu;
 }
 
+void bbc_control_set_config(const ctl_config_ops_t *config)
+{
+    s_ops.config = config;
+}
+
 void bbc_control_set_health(const ctl_health_t *health)
 {
     s_health = health;
