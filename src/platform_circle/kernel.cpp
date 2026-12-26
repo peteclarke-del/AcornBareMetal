@@ -181,6 +181,10 @@ static void log_append(const char *text, size_t got)
     s_log_used += got;
 }
 
+/* Circle logs a panic to the in-memory sink only: put the last of it on the
+ * serial port before the machine halts. */
+static void log_panic(void);
+
 /* Take what Circle has logged so far, so later text follows it. */
 static void log_drain(void)
 {
@@ -189,6 +193,17 @@ static void log_drain(void)
 
     while ((got = CLogger::Get()->Read(chunk, sizeof(chunk), TRUE)) > 0) {
         log_append(chunk, (size_t)got);
+    }
+}
+
+static void log_panic(void)
+{
+    size_t from;
+
+    log_drain();
+    from = s_log_used > 400u ? s_log_used - 400u : 0u;
+    if (s_pSerial != nullptr) {
+        (void)s_pSerial->Write(s_log_text + from, s_log_used - from);
     }
 }
 
@@ -1308,6 +1323,9 @@ boolean CKernel::Initialize(void)
     }
     if (bOK) {
         bOK = m_Logger.Initialize(&s_log_sink);
+        if (bOK) {
+            m_Logger.RegisterPanicHandler(log_panic);
+        }
     }
     if (bOK) {
         bOK = m_Screen.Initialize();
