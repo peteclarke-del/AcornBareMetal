@@ -120,7 +120,8 @@ bbc_board_fit_t bbc_board_fits(const bbc_board_set_t *set,
             continue;
         }
         if (f == b && (b->kind != BBC_BOARD_CART ||
-                       strcmp(b->id, "elksdp1") == 0))
+                       strcmp(b->id, "elksdp1") == 0 ||
+                       strcmp(b->id, "mastersd") == 0))
         {
             return BBC_BOARD_ALREADY;
         }

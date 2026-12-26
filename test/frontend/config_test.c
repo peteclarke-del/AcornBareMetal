@@ -628,6 +628,14 @@ static void test_master_cart_build(void)
     }
     bbc_machine_destroy(m);
 
+    /* There is one MasterSD engine; a second cartridge is refused. */
+    m = bbc_machine_create();
+    notes.notes = 0;
+    strcpy(mm->cart[1].id, "mastersd");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 1);
+    bbc_machine_destroy(m);
+    memset(mm->cart[1].id, 0, sizeof(mm->cart[1].id));
+
     /* An image of the wrong size is refused with a note. */
     m = bbc_machine_create();
     notes.notes = 0;
