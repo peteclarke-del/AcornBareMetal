@@ -207,6 +207,35 @@ static void test_render_snapshot(void)
     free(m);
 }
 
+/* A line of four cycles puts the sync event more lines away than one
+ * planning pass steps through; it still happens on the cycle. */
+static void test_sync_far_off(void)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    static const uint8_t t[14] = { 1, 1, 1, 0x21, 127, 0, 100, 100,
+                                   0, 7, 0x67, 8, 0x0B, 0x00 };
+    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    bbc_crtc_t c;
+    uint32_t f;
+    unsigned i;
+
+    bbc_video_ula_write(m, 0x8Cu);
+    for (i = 0; i < 14; i++)
+    {
+        crtc_set(m, i, t[i]);
+    }
+    video_catch_up(m);
+    c = m->video;
+    CHECK((bbc_crtc_run_to(&c, m->cycles + 20000u, BBC_CRTC_VSYNC_ON, NULL,
+                           NULL) & BBC_CRTC_VSYNC_ON) != 0u);
+    CHECK(c.origin > m->cycles + 4u * VIDEO_PLAN_LINES);
+    run_to_cycle(m, c.origin - 1u);
+    f = m->fields;
+    run_to_cycle(m, c.origin);
+    CHECK(m->fields == f + 1u);
+    free(m);
+}
+
 /* R0 to R11 are write only and read as 0; R12 to R15 read back; the light pen
  * latch R16 and R17 reads 0 with no pen strobe. */
 static void test_crtc_reads(bbc_model_t model)
@@ -245,6 +274,7 @@ int main(void)
     test_frame_swap();
     test_vsync();
     test_sync_in_past();
+    test_sync_far_off();
     test_render_snapshot();
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);

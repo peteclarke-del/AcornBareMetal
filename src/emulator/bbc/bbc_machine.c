@@ -90,6 +90,15 @@ static void video_set_ca1(bbc_machine_t *m, int level)
     }
 }
 
+/* Lines one planning pass steps through at most. A program that writes the
+ * timing registers with a very short line would otherwise make each write
+ * walk thousands of lines; the pass stops there and plans again from where
+ * it reached. */
+#define VIDEO_PLAN_LINES 512u
+
+/* Nothing found yet: plan again at video_due. */
+#define VIDEO_REPLAN 0x80u
+
 /* Find the next CRTC event on a copy of the counters, so a register write
  * before it can still change the answer. While R0 or R4 are zero the frame
  * keeps the 40000 cycle period of an unprogrammed part. */
@@ -98,12 +107,31 @@ static void video_schedule(bbc_machine_t *m)
     if (bbc_crtc_running(&m->video))
     {
         bbc_crtc_t peek = m->video;
-
         uint64_t limit = m->cycles + VIDEO_SYNC_LIMIT;
+        unsigned n;
 
-        m->video_flags = (uint8_t)bbc_crtc_run_to(&peek, limit, VIDEO_EVENTS,
-                                                  NULL, NULL);
-        m->video_due = m->video_flags != 0u ? peek.origin : limit;
+        m->video_flags = VIDEO_REPLAN;
+        m->video_due = peek.origin;
+        for (n = 0; n < VIDEO_PLAN_LINES; n++)
+        {
+            uint32_t len = bbc_crtc_line_cycles(&peek);
+            unsigned f;
+
+            if (peek.origin + len > limit)
+            {
+                m->video_flags = 0;
+                m->video_due = limit;
+                break;
+            }
+            f = bbc_crtc_end_line(&peek) & VIDEO_EVENTS;
+            peek.origin += len;
+            m->video_due = peek.origin;
+            if (f != 0u)
+            {
+                m->video_flags = (uint8_t)f;
+                break;
+            }
+        }
     }
     else
     {
@@ -178,6 +206,11 @@ static void video_event(bbc_machine_t *m)
         unsigned flags = m->video_flags;
 
         bbc_crtc_run_to(&m->video, m->cycles, VIDEO_EVENTS, NULL, NULL);
+        if (flags == VIDEO_REPLAN)
+        {
+            video_schedule(m);
+            return;
+        }
         if (flags == 0u)
         {
             m->fields++;
