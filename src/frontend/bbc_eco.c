@@ -5,6 +5,29 @@ void bbc_eco_init(bbc_eco_t *eco)
     eco->lower_windows = 0;
 }
 
+int bbc_eco_field_over(unsigned busy_us, unsigned budget_us)
+{
+    return (unsigned long long)busy_us * 100u >
+           (unsigned long long)budget_us * BBC_ECO_RAISE_PCT;
+}
+
+unsigned bbc_eco_load_us(unsigned core0_us, unsigned budget_us,
+                         const unsigned *worker_idle_pct, unsigned workers,
+                         int worker_behind)
+{
+    unsigned load = core0_us;
+
+    for (unsigned i = 0; i < workers; i++) {
+        unsigned idle = worker_idle_pct[i] > 100u ? 100u : worker_idle_pct[i];
+        unsigned need = (unsigned)((unsigned long long)(100u - idle) * budget_us / 100u);
+
+        if (need > load) {
+            load = need;
+        }
+    }
+    return worker_behind && budget_us > load ? budget_us : load;
+}
+
 /* The lowest step at which a field of busiest_us at mhz stays within pct
  * percent of budget_us. */
 static unsigned step_for(unsigned mhz, unsigned busiest_us, unsigned budget_us,

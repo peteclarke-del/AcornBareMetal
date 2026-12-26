@@ -613,10 +613,15 @@ added to the name; the real card's battery is unconfirmed.
   `automatic` in `acorn.ini`) lets the ARM clock follow the load. In automatic
   mode each 5-second window sets the clock to the lowest 100 MHz step at which
   the busiest field would use at most 60% of its 20 ms (estimated from the
-  busiest field of that window, which is high, never low), raises it at once
-  past 70% and lowers it after three windows in a row that allow it. The
-  temperature limit still drops the clock to the minimum. The row is offered
-  only where the board holds 50 Hz on the busiest machine. The default is
+  busiest field of that window, which is high, never low) and lowers it after
+  three windows in a row that allow it. A field that passes 70% of its 20 ms
+  raises the clock to the maximum at once, before the window ends. A busy
+  worker core (a Tube coprocessor, the Music 5000, the encoder) counts as
+  load by its busy share of the window, and a Tube coprocessor that fell
+  behind holds the maximum. The temperature limit still drops the clock to
+  the minimum. With a fan pin set the throttle drives the fan and the clock
+  stays at the maximum. The row is offered only where core 0 holds 50 Hz on
+  the busiest machine. The default is
   `maximum`: the saving has not been measured on hardware, and a Model B at
   600 MHz needs about 14 ms of its 20 ms on a Pi 4, which leaves little room
   for a Tube or a viewer.

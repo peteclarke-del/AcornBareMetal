@@ -28,6 +28,9 @@ int bbc_circle_cpu_eco(int on);
 /* The rate to hold while the caller has the clock, in MHz, clamped to the
  * board's range. Applied at once unless the SoC is over its limit. */
 void bbc_circle_cpu_set_mhz(unsigned mhz);
+/* The board's maximum rate at once: for a field that came near its budget at
+ * a lower rate. */
+void bbc_circle_cpu_raise(void);
 /* The ARM clock in MHz and the SoC temperature in degrees C, or 0 where the
  * board cannot say. Each asks the firmware, so call it rarely. */
 void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius);

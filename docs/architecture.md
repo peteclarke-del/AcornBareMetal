@@ -1777,13 +1777,17 @@ and 60 samples, 5 seconds apart, of temperature, ARM clock and core 0 idle
 `bbc_eco.c` chooses the clock for `cpu_clock = automatic`: from the busiest
 field time of a window and the clock it ran at, the lowest 100 MHz step that
 keeps that field within 60% of 20 ms, assuming a fixed cycle count per field
-(memory stalls do not shrink with the clock, so the estimate is high). A rise
-is immediate when the busiest field passes 70% of the field; a fall needs three
-windows in a row. Circle's `CCPUThrottle` knows only its minimum and maximum,
+(memory stalls do not shrink with the clock, so the estimate is high). The load is
+the larger of core 0's busiest field and each worker core's busy share of the
+window (`bbc_eco_load_us`), or a full field when a Tube coprocessor fell
+behind. A field over 70% of the budget raises the clock to the maximum at once
+(`bbc_circle_cpu_raise`); a fall needs three windows in a row. Circle's `CCPUThrottle` knows only its minimum and maximum,
 so `kernel.cpp` sets the clock with the firmware's set-clock-rate tag
 (`bbc_circle_cpu_set_mhz`) and, while the mode is on, does not call
 `CCPUThrottle::Update`: it applies the same rule itself every 4 seconds
-(the minimum above `socmaxtemp`, the requested clock again 3 C below it). The
+(the minimum above `socmaxtemp`, the requested clock again 3 C below it); with
+a fan pin set `CCPUThrottle` drives the fan and the mode is refused. Turning
+the mode off restores the maximum, or the minimum while over the limit. The
 option is offered only where the board's budget holds the busiest machine
 (`bbc_cost`). Default `maximum`.
 

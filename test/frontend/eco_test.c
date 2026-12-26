@@ -88,8 +88,33 @@ static void test_no_reading(void)
     CHECK(bbc_eco_next(&e, 900, 5000, BUDGET, 1500, 600, 100) == 900);
 }
 
+static void test_field_over(void)
+{
+    CHECK(!bbc_eco_field_over(14000, BUDGET));
+    CHECK(bbc_eco_field_over(14001, BUDGET));
+    CHECK(bbc_eco_field_over(40000, BUDGET));
+}
+
+static void test_load_includes_workers(void)
+{
+    unsigned idle[3] = {99, 99, 99};
+
+    CHECK(bbc_eco_load_us(6000, BUDGET, idle, 3, 0) == 6000);
+    /* A worker 70% busy needs 14 ms of the field whatever core 0 does. */
+    idle[1] = 30;
+    CHECK(bbc_eco_load_us(6000, BUDGET, idle, 3, 0) == 14000);
+    CHECK(bbc_eco_load_us(15000, BUDGET, idle, 3, 0) == 15000);
+    /* Behind counts as full; idle above 100 is clamped. */
+    idle[1] = 200;
+    CHECK(bbc_eco_load_us(6000, BUDGET, idle, 3, 1) == BUDGET);
+    CHECK(bbc_eco_load_us(6000, BUDGET, idle, 3, 0) == 6000);
+    CHECK(bbc_eco_load_us(6000, BUDGET, idle, 0, 0) == 6000);
+}
+
 int main(void)
 {
+    test_field_over();
+    test_load_includes_workers();
     test_raise_at_once();
     test_lower_after_hold();
     test_steps_and_limits();

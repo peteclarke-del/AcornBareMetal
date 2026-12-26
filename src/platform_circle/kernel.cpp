@@ -167,6 +167,10 @@ extern "C" int bbc_circle_cpu_eco(int on)
     if (throttle == nullptr || !throttle->IsDynamic()) {
         return 0;
     }
+    /* With a fan pin the throttle drives the fan and leaves the clock alone. */
+    if (on && CKernelOptions::Get()->GetGPIOFanPin() != 0) {
+        return 0;
+    }
     if (on && !s_eco) {
         s_eco_mhz = throttle->GetClockRate() / 1000000u;
         s_eco_set_mhz = s_eco_mhz;
@@ -175,7 +179,7 @@ extern "C" int bbc_circle_cpu_eco(int on)
         s_eco = 1;
     } else if (!on && s_eco) {
         s_eco = 0;
-        (void)throttle->SetSpeed(CPUSpeedMaximum, FALSE);
+        (void)throttle->SetSpeed(s_eco_hot ? CPUSpeedLow : CPUSpeedMaximum, FALSE);
         s_cpu_have = 0;
     }
     return 1;
@@ -198,6 +202,16 @@ extern "C" void bbc_circle_cpu_set_mhz(unsigned mhz)
     if (!s_eco_hot && s_eco_set_mhz != mhz) {
         (void)set_arm_mhz(mhz);
     }
+}
+
+extern "C" void bbc_circle_cpu_raise(void)
+{
+    CCPUThrottle *throttle = CCPUThrottle::Get();
+
+    if (!s_eco || throttle == nullptr) {
+        return;
+    }
+    bbc_circle_cpu_set_mhz(throttle->GetMaxClockRate() / 1000000u);
 }
 
 /* Each reading is two firmware mailbox calls, so a poll is answered from the

@@ -4254,6 +4254,9 @@ void bbc_live_run(const bbc_live_devices &dev)
         now = now_us();
         if (now - field_start > worst_busy) {
             worst_busy = now - field_start;
+            if (s_eco_on && bbc_eco_field_over((unsigned)worst_busy, FIELD_US)) {
+                bbc_circle_cpu_raise();
+            }
         }
         if (machine_ran > 0) {
             governor_field((unsigned)(now - field_start));
@@ -4351,9 +4354,17 @@ void bbc_live_run(const bbc_live_devices &dev)
                 s_history.core_wakes[c + 1u] = stats.core_wakes[c];
             }
             if (s_eco_on) {
-                unsigned next_mhz = bbc_eco_next(&s_eco, mhz, (unsigned)worst_busy, FIELD_US,
+                static unsigned eco_last_behind;
+                unsigned behind_now =
+                    s_tube_run != nullptr
+                        ? __atomic_load_n(&s_tube_run->behind_events, __ATOMIC_RELAXED)
+                        : eco_last_behind;
+                unsigned load = bbc_eco_load_us((unsigned)worst_busy, FIELD_US, stats.core_idle, 3u,
+                                                behind_now != eco_last_behind);
+                unsigned next_mhz = bbc_eco_next(&s_eco, mhz, load, FIELD_US,
                                                  s_board.arm_min_mhz, s_board.arm_max_mhz, 100u);
 
+                eco_last_behind = behind_now;
                 stats.eco_mhz = next_mhz;
                 if (next_mhz != mhz) {
                     bbc_circle_cpu_set_mhz(next_mhz);
