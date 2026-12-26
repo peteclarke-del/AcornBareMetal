@@ -30,6 +30,7 @@ extern "C" {
 #include "bbc_keychord.h"
 #include "bbc_joy.h"
 #include "bbc_kbdlay.h"
+#include "bbc_pckbd.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
 #include "bbc_wifi.h"
@@ -167,6 +168,8 @@ static void fastfwd_set(bbc_fastfwd_t mode);
 static unsigned s_field_us = 4000u; /* what one field costs the host, measured */
 static int s_held;     /* a debugger is holding the machine */
 static int s_no_sound; /* there is no audio output */
+static const bbc_input_source_t s_input_source = BBC_INPUT_USB;
+static uint8_t s_pckbd_seen; /* backslash keys the keyboard has sent */
 static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
 static int s_paste_cr; /* the last pasted byte was CR, across chunks */
 static unsigned s_remote_key_wait; /* fields before the next viewer key */
@@ -3393,6 +3396,7 @@ static void drain_keys(uint64_t now)
             !has_usage(prev.keys, USB_PAGE_UP)) {
             fastfwd_cycle();
         }
+        (void)bbc_pckbd_variant(&s_pckbd_seen, report.keys);
         if (s_overlay_open) {
             if (alt_k || alt_m) {
                 close_overlay();
@@ -3997,13 +4001,20 @@ static void open_overlay(void)
     bbc_keymap_usb_report(&s_usb_keys, 0, none, machine_key, nullptr);
     bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
     bbc_break_clear(&s_chord);
-    if (acorn_machine_kind(s_machine) == ACORN_ELECTRON) {
-        bbc_kbdlay_render(s_overlay_text, overlay_has, "Electron keyboard");
+    int electron = acorn_machine_kind(s_machine) == ACORN_ELECTRON;
+
+    if (s_input_source == BBC_INPUT_USB) {
+        bbc_pckbd_render(s_overlay_text, s_overlay_cell,
+                         bbc_pckbd_variant(&s_pckbd_seen, none),
+                         electron ? overlay_has : nullptr,
+                         electron ? "Your keyboard on the Electron"
+                                  : "Your keyboard on the BBC");
     } else {
-        bbc_kbdlay_render(s_overlay_text, nullptr, "BBC keyboard");
+        bbc_kbdlay_render(s_overlay_text, electron ? overlay_has : nullptr,
+                          electron ? "Electron keyboard" : "BBC keyboard");
+        memset(s_overlay_cell, BBC_MENU_CELL_TEXT, sizeof(s_overlay_cell));
+        memset(s_overlay_cell[0], BBC_MENU_CELL_TITLE, BBC_MENU_COLS);
     }
-    memset(s_overlay_cell, BBC_MENU_CELL_TEXT, sizeof(s_overlay_cell));
-    memset(s_overlay_cell[0], BBC_MENU_CELL_TITLE, BBC_MENU_COLS);
     s_overlay_open = 1;
     log_notice(BBC_NOTICE_INPUT, "live: keyboard overlay open");
     present_overlay_now();

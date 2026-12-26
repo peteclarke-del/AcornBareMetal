@@ -653,13 +653,16 @@ added to the name; the real card's battery is unconfirmed.
   it can offer. It is a test setting and is not on any menu page.
 - The keyboard overlay ("Show keyboard" on the main menu, or Scroll Lock or
   Alt+K, on a USB keyboard or from a remote viewer; it needs no setting, and
-  `keyboard =` in an older `acorn.ini` is ignored) shows the running
-  machine's keyboard over the picture, each key with
-  the USB keyboard key that presses it, from the live USB key map (the first
-  key that sends it; Shift and Ctrl are fixed labels). A viewer maps by
-  character, so its keys can differ from the labels. Any key closes it and is not
-  passed to the machine. The machine keeps running; the picture under the
-  overlay is not redrawn until it closes.
+  `keyboard =` in an older `acorn.ini` is ignored) draws the connected
+  keyboard over the picture. A USB keyboard is drawn as a PC keyboard (ISO
+  by default, ANSI once the keyboard has sent the US backslash and never the
+  UK keys), each key with the function it has on the running machine under the
+  live USB key map: BBC legends, the Electron's own subset, and the emulator's
+  F11 and Scroll Lock marked as such. An ANSI board has no key for the BBC `]`
+  under this map. Any key closes it and is not passed to the machine. The
+  machine keeps running; the picture under the overlay is not redrawn until
+  it closes. A viewer maps by character, so its keys can differ from the
+  drawing.
 - The boot screen is an owl with one status line under it, shown
   from the moment the screen starts until the machine runs, and for at least
   four seconds so a display has time to lock on. Console text

@@ -179,6 +179,7 @@ OBJS := \\
 	src/frontend/bbc_statusbar.o \\
 	src/frontend/bbc_owl.o \\
 	src/frontend/bbc_kbdlay.o \\
+	src/frontend/bbc_pckbd.o \\
 	src/frontend/bbc_keymap.o \\
 	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_config.o \\

@@ -1394,23 +1394,29 @@ the ratio (never under 2x) and waits ten windows, under 40% it doubles it, up
 to `bbc_cost_overclock_ceiling()` (at most 64x). It is idle while fast
 forwarding.
 
-**Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
-B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no
-key for it) and finds the PC label of a BBC key by searching
-`bbc_keymap_usb()` for the first usage that sends it (Shift and Ctrl are fixed
-labels). A remote viewer maps by character, so its keys can differ from the
-labels. `bbc_kbdlay_render()` writes
-an 80 by 32 text grid, dropping keys the Electron lacks through
-`elk_key_from_bbc_ikn()`. The main menu row "Show keyboard"
-(`BBC_MENU_SHOW_KEYBOARD`), Scroll Lock (USB 0x47, or the X11 keysym 0xFF14
-from a viewer) or Alt+K (`bbc_chord_alt_k()`, the same
-chord from a viewer; the keys the emulator keeps are listed in
-`src/frontend/bbc_hotkey.h`) in `live.cpp` renders the grid and draws it
-as a menu-sized panel without blacking the screen (`presenter::draw_panel`);
-the remote canvas gets the same panel on a cleared canvas, which it nearly
-fills. While it is open the presenter, counter and toasts are skipped and every key is swallowed: the
-first new press closes it. Held keys are released on opening and ignored on
-closing, as for the menu.
+**Keyboard overlay.** The overlay draws the keyboard that is connected,
+picked by `bbc_input_source_t` (`bbc_kbdlay.h`). A USB keyboard, the only
+source today, is drawn by `src/frontend/bbc_pckbd.c`: an ISO-UK main block
+(ANSI once `bbc_pckbd_variant()` has seen the US backslash and not the UK
+keys) and the navigation cluster, no keypad because the key map sends
+nothing from it. Each key shows its cap and, under it, the machine function:
+`bbc_keymap_usb()` gives the BBC key and the BBC legends in
+`src/frontend/bbc_kbdlay.c` name it (Shift and Ctrl are the modifier keys).
+On the Electron, keys it lacks (`elk_key_from_bbc_ikn()`) show `-`. The
+emulator's own keys come from `bbc_hotkeys[]` (`src/frontend/bbc_hotkey.h`)
+and are marked. A real Acorn keyboard on a GPIO matrix would use
+`bbc_kbdlay_render()`, which draws the BBC or Electron keys themselves. A
+remote viewer maps by character, so its keys can differ from the drawing.
+
+The main menu row "Show keyboard" (`BBC_MENU_SHOW_KEYBOARD`), Scroll Lock
+(USB 0x47, or the X11 keysym 0xFF14 from a viewer) or Alt+K
+(`bbc_chord_alt_k()`, the same chord from a viewer) in `live.cpp` renders
+the 80 by 32 grid and draws it as a menu-sized panel without blacking the
+screen (`presenter::draw_panel`); the remote canvas gets the same panel on a
+cleared canvas, which it nearly fills. While it is open the presenter,
+counter and toasts are skipped and every key is swallowed: the first new
+press closes it. Held keys are released on opening and ignored on closing, as
+for the menu. No setting is needed.
 
 **Joysticks.** `src/frontend/bbc_joy.c` turns host input into the
 `joy_stick_t` the machines take (`acorn_machine_set_stick`). The platform

@@ -13,6 +13,13 @@
 /* USB usage of the key that shows the overlay (Scroll Lock). */
 #define BBC_KBDLAY_USB_HOTKEY BBC_HOTKEY_KEYBOARD_USAGE
 
+/* What the keys come from. Only USB exists; a real Acorn keyboard on a GPIO
+ * matrix is drawn with bbc_kbdlay_render(), a PC keyboard with bbc_pckbd. */
+typedef enum {
+    BBC_INPUT_USB,
+    BBC_INPUT_ACORN_MATRIX
+} bbc_input_source_t;
+
 typedef struct {
     int ikn;            /* BBC key number, 0x100 for BREAK */
     unsigned char x;    /* text column of the left edge */
