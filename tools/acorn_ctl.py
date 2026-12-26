@@ -128,6 +128,19 @@ class Client:
         """The 5-second figures and the build id, as key=value."""
         return fields(self.command("health"))
 
+    def health_windows(self, seconds: float, poll: float = 2.0):
+        """Yield the health of each new 5-second window that closes within
+        `seconds`. Polling is faster than the window so none is missed."""
+        last = int(self.health()["window"])
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            time.sleep(poll)
+            h = self.health()
+            window = int(h["window"])
+            if window != last:
+                last = window
+                yield h
+
     def type_text(self, text: str) -> None:
         """Type a line into the machine as key presses, then Return."""
         self.command("basic", "type", quote(text))

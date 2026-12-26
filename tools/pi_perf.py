@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import pathlib
 import sys
-import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -58,21 +57,14 @@ def measure(run: pi_suite.Run, scenario, seconds: int = SAMPLE_SECONDS) -> dict:
         run.ctl.wait_fields(scenario.warm, 30000)
     else:
         run.ctl.wait_fields(WARM_FIELDS, 30000)
-    first = run.ctl.health()
-    samples = []
-    end = time.monotonic() + seconds
-    while True:
-        time.sleep(5)
-        samples.append(run.ctl.health())
-        if time.monotonic() >= end:
-            break
-    last = samples[-1]
+    samples = list(run.ctl.health_windows(seconds))
+    last = samples[-1] if samples else run.ctl.health()
     return {
-        "fields": min(int(s["fields"]) for s in samples),
-        "busiest_ms": max(float(s["busiest_ms"]) for s in samples),
-        "late_ms": max(float(s["late_ms"]) for s in samples),
-        "resyncs": int(last["resyncs"]) - int(first["resyncs"]),
-        "underruns": int(last["underruns"]) - int(first["underruns"]),
+        "fields": min((int(s["fields"]) for s in samples), default=0),
+        "busiest_ms": max((float(s["busiest_ms"]) for s in samples), default=0.0),
+        "late_ms": max((float(s["late_ms"]) for s in samples), default=0.0),
+        "resyncs": sum(int(s["resyncs"]) for s in samples),
+        "underruns": sum(int(s["underruns"]) for s in samples),
         "temp_c": last.get("temp_c", "?"),
         "skipped": ",".join(skipped),
     }

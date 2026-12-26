@@ -3751,6 +3751,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
             bbc_circle_cpu_status(&mhz, &celsius);
             s_health.fields = fields;
+            s_health.window++;
             s_health.busiest_us = (uint32_t)worst_busy;
             s_health.late_us = (uint32_t)worst_start;
             s_health.resyncs = late;
@@ -3758,7 +3759,6 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.underruns = underruns;
             s_health.clock_mhz = mhz;
             s_health.temp_c = celsius;
-            s_health.throttled = bbc_circle_throttled();
             s_health.free_kb = bbc_circle_free_kb();
             log_notice(BBC_NOTICE_TIMING, "live: %u fields in %u ms, busiest %u.%02u ms, started "
                      "up to %u.%02u ms late, %u resyncs, %u audio underruns, "

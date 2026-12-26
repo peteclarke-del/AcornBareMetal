@@ -427,6 +427,7 @@ static int op_health(void *user, ctl_health_t *out)
         *out = *s_health;
     }
     out->uptime_s = now_ms() / 1000u;
+    out->throttled = bbc_circle_throttled();
     return 0;
 }
 

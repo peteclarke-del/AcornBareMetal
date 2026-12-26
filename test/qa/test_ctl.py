@@ -243,7 +243,7 @@ class ControlTests(unittest.TestCase):
         c = self.client(port)
         h = dict(w.split("=", 1) for w in c.ask("health").split()[1:])
         for key in ("fields", "busiest_ms", "late_ms", "resyncs", "underruns",
-                    "clock_mhz", "temp_c", "throttled", "free_kb", "uptime_s"):
+                    "clock_mhz", "temp_c", "throttled", "free_kb", "uptime_s", "window"):
             self.assertIn(key, h)
         self.assertEqual(h["build"], "host")
 

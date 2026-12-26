@@ -37,6 +37,7 @@ typedef struct
     uint32_t throttled;
     uint32_t free_kb;
     uint32_t uptime_s;
+    uint32_t window; /* counts the 5-second windows, so a reader can tell new figures */
 } ctl_health_t;
 
 typedef struct

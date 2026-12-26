@@ -86,7 +86,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `hello`, `version` | Name, protocol, firmware, build id, machine, CPU and capabilities as `key=value`. The build id is the git description and build time of the kernel. `firmware=1` means the card allows firmware files and `reboot`, as a development card does. |
 | `auth HEX` | Log in. |
 | `status` | State (`running` or `paused`), PC, field count. |
-| `health` | The last 5-second figures as `key=value`: `fields`, `busiest_ms`, `late_ms`, `resyncs`, `underruns`, `clock_mhz`, `temp_c`, `throttled` (the firmware flags), `free_kb`, `uptime_s` and `build`. On the host server only `fields` is live. |
+| `health` | The last 5-second figures as `key=value`: `fields`, `busiest_ms`, `late_ms`, `resyncs`, `underruns`, `clock_mhz`, `temp_c`, `throttled` (the firmware flags), `free_kb`, `uptime_s`, `window` and `build`. `window` counts the 5-second windows: the figures change only when it does, so a reader polling faster than 5 s keeps each window once. `resyncs`, `underruns`, `busiest_ms` and `late_ms` cover one window, not the run. On the host server only `fields` is live. |
 | `screen shot [frame\|display] [ppm\|png]` | The emulated picture (`frame`, the default) or the composed output with overlays and menu (`display`) as an image. The reply is `data N w=W h=H fmt=F` and the image follows in slices, so the machine is never held up. One capture is held at a time (error 6 for a second). PNG is uncompressed. `frame` is a copy taken between fields. `display` reads the live framebuffer a row at a time, so rows of different fields can mix unless the machine is paused first. The host test server offers `frame` only. |
 | `screen text` | The characters on the emulated screen as `data N`, one line per row with trailing spaces removed. MODE 7 is read from screen memory. The other modes are read from the characters the MOS printed, so text a program pokes into screen memory directly is not seen; use `screen shot` for that. |
 | `menu state` | The menu page on show. The reply is `data N open=0` when it is closed, else `data N open=1 cursor=C rows=R first=F shown=S`, and the payload is the page title, then one line per row, `INDEX<TAB>FLAGS<TAB>LABEL<TAB>VALUE`. FLAGS are letters: `s` the cursor, `o` on, `d` disabled, `h` heading, `t` toggle, `r` radio choice, `m` opens a page. At most 30 rows come back, from a window round the cursor; `rows` is the page total and `first` the first row sent. |
@@ -310,9 +310,9 @@ different display and none costs a resync or an underrun).
 
 `pi_test.py --perf [--only NAME,...] [--out FILE]` runs the BASIC programs of the
 `make qemu-perf` scenarios that need no network client or extra ROMs, reads
-`health` every 5 seconds for 20 seconds each, and prints a table of the fewest
-fields, the worst busiest and late times, and the resyncs and underruns that
-happened. It measures; the instruction counts of `make qemu-perf` remain the
+each 5-second `health` window for 20 seconds each, and prints a table of the
+fewest fields, the worst busiest and late times, and the resyncs and underruns
+summed over the windows. It measures; the instruction counts of `make qemu-perf` remain the
 gate.
 
 ## Cost

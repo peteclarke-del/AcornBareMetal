@@ -40,7 +40,7 @@ static int cmd_health(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply(p,
                      "ok fields=%u busiest_ms=%u.%02u late_ms=%u.%02u "
                      "resyncs=%u underruns=%u clock_mhz=%u temp_c=%u "
-                     "throttled=0x%x free_kb=%u uptime_s=%u build=%s",
+                     "throttled=0x%x free_kb=%u uptime_s=%u window=%u build=%s",
                      (unsigned)h.fields, (unsigned)(h.busiest_us / 1000u),
                      (unsigned)(h.busiest_us % 1000u / 10u),
                      (unsigned)(h.late_us / 1000u),
@@ -48,7 +48,7 @@ static int cmd_health(ctl_proto_t *p, int argc, char **argv)
                      (unsigned)h.resyncs, (unsigned)h.underruns,
                      (unsigned)h.clock_mhz, (unsigned)h.temp_c,
                      (unsigned)h.throttled, (unsigned)h.free_kb,
-                     (unsigned)h.uptime_s, info.build);
+                     (unsigned)h.uptime_s, (unsigned)h.window, info.build);
 }
 
 static int cmd_regs(ctl_proto_t *p, int argc, char **argv)

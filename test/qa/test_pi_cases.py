@@ -29,6 +29,7 @@ class FakeBoard:
         self.screen = "BBC Computer\n\nBASIC\n\n>"
         self.health_values = {"fields": "250", "resyncs": "0", "underruns": "0"}
         self.applied = 0
+        self.window = 0
         self.puts: list[str] = []
         self.menu_open_state = False
         self.memory: dict[str, bytes] = {}
@@ -70,8 +71,11 @@ class FakeBoard:
         if text == "PRINT 6*7+100":
             self.screen += "\n142"
 
+    health_windows = acorn_ctl.Client.health_windows
+
     def health(self) -> dict[str, str]:
-        return self.health_values
+        self.window += 1
+        return dict(self.health_values, window=str(self.window))
 
     def menu_open(self) -> None:
         self.menu_open_state = True
@@ -150,8 +154,8 @@ class CaseTests(unittest.TestCase):
 
     def steady_outcome(self, board: FakeBoard) -> str:
         ticks = itertools.chain([0.0, 0.0, 1.0], itertools.repeat(100.0))
-        with mock.patch.object(pi_cases.time, "sleep"), \
-                mock.patch.object(pi_cases.time, "monotonic",
+        with mock.patch.object(acorn_ctl.time, "sleep"), \
+                mock.patch.object(acorn_ctl.time, "monotonic",
                                   lambda: next(ticks)):
             return self.outcome(pi_cases.steady, board)
 
@@ -164,6 +168,21 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(self.steady_outcome(board), "FAIL")
         board.health_values.update(underruns="0", fields="200")
         self.assertEqual(self.steady_outcome(board), "FAIL")
+
+    def test_a_window_is_read_once_however_often_it_is_polled(self) -> None:
+        board = FakeBoard()
+        reads = itertools.count()
+
+        def health() -> dict[str, str]:
+            return {"window": str(next(reads) // 3)}
+        board.health = health
+        ticks = itertools.count(0, 2)
+        with mock.patch.object(acorn_ctl.time, "sleep"), \
+                mock.patch.object(acorn_ctl.time, "monotonic",
+                                  lambda: next(ticks)):
+            seen = [h["window"] for h in board.health_windows(40)]
+        self.assertEqual(seen, [str(n) for n in range(1, len(seen) + 1)])
+        self.assertGreater(len(seen), 1)
 
     def test_menu_case(self) -> None:
         self.assertEqual(self.outcome(pi_cases.menu_open_close, FakeBoard()), "PASS")

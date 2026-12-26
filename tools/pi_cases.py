@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import pathlib
 import sys
-import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -109,14 +108,9 @@ def steady(run: Run) -> None:
     for key in ("resyncs", "underruns", "fields"):
         if key not in first:
             raise SkipCase(f"health has no {key}")
-    start = time.monotonic()
-    worst = 0
-    while time.monotonic() - start < STEADY_SECONDS:
-        time.sleep(5)
-        h = run.ctl.health()
+    for h in run.ctl.health_windows(STEADY_SECONDS):
         run.expect(int(h["fields"]) >= STEADY_FIELDS_PER_5S,
                    f"only {h['fields']} fields in 5 s")
-        worst = max(worst, int(h["resyncs"]) + int(h["underruns"]))
         run.expect(int(h["resyncs"]) == 0, f"resyncs {h['resyncs']}")
         run.expect(int(h["underruns"]) == 0, f"underruns {h['underruns']}")
 

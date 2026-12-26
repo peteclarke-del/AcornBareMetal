@@ -156,7 +156,7 @@ def observe(ctl: Ctl) -> None:
     build = kernel[start:kernel.index(b"\0", start)].decode()
     health = dict(w.split("=", 1) for w in ctl.ask("health").split()[1:])
     for key in ("fields", "busiest_ms", "late_ms", "resyncs", "underruns",
-                "clock_mhz", "temp_c", "throttled", "free_kb", "uptime_s"):
+                "clock_mhz", "temp_c", "throttled", "free_kb", "uptime_s", "window"):
         expect(f"health has {key}", key in health, str(health))
     expect("the build id is the kernel's", health.get("build") == build,
            f"{health.get('build')} != {build}")

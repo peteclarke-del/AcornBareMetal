@@ -66,6 +66,7 @@ static int m_health(void *user, ctl_health_t *h)
     h->throttled = 0x50000;
     h->free_kb = 9000;
     h->uptime_s = 77;
+    h->window = 9;
     return 0;
 }
 
@@ -606,7 +607,7 @@ static void test_session(void)
     CHECK(strcmp(talk(&p, "health\n"),
                  "ok fields=250 busiest_ms=12.34 late_ms=0.25 resyncs=1 "
                  "underruns=2 clock_mhz=1800 temp_c=51 throttled=0x50000 "
-                 "free_kb=9000 uptime_s=77 build=b1\n") == 0);
+                 "free_kb=9000 uptime_s=77 window=9 build=b1\n") == 0);
     CHECK(strncmp(talk(&p, "health now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "hello\n"),
                  "ok name=acorn-pi proto=1 fw=v1 build=b1 machine=modelb cpu=6502 "
