@@ -125,6 +125,36 @@ def files(ctl: Ctl) -> None:
     expect("rmdir", ctl.ask("rmdir SCRATCH") == "ok")
 
 
+def speed(ctl: Ctl) -> dict[str, str]:
+    head = ctl.ask("speed")
+    expect("speed header", head.startswith("data "), head)
+    size = int(head.split()[1])
+    text = ctl.exact(size + 1)[:size].decode()
+    return dict(f.split("=", 1) for f in text.split())
+
+
+def fast_forward(ctl: Ctl) -> None:
+    """Fast forward runs more than 100% of real time and then stops.
+
+    A host that cannot hold 50 Hz has no time to spare, so the check applies
+    only when the machine ran at full speed beforehand."""
+    time.sleep(1.5)
+    base = int(speed(ctl)["pct"])
+    expect("fast forward 4x", ctl.ask("speed fastfwd 4x") == "ok")
+    best = 0
+    for _ in range(20):
+        time.sleep(0.5)
+        best = max(best, int(speed(ctl)["pct"]))
+        if best > 100:
+            break
+    if base >= 95:
+        expect("fast forward passes real time", best > 100, str(best))
+    else:
+        print(f"skip: host at {base}% has no time to fast forward")
+    expect("fast forward off", ctl.ask("speed fastfwd off") == "ok")
+    expect("fast forward mode off", speed(ctl)["fastfwd"] == "off")
+
+
 def cli(port: int, *args: str) -> str:
     """Run the command line client against the forwarded port."""
     env = dict(os.environ, ACORN_PASSWORD=PASSWORD)
@@ -342,6 +372,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
         expect("a resume event", got == "! resumed", got)
         time.sleep(1)
         expect("the machine runs again", "state=running" in ctl.ask("status"))
+        fast_forward(ctl)
         files(ctl)
         observe(ctl)
         tooling(ctl)

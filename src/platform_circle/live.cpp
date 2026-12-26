@@ -143,7 +143,7 @@ static unsigned s_gov_ceiling = 2u; /* the most the board holds */
 static bbc_fastfwd_t bbc_live_fastfwd_mode(void);
 static void fastfwd_cycle(void);
 static void fastfwd_set(bbc_fastfwd_t mode);
-static unsigned s_field_us = 20000u; /* what one field costs the host */
+static unsigned s_field_us = 4000u; /* what one field costs the host, measured */
 static int s_held;     /* a debugger is holding the machine */
 static int s_no_sound; /* there is no audio output */
 static bbc_keychord_t s_chord; /* BREAK hold and Alt+M */
@@ -3997,14 +3997,23 @@ void bbc_live_run(const bbc_live_devices &dev)
                     /* Only the last field of a burst is presented. */
                     (void)acorn_machine_take_audio_stereo(s_machine, s_field_audio,
                                                           AUDIO_RING);
+                    /* Stop when another field like these would pass the
+                     * budget, whatever the last burst cost. */
+                    uint64_t spent = now_us() - field_start;
+
+                    if (spent + spent / done > BBC_FASTFWD_BUDGET_US) {
+                        break;
+                    }
                 }
             }
-            if (burst > 1u && done > 0u) {
+            if (done > 0u) {
                 uint64_t spent = now_us() - field_start;
 
                 s_field_us = (unsigned)(spent / done);
             }
             machine_ran = (int)done;
+            /* A pause part way through a burst still presents the fields run. */
+            ran = done > 0u;
             s_held = !ran;
             if (ran) {
                 audio = acorn_machine_take_audio_stereo(s_machine, s_field_audio,
@@ -4103,7 +4112,8 @@ void bbc_live_run(const bbc_live_devices &dev)
                                 resynced || !presented ||
                                     now - next > FIELD_LATE_US);
         }
-        if (s_menu_open || s_bar == BBC_STATUSBAR_OFF) {
+        /* Counted with the bar off too: the control port reports it. */
+        if (s_menu_open) {
             bbc_status_rate_reset(&s_rate);
         } else {
             (void)bbc_status_rate_field(&s_rate, now, machine_ran, presented,

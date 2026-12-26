@@ -552,7 +552,8 @@ added to the name; the real card's battery is unconfirmed.
   runs whole fields back to back, muted, with the display still at 50 Hz.
   Both are off by default and cost nothing when off. The Speed page of the
   menu sets them at once; Page Down held fast forwards unlimited, and Page Up
-  steps the fast forward mode through off, 2x, 4x and unlimited.
+  steps the fast forward mode through off, 2x, 4x and unlimited; the mode Page Up
+  leaves is saved with the next menu save.
 - The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
   or `activity`, off by default) is one row of lights along the bottom of
   the screen, on HDMI and on the remote display, in the manner of VICE. From

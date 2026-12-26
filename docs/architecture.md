@@ -1333,7 +1333,8 @@ holds 8x, and a Pi 3 and a Zero 2 W hold none. It is
 judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;
-the live loop then picks the ratio itself. `bbc_governor_field()` judges
+the live loop then picks the ratio itself, starting at 2x, which is the
+figure charged to the add-on budget. `bbc_governor_field()` judges
 the host time of each field over windows of 50: above 85% of 20 ms it halves
 the ratio (never under 2x) and waits ten windows, under 40% it doubles it, up
 to `bbc_cost_overclock_ceiling()` (at most 64x). It is idle while fast
@@ -1584,9 +1585,12 @@ fields back to back, then renders and presents the last one, so the display
 and the keys stay at 50 Hz. The 2x and 4x modes run that many fields; unlimited
 runs as many as fit in `BBC_FASTFWD_BUDGET_US` (17 ms of the 20 ms field) at
 the cost per field the loop last measured, up to `BBC_FASTFWD_MAX_FIELDS`. A
-mode is cut back to what fits, so it never makes a field late. Sound is muted
+mode is cut back to what fits, and a burst stops early when another field
+like those run would pass the budget. The cost per field is measured on every
+presented field, so the first burst after a change runs from a short default. Sound is muted
 while it runs, and a held machine (debugger) or a held BREAK runs no extra
-fields. The speed cell counts the emulated fields, so 4x reads 400%. The
+fields. The speed cell counts the emulated fields, so 4x reads 400% when the board
+holds it, and less when it does not. The
 scenario harness has no wall clock, so `run_until_text` always runs unpaced;
 the tape scenarios show a load at that speed is unchanged.
 
