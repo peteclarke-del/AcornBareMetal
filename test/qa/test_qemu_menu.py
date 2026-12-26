@@ -18,6 +18,22 @@ def line(idle: tuple[int, int, int], wakes: tuple[int, int, int]) -> str:
             "wakes %d/%d/%d\n" % (idle + wakes))
 
 
+def timing(busy: float, late: float, resyncs: int) -> str:
+    return ("live: 250 fields in 5000 ms, busiest %.2f ms, started up to "
+            "%.2f ms late, %d resyncs, 0 audio underruns\n"
+            % (busy, late, resyncs))
+
+
+class QuietLateTests(unittest.TestCase):
+    def test_only_quiet_lines_count(self) -> None:
+        log = (timing(0.03, 1.76, 0) + timing(118.25, 98.29, 0) +
+               timing(5.0, 99.0, 3) + timing(6.0, 12.5, 0))
+        self.assertEqual(qemu_menu.quiet_late(log), [1.76, 12.5])
+
+    def test_no_lines(self) -> None:
+        self.assertEqual(qemu_menu.quiet_late("nothing\n"), [])
+
+
 class CoreIdleTests(unittest.TestCase):
     def test_sleeping_cores_pass(self) -> None:
         log = line((99, 99, 99), (0, 0, 0)) + line((98, 97, 99), (0, 1, 0))

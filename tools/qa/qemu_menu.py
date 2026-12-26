@@ -43,8 +43,12 @@ IDLE_FLOOR = 10
 CORE_IDLE_FLOOR = 95
 # The worst field start delay, in ms, a quiet statistics line (no resyncs)
 # may show: sleeping between fields must not make a field start late. Lines
-# with resyncs are QEMU running slower than real time and say nothing here.
+# with resyncs are QEMU running slower than real time and say nothing here,
+# nor do lines whose busiest field passed LATE_BUSY_MS: at a BASIC prompt a
+# field that slow is the host stalling QEMU, and the next field starts late
+# by the stall.
 LATE_CEILING_MS = 10.0
+LATE_BUSY_MS = 50.0
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
@@ -637,6 +641,13 @@ def check_card(have_mmfs: bool) -> list[str]:
     return problems
 
 
+def quiet_late(log: str) -> list[float]:
+    """The worst start delay of each statistics line that QEMU ran in time."""
+    return [float(late) for busy, late in re.findall(
+        r"busiest (\d+\.\d+) ms, started up to (\d+\.\d+) ms late, "
+        r"0 resyncs", log) if float(busy) < LATE_BUSY_MS]
+
+
 def check_idle() -> list[str]:
     """The 5-second line reports how much of the time core 0 slept. QEMU runs
     slower than a Pi, so the share is far below a real board's; it must
@@ -648,8 +659,7 @@ def check_idle() -> list[str]:
     if max(shares) < IDLE_FLOOR:
         return [f"core 0 slept at most {max(shares)}% of the time "
                 f"(floor {IDLE_FLOOR}%)"]
-    late = [float(n) for n in re.findall(
-        r"up to (\d+\.\d+) ms late, 0 resyncs", log)]
+    late = quiet_late(log)
     print(f"menu: core 0 idle up to {max(shares)}%, "
           f"worst field start {max(late, default=0.0):.2f} ms late")
     if late and max(late) >= LATE_CEILING_MS:
