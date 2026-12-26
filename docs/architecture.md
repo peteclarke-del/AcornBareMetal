@@ -733,8 +733,10 @@ fit are noted and left out of the build.
   ABR's lock registers (&FCDC to &FCDF) and the AQR's (&FCFC to &FCFE) are the
   devices behind them, and their locks clear on a cold reset. The MasterSD (revision 2) adds an SD interface at &FC80
   (SPI data) and &FC81 (status), behind the same IFJ gate, on the SPI engine the
-  ElkSD uses (`shared/sd_spi.c`). The engine works only when a register is
-  touched, so it adds nothing to the per-field cost. Revision 1's registers are
+  ElkSD uses (`shared/sd_spi.c`). The cartridge's MMFS is the sideways RAM
+  build, which keeps its workspace in its own bank, so its image is loaded into
+  the cartridge's RAM bank and put back by a cold reset. The engine works only
+  when a register is touched, so it adds nothing to the per-field cost. Revision 1's registers are
   not known and are not modelled.
 - **Elkulator.** The user's Elkulator fork can force RAM into any bank
   (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
@@ -991,7 +993,7 @@ under `test/emulator/` in the same layout:
 
 | Folder | Holds |
 | --- | --- |
-| `shared/` | code more than one machine uses: the machine handle (`acorn_machine.c`), the CPU interrupt line helpers (`acorn_cpu.h`), the 6522 VIA core (`via6522.c`), the key event queue (`keyq.c`, behind both keyboards), the WD1770, the SD card and its FAT volume, cassette bit timing, tape formats (`tape_src.c` over `tape_uef.c`, `tape_csw.c`, `tape_wav.c` (through the `tape_pcm.c` audio decoder) and `inflate.c`; `tape_write.c` and `tape_file.c` for saving) and the audio sample ring |
+| `shared/` | code more than one machine uses: the machine handle (`acorn_machine.c`), the CPU interrupt line helpers (`acorn_cpu.h`), the 6522 VIA core (`via6522.c`), the key event queue (`keyq.c`, behind both keyboards), the WD1770, the SD card and its FAT volume, the SPI byte engine in front of it for the ElkSD128, ElkSD Plus 1 and MasterSD (`sd_spi.c`), cassette bit timing, tape formats (`tape_src.c` over `tape_uef.c`, `tape_csw.c`, `tape_wav.c` (through the `tape_pcm.c` audio decoder) and `inflate.c`; `tape_write.c` and `tape_file.c` for saving) and the audio sample ring |
 | `bbc/` | the BBC Micro family (Model B, B+ and Master 128 in one core), its video, the 8271 and the SN76489; `bbc_machine_internal.h` holds the core's private state for the files that implement it, `bbc_timing.h` the 1 MHz hold on the slow device ranges, `bbc_rtc.c` the Master 128 clock and CMOS RAM, `bbc_sound.c` the sound chip catch-up, `bbc_cassette.c` the cassette bit timing, `bbc_serial.c` the 6850 ACIA and RS423 port, `bbc_keyboard.c` the key matrix, key queue and typed text, `bbc_rom.c` the ROM slots, the system ROM, the no-ROM stub mode, the text snapshot, `bbc_memmap.c` the Master 128 SHEILA register map, and `bbc_media.c` the discs, the MMC card and the printer capture |
 | `electron/` | the Electron core, its ULA, keyboard, cassette and expansions |
 

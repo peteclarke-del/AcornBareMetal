@@ -156,8 +156,9 @@ or balenaEtcher.
 
 `installer/acorn-pi-installer` (or `make installer`) is a small GTK 4 window
 for the same job, one question at a time: the machine that starts at boot
-(only machines whose ROMs are present), the remote display, the network
-(Ethernet or Wi-Fi), the ROMs and MMB disc collection, and the card. A summary
+(only machines whose ROMs are present), the remote display, the optional
+parts, the network (Ethernet or Wi-Fi), the ROMs and MMB disc collection, and
+the card. A summary
 follows, then the build with its log and the result. Back and Next are on every
 page; Next stays off until the page is valid and says why. Enter is Next and
 Escape is Back. The last answers are remembered, except passwords and the card.
@@ -166,8 +167,13 @@ Escape is Back. The last answers are remembered, except passwords and the card.
 
 Disks that cannot be written are listed under "Not offered" with the reason and
 cannot be chosen, and the card can be left alone by saving an image file
-instead. The network page carries the GPL-2-only note for Circle's Wi-Fi driver;
-turning the driver off builds kernels that can be shared and leaves Wi-Fi out.
+instead. The optional parts page offers what cannot be shipped: the MasterSD
+ROM, built from the pinned MMFS source, and a Wi-Fi kernel, built on your
+computer because Circle's Wi-Fi driver is GPL-2-only. Each shows its licence
+and where it comes from, and nothing is downloaded unless it is switched on.
+Wi-Fi settings on the network page apply once the Wi-Fi kernel is chosen.
+
+![The optional parts page](images/installer-parts.png)
 
 ![The network page](images/installer-network.png)
 

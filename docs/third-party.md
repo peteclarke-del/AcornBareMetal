@@ -96,6 +96,19 @@ The driver's author has been asked to relicense it. His answer is not
 recorded here, so no shared kernel contains the driver. When permission is
 recorded in this file, this section says on what terms.
 
+## MMFS for the MasterSD
+
+The MasterSD cartridge's SD driver (`MMC_MasterSD.asm`, `top_MSD.asm`) is in
+the `dmcoles/MMFS` fork of MMFS. The fork shows no licence file, so none of
+its source or any ROM built from it is kept in this repository. With `--with
+mastersd-rom` (or the installer's Optional parts page) `tools/make_card.py`
+downloads the source archive at commit
+`97927fa932bbc93d2c5ec479fda3fbfa87c73b46` from codeload.github.com, checks
+SHA-256 `018fc316e4e55ef3d3e3e38e7f87aa06b95e5f5de0f30be9242c555d83a084e7`,
+caches it under the user's cache folder, builds the ROM there with BeebAsm and
+puts only the ROM on that user's card. The emulator models the register
+interface the driver uses and contains none of its code.
+
 ## Z80 simulator (yaze)
 
 `src/cpu/yaze/` holds the Z80 instruction simulator of yaze and yaze-ag
