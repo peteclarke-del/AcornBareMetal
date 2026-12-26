@@ -21,6 +21,7 @@ extern "C" {
 #include "bbc_statusbar.h"
 #include "bbc_fan.h"
 #include "bbc_thermal.h"
+#include "bbc_eco.h"
 #include "bbc_idle.h"
 #include "bbc_stats.h"
 #include "bbc_keysym.h"
@@ -2608,6 +2609,27 @@ static void board_line(char *text, size_t cap)
     }
 }
 
+static bbc_eco_t s_eco;
+static int s_eco_on;
+
+/* The automatic clock runs where the board can hold 50 Hz and the firmware
+ * has a range to move in. */
+static void cpu_clock_apply(void)
+{
+    int want = s_config.cpu_auto && s_host.budget_k >= BBC_COST_BASE_K &&
+               s_board.arm_max_mhz > s_board.arm_min_mhz;
+
+    if (want == s_eco_on || (want && !bbc_circle_cpu_eco(1))) {
+        return;
+    }
+    if (!want) {
+        (void)bbc_circle_cpu_eco(0);
+    }
+    s_eco_on = want;
+    bbc_eco_init(&s_eco);
+    log_notice(BBC_NOTICE_MACHINE, "live: CPU clock %s", want ? "automatic" : "maximum");
+}
+
 static void board_info(void)
 {
     char text[BBC_MENU_COLS + 1];
@@ -3057,6 +3079,10 @@ static void menu_act(bbc_menu_action_t action)
     }
     case BBC_MENU_FPS:
         s_config.show_fps = bbc_menu_config(&s_menu)->show_fps;
+        break;
+    case BBC_MENU_CPU_CLOCK:
+        s_config.cpu_auto = bbc_menu_config(&s_menu)->cpu_auto;
+        cpu_clock_apply();
         break;
     case BBC_MENU_PICTURE:
         s_config.picture = bbc_menu_config(&s_menu)->picture;
@@ -3981,6 +4007,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
     s_screen = fb;
     board_info();
+    cpu_clock_apply();
     bbc_boot_status("Building the machine");
     s_machine = build_machine(&s_config);
     tube_attach(s_machine);
@@ -4322,6 +4349,17 @@ void bbc_live_run(const bbc_live_devices &dev)
             for (unsigned c = 0; c < 3u; c++) {
                 s_history.core_idle[c + 1u] = stats.core_idle[c];
                 s_history.core_wakes[c + 1u] = stats.core_wakes[c];
+            }
+            if (s_eco_on) {
+                unsigned next_mhz = bbc_eco_next(&s_eco, mhz, (unsigned)worst_busy, FIELD_US,
+                                                 s_board.arm_min_mhz, s_board.arm_max_mhz, 100u);
+
+                stats.eco_mhz = next_mhz;
+                if (next_mhz != mhz) {
+                    bbc_circle_cpu_set_mhz(next_mhz);
+                }
+            } else {
+                stats.eco_mhz = 0;
             }
             bbc_history_push(&s_history.temp, celsius);
             bbc_history_push(&s_history.clock, mhz);

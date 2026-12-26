@@ -10,6 +10,7 @@
 #include <circle/atomic.h>
 #include <circle/bcmframebuffer.h>
 #include <circle/bcmpropertytags.h>
+#include <circle/koptions.h>
 #include <circle/gpiopin.h>
 #include <circle/input/mouse.h>
 #include <circle/machineinfo.h>
@@ -96,13 +97,106 @@ static void fmt_detail(char *detail, size_t cap, const char *fmt, ...)
 
 static int s_cpu_have;
 
+/* The clock held by the caller of bbc_circle_cpu_eco. */
+static int s_eco;
+static int s_eco_hot;           /* over the temperature limit: at the minimum */
+static unsigned s_eco_mhz;      /* requested */
+static unsigned s_eco_set_mhz;  /* last set */
+static uint64_t s_eco_check_us;
+
+static int set_arm_mhz(unsigned mhz)
+{
+    CBcmPropertyTags tags;
+    TPropertyTagSetClockRate tag;
+
+    tag.nClockId = CLOCK_ID_ARM;
+    tag.nRate = mhz * 1000000u;
+    tag.nSkipSettingTurbo = 0;
+    if (!tags.GetTag(PROPTAG_SET_CLOCK_RATE, &tag, sizeof(tag), 12)) {
+        return 0;
+    }
+    s_eco_set_mhz = mhz;
+    s_cpu_have = 0;
+    return 1;
+}
+
+/* Every 4 seconds, as the throttle does: the minimum above the limit, the
+ * requested rate once 3 C below it. */
+static void eco_protect(CCPUThrottle *throttle)
+{
+    unsigned celsius = throttle->GetTemperature();
+    unsigned limit = CKernelOptions::Get()->GetSoCMaxTemp();
+    unsigned min_mhz = throttle->GetMinClockRate() / 1000000u;
+
+    if (celsius == 0) {
+        return;
+    }
+    if (celsius > limit) {
+        s_eco_hot = 1;
+        if (s_eco_set_mhz != min_mhz) {
+            (void)set_arm_mhz(min_mhz);
+        }
+    } else if (celsius + 3u < limit && s_eco_hot) {
+        s_eco_hot = 0;
+        if (s_eco_set_mhz != s_eco_mhz) {
+            (void)set_arm_mhz(s_eco_mhz);
+        }
+    }
+}
+
 extern "C" void bbc_circle_cpu_update(void)
 {
     CCPUThrottle *throttle = CCPUThrottle::Get();
 
     s_cpu_have = 0;
-    if (throttle != nullptr) {
+    if (throttle == nullptr) {
+        return;
+    }
+    if (!s_eco) {
         (void)throttle->Update();
+    } else if (now_us() - s_eco_check_us >= 4000000u) {
+        s_eco_check_us = now_us();
+        eco_protect(throttle);
+    }
+}
+
+extern "C" int bbc_circle_cpu_eco(int on)
+{
+    CCPUThrottle *throttle = CCPUThrottle::Get();
+
+    if (throttle == nullptr || !throttle->IsDynamic()) {
+        return 0;
+    }
+    if (on && !s_eco) {
+        s_eco_mhz = throttle->GetClockRate() / 1000000u;
+        s_eco_set_mhz = s_eco_mhz;
+        s_eco_hot = 0;
+        s_eco_check_us = now_us();
+        s_eco = 1;
+    } else if (!on && s_eco) {
+        s_eco = 0;
+        (void)throttle->SetSpeed(CPUSpeedMaximum, FALSE);
+        s_cpu_have = 0;
+    }
+    return 1;
+}
+
+extern "C" void bbc_circle_cpu_set_mhz(unsigned mhz)
+{
+    CCPUThrottle *throttle = CCPUThrottle::Get();
+
+    if (!s_eco || throttle == nullptr) {
+        return;
+    }
+    if (mhz < throttle->GetMinClockRate() / 1000000u) {
+        mhz = throttle->GetMinClockRate() / 1000000u;
+    }
+    if (mhz > throttle->GetMaxClockRate() / 1000000u) {
+        mhz = throttle->GetMaxClockRate() / 1000000u;
+    }
+    s_eco_mhz = mhz;
+    if (!s_eco_hot && s_eco_set_mhz != mhz) {
+        (void)set_arm_mhz(mhz);
     }
 }
 

@@ -36,13 +36,14 @@ static bbc_stats_t longest(void)
     for (int i = 0; i < 3; i++) {
         s.core_wakes[i] = UINT_MAX;
     }
+    s.eco_mhz = UINT_MAX;
     s.counter_mhz = UINT_MAX;
     return s;
 }
 
 static void test_typical(void)
 {
-    bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}, {0, 0, 0}, 0};
+    bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}, {0, 0, 0}, 0, 0};
     char line[320];
     size_t n = bbc_stats_line(line, sizeof(line), &s);
 
@@ -54,6 +55,9 @@ static void test_typical(void)
     s.core_wakes[1] = 12;
     bbc_stats_line(line, sizeof(line), &s);
     CHECK(strstr(line, "wakes 0/12/0, counter 27 MHz") != NULL);
+    s.eco_mhz = 900;
+    bbc_stats_line(line, sizeof(line), &s);
+    CHECK(strstr(line, "idle 70%, eco 900 MHz, cores idle") != NULL);
 }
 
 static void test_longest_fits(void)

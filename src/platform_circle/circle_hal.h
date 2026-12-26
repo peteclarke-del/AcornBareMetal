@@ -20,6 +20,14 @@ void bbc_circle_serial_write(const char *text, size_t len);
 /* Keeps the ARM clock at its maximum unless the SoC is too hot. It checks
  * the temperature only every 4 s, so calling it every field is cheap. */
 void bbc_circle_cpu_update(void);
+/* Hand the ARM clock to the caller (on) or back to the throttle (off). While
+ * the caller has it, the throttle's maximum is not restored; the clock still
+ * drops to the minimum above the temperature limit, and returns to the
+ * requested rate 3 C below it. Returns zero when the clock cannot be set. */
+int bbc_circle_cpu_eco(int on);
+/* The rate to hold while the caller has the clock, in MHz, clamped to the
+ * board's range. Applied at once unless the SoC is over its limit. */
+void bbc_circle_cpu_set_mhz(unsigned mhz);
 /* The ARM clock in MHz and the SoC temperature in degrees C, or 0 where the
  * board cannot say. Each asks the firmware, so call it rarely. */
 void bbc_circle_cpu_status(unsigned *mhz, unsigned *celsius);
