@@ -4,7 +4,7 @@ The machines run the qe6502 core one bus cycle per tick. `make cpu-tests`
 runs third-party conformance suites against it through the same tick loop and
 interrupt hooks the machines use. It needs network access and `cc65` the
 first time; the data lands in `build/cpu-tests/` and the target prints a skip
-when it is missing. See `docs/third-party.md` for the sources and licences.
+when it is missing. It is part of `make unit`. See `docs/third-party.md` for the sources and licences.
 
 | Model | Control store | Used by |
 |-------|---------------|---------|
@@ -25,11 +25,13 @@ when it is missing. See `docs/third-party.md` for the sources and licences.
 | JMP (ind) at a page end: NMOS wraps in the page, CMOS does not | pass | pass | pass |
 
 `make cpu-tests` takes about half a minute and runs a fixed sample of the
-Harte opcodes (every seventh). `make cpu-tests-full` fetches and runs all of
-them and lists every differing opcode.
-
-Neither target is part of `make unit`: the first run needs the network, and a
-run takes 20 to 40 seconds.
+Harte opcodes: every seventh, plus 5C, 6C, 9B, 9C, 9E, 9F, A7, A9, AB and BB.
+`make cpu-tests-full` fetches and runs all of them and lists every differing
+opcode; it was run on the NMOS, Synertek and WDC sets and the results under
+Known differences come from it. Opcodes with a known difference are relaxed
+only as far as the difference goes: a registers-unchanged check for the
+undefined NOPs, the cycles up to the halt for a JAM, and every cycle but the
+decimal extra read's address for ADC #.
 
 ## Bus timing
 
@@ -46,10 +48,12 @@ its data cycle.
 
 The Electron's stretching (`elk_timing.c`) holds RAM reads to the next 1 MHz
 edge and, in modes 0 to 3, to the end of the ULA's line fetch. ROM runs at
-2 MHz; the keyboard and the &FC00-&FDFF bus run at 1 MHz. The ULA's own
-registers stay at 2 MHz. Elkulator holds RAM only and treats I/O and the
-keyboard as 2 MHz; no measurement settles it, so the model follows the ULA
-notes in the header.
+2 MHz; the keyboard and the &FC00-&FDFF bus run at 1 MHz. Whether the ULA's
+own registers at &FE00 run at 1 MHz is not settled: the model keeps them at
+2 MHz (`ELK_ULA_REGISTERS_1MHZ` is 0). Elkulator holds RAM only and treats
+I/O and the keyboard as 2 MHz. `make elktiming` checks the model's cycle
+counts, not a counted loop against documented figures, which none of the
+references give; that check is not done.
 
 ## Interrupt timing
 
@@ -66,6 +70,35 @@ free-run T1 has a period of N + 2. `make via6522` and `make via` check the
 register and the machine paths. The Electron has no VIAs; its ULA interrupts
 are tied to the video fields.
 
+## Undocumented opcodes
+
+The stable ones (LAX, SAX, DCP, ISC, SLO, RLA, SRE, RRA, ANC, ALR, ARR, SBX
+and the NOP forms) match Harte's NMOS set cycle for cycle. The unstable ones
+use these values, which are the ones Harte's reference encodes; none has been
+measured on a BBC's 6502A, whose analogue behaviour varies between parts:
+
+| Opcode | Result |
+|--------|--------|
+| ANE (8B) | `A = (A | EE) & X & imm` |
+| LXA (AB) | `A = X = (A | EE) & imm` |
+| SHA, SHX, SHY, TAS | the register AND (high byte of the address + 1); a page cross replaces the high byte of the address with the stored value |
+| LAS (BB) | `A = X = S = mem & S` |
+
+## Cost
+
+`make qemu-perf` against `test/perf/baseline.json`, instructions per field
+under QEMU, with the 1 MHz hold and the VIA timer changes in place:
+
+| Scenario | Baseline | Now | Change |
+|----------|----------|-----|--------|
+| mode7-idle | 15,619,886 | 15,880,304 | +1.7% |
+| master-idle | 16,002,929 | 16,223,382 | +1.4% |
+| electron-idle | 10,161,479 | 10,343,332 | +1.8% |
+
+The limit is 2%. The hold costs one compare per CPU step, and the Electron
+figure comes from its own stretch model. The other scenarios have not been
+re-measured since the hold went in.
+
 ## Known differences
 
 - The NMOS interrupt test builds without two traps that Dormann's source says
@@ -81,6 +114,6 @@ are tied to the video fields.
   neither table has been measured on it.
 - Harte's Synertek ADC immediate in decimal mode spends its extra cycle
   reading a fixed address; the core reads another. The length matches.
-- The WDC set, 2.5 million tests, matches in full.
+- The WDC set, 2.5 million tests, matches in full in `make cpu-tests-full`.
 - WAI and STP are not single-stepped by the Harte set; the extended test
   covers them on the 65C02.

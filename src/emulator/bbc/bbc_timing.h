@@ -9,8 +9,10 @@
  * until the next 1 MHz edge and then lasts one 1 MHz cycle: two 2 MHz cycles,
  * or three when the access starts on the odd half of the 1 MHz cycle.
  *
- * The slow ranges (Model B service manual, page &FE decoding; the B+ and
- * Master 128 keep the same ones):
+ * The slow ranges follow the Model B page &FE memory map. The B+ keeps them;
+ * the Master 128 moves its ADC to &FE18, inside the &FE00 range, and leaves
+ * &FEC0-&FEDF unused, so holding it there costs nothing real. None of this
+ * has been measured on hardware:
  *
  *   &FC00-&FDFF  FRED and JIM, the 1 MHz bus
  *   &FE00-&FE1F  6845, ACIA and serial ULA, ADC on the Master

@@ -75,7 +75,11 @@ both encodings, byte by byte as well as whole; `des` checks the cipher
 against the textbook DES vector, a VNC challenge response, and that
 passwords stop at eight characters; `keysym` the character
 mapping and SHIFT forcing; `canvas` the frame and menu drawing; `scale` the picture layout planner, scanline rows and dimming; `notice` the notice kinds, levels and queue; `toast` the notice line; `owl` the boot screen art; `host` the board table; `cost` the cost rule on every board family; `fps` the frame rate
-reading, its late flag and the overlay's position and colours. `make
+reading, its late flag and the overlay's position and colours. The CPU
+tests are `cpu-tests` (Dormann and Harte suites on every CPU model),
+`bbctiming` and `bbcstretch` (the 1 MHz hold, as a cost table and as a counted
+loop on each BBC model) and `irqtiming` (interrupt recognition, CLI, SEI and
+PLP delay, branch postponement, NMI edge); see `docs/cpu-accuracy.md`. `make
 test-qa` also runs `tools/qa/rfb_client.py` against
 `build/rfb-host-server`, a host build of the same server.
 
