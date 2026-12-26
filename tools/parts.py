@@ -2,8 +2,8 @@
 """Optional parts for the card: things that cannot be shipped with the
 emulator, which the installer fetches or builds on the user's machine.
 
-Each part names what it enables, its licence, and either a pinned download
-or a local build. Nothing is fetched unless the user asks for the part.
+Each part names what it enables, its licence and a pinned download that is
+built on the user's machine. Nothing is fetched unless the user asks for the part.
 Downloads are checked against a pinned SHA-256 before they are used, kept in
 the user's cache folder and never written to the source tree. A part that
 fails leaves the card as it would be without it.
@@ -56,7 +56,7 @@ class Part:
     title: str
     enables: str
     licence: str
-    kind: str            # "source" builds a download, "local" builds here
+    kind: str            # "source": a download built here
     url: str = ""
     version: str = ""
     sha256: str = ""
@@ -77,16 +77,6 @@ PARTS = {
         version=MMFS_COMMIT[:12],
         sha256=MMFS_SHA256,
         needs=("beebasm",)),
-    "wifi": Part(
-        name="wifi",
-        title="Wi-Fi kernel",
-        enables="Wi-Fi networking in the kernel and its firmware",
-        licence=("The Wi-Fi driver derives from Plan 9 code under GPLv2 "
-                 "only, so a kernel with it is built on your machine and "
-                 "not shared; the chip firmware is fetched under the "
-                 "Cypress and Synaptics licences"),
-        kind="local",
-        needs=("aarch64-none-elf-gcc", "make")),
 }
 
 

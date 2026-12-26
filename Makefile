@@ -884,20 +884,13 @@ pi-kernels:
 	  tools/build_pi_phase0.sh build/circle-$$b || exit 1; \
 	done
 
-# The kernels to share: every board without the Wi-Fi driver, whose Plan 9
-# part is GPL-2-only (docs/third-party.md). Copies them to build/release/ and
-# fails if any holds the driver. Anything that packages kernels takes them
-# from here.
-release-kernels:
+# Copies the kernels pi-kernels builds to build/release/. Anything that
+# packages kernels takes them from here.
+release-kernels: pi-kernels
+	mkdir -p build/release
 	rm -f build/release/*.img
-	for b in pi3 pi4 pi5; do \
-	  test -f build/circle-$$b/lib/libcircle.a || tools/build_circle.sh $$b || exit 1; \
-	  WIFI_DRIVER=0 tools/build_pi_phase0.sh build/circle-$$b || exit 1; \
-	done
-	python3 tools/check_wifi_driver.py --expect out --copy-to build/release \
-	  build/pi-phase0-pi3-nowifi/kernel8.elf build/pi-phase0-pi3-nowifi/kernel8.img \
-	  build/pi-phase0-pi4-nowifi/kernel8-rpi4.elf build/pi-phase0-pi4-nowifi/kernel8-rpi4.img \
-	  build/pi-phase0-pi5-nowifi/kernel_2712.elf build/pi-phase0-pi5-nowifi/kernel_2712.img
+	cp build/pi-phase0-pi3/kernel8.img build/pi-phase0-pi4/kernel8-rpi4.img \
+	  build/pi-phase0-pi5/kernel_2712.img build/release/
 
 # Builds the Pi image and a bootable SD card image, build/acorn-card.img.
 # Extra options go in CARD_FLAGS; see tools/make_card.py.

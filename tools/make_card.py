@@ -28,7 +28,7 @@ after, so nothing long runs before the card is agreed.
 
 Usage:
   tools/make_card.py [--image build/acorn-card.img] [--size-mb 512]
-      [--firmware DIR] [--no-build | --rebuild] [--no-wifi-driver]
+      [--firmware DIR] [--no-build | --rebuild]
       [--kernel FILE] [--kernel-pi4 FILE] [--kernel-pi5 FILE]
       [--roms DIR] [--rom OS12.ROM=PATH] [--rom-tree DIR | --no-rom-tree]
       [--asset-index FILE]
@@ -74,7 +74,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
-import check_wifi_driver  # noqa: E402
 import fat_image  # noqa: E402
 import gen_romcat  # noqa: E402
 import make_sd  # noqa: E402
@@ -113,8 +112,6 @@ KERNELS = {
 }
 KERNEL_BUILT = {b: ROOT / "build" / f"pi-phase0-{b}" / n
                 for b, n in KERNELS.items()}
-KERNEL_BUILT_NOWIFI = {b: ROOT / "build" / f"pi-phase0-{b}-nowifi" / n
-                       for b, n in KERNELS.items()}
 TOOLCHAIN = pathlib.Path.home() / "aarch64-toolchain" / "bin"
 
 # Modelled on Circle's boot/config64.txt, with the picture mode added. The
@@ -289,56 +286,6 @@ def firmware_files(folder: pathlib.Path | None) -> list[tuple[str, pathlib.Path]
 
 # Kernels
 
-GPL2_NOTE = ("note: this image contains Circle's Wi-Fi driver, which is "
-             "GPL-2-only code. It is for your own use and is not to be "
-             "shared. Kernels without --with wifi can be shared.")
-
-CIRCLE_SOURCE = ROOT / "external" / "circle"
-WIFI_OPTIONS = ("wifi_ssid", "wifi_pass", "wifi_pass_file", "wifi_country",
-                "wifi_firmware")
-
-
-def wants_driver(args: argparse.Namespace) -> bool:
-    """Whether the kernels are to have Circle's Wi-Fi driver: only when the
-    user asked for the wifi part or for any Wi-Fi setting, which needs it."""
-    if args.no_wifi_driver:
-        return False
-    return ("wifi" in args.with_part or args.link == "wifi"
-            or any(getattr(args, key) for key in WIFI_OPTIONS))
-
-
-def wifi_missing() -> list[str]:
-    """What a local build of a kernel with the Wi-Fi driver lacks here."""
-    path = os.environ.get("PATH", "")
-    if TOOLCHAIN.is_dir():
-        path = f"{TOOLCHAIN}{os.pathsep}{path}"
-    missing = []
-    if shutil.which("aarch64-none-elf-gcc", path=path) is None:
-        missing.append("the aarch64-none-elf toolchain (aarch64-none-elf-gcc "
-                       "on PATH, or in ~/aarch64-toolchain/bin)")
-    if shutil.which("make", path=path) is None:
-        missing.append("make")
-    if not (CIRCLE_SOURCE / "Rules.mk").is_file():
-        missing.append("the Circle sources (git submodule update --init)")
-    return missing
-
-
-def drop_wifi(args: argparse.Namespace, why: str) -> None:
-    """Build the card without the Wi-Fi kernel and say why."""
-    print(f"note: no Wi-Fi kernel, the card is built without Wi-Fi: {why}",
-          file=sys.stderr)
-    args.no_wifi_driver = True
-    args.with_part = [p for p in args.with_part if p != "wifi"]
-    for key in WIFI_OPTIONS:
-        setattr(args, key, None)
-    if args.link == "wifi":
-        args.link = "auto"
-
-
-def kernel_has_driver(kernel: pathlib.Path) -> bool:
-    """Whether the kernel's marker says the Wi-Fi driver is built in. A
-    kernel without a marker is taken to have it."""
-    return check_wifi_driver.marker_state(kernel.read_bytes()) != "out"
 
 
 # What a board kernel is built from, besides that board's Circle tree.
@@ -363,17 +310,16 @@ def newest_input(board: str) -> float:
     return newest
 
 
-def kernel_current(board: str, driver: bool = True) -> bool:
+def kernel_current(board: str) -> bool:
     """Whether the board's built kernel is newer than everything it is
     built from."""
-    built = (KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI)[board]
+    built = KERNEL_BUILT[board]
     return built.is_file() and built.stat().st_mtime >= newest_input(board)
 
 
-def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
+def build_kernel(board: str) -> pathlib.Path:
     emit("step", f"kernel {board}")
     env = dict(os.environ)
-    env["WIFI_DRIVER"] = "1" if driver else "0"
     if TOOLCHAIN.is_dir():
         env["PATH"] = f"{TOOLCHAIN}{os.pathsep}{env.get('PATH', '')}"
     circle = ROOT / "build" / f"circle-{board}"
@@ -385,31 +331,10 @@ def build_kernel(board: str, driver: bool = True) -> pathlib.Path:
         print("running", " ".join(step))
         if run_step(step, cwd=ROOT, env=env) != 0:
             raise CardError(f"{' '.join(step)} failed")
-    built = (KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI)[board]
+    built = KERNEL_BUILT[board]
     if not built.is_file():
         raise CardError(f"{built} was not produced")
     return built
-
-
-def own_kernels(args: argparse.Namespace,
-                driver: bool) -> dict[str, pathlib.Path]:
-    """Build or reuse each board's kernel. With the driver, every kernel is
-    checked for it."""
-    built = KERNEL_BUILT if driver else KERNEL_BUILT_NOWIFI
-    chosen = {}
-    for board in KERNELS:
-        if args.no_build:
-            chosen[board] = built[board]
-        elif not args.rebuild and kernel_current(board, driver):
-            print(f"{board} kernel is up to date: {built[board]}")
-            chosen[board] = built[board]
-        else:
-            chosen[board] = build_kernel(board, driver)
-        if driver and chosen[board].is_file():
-            problems = check_wifi_driver.check(chosen[board], "in")
-            if problems:
-                raise CardError(f"{chosen[board]}: " + "; ".join(problems))
-    return chosen
 
 
 def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
@@ -420,20 +345,18 @@ def choose_kernels(args: argparse.Namespace) -> dict[str, pathlib.Path]:
              "pi5": args.kernel_pi5}
     chosen = {b: k for b, k in given.items() if k}
     if not chosen:
-        driver = wants_driver(args)
-        try:
-            chosen = own_kernels(args, driver)
-        except CardError as exc:
-            if not driver:
-                raise
-            drop_wifi(args, str(exc))
-            chosen = own_kernels(args, False)
+        for board in KERNELS:
+            built = KERNEL_BUILT[board]
+            if args.no_build:
+                chosen[board] = built
+            elif not args.rebuild and kernel_current(board):
+                print(f"{board} kernel is up to date: {built}")
+                chosen[board] = built
+            else:
+                chosen[board] = build_kernel(board)
     for board, kernel in chosen.items():
         if not kernel.is_file():
             raise CardError(f"{kernel}: {board} kernel not found")
-        if args.no_wifi_driver and kernel_has_driver(kernel):
-            raise CardError(f"{kernel}: has the Wi-Fi driver, so the card "
-                            "could not be shared")
     return chosen
 
 
@@ -677,17 +600,8 @@ def check_settings(args: argparse.Namespace) -> None:
                             "a part from --list-parts")
         if not pathlib.Path(path).is_file():
             raise CardError(f"--with-file {spec}: no such file")
-        if parts.PARTS[name].kind != "source":
-            raise CardError(f"--with-file {spec}: {name} is built here, "
-                            "not taken from a file")
         if name not in args.with_part:
             raise CardError(f"--with-file {spec}: add --with {name}")
-    if args.no_wifi_driver and (args.wifi_ssid or args.wifi_pass
-                                or args.wifi_country or args.wifi_firmware
-                                or args.link == "wifi"
-                                or "wifi" in args.with_part):
-        raise CardError("--no-wifi-driver cannot be used with --with wifi "
-                        "or the Wi-Fi options")
 
 
 # Header pins a fan may use on a Pi 3 or Pi 4, and the Pi 5 fan header. The
@@ -777,11 +691,9 @@ def ask(prompt: str, default: str, ask_input=input) -> str:
 
 
 def prompt_settings(args: argparse.Namespace, machines: list[str],
-                    ask_input=input, ask_secret=getpass.getpass,
-                    wifi: bool = True) -> None:
+                    ask_input=input, ask_secret=getpass.getpass) -> None:
     """Fill in the machine, remote display, password, hostname and Wi-Fi
-    network from the user's answers, asking again after a bad one. The
-    Wi-Fi questions are left out when the kernels have no driver."""
+    network from the user's answers, asking again after a bad one."""
     if machines:
         default = "modelb" if "modelb" in machines else machines[0]
         while True:
@@ -819,8 +731,7 @@ def prompt_settings(args: argparse.Namespace, machines: list[str],
         except CardError as exc:
             args.hostname = None
             print(f"  {exc}")
-    if wifi:
-        prompt_wifi(args, ask_input, ask_secret)
+    prompt_wifi(args, ask_input, ask_secret)
 
 
 def prompt_wifi(args: argparse.Namespace, ask_input=input,
@@ -938,23 +849,9 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
             raise CardError(f"{disc}: not an .ssd or .dsd image")
     emit("step", "firmware")
     firmware = firmware_files(args.firmware)
-    given = [k for k in (args.kernel, args.kernel_pi4, args.kernel_pi5) if k]
-    if given:
-        for kernel in given:
-            if not kernel.is_file():
-                raise CardError(f"{kernel}: kernel not found")
-        driver = any(kernel_has_driver(k) for k in given)
-    else:
-        if wants_driver(args) and not args.no_build:
-            missing = wifi_missing() if any(
-                args.rebuild or not kernel_current(b) for b in KERNELS) \
-                else []
-            if missing:
-                drop_wifi(args, "missing " + "; ".join(missing))
-        driver = wants_driver(args)
     roms = find_roms(args)
     if should_prompt(args):
-        prompt_settings(args, bootable_machines(roms), wifi=driver)
+        prompt_settings(args, bootable_machines(roms))
     if args.device and not args.yes:
         node = find_device(args.device, args.force_large)[1]
         confirm_device(node)
@@ -1023,11 +920,9 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
             print("note: no MMFS ROM found; the card has the MMB but no ROM "
                   "to read it")
 
-    if args.wifi_ssid and not driver:
-        print("note: the kernels have no Wi-Fi driver, so Wi-Fi is not set up")
-    elif args.wifi_ssid and args.remote == "off":
+    if args.wifi_ssid and args.remote == "off":
         print("note: the remote display is off, so Wi-Fi is not set up")
-    elif args.wifi_ssid or "wifi" in args.with_part:
+    elif args.wifi_ssid:
         try:
             files += wifi_card_files(args)
         except CardError as exc:
@@ -1059,8 +954,6 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
         raise
 
     print(f"card image: {image} ({size_mb} MB)")
-    if driver:
-        print(GPL2_NOTE)
     for _, card_name, _ in make_sd.CARD_ROMS:
         print(f"  {card_name:12} {'found' if card_name in roms else 'missing'}")
     machines = bootable_machines(roms)
@@ -1307,9 +1200,6 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="use the images already under build/pi-phase0-*")
     p.add_argument("--rebuild", action="store_true",
                    help="build the kernels even when they are up to date")
-    p.add_argument("--no-wifi-driver", action="store_true",
-                   help="build the kernels without Circle's Wi-Fi driver "
-                   "(GPL-2-only), so the card can be shared; no Wi-Fi setup")
     p.add_argument("--roms", help="folder holding the ROMs by card name")
     p.add_argument("--rom", action="append", default=[], metavar="NAME=PATH",
                    help="one ROM under an 8.3 card name")

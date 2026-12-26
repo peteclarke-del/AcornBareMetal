@@ -105,7 +105,8 @@ class FetchTests(unittest.TestCase):
 
     def test_a_part_without_a_download(self):
         with self.assertRaises(parts.PartError):
-            parts.fetch(parts.PARTS["wifi"], self.cache)
+            parts.fetch(parts.Part(name="x", title="X", enables="", licence="",
+                                   kind="source"), self.cache)
 
     def test_cache_folder_follows_xdg(self):
         self.assertEqual(parts.cache_dir({"XDG_CACHE_HOME": "/x"}),

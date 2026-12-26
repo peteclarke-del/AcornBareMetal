@@ -1,6 +1,6 @@
-"""tools/build_pi_phase0.sh keeps builds with and without the Wi-Fi driver in
-separate stage folders. The toolchain, make and Circle are replaced by stubs
-that record what the script generated."""
+"""tools/build_pi_phase0.sh stages board kernels with the Wi-Fi driver. The
+toolchain, make and Circle are replaced by stubs that record what the script
+generated."""
 import os
 import pathlib
 import subprocess
@@ -48,14 +48,11 @@ class StageFolders(unittest.TestCase):
             stub.chmod(0o755)
         self.build = tmp / "build"
 
-    def run_build(self, driver=None):
+    def run_build(self):
         env = dict(os.environ)
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
         env["PREFIX64"] = "fake-"
         env["BUILD_DIR"] = str(self.build)
-        env.pop("WIFI_DRIVER", None)
-        if driver is not None:
-            env["WIFI_DRIVER"] = driver
         done = subprocess.run([str(SCRIPT), str(self.circle)], env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -63,35 +60,13 @@ class StageFolders(unittest.TestCase):
     def makefile(self, name):
         return (self.build / name / "generated.mk").read_text()
 
-    def test_unknown_setting_is_refused(self):
-        env = dict(os.environ, WIFI_DRIVER="off", BUILD_DIR=str(self.build),
-                   PREFIX64="fake-",
-                   PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
-        done = subprocess.run([str(SCRIPT), str(self.circle)], env=env,
-                              capture_output=True, text=True, timeout=120)
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("WIFI_DRIVER must be 0 or 1", done.stderr)
-
-    def test_each_setting_has_its_own_stage(self):
+    def test_board_stage_links_the_driver(self):
         self.run_build()
-        self.run_build("0")
-        with_driver = self.makefile("pi-phase0-pi4")
-        without = self.makefile("pi-phase0-pi4-nowifi")
-        self.assertIn("-DBBC_WIFI=1", with_driver)
-        self.assertIn("libwlan.a", with_driver)
-        self.assertNotIn("BBC_WIFI", without)
-        self.assertNotIn("libwlan.a", without)
+        text = self.makefile("pi-phase0-pi4")
+        self.assertIn("-DBBC_WIFI=1", text)
+        self.assertIn("libwlan.a", text)
 
-    def test_second_build_leaves_the_other_stage_alone(self):
-        self.run_build()
-        marker = self.build / "pi-phase0-pi4" / "object.o"
-        marker.touch()
-        self.run_build("0")
-        self.assertTrue(marker.exists())
-        self.run_build("0")
-        self.assertTrue(marker.exists())
-
-    def test_driver_build_still_needs_the_libraries(self):
+    def test_build_needs_the_driver_libraries(self):
         (self.circle / WLAN[0]).unlink()
         env = dict(os.environ, BUILD_DIR=str(self.build))
         env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
@@ -99,7 +74,7 @@ class StageFolders(unittest.TestCase):
         done = subprocess.run([str(SCRIPT), str(self.circle)], env=env,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 2)
-        self.run_build("0")
+        self.assertIn("libwlan.a", done.stderr)
 
 
 if __name__ == "__main__":

@@ -3,9 +3,8 @@
 # whichever board the Circle tree was configured for (tools/build_circle.sh).
 # Usage: tools/build_pi_phase0.sh /path/to/circle
 #
-# Board images include Circle's Wi-Fi driver unless WIFI_DRIVER=0. That build
-# is staged in its own folder, build/pi-phase0-<board>-nowifi, so the two
-# kinds never share objects. BUILD_DIR moves the staging root.
+# Board images include Circle's Wi-Fi driver; the QEMU image does not, as
+# QEMU's raspi3b has no chip. BUILD_DIR moves the staging root.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,18 +61,10 @@ else
 fi
 RASPPI=$(sed -n 's/^RASPPI = //p' "$CIRCLEHOME/Config.mk")
 
-# Board images carry the Wi-Fi driver unless WIFI_DRIVER=0 (its Plan 9 part is
-# GPL-2-only, see docs/third-party.md); QEMU's raspi3b has no chip.
+# Board images carry the Wi-Fi driver; QEMU's raspi3b has no chip.
 WIFI_LIBS=
 WIFI_DEFINE=
-WIFI_SUFFIX=
-case "${WIFI_DRIVER:-1}" in
-    0|1) ;;
-    *) echo "error: WIFI_DRIVER must be 0 or 1, not '$WIFI_DRIVER'" >&2; exit 2 ;;
-esac
-if [ "$VARIANT" != qemu ] && [ "${WIFI_DRIVER:-1}" = 0 ]; then
-    WIFI_SUFFIX=-nowifi
-elif [ "$VARIANT" != qemu ]; then
+if [ "$VARIANT" != qemu ]; then
     for need in addon/wlan/libwlan.a addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a; do
         if [ ! -e "$CIRCLEHOME/$need" ]; then
             echo "error: missing $CIRCLEHOME/$need; rebuild Circle with tools/build_circle.sh" >&2
@@ -99,7 +90,7 @@ trap 'rm -r "$LINKDIR"' EXIT
 ln -s "$CIRCLEHOME" "$LINKDIR/circle"
 CIRCLEHOME="$LINKDIR/circle"
 
-STAGE="$BUILD_DIR/pi-phase0-$VARIANT$WIFI_SUFFIX"
+STAGE="$BUILD_DIR/pi-phase0-$VARIANT"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/test/cpu"
 cp -R "$ROOT/src" "$STAGE/src"
