@@ -29,6 +29,8 @@ EXPECTED_SIZES = {
     "synthetic_bank_probe_rom": (16384, "rom"),
     "synthetic_elk_bank_probe_rom": (16384, "rom"),
     "synthetic_aqr_rom": (16384, "rom"),
+    "synthetic_overclock_rom": (16384, "rom"),
+    "synthetic_elk_overclock_os_rom": (16384, "rom"),
     "synthetic_elk_aqr_rom": (16384, "rom"),
     "cartridge_help_rom_a": (16384, "rom"),
     "cartridge_help_rom_b": (16384, "rom"),

@@ -103,7 +103,12 @@ class SyntheticScenariosTest(unittest.TestCase):
                 for line in results_path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
-        by_id = {result["id"]: result for result in results}
+        # Scenarios on a private system ROM are not run without it.
+        by_id = {
+            result["id"]: result
+            for result in results
+            if result["status"] != "NOT RUN"
+        }
         self.assertEqual(set(by_id), EXPECTED_IDS)
         for scenario_id in sorted(EXPECTED_IDS):
             self.assertEqual(

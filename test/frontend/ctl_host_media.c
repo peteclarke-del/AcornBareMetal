@@ -218,5 +218,9 @@ static int op_describe(void *user, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
-const ctl_media_ops_t ctl_host_media = {op_reset, op_insert, op_eject,
-                                        op_protect, op_tape, op_describe};
+const ctl_media_ops_t ctl_host_media = {.reset = op_reset,
+                                        .disc_insert = op_insert,
+                                        .disc_eject = op_eject,
+                                        .disc_protect = op_protect,
+                                        .tape = op_tape,
+                                        .describe = op_describe};
