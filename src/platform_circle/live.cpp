@@ -2813,6 +2813,7 @@ static void menu_act(bbc_menu_action_t action)
         break;
     case BBC_MENU_JOYSTICK:
         s_config.joy = bbc_menu_config(&s_menu)->joy;
+        log_notice(BBC_NOTICE_MENU, "live: joystick settings changed");
         break;
     case BBC_MENU_STATUSBAR:
         s_config.statusbar = bbc_menu_config(&s_menu)->statusbar;

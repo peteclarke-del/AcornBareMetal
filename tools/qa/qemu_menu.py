@@ -38,6 +38,7 @@ SERIAL = BUILD / "menu-serial.log"
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
+JOY_PICTURE = BUILD / "qemu-menu-joysticks.ppm"
 SLOT_PICTURE = BUILD / "qemu-menu-slots.ppm"
 LIST_PICTURE = BUILD / "qemu-menu-insert.ppm"
 RAM_PICTURE = BUILD / "qemu-menu-ram.ppm"
@@ -52,7 +53,7 @@ DISC = "DISCS/BLANK.SSD"
 # Rows of the main menu, counted from Resume, so a path is a number of Down
 # presses and then Enter.
 MAIN = {"machine": 1, "drives": 2, "roms": 3, "expansions": 4, "reset": 5,
-        "display": 6, "settings": 7}
+        "display": 6, "joysticks": 7, "settings": 8}
 MMB = "TEST.MMB"
 
 # The Model B ROM set with MMFS in slot 13, below DFS, so that DFS stays the
@@ -336,6 +337,22 @@ def change_notices(machine: Machine) -> None:
     print("ok: a notice level changed from the menu")
 
 
+def check_joysticks(machine: Machine) -> None:
+    """The Joysticks page steps a source on Enter and applies it at once."""
+    machine.key("f11")
+    machine.wait_for("menu: open")
+    open_page(machine, "joysticks")
+    machine.seen = len(SERIAL.read_bytes().decode("latin-1"))
+    machine.key("ret")  # Joystick 1: auto to off
+    machine.wait_for("live: joystick settings changed")
+    time.sleep(1)
+    machine.command(f'screendump "{JOY_PICTURE}"')
+    machine.key("ret", 5)  # round the six sources to auto again
+    machine.key("esc")
+    machine.wait_for("menu: close")
+    print("ok: the Joysticks page opened and a source changed")
+
+
 def check_keyboard_overlay(machine: Machine) -> None:
     """The Display page switches the overlay on, Scroll Lock shows it and
     any key closes it."""
@@ -509,6 +526,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     time.sleep(3)
     switch_on_fps(machine)
     change_notices(machine)
+    check_joysticks(machine)
     check_keyboard_overlay(machine)
     check_status_bar(machine)
     check_menu_keys(machine)

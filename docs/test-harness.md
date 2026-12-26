@@ -168,7 +168,7 @@ the menu with F11, turns the frame rate counter on and looks for it at the
 top right of the picture, steps the status bar through On, On activity and Off on the Display page, checking lit pixels at both ends of the bottom rows with the picture intact, then none once the idle activity bar hides and when it is off, puts the disc in drive 0 from the file browser, saves a
 BASIC program to it, saves the settings, picks a small `TEST.MMB` as the MMC
 card and applies it, saves a program to disc 0 through MMFS in slot 13, and
-switches to the Master 128, following each step in the serial log.
+opens the Joysticks page and steps a joystick source, and switches to the Master 128, following each step in the serial log.
 Afterwards the card must hold the programs in the disc image and in the MMB,
 which must not have changed size, and the settings in `config/acorn.ini`.
 The MMB steps are skipped when the asset index has no MMFS ROM. A
@@ -181,7 +181,15 @@ control port on, forwards port 6500, logs in with a wrong and a right
 password, reads registers, stops the machine, steps it and resumes it. It
 then runs `tools/acorn_remote.py` for card files and BASIC, and the VS Code
 adapter's test (`tools/vscode-debug/test/qemu.test.ts`, when `make
-vscode-deps` has been run) against the same forwarded port.
+vscode-deps` has been run) against the same forwarded port. It also drives
+joystick 1 with the `joy` command and reads the stick back through `ADVAL`
+on the screen.
+
+QEMU has no gamepad that Circle's HID driver recognises (it offers a
+keyboard, mouse and tablets), so the pad glue in `src/platform_circle/pads.cpp`
+is not run under QEMU. The pad-to-stick mapping and the menu steering are
+unit tested on synthetic pad states, and the rest of the path is run with the
+control port's `joy` command.
 
 `make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to
 end. It boots a Model B card with `remote = on`, `statusbar = on` and a password, forwards a
