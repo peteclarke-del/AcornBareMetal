@@ -942,8 +942,10 @@ static volatile int s_mc_entered = 0;
 static volatile int s_mc_ack[4];
 static volatile int s_mc_work[4];
 static volatile uint64_t s_mc_time[4];
-static volatile uint64_t s_core_slept[4]; /* counter ticks inside WaitForEvent */
-static volatile uint64_t s_core_wakes[4]; /* WaitForEvent returns */
+static volatile uint64_t s_core_slept[4]; /* counter ticks inside WFI */
+static volatile uint64_t s_core_wakes[4]; /* WFI returns */
+static volatile unsigned s_core_workers[4]; /* active workers per core */
+static volatile unsigned s_core_wake[4];    /* a wake was sent since the core last slept */
 static volatile uint64_t s_core_busy[4];  /* passes where a worker had work */
 static uint64_t s_core_taken[4];
 static uint64_t s_counter_hz; /* measured rate of CNTVCT_EL0 */
@@ -968,12 +970,30 @@ static void calibrate_counter(void)
     s_counter_hz = bbc_counter_choose_hz(bbc_counter_hz(c1 - c0, t1 - t0), nominal);
 }
 
+/* Wakes a worker core from its sleep. The flag is set before the interrupt
+ * so a core about to sleep sees it, and a core already asleep takes the
+ * interrupt. */
+static void kick_core(unsigned core)
+{
+    __atomic_store_n(&s_core_wake[core], 1u, __ATOMIC_RELEASE);
+    DataSyncBarrier();
+    CMultiCoreSupport::SendIPI(core, IPI_USER);
+}
+
 class CProofMultiCore : public CMultiCoreSupport
 {
 public:
     CProofMultiCore(CMemorySystem *pMemorySystem)
         : CMultiCoreSupport(pMemorySystem)
     {
+    }
+
+    /* The wake interrupt carries no work: the loop in Run looks. */
+    void IPIHandler(unsigned nCore, unsigned nIPI) override
+    {
+        if (nIPI != IPI_USER) {
+            CMultiCoreSupport::IPIHandler(nCore, nIPI);
+        }
     }
 
     void Run(unsigned nCore) override
@@ -1000,17 +1020,29 @@ public:
                 __atomic_store_n(&s_core_busy[nCore], s_core_busy[nCore] + 1u,
                                  __ATOMIC_RELAXED);
             } else {
-                uint64_t before;
-                uint64_t after;
+                uint64_t before = 0;
+                uint64_t after = 0;
+                int slept = 0;
 
-                asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
-                WaitForEvent();
-                asm volatile("mrs %0, CNTVCT_EL0" : "=r"(after));
-                __atomic_store_n(&s_core_wakes[nCore], s_core_wakes[nCore] + 1u,
-                                 __ATOMIC_RELAXED);
-                __atomic_store_n(&s_core_slept[nCore],
-                                 s_core_slept[nCore] + (after - before),
-                                 __ATOMIC_RELAXED);
+                /* With interrupts masked, a wake that arrives after the
+                 * check makes WFI return at once instead of being lost. */
+                DisableIRQs();
+                if (__atomic_load_n(&s_core_wake[nCore], __ATOMIC_ACQUIRE) == 0 &&
+                    AtomicGet(&s_mc_go) == 0) {
+                    asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
+                    asm volatile("wfi" ::: "memory");
+                    asm volatile("mrs %0, CNTVCT_EL0" : "=r"(after));
+                    slept = 1;
+                }
+                __atomic_store_n(&s_core_wake[nCore], 0u, __ATOMIC_RELAXED);
+                EnableIRQs();
+                if (slept) {
+                    __atomic_store_n(&s_core_wakes[nCore], s_core_wakes[nCore] + 1u,
+                                     __ATOMIC_RELAXED);
+                    __atomic_store_n(&s_core_slept[nCore],
+                                     s_core_slept[nCore] + (after - before),
+                                     __ATOMIC_RELAXED);
+                }
             }
         }
         for (unsigned i = 0; i < 1000u; i++) {
@@ -1109,9 +1141,9 @@ static int add_worker(unsigned core, bbc_circle_worker_fn fn,
         w->cfn = cfn;
         w->ctx = ctx;
         w->core = core;
+        __atomic_add_fetch(&s_core_workers[core], 1u, __ATOMIC_RELAXED);
         __atomic_store_n(&w->state, WORKER_ACTIVE, __ATOMIC_RELEASE);
-        DataSyncBarrier();
-        SendEvent();
+        kick_core(core);
         return i;
     }
     return -1;
@@ -1161,14 +1193,14 @@ extern "C" int bbc_circle_remove_worker(int handle)
     }
     core = w->core;
     __atomic_store_n(&w->state, WORKER_DISABLED, __ATOMIC_RELEASE);
-    DataSyncBarrier();
-    SendEvent();
+    __atomic_sub_fetch(&s_core_workers[core], 1u, __ATOMIC_RELAXED);
+    kick_core(core);
     /* Two passes of the owning core: one may have been inside the call. */
     seen = __atomic_load_n(&s_worker_pass[core], __ATOMIC_ACQUIRE);
     start = (uint64_t)CTimer::GetClockTicks64();
     while (__atomic_load_n(&s_worker_pass[core], __ATOMIC_ACQUIRE) - seen < 2u &&
            (uint64_t)CTimer::GetClockTicks64() - start < 50000u) {
-        SendEvent();
+        kick_core(core);
     }
     if (__atomic_load_n(&s_worker_pass[core], __ATOMIC_ACQUIRE) - seen < 2u) {
         return -1; /* the slot stays disabled while the core may be inside */
@@ -1184,8 +1216,12 @@ extern "C" int bbc_circle_remove_worker(int handle)
 extern "C" void bbc_circle_wake_worker(void)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
-    DataSyncBarrier();
-    SendEvent();
+    /* Cores with no worker stay asleep. */
+    for (unsigned core = 1; core < 4u; core++) {
+        if (__atomic_load_n(&s_core_workers[core], __ATOMIC_RELAXED) != 0) {
+            kick_core(core);
+        }
+    }
 #endif
 }
 
@@ -1197,7 +1233,9 @@ static void release_secondary_cores(void)
 #ifdef ARM_ALLOW_MULTI_CORE
     AtomicSet(&s_mc_go, 1);
     DataSyncBarrier();
-    SendEvent();
+    for (unsigned core = 1; core < 4u; core++) {
+        kick_core(core);
+    }
 #endif
 }
 
@@ -1238,7 +1276,9 @@ static int check_cores_timer(char *detail, size_t cap)
     }
     DataMemBarrier();
     AtomicSet(&s_mc_go, 1);
-    SendEvent();
+    for (unsigned c = 1; c < 4u; c++) {
+        kick_core(c);
+    }
 
     start = now_us();
     for (;;) {
