@@ -168,6 +168,13 @@ static void test_row_bbc(void)
     CHECK(ends(t, "87% 43.1 MUTE VNC CTL DBG"));
     CHECK(c.attr[BBC_STATUS_COLS - 1] == BBC_STATUS_ATTR_WARN);
     CHECK(c.attr[BBC_STATUS_COLS - 25] == BBC_STATUS_ATTR_WARN);
+
+    live.throttled = 1;
+    (void)bbc_status_update(&s, &m, &live, 400);
+    bbc_status_cells(&s.view, &c);
+    row(&c, t);
+    CHECK(ends(t, "87% 43.1 THR MUTE VNC CTL DBG"));
+    CHECK(c.attr[BBC_STATUS_COLS - 20] == BBC_STATUS_ATTR_WARN);
 }
 
 /* When the groups cannot both fit, the speed and the debugger hold stay and

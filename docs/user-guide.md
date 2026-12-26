@@ -567,7 +567,8 @@ added to the name; the real card's battery is unconfirmed.
   the left it shows power, the CAPS and SHIFT LOCK lights, each disc drive
   with its head track and a letter for reading or writing, the tape position
   as a percentage and its motor, and the SD card. On the right it shows the
-  speed and frame rate, a muted sound, and who is connected: a viewer, a
+  speed and frame rate, `THR` while the ARM is held below its top clock
+  because the SoC is hot, a muted sound, and who is connected: a viewer, a
   control client or a debugger. A machine shows only what it has: the
   Electron has no shift light and only a Plus 3 gives it drives. A drive or
   card light stays on for 0.12 s after the last transfer, so a short read is

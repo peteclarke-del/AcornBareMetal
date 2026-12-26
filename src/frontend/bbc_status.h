@@ -28,6 +28,7 @@ typedef struct
     uint16_t speed_pct; /* 100 is real time */
     uint16_t fps_x10;
     uint8_t late;       /* a field was late in the last second */
+    uint8_t throttled;  /* the ARM runs below its top clock: the SoC is hot */
     uint8_t muted;
     uint8_t viewer;     /* a VNC viewer is connected */
     uint8_t control;    /* a control client is connected */

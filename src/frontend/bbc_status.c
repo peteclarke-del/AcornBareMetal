@@ -168,9 +168,9 @@ static void led(row_t *r, const char *name, int lit)
 }
 
 /* Right-hand items in priority order, most important first: speed, debugger
- * hold, viewer, control client, mute. At most "keep" are put, in that order
- * on screen. */
-#define RIGHT_ITEMS 5u
+ * throttle, debugger hold, viewer, control client, mute. At most "keep" are
+ * put, in that order on screen. */
+#define RIGHT_ITEMS 6u
 
 static void build_right(const bbc_status_view_t *v, row_t *right,
                         unsigned keep)
@@ -187,22 +187,27 @@ static void build_right(const bbc_status_view_t *v, row_t *right,
         put(right, text,
             v->live.late != 0 ? BBC_STATUS_ATTR_WARN : BBC_STATUS_ATTR_TEXT);
     }
-    if (keep >= 5u && v->live.muted != 0)
+    if (keep >= 2u && v->live.throttled != 0)
+    {
+        gap(right);
+        put(right, "THR", BBC_STATUS_ATTR_WARN);
+    }
+    if (keep >= 6u && v->live.muted != 0)
     {
         gap(right);
         put(right, "MUTE", BBC_STATUS_ATTR_DIM);
     }
-    if (keep >= 3u && v->live.viewer != 0)
+    if (keep >= 4u && v->live.viewer != 0)
     {
         gap(right);
         put(right, "VNC", BBC_STATUS_ATTR_ON);
     }
-    if (keep >= 4u && v->live.control != 0)
+    if (keep >= 5u && v->live.control != 0)
     {
         gap(right);
         put(right, "CTL", BBC_STATUS_ATTR_ON);
     }
-    if (keep >= 2u && v->live.debugger != 0)
+    if (keep >= 3u && v->live.debugger != 0)
     {
         gap(right);
         put(right, "DBG", BBC_STATUS_ATTR_WARN);

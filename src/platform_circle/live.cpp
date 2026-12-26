@@ -3684,6 +3684,7 @@ static const bbc_status_cells_t *status_bar(int *changed)
     s_status_live.speed_pct = s_rate.speed_pct;
     s_status_live.fps_x10 = s_rate.fps_x10;
     s_status_live.late = s_rate.late_last;
+    s_status_live.throttled = s_thermal.throttled != 0;
     s_status_live.muted = s_no_sound != 0;
     s_status_live.viewer = bbc_remote_serving() != 0;
     s_status_live.control = bbc_control_clients() != 0u;
