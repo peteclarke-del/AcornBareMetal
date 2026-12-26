@@ -183,12 +183,14 @@ static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
 
 /* Dots of one font row as six bits, bit 5 the leftmost; the sixth dot is
  * the gap between characters. */
+/* The five font bits fill dot columns 1 to 5 of the six dot cell; column 0 is
+ * the gap on the left. */
 static unsigned font_row(const uint8_t *font, uint8_t ch, int row)
 {
     if (font == NULL || row < 0 || row > 9 || ch < 0x20u) {
         return 0;
     }
-    return (unsigned)(font[(ch - 0x20u) * 10u + (unsigned)row] & 0x1Fu) << 1;
+    return (unsigned)(font[(ch - 0x20u) * 10u + (unsigned)row] & 0x1Fu);
 }
 
 /* Twelve half-dots for virtual line v (0..19) of a character, with the

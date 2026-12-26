@@ -183,11 +183,12 @@ static void test_teletext_text_and_colour(void)
     bbc_video_render(&s, &frame);
     CHECK(frame.width == 480 && frame.height == 500, "MODE 7 size");
     CHECK(frame.teletext == 1 && frame.line_repeat == 1, "MODE 7 kind");
-    CHECK(pixel(0, 0) == 7 && pixel(9, 0) == 7 && pixel(10, 0) == 0,
-          "alpha character is ten half-dots of white and a gap");
+    CHECK(pixel(0, 0) == 0 && pixel(1, 0) == 0 && pixel(2, 0) == 7 &&
+              pixel(11, 0) == 7,
+          "alpha character is ten half-dots of white after a gap");
     CHECK(pixel(12, 0) == 0 && pixel(21, 0) == 0,
           "colour code is shown as a space");
-    CHECK(pixel(24, 0) == 1, "red applies after the code");
+    CHECK(pixel(26, 0) == 1, "red applies after the code");
     CHECK(pixel(0, 20) == 0, "next row starts white on black");
 }
 
@@ -205,10 +206,10 @@ static void test_teletext_flash(void)
     CHECK(pixel(12, 0) == 0 && pixel(14, 0) == 0, "flash text hidden at field 15");
     s.field = 16;
     bbc_video_render(&s, &frame);
-    CHECK(pixel(12, 0) == 7, "flash text shown at field 16");
+    CHECK(pixel(14, 0) == 7, "flash text shown at field 16");
     s.field = 63;
     bbc_video_render(&s, &frame);
-    CHECK(pixel(12, 0) == 7, "flash text shown at field 63");
+    CHECK(pixel(14, 0) == 7, "flash text shown at field 63");
     s.field = 64;
     bbc_video_render(&s, &frame);
     CHECK(pixel(12, 0) == 0, "flash text hidden again at field 64");
@@ -256,12 +257,39 @@ static void test_teletext_double_height(void)
     put_text(4, 0, "\x0D" "A");
     s = state(0x4B);
     bbc_video_render(&s, &frame);
-    CHECK(pixel(12, 60) == 7 && pixel(12, 63) == 7 && pixel(12, 64) == 0,
+    CHECK(pixel(14, 60) == 7 && pixel(14, 63) == 7 && pixel(14, 64) == 0,
           "top half shows font row 0 over four lines");
-    CHECK(pixel(20, 99) == 7 && pixel(20, 96) == 7 && pixel(12, 99) == 0,
+    CHECK(pixel(22, 99) == 7 && pixel(22, 96) == 7 && pixel(14, 99) == 0,
           "row below shows the bottom half");
 }
 
+
+/* SAA5050 character rounding on a hand-worked glyph: a dot at column 3 of
+ * font row 0 and one at column 4 of row 1. Each dot is two half-dots wide.
+ * The second line of row 0 and the first line of row 1 add the half-dots that
+ * fill the diagonal step between them. */
+static void test_teletext_rounding(void)
+{
+    bbc_video_state_t s;
+    unsigned line1 = 0;
+    unsigned line2 = 0;
+
+    teletext_setup();
+    memset(font + ('A' - 0x20) * 10, 0, 10);
+    font[('A' - 0x20) * 10 + 0] = 0x04;
+    font[('A' - 0x20) * 10 + 1] = 0x02;
+    put_text(0, 0, "A");
+    s = state(0x4B);
+    bbc_video_render(&s, &frame);
+    for (int x = 0; x < 12; x++) {
+        line1 |= (unsigned)(pixel(x, 1) != 0) << x;
+        line2 |= (unsigned)(pixel(x, 2) != 0) << x;
+    }
+    CHECK(line1 == ((1u << 6) | (1u << 7) | (1u << 8)),
+          "second line of a row rounds towards the next row");
+    CHECK(line2 == ((1u << 7) | (1u << 8) | (1u << 9)),
+          "first line of a row rounds towards the previous row");
+}
 
 /* A frame log for MODE 0 timing (2 MHz character clock, 128 cycles a line)
  * with registers as bitmap_setup left them, five character rows of eight
@@ -640,6 +668,7 @@ int main(void)
     test_teletext_background();
     test_teletext_mosaic();
     test_teletext_double_height();
+    test_teletext_rounding();
     test_log_matches_field();
     test_log_palette_split();
     test_log_mode_split();

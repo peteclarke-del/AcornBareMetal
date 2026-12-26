@@ -268,7 +268,9 @@ teletext picture is replayed row by row with the SAA5050 state carried across
 the character spans of each line, so a CRTC change inside it applies where it
 happens; a picture that switches between teletext and bitmap uses the
 whole-field renderer. Teletext flash follows the SAA5050's six bit counter:
-text is hidden for 16 fields of 64.
+text is hidden for 16 fields of 64. The glyph rounding was compared dot for
+dot with beebjit's smoothed glyphs for all 96 characters of the font ROM and
+matches; the glyph sits in columns 1 to 5 of its cell, as in b-em and beebjit.
 
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
