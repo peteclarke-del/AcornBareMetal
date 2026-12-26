@@ -509,12 +509,14 @@ added to the name; the real card's battery is unconfirmed.
   character, so its keys can differ from the labels. Any key closes it and is not
   passed to the machine. The machine keeps running; the picture under the
   overlay is not redrawn until it closes.
-- The boot screen is a text-art owl with one status line under it, shown
+- The boot screen is an owl with one status line under it, shown
   from the moment the screen starts until the machine runs, and for at least
   four seconds so a display has time to lock on. Console text
   while it is up (the board line, reading settings, building the machine,
   loading discs) replaces the status line. A card with no live machine, and
-  any error that stops the boot, still get the plain text console.
+  any error that stops the boot, still get the plain text console. The owl
+  is `src/frontend/owl.txt`, drawn in the shade characters ░ ▒ ▓ █; edit it
+  and run `make owl` to change the picture.
 - Notices are the short messages about a remote viewer or control client
   arriving or leaving, discs and the MMC card being saved, the network
   coming up, and the like. Each belongs to a kind, and the Notices page under

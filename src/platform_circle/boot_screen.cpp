@@ -98,6 +98,16 @@ static void draw_status(const char *text)
     }
 }
 
+/* An ink at shade quarters of its brightness. */
+static uint32_t shade(uint32_t rgb, unsigned quarters)
+{
+    uint32_t r = ((rgb >> 16) & 0xFFu) * quarters / BBC_OWL_SHADES;
+    uint32_t g = ((rgb >> 8) & 0xFFu) * quarters / BBC_OWL_SHADES;
+    uint32_t b = (rgb & 0xFFu) * quarters / BBC_OWL_SHADES;
+
+    return (r << 16) | (g << 8) | b;
+}
+
 void bbc_boot_show(CScreenDevice *screen)
 {
     CBcmFrameBuffer *fb = screen != nullptr ? screen->GetFrameBuffer() : nullptr;
@@ -106,7 +116,10 @@ void bbc_boot_show(CScreenDevice *screen)
     unsigned height;
     unsigned cw = s_font.GetCharWidth();
     unsigned ch = s_font.GetCharHeight();
-    unsigned rows = BBC_OWL_HEIGHT + STATUS_GAP + 1;
+    unsigned owl_w = (unsigned)bbc_owl_width();
+    unsigned owl_h = (unsigned)bbc_owl_height();
+    unsigned status = (STATUS_GAP + 1u) * ch;
+    unsigned cell; /* an owl cell is this wide and twice as tall */
 
     if (fb == nullptr) {
         return;
@@ -114,30 +127,31 @@ void bbc_boot_show(CScreenDevice *screen)
     depth = fb->GetDepth();
     width = fb->GetWidth();
     height = fb->GetHeight();
-    if ((depth != 16u && depth != 32u) || width < BBC_OWL_WIDTH * cw ||
-        height < rows * ch) {
+    if ((depth != 16u && depth != 32u) || width < cw || height <= status) {
+        return;
+    }
+    cell = width / owl_w;
+    if ((height - status) / (2u * owl_h) < cell) {
+        cell = (height - status) / (2u * owl_h);
+    }
+    if (cell < 2u) {
         return;
     }
     s_fb = fb;
-    s_scale = width / (BBC_OWL_WIDTH * cw);
-    if (height / (rows * ch) < s_scale) {
-        s_scale = height / (rows * ch);
-    }
-    if (s_scale > 3u) {
-        s_scale = 3u;
-    }
-    s_cols = width / (cw * s_scale);
-    s_x0 = (width - BBC_OWL_WIDTH * cw * s_scale) / 2u;
-    s_y0 = (height - rows * ch * s_scale) / 2u;
-    s_status_y = s_y0 + (BBC_OWL_HEIGHT + STATUS_GAP) * ch * s_scale;
+    s_scale = 1u;
+    s_cols = width / cw;
+    s_x0 = (width - owl_w * cell) / 2u;
+    s_y0 = (height - owl_h * 2u * cell - status) / 2u;
+    s_status_y = s_y0 + owl_h * 2u * cell + STATUS_GAP * ch;
     fill(0, 0, width, height, pack(0u, depth));
-    for (int row = 0; row < BBC_OWL_HEIGHT; row++) {
+    for (int row = 0; row < (int)owl_h; row++) {
         const char *line = bbc_owl_line(row);
 
-        for (int col = 0; col < BBC_OWL_WIDTH; col++) {
-            if (line[col] != ' ') {
-                put_char(s_x0, s_y0, (unsigned)col, (unsigned)row, line[col],
-                         pack(INK_OWL, depth));
+        for (int col = 0; col < (int)owl_w; col++) {
+            if (line[col] >= '1' && line[col] <= '0' + BBC_OWL_SHADES) {
+                fill(s_x0 + (unsigned)col * cell,
+                     s_y0 + (unsigned)row * 2u * cell, cell, 2u * cell,
+                     pack(shade(INK_OWL, (unsigned)(line[col] - '0')), depth));
             }
         }
     }
