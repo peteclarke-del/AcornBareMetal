@@ -1205,6 +1205,55 @@ static void test_firstbyte(void)
     CHECK(bbc_config_expansions(e) == 0u);
 }
 
+static void test_joystick(void)
+{
+    static const char ini[] =
+        "[joystick]\n"
+        "joy1 = pad2\n"
+        "joy2 = KEYS\n"
+        "source = dpad\n"
+        "deadzone = 30\n"
+        "invert_y1 = on\n"
+        "invert_x2 = 1\n"
+        "fire1 = x\n"
+        "fire2 = none\n"
+        "keys = w, s, a, d, space, lshift\n";
+    bbc_config_t a;
+    bbc_config_t b;
+    char text[8192];
+    int n;
+
+    bbc_config_defaults(&a);
+    CHECK(a.joy.port[0] == BBC_JOY_PORT_AUTO && a.joy.map.deadzone == 15u);
+    CHECK(a.joy.map.source == BBC_JOY_SRC_BOTH &&
+          a.joy.map.fire1 == BBC_PAD_A && a.joy.map.fire2 == BBC_PAD_B);
+    CHECK(a.joy.keys.up == 0x52 && a.joy.keys.fire == 0xE4);
+    CHECK(bbc_config_parse(&a, ini, sizeof(ini) - 1u) == 0);
+    CHECK(a.joy.port[0] == BBC_JOY_PORT_PAD2 &&
+          a.joy.port[1] == BBC_JOY_PORT_KEYS);
+    CHECK(a.joy.map.source == BBC_JOY_SRC_DPAD && a.joy.map.deadzone == 30u);
+    CHECK(a.joy.map.invert_y[0] == 1 && a.joy.map.invert_x[1] == 1 &&
+          a.joy.map.invert_x[0] == 0 && a.joy.map.invert_y[1] == 0);
+    CHECK(a.joy.map.fire1 == BBC_PAD_X && a.joy.map.fire2 == -1);
+    CHECK(a.joy.keys.up == 0x1A && a.joy.keys.down == 0x16 &&
+          a.joy.keys.left == 0x04 && a.joy.keys.right == 0x07 &&
+          a.joy.keys.fire == 0x2C && a.joy.keys.fire2 == 0xE1);
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(n > 0);
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK(memcmp(&a.joy, &b.joy, sizeof(a.joy)) == 0);
+
+    /* Bad values are counted and leave the setting alone. */
+    CHECK(bbc_config_parse(&b, "[joystick]\ndeadzone = 51\n", 25) == 1);
+    CHECK(b.joy.map.deadzone == 30u);
+    CHECK(bbc_config_parse(&b, "[joystick]\njoy1 = pad3\nsource = x\n", 34) == 2);
+    CHECK(bbc_config_parse(&b, "[joystick]\nfire1 = nope\nkeys = a,b\n", 35) == 2);
+    CHECK(bbc_config_parse(&b, "[joystick]\nkeys = a,b,c,d,e,f,g\n", 31) == 1);
+    CHECK(bbc_config_parse(&b, "[joystick]\nunknown = 1\n", 23) == 1);
+    CHECK(b.joy.port[0] == BBC_JOY_PORT_PAD2 && b.joy.keys.up == 0x1A);
+}
+
 int main(void)
 {
     test_harddisc();
@@ -1230,6 +1279,7 @@ int main(void)
     test_disc_kind();
     test_build();
     test_firstbyte();
+    test_joystick();
     if (failures != 0) {
         printf("config: %d failures\n", failures);
         return 1;

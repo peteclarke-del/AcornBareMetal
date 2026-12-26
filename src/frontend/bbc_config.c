@@ -59,6 +59,8 @@ void bbc_config_defaults(bbc_config_t *config)
     config->net.remote = 1;
     config->net.wait_timeout = BBC_CONFIG_NET_WAIT_DEFAULT;
     bbc_notice_defaults(&config->notice);
+    bbc_joy_config_defaults(&config->joy.map);
+    bbc_joy_keys_defaults(&config->joy.keys);
     memcpy(config->net.hostname, "acorn", sizeof("acorn")); /* a path setter would write past the field */
     set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
     set_standard(b->system_rom, "OS12.ROM");
@@ -323,6 +325,147 @@ static int parse_remote(const char *value, int *out)
         return 0;
     }
     return parse_flag(value, out);
+}
+
+static const char *const k_joy_ports[] = {"auto", "off", "pad1", "pad2", "keys",
+                                           "remote"};
+static const char *const k_joy_sources[] = {"stick", "dpad", "both"};
+
+static int choose(const char *const *names, size_t n, const char *value)
+{
+    for (size_t i = 0; i < n; i++)
+    {
+        if (equal_nocase(value, names[i]))
+        {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* Six key names, comma separated: up, down, left, right, fire, fire 2. */
+static int joy_keys_setting(bbc_joy_keys_t *k, const char *value)
+{
+    uint8_t usage[6];
+    const char *p = value;
+
+    for (int i = 0; i < 6; i++)
+    {
+        char name[BBC_JOY_NAME_MAX + 1];
+        size_t n = 0;
+        unsigned u;
+
+        while (*p == ' ')
+        {
+            p++;
+        }
+        while (*p != '\0' && *p != ',' && *p != ' ')
+        {
+            if (n >= BBC_JOY_NAME_MAX)
+            {
+                return -1;
+            }
+            name[n++] = *p++;
+        }
+        name[n] = '\0';
+        while (*p == ' ')
+        {
+            p++;
+        }
+        u = bbc_joy_usage_find(name);
+        if (u == 0u || (i < 5 && *p != ',') || (i == 5 && *p != '\0'))
+        {
+            return -1;
+        }
+        usage[i] = (uint8_t)u;
+        p += i < 5 ? 1 : 0;
+    }
+    k->up = usage[0];
+    k->down = usage[1];
+    k->left = usage[2];
+    k->right = usage[3];
+    k->fire = usage[4];
+    k->fire2 = usage[5];
+    return 0;
+}
+
+static int joy_setting(bbc_config_joy_t *j, const char *key, const char *value)
+{
+    int v;
+
+    if (strcmp(key, "joy1") == 0 || strcmp(key, "joy2") == 0)
+    {
+        v = choose(k_joy_ports, sizeof(k_joy_ports) / sizeof(k_joy_ports[0]),
+                   value);
+        if (v < 0)
+        {
+            return -1;
+        }
+        j->port[key[3] - '1'] = (bbc_joy_port_src_t)v;
+        return 0;
+    }
+    if (strcmp(key, "source") == 0)
+    {
+        v = choose(k_joy_sources,
+                   sizeof(k_joy_sources) / sizeof(k_joy_sources[0]), value);
+        if (v < 0)
+        {
+            return -1;
+        }
+        j->map.source = (bbc_joy_source_t)v;
+        return 0;
+    }
+    if (strcmp(key, "deadzone") == 0)
+    {
+        unsigned n = 0;
+
+        if (*value == '\0')
+        {
+            return -1;
+        }
+        for (const char *c = value; *c != '\0'; c++)
+        {
+            if (*c < '0' || *c > '9' || n > 50u)
+            {
+                return -1;
+            }
+            n = n * 10u + (unsigned)(*c - '0');
+        }
+        if (n > 50u)
+        {
+            return -1;
+        }
+        j->map.deadzone = n;
+        return 0;
+    }
+    if (strncmp(key, "invert_", 7) == 0 && (key[7] == 'x' || key[7] == 'y') &&
+        (key[8] == '1' || key[8] == '2') && key[9] == '\0')
+    {
+        return parse_remote(value, key[7] == 'x' ? &j->map.invert_x[key[8] - '1']
+                                                 : &j->map.invert_y[key[8] - '1']);
+    }
+    if (strcmp(key, "fire1") == 0 || strcmp(key, "fire2") == 0)
+    {
+        int *button = key[4] == '1' ? &j->map.fire1 : &j->map.fire2;
+
+        if (equal_nocase(value, "none"))
+        {
+            *button = -1;
+            return 0;
+        }
+        v = bbc_joy_button_find(value);
+        if (v < 0)
+        {
+            return -1;
+        }
+        *button = v;
+        return 0;
+    }
+    if (strcmp(key, "keys") == 0)
+    {
+        return joy_keys_setting(&j->keys, value);
+    }
+    return -1;
 }
 
 static int valid_hostname(const char *name)
@@ -861,6 +1004,7 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
     bbc_config_model_t *section = NULL;
     bbc_model_t model = BBC_MODEL_B;
     int in_global = 1;
+    int in_joy = 0;
     int bad = 0;
 
     while (p < end)
@@ -886,6 +1030,7 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
 
             in_global = 0;
             section = NULL;
+            in_joy = 0;
             if (trimmed(first, line_end, key, sizeof(key)) != 0 ||
                 (n = strlen(key)) < 3 || key[n - 1] != ']')
             {
@@ -894,7 +1039,11 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
             else
             {
                 key[n - 1] = '\0';
-                if (bbc_config_model_from_id(key + 1, &model) == 0)
+                if (strcmp(key + 1, "joystick") == 0)
+                {
+                    in_joy = 1;
+                }
+                else if (bbc_config_model_from_id(key + 1, &model) == 0)
                 {
                     /* A section lists every filled slot. */
                     section = &config->model[model];
@@ -913,6 +1062,10 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
                  trimmed(eq + 1, line_end, value, sizeof(value)) != 0)
         {
             bad++;
+        }
+        else if (in_joy)
+        {
+            bad += joy_setting(&config->joy, key, value) != 0;
         }
         else if (in_global ? global_setting(config, key, value) != 0
                            : section == NULL ||
@@ -1217,6 +1370,43 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
                 m->slot[slot].kind == BBC_SLOT_RAM ? "ram"
                                                    : m->slot[slot].path);
         }
+    }
+    {
+        char num[16];
+        char name[BBC_JOY_NAME_MAX];
+        const bbc_config_joy_t *j = &config->joy;
+        const char *keys[6] = {NULL};
+        char list[6 * (BBC_JOY_NAME_MAX + 1) + 1];
+        const uint8_t usage[6] = {j->keys.up,   j->keys.down, j->keys.left,
+                                  j->keys.right, j->keys.fire, j->keys.fire2};
+
+        put(&t, "\n[joystick]%s%s\n", "", "");
+        put(&t, "joy1 = %s%s\n", k_joy_ports[j->port[0]], "");
+        put(&t, "joy2 = %s%s\n", k_joy_ports[j->port[1]], "");
+        put(&t, "source = %s%s\n", k_joy_sources[j->map.source], "");
+        (void)bbc_snprintf(num, sizeof(num), "%u", j->map.deadzone);
+        put(&t, "deadzone = %s%s\n", num, "");
+        put(&t, "invert_x1 = %s%s\n", j->map.invert_x[0] != 0 ? "on" : "off", "");
+        put(&t, "invert_y1 = %s%s\n", j->map.invert_y[0] != 0 ? "on" : "off", "");
+        put(&t, "invert_x2 = %s%s\n", j->map.invert_x[1] != 0 ? "on" : "off", "");
+        put(&t, "invert_y2 = %s%s\n", j->map.invert_y[1] != 0 ? "on" : "off", "");
+        put(&t, "fire1 = %s%s\n",
+            j->map.fire1 >= 0 ? bbc_joy_button_name(j->map.fire1) : "none", "");
+        put(&t, "fire2 = %s%s\n",
+            j->map.fire2 >= 0 ? bbc_joy_button_name(j->map.fire2) : "none", "");
+        list[0] = '\0';
+        for (int i = 0; i < 6; i++)
+        {
+            const char *n = bbc_joy_usage_name(usage[i], name);
+
+            keys[i] = n != NULL ? n : "up";
+            if (i > 0)
+            {
+                strcat(list, ",");
+            }
+            strcat(list, keys[i]);
+        }
+        put(&t, "keys = %s%s\n", list, "");
     }
     return t.overflow ? -1 : (int)t.len;
 }

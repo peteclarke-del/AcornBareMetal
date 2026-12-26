@@ -27,6 +27,27 @@ static void test_buttons(void)
     }
 }
 
+static void test_key_names(void)
+{
+    char buf[BBC_JOY_NAME_MAX];
+
+    CHECK(strcmp(bbc_joy_usage_name(0x04, buf), "a") == 0);
+    CHECK(strcmp(bbc_joy_usage_name(0x27, buf), "0") == 0);
+    CHECK(strcmp(bbc_joy_usage_name(0x45, buf), "f12") == 0);
+    CHECK(strcmp(bbc_joy_usage_name(0x3A, buf), "f1") == 0);
+    CHECK(bbc_joy_usage_name(0x01, buf) == NULL);
+    CHECK(bbc_joy_usage_find("RCtrl") == 0xE4);
+    CHECK(bbc_joy_usage_find("up") == 0x52 && bbc_joy_usage_find("z") == 0x1D);
+    CHECK(bbc_joy_usage_find("f10") == 0x43);
+    CHECK(bbc_joy_usage_find("nothing") == 0 && bbc_joy_usage_find("") == 0);
+    for (unsigned u = 1; u < 256u; u++)
+    {
+        const char *n = bbc_joy_usage_name(u, buf);
+
+        CHECK(n == NULL || bbc_joy_usage_find(n) == u);
+    }
+}
+
 static void test_dead_zone(void)
 {
     bbc_joy_config_t c;
@@ -139,6 +160,7 @@ static void test_keys(void)
 int main(void)
 {
     test_buttons();
+    test_key_names();
     test_dead_zone();
     test_sources();
     test_invert_and_fire();

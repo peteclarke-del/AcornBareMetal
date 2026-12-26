@@ -174,6 +174,7 @@ OBJS := \\
 	src/frontend/bbc_keymap.o \\
 	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_config.o \\
+	src/frontend/bbc_joy.o \\
 	src/frontend/bbc_wifi.o \\
 	src/frontend/bbc_board.o \\
 	src/frontend/bbc_host.o \\

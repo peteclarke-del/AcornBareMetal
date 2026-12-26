@@ -78,6 +78,14 @@ typedef struct
 
 void bbc_joy_keys_defaults(bbc_joy_keys_t *k);
 
+/* A USB usage as written in acorn.ini: a to z, 0 to 9, f1 to f12, the cursor
+ * keys, enter, esc, space and the modifiers (lctrl, rshift...). The name goes
+ * in buf, which holds BBC_JOY_NAME_MAX bytes; NULL for a key without one. */
+#define BBC_JOY_NAME_MAX 8
+const char *bbc_joy_usage_name(unsigned usage, char *buf);
+/* The usage a name stands for, or 0. */
+unsigned bbc_joy_usage_find(const char *name);
+
 /* The stick the keys held in a boot-protocol report make. */
 void bbc_joy_keys_stick(const bbc_joy_keys_t *k, const uint8_t keys[6],
                         uint8_t modifiers, joy_stick_t *out);

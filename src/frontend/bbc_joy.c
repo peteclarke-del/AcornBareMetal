@@ -131,6 +131,84 @@ static int held(const uint8_t keys[6], uint8_t modifiers, uint8_t usage)
     return 0;
 }
 
+static const struct
+{
+    uint8_t usage;
+    const char *name;
+} k_usage_names[] = {
+    {0x28, "enter"}, {0x29, "esc"},    {0x2A, "bksp"},   {0x2B, "tab"},
+    {0x2C, "space"}, {0x4F, "right"},  {0x50, "left"},   {0x51, "down"},
+    {0x52, "up"},    {0xE0, "lctrl"},  {0xE1, "lshift"}, {0xE2, "lalt"},
+    {0xE3, "lgui"},  {0xE4, "rctrl"},  {0xE5, "rshift"}, {0xE6, "ralt"},
+    {0xE7, "rgui"}};
+
+const char *bbc_joy_usage_name(unsigned usage, char *buf)
+{
+    if (usage >= 0x04u && usage <= 0x1Du)
+    {
+        buf[0] = (char)('a' + (usage - 0x04u));
+        buf[1] = '\0';
+        return buf;
+    }
+    if (usage >= 0x1Eu && usage <= 0x27u)
+    {
+        buf[0] = usage == 0x27u ? '0' : (char)('1' + (usage - 0x1Eu));
+        buf[1] = '\0';
+        return buf;
+    }
+    if (usage >= 0x3Au && usage <= 0x45u)
+    {
+        unsigned n = usage - 0x3Au + 1u;
+        size_t at = 0;
+
+        buf[at++] = 'f';
+        if (n >= 10u)
+        {
+            buf[at++] = (char)('0' + n / 10u);
+        }
+        buf[at++] = (char)('0' + n % 10u);
+        buf[at] = '\0';
+        return buf;
+    }
+    for (size_t i = 0; i < sizeof(k_usage_names) / sizeof(k_usage_names[0]);
+         i++)
+    {
+        if (k_usage_names[i].usage == usage)
+        {
+            return k_usage_names[i].name;
+        }
+    }
+    return NULL;
+}
+
+static int same_name(const char *a, const char *b)
+{
+    for (; *a != '\0' && *b != '\0'; a++, b++)
+    {
+        if ((*a | 0x20) != *b)
+        {
+            return 0;
+        }
+    }
+    return *a == *b;
+}
+
+unsigned bbc_joy_usage_find(const char *name)
+{
+    char buf[BBC_JOY_NAME_MAX];
+
+    for (unsigned u = 1; u < 256u; u++)
+    {
+        const char *n = bbc_joy_usage_name(u, buf);
+
+        if (n != NULL && same_name(name, n))
+        {
+            return u;
+        }
+    }
+    return 0;
+}
+
 /* Opposite keys together cancel. */
 static int16_t direction(int negative, int positive)
 {

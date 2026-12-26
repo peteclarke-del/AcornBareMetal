@@ -55,6 +55,7 @@
  * relative to the root of the card. Lines starting '#' or ';' are
  * comments. */
 
+#include "bbc_joy.h"
 #include "bbc_host.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
@@ -202,6 +203,26 @@ typedef struct
     char password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
 } bbc_config_control_t;
 
+/* Where a joystick port gets its stick. AUTO takes the control port's
+ * `joy` command when one has driven it, else the pads in plug order. */
+typedef enum
+{
+    BBC_JOY_PORT_AUTO,
+    BBC_JOY_PORT_OFF,
+    BBC_JOY_PORT_PAD1,
+    BBC_JOY_PORT_PAD2,
+    BBC_JOY_PORT_KEYS,
+    BBC_JOY_PORT_REMOTE
+} bbc_joy_port_src_t;
+
+/* The [joystick] section. */
+typedef struct
+{
+    bbc_joy_port_src_t port[2];
+    bbc_joy_config_t map;
+    bbc_joy_keys_t keys;
+} bbc_config_joy_t;
+
 typedef struct
 {
     bbc_model_t machine;
@@ -224,6 +245,7 @@ typedef struct
     bbc_notice_levels_t notice;
     bbc_config_net_t net;
     bbc_config_control_t control;
+    bbc_config_joy_t joy;
     /* Where the menu looks for ROM images first. */
     char rom_folder[BBC_CONFIG_PATH_MAX];
     bbc_config_model_t model[BBC_CONFIG_MODELS];
