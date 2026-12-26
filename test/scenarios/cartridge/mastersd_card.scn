@@ -1,0 +1,17 @@
+# MasterSD register sequence on the Master 128: IFJ set, SD card started, block 0 of the card read back through &FC80 and &FC81.
+id: cartridge.mastersd.card
+tags: cartridge, mastersd, mmc, master128
+model: master128
+requires: master128_system_rom, synthetic_mastersd_rom, synthetic_mmb
+timeout_fields: 1500
+profile: cart1=mastersd:synthetic_mastersd_rom
+run_in: both
+
+steps:
+  insert mmc synthetic_mmb
+  reset cold
+  run_until_text ">"
+  type "*MSD"
+  press RETURN
+  run_fields 300
+  expect_mem addr=0x70 bytes=0x01,0x01,0x00,0x00,0x55,0xAA,0x5A

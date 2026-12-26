@@ -23,6 +23,7 @@ relative to a fixture build folder that is added to the asset source folder:
 | `synthetic_elk_bank_probe_rom` | `roms/synthetic_elk_bank_probe_rom.rom` | 16384 | ROM |
 | `synthetic_aqr_rom` | `roms/synthetic_aqr_rom.rom` | 16384 | ROM |
 | `synthetic_elk_aqr_rom` | `roms/synthetic_elk_aqr_rom.rom` | 16384 | ROM |
+| `synthetic_mastersd_rom` | `roms/synthetic_mastersd_rom.rom` | 16384 | ROM |
 | `cartridge_help_rom_a` | `roms/cartridge_help_rom_a.rom` | 16384 | ROM |
 | `cartridge_help_rom_b` | `roms/cartridge_help_rom_b.rom` | 16384 | ROM |
 | `cartridge_help_rom_c` | `roms/cartridge_help_rom_c.rom` | 16384 | ROM |
@@ -497,6 +498,15 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
   `&8001` before the run.
 - The Electron image runs on the auto-boot call and on `*AQR`; the Master
   image runs on `*AQR` only.
+
+## 11c. `synthetic_mastersd_rom`
+
+- Title `MASTERSD`, type `&82`, for a Master with a MasterSD in slot 1. A stub
+  at `&0A00`, run on the auto-boot call and by `*MSD`, sets IFJ, starts the
+  SD card through `&FC80` and `&FC81` (CMD0, CMD8, ACMD41) and reads block 0.
+  `&70` to `&73` hold the answers to CMD0, CMD8, ACMD41 and CMD17, `&74` and
+  `&75` the last two bytes of the block (`&55`, `&AA`), `&76` is `&5A` when
+  finished.
 
 ## 11b. `synthetic_bank_probe_rom` and `synthetic_elk_bank_probe_rom`
 

@@ -2452,6 +2452,120 @@ def build_bank_probe_rom(romsel: int) -> bytes:
     return stub_service_rom("BANK PROBE", stub, "PROBE")
 
 
+def build_mastersd_rom() -> bytes:
+    """Service ROM whose *MSD command drives the MasterSD registers the way
+    its driver does: IFJ set through ACCCON, a byte started by a write to
+    &FC80, &FC81 polled until it reads 0, then &FC80 read back. It starts the
+    SD card (CMD0, CMD8, ACMD41) and reads block 0. Results: &70 CMD0 answer,
+    &71 CMD8 answer, &72 ACMD41 answer, &73 CMD17 answer, &74/&75 the last two
+    bytes of the block, &76 is &5A when finished. Also runs on auto-boot."""
+    stub_source = (
+        "    LDA #$20\n"
+        "    STA $FE34\n"
+        "    LDA #1\n"
+        "    STA $FC81\n"
+        "    LDA #0\n"
+        "    LDX #$0B\n"
+        "clear:\n"
+        "    STA $70,X\n"
+        "    DEX\n"
+        "    BPL clear\n"
+        "    LDY #10\n"
+        "idle:\n"
+        "    LDA #$FF\n"
+        "    JSR xfer\n"
+        "    DEY\n"
+        "    BNE idle\n"
+        "    LDX #0\n"
+        "    JSR send\n"
+        "    STA $70\n"
+        "    LDX #6\n"
+        "    JSR send\n"
+        "    STA $71\n"
+        "    LDY #4\n"
+        "r7:\n"
+        "    LDA #$FF\n"
+        "    JSR xfer\n"
+        "    DEY\n"
+        "    BNE r7\n"
+        "init:\n"
+        "    LDX #12\n"
+        "    JSR send\n"
+        "    LDX #18\n"
+        "    JSR send\n"
+        "    STA $72\n"
+        "    BEQ ready\n"
+        "    INC $7A\n"
+        "    BNE init\n"
+        "ready:\n"
+        "    LDX #24\n"
+        "    JSR send\n"
+        "    STA $73\n"
+        "token:\n"
+        "    LDA #$FF\n"
+        "    JSR xfer\n"
+        "    CMP #$FE\n"
+        "    BEQ block\n"
+        "    INC $7B\n"
+        "    BNE token\n"
+        "block:\n"
+        "    LDA #2\n"
+        "    STA $7C\n"
+        "    LDY #0\n"
+        "byte:\n"
+        "    LDA #$FF\n"
+        "    JSR xfer\n"
+        "    LDX $75\n"
+        "    STX $74\n"
+        "    STA $75\n"
+        "    INY\n"
+        "    BNE byte\n"
+        "    DEC $7C\n"
+        "    BNE byte\n"
+        "    LDA #0\n"
+        "    STA $FE34\n"
+        "    LDA #$5A\n"
+        "    STA $76\n"
+        "    RTS\n"
+        "xfer:\n"
+        "    STA $FC80\n"
+        "wait:\n"
+        "    LDA $FC81\n"
+        "    BNE wait\n"
+        "    LDA $FC80\n"
+        "    RTS\n"
+        # send: the six command bytes at cmds+X, then the first answer.
+        "send:\n"
+        "    LDY #6\n"
+        "out:\n"
+        "    LDA cmds,X\n"
+        "    JSR xfer\n"
+        "    INX\n"
+        "    DEY\n"
+        "    BNE out\n"
+        "    LDY #16\n"
+        "answer:\n"
+        "    LDA #$FF\n"
+        "    JSR xfer\n"
+        "    CMP #$FF\n"
+        "    BNE got\n"
+        "    DEY\n"
+        "    BNE answer\n"
+        "got:\n"
+        "    RTS\n"
+        "cmds:\n"
+        "    .byte $40,0,0,0,0,$95\n"
+        "    .byte $48,0,0,1,$AA,$87\n"
+        "    .byte $77,0,0,0,0,$65\n"
+        "    .byte $69,$40,0,0,0,$77\n"
+        "    .byte $51,0,0,0,0,$55\n"
+    )
+    stub = Assembler(0x0A00).assemble(stub_source, "mastersd")
+    if len(stub) > 256:
+        raise AsmError(f"MasterSD stub is {len(stub)} bytes")
+    return stub_service_rom("MASTERSD", stub, "MSD")
+
+
 # ---------------------------------------------------------------------------
 # ROM 9: cartridge_pair_32k_rom
 
@@ -3535,6 +3649,7 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "synthetic_elk_ram_rom": build_elk_ram_rom,
         "synthetic_bank_probe_rom": lambda: build_bank_probe_rom(0xFE30),
         "synthetic_elk_bank_probe_rom": lambda: build_bank_probe_rom(0xFE05),
+        "synthetic_mastersd_rom": build_mastersd_rom,
         "synthetic_aqr_rom": lambda: build_aqr_rom(0xFE30, 0, True),
         "synthetic_elk_aqr_rom": lambda: build_aqr_rom(0xFE05, 2, False),
         "cartridge_help_rom_a": lambda: build_help_rom("CART-S0-OK"),
