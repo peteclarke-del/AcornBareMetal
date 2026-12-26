@@ -18,6 +18,11 @@
  *   control_password = at-least-8
  *   control_open = off  (on accepts no password)
  *   control_firmware = off
+ *   fan_pin = off       (or a BCM GPIO number: 4 5 6 12 13 14 16 17 20 to 27,
+ *                        45 on a Pi 5; 14 takes over the serial log)
+ *   fan_on = 60         (degrees C, the fan starts at or above)
+ *   fan_off = 50        (degrees C, the fan stops at or below; under fan_on)
+ *   fan_active = high   (or low: the level that runs the fan)
  *   hostname = acorn
  *   link = auto        (or ethernet, wifi)
  *   ip = 192.168.0.7
@@ -58,6 +63,7 @@
  * comments. */
 
 #include "bbc_joy.h"
+#include "bbc_fan.h"
 #include "bbc_host.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
@@ -255,6 +261,8 @@ typedef struct
     bbc_config_net_t net;
     bbc_config_control_t control;
     bbc_config_joy_t joy;
+    /* The cooling fan. */
+    bbc_fan_settings_t fan;
     /* Where the menu looks for ROM images first. */
     char rom_folder[BBC_CONFIG_PATH_MAX];
     bbc_config_model_t model[BBC_CONFIG_MODELS];

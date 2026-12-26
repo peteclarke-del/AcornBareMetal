@@ -324,6 +324,46 @@ static int parse_text(bbc_config_t *c, const char *ini)
     return bbc_config_parse(c, ini, strlen(ini));
 }
 
+static void test_fan(void)
+{
+    bbc_config_t a, b;
+    char text[8192];
+
+    bbc_config_defaults(&a);
+    CHECK(a.fan.pin == BBC_FAN_NO_PIN && a.fan.on_c == 60 && a.fan.off_c == 50 &&
+          a.fan.active_high);
+    (void)bbc_config_format(&a, text, sizeof(text));
+    CHECK(strstr(text, "fan_") == NULL);
+
+    b = a;
+    CHECK(parse_text(&b, "fan_pin = 14\nfan_on = 65\nfan_off = 55\n"
+                         "fan_active = Low\n") == 0 &&
+          b.fan.pin == 14 && b.fan.on_c == 65 && b.fan.off_c == 55 &&
+          !b.fan.active_high);
+    (void)bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "fan_pin = 14") != NULL && strstr(text, "fan_on = 65") != NULL &&
+          strstr(text, "fan_off = 55") != NULL && strstr(text, "fan_active = low") != NULL);
+    a = b;
+    CHECK(parse_text(&a, "fan_pin = off\n") == 0 && a.fan.pin == BBC_FAN_NO_PIN);
+
+    /* The pair may come in either order. */
+    b = a;
+    CHECK(parse_text(&b, "fan_off = 40\nfan_on = 45\n") == 0 &&
+          b.fan.on_c == 45 && b.fan.off_c == 40);
+    /* Pins nothing can use, and values that are not numbers, are refused. */
+    b = a;
+    CHECK(parse_text(&b, "fan_pin = 2\n") == 1 && b.fan.pin == BBC_FAN_NO_PIN);
+    CHECK(parse_text(&b, "fan_pin = 15\n") == 1 && b.fan.pin == BBC_FAN_NO_PIN);
+    CHECK(parse_text(&b, "fan_pin = x\n") == 1);
+    CHECK(parse_text(&b, "fan_pin = 45\n") == 0 && b.fan.pin == 45);
+    CHECK(parse_text(&b, "fan_active = up\n") == 1);
+    CHECK(parse_text(&b, "fan_on = hot\n") == 1 && b.fan.on_c == 65);
+    CHECK(parse_text(&b, "fan_on = 120\n") == 1 && b.fan.on_c == 65);
+    /* An off point at or above the on point puts both back to the defaults. */
+    CHECK(parse_text(&b, "fan_on = 50\nfan_off = 50\n") == 1 &&
+          b.fan.on_c == 60 && b.fan.off_c == 50);
+}
+
 static void test_ram(void)
 {
     bbc_config_t c;
@@ -1283,6 +1323,7 @@ int main(void)
     test_harddisc();
     test_net();
     test_ram();
+    test_fan();
     test_nvram_build();
     test_cart_build();
     test_master_cart_build();

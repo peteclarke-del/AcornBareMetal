@@ -58,6 +58,7 @@ void bbc_config_defaults(bbc_config_t *config)
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
     config->net.remote = 1;
+    bbc_fan_defaults(&config->fan);
     config->net.wait_timeout = BBC_CONFIG_NET_WAIT_DEFAULT;
     bbc_notice_defaults(&config->notice);
     bbc_joy_config_defaults(&config->joy.map);
@@ -544,6 +545,91 @@ static int control_setting(bbc_config_control_t *c, const char *key,
     return 1;
 }
 
+static int parse_number(const char *value, unsigned max, unsigned *out)
+{
+    unsigned n = 0;
+
+    if (*value == '\0')
+    {
+        return -1;
+    }
+    for (const char *c = value; *c != '\0'; c++)
+    {
+        if (*c < '0' || *c > '9' || n > max)
+        {
+            return -1;
+        }
+        n = n * 10u + (unsigned)(*c - '0');
+    }
+    if (n > max)
+    {
+        return -1;
+    }
+    *out = n;
+    return 0;
+}
+
+/* The pin is checked for the board when the fan is started. */
+static int fan_setting(bbc_fan_settings_t *f, const char *key,
+                       const char *value)
+{
+    unsigned n;
+
+    if (strcmp(key, "fan_pin") == 0)
+    {
+        if (equal_nocase(value, "off"))
+        {
+            f->pin = BBC_FAN_NO_PIN;
+            return 0;
+        }
+        if (parse_number(value, 99, &n) != 0 ||
+            (bbc_fan_pin_refusal((int)n, 0) != NULL &&
+             bbc_fan_pin_refusal((int)n, 1) != NULL))
+        {
+            return -1;
+        }
+        f->pin = (int)n;
+        return 0;
+    }
+    if (strcmp(key, "fan_on") == 0 || strcmp(key, "fan_off") == 0)
+    {
+        unsigned on = f->on_c;
+        unsigned off = f->off_c;
+
+        if (parse_number(value, 200, &n) != 0)
+        {
+            return -1;
+        }
+        if (strcmp(key, "fan_on") == 0)
+        {
+            on = n;
+        }
+        else
+        {
+            off = n;
+        }
+        /* One line at a time, so a pair may arrive in either order: only
+         * the range is checked here and bbc_config_fan_fix settles the pair. */
+        if (on > BBC_FAN_TEMP_MAX || off < BBC_FAN_TEMP_MIN)
+        {
+            return -1;
+        }
+        f->on_c = on;
+        f->off_c = off;
+        return 0;
+    }
+    if (strcmp(key, "fan_active") == 0)
+    {
+        if (equal_nocase(value, "high") || equal_nocase(value, "low"))
+        {
+            f->active_high = equal_nocase(value, "high");
+            return 0;
+        }
+        return -1;
+    }
+    return 1;
+}
+
 static int net_setting(bbc_config_net_t *net, const char *key,
                        const char *value)
 {
@@ -761,6 +847,14 @@ static int global_setting(bbc_config_t *config, const char *key,
             return -1;
         }
         return 0;
+    }
+    {
+        int r = fan_setting(&config->fan, key, value);
+
+        if (r <= 0)
+        {
+            return r;
+        }
     }
     {
         int r = control_setting(&config->control, key, value);
@@ -1109,6 +1203,12 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
         }
         p = eol != NULL ? eol + 1 : end;
     }
+    if (!bbc_fan_temps_ok(config->fan.on_c, config->fan.off_c))
+    {
+        config->fan.on_c = BBC_FAN_ON_DEFAULT;
+        config->fan.off_c = BBC_FAN_OFF_DEFAULT;
+        bad++;
+    }
     return bad;
 }
 
@@ -1239,6 +1339,21 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     if (config->net.password[0] != '\0')
     {
         put(&t, "remote_password = %s%s\n", config->net.password, "");
+    }
+    if (config->fan.pin != BBC_FAN_NO_PIN)
+    {
+        char num[8];
+
+        (void)bbc_snprintf(num, sizeof(num), "%d", config->fan.pin);
+        put(&t, "fan_pin = %s%s\n", num, "");
+        (void)bbc_snprintf(num, sizeof(num), "%u", config->fan.on_c);
+        put(&t, "fan_on = %s%s\n", num, "");
+        (void)bbc_snprintf(num, sizeof(num), "%u", config->fan.off_c);
+        put(&t, "fan_off = %s%s\n", num, "");
+        if (!config->fan.active_high)
+        {
+            put(&t, "fan_active = low%s%s\n", "", "");
+        }
     }
     if (config->control.on || config->control.password[0] != '\0')
     {

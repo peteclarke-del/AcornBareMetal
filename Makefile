@@ -28,6 +28,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_config.c \
 	src/frontend/bbc_joy.c \
 	src/frontend/bbc_speed.c \
+	src/frontend/bbc_fan.c \
 	src/frontend/bbc_romscan.c \
 	src/frontend/bbc_notice.c \
 	src/frontend/bbc_board.c \
@@ -370,9 +371,9 @@ $(BOARD_TEST_BIN): test/frontend/board_test.c src/frontend/bbc_board.c src/front
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)
 
-$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_config.c src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_addon.c src/frontend/bbc_addon.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_addon.c src/frontend/bbc_addon.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)
@@ -445,9 +446,9 @@ $(DEBUG_TEST_BIN): test/emulator/shared/acorn_debug_test.c $(MACHINE_SOURCES) $(
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)
 
-$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_cost.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_cost.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 des: $(DES_TEST_BIN)
 	$(DES_TEST_BIN)
@@ -469,7 +470,7 @@ $(RFB_HOST_SERVER): test/frontend/rfb_host_server.c $(RFB_SOURCES) $(RFB_HEADERS
 
 $(CTL_HOST_SERVER): test/frontend/ctl_host_server.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h test/frontend/ctl_host_media.c test/frontend/ctl_host_card.c test/frontend/ctl_host_card.h test/frontend/ctl_host_media.h src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h src/frontend/ctl_bmp.h src/frontend/ctl_session.h $(MACHINE_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c test/frontend/ctl_host_card.c test/frontend/ctl_host_media.c src/frontend/bbc_config.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_session.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c test/frontend/ctl_host_card.c test/frontend/ctl_host_media.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_session.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
