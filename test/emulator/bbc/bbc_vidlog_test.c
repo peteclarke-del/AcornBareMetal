@@ -152,12 +152,45 @@ static void test_vsync(void)
     free(m);
 }
 
+/* R0 to R11 are write only and read as 0; R12 to R15 read back; the light pen
+ * latch R16 and R17 reads 0 with no pen strobe. */
+static void test_crtc_reads(bbc_model_t model)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    bbc_machine_t *m = run(model, code, sizeof(code));
+    unsigned reg;
+
+    for (reg = 0; reg < 18; reg++)
+    {
+        crtc_set(m, reg, (uint8_t)(0x31 + reg));
+    }
+    for (reg = 0; reg < 18; reg++)
+    {
+        uint8_t got;
+
+        m->crtc_address = (uint8_t)reg;
+        got = model == BBC_MODEL_MASTER128 ? bbc_master_sheila_read(m, 0xFE01)
+                                           : mem_read(m, 0xFE01);
+        if (reg < 12 || reg > 15)
+        {
+            CHECK(got == 0);
+        }
+        else
+        {
+            CHECK(got == (uint8_t)((0x31 + reg) & (reg == 12 || reg == 14 ? 0x3F : 0xFF)));
+        }
+    }
+    free(m);
+}
+
 int main(void)
 {
     test_events(BBC_MODEL_B);
     test_events(BBC_MODEL_MASTER128);
     test_frame_swap();
     test_vsync();
+    test_crtc_reads(BBC_MODEL_B);
+    test_crtc_reads(BBC_MODEL_MASTER128);
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

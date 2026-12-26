@@ -257,6 +257,10 @@ width, flash), screen wrap and the display bank take effect in the span after
 the write. CRTC writes go to the counters, so R12 and R13 are taken at the
 start of the next CRTC frame as on the part, and a frame cut short by R4
 (vertical rupture) starts a second screen part way down the picture. The
+display delay (R8 bits 5:4) shifts the picture right by whole characters, and
+interlace sync and video draws the even or odd rasters by field. R0 to R11
+read back as 0 and R12 to R15 as written, as on the part; R16 and R17, the
+light pen latch, read 0 because nothing strobes the pen input. The
 picture keeps the width it started with; lines with fewer characters are
 padded with black. Display memory is read when the picture is drawn, so a CPU
 write to screen RAM during the picture is not placed on the beam. Teletext

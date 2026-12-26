@@ -461,6 +461,49 @@ static void test_log_display_end(void)
     CHECK(frame.height == 8, "one row shown");
 }
 
+/* Display skew of one character (R8 bits 5:4) delays the picture by one
+ * character clock: the first character is black. */
+static void test_log_skew(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    rupture_setup();
+    crtc[8] = 0x10;
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "skew replays");
+    CHECK(pixel(0, 0) == 0 && pixel(7, 0) == 0, "first character is blank");
+    CHECK(pixel(8, 0) == 7 && pixel(639, 0) == 7, "picture starts one character in");
+}
+
+/* Interlace sync and video: each character row has four lines per field and
+ * the field picks the even or odd rasters of the eight in memory. Memory has
+ * white only in raster 0 of each character. */
+static void test_log_interlace(void)
+{
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    rupture_setup();
+    memset(ram, 0, sizeof(ram));
+    for (unsigned i = 0; i < 0x500; i += 8) {
+        ram[i] = 0xFF;
+    }
+    crtc[8] = 0x03;
+    s = state(0x9Cu);
+    l = log_start(0x9Cu);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "even field replays");
+    CHECK(frame.height == 8, "two rows of four lines");
+    CHECK(pixel(0, 0) == 7 && pixel(0, 1) == 0 && pixel(0, 3) == 0,
+          "even field shows raster 0 first");
+    CHECK(pixel(0, 4) == 7, "and again on the next row");
+    l = log_start(0x9Cu);
+    l->model.odd_field = 1;
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "odd field replays");
+    CHECK(pixel(0, 0) == 0 && pixel(0, 4) == 0, "odd field shows raster 1 first");
+}
+
 int main(void)
 {
     test_mode0_pixels();
@@ -478,6 +521,8 @@ int main(void)
     test_log_rupture();
     test_log_start_latch();
     test_log_display_end();
+    test_log_skew();
+    test_log_interlace();
     if (failures != 0) {
         printf("%d video check(s) failed\n", failures);
         return 1;

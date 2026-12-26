@@ -456,6 +456,7 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
 typedef struct {
     bbc_video_state_t s;
     bitmap_mode_t md;
+    unsigned skew;      /* characters the display is delayed by (R8 bits 5:4) */
     bbc_frame_t *f;
     unsigned width;
     unsigned x;         /* pixel column the next character starts at */
@@ -470,6 +471,9 @@ static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
     unsigned chars = r->s.crtc[1];
     unsigned count;
 
+    if (r->skew == 3u) {
+        return;
+    }
     if (upto > chars) {
         upto = chars;
     }
@@ -484,9 +488,15 @@ static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
         unsigned cursor_ma = ((unsigned)(r->s.crtc[14] & 0x3Fu) << 8) |
                              r->s.crtc[15];
 
+        /* With interlace sync and video a field carries every other raster,
+         * the odd field the odd ones. */
+        unsigned ra = bbc_crtc_interlace_video(c)
+                          ? ((c->sc & 3u) << 1) | c->odd_field
+                          : c->sc;
+
         bitmap_span(&r->s, &r->md, r->f->pixels + (size_t)y * r->width + r->x,
-                    c->ma_row, c->sc, r->shown, count, cursor_ma,
-                    cursor_on_raster(&r->s, c->sc));
+                    c->ma_row, ra, r->shown, count, cursor_ma,
+                    cursor_on_raster(&r->s, ra));
     }
     r->x += (upto - r->shown) * r->md.char_px;
     r->shown = upto;
@@ -570,7 +580,8 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
         uint64_t end = start + bbc_crtc_line_cycles(&c);
         int show = c.vdispen != 0u && y < BBC_VIDEO_MAX_HEIGHT;
 
-        r.x = 0;
+        r.skew = (r.s.crtc[8] >> 4) & 3u;
+        r.x = r.skew < 3u ? r.skew * r.md.char_px : 0u;
         r.shown = 0;
         if (show) {
             memset(frame->pixels + (size_t)y * r.width, 0, r.width);

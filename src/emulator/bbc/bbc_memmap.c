@@ -10,7 +10,7 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     }
     if (addr == 0xFE01u)
     {
-        return m->crtc[m->crtc_address & 0x1Fu];
+        return bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
     }
     if (addr >= 0xFE08u && addr <= 0xFE0Fu)
     {
@@ -72,7 +72,7 @@ static uint8_t master_sheila_peek(const bbc_machine_t *m, uint16_t addr)
     }
     if (addr == 0xFE01u)
     {
-        return m->crtc[m->crtc_address & 0x1Fu];
+        return bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
     }
     if (addr >= 0xFE08u && addr <= 0xFE0Fu)
     {
@@ -138,7 +138,7 @@ uint8_t bbc_peek_io(const bbc_machine_t *m, uint16_t addr)
         if (addr < 0xFE08u)
         {
             return (addr & 1u) == 0u ? m->crtc_address
-                                     : m->crtc[m->crtc_address & 0x1Fu];
+                                     : bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
         }
         return addr < 0xFE10u ? bbc_acia_peek(m, addr) : 0xFEu;
     case 0xFE80u:

@@ -658,8 +658,9 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
     case 0xFE00u:
         if (addr < 0xFE08u)
         {
-            return (addr & 1u) == 0u ? m->crtc_address
-                                     : m->crtc[m->crtc_address & 0x1Fu];
+            return (addr & 1u) == 0u
+                       ? m->crtc_address
+                       : bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
         }
         return addr < 0xFE10u ? bbc_acia_read(m, addr) : 0xFEu;
     case 0xFE80u:
