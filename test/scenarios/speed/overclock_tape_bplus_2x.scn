@@ -1,0 +1,20 @@
+# With the CPU at 2x: Load and run a BASIC program from a gzip UEF tape
+id: speed.overclock.tape.bplus.2x
+tags: speed, overclock, storage
+model: bplus
+requires: bplus_system_rom, tape_hello_gz_uef
+timeout_fields: 1600
+profile: overclock=2
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE"
+  press RETURN
+  insert tape tape_hello_gz_uef
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"

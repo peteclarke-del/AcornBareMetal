@@ -1,0 +1,32 @@
+# With the CPU at 4x: Save a BASIC program to a blank DFS disc through the B+ WD1770 at &FE80
+# then load it back after a cold reset.
+id: speed.overclock.disc.bplus.4x
+tags: speed, overclock, storage
+model: bplus
+requires: bplus_system_rom, bplus_dfs_rom, dfs_blank_80t_disc
+timeout_fields: 600
+profile: slots=14:bplus_dfs_rom overclock=4
+run_in: host
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  type "10 PRINT \"BPLUS DISC\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "BPLUS DISC"
+  expect_text "BPLUS DISC"

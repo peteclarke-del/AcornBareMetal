@@ -1,0 +1,20 @@
+# With the CPU at 4x: Load and run a BASIC program from a 300 baud UEF tape
+id: speed.overclock.tape.master.4x
+tags: speed, overclock, storage
+model: master128
+requires: master128_system_rom, tape_hello_300_uef
+timeout_fields: 1600
+profile: overclock=4
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE3"
+  press RETURN
+  insert tape tape_hello_300_uef
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"

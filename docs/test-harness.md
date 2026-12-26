@@ -607,6 +607,17 @@ whole set with `make scenarios`; reports go to `build/scenarios-host.json` and
 | `video.bplus.shadow_mode` | `test/scenarios/video/bplus_shadow.scn` | `bplus_system_rom` | `MODE 135` on the B+ leaves `HIMEM` at 32768 and the MOS draws into the shadow screen, whose text snapshot shows the output. |
 | `synthetic.memory_paging` | `test/scenarios/synthetic/memory_paging.scn` | `synthetic_memory_paging_rom` | Test ROM checks ROM write protection, sideways RAM writes, 32 KB pair selection, ROMSEL readback and ACCCON X/E/D (ANDY/HAZEL) mapping; screen shows `PAGING READY` then `MEMORY PAGING PASS`. |
 
+#### Overclock
+
+Files are under `test/scenarios/speed/`. The `overclock=N` profile key sets
+the CPU ticks per hardware cycle.
+
+| Test ID | Scenario file | Main asset | Pass condition |
+| --- | --- | --- | --- |
+| `speed.overclock.<model>.<N>x` | `overclock_<model>_<N>x.scn` | `synthetic_overclock_rom` | A RAM loop counted over five vsyncs gives 86, 172, 344 and 685 passes at 1x, 2x, 4x and 8x, while the System VIA T1 free run counts 10 timeouts and the vsyncs count 5 at every rate. Models `master`, `modelb`, `bplus`. |
+| `speed.overclock.disc.<model>.<N>x` | `overclock_disc_<model>_<N>x.scn` | blank DFS disc | The disc save and load round trip of the 1x scenario passes at 2x, 4x and 8x. |
+| `speed.overclock.tape.<model>.<N>x` | `overclock_tape_<model>_<N>x.scn` | UEF tape | The UEF load of the 1x scenario passes at 2x, 4x and 8x. |
+
 #### RS423 serial
 
 | Test ID | Scenario file | Main asset | Pass condition |
