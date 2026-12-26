@@ -197,13 +197,36 @@ in `src/emulator/shared`. Images are written back by the platform layer in
 
 The Electron's Plus 1, Plus 3, AP5 and RAM boards are in
 `src/emulator/electron/`; sideways RAM boards for the BBC models are in
-`src/frontend/bbc_board.c`.
+`src/frontend/bbc_board.c`, and the Master's cartridge registers (IFJ, the ABR
+and AQR locks) are in `src/emulator/bbc/bbc_machine.c`.
+
+The second processors are in `src/emulator/shared/`: `tube_ula.c` is the Tube
+ULA, `tube_cpu.c` the table of processors and the patch that
+moves two client ROMs to the Electron's `&FCE0`, and `tube_65c02.c`,
+`tube_z80.c`, `tube_6809.c`, `tube_80186.c` and `tube_arm2.c` one processor
+each. `tube_run.c` runs a processor either in the machine's own tick or from
+a worker on core 1. A new processor needs an entry in the table, an entry in
+the add-on catalogue in `src/frontend/bbc_addon.c` with its measured cost, and
+a perf scenario for that cost.
+
+The 1 MHz bus is `bus1m.c`, which routes FRED and JIM to the devices on it,
+including the narrow window of the AP5. Its devices are `bus_jim.c`,
+`bus_music5000.c`, `bus_beebsid.c` (over `src/audio/fastsid/`) and
+`bus_scsi.c`, the hard disc adapter. `bbc_addon.c` decides whether the board
+holds an add-on and on which core; `bbc_config.c` builds them when the
+machine is made; the Expansions page is in `bbc_menu.c`. The Pi runs the
+Tube on core 1, the synths on core 2 and the hard disc and card transfers
+on core 3, from `src/platform_circle/live.cpp`.
 
 ### Tapes
 
-`src/emulator/shared/tape.c` reads and writes the text capture format. The
-BBC's serial ULA and ACIA are in `src/emulator/bbc/bbc_cassette.c` and
-`bbc_serial.c`; the Electron's tape is `elk_tape.c`.
+`tape_src.c` turns a tape into transition times on demand from the format
+readers: `tape_uef.c`, `tape_csw.c`, `tape_wav.c` over the decoder in
+`tape_pcm.c`, and the text capture in `tape.c`. `tape_file.c` opens a file,
+inflating gzip with `inflate.c`, and `tape_write.c` records a save and appends
+it to a UEF. The BBC's serial ULA and ACIA are in
+`src/emulator/bbc/bbc_cassette.c` and `bbc_serial.c`; the Electron's tape is
+`elk_tape.c`. [tapes.md](tapes.md) has the formats and limits.
 
 ### Control port
 
@@ -213,4 +236,8 @@ group's table and in [control.md](control.md).
 
 ### Status bar
 
-Not built yet.
+`acorn_machine_status()` in `src/emulator/shared/acorn_machine.c` reads the
+front panel from the machine; `bbc_status.c` turns it into lights and 80 text
+cells. `bbc_statusbar.c` places the row on HDMI and `bbc_canvas.c` draws it on
+the remote display. The cost of the bar is in `bbc_cost.c`. The row is drawn
+from the live loop in `src/platform_circle/live.cpp`.
