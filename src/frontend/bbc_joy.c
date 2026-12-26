@@ -391,6 +391,13 @@ bbc_joy_nav_key_t bbc_joy_nav(bbc_joy_nav_t *st, const bbc_pad_t *pad,
         st->repeat_at = now_us + BBC_JOY_NAV_REPEAT_US;
     }
     st->dir = dir;
+    if (*start != 0)
+    {
+        /* A direction held while the menu was shut must not fire the moment
+         * Start opens it: it repeats from here as if just pressed. */
+        key = BBC_JOY_NAV_NONE;
+        st->repeat_at = now_us + BBC_JOY_NAV_DELAY_US;
+    }
     if (key == BBC_JOY_NAV_NONE && (down >> BBC_PAD_A & 1u) != 0u)
     {
         key = BBC_JOY_NAV_ENTER;

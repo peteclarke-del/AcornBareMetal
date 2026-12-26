@@ -230,6 +230,17 @@ static void test_nav(void)
     pad.buttons = 1u << BBC_PAD_START;
     CHECK(bbc_joy_nav(&st, &pad, 2300000, &start) == BBC_JOY_NAV_NONE && start);
     CHECK(bbc_joy_nav(&st, &pad, 2400000, &start) == BBC_JOY_NAV_NONE && !start);
+    /* A direction held long enough to repeat does not fire when Start lands,
+     * and repeats from the press. */
+    memset(&pad, 0, sizeof(pad));
+    pad.present = 1;
+    pad.hat = BBC_PAD_HAT_DOWN;
+    CHECK(bbc_joy_nav(&st, &pad, 3000000, &start) == BBC_JOY_NAV_DOWN);
+    pad.buttons = 1u << BBC_PAD_START;
+    CHECK(bbc_joy_nav(&st, &pad, 4000000, &start) == BBC_JOY_NAV_NONE && start);
+    pad.buttons = 0;
+    CHECK(bbc_joy_nav(&st, &pad, 4100000, &start) == BBC_JOY_NAV_NONE);
+    CHECK(bbc_joy_nav(&st, &pad, 4500000, &start) == BBC_JOY_NAV_DOWN);
 }
 
 static void test_hid(void)
