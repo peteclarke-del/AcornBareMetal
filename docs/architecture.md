@@ -1459,7 +1459,10 @@ fall back onto the picture (the counter on its top right corner, the notice
 on its bottom rows, never over the bar); the presenter then leaves that
 area out of the frame copy, so it does not flicker. A slot that an overlay
 has left is cleared to black. The layout also names a `surround` rectangle,
-the whole screen, for a later bezel. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
+the whole screen, for a later bezel. The remote canvas is 640x512 with no
+margin, so both fall back: the counter on the picture's top right corner and
+the notice in the 24 rows above the status bar (or the canvas's bottom when
+the bar is off), never over the bar. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
 layer's log lines, the remote display and the control port all post through
 it, and ACORN.LOG gets every notice that is not quiet. The serial console
 is not filtered. The Notices page under Display and remote cycles each kind and applies at

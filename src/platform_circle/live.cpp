@@ -2837,6 +2837,46 @@ static int canvas_glyph(void *context, char c, unsigned x, unsigned y)
 }
 
 /* Keep the canvas current while a viewer is connected. */
+/* The counter and the notice on the remote canvas, placed by the same
+ * layout as the screen's. The canvas has no margin, so both fall back onto
+ * the picture: the counter at its top right, the notice in the rows above
+ * the status bar when it is shown. */
+static void canvas_overlays(void)
+{
+    bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
+                                 BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT};
+    bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
+                             BBC_CANVAS_GLYPH_HEIGHT, 1u, canvas_glyph,
+                             &s_canvas_font};
+    const char *toast = bbc_notice_current(&s_toasts, now_us());
+    bbc_scale_plan_t plan = {};
+    bbc_statusbar_layout_t bar = {0u, BBC_CANVAS_HEIGHT - BBC_CANVAS_GLYPH_HEIGHT,
+                                  BBC_CANVAS_WIDTH, BBC_CANVAS_GLYPH_HEIGHT,
+                                  1u, BBC_CANVAS_GLYPH_HEIGHT};
+    unsigned slot = (BBC_CANVAS_GLYPH_HEIGHT + 4u) + 4u;
+    bbc_layout_t lay;
+
+    plan.out_w = BBC_CANVAS_WIDTH;
+    plan.out_h = BBC_CANVAS_HEIGHT;
+    bbc_layout_make(BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT, &plan,
+                    s_bar_shown ? &bar : nullptr,
+                    s_config.show_fps
+                        ? ((unsigned)strlen(s_fps.text) *
+                               BBC_CANVAS_GLYPH_WIDTH + 4u) + 4u
+                        : 0u,
+                    s_config.show_fps ? slot : 0u,
+                    toast != nullptr ? slot : 0u, &lay);
+    if (s_config.show_fps && lay.counter.h != 0u) {
+        bbc_fps_draw(&surface, &style, &s_fps, lay.counter.x + lay.counter.w,
+                     lay.counter.y);
+    }
+    if (toast != nullptr && lay.notice.h != 0u) {
+        bbc_toast_draw(&surface, &style, toast, lay.notice.x,
+                       lay.notice.x + lay.notice.w,
+                       lay.notice.y + lay.notice.h);
+    }
+}
+
 static void remote_canvas(void)
 {
     int serving = bbc_remote_serving();
@@ -2857,31 +2897,8 @@ static void remote_canvas(void)
             bbc_canvas_statusbar(s_canvas, &s_bar_cells, canvas_glyph,
                                  &s_canvas_font);
         }
-        if (!s_menu_open && s_machine != nullptr &&
-            s_config.show_fps) {
-            bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
-                                         BBC_CANVAS_WIDTH,
-                                         BBC_CANVAS_HEIGHT};
-            bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
-                                     BBC_CANVAS_GLYPH_HEIGHT, 1u,
-                                     canvas_glyph, &s_canvas_font};
-
-            bbc_fps_draw(&surface, &style, &s_fps, BBC_CANVAS_WIDTH, 0u);
-        }
         if (!s_menu_open && s_machine != nullptr) {
-            const char *toast = bbc_notice_current(&s_toasts, now_us());
-
-            if (toast != nullptr) {
-                bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
-                                             BBC_CANVAS_WIDTH,
-                                             BBC_CANVAS_HEIGHT};
-                bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
-                                         BBC_CANVAS_GLYPH_HEIGHT, 1u,
-                                         canvas_glyph, &s_canvas_font};
-
-                bbc_toast_draw(&surface, &style, toast, 0u,
-                               BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT);
-            }
+            canvas_overlays();
         }
         if (s_menu_open) {
             bbc_menu_render(&s_menu);
