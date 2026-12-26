@@ -21,6 +21,8 @@ when it is missing. See `docs/third-party.md` for the sources and licences.
 | Dormann interrupt (IRQ, NMI, BRK, overlap) | pass | pass | pass |
 | Dormann 65C02 extended | not run | pass, built without bit instructions | pass |
 | Harte single step: registers, RAM and every bus cycle | sample | sample | sample |
+| Bus trace of BRK, IRQ and NMI, D and B flags | pass | pass | pass |
+| JMP (ind) at a page end: NMOS wraps in the page, CMOS does not | pass | pass | pass |
 
 `make cpu-tests` takes about half a minute and runs a fixed sample of the
 Harte opcodes (every seventh). `make cpu-tests-full` fetches and runs all of

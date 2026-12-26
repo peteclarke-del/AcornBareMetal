@@ -642,6 +642,107 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
     }
 }
 
+/* Bus traces of the interrupt sequences and the JMP (ind) page wrap, which
+ * Harte's sets do not cover. A trace entry is the bus address, with bit 16
+ * set for a write. */
+#define TW 0x10000u
+
+static void trace_run(qe6502_t *cpu, uint16_t pc, unsigned n,
+                      uint32_t *out, int irq, int nmi)
+{
+    qe6502_tick_t tick;
+    unsigned i;
+
+    tick = qe6502_goto(cpu, pc);
+    qe6502_irq_assert(cpu, (uint8_t)irq);
+    qe6502_nmi_assert(cpu, (uint8_t)nmi);
+    for (i = 0; i < n; i++) {
+        uint8_t data;
+
+        out[i] = tick.address | (qe6502_is_write(tick) ? TW : 0u);
+        if (qe6502_is_write(tick)) {
+            g_ram[tick.address] = tick.bus;
+            data = tick.bus;
+        } else {
+            data = g_ram[tick.address];
+        }
+        tick = qe6502_tick(cpu, data);
+    }
+}
+
+static int trace_same(const uint32_t *got, const uint32_t *want, unsigned n)
+{
+    return memcmp(got, want, n * sizeof(*got)) == 0;
+}
+
+static void bus_run(const cpu_model_t *m)
+{
+    static const uint32_t brk[] = { 0x200, 0x201, TW | 0x1FF, TW | 0x1FE,
+                                    TW | 0x1FD, 0xFFFE, 0xFFFF, 0x300 };
+    static const uint32_t irq[] = { 0x200, 0x201, 0x201, 0x201, TW | 0x1FF,
+                                    TW | 0x1FE, TW | 0x1FD, 0xFFFE, 0xFFFF,
+                                    0x300 };
+    static const uint32_t nmi[] = { 0x200, 0x201, 0x201, 0x201, TW | 0x1FF,
+                                    TW | 0x1FE, TW | 0x1FD, 0xFFFA, 0xFFFB,
+                                    0x400 };
+    uint32_t got[16];
+    qe6502_t cpu;
+    int cmos = m->model != qe6502_model_nmos;
+    int ok;
+
+    memset(g_ram, 0xEA, sizeof(g_ram));
+    g_ram[0xFFFE] = 0x00; g_ram[0xFFFF] = 0x03;
+    g_ram[0xFFFA] = 0x00; g_ram[0xFFFB] = 0x04;
+
+    g_ram[0x200] = 0x00;
+    cpu = qe6502_setup(m->model);
+    qe6502_set_s(&cpu, 0xFF);
+    qe6502_set_flag_d(&cpu, 1);
+    trace_run(&cpu, 0x200, 8, got, 0, 0);
+    ok = trace_same(got, brk, 8);
+    /* D is cleared by the CMOS parts only; B is set in the pushed status. */
+    ok = ok && (g_ram[0x1FD] & 0x10u) != 0u &&
+         (qe6502_get_flag_d(&cpu) != 0u) == !cmos;
+    ok ? pass(m->name, "brk sequence", "7 cycles") :
+         fail(m->name, "brk sequence", "bus %05X %05X %05X", got[2], got[3],
+              got[4]);
+
+    g_ram[0x200] = 0xEA;
+    cpu = qe6502_setup(m->model);
+    qe6502_set_s(&cpu, 0xFF);
+    qe6502_set_flag_i(&cpu, 0);
+    trace_run(&cpu, 0x200, 10, got, 1, 0);
+    ok = trace_same(got, irq, 10) && (g_ram[0x1FD] & 0x10u) == 0u;
+    ok ? pass(m->name, "irq sequence", "7 cycles") :
+         fail(m->name, "irq sequence", "bus %05X %05X %05X", got[3], got[4],
+              got[7]);
+
+    cpu = qe6502_setup(m->model);
+    qe6502_set_s(&cpu, 0xFF);
+    trace_run(&cpu, 0x200, 10, got, 0, 1);
+    ok = trace_same(got, nmi, 10);
+    ok ? pass(m->name, "nmi sequence", "7 cycles") :
+         fail(m->name, "nmi sequence", "bus %05X %05X %05X", got[3], got[4],
+              got[7]);
+
+    /* JMP ($10FF): NMOS takes the high byte from $1000, CMOS from $1100. */
+    memset(g_ram, 0xEA, sizeof(g_ram));
+    g_ram[0x200] = 0x6C; g_ram[0x201] = 0xFF; g_ram[0x202] = 0x10;
+    g_ram[0x10FF] = 0x34; g_ram[0x1000] = 0x12; g_ram[0x1100] = 0x56;
+    cpu = qe6502_setup(m->model);
+    trace_run(&cpu, 0x200, 8, got, 0, 0);
+    {
+        unsigned want = cmos ? 0x5634u : 0x1234u;
+        unsigned i, found = 0;
+
+        for (i = 3; i < 8; i++) {
+            found |= (got[i] == want);
+        }
+        found ? pass(m->name, "jmp (ind) page wrap", "to %04X", want) :
+                fail(m->name, "jmp (ind) page wrap", "wanted %04X", want);
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "build/cpu-tests";
@@ -654,6 +755,7 @@ int main(int argc, char **argv)
         klaus_run(dir, m, "klaus functional",
                   "klaus.git/bin_files/6502_functional_test.bin", 0x3469u,
                   200000000ull);
+        bus_run(m);
         decimal_run(dir, m);
         interrupt_run(dir, m);
         if (m->model == qe6502_model_wdc) {
