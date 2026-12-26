@@ -1738,7 +1738,7 @@ none, the virtual counter's compare) for 300 us before the next field, executes 
 returns once the timer or any other interrupt arrives. The last 300 us are
 spun, so a field starts as punctually as before. USB, audio DMA and the
 network are interrupt driven, so they wake the core and are served as they
-were. The user timer is tested once when the loop starts; if it does not fire,
+were. The user timer is tested once at start-up; if it does not fire,
 only the 100 Hz kernel tick wakes the core, and it sleeps only while that
 tick is certain to come before the spin margin.
 

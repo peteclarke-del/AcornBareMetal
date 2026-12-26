@@ -167,7 +167,7 @@ extern "C" void bbc_circle_serial_release(void)
  * sleep, so USB and audio are serviced as before. The wake timer is
  * Circle's user timer (the system timer's compare channel 1) where the board
  * has one; the Pi 5 has none, so it uses the ARM virtual counter's compare,
- * which Circle leaves unused. The timer is tested once when the loop starts;
+ * which Circle leaves unused. The timer is tested once at start-up;
  * if it does not fire, only the 100 Hz kernel tick wakes the core, and it
  * sleeps only while that tick is certain to arrive before the spin margin. */
 #define SLEEP_MARGIN_US 300u
@@ -1557,6 +1557,10 @@ boolean CKernel::Initialize(void)
     }
     if (bOK) {
         bOK = m_Timer.Initialize();
+    }
+    if (bOK) {
+        /* Prove the wake timer here, not in the first field. */
+        wake_init();
     }
     if (bOK) {
 #if defined(BBC_QEMU) && RASPPI == 4
