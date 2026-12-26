@@ -1,4 +1,5 @@
 #include "bbc_machine_internal.h"
+#include "bbc_timing.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -951,6 +952,22 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
         return;
     }
     tick = m->tick;
+    if (tick.address >= 0xFC00u)
+    {
+        /* An access to a 1 MHz device holds the bus until the next 1 MHz
+         * edge; the access itself happens on the last held cycle. */
+        if (m->wait == 0u)
+        {
+            m->wait = (uint8_t)bbc_cycle_cost(tick.address, m->cycles);
+        }
+        if (m->wait > 1u)
+        {
+            m->wait--;
+            machine_tick(m, extras);
+            return;
+        }
+        m->wait = 0u;
+    }
     is_fetch = qe6502_is_fetch(tick) != 0u ? 1 : 0;
     m->access_fetch = is_fetch;
     update_irq(m, extras);
@@ -1350,6 +1367,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
         machine->cycles = 0;
+        machine->wait = 0;
         if (machine->bus != NULL)
         {
             bus1m_reset(machine->bus, 1);
@@ -1436,7 +1454,7 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
     {
         int stopped = 0;
 
-        if (m->cpu_active != 0)
+        if (m->cpu_active != 0 && m->wait == 0u)
         {
             qe6502_tick_t tick = m->tick;
 

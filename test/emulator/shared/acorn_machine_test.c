@@ -222,11 +222,12 @@ static void test_tube_fit(bbc_model_t model)
     CHECK(acorn_machine_peek(m, ACORN_SPACE_IO, 0, 0xFEE0, &v, 1) == 0);
     CHECK((v & 0x3f) == 0x3f);
 
-    /* A Tube access costs what a VIA access costs. */
+    /* A Tube access runs at 2 MHz, like ROM select, not at the VIAs' 1 MHz. */
     {
-        uint16_t via = pc_after(m, 0xFE4D, 300);
+        uint16_t fast = pc_after(m, 0xFE30, 300);
         uint16_t tube = pc_after(m, 0xFEE1, 300);
-        CHECK(via == tube);
+        CHECK(fast == tube);
+        CHECK(pc_after(m, 0xFE4D, 300) != tube);
     }
 
     /* A Master's internal Tube answers only with ACCCON bit 4 set. */

@@ -115,6 +115,7 @@ RAM_TEST_BIN := $(BUILD_DIR)/ram-test
 ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
 BBC_TIMING_TEST_BIN := $(BUILD_DIR)/bbc-timing-test
+BBC_STRETCH_TEST_BIN := $(BUILD_DIR)/bbc-stretch-test
 ELK_TEXT_TEST_BIN := $(BUILD_DIR)/elk-text-test
 ELK_KEYS_TEST_BIN := $(BUILD_DIR)/elk-keys-test
 ELK_TAPE_TEST_BIN := $(BUILD_DIR)/elk-tape-test
@@ -162,7 +163,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/electron/elk_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
+.PHONY: cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbcstretch elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -185,7 +186,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
+unit: video keymap keysym keychord canvas fps scale hostboard cost status statusbar addon notice netwatch toast owl kbdlay config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq via6522 tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbcstretch elktiming elktext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd elkmachine acstatus
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -522,6 +523,13 @@ bbctiming: $(BBC_TIMING_TEST_BIN)
 $(BBC_TIMING_TEST_BIN): test/emulator/bbc/bbc_timing_test.c src/emulator/bbc/bbc_timing.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/bbc_timing_test.c -o $@ $(LDFLAGS)
+
+bbcstretch: $(BBC_STRETCH_TEST_BIN)
+	$(BBC_STRETCH_TEST_BIN)
+
+$(BBC_STRETCH_TEST_BIN): test/emulator/bbc/bbc_stretch_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/bbc_stretch_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 elktiming: $(ELK_TIMING_TEST_BIN)
 	$(ELK_TIMING_TEST_BIN)

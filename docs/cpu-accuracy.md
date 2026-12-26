@@ -31,6 +31,26 @@ them and lists every differing opcode.
 Neither target is part of `make unit`: the first run needs the network, and a
 run takes 20 to 40 seconds.
 
+## Bus timing
+
+The BBC family runs the CPU at 2 MHz. An access to a 1 MHz device holds the
+bus until the next 1 MHz edge and then lasts one 1 MHz cycle, so it takes two
+CPU cycles, or three when it starts on the odd half. The held ranges are
+&FC00-&FDFF, &FE00-&FE1F, &FE40-&FE7F and &FEC0-&FEDF, the same on the B, B+
+and Master (`bbc_timing.h`). ROM select, the video ULA, the disc controller
+and the Tube run at 2 MHz. `make bbcstretch` times a counted loop of reads on
+each model: a VIA read settles at one extra cycle per pass, a 1 MHz bus read
+likewise, and a disc controller read costs nothing extra. Every cycle
+that addresses a held range is held, so an LDA of a VIA register holds only
+its data cycle.
+
+The Electron's stretching (`elk_timing.c`) holds RAM reads to the next 1 MHz
+edge and, in modes 0 to 3, to the end of the ULA's line fetch. ROM runs at
+2 MHz; the keyboard and the &FC00-&FDFF bus run at 1 MHz. The ULA's own
+registers stay at 2 MHz. Elkulator holds RAM only and treats I/O and the
+keyboard as 2 MHz; no measurement settles it, so the model follows the ULA
+notes in the header.
+
 ## Known differences
 
 - The NMOS interrupt test builds without two traps that Dormann's source says

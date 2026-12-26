@@ -207,7 +207,8 @@ menu switches between them.
   and a 65C12 for the Master. The real MOS 1.20, MOS 2.00 and MOS 3.20 boot
   to the BASIC prompt. `make cpu-tests` runs Dormann's and Harte's
   conformance suites on each CPU model; `docs/cpu-accuracy.md` lists what is
-  cycle-exact.
+  cycle-exact. Accesses to the 1 MHz devices hold the 2 MHz bus to the next
+  1 MHz edge, as on the real machines.
 - The CRTC and Video ULA drive a field renderer that draws every screen mode,
   MODE 7 through an SAA5050 model.
 - The System VIA carries the keyboard matrix. On the Pi a USB keyboard types
