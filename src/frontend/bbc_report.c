@@ -10,7 +10,7 @@
 #define BODY_ROWS (BBC_MENU_ROWS - 4)
 
 /* The wrapped problem text, one line per row. */
-static char s_page_text[8192];
+static char s_page_text[BBC_PROB_FORMAT_MAX];
 
 static void put_row(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
                     uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS], int row,
@@ -94,6 +94,7 @@ typedef struct
     uint8_t (*cell)[BBC_MENU_COLS];
     int row;
     uint8_t kind;
+    unsigned prefix; /* spaces in front of every line */
 } grid_t;
 
 static void grid_line(void *context, const char *line)
@@ -102,7 +103,13 @@ static void grid_line(void *context, const char *line)
 
     if (g->row < BBC_MENU_ROWS - 1)
     {
-        put_row(g->text, g->cell, g->row++, line, strlen(line), g->kind);
+        char padded[BBC_MENU_COLS + 1];
+
+        unsigned lead = g->prefix < BBC_MENU_COLS ? g->prefix : 0u;
+
+        memset(padded, ' ', lead);
+        (void)bbc_snprintf(padded + lead, sizeof(padded) - lead, "%s", line);
+        put_row(g->text, g->cell, g->row++, padded, strlen(padded), g->kind);
     }
 }
 
@@ -110,7 +117,18 @@ static void grid_para(grid_t *g, uint8_t kind, unsigned indent,
                       const char *text)
 {
     g->kind = kind;
-    (void)bbc_wrap(text, BBC_MENU_COLS - 2u, indent, grid_line, g);
+    g->prefix = indent;
+    (void)bbc_wrap(text, BBC_MENU_COLS - 2u - indent, 0, grid_line, g);
+    g->prefix = 0;
+}
+
+/* A line kept as written, for aligned columns. */
+static void grid_raw(grid_t *g, uint8_t kind, unsigned indent, const char *text)
+{
+    g->kind = kind;
+    g->prefix = indent;
+    grid_line(g, text);
+    g->prefix = 0;
 }
 
 static void grid_gap(grid_t *g)
@@ -121,11 +139,13 @@ static void grid_gap(grid_t *g)
     }
 }
 
+static const char k_firstrun_hint[] = "Press any key or F11 for the menu";
+
 void bbc_report_firstrun(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
                          uint8_t cell[BBC_MENU_ROWS][BBC_MENU_COLS],
                          const char *machine, const char *remote)
 {
-    grid_t g = {text, cell, 0, BBC_MENU_CELL_TEXT};
+    grid_t g = {text, cell, 0, BBC_MENU_CELL_TEXT, 0};
     char line[BBC_MENU_COLS * 2];
 
     for (int row = 0; row < BBC_MENU_ROWS; row++)
@@ -148,10 +168,10 @@ void bbc_report_firstrun(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
               "B+, roms/BBC Master and roms/Electron.");
     grid_gap(&g);
     grid_para(&g, BBC_MENU_CELL_ON, 0, "Expected, by machine:");
-    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "BBC B       roms/OS12.ROM        16 KB");
-    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "BBC B+      roms/BPOS2.ROM       32 KB");
-    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "BBC Master  roms/MOS320.ROM     128 KB");
-    grid_para(&g, BBC_MENU_CELL_TEXT, 2, "Electron    roms/ELECTRON.ROM    32 KB (or 16 KB)");
+    grid_raw(&g, BBC_MENU_CELL_TEXT, 2, "BBC B       roms/OS12.ROM        16 KB");
+    grid_raw(&g, BBC_MENU_CELL_TEXT, 2, "BBC B+      roms/BPOS2.ROM       32 KB");
+    grid_raw(&g, BBC_MENU_CELL_TEXT, 2, "BBC Master  roms/MOS320.ROM     128 KB");
+    grid_raw(&g, BBC_MENU_CELL_TEXT, 2, "Electron    roms/ELECTRON.ROM    32 KB (or 16 KB)");
     grid_gap(&g);
     grid_para(&g, BBC_MENU_CELL_ON, 0, "Found:");
     for (size_t i = 0;; i++)
@@ -171,11 +191,21 @@ void bbc_report_firstrun(char text[BBC_MENU_ROWS][BBC_MENU_COLS + 1],
         }
     }
     grid_gap(&g);
-    (void)bbc_snprintf(line, sizeof(line),
-                       "The remote display and the control port still work "
-                       "without a ROM. Remote display: %s",
-                       remote);
+    if (strcmp(remote, "Off") == 0)
+    {
+        (void)bbc_snprintf(line, sizeof(line),
+                           "With no keyboard, set remote = on in config/acorn.ini on "
+                           "the card; the remote display and the control port "
+                           "work without a ROM.");
+    }
+    else
+    {
+        (void)bbc_snprintf(line, sizeof(line),
+                           "The remote display and the control port still work "
+                           "without a ROM. Remote display: %s",
+                           remote);
+    }
     grid_para(&g, BBC_MENU_CELL_TEXT, 0, line);
-    put_row(text, cell, BBC_MENU_ROWS - 1, "Press any key or F11 for the menu",
-            34, BBC_MENU_CELL_DIM);
+    put_row(text, cell, BBC_MENU_ROWS - 1, k_firstrun_hint, strlen(k_firstrun_hint),
+            BBC_MENU_CELL_DIM);
 }

@@ -349,17 +349,27 @@ typedef struct
 {
     char text[2048];
     size_t len;
+    size_t lost; /* lines that did not fit */
 } lines_t;
+
+#define PROBLEM_MORE_ROOM 80u
 
 static void problem_emit(void *ctx, const char *line)
 {
     lines_t *d = ctx;
-    int n = bbc_snprintf(d->text + d->len, sizeof d->text - d->len, "%s\n", line);
+    size_t room = sizeof d->text - PROBLEM_MORE_ROOM;
+    size_t n = strlen(line) + 1u;
 
-    if (n > 0 && d->len + (size_t)n < sizeof d->text)
+    /* Once a line is lost, later ones are too, so the list stays in order. */
+    if (d->lost > 0u || d->len + n >= room)
     {
-        d->len += (size_t)n;
+        d->lost++;
+        return;
     }
+    memcpy(d->text + d->len, line, n - 1u);
+    d->len += n;
+    d->text[d->len - 1u] = '\n';
+    d->text[d->len] = '\0';
 }
 
 /* problems: one line per start-up problem, tab-separated fields. */
@@ -378,11 +388,18 @@ static int cmd_problems(ctl_proto_t *p, int argc, char **argv)
         return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
     }
     d.len = 0;
+    d.lost = 0;
     d.text[0] = '\0';
     err = media(p)->problems(p->user, problem_emit, &d);
     if (err != 0)
     {
         return ctl_reply_err(p, err, NULL);
+    }
+    if (d.lost > 0)
+    {
+        d.len += (size_t)bbc_snprintf(d.text + d.len, sizeof d.text - d.len,
+                                      "warn\t\tmore\t\t0\t%u more problems not listed\n",
+                                      (unsigned)d.lost);
     }
     if (d.len == 0)
     {

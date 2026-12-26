@@ -305,6 +305,9 @@ static int problem_count = 2;
 static int m_problems(void *user, ctl_problem_emit_t emit, void *ctx)
 {
     (void)user;
+    for (int i = 0; i < problem_count - 2; i++) {
+        emit(ctx, "warn\tconfig\tini_key_unknown\tconfig/acorn.ini\t7\tSetting not known: a long line that fills the reply buffer quickly, with filler text to pad it");
+    }
     if (problem_count > 0) {
         emit(ctx, "error\tbuild\trom_system_missing\troms/OS12.ROM\t0\tSystem ROM not found");
     }
@@ -355,10 +358,17 @@ static const char *talk(ctl_proto_t *p, const char *text)
 
     reply[0] = '\0';
     used = ctl_proto_receive(p, (const uint8_t *)text, len);
-    out = ctl_proto_pending(p, &n);
-    memcpy(reply, out, n);
-    reply[n] = '\0';
-    ctl_proto_sent(p, n);
+    /* The output ring hands back a wrapped reply in two pieces. */
+    {
+        size_t total = 0;
+
+        while ((out = ctl_proto_pending(p, &n)), n > 0) {
+            memcpy(reply + total, out, n);
+            total += n;
+            ctl_proto_sent(p, n);
+        }
+        reply[total] = '\0';
+    }
     CHECK(used == len);
     return reply;
 }
@@ -1098,6 +1108,14 @@ static void test_media(void)
                  "data 143\nerror\tbuild\trom_system_missing\troms/OS12.ROM\t0\t"
                  "System ROM not found\nwarn\tconfig\tini_key_unknown\t"
                  "config/acorn.ini\t7\tSetting not known: bogus = 1\n") == 0);
+    problem_count = 40;
+    {
+        const char *r = talk(&p, "problems\n");
+
+        CHECK(strncmp(r, "data ", 5) == 0);
+        CHECK(strstr(r, "\tmore\t\t0\t") != NULL &&
+              strstr(r, " more problems not listed") != NULL);
+    }
     problem_count = 0;
     CHECK(strcmp(talk(&p, "problems\n"), "ok\n") == 0);
     CHECK(strncmp(talk(&p, "problems x\n"), "err 2", 5) == 0);

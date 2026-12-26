@@ -54,9 +54,9 @@ static void test_full(void)
 {
     bbc_problems_clear();
     for (int i = 0; i < BBC_PROB_MAX; i++) {
-        CHECK(bbc_problems_add(BBC_PROB_INI_NO_EQUALS, "acorn.ini", (uint32_t)i + 1u, NULL) == 0);
+        CHECK(bbc_problems_add(BBC_PROB_DISC_FAIL, "acorn.ini", (uint32_t)i + 1u, NULL) == 0);
     }
-    CHECK(bbc_problems_add(BBC_PROB_INI_NO_EQUALS, "acorn.ini", 99, NULL) == -1);
+    CHECK(bbc_problems_add(BBC_PROB_DISC_FAIL, "acorn.ini", 99, NULL) == -1);
     CHECK(bbc_problems_dropped() == 1);
     bbc_problems_clear();
     CHECK(bbc_problems_dropped() == 0);
@@ -214,6 +214,51 @@ static void test_firstrun(void)
     CHECK(row_has("System ROM not found"));
     CHECK(row_has("192.168.1.5:5900") && row_has("control port"));
     CHECK(row_has("Press any key or F11 for the menu"));
+    /* The expected-files table keeps its columns, and Found is indented. */
+    CHECK(row_has("  BBC B       roms/OS12.ROM        16 KB"));
+    CHECK(row_has("  BBC Master  roms/MOS320.ROM     128 KB"));
+    CHECK(row_has("  System ROM not found"));
+    bbc_report_firstrun(s_text, s_cell, "BBC B", "Off");
+    CHECK(row_has("remote = on") && !row_has("still work"));
+    bbc_problems_clear();
+}
+
+static void test_overflow(void)
+{
+    char detail[BBC_PROB_DETAIL_MAX];
+    static char out[BBC_PROB_FORMAT_MAX];
+    char note[100];
+
+    memset(detail, 'd', sizeof(detail) - 1);
+    detail[sizeof(detail) - 1] = '\0';
+    bbc_problems_clear();
+    for (int i = 0; i < 40; i++) {
+        bbc_problems_add(BBC_PROB_INI_KEY_UNKNOWN, "acorn.ini", (uint32_t)i + 1u, "x");
+    }
+    /* Bad ini lines leave room for what the build finds. */
+    CHECK(bbc_problems_count() == BBC_PROB_CONFIG_MAX);
+    CHECK(bbc_problems_dropped() == 40u - BBC_PROB_CONFIG_MAX);
+    CHECK(bbc_problems_add(BBC_PROB_ROM_SYSTEM_MISSING, "roms/OS12.ROM", 0, NULL) == 0);
+    CHECK(bbc_problems_has(BBC_PROB_ROM_SYSTEM_MISSING));
+    CHECK(bbc_problems_dropped_text(note, sizeof(note)) > 0u);
+    CHECK(strstr(note, "24 more problems are not listed") != NULL);
+    bbc_problems_format(out, sizeof(out), 78);
+    CHECK(strstr(out, "24 more problems are not listed") != NULL);
+    bbc_problems_clear_source(BBC_PROB_SRC_CONFIG);
+    CHECK(bbc_problems_dropped() == 0u);
+
+    /* Every slot full of the longest texts still fits the buffer. */
+    bbc_problems_clear();
+    for (int i = 0; i < BBC_PROB_MAX; i++) {
+        char file[BBC_PROB_FILE_MAX];
+
+        memset(file, 'f', sizeof(file) - 1);
+        file[sizeof(file) - 1] = '\0';
+        bbc_problems_add(i % 2 ? BBC_PROB_ROM_SYSTEM_BAD : BBC_PROB_TUBE_NO_ROM,
+                         file, 99999, detail);
+    }
+    CHECK(bbc_problems_count() == BBC_PROB_MAX);
+    CHECK(bbc_problems_format(out, sizeof(out), 78) < sizeof(out) - 700u);
     bbc_problems_clear();
 }
 
@@ -221,6 +266,7 @@ int main(void)
 {
     test_ids();
     test_firstrun();
+    test_overflow();
     test_layout();
     test_add_and_clear();
     test_full();

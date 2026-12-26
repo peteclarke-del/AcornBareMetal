@@ -55,10 +55,16 @@ typedef enum
     BBC_PROB_NO_KEYBOARD,
     BBC_PROB_REMOTE_NO_PASSWORD,
     BBC_PROB_CONTROL_NO_PASSWORD,
+    BBC_PROB_CARD_NOT_MOUNTED,
+    BBC_PROB_REMOTE_FAILED,
+    BBC_PROB_CONTROL_FAILED,
     BBC_PROB_CODES
 } bbc_prob_code_t;
 
 #define BBC_PROB_MAX 32
+/* Lines of acorn.ini fill at most this many entries, so a badly broken file
+ * cannot crowd out what the build finds. */
+#define BBC_PROB_CONFIG_MAX 16
 #define BBC_PROB_FILE_MAX 96
 #define BBC_PROB_DETAIL_MAX 80
 
@@ -81,12 +87,19 @@ int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
 void bbc_problems_clear(void);
 void bbc_problems_clear_source(bbc_prob_src_t source);
 
+/* Drop the problems that name this file: it has since been used or replaced. */
+void bbc_problems_clear_file(const char *file);
+
 size_t bbc_problems_count(void);
 size_t bbc_problems_errors(void);
 
 /* Whether a problem with that code is listed. */
 int bbc_problems_has(bbc_prob_code_t code);
+/* How many were not listed for want of room. */
 size_t bbc_problems_dropped(void);
+
+/* The line that says so: "N more problems are not listed". */
+size_t bbc_problems_dropped_text(char *out, size_t cap);
 const bbc_problem_t *bbc_problems_get(size_t index);
 
 /* The short statement and the fix for a code. */
@@ -113,8 +126,12 @@ typedef void (*bbc_wrap_emit_fn)(void *context, const char *line);
 size_t bbc_wrap(const char *text, unsigned width, unsigned indent,
                 bbc_wrap_emit_fn emit, void *context);
 
+/* The largest bbc_problems_format can produce, for sizing its buffer. */
+#define BBC_PROB_FORMAT_MAX 20480
+
 /* All problems as wrapped text for the log and the control port: per
- * problem the summary, then "Fix: ..." indented. Returns the length. */
+ * problem the summary, then "Fix: ..." indented, then the dropped note.
+ * Returns the length. */
 size_t bbc_problems_format(char *out, size_t cap, unsigned width);
 
 #endif

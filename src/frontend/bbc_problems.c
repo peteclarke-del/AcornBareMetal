@@ -85,6 +85,15 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
     [BBC_PROB_CONTROL_NO_PASSWORD] = {BBC_PROB_WARN, BBC_PROB_SRC_NETWORK,
         "Control port has no password; anyone on the network has full access",
         "Set control_password in acorn.ini."},
+    [BBC_PROB_CARD_NOT_MOUNTED] = {BBC_PROB_ERROR, BBC_PROB_SRC_CARD,
+        "The SD card could not be read",
+        "Reseat the card, or write it again with the card builder; the card must be FAT32 or FAT16 with a boot partition first."},
+    [BBC_PROB_REMOTE_FAILED] = {BBC_PROB_WARN, BBC_PROB_SRC_NETWORK,
+        "Remote display not available",
+        "Check the network cable or the Wi-Fi settings, then restart."},
+    [BBC_PROB_CONTROL_FAILED] = {BBC_PROB_WARN, BBC_PROB_SRC_NETWORK,
+        "Control port not available",
+        "Check the network cable or the Wi-Fi settings, then restart."},
     [BBC_PROB_TAPE_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
         "Tape image not loaded",
         "Check the file is on the card and is a .uef, .csw or .wav tape."},
@@ -115,7 +124,10 @@ static const char *const k_ids[BBC_PROB_CODES] = {
     "tape_fail",
     "no_keyboard",
     "remote_no_password",
-    "control_no_password"
+    "control_no_password",
+    "card_not_mounted",
+    "remote_failed",
+    "control_failed"
 };
 
 static const char *const k_sources[BBC_PROB_SRCS] = {
@@ -133,7 +145,7 @@ const char *bbc_problem_source_name(bbc_prob_src_t source)
 
 static bbc_problem_t s_list[BBC_PROB_MAX];
 static size_t s_count;
-static size_t s_dropped;
+static size_t s_dropped[BBC_PROB_SRCS];
 
 static void copy(char *dst, size_t cap, const char *src)
 {
@@ -150,6 +162,17 @@ static void copy(char *dst, size_t cap, const char *src)
     dst[n] = '\0';
 }
 
+static size_t count_source(bbc_prob_src_t source)
+{
+    size_t n = 0;
+
+    for (size_t i = 0; i < s_count; i++)
+    {
+        n += s_list[i].source == (uint8_t)source;
+    }
+    return n;
+}
+
 int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
                      const char *detail)
 {
@@ -159,9 +182,11 @@ int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
     {
         return -1;
     }
-    if (s_count == BBC_PROB_MAX)
+    if (s_count == BBC_PROB_MAX ||
+        (k_text[code].source == BBC_PROB_SRC_CONFIG &&
+         count_source(BBC_PROB_SRC_CONFIG) >= BBC_PROB_CONFIG_MAX))
     {
-        s_dropped++;
+        s_dropped[k_text[code].source]++;
         return -1;
     }
     p = &s_list[s_count++];
@@ -177,7 +202,7 @@ int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
 void bbc_problems_clear(void)
 {
     s_count = 0;
-    s_dropped = 0;
+    memset(s_dropped, 0, sizeof(s_dropped));
 }
 
 void bbc_problems_clear_source(bbc_prob_src_t source)
@@ -187,6 +212,21 @@ void bbc_problems_clear_source(bbc_prob_src_t source)
     for (size_t i = 0; i < s_count; i++)
     {
         if (s_list[i].source != (uint8_t)source)
+        {
+            s_list[keep++] = s_list[i];
+        }
+    }
+    s_count = keep;
+    s_dropped[source] = 0;
+}
+
+void bbc_problems_clear_file(const char *file)
+{
+    size_t keep = 0;
+
+    for (size_t i = 0; i < s_count; i++)
+    {
+        if (strcmp(s_list[i].file, file) != 0)
         {
             s_list[keep++] = s_list[i];
         }
@@ -224,7 +264,34 @@ size_t bbc_problems_errors(void)
 
 size_t bbc_problems_dropped(void)
 {
-    return s_dropped;
+    size_t n = 0;
+
+    for (size_t i = 0; i < BBC_PROB_SRCS; i++)
+    {
+        n += s_dropped[i];
+    }
+    return n;
+}
+
+size_t bbc_problems_dropped_text(char *out, size_t cap)
+{
+    size_t dropped = bbc_problems_dropped();
+    int n;
+
+    if (cap == 0u)
+    {
+        return 0;
+    }
+    out[0] = '\0';
+    if (dropped == 0u)
+    {
+        return 0;
+    }
+    n = bbc_snprintf(out, cap,
+                     "%u more problem%s not listed. Fix those above and "
+                     "restart to see them.",
+                     (unsigned)dropped, dropped == 1u ? " is" : "s are");
+    return n < 0 ? 0u : (size_t)n < cap ? (size_t)n : cap - 1u;
 }
 
 const bbc_problem_t *bbc_problems_get(size_t index)
@@ -414,6 +481,10 @@ size_t bbc_problems_format(char *out, size_t cap, unsigned width)
         (void)bbc_wrap(text, width, 2u, sink_line, &s);
         (void)bbc_snprintf(text, sizeof(text), "Fix: %s",
                            bbc_problem_fix((bbc_prob_code_t)p->code));
+        (void)bbc_wrap(text, width, 2u, sink_line, &s);
+    }
+    if (bbc_problems_dropped_text(text, sizeof(text)) > 0u)
+    {
         (void)bbc_wrap(text, width, 2u, sink_line, &s);
     }
     return s.len;
