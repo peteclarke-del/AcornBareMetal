@@ -181,10 +181,26 @@ void bbc_machine_set_mastersd(bbc_machine_t *machine, int on)
         machine->msd_fitted = on != 0;
         if (on == 0)
         {
+            machine->msd_bank = 0;
             sd_spi_detach_card(&machine->msd);
         }
         sd_spi_reset(&machine->msd);
     }
+}
+
+int bbc_machine_set_mastersd_image(bbc_machine_t *machine, int slot,
+                                   const uint8_t *data, size_t size)
+{
+    if (machine == NULL || machine->msd_fitted == 0 || !valid_slot(slot) ||
+        data == NULL || size != BBC_MACHINE_ROM_SIZE ||
+        machine->slot_kind[slot] < SLOT_RAM)
+    {
+        return -1;
+    }
+    memcpy(machine->msd_image, data, size);
+    memcpy(machine->slots[slot], data, size);
+    machine->msd_bank = slot + 1;
+    return 0;
 }
 
 int bbc_machine_set_aqr(bbc_machine_t *machine, int cart, int first_slot)

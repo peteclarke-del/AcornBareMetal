@@ -2093,8 +2093,10 @@ bbc_slot_rule_t bbc_config_slot_check(const bbc_config_model_t *m,
     return rule;
 }
 
-/* The MasterSD carries its own MMFS ROM in the cartridge's first bank, over
- * the bank's RAM; without an image the bank stays RAM. */
+/* The MasterSD's MMFS is the sideways RAM build, which keeps its workspace
+ * in its own bank: the image goes into the cartridge's RAM bank, and a cold
+ * reset puts it back. Without an image the bank is plain RAM. Runs after the
+ * catalogue's RAM banks are set up. */
 static void fit_mastersd_rom(const bbc_config_model_t *m,
                              bbc_machine_t *machine, const bbc_config_io_t *io,
                              int c, int base)
@@ -2111,8 +2113,7 @@ static void fit_mastersd_rom(const bbc_config_model_t *m,
     {
         note(io, "cannot read ROM %s", m->cart[c].rom);
     }
-    else if (size != BBC_MACHINE_ROM_SIZE ||
-             bbc_machine_set_slot_rom(machine, base, data, size) != 0)
+    else if (bbc_machine_set_mastersd_image(machine, base, data, size) != 0)
     {
         note(io, "%s is not a 16 KB ROM", m->cart[c].rom);
     }

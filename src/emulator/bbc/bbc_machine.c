@@ -1690,6 +1690,11 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
             bbc_slot_lock(machine, (int)i,
                           (machine->lock_on & (1u << i)) != 0u);
         }
+        if (machine->msd_bank != 0)
+        {
+            memcpy(machine->slots[machine->msd_bank - 1], machine->msd_image,
+                   BBC_MACHINE_ROM_SIZE);
+        }
         for (i = 0; i < 2; i++)
         {
             aqr_t *q = &machine->aqr[i];

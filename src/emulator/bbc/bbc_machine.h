@@ -113,6 +113,11 @@ int bbc_machine_set_aqr(bbc_machine_t *machine, int cart, int first_slot);
 /* The MasterSD cartridge's SD interface at &FC80/&FC81, reached with IFJ
  * set. A card attached with bbc_machine_attach_mmb goes to it while fitted. */
 void bbc_machine_set_mastersd(bbc_machine_t *machine, int on);
+/* The MMFS image the cartridge's RAM bank holds: its SWRAM build keeps its
+ * workspace in the bank, so it is RAM, put back by a cold reset. Needs the
+ * cartridge fitted and the bank set to RAM. */
+int bbc_machine_set_mastersd_image(bbc_machine_t *machine, int slot,
+                                   const uint8_t *data, size_t size);
 /* A battery-backed bank keeps its contents over a cold reset. */
 void bbc_machine_set_slot_nv(bbc_machine_t *machine, int slot, int nv);
 /* The contents of the battery-backed banks, in bank order, for saving. Returns

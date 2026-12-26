@@ -76,6 +76,8 @@ struct bbc_machine
     aqr_t aqr[2];     /* the AQR in each Master slot */
     sd_spi_t msd;     /* the MasterSD cartridge's SD interface */
     int msd_fitted;
+    uint8_t msd_image[BBC_MACHINE_ROM_SIZE]; /* MMFS, put back at power on */
+    int msd_bank;                            /* its RAM bank, plus 1 */
     uint8_t stub[STUB_SIZE];
 
     int language_slot;

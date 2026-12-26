@@ -605,6 +605,35 @@ static void test_master_cart_build(void)
     strcpy(mm->cart[1].rom, "roms/BASIC2.ROM");
     CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
     bbc_machine_destroy(m);
+
+    /* The MasterSD's MMFS image is RAM that a cold reset puts back. */
+    m = bbc_machine_create();
+    notes.notes = 0;
+    memset(mm->cart, 0, sizeof(mm->cart));
+    strcpy(mm->cart[0].id, "mastersd");
+    strcpy(mm->cart[0].rom, "roms/BASIC2.ROM");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 0);
+    {
+        uint8_t v = 0;
+        uint8_t x = 0x01;
+
+        CHECK(bbc_machine_peek(m, ACORN_SPACE_ROM, 0, 0x100, &v, 1) == 0 &&
+              v == 0x42);
+        CHECK(bbc_machine_poke(m, ACORN_SPACE_ROM, 0, 0x100, &x, 1) == 0);
+        CHECK(bbc_machine_peek(m, ACORN_SPACE_ROM, 0, 0x100, &v, 1) == 0 &&
+              v == 0x01);
+        bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+        CHECK(bbc_machine_peek(m, ACORN_SPACE_ROM, 0, 0x100, &v, 1) == 0 &&
+              v == 0x42);
+    }
+    bbc_machine_destroy(m);
+
+    /* An image of the wrong size is refused with a note. */
+    m = bbc_machine_create();
+    notes.notes = 0;
+    strcpy(mm->cart[0].rom, "half.rom");
+    CHECK(bbc_config_build(&c, m, &io) == 0 && notes.notes == 1);
+    bbc_machine_destroy(m);
 }
 
 static void test_boards(void)

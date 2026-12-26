@@ -379,10 +379,11 @@ menu switches between them.
   second and an SD card on the same SPI engine as the ElkSD128; only one fits.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
   and 2 (banks 2 and 3), with no Plus 1 needed; its battery-backed banks are
-  kept in `nvram/master128-<banks>.bin`. The Ramtop MasterSD (revision 2) keeps
-  its MMFS ROM in the cartridge's first bank (image from `cart1_rom` or
-  `cart2_rom`; without one the bank is 16 KB of RAM) and puts an SD interface at
-  &FC80 and &FC81. The card is the MMB image of the Expansions page.
+  kept in `nvram/master128-<banks>.bin`. The Ramtop MasterSD (revision 2) is 16 KB
+  of RAM with an SD interface at &FC80 and &FC81. Its MMFS is the sideways RAM
+  build, which keeps its workspace in its own bank, so the image from
+  `cart1_rom` or `cart2_rom` is loaded into the RAM and put back by a cold
+  reset; without one the bank is plain RAM. The card is the MMB image of the Expansions page.
   What the Master's cartridges leave out is under
   [What each board leaves out](#what-each-board-leaves-out).
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):

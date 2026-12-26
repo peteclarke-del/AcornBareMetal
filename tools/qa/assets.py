@@ -168,6 +168,8 @@ def builtin_alias(rel: pathlib.PurePosixPath) -> str | None:
     lower = [part.lower() for part in rel.parts]
     if len(lower) >= 2 and tuple(lower[-2:]) in BUILTIN_ROMS:
         return BUILTIN_ROMS[tuple(lower[-2:])]
+    if lower and lower[-1] == "mastersd.rom":
+        return "mastersd_mmfs_rom"
     if lower and lower[-1] == "beeb.mmb":
         return "mmc_beeb_mmb"
     if len(lower) >= 3 and lower[-3:-1] == ["mmfs", "u"]:
