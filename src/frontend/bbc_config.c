@@ -2093,6 +2093,32 @@ bbc_slot_rule_t bbc_config_slot_check(const bbc_config_model_t *m,
     return rule;
 }
 
+/* The MasterSD carries its own MMFS ROM in the cartridge's first bank, over
+ * the bank's RAM; without an image the bank stays RAM. */
+static void fit_mastersd_rom(const bbc_config_model_t *m,
+                             bbc_machine_t *machine, const bbc_config_io_t *io,
+                             int c, int base)
+{
+    size_t size = 0;
+    uint8_t *data;
+
+    if (m->cart[c].rom[0] == '\0')
+    {
+        return;
+    }
+    data = io->read(io->context, m->cart[c].rom, &size);
+    if (data == NULL)
+    {
+        note(io, "cannot read ROM %s", m->cart[c].rom);
+    }
+    else if (size != BBC_MACHINE_ROM_SIZE ||
+             bbc_machine_set_slot_rom(machine, base, data, size) != 0)
+    {
+        note(io, "%s is not a 16 KB ROM", m->cart[c].rom);
+    }
+    free(data);
+}
+
 /* The Master's two cartridge slots: banks 0,1 and 2,3. Returns the banks the
  * cartridges hold. */
 static uint16_t apply_master_carts(const bbc_config_model_t *m,
@@ -2128,6 +2154,11 @@ static uint16_t apply_master_carts(const bbc_config_model_t *m,
                                         (b->nv & (1u << i)) != 0u);
                 bbc_machine_set_slot_lock(machine, base + i, m->cart[c].wp);
             }
+        }
+        if (strcmp(b->id, "mastersd") == 0)
+        {
+            bbc_machine_set_mastersd(machine, 1);
+            fit_mastersd_rom(m, machine, io, c, base);
         }
         if (strcmp(b->id, "aqr") == 0 &&
             bbc_machine_set_aqr(machine, c, base) != 0)

@@ -38,7 +38,7 @@ static const bbc_board_t k_boards[] = {
     {"elksd64", "Ramtop ElkSD64", EL, BBC_BOARD_EDGE, 0x3000u, 0, 0},
     {"elksd128", "Ramtop ElkSD128", EL, BBC_BOARD_EDGE, 0x00FFu, 0, 0},
     {"elksdp1", "Ramtop ElkSD Plus 1", EL, BBC_BOARD_CART, 0x3u, 0, 0},
-    {"mastersd", "Ramtop MasterSD", MA, BBC_BOARD_CART, 0x1u, 0, 0}};
+    {"mastersd", "Ramtop MasterSD (R2)", MA, BBC_BOARD_CART, 0x1u, 0, 0}};
 
 int bbc_board_count(void)
 {

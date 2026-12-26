@@ -3634,7 +3634,8 @@ static void board_add_row(const bbc_menu_t *menu, int i, row_t *r)
 static int cart_has_image(const bbc_menu_t *menu, const bbc_board_t *b)
 {
     return menu->board_cart != 0 && b != NULL &&
-           (strcmp(b->id, "romcart") == 0 || strcmp(b->id, "elksdp1") == 0);
+           (strcmp(b->id, "romcart") == 0 || strcmp(b->id, "elksdp1") == 0 ||
+            strcmp(b->id, "mastersd") == 0);
 }
 
 /* One fitted board: its write-protect link, its ROM image if it has one,

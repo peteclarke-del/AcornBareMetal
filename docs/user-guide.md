@@ -378,8 +378,11 @@ menu switches between them.
   keeps the ROM in its first bank with RAM from &B600 up, 16 KB of RAM in the
   second and an SD card on the same SPI engine as the ElkSD128; only one fits.
   The Master 128 has the same two cartridges in its slots 1 (banks 0 and 1)
-  and 2 (banks 2 and 3), with no Plus 1 needed, and takes the Ramtop MasterSD's 16 KB of RAM; its battery-backed banks are
-  kept in `nvram/master128-<banks>.bin`.
+  and 2 (banks 2 and 3), with no Plus 1 needed; its battery-backed banks are
+  kept in `nvram/master128-<banks>.bin`. The Ramtop MasterSD (revision 2) keeps
+  its MMFS ROM in the cartridge's first bank (image from `cart1_rom` or
+  `cart2_rom`; without one the bank is 16 KB of RAM) and puts an SD interface at
+  &FC80 and &FC81. The card is the MMB image of the Expansions page.
   What the Master's cartridges leave out is under
   [What each board leaves out](#what-each-board-leaves-out).
   The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
@@ -582,9 +585,9 @@ as well as the other RAM cartridges. With IFJ set (ACCCON bit 5) FRED and JIM
 go to the cartridge that ROMSEL bit 0 picks: an ABR answers its lock registers
 at `&FCDC` to `&FCDF` and an AQR its page and lock registers at `&FCFC` to
 `&FCFE`. With IFJ clear they stay on the 1 MHz bus, and an empty slot reads
-`&FF`. The Ramtop MasterSD is its 16 KB of RAM without the SD interface: its
-registers are not documented and no copy of its ROM is available to read them
-from.
+`&FF`. The Ramtop MasterSD (revision 2) answers at `&FC80` and `&FC81`
+behind the same gate; revision 1's registers are not known and are not
+modelled.
 
 The P.R.E.S. AQR has 256 KB in 16 pages of 16 KB. A write to `&FCFC` picks the
 page both of its banks show, `&FCFD` unlocks writes and `&FCFE` locks them. A
