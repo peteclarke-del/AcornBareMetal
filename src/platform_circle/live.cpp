@@ -131,8 +131,14 @@ static bbc_status_live_t s_status_live;
 static bbc_status_cells_t s_bar_cells;
 static int s_bar_shown; /* the bar is up on the remote display too */
 static bbc_status_rate_t s_rate;
-/* Fast forward: fields run for each one presented. */
-static bbc_fastfwd_t s_fastfwd;
+/* Fast forward: the Page Down key held (bit 0 USB, bit 1 viewer) runs it
+ * unlimited; the configured mode applies the rest of the time. */
+static unsigned s_ff_hold;
+#define USB_PAGE_UP 0x4Bu
+#define USB_PAGE_DOWN 0x4Eu
+static bbc_fastfwd_t bbc_live_fastfwd_mode(void);
+static void fastfwd_cycle(void);
+static void fastfwd_set(bbc_fastfwd_t mode);
 static unsigned s_field_us = 20000u; /* what one field costs the host */
 static int s_held;     /* a debugger is holding the machine */
 static int s_no_sound; /* there is no audio output */
@@ -2682,6 +2688,7 @@ static void drain_remote(void)
             bbc_keysym_release_all(&s_remote_keys, machine_key, nullptr);
             bbc_break_drop(&s_chord, BBC_BREAK_SRC_REMOTE);
             bbc_chord_remote_reset(&s_chord);
+            s_ff_hold &= ~2u;
         } else if ((chord = bbc_chord_remote(&s_chord, keysym, down)) !=
                    BBC_CHORD_PASS) {
             if (chord == BBC_CHORD_TOGGLE) {
@@ -2701,6 +2708,12 @@ static void drain_remote(void)
         } else if (keysym == BBC_KEYSYM_F11) {
             if (down) {
                 toggle_menu();
+            }
+        } else if (keysym == BBC_KEYSYM_PAGE_DOWN && !s_menu_open) {
+            s_ff_hold = down ? s_ff_hold | 2u : s_ff_hold & ~2u;
+        } else if (keysym == BBC_KEYSYM_PAGE_UP && !s_menu_open) {
+            if (down) {
+                fastfwd_cycle();
             }
         } else if (s_menu_open) {
             uint8_t usage = bbc_keysym_usb(keysym);
@@ -2841,6 +2854,19 @@ static void menu_act(bbc_menu_action_t action)
     case BBC_MENU_JOYSTICK:
         s_config.joy = bbc_menu_config(&s_menu)->joy;
         log_notice(BBC_NOTICE_MENU, "live: joystick settings changed");
+        break;
+    case BBC_MENU_OVERCLOCK:
+        for (int i = 0; i < BBC_CONFIG_MODELS; i++) {
+            s_config.model[i].overclock = bbc_menu_config(&s_menu)->model[i].overclock;
+        }
+        overclock_options();
+        log_notice(BBC_NOTICE_MENU, "live: overclock %s",
+                   bbc_overclock_name(s_overclock));
+        break;
+    case BBC_MENU_FASTFWD:
+        s_config.fastfwd = bbc_menu_config(&s_menu)->fastfwd;
+        log_notice(BBC_NOTICE_MENU, "live: fast forward %s",
+                   bbc_fastfwd_name(s_config.fastfwd));
         break;
     case BBC_MENU_STATUSBAR:
         s_config.statusbar = bbc_menu_config(&s_menu)->statusbar;
@@ -3079,6 +3105,12 @@ static void drain_keys(uint64_t now)
             break_key(BBC_BREAK_SRC_USB, breaking);
         }
         s_last_report = report;
+        s_ff_hold = has_usage(report.keys, USB_PAGE_DOWN) ? s_ff_hold | 1u
+                                                          : s_ff_hold & ~1u;
+        if (!s_menu_open && has_usage(report.keys, USB_PAGE_UP) &&
+            !has_usage(prev.keys, USB_PAGE_UP)) {
+            fastfwd_cycle();
+        }
         if (s_overlay_open) {
             for (unsigned i = 0; i < 6u; i++) {
                 if (report.keys[i] > 1u && !has_usage(prev.keys, report.keys[i])) {
@@ -3656,14 +3688,35 @@ extern "C" __attribute__((noinline)) void bbc_perf_mark(void)
     __asm__ volatile("");
 }
 
+static bbc_fastfwd_t bbc_live_fastfwd_mode(void)
+{
+    return s_ff_hold != 0u ? BBC_FASTFWD_UNLIMITED : s_config.fastfwd;
+}
+
+/* The configured mode changed: keep the menu in step and say so. */
+static void fastfwd_set(bbc_fastfwd_t mode)
+{
+    s_config.fastfwd = mode;
+    bbc_menu_set_fastfwd(&s_menu, mode);
+    log_notice(BBC_NOTICE_MENU, "live: fast forward %s", bbc_fastfwd_name(mode));
+}
+
+/* Page Up steps through off, 2x, 4x and unlimited. */
+static void fastfwd_cycle(void)
+{
+    fastfwd_set((bbc_fastfwd_t)((s_config.fastfwd + 1) % BBC_FASTFWD_COUNT));
+}
+
 void bbc_live_set_fastfwd(int mode)
 {
-    s_fastfwd = (unsigned)mode < BBC_FASTFWD_COUNT ? (bbc_fastfwd_t)mode : BBC_FASTFWD_OFF;
+    if ((unsigned)mode < BBC_FASTFWD_COUNT) {
+        fastfwd_set((bbc_fastfwd_t)mode);
+    }
 }
 
 int bbc_live_fastfwd(void)
 {
-    return (int)s_fastfwd;
+    return (int)bbc_live_fastfwd_mode();
 }
 
 void bbc_live_run(const bbc_live_devices &dev)
@@ -3850,7 +3903,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             }
             int ran = 1;
 
-            unsigned burst = bbc_fastfwd_fields(s_fastfwd, s_field_us);
+            unsigned burst = bbc_fastfwd_fields(bbc_live_fastfwd_mode(), s_field_us);
             unsigned done = 0;
 
             while (done < burst) {

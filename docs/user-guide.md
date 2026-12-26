@@ -254,7 +254,7 @@ menu switches between them.
   the machine off and on, turns the frame
   rate counter and the remote display on and off, and saves the settings to
   `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
-  drives, ROMs and RAM, Expansions, Reset, Display and remote, Joysticks, and Settings
+  drives, ROMs and RAM, Expansions, Reset, Speed, Display and remote, Joysticks, and Settings
   management, which saves the settings, loads the saved ones again, or
   restores the defaults on a second Enter and keeps the network settings. It looks and works like the VICE text menu: a title
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
@@ -550,7 +550,9 @@ added to the name; the real card's battery is unconfirmed.
   board. A board that cannot hold the rate beside the display options runs
   the next rate down and logs one line. `fastfwd = 2x`, `4x` or `unlimited`
   runs whole fields back to back, muted, with the display still at 50 Hz.
-  Both are off by default and cost nothing when off.
+  Both are off by default and cost nothing when off. The Speed page of the
+  menu sets them at once; Page Down held fast forwards unlimited, and Page Up
+  steps the fast forward mode through off, 2x, 4x and unlimited.
 - The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
   or `activity`, off by default) is one row of lights along the bottom of
   the screen, on HDMI and on the remote display, in the manner of VICE. From

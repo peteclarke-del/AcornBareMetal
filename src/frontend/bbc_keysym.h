@@ -18,6 +18,11 @@
 /* Scroll Lock shows the keyboard overlay; it is no BBC key either. */
 #define BBC_KEYSYM_SCROLL_LOCK 0xFF14u
 
+/* Page Up steps the fast forward mode and Page Down held runs it unlimited;
+ * neither is a BBC key. The menu uses them while it is open. */
+#define BBC_KEYSYM_PAGE_UP 0xFF55u
+#define BBC_KEYSYM_PAGE_DOWN 0xFF56u
+
 /* A BBC internal key number (row << 4 | column), BBC_KEY_BREAK or
  * BBC_KEY_NONE. *shift is set to 1 if the key needs SHIFT down, 0 if it
  * needs SHIFT up and -1 if the user's own SHIFT is kept. */

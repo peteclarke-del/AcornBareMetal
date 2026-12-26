@@ -1173,7 +1173,7 @@ paused machine; F11 or Escape closes it. The menu logic
 80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It has the
 look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
-ROMs and RAM, Expansions, Reset, Display and remote, Joysticks, Settings management),
+ROMs and RAM, Expansions, Reset, Speed, Display and remote, Joysticks, Settings management),
 each built row by row on demand, with a framed message box for errors. Up
 and Down wrap, Left or Backspace goes up a page, Esc or F11 closes the menu.
 Settings management saves the settings, loads the saved ones or restores the

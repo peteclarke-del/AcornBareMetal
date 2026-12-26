@@ -544,6 +544,56 @@ static void test_host_gate(void)
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
 }
 
+static void test_speed_page(void)
+{
+    bbc_host_t host;
+    bbc_overclock_t seen[BBC_OVERCLOCK_COUNT];
+    int n = 0;
+
+    /* A Pi 5 holds every rate: Enter steps through them and back to off. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_PI5, 0);
+    bbc_menu_set_host(&menu, &host);
+    choose("Speed");
+    CHECK(go("CPU overclock") && has_row("CPU overclock", "Off"));
+    for (int i = 0; i < BBC_OVERCLOCK_COUNT; i++) {
+        CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_OVERCLOCK);
+        seen[n++] = bbc_menu_config(&menu)->model[bbc_menu_config(&menu)->machine].overclock;
+    }
+    CHECK(seen[0] == BBC_OVERCLOCK_2X && seen[1] == BBC_OVERCLOCK_4X &&
+          seen[2] == BBC_OVERCLOCK_8X && seen[3] == BBC_OVERCLOCK_MAX &&
+          seen[4] == BBC_OVERCLOCK_OFF);
+    CHECK(menu.running.model[menu.edit.machine].overclock == BBC_OVERCLOCK_OFF);
+
+    /* Fast forward cycles off, 2x, 4x, unlimited. */
+    CHECK(go("Fast forward") && has_row("Fast forward", "Off"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FASTFWD);
+    CHECK(bbc_menu_config(&menu)->fastfwd == BBC_FASTFWD_2X);
+    CHECK(has_row("Fast forward", "2x"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FASTFWD);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FASTFWD);
+    CHECK(has_row("Fast forward", "Unlimited"));
+    CHECK(menu.running.fastfwd == BBC_FASTFWD_UNLIMITED);
+
+    /* A Zero 2 W holds none: the row is grey with the reason. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
+    bbc_menu_set_host(&menu, &host);
+    choose("Speed");
+    CHECK(go("CPU overclock") && has_row("CPU overclock", "(needs a Pi 3 or later)"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
+    CHECK(bbc_menu_config(&menu)->model[bbc_menu_config(&menu)->machine].overclock ==
+          BBC_OVERCLOCK_OFF);
+
+    /* A saved rate the board cannot hold shows what runs instead. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_PI3, 0);
+    bbc_menu_set_host(&menu, &host);
+    menu.edit.model[menu.edit.machine].overclock = BBC_OVERCLOCK_8X;
+    choose("Speed");
+    CHECK(go("CPU overclock") && has_row("CPU overclock", "2x (saved: 8x)"));
+}
+
 static void test_net_wait_row(void)
 {
     open_menu();
@@ -1673,7 +1723,7 @@ static void test_every_page_keys(void)
 {
     static const char *const k_pages[] = {
         "Machine", "Disc drives", "ROMs and RAM", "Reset",
-        "Display and remote", "Joysticks", "Settings management"};
+        "Speed", "Display and remote", "Joysticks", "Settings management"};
 
     for (size_t i = 0; i < sizeof(k_pages) / sizeof(k_pages[0]); i++) {
         open_menu();
@@ -2108,6 +2158,7 @@ int main(void)
     test_host_gate();
     test_keyboard_row();
     test_net_wait_row();
+    test_speed_page();
     test_statusbar_row();
     test_statusbar_held_back();
     test_notices();

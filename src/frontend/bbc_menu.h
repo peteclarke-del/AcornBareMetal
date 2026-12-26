@@ -83,6 +83,12 @@ typedef enum
     /* The status bar setting changed: bbc_menu_config()->statusbar. It
      * applies at once. */
     BBC_MENU_STATUSBAR,
+    /* The CPU overclock of the edited machine changed:
+     * bbc_menu_config()->model[machine].overclock. It applies at once. */
+    BBC_MENU_OVERCLOCK,
+    /* The fast forward mode changed: bbc_menu_config()->fastfwd. It applies
+     * at once. */
+    BBC_MENU_FASTFWD,
     /* The tape in the deck changed (or was ejected): bbc_menu_config()->tape. */
     BBC_MENU_TAPE,
     /* Wind the tape back to its start. */
@@ -253,6 +259,9 @@ void bbc_menu_set_board_info(bbc_menu_t *menu, const char *text);
 /* The board the display options are judged against. Until told, a Pi 4. A
  * `host` setting in the configuration takes precedence. */
 void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host);
+
+/* The fast forward mode was changed from outside the menu. */
+void bbc_menu_set_fastfwd(bbc_menu_t *menu, bbc_fastfwd_t mode);
 /* What drive d really holds, as when the host could not make the change
  * the menu asked for. */
 void bbc_menu_set_drive(bbc_menu_t *menu, int drive,

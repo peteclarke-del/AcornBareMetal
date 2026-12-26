@@ -31,6 +31,7 @@ enum
     PAGE_HARDDISC,
     PAGE_JOYSTICKS,
     PAGE_PADKEYS,
+    PAGE_SPEED,
     PAGE_COUNT
 };
 
@@ -95,6 +96,8 @@ enum
     I_JOY_FIRE,   /* arg is 0 or 1 */
     I_JOY_KEY,    /* arg is the key's index in bbc_joy_keys_t */
     I_PADKEY,     /* arg is the pad button */
+    I_OVERCLOCK,
+    I_FASTFWD,
     I_OPEN = 100
 };
 
@@ -315,6 +318,7 @@ static void insert_row(const bbc_menu_t *menu, int i, row_t *r);
 static int board_page_count(const bbc_menu_t *menu);
 static void board_add_row(const bbc_menu_t *menu, int i, row_t *r);
 static void board_row(const bbc_menu_t *menu, int i, row_t *r);
+static void speed_row(const bbc_menu_t *menu, int i, row_t *r);
 
 /* Most boards the add page can list. */
 #define BOARD_OFFER_MAX 32
@@ -322,7 +326,7 @@ static void board_row(const bbc_menu_t *menu, int i, row_t *r);
 /* Rows on the pages built from a fixed list. */
 enum
 {
-    MAIN_ROWS = 9,
+    MAIN_ROWS = 10,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
     DRIVES_ROWS = 20,
     /* The Electron's boards, before the second processor rows. */
@@ -332,7 +336,8 @@ enum
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
-    JOY_ROWS = 2 + 2 + 4 + 2 + 6 + 1 + 2
+    JOY_ROWS = 2 + 2 + 4 + 2 + 6 + 1 + 2,
+    SPEED_ROWS = 2
 };
 
 static int page_count(const bbc_menu_t *menu)
@@ -374,6 +379,8 @@ static int page_count(const bbc_menu_t *menu)
         return JOY_ROWS;
     case PAGE_PADKEYS:
         return BBC_PAD_BUTTONS;
+    case PAGE_SPEED:
+        return SPEED_ROWS;
     default:
         return MAIN_ROWS;
     }
@@ -432,6 +439,9 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_PADKEYS:
         padkey_row(menu, i, r);
+        break;
+    case PAGE_SPEED:
+        speed_row(menu, i, r);
         break;
     default:
         main_row(menu, i, r);
@@ -676,6 +686,12 @@ void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text)
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->remote_info, sizeof(menu->remote_info), text);
+}
+
+void bbc_menu_set_fastfwd(bbc_menu_t *menu, bbc_fastfwd_t mode)
+{
+    menu->edit.fastfwd = mode;
+    menu->running.fastfwd = mode;
 }
 
 void bbc_menu_set_host(bbc_menu_t *menu, const bbc_host_t *host)
@@ -1773,6 +1789,44 @@ static int statusbar_ok(const bbc_menu_t *menu, bbc_statusbar_mode_t bar)
                          bar);
 }
 
+/* The CPU overclock rates this board holds beside the display options in
+ * use. */
+static int overclock_ok(const bbc_menu_t *menu, bbc_overclock_t rate)
+{
+    bbc_host_t host = option_host(menu);
+
+    return bbc_cost_overclock_fits(
+        &host, rate, picture_used(menu),
+        scanlines_ok(menu, menu->edit.scanlines) ? menu->edit.scanlines
+                                                 : BBC_SCANLINES_OFF,
+        statusbar_ok(menu, menu->edit.statusbar) ? menu->edit.statusbar
+                                                 : BBC_STATUSBAR_OFF);
+}
+
+/* The rate in use: what is set, or the next one down that the board holds. */
+static bbc_overclock_t overclock_used(const bbc_menu_t *menu)
+{
+    bbc_overclock_t rate = menu->edit.model[menu->edit.machine].overclock;
+
+    while (rate != BBC_OVERCLOCK_OFF && !overclock_ok(menu, rate))
+    {
+        rate = (bbc_overclock_t)(rate - 1);
+    }
+    return rate;
+}
+
+static const char *fastfwd_title(bbc_fastfwd_t mode)
+{
+    return mode == BBC_FASTFWD_2X ? "2x" : mode == BBC_FASTFWD_4X ? "4x"
+           : mode == BBC_FASTFWD_UNLIMITED ? "Unlimited" : "Off";
+}
+
+static const char *overclock_title(bbc_overclock_t rate)
+{
+    return rate == BBC_OVERCLOCK_MAX ? "Max" : rate == BBC_OVERCLOCK_OFF ? "Off"
+                                                : bbc_overclock_name(rate);
+}
+
 static const char *picture_name(bbc_picture_t picture)
 {
     return picture == BBC_PICTURE_STRETCH ? "Stretch to fill"
@@ -2162,6 +2216,42 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         }
         menu->running.statusbar = menu->edit.statusbar;
         return BBC_MENU_STATUSBAR;
+    case I_OVERCLOCK:
+    {
+        bbc_overclock_t *rate = &edit_model(menu)->overclock;
+        int skipped = -1;
+
+        for (int n = 1; n < BBC_OVERCLOCK_COUNT; n++)
+        {
+            bbc_overclock_t next =
+                (bbc_overclock_t)((*rate + n) % BBC_OVERCLOCK_COUNT);
+
+            if (overclock_ok(menu, next))
+            {
+                *rate = next;
+                break;
+            }
+            skipped = skipped < 0 ? (int)next : skipped;
+        }
+        if (skipped >= 0)
+        {
+            char note[BBC_MENU_COLS + 1];
+
+            (void)bbc_snprintf(note, sizeof(note), "%s needs %s",
+                               overclock_title((bbc_overclock_t)skipped),
+                               bbc_cost_overclock_needs(
+                                   (bbc_overclock_t)skipped, picture_used(menu),
+                                   menu->edit.scanlines, menu->edit.statusbar));
+            bbc_menu_set_status(menu, note);
+        }
+        menu->running.model[menu->edit.machine].overclock = *rate;
+        return BBC_MENU_OVERCLOCK;
+    }
+    case I_FASTFWD:
+        menu->edit.fastfwd =
+            (bbc_fastfwd_t)((menu->edit.fastfwd + 1) % BBC_FASTFWD_COUNT);
+        menu->running.fastfwd = menu->edit.fastfwd;
+        return BBC_MENU_FASTFWD;
     case I_SCANLINES:
     {
         int skipped = -1;
@@ -2343,9 +2433,12 @@ static void main_row(const bbc_menu_t *menu, int i, row_t *r)
                  PAGE_RESET, 1);
         break;
     case 6:
-        open_row(r, "Display and remote", "", PAGE_DISPLAY, 1);
+        open_row(r, "Speed", "", PAGE_SPEED, 1);
         break;
     case 7:
+        open_row(r, "Display and remote", "", PAGE_DISPLAY, 1);
+        break;
+    case 8:
         open_row(r, "Joysticks", "", PAGE_JOYSTICKS, 1);
         break;
     default:
@@ -2477,7 +2570,8 @@ static void addon_set(const bbc_menu_t *menu, bbc_addon_set_t *set)
     set->model = menu->edit.machine;
     set->ap5 = (menu->edit.model[BBC_MODEL_ELECTRON].expansions & ELK_EXP_AP5) !=
                0u;
-    set->core0_extra_k = bbc_cost_options_k(picture_used(menu), scan, bar);
+    set->core0_extra_k = bbc_cost_options_k(picture_used(menu), scan, bar) +
+                         bbc_cost_overclock_k(overclock_used(menu));
     set->ram_mb = 1024u;
     set->own_core = option_host(menu).cores > 1u;
 }
@@ -2847,6 +2941,38 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         set_row(r, ROW_BLANK, "", "");
     }
+}
+
+static void speed_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    if (i == 0)
+    {
+        char value[BBC_MENU_COLS + 1];
+        bbc_overclock_t set = menu->edit.model[menu->edit.machine].overclock;
+        bbc_overclock_t used = overclock_used(menu);
+
+        option_value(value, sizeof(value), overclock_title(used),
+                     overclock_title(set), used == set);
+        if (!overclock_ok(menu, BBC_OVERCLOCK_2X))
+        {
+            char need[BBC_MENU_COLS + 1];
+
+            (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
+                               bbc_cost_overclock_needs(
+                                   BBC_OVERCLOCK_2X, picture_used(menu),
+                                   menu->edit.scanlines, menu->edit.statusbar));
+            set_row(r, ROW_ITEM, "CPU overclock", need);
+            r->enabled = 0;
+        }
+        else
+        {
+            set_row(r, ROW_ITEM, "CPU overclock", value);
+        }
+        r->id = I_OVERCLOCK;
+        return;
+    }
+    set_row(r, ROW_ITEM, "Fast forward", fastfwd_title(menu->edit.fastfwd));
+    r->id = I_FASTFWD;
 }
 
 static void small_row(const bbc_menu_t *menu, int i, row_t *r)
@@ -3998,7 +4124,7 @@ static const char *page_title(const bbc_menu_t *menu)
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", "",
         "add a RAM board", "RAM board", "notices", "hard disc images",
-        "joysticks", "pad buttons that press keys"};
+        "joysticks", "pad buttons that press keys", "speed"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {
