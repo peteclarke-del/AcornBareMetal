@@ -2107,6 +2107,17 @@ void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
     {
         return;
     }
+    if (log->exact != 0u)
+    {
+        /* No change, or a log that cannot be replayed: the registers the
+         * picture started with are the whole truth for it, not the ones
+         * written since. */
+        state.crtc = log->crtc;
+        state.ula_control = log->ula_control;
+        state.ula_palette = log->palette;
+        state.screen_size_bits = (uint8_t)(log->latch[0] | (log->latch[1] << 1));
+        state.ram_high = log->shadow != 0u ? state.ram_shadow : state.ram_low;
+    }
     bbc_video_render(&state, frame);
 }
 

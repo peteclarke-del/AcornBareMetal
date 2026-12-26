@@ -179,6 +179,34 @@ static void test_sync_in_past(void)
     free(m);
 }
 
+/* A picture with no logged change is drawn from the registers it started
+ * with, not from what was written after the next one began. */
+static void test_render_snapshot(void)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    static bbc_frame_t a, b;
+    static const uint8_t mode1[14] = { 127, 80, 98, 0x28, 38, 0, 32, 34,
+                                       1, 7, 0x67, 8, 0x0B, 0x00 };
+    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    unsigned i;
+
+    bbc_video_ula_write(m, 0x9Cu);
+    for (i = 0; i < 14; i++)
+    {
+        crtc_set(m, i, mode1[i]);
+    }
+    bbc_machine_run_field(m);
+    bbc_machine_run_field(m);
+    CHECK(m->vlog[m->vlog_cur ^ 1u].count == 0);
+    CHECK(m->vlog[m->vlog_cur ^ 1u].exact != 0);
+    bbc_machine_render(m, &a);
+    bbc_video_ula_write(m, 0x88u);
+    crtc_set(m, 1, 20);
+    bbc_machine_render(m, &b);
+    CHECK(memcmp(&a, &b, sizeof(a)) == 0);
+    free(m);
+}
+
 /* R0 to R11 are write only and read as 0; R12 to R15 read back; the light pen
  * latch R16 and R17 reads 0 with no pen strobe. */
 static void test_crtc_reads(bbc_model_t model)
@@ -217,6 +245,7 @@ int main(void)
     test_frame_swap();
     test_vsync();
     test_sync_in_past();
+    test_render_snapshot();
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);
     if (failures) {
