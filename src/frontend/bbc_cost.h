@@ -14,7 +14,7 @@
 #include "bbc_statusbar.h"
 
 /* The busiest machine with every option off. */
-#define BBC_COST_BASE_K 16000u
+#define BBC_COST_BASE_K 16300u
 
 /* Extra cost on top of an option's figure, times ten. */
 #define BBC_COST_MARGIN_X10 13u

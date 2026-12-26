@@ -1258,7 +1258,7 @@ or the keyboard overlay is up.
 board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges
 whether it holds 50 Hz with an option on. Units are thousands of AArch64
 instructions per 20 ms field. A board's budget is 85% of one core
-(`clock x IPC x 20 ms`); an option fits when `16000 + 1.3 x cost` is within
+(`clock x IPC x 20 ms`); an option fits when `16300 + 1.3 x cost` is within
 it, where 16000 is the busiest option-free machine (Master at the BASIC
 prompt, measured) and 1.3 is the margin on the option's own cost. Options
 that cost nothing are never held back.
@@ -1300,7 +1300,7 @@ Pi 3B).
 
 **Add-ons.** `src/frontend/bbc_addon.c` lists the second processors and 1 MHz
 bus devices with a cost per field and applies the same budget. The machine's
-base load (`bbc_cost_base_k`: 16000 for the BBC range, 12500 for the
+base load (`bbc_cost_base_k`: 16300 for the BBC range, 12500 for the
 Electron) plus the display options in force sit on core 0. An add-on whose
 cost, with the margin, fits what is left runs there. Otherwise a parasite
 runs on core 1 and a synth on core 2, where the whole budget is free, if the
