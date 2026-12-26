@@ -4,6 +4,7 @@ synthetic_memory_paging_rom
 synthetic_elk_contention_os_rom
 synthetic_rs423_rom
 synthetic_overclock_rom
+synthetic_elk_overclock_os_rom
 synthetic_tape_rom
 synthetic_printer_rom
 synthetic_user_via_rom

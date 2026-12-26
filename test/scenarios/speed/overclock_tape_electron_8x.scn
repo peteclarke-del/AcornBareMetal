@@ -1,0 +1,22 @@
+# With the CPU at 8x: Load and run a BASIC program from a UEF tape
+id: speed.overclock.tape.electron.8x
+tags: speed, overclock, storage
+model: electron
+requires: electron_os_basic_rom, tape_hello_uef
+timeout_fields: 1600
+profile: overclock=8
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*TAPE"
+  press RETURN
+  insert tape tape_hello_uef
+  type "CHAIN \"HELLO\""
+  press RETURN
+  run_fields 20
+  press RETURN
+  run_until_text "UEF TAPE LOADED"
+  expect_text "UEF TAPE LOADED"

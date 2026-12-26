@@ -1730,7 +1730,8 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
             strcmp(rom_name, "modelb_mos_rom") == 0 ||
             strcmp(rom_name, "bplus_system_rom") == 0 ||
             strcmp(rom_name, "electron_os_basic_rom") == 0 ||
-            strcmp(rom_name, "synthetic_elk_contention_os_rom") == 0)
+            strcmp(rom_name, "synthetic_elk_contention_os_rom") == 0 ||
+            strcmp(rom_name, "synthetic_elk_overclock_os_rom") == 0)
         {
             char path[768];
             uint8_t *rom;

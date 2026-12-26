@@ -1,0 +1,14 @@
+# A RAM loop in MODE 6 with the CPU at 8x, counted over five clock interrupts.
+# The display-end and clock interrupts keep their 50 Hz.
+id: speed.overclock.electron.8x
+tags: speed, overclock, electron
+model: electron
+requires: synthetic_elk_overclock_os_rom
+timeout_fields: 40
+profile: overclock=8
+run_in: host
+
+steps:
+  reset cold
+  run_until_text " RT 05"
+  expect_text "EC LOOP 0203 DE 05 RT 05"

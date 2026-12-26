@@ -614,8 +614,8 @@ the CPU ticks per hardware cycle.
 
 | Test ID | Scenario file | Main asset | Pass condition |
 | --- | --- | --- | --- |
-| `speed.overclock.<model>.<N>x` | `overclock_<model>_<N>x.scn` | `synthetic_overclock_rom` | A RAM loop counted over five vsyncs gives 86, 172, 344 and 685 passes at 1x, 2x, 4x and 8x, while the System VIA T1 free run counts 10 timeouts and the vsyncs count 5 at every rate. Models `master`, `modelb`, `bplus`. |
-| `speed.overclock.disc.<model>.<N>x` | `overclock_disc_<model>_<N>x.scn` | blank DFS disc | The disc save and load round trip of the 1x scenario passes at 2x, 4x and 8x. |
+| `speed.overclock.<model>.<N>x` | `overclock_<model>_<N>x.scn` | `synthetic_overclock_rom` | A RAM loop counted over five vsyncs gives 86, 172, 344 and 685 passes at 1x, 2x, 4x and 8x, while the System VIA T1 free run counts 10 timeouts and the vsyncs count 5 at every rate. Models `master`, `modelb`, `bplus`. The Electron uses `synthetic_elk_overclock_os_rom`, which counts in MODE 6 over five clock interrupts and gives 65, 111, 221 and 515 passes, with five display-end and five clock interrupts at every rate. |
+| `speed.overclock.disc.<model>.<N>x` | `overclock_disc_<model>_<N>x.scn` | blank DFS or ADFS disc | The disc save and load round trip of the 1x scenario passes at 2x, 4x and 8x. |
 | `speed.overclock.tape.<model>.<N>x` | `overclock_tape_<model>_<N>x.scn` | UEF tape | The UEF load of the 1x scenario passes at 2x, 4x and 8x. |
 
 #### RS423 serial

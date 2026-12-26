@@ -2964,6 +2964,130 @@ irq:
     return bytes(image)
 
 
+def build_elk_overclock_os() -> bytes:
+    """Electron OS image that counts a RAM loop in MODE 6 over five 50 Hz
+    clock interrupts beside the display-end interrupts, and prints the loop
+    count, the display-end count and the clock count. Characters go to the
+    routine OSWRCH is vectored to, as in the contention image."""
+    source = """
+reset:
+    SEI
+    CLD
+    LDX #$FF
+    TXS
+    LDA #<wrch
+    STA $020E
+    LDA #>wrch
+    STA $020F
+    LDA #0
+    STA $FE00
+    LDA #$30
+    STA $FE07
+    LDA #$30
+    STA $FE05
+sync:
+    LDA $FE00
+    AND #$08
+    BEQ sync
+    LDA #$30
+    STA $FE05
+    LDA #0
+    STA $70
+    STA $71
+    STA $72
+    STA $73
+    STA $74
+loop:
+    INC $70
+    BNE loop
+    INC $71
+    BNE poll
+    INC $72
+poll:
+    LDA $FE00
+    AND #$0C
+    BEQ loop
+    TAX
+    AND #$04
+    BEQ clock
+    INC $73
+    LDA #$10
+    STA $FE05
+clock:
+    TXA
+    AND #$08
+    BEQ loop
+    LDA #$20
+    STA $FE05
+    INC $74
+    LDA $74
+    CMP #5
+    BNE loop
+    LDX #0
+    JSR text
+    LDA $72
+    JSR hex
+    LDA $71
+    JSR hex
+    LDX #9
+    JSR text
+    LDA $73
+    JSR hex
+    LDX #14
+    JSR text
+    LDA $74
+    JSR hex
+halt:
+    JMP halt
+text:
+    LDA str,X
+    BEQ text_done
+    JSR wrch
+    INX
+    JMP text
+text_done:
+    RTS
+hex:
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAX
+    LDA digits,X
+    JSR wrch
+    PLA
+    AND #$0F
+    TAX
+    LDA digits,X
+    JSR wrch
+    RTS
+digits:
+    .ascii "0123456789ABCDEF"
+str:
+    .ascii "EC LOOP "
+    .byte 0
+    .ascii " DE "
+    .byte 0
+    .ascii " RT "
+    .byte 0
+wrch:
+    RTS
+irq:
+    RTI
+"""
+    assembler = Assembler(0xC000)
+    code = assembler.assemble(source, "elk_overclock")
+    image = bytearray(b"\xFF" * 16384)
+    image[0:len(code)] = code
+    for offset, label in ((0x3FFA, "irq"), (0x3FFC, "reset"),
+                          (0x3FFE, "irq")):
+        addr = assembler.symbols[label]
+        image[offset] = addr & 0xFF
+        image[offset + 1] = addr >> 8
+    return bytes(image)
+
+
 # ---------------------------------------------------------------------------
 # ROM: synthetic_overclock_rom
 
@@ -3066,6 +3190,7 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "synthetic_elk_contention_os_rom": build_elk_contention_os,
         "synthetic_rs423_rom": build_rs423_rom,
         "synthetic_overclock_rom": build_overclock_rom,
+        "synthetic_elk_overclock_os_rom": build_elk_overclock_os,
         "synthetic_tape_rom": build_tape_rom,
         "synthetic_printer_rom": build_printer_rom,
         "synthetic_user_via_rom": build_user_via_rom,

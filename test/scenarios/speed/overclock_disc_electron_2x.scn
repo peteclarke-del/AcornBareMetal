@@ -1,0 +1,40 @@
+# With the CPU at 2x: Save a BASIC program to a blank ADFS L disc through the Plus 3's WD1770 in
+# double density, then load it back after a cold reset.
+# The CAT command is still finishing when its text appears; the wait keeps
+# the typed line from being flushed with it.
+id: speed.overclock.disc.electron.2x
+tags: speed, overclock, storage
+model: electron
+requires: electron_os_basic_rom, electron_adfs_rom, adfs_blank_l_disc
+timeout_fields: 900
+profile: slots=4:electron_adfs_rom expansions=plus3 overclock=2
+run_in: host
+
+steps:
+  insert floppy 0 adfs_blank_l_disc
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  run_fields 20
+  type "10 PRINT \"ADFS ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  run_fields 100
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*DIR $"
+  press RETURN
+  run_fields 100
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "ADFS ROUNDTRIP"
+  expect_text "ADFS ROUNDTRIP"
