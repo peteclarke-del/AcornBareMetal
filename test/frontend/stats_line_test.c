@@ -33,38 +33,46 @@ static bbc_stats_t longest(void)
     s.core_idle[0] = 100;
     s.core_idle[1] = 100;
     s.core_idle[2] = 100;
+    for (int i = 0; i < 3; i++) {
+        s.core_wakes[i] = UINT_MAX;
+    }
+    s.counter_mhz = UINT_MAX;
     return s;
 }
 
 static void test_typical(void)
 {
-    bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}};
-    char line[256];
+    bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}, {0, 0, 0}, 0};
+    char line[320];
     size_t n = bbc_stats_line(line, sizeof(line), &s);
 
     CHECK(n == strlen(line));
     CHECK(strcmp(line, "live: 250 fields in 5000 ms, busiest 5.53 ms, started up to 0.00 ms late, "
                        "0 resyncs, 0 audio underruns, Pi 4, ARM 1500 MHz, 74 C, idle 70%, "
-                       "cores idle 50/50/50%") == 0);
+                       "cores idle 50/50/50%, wakes 0/0/0") == 0);
+    s.counter_mhz = 27;
+    s.core_wakes[1] = 12;
+    bbc_stats_line(line, sizeof(line), &s);
+    CHECK(strstr(line, "wakes 0/12/0, counter 27 MHz") != NULL);
 }
 
 static void test_longest_fits(void)
 {
     bbc_stats_t s = longest();
-    char line[256];
+    char line[320];
     size_t n = bbc_stats_line(line, sizeof(line), &s);
 
     CHECK(n < sizeof(line) - 3u);
     CHECK(n > 150u);
     CHECK(strstr(line, "(throttled)") != NULL);
-    CHECK(strcmp(line + n - 22, "cores idle 100/100/100%") == 0 ||
-          strcmp(line + n - 23, "cores idle 100/100/100%") == 0);
+    CHECK(strstr(line, "wakes 4294967295/4294967295/4294967295, counter 4294967295 MHz") != NULL);
+    CHECK(n == strlen(line));
 }
 
 static void test_cut_on_field_boundary(void)
 {
     bbc_stats_t s = longest();
-    char full[256];
+    char full[320];
     char cut[100];
     size_t nfull = bbc_stats_line(full, sizeof(full), &s);
     size_t n = bbc_stats_line(cut, sizeof(cut), &s);

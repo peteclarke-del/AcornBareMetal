@@ -42,6 +42,8 @@ size_t bbc_stats_line(char *out, size_t cap, const bbc_stats_t *s)
            put(out, cap, &len, ", Pi %u, ARM %u MHz, %u C%s", s->pi, s->mhz, s->celsius,
                s->throttled ? " (throttled)" : "") &&
            put(out, cap, &len, ", idle %u%%", s->idle_percent) &&
-           put(out, cap, &len, ", cores idle %u/%u/%u%%", s->core_idle[0], s->core_idle[1], s->core_idle[2]));
+           put(out, cap, &len, ", cores idle %u/%u/%u%%", s->core_idle[0], s->core_idle[1], s->core_idle[2]) &&
+           put(out, cap, &len, ", wakes %u/%u/%u", s->core_wakes[0], s->core_wakes[1], s->core_wakes[2]) &&
+           (s->counter_mhz == 0 || put(out, cap, &len, ", counter %u MHz", s->counter_mhz)));
     return len;
 }

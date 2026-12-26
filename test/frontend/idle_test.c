@@ -61,11 +61,44 @@ static void test_accumulator(void)
     CHECK(idle.slept_us == 0);
 }
 
+static void test_counter(void)
+{
+    CHECK(bbc_counter_hz(54000, 1000) == 54000000u);
+    CHECK(bbc_counter_hz(27000, 1000) == 27000000u);
+    CHECK(bbc_counter_hz(5, 0) == 0);
+    /* Agreeing within 2% keeps the nominal rate. */
+    CHECK(bbc_counter_choose_hz(54500000u, 54000000u) == 54000000u);
+    CHECK(bbc_counter_choose_hz(53000000u, 54000000u) == 54000000u);
+    /* A counter at half the claimed rate is believed. */
+    CHECK(bbc_counter_choose_hz(27000000u, 54000000u) == 27000000u);
+    CHECK(bbc_counter_choose_hz(108000000u, 54000000u) == 108000000u);
+    /* Nonsense measurements fall back to the nominal rate. */
+    CHECK(bbc_counter_choose_hz(0, 54000000u) == 54000000u);
+    CHECK(bbc_counter_choose_hz(5000, 54000000u) == 54000000u);
+    CHECK(bbc_counter_choose_hz(4000000000u, 54000000u) == 54000000u);
+    CHECK(bbc_counter_choose_hz(27000000u, 0) == 27000000u);
+}
+
+static void test_ticks_percent(void)
+{
+    CHECK(bbc_idle_ticks_percent(0, 0) == 0);
+    CHECK(bbc_idle_ticks_percent(50, 100) == 50);
+    CHECK(bbc_idle_ticks_percent(100, 100) == 100);
+    CHECK(bbc_idle_ticks_percent(150, 100) == 100);
+    CHECK(bbc_idle_ticks_percent(99, 100) == 99);
+    /* A core asleep for all of 5 s on a 27 MHz counter reads 50% against a
+     * 54 MHz nominal window and 100% against the measured one. */
+    CHECK(bbc_idle_ticks_percent(135000000u, 5u * 54000000u) == 50);
+    CHECK(bbc_idle_ticks_percent(135000000u, 5u * 27000000u) == 100);
+}
+
 int main(void)
 {
     test_plan();
     test_plan_without_timer();
     test_accumulator();
+    test_counter();
+    test_ticks_percent();
     if (failures != 0) {
         printf("%d failures\n", failures);
         return 1;

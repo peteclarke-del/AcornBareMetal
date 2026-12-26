@@ -53,6 +53,12 @@ int bbc_circle_idle_timer(void);
 /* The share of window_us that a worker core (1 to 3) spent waiting for an
  * event since the last call for that core, in whole percent. */
 unsigned bbc_circle_core_idle_percent(unsigned core, uint64_t window_us);
+/* Running totals for a worker core: wakes from sleep, and passes in which a
+ * worker had work. */
+void bbc_circle_core_counts(unsigned core, uint64_t *wakes, uint64_t *busy_passes);
+/* The rate of the sleep counter over the time since the last call, in MHz,
+ * when it differs from the nominal rate by over 2%; otherwise zero. */
+unsigned bbc_circle_counter_mhz(void);
 
 /* The board the image runs on, from the firmware's revision code. */
 typedef struct {

@@ -23,6 +23,8 @@ typedef struct
     int throttled;
     unsigned idle_percent;    /* core 0 */
     unsigned core_idle[3];    /* cores 1 to 3, percent */
+    unsigned core_wakes[3];   /* cores 1 to 3, wakes from sleep this window */
+    unsigned counter_mhz;     /* sleep counter rate when off nominal, else 0 */
 } bbc_stats_t;
 
 /* Formats the line into out (NUL-terminated, at most cap - 1 characters)

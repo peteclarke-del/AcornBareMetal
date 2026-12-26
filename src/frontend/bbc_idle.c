@@ -49,3 +49,36 @@ unsigned bbc_idle_percent(const bbc_idle_t *idle, uint64_t window_us)
     }
     return (unsigned)(idle->slept_us * 100u / window_us);
 }
+
+uint64_t bbc_counter_hz(uint64_t ticks, uint64_t us)
+{
+    if (us == 0) {
+        return 0;
+    }
+    return ticks * 1000000u / us;
+}
+
+uint64_t bbc_counter_choose_hz(uint64_t measured_hz, uint64_t nominal_hz)
+{
+    uint64_t diff;
+
+    if (measured_hz < 1000000u || measured_hz > 1000000000u) {
+        return nominal_hz;
+    }
+    if (nominal_hz == 0) {
+        return measured_hz;
+    }
+    diff = measured_hz > nominal_hz ? measured_hz - nominal_hz : nominal_hz - measured_hz;
+    return diff * 50u > nominal_hz ? measured_hz : nominal_hz;
+}
+
+unsigned bbc_idle_ticks_percent(uint64_t slept_ticks, uint64_t window_ticks)
+{
+    if (window_ticks == 0) {
+        return 0;
+    }
+    if (slept_ticks >= window_ticks) {
+        return 100;
+    }
+    return (unsigned)(slept_ticks * 100u / window_ticks);
+}

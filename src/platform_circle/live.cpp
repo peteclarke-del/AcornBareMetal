@@ -274,7 +274,7 @@ extern "C" void bbc_circle_notice(int kind, const char *text)
 /* Serial gets every line; the log and the screen follow the notice kind. */
 static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
 {
-    char text[256];
+    char text[320];
     va_list ap;
     int n;
 
@@ -4256,7 +4256,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             thermal = bbc_thermal_update(&s_thermal, mhz, s_board.arm_max_mhz);
             fan_reading(celsius);
             bbc_stats_t stats;
-            char line[256];
+            char line[320];
 
             stats.fields = fields;
             stats.window_ms = (unsigned)((now - stats_start) / 1000u);
@@ -4272,6 +4272,16 @@ void bbc_live_run(const bbc_live_devices &dev)
             for (unsigned c = 0; c < 3u; c++) {
                 stats.core_idle[c] = bbc_circle_core_idle_percent(c + 1u, now - stats_start);
             }
+            for (unsigned c = 0; c < 3u; c++) {
+                static uint64_t last_wakes[3];
+                uint64_t wakes;
+                uint64_t busy;
+
+                bbc_circle_core_counts(c + 1u, &wakes, &busy);
+                stats.core_wakes[c] = (unsigned)(wakes - last_wakes[c]);
+                last_wakes[c] = wakes;
+            }
+            stats.counter_mhz = bbc_circle_counter_mhz();
             (void)bbc_stats_line(line, sizeof(line), &stats);
             log_notice(BBC_NOTICE_TIMING, "%s", line);
             if (thermal.notice) {

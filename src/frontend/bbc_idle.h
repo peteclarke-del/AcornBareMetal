@@ -45,6 +45,19 @@ void bbc_idle_add_sleep(bbc_idle_t *idle, uint64_t before_us, uint64_t after_us)
 /* Whole percent of window_us spent asleep, 0 to 100. */
 unsigned bbc_idle_percent(const bbc_idle_t *idle, uint64_t window_us);
 
+/* The generic counter that times a core's sleeps does not necessarily tick at
+ * the rate CNTFRQ_EL0 claims. Its rate is measured against the system timer. */
+
+/* Counter rate in Hz from ticks counted over us microseconds; zero when
+ * the interval is empty. */
+uint64_t bbc_counter_hz(uint64_t ticks, uint64_t us);
+/* The rate to convert with: the measured one when it differs from the
+ * nominal by over 2%, or the nominal one when it agrees or the measurement
+ * is outside 1 MHz to 1 GHz. */
+uint64_t bbc_counter_choose_hz(uint64_t measured_hz, uint64_t nominal_hz);
+/* Whole percent of window_ticks spent asleep, 0 to 100. */
+unsigned bbc_idle_ticks_percent(uint64_t slept_ticks, uint64_t window_ticks);
+
 #ifdef __cplusplus
 }
 #endif

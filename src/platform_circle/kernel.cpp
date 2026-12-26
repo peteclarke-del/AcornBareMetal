@@ -943,8 +943,30 @@ static volatile int s_mc_ack[4];
 static volatile int s_mc_work[4];
 static volatile uint64_t s_mc_time[4];
 static volatile uint64_t s_core_slept[4]; /* counter ticks inside WaitForEvent */
+static volatile uint64_t s_core_wakes[4]; /* WaitForEvent returns */
+static volatile uint64_t s_core_busy[4];  /* passes where a worker had work */
 static uint64_t s_core_taken[4];
+static uint64_t s_counter_hz; /* measured rate of CNTVCT_EL0 */
 static int s_mc_ok = 0;
+
+/* Times the counter over 20 ms of the system timer, which the sleep figures
+ * are scaled by. */
+static void calibrate_counter(void)
+{
+    uint64_t nominal;
+    uint64_t c0;
+    uint64_t c1;
+    uint64_t t0 = (uint64_t)CTimer::GetClockTicks64();
+    uint64_t t1;
+
+    asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(nominal));
+    asm volatile("mrs %0, CNTVCT_EL0" : "=r"(c0));
+    do {
+        t1 = (uint64_t)CTimer::GetClockTicks64();
+    } while (t1 - t0 < 20000u);
+    asm volatile("mrs %0, CNTVCT_EL0" : "=r"(c1));
+    s_counter_hz = bbc_counter_choose_hz(bbc_counter_hz(c1 - c0, t1 - t0), nominal);
+}
 
 class CProofMultiCore : public CMultiCoreSupport
 {
@@ -974,13 +996,18 @@ public:
                 busy |= w->cfn != nullptr ? w->cfn(w->ctx) : w->fn();
             }
             __atomic_add_fetch(&s_worker_pass[nCore], 1u, __ATOMIC_RELEASE);
-            if (!busy) {
+            if (busy) {
+                __atomic_store_n(&s_core_busy[nCore], s_core_busy[nCore] + 1u,
+                                 __ATOMIC_RELAXED);
+            } else {
                 uint64_t before;
                 uint64_t after;
 
                 asm volatile("mrs %0, CNTVCT_EL0" : "=r"(before));
                 WaitForEvent();
                 asm volatile("mrs %0, CNTVCT_EL0" : "=r"(after));
+                __atomic_store_n(&s_core_wakes[nCore], s_core_wakes[nCore] + 1u,
+                                 __ATOMIC_RELAXED);
                 __atomic_store_n(&s_core_slept[nCore],
                                  s_core_slept[nCore] + (after - before),
                                  __ATOMIC_RELAXED);
@@ -1006,24 +1033,58 @@ extern "C" unsigned bbc_circle_core_idle_percent(unsigned core,
 #ifdef ARM_ALLOW_MULTI_CORE
     uint64_t slept;
     uint64_t part;
-    uint64_t freq;
-    uint64_t window;
 
     if (core == 0u || core >= 4u || window_us == 0u) {
         return 0;
     }
-    asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(freq));
-    window = window_us * freq / 1000000ull;
     slept = __atomic_load_n(&s_core_slept[core], __ATOMIC_RELAXED);
     part = slept - s_core_taken[core];
     s_core_taken[core] = slept;
-    if (window == 0u) {
-        return 0;
-    }
-    return part >= window ? 100u : (unsigned)(part * 100u / window);
+    return bbc_idle_ticks_percent(part, window_us * s_counter_hz / 1000000ull);
 #else
     (void)core;
     (void)window_us;
+    return 0;
+#endif
+}
+
+extern "C" void bbc_circle_core_counts(unsigned core, uint64_t *wakes,
+                                       uint64_t *busy_passes)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    if (core >= 4u) {
+        core = 0;
+    }
+    *wakes = __atomic_load_n(&s_core_wakes[core], __ATOMIC_RELAXED);
+    *busy_passes = __atomic_load_n(&s_core_busy[core], __ATOMIC_RELAXED);
+#else
+    (void)core;
+    *wakes = 0;
+    *busy_passes = 0;
+#endif
+}
+
+extern "C" unsigned bbc_circle_counter_mhz(void)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+    static uint64_t last_ticks;
+    static uint64_t last_us;
+    uint64_t ticks;
+    uint64_t us = (uint64_t)CTimer::GetClockTicks64();
+    uint64_t nominal;
+    uint64_t hz;
+
+    asm volatile("mrs %0, CNTVCT_EL0" : "=r"(ticks));
+    asm volatile("mrs %0, CNTFRQ_EL0" : "=r"(nominal));
+    hz = last_us != 0 ? bbc_counter_hz(ticks - last_ticks, us - last_us) : 0;
+    last_ticks = ticks;
+    last_us = us;
+    /* Zero when the counter agrees with its nominal rate. */
+    if (hz == 0 || bbc_counter_choose_hz(hz, nominal) == nominal) {
+        return 0;
+    }
+    return (unsigned)((hz + 500000u) / 1000000u);
+#else
     return 0;
 #endif
 }
@@ -1590,6 +1651,7 @@ boolean CKernel::Initialize(void)
     }
 #ifdef ARM_ALLOW_MULTI_CORE
     if (bOK) {
+        calibrate_counter();
         s_pMultiCore = new CProofMultiCore(CMemorySystem::Get());
         if (s_pMultiCore != nullptr) {
             s_mc_ok = s_pMultiCore->Initialize() ? 1 : 0;
