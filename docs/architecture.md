@@ -1325,6 +1325,13 @@ platform can run them. A machine that cannot hold 50 Hz alone, a BBC model on
 a Zero 2 W, is given no add-ons. The menu lists only the add-ons that fit and
 names the rest in one line (`bbc_addon_left_out`).
 
+**Overclock.** Each extra CPU tick per hardware cycle costs a fixed number
+of instructions, so `bbc_cost_overclock_k()` grows with the ratio. It is
+judged after the display options and added to them: a rate that fits alone but
+not beside a stretched picture is lowered to the next rate that does, with
+the same one-time log line and dim menu text. `max` is offered when 2x fits;
+the live loop then keeps to `bbc_cost_overclock_ceiling()`.
+
 **Keyboard overlay.** `src/frontend/bbc_kbdlay.c` holds the key cells of the
 B, B+ and Master keyboard (the Master keypad is left out: the PC maps have no
 key for it) and finds the PC label of a BBC key by searching

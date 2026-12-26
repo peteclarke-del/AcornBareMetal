@@ -1723,7 +1723,7 @@ static bbc_host_t s_host;
 static bbc_picture_t s_picture = BBC_PICTURE_4_3;
 static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
 static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
-static bbc_cost_latch_t s_latch = {-1, -1, -1};
+static bbc_cost_latch_t s_latch = {-1, -1, -1, -1};
 
 /* A parasite in own mode runs from a worker on core 1 while its machine is
  * the live one. */

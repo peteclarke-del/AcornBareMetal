@@ -34,6 +34,22 @@ int main(void)
           BBC_FASTFWD_MAX_FIELDS);
     CHECK(bbc_fastfwd_fields((bbc_fastfwd_t)9, 1000) == 1u);
 
+    {
+        bbc_overclock_t rate = BBC_OVERCLOCK_OFF;
+
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_OFF) == 1u);
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_2X) == 2u);
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_8X) == 8u);
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_MAX) == 8u);
+        for (int i = 0; i < BBC_OVERCLOCK_COUNT; i++)
+        {
+            CHECK(bbc_overclock_parse(bbc_overclock_name((bbc_overclock_t)i),
+                                      &rate) == 0);
+            CHECK((int)rate == i);
+        }
+        CHECK(bbc_overclock_parse("16x", &rate) == -1);
+        CHECK(bbc_overclock_parse(NULL, &rate) == -1);
+    }
     for (int i = 0; i < BBC_FASTFWD_COUNT; i++)
     {
         CHECK(bbc_fastfwd_parse(bbc_fastfwd_name((bbc_fastfwd_t)i), &mode) == 0);

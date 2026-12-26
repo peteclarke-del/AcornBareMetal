@@ -6,6 +6,30 @@
  * display stays at 50 Hz. This is separate from the CPU overclock, which
  * changes the machine rather than how fast the host runs it. */
 
+/* CPU overclock: the 6502 runs this many ticks for each hardware cycle.
+ * "max" lets the live loop pick the rate the board holds. */
+typedef enum
+{
+    BBC_OVERCLOCK_OFF = 0,
+    BBC_OVERCLOCK_2X,
+    BBC_OVERCLOCK_4X,
+    BBC_OVERCLOCK_8X,
+    BBC_OVERCLOCK_MAX,
+    BBC_OVERCLOCK_COUNT
+} bbc_overclock_t;
+
+/* The ratio a rate stands for: 1, 2, 4 or 8; max is 8, the ceiling the
+ * host harness uses. */
+static inline unsigned bbc_overclock_ratio(bbc_overclock_t rate)
+{
+    return rate == BBC_OVERCLOCK_2X ? 2u : rate == BBC_OVERCLOCK_4X ? 4u
+           : rate == BBC_OVERCLOCK_8X || rate == BBC_OVERCLOCK_MAX ? 8u : 1u;
+}
+
+/* "off", "2x", "4x", "8x" or "max"; parse returns -1 for anything else. */
+const char *bbc_overclock_name(bbc_overclock_t rate);
+int bbc_overclock_parse(const char *text, bbc_overclock_t *rate);
+
 typedef enum
 {
     BBC_FASTFWD_OFF = 0,

@@ -259,9 +259,9 @@ $(STATUSBAR_TEST_BIN): test/frontend/statusbar_test.c src/frontend/bbc_statusbar
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
 
-$(COST_TEST_BIN): test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_host.c src/frontend/bbc_host.h src/frontend/bbc_scale.h Makefile
+$(COST_TEST_BIN): test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_host.c src/frontend/bbc_host.h src/frontend/bbc_scale.h Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_speed.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
 
 addon: $(ADDON_TEST_BIN)
 	$(ADDON_TEST_BIN)

@@ -5,6 +5,28 @@
 static const char *const names[BBC_FASTFWD_COUNT] = {"off", "2x", "4x",
                                                      "unlimited"};
 
+static const char *const rate_names[BBC_OVERCLOCK_COUNT] = {"off", "2x", "4x",
+                                                            "8x", "max"};
+
+const char *bbc_overclock_name(bbc_overclock_t rate)
+{
+    return (unsigned)rate < BBC_OVERCLOCK_COUNT ? rate_names[rate]
+                                                : rate_names[0];
+}
+
+int bbc_overclock_parse(const char *text, bbc_overclock_t *rate)
+{
+    for (int i = 0; i < BBC_OVERCLOCK_COUNT; i++)
+    {
+        if (text != NULL && strcmp(text, rate_names[i]) == 0)
+        {
+            *rate = (bbc_overclock_t)i;
+            return 0;
+        }
+    }
+    return -1;
+}
+
 unsigned bbc_fastfwd_fields(bbc_fastfwd_t mode, unsigned field_us)
 {
     unsigned fit;
