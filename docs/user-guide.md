@@ -694,6 +694,16 @@ notices show by default; the rest are logged only. Errors always show.
 | `mrb_mode` | `normal`, `turbo`, `64k` | Mode of the Slogger board. |
 | `ostc_switch` | switch | The OSTC's switch. |
 | `unrestricted_2mhz` | switch | 2 MHz RAM everywhere; not real hardware. |
+| `tube` | `none`, `65c02`, `65c102`, `z80`, `6809`, `80186`, `arm2` | Second processor. `65c102` and `80186` are Master 128 only. Default `none`. |
+| `tube_rom` | file | Client ROM the second processor boots. |
+| `tube_clock` | 8 | Only the `65c02` has a second speed: 8 MHz. Left out, the part's own speed (3 MHz for the 65C02). Any other value leaves the processor out. |
+| `tube_fit` | `internal`, `external` | Master 128 Tube connector. Default `internal`. |
+| `bus_jim_ram_mb` | 0 to 16 | JIM RAM on the 1 MHz bus in MB. Default 0, none. |
+| `bus_harddisc_image0` to `bus_harddisc_image7` | file | ADFS hard disc images on the SCSI adapter. |
+| `bus_music5000` | switch | Music 5000 synthesiser. Default off. |
+| `music5000_gain` | 1 to 256 | Music 5000 output gain. Default 5. |
+| `bus_beebsid` | switch | BeebSID. Default off. |
+| `ap5_bus` | `wide`, `narrow` | Which part of the 1 MHz bus the Electron's AP5 passes. Default `wide`. |
 
 ## Hotkeys
 
