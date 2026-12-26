@@ -123,4 +123,35 @@ int bbc_joy_padkeys_set(bbc_joy_padkeys_t *p, int button, unsigned usage);
 int bbc_joy_padkeys_usages(const bbc_joy_padkeys_t *p, uint32_t buttons,
                            uint8_t out[BBC_JOY_PADKEYS]);
 
+/* Steering the menu with a pad: the d-pad or the left stick past half
+ * travel, A to enter and B to go back. A held direction repeats after
+ * BBC_JOY_NAV_DELAY_US and then every BBC_JOY_NAV_REPEAT_US. */
+#define BBC_JOY_NAV_DELAY_US 400000u
+#define BBC_JOY_NAV_REPEAT_US 100000u
+
+typedef enum
+{
+    BBC_JOY_NAV_NONE,
+    BBC_JOY_NAV_UP,
+    BBC_JOY_NAV_DOWN,
+    BBC_JOY_NAV_LEFT,
+    BBC_JOY_NAV_RIGHT,
+    BBC_JOY_NAV_ENTER,
+    BBC_JOY_NAV_BACK
+} bbc_joy_nav_key_t;
+
+/* What one pad last did, kept between calls; start it zeroed. */
+typedef struct
+{
+    uint32_t buttons;
+    bbc_joy_nav_key_t dir;
+    uint64_t repeat_at;
+} bbc_joy_nav_t;
+
+/* The menu key a pad's new state gives at time now_us, once per press, or
+ * BBC_JOY_NAV_NONE. *start is set when Start went down. Call it with every
+ * report whether or not the menu is open, so a press is never seen late. */
+bbc_joy_nav_key_t bbc_joy_nav(bbc_joy_nav_t *st, const bbc_pad_t *pad,
+                              uint64_t now_us, int *start);
+
 #endif

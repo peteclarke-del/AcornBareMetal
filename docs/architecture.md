@@ -1352,6 +1352,9 @@ hardware code and is covered by `test/frontend/joy_test.c`. The Joysticks
 page (`PAGE_JOYSTICKS`, with `PAGE_PADKEYS` under it) edits `config.joy`; the
 `BBC_MENU_JOYSTICK` action makes the live loop copy it, and the live loop
 feeds the pads' state to `bbc_menu_set_joy()` while the menu is open.
+`bbc_joy_nav()` turns a pad's reports into menu keys (edge detected, with
+repeat); the live loop feeds it every field so Start works with the menu
+shut, and sends its keys to the menu while it is open.
 
 **Boot screen.** `src/platform_circle/boot_screen.cpp` draws the owl
 (`src/frontend/owl.png`, dark ink on a transparent background; the build

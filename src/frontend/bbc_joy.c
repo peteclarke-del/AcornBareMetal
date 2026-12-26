@@ -322,3 +322,51 @@ void bbc_joy_keys_strip(const bbc_joy_keys_t *k, uint8_t keys[6],
         }
     }
 }
+
+bbc_joy_nav_key_t bbc_joy_nav(bbc_joy_nav_t *st, const bbc_pad_t *pad,
+                              uint64_t now_us, int *start)
+{
+    uint32_t down = pad->buttons & ~st->buttons;
+    bbc_joy_nav_key_t dir = BBC_JOY_NAV_NONE;
+    bbc_joy_nav_key_t key = BBC_JOY_NAV_NONE;
+    const int half = 16384;
+
+    *start = (down >> BBC_PAD_START) & 1u;
+    if ((pad->hat & BBC_PAD_HAT_UP) != 0u || pad->ly < -half)
+    {
+        dir = BBC_JOY_NAV_UP;
+    }
+    else if ((pad->hat & BBC_PAD_HAT_DOWN) != 0u || pad->ly > half)
+    {
+        dir = BBC_JOY_NAV_DOWN;
+    }
+    else if ((pad->hat & BBC_PAD_HAT_LEFT) != 0u || pad->lx < -half)
+    {
+        dir = BBC_JOY_NAV_LEFT;
+    }
+    else if ((pad->hat & BBC_PAD_HAT_RIGHT) != 0u || pad->lx > half)
+    {
+        dir = BBC_JOY_NAV_RIGHT;
+    }
+    if (dir != st->dir)
+    {
+        key = dir;
+        st->repeat_at = now_us + BBC_JOY_NAV_DELAY_US;
+    }
+    else if (dir != BBC_JOY_NAV_NONE && now_us >= st->repeat_at)
+    {
+        key = dir;
+        st->repeat_at = now_us + BBC_JOY_NAV_REPEAT_US;
+    }
+    st->dir = dir;
+    if (key == BBC_JOY_NAV_NONE && (down >> BBC_PAD_A & 1u) != 0u)
+    {
+        key = BBC_JOY_NAV_ENTER;
+    }
+    else if (key == BBC_JOY_NAV_NONE && (down >> BBC_PAD_B & 1u) != 0u)
+    {
+        key = BBC_JOY_NAV_BACK;
+    }
+    st->buttons = pad->buttons;
+    return key;
+}

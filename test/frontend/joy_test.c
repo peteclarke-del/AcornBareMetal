@@ -195,8 +195,46 @@ static void test_keys(void)
     CHECK(s.y == 0);
 }
 
+static void test_nav(void)
+{
+    bbc_joy_nav_t st;
+    bbc_pad_t pad;
+    int start = 0;
+
+    memset(&st, 0, sizeof(st));
+    memset(&pad, 0, sizeof(pad));
+    pad.present = 1;
+    CHECK(bbc_joy_nav(&st, &pad, 0, &start) == BBC_JOY_NAV_NONE && !start);
+    /* A press gives one key, then repeats after the delay and then fast. */
+    pad.hat = BBC_PAD_HAT_DOWN;
+    CHECK(bbc_joy_nav(&st, &pad, 1000, &start) == BBC_JOY_NAV_DOWN);
+    CHECK(bbc_joy_nav(&st, &pad, 300000, &start) == BBC_JOY_NAV_NONE);
+    CHECK(bbc_joy_nav(&st, &pad, 401000, &start) == BBC_JOY_NAV_DOWN);
+    CHECK(bbc_joy_nav(&st, &pad, 450000, &start) == BBC_JOY_NAV_NONE);
+    CHECK(bbc_joy_nav(&st, &pad, 501000, &start) == BBC_JOY_NAV_DOWN);
+    /* Changing direction is a new press; letting go stops the repeat. */
+    pad.hat = 0;
+    pad.lx = 20000;
+    CHECK(bbc_joy_nav(&st, &pad, 502000, &start) == BBC_JOY_NAV_RIGHT);
+    pad.lx = 10000;
+    CHECK(bbc_joy_nav(&st, &pad, 1000000, &start) == BBC_JOY_NAV_NONE);
+    pad.ly = -20000;
+    CHECK(bbc_joy_nav(&st, &pad, 1001000, &start) == BBC_JOY_NAV_UP);
+    pad.ly = 0;
+    /* Buttons act once on the press. */
+    pad.buttons = 1u << BBC_PAD_A;
+    CHECK(bbc_joy_nav(&st, &pad, 2000000, &start) == BBC_JOY_NAV_ENTER);
+    CHECK(bbc_joy_nav(&st, &pad, 2100000, &start) == BBC_JOY_NAV_NONE);
+    pad.buttons = 1u << BBC_PAD_B;
+    CHECK(bbc_joy_nav(&st, &pad, 2200000, &start) == BBC_JOY_NAV_BACK);
+    pad.buttons = 1u << BBC_PAD_START;
+    CHECK(bbc_joy_nav(&st, &pad, 2300000, &start) == BBC_JOY_NAV_NONE && start);
+    CHECK(bbc_joy_nav(&st, &pad, 2400000, &start) == BBC_JOY_NAV_NONE && !start);
+}
+
 int main(void)
 {
+    test_nav();
     test_buttons();
     test_padkeys();
     test_key_names();

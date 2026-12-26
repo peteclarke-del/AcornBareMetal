@@ -336,11 +336,44 @@ static int keys_drive_a_stick(void)
            s_config.joy.port[1] == BBC_JOY_PORT_KEYS;
 }
 
+static void menu_key(int key);
+static void toggle_menu(void);
+
+/* Start opens and closes the menu; while it is open the pads steer it. */
+static void pads_menu(void)
+{
+    static bbc_joy_nav_t nav[PADS_MAX];
+    static const int k_key[] = {0,
+                                BBC_MENU_KEY_UP,
+                                BBC_MENU_KEY_DOWN,
+                                BBC_MENU_KEY_LEFT,
+                                BBC_MENU_KEY_RIGHT,
+                                BBC_MENU_KEY_ENTER,
+                                BBC_MENU_KEY_BACK};
+
+    for (unsigned i = 0; i < pads_count() && i < PADS_MAX; i++) {
+        bbc_pad_t pad;
+        bbc_joy_nav_key_t key;
+        int start;
+
+        if (!pads_poll(i, &pad)) {
+            continue;
+        }
+        key = bbc_joy_nav(&nav[i], &pad, now_us(), &start);
+        if (start) {
+            toggle_menu();
+        } else if (key != BBC_JOY_NAV_NONE && s_menu_open) {
+            menu_key(k_key[key]);
+        }
+    }
+}
+
 /* Each port's stick from its source, while the menu is closed. */
 static void drain_pads(void)
 {
     joy_stick_t stick[2];
 
+    pads_menu();
     memset(stick, 0, sizeof(stick));
     if (s_machine == nullptr) {
         return;
