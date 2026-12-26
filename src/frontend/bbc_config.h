@@ -64,6 +64,7 @@
 
 #include "bbc_joy.h"
 #include "bbc_fan.h"
+#include "bbc_problems.h"
 #include "bbc_host.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
@@ -279,6 +280,16 @@ void bbc_config_defaults(bbc_config_t *config);
 /* Read settings over the current ones. Returns the number of lines not
  * understood. */
 int bbc_config_parse(bbc_config_t *config, const char *text, size_t len);
+
+/* Called for each line not understood: its number (from 1), the reason and
+ * the line's text, cut to BBC_CONFIG_BAD_TEXT - 1 characters. */
+#define BBC_CONFIG_BAD_TEXT 64
+typedef void (*bbc_config_bad_fn)(void *ctx, unsigned line,
+                                  bbc_prob_code_t why, const char *text);
+
+/* As bbc_config_parse, reporting each bad line to bad_fn (may be NULL). */
+int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
+                        bbc_config_bad_fn bad_fn, void *ctx);
 
 /* Write the configuration as text. Returns its length, or -1 if it does not
  * fit in cap bytes with a NUL. */

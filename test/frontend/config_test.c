@@ -174,6 +174,70 @@ static void test_long_lines(void)
     CHECK(b.model[BBC_MODEL_B].slot[2].kind == BBC_SLOT_EMPTY);
 }
 
+typedef struct
+{
+    int n;
+    unsigned line[16];
+    int why[16];
+    char text[16][BBC_CONFIG_BAD_TEXT];
+} bad_log_t;
+
+static void bad_note(void *ctx, unsigned line, bbc_prob_code_t why,
+                     const char *text)
+{
+    bad_log_t *l = ctx;
+
+    if (l->n < 16)
+    {
+        l->line[l->n] = line;
+        l->why[l->n] = (int)why;
+        snprintf(l->text[l->n], sizeof(l->text[0]), "%s", text);
+        l->n++;
+    }
+}
+
+static void test_bad_lines(void)
+{
+    char longline[200];
+    char ini[400];
+    bad_log_t l;
+    bbc_config_t c;
+
+    memset(longline, 'k', sizeof(longline));
+    memcpy(longline + sizeof(longline) - 5, " = 1", 5);
+    snprintf(ini, sizeof(ini),
+             "machine = modelb\n"          /* 1 ok */
+             "# comment\n"                 /* 2 */
+             "bogus = 1\n"                 /* 3 unknown key */
+             "fps = maybe\n"               /* 4 bad value */
+             "no equals here\n"            /* 5 */
+             "%s\n"                        /* 6 too long */
+             "[nosuchmodel]\n"             /* 7 unknown section */
+             "slot4 = ram\n"               /* 8 skipped */
+             "[modelb\n"                   /* 9 bad header */
+             "slot5 = ram\n"               /* 10 skipped */
+             "[bplus]\n"                   /* 11 */
+             "slot99 = ram\n"              /* 12 unknown key */
+             "ram = 7\n",                  /* 13 bad value */
+             longline);
+    memset(&l, 0, sizeof(l));
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_parse_ex(&c, ini, strlen(ini), bad_note, &l) == 10);
+    CHECK(l.n == 10);
+    CHECK(l.line[0] == 3 && l.why[0] == BBC_PROB_INI_KEY_UNKNOWN);
+    CHECK(strcmp(l.text[0], "bogus = 1") == 0);
+    CHECK(l.line[1] == 4 && l.why[1] == BBC_PROB_INI_VALUE_BAD);
+    CHECK(l.line[2] == 5 && l.why[2] == BBC_PROB_INI_NO_EQUALS);
+    CHECK(l.line[3] == 6 && l.why[3] == BBC_PROB_INI_TOO_LONG);
+    CHECK(strlen(l.text[3]) == BBC_CONFIG_BAD_TEXT - 1);
+    CHECK(l.line[4] == 7 && l.why[4] == BBC_PROB_INI_SECTION_UNKNOWN);
+    CHECK(l.line[5] == 8 && l.why[5] == BBC_PROB_INI_NO_SECTION);
+    CHECK(l.line[6] == 9 && l.why[6] == BBC_PROB_INI_SECTION_BAD);
+    CHECK(l.line[7] == 10 && l.why[7] == BBC_PROB_INI_NO_SECTION);
+    CHECK(l.line[8] == 12 && l.why[8] == BBC_PROB_INI_KEY_UNKNOWN);
+    CHECK(l.line[9] == 13 && l.why[9] == BBC_PROB_INI_VALUE_BAD);
+}
+
 static void test_builtin_slots(void)
 {
     CHECK(bbc_config_slot_builtin(BBC_MODEL_MASTER128, 4) != NULL);
@@ -1382,6 +1446,7 @@ int main(void)
     test_slot_check();
     test_drop_unfit();
     test_disc_kind();
+    test_bad_lines();
     test_build();
     test_firstbyte();
     test_joystick();

@@ -492,7 +492,7 @@ static int joy_setting(bbc_config_joy_t *j, const char *key, const char *value)
         }
         return bbc_joy_padkeys_set(&j->padkeys, v, usage);
     }
-    return -1;
+    return -2;
 }
 
 static int valid_hostname(const char *name)
@@ -720,7 +720,7 @@ static int net_setting(bbc_config_net_t *net, const char *key,
     {
         return set_ip(net->dns, value);
     }
-    return -1;
+    return -2;
 }
 
 static int global_setting(bbc_config_t *config, const char *key,
@@ -1112,7 +1112,7 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     }
     if ((slot = slot_key(key)) < 0)
     {
-        return -1;
+        return -2;
     }
     if (equal_nocase(value, "ram"))
     {
@@ -1144,7 +1144,8 @@ static const char *find_char(const char *p, const char *end, char c)
     return NULL;
 }
 
-int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
+int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
+                        bbc_config_bad_fn bad_fn, void *ctx)
 {
     const char *p = text;
     const char *end = text + len;
@@ -1153,6 +1154,7 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
     int in_global = 1;
     int in_joy = 0;
     int bad = 0;
+    unsigned line_no = 0;
 
     while (p < end)
     {
@@ -1162,7 +1164,10 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
         const char *eq;
         char key[32];
         char value[BBC_CONFIG_PATH_MAX];
+        int why = -1;
+        int r;
 
+        line_no++;
         while (first < line_end &&
                (*first == ' ' || *first == '\t' || *first == '\r'))
         {
@@ -1181,7 +1186,7 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
             if (trimmed(first, line_end, key, sizeof(key)) != 0 ||
                 (n = strlen(key)) < 3 || key[n - 1] != ']')
             {
-                bad++;
+                why = BBC_PROB_INI_SECTION_BAD;
             }
             else
             {
@@ -1200,25 +1205,53 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
                 }
                 else
                 {
-                    bad++;
+                    why = BBC_PROB_INI_SECTION_UNKNOWN;
                 }
             }
         }
-        else if ((eq = find_char(p, line_end, '=')) == NULL ||
-                 trimmed(p, eq, key, sizeof(key)) != 0 ||
+        else if ((eq = find_char(p, line_end, '=')) == NULL)
+        {
+            why = BBC_PROB_INI_NO_EQUALS;
+        }
+        else if (trimmed(p, eq, key, sizeof(key)) != 0 ||
                  trimmed(eq + 1, line_end, value, sizeof(value)) != 0)
         {
-            bad++;
+            why = BBC_PROB_INI_TOO_LONG;
         }
         else if (in_joy)
         {
-            bad += joy_setting(&config->joy, key, value) != 0;
+            r = joy_setting(&config->joy, key, value);
+            if (r != 0)
+            {
+                why = r == -2 ? BBC_PROB_INI_KEY_UNKNOWN
+                              : BBC_PROB_INI_VALUE_BAD;
+            }
         }
-        else if (in_global ? global_setting(config, key, value) != 0
-                           : section == NULL ||
-                                 model_setting(model, section, key, value) != 0)
+        else if (!in_global && section == NULL)
+        {
+            why = BBC_PROB_INI_NO_SECTION;
+        }
+        else if ((r = in_global ? global_setting(config, key, value)
+                                : model_setting(model, section, key, value)) !=
+                 0)
+        {
+            why = r == -2 ? BBC_PROB_INI_KEY_UNKNOWN : BBC_PROB_INI_VALUE_BAD;
+        }
+        if (why >= 0)
         {
             bad++;
+            if (bad_fn != NULL)
+            {
+                char text_out[BBC_CONFIG_BAD_TEXT];
+
+                trimmed(first, line_end, text_out, sizeof(text_out));
+                if ((size_t)(line_end - first) >= sizeof(text_out))
+                {
+                    memcpy(text_out, first, sizeof(text_out) - 1u);
+                    text_out[sizeof(text_out) - 1u] = '\0';
+                }
+                bad_fn(ctx, line_no, (bbc_prob_code_t)why, text_out);
+            }
         }
         p = eol != NULL ? eol + 1 : end;
     }
@@ -1229,6 +1262,11 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
         bad++;
     }
     return bad;
+}
+
+int bbc_config_parse(bbc_config_t *config, const char *text, size_t len)
+{
+    return bbc_config_parse_ex(config, text, len, NULL, NULL);
 }
 
 typedef struct
