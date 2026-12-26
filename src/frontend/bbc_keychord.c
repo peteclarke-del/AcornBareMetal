@@ -1,8 +1,11 @@
 #include "bbc_keychord.h"
 
+#include "bbc_hotkey.h"
+
 #include <string.h>
 
-#define USAGE_M 0x10u
+#define USAGE_M BBC_HOTKEY_USAGE_M
+#define USAGE_K BBC_HOTKEY_USAGE_K
 #define MOD_ALT 0x44u /* left and right Alt */
 
 bbc_break_event_t bbc_break_set(bbc_keychord_t *state, uint8_t source,
@@ -61,27 +64,29 @@ void bbc_break_clear(bbc_keychord_t *state)
     state->spent = state->down != 0u;
 }
 
-int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
-                    const uint8_t keys[6], uint8_t out[6])
+/* Alt with a letter: the press fires once, and the letter is kept from the
+ * machine until released. */
+static int alt_letter(uint8_t usage, uint8_t *held, uint8_t *hidden,
+                      uint8_t modifiers, const uint8_t keys[6], uint8_t out[6])
 {
-    int m = 0;
+    int down = 0;
     int fired = 0;
 
     for (unsigned i = 0; i < 6u; i++) {
-        m |= keys[i] == USAGE_M;
+        down |= keys[i] == usage;
     }
-    if (m && !state->m_held && (modifiers & MOD_ALT) != 0u) {
-        state->m_hidden = 1u;
+    if (down && !*held && (modifiers & MOD_ALT) != 0u) {
+        *hidden = 1u;
         fired = 1;
     }
-    if (!m) {
-        state->m_hidden = 0u;
+    if (!down) {
+        *hidden = 0u;
     }
-    state->m_held = (uint8_t)m;
+    *held = (uint8_t)down;
     memmove(out, keys, 6u);
-    if (state->m_hidden) {
+    if (*hidden) {
         for (unsigned i = 0; i < 6u; i++) {
-            if (out[i] == USAGE_M) {
+            if (out[i] == usage) {
                 out[i] = 0u;
             }
         }
@@ -89,8 +94,25 @@ int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
     return fired;
 }
 
+int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
+                    const uint8_t keys[6], uint8_t out[6])
+{
+    return alt_letter(USAGE_M, &state->m_held, &state->m_hidden, modifiers,
+                      keys, out);
+}
+
+int bbc_chord_alt_k(bbc_keychord_t *state, uint8_t modifiers,
+                    const uint8_t keys[6], uint8_t out[6])
+{
+    return alt_letter(USAGE_K, &state->k_held, &state->k_hidden, modifiers,
+                      keys, out);
+}
+
 int bbc_chord_remote(bbc_keychord_t *state, uint32_t keysym, int down)
 {
+    uint8_t *hidden;
+    int result;
+
     if (keysym == 0xFFE9u || keysym == 0xFFEAu) {
         uint8_t bit = keysym == 0xFFE9u ? 1u : 2u;
 
@@ -98,22 +120,28 @@ int bbc_chord_remote(bbc_keychord_t *state, uint32_t keysym, int down)
                                          : state->alt_keys & ~bit);
         return BBC_CHORD_PASS;
     }
-    if (keysym != 'm' && keysym != 'M') {
+    if (keysym == 'm' || keysym == 'M') {
+        hidden = &state->rm_hidden;
+        result = BBC_CHORD_TOGGLE;
+    } else if (keysym == 'k' || keysym == 'K') {
+        hidden = &state->rk_hidden;
+        result = BBC_CHORD_KEYBOARD;
+    } else {
         return BBC_CHORD_PASS;
     }
     if (!down) {
-        if (!state->rm_hidden) {
+        if (!*hidden) {
             return BBC_CHORD_PASS;
         }
-        state->rm_hidden = 0u;
+        *hidden = 0u;
         return BBC_CHORD_SWALLOW;
     }
-    if (state->rm_hidden) {
+    if (*hidden) {
         return BBC_CHORD_SWALLOW;
     }
     if (state->alt_keys != 0u) {
-        state->rm_hidden = 1u;
-        return BBC_CHORD_TOGGLE;
+        *hidden = 1u;
+        return result;
     }
     return BBC_CHORD_PASS;
 }
@@ -122,4 +150,5 @@ void bbc_chord_remote_reset(bbc_keychord_t *state)
 {
     state->alt_keys = 0u;
     state->rm_hidden = 0u;
+    state->rk_hidden = 0u;
 }

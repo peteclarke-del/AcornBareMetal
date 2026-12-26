@@ -1,6 +1,8 @@
 #ifndef BBC_KBDLAY_H
 #define BBC_KBDLAY_H
 
+#include "bbc_hotkey.h"
+
 /* The BBC keyboard as a grid of text cells, each BBC key with the PC key that
  * presses it. The PC label is found by looking the BBC key up in the live
  * USB map (bbc_keymap_usb), so it follows that map. */
@@ -9,7 +11,7 @@
 #define BBC_KBDLAY_ROWS 32
 
 /* USB usage of the key that shows the overlay (Scroll Lock). */
-#define BBC_KBDLAY_USB_HOTKEY 0x47u
+#define BBC_KBDLAY_USB_HOTKEY BBC_HOTKEY_KEYBOARD_USAGE
 
 typedef struct {
     int ikn;            /* BBC key number, 0x100 for BREAK */

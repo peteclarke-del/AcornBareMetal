@@ -26,6 +26,7 @@ extern "C" {
 #include "bbc_idle.h"
 #include "bbc_stats.h"
 #include "bbc_keysym.h"
+#include "bbc_hotkey.h"
 #include "bbc_keychord.h"
 #include "bbc_joy.h"
 #include "bbc_kbdlay.h"
@@ -2951,6 +2952,11 @@ static void drain_remote(void)
                    BBC_CHORD_PASS) {
             if (chord == BBC_CHORD_TOGGLE) {
                 toggle_menu();
+            } else if (chord == BBC_CHORD_KEYBOARD && s_overlay_open) {
+                close_overlay();
+            } else if (chord == BBC_CHORD_KEYBOARD && s_config.keyboard &&
+                       !s_menu_open && s_machine != nullptr) {
+                open_overlay();
             }
         } else if (s_overlay_open) {
             /* Any key closes the overlay and is not passed on. */
@@ -3358,12 +3364,15 @@ static void drain_keys(uint64_t now)
         usb_report report = s_reports[head];
         usb_report prev = s_last_report;
         int alt_m;
+        int alt_k;
         int breaking = 0;
 
         DataMemBarrier();
         s_report_head = (head + 1u) % REPORT_RING;
         /* Alt+M is the menu's, so M is kept from the machine and the menu. */
         alt_m = bbc_chord_alt_m(&s_chord, report.modifiers, report.keys,
+                                report.keys);
+        alt_k = bbc_chord_alt_k(&s_chord, report.modifiers, report.keys,
                                 report.keys);
         for (unsigned i = 0; i < 6u; i++) {
             breaking |= bbc_keymap_usb(report.keys[i]) == BBC_KEY_BREAK;
@@ -3380,6 +3389,10 @@ static void drain_keys(uint64_t now)
             fastfwd_cycle();
         }
         if (s_overlay_open) {
+            if (alt_k || alt_m) {
+                close_overlay();
+                continue;
+            }
             for (unsigned i = 0; i < 6u; i++) {
                 if (report.keys[i] > 1u && !has_usage(prev.keys, report.keys[i])) {
                     close_overlay();
@@ -3389,8 +3402,8 @@ static void drain_keys(uint64_t now)
             continue;
         }
         if (s_config.keyboard && !s_menu_open && s_machine != nullptr &&
-            has_usage(report.keys, BBC_KBDLAY_USB_HOTKEY) &&
-            !has_usage(prev.keys, BBC_KBDLAY_USB_HOTKEY)) {
+            (alt_k || (has_usage(report.keys, BBC_KBDLAY_USB_HOTKEY) &&
+                       !has_usage(prev.keys, BBC_KBDLAY_USB_HOTKEY)))) {
             open_overlay();
             continue;
         }

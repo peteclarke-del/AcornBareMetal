@@ -652,8 +652,8 @@ added to the name; the real card's battery is unconfirmed.
   emulator treat the board as that one when it decides which display options
   it can offer. It is a test setting and is not on any menu page.
 - The keyboard overlay ("Keyboard overlay" on the Display page, `keyboard =
-  on`, off by default) lets Scroll Lock, on a USB keyboard or from a remote
-  viewer, show the running machine's keyboard over the picture, each key with
+  on`, off by default) lets Scroll Lock or Alt+K, on a USB keyboard or from a
+  remote viewer, show the running machine's keyboard over the picture, each key with
   the USB keyboard key that presses it, from the live USB key map (the first
   key that sends it; Shift and Ctrl are fixed labels). A viewer maps by
   character, so its keys can differ from the labels. Any key closes it and is not
@@ -845,7 +845,7 @@ ROMs and options. Switches take `on` or `off`.
 | `scanlines` | `off`, `light`, `strong` | `off` | Darken alternate rows on HDMI. |
 | `statusbar` | `off`, `on`, `activity` | `off` | Row of lights along the bottom of the screen; `activity` shows it only while something is busy. |
 | `fps` | switch | off | Frame rate counter. |
-| `keyboard` | switch | off | Scroll Lock shows the keyboard overlay. |
+| `keyboard` | switch | off | Scroll Lock or Alt+K shows the keyboard overlay. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
 | `host` | `zero2w`, `pi3`, `pi4`, `pi5` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
 | `remote` | switch | on | VNC remote display. |
@@ -899,7 +899,7 @@ notices show by default; the rest are logged only. Errors always show.
 | F12 or Pause | BREAK. A short press resets the machine on release; Shift and Ctrl work. |
 | F1 to F9, F10 | f1 to f9, f0. |
 | End | COPY. |
-| Scroll Lock | Keyboard overlay, when `keyboard = on`. Any key closes it. |
+| Scroll Lock or Alt+K | Keyboard overlay, when `keyboard = on`. Any key closes it. |
 
 In the menu, Up and Down move, a letter jumps to the next row starting with
 it, Enter or Right opens a row or flips a switch, Left or Backspace goes up

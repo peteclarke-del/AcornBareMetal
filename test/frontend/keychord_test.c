@@ -172,6 +172,43 @@ static void test_alt_m(void)
     CHECK(out[0] == 0x10);
 }
 
+static void test_alt_k(void)
+{
+    bbc_keychord_t s;
+    uint8_t out[6];
+    const uint8_t none[6] = {0};
+    const uint8_t k[6] = {0x0E, 0, 0, 0, 0, 0};
+    const uint8_t mk[6] = {0x10, 0x0E, 0, 0, 0, 0};
+
+    memset(&s, 0, sizeof(s));
+    CHECK(bbc_chord_alt_k(&s, 0x04, k, out) == 1);
+    CHECK(out[0] == 0);
+    CHECK(bbc_chord_alt_k(&s, 0x04, k, out) == 0);
+    CHECK(bbc_chord_alt_k(&s, 0x00, none, out) == 0);
+    CHECK(bbc_chord_alt_k(&s, 0x00, k, out) == 0);
+    CHECK(out[0] == 0x0E);
+    /* K does not disturb M's state, and M keeps passing. */
+    bbc_chord_alt_k(&s, 0, none, out);
+    CHECK(bbc_chord_alt_k(&s, 0x04, mk, out) == 1);
+    CHECK(out[0] == 0x10 && out[1] == 0);
+    CHECK(bbc_chord_alt_m(&s, 0x04, out, out) == 1);
+}
+
+static void test_remote_alt_k(void)
+{
+    bbc_keychord_t s;
+
+    memset(&s, 0, sizeof(s));
+    CHECK(bbc_chord_remote(&s, 'k', 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'k', 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 0xFFE9u, 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'K', 1) == BBC_CHORD_KEYBOARD);
+    CHECK(bbc_chord_remote(&s, 'k', 1) == BBC_CHORD_SWALLOW);
+    CHECK(bbc_chord_remote(&s, 'k', 0) == BBC_CHORD_SWALLOW);
+    CHECK(bbc_chord_remote(&s, 'k', 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_TOGGLE);
+}
+
 int main(void)
 {
     test_short_press();
@@ -182,6 +219,8 @@ int main(void)
     test_drop();
     test_alt_m();
     test_remote_alt_m();
+    test_alt_k();
+    test_remote_alt_k();
     if (failures != 0) {
         printf("%d failures\n", failures);
         return 1;

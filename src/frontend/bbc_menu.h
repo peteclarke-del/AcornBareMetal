@@ -9,6 +9,8 @@
  * carry out, after which the host reads the configuration back from the
  * menu. The menu reads folders on the SD card through the host's list function. */
 
+#include "bbc_hotkey.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -40,7 +42,7 @@ enum
 };
 
 /* F11 on a USB keyboard opens and closes the menu. */
-#define BBC_MENU_USB_HOTKEY 0x44u
+#define BBC_MENU_USB_HOTKEY BBC_HOTKEY_MENU_USAGE
 
 /* The menu key for a USB usage pressed with these modifiers, or 0. */
 int bbc_menu_usb_key(uint8_t usage, uint8_t modifiers);

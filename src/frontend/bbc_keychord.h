@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /* Ways to reach the menu from a keyboard with no F11: hold BREAK, or press
- * Alt+M.
+ * Alt+M. Alt+K shows the keyboard overlay.
  *
  * BREAK holds the machine while it is down. Letting go before
  * BBC_BREAK_HOLD_FIELDS fields reports a BREAK reset; holding it that long
@@ -32,6 +32,9 @@ typedef struct {
     uint8_t m_hidden; /* M was part of Alt+M and is kept from the machine */
     uint8_t alt_keys; /* viewer Alt keys down */
     uint8_t rm_hidden; /* viewer M is part of Alt+M */
+    uint8_t k_held;    /* K was down in the last report */
+    uint8_t k_hidden;  /* K was part of Alt+K and is kept from the machine */
+    uint8_t rk_hidden; /* viewer K is part of Alt+K */
 } bbc_keychord_t;
 
 /* One source goes down or up. Returns RESET on the release that ends a short
@@ -58,12 +61,18 @@ void bbc_break_clear(bbc_keychord_t *state);
 int bbc_chord_alt_m(bbc_keychord_t *state, uint8_t modifiers,
                     const uint8_t keys[6], uint8_t out[6]);
 
+/* The same for Alt+K, which shows the keyboard overlay on a keyboard with no
+ * Scroll Lock. Run on the report alt_m returned. */
+int bbc_chord_alt_k(bbc_keychord_t *state, uint8_t modifiers,
+                    const uint8_t keys[6], uint8_t out[6]);
+
 /* A viewer key by keysym. Returns BBC_CHORD_PASS to send it on,
- * BBC_CHORD_TOGGLE on the press of M with Alt down, and BBC_CHORD_SWALLOW
- * for that M's repeats and release. */
+ * BBC_CHORD_TOGGLE on the press of M with Alt down, BBC_CHORD_KEYBOARD on K
+ * with Alt down, and BBC_CHORD_SWALLOW for their repeats and release. */
 #define BBC_CHORD_PASS 0
 #define BBC_CHORD_TOGGLE 1
 #define BBC_CHORD_SWALLOW 2
+#define BBC_CHORD_KEYBOARD 3
 int bbc_chord_remote(bbc_keychord_t *state, uint32_t keysym, int down);
 
 /* The viewer went away: forget its Alt and M. */
