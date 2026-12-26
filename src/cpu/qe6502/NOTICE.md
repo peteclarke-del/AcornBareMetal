@@ -17,3 +17,7 @@ during IRQ entry; with a level-held source such as the 8271 INT line no new
 edge follows, and the NMI is lost for good. The edge now stays pending and the
 NMI is taken once the IRQ sequence has finished.
 
+
+Local change: the 65C12 NOP `$5C` filled all eight microcode slots of its
+opcode, so the cycle after it ran the next opcode from the wrong slot. Its
+final fetch now points at the dispatch cell of `$DC`.

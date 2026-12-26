@@ -7,6 +7,7 @@ checksums: a file that does not match the commit cannot be checked out.
   fetch.py klaus            Klaus Dormann's 6502/65C02 test binaries
   fetch.py decimal          assemble Dormann's decimal test with ca65 (needs cc65)
   fetch.py interrupt        the same for the interrupt test
+  fetch.py extended         the 65C02 extended test without bit ops, WAI, STP
   fetch.py harte SET        one SingleStepTests/65x02 set, sampled opcodes
   fetch.py harte SET --all  the same set, every opcode (about 1.3 GB)
 
@@ -52,12 +53,11 @@ def checkout(name, source, paths):
 
 LD65_CONFIG = """\
 MEMORY {
-    ZP:   start = $000A, size = $00F6, file = "";
-    MAIN: start = $0200, size = $FE00, file = %%O, fill = yes;
+    MAIN: start = $000A, size = $FFF6, file = %%O, fill = yes;
 }
 SEGMENTS {
-    ZEROPAGE: load = ZP, type = zp;
-    DATA:     load = MAIN, type = rw, optional = yes;
+    ZEROPAGE: load = MAIN, type = rw;
+    DATA:     load = MAIN, type = rw, start = $0200, optional = yes;
     CODE:     load = MAIN, type = ro, start = $%04X;
     VECTORS:  load = MAIN, type = ro, start = $FFFA, optional = yes;
 }
@@ -84,8 +84,15 @@ AS65_TO_CA65 = (
     (r"^\s*bss\b.*$", r'.segment "ZEROPAGE"'),
     (r"^(\w+)\s+ds\s+(\S+)", r"\1: .res \2"),
     (r"^(\s*)ds\s+(\S+)", r"\1.res \2"),
-    (r"^(\s*)db\s+", r"\1.byte "),
-    (r"^(\s*)dw\s+", r"\1.word "),
+    (r"^(\w+)\s+db\s+", r"\1: .byte "),
+    (r"^(\w+)\s+dw\s+", r"\1: .word "),
+    (r"^(\s+)db\s+", r"\1.byte "),
+    (r"^(\s+)dw\s+", r"\1.word "),
+    (r"^test_num\s*=", r"test_num .set"),
+    (r"\blo~(\w+)", r"<(~\1)"),
+    (r"\blo\(", r"<("),
+    (r"\bhi\(", r">("),
+    (r"\(lo\s+([^,)]+)", r"(<(\1)"),
     (r"^\s*end\b.*$", r""),
 )
 
@@ -119,11 +126,12 @@ def convert(text, defs):
                     for d in re.findall(r"\\(\d)", body):
                         used = max(used, int(d))
                 params = ["p%d" % i for i in range(1, used + 1)]
-                line = ".macro %s %s" % (line.split()[1], " ".join(params))
+                line = ".macro %s %s" % (line.split()[1], ", ".join(params))
             header = len(out)
             labels = []
         for i, name in enumerate(params, 1):
             line = line.replace("\\%d" % i, name)
+            line = re.sub(r"#%s\b" % name, "#<(%s)" % name, line)
         for lab in re.findall(r"(\w+)\\\?", line):
             if lab not in labels:
                 labels.append(lab)
@@ -134,11 +142,11 @@ def convert(text, defs):
     return ".feature labels_without_colons\n%s\n" % "\n".join(out)
 
 
-def build(name, cputype, defs, code, nmos_hijack=False):
-    """Assemble to NAME<cputype>.bin, a 64 KB image from $0200, and record
+def build(name, ext, cputype, defs, code, cpu="6502", nmos_hijack=False):
+    """Assemble to NAME<cputype>.bin, a 64 KB image from $000A, and record
     the address of the pass trap, if the source has one, in .pass."""
-    src = os.path.join(OUT, "klaus.git", name + ".a65")
-    text = convert(open(src).read(), defs)
+    src = os.path.join(OUT, "klaus.git", name + ext)
+    text = ".setcpu \"%s\"\n" % cpu + convert(open(src).read(), defs)
     if nmos_hijack:
         text = re.sub(r"^\s*trap_ne\s*;(unexpected B-flag!|lost an interrupt)"
                       r".*$", "        nop", text, flags=re.M)
@@ -157,7 +165,7 @@ def build(name, cputype, defs, code, nmos_hijack=False):
 def decimal(cputype):
     """Dormann's decimal test; every flag is checked, and the end is a trap."""
     defs = {"cputype": cputype, "chk_n": 1, "chk_v": 1, "chk_z": 1}
-    build("6502_decimal_test", cputype, defs, 0x200)
+    build("6502_decimal_test", ".a65", cputype, defs, 0x200)
 
 
 def interrupt(cputype):
@@ -169,8 +177,15 @@ def interrupt(cputype):
     not trap on them; the runner checks that only the BRK was lost.
     """
     defs = {"D_clear": cputype}
-    build("6502_interrupt_test", cputype, defs, 0x400,
+    build("6502_interrupt_test", ".a65", cputype, defs, 0x400,
           nmos_hijack=cputype == 0)
+
+
+def extended():
+    """Dormann's 65C02 extended opcode test for a part without the Rockwell
+    bit instructions, WAI or STP: those opcodes run as the NOPs they are."""
+    build("65C02_extended_opcodes_test", ".a65c", 1,
+          {"rkwl_wdc_op": 0, "wdc_op": 0}, 0x400, cpu="65C02")
 
 
 def opcodes(everything):
@@ -179,7 +194,7 @@ def opcodes(everything):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("klaus", "decimal", "interrupt", "harte"))
+    ap.add_argument("what", choices=("klaus", "decimal", "interrupt", "extended", "harte"))
     ap.add_argument("set", nargs="?", choices=SETS)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
@@ -194,6 +209,9 @@ def main():
             checkout("klaus", KLAUS, ["6502_interrupt_test.a65"])
             interrupt(0)
             interrupt(1)
+        elif args.what == "extended":
+            checkout("klaus", KLAUS, ["65C02_extended_opcodes_test.a65c"])
+            extended()
         else:
             if args.set is None:
                 ap.error("harte needs a set")

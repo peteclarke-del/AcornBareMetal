@@ -651,6 +651,16 @@ static inline qe6502_tick_t mc_c12_nop5c_read_ffff_prefetch(qe6502_t* cpu, uint8
     return read(cpu, 0xFFFFu);
 }
 
+/* 65C12 NOP $5C: the next-opcode fetch. The sequence already fills its eight
+ * slots, so the dispatch that follows a fetch is borrowed from $DC. */
+static inline qe6502_tick_t mc_c12_nop5c_fetch(qe6502_t* cpu, uint8_t bus)
+{
+    (void)bus;
+
+    cpu->microcode = QE6502_IDX(qe6502_model_65c12, 0xDCu, 3u);
+    return fetch(cpu);
+}
+
 /* shared_handler; role=fetch_illegal_ext; action=fetch_next_opcode_then_continue_at_illegal_extension_service_dispatch */
 static inline qe6502_tick_t mc_fetch_illegal_ext_dispatch(qe6502_t* cpu, uint8_t bus)
 {

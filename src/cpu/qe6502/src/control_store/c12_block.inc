@@ -638,7 +638,7 @@
         [IDX(qe6502_model_65c12, 0x5C, 4)] = &mc_c12_nop5c_read_ffff,
         [IDX(qe6502_model_65c12, 0x5C, 5)] = &mc_c12_nop5c_read_ffff,
         [IDX(qe6502_model_65c12, 0x5C, 6)] = &mc_c12_nop5c_read_ffff_prefetch,
-        [IDX(qe6502_model_65c12, 0x5C, 7)] = &mc_fetch,
+        [IDX(qe6502_model_65c12, 0x5C, 7)] = &mc_c12_nop5c_fetch,
 
         /* 0x5D EOR abs,X ; class=r_abx */
         [IDX(qe6502_model_65c12, 0x5D, 0)] = &mc_read_pc_inc,

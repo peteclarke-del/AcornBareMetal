@@ -869,6 +869,7 @@ cpu-tests: $(CPU_SUITE_BIN)
 	-python3 tools/cpu/fetch.py klaus
 	-python3 tools/cpu/fetch.py decimal
 	-python3 tools/cpu/fetch.py interrupt
+	-python3 tools/cpu/fetch.py extended
 	$(CPU_SUITE_BIN) $(CPU_TEST_DIR)
 
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c Makefile
