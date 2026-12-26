@@ -138,6 +138,40 @@ def cli(port: int, *args: str) -> str:
     return done.stdout
 
 
+def image(ctl: Ctl, what: str) -> tuple[dict[str, str], bytes]:
+    """One screen capture: the head's key=value words and the file."""
+    head = ctl.ask(f"screen shot {what}")
+    expect(f"screen shot {what}", head.startswith("data "), head)
+    words = dict(w.split("=", 1) for w in head.split() if "=" in w)
+    body = ctl.exact(int(head.split()[1]))
+    expect(f"{what} image ends", ctl.exact(1) == b"\n")
+    return words, body
+
+
+def observe(ctl: Ctl) -> None:
+    """Health, build id and screen capture of the running kernel."""
+    marker = b"ACORNBUILD:"
+    kernel = (qemu_vnc.BUILD / "pi-phase0-qemu" / "kernel8.img").read_bytes()
+    start = kernel.index(marker) + len(marker)
+    build = kernel[start:kernel.index(b"\0", start)].decode()
+    health = dict(w.split("=", 1) for w in ctl.ask("health").split()[1:])
+    for key in ("fields", "busiest_ms", "late_ms", "resyncs", "underruns",
+                "clock_mhz", "temp_c", "throttled", "free_kb", "uptime_s"):
+        expect(f"health has {key}", key in health, str(health))
+    expect("the build id is the kernel's", health.get("build") == build,
+           f"{health.get('build')} != {build}")
+    expect("hello carries the build", f"build={build} " in ctl.ask("hello"))
+    words, body = image(ctl, "frame png")
+    expect("a PNG frame", body[:8] == b"\x89PNG\r\n\x1a\n" and words["fmt"] == "png")
+    words, body = image(ctl, "display ppm")
+    expect("a display PPM", body.startswith(b"P6\n%s %s\n255\n" % (
+        words["w"].encode(), words["h"].encode())))
+    expect("the display is whole", len(body) == len(
+        b"P6\n%s %s\n255\n" % (words["w"].encode(), words["h"].encode())) +
+        int(words["w"]) * int(words["h"]) * 3)
+    expect("a capture leaves the port working", ctl.ask("ping") == "ok")
+
+
 def command_line(port: int, scratch: pathlib.Path) -> None:
     expect("cli status", "state=" in cli(port, "status"))
     expect("cli registers", len(cli(port, "regs").split()) >= 5)
@@ -242,6 +276,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
         time.sleep(1)
         expect("the machine runs again", "state=running" in ctl.ask("status"))
         files(ctl)
+        observe(ctl)
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()

@@ -26,6 +26,7 @@ extern "C" {
 #include "elk_keys.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
+#include "ctl_bmp.h"
 #include "mmc_volume.h"
 #include "tape_file.h"
 }
@@ -41,6 +42,7 @@ extern "C" {
 #include <circle/alloc.h>
 
 #include <stdarg.h>
+#include <stddef.h>
 #include <string.h>
 
 /* Discs are written back to their files once the drive has been quiet for
@@ -2069,6 +2071,91 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+/* Screen capture. The frame form holds a copy of the last emulated frame,
+ * taken between fields, so the picture never changes under the client. The
+ * display form reads the live framebuffer a row at a time: each row is whole
+ * (the loop only runs between control task passes) but rows from different
+ * fields can mix unless the machine is paused first. */
+static bbc_frame_t *s_shot_frame;
+static CBcmFrameBuffer *s_shot_fb;
+static int s_shot_display;
+
+static int shot_begin(void *, ctl_screen_t which, unsigned *width,
+                      unsigned *height)
+{
+    if (s_shot_frame != nullptr || s_shot_display) {
+        return CTL_E_BUSY;
+    }
+    if (which == CTL_SCREEN_DISPLAY) {
+        if (s_shot_fb == nullptr || (s_shot_fb->GetDepth() != 16u &&
+                                     s_shot_fb->GetDepth() != 32u)) {
+            return CTL_E_UNSUPPORTED;
+        }
+        s_shot_display = 1;
+        *width = s_shot_fb->GetWidth();
+        *height = s_shot_fb->GetHeight();
+        return 0;
+    }
+    if (s_machine == nullptr || s_frame.width == 0 || s_frame.height == 0) {
+        return CTL_E_NO_MACHINE;
+    }
+    s_shot_frame = static_cast<bbc_frame_t *>(malloc(sizeof *s_shot_frame));
+    if (s_shot_frame == nullptr) {
+        return CTL_E_BUSY;
+    }
+    memcpy(s_shot_frame, &s_frame,
+           offsetof(bbc_frame_t, pixels) + (size_t)s_frame.width * s_frame.height);
+    *width = s_shot_frame->width;
+    *height = ctl_bmp_height(s_shot_frame);
+    return 0;
+}
+
+static void shot_display_row(unsigned y, uint8_t *rgb)
+{
+    const uint8_t *row = reinterpret_cast<const uint8_t *>(
+                             static_cast<uintptr_t>(s_shot_fb->GetBuffer())) +
+                         (size_t)y * s_shot_fb->GetPitch();
+    unsigned width = s_shot_fb->GetWidth();
+
+    if (s_shot_fb->GetDepth() == 16u) {
+        const uint16_t *src = reinterpret_cast<const uint16_t *>(row);
+
+        for (unsigned x = 0; x < width; x++) {
+            unsigned v = src[x];
+
+            rgb[3 * x] = (uint8_t)(((v >> 11) & 0x1Fu) * 255u / 31u);
+            rgb[3 * x + 1] = (uint8_t)(((v >> 5) & 0x3Fu) * 255u / 63u);
+            rgb[3 * x + 2] = (uint8_t)((v & 0x1Fu) * 255u / 31u);
+        }
+        return;
+    }
+    const uint32_t *src = reinterpret_cast<const uint32_t *>(row);
+
+    for (unsigned x = 0; x < width; x++) {
+        rgb[3 * x] = (uint8_t)(src[x] >> 16);
+        rgb[3 * x + 1] = (uint8_t)(src[x] >> 8);
+        rgb[3 * x + 2] = (uint8_t)src[x];
+    }
+}
+
+static void shot_row(void *, unsigned y, uint8_t *rgb)
+{
+    if (s_shot_display) {
+        shot_display_row(y, rgb);
+    } else {
+        ctl_bmp_rgb_row(s_shot_frame, y, rgb);
+    }
+}
+
+static void shot_end(void *)
+{
+    free(s_shot_frame);
+    s_shot_frame = nullptr;
+    s_shot_display = 0;
+}
+
+static const ctl_screen_ops_t s_screen_ops = {shot_begin, shot_row, shot_end};
+
 static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
                                             media_disc_eject, media_disc_protect,
                                             media_tape,       media_describe};
@@ -3262,6 +3349,7 @@ extern "C" __attribute__((noinline)) void bbc_perf_mark(void)
 void bbc_live_run(const bbc_live_devices &dev)
 {
     CBcmFrameBuffer *fb = dev.screen->GetFrameBuffer();
+    s_shot_fb = fb;
     uint64_t next;
     uint64_t stats_start;
     unsigned fields = 0;
@@ -3299,6 +3387,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     audio_attach(s_machine);
     bbc_control_set_machine(s_machine, bbc_config_model_id(s_config.machine));
     bbc_control_set_media(&s_media_ops);
+    bbc_control_set_screen(&s_screen_ops);
     bbc_control_set_health(&s_health);
     if (s_machine == nullptr && !have_file) {
         /* Not a card for the live machine. */

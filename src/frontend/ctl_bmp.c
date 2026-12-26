@@ -54,6 +54,21 @@ void ctl_bmp_header(const bbc_frame_t *f, uint8_t *out)
     }
 }
 
+void ctl_bmp_rgb_row(const bbc_frame_t *f, unsigned y, uint8_t *rgb)
+{
+    unsigned repeat = f->line_repeat != 0 ? f->line_repeat : 1u;
+    const uint8_t *src = f->pixels + (size_t)(y / repeat) * f->width;
+
+    for (unsigned x = 0; x < f->width; x++)
+    {
+        uint32_t c = bbc_video_rgb(src[x] & 7u);
+
+        rgb[3 * x] = (uint8_t)(c >> 16);
+        rgb[3 * x + 1] = (uint8_t)(c >> 8);
+        rgb[3 * x + 2] = (uint8_t)c;
+    }
+}
+
 void ctl_bmp_row(const bbc_frame_t *f, unsigned y, uint8_t *out)
 {
     unsigned repeat = f->line_repeat != 0 ? f->line_repeat : 1u;

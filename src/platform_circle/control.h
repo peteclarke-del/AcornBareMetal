@@ -40,6 +40,9 @@ int bbc_control_enabled(void);
  * the machine ran. */
 int bbc_control_field(void);
 
+/* Screen capture for the control port. */
+void bbc_control_set_screen(const ctl_screen_ops_t *screen);
+
 /* The 5-second figures the live loop keeps; the port reads them on demand. */
 void bbc_control_set_health(const ctl_health_t *health);
 

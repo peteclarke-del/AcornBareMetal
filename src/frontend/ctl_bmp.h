@@ -20,6 +20,9 @@ void ctl_bmp_header(const bbc_frame_t *frame, uint8_t *out);
  * row first. */
 size_t ctl_bmp_row_size(const bbc_frame_t *frame);
 void ctl_bmp_row(const bbc_frame_t *frame, unsigned y, uint8_t *out);
+/* Row y, counted from the top, as three RGB bytes per pixel, line doubling
+ * applied. */
+void ctl_bmp_rgb_row(const bbc_frame_t *frame, unsigned y, uint8_t *rgb);
 /* Picture height in rows, after line doubling. */
 unsigned ctl_bmp_height(const bbc_frame_t *frame);
 

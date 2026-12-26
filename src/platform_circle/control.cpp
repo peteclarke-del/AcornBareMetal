@@ -430,6 +430,11 @@ static int op_health(void *user, ctl_health_t *out)
     return 0;
 }
 
+void bbc_control_set_screen(const ctl_screen_ops_t *screen)
+{
+    s_ops.screen = screen;
+}
+
 void bbc_control_set_health(const ctl_health_t *health)
 {
     s_health = health;

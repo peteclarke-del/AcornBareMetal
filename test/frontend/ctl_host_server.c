@@ -142,16 +142,8 @@ static int op_screen_begin(void *user, ctl_screen_t which, unsigned *w,
 
 static void op_screen_row(void *user, unsigned y, uint8_t *rgb)
 {
-    unsigned repeat = screen_frame.line_repeat != 0 ? screen_frame.line_repeat : 1u;
-    const uint8_t *src = screen_frame.pixels + (size_t)(y / repeat) * screen_frame.width;
-
     (void)user;
-    for (unsigned x = 0; x < screen_frame.width; x++)
-    {
-        rgb[3 * x] = (src[x] & 1u) != 0 ? 255 : 0;
-        rgb[3 * x + 1] = (src[x] & 2u) != 0 ? 255 : 0;
-        rgb[3 * x + 2] = (src[x] & 4u) != 0 ? 255 : 0;
-    }
+    ctl_bmp_rgb_row(&screen_frame, y, rgb);
 }
 
 static void op_screen_end(void *user)
