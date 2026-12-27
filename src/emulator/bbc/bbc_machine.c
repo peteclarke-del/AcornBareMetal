@@ -1490,7 +1490,7 @@ void bbc_machine_destroy(bbc_machine_t *machine)
     {
         tube_destroy(machine->tube);
         bus1m_destroy(machine->bus);
-        free(machine->dbg);
+        acorn_debug_free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
         tape_src_close(machine->tape_src);
@@ -2141,7 +2141,7 @@ void bbc_machine_debug_disable(bbc_machine_t *machine)
 {
     if (machine != NULL)
     {
-        free(machine->dbg);
+        acorn_debug_free(machine->dbg);
         machine->dbg = NULL;
     }
 }

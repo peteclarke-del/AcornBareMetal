@@ -1,5 +1,7 @@
 #include "acorn_debug.h"
 
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum
@@ -421,6 +423,7 @@ static void recount(acorn_debug_t *d)
     d->run_requests = (d->skip_once != 0) + (d->stepping != 0) +
                       (d->pause_request != 0) + (d->watch_pending != 0) +
                       (d->until_kind != 0) + (d->trace_on != 0) +
+                      (d->profile_on != 0) +
                       d->extra_requests;
     d->active = n + d->run_requests;
 }
@@ -626,6 +629,7 @@ void acorn_debug_clear(acorn_debug_t *d)
     d->ring_count = 0;
     d->watch_pending = 0;
     d->trace_on = 0;
+    d->profile_on = 0;
     rebuild(d);
 }
 
@@ -959,13 +963,35 @@ int acorn_debug_watch_recent(const acorn_debug_t *d, acorn_watch_hit_t *out,
     return n;
 }
 
+static size_t prof_index(uint16_t pc, int rom_slot)
+{
+    if (pc >= 0x8000u && pc < 0xC000u && rom_slot >= 0 &&
+        rom_slot < ACORN_DEBUG_PROF_BANKS)
+    {
+        return 65536u + (size_t)rom_slot * 16384u + (size_t)(pc - 0x8000u);
+    }
+    return pc;
+}
+
 int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
 {
     int stop = fetch_check(d, ctx);
 
-    if (stop == 0 && d->trace_on != 0)
+    if (stop != 0)
     {
-        acorn_trace_entry_t *t = &d->trace[d->trace_count % ACORN_DEBUG_TRACE];
+        return stop;
+    }
+    if (d->profile_on != 0 && d->prof != NULL)
+    {
+        uint32_t *c = &d->prof[prof_index(ctx->pc, ctx->rom_slot)];
+
+        *c += *c != UINT32_MAX;
+    }
+    if (d->trace_on != 0 && d->trace != NULL &&
+        (d->trace_range_on == 0 ||
+         (ctx->pc >= d->trace_lo && ctx->pc <= d->trace_hi)))
+    {
+        acorn_trace_entry_t *t = &d->trace[d->trace_count & (d->trace_cap - 1u)];
 
         t->pc = ctx->pc;
         t->a = ctx->a;
@@ -976,29 +1002,155 @@ int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
         t->rom = (uint8_t)ctx->rom_slot;
         d->trace_count++;
     }
-    return stop;
+    return 0;
 }
 
-void acorn_debug_trace(acorn_debug_t *d, int on)
+void acorn_debug_free(acorn_debug_t *d)
+{
+    if (d != NULL)
+    {
+        free(d->trace);
+        free(d->prof);
+        free(d);
+    }
+}
+
+int acorn_debug_trace_size(acorn_debug_t *d, uint32_t entries)
+{
+    acorn_trace_entry_t *t;
+
+    if (entries < ACORN_DEBUG_TRACE_MIN || entries > ACORN_DEBUG_TRACE_MAX ||
+        (entries & (entries - 1u)) != 0)
+    {
+        return ACORN_DEBUG_E_ARG;
+    }
+    if (entries != d->trace_cap)
+    {
+        t = (acorn_trace_entry_t *)calloc(entries, sizeof *t);
+        if (t == NULL)
+        {
+            return ACORN_DEBUG_E_FULL;
+        }
+        free(d->trace);
+        d->trace = t;
+        d->trace_cap = entries;
+    }
+    d->trace_count = 0;
+    return 0;
+}
+
+int acorn_debug_trace(acorn_debug_t *d, int on)
 {
     if (on != 0 && d->trace_on == 0)
     {
+        int rc = d->trace == NULL
+                     ? acorn_debug_trace_size(d, ACORN_DEBUG_TRACE)
+                     : 0;
+
+        if (rc != 0)
+        {
+            return rc;
+        }
         d->trace_count = 0;
     }
     d->trace_on = on != 0;
     recount(d);
+    return 0;
+}
+
+void acorn_debug_trace_range(acorn_debug_t *d, int on, uint16_t lo, uint16_t hi)
+{
+    d->trace_range_on = on != 0;
+    d->trace_lo = lo;
+    d->trace_hi = hi;
 }
 
 size_t acorn_debug_trace_get(const acorn_debug_t *d, acorn_trace_entry_t *out,
                              size_t max)
 {
-    size_t have = d->trace_count < ACORN_DEBUG_TRACE ? d->trace_count
-                                                     : ACORN_DEBUG_TRACE;
+    size_t have = d->trace_count < d->trace_cap ? d->trace_count : d->trace_cap;
     size_t n = have < max ? have : max;
 
     for (size_t i = 0; i < n; i++)
     {
-        out[i] = d->trace[(d->trace_count - n + i) % ACORN_DEBUG_TRACE];
+        out[i] = d->trace[(d->trace_count - n + i) & (d->trace_cap - 1u)];
     }
     return n;
+}
+
+int acorn_debug_profile(acorn_debug_t *d, int on)
+{
+    if (on != 0 && d->prof == NULL)
+    {
+        d->prof = (uint32_t *)calloc(ACORN_DEBUG_PROF_SLOTS, sizeof *d->prof);
+        if (d->prof == NULL)
+        {
+            return ACORN_DEBUG_E_FULL;
+        }
+    }
+    d->profile_on = on != 0;
+    recount(d);
+    return 0;
+}
+
+void acorn_debug_profile_clear(acorn_debug_t *d)
+{
+    if (d->prof != NULL)
+    {
+        memset(d->prof, 0, ACORN_DEBUG_PROF_SLOTS * sizeof *d->prof);
+    }
+}
+
+size_t acorn_debug_profile_top(const acorn_debug_t *d, acorn_profile_entry_t *out,
+                               size_t max, int bank)
+{
+    size_t n = 0;
+
+    if (d->prof == NULL)
+    {
+        return 0;
+    }
+    for (size_t i = 0; i < ACORN_DEBUG_PROF_SLOTS; i++)
+    {
+        uint32_t c = d->prof[i];
+        size_t at;
+
+        if (c == 0 || (bank >= 0 && (i < 65536u || (i - 65536u) / 16384u != (size_t)bank)))
+        {
+            continue;
+        }
+        if (n == max && c <= out[n - 1].count)
+        {
+            continue;
+        }
+        at = n < max ? n++ : n - 1;
+        while (at > 0 && out[at - 1].count < c)
+        {
+            out[at] = out[at - 1];
+            at--;
+        }
+        out[at].count = c;
+        if (i < 65536u)
+        {
+            out[at].addr = (uint16_t)i;
+            out[at].bank = -1;
+        }
+        else
+        {
+            out[at].addr = (uint16_t)(0x8000u + (i - 65536u) % 16384u);
+            out[at].bank = (int8_t)((i - 65536u) / 16384u);
+        }
+    }
+    return n;
+}
+
+uint32_t acorn_debug_profile_total(const acorn_debug_t *d)
+{
+    uint64_t sum = 0;
+
+    for (size_t i = 0; d->prof != NULL && i < ACORN_DEBUG_PROF_SLOTS; i++)
+    {
+        sum += d->prof[i];
+    }
+    return sum > UINT32_MAX ? UINT32_MAX : (uint32_t)sum;
 }

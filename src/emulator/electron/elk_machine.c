@@ -729,7 +729,7 @@ void elk_machine_destroy(elk_machine_t *machine)
         elk_tape_free(&machine->tape);
         tube_destroy(machine->tube);
         bus1m_destroy(machine->exp.bus);
-        free(machine->dbg);
+        acorn_debug_free(machine->dbg);
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
     }
@@ -1042,7 +1042,7 @@ void elk_machine_debug_disable(elk_machine_t *m)
 {
     if (m != NULL)
     {
-        free(m->dbg);
+        acorn_debug_free(m->dbg);
         m->dbg = NULL;
         m->field_goal = 0;
     }

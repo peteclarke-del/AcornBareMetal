@@ -153,7 +153,14 @@ enum
     ACORN_UNTIL_OUT = 2
 };
 
-#define ACORN_DEBUG_TRACE 1024
+#define ACORN_DEBUG_TRACE 1024      /* default trace ring size */
+#define ACORN_DEBUG_TRACE_MIN 64
+#define ACORN_DEBUG_TRACE_MAX 16384
+
+/* Profile counters: the flat 64K address space, then 16 banks of the 16K at
+ * &8000. */
+#define ACORN_DEBUG_PROF_BANKS 16
+#define ACORN_DEBUG_PROF_SLOTS (65536u + ACORN_DEBUG_PROF_BANKS * 16384u)
 
 /* One executed instruction: the registers before it ran. */
 typedef struct
@@ -185,7 +192,12 @@ typedef struct acorn_debug
     uint8_t pause_request;
     uint8_t trace_on;       /* record every instruction in trace[] */
     uint32_t trace_count;   /* instructions recorded, not capped */
-    acorn_trace_entry_t trace[ACORN_DEBUG_TRACE];
+    acorn_trace_entry_t *trace; /* ring of trace_cap entries, made on first use */
+    uint32_t trace_cap;         /* a power of two */
+    uint8_t trace_range_on;     /* record only fetches in trace_lo..trace_hi */
+    uint16_t trace_lo, trace_hi;
+    uint8_t profile_on;     /* count executed addresses in prof[] */
+    uint32_t *prof;         /* ACORN_DEBUG_PROF_SLOTS counters, made on first use */
     uint8_t jam_reported;
     uint8_t until_kind;     /* 0, or UNTIL_OVER / UNTIL_OUT while it runs */
     uint16_t until_pc;      /* over: the instruction after the JSR */
@@ -203,8 +215,34 @@ static inline int acorn_debug_armed(const acorn_debug_t *d)
     return d != NULL && d->active != 0;
 }
 
-/* Instruction trace: on arms the debug loop. The newest entries are kept. */
-void acorn_debug_trace(acorn_debug_t *d, int on);
+/* Frees a table made with malloc and init, and its trace and profile. */
+void acorn_debug_free(acorn_debug_t *d);
+
+/* Instruction trace: on arms the debug loop. The newest entries are kept.
+ * Returns 0, or a negative error when the ring cannot be allocated. */
+int acorn_debug_trace(acorn_debug_t *d, int on);
+/* Resizes the ring (a power of two in the MIN..MAX range) and empties it. */
+int acorn_debug_trace_size(acorn_debug_t *d, uint32_t entries);
+/* Record only instructions fetched in lo..hi (inclusive); off records all. */
+void acorn_debug_trace_range(acorn_debug_t *d, int on, uint16_t lo, uint16_t hi);
+
+/* Execution profile: one counter per executed address, per sideways bank for
+ * &8000..&BFFF. Off costs one flag test on the fetch path. Returns 0, or a
+ * negative error when the counters cannot be allocated. */
+int acorn_debug_profile(acorn_debug_t *d, int on);
+void acorn_debug_profile_clear(acorn_debug_t *d);
+typedef struct
+{
+    uint16_t addr;
+    int8_t bank; /* sideways slot, or -1 for the flat map */
+    uint32_t count;
+} acorn_profile_entry_t;
+/* Instructions counted since the last clear (saturating at 2^32 - 1). */
+uint32_t acorn_debug_profile_total(const acorn_debug_t *d);
+/* The top counts, highest first, up to max (bank >= 0 limits it to that slot;
+ * -1 takes all). Returns how many. */
+size_t acorn_debug_profile_top(const acorn_debug_t *d, acorn_profile_entry_t *out,
+                               size_t max, int bank);
 
 /* Copies up to max of the newest entries, oldest first; returns how many. */
 size_t acorn_debug_trace_get(const acorn_debug_t *d, acorn_trace_entry_t *out,
@@ -269,6 +307,7 @@ static inline int acorn_debug_fetch_maybe(const acorn_debug_t *d, uint16_t a)
     return d->skip_once != 0 || d->watch_pending != 0 ||
            d->pause_request != 0 || d->stepping != 0 ||
            d->until_kind != 0 || d->trace_on != 0 ||
+           d->profile_on != 0 ||
            acorn_debug_exec_maybe(d, a) != 0;
 }
 

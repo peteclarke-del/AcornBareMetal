@@ -3,6 +3,7 @@
 #include "elk_machine.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -550,8 +551,87 @@ static void test_clear_stops_trace(void)
     bbc_machine_destroy(m);
 }
 
+static void fetch_at(acorn_debug_t *d, uint16_t pc, int slot)
+{
+    acorn_debug_ctx_t r;
+
+    memset(&r, 0, sizeof r);
+    r.pc = pc;
+    r.rom_slot = slot;
+    if (acorn_debug_fetch_maybe(d, pc))
+    {
+        CHECK(acorn_debug_at_fetch(d, &r) == 0);
+        d->skip_once = 0;
+    }
+}
+
+static void test_profile(void)
+{
+    acorn_debug_t *d = (acorn_debug_t *)malloc(sizeof *d);
+    acorn_profile_entry_t top[4];
+
+    acorn_debug_init(d);
+    fetch_at(d, 0xC000, 0);
+    CHECK(acorn_debug_fetch_maybe(d, 0xC000) == 0);
+    CHECK(acorn_debug_profile_top(d, top, 4, -1) == 0);
+    CHECK(acorn_debug_profile(d, 1) == 0);
+    CHECK(acorn_debug_fetch_maybe(d, 0xC000) != 0);
+    for (int i = 0; i < 5; i++)
+    {
+        fetch_at(d, 0xC000, 0);
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        fetch_at(d, 0x8123, 4);
+    }
+    fetch_at(d, 0x8123, 7);
+    fetch_at(d, 0x0900, 4);
+    CHECK(acorn_debug_profile_top(d, top, 2, -1) == 2);
+    CHECK(top[0].addr == 0xC000 && top[0].bank == -1 && top[0].count == 5);
+    CHECK(top[1].addr == 0x8123 && top[1].bank == 4 && top[1].count == 3);
+    CHECK(acorn_debug_profile_total(d) == 10);
+    CHECK(acorn_debug_profile_top(d, top, 4, 7) == 1 && top[0].count == 1);
+    CHECK(acorn_debug_profile_top(d, top, 4, -1) == 4);
+    acorn_debug_profile_clear(d);
+    CHECK(acorn_debug_profile_top(d, top, 4, -1) == 0);
+    CHECK(acorn_debug_profile(d, 0) == 0);
+    CHECK(acorn_debug_fetch_maybe(d, 0xC000) == 0);
+    acorn_debug_free(d);
+}
+
+static void test_trace_size_and_range(void)
+{
+    acorn_debug_t *d = (acorn_debug_t *)malloc(sizeof *d);
+    acorn_trace_entry_t t[8];
+
+    acorn_debug_init(d);
+    CHECK(acorn_debug_trace_size(d, 100) != 0);
+    CHECK(acorn_debug_trace_size(d, 32) != 0);
+    CHECK(acorn_debug_trace_size(d, 64) == 0);
+    CHECK(acorn_debug_trace(d, 1) == 0);
+    acorn_debug_trace_range(d, 1, 0x2000, 0x2FFF);
+    fetch_at(d, 0x1000, 0);
+    fetch_at(d, 0x2000, 0);
+    fetch_at(d, 0x3000, 0);
+    fetch_at(d, 0x2FFF, 0);
+    CHECK(acorn_debug_trace_get(d, t, 8) == 2);
+    CHECK(t[0].pc == 0x2000 && t[1].pc == 0x2FFF);
+    acorn_debug_trace_range(d, 0, 0, 0);
+    for (int i = 0; i < 70; i++)
+    {
+        fetch_at(d, (uint16_t)(0x4000 + i), 0);
+    }
+    CHECK(acorn_debug_trace_get(d, t, 8) == 8);
+    CHECK(t[7].pc == 0x4000 + 69 && t[0].pc == 0x4000 + 62);
+    CHECK(d->trace_count == 72);
+    CHECK(acorn_debug_trace_size(d, 128) == 0 && d->trace_count == 0);
+    acorn_debug_free(d);
+}
+
 int main(void)
 {
+    test_profile();
+    test_trace_size_and_range();
     test_clear_stops_trace();
     test_disarmed_matches();
     test_breakpoint();
