@@ -36,6 +36,8 @@ typedef struct
     acorn_boot_t boot;
     int boot_key; /* the filing system key held with SHIFT, or -1 */
     uint32_t boot_fields; /* field count the boot has been stepped to */
+    mmc_backing_t mmb;    /* the attached MMB, for its boot option */
+    int mmb_attached;
 } acorn_machine_t;
 
 /* Machine key number that asks for a BREAK instead of a matrix key. */
@@ -55,12 +57,14 @@ void acorn_machine_reset(acorn_machine_t *machine, bbc_machine_reset_t kind);
 /* BREAK with SHIFT held until the filing system has taken the boot, as
  * SHIFT+BREAK does on the real machines. A key the user holds is left alone.
  * Returns 0, or a refusal code (acorn_boot_reason) when drive 0 is empty or
- * its disc has boot option 0; the machine is then left as it was. */
+ * its disc has boot option 0 (drive 0 empty means the MMB, when one is
+ * attached, boots through MMFS); the machine is then left as it was. */
 int acorn_machine_boot(acorn_machine_t *machine);
 /* The same hold with no disc checks and no filing system key. */
 void acorn_machine_shift_break(acorn_machine_t *machine);
 int acorn_machine_boot_active(const acorn_machine_t *machine);
-/* Disc controller commands accepted since the last reset. */
+/* Disc controller commands accepted since the last reset, plus the blocks
+ * an attached MMB card has moved. */
 uint32_t acorn_machine_disc_commands(const acorn_machine_t *machine);
 void acorn_machine_run_cycles(acorn_machine_t *machine, uint64_t cycles);
 void acorn_machine_run_field(acorn_machine_t *machine);

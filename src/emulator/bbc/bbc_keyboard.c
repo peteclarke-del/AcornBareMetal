@@ -304,7 +304,10 @@ int bbc_machine_key_down(const bbc_machine_t *machine, int ikn)
 
 uint32_t bbc_machine_disc_commands(const bbc_machine_t *machine)
 {
-    return machine == NULL ? 0u : machine->fdc.commands + machine->wdc.commands;
+    return machine == NULL ? 0u
+                           : machine->fdc.commands + machine->wdc.commands +
+                                 (machine->mmc_attached ? machine->mmc_card.io_count
+                                                        : 0u);
 }
 
 int bbc_machine_keys_pending(const bbc_machine_t *machine)

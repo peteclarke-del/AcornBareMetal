@@ -182,15 +182,16 @@ int acorn_machine_boot(acorn_machine_t *m)
         EITHER(m, bbc_machine_disc_image(m->bbc, 0, &size, &adfs),
                elk_machine_disc_image(m->elk, 0, &size, &adfs));
 
-    if (image == NULL)
+    if (image == NULL && !m->mmb_attached)
     {
         return ACORN_BOOT_NO_DISC;
     }
-    if (acorn_boot_option(image, size, adfs) == 0)
+    if ((image != NULL ? acorn_boot_option(image, size, adfs)
+                       : acorn_boot_mmb_option(&m->mmb)) == 0)
     {
         return ACORN_BOOT_NO_OPTION;
     }
-    boot_hold(m, boot_key_name(m, adfs));
+    boot_hold(m, image != NULL ? boot_key_name(m, adfs) : NULL);
     return 0;
 }
 
@@ -718,12 +719,20 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *m, int drive)
 int acorn_machine_attach_mmb(acorn_machine_t *m, const mmc_backing_t *backing,
                              int writable)
 {
-    return EITHER(m, bbc_machine_attach_mmb(m->bbc, backing, writable),
-                  elk_machine_attach_mmb(m->elk, backing, writable));
+    int rc = EITHER(m, bbc_machine_attach_mmb(m->bbc, backing, writable),
+                    elk_machine_attach_mmb(m->elk, backing, writable));
+
+    m->mmb_attached = rc == 0;
+    if (rc == 0)
+    {
+        m->mmb = *backing;
+    }
+    return rc;
 }
 
 void acorn_machine_detach_mmb(acorn_machine_t *m)
 {
+    m->mmb_attached = 0;
     if (m->kind == ACORN_BBC)
     {
         bbc_machine_detach_mmb(m->bbc);

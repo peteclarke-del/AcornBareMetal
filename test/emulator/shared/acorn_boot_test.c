@@ -148,8 +148,38 @@ static void test_option(void)
     CHECK(acorn_boot_reason(ACORN_BOOT_NO_OPTION)[0] != '\0');
 }
 
+static int mmb_read(void *ctx, uint64_t offset, uint8_t *buf, size_t len)
+{
+    memcpy(buf, (const uint8_t *)ctx + offset, len);
+    return 0;
+}
+
+static void test_mmb_option(void)
+{
+    enum { DISC = 0x32000, SIZE = 0x2000 + 3 * DISC };
+    static uint8_t mmb[SIZE];
+    mmc_backing_t b;
+
+    memset(&b, 0, sizeof b);
+    b.ctx = mmb;
+    b.read = mmb_read;
+    b.size = SIZE;
+    CHECK(acorn_boot_mmb_option(NULL) == -1);
+    mmb[0x2000 + 256 + 6] = 0x30; /* disc 0, option 3 */
+    CHECK(acorn_boot_mmb_option(&b) == 3);
+    mmb[0] = 2; /* drive 0 mounts disc 2 */
+    CHECK(acorn_boot_mmb_option(&b) == 0);
+    mmb[0x2000 + 2 * DISC + 256 + 6] = 0x20;
+    CHECK(acorn_boot_mmb_option(&b) == 2);
+    mmb[0] = 9; /* beyond the container */
+    CHECK(acorn_boot_mmb_option(&b) == -1);
+    b.size = 1000;
+    CHECK(acorn_boot_mmb_option(&b) == -1);
+}
+
 int main(void)
 {
+    test_mmb_option();
     test_option();
     test_release_after_command();
     test_ceiling();

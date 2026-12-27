@@ -1,0 +1,17 @@
+# SHIFT+BREAK with an MMB attached boots disc 0 through MMFS.
+id: boot.autoboot.mmb
+tags: boot, autoboot, mmfs, mmc, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, mmfs_rom, synthetic_boot_mmb
+timeout_fields: 1500
+profile: slots=15:basic2_rom,14:mmfs_rom
+run_in: both
+
+steps:
+  insert mmc synthetic_boot_mmb
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

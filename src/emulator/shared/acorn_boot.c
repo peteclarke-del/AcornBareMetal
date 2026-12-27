@@ -34,6 +34,29 @@ int acorn_boot_option(const uint8_t *data, size_t size, int adfs)
     return data[256 + 0xFD] & 3;
 }
 
+#define MMB_HEADER 0x2000u
+#define MMB_DISC 0x32000u
+
+int acorn_boot_mmb_option(const mmc_backing_t *mmb)
+{
+    uint8_t head[8];
+    uint8_t sector[256];
+    uint64_t at;
+
+    if (mmb == NULL || mmb->read == NULL || mmb->size < MMB_HEADER + MMB_DISC ||
+        mmb->read(mmb->ctx, 0, head, sizeof(head)) != 0)
+    {
+        return -1;
+    }
+    at = MMB_HEADER + (uint64_t)(head[0] | (head[4] << 8)) * MMB_DISC + 256u;
+    if (at + sizeof(sector) > mmb->size ||
+        mmb->read(mmb->ctx, at, sector, sizeof(sector)) != 0)
+    {
+        return -1;
+    }
+    return (sector[6] >> 4) & 3;
+}
+
 const char *acorn_boot_reason(int code)
 {
     switch (code)

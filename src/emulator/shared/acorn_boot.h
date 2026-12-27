@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mmc_volume.h"
+
 /* Holds SHIFT through a BREAK until the filing system has taken the boot.
  *
  * On BREAK the MOS reads SHIFT early and passes it to the filing system's
@@ -40,6 +42,10 @@ typedef struct
 /* The boot option (0 to 3) in a disc image's catalogue, or -1 when it cannot
  * be told. adfs selects the ADFS old-map layout; otherwise it is DFS. */
 int acorn_boot_option(const uint8_t *data, size_t size, int adfs);
+
+/* The boot option of the disc an MMB mounts in drive 0 (MMFS boots that one),
+ * or -1 when it cannot be read. */
+int acorn_boot_mmb_option(const mmc_backing_t *mmb);
 
 /* A short sentence for a refusal code. */
 const char *acorn_boot_reason(int code);

@@ -1462,7 +1462,14 @@ int elk_machine_key_down(const elk_machine_t *m, int key)
 
 uint32_t elk_machine_disc_commands(const elk_machine_t *m)
 {
-    return m == NULL ? 0u : m->exp.wdc.commands;
+    if (m == NULL)
+    {
+        return 0u;
+    }
+    return m->exp.wdc.commands +
+           (m->exp.sd.spi.card_attached != 0   ? m->exp.sd.spi.card.io_count
+            : m->exp.ap5.card_attached != 0 ? m->exp.ap5.card.io_count
+                                            : 0u);
 }
 
 int elk_machine_caps_led(const elk_machine_t *m)
