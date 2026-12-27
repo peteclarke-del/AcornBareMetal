@@ -5,8 +5,10 @@ Boots the live Model B with the control port on and a password, on QEMU's
 user network with the Pi's port 6500 forwarded to the host. A client checks
 that a wrong password is refused, logs in, reads registers and memory,
 stops the machine, steps it, sets a breakpoint that is hit, and resumes it.
-It then runs the command line client (card files and BASIC) and the VS Code
-adapter's test over the same port.
+The card has a disc with a !BOOT in drive 0 and autoboot on, so the machine
+must reach the disc's program with no key pressed. It then runs the command
+line client (card files and BASIC) and the VS Code adapter's test over the
+same port.
 
 Usage: tools/qa/qemu_ctl.py [--headless]
 """
@@ -28,10 +30,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
 import qemu_vnc  # noqa: E402
+import run  # noqa: E402
 
 BUILD = ROOT / "build"
 CARD = BUILD / "ctl-sd.img"
 PASSWORD = "correct-horse"
+BOOT_DISC = "dfs_boot_opt3_80t_disc"
+BOOT_MARKER = "AUTOBOOT-OK"
 
 
 class Ctl:
@@ -90,11 +95,17 @@ def connect(port: int) -> Ctl:
 
 
 def make_card(scratch: pathlib.Path) -> None:
+    disc = run.resolve_assets(argparse.Namespace(
+        asset_root=None, asset_index=None)).get(BOOT_DISC)
+    if disc is None:
+        raise RuntimeError(f"no {BOOT_DISC} in the asset index; run make "
+                           "fixtures")
     config = scratch / "acorn.ini"
     config.write_text("machine = modelb\nremote = off\ncontrol = on\nfan_pin = 4\n"
-                      f"control_password = {PASSWORD}\n")
+                      f"control_password = {PASSWORD}\n"
+                      "drive0 = DRIVE0.SSD\nautoboot = on\n")
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
-                    "--output", str(CARD),
+                    "--output", str(CARD), "--drive0", disc[0],
                     "--file", f"{config}=CONFIG/ACORN.INI"], check=True)
 
 
@@ -274,6 +285,21 @@ def command_line(port: int, scratch: pathlib.Path) -> None:
     cli(port, "resume")
 
 
+def autoboot(port: int) -> None:
+    """The card boots its disc by itself: the program's text is on the
+    Mode 7 screen, found without any key being pressed."""
+    expect("autoboot is on", "autoboot=on" in cli(port, "machine", "info"))
+    pattern = BOOT_MARKER.encode().hex()
+    for _ in range(40):
+        cli(port, "pause")
+        hits = cli(port, "find", "7C00", "1000", pattern).split()
+        cli(port, "resume")
+        if hits:
+            break
+        time.sleep(1)
+    expect("the disc booted with no key pressed", bool(hits))
+
+
 def media(port: int, scratch: pathlib.Path) -> None:
     """Reset, a disc from the card, the trace ring and memory search."""
     image = scratch / "T.SSD"
@@ -388,6 +414,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()
+    autoboot(port)
     command_line(port, scratch)
     media(port, scratch)
     adapter(port)
