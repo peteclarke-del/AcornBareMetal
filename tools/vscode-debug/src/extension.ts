@@ -8,6 +8,7 @@ import { capabilitiesOf } from "./caps.js";
 import { Client, DEFAULT_PORT } from "./client.js";
 import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
 import { registerHardwareView } from "./hwview.js";
+import { registerMachineView } from "./machineview.js";
 import { registerTraceView } from "./traceview.js";
 import { PasswordPrompt, PasswordTarget, resolvePassword, secretKey } from "./password.js";
 
@@ -155,6 +156,7 @@ export function activate(context: vscode.ExtensionContext): void {
   secrets = context.secrets;
   registerTraceView(context);
   registerHardwareView(context);
+  registerMachineView(context, open);
   context.subscriptions.push(
     vscode.commands.registerCommand("acornPi.showScreen", () => ScreenPanel.show(openScreen)),
     vscode.commands.registerCommand("acornPi.copyScreenText", () => guarded(() => copyScreenText(openScreen))),

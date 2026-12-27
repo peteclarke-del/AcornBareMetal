@@ -213,10 +213,23 @@ settings, or to the active debug session's target.
 - Acorn: Fetch BASIC program. Opens the program in memory as BBC BASIC.
 - Acorn: Upload file to card, and Acorn: Upload disc image to card (defaults
   to the `discs/` folder; mount it from the machine's menu).
+- Acorn: Machine actions, also from the status bar item that shows the model,
+  run state and field rate while a debug session runs (the item turns amber
+  below 49 fields a second or when the firmware throttles the board). The
+  menu offers reset (break, power on, CTRL+BREAK, SHIFT+BREAK), pause and
+  resume, close the menu, switch model (rebuilds the machine and drops
+  breakpoints; needs the `config` capability), mount a disc image or tape
+  from the workspace (sent to `discs/` or `tapes/` unless the card already
+  holds the same bytes), eject, write protect and rewind, and build an SSD
+  from a folder with `tools/make_ssd.py` (`acornPi.discBuilder` names it;
+  a `NAME.inf` beside a file gives its name, load and execute addresses).
+  Fast forward is listed but reports that the target has no `speed`
+  capability, as none has.
 - Acorn: Forget stored password.
 
 Settings: `acornPi.host`, `acornPi.port`, `acornPi.passwordFile`,
-`acornPi.passwordEnv`, `acornPi.timeoutMs` and `acornPi.reconnect`. A debug
+`acornPi.passwordEnv`, `acornPi.timeoutMs`, `acornPi.reconnect`, `acornPi.screenFps` and
+`acornPi.discBuilder`. A debug
 configuration can override each of them.
 
 ## Build and run

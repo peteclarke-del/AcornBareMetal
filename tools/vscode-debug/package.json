@@ -370,6 +370,10 @@
         "command": "acornPi.hardwareRefresh",
         "title": "Acorn: Refresh hardware view",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "acornPi.machineActions",
+        "title": "Acorn: Machine actions (reset, pause, model, disc, tape)"
       }
     ],
     "configuration": {
@@ -411,6 +415,11 @@
           "minimum": 1,
           "maximum": 10,
           "description": "Screen view refresh rate in pictures per second. Each picture is an uncompressed PNG sent over the control port."
+        },
+        "acornPi.discBuilder": {
+          "type": "string",
+          "default": "",
+          "description": "Path to tools/make_ssd.py, used by Build an SSD from a folder. Empty looks in tools/ of the first workspace folder."
         }
       }
     },
