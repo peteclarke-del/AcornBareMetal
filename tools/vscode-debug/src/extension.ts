@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
-import { putBasic } from "./basic.js";
+import { newProgram, putBasic, runProgram, sendBasic as typeListing, stopProgram } from "./basic.js";
 import { capabilitiesOf } from "./caps.js";
 import { Client, DEFAULT_PORT } from "./client.js";
 import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
@@ -101,12 +101,21 @@ async function sendBasic(run: boolean): Promise<void> {
   }
 }
 
+async function sendSelection(): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.selection.isEmpty) {
+    throw new Error("select the BASIC lines to type in first");
+  }
+  const text = editor.document.getText(editor.selection);
+  await withClient((c) => typeListing(c, text, false));
+}
+
 async function fetchBasic(): Promise<void> {
   const listing = await withClient((c) => c.payload("basic get"));
   if (listing !== undefined) {
     const doc = await vscode.workspace.openTextDocument({
       content: listing.toString("latin1"),
-      language: "plaintext",
+      language: "bbcbasic",
     });
     await vscode.window.showTextDocument(doc);
   }
@@ -149,6 +158,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("acornPi.forgetPassword", () => guarded(forgetPassword)),
     vscode.commands.registerCommand("acornPi.sendBasic", () => guarded(() => sendBasic(false))),
     vscode.commands.registerCommand("acornPi.sendBasicAndRun", () => guarded(() => sendBasic(true))),
+    vscode.commands.registerCommand("acornPi.runBasic", () => guarded(() => withClient(runProgram).then(() => undefined))),
+    vscode.commands.registerCommand("acornPi.newBasic", () => guarded(() => withClient(newProgram).then(() => undefined))),
+    vscode.commands.registerCommand("acornPi.stopBasic", () => guarded(() => withClient(stopProgram).then(() => undefined))),
+    vscode.commands.registerCommand("acornPi.sendSelection", () => guarded(sendSelection)),
     vscode.commands.registerCommand("acornPi.fetchBasic", () => guarded(fetchBasic)),
     vscode.commands.registerCommand("acornPi.uploadFile", () => guarded(() => uploadFile(""))),
     vscode.commands.registerCommand("acornPi.uploadDisc", () => guarded(() => uploadFile("discs/"))),

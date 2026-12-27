@@ -266,7 +266,7 @@
       "editor/title": [
         {
           "command": "acornPi.sendBasicAndRun",
-          "when": "resourceExtname == .bas",
+          "when": "resourceLangId == bbcbasic",
           "group": "navigation"
         }
       ]
@@ -308,6 +308,22 @@
       {
         "command": "acornPi.saveScreenshot",
         "title": "Acorn: Save screenshot"
+      },
+      {
+        "command": "acornPi.runBasic",
+        "title": "Acorn: Run BASIC program"
+      },
+      {
+        "command": "acornPi.newBasic",
+        "title": "Acorn: New BASIC program"
+      },
+      {
+        "command": "acornPi.stopBasic",
+        "title": "Acorn: Stop BASIC program (Escape)"
+      },
+      {
+        "command": "acornPi.sendSelection",
+        "title": "Acorn: Type selected lines into BASIC"
       }
     ],
     "configuration": {

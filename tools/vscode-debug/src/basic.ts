@@ -115,3 +115,20 @@ export async function sendBasic(client: Client, listing: string, run: boolean): 
     }
   }
 }
+
+/** Type RUN at BASIC's prompt. */
+export async function runProgram(client: Client): Promise<void> {
+  await client.command("basic run");
+}
+
+/** Type NEW at BASIC's prompt. */
+export async function newProgram(client: Client): Promise<void> {
+  await client.command("basic new");
+}
+
+/** Press and release ESCAPE, which stops a running BASIC program. */
+export async function stopProgram(client: Client): Promise<void> {
+  await client.command("key escape 1");
+  await sleep(100);
+  await client.command("key escape 0");
+}

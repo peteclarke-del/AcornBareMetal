@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { after, before, describe, it } from "node:test";
 
-import { putBasic, sendBasic, stopAtPrompt } from "../src/basic.js";
+import { newProgram, putBasic, runProgram, sendBasic, stopAtPrompt, stopProgram } from "../src/basic.js";
 import { Client } from "../src/client.js";
 import { HostServer, SERVER } from "./support.js";
 
@@ -45,5 +45,12 @@ describe("basic", { skip: !fs.existsSync(SERVER) }, () => {
   it("types a listing line by line", async () => {
     await client.command("resume");
     await sendBasic(client, '10PRINT "A"\n20END\n', true);
+  });
+
+  it("runs, clears and stops a program with keys", async () => {
+    await runProgram(client);
+    await stopProgram(client);
+    await newProgram(client);
+    assert.match(await client.command("status"), /state=running/);
   });
 });

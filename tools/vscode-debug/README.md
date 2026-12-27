@@ -146,11 +146,15 @@ All commands connect to the host in the `acornPi.host` and `acornPi.port`
 settings, or to the active debug session's target.
 
 - Acorn: Send BASIC program, and Acorn: Send this BASIC file and run (also a
-  button on `.bas` editors). The Pi tokenises the listing and loads it into
+  button on BBC BASIC editors). The Pi tokenises the listing and loads it into
   BASIC. A running machine is stopped only when BASIC is at its input prompt;
   a program that is still running gets one ESC. If the prompt is not reached
   within 3 s the command fails and the machine keeps running.
-- Acorn: Fetch BASIC program. Opens the program in memory as text.
+- Acorn: Run BASIC program, Acorn: New BASIC program and Acorn: Stop BASIC
+  program (Escape) type `RUN`, `NEW` or press ESCAPE at the machine.
+- Acorn: Type selected lines into BASIC. Types the selection in at the
+  keyboard's pace, for a few lines you are trying out.
+- Acorn: Fetch BASIC program. Opens the program in memory as BBC BASIC.
 - Acorn: Upload file to card, and Acorn: Upload disc image to card (defaults
   to the `discs/` folder; mount it from the machine's menu).
 - Acorn: Forget stored password.
