@@ -83,6 +83,35 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("err 13", r.stderr)
 
+    def test_every_documented_command_is_reachable(self) -> None:
+        self.assertIn("sysvia.ifr=", self.cli("hw", "via").stdout)
+        self.assertIn("err", self.cli("speed").stderr)  # the host server has no speed control
+        self.assertTrue(self.cli("stat", "nope").returncode == 1)
+        self.assertEqual(self.cli("sync").stdout.strip(), "ok")
+        self.assertEqual(self.cli("events", "off").stdout.strip(), "ok")
+        self.assertRegex(self.cli("watched").stdout.strip(), r"^\d+")
+        self.assertIn("name=", self.cli("hello").stdout)
+        self.assertIn("ok", self.cli("watch", "70").stdout)
+        self.assertEqual(self.cli("ping").stdout.strip(), "ok")
+
+    def test_help_and_unknown_command(self) -> None:
+        r = self.cli("bp", "--help")
+        self.assertIn("bp add", r.stdout)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("syncdir", self.cli("help").stdout)
+        r = self.cli("nosuch")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("known:", r.stderr)
+
+    def test_syncdir(self) -> None:
+        local = self.root / "up"
+        local.mkdir()
+        (local / "a.bin").write_bytes(b"abc")
+        for word in ("syncdir", "sync"):
+            r = self.cli(word, str(local), "dst")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.root / "dst" / "a.bin").read_bytes(), b"abc")
+
     def test_run_control(self) -> None:
         self.assertIn("state=running", self.cli("status").stdout)
         self.assertEqual(self.cli("pause").stdout.strip(), "ok")

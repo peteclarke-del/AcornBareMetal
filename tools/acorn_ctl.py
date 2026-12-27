@@ -15,6 +15,16 @@ import zlib
 PORT = 6500
 
 
+# Port commands with no method of their own: send them with Client.command
+# (one-line reply) or Client.request (a reply that may carry a payload).
+RAW_COMMANDS = frozenset({
+    "auth", "bp", "df", "dis", "eval", "events", "finish", "hello", "hw",
+    "joy", "key", "mkdir", "mv", "pause", "ping", "quit", "reboot", "reg",
+    "resume", "rm", "rmdir", "rtc", "run", "shot", "speed", "stat", "status", "step",
+    "stepout", "stepover", "sync", "trace", "version", "watch", "watched",
+})
+
+
 class CtlError(Exception):
     """An `err N text` reply."""
 
@@ -104,6 +114,15 @@ class Client:
             raise ValueError("a command is one line")
         self.sock.sendall(line.encode("latin-1") + b"\n")
         return self._check(self.line())
+
+    def request(self, *words: str) -> tuple[str, bytes | None]:
+        """Send a command: its one-line reply, and the payload when that reply is `data N`."""
+        head = self.command(*words)
+        if not head.startswith("data "):
+            return head, None
+        body = self.exact(int(head.split()[1]))
+        self.exact(1)
+        return head, body
 
     def payload(self, *words: str) -> bytes:
         """A command whose reply is `data N`, N bytes and a newline."""

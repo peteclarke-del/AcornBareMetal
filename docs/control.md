@@ -47,7 +47,7 @@ tools/acorn_remote.py regs
 tools/acorn_remote.py dis C000 8
 tools/acorn_remote.py bp add 0E00
 tools/acorn_remote.py put game.ssd discs/game.ssd
-tools/acorn_remote.py sync ./discs discs
+tools/acorn_remote.py syncdir ./discs discs
 tools/acorn_remote.py disc insert 0 discs/game.ssd
 tools/acorn_remote.py reset shift
 tools/acorn_remote.py machine info
@@ -63,9 +63,11 @@ tools/acorn_remote.py config set picture whole
 tools/acorn_remote.py health
 ```
 
-`sync` sends the files under a local folder that differ in size or CRC from
-the card's copy. Every command exits non-zero with the `err N text` line when
-the Pi refuses it.
+`syncdir` (or `sync` with two arguments) sends the files under a local folder
+that differ in size or CRC from the card's copy; `sync` alone waits for the
+card's pending writes. `acorn_remote.py COMMAND --help` and `help` print the
+usage, and every port command in the tables below can be typed as it is.
+Every command exits non-zero with the `err N text` line when the Pi refuses it.
 
 Memory moves to and from a PC file with `acorn_remote.py mem save ADDR LEN FILE`
 and `mem load ADDR FILE`; the client uses `peek` and `poke` in pieces.
@@ -101,6 +103,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `wait text STRING MS`, `wait pc ADDR MS`, `wait fields N [MS]`, `wait idle [MS]` | Park until the screen shows STRING (1 to 64 characters, quote it if it holds spaces), the program counter reads ADDR, N more fields have run, or every typed key has been taken. The reply is `ok`, or `err 14 timeout` after MS (at most 600000, default 5000). The conditions are checked between fields by the control task, never in the field loop. `pc` samples, so it catches a program sitting at ADDR (an idle loop), not one passing through. A stop does not end these waits. One wait is parked per connection. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes: `watch add ADDR [LEN] r\|w\|rw [rom] [bank=N] [ignore=N] [if EXPR]`. With caps token `wcond` the condition is judged on the Pi for each access in range, and an access that fails it is not a hit (it neither counts nor stops, and `ignore` counts only the accesses that pass). `list` shows ` cond=EXPR`. |
+| `watch ADDR [LEN] [rom]`, `watched` | The Elkulator form: record writes to the range without stopping, replacing any earlier one. `watched` answers `TOTAL` and the last 8 hits as `ADDR:PC:VALUE` hex words, oldest first. |
 | `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. |
 | `shot FILE` | Save the screen; the Pi image does not provide it and answers with an error. |
 | `ping`, `quit`, `events on\|off` | Test the link, close it, and switch the `! stopped` and `! resumed` events on or off. |

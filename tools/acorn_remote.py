@@ -12,11 +12,12 @@ exits non-zero with the `err N text` line when the Pi refuses it.
   mem save ADDR LEN FILE | mem load ADDR FILE
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
-  df | crc REMOTE | sync LOCALDIR REMOTEDIR
+  df | crc REMOTE | stat PATH | sync | syncdir LOCALDIR REMOTEDIR | reboot
   basic info | basic put FILE [--force] [--run] [--raw] | basic send FILE [--run]
   reset break|power|ctrl|shift | boot | machine info | health | problems
   disc insert DRIVE PATH [ro] [boot] | disc eject DRIVE | disc protect DRIVE on|off
   tape insert PATH | tape eject | tape rewind
+  rtc | rtc set YYYY-MM-DD HH:MM:SS
   basic get [FILE] [--lines A-B] [--raw] | basic new | basic run
   type TEXT                 type a line, then Return
   health                    the 5-second figures and the build id
@@ -31,16 +32,13 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import re
 import sys
 import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import acorn_ctl  # noqa: E402
-
-SIMPLE = {"status", "pause", "resume", "stepover", "stepout", "finish", "df",
-          "regs", "ping", "reboot"}
-
 
 def password(args: argparse.Namespace) -> str | None:
     if args.password_file:
@@ -249,55 +247,104 @@ def run_config(ctl: acorn_ctl.Client, args: list[str]) -> None:
         raise acorn_ctl.CtlError(2, "config get KEY|set KEY VALUE|list [PREFIX]|apply")
 
 
-def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
-    if command == "wait" and args[:1] in (["text"], ["pc"], ["fields"], ["idle"]):
-        run_wait(ctl, args)
-    elif command == "type" and len(args) >= 1:
-        ctl.type_text(" ".join(args))
-        print("ok")
-    elif command == "health":
-        for key, value in ctl.health().items():
-            print(f"{key}={value}")
-    elif command == "screen":
-        run_screen(ctl, args)
-    elif command == "menu":
-        run_menu(ctl, args)
-    elif command == "config":
-        run_config(ctl, args)
-    elif command in SIMPLE:
-        print(ctl.command(command, *args))
-    elif command in ("step", "wait", "eval", "reg", "key", "poke", "bp",
-                     "watch", "mv", "rm", "mkdir", "rmdir", "crc"):
-        print(ctl.command(command, *args))
-    elif command in ("reset", "disc", "tape", "machine", "boot"):
-        run_media(ctl, command, args)
-    elif command == "problems":
-        print(ctl.problems(), end="")
-    elif command == "ls":
-        run_ls(ctl, args)
-    elif command == "get":
-        run_get(ctl, args)
-    elif command == "put":
-        run_put(ctl, args)
-    elif command == "peek":
-        run_peek(ctl, args)
-    elif command == "find":
-        run_find(ctl, args)
-    elif command == "mem":
-        run_mem(ctl, args)
-    elif command == "trace" and args[:1] == ["get"]:
-        sys.stdout.write(ctl.payload("trace", *args).decode("latin-1"))
-    elif command == "trace":
-        print(ctl.command("trace", *args))
-    elif command == "dis":
-        run_dis(ctl, args)
-    elif command == "basic":
-        run_basic(ctl, args)
-    elif command == "sync":
+def run_raw(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    """Send the command as typed; print the reply, and the payload of a `data N` one."""
+    head, body = ctl.request(command, *args)
+    print(head if body is None else body.decode("latin-1"))
+
+
+def run_sync(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    if command == "sync" and not args:
+        run_raw(ctl, command, args)
+    elif len(args) == 2:
         print(f"{sync(ctl, pathlib.Path(args[0]), args[1])} files sent")
     else:
-        print(f"unknown command {command}", file=sys.stderr)
+        raise SystemExit(USAGE["syncdir"])
+
+
+def run_type(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    if not args:
+        raise SystemExit(USAGE["type"])
+    ctl.type_text(" ".join(args))
+    print("ok")
+
+
+def run_health(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    for key, value in ctl.health().items():
+        print(f"{key}={value}")
+
+
+def run_problems(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    print(ctl.problems(), end="")
+
+
+def run_trace(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    if args[:1] == ["get"]:
+        sys.stdout.write(ctl.payload("trace", *args).decode("latin-1"))
+    else:
+        print(ctl.command("trace", *args))
+
+
+def run_wait_any(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    if args[:1] in (["text"], ["pc"], ["fields"], ["idle"]):
+        run_wait(ctl, args)
+    else:
+        print(ctl.command("wait", *args))
+
+
+def _with(handler):  # type: ignore[no-untyped-def]
+    return lambda ctl, command, args: handler(ctl, args)
+
+
+# Every command of the control port, with its handler. A name here that the
+# port does not know, or a port command missing here, fails
+# test/qa/test_cli_coverage.py.
+COMMANDS = {
+    "hello": run_raw, "version": run_raw, "ping": run_raw,
+    "quit": run_raw, "events": run_raw, "status": run_raw, "health": run_health,
+    "screen": _with(run_screen), "shot": run_raw, "menu": _with(run_menu),
+    "config": _with(run_config), "regs": run_raw, "reg": run_raw,
+    "eval": run_raw, "peek": _with(run_peek), "poke": run_raw,
+    "find": _with(run_find), "mem": _with(run_mem), "hw": run_raw,
+    "trace": run_trace, "dis": _with(run_dis), "pause": run_raw,
+    "resume": run_raw, "step": run_raw, "stepover": run_raw,
+    "stepout": run_raw, "finish": run_raw, "run": run_raw,
+    "wait": run_wait_any, "bp": run_raw, "watch": run_raw, "watched": run_raw,
+    "key": run_raw, "joy": run_raw, "reset": _with(lambda c, a: run_media(c, "reset", a)),
+    "boot": _with(lambda c, a: run_media(c, "boot", a)),
+    "disc": _with(lambda c, a: run_media(c, "disc", a)),
+    "tape": _with(lambda c, a: run_media(c, "tape", a)),
+    "machine": _with(lambda c, a: run_media(c, "machine", a)),
+    "rtc": run_raw, "speed": run_raw, "problems": run_problems, "ls": _with(run_ls),
+    "stat": run_raw, "get": _with(run_get), "put": _with(run_put),
+    "rm": run_raw, "rmdir": run_raw, "mv": run_raw, "mkdir": run_raw,
+    "crc": run_raw, "df": run_raw, "sync": run_sync, "syncdir": run_sync,
+    "reboot": run_raw, "basic": _with(run_basic), "type": run_type,
+}
+
+USAGE = {
+    "type": "type TEXT",
+    "syncdir": "syncdir LOCALDIR REMOTEDIR   (sync with two arguments does the same)",
+    "sync": "sync                  wait for pending card writes",
+}
+
+
+def usage(command: str) -> str:
+    """The usage lines for a command, from USAGE or the module's help text."""
+    if command in USAGE:
+        return USAGE[command]
+    pattern = re.compile(rf"(^|[\s|]){re.escape(command)}\b")
+    lines = [line.strip() for line in (__doc__ or "").splitlines()
+             if line.startswith("  ") and pattern.search(line)]
+    return "\n".join(lines) or f"{command}: send it to the port as typed"
+
+
+def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
+    handler = COMMANDS.get(command)
+    if handler is None:
+        print(f"unknown command {command}; known: {' '.join(sorted(COMMANDS))}", file=sys.stderr)
         return 2
+    handler(ctl, command, args)
     return 0
 
 
@@ -310,6 +357,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command")
     parser.add_argument("args", nargs=argparse.REMAINDER)
     ns = parser.parse_args(argv)
+    if ns.command == "help" or ns.args[:1] == ["--help"]:
+        target = ns.args[0] if ns.command == "help" and ns.args else ns.command
+        print(usage(target) if target in COMMANDS else "commands: " + " ".join(sorted(COMMANDS)))
+        return 0
     try:
         with acorn_ctl.connect(ns.host, ns.port, password(ns)) as ctl:
             return run(ctl, ns.command, ns.args)
