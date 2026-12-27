@@ -120,8 +120,6 @@ struct bbc_machine
     uint8_t user_seen_cb2;
     int user_in_notify;
     int user_cb1_pinned; /* something drives the clock wire */
-    int user_ca1;
-    int user_ca2;
 
     int tape_attached;
     int cassette_motor;
@@ -231,7 +229,6 @@ struct bbc_machine
     uint8_t vlog_cur;
     bbc_crtc_t video;          /* the 6845 counters */
     uint8_t video_flags;       /* what happens at video_due */
-    uint8_t sys_ca1;           /* vertical sync as the system VIA sees it */
     uint64_t vlog_start;
     acorn_debug_t *dbg; /* NULL until the debugger is enabled */
 

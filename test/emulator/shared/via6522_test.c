@@ -185,10 +185,11 @@ static void test_cb2_edge(void)
     v.ifr = 0;
     via6522_write(&v, PCR, 0x40);              /* mode 2: rising edge */
     via6522_set_cb2(&v, 1);
-    CHECK((v.ifr & 0x08u) == 0);
-    v.pcr = 0x20;                              /* mode 1: independent */
+    CHECK((v.ifr & 0x08u) != 0);
+    v.ifr = 0;
+    v.pcr = 0x20;                              /* mode 1: independent, falling */
     via6522_set_cb2(&v, 0);
-    CHECK((v.ifr & 0x08u) == 0);
+    CHECK((v.ifr & 0x08u) != 0);
 }
 
 static void test_cb1_edge(void)
@@ -294,8 +295,75 @@ static void test_t2_pulse_count(void)
     CHECK(v.t2_counter == 9);
 }
 
+static uint8_t fake_pins_a, fake_pins_b;
+
+static uint8_t pins_cb(void *ctx, int port_b)
+{
+    (void)ctx;
+    return port_b != 0 ? fake_pins_b : fake_pins_a;
+}
+
+/* Rockwell R6522 datasheet, ACR bits 0 and 1: the active CA1 or CB1 edge
+ * latches the port input, and reads return the latch until the next edge.
+ * PCR bit 0 and bit 4 select the active edge. */
+static void test_input_latch(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    v.pins = pins_cb;
+    v.ca1_in = 1;
+    fake_pins_a = 0x11;
+    CHECK(via6522_port_a_latched(&v, 0x22) == 0x22);   /* ACR0 clear: live */
+    via6522_write(&v, ACR, 0x01);
+    via6522_set_ca1(&v, 0);                            /* falling: active */
+    CHECK((v.ifr & 0x02u) != 0);
+    fake_pins_a = 0x33;
+    CHECK(via6522_port_a_latched(&v, 0x33) == 0x11);
+    via6522_set_ca1(&v, 1);                            /* rising: ignored */
+    CHECK(via6522_port_a_latched(&v, 0x33) == 0x11);
+    via6522_write(&v, PCR, 0x01);
+    via6522_set_ca1(&v, 0);
+    via6522_set_ca1(&v, 1);                            /* rising now active */
+    CHECK(via6522_port_a_latched(&v, 0x44) == 0x33);
+
+    fresh(&v);
+    v.pins = pins_cb;
+    via6522_write(&v, ACR, 0x02);
+    via6522_write(&v, DDRB, 0xF0);
+    fake_pins_b = 0xA5;
+    via6522_set_cb1(&v, 0);                            /* falling: active */
+    fake_pins_b = 0xFF;
+    /* Output bits read the register, input bits the latch. */
+    CHECK(via6522_port_b_latched(&v, 0x5F) == 0x55);
+}
+
+/* CA2 as an input follows the PCR edge select like CB2. */
+static void test_ca2_edge(void)
+{
+    static const struct { uint8_t pcr; int level; int flag; } rows[] = {
+        { 0x00, 0, 1 }, { 0x02, 0, 1 }, { 0x04, 0, 0 }, { 0x06, 0, 0 },
+        { 0x00, 1, 0 }, { 0x04, 1, 1 }, { 0x06, 1, 1 }, { 0x08, 0, 0 },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
+    {
+        via6522_t v;
+
+        fresh(&v);
+        /* Start from the level that makes the row an edge. */
+        v.ca2_in = (uint8_t)(rows[i].level == 0);
+        v.pcr = rows[i].pcr;
+        via6522_set_ca2(&v, rows[i].level);
+        CHECK(((v.ifr & 0x01u) != 0u) == (rows[i].flag != 0));
+    }
+}
+
 int main(void)
 {
+    test_input_latch();
+    test_ca2_edge();
     test_t2_pulse_count();
     test_pb7();
     test_t1();

@@ -388,7 +388,10 @@ pin levels for inputs. With ACR bit 7 set, PB7 reads the Timer 1 output: low
 after a T1C-H write, then toggling at each underflow in free run or high
 after the underflow in one-shot. With ACR bit 5 set Timer 2 counts falling
 edges on PB6, which a user-port peripheral supplies through
-`bbc_machine_via_pin(BBC_VIA_PIN_PB6)`.
+`bbc_machine_via_pin(BBC_VIA_PIN_PB6)`. ACR bits 0 and 1 hold the port A and
+B inputs at the active CA1 or CB1 edge, and reads return the held value.
+CA2 and CB2 as inputs flag the edge PCR selects, both for the normal and the
+independent modes.
 
 **RS423 serial.** The 6850 ACIA at `&FE08-&FE0F` has status/control and
 transmit/receive data registers, overrun, framing and parity status, and an

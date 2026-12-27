@@ -54,13 +54,66 @@ static void notify(via6522_t *v)
     }
 }
 
+static uint8_t port_pins(const via6522_t *v, int port_b)
+{
+    if (v->pins != NULL)
+    {
+        return v->pins(v->pins_ctx, port_b);
+    }
+    return port_b != 0 ? v->orb : v->ora;
+}
+
+/* PCR bits for an input line: 0 and 1 flag the falling edge, 2 and 3 the
+ * rising edge (R6522 datasheet, PCR); 4 to 7 make the line an output. */
+static int input_edge(unsigned mode, int level)
+{
+    return mode < 4u && (level != 0) == (mode >= 2u);
+}
+
+void via6522_set_ca1(via6522_t *v, int level)
+{
+    int old = v->ca1_in;
+
+    v->ca1_in = (uint8_t)(level != 0);
+    if (old != v->ca1_in && (v->ca1_in != 0u) == ((v->pcr & 0x01u) != 0u))
+    {
+        v->ifr |= 0x02u;
+        if ((v->acr & 0x01u) != 0u)
+        {
+            v->ira_latch = port_pins(v, 0);
+        }
+    }
+}
+
+void via6522_set_ca2(via6522_t *v, int level)
+{
+    int old = v->ca2_in;
+
+    v->ca2_in = (uint8_t)(level != 0);
+    if (old != v->ca2_in && input_edge((unsigned)((v->pcr >> 1) & 7u), level))
+    {
+        v->ifr |= 0x01u;
+    }
+}
+
+uint8_t via6522_port_a_latched(const via6522_t *v, uint8_t value)
+{
+    return (v->acr & 0x01u) != 0u ? v->ira_latch : value;
+}
+
+uint8_t via6522_port_b_latched(const via6522_t *v, uint8_t value)
+{
+    return (v->acr & 0x02u) != 0u
+               ? (uint8_t)((value & v->ddrb) | (v->irb_latch & ~v->ddrb))
+               : value;
+}
+
 void via6522_set_cb2(via6522_t *v, int level)
 {
     int old = v->cb2_ext;
-    unsigned mode = (unsigned)((v->pcr >> 5) & 7u);
 
     v->cb2_ext = (uint8_t)level;
-    if (old != level && level == 0 && (mode == 0u || mode == 2u || mode == 4u))
+    if (old != level && input_edge((unsigned)((v->pcr >> 5) & 7u), level))
     {
         v->ifr |= 0x08u;
     }
@@ -141,6 +194,10 @@ void via6522_wire_update(via6522_t *v)
     if (via6522_cb1_driven(v) == 0 && rising == ((v->pcr & 0x10u) != 0u))
     {
         v->ifr |= 0x10u;
+        if ((v->acr & 0x02u) != 0u)
+        {
+            v->irb_latch = port_pins(v, 1);
+        }
     }
     mode = via6522_sr_mode(v);
     if (mode == 0 && rising)

@@ -78,16 +78,7 @@ static void video_frame_start(bbc_machine_t *m)
  * PCR selects. */
 static void video_set_ca1(bbc_machine_t *m, int level)
 {
-    if (level == m->sys_ca1)
-    {
-        return;
-    }
-    m->sys_ca1 = (uint8_t)level;
-    if (level != 0 ? (m->sysvia.pcr & 0x01u) != 0u
-                   : (m->sysvia.pcr & 0x01u) == 0u)
-    {
-        m->sysvia.ifr |= 0x02u;
-    }
+    via6522_set_ca1(&m->sysvia, level);
 }
 
 /* Lines one planning pass steps through at most. A program that writes the
@@ -187,7 +178,7 @@ static void video_reset(bbc_machine_t *m)
         bbc_crtc_write(&m->video, i, m->crtc[i]);
     }
     video_clock(m);
-    m->sys_ca1 = 0;
+    m->sysvia.ca1_in = 0;
     video_start_model(m);
     video_frame_start(m);
     video_schedule(m);
@@ -349,6 +340,7 @@ void bbc_user_port_sync(bbc_machine_t *m)
 }
 
 static void user_port_notify(bbc_machine_t *m);
+static uint8_t user_port_pins(void *ctx, int port_b);
 
 static void user_port_wires(void *ctx)
 {
@@ -362,6 +354,8 @@ static void user_port_reset(bbc_machine_t *m)
     m->uservia.pb1_is_clock = 1;
     m->uservia.wires = user_port_wires;
     m->uservia.wires_ctx = m;
+    m->uservia.pins = user_port_pins;
+    m->uservia.pins_ctx = m;
     m->user_in_notify = 0;
     m->user_cb1_pinned = m->mmc_attached != 0;
     m->uservia.cb1_ext = (uint8_t)(m->mmc_attached != 0);
@@ -398,7 +392,7 @@ static void user_port_notify(bbc_machine_t *m)
 /* IRB: driven pins read their latch, the others the outside level. The
  * clock wire shows on PB1. */
 static inline __attribute__((always_inline)) uint8_t
-user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
+user_port_b_pins(const bbc_machine_t *m, const via6522_t *v)
 {
     uint8_t pins = 0xFFu;
     uint8_t clk;
@@ -413,8 +407,22 @@ user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
               ? (uint8_t)via6522_cb1_level(v)
               : 1u;
     pins = (uint8_t)((pins & ~0x02u) | (uint8_t)(clk << 1));
+    return (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb));
+}
+
+static inline __attribute__((always_inline)) uint8_t
+user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
+{
     return via6522_pb7_merge(
-        v, (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb)));
+        v, via6522_port_b_latched(v, user_port_b_pins(m, v)));
+}
+
+/* The pins a CA1 or CB1 edge latches on the user VIA. */
+static uint8_t user_port_pins(void *ctx, int port_b)
+{
+    const bbc_machine_t *m = (const bbc_machine_t *)ctx;
+
+    return port_b != 0 ? user_port_b_pins(m, &m->uservia) : m->uservia.ora;
 }
 
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
@@ -442,7 +450,7 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
     case 0xF:
         value = (is_user == 0 && m->system_rom_active != 0)
                     ? system_slow_read(m, v)
-                    : v->ora;
+                    : via6522_port_a_latched(v, v->ora);
         v->ifr &= (uint8_t)~0x03u;
         break;
     default:
@@ -1756,8 +1764,6 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         }
         sd_spi_reset(&machine->msd);
         user_port_reset(machine);
-        machine->user_ca1 = 0;
-        machine->user_ca2 = 0;
         machine->cas_rx_active = 0;
         machine->cas_rx_pending = 0;
         machine->cas_tx_active = 0;
@@ -2113,7 +2119,6 @@ void bbc_machine_set_user_port(bbc_machine_t *machine,
 void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
 {
     int level = high != 0;
-    int old;
 
     if (machine == NULL)
     {
@@ -2130,28 +2135,10 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
         via6522_set_cb2(&machine->uservia, level);
         break;
     case BBC_VIA_PIN_CA1:
-        old = machine->user_ca1;
-        machine->user_ca1 = level;
-        if (old != level)
-        {
-            int positive = (machine->uservia.pcr & 0x01u) != 0u;
-            if ((level && positive) || (!level && !positive))
-            {
-                machine->uservia.ifr |= 0x02u;
-            }
-        }
+        via6522_set_ca1(&machine->uservia, level);
         break;
     case BBC_VIA_PIN_CA2:
-        old = machine->user_ca2;
-        machine->user_ca2 = level;
-        if (old != level)
-        {
-            unsigned mode = (unsigned)((machine->uservia.pcr >> 1) & 0x07u);
-            if ((mode <= 1u && !level) || ((mode == 2u || mode == 3u) && level))
-            {
-                machine->uservia.ifr |= 0x01u;
-            }
-        }
+        via6522_set_ca2(&machine->uservia, level);
         break;
     case BBC_VIA_PIN_PB6:
         via6522_set_pb6(&machine->uservia, level);

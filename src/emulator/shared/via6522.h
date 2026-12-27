@@ -18,6 +18,8 @@ struct via6522
     uint16_t t1_latch, t1_counter, t2_latch, t2_counter;
     uint8_t t1_running, t2_running;
     uint8_t t1_reload; /* free run: the latch loads on the next cycle */
+    uint8_t ca1_in, ca2_in;  /* CA1 and CA2 as last seen */
+    uint8_t ira_latch, irb_latch; /* port inputs held by ACR bits 0 and 1 */
     uint8_t pb6_in;    /* PB6 as last seen, for T2 pulse counting */
     uint8_t pb7_out;   /* the T1 output on PB7 while ACR bit 7 is set */
     /* Shift register: bits left in the current group, VIA cycles to the next
@@ -28,6 +30,11 @@ struct via6522
     uint8_t cb1_out, cb2_out, cb1_ext, cb2_ext, clk_seen;
     /* PB1 joins the CB1 wire as the clock when its direction bit is set. */
     uint8_t pb1_is_clock;
+    /* The levels on port A (port_b 0) or port B (1) pins, taken when an
+     * active CA1 or CB1 edge latches the input. Without it the output
+     * register stands in. */
+    uint8_t (*pins)(void *ctx, int port_b);
+    void *pins_ctx;
     /* Called when a level feeding the wires may have changed. */
     void (*wires)(void *ctx);
     void *wires_ctx;
@@ -58,6 +65,14 @@ static inline int via6522_irq(const via6522_t *v)
 
 /* An outside source moves CB2: flags the interrupt on the edge PCR selects. */
 void via6522_set_cb2(via6522_t *v, int level);
+/* An outside source moves CA1 or CA2: flags the interrupt on the edge PCR
+ * selects. A CA1 edge also latches port A when ACR bit 0 is set. */
+void via6522_set_ca1(via6522_t *v, int level);
+void via6522_set_ca2(via6522_t *v, int level);
+/* A port read as the CPU sees it: the latched inputs where ACR holds them. */
+uint8_t via6522_port_a_latched(const via6522_t *v, uint8_t value);
+uint8_t via6522_port_b_latched(const via6522_t *v, uint8_t value);
+
 /* An outside source moves PB6. With ACR bit 5 set each falling edge counts
  * T2 down; the flag rises when it passes zero. */
 void via6522_set_pb6(via6522_t *v, int level);
