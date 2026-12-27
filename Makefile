@@ -197,7 +197,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -1091,20 +1091,20 @@ installer-test:
 CPU_SUITE_BIN := $(BUILD_DIR)/cpu-suite
 CPU_TEST_DIR := $(BUILD_DIR)/cpu-tests
 
-# Dormann and Harte conformance sets, fetched on first use. See
-# docs/cpu-accuracy.md. Prints a skip when the data cannot be fetched. The
-# Harte sets run a sample of the opcodes; cpu-tests-full runs all of them.
+# `cpu-tests` (part of `unit`) runs the vendored Dormann images and
+# single-step vectors and needs no network. `cpu-full` fetches Dormann's
+# sources and the complete Harte sets into build/cpu-tests and fails when any
+# is missing. See docs/cpu-accuracy.md.
 cpu-tests: $(CPU_SUITE_BIN)
-	-python3 tools/cpu/fetch.py klaus
-	-python3 tools/cpu/fetch.py decimal
-	-python3 tools/cpu/fetch.py interrupt
-	-python3 tools/cpu/fetch.py extended
-	-for set in 6502 synertek65c02 wdc65c02; do python3 tools/cpu/fetch.py harte $$set; done
-	$(CPU_SUITE_BIN) $(CPU_TEST_DIR) test/cpu/vectors
+	$(CPU_SUITE_BIN) unit test/cpu/dormann test/cpu/vectors
 
-cpu-tests-full: $(CPU_SUITE_BIN)
-	-for set in 6502 synertek65c02 wdc65c02; do python3 tools/cpu/fetch.py harte $$set --all; done
-	$(CPU_SUITE_BIN) $(CPU_TEST_DIR) test/cpu/vectors -v
+cpu-full: $(CPU_SUITE_BIN)
+	python3 tools/cpu/fetch.py klaus
+	python3 tools/cpu/fetch.py decimal
+	python3 tools/cpu/fetch.py interrupt
+	python3 tools/cpu/fetch.py extended
+	for set in 6502 synertek65c02 wdc65c02 rockwell65c02; do python3 tools/cpu/fetch.py harte $$set || exit 1; done
+	$(CPU_SUITE_BIN) full $(CPU_TEST_DIR) -v
 
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h test/cpu/vectors.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)

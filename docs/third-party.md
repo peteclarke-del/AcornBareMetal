@@ -205,21 +205,23 @@ so one BeebSID exists at a time.
 
 ## CPU conformance tests
 
-`make cpu-tests` runs two third-party test sets against the qe6502 core. Neither
-is vendored; `tools/cpu/fetch.py` fetches each from git at a pinned commit into
-`build/cpu-tests/`, and git's object hashes are the checksum. Offline, the
-target prints a skip.
+`make cpu-tests` (part of `make unit`) runs two third-party test sets against
+the qe6502 core from vendored copies and needs no network. `make cpu-full`
+fetches the sources and the complete sets with `tools/cpu/fetch.py`, each from
+git at a pinned commit into `build/cpu-tests/`, where git's object hashes are
+the checksum.
 
 - Klaus Dormann's 6502 and 65C02 functional tests
   (`Klaus2m5/6502_65C02_functional_tests`, commit `7954e2db`), GPL version 3.
-  The functional and extended-opcode binaries are used as published. The
-  decimal and interrupt tests are assembled from his source at fetch time. The
-  prebuilt images under `test/cpu/klaus2m5/` are a separate copy that the Pi
-  kernel embeds.
+  The built images under `test/cpu/dormann/` are vendored (see its
+  `NOTICE.md`). `cpu-full` rebuilds the decimal, interrupt and extended
+  images from his source with ca65 and runs those. The prebuilt images under
+  `test/cpu/klaus2m5/` are a separate copy that the Pi kernel embeds.
 - Thomas Harte's single-step tests (`SingleStepTests/65x02`, commit
-  `2f6980a2`), MIT. Each test gives the registers, RAM and bus cycle list of
-  one instruction. The sets are hundreds of megabytes, so the default run
-  samples a fixed subset of opcodes and `make cpu-tests-full` runs all.
+  `2f6980a2`), MIT, copyright 2022 Tom Harte. Each test gives the registers,
+  RAM and bus cycle list of one instruction. `test/cpu/vectors/` holds a few
+  tests per undocumented opcode, chosen by `tools/cpu/mkvectors.py`; the
+  complete sets are hundreds of megabytes each and are fetched by `cpu-full`.
 
 ## VS Code extension build tools
 

@@ -8,15 +8,16 @@ checksums: a file that does not match the commit cannot be checked out.
   fetch.py decimal          assemble Dormann's decimal test with ca65 (needs cc65)
   fetch.py interrupt        the same for the interrupt test
   fetch.py extended         the 65C02 extended test without bit ops, WAI, STP
-  fetch.py harte SET        one SingleStepTests/65x02 set, sampled opcodes
-  fetch.py harte SET --all  the same set, every opcode (about 1.3 GB)
+  fetch.py harte SET        one complete SingleStepTests/65x02 set (about 450 MB)
 
-Sets: 6502 nes6502 synertek65c02 wdc65c02 rockwell65c02. Offline, or on any
-failure, the exit status is 2 and the test runner reports a skip.
+Sets: 6502 synertek65c02 wdc65c02 rockwell65c02. Used by `make cpu-full`;
+`make unit` runs the vendored copies and never fetches. On any failure the
+exit status is 2.
 """
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -24,10 +25,7 @@ KLAUS = ("https://github.com/Klaus2m5/6502_65C02_functional_tests.git",
          "7954e2dbb49c469ea286070bf46cdd71aeb29e4b")
 HARTE = ("https://github.com/SingleStepTests/65x02.git",
          "2f6980a2d95757486c7bee24355c360e40e2a224")
-SETS = ("6502", "nes6502", "synertek65c02", "wdc65c02", "rockwell65c02")
-SAMPLE_STRIDE = 7
-# Always in the sample: the fixed NOP, JMP (ind) and the unstable stores and loads.
-SAMPLE_EXTRA = (0x5C, 0x6C, 0x9B, 0x9C, 0x9E, 0x9F, 0xA7, 0xA9, 0xAB, 0xBB)
+SETS = ("6502", "synertek65c02", "wdc65c02", "rockwell65c02")
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "build", "cpu-tests")
@@ -190,20 +188,17 @@ def extended():
           {"rkwl_wdc_op": 0, "wdc_op": 0}, 0x400, cpu="65C02")
 
 
-def opcodes(everything):
-    return range(256) if everything else sorted(
-        set(range(0, 256, SAMPLE_STRIDE)) | set(SAMPLE_EXTRA))
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("what", choices=("klaus", "decimal", "interrupt", "extended", "harte"))
     ap.add_argument("set", nargs="?", choices=SETS)
-    ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
     try:
         if args.what == "klaus":
-            checkout("klaus", KLAUS, ["bin_files"])
+            repo = checkout("klaus", KLAUS, ["bin_files"])
+            for name in ("6502_functional_test.bin",
+                         "65C02_extended_opcodes_test.bin"):
+                shutil.copy(os.path.join(repo, "bin_files", name), OUT)
         elif args.what == "decimal":
             checkout("klaus", KLAUS, ["6502_decimal_test.a65"])
             decimal(0)
@@ -218,8 +213,7 @@ def main():
         else:
             if args.set is None:
                 ap.error("harte needs a set")
-            paths = ["%s/v1/%02x.json" % (args.set, op)
-                     for op in opcodes(args.all)]
+            paths = ["%s/v1/%02x.json" % (args.set, op) for op in range(256)]
             checkout("harte", HARTE, paths)
     except (subprocess.CalledProcessError, OSError) as err:
         print("fetch failed: %s" % err, file=sys.stderr)

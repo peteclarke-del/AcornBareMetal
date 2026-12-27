@@ -1,10 +1,19 @@
 # CPU accuracy
 
-The machines run the qe6502 core one bus cycle per tick. `make cpu-tests`
-runs third-party conformance suites against it through the same tick loop and
-interrupt hooks the machines use. It needs network access and `cc65` the
-first time; the data lands in `build/cpu-tests/` and the target prints a skip
-when it is missing. It is part of `make unit`. See `docs/third-party.md` for the sources and licences.
+The machines run the qe6502 core one bus cycle per tick. Two targets run
+third-party conformance suites against it through the same tick loop and
+interrupt hooks the machines use. See `docs/third-party.md` for the sources
+and licences.
+
+| Target | Network | What it proves |
+|--------|---------|----------------|
+| `make cpu-tests`, part of `make unit` | none | the vendored Dormann images (functional, decimal, interrupt, 65C02 extended) and the vendored Harte vectors, which cover every undocumented opcode of the NMOS part; the bus traces below |
+| `make cpu-full` | fetches Dormann's sources and the Harte sets | the Dormann images rebuilt from source, and every test of the complete NMOS, Synertek, WDC and Rockwell sets |
+
+Both end with a `ran N checks, M single-step tests` line and exit non-zero on
+a failure, a missing input, a test count that differs from the set's, or a run
+that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk; delete
+`build/cpu-tests/` afterwards.
 
 | Model | Control store | Used by |
 |-------|---------------|---------|
@@ -20,19 +29,15 @@ when it is missing. It is part of `make unit`. See `docs/third-party.md` for the
 | Dormann decimal, every flag checked | pass | pass | pass |
 | Dormann interrupt (IRQ, NMI, BRK, overlap) | pass | pass | pass |
 | Dormann 65C02 extended | not run | pass, built without bit instructions | pass |
-| Harte single step: registers, RAM and every bus cycle | sample | sample | sample |
+| Harte single step, complete set (`cpu-full`): registers, RAM and every bus cycle | pass | pass | pass |
 | Vendored vectors: every undocumented opcode, up to 8 tests each, bus-cycle exact | pass | not yet | not yet |
 | Bus trace of BRK, IRQ and NMI, D and B flags | pass | pass | pass |
 | JMP (ind) at a page end: NMOS wraps in the page, CMOS does not | pass | pass | pass |
 
-`make cpu-tests` takes about half a minute and runs a fixed sample of the
-Harte opcodes: every seventh, plus 5C, 6C, 9B, 9C, 9E, 9F, A7, A9, AB and BB.
-`make cpu-tests-full` fetches and runs all of them and lists every differing
-opcode; it was run on the NMOS, Synertek and WDC sets and the results under
-Known differences come from it. Opcodes with a known difference are relaxed
-only as far as the difference goes: a registers-unchanged check for the
-undefined NOPs, the cycles up to the halt for a JAM, and every cycle but the
-decimal extra read's address for ADC #.
+Opcodes with a known difference are relaxed only as far as the difference
+goes: a registers-unchanged check for the undefined NOPs, the cycles up to
+the halt for a JAM, and every cycle but the decimal extra read's address for
+ADC #.
 
 The vendored vectors (`test/cpu/vectors/*.vec`) are chosen from the Harte
 sets by `tools/cpu/mkvectors.py`, which keeps the tests that between them
@@ -150,6 +155,6 @@ made while overclocked.
   neither table has been measured on it.
 - Harte's Synertek ADC immediate in decimal mode spends its extra cycle
   reading a fixed address; the core reads another. The length matches.
-- The WDC set, 2.5 million tests, matches in full in `make cpu-tests-full`.
+- The WDC set, 2.5 million tests, matches in full in `make cpu-full`.
 - WAI and STP are not single-stepped by the Harte set; the extended test
   covers them on the 65C02.

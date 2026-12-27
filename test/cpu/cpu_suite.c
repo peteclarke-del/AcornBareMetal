@@ -1,12 +1,16 @@
 /* CPU conformance runner for the qe6502 core.
  *
- * Runs third-party test material fetched by tools/cpu/fetch.py against each
- * control store the machines use. Memory is flat RAM; the loop is the same
- * tick loop the machines run.
+ * Runs third-party test material against each control store the machines use.
+ * Memory is flat RAM; the loop is the same tick loop the machines run.
  *
- *   cpu_suite DIR       DIR is build/cpu-tests
+ *   cpu_suite unit IMAGES VECTORS
+ *       the vendored program images and single-step vectors; needs no network
+ *   cpu_suite full DIR [-v]
+ *       DIR is build/cpu-tests, filled by tools/cpu/fetch.py: the same images,
+ *       built from Dormann's sources, and the complete Harte sets
  *
- * Exit status: 0 all pass or skipped, 1 a failure.
+ * Exit status: 0 when every check passed, 1 on a failure, a missing input or
+ * a run that checked nothing.
  */
 #include <stdarg.h>
 #include <stdint.h>
@@ -26,12 +30,13 @@ typedef struct {
     const char *machines;
     const char *harte; /* SingleStepTests set that matches the model */
     unsigned vectors;  /* tests in the vendored vector file, 0 for none yet */
+    unsigned long harte_tests; /* tests in the complete Harte set */
 } cpu_model_t;
 
 static const cpu_model_t k_models[] = {
-    { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)", "6502", 756 },
-    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02", 0 },
-    { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102", "wdc65c02", 0 },
+    { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)", "6502", 756, 2560000ul },
+    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02", 0, 0 },
+    { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102", "wdc65c02", 0, 0 },
 };
 #define N_MODELS (sizeof(k_models) / sizeof(k_models[0]))
 
@@ -47,7 +52,8 @@ static int g_feedback;
 static uint16_t g_trail[16];
 static unsigned g_trail_n;
 static int g_failures;
-static int g_skips;
+static unsigned long g_checks;
+static unsigned long g_tests;
 
 static void fail(const char *model, const char *what, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
@@ -56,6 +62,7 @@ static void fail(const char *model, const char *what, const char *fmt, ...)
 {
     va_list ap;
 
+    g_checks++;
     printf("FAIL %-6s %-22s ", model, what);
     va_start(ap, fmt);
     vprintf(fmt, ap);
@@ -71,6 +78,7 @@ static void pass(const char *model, const char *what, const char *fmt, ...)
 {
     va_list ap;
 
+    g_checks++;
     printf("ok   %-6s %-22s ", model, what);
     va_start(ap, fmt);
     vprintf(fmt, ap);
@@ -143,8 +151,7 @@ static void klaus_run(const char *dir, const cpu_model_t *m, const char *what,
     long trap;
 
     if (load_file(dir, file, g_ram, sizeof(g_ram)) != 0) {
-        printf("skip %-6s %-22s %s not fetched\n", m->name, what, file);
-        g_skips++;
+        fail(m->name, what, "%s is missing", file);
         return;
     }
     cpu = qe6502_setup(m->model);
@@ -158,8 +165,8 @@ static void klaus_run(const char *dir, const cpu_model_t *m, const char *what,
     }
 }
 
-/* Dormann's decimal test, built by fetch.py. It leaves 0 in ERROR when every
- * ADC and SBC result matches; the image is placed at 0x200. */
+/* Dormann's decimal test. It leaves 0 in ERROR when every ADC and SBC result
+ * matches; the image is placed at 0x200. */
 static void decimal_run(const char *dir, const cpu_model_t *m)
 {
     enum { ZP = IMAGE_BASE, ERROR_ADDR = ZP + 11, BASE = 0x200 };
@@ -167,21 +174,14 @@ static void decimal_run(const char *dir, const cpu_model_t *m)
     qe6502_t cpu;
     uint64_t cycles = 0;
     long trap;
-    FILE *f;
-    char path[1024];
 
     snprintf(file, sizeof(file), "decimal%d.bin",
              m->model == qe6502_model_nmos ? 0 : 1);
-    snprintf(path, sizeof(path), "%s/%s", dir, file);
     memset(g_ram, 0, sizeof(g_ram));
-    f = fopen(path, "rb");
-    if (f == NULL) {
-        printf("skip %-6s %-22s %s not built\n", m->name, "klaus decimal", file);
-        g_skips++;
+    if (load_file(dir, file, g_ram + IMAGE_BASE, sizeof(g_ram) - IMAGE_BASE) != 0) {
+        fail(m->name, "klaus decimal", "%s is missing", file);
         return;
     }
-    (void)!fread(g_ram + IMAGE_BASE, 1, sizeof(g_ram) - IMAGE_BASE, f);
-    fclose(f);
     cpu = qe6502_setup(m->model);
     (void)qe6502_restart(&cpu);
     trap = run_trap(&cpu, qe6502_goto(&cpu, BASE), 400000000ull, &cycles);
@@ -193,9 +193,8 @@ static void decimal_run(const char *dir, const cpu_model_t *m)
     }
 }
 
-/* Load a test that fetch.py built (NAME.bin from IMAGE_BASE, NAME.pass the
- * address of its pass trap). Returns the pass address, or -1 after printing
- * a skip. */
+/* Load a built test (NAME.bin from IMAGE_BASE, NAME.pass the address of its
+ * pass trap). Returns the pass address, or -1 after reporting the failure. */
 static long load_built(const char *dir, const cpu_model_t *m, const char *what,
                        const char *name)
 {
@@ -215,8 +214,7 @@ static long load_built(const char *dir, const cpu_model_t *m, const char *what,
     memset(g_ram, 0, sizeof(g_ram));
     if (pass_addr == 0 ||
         load_file(dir, path, g_ram + IMAGE_BASE, sizeof(g_ram) - IMAGE_BASE) != 0) {
-        printf("skip %-6s %-22s not built\n", m->name, what);
-        g_skips++;
+        fail(m->name, what, "%s.bin or %s.pass is missing", name, name);
         return -1;
     }
     return (long)pass_addr;
@@ -307,23 +305,6 @@ static int lenient_mode(const char *set, unsigned op)
         }
     }
     return EXACT;
-}
-
-enum { SAMPLE_STRIDE = 7 };
-
-/* Matches SAMPLE_EXTRA in fetch.py. */
-static int in_sample_extra(unsigned op)
-{
-    static const uint8_t extra[] = {0x5C, 0x6C, 0x9B, 0x9C, 0x9E,
-                                    0x9F, 0xA7, 0xA9, 0xAB, 0xBB};
-    size_t i;
-
-    for (i = 0; i < sizeof(extra); i++) {
-        if (extra[i] == op) {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 static void parse_state(jp_t *j, cpu_state_t *st)
@@ -569,8 +550,8 @@ static char *slurp(const char *path, size_t *n)
     return buf;
 }
 
-/* Run the model's opcode files (all of them with -v). A test is a pass only
- * if the registers, RAM and every bus cycle match. */
+/* Run every opcode file of the model's set. A test is a pass only if the
+ * registers, RAM and every bus cycle match, and the set must be complete. */
 static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
 {
     static step_test_t t;
@@ -594,14 +575,14 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
         char first[160] = "";
         char why[160];
 
-        if (!verbose && op % SAMPLE_STRIDE != 0 && !in_sample_extra(op)) {
-            continue;
-        }
         snprintf(path, sizeof(path), "%s/harte.git/%s/v1/%02x.json", dir,
                  m->harte, op);
         buf = slurp(path, &n);
         if (buf == NULL || n == 0) { /* WAI and STP cannot be single-stepped */
             free(buf);
+            if (m->model != qe6502_model_wdc || (op != 0xCB && op != 0xDB)) {
+                fail(m->name, what, "%02X.json is missing", op);
+            }
             continue;
         }
         files++;
@@ -640,9 +621,9 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
             }
         }
     }
-    if (files == 0) {
-        printf("skip %-6s %-22s not fetched\n", m->name, what);
-        g_skips++;
+    g_tests += total;
+    if (total != m->harte_tests) {
+        fail(m->name, what, "%lu tests, expected %lu", total, m->harte_tests);
     } else if (bad_ops == 0) {
         pass(m->name, what, "%u opcodes, %lu tests, %u relaxed opcodes", files,
              total, known_ops);
@@ -695,6 +676,7 @@ static void vector_run(const char *vecdir, const cpu_model_t *m)
         }
     }
     fclose(f);
+    g_tests += count;
     if (count != m->vectors) {
         fail(m->name, what, "%lu tests, expected %u", count, m->vectors);
     } else if (bad != 0) {
@@ -805,35 +787,48 @@ static void bus_run(const cpu_model_t *m)
     }
 }
 
+static int usage(void)
+{
+    fprintf(stderr, "usage: cpu_suite unit IMAGES VECTORS\n"
+                    "       cpu_suite full DIR [-v]\n");
+    return 2;
+}
+
 int main(int argc, char **argv)
 {
-    const char *dir = argc > 1 ? argv[1] : "build/cpu-tests";
-    const char *vecdir = argc > 2 ? argv[2] : "test/cpu/vectors";
-    int verbose = argc > 3 && strcmp(argv[3], "-v") == 0;
+    int full = argc > 1 && strcmp(argv[1], "full") == 0;
+    int verbose = full && argc > 3 && strcmp(argv[3], "-v") == 0;
+    const char *dir;
+    const char *vecdir;
     size_t i;
 
+    if (argc < 3 || (!full && (strcmp(argv[1], "unit") != 0 || argc < 4))) {
+        return usage();
+    }
+    dir = argv[2];
+    vecdir = full ? NULL : argv[3];
     for (i = 0; i < N_MODELS; i++) {
         const cpu_model_t *m = &k_models[i];
 
-        klaus_run(dir, m, "klaus functional",
-                  "klaus.git/bin_files/6502_functional_test.bin", 0x3469u,
-                  200000000ull);
+        klaus_run(dir, m, "klaus functional", "6502_functional_test.bin",
+                  0x3469u, 200000000ull);
         bus_run(m);
-        if (m->vectors != 0) {
+        if (!full && m->vectors != 0) {
             vector_run(vecdir, m);
         }
         decimal_run(dir, m);
         interrupt_run(dir, m);
         if (m->model == qe6502_model_wdc) {
             klaus_run(dir, m, "klaus 65c02 extended",
-                      "klaus.git/bin_files/65C02_extended_opcodes_test.bin",
-                      0x24F1u, 200000000ull);
+                      "65C02_extended_opcodes_test.bin", 0x24F1u,
+                      200000000ull);
         } else if (m->model == qe6502_model_65c12) {
             extended_nobit_run(dir, m);
         }
     }
-    for (i = 0; i < N_MODELS; i++) {
+    for (i = 0; full && i < N_MODELS; i++) {
         harte_run(dir, &k_models[i], verbose);
     }
-    return g_failures != 0;
+    printf("ran %lu checks, %lu single-step tests\n", g_checks, g_tests);
+    return g_failures != 0 || g_checks == 0 || g_tests == 0;
 }
