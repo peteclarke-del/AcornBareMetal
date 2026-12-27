@@ -2411,6 +2411,8 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
         emit(ctx, "fan", !s_fan_driven ? "none" : s_fan.on ? "on" : "off");
     }
     emit(ctx, "tape", s_config.tape);
+    emit(ctx, "autoboot",
+         bbc_config_autoboot(&s_config, s_config.machine) ? "on" : "off");
     emit(ctx, "menu", s_menu_open ? "open" : "closed");
     emit(ctx, "picture", s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
                          : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
@@ -2628,6 +2630,22 @@ static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
 
 static void display_options(void);
 
+/* After a power-on reset: boot the disc in drive 0 when the setting asks for
+ * it. An empty drive is not worth a notice; a disc that cannot boot is. */
+static void autoboot_start(void)
+{
+    int code;
+
+    if (s_machine == nullptr ||
+        !bbc_config_autoboot(&s_config, s_config.machine)) {
+        return;
+    }
+    code = acorn_machine_boot(s_machine);
+    if (code != 0 && code != ACORN_BOOT_NO_DISC) {
+        log_notice(BBC_NOTICE_MACHINE, "Auto-boot: %s", acorn_boot_reason(code));
+    }
+}
+
 static void apply_config(const bbc_config_t *config)
 {
     char err[BBC_MENU_COLS + 1];
@@ -2678,6 +2696,7 @@ static void apply_config(const bbc_config_t *config)
         discs_ok = 0;
     }
     acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+    autoboot_start();
     flush_mmb();
     log_notice(BBC_NOTICE_MENU, "menu: apply, %s running",
              bbc_config_model_title(s_config.machine));
@@ -4449,6 +4468,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     nvram_rebase();
     if (s_machine != nullptr) {
         acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+        autoboot_start();
         log_notice(BBC_NOTICE_MACHINE, "live: %s running, screen %ux%u depth %u",
                  bbc_config_model_title(s_config.machine), fb->GetWidth(),
                  fb->GetHeight(), fb->GetDepth());

@@ -422,6 +422,36 @@ first when a machine change is waiting. F11 closes the menu from any page.
 waiting changes included, so a saved file can hold a machine that is not
 running yet.
 
+### Booting a disc
+
+SHIFT+BREAK boots the disc in drive 0 on the real machines, and the emulator
+does the same on every machine and filing system. `autoboot = on` (in the
+global part of `config/acorn.ini`, or in a machine's section to override it
+for that machine; off by default) boots the disc in drive 0 at power-on and
+when the machine is changed from the menu. The control port's `boot` and
+`disc insert DRIVE PATH boot` do it on demand, and `reset shift` is the same
+hold with no checks on the disc.
+
+SHIFT is held until the filing system has started on the disc, then released
+after a field or two, so keys the user types afterwards are their own and a
+key already held stays held. The Master 128 and B+ also hold `D` or `A` so a
+DFS or an ADFS image is read by the filing system that can read it.
+
+| Machine | .ssd, .dsd | .adf, .adl, .adm |
+| --- | --- | --- |
+| Model B | SHIFT | cannot: no 1770, refused when the disc is inserted |
+| B+, Master 128 | SHIFT and `D` | SHIFT and `A` |
+| Electron with the Plus 3 | SHIFT and `D` | SHIFT |
+| Model B with an MMB and no floppy in drive 0 | SHIFT: MMFS boots the MMB's disc 0 | |
+
+A disc whose boot option is 0 has no `!BOOT` action, so SHIFT+BREAK would
+only show the catalogue: the boot is refused with a notice ("Disc has no boot
+option: set `*OPT 4,n`") and the machine starts normally. An ADFS image in the
+new (E) map has no boot option the emulator can read, so it is booted and left
+to the filing system. A machine with no disc interface, or a Master
+cartridge, has nothing to boot. With several filing system ROMs fitted the
+ROM order still decides who answers SHIFT+BREAK on a Model B.
+
 ### Cassette tapes
 
 All four machines load tapes from UEF (plain or gzip), CSW and WAV files and

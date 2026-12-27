@@ -799,6 +799,10 @@ static int global_setting(bbc_config_t *config, const char *key,
 
         return parse_remote(value, &ignored);
     }
+    if (strcmp(key, "autoboot") == 0)
+    {
+        return parse_remote(value, &config->autoboot);
+    }
     if (strcmp(key, "host") == 0)
     {
         return bbc_host_parse(value, &config->host);
@@ -1091,6 +1095,17 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     {
         return bbc_overclock_parse(value, &m->overclock);
     }
+    if (strcmp(key, "autoboot") == 0)
+    {
+        int on = 0;
+
+        if (parse_remote(value, &on) != 0)
+        {
+            return -1;
+        }
+        m->autoboot = on ? 1 : 2;
+        return 0;
+    }
     if (strcmp(key, "unrestricted_2mhz") == 0)
     {
         return parse_remote(value, &m->unrestricted);
@@ -1142,6 +1157,13 @@ static const char *find_char(const char *p, const char *end, char c)
         }
     }
     return NULL;
+}
+
+int bbc_config_autoboot(const bbc_config_t *config, bbc_model_t model)
+{
+    int own = config->model[model].autoboot;
+
+    return own != 0 ? own == 1 : config->autoboot != 0;
 }
 
 int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
@@ -1337,6 +1359,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "host = %s%s\n", bbc_host_key(config->host), "");
     }
+    put(&t, "autoboot = %s%s\n", config->autoboot ? "on" : "off", "");
     if (config->tape[0] != '\0')
     {
         put(&t, "tape = %s%s\n", config->tape, "");
@@ -1490,6 +1513,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
                 "");
             put(&t, "unrestricted_2mhz = %s%s\n",
                 m->unrestricted != 0 ? "on" : "off", "");
+        }
+        if (m->autoboot != 0)
+        {
+            put(&t, "autoboot = %s%s\n", m->autoboot == 1 ? "on" : "off", "");
         }
         if (m->tube[0] != '\0')
         {

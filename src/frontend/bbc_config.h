@@ -155,6 +155,9 @@ typedef struct
     unsigned music5000_gain;
     /* BeebSID, a SID chip on the 1 MHz bus. */
     int beebsid;
+    /* Boot the disc in drive 0 at power-on: 0 follows the global setting,
+     * 1 on, 2 off. */
+    int autoboot;
     /* ADFS hard disc images on the SCSI adapter, one per logical unit. */
     char hd_image[BBC_CONFIG_HD_UNITS][BBC_CONFIG_PATH_MAX];
 } bbc_config_model_t;
@@ -270,7 +273,13 @@ typedef struct
     bbc_config_model_t model[BBC_CONFIG_MODELS];
     bbc_config_drive_t drive[BBC_CONFIG_DRIVES];
     bbc_config_mmb_t mmb;
+    /* Boot the disc in drive 0 (SHIFT+BREAK) at power-on and on a change of
+     * machine. A machine's own setting overrides it. */
+    int autoboot;
 } bbc_config_t;
+
+/* Whether the machine boots its disc by itself. */
+int bbc_config_autoboot(const bbc_config_t *config, bbc_model_t model);
 
 /* A Model B with MOS 1.20, BASIC 2 and DFS, and a Master 128 with MOS 3.20
  * and sideways RAM in slots 4 to 7, both reading their ROMs from the root

@@ -945,6 +945,20 @@ static void test_net(void)
     CHECK(strstr(text, "keyboard") == NULL);
     CHECK(parse_text(&b, "keyboard = on\n") == 0);
     CHECK(parse_text(&b, "keyboard = maybe\n") == 1);
+    {
+        bbc_config_t c;
+        char t2[4096];
+
+        bbc_config_defaults(&c);
+        CHECK(!bbc_config_autoboot(&c, BBC_MODEL_B) && strstr(text, "autoboot = off"));
+        CHECK(parse_text(&c, "autoboot = on\n[master128]\nautoboot = off\n") == 0);
+        CHECK(bbc_config_autoboot(&c, BBC_MODEL_B));
+        CHECK(!bbc_config_autoboot(&c, BBC_MODEL_MASTER128));
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
+        CHECK(parse_text(&b, t2) == 0 && bbc_config_autoboot(&b, BBC_MODEL_BPLUS) &&
+              !bbc_config_autoboot(&b, BBC_MODEL_MASTER128));
+        CHECK(parse_text(&c, "autoboot = maybe\n") == 1);
+    }
     CHECK(a.tape[0] == '\0' && strstr(text, "tape =") == NULL);
     CHECK(parse_text(&b, "tape = software/tapes/game.txt\n") == 0 &&
           strcmp(b.tape, "software/tapes/game.txt") == 0);
