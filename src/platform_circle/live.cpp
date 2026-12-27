@@ -2911,24 +2911,37 @@ static void change_drive(int drive)
     bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
 }
 
-static void save_config(void)
+/* The card queue reported the settings write. */
+static void config_saved(void *, int ok, const char *why)
 {
-    static char text[8192];
-    int n = bbc_config_format(bbc_menu_config(&s_menu), text, sizeof(text));
-    int ok = n > 0 && bbc_circle_make_dir("config") == 0 &&
-             bbc_circle_replace_file(BBC_CONFIG_FILE, text, (size_t)n) == 0;
-
+    if (ok == CARD_SUPERSEDED) {
+        return;
+    }
     if (ok) {
         /* The file is written afresh, so its old line errors are gone. */
         bbc_problems_clear_source(BBC_PROB_SRC_CONFIG);
         menu_status("Saved to " BBC_CONFIG_FILE);
     } else {
-        char why[BBC_MENU_COLS + 1];
+        char text[BBC_MENU_COLS + 1];
 
-        bbc_snprintf(why, sizeof(why), "Could not save the settings: %s",
-                     n > 0 ? bbc_circle_card_error() : "too large");
-        menu_status(why);
+        bbc_snprintf(text, sizeof(text), "Could not save the settings: %s", why);
+        menu_status(text);
     }
+}
+
+/* The result shows in the menu's status line once core 3 has written the
+ * file, a field or two later. */
+static void save_config(void)
+{
+    static char text[8192];
+    int n = bbc_config_format(bbc_menu_config(&s_menu), text, sizeof(text));
+
+    if (n <= 0) {
+        menu_status("Could not save the settings: too large");
+        return;
+    }
+    menu_status("Saving " BBC_CONFIG_FILE);
+    (void)card_queue_put(&s_cq, BBC_CONFIG_FILE, text, (size_t)n, 1, config_saved, nullptr);
 }
 
 /* ---- Remote display ---- */
