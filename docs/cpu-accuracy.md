@@ -8,7 +8,7 @@ and licences.
 | Target | Network | What it proves |
 |--------|---------|----------------|
 | `make cpu-tests`, part of `make unit` | none | the vendored Dormann images (functional, decimal, interrupt, 65C02 extended) and the vendored Harte vectors, which cover every undocumented opcode of the NMOS part; the bus traces below |
-| `make cpu-full` | fetches Dormann's sources and the Harte sets | the Dormann images rebuilt from source, and every test of the complete NMOS, Synertek, WDC and Rockwell sets |
+| `make cpu-full` | fetches Dormann's sources and the Harte sets | the Dormann images rebuilt from source, and every test of the complete NMOS, Synertek, WDC and Rockwell sets (10.2 million tests, all passing apart from the relaxed opcodes below) |
 
 Both end with a `ran N checks, M single-step tests` line and exit non-zero on
 a failure, a missing input, a test count that differs from the set's, or a run
@@ -17,9 +17,47 @@ that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk; delete
 
 | Model | Control store | Used by |
 |-------|---------------|---------|
-| NMOS 6502 | `nmos` | Model B, B+, Electron |
-| 65SC12 | `65c12` | Master 128 |
-| 65C02, 65C102 | `wdc` | Tube coprocessors |
+| NMOS 6502 | `nmos` | Model B, B+, Electron, the 6502 second processor at its own 3 MHz |
+| 65SC12 | `65c12` | Master 128, the Master Turbo's 65C102 |
+| 65C02 (WDC) | `wdc` | the 6502 second processor when `tube_clock` is raised |
+| 65C02 (Rockwell) | `rw` | no machine; tested as the reference for the bit instructions |
+
+## Which part each machine has
+
+- Model B, B+ and Electron: NMOS 6502 or 6502A. The 6502 second processor
+  is also an NMOS part (6502 at 3 MHz in Acorn's service manual), so it
+  takes the NMOS opcode set, undocumented opcodes included.
+- Master 128: a 65SC12, which Acorn's manuals call the 65C12. It has the
+  65C02 additions except the Rockwell bit instructions (RMB, SMB, BBR, BBS),
+  and WAI and STP. Those opcodes and the other undefined ones are NOPs; 78
+  slots are undefined, and there is no BRK trap.
+- Master Turbo: a 4 MHz 65SC102 (called the 65C102 co-processor), taken to
+  have the 65SC12 opcode set.
+- A raised `tube_clock` on the 6502 second processor stands for an
+  accelerated board with a 65C02, as the Pi-based second processors have.
+
+Sources: the 6502 second processor service manual
+(`Acorn_65022ndprocSM.pdf`), the Master Advanced Reference Manual, and the
+BBC Micro Tube and Master pages on Wikipedia. No datasheet for the 65SC102
+was found: its opcode set is inferred from it being sold as opcode
+compatible with the Master's part.
+
+Length and cycles of the undefined opcodes on the 65SC12 (the control store
+`65c12`; the NMOS part is covered by the Harte set in full):
+
+| Opcodes | Bytes | Cycles |
+|---------|-------|--------|
+| x3, xB, x7, xF (including CB, DB) | 1 | 1 |
+| 02, 22, 42, 62, 82, C2, E2 | 2 | 2 |
+| 44 | 2 | 3 |
+| 54, D4, F4 | 2 | 4 |
+| 5C | 3 | 8 |
+| DC, FC | 3 | 4 |
+
+Harte's Synertek set has the x7 and xF slots as multi-byte NOPs, so those
+and CB, DB and 5C run in the Synertek check as "registers unchanged" only.
+The Rockwell set has the bit instructions and takes CB and DB as NOPs; the
+WDC set has WAI and STP, which cannot be single-stepped.
 
 ## What runs
 
