@@ -127,6 +127,21 @@ describe("debugging depth", { skip: !fs.existsSync(SERVER) }, () => {
     await dap.request("setDataBreakpoints", { breakpoints: [] });
   });
 
+  it("arms the trace and reads it with labels", async () => {
+    await raw.command("poke 1000 A9 05 20 10 10 4C 05 10");
+    await raw.command("reg PC 1000");
+    await dap.request("acornTrace", { action: "on" });
+    await dap.request("stepIn", { threadId: 1, granularity: "instruction" });
+    await dap.event("stopped");
+    await dap.request("stepIn", { threadId: 1, granularity: "instruction" });
+    await dap.event("stopped");
+    const { lines, where } = await dap.request("acornTrace", { action: "get", count: 2 });
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /^1000  LDA #&05/);
+    assert.deepEqual(where, ["start", "start+2"]);
+    await dap.request("acornTrace", { action: "off" });
+  });
+
   it("ends the session on terminate", async () => {
     await dap.request("terminate");
     await dap.event("terminated");

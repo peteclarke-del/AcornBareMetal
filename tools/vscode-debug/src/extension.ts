@@ -7,6 +7,7 @@ import { newProgram, putBasic, runProgram, sendBasic as typeListing, stopProgram
 import { capabilitiesOf } from "./caps.js";
 import { Client, DEFAULT_PORT } from "./client.js";
 import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
+import { registerTraceView } from "./traceview.js";
 import { PasswordPrompt, PasswordTarget, resolvePassword, secretKey } from "./password.js";
 
 interface Target extends PasswordTarget {}
@@ -151,6 +152,7 @@ async function forgetPassword(): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   secrets = context.secrets;
+  registerTraceView(context);
   context.subscriptions.push(
     vscode.commands.registerCommand("acornPi.showScreen", () => ScreenPanel.show(openScreen)),
     vscode.commands.registerCommand("acornPi.copyScreenText", () => guarded(() => copyScreenText(openScreen))),

@@ -15,9 +15,21 @@ describe("package", () => {
   });
 
   it("registers every command it contributes", () => {
-    const registered = [...extension.matchAll(/registerCommand\("([^"]+)"/g)].map((m) => m[1]);
+    const sources = fs
+      .readdirSync(path.join(root, "src"))
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => fs.readFileSync(path.join(root, "src", f), "utf8"))
+      .join("\n");
+    const registered = [...sources.matchAll(/registerCommand\("([^"]+)"/g)].map((m) => m[1]);
     const declared = pkg.contributes.commands.map((c: { command: string }) => c.command);
     assert.deepEqual(registered.sort(), declared.sort());
+  });
+
+  it("shows every contributed view with a provider", () => {
+    for (const view of pkg.contributes.views.debug) {
+      assert.ok(fs.readdirSync(path.join(root, "src")).filter((f) => f.endsWith(".ts")).some((f) =>
+        fs.readFileSync(path.join(root, "src", f), "utf8").includes(`"${view.id}"`)), view.id);
+    }
   });
 
   it("declares the debug type the adapter and resolver use", () => {

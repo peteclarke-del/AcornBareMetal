@@ -273,6 +273,23 @@
           "when": "resourceLangId == bbcbasic",
           "group": "navigation"
         }
+      ],
+      "view/title": [
+        {
+          "command": "acornPi.traceOn",
+          "when": "view == acornPi.trace",
+          "group": "navigation"
+        },
+        {
+          "command": "acornPi.traceOff",
+          "when": "view == acornPi.trace",
+          "group": "navigation"
+        },
+        {
+          "command": "acornPi.traceRefresh",
+          "when": "view == acornPi.trace",
+          "group": "navigation"
+        }
       ]
     },
     "commands": [
@@ -328,6 +345,21 @@
       {
         "command": "acornPi.sendSelection",
         "title": "Acorn: Type selected lines into BASIC"
+      },
+      {
+        "command": "acornPi.traceOn",
+        "title": "Acorn: Start tracing",
+        "icon": "$(record)"
+      },
+      {
+        "command": "acornPi.traceOff",
+        "title": "Acorn: Stop tracing",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "acornPi.traceRefresh",
+        "title": "Acorn: Refresh trace",
+        "icon": "$(refresh)"
       }
     ],
     "configuration": {
@@ -398,6 +430,15 @@
         "language": "bbcbasic",
         "path": "./snippets/bbcbasic.json"
       }
-    ]
+    ],
+    "views": {
+      "debug": [
+        {
+          "id": "acornPi.trace",
+          "name": "Acorn Trace",
+          "when": "debugType == 'acorn-pi'"
+        }
+      ]
+    }
   }
 }

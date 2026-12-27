@@ -22,6 +22,7 @@ import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
 import { readPasswordFile } from "./password.js";
+import { armTrace, disarmTrace, readTrace, traceLine } from "./trace.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
 
@@ -1323,6 +1324,31 @@ export class AcornSession extends DebugSession {
       }
       response.body = { bytesWritten: data.length };
       this.sendResponse(response);
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  /** Requests from the editor's own views, outside the debug protocol. */
+  protected async customRequest(
+    command: string,
+    response: DebugProtocol.Response,
+    args: any,
+  ): Promise<void> {
+    try {
+      if (command === "acornTrace") {
+        if (args?.action === "on") {
+          await armTrace(this.client);
+        } else if (args?.action === "off") {
+          await disarmTrace(this.client);
+        }
+        const wanted = args?.action === "get" ? Math.min(Math.max(args.count ?? 64, 1), 256) : 0;
+        const entries = wanted > 0 ? await readTrace(this.client, this.symbols, wanted) : [];
+        response.body = { lines: entries.map(traceLine), where: entries.map((e) => e.where) };
+        this.sendResponse(response);
+        return;
+      }
+      super.customRequest(command, response, args);
     } catch (error) {
       this.fail(response, error);
     }
