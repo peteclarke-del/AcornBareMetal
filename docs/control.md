@@ -107,7 +107,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `eval EXPR`, `dis ADDR [N]` | Evaluate a condition expression; disassemble. |
 
 Conditions use `A X Y S PC P ROM` (ROM is the sideways slot paged at &8000), `@ADDR`, numbers (bare digits are hex, `#` is
-decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses.
+decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses. A condition may be up to 191 characters and 96 terms.
 
 ## Machine control
 

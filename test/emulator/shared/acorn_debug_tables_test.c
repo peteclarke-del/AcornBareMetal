@@ -164,6 +164,27 @@ static void test_bp(void)
     CHECK(acorn_debug_bp_add(&d, 0, -1, "A ==", 0, 0) == ACORN_DEBUG_E_EXPR);
     CHECK(acorn_debug_bp_add(&d, 0, 16, NULL, 0, 0) == ACORN_DEBUG_E_ARG);
     CHECK(!acorn_debug_armed(&d));
+    /* Conditions as long as a BASIC step makes are accepted, longer ones are not. */
+    {
+        char longcond[ACORN_DEBUG_MAX_COND + 400] = "";
+        int id;
+
+        for (int i = 0; i < 3; i++)
+        {
+            strcat(longcond, "@04==0x0A&&@05>0x7B&&(S!=0xFF||@1FC==0x0E)||");
+        }
+        strcat(longcond, "@25<2");
+        CHECK(strlen(longcond) > 64);
+        id = acorn_debug_bp_add(&d, 0, -1, longcond, 0, 0);
+        CHECK(id > 0);
+        acorn_debug_clear(&d);
+        for (int i = 0; i < 5; i++)
+        {
+            strcat(longcond, "@04==0x0A&&@05>0x7B&&(S!=0xFF||@1FC==0x0E)||");
+        }
+        CHECK(strlen(longcond) >= ACORN_DEBUG_MAX_COND);
+        CHECK(acorn_debug_bp_add(&d, 0, -1, longcond, 0, 0) == ACORN_DEBUG_E_EXPR);
+    }
     /* Ignore count: the first two hits do not stop but are counted. */
     c = ctx();
     a = acorn_debug_bp_add(&d, 0x2000, -1, NULL, 0, 2);
