@@ -631,6 +631,28 @@ static void test_log_teletext_matches_field(void)
           "teletext log frame matches the field render");
 }
 
+/* MODE 7 sets a display delay of one character (R8 &93). The picture is not
+ * moved by it, whether the field carries a logged change or not. */
+static void test_log_teletext_delay(void)
+{
+    static bbc_frame_t whole;
+    bbc_video_state_t s;
+    bbc_vidlog_t *l;
+
+    teletext_log_setup();
+    crtc[8] = 0x93;
+    s = state(0x4Bu);
+    s.field = 20;
+    bbc_video_render(&s, &whole);
+    l = log_start(0x4Bu);
+    log_event(l, 100, BBC_VEV_PALETTE, 0, 0x07);
+    CHECK(bbc_video_render_log(l, &s, &frame) == 1, "delayed teletext replays");
+    CHECK(frame.width == whole.width && frame.height == whole.height &&
+              memcmp(frame.pixels, whole.pixels,
+                     (size_t)whole.width * whole.height) == 0,
+          "teletext display delay does not move the picture");
+}
+
 /* R6 written to 8 in the middle of row 5 ends the display after eight rows. */
 static void test_log_teletext_rupture(void)
 {
@@ -684,6 +706,7 @@ int main(void)
     test_log_start_latch();
     test_log_display_end();
     test_log_skew();
+    test_log_teletext_delay();
     test_log_shadow();
     test_log_interlace();
     test_log_teletext_matches_field();

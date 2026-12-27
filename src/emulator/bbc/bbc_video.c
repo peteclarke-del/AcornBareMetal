@@ -682,9 +682,10 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
             show = (r.row + 1u) * TELETEXT_CELL_LINES <= BBC_VIDEO_MAX_HEIGHT;
         }
         r.skew = (r.s.crtc[8] >> 4) & 3u;
-        r.x = r.skew < 3u
-                  ? r.skew * (r.tele ? TELETEXT_CELL_WIDTH : r.md.char_px)
-                  : 0u;
+        /* MODE 7 programs a delay of one character (R8 &93) to line the
+         * SAA5050 up with the sync pulses; the picture keeps to the left
+         * edge, as the whole-field path draws it. */
+        r.x = r.skew < 3u && !r.tele ? r.skew * r.md.char_px : 0u;
         r.shown = 0;
         if (show && r.tele) {
             for (unsigned k = 0; k < 2u; k++) {
