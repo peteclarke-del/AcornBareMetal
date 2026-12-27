@@ -1099,16 +1099,18 @@ installer-test:
 CPU_SUITE_BIN := $(BUILD_DIR)/cpu-suite
 CPU_TEST_DIR := $(BUILD_DIR)/cpu-tests
 Z80_SUITE_BIN := $(BUILD_DIR)/z80-suite
+I86_SUITE_BIN := $(BUILD_DIR)/i86-suite
 
 # `cpu-tests` (part of `unit`) runs the vendored Dormann images and
 # single-step vectors and needs no network. `cpu-full` fetches Dormann's
 # sources and the complete Harte sets into build/cpu-tests and fails when any
 # is missing. See docs/cpu-accuracy.md.
-cpu-tests: $(CPU_SUITE_BIN) $(Z80_SUITE_BIN)
+cpu-tests: $(CPU_SUITE_BIN) $(Z80_SUITE_BIN) $(I86_SUITE_BIN)
 	$(CPU_SUITE_BIN) unit test/cpu/dormann test/cpu/vectors
 	$(Z80_SUITE_BIN) unit test/cpu/vectors/z80.vec
+	$(I86_SUITE_BIN) unit test/cpu/vectors/i8088.vec
 
-cpu-full: $(CPU_SUITE_BIN)
+cpu-full: $(CPU_SUITE_BIN) $(Z80_SUITE_BIN) $(I86_SUITE_BIN)
 	python3 tools/cpu/fetch.py klaus
 	python3 tools/cpu/fetch.py decimal
 	python3 tools/cpu/fetch.py interrupt
@@ -1118,10 +1120,17 @@ cpu-full: $(CPU_SUITE_BIN)
 	python3 tools/cpu/fetch.py z80
 	python3 tools/cpu/mkz80.py --all
 	$(Z80_SUITE_BIN) full $(CPU_TEST_DIR)/z80 -v
+	python3 tools/cpu/fetch.py i8088
+	python3 tools/cpu/mk8088.py --all
+	$(I86_SUITE_BIN) full $(CPU_TEST_DIR)/i8088 -v
 
 $(Z80_SUITE_BIN): test/cpu/z80_suite.c src/cpu/yaze/simz80.c src/cpu/yaze/simz80.h src/cpu/yaze/mem_mmu.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/z80_suite.c src/cpu/yaze/simz80.c -o $@ $(LDFLAGS)
+
+$(I86_SUITE_BIN): test/cpu/i86_suite.c src/cpu/cpu80186/cpu80186.c src/cpu/cpu80186/cpu80186.h src/cpu/cpu80186/cpu80186_host.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/i86_suite.c -o $@ $(LDFLAGS)
 
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h test/cpu/vectors.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)

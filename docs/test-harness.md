@@ -76,10 +76,10 @@ against the textbook DES vector, a VNC challenge response, and that
 passwords stop at eight characters; `keysym` the character
 mapping and SHIFT forcing; `canvas` the frame and menu drawing; `scale` the picture layout planner, scanline rows and dimming; `notice` the notice kinds and levels; `owl` the boot screen art; `host` the board table; `cost` the cost rule on every board family; `fps` the frame rate
 reading, its late flag and the overlay's position and colours. The CPU
-tests are `cpu-tests` (vendored Dormann images and Harte vectors on every CPU model and the Z80 vectors, offline) and `cpu-full` (the complete Harte and Z80 sets, fetched),
+tests are `cpu-tests` (vendored Dormann images and Harte vectors on every CPU model, the Z80 and 8088 vectors, offline) and `cpu-full` (the complete Harte, Z80 and 8088 sets, fetched),
 `bbctiming` and `bbcstretch` (the 1 MHz hold, as a cost table and as a counted
 loop on each BBC model) and `irqtiming` (interrupt recognition, CLI, SEI and
-PLP delay, branch postponement, NMI edge) and `cpubus` (dummy cycles, NMI taking over BRK and IRQ, RTI); see `docs/cpu-accuracy.md`. `make
+PLP delay, branch postponement, NMI edge) `cpubus` (dummy cycles, NMI taking over BRK and IRQ, RTI); see `docs/cpu-accuracy.md`. `make
 test-qa` also runs `tools/qa/rfb_client.py` against
 `build/rfb-host-server`, a host build of the same server.
 

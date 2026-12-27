@@ -13,7 +13,7 @@ and licences.
 The same two targets run the Z80 core of the Z80 second processor against
 the SingleStepTests Z80 vectors, with `make unit` using a vendored subset
 (two tests of each of the 1604 opcode sequences) and `make cpu-full` the 1.6
-million tests of the whole set.
+million tests of the whole set. The 80186 core has its own section below.
 
 Both end with a `ran N checks, M single-step tests` line and exit non-zero on
 a failure, a missing input, a test count that differs from the set's, or a run
@@ -108,6 +108,46 @@ Not checked: bus cycles and wait states, the interrupt acknowledge cycle (the
 simulator takes an interrupt through the vector at &FFFE whatever the mode, as
 the Tube's boot code expects), and the effect of an interrupt arriving right
 after `LD A,I`.
+
+## 80186
+
+The 80186 second processor runs the soft CPU in `src/cpu/cpu80186`, which
+descends from Fake86 and has the NEC V20 extensions enabled. There is no public
+hardware test set for the 80186, so `test/cpu/i86_suite.c` runs the
+SingleStepTests 8088 vectors, the instructions the two parts share. It sets
+the registers and memory, steps one instruction (a whole REP string
+instruction) and compares the registers, the flags the 8088 defines for that
+opcode, and every byte written. Bus cycles and the prefetch queue are not
+compared. A divide fault leaves the arithmetic flags undefined, so they are
+not compared in the register or in the flags word the fault pushes.
+`make unit` runs a vendored subset (`test/cpu/vectors/i8088.vec`, the most
+varied tests of each opcode file); `make cpu-full` runs the 3 million tests
+of the whole set.
+
+`tools/cpu/mk8088.py` leaves out what the two parts do differently:
+
+- opcodes the 80186 defines and the 8086 aliases or leaves undefined: 60 to 6F,
+  C0, C1, C8, C9, 0F, and the undocumented forms and aliases the set marks
+  (SALC, the second TEST and NOT of F6 and F7, and so on);
+- the FPU escapes D8 to DF;
+- PUSH SP (54), which pushes the old SP on the 80186 and the new one on the
+  8086;
+- shift and rotate by CL with a count of 32 or more, which the 80186 masks to
+  five bits;
+- PUSH SP through FF /6, for the same reason as 54;
+- REP-prefixed IDIV, whose quotient the 8086 and 8088 negate.
+
+The pushed flags word keeps bits 12 to 15 set, as the 8086 and the core's
+PUSHF do. The divide fault pushes the address after the instruction, as the
+8086 does. DAA and DAS, IDIV by a byte (a quotient of -128 faults) and word
+offsets that wrap inside their segment follow the 8088 data; whether the
+80186 differs in those is not known.
+
+Not verified: the 80186 additions (PUSHA, POPA, BOUND, ENTER, LEAVE, INS and
+OUTS, IMUL with an immediate, shifts by an immediate, PUSH with an
+immediate), the undefined opcode trap, the divide fault's return address, the
+on-chip timers, DMA and interrupt controller beyond the Tube tests, and
+timing.
 
 ## Bus timing
 
