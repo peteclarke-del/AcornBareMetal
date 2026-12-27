@@ -8,7 +8,7 @@ and licences.
 | Target | Network | What it proves |
 |--------|---------|----------------|
 | `make cpu-tests`, part of `make unit` | none | the vendored Dormann images (functional, decimal, interrupt, 65C02 extended) and the vendored Harte vectors, which cover every undocumented opcode of the NMOS part; the bus traces below |
-| `make cpu-full` | fetches Dormann's sources and the Harte sets | the Dormann images rebuilt from source, and every test of the complete NMOS, Synertek, WDC and Rockwell sets (10.2 million tests, all passing apart from the relaxed opcodes below) |
+| `make cpu-full` | fetches Dormann's sources and the Harte sets | the Dormann images rebuilt from source, and every test of the complete NMOS, Synertek, WDC and Rockwell sets, with the test count of each set checked; it passes apart from the relaxed opcodes below, and deletes the fetched data when it passes |
 
 The same two targets run the Z80 core of the Z80 second processor against
 the SingleStepTests Z80 vectors, with `make unit` using a vendored subset
@@ -18,8 +18,8 @@ sections below.
 
 Both end with a `ran N checks, M single-step tests` line and exit non-zero on
 a failure, a missing input, a test count that differs from the set's, or a run
-that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk; delete
-`build/cpu-tests/` afterwards.
+that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk. It removes
+`build/cpu-tests/` when every run passes; set `KEEP_CPU_DATA=1` to keep it.
 
 | Model | Control store | Used by |
 |-------|---------------|---------|
@@ -49,7 +49,10 @@ was found: its opcode set is inferred from it being sold as opcode
 compatible with the Master's part.
 
 Length and cycles of the undefined opcodes on the 65SC12 (the control store
-`65c12`; the NMOS part is covered by the Harte set in full):
+`65c12`; the NMOS part is covered by the Harte set in full). The x7, xF, 5C,
+CB and DB rows are not verified: they follow the usual 65C02 convention, and
+no 65SC12 test data exists. The other rows are checked against the Synertek
+set cycle by cycle:
 
 | Opcodes | Bytes | Cycles |
 |---------|-------|--------|
@@ -60,8 +63,9 @@ Length and cycles of the undefined opcodes on the 65SC12 (the control store
 | 5C | 3 | 8 |
 | DC, FC | 3 | 4 |
 
-Harte's Synertek set has the x7 and xF slots as multi-byte NOPs, so those
-and CB, DB and 5C run in the Synertek check as "registers unchanged" only.
+Harte's Synertek set has the x7 and xF slots as multi-byte NOPs, which the
+65SC12 is not known to share, so those and CB, DB and 5C run in the Synertek
+check as "registers unchanged" only; their length and cycles are unverified.
 The Rockwell set has the bit instructions and takes CB and DB as NOPs; the
 WDC set has WAI and STP, which cannot be single-stepped.
 
@@ -80,7 +84,8 @@ WDC set has WAI and STP, which cannot be single-stepped.
 
 Opcodes with a known difference are relaxed only as far as the difference
 goes: a registers-unchanged check for the undefined NOPs, the cycles up to
-the halt for a JAM, and every cycle but the decimal extra read's address for
+the halt for a JAM (the reference runs on past it, the core halts as the
+silicon does), and every cycle but the decimal extra read's address for
 ADC #.
 
 The vendored vectors (`test/cpu/vectors/*.vec`) are chosen from the Harte

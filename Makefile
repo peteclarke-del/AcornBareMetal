@@ -1131,6 +1131,7 @@ cpu-full: $(CPU_SUITE_BIN) $(Z80_SUITE_BIN) $(I86_SUITE_BIN)
 	python3 tools/cpu/fetch.py i8088
 	python3 tools/cpu/mk8088.py --all
 	$(I86_SUITE_BIN) full $(CPU_TEST_DIR)/i8088 -v
+	[ -n "$(KEEP_CPU_DATA)" ] || rm -r -f $(CPU_TEST_DIR)
 
 $(Z80_SUITE_BIN): test/cpu/z80_suite.c src/cpu/yaze/simz80.c src/cpu/yaze/simz80.h src/cpu/yaze/mem_mmu.h Makefile
 	mkdir -p $(BUILD_DIR)
