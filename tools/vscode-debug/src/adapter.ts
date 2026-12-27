@@ -7,6 +7,7 @@ import {
   Source,
   StackFrame,
   StoppedEvent,
+  MemoryEvent,
   TerminatedEvent,
   Thread,
   DebugSession,
@@ -22,6 +23,7 @@ import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
 import { readPasswordFile } from "./password.js";
+import { stackRows } from "./stack.js";
 import { armTrace, disarmTrace, readTrace, traceLine } from "./trace.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
@@ -75,6 +77,7 @@ const FLAGS = 2;
 const ZERO_PAGE = 3;
 const SYMBOLS = 4;
 const BASIC_VARS = 5;
+const STACK = 6;
 const MAX_STATEMENT_STEPS = 2000;
 const MAX_FRAMES = 16;
 const FLAG_NAMES = ["C", "Z", "I", "D", "B", "-", "V", "N"];
@@ -493,6 +496,7 @@ export class AcornSession extends DebugSession {
       event.body.hitBreakpointIds = [this.dapIds.get(stop.id)!];
     }
     this.sendEvent(event);
+    this.sendEvent(new MemoryEvent("0x0000", 0, 0x10000));
   }
 
   protected dapReason(stop: Stop): string {
@@ -952,6 +956,7 @@ export class AcornSession extends DebugSession {
         new Scope("Flags", FLAGS, false),
         new Scope("Zero page", ZERO_PAGE, true),
         new Scope("Symbols", SYMBOLS, true),
+        new Scope("Stack", STACK, true),
         new Scope("BASIC variables", BASIC_VARS, true),
       ],
     };
@@ -991,6 +996,18 @@ export class AcornSession extends DebugSession {
     if (reference === ZERO_PAGE) {
       const bytes = await this.readBytes(0, 256);
       return Array.from(bytes, (b, i) => this.variable(`&${hex(i, 2)}`, `&${hex(b, 2)}`));
+    }
+    if (reference === STACK) {
+      const regs = await this.registers();
+      const page = await this.readBytes(0x100, 256);
+      const rows = await stackRows(page, regs.s, this.symbols, async (address) =>
+        (await this.readBytes(address, 1).catch(() => Buffer.alloc(1)))[0] === 0x20,
+      );
+      return rows.map((r) => {
+        const item = this.variable(`&${hex(r.address, 4)}`, r.note ? `${r.value} ${r.note}` : r.value) as DebugProtocol.Variable;
+        item.memoryReference = `0x${hex(r.address, 4)}`;
+        return item;
+      });
     }
     if (reference === BASIC_VARS) {
       return (await this.basicVariables()).map((v) => {

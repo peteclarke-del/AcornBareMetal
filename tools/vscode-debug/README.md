@@ -113,6 +113,11 @@ so it suits code that runs a few times a second, not a loop. Jump to Cursor
 moves the program counter without running. The debug console completes labels
 and register names.
 
+The Stack scope lists page one from the stack pointer up, top first; a pair of
+bytes that is the return address of a `JSR` shows as one row with its label.
+At each stop the editor is told memory changed, so an open hex editor on the
+machine's memory refreshes and follows writes.
+
 The Acorn Trace view in the Run and Debug sidebar lists the last 128
 instructions executed, with their text, registers and flags, refreshed at each
 stop. Start tracing arms the slower debug loop on the target, so it is off until

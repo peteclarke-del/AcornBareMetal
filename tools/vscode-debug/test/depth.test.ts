@@ -142,6 +142,22 @@ describe("debugging depth", { skip: !fs.existsSync(SERVER) }, () => {
     await dap.request("acornTrace", { action: "off" });
   });
 
+  it("shows the stack with return addresses and tells the editor memory changed", async () => {
+    await raw.command("poke 1000 A9 05 20 10 10 4C 05 10");
+    await raw.command("reg PC 1000");
+    for (let i = 0; i < 2; i++) {
+      await dap.request("stepIn", { threadId: 1, granularity: "instruction" });
+      await dap.event("stopped");
+    }
+    const memory = await dap.event("memory");
+    assert.deepEqual([memory.memoryReference, memory.count], ["0x0000", 0x10000]);
+    const { scopes } = await dap.request("scopes", { frameId: 0 });
+    const stack = scopes.find((x: any) => x.name === "Stack");
+    const { variables } = await dap.request("variables", { variablesReference: stack.variablesReference });
+    assert.equal(variables[0].value, "&1005 loop");
+    assert.match(variables[0].memoryReference, /^0x01/);
+  });
+
   it("ends the session on terminate", async () => {
     await dap.request("terminate");
     await dap.event("terminated");
