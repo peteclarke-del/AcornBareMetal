@@ -1637,7 +1637,8 @@ It is C17 with no sockets, so the host tests drive it over a fake transport.
   directly.
 - `tools/acorn_ctl.py` and `tools/acorn_remote.py` are the Python client and
   command line; `tools/vscode-debug` is a VS Code extension whose debug adapter
-  speaks the same protocol and reads ld65 and plain symbol files.
+  speaks the same protocol and reads ld65, BeebAsm and plain symbol files;
+  `tools/make_ssd.py` builds a DFS disc image from a folder.
 
 [docs/control.md](control.md) has the commands and the settings.
 

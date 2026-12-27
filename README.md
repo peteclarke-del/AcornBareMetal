@@ -47,7 +47,8 @@ Common to all four:
   forward, set on the Speed page of the menu. Page Down held fast forwards.
 - A VNC remote display over Ethernet or Wi-Fi, with keyboard and pasted text.
 - A password-protected control port for debugging, a command line client and a
-  VS Code debugger extension.
+  VS Code extension with debugger, live screen, BBC BASIC
+  support, trace and hardware views.
 - Picture size (4:3, whole numbers, stretch), scanlines, a status bar of
   drive, tape and card lights, a frame rate counter and on-screen notices,
   held back on boards too slow to keep 50 Hz with them.
@@ -156,9 +157,11 @@ screen, waits for text, drives the menu and changes settings, and reports a
 health summary and the kernel's build id. Two clients use it:
 
 - `tools/acorn_remote.py`, a command line client built on `tools/acorn_ctl.py`;
-- the VS Code debugger in `tools/vscode-debug`, with breakpoints, stepping,
-  registers, BeebAsm and ld65 symbols, and a `launch` that sends a build and
-  runs it.
+- the VS Code extension in `tools/vscode-debug`: a debugger with breakpoints,
+  logpoints, data watchpoints, BBC BASIC line breakpoints and variables,
+  stepping, registers, BeebAsm and ld65 symbols and a `launch` that sends a
+  build and runs it, plus a live screen panel, trace and hardware views,
+  machine and disc control, and three examples.
 
 A development card, built with `make_card.py --control-password-file FILE
 --control-firmware`, also takes new kernels and a `reboot` over the port;

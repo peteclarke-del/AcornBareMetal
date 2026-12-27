@@ -227,13 +227,26 @@ tokeniser for use without a Pi.
 
 `tools/vscode-debug` is a VS Code extension with a debug type `acorn-pi`. Its
 adapter speaks this protocol, so a program can be debugged in the editor:
-line, function, instruction and data breakpoints with conditions and hit
-counts, step in, over and out, registers, flags, zero page and labels as
-editable variables, a call stack from the `JSR` return addresses, disassembly
-and a hex view of memory. Symbols come from ld65 debug and label files and
-from plain `name = &ADDR` files. The extension also sends the open BASIC
-listing to the machine, opens the program in memory as text, and uploads files
-and disc images to the card.
+line, function, instruction and data breakpoints (a data breakpoint watches a
+range for reads, writes or both) with conditions, hit counts and logpoints,
+step in, over and out, jump to cursor, registers, flags, zero page, the stack
+and labels as editable variables, a call stack from the `JSR` return
+addresses, disassembly and a hex view of memory that refreshes at each stop.
+BBC BASIC listings get a grammar, line breakpoints and a variables scope.
+Symbols come from ld65 debug and label files, BeebAsm label files and plain
+`name = &ADDR` files ([labels.md](labels.md)).
+
+Around the debugger the extension has a live screen panel with keyboard input
+and copy of the screen text (`screen shot`, `screen text`, `key`), views of
+the instruction trace (`trace`) and of the hardware registers (`hw`), a status
+bar item with the model, run state and field rate (`machine info`, `status`,
+`health`), and machine actions from the command palette: reset, pause, model
+switch (`config set machine` and `config apply`), close the menu, disc and
+tape insert and eject from the workspace, and building an SSD with
+`tools/make_ssd.py`. It reads the `caps` of `hello` and tells the developer
+when the target lacks a command (`speed` is not offered by any target). A
+lost link ends or reconnects the session with a message; none of these
+hangs the editor.
 
 ```sh
 make vscode-deps   # npm ci in tools/vscode-debug
@@ -259,9 +272,10 @@ the first step.
    `--password-file` at it; the clients never take it on the command line.
 2. `tools/acorn_remote.py status` checks the link. A wrong password answers
    `err 11`.
-3. Build on the PC. The two examples in `tools/vscode-debug/examples` assemble
+3. Build on the PC. The examples in `tools/vscode-debug/examples` assemble
    with BeebAsm or cc65, write a disc image and a symbol file, and have tasks
-   and a `launch` configuration that send, mount, boot and attach. Copy one.
+   and a `launch` configuration that send, mount, boot and attach; the third
+   is a BBC BASIC program with an assembler block. Copy one.
 4. Run it. From VS Code, press F5 on the `launch` configuration. From a shell:
    `put build/game.ssd discs/game.ssd`, `disc insert 0 discs/game.ssd`,
    `reset shift`.
