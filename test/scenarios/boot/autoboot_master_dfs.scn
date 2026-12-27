@@ -1,0 +1,15 @@
+# SHIFT+BREAK on a Master 128 with a bootable DFS disc runs its !BOOT.
+id: boot.autoboot.master_dfs
+tags: boot, autoboot, dfs, floppy, master128
+model: master128
+requires: master128_system_rom, dfs_boot_opt3_80t_disc
+timeout_fields: 900
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  reset cold
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

@@ -1,0 +1,15 @@
+# SHIFT+BREAK on a Master 128 with a bootable ADFS disc runs its !BOOT.
+id: boot.autoboot.master_adfs
+tags: boot, autoboot, adfs, floppy, master128
+model: master128
+requires: master128_system_rom, adfs_boot_opt3_l_disc
+timeout_fields: 900
+run_in: both
+
+steps:
+  insert floppy 0 adfs_boot_opt3_l_disc
+  reset cold
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

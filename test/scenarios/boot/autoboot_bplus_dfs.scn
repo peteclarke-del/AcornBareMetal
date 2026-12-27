@@ -1,0 +1,16 @@
+# SHIFT+BREAK on a B+ with a bootable DFS disc runs its !BOOT.
+id: boot.autoboot.bplus_dfs
+tags: boot, autoboot, dfs, floppy, bplus
+model: bplus
+requires: bplus_system_rom, bplus_dfs_rom, dfs_boot_opt2_80t_disc
+timeout_fields: 900
+profile: slots=14:bplus_dfs_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt2_80t_disc
+  reset cold
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

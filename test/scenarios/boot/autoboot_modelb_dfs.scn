@@ -1,0 +1,17 @@
+# SHIFT+BREAK on a Model B with a bootable DFS disc runs its !BOOT.
+id: boot.autoboot.modelb_dfs
+tags: boot, autoboot, dfs, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, dfs_boot_opt3_80t_disc
+timeout_fields: 900
+profile: slots=15:basic2_rom,14:dnfs120_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  reset cold
+  run_until_text "Acorn DFS"
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

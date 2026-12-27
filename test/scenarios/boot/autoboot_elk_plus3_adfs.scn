@@ -1,0 +1,17 @@
+# SHIFT+BREAK on an Electron with a Plus 3 and a bootable ADFS disc runs its
+# !BOOT.
+id: boot.autoboot.elk_plus3_adfs
+tags: boot, autoboot, adfs, floppy, electron, plus3
+model: electron
+requires: electron_os_basic_rom, electron_adfs_rom, adfs_boot_opt3_l_disc
+timeout_fields: 1200
+profile: slots=4:electron_adfs_rom expansions=plus3
+run_in: both
+
+steps:
+  insert floppy 0 adfs_boot_opt3_l_disc
+  reset cold
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

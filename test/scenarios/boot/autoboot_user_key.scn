@@ -1,0 +1,22 @@
+# A key tapped while the boot holds SHIFT does not stop the boot, and SHIFT is
+# not left down afterwards: digits typed later are digits.
+id: boot.autoboot.user_key
+tags: boot, autoboot, dfs, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, dfs_boot_opt3_80t_disc
+timeout_fields: 900
+profile: slots=15:basic2_rom,14:dnfs120_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  reset cold
+  run_until_text ">"
+  boot
+  press X
+  run_until_text "AUTOBOOT-OK"
+  run_fields 20
+  type "PRINT 9-2"
+  press RETURN
+  run_until_text "7"
+  expect_text "7"
