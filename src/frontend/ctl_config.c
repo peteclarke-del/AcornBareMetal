@@ -10,7 +10,8 @@
 static const char *const k_global[] = {
     "machine",    "fps",       "picture",    "scanlines",   "statusbar",
     "tape",       "drive0",    "drive1",     "drive0_protect",
-    "drive1_protect", "mmb",   "mmb_protect", "rom_folder", NULL};
+    "drive1_protect", "mmb",   "mmb_protect", "rom_folder", "autoboot",
+    NULL};
 
 static int equal(const char *a, const char *b)
 {

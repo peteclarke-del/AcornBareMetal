@@ -33,6 +33,14 @@ class ConfigTests(HostServerCase):
                  if k.startswith("modelb.slot") and v}
         self.assertEqual(after, before)
 
+    def test_autoboot_for_every_machine_and_for_one(self) -> None:
+        c = self.start()
+        c.config_set("autoboot", "on")
+        self.assertEqual(c.config_get("autoboot"), "on")
+        c.config_set("modelb.autoboot", "off")
+        self.assertEqual(c.config_get("modelb.autoboot"), "off")
+        self.assertEqual(c.config_get("autoboot"), "on")
+
     def test_absent_key_reads_empty(self) -> None:
         c = self.start()
         self.assertEqual(c.config_get("drive1"), "")
