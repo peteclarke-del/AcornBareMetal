@@ -17,6 +17,10 @@ extern "C" {
 
 #define BBC_CONTROL_PORT 6500u
 
+/* Put back files an interrupted put or replace left behind. Runs once, before
+ * the first read of the settings. */
+void bbc_control_recover(void);
+
 /* Apply the settings: opens the listener once the network is up, or says
  * why it will not. Safe to call again after a change. */
 void bbc_control_configure(const bbc_config_control_t &control,

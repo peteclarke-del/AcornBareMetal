@@ -603,7 +603,8 @@ static int recover_emit(void *ctx, const ctl_dirent_t *entry)
 {
     recover_dir_t *d = ctx;
 
-    if (!entry->is_dir && !has_suffix(entry->name, CTL_PUT_OLD_SUFFIX))
+    if (!entry->is_dir && !has_suffix(entry->name, CTL_PUT_OLD_SUFFIX) &&
+        !has_suffix(entry->name, CTL_PUT_NEW_SUFFIX))
         return 0;
     if (d->skip > 0)
     {
@@ -651,9 +652,16 @@ static void recover_dir(const ctl_card_ops_t *card, void *user, const char *dir,
             if (e->is_dir)
             {
                 skip++;
-                if (depth + 1 < RECOVER_DEPTH &&
-                    !(depth == 0 && strcmp(e->name, "config") == 0))
+                if (depth + 1 < RECOVER_DEPTH)
                     recover_dir(card, user, path, depth + 1, log);
+                continue;
+            }
+            if (has_suffix(path, CTL_PUT_NEW_SUFFIX))
+            {
+                /* A replace that never finished swapping in: the file it
+                 * would replace is intact or under its .putold name. */
+                if (card->remove(user, path) != 0)
+                    skip++;
                 continue;
             }
             bbc_snprintf(base, sizeof base, "%s", path);

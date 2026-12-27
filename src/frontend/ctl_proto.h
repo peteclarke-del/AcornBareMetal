@@ -207,9 +207,9 @@ int ctl_proto_transferring(const ctl_proto_t *p);
 
 void ctl_basic_pump(ctl_proto_t *p);
 
-/* Put the card right after an interrupted put: an X.old with no X, or with an X
- * shorter than it, goes back to X; any other X.old and every X.part is
- * deleted. config/ is left alone. log gets one line per file restored. */
+/* Put the card right after an interrupted put or replace: an X.putold with no
+ * X goes back to X, any other X.putold and every X.putnew is deleted. log gets
+ * one line per file restored. */
 typedef void (*ctl_recover_log_t)(const char *line);
 void ctl_recover_old(const ctl_card_ops_t *card, void *user, ctl_recover_log_t log);
 size_t ctl_basic_put_data(ctl_proto_t *p, const uint8_t *data, size_t len);

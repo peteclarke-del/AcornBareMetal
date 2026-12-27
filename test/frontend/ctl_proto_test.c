@@ -1212,6 +1212,122 @@ static void test_media(void)
     CHECK(strncmp(talk(&p, "problems\n"), "err 13", 6) == 0);
 }
 
+/* A card that is a flat table of paths, for the boot recovery pass. */
+#define MEM_MAX 32
+static struct
+{
+    char path[64];
+    int is_dir;
+    int used;
+} fs[MEM_MAX];
+
+static void fs_add(const char *path, int is_dir)
+{
+    for (int i = 0; i < MEM_MAX; i++)
+    {
+        if (!fs[i].used)
+        {
+            snprintf(fs[i].path, sizeof fs[i].path, "%s", path);
+            fs[i].is_dir = is_dir;
+            fs[i].used = 1;
+            return;
+        }
+    }
+}
+
+static int fs_find(const char *path)
+{
+    for (int i = 0; i < MEM_MAX; i++)
+        if (fs[i].used && strcmp(fs[i].path, path) == 0)
+            return i;
+    return -1;
+}
+
+static int fs_list(void *user, const char *dir, ctl_dir_emit_t emit, void *ctx)
+{
+    size_t n = strlen(dir);
+
+    (void)user;
+    for (int i = 0; i < MEM_MAX; i++)
+    {
+        const char *name = fs[i].path;
+        ctl_dirent_t e;
+
+        if (!fs[i].used)
+            continue;
+        if (n != 0)
+        {
+            if (strncmp(name, dir, n) != 0 || name[n] != '/')
+                continue;
+            name += n + 1;
+        }
+        if (strchr(name, '/') != NULL)
+            continue;
+        memset(&e, 0, sizeof e);
+        snprintf(e.name, sizeof e.name, "%s", name);
+        e.is_dir = fs[i].is_dir;
+        emit(ctx, &e);
+    }
+    return 0;
+}
+
+static int fs_stat(void *user, const char *path, ctl_dirent_t *out)
+{
+    (void)user;
+    (void)out;
+    return fs_find(path) >= 0 ? 0 : -1;
+}
+
+static int fs_remove(void *user, const char *path)
+{
+    int i = fs_find(path);
+
+    (void)user;
+    if (i >= 0)
+        fs[i].used = 0;
+    return i >= 0 ? 0 : -1;
+}
+
+static int fs_rename(void *user, const char *from, const char *to)
+{
+    int i = fs_find(from);
+
+    (void)user;
+    if (i < 0 || fs_find(to) >= 0)
+        return -1;
+    snprintf(fs[i].path, sizeof fs[i].path, "%s", to);
+    return 0;
+}
+
+static void test_recover(void)
+{
+    ctl_card_ops_t card;
+
+    memset(&card, 0, sizeof card);
+    card.list = fs_list;
+    card.stat = fs_stat;
+    card.remove = fs_remove;
+    card.rename = fs_rename;
+    fs_add("config", 1);
+    fs_add("config/acorn.ini.putold", 0); /* replace stopped after the old one moved aside */
+    fs_add("config/acorn.ini.putnew", 0);
+    fs_add("d", 1);
+    fs_add("d/a.ssd", 0);                 /* replace stopped before the swap */
+    fs_add("d/a.ssd.putnew", 0);
+    fs_add("d/b.ssd.putnew", 0);          /* new file, never swapped in */
+    fs_add("d/c.ssd", 0);
+    fs_add("d/c.ssd.putold", 0);          /* swapped in, old one not yet deleted */
+    fs_add("d/c.ssd.putnew2", 0);         /* not ours */
+    ctl_recover_old(&card, NULL, NULL);
+    CHECK(fs_find("config/acorn.ini") >= 0);
+    CHECK(fs_find("config/acorn.ini.putold") < 0);
+    CHECK(fs_find("config/acorn.ini.putnew") < 0);
+    CHECK(fs_find("d/a.ssd") >= 0 && fs_find("d/a.ssd.putnew") < 0);
+    CHECK(fs_find("d/b.ssd") < 0 && fs_find("d/b.ssd.putnew") < 0);
+    CHECK(fs_find("d/c.ssd") >= 0 && fs_find("d/c.ssd.putold") < 0);
+    CHECK(fs_find("d/c.ssd.putnew2") >= 0);
+}
+
 int main(void)
 {
     test_tokenize();
@@ -1229,6 +1345,7 @@ int main(void)
     test_screen();
     test_conditions();
     test_menu();
+    test_recover();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

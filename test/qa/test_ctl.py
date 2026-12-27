@@ -116,7 +116,7 @@ class ControlTests(unittest.TestCase):
         files = {
             "a/missing.putold": b"old contents",      # new file never arrived
             "a/kept": b"complete new file", "a/kept.putold": b"old",
-            "config/x.putold": b"left alone",
+            "config/x.putold": b"config file", "a/r.putnew": b"half",
             "top.putold": b"root file",
             "a/backup.ssd.old": b"user file", "a/notes.part": b"user file",
             "a/short": b"new", "a/short.old": b"longer user file",
@@ -128,11 +128,12 @@ class ControlTests(unittest.TestCase):
         self.assertEqual((root / "a/missing").read_bytes(), b"old contents")
         self.assertEqual((root / "a/kept").read_bytes(), b"complete new file")
         self.assertEqual((root / "top").read_bytes(), b"root file")
+        self.assertEqual((root / "config/x").read_bytes(), b"config file")
         for i in range(30):
             self.assertEqual((root / f"many/d{i:02}/f").read_bytes(), b"x%d" % i)
-        for gone in ("a/missing.putold", "a/kept.putold", "top.putold"):
+        for gone in ("a/missing.putold", "a/kept.putold", "top.putold", "a/r.putnew"):
             self.assertFalse((root / gone).exists(), gone)
-        for kept in ("config/x.putold", "a/backup.ssd.old", "a/notes.part", "a/short.old"):
+        for kept in ("a/backup.ssd.old", "a/notes.part", "a/short.old"):
             self.assertTrue((root / kept).exists(), kept)
         self.assertEqual((root / "a/short").read_bytes(), b"new")
 

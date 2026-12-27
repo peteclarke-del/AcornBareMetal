@@ -4712,6 +4712,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     log_notice(BBC_NOTICE_NETWORK, "%s", bbc_wifi_driver_line());
     bbc_canvas_palette(s_canvas_palette);
     bbc_boot_status("Reading settings");
+    bbc_control_recover();
     have_file = read_config(&s_config);
     s_levels = s_config.notice;
     s_levels_set = 1;

@@ -19,10 +19,12 @@ typedef enum
 /* 0 when the path stays inside the card, else CTL_E_REFUSED. Refuses a
  * leading '/', a drive letter, backslash, control characters, empty, "." or
  * ".." components, a trailing dot or space, '~' (an 8.3 alias could dodge the
- * checks below), names over 63 bytes, and the ".part" suffix. An empty path
+ * checks below), names over 63 bytes, and the ".part", ".putold" and ".putnew" suffixes. An empty path
  * is the card root and is accepted when allow_root is set. */
 /* Name a put gives the file it replaces until the new one is in place. */
 #define CTL_PUT_OLD_SUFFIX ".putold"
+/* Name a whole-file replace writes the new contents under. */
+#define CTL_PUT_NEW_SUFFIX ".putnew"
 
 int ctl_path_check(const char *path, int allow_root);
 

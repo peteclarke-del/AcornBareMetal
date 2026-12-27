@@ -204,12 +204,42 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
     return 0;
 }
 
+/* Puts temp in place of final. The old file is renamed aside, not deleted, so
+ * a power cut leaves the old file, the new one, or the old one under its
+ * .putold name; boot recovery restores that. */
+static int swap_in(const char *temp, const char *final)
+{
+    char old[BBC_CIRCLE_PATH_MAX + 12];
+    FRESULT aside;
+    FRESULT r;
+
+    bbc_snprintf(old, sizeof(old), "%s" CTL_PUT_OLD_SUFFIX, final);
+    (void)f_unlink(old);
+    aside = f_rename(final, old);
+    if (aside != FR_OK && aside != FR_NO_FILE) {
+        card_fail(aside);
+        return -1;
+    }
+    r = f_rename(temp, final);
+    if (r != FR_OK) {
+        card_fail(r);
+        if (aside == FR_OK) {
+            (void)f_rename(old, final);
+        }
+        return -1;
+    }
+    if (aside == FR_OK) {
+        (void)f_unlink(old);
+    }
+    return 0;
+}
+
 extern "C" int bbc_circle_replace_file(const char *path, const void *data,
                                        size_t len)
 {
     CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
-    char temp[BBC_CIRCLE_PATH_MAX + 12];
+    char temp[BBC_CIRCLE_PATH_MAX + 16];
     FIL file;
     UINT written = 0;
     FRESULT r;
@@ -219,7 +249,7 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
     if (ready_path(path, full, sizeof(full)) != 0) {
         return -1;
     }
-    bbc_snprintf(temp, sizeof(temp), "%s.new", full);
+    bbc_snprintf(temp, sizeof(temp), "%s" CTL_PUT_NEW_SUFFIX, full);
     r = f_open(&file, temp, FA_CREATE_ALWAYS | FA_WRITE);
     if (r != FR_OK) {
         card_fail(r);
@@ -241,15 +271,8 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
         (void)f_unlink(temp);
         return -1;
     }
-    r = f_unlink(full);
-    if (r != FR_OK && r != FR_NO_FILE) {
-        card_fail(r);
+    if (swap_in(temp, full) != 0) {
         (void)f_unlink(temp);
-        return -1;
-    }
-    r = f_rename(temp, full);
-    if (r != FR_OK) {
-        card_fail(r);
         return -1;
     }
     return 0;
@@ -619,8 +642,6 @@ extern "C" int bbc_circle_wwrite(const void *data, size_t len)
 extern "C" int bbc_circle_wclose(int commit)
 {
     CardGuard guard;
-    char old[BBC_CIRCLE_PATH_MAX + 12];
-    FRESULT r;
     int ok;
 
     rd_close();
@@ -633,24 +654,9 @@ extern "C" int bbc_circle_wclose(int commit)
         (void)f_unlink(s_wr_temp);
         return ok ? 0 : -1;
     }
-    /* The old file is renamed aside, not deleted, so a power cut leaves
-     * either the old file, the new one, or the old one under its .putold name. */
-    bbc_snprintf(old, sizeof(old), "%s" CTL_PUT_OLD_SUFFIX, s_wr_final);
-    (void)f_unlink(old);
-    r = f_rename(s_wr_final, old);
-    if (r != FR_OK && r != FR_NO_FILE) {
+    if (swap_in(s_wr_temp, s_wr_final) != 0) {
         (void)f_unlink(s_wr_temp);
         return -1;
-    }
-    if (f_rename(s_wr_temp, s_wr_final) != FR_OK) {
-        if (r == FR_OK) {
-            (void)f_rename(old, s_wr_final);
-        }
-        (void)f_unlink(s_wr_temp);
-        return -1;
-    }
-    if (r == FR_OK) {
-        (void)f_unlink(old);
     }
     return 0;
 }
