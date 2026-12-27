@@ -263,8 +263,8 @@ apply it); a teletext picture ignores it, as MODE 7 sets one. Interlace sync
 and video shows both the even and the odd raster of each counter line, as a whole-frame picture does, so a picture is the same
 height with or without a logged change. R0 to R11
 read back as 0 and R12 to R15 as written, as on the part; R16 and R17
-are the light pen latch: `bbc_crtc_light_pen` latches an address and sets the
-status flag, which a read of either register clears. Nothing in the machine
+are the light pen latch: `bbc_crtc_light_pen` latches an address (the part
+has no status register). Nothing in the machine
 strobes the pen input yet, so they read 0. The horizontal sync position and
 width (R2, R3 bits 3:0) are not used by the counters; the renderer reads them
 through `bbc_crtc_hsync_start` and `bbc_crtc_hsync_width`. The memory

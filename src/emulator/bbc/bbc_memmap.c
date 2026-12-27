@@ -63,7 +63,7 @@ uint8_t bbc_master_sheila_read(bbc_machine_t *m, uint16_t addr)
     {
     case FE_CRTC:
         return (addr & 1u) == 0u ? m->crtc_address
-                                 : bbc_crtc_read_clear(&m->video,
+                                 : bbc_crtc_read(&m->video,
                                                        m->crtc_address & 0x1Fu);
     case FE_ACIA:
         return bbc_acia_read(m, addr);

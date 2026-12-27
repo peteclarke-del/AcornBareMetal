@@ -24,7 +24,6 @@ typedef struct {
     uint8_t vsync_left;     /* lines of vertical sync still to run */
     uint8_t odd_field;      /* interlace: toggles every frame */
     uint8_t frame_count;    /* frames since reset, for cursor blink */
-    uint8_t lp_full;        /* a light pen strobe is latched in R16/R17 */
     uint8_t char_cycles;    /* CPU cycles per character: 1 at 2 MHz, 2 at 1 MHz */
     uint16_t ma;            /* display address at the start of this line */
     uint16_t ma_row;        /* display address of the first line of the row */
@@ -44,16 +43,9 @@ void bbc_crtc_write(bbc_crtc_t *c, unsigned reg, uint8_t value);
  * are the light pen latch. */
 uint8_t bbc_crtc_read(const bbc_crtc_t *c, unsigned reg);
 
-/* Read as the CPU does: R16 and R17 also clear the light pen flag. */
-uint8_t bbc_crtc_read_clear(bbc_crtc_t *c, unsigned reg);
-
-/* Light pen strobe: latch the display address (14 bits) in R16/R17 and set
- * the flag. The address is that of the character being scanned. */
+/* Light pen strobe: latch the display address (14 bits) in R16/R17: the address of
+ * the character being scanned. */
 void bbc_crtc_light_pen(bbc_crtc_t *c, uint16_t ma);
-
-/* Status as the MC6845 reads it: bit 6 light pen register full, bit 5
- * vertical blanking. */
-uint8_t bbc_crtc_status(const bbc_crtc_t *c);
 
 /* Horizontal sync position in characters (R2) and pulse width (R3 bits 3:0,
  * 0 meaning no pulse). */
