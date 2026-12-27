@@ -303,6 +303,40 @@ def media(port: int, scratch: pathlib.Path) -> None:
     expect("the trace ring fills", len([r for r in rows if r]) == 16, str(rows))
     hits = cli(port, "find", "C000", "16384", "4C").split()
     expect("memory search finds a JMP in the OS ROM", len(hits) > 0)
+    debug_tools(port)
+
+
+def debug_tools(port: int) -> None:
+    """The sized and filtered trace, the profile and a conditional watch, run
+    on the Pi image. The machine is paused on entry and left running."""
+    expect("trace size", cli(port, "trace", "size", "64").strip() == "ok")
+    expect("trace range", cli(port, "trace", "range", "C000", "FFFF").strip() == "ok")
+    cli(port, "trace", "on")
+    cli(port, "profile", "on")
+    cli(port, "resume")
+    time.sleep(1)
+    cli(port, "pause")
+    rows = [r.split() for r in cli(port, "trace", "get", "64").split("\n") if r]
+    expect("the trace keeps only the range", rows and all(int(r[0], 16) >= 0xC000 for r in rows), str(rows[:3]))
+    cli(port, "trace", "off")
+    cli(port, "trace", "range", "off")
+    cli(port, "profile", "off")
+    table = cli(port, "profile", "get", "4").strip().split("\n")
+    expect("the profile counts", int(table[0].split()[0]) > 0 and len(table) == 5, str(table))
+    expect("profile free", cli(port, "profile", "free").strip() == "ok")
+    expect("the profile is empty after free", cli(port, "profile", "get").startswith("0 instructions"))
+    cli(port, "watch", "add", "0000", "256", "rw", "if", "V>&FF")
+    cli(port, "resume")
+    time.sleep(1)
+    expect("a watch whose condition is false never stops", "state=running" in cli(port, "status"))
+    cli(port, "watch", "clear")
+    cli(port, "watch", "add", "0000", "256", "rw", "if", "V<=&FF")
+    for _ in range(40):
+        if "state=paused" in cli(port, "status"):
+            break
+        time.sleep(0.25)
+    expect("a watch whose condition is true stops", "state=paused" in cli(port, "status"))
+    cli(port, "watch", "clear")
     cli(port, "resume")
 
 
