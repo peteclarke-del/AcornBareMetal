@@ -237,7 +237,9 @@ configuration can override each of them.
 
 `examples/cc65` and `examples/beebasm` assemble a small program, build a disc
 image and launch it; each README shows the tasks and the launch configuration.
-The folders are templates: copy one and change the source.
+`examples/basic` is a BBC BASIC program with an assembler block, sent to the
+machine from the editor and debugged by attaching. The folders are templates:
+copy one and change the source.
 
 ## Tests
 

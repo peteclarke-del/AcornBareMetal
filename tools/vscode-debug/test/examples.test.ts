@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { AcornSession } from "../src/adapter.js";
+import { putBasic } from "../src/basic.js";
 import { Client } from "../src/client.js";
 import { parseSymbols } from "../src/symbols/index.js";
 import { DapClient, HostServer, SERVER } from "./support.js";
@@ -137,3 +138,40 @@ for (const ex of EXAMPLE_LIST) {
     });
   });
 }
+
+describe("example basic", { skip: !fs.existsSync(SERVER) }, () => {
+  const server = new HostServer();
+  const listing = fs.readFileSync(path.join(EXAMPLES, "basic/main.bas"), "latin1");
+  let raw: Client;
+
+  before(async () => {
+    await server.start(PASSWORD);
+    raw = await Client.connect("127.0.0.1", server.port, PASSWORD);
+  });
+
+  after(() => {
+    raw.close();
+    server.stop();
+  });
+
+  it("has numbered lines in order, an assembler block and a launch file", () => {
+    const numbers = listing.split("\n").filter((l) => l !== "").map((l) => parseInt(l, 10));
+    assert.ok(numbers.every((n, i) => Number.isFinite(n) && (i === 0 || n > numbers[i - 1])));
+    assert.match(listing, /\[OPT pass%/);
+    const launch = JSON.parse(fs.readFileSync(path.join(EXAMPLES, "basic/.vscode/launch.json"), "utf8"));
+    assert.equal(launch.configurations[0].type, "acorn-pi");
+  });
+
+  it("loads into the machine and comes back as the same program", async () => {
+    await raw.command("pause");
+    await raw.command("wait 500");
+    await raw.command("poke 18 0E");
+    await raw.command("poke 06 00 80");
+    await raw.command("poke 480 FF FF");
+    const done = await putBasic(raw, Buffer.from(listing, "latin1"), false);
+    assert.equal(done.page, "0E00");
+    const back = (await raw.payload("basic get")).toString("latin1");
+    const strip = (t: string): string[] => t.split("\n").map((l) => l.replace(/\s+/g, "")).filter((l) => l !== "");
+    assert.deepEqual(strip(back), strip(listing));
+  });
+});

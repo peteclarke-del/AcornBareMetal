@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Attach to the Pi",
+      "type": "acorn-pi",
+      "request": "attach",
+      "host": "acorn.local",
+      "passwordFile": "~/.config/acorn/password",
+      "stopOnAttach": true
+    }
+  ]
+}
