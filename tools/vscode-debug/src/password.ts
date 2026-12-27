@@ -1,6 +1,3 @@
-import * as fs from "node:fs";
-import * as os from "node:os";
-
 /** Where a remembered password lives; VS Code SecretStorage fits this. */
 export interface SecretStore {
   get(key: string): PromiseLike<string | undefined>;
@@ -11,11 +8,6 @@ export interface SecretStore {
 export interface PasswordTarget {
   host: string;
   port: number;
-  /** A password given in a launch configuration (kept in memory only). */
-  password?: string;
-  passwordFile?: string;
-  /** Name of the environment variable to read; default ACORN_PASSWORD. */
-  passwordEnv?: string;
 }
 
 export interface PasswordPrompt {
@@ -26,38 +18,27 @@ export interface PasswordPrompt {
 export const secretKey = (t: { host: string; port: number }): string =>
   `acorn.password:${t.host}:${t.port}`;
 
-export function readPasswordFile(file: string): string {
-  const path = file.replace(/^~(?=\/|$)/, os.homedir());
-  try {
-    return fs.readFileSync(path, "utf8").trim();
-  } catch (error) {
-    throw new Error(
-      `cannot read the password file ${file}: ${(error as NodeJS.ErrnoException).code ?? error}`,
-    );
-  }
+export const passwordRefusal = (target: PasswordTarget): string =>
+  `No control port password for ${target.host}:${target.port}. Run 'Acorn: Set control password' or enter it when asked.`;
+
+/** Configuration keys that would put a password in a workspace file. */
+export const PASSWORD_CONFIG_KEYS = ["password", "passwordFile", "passwordEnv"] as const;
+
+/** The first password key a launch configuration carries, if any. */
+export function configPasswordKey(config: Record<string, unknown>): string | undefined {
+  return PASSWORD_CONFIG_KEYS.find((k) => config[k] !== undefined);
 }
 
 /**
- * The password for a target, from the first source that has one: the
- * configuration, a password file, the environment, the secret store, then a
- * prompt. A typed password is stored only when the person agrees.
+ * The password for a target: the secret store, else a prompt. It never comes
+ * from a configuration or a workspace file. A typed password is stored only
+ * when the person agrees. Cancelling the prompt throws, saying what to do.
  */
 export async function resolvePassword(
   target: PasswordTarget,
   store: SecretStore,
   prompt: PasswordPrompt,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<string | undefined> {
-  if (target.password !== undefined) {
-    return target.password;
-  }
-  if (target.passwordFile) {
-    return readPasswordFile(target.passwordFile);
-  }
-  const fromEnv = env[target.passwordEnv || "ACORN_PASSWORD"];
-  if (fromEnv !== undefined && fromEnv !== "") {
-    return fromEnv;
-  }
+): Promise<string> {
   const key = secretKey(target);
   const kept = await store.get(key);
   if (kept !== undefined) {
@@ -65,7 +46,7 @@ export async function resolvePassword(
   }
   const typed = await prompt.ask(`${target.host}:${target.port}`);
   if (typed === undefined) {
-    return undefined;
+    throw new Error(passwordRefusal(target));
   }
   if (typed.remember) {
     await store.store(key, typed.password);
@@ -82,12 +63,11 @@ export async function resolveVerified(
   target: PasswordTarget,
   store: SecretStore,
   prompt: PasswordPrompt,
-  verify: (password: string | undefined) => PromiseLike<void>,
+  verify: (password: string) => PromiseLike<void>,
   refused: (error: unknown) => boolean,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<string | undefined> {
+): Promise<string> {
   for (let tries = 0; ; tries++) {
-    const password = await resolvePassword(target, store, prompt, env);
+    const password = await resolvePassword(target, store, prompt);
     try {
       await verify(password);
       return password;

@@ -6,7 +6,6 @@
       "type": "acorn-pi",
       "request": "attach",
       "host": "acorn.local",
-      "passwordFile": "~/.config/acorn/password",
       "stopOnAttach": true
     }
   ]

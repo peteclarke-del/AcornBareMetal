@@ -76,10 +76,6 @@
                 "description": "Control port.",
                 "default": 6500
               },
-              "passwordFile": {
-                "type": "string",
-                "description": "File holding the control port password. Without it ACORN_PASSWORD or a prompt is used."
-              },
               "symbols": {
                 "type": "array",
                 "items": {
@@ -104,10 +100,6 @@
                 "description": "Pause the machine when the debugger attaches.",
                 "default": true
               },
-              "passwordEnv": {
-                "type": "string",
-                "description": "Environment variable holding the control port password."
-              },
               "timeoutMs": {
                 "type": "number",
                 "description": "Reply timeout in ms.",
@@ -131,10 +123,6 @@
                 "type": "number",
                 "description": "Control port.",
                 "default": 6500
-              },
-              "passwordFile": {
-                "type": "string",
-                "description": "File holding the control port password. Without it ACORN_PASSWORD or a prompt is used."
               },
               "symbols": {
                 "type": "array",
@@ -202,10 +190,6 @@
                 "description": "Stay stopped at the reset instead of running.",
                 "default": false
               },
-              "passwordEnv": {
-                "type": "string",
-                "description": "Environment variable holding the control port password."
-              },
               "timeoutMs": {
                 "type": "number",
                 "description": "Reply timeout in ms.",
@@ -226,7 +210,6 @@
             "name": "Acorn Pi",
             "host": "acorn.local",
             "port": 6500,
-            "passwordFile": "~/.config/acorn/password",
             "symbols": [],
             "stopOnAttach": true
           }
@@ -241,7 +224,6 @@
               "name": "Acorn Pi",
               "host": "acorn.local",
               "port": 6500,
-              "passwordFile": "~/.config/acorn/password",
               "symbols": [
                 "^\"build/game.dbg\""
               ],
@@ -257,7 +239,6 @@
               "name": "Acorn Pi: launch",
               "host": "acorn.local",
               "port": 6500,
-              "passwordFile": "~/.config/acorn/password",
               "disc": "^\"build/game.ssd\"",
               "symbols": [
                 "^\"build/game.dbg\""
@@ -320,6 +301,10 @@
       {
         "command": "acornPi.uploadDisc",
         "title": "Acorn: Upload disc image to card"
+      },
+      {
+        "command": "acornPi.setPassword",
+        "title": "Acorn: Set control password"
       },
       {
         "command": "acornPi.forgetPassword",
@@ -390,16 +375,6 @@
           "type": "number",
           "default": 6500,
           "description": "Control port."
-        },
-        "acornPi.passwordFile": {
-          "type": "string",
-          "default": "",
-          "description": "File holding the control port password. The password is never kept in settings."
-        },
-        "acornPi.passwordEnv": {
-          "type": "string",
-          "default": "",
-          "description": "Name of the environment variable holding the control port password (default ACORN_PASSWORD)."
         },
         "acornPi.timeoutMs": {
           "type": "number",

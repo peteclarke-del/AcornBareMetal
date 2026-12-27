@@ -23,7 +23,6 @@ import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
-import { readPasswordFile } from "./password.js";
 import { parseHardware } from "./hardware.js";
 import { stackRows } from "./stack.js";
 import { armTrace, disarmTrace, readTrace, traceLine } from "./trace.js";
@@ -34,10 +33,8 @@ export interface AcornLaunchArguments
   extends DebugProtocol.AttachRequestArguments, DeployArguments {
   host?: string;
   port?: number;
+  /** Set by the extension from secret storage; never read from a launch file. */
   password?: string;
-  passwordFile?: string;
-  /** Environment variable holding the password (default ACORN_PASSWORD). */
-  passwordEnv?: string;
   symbols?: string[];
   sourceRoot?: string;
   /** Source files (globs) whose `.label` lines become breakable; for BeebAsm. */
@@ -255,10 +252,7 @@ export class AcornSession extends DebugSession {
   }
 
   private async dial(args: AcornLaunchArguments): Promise<Client> {
-    const password =
-      args.password ??
-      (args.passwordFile ? readPasswordFile(args.passwordFile) : undefined) ??
-      process.env[args.passwordEnv || "ACORN_PASSWORD"];
+    const password = args.password ?? (process.env.ACORN_PASSWORD || undefined);
     return Client.connect(args.host ?? "127.0.0.1", args.port, password, {
       commandTimeoutMs: args.timeoutMs,
     });

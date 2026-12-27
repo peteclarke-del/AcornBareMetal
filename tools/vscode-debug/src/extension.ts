@@ -11,7 +11,7 @@ import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
 import { registerHardwareView } from "./hwview.js";
 import { registerMachineView } from "./machineview.js";
 import { registerTraceView } from "./traceview.js";
-import { PasswordPrompt, PasswordTarget, resolvePassword, resolveVerified, secretKey } from "./password.js";
+import { PasswordPrompt, PasswordTarget, configPasswordKey, resolvePassword, resolveVerified, secretKey } from "./password.js";
 
 interface Target extends PasswordTarget {}
 
@@ -35,7 +35,7 @@ const prompt: PasswordPrompt = {
 };
 
 /** A login that finds out whether the password is right; a wrong stored one is forgotten. */
-function passwordFor(target: Target): Promise<string | undefined> {
+function passwordFor(target: Target): Promise<string> {
   return resolveVerified(
     target,
     secrets,
@@ -63,10 +63,6 @@ function currentTarget(): Target {
   return {
     host: config.host ?? settings.get<string>("host", "acorn.local"),
     port: config.port ?? settings.get<number>("port", DEFAULT_PORT),
-    password: config.password,
-    passwordFile:
-      config.passwordFile ?? (settings.get<string>("passwordFile") || undefined),
-    passwordEnv: config.passwordEnv ?? (settings.get<string>("passwordEnv") || undefined),
   };
 }
 
@@ -167,6 +163,19 @@ async function uploadFile(folder: string): Promise<void> {
   }
 }
 
+async function setPassword(): Promise<void> {
+  const target = currentTarget();
+  const password = await vscode.window.showInputBox({
+    prompt: `Control port password for ${target.host}:${target.port}`,
+    password: true,
+    ignoreFocusOut: true,
+  });
+  if (password !== undefined) {
+    await secrets.store(secretKey(target), password);
+    void vscode.window.showInformationMessage(`Stored the password for ${target.host}:${target.port}.`);
+  }
+}
+
 async function forgetPassword(): Promise<void> {
   const target = currentTarget();
   await secrets.delete(secretKey(target));
@@ -189,6 +198,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("acornPi.showScreen", () => ScreenPanel.show(openScreen)),
     vscode.commands.registerCommand("acornPi.copyScreenText", () => guarded(() => copyScreenText(openScreen))),
     vscode.commands.registerCommand("acornPi.saveScreenshot", () => guarded(() => saveScreenshot(openScreen))),
+    vscode.commands.registerCommand("acornPi.setPassword", () => guarded(setPassword)),
     vscode.commands.registerCommand("acornPi.forgetPassword", () => guarded(forgetPassword)),
     vscode.commands.registerCommand("acornPi.sendBasic", () => guarded(() => sendBasic(false))),
     vscode.commands.registerCommand("acornPi.sendBasicAndRun", () => guarded(() => sendBasic(true))),
@@ -201,13 +211,19 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("acornPi.uploadDisc", () => guarded(() => uploadFile("discs/"))),
     vscode.debug.registerDebugConfigurationProvider("acorn-pi", {
       async resolveDebugConfiguration(folder, config) {
+        const bad = configPasswordKey(config);
+        if (bad !== undefined) {
+          void vscode.window.showErrorMessage(
+            `Remove "${bad}" from the launch configuration: the control port password is read only from VS Code secret storage ('Acorn: Set control password') or a prompt.`,
+          );
+          return undefined;
+        }
         const settings = vscode.workspace.getConfiguration("acornPi");
         config.type = "acorn-pi";
         config.request ||= "attach";
         config.name ||= "Acorn Pi";
         config.host ||= settings.get<string>("host", "acorn.local");
         config.port ||= settings.get<number>("port", DEFAULT_PORT);
-        config.passwordFile ||= settings.get<string>("passwordFile") || undefined;
         config.timeoutMs ??= settings.get<number>("timeoutMs", 10000);
         config.reconnect ??= settings.get<boolean>("reconnect", true);
         config.stopOnAttach ??= true;
@@ -215,17 +231,11 @@ export function activate(context: vscode.ExtensionContext): void {
         if (root !== undefined) {
           config.sourceRoot ||= root;
         }
-        if (config.password === undefined) {
-          const password = await passwordFor({
-            host: config.host,
-            port: config.port,
-            passwordFile: config.passwordFile,
-            passwordEnv: config.passwordEnv ?? (settings.get<string>("passwordEnv") || undefined),
-          });
-          if (password === undefined) {
-            return undefined;
-          }
-          config.password = password;
+        try {
+          config.password = await passwordFor({ host: config.host, port: config.port });
+        } catch (error) {
+          void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+          return undefined;
         }
         return config;
       },

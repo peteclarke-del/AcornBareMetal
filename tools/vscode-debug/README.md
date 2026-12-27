@@ -8,16 +8,14 @@ the machine keeps running at full speed until you stop it.
 
 1. Turn the control port on. In `acorn.ini` on the card set `control = on` and
    a `control_password`, boot the Pi and note its address (`acorn.local` or the
-   IP). `docs/control.md` has the settings. Keep the password in a file only
-   you can read, for example `~/.config/acorn/password`.
+   IP). `docs/control.md` has the settings.
 2. Install the extension. From this folder run `npm ci` and `npm run package`,
    then in VS Code choose Extensions, the "..." menu, Install from VSIX, and
    pick `acorn-pi-debug.vsix`. The `.vsix` is not committed. To run the
    extension from the source instead, open this folder and press F5.
 3. Point it at the Pi. In settings, `acornPi.host` (and `acornPi.port` if you
-   changed it) and `acornPi.passwordFile`. The password is never stored in
-   settings: it comes from the file, the environment variable named by
-   `acornPi.passwordEnv`, VS Code secret storage or a prompt.
+   changed it). Run `Acorn: Set control password` to store the password in VS
+   Code secret storage, or enter it when asked.
 4. First breakpoint. Open `examples/beebasm` or `examples/cc65`, run `make`
    (the first needs BeebAsm, the second cc65 and BeebAsm), and press F5 on
    "Run on the Pi". The extension sends the disc, mounts it, boots it and
@@ -46,19 +44,17 @@ Add a launch configuration:
       "name": "Acorn Pi",
       "host": "acorn.local",
       "port": 6500,
-      "passwordFile": "~/.config/acorn/password",
       "symbols": ["build/game.dbg", "build/game.lbl"],
       "sourceRoot": "${workspaceFolder}",
       "stopOnAttach": true
     }
 
-The password is never stored in settings or in `launch.json`. It is taken
-from the first of these that has one:
-
-1. `passwordFile`, a file holding the password (`~` is expanded);
-2. the environment variable named by `passwordEnv`, default `ACORN_PASSWORD`;
-3. VS Code secret storage, keyed by host and port;
-4. a prompt, which offers to remember the answer in secret storage.
+The password is never stored in settings, in `launch.json` or in any
+workspace file. The extension reads it only from VS Code secret storage,
+keyed by host and port (`Acorn: Set control password`), or from a prompt that
+offers to remember the answer. When neither gives one it refuses and says
+what to do. A launch configuration with `password`, `passwordFile` or
+`passwordEnv` is rejected with a message to remove it.
 
 `Acorn: Forget stored password` removes the stored entry.
 
@@ -105,7 +101,6 @@ plain label format.
       "request": "launch",
       "name": "Acorn Pi: launch",
       "host": "acorn.local",
-      "passwordFile": "~/.config/acorn/password",
       "disc": "build/game.ssd",
       "files": [{ "local": "build/extra.bin", "card": "data/extra.bin" }],
       "drive": 0,
@@ -287,10 +282,10 @@ settings, or to the active debug session's target.
   over 7 characters is refused unless it has an `.inf`).
   Fast forward is listed but reports that the target has no `speed`
   capability, as none has.
+- Acorn: Set control password.
 - Acorn: Forget stored password.
 
-Settings: `acornPi.host`, `acornPi.port`, `acornPi.passwordFile`,
-`acornPi.passwordEnv`, `acornPi.timeoutMs`, `acornPi.reconnect`, `acornPi.screenFps` and
+Settings: `acornPi.host`, `acornPi.port`, `acornPi.timeoutMs`, `acornPi.reconnect`, `acornPi.screenFps` and
 `acornPi.discBuilder`. A debug
 configuration can override each of them.
 

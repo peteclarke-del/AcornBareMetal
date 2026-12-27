@@ -8,6 +8,13 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
 const extension = fs.readFileSync(path.join(root, "src/extension.ts"), "utf8");
 
 describe("package", () => {
+  it("offers no password in a launch configuration or a setting", () => {
+    const text = JSON.stringify(pkg.contributes);
+    assert.doesNotMatch(text, /passwordFile|passwordEnv|"password"/);
+    const commands = pkg.contributes.commands.map((c: { command: string }) => c.command);
+    assert.ok(commands.includes("acornPi.setPassword"));
+  });
+
   it("points at files the build produces", () => {
     assert.ok(fs.existsSync(path.join(root, pkg.main)), pkg.main);
     const adapter = pkg.contributes.debuggers[0].program;
