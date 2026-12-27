@@ -363,7 +363,10 @@ scans it in free-run mode and raises system VIA CA2 on a key press (CA1 is
 vertical sync); a release raises nothing. With scanning off (latch bit 3 low),
 a write to port A sets CA2 only if a key is down in that column. The MOS
 selects rows and columns through the slow data bus. Shift and Control do not
-generate the interrupt. The emulator will feed the raw matrix, not
+generate the interrupt. `bbc_machine_set_key_ghosting` makes three keys at the
+corners of a matrix rectangle read the fourth as down, as the physical matrix
+does (SHIFT and CTRL are on separate wires and never ghost); it is off by
+default so that a USB keyboard's chords do not type phantom keys. The emulator will feed the raw matrix, not
 translated characters; MOS auto-repeat, Shift/Ctrl behaviour and key scanning
 stay in the emulated ROM. The encoder's rollover limit is part of the keyboard
 model, not a USB limitation.

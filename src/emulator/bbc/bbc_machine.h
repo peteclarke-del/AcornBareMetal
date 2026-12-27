@@ -84,6 +84,9 @@ void bbc_machine_set_stick(bbc_machine_t *machine, int port,
  * without one. */
 int bbc_machine_rtc_get(bbc_machine_t *machine, unsigned f[6]);
 int bbc_machine_rtc_set(bbc_machine_t *machine, const unsigned f[6]);
+/* Model the keyboard matrix ghost key: three keys at the corners of a
+ * rectangle of the matrix make the fourth read down. Off by default. */
+void bbc_machine_set_key_ghosting(bbc_machine_t *machine, int on);
 tube_t *bbc_machine_tube(const bbc_machine_t *machine);
 
 /* The machine takes the bus and destroys it (and any bus it replaces). */

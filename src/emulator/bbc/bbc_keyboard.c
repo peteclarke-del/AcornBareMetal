@@ -2,6 +2,56 @@
 
 #include <string.h>
 
+/* Three keys at the corners of a rectangle of the matrix make the fourth
+ * read as down. SHIFT and CTRL (row 0) have their own wires and take no part. */
+static void key_ghost_update(bbc_machine_t *m)
+{
+    int r, r2, c, c2;
+
+    memset(m->key_ghost, 0, sizeof(m->key_ghost));
+    if (m->key_ghosting == 0)
+    {
+        return;
+    }
+    for (r = 1; r < 8; r++)
+    {
+        for (r2 = r + 1; r2 < 8; r2++)
+        {
+            for (c = 0; c < 16; c++)
+            {
+                for (c2 = c + 1; c2 < 16; c2++)
+                {
+                    uint8_t *k[4] = {&m->key_matrix[r][c], &m->key_matrix[r][c2],
+                                     &m->key_matrix[r2][c], &m->key_matrix[r2][c2]};
+                    uint8_t *g[4] = {&m->key_ghost[r][c], &m->key_ghost[r][c2],
+                                     &m->key_ghost[r2][c], &m->key_ghost[r2][c2]};
+                    int down = (*k[0] != 0) + (*k[1] != 0) + (*k[2] != 0) +
+                               (*k[3] != 0);
+                    int i;
+
+                    if (down != 3)
+                    {
+                        continue;
+                    }
+                    for (i = 0; i < 4; i++)
+                    {
+                        if (*k[i] == 0u)
+                        {
+                            *g[i] = 1u;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void bbc_machine_set_key_ghosting(bbc_machine_t *m, int on)
+{
+    m->key_ghosting = on != 0;
+    key_ghost_update(m);
+}
+
 void bbc_key_events_run(bbc_machine_t *m)
 {
     keyq_event_t event;
@@ -9,6 +59,10 @@ void bbc_key_events_run(bbc_machine_t *m)
     while (keyq_pop_due(&m->keyq, m->cycles, &event))
     {
         m->key_matrix[(event.key >> 4) & 7][event.key & 15] = event.down;
+        if (m->key_ghosting != 0)
+        {
+            key_ghost_update(m);
+        }
         /* The encoder raises CA2 for a key going down in autoscan, not for a
          * release, and SHIFT and CTRL (row 0) are not scanned. In manual
          * scan only the column write does. */

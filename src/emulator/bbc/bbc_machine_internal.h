@@ -185,6 +185,8 @@ struct bbc_machine
     uint32_t fields;
 
     uint8_t key_matrix[8][16];
+    uint8_t key_ghost[8][16];  /* keys that read down through a rectangle */
+    uint8_t key_ghosting;      /* model the matrix ghost keys */
     keyq_t keyq;
     keyq_event_t keyq_ev[BBC_KEY_EVENTS];
     uint64_t key_next_cycle;
@@ -318,7 +320,7 @@ static inline int bbc_key_is_down(const bbc_machine_t *m, int ikn)
     int row = (ikn >> 4) & 7;
     int col = ikn & 15;
 
-    return m->key_matrix[row][col] != 0u;
+    return (m->key_matrix[row][col] | m->key_ghost[row][col]) != 0u;
 }
 
 static inline int bbc_key_any_in_column(const bbc_machine_t *m, int col)
@@ -327,7 +329,7 @@ static inline int bbc_key_any_in_column(const bbc_machine_t *m, int col)
 
     for (row = 1; row < 8; row++)
     {
-        if (m->key_matrix[row][col & 15] != 0u)
+        if ((m->key_matrix[row][col & 15] | m->key_ghost[row][col & 15]) != 0u)
         {
             return 1;
         }

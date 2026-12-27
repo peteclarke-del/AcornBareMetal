@@ -149,8 +149,45 @@ static void test_keyboard_ca2(void)
     bbc_machine_destroy(m);
 }
 
+/* Three keys at the corners of a rectangle of the matrix make the fourth
+ * read as down (MAME has no such model; this follows the physical matrix,
+ * where a pressed key joins its row and column wires). SHIFT is separate. */
+static void test_ghosting(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->system_rom_active = 1;
+    m->via_latch[3] = 1;
+    key_event(m, 0x41, 1);                      /* row 4 column 1 */
+    key_event(m, 0x43, 1);                      /* row 4 column 3 */
+    key_event(m, 0x52, 1);                      /* row 5 column 2 */
+    CHECK(bbc_key_is_down(m, 0x41) && !bbc_key_is_down(m, 0x51));
+    bbc_machine_set_key_ghosting(m, 1);
+    key_event(m, 0x51, 0);
+    CHECK(!bbc_key_is_down(m, 0x53));
+    key_event(m, 0x51, 1);                      /* the real fourth corner */
+    key_event(m, 0x51, 0);
+    /* Corners (4,1) (4,3) (5,1): (5,3) ghosts. */
+    key_event(m, 0x52, 0);
+    key_event(m, 0x51, 1);
+    CHECK(bbc_key_is_down(m, 0x53));
+    CHECK(!bbc_key_is_down(m, 0x52));
+    key_event(m, 0x51, 0);
+    CHECK(!bbc_key_is_down(m, 0x53));
+    key_event(m, 0x00, 1);                      /* SHIFT joins no rectangle */
+    key_event(m, 0x41, 1);
+    key_event(m, 0x43, 1);
+    CHECK(!bbc_key_is_down(m, 0x01) && !bbc_key_is_down(m, 0x03));
+    bbc_machine_set_key_ghosting(m, 0);
+    key_event(m, 0x51, 1);
+    CHECK(!bbc_key_is_down(m, 0x53));
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_ghosting();
     test_keyboard_ca2();
     test_system_port_b();
     test_rtc();
