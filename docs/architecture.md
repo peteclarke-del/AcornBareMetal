@@ -139,7 +139,7 @@ way.
 | Bit | Name | Set | Clear |
 | --- | --- | --- | --- |
 | 7 | IRR | Force an IRQ to the CPU | Normal |
-| 6 | TST | Hardware test | Normal, must stay clear |
+| 6 | TST | `&FC00-&FEFF` read the MOS ROM | Normal |
 | 5 | IFJ | FRED/JIM routed to cartridge sockets | FRED/JIM routed to 1 MHz bus |
 | 4 | ITU | Internal Tube selected | External Tube selected |
 | 3 | Y | HAZEL overlay at `&C000-&DFFF` | MOS VDU code at `&C000-&DFFF` |
@@ -498,8 +498,7 @@ of the stock Master. It can be a later plugin.
 | `&FE00-&FE07` | 6845 CRTC, address at `&FE00`, data at `&FE01` |
 | `&FE08-&FE0F` | 6850 ACIA serial |
 | `&FE10-&FE17` | Serial ULA |
-| `&FE18-&FE1B` | uPD7002 ADC (Master) |
-| `&FE1C` | Floating; the MMC card is on the user port, not here |
+| `&FE18-&FE1F` | uPD7002 ADC (Master), mirrored every 4 bytes |
 | `&FE20-&FE23` | Video ULA control and palette; `&FE22-&FE23` are the VideoNuLA control and auxiliary palette when fitted |
 | `&FE24-&FE27` | Floppy drive control |
 | `&FE28-&FE2F` | WD1770 floppy controller |

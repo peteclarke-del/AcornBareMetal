@@ -966,6 +966,12 @@ static void mem_write_bplus(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
 }
 
+/* Master: with ACCCON bit 6 (TST) set, &FC00-&FEFF reads the MOS ROM. */
+static uint8_t master_os_read(const bbc_machine_t *m, uint16_t addr)
+{
+    return m->system_rom_active != 0 ? m->system_rom[addr - 0xC000u] : 0;
+}
+
 static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
 {
     if (m->model == BBC_MODEL_B)
@@ -984,7 +990,8 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
     }
     if (addr >= 0xFE00u)
     {
-        return bbc_master_sheila_read(m, addr);
+        return (m->acccon & 0x40u) != 0u ? master_os_read(m, addr)
+                                         : bbc_master_sheila_read(m, addr);
     }
     if (addr >= 0xE000u && addr <= 0xFBFFu)
     {
@@ -997,6 +1004,10 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
         /* FRED and JIM: the 1 MHz bus, or with IFJ set the cartridge that
          * ROMSEL bit 0 picks. No cartridge device reads back, and an empty
          * slot leaves the bus floating. */
+        if ((m->acccon & 0x40u) != 0u)
+        {
+            return master_os_read(m, addr);
+        }
         if ((m->acccon & 0x20u) == 0u)
         {
             return bus_read(m, addr);
@@ -2399,6 +2410,12 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
         return machine->system_rom_active != 0
                    ? machine->system_rom[addr - 0xC000u]
                    : machine->stub[addr - 0xFF00u];
+    }
+    if ((acccon & 0x40u) != 0u && addr >= 0xFC00u && addr <= 0xFEFFu)
+    {
+        return machine->system_rom_active != 0
+                   ? machine->system_rom[addr - 0xC000u]
+                   : 0;
     }
     if (addr >= 0xFE00u)
     {

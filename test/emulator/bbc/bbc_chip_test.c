@@ -185,8 +185,62 @@ static void test_ghosting(void)
     bbc_machine_destroy(m);
 }
 
+/* Master 128 SHEILA decode. Mirrors follow the Master Reference Manual
+ * Part 1 memory map and b-em's master memory handler: VIAs repeat every 16
+ * bytes in their 32 byte windows, ROMSEL and ACCCON every 4, the CRTC every 2. */
+static void test_master_sheila(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+
+    bbc_machine_set_model(m, BBC_MODEL_MASTER128);
+    m->system_rom_active = 1;
+    mem_write(m, 0xFE02, 0x0D);                 /* CRTC address mirror */
+    CHECK(m->crtc_address == 0x0D && mem_read(m, 0xFE00) == 0x0D);
+    mem_write(m, 0xFE31, 0x05);                 /* ROMSEL mirror */
+    CHECK(m->romsel == 0x05 && mem_read(m, 0xFE32) == 0x05);
+    mem_write(m, 0xFE30, 0x00);
+    mem_write(m, 0xFE35, 0x01);                 /* ACCCON mirror */
+    CHECK(m->acccon == 0x01 && mem_read(m, 0xFE37) == 0x01);
+    mem_write(m, 0xFE34, 0x00);
+    mem_write(m, 0xFE52, 0xFF);                 /* system VIA DDRB, 2nd mirror */
+    CHECK(m->sysvia.ddrb == 0xFF);
+    mem_write(m, 0xFE72, 0xF0);                 /* user VIA DDRB mirror */
+    CHECK(m->uservia.ddrb == 0xF0);
+    CHECK(mem_read(m, 0xFE60 + 0x12) == mem_read(m, 0xFE62));
+    CHECK(mem_read(m, 0xFE80) == 0xFF);         /* no FDC at &FE80 */
+    CHECK(mem_read(m, 0xFEC0) == 0xFF);
+    bbc_machine_destroy(m);
+}
+
+/* ACCCON bit 6 (TST) shows the MOS ROM in &FC00-&FEFF; bit 5 (IFJ) moves
+ * FRED and JIM to the cartridge side, where an empty slot floats high. */
+static void test_master_tst_ifj(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    uint16_t a;
+
+    bbc_machine_set_model(m, BBC_MODEL_MASTER128);
+    m->system_rom_active = 1;
+    for (a = 0xFC00; a < 0xFF00; a++)
+    {
+        m->system_rom[a - 0xC000u] = (uint8_t)(a ^ 0x5A);
+    }
+    mem_write(m, 0xFE34, 0x40);
+    CHECK(mem_read(m, 0xFC10) == (uint8_t)(0xFC10 ^ 0x5A));
+    CHECK(mem_read(m, 0xFE40) == (uint8_t)(0xFE40 ^ 0x5A));
+    CHECK(bbc_machine_peek_memory(m, 0xFEF0) == (uint8_t)(0xFEF0 ^ 0x5A));
+    CHECK(bbc_machine_peek_memory(m, 0xFD00) == (uint8_t)(0xFD00 ^ 0x5A));
+    mem_write(m, 0xFE34, 0x00);
+    CHECK(mem_read(m, 0xFE40) != (uint8_t)(0xFE40 ^ 0x5A));
+    mem_write(m, 0xFE34, 0x20);
+    CHECK(mem_read(m, 0xFC10) == 0xFF && mem_read(m, 0xFD10) == 0xFF);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_master_sheila();
+    test_master_tst_ifj();
     test_ghosting();
     test_keyboard_ca2();
     test_system_port_b();
