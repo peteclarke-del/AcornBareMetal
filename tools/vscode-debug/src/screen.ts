@@ -95,7 +95,14 @@ export class ScreenFeed {
   private problem(error: unknown): number {
     if (error instanceof CtlError && error.code === 6) {
       // Another capture is held, or the menu is open: try again soon.
+      this.options.onStatus(`${explain(error)} Waiting.`);
       return 500;
+    }
+    if (error instanceof LinkError && error.kind === "auth") {
+      // Retrying a wrong password would lock this address out of the Pi.
+      this.options.onStatus(`${error.message}. The view is stopped: close and open it again to retry.`);
+      this.stopped = true;
+      return 0;
     }
     if (error instanceof CtlError) {
       this.options.onStatus(explain(error));

@@ -69,7 +69,11 @@ export class KeyPress {
     } else if (!this.held.delete(code)) {
       return;
     }
-    this.send(`key ${name} ${down ? 1 : 0}`);
+    // Left and right Shift are one key to the machine: it changes with the first down and the last up.
+    const others = [...this.held].filter((c) => keyName(c) === name).length;
+    if (down ? others === 1 : others === 0) {
+      this.send(`key ${name} ${down ? 1 : 0}`);
+    }
   }
 
   releaseAll(): void {

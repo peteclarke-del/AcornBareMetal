@@ -16,6 +16,8 @@ export class ScreenPanel {
   private readonly feed: ScreenFeed;
   private readonly panel: vscode.WebviewPanel;
   private input: Client | undefined;
+  /** Key commands go out one at a time, in order, over one connection. */
+  private sending: Promise<void> = Promise.resolve();
   private readonly keys: KeyPress;
 
   private constructor(connect: Connector) {
@@ -27,7 +29,7 @@ export class ScreenPanel {
     );
     this.panel.webview.html = html();
     // Keys go over a connection of their own, so they never wait for a picture.
-    this.keys = new KeyPress((line) => void this.sendKey(connect, line));
+    this.keys = new KeyPress((line) => this.sendKey(connect, line));
     this.panel.webview.onDidReceiveMessage((m: { type: string; code?: string; down?: boolean }) => {
       if (m.type === "key" && m.code !== undefined) {
         this.keys.event(m.code, m.down === true);
@@ -63,21 +65,28 @@ export class ScreenPanel {
     });
     this.panel.onDidDispose(() => {
       watch.dispose();
-      this.input?.close();
+      // Let go of held keys before the key connection closes.
+      this.keys.releaseAll();
+      void this.sending.then(() => {
+        this.input?.close();
+        this.input = undefined;
+      });
       this.feed.stop();
       ScreenPanel.current = undefined;
     });
     this.feed.start();
   }
 
-  private async sendKey(connect: Connector, line: string): Promise<void> {
-    try {
-      this.input ??= await connect();
-      await this.input.command(line);
-    } catch {
-      this.input?.close();
-      this.input = undefined;
-    }
+  private sendKey(connect: Connector, line: string): void {
+    this.sending = this.sending.then(async () => {
+      try {
+        this.input ??= await connect();
+        await this.input.command(line);
+      } catch {
+        this.input?.close();
+        this.input = undefined;
+      }
+    });
   }
 
   static show(connect: Connector): void {

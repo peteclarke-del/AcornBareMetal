@@ -26,4 +26,15 @@ describe("key map", () => {
     keys.releaseAll();
     assert.deepEqual(sent, ["key a 1", "key shift 1", "key a 0", "key shift 0"]);
   });
+
+  it("keeps Shift down until both Shift keys are up", () => {
+    const sent: string[] = [];
+    const keys = new KeyPress((l) => sent.push(l));
+    keys.event("ShiftLeft", true);
+    keys.event("ShiftRight", true);
+    keys.event("ShiftLeft", false);
+    assert.deepEqual(sent, ["key shift 1"]);
+    keys.event("ShiftRight", false);
+    assert.deepEqual(sent, ["key shift 1", "key shift 0"]);
+  });
 });

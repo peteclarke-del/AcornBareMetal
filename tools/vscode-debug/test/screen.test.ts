@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { after, before, describe, it } from "node:test";
 
-import { Client } from "../src/client.js";
+import { Client, LinkError } from "../src/client.js";
 import { ScreenFeed, ScreenFrame, screenText } from "../src/screen.js";
 import { FaultProxy, HostServer, SERVER, showMode0 } from "./support.js";
 
@@ -87,5 +87,26 @@ describe("screen feed", { skip: !fs.existsSync(SERVER), timeout: 30000 }, () => 
     const seen = frames.length;
     await until(() => frames.length > seen, 8000);
     f.stop();
+  });
+});
+
+describe("screen feed login failure", () => {
+  it("stops on a wrong password instead of retrying", async () => {
+    let tries = 0;
+    const statuses: string[] = [];
+    const f = new ScreenFeed({
+      connect: async () => {
+        tries++;
+        throw new LinkError("auth", "wrong password for pi:6500");
+      },
+      onFrame: () => {},
+      onStatus: (t) => statuses.push(t),
+      intervalMs: 10,
+    });
+    f.start();
+    await new Promise((r) => setTimeout(r, 300));
+    f.stop();
+    assert.equal(tries, 1);
+    assert.match(statuses[0], /wrong password/);
   });
 });
