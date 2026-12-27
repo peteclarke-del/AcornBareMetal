@@ -31,8 +31,14 @@ typedef struct card_io {
 /* Runs on core 0 from poll (or inside put when the write runs inline). */
 typedef void (*card_done_fn)(void *user, int ok, const char *why);
 
+/* A job that runs on the worker in place of a replace. It owns ctx. Return 0
+ * for success, else put the reason in why (CARD_WHY_MAX bytes). */
+typedef int (*card_job_fn)(void *ctx, char *why);
+
 typedef struct card_entry {
     int state;
+    card_job_fn job;
+    void *ctx;
     char path[CARD_PATH_MAX];
     void *data;
     size_t len;
@@ -63,6 +69,13 @@ int card_queue_init(card_queue_t *q, const card_io_t *io, int async);
  * Returns 0, or -1 on bad arguments. */
 int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t len,
                    int mkdir_first, card_done_fn done, void *user);
+
+/* Queue a job behind the writes already queued. name stands for the file the
+ * job works on, as the path of a write does, for card_queue_busy and for the
+ * wait when the ring is full. The job runs exactly once: on the worker, or
+ * inline when there is none or the ring is full. Never coalesced. */
+int card_queue_put_job(card_queue_t *q, const char *name, card_job_fn job, void *ctx,
+                       card_done_fn done, void *user);
 
 /* Writes of path not yet completed (path NULL: any). */
 int card_queue_busy(const card_queue_t *q, const char *path);

@@ -202,6 +202,53 @@ static void test_full_and_drain(void)
     CHECK(f.n == CARD_QUEUE_DEPTH + 1 && strcmp(f.log[f.n - 1], "G8=d") == 0);
 }
 
+static int job_run(void *ctx, char *why)
+{
+    fake_t *f = ctx;
+
+    if (f->fail_next) {
+        snprintf(why, CARD_WHY_MAX, "job failed");
+        return -1;
+    }
+    snprintf(f->log[f->n++], sizeof f->log[0], "job");
+    return 0;
+}
+
+static void test_job(void)
+{
+    static card_queue_t q;
+    fake_t f = {0};
+    card_io_t io = io_for(&f);
+    result_t a = {0}, b = {0}, c = {0};
+
+    card_queue_init(&q, &io, 1);
+    card_queue_put(&q, "T", "1", 1, 0, done, &a);
+    card_queue_put_job(&q, "T", job_run, &f, done, &b);
+    card_queue_put(&q, "T", "2", 1, 0, done, &c);
+    /* A job is not replaced by, and does not replace, a write of its name. */
+    CHECK(a.calls == 0 && card_queue_busy(&q, "T"));
+    while (card_queue_worker(&q)) {
+    }
+    card_queue_poll(&q);
+    CHECK(f.n == 3 && strcmp(f.log[0], "T=1") == 0 && strcmp(f.log[1], "job") == 0 &&
+          strcmp(f.log[2], "T=2") == 0);
+    CHECK(b.calls == 1 && b.ok == 1);
+
+    f.fail_next = 1;
+    card_queue_put_job(&q, "T", job_run, &f, done, &b);
+    while (card_queue_worker(&q)) {
+    }
+    card_queue_poll(&q);
+    CHECK(b.ok == 0 && strcmp(b.why, "job failed") == 0);
+
+    card_queue_init(&q, &io, 0);
+    f.fail_next = 0;
+    f.n = 0;
+    card_queue_put_job(&q, "T", job_run, &f, done, &b);
+    CHECK(f.n == 1 && b.ok == 1);
+    CHECK(card_queue_put_job(&q, "T", NULL, &f, done, &b) == -1);
+}
+
 #ifdef CARD_THREADS
 typedef struct shared {
     card_queue_t *q;
@@ -266,6 +313,7 @@ int main(void)
     test_mkdir();
     test_inline();
     test_full_and_drain();
+    test_job();
 #ifdef CARD_THREADS
     test_threads();
 #endif

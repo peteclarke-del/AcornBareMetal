@@ -14,6 +14,17 @@ static void run_job(card_queue_t *q, card_entry_t *e)
     int ok = 1;
 
     e->why[0] = 0;
+    if (e->job) {
+        if (e->job(e->ctx, e->why) != 0) {
+            if (!e->why[0]) {
+                strcpy(e->why, "card job failed");
+            }
+            e->ok = 0;
+        } else {
+            e->ok = 1;
+        }
+        return;
+    }
     if (e->mkdir_first) {
         char dir[CARD_PATH_MAX];
         const char *slash = NULL;
@@ -77,13 +88,17 @@ static void write_inline(card_queue_t *q, const char *path, const void *data, si
     }
 }
 
+/* The newest write of path, if it has not started. A job of the same name
+ * queued after it keeps a newer write from moving ahead of the job. */
 static card_entry_t *find_queued(card_queue_t *q, const char *path)
 {
-    for (uint32_t i = LOAD(&q->done_idx); i != q->put_idx; i++) {
-        card_entry_t *e = &q->e[i % CARD_QUEUE_DEPTH];
-        if (LOAD(&e->state) == E_QUEUED && strcmp(e->path, path) == 0) {
-            return e;
+    for (uint32_t i = q->put_idx; i != LOAD(&q->done_idx); i--) {
+        card_entry_t *e = &q->e[(i - 1) % CARD_QUEUE_DEPTH];
+
+        if (strcmp(e->path, path) != 0) {
+            continue;
         }
+        return !e->job && LOAD(&e->state) == E_QUEUED ? e : NULL;
     }
     return NULL;
 }
@@ -148,6 +163,8 @@ int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t l
     e->data = copy;
     e->len = len;
     e->mkdir_first = mkdir_first;
+    e->job = NULL;
+    e->ctx = NULL;
     e->done = done;
     e->user = user;
     e->ok = 0;
@@ -237,4 +254,49 @@ int card_queue_worker(card_queue_t *q)
     STORE(&q->run_idx, q->run_idx + 1);
     STORE(&e->state, E_DONE);
     return 1;
+}
+
+int card_queue_put_job(card_queue_t *q, const char *name, card_job_fn job, void *ctx,
+                       card_done_fn done, void *user)
+{
+    card_entry_t *e;
+
+    if (!q || !name || !*name || strlen(name) >= CARD_PATH_MAX || !job) {
+        return -1;
+    }
+    if (q->async) {
+        card_queue_poll(q);
+    }
+    if (!q->async || q->put_idx - LOAD(&q->done_idx) >= CARD_QUEUE_DEPTH) {
+        card_entry_t j;
+
+        if (q->async && card_queue_busy(q, name)) {
+            card_queue_drain(q, 0);
+        }
+        memset(&j, 0, sizeof j);
+        j.job = job;
+        j.ctx = ctx;
+        run_job(q, &j);
+        if (done) {
+            done(user, j.ok, j.why);
+        }
+        return 0;
+    }
+    e = &q->e[q->put_idx % CARD_QUEUE_DEPTH];
+    memset(e->path, 0, sizeof e->path);
+    strncpy(e->path, name, CARD_PATH_MAX - 1);
+    e->data = NULL;
+    e->len = 0;
+    e->mkdir_first = 0;
+    e->job = job;
+    e->ctx = ctx;
+    e->done = done;
+    e->user = user;
+    e->ok = 0;
+    STORE(&e->state, E_QUEUED);
+    STORE(&q->put_idx, q->put_idx + 1);
+    if (q->io.wake) {
+        q->io.wake(q->io.ctx);
+    }
+    return 0;
 }
