@@ -60,9 +60,30 @@ static void test_rtc(void)
     bbc_machine_destroy(m);
 }
 
+/* The control port's view of the clock. */
+static void test_rtc_api(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    unsigned f[6] = { 2024, 12, 31, 23, 59, 58 };
+    unsigned g[6];
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    CHECK(bbc_machine_rtc_get(m, g) == -1 && bbc_machine_rtc_set(m, f) == -1);
+    bbc_machine_set_model(m, BBC_MODEL_MASTER128);
+    CHECK(bbc_machine_rtc_set(m, f) == 0);
+    m->cycles += 3u * BBC_RTC_CYCLES_PER_SECOND;
+    CHECK(bbc_machine_rtc_get(m, g) == 0);
+    CHECK(g[0] == 2025 && g[1] == 1 && g[2] == 1 && g[3] == 0 && g[4] == 0 &&
+          g[5] == 1);
+    f[1] = 13;
+    CHECK(bbc_machine_rtc_set(m, f) == -1);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
     test_rtc();
+    test_rtc_api();
     if (failures != 0)
     {
         printf("bbc chip test: %d failure(s)\n", failures);

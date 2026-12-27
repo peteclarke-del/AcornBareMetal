@@ -71,6 +71,30 @@ void bbc_rtc_set_time(bbc_machine_t *m, unsigned year, unsigned month,
     bbc_rtc_clock_start(&m->rtc_clock, m->cycles);
 }
 
+int bbc_machine_rtc_get(bbc_machine_t *m, unsigned f[6])
+{
+    if (m == NULL || m->model != BBC_MODEL_MASTER128)
+    {
+        return -1;
+    }
+    bbc_rtc_run(m);
+    bbc_rtc_clock_get(m->rtc, &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]);
+    f[0] += 2000u;
+    return 0;
+}
+
+int bbc_machine_rtc_set(bbc_machine_t *m, const unsigned f[6])
+{
+    if (m == NULL || m->model != BBC_MODEL_MASTER128 || f[0] < 2000u ||
+        f[0] > 2099u || f[1] < 1u || f[1] > 12u || f[2] < 1u || f[2] > 31u ||
+        f[3] > 23u || f[4] > 59u || f[5] > 59u)
+    {
+        return -1;
+    }
+    bbc_rtc_set_time(m, f[0] - 2000u, f[1], f[2], f[3], f[4], f[5]);
+    return 0;
+}
+
 /* Battery-backed configuration bytes of a Master 128 with MOS 3.20. They
  * sit in the MC146818 RAM from register &0E and are read and written by
  * *CONFIGURE and OSBYTE &A1/&A2. MOS 3.20 has no default table: its R-reset

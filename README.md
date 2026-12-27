@@ -28,6 +28,7 @@ on real hardware; see [Supported boards](#supported-boards).
 | Printer, user port, RS423 | yes | yes | yes | printer through the Plus 1 |
 | Tube second processor | 65C02, Z80, 6809, ARM2; needs a DFS ROM with the host code | the same | the same and 65C102, 80186; internal or external | 65C02, Z80, 6809, ARM2, with the AP5 and a Plus 1 ROM that has the host code |
 | Analogue port | uPD7002 ADC at &FEC0, two sticks, fire on PB4 and PB5 | the same | ADC at &FE18 | Plus 1 ADC; First Byte interface at &FCC0 |
+| Clock and CMOS | none | none | MC146818 clock running from machine time (set with `rtc set` on the control port), CMOS RAM | none |
 | 1 MHz bus | JIM RAM, BeebSID, Music 5000, ADFS hard disc | the same | the same | the same, behind the AP5 |
 
 Common to all four:

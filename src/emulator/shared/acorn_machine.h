@@ -118,6 +118,12 @@ tube_t *acorn_machine_tube(const acorn_machine_t *machine);
 void acorn_machine_set_stick(acorn_machine_t *machine, int port,
                              const joy_stick_t *stick);
 
+/* The real time clock of a machine that has one (the Master 128): f is year
+ * (2000 to 2099), month, day, hour, minute, second. -1 if there is none, or
+ * for out of range fields when setting. */
+int acorn_machine_rtc_get(acorn_machine_t *machine, unsigned f[6]);
+int acorn_machine_rtc_set(acorn_machine_t *machine, const unsigned f[6]);
+
 /* Fits the 1 MHz bus. The machine owns it once this returns 0; the
  * Electron does not take one yet and returns -1, leaving it with the caller. */
 int acorn_machine_set_bus(acorn_machine_t *machine, bus1m_t *bus);

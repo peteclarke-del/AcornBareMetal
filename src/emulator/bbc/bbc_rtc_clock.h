@@ -44,4 +44,9 @@ void bbc_rtc_clock_set(uint8_t *regs, unsigned year, unsigned month,
                        unsigned day, unsigned hour, unsigned minute,
                        unsigned second);
 
+/* The time as set by bbc_rtc_clock_set, decoded from the registers. */
+void bbc_rtc_clock_get(const uint8_t *regs, unsigned *year, unsigned *month,
+                       unsigned *day, unsigned *hour, unsigned *minute,
+                       unsigned *second);
+
 #endif

@@ -429,6 +429,70 @@ static int cmd_joy(ctl_proto_t *p, int argc, char **argv)
                      : ctl_reply_ok(p);
 }
 
+/* Split text at sep into n decimal fields. */
+static int parse_fields(const char *text, char sep, unsigned *out, int n)
+{
+    int i;
+
+    for (i = 0; i < n; i++)
+    {
+        uint32_t v = 0;
+        int digits = 0;
+
+        for (; *text >= '0' && *text <= '9'; text++, digits++)
+        {
+            v = v * 10u + (uint32_t)(*text - '0');
+            if (v > 9999u)
+            {
+                return -1;
+            }
+        }
+        if (digits == 0)
+        {
+            return -1;
+        }
+        out[i] = v;
+        if (i + 1 < n)
+        {
+            if (*text != sep)
+            {
+                return -1;
+            }
+            text++;
+        }
+    }
+    return *text == '\0' ? 0 : -1;
+}
+
+/* rtc, or rtc set YYYY-MM-DD HH:MM:SS. */
+static int cmd_rtc(ctl_proto_t *p, int argc, char **argv)
+{
+    unsigned f[6];
+    int err;
+
+    if (argc == 4 && ctl_streq(argv[1], "set"))
+    {
+        if (parse_fields(argv[2], '-', f, 3) != 0 ||
+            parse_fields(argv[3], ':', f + 3, 3) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "rtc set YYYY-MM-DD HH:MM:SS");
+        }
+        err = p->ops->rtc_set == NULL ? CTL_E_NO_MACHINE
+                                      : p->ops->rtc_set(p->user, f);
+        return err != 0 ? ctl_reply_err(p, err, "no clock or date out of range")
+                        : ctl_reply_ok(p);
+    }
+    if (argc != 1)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "rtc [set YYYY-MM-DD HH:MM:SS]");
+    }
+    err = p->ops->rtc_get == NULL ? CTL_E_NO_MACHINE
+                                  : p->ops->rtc_get(p->user, f);
+    return err != 0 ? ctl_reply_err(p, err, "no clock")
+                    : ctl_reply(p, "ok date=%04u-%02u-%02u time=%02u:%02u:%02u",
+                                f[0], f[1], f[2], f[3], f[4], f[5]);
+}
+
 static int cmd_key(ctl_proto_t *p, int argc, char **argv)
 {
     uint32_t code;
@@ -554,4 +618,5 @@ const ctl_command_t ctl_machine_commands[] = {
     {"watch", cmd_watch, 0},   {"watched", cmd_watched, 0},
     {"key", cmd_key, 0},       {"shot", cmd_shot, 0},
     {"joy", cmd_joy, 0},
+    {"rtc", cmd_rtc, 0},
     {NULL, NULL, 0}};

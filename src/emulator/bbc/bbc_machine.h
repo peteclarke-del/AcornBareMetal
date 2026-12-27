@@ -80,6 +80,10 @@ void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal);
  * button on system VIA PB4 or PB5. Fire 2 has no pin on the BBC. */
 void bbc_machine_set_stick(bbc_machine_t *machine, int port,
                            const joy_stick_t *stick);
+/* The Master 128 clock: year is 2000 to 2099. Both return -1 on a machine
+ * without one. */
+int bbc_machine_rtc_get(bbc_machine_t *machine, unsigned f[6]);
+int bbc_machine_rtc_set(bbc_machine_t *machine, const unsigned f[6]);
 tube_t *bbc_machine_tube(const bbc_machine_t *machine);
 
 /* The machine takes the bus and destroys it (and any bus it replaces). */

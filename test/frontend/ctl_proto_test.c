@@ -116,6 +116,26 @@ static int m_key(void *user, const char *name, int down)
     return 0;
 }
 
+static unsigned rtc_time[6] = {2000, 1, 1, 0, 0, 0};
+
+static int m_rtc_get(void *user, unsigned f[6])
+{
+    (void)user;
+    memcpy(f, rtc_time, sizeof rtc_time);
+    return 0;
+}
+
+static int m_rtc_set(void *user, const unsigned f[6])
+{
+    (void)user;
+    if (f[0] < 2000u || f[0] > 2099u)
+    {
+        return CTL_E_UNSUPPORTED;
+    }
+    memcpy(rtc_time, f, sizeof rtc_time);
+    return 0;
+}
+
 static int joy_port = -1, joy_release;
 static joy_stick_t joy_stick;
 
@@ -358,6 +378,8 @@ static const ctl_ops_t ops = {.media = &media_ops,
                               .poke = m_poke,
                               .key = m_key,
                               .joy = m_joy,
+                              .rtc_get = m_rtc_get,
+                              .rtc_set = m_rtc_set,
                               .watch_set = m_watch_set,
                               .watched = m_watched,
                               .shot = m_shot};
@@ -858,6 +880,15 @@ static void test_elkulator(void)
     CHECK(strncmp(talk(&p, "joy 1 32768 0 0\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "joy 1 0 0 4\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "joy 1 0 0\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "rtc\n"),
+                 "ok date=2000-01-01 time=00:00:00\n") == 0);
+    CHECK(strcmp(talk(&p, "rtc set 2024-12-31 23:59:58\n"), "ok\n") == 0);
+    CHECK(rtc_time[0] == 2024 && rtc_time[1] == 12 && rtc_time[2] == 31 &&
+          rtc_time[3] == 23 && rtc_time[4] == 59 && rtc_time[5] == 58);
+    CHECK(strncmp(talk(&p, "rtc set 1999-01-01 00:00:00\n"), "err 13", 6) == 0);
+    CHECK(strncmp(talk(&p, "rtc set 2024-12 23:59:58\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "rtc set 2024-12-31 23:59\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "rtc now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "shot /shots/a.bmp\n"), "ok\n") == 0);
     CHECK(strcmp(shot_path, "/shots/a.bmp") == 0);
     CHECK(strcmp(talk(&p, "status\n"),

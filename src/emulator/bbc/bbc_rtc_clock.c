@@ -254,3 +254,26 @@ void bbc_rtc_clock_set(uint8_t *regs, unsigned year, unsigned month,
     regs[R_MONTH] = encode(regs, month);
     regs[R_YEAR] = encode(regs, year);
 }
+
+void bbc_rtc_clock_get(const uint8_t *regs, unsigned *year, unsigned *month,
+                       unsigned *day, unsigned *hour, unsigned *minute,
+                       unsigned *second)
+{
+    unsigned h;
+
+    *second = decode(regs, regs[R_SEC]);
+    *minute = decode(regs, regs[R_MIN]);
+    if ((regs[R_B] & B_24H) != 0u)
+    {
+        h = decode(regs, regs[R_HOUR]);
+    }
+    else
+    {
+        h = decode(regs, regs[R_HOUR] & 0x7Fu) % 12u +
+            ((regs[R_HOUR] & 0x80u) != 0u ? 12u : 0u);
+    }
+    *hour = h;
+    *day = decode(regs, regs[R_DOM]);
+    *month = decode(regs, regs[R_MONTH]);
+    *year = decode(regs, regs[R_YEAR]);
+}

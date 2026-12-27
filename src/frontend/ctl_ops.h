@@ -257,6 +257,10 @@ typedef struct ctl_ops
     /* Drive joystick port 0 or 1 with a stick, or with release set give the
      * port back to its configured source. */
     int (*joy)(void *user, int port, int release, const joy_stick_t *stick);
+    /* The clock: f is year, month, day, hour, minute, second. Fails on a
+     * machine without one. */
+    int (*rtc_get)(void *user, unsigned f[6]);
+    int (*rtc_set)(void *user, const unsigned f[6]);
     /* The Elkulator watch: replace every watch with one over addr, len bytes;
      * rom counts only writes made by code at &8000 and above. */
     int (*watch_set)(void *user, uint16_t addr, uint16_t len, int rom);
