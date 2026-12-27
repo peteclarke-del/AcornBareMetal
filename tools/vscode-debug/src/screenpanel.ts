@@ -4,6 +4,7 @@ import * as crypto from "node:crypto";
 import * as vscode from "vscode";
 
 import { Client } from "./client.js";
+import { KeyPress } from "./keymap.js";
 import { ScreenFeed, screenText } from "./screen.js";
 
 /** Opens a connection to the current target. */
@@ -14,6 +15,8 @@ export class ScreenPanel {
   private static current: ScreenPanel | undefined;
   private readonly feed: ScreenFeed;
   private readonly panel: vscode.WebviewPanel;
+  private input: Client | undefined;
+  private readonly keys: KeyPress;
 
   private constructor(connect: Connector) {
     this.panel = vscode.window.createWebviewPanel(
@@ -23,6 +26,15 @@ export class ScreenPanel {
       { enableScripts: true, retainContextWhenHidden: true },
     );
     this.panel.webview.html = html();
+    // Keys go over a connection of their own, so they never wait for a picture.
+    this.keys = new KeyPress((line) => void this.sendKey(connect, line));
+    this.panel.webview.onDidReceiveMessage((m: { type: string; code?: string; down?: boolean }) => {
+      if (m.type === "key" && m.code !== undefined) {
+        this.keys.event(m.code, m.down === true);
+      } else if (m.type === "release") {
+        this.keys.releaseAll();
+      }
+    });
     this.feed = new ScreenFeed({
       connect,
       intervalMs: intervalMs(),
@@ -51,10 +63,21 @@ export class ScreenPanel {
     });
     this.panel.onDidDispose(() => {
       watch.dispose();
+      this.input?.close();
       this.feed.stop();
       ScreenPanel.current = undefined;
     });
     this.feed.start();
+  }
+
+  private async sendKey(connect: Connector, line: string): Promise<void> {
+    try {
+      this.input ??= await connect();
+      await this.input.command(line);
+    } catch {
+      this.input?.close();
+      this.input = undefined;
+    }
   }
 
   static show(connect: Connector): void {
@@ -104,16 +127,30 @@ function html(): string {
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
 <style nonce="${nonce}">
+  label { margin-right: 12px; }
   body { margin: 0; padding: 0; background: #000; color: #ccc; font: 12px sans-serif; }
   #bar { padding: 2px 8px; background: #222; }
   #shot { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 </style></head>
 <body>
-<div id="bar"><span id="info">Waiting for the first picture...</span></div>
+<div id="bar"><label><input type="checkbox" id="keys"> Send keys to the machine</label>
+  <span id="info">Waiting for the first picture...</span></div>
 <img id="shot" alt="Emulated screen">
 <script nonce="${nonce}">
+  const vscode = acquireVsCodeApi();
   const info = document.getElementById("info");
+  const keys = document.getElementById("keys");
   const shot = document.getElementById("shot");
+  for (const down of [true, false]) {
+    window.addEventListener(down ? "keydown" : "keyup", (event) => {
+      if (keys.checked) {
+        event.preventDefault();
+        vscode.postMessage({ type: "key", code: event.code, down });
+      }
+    });
+  }
+  window.addEventListener("blur", () => vscode.postMessage({ type: "release" }));
+  keys.addEventListener("change", () => vscode.postMessage({ type: "release" }));
   window.addEventListener("message", (event) => {
     const m = event.data;
     if (m.type === "frame") {

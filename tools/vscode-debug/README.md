@@ -124,7 +124,10 @@ never queues behind a debugger command. It refreshes `acornPi.screenFps`
 times a second (default 4, 1 to 10); the next picture is requested only after
 the last one has arrived, so a slow link lowers the rate instead of piling up
 work on the Pi. A paused machine whose picture has not changed is not
-captured again, and a hidden panel stops. Acorn: Copy screen text puts the
+captured again, and a hidden panel stops. Tick "Send keys to the machine" in
+the panel header and the keyboard goes to the machine while the panel has
+focus; it is off by default so typing in an editor never reaches the emulator.
+Held keys are released when the panel loses focus. Acorn: Copy screen text puts the
 `screen text` characters on the clipboard, and Acorn: Save screenshot writes a
 PNG. These need a target that reports the `screen` capability.
 
