@@ -633,6 +633,7 @@ static uint8_t *s_nv_saved;
 static size_t s_nv_cap;
 static size_t s_nv_size;
 static unsigned s_nv_poll;
+static int s_nv_failed; /* the last save did not reach the card */
 
 /* Take the machine's banks as already saved. The buffers are sized to the
  * banks fitted: an AQR alone holds 256K. */
@@ -644,6 +645,7 @@ static void nvram_rebase(void)
 
     s_nv_size = 0;
     s_nv_poll = 0;
+    s_nv_failed = 0;
     if (need > s_nv_cap) {
         free(s_nv_now);
         free(s_nv_saved);
@@ -660,8 +662,21 @@ static void nvram_rebase(void)
     }
 }
 
-/* Write the banks if they changed. A failed save is tried again at the next
- * poll. */
+static void nvram_saved(void *, int ok, const char *why)
+{
+    if (ok == CARD_SUPERSEDED) {
+        return;
+    }
+    if (ok) {
+        log_notice(BBC_NOTICE_DISC, "live: battery-backed RAM saved");
+    } else {
+        s_nv_failed = 1;
+        log_notice(BBC_NOTICE_ERROR, "live: battery-backed RAM not saved: %s", why);
+    }
+}
+
+/* Queue a write of the banks if they changed. A failed save is tried again
+ * at the next poll. */
 static int flush_nvram(void)
 {
     char path[BBC_CONFIG_PATH_MAX];
@@ -670,19 +685,16 @@ static int flush_nvram(void)
         acorn_machine_nv_read(s_machine, s_nv_now, s_nv_cap) != s_nv_size) {
         return 0;
     }
-    if (memcmp(s_nv_now, s_nv_saved, s_nv_size) == 0) {
+    if (!s_nv_failed && memcmp(s_nv_now, s_nv_saved, s_nv_size) == 0) {
         return 0;
     }
-    (void)bbc_circle_make_dir("nvram");
     bbc_config_nvram_path(s_config.machine, acorn_machine_nv_banks(s_machine),
                           s_nv_size, path, sizeof(path));
-    if (bbc_circle_replace_file(path, s_nv_now, s_nv_size) != 0) {
-        log_notice(BBC_NOTICE_ERROR, "live: %s not saved: %s", path,
-                   bbc_circle_card_error());
-        return -1;
-    }
+    /* Taken as saved now; a failed write is reported later and marks the
+     * banks changed again. */
     memcpy(s_nv_saved, s_nv_now, s_nv_size);
-    log_notice(BBC_NOTICE_DISC, "live: %s saved", path);
+    s_nv_failed = 0;
+    (void)card_queue_put(&s_cq, path, s_nv_now, s_nv_size, 1, nvram_saved, nullptr);
     return 0;
 }
 
@@ -3360,6 +3372,13 @@ static void drain_remote(void)
     }
 }
 
+static void rom_index_saved(void *, int ok, const char *why)
+{
+    if (ok == 0) {
+        log_notice(BBC_NOTICE_ERROR, "menu: could not write the ROM index: %s", why);
+    }
+}
+
 /* The menu found ROMs its index did not hold: keep the index on the card. */
 static void write_rom_index(void)
 {
@@ -3370,10 +3389,7 @@ static void write_rom_index(void)
     if (text == nullptr) {
         return;
     }
-    if (bbc_circle_replace_file(path, text, len) != 0) {
-        log_notice(BBC_NOTICE_ERROR, "menu: could not write %s: %s", path,
-                   bbc_circle_card_error());
-    }
+    (void)card_queue_put(&s_cq, path, text, len, 0, rom_index_saved, nullptr);
     free(text);
 }
 
