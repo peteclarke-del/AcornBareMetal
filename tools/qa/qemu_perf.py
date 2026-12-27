@@ -202,8 +202,8 @@ TRANSFER_MARGIN = 5.0
 # Allowed growth of a run with the status bar over the same run without it,
 # in percent. Measured growth is 0.07 % idle and 1.6 % while a disc loads;
 # each margin is under twice that, so a doubled cost fails.
-BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 2.5,
-               "disc-bar-activity": 2.5}
+BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 1.0,
+               "disc-bar-activity": 1.0}
 # Runs judged against the same program without the debugger armed.
 ARMED_PAIRS = {"basic4-bp": "basic4-loop", "basic4-step": "basic4-loop",
                "basic4-dense-bp": "basic4-dense",

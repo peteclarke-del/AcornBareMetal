@@ -1408,7 +1408,7 @@ that cost nothing are never held back.
 | Whole number | 5.4M | 2.38M measured at 720p (MODE 7), x2.25 |
 | Scanlines, light or strong | 1.0M | 0.24M measured at 720p (MODE 2), x4 |
 | Stretch with scanlines | the sum | stretch dims no extra rows at 720p |
-| Status bar, on or on activity | 0.54M | 0.24M measured at 720p (disc loop, `disc-bar-on`), x2.25; idle it adds 4k (`mode7-bar-on`) |
+| Status bar, on or on activity | 0.08M | 34k measured at 720p (disc loop, `disc-bar-on`), x2.25; idle it adds 1k (`mode7-bar-on`) |
 
 The IPC figures are assumptions: only a Pi 4 and a Pi 500 are available to
 test. The 1080p scaling is not measured either, since QEMU draws at 720p.

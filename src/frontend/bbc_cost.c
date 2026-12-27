@@ -19,13 +19,13 @@ static const unsigned k_scanlines_k[BBC_SCANLINES_COUNT] = {
     1000u,
 };
 
-/* Status bar: measured at 720p in a disc loop with the bar on, +0.24M a
- * field (a row redrawn when a light changes; idle it is +4k), scaled by 2.25
- * for 1080p. The same for the bar on activity. */
+/* Status bar: measured at 720p in a disc loop with the bar on, +34k a
+ * field (only the items that changed are redrawn; idle it is +1k), scaled by
+ * 2.25 for 1080p. The same for the bar on activity. */
 static const unsigned k_statusbar_k[BBC_STATUSBAR_COUNT] = {
     0u,
-    540u, /* on */
-    540u, /* only on activity */
+    80u, /* on */
+    80u, /* only on activity */
 };
 
 unsigned bbc_cost_picture_k(bbc_picture_t picture)
