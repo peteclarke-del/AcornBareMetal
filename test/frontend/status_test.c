@@ -352,10 +352,11 @@ static void test_items_right(void)
     CHECK(it.item[it.count - 7].attr == BBC_STATUS_ATTR_DIM);
     CHECK(find(&it, "VNC")->led == BBC_LED_GREEN);
     CHECK(find(&it, "CTL")->led == BBC_LED_GREEN);
-    /* No speed reading yet: no speed or rate items. */
+    /* No speed reading yet: the legends stay, with dashes for the figures. */
     live.speed_pct = 0;
     (void)bbc_status_update(&s, &m, &live, 200);
     bbc_status_items(&s.view, 240, &it);
+    CHECK(find(&it, "SPD ---%") != NULL && find(&it, "--.- fps") != NULL);
     CHECK(find(&it, "SPD 0%") == NULL && find(&it, "0.0 fps") == NULL);
 }
 

@@ -346,18 +346,31 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
             c->item.attr = BBC_STATUS_ATTR_WARN;
         }
     }
+    /* No rate is known for the first second or while paused: show dashes so
+     * the legends stay in place. */
     if (l->speed_pct != 0u)
     {
         bbc_snprintf(text, sizeof text, "SPD %u%%", (unsigned)l->speed_pct);
-        c = add(cs, BBC_ITEM_TEXT, RANK_SPEED, 1, text);
-        if (c != NULL && l->late != 0)
-        {
-            c->item.attr = BBC_STATUS_ATTR_WARN;
-        }
+    }
+    else
+    {
+        bbc_snprintf(text, sizeof text, "SPD ---%%");
+    }
+    c = add(cs, BBC_ITEM_TEXT, RANK_SPEED, 1, text);
+    if (c != NULL && l->late != 0)
+    {
+        c->item.attr = BBC_STATUS_ATTR_WARN;
+    }
+    if (l->speed_pct != 0u)
+    {
         bbc_snprintf(text, sizeof text, "%u.%u fps", (unsigned)(l->fps_x10 / 10u),
                      (unsigned)(l->fps_x10 % 10u));
-        add(cs, BBC_ITEM_TEXT, RANK_FPS, 1, text);
     }
+    else
+    {
+        bbc_snprintf(text, sizeof text, "--.- fps");
+    }
+    add(cs, BBC_ITEM_TEXT, RANK_FPS, 1, text);
 }
 
 /* Cells a group takes, with its gaps. */
