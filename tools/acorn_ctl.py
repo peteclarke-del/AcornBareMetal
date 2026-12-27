@@ -119,6 +119,11 @@ class Client:
         self.sock.sendall(line.encode("latin-1") + b"\n")
         return self._check(self.line())
 
+    def ask(self, line: str) -> str:
+        """Send one line and return the raw reply, an `err N text` included."""
+        self.sock.sendall(line.encode("latin-1") + b"\n")
+        return self.line()
+
     def request(self, *words: str) -> tuple[str, bytes | None]:
         """Send a command: its one-line reply, and the payload when that reply is `data N`."""
         head = self.command(*words)

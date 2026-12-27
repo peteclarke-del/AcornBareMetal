@@ -40,8 +40,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
+import acorn_ctl  # noqa: E402
 import fat_image  # noqa: E402
 import make_mmb  # noqa: E402
+import qemu_common  # noqa: E402
 import qemu_ctl  # noqa: E402
 import qemu_vnc  # noqa: E402
 
@@ -398,33 +400,33 @@ def colours(path: pathlib.Path) -> int:
 
 def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
     card = scratch / "card.img"
-    command = [sys.executable, str(ROOT / "tools" / "make_sd.py"),
-               "--output", str(card)]
+    args: tuple[str, ...] = ()
+    files: list[tuple[pathlib.Path, str]] = []
     if scenario.program is not None:
         disc = scratch / "perf.ssd"
         disc.write_bytes(boot_disc(scenario.program))
-        command += ["--drive0", str(disc)]
-    config = scratch / "acorn.ini"
+        args = ("--drive0", str(disc))
     machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
     # The file replaces the configuration make_sd would write for the disc.
     drive = ("drive0 = DRIVE0.SSD\n"
              if scenario.program is not None else "")
     # QEMU has no network: its notice must not land in a measured window.
     # The bar is on by default; a scenario that measures it turns it on.
-    config.write_text(machine + drive + "notice.network = log\n"
-                      "statusbar = off\n" + scenario.settings)
-    command += ["--file", f"{config}=config/acorn.ini"]
+    config = (machine + drive + "notice.network = log\nstatusbar = off\n"
+              + scenario.settings)
     index = json.loads((ROOT / "build" / "asset-index.json").read_text())
     for asset, card_name in scenario.assets:
         entry = index["assets"].get(asset)
         if entry is None or not (ROOT / entry["path"]).is_file():
             raise Skipped(f"no {asset} in the asset index")
-        command += ["--file", f"{ROOT / entry['path']}={card_name}"]
+        files.append((ROOT / entry["path"], card_name))
     if scenario.client == "get":
         blob = scratch / "blob.bin"
         blob.write_bytes(bytes((i * 7 + 1) & 0xFF for i in range(BLOB_SIZE)))
-        command += ["--file", f"{blob}=BLOB.BIN"]
-    subprocess.run(command, check=True, stdout=subprocess.DEVNULL, cwd=ROOT)
+        files.append((blob, "BLOB.BIN"))
+    qemu_common.make_card(card, scratch, config=config,
+                          config_name="config/acorn.ini", files=tuple(files),
+                          args=args, quiet=True)
     rom = SYSTEM_ROMS.get(scenario.machine or "")
     if rom is not None:
         volume = fat_image.FatVolume(card)
@@ -515,8 +517,8 @@ class Client:
 
     def try_connect(self) -> bool:
         try:
-            ctl = qemu_ctl.Ctl(self.port, timeout=5.0)
-            if ctl.login(CONTROL_PASSWORD) != "ok":
+            ctl = acorn_ctl.Client("127.0.0.1", self.port, timeout=5.0)
+            if qemu_ctl.login(ctl, CONTROL_PASSWORD) != "ok":
                 ctl.close()
                 return False
         except (OSError, EOFError):

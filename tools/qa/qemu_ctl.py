@@ -16,10 +16,8 @@ Usage: tools/qa/qemu_ctl.py [--headless]
 from __future__ import annotations
 
 import argparse
-import hmac
 import os
 import pathlib
-import socket
 import subprocess
 import sys
 import tempfile
@@ -27,8 +25,11 @@ import time
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
+import acorn_ctl  # noqa: E402
+import qemu_common  # noqa: E402
 import qemu_vnc  # noqa: E402
 import run  # noqa: E402
 
@@ -39,54 +40,22 @@ BOOT_DISC = "dfs_boot_opt3_80t_disc"
 BOOT_MARKER = "AUTOBOOT-OK"
 
 
-class Ctl:
-    """A bare client for the line protocol."""
-
-    def __init__(self, port: int, timeout: float = 60.0):
-        self.sock = socket.create_connection(("127.0.0.1", port),
-                                             timeout=timeout)
-        self.buf = b""
-
-    def line(self) -> str:
-        while b"\n" not in self.buf:
-            data = self.sock.recv(4096)
-            if not data:
-                raise EOFError("connection closed")
-            self.buf += data
-        text, self.buf = self.buf.split(b"\n", 1)
-        return text.decode()
-
-    def exact(self, size: int) -> bytes:
-        while len(self.buf) < size:
-            data = self.sock.recv(65536)
-            if not data:
-                raise EOFError("connection closed")
-            self.buf += data
-        out, self.buf = self.buf[:size], self.buf[size:]
-        return out
-
-    def ask(self, command: str) -> str:
-        self.sock.sendall(command.encode() + b"\n")
-        return self.line()
-
-    def login(self, password: str) -> str:
-        nonce = dict(f.split("=", 1) for f in self.ask("hello").split()
-                     if "=" in f)["nonce"]
-        mac = hmac.new(password.encode(), nonce.encode(), "sha256")
-        return self.ask("auth " + mac.hexdigest())
-
-    def close(self) -> None:
-        self.sock.close()
+def login(ctl: acorn_ctl.Client, password: str) -> str:
+    """Log in; the reply line, `err 11 ...` for a wrong password."""
+    try:
+        ctl.login(password)
+    except acorn_ctl.CtlError as error:
+        return f"err {error.code} {error.text}"
+    return "ok"
 
 
-def connect(port: int) -> Ctl:
+def connect(port: int, timeout: float = 60.0) -> acorn_ctl.Client:
     """Connect, retrying while the Pi's TCP stack still refuses."""
     deadline = time.monotonic() + 60
     while True:
         try:
-            ctl = Ctl(port)
-            ctl.sock.sendall(b"ping\n")
-            if ctl.line() == "ok":
+            ctl = acorn_ctl.Client("127.0.0.1", port, timeout=timeout)
+            if ctl.ask("ping") == "ok":
                 return ctl
         except (OSError, EOFError):
             if time.monotonic() > deadline:
@@ -100,14 +69,12 @@ def make_card(scratch: pathlib.Path) -> None:
     if disc is None:
         raise RuntimeError(f"no {BOOT_DISC} in the asset index; run make "
                            "fixtures")
-    config = scratch / "acorn.ini"
-    config.write_text("machine = modelb\nremote = off\ncontrol = on\nfan_pin = 4\n"
-                      f"control_password = {PASSWORD}\n"
-                      "statusbar = off\n"
-                      "drive0 = DRIVE0.SSD\nautoboot = on\n")
-    subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
-                    "--output", str(CARD), "--drive0", disc[0],
-                    "--file", f"{config}=CONFIG/ACORN.INI"], check=True)
+    qemu_common.make_card(
+        CARD, scratch, args=("--drive0", disc[0]),
+        config="machine = modelb\nremote = off\ncontrol = on\nfan_pin = 4\n"
+               f"control_password = {PASSWORD}\n"
+               "statusbar = off\n"
+               "drive0 = DRIVE0.SSD\nautoboot = on\n")
 
 
 def expect(what: str, ok: bool, got: str = "") -> None:
@@ -116,7 +83,7 @@ def expect(what: str, ok: bool, got: str = "") -> None:
     print(f"ok: {what}")
 
 
-def files(ctl: Ctl) -> None:
+def files(ctl: acorn_ctl.Client) -> None:
     data = bytes((i * 7 + 1) & 0xFF for i in range(20000))
     crc = "%08X" % (zlib.crc32(data) & 0xFFFFFFFF)
     expect("mkdir", ctl.ask("mkdir SCRATCH") == "ok")
@@ -137,7 +104,7 @@ def files(ctl: Ctl) -> None:
     expect("rmdir", ctl.ask("rmdir SCRATCH") == "ok")
 
 
-def speed(ctl: Ctl) -> dict[str, str]:
+def speed(ctl: acorn_ctl.Client) -> dict[str, str]:
     head = ctl.ask("speed")
     expect("speed header", head.startswith("data "), head)
     size = int(head.split()[1])
@@ -145,7 +112,7 @@ def speed(ctl: Ctl) -> dict[str, str]:
     return dict(f.split("=", 1) for f in text.split())
 
 
-def fast_forward(ctl: Ctl) -> None:
+def fast_forward(ctl: acorn_ctl.Client) -> None:
     """Fast forward runs more than 100% of real time and then stops.
 
     A host that cannot hold 50 Hz has no time to spare, so the check applies
@@ -180,7 +147,7 @@ def cli(port: int, *args: str) -> str:
     return done.stdout
 
 
-def image(ctl: Ctl, what: str) -> tuple[dict[str, str], bytes]:
+def image(ctl: acorn_ctl.Client, what: str) -> tuple[dict[str, str], bytes]:
     """One screen capture: the head's key=value words and the file."""
     head = ctl.ask(f"screen shot {what}")
     expect(f"screen shot {what}", head.startswith("data "), head)
@@ -190,7 +157,7 @@ def image(ctl: Ctl, what: str) -> tuple[dict[str, str], bytes]:
     return words, body
 
 
-def observe(ctl: Ctl) -> None:
+def observe(ctl: acorn_ctl.Client) -> None:
     """Health, build id and screen capture of the running kernel."""
     marker = b"ACORNBUILD:"
     kernel = (qemu_vnc.BUILD / "pi-phase0-qemu" / "kernel8.img").read_bytes()
@@ -214,7 +181,7 @@ def observe(ctl: Ctl) -> None:
     expect("a capture leaves the port working", ctl.ask("ping") == "ok")
 
 
-def data(ctl: Ctl, command: str) -> tuple[str, str]:
+def data(ctl: acorn_ctl.Client, command: str) -> tuple[str, str]:
     """A command that answers `data N ...`: its head and its payload."""
     head = ctl.ask(command)
     if not head.startswith("data "):
@@ -224,7 +191,7 @@ def data(ctl: Ctl, command: str) -> tuple[str, str]:
     return head, body.decode("latin-1")
 
 
-def tooling(ctl: Ctl) -> None:
+def tooling(ctl: acorn_ctl.Client) -> None:
     """Screen text, waits, the menu and settings of the running kernel."""
     expect("hello says whether firmware files are allowed",
            " firmware=" in ctl.ask("hello"))
@@ -339,7 +306,7 @@ def media(port: int, scratch: pathlib.Path) -> None:
     cli(port, "resume")
 
 
-def joystick(ctl: Ctl) -> None:
+def joystick(ctl: acorn_ctl.Client) -> None:
     """A stick given to the control port reads back through ADVAL."""
     expect("joy", ctl.ask("joy 1 32767 -32768 1") == "ok")
     expect("typing", ctl.ask("basic type PRINT ADVAL(1);\":\";ADVAL(2);\":\";ADVAL(0)AND3") == "ok")
@@ -378,7 +345,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
     machine.wait_for("control: listening", timeout=120)
 
     bad = connect(port)
-    reply = bad.login("wrong-password")
+    reply = login(bad, "wrong-password")
     expect("a wrong password is refused", reply.startswith("err 11"))
     try:
         shut = bad.ask("regs").startswith("err 11")
@@ -389,7 +356,7 @@ def drive(machine: qemu_vnc.Machine, port: int,
 
     ctl = connect(port)
     try:
-        expect("login", ctl.login(PASSWORD) == "ok")
+        expect("login", login(ctl, PASSWORD) == "ok")
         expect("events on", ctl.ask("events on") == "ok")
         text = ctl.ask("regs")
         expect("registers read", len(text.split()) == 5, text)

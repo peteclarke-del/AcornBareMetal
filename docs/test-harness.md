@@ -153,6 +153,13 @@ the machine takes USB keyboard input. QEMU's monitor `sendkey` and
 `screendump` commands drive and capture it for frame checks; `run_qemu.sh`
 opens the monitor on a Unix socket when `QEMU_MONITOR` names one.
 
+The QEMU scripts in `tools/qa/` (`qemu_menu`, `qemu_vnc`, `qemu_ctl`,
+`qemu_net`, `qemu_perf`) share `qemu_common.py`: `Machine` starts the image
+through `run_qemu.sh`, waits on the serial log, drives the monitor (`sendkey`,
+`screendump`) and stops the whole process tree; `make_card` builds the card
+from a configuration text, extra files and `make_sd.py` options. The control
+port checks use `acorn_ctl.Client`, the same client as the command line tools.
+
 `make elkulator-check` (`tools/qa/elkulator_check.py`) runs
 `synthetic_elk_ram_rom` in the test-control Elkulator build named by
 `ELKULATOR`, with `-ram 2 -rom 13`, on a private Xvfb display under the
