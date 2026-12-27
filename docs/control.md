@@ -344,3 +344,13 @@ port itself is a few scheduler tasks that sleep until a client sends
 something. `make qemu-perf` measures a logged-in idle client (no cost),
 armed breakpoints and watchpoints (about 5%) and a looping `get` of a large
 file (about 2% on average).
+
+A screen view takes `screen shot frame png` between fields, so the capture is
+a copy and the field loop is never held. `tools/qa/screen_load.py` compares
+the field rate of a running machine with and without a client taking pictures
+(`--connect HOST:PORT --password PW` for a Pi or QEMU). On the host server a
+picture takes about 40 ms (85 ms at worst), and four a second changed the
+field rate by less than the run-to-run noise (43.0 against 41.9 fields a
+second on a loaded host). The VS Code panel defaults to 4 pictures a second
+and takes no new picture while the machine is paused. The `hw`
+command reads registers without side effects and runs only when sent.
