@@ -462,6 +462,22 @@ static uint8_t user_port_pins(void *ctx, int port_b)
     return port_b != 0 ? user_port_b_pins(m, &m->uservia) : m->uservia.ora;
 }
 
+/* System VIA IRB: PB0-3 and any other output bit read the latch, the inputs
+ * the pins. PB4 and PB5 are the joystick fire buttons; PB6 and PB7 are the
+ * speech chip's lines, which float high with none fitted. */
+static uint8_t system_port_b_read(const bbc_machine_t *m, const via6522_t *v)
+{
+    uint8_t pins = (uint8_t)~m->fire_pb;
+
+    /* Without a system ROM (no-ROM stub mode) the register is a plain latch. */
+    if (m->system_rom_active == 0)
+    {
+        return via6522_pb7_merge(v, v->orb);
+    }
+    return via6522_pb7_merge(
+        v, (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb)));
+}
+
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                      int is_user)
 {
@@ -476,10 +492,7 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         }
         else
         {
-            value = via6522_pb7_merge(
-                v, m->system_rom_active != 0
-                       ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
-                       : v->orb);
+            value = system_port_b_read(m, v);
         }
         via6522_port_b_access(v, 0);
         break;
@@ -512,10 +525,7 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
         {
             return user_port_b_read(m, v);
         }
-        return via6522_pb7_merge(
-            v, m->system_rom_active != 0
-                   ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
-                   : v->orb);
+        return system_port_b_read(m, v);
     case 0x1:
     case 0xF:
         return v->ora;

@@ -383,7 +383,8 @@ conversion of 4 ms (8-bit) or 10 ms (12-bit; the times are the BBC user
 guide's and not checked on hardware), the status register shows busy,
 then complete with the top two result bits, and the system VIA's CB1 is high
 while busy and falls at the end. The machine checks one compare per cycle for
-the completion time. Fire 1 of each stick is system VIA PB4 and PB5. A USB
+the completion time. Fire 1 of each stick is system VIA PB4 and PB5. System VIA port B reads the latch for output bits and the pins for the
+inputs, so DDRB decides; PB6 and PB7 float high with no speech chip. A USB
 mouse does not use the ADC in AMX mode.
 
 The shift registers implement all eight modes, including the VIA-driven CB1

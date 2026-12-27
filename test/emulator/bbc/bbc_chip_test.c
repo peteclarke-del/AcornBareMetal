@@ -80,8 +80,36 @@ static void test_rtc_api(void)
     bbc_machine_destroy(m);
 }
 
+/* System VIA IRB: output bits read the latch and input bits the pins, so
+ * DDRB decides. PB4 and PB5 follow the fire buttons, PB6 and PB7 float high
+ * (BBC Microcomputer User Guide, system VIA; b-em sysvia.c). */
+static void test_system_port_b(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    via6522_t *v = &m->sysvia;
+    joy_stick_t stick;
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->system_rom_active = 1;
+    v->orb = 0x05;
+    v->ddrb = 0x0F;
+    CHECK(bbc_via_read(m, v, 0, 0) == 0xF5);
+    memset(&stick, 0, sizeof stick);
+    stick.buttons = JOY_FIRE1;
+    bbc_machine_set_stick(m, 0, &stick);
+    CHECK(bbc_via_read(m, v, 0, 0) == 0xE5);
+    v->orb = 0x00;
+    v->ddrb = 0xFF; /* every pin an output: the latch only */
+    CHECK(bbc_via_read(m, v, 0, 0) == 0x00);
+    v->ddrb = 0xC0;
+    v->orb = 0x80;
+    CHECK(bbc_via_read(m, v, 0, 0) == 0xAF);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_system_port_b();
     test_rtc();
     test_rtc_api();
     if (failures != 0)
