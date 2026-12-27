@@ -143,6 +143,24 @@ describe("debugging depth", { skip: !fs.existsSync(SERVER) }, () => {
     await dap.request("acornTrace", { action: "off" });
   });
 
+  it("profiles through the adapter", async () => {
+    await raw.command("poke 1000 A9 05 20 10 10 4C 05 10");
+    await raw.command("reg PC 1000");
+    await dap.request("acornProfile", { action: "on" });
+    for (let i = 0; i < 3; i++) {
+      await dap.request("stepIn", { threadId: 1, granularity: "instruction" });
+      await dap.event("stopped");
+    }
+    await dap.request("acornProfile", { action: "off" });
+    const got = await dap.request("acornProfile", { action: "get", count: 3 });
+    assert.equal(got.total, 3);
+    assert.equal(got.lines.length, 3);
+    assert.equal(got.sources.length, 3);
+    assert.match(got.lines[0], /^ *1 +33\.3%  1000  start/);
+    await dap.request("acornProfile", { action: "clear" });
+    assert.equal((await dap.request("acornProfile", { action: "get" })).total, 0);
+  });
+
   it("shows the stack with return addresses and tells the editor memory changed", async () => {
     await raw.command("poke 1000 A9 05 20 10 10 4C 05 10");
     await raw.command("reg PC 1000");

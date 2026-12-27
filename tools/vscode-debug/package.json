@@ -274,6 +274,26 @@
           "group": "navigation"
         },
         {
+          "command": "acornPi.profileOn",
+          "when": "view == acornPi.profile",
+          "group": "navigation"
+        },
+        {
+          "command": "acornPi.profileOff",
+          "when": "view == acornPi.profile",
+          "group": "navigation"
+        },
+        {
+          "command": "acornPi.profileClear",
+          "when": "view == acornPi.profile",
+          "group": "navigation"
+        },
+        {
+          "command": "acornPi.profileRefresh",
+          "when": "view == acornPi.profile",
+          "group": "navigation"
+        },
+        {
           "command": "acornPi.hardwareRefresh",
           "when": "view == acornPi.hardware",
           "group": "navigation"
@@ -351,6 +371,26 @@
       {
         "command": "acornPi.traceRefresh",
         "title": "Acorn: Refresh trace",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "acornPi.profileOn",
+        "title": "Acorn: Start profiling",
+        "icon": "$(play)"
+      },
+      {
+        "command": "acornPi.profileOff",
+        "title": "Acorn: Stop profiling",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "acornPi.profileClear",
+        "title": "Acorn: Clear profile",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "acornPi.profileRefresh",
+        "title": "Acorn: Refresh profile",
         "icon": "$(refresh)"
       },
       {
@@ -432,6 +472,11 @@
         {
           "id": "acornPi.trace",
           "name": "Acorn Trace",
+          "when": "debugType == 'acorn-pi'"
+        },
+        {
+          "id": "acornPi.profile",
+          "name": "Acorn Profile",
           "when": "debugType == 'acorn-pi'"
         },
         {

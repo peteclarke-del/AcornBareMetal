@@ -144,6 +144,12 @@ instructions executed, with their text, registers and flags, refreshed at each
 stop. Start tracing arms the slower debug loop on the target, so it is off until
 you ask and ends with the session.
 
+The Acorn Profile view lists the 32 most executed addresses with their share of
+all instructions counted, the nearest label and, when the symbols carry a line
+table, the source line, which a click opens. Start profiling counts every
+instruction until Stop profiling or the end of the session; Clear starts again.
+It needs a target that reports the `profile` capability.
+
 The Acorn Hardware view shows both VIAs, the CRTC, the video ULA and the paging
 state (ROM select, ACCCON, what each sideways slot holds), with the bit fields
 decoded. It refreshes at each stop and once a second while the machine runs,

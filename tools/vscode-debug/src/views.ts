@@ -4,6 +4,8 @@ import * as vscode from "vscode";
 export interface Row {
   label: string;
   description?: string;
+  /** Opens this source line when the row is clicked. */
+  source?: { file: string; line: number };
   children?: Row[];
 }
 
@@ -24,6 +26,16 @@ export class RowTree implements vscode.TreeDataProvider<Row> {
       row.children ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None,
     );
     item.description = row.description;
+    if (row.source) {
+      item.command = {
+        command: "vscode.open",
+        title: "Open source",
+        arguments: [
+          vscode.Uri.file(row.source.file),
+          { selection: new vscode.Range(row.source.line - 1, 0, row.source.line - 1, 0) },
+        ],
+      };
+    }
     return item;
   }
 

@@ -25,6 +25,7 @@ import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, watchCommand, workspaceName } from "./expr.js";
 import { parseHardware } from "./hardware.js";
 import { stackRows } from "./stack.js";
+import { profileLine, readProfile } from "./profile.js";
 import { armTrace, disarmTrace, readTrace, traceLine } from "./trace.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
@@ -303,6 +304,7 @@ export class AcornSession extends DebugSession {
   private args: AcornLaunchArguments | undefined;
   /** This session turned tracing on and has not turned it off. */
   private traceArmed = false;
+  private profileArmed = false;
 
   /** The reconnect loop owns the link; a try that fails part way must not start another loop. */
   private redialing = false;
@@ -1437,6 +1439,26 @@ export class AcornSession extends DebugSession {
         this.sendResponse(response);
         return;
       }
+      if (command === "acornProfile") {
+        const lacks = this.caps.missing("profile", "profile view");
+        if (lacks !== "") {
+          throw new Error(lacks);
+        }
+        const action = args?.action as string | undefined;
+        if (action === "on" || action === "off" || action === "clear") {
+          await this.client.command(`profile ${action}`);
+          this.profileArmed = action === "on" ? true : action === "off" ? false : this.profileArmed;
+        }
+        const profile =
+          action === "get" ? await readProfile(this.client, this.symbols, Math.min(Math.max(args?.count ?? 32, 1), 256)) : { total: 0, rows: [] };
+        response.body = {
+          total: profile.total,
+          lines: profile.rows.map((r) => profileLine(r, profile.total)),
+          sources: profile.rows.map((r) => (r.file ? { file: r.file, line: r.line } : null)),
+        };
+        this.sendResponse(response);
+        return;
+      }
       if (command === "acornHw") {
         const lacks = this.caps.missing("hw", "hardware register view");
         if (lacks !== "") {
@@ -1532,6 +1554,10 @@ export class AcornSession extends DebugSession {
       if (this.traceArmed) {
         this.traceArmed = false;
         await disarmTrace(this.client);
+      }
+      if (this.profileArmed) {
+        this.profileArmed = false;
+        await this.client.command("profile off");
       }
       if (this.paused) {
         this.foreignResume = false;

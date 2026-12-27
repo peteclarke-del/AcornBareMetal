@@ -10,6 +10,7 @@ import { SharedLink } from "./link.js";
 import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
 import { registerHardwareView } from "./hwview.js";
 import { registerMachineView } from "./machineview.js";
+import { registerProfileView } from "./profileview.js";
 import { registerTraceView } from "./traceview.js";
 import { PasswordPrompt, PasswordTarget, configPasswordKey, resolvePassword, resolveVerified, secretKey } from "./password.js";
 
@@ -187,6 +188,7 @@ async function forgetPassword(): Promise<void> {
 export function activate(context: vscode.ExtensionContext): void {
   secrets = context.secrets;
   registerTraceView(context);
+  registerProfileView(context);
   registerHardwareView(context);
   registerMachineView(context, withClient);
   context.subscriptions.push(
