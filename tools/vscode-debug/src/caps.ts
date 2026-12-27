@@ -1,4 +1,4 @@
-import { fields } from "./client.js";
+import { Client, fields } from "./client.js";
 
 /** What the target says it can do, from the `hello` reply. */
 export class Capabilities {
@@ -26,4 +26,9 @@ export class Capabilities {
     const have = [...this.tokens].join(",") || "none reported";
     return `This target has no ${feature} (it reports caps=${have}).`;
   }
+}
+
+/** Ask the target what it can do. */
+export async function capabilitiesOf(client: Client): Promise<Capabilities> {
+  return Capabilities.parse(await client.command("hello"));
 }

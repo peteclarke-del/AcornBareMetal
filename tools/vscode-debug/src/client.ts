@@ -61,10 +61,17 @@ export async function retryBusy<T>(
   }
 }
 
+/** A `data N ...` reply: the body and the `key=value` words after the size. */
+export interface DataReply {
+  data: Buffer;
+  info: Record<string, string>;
+}
+
 interface Pending {
   timer?: NodeJS.Timeout;
   wantData: boolean;
-  resolve: (value: string | Buffer) => void;
+  info?: Record<string, string>;
+  resolve: (value: string | DataReply) => void;
   reject: (error: Error) => void;
 }
 
@@ -210,7 +217,7 @@ export class Client extends EventEmitter {
         this.buf = this.buf.subarray(size + 1);
         this.body = undefined;
         clearTimeout(pending.timer);
-        pending.resolve(Buffer.from(data));
+        pending.resolve({ data: Buffer.from(data), info: pending.info ?? {} });
         continue;
       }
       const eol = this.buf.indexOf(0x0a);
@@ -232,7 +239,7 @@ export class Client extends EventEmitter {
     if (!pending) {
       return;
     }
-    if (!line.startsWith("err ") && pending.wantData && /^data \d+$/.test(line)) {
+    if (!line.startsWith("err ") && pending.wantData && /^data \d+( .*)?$/.test(line)) {
       // The body follows; the timer keeps running until it is complete.
     } else {
       clearTimeout(pending.timer);
@@ -243,8 +250,9 @@ export class Client extends EventEmitter {
       const code = parseInt(space < 0 ? rest : rest.slice(0, space), 10);
       pending.reject(new CtlError(code, space < 0 ? "" : rest.slice(space + 1)));
     } else if (pending.wantData) {
-      const match = /^data (\d+)$/.exec(line);
+      const match = /^data (\d+)( .*)?$/.exec(line);
       if (match) {
+        pending.info = fields(match[2] ?? "");
         this.body = { size: parseInt(match[1], 10), pending };
       } else {
         pending.reject(new Error(`expected data, got ${line}`));
@@ -258,7 +266,7 @@ export class Client extends EventEmitter {
     line: string,
     wantData: boolean,
     timeoutMs = this.commandTimeoutMs,
-  ): Promise<string | Buffer> {
+  ): Promise<string | DataReply> {
     if (this.closed) {
       return Promise.reject(new LinkError("closed", `${this.where} is not connected`));
     }
@@ -290,7 +298,12 @@ export class Client extends EventEmitter {
 
   /** Send a command whose reply is `data N`, N bytes and a newline. */
   async payload(line: string, timeoutMs?: number): Promise<Buffer> {
-    return (await this.send(line, true, timeoutMs)) as Buffer;
+    return (await this.payloadInfo(line, timeoutMs)).data;
+  }
+
+  /** As `payload`, with the words after the size, such as `w=640 h=512`. */
+  async payloadInfo(line: string, timeoutMs?: number): Promise<DataReply> {
+    return (await this.send(line, true, timeoutMs)) as DataReply;
   }
 
   /** Send `line`, then raw bytes, and return the reply to the whole. */

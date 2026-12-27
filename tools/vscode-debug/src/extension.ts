@@ -4,7 +4,9 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { putBasic } from "./basic.js";
+import { capabilitiesOf } from "./caps.js";
 import { Client, DEFAULT_PORT } from "./client.js";
+import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
 import { PasswordPrompt, PasswordTarget, resolvePassword, secretKey } from "./password.js";
 
 interface Target extends PasswordTarget {}
@@ -48,13 +50,30 @@ function currentTarget(): Target {
   };
 }
 
-async function withClient<T>(work: (client: Client) => Promise<T>): Promise<T | undefined> {
+async function open(): Promise<Client> {
   const target = currentTarget();
   const password = await passwordFor(target);
   const settings = vscode.workspace.getConfiguration("acornPi");
-  const client = await Client.connect(target.host, target.port, password, {
+  return Client.connect(target.host, target.port, password, {
     commandTimeoutMs: settings.get<number>("timeoutMs", 10000),
   });
+}
+
+/** A connection to a target that has the capability, else an error saying what it lacks. */
+async function openWith(token: string, feature: string): Promise<Client> {
+  const client = await open();
+  const lacks = (await capabilitiesOf(client)).missing(token, feature);
+  if (lacks !== "") {
+    client.close();
+    throw new Error(lacks);
+  }
+  return client;
+}
+
+const openScreen = (): Promise<Client> => openWith("screen", "screen capture");
+
+async function withClient<T>(work: (client: Client) => Promise<T>): Promise<T | undefined> {
+  const client = await open();
   try {
     return await work(client);
   } finally {
@@ -124,6 +143,9 @@ async function forgetPassword(): Promise<void> {
 export function activate(context: vscode.ExtensionContext): void {
   secrets = context.secrets;
   context.subscriptions.push(
+    vscode.commands.registerCommand("acornPi.showScreen", () => ScreenPanel.show(openScreen)),
+    vscode.commands.registerCommand("acornPi.copyScreenText", () => guarded(() => copyScreenText(openScreen))),
+    vscode.commands.registerCommand("acornPi.saveScreenshot", () => guarded(() => saveScreenshot(openScreen))),
     vscode.commands.registerCommand("acornPi.forgetPassword", () => guarded(forgetPassword)),
     vscode.commands.registerCommand("acornPi.sendBasic", () => guarded(() => sendBasic(false))),
     vscode.commands.registerCommand("acornPi.sendBasicAndRun", () => guarded(() => sendBasic(true))),

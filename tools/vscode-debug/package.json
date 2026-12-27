@@ -296,6 +296,18 @@
       {
         "command": "acornPi.forgetPassword",
         "title": "Acorn: Forget stored password"
+      },
+      {
+        "command": "acornPi.showScreen",
+        "title": "Acorn: Show screen"
+      },
+      {
+        "command": "acornPi.copyScreenText",
+        "title": "Acorn: Copy screen text"
+      },
+      {
+        "command": "acornPi.saveScreenshot",
+        "title": "Acorn: Save screenshot"
       }
     ],
     "configuration": {
@@ -330,6 +342,13 @@
           "type": "boolean",
           "default": true,
           "description": "Attach sessions reconnect after a lost link and set breakpoints again."
+        },
+        "acornPi.screenFps": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Screen view refresh rate in pictures per second. Each picture is an uncompressed PNG sent over the control port."
         }
       }
     }
