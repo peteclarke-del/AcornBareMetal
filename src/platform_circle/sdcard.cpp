@@ -289,7 +289,9 @@ extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
             (void)f_close(&file);
             return nullptr;
         }
-        if (CScheduler::IsActive()) {
+        /* The scheduler has no per-core state: yielding on another core
+         * would switch it into core 0's tasks. */
+        if (CMultiCoreSupport::ThisCore() == 0 && CScheduler::IsActive()) {
             CScheduler::Get()->Yield();
         }
     }
