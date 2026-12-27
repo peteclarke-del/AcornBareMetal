@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 import pathlib
 import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -32,6 +31,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
+import qemu_common  # noqa: E402
 import qemu_vnc  # noqa: E402
 import rfb_client  # noqa: E402
 
@@ -48,15 +48,11 @@ UP_NOTICE = "net: Network up: "
 
 
 def make_card(scratch: pathlib.Path, wait: bool, timeout: int) -> None:
-    config = scratch / "acorn.ini"
     text = ("machine = modelb\nremote = on\nstatusbar = off\n"
             f"remote_password = {PASSWORD}\n")
     if wait:
         text += f"net_wait = on\nnet_wait_timeout = {timeout}\n"
-    config.write_text(text)
-    subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
-                    "--output", str(qemu_vnc.CARD),
-                    "--file", f"{config}=CONFIG/ACORN.INI"], check=True)
+    qemu_common.make_card(qemu_vnc.CARD, scratch, config=text)
 
 
 def set_link(monitor: pathlib.Path, up: bool) -> None:

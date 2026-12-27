@@ -16,11 +16,8 @@ Usage: tools/qa/qemu_vnc.py [--headless]
 from __future__ import annotations
 
 import argparse
-import os
-import signal
 import pathlib
 import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -28,6 +25,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
+import qemu_common  # noqa: E402
 import rfb_client  # noqa: E402
 
 BUILD = ROOT / "build"
@@ -44,104 +42,23 @@ SCROLL_LOCK = 0xFF14
 ALT_L = 0xFFE9
 
 
-def descendants(root: int) -> list[int]:
-    """Process ids under root, parents before children."""
-    table = subprocess.run(["ps", "-eo", "pid=,ppid="], capture_output=True,
-                           text=True, check=False).stdout.split()
-    children: dict[int, list[int]] = {}
-    for pid, ppid in zip(table[0::2], table[1::2]):
-        children.setdefault(int(ppid), []).append(int(pid))
-    found, todo = [], [root]
-    while todo:
-        for child in children.get(todo.pop(), []):
-            found.append(child)
-            todo.append(child)
-    return found
-
-
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
 
 
-class Machine:
+class Machine(qemu_common.Machine):
     def __init__(self, headless: bool, port: int, monitor: pathlib.Path):
-        self.seen = 0
-        self.monitor = monitor
-        env = dict(os.environ, QEMU_SD=str(CARD), QEMU_SERIAL=str(SERIAL),
-                   QEMU_VNC_PORT=str(port), QEMU_MONITOR=str(monitor),
-                   QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "300"))
-        command = [str(ROOT / "tools" / "run_qemu.sh")]
-        if headless:
-            command.append("--headless")
-        command.append(str(BUILD / "pi-phase0-qemu" / "kernel8.img"))
-        # run_qemu.sh clears the log only once it holds the emulator lock;
-        # until then the last run's log would match.
-        SERIAL.unlink(missing_ok=True)
-        self.process = subprocess.Popen(command, env=env)
-        # QEMU creates the log when it starts, which is when the run gets
-        # the lock. Time spent queueing for it is not counted by wait_for.
-        while not SERIAL.exists() and self.process.poll() is None:
-            time.sleep(0.25)
-
-    def wait_for(self, text: str, timeout: float = 30.0) -> None:
-        """Wait for text in the serial log after the last line matched."""
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            log = SERIAL.read_bytes().decode("latin-1") \
-                if SERIAL.exists() else ""
-            at = log.find(text, self.seen)
-            if at >= 0:
-                self.seen = at + len(text)
-                print(f"ok: {text}")
-                return
-            if self.process.poll() is not None:
-                break
-            time.sleep(0.25)
-        raise RuntimeError(f"not seen in {SERIAL}: {text}")
-
-    def screendump(self, path: pathlib.Path) -> None:
-        with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(5)
-            sock.connect(str(self.monitor))
-            sock.sendall(f'screendump "{path}"\n'.encode())
-            time.sleep(2)
-
-    def stop(self) -> None:
-        """Quit QEMU through its monitor, then end anything left of the
-        run_qemu.sh tree (flock and timeout start their own groups)."""
-        if self.process.poll() is None:
-            try:
-                with socket.socket(socket.AF_UNIX) as sock:
-                    sock.settimeout(5)
-                    sock.connect(str(self.monitor))
-                    sock.sendall(b"quit\n")
-                    time.sleep(1)
-            except OSError:
-                pass
-        try:
-            self.process.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            pass
-        for pid in reversed(descendants(self.process.pid)):
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        if self.process.poll() is None:
-            self.process.kill()
-        self.process.wait()
+        super().__init__(CARD, SERIAL, headless, monitor, port)
 
 
 def make_card(scratch: pathlib.Path) -> None:
-    config = scratch / "acorn.ini"
-    config.write_text("host = pi4\nmachine = modelb\nremote = on\n"
-                      "keyboard = on\nstatusbar = on\n"
-                      f"remote_password = {PASSWORD}\n")
-    subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
-                    "--output", str(CARD),
-                    "--file", f"{config}=CONFIG/ACORN.INI"], check=True)
+    qemu_common.make_card(
+        CARD, scratch,
+        config="host = pi4\nmachine = modelb\nremote = on\n"
+               "keyboard = on\nstatusbar = on\n"
+               f"remote_password = {PASSWORD}\n")
 
 
 def share(client: rfb_client.RFBClient, colour: int) -> float:

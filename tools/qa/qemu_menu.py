@@ -17,11 +17,8 @@ Usage: tools/qa/qemu_menu.py [--headless]
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import pathlib
-import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -32,6 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import fat_image  # noqa: E402
 import make_mmb  # noqa: E402
+import qemu_common  # noqa: E402
 
 BUILD = ROOT / "build"
 CARD = BUILD / "menu-sd.img"
@@ -108,98 +106,9 @@ def make_rom(title: bytes = b"QA Test ROM") -> bytes:
     return bytes(rom)
 
 
-# BBC characters as QEMU key names: the keyboard maps by position, and
-# CAPS LOCK is on after power-on, so letters type in capitals.
-KEYS = {" ": "spc", '"': "shift-2", "\n": "ret"}
-
-
-class Machine:
+class Machine(qemu_common.Machine):
     def __init__(self, headless: bool, monitor: pathlib.Path):
-        self.monitor_path = monitor
-        self.seen = 0
-        env = dict(os.environ, QEMU_SD=str(CARD), QEMU_SERIAL=str(SERIAL),
-                   QEMU_MONITOR=str(monitor),
-                   QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "300"))
-        command = [str(ROOT / "tools" / "run_qemu.sh")]
-        if headless:
-            command.append("--headless")
-        command.append(str(BUILD / "pi-phase0-qemu" / "kernel8.img"))
-        # run_qemu.sh clears the log only once it holds the emulator lock;
-        # until then the last run's log would match.
-        SERIAL.unlink(missing_ok=True)
-        self.process = subprocess.Popen(command, env=env)
-        # QEMU creates the log when it starts, which is when the run gets
-        # the lock; the waits below are not for time spent queueing.
-        while not SERIAL.exists() and self.process.poll() is None:
-            time.sleep(0.25)
-        self.monitor = None
-
-    def connect(self, timeout: float) -> None:
-        """The monitor socket appears once QEMU has the emulator lock."""
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            if self.process.poll() is not None:
-                raise RuntimeError("QEMU stopped before its monitor opened")
-            try:
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.connect(str(self.monitor_path))
-                sock.settimeout(1.0)
-                self.monitor = sock
-                return
-            except OSError:
-                time.sleep(0.5)
-        raise RuntimeError("no QEMU monitor")
-
-    def command(self, text: str) -> None:
-        self.monitor.sendall(text.encode() + b"\n")
-        time.sleep(0.05)
-        try:
-            while self.monitor.recv(4096):
-                pass
-        except (socket.timeout, BlockingIOError):
-            pass
-
-    def key(self, name: str, times: int = 1) -> None:
-        for _ in range(times):
-            self.command(f"sendkey {name}")
-            time.sleep(0.3)
-
-    def hold(self, name: str, ms: int) -> None:
-        """Hold a key down for ms milliseconds, and wait for it to be up."""
-        self.command(f"sendkey {name} {ms}")
-        time.sleep(ms / 1000 + 0.5)
-
-    def type(self, text: str) -> None:
-        for char in text:
-            self.key(KEYS.get(char, char.lower()))
-
-    def wait_for(self, text: str, timeout: float = 30.0) -> None:
-        """Wait for text in the serial log after the last line matched."""
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            log = SERIAL.read_bytes().decode("latin-1") \
-                if SERIAL.exists() else ""
-            at = log.find(text, self.seen)
-            if at >= 0:
-                self.seen = at + len(text)
-                print(f"ok: {text}")
-                return
-            if self.process.poll() is not None:
-                break
-            time.sleep(0.25)
-        raise RuntimeError(f"not seen in {SERIAL}: {text}")
-
-    def stop(self) -> None:
-        if self.monitor is not None and self.process.poll() is None:
-            try:
-                self.command("quit")
-            except OSError:
-                pass
-        try:
-            self.process.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
+        super().__init__(CARD, SERIAL, headless, monitor)
 
 
 def make_card(scratch: pathlib.Path) -> tuple[bool, bool]:
@@ -216,15 +125,12 @@ def make_card(scratch: pathlib.Path) -> tuple[bool, bool]:
     elk.write_bytes(make_rom(b"QA Electron ROM"))
     unknown = scratch / "QAUNK.ROM"
     unknown.write_bytes(make_rom(b"QA Unknown ROM"))
-    config = scratch / "acorn.ini"
-    config.write_text(CONFIG)
-    subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
-                    "--output", str(CARD), "--file", f"{blank}={DISC}",
-                    "--file", f"{mmb}={MMB}",
-                    "--file", f"{rom}=roms/BBC Shared/QAROM.ROM",
-                    "--file", f"{elk}=roms/Electron/QAELK.ROM",
-                    "--file", f"{unknown}=roms/misc/QAUNK.ROM",
-                    "--file", f"{config}=config/acorn.ini"], check=True)
+    qemu_common.make_card(
+        CARD, scratch, config=CONFIG, config_name="config/acorn.ini",
+        files=((blank, DISC), (mmb, MMB),
+               (rom, "roms/BBC Shared/QAROM.ROM"),
+               (elk, "roms/Electron/QAELK.ROM"),
+               (unknown, "roms/misc/QAUNK.ROM")))
     volume = fat_image.FatVolume(CARD)
     try:
         return (volume.find("MOS320.ROM") is not None,
