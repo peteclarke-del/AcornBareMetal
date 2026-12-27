@@ -290,8 +290,105 @@ static void test_acia_errors(void)
     bbc_machine_destroy(m);
 }
 
+/* Serial ULA (&FE10, write only): bits 2-0 transmit and bits 5-3 receive
+ * baud, bit 6 selects RS423 (clear: cassette), bit 7 the cassette motor
+ * (BBC Microcomputer Advanced User Guide, serial ULA). Only the selected
+ * source feeds the ACIA, and a frame lasts one bit time per bit. */
+static void test_serial_ula(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    const uint8_t byte = 0x5A;
+    size_t n;
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->system_rom_active = 1;
+    bbc_acia_write(m, 0xFE08, 0x02);            /* master reset */
+    bbc_acia_write(m, 0xFE08, 0x16);            /* /64, 8N1 */
+    bbc_ula_write(m, 0x40 | (4u << 3));         /* RS423, receive 9600 */
+    m->cycles = 1000;
+    bbc_machine_serial_rx(m, &byte, 1);
+    m->cycles += 2000;                          /* frame is 2083 cycles */
+    bbc_serial_rx_run(m);
+    CHECK((bbc_acia_read(m, 0xFE08) & 1u) == 0);
+    m->cycles += 100;
+    bbc_serial_rx_run(m);
+    CHECK((bbc_acia_read(m, 0xFE08) & 1u) != 0);
+    CHECK(bbc_acia_read(m, 0xFE09) == byte);
+
+    /* 75 baud takes 128 times as long. */
+    bbc_ula_write(m, 0x40 | (7u << 3));
+    bbc_machine_serial_rx(m, &byte, 1);
+    m->cycles += 100000;
+    bbc_serial_rx_run(m);
+    CHECK((bbc_acia_read(m, 0xFE08) & 1u) == 0);
+    m->cycles += 2000000u * 10u / 75u;
+    bbc_serial_rx_run(m);
+    CHECK((bbc_acia_read(m, 0xFE08) & 1u) != 0);
+    bbc_acia_read(m, 0xFE09);
+
+    /* With the cassette selected the queue is held, however late. */
+    bbc_ula_write(m, 4u << 3);
+    bbc_machine_serial_rx(m, &byte, 1);
+    m->cycles += 1000000;
+    bbc_serial_rx_run(m);
+    CHECK((bbc_acia_read(m, 0xFE08) & 1u) == 0);
+    bbc_ula_write(m, 0x40 | (4u << 3));
+    bbc_serial_rx_run(m);
+    CHECK((bbc_acia_read(m, 0xFE08) & 1u) != 0);
+    bbc_acia_read(m, 0xFE09);
+
+    /* Transmit data leaves by RS423 only when it is selected and CTS is up. */
+    bbc_machine_set_serial_line(m, BBC_SERIAL_LINE_CTS, 1);
+    bbc_acia_write(m, 0xFE09, 0x31);
+    bbc_machine_serial_tx(m, &n);
+    CHECK(n == 1);
+    bbc_ula_write(m, 0x00);
+    bbc_acia_write(m, 0xFE09, 0x32);
+    bbc_machine_serial_tx(m, &n);
+    CHECK(n == 1);
+    CHECK(m->acia_pending == 1);                /* waits for the tape */
+    bbc_machine_destroy(m);
+}
+
+/* B+ shadow RAM (Acorn B+ Guide, &FE34 bit 7): data accesses to
+ * &3000-&7FFF reach the shadow screen only while the code runs in the MOS
+ * VDU routines at &C000-&DFFF or in paged RAM at &A000-&AFFF (ROMSEL bit 7
+ * set). The same rule as b-em's B+ handler. */
+static void test_bplus_shadow(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+
+    bbc_machine_set_model(m, BBC_MODEL_BPLUS);
+    m->system_rom_active = 1;
+    mem_write(m, 0xFE34, 0x80);
+    m->prev_fetch_hazel = 0;
+    m->prev_fetch_paged = 0;
+    mem_write(m, 0x3000, 0x11);                 /* user code: main RAM */
+    CHECK(m->base[0x3000] == 0x11 && m->lynne[0] != 0x11);
+    m->prev_fetch_hazel = 1;                    /* MOS VDU code */
+    mem_write(m, 0x3000, 0x22);
+    CHECK(m->lynne[0] == 0x22 && m->base[0x3000] == 0x11);
+    CHECK(mem_read(m, 0x3000) == 0x22);
+    mem_write(m, 0x8000, 0x00);
+    mem_write(m, 0x7FFF, 0x33);
+    CHECK(m->lynne[0x4FFF] == 0x33);
+    m->prev_fetch_hazel = 0;
+    m->prev_fetch_paged = 1;                    /* paged RAM, ROMSEL bit 7 clear */
+    mem_write(m, 0x3001, 0x44);
+    CHECK(m->base[0x3001] == 0x44);
+    m->romsel = 0x80;
+    mem_write(m, 0x3001, 0x55);
+    CHECK(m->lynne[1] == 0x55 && m->base[0x3001] == 0x44);
+    mem_write(m, 0xFE34, 0x00);                 /* shadow off */
+    mem_write(m, 0x3001, 0x66);
+    CHECK(m->base[0x3001] == 0x66);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_serial_ula();
+    test_bplus_shadow();
     test_acia_errors();
     test_master_sheila();
     test_master_tst_ifj();
