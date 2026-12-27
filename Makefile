@@ -83,6 +83,7 @@ FPS_TEST_BIN := $(BUILD_DIR)/fps-test
 SPEED_TEST_BIN := $(BUILD_DIR)/speed-test
 SCALE_TEST_BIN := $(BUILD_DIR)/scale-test
 LAYOUT_TEST_BIN := $(BUILD_DIR)/layout-test
+LOGPANE_TEST_BIN := $(BUILD_DIR)/logpane-test
 HOST_TEST_BIN := $(BUILD_DIR)/host-test
 COST_TEST_BIN := $(BUILD_DIR)/cost-test
 STATUS_TEST_BIN := $(BUILD_DIR)/status-test
@@ -188,7 +189,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout logpane hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -261,6 +262,13 @@ layout: $(LAYOUT_TEST_BIN)
 $(LAYOUT_TEST_BIN): test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_layout.h src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_statusbar.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
+
+logpane: $(LOGPANE_TEST_BIN)
+	$(LOGPANE_TEST_BIN)
+
+$(LOGPANE_TEST_BIN): test/frontend/logpane_test.c src/frontend/bbc_logpane.c src/frontend/bbc_logpane.h src/frontend/bbc_layout.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/logpane_test.c src/frontend/bbc_logpane.c -o $@ $(LDFLAGS)
 
 scale: $(SCALE_TEST_BIN)
 	$(SCALE_TEST_BIN)
