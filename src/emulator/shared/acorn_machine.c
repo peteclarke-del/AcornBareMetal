@@ -123,8 +123,8 @@ enum
 };
 
 /* Whether a sideways ROM that can read the disc is fitted, judged by the
- * titles in the ROM headers. ADFS reads ADFS images; the DFS family and
- * MMFS read DFS ones, and MMFS the MMB. */
+ * titles in the ROM headers. ADFS reads ADFS floppies, the DFS family reads
+ * DFS ones, and MMFS reads the MMB only. */
 static int fitted_fs(const acorn_machine_t *m, int fs)
 {
     int slot;
@@ -144,12 +144,23 @@ static int fitted_fs(const acorn_machine_t *m, int fs)
         head[sizeof(head) - 1] = 0;
         for (i = 0; t[i] != 0; i++)
         {
-            int adfs = strncmp(t + i, "ADFS", 4) == 0;
-            int dfs = strncmp(t + i, "DFS", 3) == 0 ||
-                      strncmp(t + i, "DNFS", 4) == 0 ||
-                      strncmp(t + i, "MMFS", 4) == 0;
+            int found;
 
-            if (fs == FS_ADFS ? adfs : (fs == FS_MMFS ? strncmp(t + i, "MMFS", 4) == 0 : dfs))
+            if (fs == FS_ADFS)
+            {
+                found = strncmp(t + i, "ADFS", 4) == 0;
+            }
+            else if (fs == FS_MMFS)
+            {
+                found = strncmp(t + i, "MMFS", 4) == 0;
+            }
+            else
+            {
+                found = strncmp(t + i, "DNFS", 4) == 0 ||
+                        (strncmp(t + i, "DFS", 3) == 0 &&
+                         (i == 0 || t[i - 1] != 'A'));
+            }
+            if (found)
             {
                 return 1;
             }
@@ -242,7 +253,15 @@ int acorn_machine_boot(acorn_machine_t *m)
     {
         return ACORN_BOOT_NO_DISC;
     }
-    if (!fitted_fs(m, image != NULL ? (adfs ? FS_ADFS : FS_DFS) : FS_MMFS))
+    if (image != NULL && !fitted_fs(m, adfs ? FS_ADFS : FS_DFS))
+    {
+        if (!m->mmb_attached)
+        {
+            return ACORN_BOOT_NO_FS;
+        }
+        image = NULL; /* nothing reads the floppy: boot the MMB */
+    }
+    if (image == NULL && !fitted_fs(m, FS_MMFS))
     {
         return ACORN_BOOT_NO_FS;
     }

@@ -1,0 +1,18 @@
+# With a floppy in drive 0 that no fitted ROM reads, the boot goes to the MMB.
+id: boot.autoboot.mmb_over_floppy
+tags: boot, autoboot, mmfs, mmc, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, mmfs_rom, synthetic_boot_mmb, dfs_boot_opt3_80t_disc
+timeout_fields: 1500
+profile: slots=15:basic2_rom,14:mmfs_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  insert mmc synthetic_boot_mmb
+  reset cold
+  run_until_text "MMFS"
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

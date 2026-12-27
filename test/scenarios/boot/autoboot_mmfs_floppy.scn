@@ -1,0 +1,20 @@
+# MMFS does not read the floppy drive, so with it as the only filing system
+# and no MMB the request is refused instead of holding keys down.
+id: boot.autoboot.mmfs_floppy
+tags: boot, autoboot, mmfs, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, mmfs_rom, dfs_boot_opt3_80t_disc
+timeout_fields: 900
+profile: slots=15:basic2_rom,14:mmfs_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  reset cold
+  run_until_text ">"
+  boot_refused
+  run_fields 20
+  type "PRINT 9-2"
+  press RETURN
+  run_until_text "7"
+  expect_text "7"

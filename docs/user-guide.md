@@ -435,7 +435,7 @@ SHIFT+BREAK boots the disc in drive 0 on the real machines, and the emulator
 does the same on every machine and filing system. `autoboot = on` (in the
 global part of `config/acorn.ini`, or in a machine's section to override it
 for that machine; off by default) boots the disc in drive 0 at power-on and
-when the machine is changed from the menu; with no floppy in drive 0 and an MMB attached it boots the MMB's disc 0. The control port's `boot` and
+when the machine is changed from the menu; with an MMB attached and no floppy in drive 0, or one that no fitted filing system reads, it boots the MMB's disc 0. The control port's `boot` and
 `disc insert DRIVE PATH boot` do it on demand, and `reset shift` is the same
 hold with no checks on the disc. On the menu's "Disc drives" page, "Auto-boot
 disc 0" switches the setting for the machine being edited and "Attach and boot
