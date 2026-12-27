@@ -417,7 +417,7 @@ static void attach_keyboard(const bbc_live_devices &dev)
         ((CUSBKeyboardDevice *)keyboard)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
         s_keyboard = keyboard;
-        /* A note that none was attached no longer holds. */
+        /* Clear the note that none is attached. */
         bbc_problems_clear_source(BBC_PROB_SRC_INPUT);
         s_kbd_noted = 0;
         log_notice(BBC_NOTICE_INPUT, "live: keyboard attached");
