@@ -15,7 +15,7 @@ static int failures;
         }                                                                      \
     } while (0)
 
-static const bbc_status_live_t live0 = {1, 100, 500, 0, 0, 0, 0, 0, 0};
+static const bbc_status_live_t live0 = {1, 100, 500, 0, 0, 0, 0, 0, 0, 0, 1, 0, {0, 0}};
 
 static void test_hold(void)
 {
@@ -213,7 +213,7 @@ static void test_row_electron(void)
     bbc_status_t s;
     acorn_status_t m;
     bbc_status_cells_t c;
-    bbc_status_live_t live = {1, 0, 0, 0, 0, 0, 0, 0, 0};
+    bbc_status_live_t live = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, {0, 0}};
     char t[BBC_STATUS_COLS + 1];
     bbc_status_cells_t again;
 
@@ -302,9 +302,57 @@ static void test_busy(void)
     CHECK(bbc_status_busy(&s, 9000000, BBC_STATUS_LINGER_US) == 1);
 }
 
+static void test_stick_and_warp(void)
+{
+    joy_stick_t j = {0, 0, 0};
+
+    CHECK(bbc_status_stick(&j) == 0u);
+    j.x = 16384;
+    j.y = -16384;
+    CHECK(bbc_status_stick(&j) == 0u);
+    j.x = 20000;
+    CHECK(bbc_status_stick(&j) == BBC_STATUS_JOY_RIGHT);
+    j.x = -20000;
+    j.y = 32767;
+    CHECK(bbc_status_stick(&j) ==
+          (BBC_STATUS_JOY_LEFT | BBC_STATUS_JOY_DOWN));
+    j.x = 0;
+    j.y = -20000;
+    j.buttons = JOY_FIRE2;
+    CHECK(bbc_status_stick(&j) == (BBC_STATUS_JOY_UP | BBC_STATUS_JOY_FIRE));
+    CHECK(!bbc_status_warp(100));
+    CHECK(!bbc_status_warp(105));
+    CHECK(bbc_status_warp(106));
+}
+
+/* The new live fields are part of the view, so a change redraws. */
+static void test_live_fields_redraw(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t l = live0;
+
+    bbc_status_init(&s);
+    memset(&m, 0, sizeof m);
+    (void)bbc_status_update(&s, &m, &l, 1000);
+    CHECK(bbc_status_update(&s, &m, &l, 2000) == 0);
+    l.warp = 1;
+    CHECK(bbc_status_update(&s, &m, &l, 3000) == 1);
+    l.overclock = 4;
+    CHECK(bbc_status_update(&s, &m, &l, 4000) == 1);
+    l.tube = 1;
+    CHECK(bbc_status_update(&s, &m, &l, 5000) == 1);
+    l.stick[1] = BBC_STATUS_JOY_FIRE;
+    CHECK(bbc_status_update(&s, &m, &l, 6000) == 1);
+    CHECK(s.view.live.stick[1] == BBC_STATUS_JOY_FIRE);
+    CHECK(bbc_status_update(&s, &m, &l, 7000) == 0);
+}
+
 int main(void)
 {
     test_hold();
+    test_stick_and_warp();
+    test_live_fields_redraw();
     test_fields();
     test_busy();
     test_rate();

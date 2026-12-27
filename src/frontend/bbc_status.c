@@ -29,6 +29,25 @@ static uint8_t light(uint32_t count, uint32_t *last, uint64_t *at,
     return BBC_STATUS_IDLE;
 }
 
+uint8_t bbc_status_stick(const joy_stick_t *stick)
+{
+    uint8_t bits = 0;
+
+    bits |= stick->y < -16384 ? BBC_STATUS_JOY_UP : 0u;
+    bits |= stick->y > 16384 ? BBC_STATUS_JOY_DOWN : 0u;
+    bits |= stick->x < -16384 ? BBC_STATUS_JOY_LEFT : 0u;
+    bits |= stick->x > 16384 ? BBC_STATUS_JOY_RIGHT : 0u;
+    bits |= (stick->buttons & (JOY_FIRE1 | JOY_FIRE2)) != 0u
+                ? BBC_STATUS_JOY_FIRE
+                : 0u;
+    return bits;
+}
+
+int bbc_status_warp(unsigned speed_pct)
+{
+    return speed_pct > 105u;
+}
+
 int bbc_status_update(bbc_status_t *s, const acorn_status_t *m,
                       const bbc_status_live_t *live, uint64_t now_us)
 {

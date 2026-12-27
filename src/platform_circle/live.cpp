@@ -4400,6 +4400,11 @@ static const bbc_status_cells_t *status_bar(int *changed)
     s_status_live.viewer = bbc_remote_serving() != 0;
     s_status_live.control = bbc_control_clients() != 0u;
     s_status_live.debugger = s_held != 0;
+    s_status_live.warp = bbc_status_warp(s_rate.speed_pct) != 0;
+    s_status_live.overclock = (uint8_t)bbc_overclock_ratio(s_overclock);
+    s_status_live.tube = acorn_machine_tube(s_machine) != nullptr;
+    s_status_live.stick[0] = bbc_status_stick(&s_stick_sent[0]);
+    s_status_live.stick[1] = bbc_status_stick(&s_stick_sent[1]);
     *changed = bbc_status_update(&s_status, &machine, &s_status_live, now);
     shown = s_bar == BBC_STATUSBAR_ON ||
             bbc_status_busy(&s_status, now, BBC_STATUS_LINGER_US);

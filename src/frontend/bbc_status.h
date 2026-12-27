@@ -8,6 +8,7 @@
  * and the clock; nothing here touches the machine. */
 
 #include "acorn_status.h"
+#include "joy.h"
 
 #include <stdint.h>
 
@@ -32,8 +33,26 @@ typedef struct
     uint8_t muted;
     uint8_t viewer;     /* a VNC viewer is connected */
     uint8_t control;    /* a control client is connected */
-    uint8_t debugger;   /* a debugger is holding the machine */
+    uint8_t debugger;   /* a debugger is holding the machine: paused */
+    uint8_t warp;       /* running faster than real time */
+    uint8_t overclock;  /* the CPU clock ratio, 1 when none */
+    uint8_t tube;       /* a second processor is fitted */
+    uint8_t stick[2];   /* BBC_STATUS_JOY_* of each port */
 } bbc_status_live_t;
+
+/* Stick state bits as the bar shows them. */
+#define BBC_STATUS_JOY_UP 0x01u
+#define BBC_STATUS_JOY_DOWN 0x02u
+#define BBC_STATUS_JOY_LEFT 0x04u
+#define BBC_STATUS_JOY_RIGHT 0x08u
+#define BBC_STATUS_JOY_FIRE 0x10u
+
+/* The bits for a stick: a direction is lit once the axis is past half
+ * travel, either fire button lights the fire dot. */
+uint8_t bbc_status_stick(const joy_stick_t *stick);
+
+/* Whether a speed reading counts as running above real time. */
+int bbc_status_warp(unsigned speed_pct);
 
 /* The part that is shown; two of these compare equal when a redraw would
  * give the same row. */
