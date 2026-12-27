@@ -9,6 +9,13 @@ static int lower(int c)
     return c >= 'A' && c <= 'Z' ? c + 32 : c;
 }
 
+const char *ctl_path_listing_name(const char *name, const char *alias)
+{
+    if (strlen(name) <= 63 && name[0] != '\0')
+        return name;
+    return alias != NULL && alias[0] != '\0' ? alias : name;
+}
+
 void ctl_path_fold(const char *path, char *out, size_t cap)
 {
     size_t i = 0;

@@ -171,6 +171,9 @@ typedef void (*bbc_circle_dir_fn)(void *context, const char *name,
                                   int is_dir, uint32_t size);
 int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
                         void *context);
+/* As bbc_circle_list_dir, but a name over 63 bytes is given by its short alias. */
+int bbc_circle_list_dir_alias(const char *path, bbc_circle_dir_fn fn,
+                              void *context);
 /* 0 if the folder exists afterwards. */
 int bbc_circle_make_dir(const char *path);
 int bbc_circle_delete_file(const char *path);

@@ -35,4 +35,9 @@ int ctl_path_protected(const char *path);
  * machine holds. */
 void ctl_path_fold(const char *path, char *out, size_t cap);
 
+/* The name a listing shows: a long name that does not fit a directory entry
+ * (over 63 bytes) is shown by its short alias, so the entry is not hidden.
+ * The alias cannot be used in a path (it has a '~'). */
+const char *ctl_path_listing_name(const char *name, const char *alias);
+
 #endif

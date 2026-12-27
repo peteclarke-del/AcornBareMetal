@@ -15,6 +15,18 @@ static int failures;
         }                                                               \
     } while (0)
 
+static void test_listing_name(void)
+{
+    char longname[100];
+
+    memset(longname, 'a', sizeof longname - 1);
+    longname[sizeof longname - 1] = '\0';
+    CHECK(strcmp(ctl_path_listing_name("disc.ssd", "DISC~1.SSD"), "disc.ssd") == 0);
+    CHECK(strcmp(ctl_path_listing_name(longname, "AAAAAA~1.SSD"), "AAAAAA~1.SSD") == 0);
+    CHECK(ctl_path_listing_name(longname, "") == longname);
+    CHECK(ctl_path_listing_name(longname, NULL) == longname);
+}
+
 static void test_paths(void)
 {
     static const char *const good[] = {"a", "config/acorn.ini", "discs/My Disc.ssd",
@@ -50,6 +62,7 @@ static void test_paths(void)
 int main(void)
 {
     test_paths();
+    test_listing_name();
     if (failures != 0)
     {
         printf("%d failures\n", failures);

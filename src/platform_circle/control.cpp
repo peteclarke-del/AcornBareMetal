@@ -71,7 +71,7 @@ static int card_list(void *, const char *path, ctl_dir_emit_t emit, void *ctx)
 {
     list_context l = {emit, ctx};
 
-    return bbc_circle_list_dir(path, list_entry, &l) >= 0 ? 0 : CTL_E_NOT_FOUND;
+    return bbc_circle_list_dir_alias(path, list_entry, &l) >= 0 ? 0 : CTL_E_NOT_FOUND;
 }
 
 static int card_stat(void *, const char *path, ctl_dirent_t *out)

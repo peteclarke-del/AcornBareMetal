@@ -1,6 +1,8 @@
 #include "circle_hal.h"
 #include "format.h"
+extern "C" {
 #include "ctl_path.h"
+}
 
 #include <fatfs/ff.h>
 
@@ -435,8 +437,8 @@ extern "C" void bbc_circle_file_close(bbc_circle_file_t *file)
     }
 }
 
-extern "C" int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
-                                   void *context)
+static int list_dir(const char *path, bbc_circle_dir_fn fn, void *context,
+                    int alias_long)
 {
     CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
@@ -454,12 +456,26 @@ extern "C" int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
         if ((info.fattrib & (AM_HID | AM_SYS)) != 0) {
             continue;
         }
-        fn(context, info.fname, (info.fattrib & AM_DIR) != 0,
-           (uint32_t)info.fsize);
+        fn(context,
+           alias_long ? ctl_path_listing_name(info.fname, info.altname)
+                      : info.fname,
+           (info.fattrib & AM_DIR) != 0, (uint32_t)info.fsize);
         count++;
     }
     (void)f_closedir(&dir);
     return count;
+}
+
+extern "C" int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
+                                   void *context)
+{
+    return list_dir(path, fn, context, 0);
+}
+
+extern "C" int bbc_circle_list_dir_alias(const char *path, bbc_circle_dir_fn fn,
+                                         void *context)
+{
+    return list_dir(path, fn, context, 1);
 }
 
 extern "C" int bbc_circle_make_dir(const char *path)
