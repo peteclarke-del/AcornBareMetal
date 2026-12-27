@@ -144,6 +144,11 @@ instructions executed, with their text, registers and flags, refreshed at each
 stop. Start tracing arms the slower debug loop on the target, so it is off until
 you ask and ends with the session.
 
+Send BASIC checks the listing first with `tools/basic_check.py` (in the
+workspace's `tools/`, or beside the script named by `acornPi.discBuilder`):
+problems appear in the Problems panel, and errors ask before sending. Without
+the script nothing is checked.
+
 The extension contributes the problem matchers `$beebasm` and `$ca65`, so a
 build task with `"problemMatcher": "$beebasm"` (or `"$ca65"`) lists assembler
 errors and warnings in the Problems panel.

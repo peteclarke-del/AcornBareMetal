@@ -10,6 +10,7 @@ import { SharedLink } from "./link.js";
 import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
 import { registerHardwareView } from "./hwview.js";
 import { registerMachineView } from "./machineview.js";
+import { checkBasic } from "./basiccheck.js";
 import { registerProfileView } from "./profileview.js";
 import { registerTraceView } from "./traceview.js";
 import { PasswordPrompt, PasswordTarget, configPasswordKey, resolvePassword, resolveVerified, secretKey } from "./password.js";
@@ -112,10 +113,50 @@ async function guarded(work: () => Promise<void>): Promise<void> {
   }
 }
 
+const basicProblems = vscode.languages.createDiagnosticCollection("acorn-basic");
+
+/**
+ * Check the listing with tools/basic_check.py (beside the disc builder, or in
+ * tools/ of the workspace), show the problems, and ask before sending a
+ * listing that has errors. A missing script checks nothing.
+ */
+async function listingOk(doc: vscode.TextDocument): Promise<boolean> {
+  const configured = vscode.workspace.getConfiguration("acornPi").get<string>("discBuilder");
+  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+  const tool = configured ? path.join(path.dirname(configured), "basic_check.py") : path.join(root, "tools", "basic_check.py");
+  const problems = await checkBasic(tool, doc.getText());
+  if (problems === null) {
+    return true;
+  }
+  basicProblems.set(
+    doc.uri,
+    problems.map((p) => {
+      const at = Math.min(Math.max(p.line - 1, 0), doc.lineCount - 1);
+      return new vscode.Diagnostic(
+        doc.lineAt(at).range,
+        p.text,
+        p.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning,
+      );
+    }),
+  );
+  if (!problems.some((p) => p.severity === "error")) {
+    return true;
+  }
+  const answer = await vscode.window.showErrorMessage(
+    `The listing has ${problems.filter((p) => p.severity === "error").length} error(s); see the Problems panel.`,
+    { modal: true },
+    "Send anyway",
+  );
+  return answer === "Send anyway";
+}
+
 async function sendBasic(run: boolean): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
     throw new Error("open a BBC BASIC listing first");
+  }
+  if (!(await listingOk(editor.document))) {
+    return;
   }
   const listing = Buffer.from(editor.document.getText(), "latin1");
   const f = await withClient((c) => putBasic(c, listing, run));
