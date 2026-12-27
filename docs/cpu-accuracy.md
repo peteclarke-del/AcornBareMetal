@@ -10,6 +10,11 @@ and licences.
 | `make cpu-tests`, part of `make unit` | none | the vendored Dormann images (functional, decimal, interrupt, 65C02 extended) and the vendored Harte vectors, which cover every undocumented opcode of the NMOS part; the bus traces below |
 | `make cpu-full` | fetches Dormann's sources and the Harte sets | the Dormann images rebuilt from source, and every test of the complete NMOS, Synertek, WDC and Rockwell sets (10.2 million tests, all passing apart from the relaxed opcodes below) |
 
+The same two targets run the Z80 core of the Z80 second processor against
+the SingleStepTests Z80 vectors, with `make unit` using a vendored subset
+(two tests of each of the 1604 opcode sequences) and `make cpu-full` the 1.6
+million tests of the whole set.
+
 Both end with a `ran N checks, M single-step tests` line and exit non-zero on
 a failure, a missing input, a test count that differs from the set's, or a run
 that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk; delete
@@ -82,6 +87,27 @@ sets by `tools/cpu/mkvectors.py`, which keeps the tests that between them
 cover the most carry, decimal, page-crossing and result-flag cases. They run
 offline in `make unit`; the runner fails if a file is missing or its test
 count is wrong.
+
+## Z80
+
+The Z80 second processor runs the yaze simulator (`src/cpu/yaze`). The
+runner `test/cpu/z80_suite.c` sets the registers and memory from a vector,
+steps one instruction and compares every register, the shadow set, I, R, IM,
+both flip-flops, MEMPTR, Q, P and the EI delay, all flag bits including X and
+Y, memory, and the port reads and writes. The vectors are for the NMOS part
+(`OUT (C),0`). Bus cycles are not compared: the simulator counts
+instructions, not clocks.
+
+All 1604 sequences pass: the unprefixed set, CB, ED, DD, FD, and the
+undocumented DD CB and FD CB forms that also write a register. Before the
+run, the harness checks that a block instruction stops after one iteration
+and can be interrupted between them, that HALT holds until an interrupt, and
+that NMI and RETN treat the flip-flops as the part does.
+
+Not checked: bus cycles and wait states, the interrupt acknowledge cycle (the
+simulator takes an interrupt through the vector at &FFFE whatever the mode, as
+the Tube's boot code expects), and the effect of an interrupt arriving right
+after `LD A,I`.
 
 ## Bus timing
 

@@ -223,6 +223,13 @@ the checksum.
   tests per undocumented opcode, chosen by `tools/cpu/mkvectors.py`; the
   complete sets are hundreds of megabytes each and are fetched by `cpu-full`.
 
+- The Z80 single-step tests (`SingleStepTests/z80`, commit `ebe1875d`), MIT,
+  copyright 2024 SingleStepTests, run against the yaze simulator
+  (`src/cpu/yaze`, GPL version 2 or later, see its `NOTICE.md`).
+  `test/cpu/vectors/z80.vec` holds two tests of each of the 1604 sequences,
+  chosen and converted by `tools/cpu/mkz80.py`; `cpu-full` fetches and
+  converts the whole set (about 1.6 GB).
+
 ## VS Code extension build tools
 
 `tools/vscode-debug` depends at run time on `@vscode/debugadapter` and

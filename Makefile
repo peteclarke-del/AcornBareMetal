@@ -1098,13 +1098,15 @@ installer-test:
 
 CPU_SUITE_BIN := $(BUILD_DIR)/cpu-suite
 CPU_TEST_DIR := $(BUILD_DIR)/cpu-tests
+Z80_SUITE_BIN := $(BUILD_DIR)/z80-suite
 
 # `cpu-tests` (part of `unit`) runs the vendored Dormann images and
 # single-step vectors and needs no network. `cpu-full` fetches Dormann's
 # sources and the complete Harte sets into build/cpu-tests and fails when any
 # is missing. See docs/cpu-accuracy.md.
-cpu-tests: $(CPU_SUITE_BIN)
+cpu-tests: $(CPU_SUITE_BIN) $(Z80_SUITE_BIN)
 	$(CPU_SUITE_BIN) unit test/cpu/dormann test/cpu/vectors
+	$(Z80_SUITE_BIN) unit test/cpu/vectors/z80.vec
 
 cpu-full: $(CPU_SUITE_BIN)
 	python3 tools/cpu/fetch.py klaus
@@ -1113,6 +1115,13 @@ cpu-full: $(CPU_SUITE_BIN)
 	python3 tools/cpu/fetch.py extended
 	for set in 6502 synertek65c02 wdc65c02 rockwell65c02; do python3 tools/cpu/fetch.py harte $$set || exit 1; done
 	$(CPU_SUITE_BIN) full $(CPU_TEST_DIR) -v
+	python3 tools/cpu/fetch.py z80
+	python3 tools/cpu/mkz80.py --all
+	$(Z80_SUITE_BIN) full $(CPU_TEST_DIR)/z80 -v
+
+$(Z80_SUITE_BIN): test/cpu/z80_suite.c src/cpu/yaze/simz80.c src/cpu/yaze/simz80.h src/cpu/yaze/mem_mmu.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/z80_suite.c src/cpu/yaze/simz80.c -o $@ $(LDFLAGS)
 
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h test/cpu/vectors.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
