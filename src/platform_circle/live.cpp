@@ -19,6 +19,7 @@ extern "C" {
 #include "bbc_layout.h"
 #include "bbc_logpane.h"
 #include "bbc_notice.h"
+#include "bbc_present.h"
 #include "bbc_scale.h"
 #include "bbc_statusbar.h"
 #include "bbc_fan.h"
@@ -4449,29 +4450,8 @@ private:
     void build_line(const uint8_t *src, const bbc_scale_plan_t &plan,
                     unsigned bytes, unsigned out_w)
     {
-        unsigned scale = plan.scale_x;
-
-        if (bytes == 2u) {
-            uint16_t *dst = (uint16_t *)s_line;
-
-            if (scale == 0u) {
-                for (unsigned x = 0; x < out_w; x++) {
-                    dst[x] = (uint16_t)m_colour[src[s_xmap[x]] & 7u];
-                }
-            } else {
-                for (unsigned x = 0; x < out_w; x++) {
-                    dst[x] = (uint16_t)m_colour[src[x / scale] & 7u];
-                }
-            }
-        } else if (scale == 0u) {
-            for (unsigned x = 0; x < out_w; x++) {
-                s_line[x] = m_colour[src[s_xmap[x]] & 7u];
-            }
-        } else {
-            for (unsigned x = 0; x < out_w; x++) {
-                s_line[x] = m_colour[src[x / scale] & 7u];
-            }
-        }
+        bbc_present_line(src, plan.scale_x, s_xmap, m_colour, bytes, out_w,
+                         s_line);
     }
 
     CCharGenerator m_font;

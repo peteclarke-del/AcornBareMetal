@@ -1359,7 +1359,9 @@ and rows per source line. 4:3 uses one whole scale for both axes. Whole
 numbers picks each axis's own whole multiple. Stretch fills the screen: the
 presenter builds each output line through a column map held in a table, and
 picks the source line for each output row, so the per-pixel work is one table
-load. The line buffer caps the width at 4096 pixels. The remote display is
+load. Whole-number scales repeat each source pixel in a
+loop per scale, with no divide (`bbc_present_line()`, `src/frontend/bbc_present.c`,
+host-tested). The line buffer caps the width at 4096 pixels. The remote display is
 not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 
 **Scanlines.** "Scanlines" on the Display page (`scanlines = off`, `light` or
