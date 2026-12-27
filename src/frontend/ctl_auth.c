@@ -82,13 +82,36 @@ int ctl_password_valid(const char *password)
     return password != NULL && strlen(password) >= CTL_PASSWORD_MIN;
 }
 
-static ctl_authfail_entry_t *find(ctl_authfail_t *t, uint32_t addr)
+static int is_blocked(const ctl_authfail_entry_t *e, uint32_t now_ms)
+{
+    return e->failures >= CTL_AUTH_FAIL_LIMIT &&
+           (int32_t)(now_ms - e->until_ms) < 0;
+}
+
+/* A few failures are forgotten after a block's time; an address that was
+ * blocked is remembered for CTL_AUTH_MEMORY_MS so the next block is longer. */
+static int is_stale(const ctl_authfail_entry_t *e, uint32_t now_ms)
+{
+    uint32_t keep = e->failures < CTL_AUTH_FAIL_LIMIT ? CTL_AUTH_BLOCK_MS
+                                                      : CTL_AUTH_MEMORY_MS;
+
+    return !is_blocked(e, now_ms) && now_ms - e->last_ms > keep;
+}
+
+static ctl_authfail_entry_t *find(ctl_authfail_t *t, uint32_t addr, uint32_t now_ms)
 {
     for (int i = 0; i < CTL_AUTH_TABLE; i++)
     {
-        if (t->e[i].used != 0 && t->e[i].addr == addr)
+        ctl_authfail_entry_t *e = &t->e[i];
+
+        if (e->used != 0 && e->addr == addr)
         {
-            return &t->e[i];
+            if (is_stale(e, now_ms))
+            {
+                e->used = 0;
+                return NULL;
+            }
+            return e;
         }
     }
     return NULL;
@@ -96,66 +119,83 @@ static ctl_authfail_entry_t *find(ctl_authfail_t *t, uint32_t addr)
 
 int ctl_authfail_blocked(ctl_authfail_t *t, uint32_t addr, uint32_t now_ms)
 {
-    ctl_authfail_entry_t *e = find(t, addr);
+    ctl_authfail_entry_t *e = find(t, addr, now_ms);
 
-    if (e == NULL || e->failures < CTL_AUTH_FAIL_LIMIT)
+    return e != NULL && is_blocked(e, now_ms);
+}
+
+/* A free or stale slot, else the unblocked entry that failed longest ago,
+ * else the block that ends first. */
+static ctl_authfail_entry_t *take_slot(ctl_authfail_t *t, uint32_t now_ms)
+{
+    ctl_authfail_entry_t *pick = NULL;
+
+    for (int i = 0; i < CTL_AUTH_TABLE; i++)
     {
-        return 0;
+        ctl_authfail_entry_t *e = &t->e[i];
+
+        if (e->used == 0 || is_stale(e, now_ms))
+        {
+            return e;
+        }
+        if (is_blocked(e, now_ms))
+        {
+            continue;
+        }
+        if (pick == NULL || (int32_t)(e->last_ms - pick->last_ms) < 0)
+        {
+            pick = e;
+        }
     }
-    if ((int32_t)(now_ms - e->until_ms) >= 0)
+    if (pick != NULL)
     {
-        e->used = 0;
-        return 0;
+        return pick;
     }
-    return 1;
+    pick = &t->e[0];
+    for (int i = 1; i < CTL_AUTH_TABLE; i++)
+    {
+        if ((int32_t)(t->e[i].until_ms - pick->until_ms) < 0)
+        {
+            pick = &t->e[i];
+        }
+    }
+    return pick;
 }
 
 void ctl_authfail_record(ctl_authfail_t *t, uint32_t addr, uint32_t now_ms)
 {
-    ctl_authfail_entry_t *e = find(t, addr);
+    ctl_authfail_entry_t *e = find(t, addr, now_ms);
 
     if (e == NULL)
     {
-        /* A free slot, else the one whose block ends first. */
-        int pick = 0;
-
-        for (int i = 0; i < CTL_AUTH_TABLE; i++)
-        {
-            if (t->e[i].used == 0)
-            {
-                pick = i;
-                break;
-            }
-            if ((int32_t)(t->e[i].until_ms - t->e[pick].until_ms) < 0)
-            {
-                pick = i;
-            }
-        }
-        e = &t->e[pick];
+        e = take_slot(t, now_ms);
         memset(e, 0, sizeof *e);
         e->used = 1;
         e->addr = addr;
     }
-    if (e->failures < 255)
+    if (e->failures < 250)
     {
         e->failures++;
     }
-    if (e->failures >= CTL_AUTH_FAIL_LIMIT)
+    e->last_ms = now_ms;
+    if (e->failures >= CTL_AUTH_FAIL_LIMIT && e->failures % CTL_AUTH_FAIL_LIMIT == 0)
     {
-        e->until_ms = now_ms + CTL_AUTH_BLOCK_MS;
-    }
-    else
-    {
-        e->until_ms = now_ms;
+        /* Each further run of failures doubles the block, up to an hour. */
+        unsigned doublings = (unsigned)e->failures / CTL_AUTH_FAIL_LIMIT - 1u;
+        uint32_t block = doublings >= 6u ? CTL_AUTH_BLOCK_MAX_MS
+                                         : CTL_AUTH_BLOCK_MS << doublings;
+
+        e->until_ms = now_ms + (block > CTL_AUTH_BLOCK_MAX_MS ? CTL_AUTH_BLOCK_MAX_MS : block);
     }
 }
 
 void ctl_authfail_clear(ctl_authfail_t *t, uint32_t addr)
 {
-    ctl_authfail_entry_t *e = find(t, addr);
-
-    if (e != NULL)
+    for (int i = 0; i < CTL_AUTH_TABLE; i++)
     {
-        e->used = 0;
+        if (t->e[i].used != 0 && t->e[i].addr == addr)
+        {
+            t->e[i].used = 0;
+        }
     }
 }

@@ -824,6 +824,38 @@ static void test_auth(void)
     CHECK(ctl_authfail_blocked(&t, 119, 2001));
     ctl_authfail_clear(&t, 119);
     CHECK(!ctl_authfail_blocked(&t, 119, 2001));
+
+    /* Failures from many addresses never push a blocked one out. */
+    memset(&t, 0, sizeof t);
+    for (int i = 0; i < CTL_AUTH_FAIL_LIMIT; i++)
+        ctl_authfail_record(&t, 1, 5000);
+    for (uint32_t a = 10; a < 40; a++)
+        ctl_authfail_record(&t, a, 5001 + a);
+    CHECK(ctl_authfail_blocked(&t, 1, 6000));
+    /* A few failures are forgotten after a block's time. */
+    ctl_authfail_record(&t, 2, 7000);
+    ctl_authfail_record(&t, 2, 7000);
+    for (int i = 0; i < CTL_AUTH_FAIL_LIMIT - 2; i++)
+        ctl_authfail_record(&t, 2, 7000 + CTL_AUTH_BLOCK_MS + 1);
+    CHECK(!ctl_authfail_blocked(&t, 2, 7000 + CTL_AUTH_BLOCK_MS + 1));
+    /* Each further run of failures doubles the block, up to an hour. */
+    memset(&t, 0, sizeof t);
+    {
+        uint32_t now = 100000;
+        uint32_t block = CTL_AUTH_BLOCK_MS;
+
+        for (int round = 0; round < 9; round++)
+        {
+            uint32_t want = block > CTL_AUTH_BLOCK_MAX_MS ? CTL_AUTH_BLOCK_MAX_MS : block;
+
+            for (int i = 0; i < CTL_AUTH_FAIL_LIMIT; i++)
+                ctl_authfail_record(&t, 5, now);
+            CHECK(ctl_authfail_blocked(&t, 5, now + want - 1));
+            CHECK(!ctl_authfail_blocked(&t, 5, now + want));
+            now += want;
+            block *= 2;
+        }
+    }
 }
 
 static void test_crc(void)

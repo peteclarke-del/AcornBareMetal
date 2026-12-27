@@ -12,6 +12,8 @@
 #define CTL_AUTH_FAIL_LIMIT 5
 #define CTL_AUTH_BLOCK_MS 60000u
 #define CTL_AUTH_TABLE 8
+#define CTL_AUTH_BLOCK_MAX_MS 3600000u
+#define CTL_AUTH_MEMORY_MS 3600000u
 
 void ctl_hmac_sha256(const void *key, size_t key_len, const void *msg,
                      size_t msg_len, unsigned char out[32]);
@@ -30,7 +32,8 @@ int ctl_password_valid(const char *password);
 typedef struct
 {
     uint32_t addr;
-    uint32_t until_ms;
+    uint32_t until_ms; /* end of the current block */
+    uint32_t last_ms;  /* the last failure */
     uint8_t failures;
     uint8_t used;
 } ctl_authfail_entry_t;
@@ -42,7 +45,8 @@ typedef struct
 
 /* 1 while the address is refused. */
 int ctl_authfail_blocked(ctl_authfail_t *t, uint32_t addr, uint32_t now_ms);
-/* Count a failed login; the fifth blocks the address for a minute. */
+/* Count a failed login; every fifth blocks the address, for a minute the
+ * first time and twice as long each time after, up to an hour. */
 void ctl_authfail_record(ctl_authfail_t *t, uint32_t addr, uint32_t now_ms);
 void ctl_authfail_clear(ctl_authfail_t *t, uint32_t addr);
 
