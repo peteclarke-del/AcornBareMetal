@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #include "bbc_menu.h"
-#include "bbc_status.h"
+#include "bbc_statusbar.h"
 #include "bbc_video.h"
 
 #define BBC_CANVAS_WIDTH 640
@@ -61,12 +61,14 @@ typedef int (*bbc_canvas_glyph_fn)(void *context, char c, unsigned x,
 int bbc_canvas_menu_glyph(bbc_canvas_glyph_fn glyph, void *context, char c,
                           unsigned x, unsigned y);
 
-/* The status bar over the bottom BBC_CANVAS_GLYPH_HEIGHT rows of the canvas,
- * the 80 columns of cells one for one. The rows are drawn after the frame
- * and cover whatever the frame had there: source lines 248 to 255 of a full
- * height mode. */
-void bbc_canvas_statusbar(uint8_t *canvas, const bbc_status_cells_t *cells,
-                          bbc_canvas_glyph_fn glyph, void *context);
+/* The status bar's place on the canvas and its colours, for
+ * bbc_statusbar_paint() on the canvas as a one byte a pixel surface. The
+ * bar covers the canvas's last BBC_CANVAS_BAR_HEIGHT rows, after the frame
+ * is drawn: the canvas has no margin to put it in. The lamps use the BBC
+ * colours red, green and yellow. */
+#define BBC_CANVAS_BAR_HEIGHT (BBC_CANVAS_GLYPH_HEIGHT + 4)
+void bbc_canvas_statusbar_place(bbc_statusbar_layout_t *bar);
+void bbc_canvas_statusbar_inks(bbc_statusbar_inks_t *inks);
 
 /* Draw the rendered menu text (menu->text and menu->cell) centred on
  * black, in a panel with a border. */

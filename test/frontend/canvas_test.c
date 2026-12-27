@@ -66,28 +66,54 @@ static int block_glyph(void *context, char c, unsigned x, unsigned y)
     return c != ' ';
 }
 
-/* The bar takes the bottom 16 rows and nothing above them. */
+/* The bar takes the bottom rows and nothing above them, and draws in palette
+ * indices: the BBC colours for the lamps, the menu inks for the legends. */
 static void test_statusbar(void)
 {
     static uint8_t canvas[BBC_CANVAS_WIDTH * BBC_CANVAS_HEIGHT];
-    bbc_status_cells_t cells;
+    bbc_fps_surface_t s = {canvas, BBC_CANVAS_WIDTH, 1u, BBC_CANVAS_WIDTH,
+                           BBC_CANVAS_HEIGHT};
+    bbc_fps_style_t style = {0, 0, 0, BBC_CANVAS_GLYPH_WIDTH,
+                             BBC_CANVAS_GLYPH_HEIGHT, 1, block_glyph, NULL};
+    bbc_statusbar_layout_t bar;
+    bbc_statusbar_inks_t inks;
+    bbc_status_items_t items;
+    uint32_t palette[BBC_CANVAS_COLOURS];
+    unsigned green = 0;
+    unsigned legend = 0;
+
+    bbc_canvas_statusbar_place(&bar);
+    bbc_canvas_statusbar_inks(&inks);
+    bbc_canvas_palette(palette);
+    CHECK(bar.y == 492 && bar.h == 20 && bar.w == 640 && bar.scale == 1);
+    CHECK(bbc_statusbar_cells(&bar, &style) == 80);
+    CHECK(palette[inks.led[BBC_LED_GREEN]] == bbc_video_rgb(2));
+    CHECK(palette[inks.led[BBC_LED_RED]] == bbc_video_rgb(1));
+    CHECK(palette[inks.led[BBC_LED_AMBER]] == bbc_video_rgb(3));
+    CHECK(palette[inks.text] == 0xFFFFFFu && palette[inks.paper] == 0u);
 
     memset(canvas, 5, sizeof(canvas));
-    memset(cells.ch, ' ', sizeof(cells.ch));
-    memset(cells.attr, BBC_STATUS_ATTR_TEXT, sizeof(cells.attr));
-    cells.ch[0] = 'P';
-    cells.attr[0] = BBC_STATUS_ATTR_ON;
-    cells.ch[79] = 'W';
-    cells.attr[79] = BBC_STATUS_ATTR_WRITE;
-    bbc_canvas_statusbar(canvas, &cells, block_glyph, NULL);
-    CHECK(AT(canvas, 0, 495) == 5 && AT(canvas, 639, 495) == 5);
-    CHECK(AT(canvas, 0, 496) == BBC_CANVAS_INK(2));
-    CHECK(AT(canvas, 7, 511) == BBC_CANVAS_INK(2));
-    CHECK(AT(canvas, 8, 496) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, 631, 500) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, 632, 500) == BBC_CANVAS_INK(3));
-    CHECK(AT(canvas, 639, 511) == BBC_CANVAS_INK(3));
-    CHECK(AT(canvas, 320, 503) == BBC_CANVAS_PAPER(0));
+    memset(&items, 0, sizeof items);
+    items.count = 1;
+    items.item[0].kind = BBC_ITEM_LED;
+    items.item[0].led = BBC_LED_GREEN;
+    items.item[0].x = 1;
+    items.item[0].w = 6;
+    strcpy(items.item[0].text, "PWR");
+    bbc_statusbar_paint(&s, &style, &inks, &items, NULL, &bar);
+    CHECK(AT(canvas, 0, 491) == 5 && AT(canvas, 639, 491) == 5);
+    CHECK(AT(canvas, 0, 492) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, 639, 511) == BBC_CANVAS_PAPER(0));
+    for (unsigned y = 492; y < 512; y++)
+    {
+        for (unsigned x = 0; x < 640; x++)
+        {
+            green += AT(canvas, x, y) == inks.led[BBC_LED_GREEN];
+            legend += AT(canvas, x, y) == inks.text;
+        }
+    }
+    CHECK(green == 12 * 8 - 4);
+    CHECK(legend == 3 * 8 * 16);
 }
 
 static void test_palette(void)

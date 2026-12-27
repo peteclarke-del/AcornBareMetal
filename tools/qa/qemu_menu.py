@@ -449,21 +449,21 @@ def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
     return count
 
 
-# The status bar is 16 rows, or 32 on a wide screen; the BASIC prompt does
-# not reach them. The row's text is 640 pixels wide and centred, so on the
-# 1280 pixel screen its two ends are in the first and last tenth of the
-# middle half. The picture is everything above.
-BAR_ROWS = (-32, 0)
-PICTURE_ROWS = (0, -32)
+# The status bar is a cell and four rows high, doubled on a wide screen; the
+# BASIC prompt does not reach it. Its power lamp is at the left end and the
+# speed and frame rate at the right end. The picture is everything above.
+BAR_ROWS = (-48, 0)
+PICTURE_ROWS = (0, -48)
+BAR_LEFT = (0.0, 0.15)
+BAR_RIGHT = (0.85, 1.0)
 # The Display page's Status bar row, counted down from the first row.
 DISPLAY_STATUS_ROW = 9
 
 
 def bar_ends(path: pathlib.Path) -> int:
-    """Light pixels at the two ends of the bar row. A notice sits in the
-    middle of its own row, so it is not counted."""
-    return (lit_pixels(path, BAR_ROWS, (0.25, 0.35)) +
-            lit_pixels(path, BAR_ROWS, (0.65, 0.75)))
+    """Light pixels at the two ends of the bar."""
+    return (lit_pixels(path, BAR_ROWS, BAR_LEFT) +
+            lit_pixels(path, BAR_ROWS, BAR_RIGHT))
 
 
 def snap(machine: Machine, path: pathlib.Path) -> None:
@@ -495,8 +495,8 @@ def check_status_bar(machine: Machine) -> None:
     cycle_status_bar(machine, "on")
     time.sleep(3)
     snap(machine, BAR_AFTER)
-    left = lit_pixels(BAR_AFTER, BAR_ROWS, (0.25, 0.35))
-    right = lit_pixels(BAR_AFTER, BAR_ROWS, (0.65, 0.75))
+    left = lit_pixels(BAR_AFTER, BAR_ROWS, BAR_LEFT)
+    right = lit_pixels(BAR_AFTER, BAR_ROWS, BAR_RIGHT)
     if left < 50 or right < 50:
         raise RuntimeError(f"the status bar is not drawn along the bottom "
                            f"(left {left} px, right {right} px)")

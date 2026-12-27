@@ -171,7 +171,7 @@ static struct {
 static bbc_fan_t s_fan;
 static int s_fan_driven;
 static bbc_circle_board_t s_board;
-static bbc_status_cells_t s_bar_cells;
+static unsigned s_bar_gen; /* counts changes to what the bar shows */
 static int s_bar_shown; /* the bar is up on the remote display too */
 static bbc_status_rate_t s_rate;
 /* Fast forward: the Page Down key held (bit 0 USB, bit 1 viewer) runs it
@@ -3286,6 +3286,30 @@ static int canvas_glyph(void *context, char c, unsigned x, unsigned y)
     return font->GetPixel(x, font->GetPixelLine(c, y)) ? 1 : 0;
 }
 
+/* The status bar over the canvas's last rows, rebuilt when what it shows
+ * has changed. */
+static void canvas_statusbar(void)
+{
+    static bbc_status_items_t items;
+    static unsigned built = ~0u;
+    bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
+                                 BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT};
+    bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
+                             BBC_CANVAS_GLYPH_HEIGHT, 1u, canvas_glyph,
+                             &s_canvas_font};
+    bbc_statusbar_layout_t bar;
+    bbc_statusbar_inks_t inks;
+
+    bbc_canvas_statusbar_place(&bar);
+    bbc_canvas_statusbar_inks(&inks);
+    if (built != s_bar_gen) {
+        bbc_status_items(&s_status.view, bbc_statusbar_cells(&bar, &style),
+                         &items);
+        built = s_bar_gen;
+    }
+    bbc_statusbar_paint(&surface, &style, &inks, &items, nullptr, &bar);
+}
+
 /* Keep the canvas current while a viewer is connected. */
 /* The counter on the remote canvas, placed by the same layout as the
  * screen's. The canvas has no margin, so it falls back onto the picture's
@@ -3298,12 +3322,11 @@ static void canvas_overlays(void)
                              BBC_CANVAS_GLYPH_HEIGHT, 1u, canvas_glyph,
                              &s_canvas_font};
     bbc_scale_plan_t plan = {};
-    bbc_statusbar_layout_t bar = {0u, BBC_CANVAS_HEIGHT - BBC_CANVAS_GLYPH_HEIGHT,
-                                  BBC_CANVAS_WIDTH, BBC_CANVAS_GLYPH_HEIGHT,
-                                  1u, BBC_CANVAS_GLYPH_HEIGHT};
+    bbc_statusbar_layout_t bar;
     unsigned slot = (BBC_CANVAS_GLYPH_HEIGHT + 4u) + 4u;
     bbc_layout_t lay;
 
+    bbc_canvas_statusbar_place(&bar);
     plan.out_w = BBC_CANVAS_WIDTH;
     plan.out_h = BBC_CANVAS_HEIGHT;
     bbc_layout_make(BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT, &plan,
@@ -3346,8 +3369,7 @@ static void remote_canvas(void)
     if (serving && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
         bbc_canvas_frame(s_canvas, &s_frame);
         if (!s_menu_open && s_machine != nullptr && s_bar_shown) {
-            bbc_canvas_statusbar(s_canvas, &s_bar_cells, canvas_glyph,
-                                 &s_canvas_font);
+            canvas_statusbar();
         }
         if (!s_menu_open && s_machine != nullptr) {
             canvas_overlays();
@@ -3961,7 +3983,7 @@ public:
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
              const bbc_fps_t *fps, bbc_picture_t picture,
              bbc_scanlines_t scanlines,
-             const bbc_status_cells_t *bar)
+             const bbc_status_view_t *bar, int bar_changed)
     {
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -3975,7 +3997,7 @@ public:
         unsigned x0;
         unsigned y0;
         bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
-        bbc_statusbar_layout_t bl = {0u, 0u, 0u, 0u, 1u, 0u};
+        bbc_statusbar_layout_t bl = {0u, 0u, 0u, 0u, 1u};
         bbc_layout_t lay;
 
         if ((depth != 16u && depth != 32u) || frame->width == 0u ||
@@ -3988,7 +4010,9 @@ public:
         bbc_scale_plan(picture, frame->width, frame->height,
                        frame->line_repeat, width, height, MAX_LINE_PIXELS,
                        &plan);
-        if (bar != nullptr && !bbc_statusbar_layout(width, height, &plan, &bl)) {
+        if (bar != nullptr &&
+            !bbc_statusbar_layout(width, height, m_font.GetCharHeight(), &plan,
+                                  &bl)) {
             bar = nullptr;
         }
         out_w = plan.out_w;
@@ -4118,24 +4142,8 @@ public:
             }
             row_y += copies;
         }
-        if (bar != nullptr &&
-            (!m_bar_drawn || !bbc_status_cells_equal(&m_bar_cells, bar))) {
-            bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
-            bbc_fps_style_t style = fps_style(bytes);
-            bbc_statusbar_colours_t colours;
-            uint32_t palette[BBC_CANVAS_COLOURS];
-
-            bbc_canvas_palette(palette);
-            colours.paper = pack(palette[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)],
-                                 bytes);
-            for (unsigned a = 0; a < BBC_STATUS_ATTR_COUNT; a++) {
-                colours.ink[a] =
-                    pack(palette[BBC_CANVAS_INK(bbc_statusbar_ink((uint8_t)a))],
-                         bytes);
-            }
-            bbc_statusbar_draw(&surface, &style, &colours, bar, &bl);
-            m_bar_cells = *bar;
-            m_bar_drawn = 1;
+        if (bar != nullptr) {
+            paint_bar(base, pitch, bytes, width, height, bar, bar_changed, bl);
         }
         return 1;
     }
@@ -4277,6 +4285,47 @@ private:
         }
     }
 
+    /* Draw the bar from the status view, repainting only the items that
+     * differ from what is on the screen. The items are rebuilt when the view
+     * changed or the bar's width in cells did. */
+    void paint_bar(uint8_t *base, unsigned pitch, unsigned bytes,
+                   unsigned width, unsigned height,
+                   const bbc_status_view_t *view, int changed,
+                   const bbc_statusbar_layout_t &bl)
+    {
+        bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
+        bbc_fps_style_t style = fps_style(bytes);
+        unsigned cells = bbc_statusbar_cells(&bl, &style);
+        bbc_status_items_t items;
+        bbc_statusbar_inks_t inks;
+        uint32_t palette[BBC_CANVAS_COLOURS];
+
+        if (m_bar_drawn && !changed && cells == m_bar_cells) {
+            return;
+        }
+        bbc_status_items(view, cells, &items);
+        if (m_bar_drawn && cells == m_bar_cells &&
+            bbc_status_items_equal(&items, &m_bar_items)) {
+            return;
+        }
+        bbc_canvas_palette(palette);
+        inks.paper = pack(palette[BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT)], bytes);
+        inks.text = pack(palette[BBC_CANVAS_INK(BBC_MENU_CELL_TEXT)], bytes);
+        inks.dim = pack(palette[BBC_CANVAS_INK(BBC_MENU_CELL_DIM)], bytes);
+        inks.warn = pack(palette[BBC_CANVAS_INK(BBC_MENU_CELL_OFF)], bytes);
+        inks.led[BBC_LED_OFF] = inks.dim;
+        inks.led[BBC_LED_GREEN] = pack(palette[2], bytes);
+        inks.led[BBC_LED_RED] = pack(palette[1], bytes);
+        inks.led[BBC_LED_AMBER] = pack(palette[3], bytes);
+        bbc_statusbar_paint(&surface, &style, &inks, &items,
+                            m_bar_drawn && cells == m_bar_cells ? &m_bar_items
+                                                                : nullptr,
+                            &bl);
+        m_bar_items = items;
+        m_bar_cells = cells;
+        m_bar_drawn = 1;
+    }
+
     bbc_fps_style_t fps_style(unsigned bytes)
     {
         bbc_fps_style_t style = {pack(0xFFFFFFu, bytes),
@@ -4373,7 +4422,8 @@ private:
     bbc_fps_rect_t m_counter_slot = {};
     unsigned m_bar_y = 0;
     int m_bar_drawn = 0;
-    bbc_status_cells_t m_bar_cells = {};
+    bbc_status_items_t m_bar_items = {};
+    unsigned m_bar_cells = 0;
     unsigned m_scale = 1;
 };
 
@@ -4383,7 +4433,7 @@ static CBcmFrameBuffer *s_screen;
 /* Read the machine's front panel and return the bar's row, or nullptr while
  * the Activity setting keeps the bar hidden. *changed is set when what is
  * drawn differs from the last call. */
-static const bbc_status_cells_t *status_bar(int *changed)
+static const bbc_status_view_t *status_bar(int *changed)
 {
     static int was_shown;
     acorn_status_t machine;
@@ -4413,11 +4463,10 @@ static const bbc_status_cells_t *status_bar(int *changed)
         *changed = 1;
     }
     s_bar_shown = shown;
-    if (!shown) {
-        return nullptr;
+    if (*changed) {
+        s_bar_gen++;
     }
-    bbc_status_cells(&s_status.view, &s_bar_cells);
-    return &s_bar_cells;
+    return shown ? &s_status.view : nullptr;
 }
 
 static void present_menu_now(void)
@@ -4862,7 +4911,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                        2u * AUDIO_FIELD * sizeof(s_field_audio[0]));
                 audio = AUDIO_FIELD;
             }
-            const bbc_status_cells_t *bar = nullptr;
+            const bbc_status_view_t *bar = nullptr;
             int bar_changed = 0;
 
             if (s_bar != BBC_STATUSBAR_OFF) {
@@ -4884,7 +4933,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_picture, s_scan, bar);
+                    s_picture, s_scan, bar, bar_changed);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }

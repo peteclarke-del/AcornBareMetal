@@ -234,7 +234,7 @@ group's table and in [control.md](control.md).
 ### Status bar
 
 `acorn_machine_status()` in `src/emulator/shared/acorn_machine.c` reads the
-front panel from the machine; `bbc_status.c` turns it into lights and 80 text
-cells. `bbc_statusbar.c` places the row on HDMI and `bbc_canvas.c` draws it on
-the remote display. The cost of the bar is in `bbc_cost.c`. The row is drawn
+front panel from the machine; `bbc_status.c` turns it into lights and a list
+of items with legends. `bbc_statusbar.c` places the bar on HDMI and paints it
+for both displays; `bbc_canvas.c` gives the remote display's place and colours. The cost of the bar is in `bbc_cost.c`. The row is drawn
 from the live loop in `src/platform_circle/live.cpp`.

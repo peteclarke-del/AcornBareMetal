@@ -49,8 +49,9 @@ Common to all four:
 - A password-protected control port for debugging, a command line client and a
   VS Code extension with debugger, live screen, BBC BASIC
   support, trace and hardware views.
-- Picture size (4:3, whole numbers, stretch), scanlines, a status bar of
-  drive, tape and card lights, a frame rate counter and a log of notices,
+- Picture size (4:3, whole numbers, stretch), scanlines, a status bar in the
+  manner of VICE (power, lock, drive, tape, card and joystick lights, speed and
+  frame rate, each with a legend), a frame rate counter and a log of notices,
   held back on boards too slow to keep 50 Hz with them.
 - Second processors and 1 MHz bus devices are offered only where the board
   can still make every field; the Expansions page says what was left out.

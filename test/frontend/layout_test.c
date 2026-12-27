@@ -47,7 +47,7 @@ static void one(const screen_t *sc, bbc_picture_t mode, unsigned src_h,
     bbc_scale_plan(mode, 640, src_h, repeat, sc->w, sc->h, MAXW, &plan);
     if (with_bar)
     {
-        bar = bbc_statusbar_layout(sc->w, sc->h, &plan, &bl);
+        bar = bbc_statusbar_layout(sc->w, sc->h, 19u, &plan, &bl);
     }
     bbc_layout_make(sc->w, sc->h, &plan, bar ? &bl : NULL, 60u, 28u, &l);
     CHECK(inside(&l.picture, &l.surround));
@@ -99,7 +99,7 @@ static void test_presenter_sizes(void)
                 unsigned scale, cw, ch;
 
                 bbc_scale_plan(m, 640, 256, 2, sc->w, sc->h, MAXW, &plan);
-                if (bar && !bbc_statusbar_layout(sc->w, sc->h, &plan, &bl))
+                if (bar && !bbc_statusbar_layout(sc->w, sc->h, 19u, &plan, &bl))
                 {
                     continue;
                 }
@@ -136,7 +136,7 @@ static void test_margins(void)
 
     /* 720p, 4:3: 640 x 512 centred, black all round. */
     bbc_scale_plan(BBC_PICTURE_4_3, 640, 256, 2, 1280, 720, MAXW, &plan);
-    CHECK(bbc_statusbar_layout(1280, 720, &plan, &bl));
+    CHECK(bbc_statusbar_layout(1280, 720, 19u, &plan, &bl));
     bbc_layout_make(1280, 720, &plan, &bl, 60u, 28u, &l);
     CHECK(!l.counter_over_picture);
     /* The counter is beside the picture, top right of the screen. */
@@ -165,13 +165,17 @@ static void test_remote_fallback(void)
 
     plan.out_w = 640u;
     plan.out_h = 512u;
-    CHECK(bbc_statusbar_layout(640, 512, &plan, &bl));
+    /* The canvas bar is placed by hand over the picture's last rows. */
+    bl.x = 0u;
+    bl.y = 492u;
+    bl.w = 640u;
+    bl.h = 20u;
+    bl.scale = 1u;
     bbc_layout_make(640, 512, &plan, &bl, 60u, 24u, &l);
     /* No margin: the counter is the picture's top right corner. */
     CHECK(l.counter_over_picture);
     CHECK(l.counter.x == 580u && l.counter.y == 0u);
-    CHECK(bl.y == 496u);
-}
+    }
 
 static void test_none(void)
 {

@@ -1,17 +1,15 @@
 #ifndef BBC_STATUSBAR_H
 #define BBC_STATUSBAR_H
 
-/* Where the status bar goes on the HDMI screen. The bar is one row of
- * glyphs along the bottom edge, below the picture. If the picture does not
- * leave room, it moves up as far as it can; whatever still reaches into the
- * bar is reported so the bar can be drawn over it. */
+/* Where the status bar goes on the HDMI screen and how it is drawn. The bar
+ * is one row along the bottom edge, below the picture and never over it: if
+ * the picture does not leave room it moves up as far as it can, and if that
+ * is not enough there is no bar. */
 
 #include "bbc_fps.h"
 #include "bbc_scale.h"
 #include "bbc_status.h"
 
-#define BBC_STATUSBAR_GLYPH_W 8u
-#define BBC_STATUSBAR_GLYPH_H 16u
 /* Screens at least this wide get a double size bar. */
 #define BBC_STATUSBAR_WIDE 1440u
 /* Widest screen the bar is drawn on. */
@@ -30,38 +28,21 @@ typedef enum
 typedef struct
 {
     unsigned x, y, w, h;
-    unsigned scale;   /* output pixels per glyph pixel */
-    unsigned overlap; /* rows of the picture the bar covers, 0 if none */
+    unsigned scale; /* output pixels per glyph pixel */
 } bbc_statusbar_layout_t;
 
 unsigned bbc_statusbar_scale(unsigned dst_w);
 
-/* Place the bar for the screen and the picture plan. The plan's y0 is moved
- * up when that makes room. Returns 0 and leaves everything alone for an
- * empty screen or one wider than BBC_STATUSBAR_MAX_WIDTH. */
-int bbc_statusbar_layout(unsigned dst_w, unsigned dst_h,
+/* The bar's height for a font whose cells are cell_h glyph pixels high: the
+ * cell and two glyph pixels above and below, so the lamps have room. */
+unsigned bbc_statusbar_height(unsigned cell_h, unsigned scale);
+
+/* Place the bar for the screen, the font's cell height and the picture
+ * plan. The plan's y0 is moved up when that makes room. Returns 0 and leaves
+ * everything alone for an empty screen, one wider than
+ * BBC_STATUSBAR_MAX_WIDTH, or a picture that cannot make room. */
+int bbc_statusbar_layout(unsigned dst_w, unsigned dst_h, unsigned cell_h,
                          bbc_scale_plan_t *plan, bbc_statusbar_layout_t *out);
-
-/* The menu ink (0 to 4, as in bbc_canvas.h) that colours a cell attribute,
- * so the HDMI screen and the remote display agree. */
-unsigned bbc_statusbar_ink(uint8_t attr);
-
-/* Colours already packed in the surface's pixel format. */
-typedef struct
-{
-    uint32_t paper;
-    uint32_t ink[BBC_STATUS_ATTR_COUNT];
-} bbc_statusbar_colours_t;
-
-/* Draw the cells into the bar's rectangle, the 80 columns centred and the
- * rest of the row in paper. style supplies the glyph callback and the cell
- * size; its colours are not used. A cell column that would pass the bar's
- * edge is cut. */
-void bbc_statusbar_draw(const bbc_fps_surface_t *surface,
-                        const bbc_fps_style_t *style,
-                        const bbc_statusbar_colours_t *colours,
-                        const bbc_status_cells_t *cells,
-                        const bbc_statusbar_layout_t *bar);
 
 /* Colours for the item drawer, already packed in the surface's pixel
  * format. led[] holds the lit colour of each lamp; BBC_LED_OFF is unused,

@@ -136,193 +136,6 @@ int bbc_status_rate_field(bbc_status_rate_t *r, uint64_t now_us, int ran,
     return changed;
 }
 
-/* Row building ------------------------------------------------------------*/
-
-typedef struct
-{
-    bbc_status_cells_t *cells;
-    unsigned col;
-} row_t;
-
-static void put(row_t *r, const char *text, uint8_t attr)
-{
-    for (; *text != '\0' && r->col < BBC_STATUS_COLS; text++, r->col++)
-    {
-        r->cells->ch[r->col] = *text;
-        r->cells->attr[r->col] = attr;
-    }
-}
-
-/* One space between items, none at the start of the row. */
-static void gap(row_t *r)
-{
-    if (r->col != 0u)
-    {
-        put(r, " ", BBC_STATUS_ATTR_TEXT);
-    }
-}
-
-static uint8_t rw_attr(uint8_t rw, uint8_t motor)
-{
-    if (rw == BBC_STATUS_WRITE)
-    {
-        return BBC_STATUS_ATTR_WRITE;
-    }
-    if (rw == BBC_STATUS_READ)
-    {
-        return BBC_STATUS_ATTR_READ;
-    }
-    return motor != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM;
-}
-
-static char rw_char(uint8_t rw)
-{
-    return rw == BBC_STATUS_WRITE ? 'W' : rw == BBC_STATUS_READ ? 'R' : ' ';
-}
-
-static void led(row_t *r, const char *name, int lit)
-{
-    gap(r);
-    put(r, name, lit != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
-}
-
-/* Right-hand items in priority order, most important first: speed, throttle,
- * debugger hold, viewer, control client, mute. At most "keep" are
- * put, in that order on screen. */
-#define RIGHT_ITEMS 6u
-
-static void build_right(const bbc_status_view_t *v, row_t *right,
-                        unsigned keep)
-{
-    char text[24];
-
-    if (keep >= 1u && v->live.speed_pct != 0u)
-    {
-        gap(right);
-        bbc_snprintf(text, sizeof text, "%u%% %u.%u",
-                     (unsigned)v->live.speed_pct,
-                     (unsigned)(v->live.fps_x10 / 10u),
-                     (unsigned)(v->live.fps_x10 % 10u));
-        put(right, text,
-            v->live.late != 0 ? BBC_STATUS_ATTR_WARN : BBC_STATUS_ATTR_TEXT);
-    }
-    if (keep >= 2u && v->live.throttled != 0)
-    {
-        gap(right);
-        put(right, "THR", BBC_STATUS_ATTR_WARN);
-    }
-    if (keep >= 6u && v->live.muted != 0)
-    {
-        gap(right);
-        put(right, "MUTE", BBC_STATUS_ATTR_DIM);
-    }
-    if (keep >= 4u && v->live.viewer != 0)
-    {
-        gap(right);
-        put(right, "VNC", BBC_STATUS_ATTR_ON);
-    }
-    if (keep >= 5u && v->live.control != 0)
-    {
-        gap(right);
-        put(right, "CTL", BBC_STATUS_ATTR_ON);
-    }
-    if (keep >= 3u && v->live.debugger != 0)
-    {
-        gap(right);
-        put(right, "DBG", BBC_STATUS_ATTR_WARN);
-    }
-}
-
-void bbc_status_cells(const bbc_status_view_t *v, bbc_status_cells_t *cells)
-{
-    row_t r = {cells, 0};
-    row_t right = {cells, 0};
-    char text[24];
-    bbc_status_cells_t rcells;
-    unsigned rlen;
-
-    memset(cells->ch, ' ', sizeof cells->ch);
-    memset(cells->attr, BBC_STATUS_ATTR_TEXT, sizeof cells->attr);
-
-    led(&r, "PWR", v->live.power);
-    if ((v->has & ACORN_STATUS_HAS_CAPS) != 0u)
-    {
-        led(&r, "CAPS", v->caps);
-    }
-    if ((v->has & ACORN_STATUS_HAS_SHIFT) != 0u)
-    {
-        led(&r, "SHFT", v->shift);
-    }
-    for (int d = 0; d < ACORN_STATUS_DRIVES; d++)
-    {
-        if ((v->has & (ACORN_STATUS_HAS_DRIVE0 << d)) == 0u)
-        {
-            continue;
-        }
-        gap(&r);
-        if (v->drive[d].loaded != 0)
-        {
-            bbc_snprintf(text, sizeof text, "D%d T%02u %c", d,
-                     (unsigned)v->drive[d].track, rw_char(v->drive[d].rw));
-            put(&r, text, rw_attr(v->drive[d].rw, v->drive[d].motor));
-        }
-        else
-        {
-            bbc_snprintf(text, sizeof text, "D%d --   ", d);
-            put(&r, text, BBC_STATUS_ATTR_DIM);
-        }
-    }
-    if ((v->has & ACORN_STATUS_HAS_TAPE) != 0u)
-    {
-        gap(&r);
-        if (v->tape_pos_x10 != ACORN_STATUS_TAPE_NONE)
-        {
-            bbc_snprintf(text, sizeof text, "TAPE %u%%",
-                     (unsigned)(v->tape_pos_x10 / 10u));
-        }
-        else
-        {
-            bbc_snprintf(text, sizeof text, "TAPE --");
-        }
-        put(&r, text,
-            v->tape_motor != 0 ? BBC_STATUS_ATTR_ON : BBC_STATUS_ATTR_DIM);
-    }
-    if ((v->has & ACORN_STATUS_HAS_MMC) != 0u)
-    {
-        gap(&r);
-        bbc_snprintf(text, sizeof text, "SD %c", rw_char(v->mmc));
-        put(&r, text, rw_attr(v->mmc, 0));
-    }
-
-    /* The right-hand group is built apart, then set against the edge. When
-     * the two do not fit together, the least useful right-hand items go
-     * first and the speed stays longest. */
-    for (unsigned drop = 0; drop <= RIGHT_ITEMS; drop++)
-    {
-        memset(&rcells, 0, sizeof rcells);
-        right.cells = &rcells;
-        right.col = 0;
-        build_right(v, &right, RIGHT_ITEMS - drop);
-        rlen = right.col;
-        if (rlen == 0u)
-        {
-            break;
-        }
-        if (r.col + 1u + rlen <= BBC_STATUS_COLS)
-        {
-            memcpy(&cells->ch[BBC_STATUS_COLS - rlen], rcells.ch, rlen);
-            memcpy(&cells->attr[BBC_STATUS_COLS - rlen], rcells.attr, rlen);
-            break;
-        }
-    }
-}
-
-int bbc_status_cells_equal(const bbc_status_cells_t *a,
-                           const bbc_status_cells_t *b)
-{
-    return memcmp(a, b, sizeof *a) == 0;
-}
-
 /* Items --------------------------------------------------------------------*/
 
 /* Candidates in screen order for each group, each with a rank: the highest
@@ -624,4 +437,21 @@ int bbc_status_item_equal(const bbc_status_item_t *a, const bbc_status_item_t *b
     return a->kind == b->kind && a->led == b->led && a->attr == b->attr &&
            a->stick == b->stick && a->x == b->x && a->w == b->w &&
            strcmp(a->text, b->text) == 0;
+}
+
+int bbc_status_items_equal(const bbc_status_items_t *a,
+                           const bbc_status_items_t *b)
+{
+    if (a->count != b->count)
+    {
+        return 0;
+    }
+    for (unsigned i = 0; i < a->count; i++)
+    {
+        if (!bbc_status_item_equal(&a->item[i], &b->item[i]))
+        {
+            return 0;
+        }
+    }
+    return 1;
 }

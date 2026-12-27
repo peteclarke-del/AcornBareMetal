@@ -1348,24 +1348,44 @@ bits 6 and 7, active low; the Electron's caps LED), the cassette motor and
 tape position, each fitted drive's motor, head track and side, and the card.
 The disc controllers and the SD card count the data bytes or blocks they
 move; `bbc_status_update()` turns a change of count into a light that stays
-lit for 120 ms, so a one sector read is seen. `bbc_status_cells()` lays the
-reading out as 80 text cells, each with an attribute, and both back ends draw
-from that one row. A machine shows only what it has: the Electron has no
-shift light, and drives only with a Plus 3.
+lit for 120 ms, so a one sector read is seen. `bbc_status_items()` lays the
+reading out as items placed in font cells, each with a legend, and both back
+ends draw from that list with `bbc_statusbar_paint()`. A machine shows only
+what it has: the Electron has no shift light, drives only with a Plus 3 and
+a joystick interface only with a Plus 1 or Plus 3.
 
-On HDMI, `bbc_statusbar_layout()` puts the row at the bottom edge, 16 rows
-high (32 on screens 1440 wide or more). If the picture leaves less room than
-that it moves up as far as it can; a picture that fills the screen (stretch,
-or 576 lines) is covered at its bottom edge instead. The presenter skips the
-rows under the bar and redraws the bar only when its cells change or the
-screen was cleared. Notices sit above the bar. The remote display is a fixed
-640x512 canvas that the 4:3 picture fills, and a viewer may ignore a size
-change, so the bar is drawn over the canvas's last 16 rows: source lines 248
-to 255 of a full height mode, the bottom character row. With the bar off the
-canvas is as before. `activity` shows the bar while a drive, the tape motor
-or the card is lit and for 2 s after, then clears it. The bar is not a
-notice and the notice levels do not silence it. It is hidden while the menu
-or the keyboard overlay is up.
+The items run from both ends of the bar. From the left: a lamp each for
+power (green), CAPS LOCK (red) and SHIFT LOCK (amber), as on the keyboard;
+each drive with its number and head track, its lamp amber while the motor
+runs, green reading and red writing; the tape position and motor, with
+`PLAY` while the motor runs; the SD card (green reading, red writing); a
+Tube lamp when a second processor is fitted; and the two joystick ports
+as a cross of four squares and a fire button, lit as the stick was last
+sent to the machine. From the right: `SPD` with the speed percentage and
+the frame rate with `fps` (the speed in amber when a field was late), then
+`PAUSE` while a debugger holds the machine, `WARP` above real time, `THR`
+when the SoC holds the clock down, `OC` with the clock ratio, `MUTE`, and a
+lamp each for a viewer (`VNC`) and a control client (`CTL`). Nothing on the
+bar is a message. When the bar is too narrow the least useful item goes
+first, in the order mute, overclock, control, viewer, Tube, the sticks, the
+card, tape, the lock lamps, the drives, then warp, throttle, power, pause,
+frame rate and speed.
+
+On HDMI, `bbc_statusbar_layout()` puts the bar at the bottom edge. It is
+the font's cell height plus four rows, doubled on screens 1440 wide or more,
+and spans the screen's width in whole cells. If the picture leaves less room
+than that it moves up as far as it can; a picture that fills the screen
+(stretch) has no bar rather than one over it. The presenter skips the rows
+under the bar and repaints only the items that differ from what is on the
+screen, rebuilding the list only when the status changed. The remote display
+is a fixed 640x512 canvas that the 4:3 picture fills, and a viewer may
+ignore a size change, so the bar is drawn over the canvas's last 20 rows:
+source lines 246 to 255 of a full height mode. It uses the BBC red, green and
+yellow for the lamps, since the canvas palette has no other. With the bar off
+the canvas is as before. `activity` shows the bar while a drive, the tape
+motor or the card is lit and for 2 s after, then clears it. The notice
+levels do not silence it. It is hidden while the menu or the keyboard
+overlay is up.
 
 **Cost of the display options.** `src/frontend/bbc_host.c` describes the
 board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges

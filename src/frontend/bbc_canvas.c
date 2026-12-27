@@ -134,28 +134,23 @@ void bbc_canvas_panel(uint8_t *canvas,
     }
 }
 
-void bbc_canvas_statusbar(uint8_t *canvas, const bbc_status_cells_t *cells,
-                          bbc_canvas_glyph_fn glyph, void *context)
+void bbc_canvas_statusbar_place(bbc_statusbar_layout_t *bar)
 {
-    uint8_t *top = canvas + (size_t)(BBC_CANVAS_HEIGHT -
-                                     BBC_CANVAS_GLYPH_HEIGHT) *
-                                BBC_CANVAS_WIDTH;
-    uint8_t paper = (uint8_t)BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT);
+    bar->x = 0u;
+    bar->y = BBC_CANVAS_HEIGHT - BBC_CANVAS_BAR_HEIGHT;
+    bar->w = BBC_CANVAS_WIDTH;
+    bar->h = BBC_CANVAS_BAR_HEIGHT;
+    bar->scale = 1u;
+}
 
-    for (unsigned y = 0; y < BBC_CANVAS_GLYPH_HEIGHT; y++)
-    {
-        uint8_t *row = top + (size_t)y * BBC_CANVAS_WIDTH;
-
-        for (unsigned col = 0; col < BBC_STATUS_COLS; col++)
-        {
-            uint8_t ink = (uint8_t)BBC_CANVAS_INK(
-                bbc_statusbar_ink(cells->attr[col]));
-
-            for (unsigned x = 0; x < BBC_CANVAS_GLYPH_WIDTH; x++)
-            {
-                row[col * BBC_CANVAS_GLYPH_WIDTH + x] =
-                    glyph(context, cells->ch[col], x, y) ? ink : paper;
-            }
-        }
-    }
+void bbc_canvas_statusbar_inks(bbc_statusbar_inks_t *inks)
+{
+    inks->paper = BBC_CANVAS_PAPER(BBC_MENU_CELL_TEXT);
+    inks->text = BBC_CANVAS_INK(BBC_MENU_CELL_TEXT);
+    inks->dim = BBC_CANVAS_INK(BBC_MENU_CELL_DIM);
+    inks->warn = BBC_CANVAS_INK(BBC_MENU_CELL_OFF);
+    inks->led[BBC_LED_OFF] = inks->dim;
+    inks->led[BBC_LED_GREEN] = 2u;
+    inks->led[BBC_LED_RED] = 1u;
+    inks->led[BBC_LED_AMBER] = 3u;
 }

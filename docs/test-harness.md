@@ -201,7 +201,7 @@ listed and that the start-up report closes by itself.
 end. It boots a Model B card with `remote = on`, `statusbar = on` and a password, forwards a
 host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`), and
 connects with `tools/qa/rfb_client.py`. A wrong password must be refused;
-then it waits for the MOS banner and for lit pixels at both ends of rows 496 to 511, where the status bar is drawn over the canvas, types `MODE 1`, `COLOUR 129` and `CLS` as
+then it waits for the MOS banner and for lit pixels at both ends of rows 492 to 511, where the status bar is drawn over the canvas, types `MODE 1`, `COLOUR 129` and `CLS` as
 keysyms and expects a red screen, pastes `COLOUR 130` and `CLS` as clipboard
 text and expects yellow, and opens and closes the menu with F11 and Escape.
 Stock QEMU 10.2 retries NAKed bulk transfers inside its dwc2 controller,

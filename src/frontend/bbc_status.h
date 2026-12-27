@@ -127,33 +127,14 @@ void bbc_status_rate_reset(bbc_status_rate_t *r);
 int bbc_status_rate_field(bbc_status_rate_t *r, uint64_t now_us, int ran,
                           int shown, int late);
 
-/* The row as text: one cell per column, each with an attribute that says how
- * to colour it. Eighty columns fit the 640 pixel remote display at 8 pixels
- * a cell. */
-#define BBC_STATUS_COLS 80
-
+/* Which colour a legend is drawn in. */
 typedef enum
 {
     BBC_STATUS_ATTR_TEXT = 0, /* labels and numbers */
     BBC_STATUS_ATTR_DIM,      /* off or not loaded */
-    BBC_STATUS_ATTR_ON,       /* a lit LED, a running motor */
-    BBC_STATUS_ATTR_READ,     /* reading */
-    BBC_STATUS_ATTR_WRITE,    /* writing */
     BBC_STATUS_ATTR_WARN,     /* late fields, a debugger holding the machine */
     BBC_STATUS_ATTR_COUNT
 } bbc_status_attr_t;
-
-typedef struct
-{
-    char ch[BBC_STATUS_COLS];
-    uint8_t attr[BBC_STATUS_COLS];
-} bbc_status_cells_t;
-
-/* Lay out the row for a reading. Items the machine does not have are left
- * out. The machine's items run from the left, speed and remote state from
- * the right. */
-void bbc_status_cells(const bbc_status_view_t *view,
-                      bbc_status_cells_t *cells);
 
 /* The bar as items placed in font cells, the form the drawer takes. An LED
  * item is a lamp two cells wide, a gap, then its legend; a text item is its
@@ -211,7 +192,8 @@ void bbc_status_items(const bbc_status_view_t *view, unsigned width_cells,
 int bbc_status_item_equal(const bbc_status_item_t *a,
                           const bbc_status_item_t *b);
 
-int bbc_status_cells_equal(const bbc_status_cells_t *a,
-                           const bbc_status_cells_t *b);
+/* Whether two lists draw the same. */
+int bbc_status_items_equal(const bbc_status_items_t *a,
+                           const bbc_status_items_t *b);
 
 #endif

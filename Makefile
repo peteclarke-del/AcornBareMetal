@@ -253,7 +253,7 @@ canvas: $(CANVAS_TEST_BIN)
 
 $(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_canvas.h src/frontend/bbc_menu.h src/frontend/bbc_config.h src/emulator/bbc/bbc_video.c $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_statusbar.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/frontend/bbc_statusbar.c src/frontend/bbc_status.c src/harness/format.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c -o $@ $(LDFLAGS)
 
 layout: $(LAYOUT_TEST_BIN)
 	$(LAYOUT_TEST_BIN)
