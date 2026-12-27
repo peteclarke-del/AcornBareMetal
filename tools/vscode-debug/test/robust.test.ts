@@ -106,3 +106,19 @@ describe("client link faults", { skip: !fs.existsSync(SERVER), timeout: 30000 },
     assert.ok(Date.now() - t >= 150);
   });
 });
+
+describe("login against a target that hangs up", () => {
+  it("explains a lockout", async () => {
+    const closer = net.createServer((s) => s.destroy());
+    await new Promise<void>((r) => closer.listen(0, "127.0.0.1", () => r()));
+    const port = (closer.address() as net.AddressInfo).port;
+    try {
+      await assert.rejects(
+        Client.connect("127.0.0.1", port, "x"),
+        (e: unknown) => e instanceof LinkError && /locked out/.test(e.message),
+      );
+    } finally {
+      closer.close();
+    }
+  });
+});

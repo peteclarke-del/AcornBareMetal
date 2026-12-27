@@ -131,9 +131,7 @@ export class Client extends EventEmitter {
         socket.removeAllListeners("error");
         const client = new Client(socket, where, options);
         try {
-          if (password !== undefined) {
-            await client.login(password);
-          }
+          await client.login(password);
           resolve(client);
         } catch (error) {
           client.close();
@@ -287,14 +285,42 @@ export class Client extends EventEmitter {
     return done;
   }
 
-  /** Log in when the server asks for a password. */
-  async login(password: string): Promise<void> {
-    const nonce = fields(await this.command("hello")).nonce;
+  /**
+   * Log in when the server asks for a password. A target that closes the
+   * connection here is refusing this address, which it does for a minute
+   * after repeated wrong passwords.
+   */
+  async login(password: string | undefined): Promise<void> {
+    let nonce: string | undefined;
+    try {
+      nonce = fields(await this.command("hello")).nonce;
+    } catch (error) {
+      if (error instanceof LinkError && error.kind === "closed") {
+        throw new LinkError(
+          "closed",
+          `${this.where} closed the connection at once: the address may be locked out after wrong passwords (it lifts after a minute), or the control port is off`,
+        );
+      }
+      throw error;
+    }
     if (nonce === undefined) {
       return;
     }
+    if (password === undefined) {
+      throw new LinkError(
+        "auth",
+        `${this.where} needs a password: set a password file or the ACORN_PASSWORD variable`,
+      );
+    }
     const mac = createHmac("sha256", password).update(nonce).digest("hex");
-    await this.command(`auth ${mac}`);
+    try {
+      await this.command(`auth ${mac}`);
+    } catch (error) {
+      if (error instanceof CtlError && error.code === 11) {
+        throw new LinkError("auth", `wrong password for ${this.where}`);
+      }
+      throw error;
+    }
   }
 
   /** Say quit first, so the Pi frees the connection slot at once. */

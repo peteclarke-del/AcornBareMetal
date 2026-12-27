@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { Client, CtlError, fields } from "../src/client.js";
+import { Client, CtlError, LinkError, fields } from "../src/client.js";
 import { HostServer, SERVER } from "./support.js";
 
 describe("client", { skip: !fs.existsSync(SERVER) }, () => {
@@ -27,7 +27,7 @@ describe("client", { skip: !fs.existsSync(SERVER) }, () => {
   it("refuses a wrong password and accepts the right one", async () => {
     await assert.rejects(
       Client.connect("127.0.0.1", port, "not-the-one"),
-      (e: unknown) => e instanceof CtlError && e.code === 11,
+      (e: unknown) => e instanceof LinkError && e.kind === "auth" && /wrong password/.test(e.message),
     );
     const c = await Client.connect("127.0.0.1", port, "swordfish1");
     try {
@@ -35,6 +35,13 @@ describe("client", { skip: !fs.existsSync(SERVER) }, () => {
     } finally {
       c.close();
     }
+  });
+
+  it("says a password is needed when none is given", async () => {
+    await assert.rejects(
+      Client.connect("127.0.0.1", port),
+      (e: unknown) => e instanceof LinkError && e.kind === "auth" && /needs a password/.test(e.message),
+    );
   });
 
   it("answers pipelined commands in order and reads payloads", async () => {
