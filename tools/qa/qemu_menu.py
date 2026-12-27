@@ -450,18 +450,19 @@ def lit_pixels(path: pathlib.Path, rows: tuple, columns: tuple = None) -> int:
 
 
 # The status bar is a cell and four rows high, doubled on a wide screen; the
-# BASIC prompt does not reach it. Its power lamp is at the left end and the
-# speed and frame rate at the right end. The picture is everything above.
+# BASIC prompt does not reach it. Its lamps are one row in the middle, each
+# half holding some, and its ends are empty. The picture is everything above.
 BAR_ROWS = (-48, 0)
 PICTURE_ROWS = (0, -48)
-BAR_LEFT = (0.0, 0.15)
-BAR_RIGHT = (0.85, 1.0)
+BAR_LEFT = (0.25, 0.5)
+BAR_RIGHT = (0.5, 0.75)
+BAR_ENDS = ((0.0, 0.1), (0.9, 1.0))
 # The Display page's Status bar row, counted down from the first row.
 DISPLAY_STATUS_ROW = 9
 
 
 def bar_ends(path: pathlib.Path) -> int:
-    """Light pixels at the two ends of the bar."""
+    """Light pixels in the two halves of the bar's row of lamps."""
     return (lit_pixels(path, BAR_ROWS, BAR_LEFT) +
             lit_pixels(path, BAR_ROWS, BAR_RIGHT))
 
@@ -484,7 +485,7 @@ def cycle_status_bar(machine: Machine, expect: str) -> None:
 
 def check_status_bar(machine: Machine) -> None:
     """The Display page steps the status bar through On, On activity and
-    Off. On shows the left and right ends of the row and keeps the picture;
+    Off. On shows the row centred, with empty ends, and keeps the picture;
     an idle machine hides the activity bar; Off clears it."""
     snap(machine, BAR_BEFORE)
     if bar_ends(BAR_BEFORE) > 0:
@@ -500,6 +501,10 @@ def check_status_bar(machine: Machine) -> None:
     if left < 50 or right < 50:
         raise RuntimeError(f"the status bar is not drawn along the bottom "
                            f"(left {left} px, right {right} px)")
+    ends = sum(lit_pixels(BAR_AFTER, BAR_ROWS, end) for end in BAR_ENDS)
+    if ends > 0:
+        raise RuntimeError(f"the status bar is not centred ({ends} px at "
+                           f"its ends)")
     kept = lit_pixels(BAR_AFTER, PICTURE_ROWS)
     if kept < picture * 8 // 10:
         raise RuntimeError(f"the bar hid the picture ({kept} of {picture} px)")
