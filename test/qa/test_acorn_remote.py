@@ -242,7 +242,14 @@ class RemoteTests(unittest.TestCase):
         listing.write_bytes(b"10PRINT\n5X\n")
         r = self.cli("basic", "put", str(listing))
         self.assertEqual(r.returncode, 1)
+        self.assertIn("prog.bas:2: error", r.stderr)
+        self.assertIn("use --no-check", r.stderr)
+        r = self.cli("basic", "put", "--no-check", str(listing))
+        self.assertEqual(r.returncode, 1)
         self.assertIn("line 2", r.stderr)
+        self.assertEqual(self.cli("basic", "check", str(listing)).returncode, 1)
+        listing.write_bytes(b'10PRINT"HI"\n')
+        self.assertEqual(self.cli("basic", "check", str(listing)).returncode, 0)
 
     def test_sync(self) -> None:
         src = self.root / "src"

@@ -83,6 +83,15 @@ for the Python client.
 share of the total, address (`ADDR/BANK` in a sideways slot) and the label
 with offset; run `profile on`, exercise the program, then `profile get`.
 
+`acorn_remote.py basic put` and `basic send` check the listing first, and
+`basic check FILE` does only that (`tools/basic_check.py`, also usable on its
+own). Line numbers above 32767 or out of order, an unnumbered line among
+numbered ones and a line over 251 characters are errors that stop the send; a
+string left open is a warning. When `build/basictool` (or `ACORN_BASICTOOL`)
+exists, the tokeniser also reports what only it can see, such as a line too
+long once tokenised. `--no-check` sends anyway. Problems print as
+`FILE:LINE: error: text`.
+
 Memory moves to and from a PC file with `acorn_remote.py mem save ADDR LEN FILE`
 and `mem load ADDR FILE`; the client uses `peek` and `poke` in pieces.
 

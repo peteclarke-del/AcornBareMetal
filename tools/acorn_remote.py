@@ -19,7 +19,8 @@ print <label+N> after addresses.
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
   df | crc REMOTE | stat PATH | sync | syncdir LOCALDIR REMOTEDIR | reboot
-  basic info | basic put FILE [--force] [--run] [--raw] | basic send FILE [--run]
+  basic info | basic put FILE [--force] [--run] [--raw] [--no-check] | basic send FILE [--run]
+  basic check FILE          report listing problems without sending
   reset break|power|ctrl|shift | boot | machine info | health | problems
   disc insert DRIVE PATH [ro] [boot] | disc eject DRIVE | disc protect DRIVE on|off
   tape insert PATH | tape eject | tape rewind
@@ -48,6 +49,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import acorn_ctl  # noqa: E402
 import acorn_syms  # noqa: E402
+import basic_check  # noqa: E402
 
 def password(args: argparse.Namespace) -> str | None:
     if args.password_file:
@@ -141,6 +143,14 @@ def sync(ctl: acorn_ctl.Client, local: pathlib.Path, remote: str) -> int:
     return sent
 
 
+def check_basic(path: str) -> bool:
+    """Print the problems in a listing to stderr; False when one is an error."""
+    problems = basic_check.check_file(pathlib.Path(path))
+    for line, level, text in problems:
+        print(f"{path}:{line}: {level}: {text}", file=sys.stderr)
+    return not any(level == "error" for _, level, _ in problems)
+
+
 def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
     sub = args[0] if args else ""
     rest = args[1:]
@@ -152,8 +162,14 @@ def run_basic(ctl: acorn_ctl.Client, args: list[str]) -> None:
     else:
         lines = None
     files = [a for a in rest if not a.startswith("--")]
-    if sub in ("put", "send") and not files:
+    if sub in ("put", "send", "check") and not files:
         raise SystemExit(f"basic {sub} FILE [--run]")
+    if sub in ("put", "send", "check") and "--no-check" not in flags:
+        ok = check_basic(files[0])
+        if sub == "check":
+            raise SystemExit(0 if ok else 1)
+        if not ok:
+            raise SystemExit(f"basic {sub}: fix the listing, or use --no-check")
     if sub == "info":
         print(" ".join(f"{k}={v}" for k, v in ctl.basic_info().items()))
     elif sub == "put":
