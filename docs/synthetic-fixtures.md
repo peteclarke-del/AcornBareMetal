@@ -35,6 +35,12 @@ relative to a fixture build folder that is added to the asset source folder:
 | `dfs_blank_80t_disc` | `media/floppy/dfs_blank_80t.ssd` | 204800 | floppy |
 | `adfs_blank_l_disc` | `media/floppy/adfs_blank_l.adl` | 655360 | floppy |
 | `synthetic_mmb` | `media/mmc/synthetic.mmb` | 827392 | mmc |
+| `synthetic_boot_mmb` | `media/mmc/synthetic_boot.mmb` | 827392 | mmc |
+| `dfs_boot_opt0_80t_disc` | `media/floppy/dfs_boot_opt0_80t.ssd` | 204800 | floppy |
+| `dfs_boot_opt2_80t_disc` | `media/floppy/dfs_boot_opt2_80t.ssd` | 204800 | floppy |
+| `dfs_boot_opt3_80t_disc` | `media/floppy/dfs_boot_opt3_80t.ssd` | 204800 | floppy |
+| `adfs_boot_opt0_l_disc` | `media/floppy/adfs_boot_opt0_l.adl` | 655360 | floppy |
+| `adfs_boot_opt3_l_disc` | `media/floppy/adfs_boot_opt3_l.adl` | 655360 | floppy |
 
 `test/manifests/synthetic-assets.txt` lists these logical names for
 `tools/qa/assets.py --requirements`.
@@ -662,3 +668,21 @@ Entry 0 puts discs 0 to 3 in drives 0 to 3. Discs 0 to 3 are titled
 Disc 0 holds one file, `$.HELLO`, loaded and executed at `&1900`, 21 bytes
 of text. The other discs are empty. The remaining catalogue entries are
 unformatted. Scenarios mount a copy in memory.
+
+## 16. Boot discs
+
+Discs for the SHIFT+BREAK boot scenarios. Each holds one file, `!BOOT`, and
+a boot option in the catalogue. The disc title is `BOOTDISC`.
+
+`dfs_boot_opt3_80t_disc` and `dfs_boot_opt0_80t_disc` are 80-track DFS discs
+whose `$.!BOOT` is the text `PRINT "AUTOBOOT-OK"`; option 3 is `*EXEC !BOOT`
+and option 0 does nothing. `dfs_boot_opt2_80t_disc` has option 2 (`*RUN
+!BOOT`) and a `!BOOT` that is a routine at `&1900` printing `AUTOBOOT-OK`
+through OSASCI.
+
+`adfs_boot_opt3_l_disc` and `adfs_boot_opt0_l_disc` are ADFS L discs as in
+section 14 with the same text file in the root directory, from sector 7, and
+the boot option in byte `&FD` of the second map sector.
+
+`synthetic_boot_mmb` is laid out as section 15 with the option 3 DFS boot disc
+as disc 0.

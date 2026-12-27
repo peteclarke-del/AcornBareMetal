@@ -67,6 +67,12 @@ EXPECTED_SIZES = {
     "dfs_blank_80t_disc": (204800, "floppy"),
     "adfs_blank_l_disc": (655360, "floppy"),
     "synthetic_mmb": (8192 + 4 * 204800, "mmc"),
+    "synthetic_boot_mmb": (8192 + 4 * 204800, "mmc"),
+    "dfs_boot_opt0_80t_disc": (204800, "floppy"),
+    "dfs_boot_opt2_80t_disc": (204800, "floppy"),
+    "dfs_boot_opt3_80t_disc": (204800, "floppy"),
+    "adfs_boot_opt0_l_disc": (655360, "floppy"),
+    "adfs_boot_opt3_l_disc": (655360, "floppy"),
 }
 
 EXPECTED_TITLES = {

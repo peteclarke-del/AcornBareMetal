@@ -50,3 +50,9 @@ tape_hello_300_wav
 dfs_blank_80t_disc
 adfs_blank_l_disc
 synthetic_mmb
+synthetic_boot_mmb
+dfs_boot_opt0_80t_disc
+dfs_boot_opt2_80t_disc
+dfs_boot_opt3_80t_disc
+adfs_boot_opt0_l_disc
+adfs_boot_opt3_l_disc
