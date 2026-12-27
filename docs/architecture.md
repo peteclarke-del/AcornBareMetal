@@ -303,6 +303,12 @@ lines are not stamped; a row that is drawn is stamped only where its pixels
 differ. Any change to the registers, ULA, memory views or font draws every
 row.
 
+A bitmap row expands each display byte through a 256 entry table of
+character pixels built for the ULA control and palette in force, and keeps
+the table until either changes. The cursor inverts its characters after the
+row is expanded, found from the cursor address rather than tested per
+character.
+
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:

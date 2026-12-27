@@ -104,30 +104,18 @@ static void bitmap_mode(const bbc_video_state_t *s, bitmap_mode_t *md)
     md->flash = (s->ula_control & 0x01u) != 0u;
 }
 
-/* Characters first to first + count - 1 of one scan line, written from out,
- * which points at the pixel where character first starts. ma_row is the
- * display address of the row's first character and ra the raster. */
-static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
-                        uint8_t *out, unsigned ma_row, unsigned ra,
-                        unsigned first, unsigned count, unsigned cursor_ma,
-                        int cursor_line)
+/* Fill t for the ULA control and palette in s unless it already holds them. */
+static void btab_build(const bbc_video_state_t *s, const bitmap_mode_t *md,
+                       bbc_btab_t *t)
 {
-    for (unsigned c = first; c < first + count; c++) {
-        unsigned ma = (ma_row + c) & 0x3FFFu;
-        unsigned addr = ((ma << 3) | (ra & 7u)) & 0xFFFFu;
-        uint8_t byte = 0;
-        uint8_t invert = 0;
+    if (t->valid != 0u && t->ula == s->ula_control &&
+        memcmp(t->palette, s->ula_palette, sizeof(t->palette)) == 0) {
+        return;
+    }
+    for (unsigned b = 0; b < 256u; b++) {
+        uint8_t *out = t->px[b];
+        uint8_t byte = (uint8_t)b;
 
-        if ((ra & 8u) == 0u) {
-            if ((addr & 0x8000u) != 0u) {
-                addr -= md->wrap;
-            }
-            byte = display_byte(s, addr);
-        }
-        if (cursor_line && ma >= cursor_ma &&
-            cursor_byte(s, ma - cursor_ma)) {
-            invert = 7u;
-        }
         for (unsigned p = 0; p < md->pixels_per_byte; p++) {
             unsigned logical = ((byte >> 4) & 8u) | ((byte >> 3) & 4u) |
                                ((byte >> 2) & 2u) | ((byte >> 1) & 1u);
@@ -137,18 +125,67 @@ static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
             if (md->flash && (entry & 8u) != 0u) {
                 colour ^= 7u;
             }
-            if ((ra & 8u) != 0u) {
-                colour = 0;
-            }
-            colour ^= invert;
             memset(out, colour, md->pixel_px);
             out += md->pixel_px;
             byte = (uint8_t)((byte << 1) | 1u);
         }
     }
+    t->ula = s->ula_control;
+    memcpy(t->palette, s->ula_palette, sizeof(t->palette));
+    t->valid = 1;
 }
 
-static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
+/* Characters first to first + count - 1 of one scan line, written from out,
+ * which points at the pixel where character first starts. ma_row is the
+ * display address of the row's first character and ra the raster. */
+static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
+                        const bbc_btab_t *tbl, uint8_t *out, unsigned ma_row,
+                        unsigned ra, unsigned first, unsigned count,
+                        unsigned cursor_ma, int cursor_line)
+{
+    uint8_t *o = out;
+    unsigned cpx = md->char_px;
+    int blank = (ra & 8u) != 0u;
+
+    for (unsigned c = first; c < first + count; c++) {
+        if (blank) {
+            memset(o, 0, cpx);
+        } else {
+            unsigned ma = (ma_row + c) & 0x3FFFu;
+            unsigned addr = ((ma << 3) | (ra & 7u)) & 0xFFFFu;
+            const uint8_t *px;
+
+            if ((addr & 0x8000u) != 0u) {
+                addr -= md->wrap;
+            }
+            px = tbl->px[display_byte(s, addr)];
+            if (cpx == 8u) {
+                memcpy(o, px, 8);
+            } else {
+                memcpy(o, px, 16);
+            }
+        }
+        o += cpx;
+    }
+    if (!cursor_line) {
+        return;
+    }
+    /* The cursor inverts up to four characters from its address. */
+    for (unsigned k = 0; k < 4u; k++) {
+        unsigned c = (cursor_ma - ma_row + k) & 0x3FFFu;
+
+        if (cursor_ma + k > 0x3FFFu || !cursor_byte(s, k) || c < first ||
+            c >= first + count) {
+            continue;
+        }
+        for (unsigned i = 0; i < cpx; i++) {
+            out[(c - first) * cpx + i] ^= 7u;
+        }
+    }
+}
+
+static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f,
+                          bbc_btab_t *tbl)
 {
     const uint8_t *r = s->crtc;
     bitmap_mode_t md;
@@ -160,6 +197,7 @@ static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
     unsigned y = 0;
 
     bitmap_mode(s, &md);
+    btab_build(s, &md, tbl);
     if (chars * md.char_px > BBC_VIDEO_MAX_WIDTH) {
         chars = BBC_VIDEO_MAX_WIDTH / md.char_px;
     }
@@ -172,7 +210,7 @@ static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f)
             if (y >= BBC_VIDEO_MAX_HEIGHT) {
                 break;
             }
-            bitmap_span(s, &md, f->pixels + (size_t)y * f->width, ma_row, ra,
+            bitmap_span(s, &md, tbl, f->pixels + (size_t)y * f->width, ma_row, ra,
                         0, chars, cursor_ma, cursor_on_raster(s, ra));
             y++;
         }
@@ -531,7 +569,10 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
     if ((state->ula_control & 0x02u) != 0u) {
         render_teletext(state, frame, NULL);
     } else {
-        render_bitmap(state, frame);
+        bbc_btab_t t;
+
+        t.valid = 0;
+        render_bitmap(state, frame, &t);
     }
 }
 
@@ -541,6 +582,7 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
 typedef struct {
     bbc_video_state_t s;
     bitmap_mode_t md;
+    bbc_btab_t tbl;
     unsigned skew;      /* characters the display is delayed by (R8 bits 5:4) */
     bbc_frame_t *f;
     unsigned width;
@@ -611,10 +653,12 @@ static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
          * one after it hold the even and odd raster, as a whole frame does. */
         unsigned lines = bbc_crtc_interlace_video(c) ? 2u : 1u;
 
+        btab_build(&r->s, &r->md, &r->tbl);
+
         for (unsigned k = 0; k < lines; k++) {
             unsigned ra = lines == 2u ? ((c->sc & 3u) << 1) | k : c->sc;
 
-            bitmap_span(&r->s, &r->md,
+            bitmap_span(&r->s, &r->md, &r->tbl,
                         r->f->pixels + (size_t)(y + k) * r->width + r->x,
                         c->ma_row, ra, r->shown, count, cursor_ma,
                         cursor_on_raster(&r->s, ra));
@@ -684,6 +728,7 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
     r.s.screen_size_bits = (uint8_t)(log->latch[0] | (log->latch[1] << 1));
     r.s.ram_high = log->shadow != 0u ? base->ram_shadow : base->ram_low;
     r.f = frame;
+    r.tbl.valid = 0;
     bitmap_mode(&r.s, &r.md);
     r.tele = (log->ula_control & 0x02u) != 0u;
     r.row = 0;
@@ -1051,7 +1096,7 @@ void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
         }
         return;
     }
-    bbc_video_render(state, frame);
+    render_bitmap(state, frame, &frame->cache.btab);
     stamp_rows(frame, &saved);
 }
 
