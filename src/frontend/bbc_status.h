@@ -179,12 +179,11 @@ typedef struct
     bbc_status_item_t item[BBC_STATUS_ITEMS];
 } bbc_status_items_t;
 
-/* Lay out the bar for a width in cells. The machine's items run from the
- * left edge and speed and remote state from the right, each group one cell
- * in. When the two cannot both fit, the least useful item goes first: the
- * speed and frame rate stay longest, then a debugger hold and the power
- * light, and the joystick and Tube lights go before the rest. Items the
- * machine does not have are left out. */
+/* Lay out the bar for a width in cells: one row of items centred in the
+ * bar, the machine's lights first and the host's state after them. When the
+ * row cannot fit, the least useful item goes first: a debugger hold and the
+ * power light stay longest, and the joystick and Tube lights go before the
+ * rest. Items the machine does not have are left out. */
 void bbc_status_items(const bbc_status_view_t *view, unsigned width_cells,
                       bbc_status_items_t *out);
 

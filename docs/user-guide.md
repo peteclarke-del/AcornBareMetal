@@ -702,7 +702,7 @@ added to the name; the real card's battery is unconfirmed.
 - The status bar ("Status bar" on the Display page, `statusbar = on`, `off`
   or `activity`, on by default) is a row of lights along the bottom of the screen, on HDMI
   and on the remote display, in the manner of VICE. It shows the machine's
-  state and no messages. From the left: `PWR` (green), `CAPS` (red) and
+  state and no messages, as one row in the middle of the bar. First the machine: `PWR` (green), `CAPS` (red) and
   `SHFT` (amber) lamps as on the keyboard; each disc drive as `D0 T05`, the
   number and the head track, its lamp amber while the motor runs, green
   while reading and red while writing, and `D1 --` for a drive with no disc;
@@ -710,18 +710,16 @@ added to the name; the real card's battery is unconfirmed.
   (green reading, red writing); `TUBE` when a second processor is fitted (a lamp that stays dim: the
   machine does not report Tube activity); and
   `J1` and `J2`, each a cross of four squares and a fire button that light
-  with the stick. From the right: `SPD 100%` and `50.0 fps` (dashes until a reading is
-  taken, and while paused; the speed turns
-  amber when a field was late), `PAUSE` while a debugger holds the machine,
-  `WARP` while it runs above real time, `THR` while the ARM is held below its
-  top clock because the SoC is hot, `OC 2x` while overclocked, `MUTE`, and
-  `VNC` and `CTL` lamps while a viewer or control client is connected. A
+  with the stick. Then the host: `VNC` and `CTL` lamps while a viewer or
+  control client is connected, `MUTE`, `OC 2x` while overclocked, `THR` while
+  the ARM is held below its top clock because the SoC is hot, `WARP` while
+  the machine runs above real time and `PAUSE` while a debugger holds it.
+  Speed and frame rate are on the FPS counter, not the bar. A
   machine shows only what it has: the Electron has no shift lamp, drives
   only with a Plus 3 and sticks only with a Plus 1. A drive or card lamp
   stays on for 0.12 s after the last transfer, so a short read is seen. On a
-  narrow screen the least important items go first and the speed and rate
-  stay. "Only on activity" shows the bar while a drive, the tape or the card
-  is busy and for two seconds after. On HDMI the bar goes under the picture
+  narrow screen the least important items go first. "Only on activity" shows
+  the bar while a drive, the tape or the card is busy and for two seconds after. On HDMI the bar goes under the picture
   and moves the picture up if there is no room; a picture that fills the
   screen has no bar. On the remote display it has 20 rows of its own under the
   picture. The menu hides it and a change takes effect at once.
@@ -762,8 +760,8 @@ added to the name; the real card's battery is unconfirmed.
   default; card, menu, timing, keyboard and machine notices are logged only.
   Errors are always shown. The serial console still prints every line.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
-  `config/acorn.ini`) shows the frames presented in the last second at the
-  top right of the picture, such as `50.0`, on HDMI and on the remote
+  `config/acorn.ini`) shows the machine's speed and the frames presented in the
+  last second at the top right of the screen, as `SPD 100%  50.0 fps`, on HDMI and on the remote
   display. It turns red for a second in which a field was late. It is drawn
   over the output after the machine has run, so the emulated machine and the
   scenarios never see it.

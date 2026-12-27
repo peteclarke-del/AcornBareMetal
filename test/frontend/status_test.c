@@ -272,7 +272,10 @@ static void test_items_bbc(void)
     (void)bbc_status_update(&s, &m, &live, 100);
     bbc_status_items(&s.view, 160, &it);
     check_fit(&it, 160);
-    CHECK(it.item[0].x == 1 && strcmp(it.item[0].text, "PWR") == 0);
+    CHECK(strcmp(it.item[0].text, "PWR") == 0);
+    /* The row sits in the middle of the bar. */
+    e = &it.item[it.count - 1];
+    CHECK(it.item[0].x > 1 && it.item[0].x - (160 - (e->x + e->w)) <= 1);
     CHECK(it.item[0].kind == BBC_ITEM_LED && it.item[0].led == BBC_LED_GREEN);
     CHECK(it.item[0].w == BBC_ITEM_LED_CELLS + 1 + 3);
     CHECK(find(&it, "CAPS")->led == BBC_LED_RED);
@@ -288,10 +291,8 @@ static void test_items_bbc(void)
           e->stick == (BBC_STATUS_JOY_LEFT | BBC_STATUS_JOY_FIRE));
     CHECK(e->w == 2 + 1 + BBC_ITEM_STICK_CELLS);
     CHECK(find(&it, "J2") != NULL && find(&it, "J2")->stick == 0);
-    /* Speed and rate sit at the far end, each with a legend. */
-    e = &it.item[it.count - 1];
-    CHECK(strcmp(e->text, "50.0 fps") == 0 && e->x + e->w == 159);
-    CHECK(strcmp(it.item[it.count - 2].text, "SPD 100%") == 0);
+    /* Speed and rate are the counter's, not the bar's. */
+    CHECK(find(&it, "SPD 100%") == NULL && find(&it, "50.0 fps") == NULL);
     CHECK(find(&it, "WARP") == NULL && find(&it, "PAUSE") == NULL &&
           find(&it, "OC 2x") == NULL && find(&it, "VNC") == NULL);
 
@@ -323,7 +324,7 @@ static void test_items_bbc(void)
     CHECK(find(&it, "SHFT")->led == BBC_LED_AMBER);
 }
 
-static void test_items_right(void)
+static void test_items_host(void)
 {
     bbc_status_t s;
     acorn_status_t m;
@@ -340,24 +341,16 @@ static void test_items_right(void)
     (void)bbc_status_update(&s, &m, &live, 100);
     bbc_status_items(&s.view, 240, &it);
     check_fit(&it, 240);
-    CHECK(strcmp(it.item[it.count - 1].text, "43.1 fps") == 0);
-    CHECK(strcmp(it.item[it.count - 2].text, "SPD 187%") == 0);
-    CHECK(it.item[it.count - 2].attr == BBC_STATUS_ATTR_WARN);
-    CHECK(strcmp(it.item[it.count - 3].text, "PAUSE") == 0);
-    CHECK(strcmp(it.item[it.count - 4].text, "WARP") == 0);
-    CHECK(strcmp(it.item[it.count - 5].text, "THR") == 0);
-    CHECK(it.item[it.count - 5].attr == BBC_STATUS_ATTR_WARN);
-    CHECK(strcmp(it.item[it.count - 6].text, "OC 2x") == 0);
-    CHECK(strcmp(it.item[it.count - 7].text, "MUTE") == 0);
-    CHECK(it.item[it.count - 7].attr == BBC_STATUS_ATTR_DIM);
+    CHECK(strcmp(it.item[it.count - 1].text, "PAUSE") == 0);
+    CHECK(it.item[it.count - 1].attr == BBC_STATUS_ATTR_WARN);
+    CHECK(strcmp(it.item[it.count - 2].text, "WARP") == 0);
+    CHECK(strcmp(it.item[it.count - 3].text, "THR") == 0);
+    CHECK(it.item[it.count - 3].attr == BBC_STATUS_ATTR_WARN);
+    CHECK(strcmp(it.item[it.count - 4].text, "OC 2x") == 0);
+    CHECK(strcmp(it.item[it.count - 5].text, "MUTE") == 0);
+    CHECK(it.item[it.count - 5].attr == BBC_STATUS_ATTR_DIM);
     CHECK(find(&it, "VNC")->led == BBC_LED_GREEN);
     CHECK(find(&it, "CTL")->led == BBC_LED_GREEN);
-    /* No speed reading yet: the legends stay, with dashes for the figures. */
-    live.speed_pct = 0;
-    (void)bbc_status_update(&s, &m, &live, 200);
-    bbc_status_items(&s.view, 240, &it);
-    CHECK(find(&it, "SPD ---%") != NULL && find(&it, "--.- fps") != NULL);
-    CHECK(find(&it, "SPD 0%") == NULL && find(&it, "0.0 fps") == NULL);
 }
 
 /* Narrower bars drop the least useful items first. */
@@ -390,15 +383,12 @@ static void test_items_crowded(void)
     CHECK(find(&it, "MUTE") == NULL && find(&it, "OC 4x") == NULL &&
           find(&it, "J2") == NULL);
     CHECK(find(&it, "PWR") != NULL && find(&it, "PAUSE") != NULL);
-    CHECK(find(&it, "SPD 100%") != NULL && find(&it, "50.0 fps") != NULL);
-    /* At 80 cells the speed, rate, pause and power still show. */
-    bbc_status_items(&s.view, 80, &it);
-    CHECK(find(&it, "SPD 100%") != NULL && find(&it, "50.0 fps") != NULL);
+    /* At 60 cells the pause and power still show. */
+    bbc_status_items(&s.view, 60, &it);
     CHECK(find(&it, "PAUSE") != NULL && find(&it, "PWR") != NULL);
     CHECK(find(&it, "TUBE") == NULL && find(&it, "J1") == NULL);
-    bbc_status_items(&s.view, 40, &it);
-    CHECK(find(&it, "SPD 100%") != NULL && find(&it, "50.0 fps") != NULL);
-    CHECK(find(&it, "D0 T07") == NULL);
+    bbc_status_items(&s.view, 20, &it);
+    CHECK(find(&it, "PAUSE") != NULL && find(&it, "D0 T07") == NULL);
     bbc_status_items(&s.view, 4, &it);
     CHECK(it.count == 0);
 }
@@ -451,8 +441,8 @@ static void test_item_equal(void)
     CHECK(!bbc_status_items_equal(&a, &b));
     bbc_status_items(&s.view, 160, &a);
     CHECK(bbc_status_items_equal(&a, &b));
-    bbc_status_items(&s.view, 161, &a);
-    CHECK(!bbc_status_item_equal(find(&a, "50.0 fps"), find(&b, "50.0 fps")));
+    bbc_status_items(&s.view, 162, &a);
+    CHECK(!bbc_status_item_equal(find(&a, "PWR"), find(&b, "PWR")));
     CHECK(!bbc_status_items_equal(&a, &b));
 }
 
@@ -462,7 +452,7 @@ int main(void)
     test_stick_and_warp();
     test_live_fields_redraw();
     test_items_bbc();
-    test_items_right();
+    test_items_host();
     test_items_crowded();
     test_items_electron();
     test_item_equal();

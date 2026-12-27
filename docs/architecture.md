@@ -1354,22 +1354,21 @@ ends draw from that list with `bbc_statusbar_paint()`. A machine shows only
 what it has: the Electron has no shift light, drives only with a Plus 3 and
 a joystick interface only with a Plus 1 or Plus 3.
 
-The items run from both ends of the bar. From the left: a lamp each for
+The items form one row centred in the bar. First the machine: a lamp each for
 power (green), CAPS LOCK (red) and SHIFT LOCK (amber), as on the keyboard;
 each drive with its number and head track, its lamp amber while the motor
 runs, green reading and red writing; the tape position and motor, with
 `PLAY` while the motor runs; the SD card (green reading, red writing); a
 Tube lamp when a second processor is fitted (it stays dim: Tube activity is not reported); and the two joystick ports
 as a cross of four squares and a fire button, lit as the stick was last
-sent to the machine. From the right: `SPD` with the speed percentage and
-the frame rate with `fps` (the speed in amber when a field was late), then
-`PAUSE` while a debugger holds the machine, `WARP` above real time, `THR`
-when the SoC holds the clock down, `OC` with the clock ratio, `MUTE`, and a
-lamp each for a viewer (`VNC`) and a control client (`CTL`). Nothing on the
+sent to the machine. Then the host: a
+lamp each for a viewer (`VNC`) and a control client (`CTL`), `MUTE`, `OC`
+with the clock ratio, `THR` when the SoC holds the clock down, `WARP` above
+real time and `PAUSE` while a debugger holds the machine. Speed and frame
+rate are not on the bar; the frame rate counter shows them. Nothing on the
 bar is a message. When the bar is too narrow the least useful item goes
 first, in the order mute, overclock, control, viewer, Tube, the sticks, the
-card, tape, the lock lamps, the drives, then warp, throttle, power, pause,
-frame rate and speed.
+card, tape, the lock lamps, the drives, then warp, throttle, power and pause.
 
 On HDMI, `bbc_statusbar_layout()` puts the bar at the bottom edge. It is
 the font's cell height plus four rows, doubled on screens 1440 wide or more,
@@ -1552,8 +1551,10 @@ been rendered, so the machine never sees it and the scenario harness and
 host/Pi parity are unaffected. While the menu is open it is hidden and its
 count restarts when the menu closes.
 
-Once a second the reading is the fields presented in that second divided by
-the time they took, to one decimal place: `50.0`. A field is presented when
+Once a second the reading is the machine's speed and the frame rate, as
+`SPD 100%  50.0 fps`. The speed is the emulated fields run in that second
+against the 50 a real machine runs; the rate is the fields presented divided
+by the time they took, to one decimal place. A field is presented when
 the live loop has copied it to the frame buffer. The reading is drawn in
 white, or in red if any field in that second was late. A field is late when
 any of these holds:
