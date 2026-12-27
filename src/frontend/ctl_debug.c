@@ -275,6 +275,9 @@ static int bp_add(ctl_proto_t *p, acorn_debug_t *d, int argc, char **argv)
     return id > 0 ? ctl_reply(p, "ok id=%d", id) : debug_error(p, id);
 }
 
+/* Longest list entry: fixed fields plus a full condition. */
+#define BP_ENTRY_MAX (ACORN_DEBUG_MAX_COND + 96)
+
 static int bp_list(ctl_proto_t *p, acorn_debug_t *d)
 {
     char out[LIST_MAX];
@@ -284,7 +287,7 @@ static int bp_list(ctl_proto_t *p, acorn_debug_t *d)
     {
         const acorn_breakpoint_t *b = acorn_debug_bp_at(d, i);
 
-        if (b == NULL || used + 160 > sizeof out)
+        if (b == NULL || used + BP_ENTRY_MAX > sizeof out)
         {
             break;
         }
@@ -399,7 +402,7 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
         {
             const acorn_watchpoint_t *w = acorn_debug_watch_at(d, i);
 
-            if (w == NULL || used + 160 > sizeof out)
+            if (w == NULL || used + BP_ENTRY_MAX > sizeof out)
             {
                 break;
             }

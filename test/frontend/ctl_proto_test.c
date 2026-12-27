@@ -3,6 +3,7 @@
 #include "ctl_auth.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -1009,6 +1010,21 @@ static void test_debugger(void)
     CHECK(strcmp(talk(&p, "watch del 4\n"), "ok\n") == 0);
     CHECK(strcmp(talk(&p, "watch clear\n"), "ok\n") == 0);
     CHECK(strcmp(talk(&p, "watch list\n"), "data 0\n\n") == 0);
+    /* A full list of long conditions stays inside the reply buffer. */
+    for (int width = 150; width < 186; width += 3)
+    {
+        char cmd[256];
+
+        snprintf(cmd, sizeof cmd, "bp add 1000 if A == %0*d\n", width, 5);
+        for (int i = 0; i < 20; i++)
+        {
+            CHECK(strncmp(talk(&p, cmd), "ok id=", 6) == 0);
+        }
+        r = talk(&p, "bp list\n");
+        CHECK(strstr(r, "data ") == r);
+        CHECK(atoi(r + 5) > 0 && atoi(r + 5) <= 3072);
+        CHECK(strcmp(talk(&p, "bp del all\n"), "ok\n") == 0);
+    }
     /* Registers: only while stopped. */
     is_paused = 0;
     CHECK(strcmp(talk(&p, "reg A 12\n"), "err 5 not paused\n") == 0);
