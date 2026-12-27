@@ -753,8 +753,8 @@ added to the name; the real card's battery is unconfirmed.
 - Notices are the short messages about a remote viewer or control client
   arriving or leaving, discs and the MMC card being saved, the network
   coming up, and the like. Each belongs to a kind, and the Notices page under
-  Display and remote sets each kind to Show or Log (both write the line to
-  ACORN.LOG and the log column on the display) or Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
+  Display and remote sets each kind to Show (the line goes to ACORN.LOG and the log column on the display),
+  Log (ACORN.LOG only) or Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
   `config/acorn.ini`. Viewer, control, disc and network notices show by
   default; card, menu, timing, keyboard and machine notices are logged only.
   Errors are always shown. The serial console still prints every line.

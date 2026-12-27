@@ -65,7 +65,9 @@ static void write_all_console(const char *text, size_t len)
     }
     if (s_pane_on) {
         /* The live loop owns the display: it takes the text from here. */
+        EnterCritical();
         (void)bbc_logq_put(&s_console_q, text, len);
+        LeaveCritical();
         return;
     }
     if (s_pScreen != nullptr) {
@@ -80,7 +82,12 @@ extern "C" void bbc_circle_console_pane(int on)
 
 extern "C" size_t bbc_circle_console_take(char *out, size_t cap)
 {
-    return bbc_logq_take(&s_console_q, out, cap);
+    size_t n;
+
+    EnterCritical();
+    n = bbc_logq_take(&s_console_q, out, cap);
+    LeaveCritical();
+    return n;
 }
 
 static void console_printf(const char *fmt, ...)

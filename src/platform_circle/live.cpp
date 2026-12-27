@@ -307,17 +307,21 @@ extern "C" void bbc_circle_problem(int code, const char *detail)
 }
 
 /* A notice from anywhere in the platform layer: the log gets it unless its
- * kind is quiet. */
-extern "C" void bbc_circle_notice(int kind, const char *text)
+ * kind is quiet. Returns the level, so a caller can leave the console
+ * alone unless the kind shows. */
+extern "C" int bbc_circle_notice(int kind, const char *text)
 {
+    int level;
+
     if (!s_levels_set) {
         bbc_notice_defaults(&s_levels);
         s_levels_set = 1;
     }
-    if (bbc_notice_level(&s_levels, (bbc_notice_kind_t)kind) !=
-        BBC_NOTICE_QUIET) {
+    level = (int)bbc_notice_level(&s_levels, (bbc_notice_kind_t)kind);
+    if (level != BBC_NOTICE_QUIET) {
         bbc_circle_log_note(text);
     }
+    return level;
 }
 
 /* Serial gets every line; the log follows the notice kind. */

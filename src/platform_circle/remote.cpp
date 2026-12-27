@@ -99,10 +99,14 @@ static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
         n = (int)(sizeof(line) - 3u);
     }
     line[n] = '\0';
-    bbc_circle_notice((int)kind, line);
+    int level = bbc_circle_notice((int)kind, line);
     line[n++] = '\r';
     line[n++] = '\n';
-    bbc_circle_write(line, (size_t)n);
+    if (level == BBC_NOTICE_SHOW) {
+        bbc_circle_write(line, (size_t)n);
+    } else {
+        bbc_circle_serial_write(line, (size_t)n);
+    }
 }
 
 static unsigned key_room(void)

@@ -15,8 +15,9 @@ uint64_t bbc_circle_now_ns(void);
 void bbc_circle_describe(char *out, size_t cap);
 void bbc_circle_write(const char *text, size_t len);
 /* While on, console text goes to the serial port and a queue the live loop
- * empties into the log pane, not to the screen. Safe from any core or
- * interrupt: nothing is drawn by the caller. */
+ * empties into the log pane, not to the screen. Safe from any core, task
+ * or interrupt: the queue is entered with interrupts masked and nothing is
+ * drawn by the caller. */
 void bbc_circle_console_pane(int on);
 size_t bbc_circle_console_take(char *out, size_t cap);
 /* The same to the serial port only: not the screen or the boot status line. */
@@ -136,8 +137,9 @@ size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *status);
 /* Add a line to the log text, after what Circle has logged so far. */
 void bbc_circle_log_note(const char *line);
 
-/* A notice of a bbc_notice_kind_t: logged and shown as its kind says. */
-void bbc_circle_notice(int kind, const char *text);
+/* A notice of a bbc_notice_kind_t: logged unless quiet. Returns its
+ * bbc_notice_level_t; only a show notice belongs on the display console. */
+int bbc_circle_notice(int kind, const char *text);
 
 /* Add a bbc_prob_code_t to the list of problems, once. detail may be NULL. */
 void bbc_circle_problem(int code, const char *detail);

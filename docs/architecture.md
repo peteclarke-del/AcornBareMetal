@@ -1544,18 +1544,19 @@ layout, above the bar and below a counter that sits in the margin, and gives
 nothing when the margin holds fewer than eight cells. Once the boot screen
 ends, `bbc_circle_console_pane()` makes `write_all_console()` put text on the
 serial port and into a queue (`src/frontend/bbc_logq.c`, a flag-guarded byte
-ring, so any core or interrupt may write) instead of `CScreenDevice::Write()`;
+ring, entered with interrupts masked, so any core, task or interrupt may write) instead of `CScreenDevice::Write()`;
 Circle's own logger writes only to its in-memory sink. The live loop empties the queue into the
 ring at the start of each field. `presenter::draw_log()` repaints the margin
 from the ring, from the top, only when a line arrived or the presenter
 cleared the whole screen since the last paint (an epoch counter); the menu,
 report and overlay do not draw it, and the clear that follows their closing
-brings it back. Before the boot screen ends and after the live loop returns the
-console writes to the screen as before. The remote canvas has no margin and no column.
+brings it back. Before the boot screen ends the console writes to the screen;
+the live loop never returns, so the pane stays on. The remote canvas has no margin and no column.
 
 `bbc_circle_notice()` (live.cpp) is the one entry: the platform layer's log
 lines, the remote display and the control port all post through it, and
-ACORN.LOG gets every notice that is not quiet. The serial console is not
+ACORN.LOG gets every notice that is not quiet, and the control and remote
+notices reach the log column only when their kind shows. The serial console is not
 filtered. The Notices page under Display and remote cycles each kind and
 applies at once.
 
