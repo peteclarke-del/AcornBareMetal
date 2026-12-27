@@ -222,7 +222,9 @@ BASIC I to IV are supported, including the Master's BASIC. BASIC IV's
 statement loop is entered at two points; the breakpoint sits on the one every
 route passes, so GOTO, GOSUB, RETURN, ON, IF THEN line, PROC, FN and falling
 through to the next line all stop. While a line breakpoint is set the machine
-checks it at every BASIC statement.
+checks it at every BASIC statement, which costs about 6% more emulation work
+than the same program without it (`basic4-bp` in `make qemu-perf`). A step
+costs the same while it runs.
 
 ### Stepping BASIC
 

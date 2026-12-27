@@ -25,6 +25,7 @@ import collections
 import json
 import os
 import pathlib
+import re
 import shutil
 import signal
 import socket
@@ -99,6 +100,14 @@ MODE 2
 RUN
 """
 
+# BASIC IV spends its time in the statement loop a line breakpoint hooks.
+BASIC_LOOP_PROGRAM = """\
+10 REPEAT
+20 A%=A%+1:PRINT TAB(0,0);A%
+30 UNTIL FALSE
+RUN
+"""
+
 SOUND_PROGRAM = """\
 10 ENVELOPE 1,1,2,-2,2,4,4,4,100,-1,-1,-1,126,100
 20 ENVELOPE 2,129,0,0,0,0,0,0,126,-1,0,-1,126,60
@@ -168,6 +177,7 @@ HOST_PI4 = "host = pi4\n"
 CONTROL_PASSWORD = "perf-password"
 CONTROL_SETTINGS = f"control = on\ncontrol_password = {CONTROL_PASSWORD}\n"
 BLOB_SIZE = 256 * 1024
+BASIC_IV_LOOP = "A40AE60AB10BC920F0F6C9CF900C0AAA"
 # Allowed growth over mode7-idle, percent, for the runs that do real work: a
 # breakpoint and a watchpoint armed (the checked run loop), and a card file
 # being read over the network.
@@ -176,7 +186,7 @@ TRANSFER_MARGIN = 5.0
 # Allowed growth of a run with the status bar over the same run without it,
 # in percent. Measured growth is 0.07 % idle and 1.6 % while a disc loads;
 # each margin is under twice that, so a doubled cost fails.
-BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 2.5,
+BAR_MARGINS = {"basic4-bp": ARMED_MARGIN, "mode7-bar-on": 0.5, "disc-bar-on": 2.5,
                "disc-bar-activity": 2.5}
 
 SCENARIOS = [
@@ -198,6 +208,13 @@ SCENARIOS = [
              "client logged in, a breakpoint and a watchpoint armed",
              warm=150, moving=False, settings=CONTROL_SETTINGS,
              client="armed"),
+    Scenario("basic4-loop", "Master 128 running a BASIC loop with a client "
+             "logged in and idle", BASIC_LOOP_PROGRAM, machine="master128",
+             settings=CONTROL_SETTINGS, client="idle"),
+    Scenario("basic4-bp", "Master 128 running a BASIC loop with a client "
+             "logged in and a line breakpoint on a line that never runs",
+             BASIC_LOOP_PROGRAM, machine="master128",
+             settings=CONTROL_SETTINGS, client="basicbp"),
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
              moving=False, settings=CONTROL_SETTINGS, client="get"),
@@ -472,11 +489,30 @@ class Client:
             for line in ("bp add 0120", "watch add 0900 4 rw"):
                 if not ctl.ask(line).startswith("ok"):
                     self.error = f"{line} refused"
+        if self.mode == "basicbp":
+            self.arm_basic_line(ctl)
         self.ctl = ctl
         if self.mode == "get":
             self.thread = threading.Thread(target=self.read_loop, daemon=True)
             self.thread.start()
         return True
+
+    def arm_basic_line(self, ctl) -> None:
+        """A line breakpoint as the VS Code extension sets it: a conditional
+        breakpoint in the BASIC IV statement loop, on a line that is not in
+        the program, so the condition is tested at every statement."""
+        for bank in range(15, -1, -1):
+            reply = ctl.ask(f"find @{bank}:8000 16384 {BASIC_IV_LOOP}")
+            hit = re.match(r"ok \d+\s+(\S+)", reply)
+            if hit:
+                offset = int(hit.group(1), 16) + 2
+                address = 0x8000 + offset if offset < 0x4000 else offset
+                line = (f"bp add {address:04X} bank={bank} "
+                        "if @0A==4&&@0B==0x20&&@0C==0x0F")
+                if not ctl.ask(line).startswith("ok"):
+                    self.error = f"{line} refused"
+                return
+        self.error = "no BASIC IV statement loop found"
 
     def read_loop(self) -> None:
         try:
@@ -768,7 +804,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"{name}: average {r['average']:,} is "
                 f"{(r['average'] / plain['average'] - 1) * 100:.1f}% over "
                 f"mode7-idle {plain['average']:,} (margin {margin:g}%)")
-    for name, plain_name in (("mode7-bar-on", "mode7-idle"),
+    for name, plain_name in (("basic4-bp", "basic4-loop"),
+                             ("mode7-bar-on", "mode7-idle"),
                              ("disc-bar-on", "disc-load"),
                              ("disc-bar-activity", "disc-load")):
         r, ref = results.get(name), results.get(plain_name)

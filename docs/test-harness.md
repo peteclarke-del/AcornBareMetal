@@ -254,6 +254,8 @@ warm-up and then 100 fields counted:
 | `control-idle` | Model B at the BASIC prompt with the control port on and no client connected |
 | `control-client` | the same with a client logged in and idle |
 | `control-armed` | the same with a client logged in and a breakpoint and a watchpoint armed, so the checked run loop runs |
+| `basic4-loop` | Master 128 running a BASIC REPEAT loop that prints a counter, with a client logged in and idle |
+| `basic4-bp` | the same with a BASIC line breakpoint armed as the VS Code extension sets it, on a line that never runs, so its condition is tested at every statement |
 | `control-transfer` | the same with a client reading a 256 KB card file in a loop |
 | `mode7-stretch` | the MODE 7 prompt with the picture stretched to fill the screen |
 | `mode7-scan-light` | the MODE 7 prompt, stretched, with light scanlines (at 720p no line has two rows, so none is dimmed) |
@@ -310,7 +312,8 @@ within about 0.03%, so the margin leaves room for a real regression to show.
 The control scenarios are also judged against `mode7-idle` from the same run,
 so a stale baseline cannot hide their cost: `control-idle` and
 `control-client` within the margin, `control-armed` within 8% and
-`control-transfer` within 5%.
+`control-transfer` within 5%. `basic4-bp` is judged against `basic4-loop`
+of the same run, within the same 8% as `control-armed`; it measures 6.0%.
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
