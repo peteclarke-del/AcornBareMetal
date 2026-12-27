@@ -325,9 +325,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
 
 int ctl_session_reset(ctl_session_t *s, ctl_reset_t kind)
 {
-    const char *key = kind == CTL_RESET_CTRL    ? "ctrl"
-                      : kind == CTL_RESET_SHIFT ? "shift"
-                                                : NULL;
+    const char *key = kind == CTL_RESET_CTRL ? "ctrl" : NULL;
 
     if (s->machine == NULL)
     {
@@ -337,6 +335,11 @@ int ctl_session_reset(ctl_session_t *s, ctl_reset_t kind)
     {
         acorn_machine_key_named(s->machine, s->held_key, 0);
         s->held_fields = 0;
+    }
+    if (kind == CTL_RESET_SHIFT)
+    {
+        acorn_machine_shift_break(s->machine);
+        return 0;
     }
     if (key != NULL)
     {

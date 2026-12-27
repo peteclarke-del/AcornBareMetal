@@ -249,10 +249,29 @@ static int op_health(void *user, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+static int op_boot(void *user, char *why, size_t cap)
+{
+    ctl_session_t *s = user;
+    int code;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    code = acorn_machine_boot(s->machine);
+    if (code != 0)
+    {
+        snprintf(why, cap, "%s", acorn_boot_reason(code));
+        return CTL_E_REFUSED;
+    }
+    return 0;
+}
+
 const ctl_media_ops_t ctl_host_media = {.reset = op_reset,
                                         .disc_insert = op_insert,
                                         .disc_eject = op_eject,
                                         .disc_protect = op_protect,
                                         .tape = op_tape,
                                         .describe = op_describe,
-                                        .health = op_health};
+                                        .health = op_health,
+                                        .boot = op_boot};

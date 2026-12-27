@@ -441,9 +441,16 @@ class Client:
         """kind: break, power, ctrl or shift (SHIFT+BREAK boots the disc)."""
         self.command("reset", kind)
 
-    def disc_insert(self, drive: int, path: str, read_only: bool = False) -> None:
+    def disc_insert(self, drive: int, path: str, read_only: bool = False,
+                    boot: bool = False) -> None:
+        """boot resets with SHIFT held after a drive 0 insert, as `boot`."""
         self.command("disc", "insert", str(drive), quote(path),
-                     *(["ro"] if read_only else []))
+                     *(["ro"] if read_only else []),
+                     *(["boot"] if boot else []))
+
+    def boot(self) -> None:
+        """Reset with SHIFT held so the disc in drive 0 boots."""
+        self.command("boot")
 
     def disc_eject(self, drive: int) -> None:
         self.command("disc", "eject", str(drive))

@@ -143,25 +143,11 @@ void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
     }
 }
 
-int acorn_machine_boot(acorn_machine_t *m)
+/* BREAK with SHIFT, and the filing system key when there is one, held until
+ * the boot is taken. */
+static void boot_hold(acorn_machine_t *m, const char *name)
 {
     int held = shift_down(m);
-    size_t size = 0;
-    int adfs = 0;
-    const char *name;
-    const uint8_t *image =
-        EITHER(m, bbc_machine_disc_image(m->bbc, 0, &size, &adfs),
-               elk_machine_disc_image(m->elk, 0, &size, &adfs));
-
-    if (image == NULL)
-    {
-        return ACORN_BOOT_NO_DISC;
-    }
-    if (acorn_boot_option(image, size, adfs) == 0)
-    {
-        return ACORN_BOOT_NO_OPTION;
-    }
-    name = boot_key_name(m, adfs);
 
     acorn_machine_reset(m, BBC_MACHINE_RESET_BREAK);
     m->boot_fields = acorn_machine_field_count(m);
@@ -181,6 +167,30 @@ int acorn_machine_boot(acorn_machine_t *m)
         (void)EITHER(m, bbc_machine_key(m->bbc, m->boot_key, 1),
                      elk_machine_key(m->elk, m->boot_key, 1));
     }
+}
+
+void acorn_machine_shift_break(acorn_machine_t *m)
+{
+    boot_hold(m, NULL);
+}
+
+int acorn_machine_boot(acorn_machine_t *m)
+{
+    size_t size = 0;
+    int adfs = 0;
+    const uint8_t *image =
+        EITHER(m, bbc_machine_disc_image(m->bbc, 0, &size, &adfs),
+               elk_machine_disc_image(m->elk, 0, &size, &adfs));
+
+    if (image == NULL)
+    {
+        return ACORN_BOOT_NO_DISC;
+    }
+    if (acorn_boot_option(image, size, adfs) == 0)
+    {
+        return ACORN_BOOT_NO_OPTION;
+    }
+    boot_hold(m, boot_key_name(m, adfs));
     return 0;
 }
 

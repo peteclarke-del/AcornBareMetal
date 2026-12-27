@@ -57,6 +57,8 @@ void acorn_machine_reset(acorn_machine_t *machine, bbc_machine_reset_t kind);
  * Returns 0, or a refusal code (acorn_boot_reason) when drive 0 is empty or
  * its disc has boot option 0; the machine is then left as it was. */
 int acorn_machine_boot(acorn_machine_t *machine);
+/* The same hold with no disc checks and no filing system key. */
+void acorn_machine_shift_break(acorn_machine_t *machine);
 int acorn_machine_boot_active(const acorn_machine_t *machine);
 /* Disc controller commands accepted since the last reset. */
 uint32_t acorn_machine_disc_commands(const acorn_machine_t *machine);

@@ -251,6 +251,20 @@ static int m_disc_protect(void *user, int drive, int on, char *why, size_t cap)
     return disc_err;
 }
 
+static int boot_err;
+
+static int m_boot(void *user, char *why, size_t cap)
+{
+    (void)user;
+    snprintf(disc_call + strlen(disc_call), sizeof disc_call - strlen(disc_call),
+             " boot");
+    if (boot_err != 0)
+    {
+        snprintf(why, cap, "no boot option");
+    }
+    return boot_err;
+}
+
 static int m_tape(void *user, ctl_tape_t what, const char *path, char *why,
                   size_t cap)
 {
@@ -326,7 +340,8 @@ static const ctl_media_ops_t media_ops = {.reset = m_reset,
                                           .describe = m_describe,
                                           .disc_insert = m_disc_insert,
                                           .disc_eject = m_disc_eject,
-                                          .disc_protect = m_disc_protect};
+                                          .disc_protect = m_disc_protect,
+                                          .boot = m_boot};
 
 static const ctl_ops_t ops = {.media = &media_ops,
                               .info = info,
@@ -1071,6 +1086,23 @@ static void test_media(void)
     CHECK(strcmp(disc_call, "insert 0 discs/a.ssd 0") == 0);
     CHECK(strcmp(talk(&p, "disc insert 1 \"discs/b.dsd\" ro\n"), "ok\n") == 0);
     CHECK(strcmp(disc_call, "insert 1 discs/b.dsd 1") == 0);
+    CHECK(strcmp(talk(&p, "disc insert 0 discs/a.ssd boot\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "insert 0 discs/a.ssd 0 boot") == 0);
+    CHECK(strcmp(talk(&p, "disc insert 0 discs/a.ssd ro boot\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "insert 0 discs/a.ssd 1 boot") == 0);
+    CHECK(strncmp(talk(&p, "disc insert 0 a.ssd boot ro\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "disc insert 0 a.ssd ro rw boot\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "disc insert 1 discs/b.dsd boot\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "insert 1 discs/b.dsd 0") == 0);
+    CHECK(strcmp(talk(&p, "disc insert 0 boot\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, "insert 0 boot 0") == 0);
+    disc_call[0] = '\0';
+    CHECK(strcmp(talk(&p, "boot\n"), "ok\n") == 0);
+    CHECK(strcmp(disc_call, " boot") == 0);
+    boot_err = CTL_E_REFUSED;
+    CHECK(strcmp(talk(&p, "boot\n"), "err 10 no boot option\n") == 0);
+    boot_err = 0;
+    CHECK(strncmp(talk(&p, "boot now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "disc eject 1\n"), "ok\n") == 0);
     CHECK(strcmp(disc_call, "eject 1") == 0);
     CHECK(strcmp(talk(&p, "disc protect 0 on\n"), "ok\n") == 0);

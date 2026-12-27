@@ -94,25 +94,49 @@ static int cmd_disc(ctl_proto_t *p, int argc, char **argv)
                                                  WHY_MAX),
                           why);
     }
-    if (ctl_streq(argv[1], "insert") && (argc == 4 || argc == 5))
+    if (ctl_streq(argv[1], "insert") && argc >= 4 && argc <= 6)
     {
         int protect = 0;
+        int boot = argc >= 5 && ctl_streq(argv[argc - 1], "boot");
+        int words = argc - 4 - boot; /* ro or rw, when given */
+        int err;
 
-        if (argc == 5 && !ctl_streq(argv[4], "ro") && !ctl_streq(argv[4], "rw"))
+        if (words > 1 || (words == 1 && !ctl_streq(argv[4], "ro") &&
+                          !ctl_streq(argv[4], "rw")))
         {
-            return ctl_reply_err(p, CTL_E_ARG, "disc insert DRIVE PATH [ro|rw]");
+            return ctl_reply_err(p, CTL_E_ARG,
+                                 "disc insert DRIVE PATH [ro|rw] [boot]");
         }
-        protect = argc == 5 && ctl_streq(argv[4], "ro");
+        protect = words == 1 && ctl_streq(argv[4], "ro");
         if (ctl_path_check(argv[3], 0) != 0 || ctl_path_protected(argv[3]))
         {
             return ctl_reply_err(p, CTL_E_REFUSED, "path refused");
         }
-        return media_done(p,
-                          media(p)->disc_insert(p->user, drive, argv[3], protect,
-                                                why, WHY_MAX),
-                          why);
+        err = media(p)->disc_insert(p->user, drive, argv[3], protect, why,
+                                    WHY_MAX);
+        if (err == 0 && boot && drive == 0 && media(p)->boot != NULL)
+        {
+            err = media(p)->boot(p->user, why, WHY_MAX);
+        }
+        return media_done(p, err, why);
     }
     return ctl_reply_err(p, CTL_E_ARG, "disc insert|eject|protect DRIVE ...");
+}
+
+static int cmd_boot(ctl_proto_t *p, int argc, char **argv)
+{
+    char why[WHY_MAX] = "";
+
+    (void)argv;
+    if (argc != 1)
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "boot");
+    }
+    if (media(p) == NULL || media(p)->boot == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    return media_done(p, media(p)->boot(p->user, why, WHY_MAX), why);
 }
 
 static int cmd_tape(ctl_proto_t *p, int argc, char **argv)
@@ -413,6 +437,7 @@ const ctl_command_t ctl_media_commands[] = {{"config", cmd_config, 0},
                                             {"problems", cmd_problems, 0},
                                             {"reset", cmd_reset, 0},
                                             {"disc", cmd_disc, 0},
+                                            {"boot", cmd_boot, 0},
                                             {"tape", cmd_tape, 0},
                                             {"machine", cmd_machine, 0},
                                             {"speed", cmd_speed, 0},

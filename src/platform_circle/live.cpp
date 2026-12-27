@@ -2602,10 +2602,29 @@ static int media_problems(void *, ctl_problem_emit_t emit, void *ctx)
     return 0;
 }
 
+static int media_boot(void *, char *why, size_t cap)
+{
+    int code;
+
+    if (s_menu_open) {
+        return CTL_E_BUSY;
+    }
+    if (s_machine == nullptr) {
+        return CTL_E_NO_MACHINE;
+    }
+    code = acorn_machine_boot(s_machine);
+    if (code != 0) {
+        bbc_snprintf(why, cap, "%s", acorn_boot_reason(code));
+        return CTL_E_REFUSED;
+    }
+    return 0;
+}
+
 static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
                                             media_disc_eject, media_disc_protect,
                                             media_tape,       media_describe,
-                                            media_speed_get,  media_speed_set,  media_health, media_problems};
+                                            media_speed_get,  media_speed_set,  media_health, media_problems,
+                                            media_boot};
 
 static void display_options(void);
 

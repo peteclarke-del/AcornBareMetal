@@ -178,6 +178,9 @@ typedef struct ctl_media_ops
     /* The problems found at start-up. Works with the menu open and with no
      * machine. */
     int (*problems)(void *user, ctl_problem_emit_t emit, void *ctx);
+    /* Reset with SHIFT held, as SHIFT+BREAK does, so the disc in drive 0
+     * boots. Refused with CTL_E_REFUSED and a reason in why when it cannot. */
+    int (*boot)(void *user, char *why, size_t cap);
 } ctl_media_ops_t;
 
 /* A held copy of the screen for a capture. begin takes the copy and gives

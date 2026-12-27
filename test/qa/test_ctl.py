@@ -152,6 +152,7 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(c.ask("peek 70 1"), "00")
         self.assertEqual(c.ask("reset ctrl"), "ok")
         self.assertEqual(c.ask("reset shift"), "ok")
+        self.assertTrue(c.ask("boot").startswith("err 10"))
         self.assertTrue(c.ask("reset warm").startswith("err 2"))
 
     def test_disc_commands(self) -> None:
