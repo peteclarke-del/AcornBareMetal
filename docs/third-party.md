@@ -220,3 +220,12 @@ target prints a skip.
   `2f6980a2`), MIT. Each test gives the registers, RAM and bus cycle list of
   one instruction. The sets are hundreds of megabytes, so the default run
   samples a fixed subset of opcodes and `make cpu-tests-full` runs all.
+
+## VS Code extension build tools
+
+`tools/vscode-debug` depends at run time on `@vscode/debugadapter` and
+`@vscode/debugprotocol` (MIT, Microsoft). Its development tools are
+`typescript` (Apache-2.0), `@types/node` and `@types/vscode` (MIT) and
+`@vscode/vsce` (MIT) with its dependencies, which package the `.vsix`. None of
+them is part of the emulator, the kernel or the card; `package-lock.json` pins
+the versions and `make vscode-deps` installs them.

@@ -1,0 +1,10 @@
+**
+!package.json
+!README.md
+!language-configuration.json
+!syntaxes/**
+!snippets/**
+!out/src/**
+!node_modules/@vscode/debugadapter/**
+!node_modules/@vscode/debugprotocol/**
+!node_modules/@vscode/debugadapter/node_modules/**

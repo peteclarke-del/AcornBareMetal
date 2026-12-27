@@ -11,11 +11,13 @@
   "main": "./out/src/extension.js",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test \"out/test/*.test.js\""
+    "test": "tsc -p . && node --test \"out/test/*.test.js\"",
+    "package": "tsc -p . && vsce package --allow-missing-repository --skip-license -o acorn-pi-debug.vsix"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "~5.9.0"
   },
   "dependencies": {
@@ -464,5 +466,6 @@
         }
       ]
     }
-  }
+  },
+  "publisher": "acorn-pi"
 }

@@ -4,20 +4,37 @@ A VS Code debugger for the program running on the Acorn emulator on a
 Raspberry Pi. It speaks the emulator's control port (see `docs/control.md`), so
 the machine keeps running at full speed until you stop it.
 
-## Setup
+## Getting started
 
-The control port is off by default. Turn it on in `acorn.ini` with a password
-(`control = on`, `control_password = ...`) or from the menu, then check the
-Pi's address. `docs/control.md` has the settings.
+1. Turn the control port on. In `acorn.ini` on the card set `control = on` and
+   a `control_password`, boot the Pi and note its address (`acorn.local` or the
+   IP). `docs/control.md` has the settings. Keep the password in a file only
+   you can read, for example `~/.config/acorn/password`.
+2. Install the extension. From this folder run `npm ci` and `npm run package`,
+   then in VS Code choose Extensions, the "..." menu, Install from VSIX, and
+   pick `acorn-pi-debug.vsix`. The `.vsix` is not committed. To run the
+   extension from the source instead, open this folder and press F5.
+3. Point it at the Pi. In settings, `acornPi.host` (and `acornPi.port` if you
+   changed it) and `acornPi.passwordFile`. The password is never stored in
+   settings: it comes from the file, the environment variable named by
+   `acornPi.passwordEnv`, VS Code secret storage or a prompt.
+4. First breakpoint. Open `examples/beebasm` or `examples/cc65`, run `make`
+   (the first needs BeebAsm, the second cc65 and BeebAsm), and press F5 on
+   "Run on the Pi". The extension sends the disc, mounts it, boots it and
+   attaches. Click in the gutter of a line of `main.asm` that starts with
+   `.loop` (or any code line of `main.s`) and the machine stops there.
+   Registers, the stack and the hardware are in the Run and Debug sidebar.
+5. First BASIC program. Open `examples/basic/main.bas`, run "Acorn: Send this
+   BASIC file and run", and watch it on "Acorn: Show screen". Send it without
+   running, attach with "Attach to the Pi" and put a breakpoint on a numbered
+   line to stop the program there and see its variables.
 
-Build the extension from this folder:
+A target that lacks a feature the extension offers says so (it reads the
+capabilities the Pi reports in its `hello` reply) and the rest keeps working.
 
-    npm ci
-    npm run build
-
-Run it from VS Code with F5 in this folder, or package it by hand with
-`npx @vscode/vsce package` and install the `.vsix`. Nothing here publishes
-anything.
+Build the extension without packaging with `npm run build`; `npm test` runs the
+tests against the host server (`make test-vscode` from the repository root
+builds that first).
 
 ## Debugging
 
@@ -68,7 +85,7 @@ ROM bank carries `bank=N` in the plain format. BeebAsm's `-labels` file (or
 the `-d` listing saved to a file) gives labels only: BeebAsm writes no source
 file or line data. List the source files in `sources` (globs) and a breakpoint
 on a line that starts with `.label` stops at that label; any other line is
-reported as unverified. [docs/labels.md](../../docs/labels.md) describes the
+reported as unverified. `docs/labels.md` in the repository describes the
 plain label format.
 
 ### Launch
