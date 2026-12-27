@@ -8,6 +8,7 @@
  * replies. */
 
 #define PEEK_MAX 4096
+#define PEEK_CHUNK 256
 #define POKE_MAX 120
 
 /* Appends one key=value to the health reply under way. */
@@ -91,13 +92,15 @@ static int cmd_regs(ctl_proto_t *p, int argc, char **argv)
 
 static int cmd_peek(ctl_proto_t *p, int argc, char **argv)
 {
+    static const char digits[] = "0123456789ABCDEF";
     acorn_space_t space;
     uint32_t addr;
     uint32_t len;
     int bank;
     int err;
-    uint8_t buf[PEEK_MAX];
-    char hex[PEEK_MAX * 2 + 2];
+    size_t queued;
+    uint8_t buf[PEEK_CHUNK];
+    char hex[PEEK_CHUNK * 2];
 
     if (argc != 3 || ctl_parse_dec(argv[2], &len) != 0 || len == 0)
     {
@@ -112,24 +115,37 @@ static int cmd_peek(ctl_proto_t *p, int argc, char **argv)
     {
         err = CTL_E_NO_MACHINE;
     }
-    if (err == 0)
+    if (err == 0 && ctl_out_space(&p->out) < (size_t)len * 2 + 1)
     {
-        err = p->ops->peek(p->user, space, bank, addr, buf, len);
+        err = CTL_E_BUSY; /* the client is not reading its replies */
+    }
+    queued = p->out.tail - p->out.head;
+    for (uint32_t done = 0; err == 0 && done < len;)
+    {
+        uint32_t n = len - done < PEEK_CHUNK ? len - done : PEEK_CHUNK;
+
+        err = p->ops->peek(p->user, space, bank, addr + done, buf, n);
+        if (err != 0)
+        {
+            break;
+        }
+        for (uint32_t i = 0; i < n; i++)
+        {
+            hex[i * 2] = digits[buf[i] >> 4];
+            hex[i * 2 + 1] = digits[buf[i] & 15];
+        }
+        if (ctl_out_put(&p->out, hex, n * 2) != 0)
+        {
+            err = CTL_E_BUSY;
+        }
+        done += n;
     }
     if (err != 0)
     {
+        p->out.tail = p->out.head + queued; /* drop the part already queued */
         return ctl_reply_err(p, err, NULL);
     }
-    for (uint32_t i = 0; i < len; i++)
-    {
-        static const char digits[] = "0123456789ABCDEF";
-
-        hex[i * 2] = digits[buf[i] >> 4];
-        hex[i * 2 + 1] = digits[buf[i] & 15];
-    }
-    hex[len * 2] = '\n';
-    hex[len * 2 + 1] = '\0';
-    return ctl_out_put(&p->out, hex, len * 2 + 1);
+    return ctl_out_put(&p->out, "\n", 1);
 }
 
 static int cmd_poke(ctl_proto_t *p, int argc, char **argv)

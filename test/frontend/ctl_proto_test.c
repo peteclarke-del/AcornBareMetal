@@ -1110,6 +1110,49 @@ static void test_backpressure(void)
     CHECK(used == total);
 }
 
+/* Large peeks pipelined behind a client that does not read: every command is
+ * answered, with err 6 when the reply would not fit, never silently dropped. */
+static void test_peek_pipelined(void)
+{
+    ctl_proto_t p;
+    const char *cmds = "peek 0 4096\npeek 0 4096\npeek 0 4096\npeek 0 4096\n";
+    const size_t total = strlen(cmds);
+    size_t used = 0;
+    size_t pending;
+    int lines = 0;
+    int busy = 0;
+    int whole = 0;
+
+    ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    for (int round = 0; round < 100 && used < total; round++)
+    {
+        size_t n = ctl_proto_receive(&p, (const uint8_t *)cmds + used, total - used);
+
+        used += n;
+        if (n != 0)
+            continue; /* the client reads only when the port stops taking commands */
+        const char *out = (const char *)ctl_proto_pending(&p, &pending);
+
+        for (size_t i = 0; i < pending; i++)
+            lines += out[i] == '\n';
+        busy += pending >= 5 && strstr(out, "err 6") != NULL;
+        whole += pending >= 8193;
+        ctl_proto_sent(&p, pending);
+    }
+    {
+        const char *out = (const char *)ctl_proto_pending(&p, &pending);
+
+        for (size_t i = 0; i < pending; i++)
+            lines += out[i] == '\n';
+        busy += strstr(out, "err 6") != NULL;
+        whole += pending >= 8193;
+    }
+    CHECK(used == total);
+    CHECK(lines == 4);
+    CHECK(whole >= 1 && busy >= 1);
+    CHECK(!p.closing);
+}
+
 static void test_media(void)
 {
     ctl_proto_t p;
@@ -1368,6 +1411,7 @@ int main(void)
     test_auth();
     test_crc();
     test_backpressure();
+    test_peek_pipelined();
     test_elkulator();
     test_run_control();
     test_owed_events();

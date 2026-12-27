@@ -169,6 +169,10 @@ int ctl_reply(ctl_proto_t *p, const char *fmt, ...)
     {
         r = ctl_out_put(&p->out, "\n", 1);
     }
+    if (r != 0)
+    {
+        p->closing = 1; /* a lost reply would desynchronise the client */
+    }
     return r;
 }
 
@@ -179,6 +183,7 @@ int ctl_reply_data(ctl_proto_t *p, const void *data, size_t len)
 
     if (len + (size_t)n + 1 > ctl_out_space(&p->out))
     {
+        p->closing = 1;
         return -1;
     }
     ctl_out_put(&p->out, head, (size_t)n);
