@@ -57,6 +57,11 @@ class MakeSsdTests(unittest.TestCase):
         (d / "X.inf").write_text("W.NOTES 0 0\n")
         self.assertEqual(catalogue(make_ssd.build(d, "t", "none"))[0][0], "W.NOTES")
 
+    def test_dot_in_host_name(self) -> None:
+        d = self.folder()
+        (d / "a.txt").write_bytes(b"abc")
+        self.assertEqual(catalogue(make_ssd.build(d, "t", "none"))[0][0], "$.a_txt")
+
     def test_bad_inf(self) -> None:
         d = self.folder()
         (d / "X").write_bytes(b"abc")

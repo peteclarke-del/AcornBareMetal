@@ -43,8 +43,12 @@ def collect(folder: pathlib.Path) -> list[tuple[str, int, int, bytes]]:
         if not path.is_file() or path.suffix.lower() == ".inf":
             continue
         inf = read_inf(path.with_name(path.name + ".inf"))
-        name, load, execute = inf or (path.name[:7], LOAD_DEFAULT, LOAD_DEFAULT)
-        if "." not in name or name[1] != ".":
+        if inf:
+            name, load, execute = inf
+        else:
+            # A dot would read as the directory separator.
+            name, load, execute = re.sub(r"[^!-~]|\.", "_", path.name)[:7], LOAD_DEFAULT, LOAD_DEFAULT
+        if len(name) < 2 or name[1] != ".":
             name = "$." + name
         files.append((name, load, execute, path.read_bytes()))
     return files
