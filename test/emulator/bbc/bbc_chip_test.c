@@ -385,8 +385,33 @@ static void test_bplus_shadow(void)
     bbc_machine_destroy(m);
 }
 
+/* Master Reference Manual Part 1, ACCCON bit 4 (ITU): the internal Tube
+ * answers with it set, the external one with it clear; the Model B has only
+ * the external. */
+static void test_tube_select(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    tube_t *fake = (tube_t *)(uintptr_t)0x10; /* never dereferenced here */
+
+    bbc_machine_set_model(m, BBC_MODEL_MASTER128);
+    m->tube = fake;
+    m->tube_internal = 0;
+    m->acccon = 0x00;
+    CHECK(bbc_tube_visible(m));
+    m->acccon = 0x10;
+    CHECK(!bbc_tube_visible(m));
+    m->tube_internal = 1;
+    CHECK(bbc_tube_visible(m));
+    m->acccon = 0x00;
+    CHECK(!bbc_tube_visible(m));
+    m->tube = NULL;
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_tube_select();
     test_serial_ula();
     test_bplus_shadow();
     test_acia_errors();
