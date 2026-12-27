@@ -11,6 +11,19 @@ import { AcornSession } from "../src/adapter.js";
 
 export const SERVER = path.resolve(__dirname, "../../../../build/ctl-host-server");
 
+const REPO = path.resolve(__dirname, "../../../..");
+
+/** A private ROM or media image from the asset index, or undefined when it is absent. */
+export function asset(name: string): string | undefined {
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(REPO, "build/asset-index.json"), "utf8"));
+    const file = path.join(REPO, index.assets?.[name]?.path ?? "/nonexistent");
+    return fs.existsSync(file) ? file : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const s = net.createServer();
@@ -42,12 +55,12 @@ export class HostServer {
   port = 0;
   root = "";
 
-  async start(password: string): Promise<void> {
+  async start(password: string, extra: string[] = []): Promise<void> {
     this.port = await freePort();
     this.root = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-ctl-"));
     this.proc = spawn(
       SERVER,
-      [String(this.port), this.root, "--password", password],
+      [String(this.port), this.root, "--password", password, ...extra],
       { stdio: "ignore" },
     );
     await waitListening(this.port);

@@ -140,6 +140,14 @@ assembler blocks between `[` and `]` (mnemonics for the 6502 and 65C02,
 labels, `OPT`, `EQU`, `\` comments), plus snippets for loops, `DEF` and a
 two-pass assembler skeleton.
 
+When the machine is stopped, the "BASIC variables" scope lists `@%` and
+`A%` to `Z%` from `&0400`, then the program's other variables by walking
+BASIC's variable lists in the heap: integers, reals, strings, arrays (name,
+dimensions and element count) and the code address of each `PROC` and `FN`.
+The layout is the same in BASIC II and BASIC IV, and both are checked against
+the real ROMs. Hovering over a name or typing it in the debug console shows
+its value. Arrays are not expanded, and `FN` calls are not evaluated.
+
 ## Commands
 
 All commands connect to the host in the `acornPi.host` and `acornPi.port`

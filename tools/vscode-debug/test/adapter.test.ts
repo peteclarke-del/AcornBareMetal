@@ -93,7 +93,7 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     assert.equal(stackFrames[0].line, 10);
     assert.equal(stackFrames[0].source.name, "prog.s");
     const { scopes } = await dap.request("scopes", { frameId: 0 });
-    assert.deepEqual(scopes.map((s: any) => s.name), ["Registers", "Flags", "Zero page", "Symbols"]);
+    assert.deepEqual(scopes.map((s: any) => s.name), ["Registers", "Flags", "Zero page", "Symbols", "BASIC variables"]);
     const regs = await dap.request("variables", { variablesReference: scopes[0].variablesReference });
     assert.equal(regs.variables[4].name, "PC");
     assert.equal(regs.variables[4].value, "&1000");

@@ -13,6 +13,7 @@ import {
 } from "@vscode/debugadapter";
 import { DebugProtocol } from "@vscode/debugprotocol";
 
+import { BasicVariable, readBasicVariables } from "./basicvars.js";
 import { Capabilities } from "./caps.js";
 import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
@@ -66,6 +67,7 @@ const REGISTERS = 1;
 const FLAGS = 2;
 const ZERO_PAGE = 3;
 const SYMBOLS = 4;
+const BASIC_VARS = 5;
 const MAX_STATEMENT_STEPS = 2000;
 const MAX_FRAMES = 16;
 const FLAG_NAMES = ["C", "Z", "I", "D", "B", "-", "V", "N"];
@@ -384,6 +386,7 @@ export class AcornSession extends DebugSession {
       };
       this.paused = true;
       this.lastStop = stop;
+      this.basicCache = undefined;
       const waiters = this.stopWaiters.splice(0);
       if (waiters.length > 0) {
         waiters.forEach((w) => w.resolve(stop));
@@ -392,6 +395,7 @@ export class AcornSession extends DebugSession {
       }
     } else if (kind === "resumed") {
       this.paused = false;
+      this.basicCache = undefined;
       if (this.foreignResume) {
         this.sendEvent(new ContinuedEvent(THREAD, true));
       }
@@ -773,6 +777,7 @@ export class AcornSession extends DebugSession {
         new Scope("Flags", FLAGS, false),
         new Scope("Zero page", ZERO_PAGE, true),
         new Scope("Symbols", SYMBOLS, true),
+        new Scope("BASIC variables", BASIC_VARS, true),
       ],
     };
     this.sendResponse(response);
@@ -812,6 +817,15 @@ export class AcornSession extends DebugSession {
       const bytes = await this.readBytes(0, 256);
       return Array.from(bytes, (b, i) => this.variable(`&${hex(i, 2)}`, `&${hex(b, 2)}`));
     }
+    if (reference === BASIC_VARS) {
+      return (await this.basicVariables()).map((v) => {
+        const item = this.variable(v.name, v.value) as DebugProtocol.Variable;
+        if (v.kind === "array") {
+          item.memoryReference = `0x${hex(v.address, 4)}`;
+        }
+        return item;
+      });
+    }
     if (reference === SYMBOLS) {
       const labels = this.symbols.labels.slice(0, 500);
       const values = await Promise.all(
@@ -826,6 +840,14 @@ export class AcornSession extends DebugSession {
       });
     }
     return [];
+  }
+
+  private basicCache: BasicVariable[] | undefined;
+
+  /** BASIC's variables, read once per stop. */
+  protected async basicVariables(): Promise<BasicVariable[]> {
+    this.basicCache ??= await readBasicVariables((a, n) => this.readBytes(a, n));
+    return this.basicCache;
   }
 
   protected variable(name: string, value: string): DebugProtocol.Variable {
@@ -924,7 +946,12 @@ export class AcornSession extends DebugSession {
           return;
         }
         const label = bareLabel(text, this.symbols);
-        if (label) {
+        const basic = label || /^(A|X|Y|S|PC|P)$/i.test(text) || (args.context === "repl" && AcornSession.SHORTCUTS.includes(word))
+          ? undefined
+          : (await this.basicVariables().catch(() => [])).find((v) => v.name === text);
+        if (basic) {
+          response.body = { result: basic.value, variablesReference: 0 };
+        } else if (label) {
           const v = await this.readBytes(label.addr, 2);
           response.body = {
             result: `&${hex(v[0], 2)} (&${hex(v[0] | (v[1] << 8), 4)})`,
