@@ -262,6 +262,11 @@ def tooling(ctl: Ctl) -> None:
     expect("apply with nothing changed", ctl.ask("config apply") == "ok")
     expect("the machine is back at its prompt",
            ctl.ask("wait text BASIC 20000") == "ok")
+    head, body = data(ctl, "hw via")
+    expect("hw reads both VIAs", "sysvia.ier=" in body and "uservia.acr=" in body, head)
+    head, body = data(ctl, "hw paging")
+    expect("hw reads the ROM select", "paging.romsel=" in body, head)
+    expect("hello offers hw", "hw" in ctl.ask("hello").split("caps=")[1].split()[0].split(","))
     expect("tooling leaves the port working", ctl.ask("ping") == "ok")
 
 
