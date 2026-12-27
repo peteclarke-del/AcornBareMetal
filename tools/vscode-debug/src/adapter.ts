@@ -55,6 +55,8 @@ interface Spec {
   line: string;
   /** Logpoint text: the hit prints it and the machine runs on. */
   log?: string;
+  /** Data watch condition: a hit where it is false runs on. */
+  when?: string;
 }
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 3000, 4000, 5000];
@@ -126,6 +128,7 @@ export class AcornSession extends DebugSession {
       supportsEvaluateForHovers: true,
       supportsSetVariable: true,
       supportsLogPoints: true,
+      supportsDataBreakpointBytes: true,
       supportsGotoTargetsRequest: true,
       supportsTerminateRequest: true,
       supportsCompletionsRequest: true,
@@ -396,9 +399,12 @@ export class AcornSession extends DebugSession {
       this.lastStop = stop;
       this.basicCache = undefined;
       const waiters = this.stopWaiters.splice(0);
-      const log = stop.reason === "bp" && stop.id !== undefined ? this.specs.get(stop.id)?.log : undefined;
+      const spec = stop.id !== undefined ? this.specs.get(stop.id) : undefined;
+      const log = stop.reason === "bp" ? spec?.log : undefined;
       if (log !== undefined && waiters.length === 0) {
         void this.logHit(log);
+      } else if (stop.reason === "watch" && spec?.when !== undefined && waiters.length === 0) {
+        void this.watchHit(spec.when, stop);
       } else if (waiters.length > 0) {
         waiters.forEach((w) => w.resolve(stop));
       } else {
@@ -431,6 +437,28 @@ export class AcornSession extends DebugSession {
     }
   }
 
+  /** Stop at a watch only when its condition holds. */
+  private async watchHit(condition: string, stop: Stop): Promise<void> {
+    try {
+      const value = fields(await this.client.command(`eval ${condition}`)).value;
+      if (parseInt(value, 16) === 0) {
+        this.foreignResume = false;
+        try {
+          await this.client.command("resume");
+        } finally {
+          this.foreignResume = true;
+        }
+        return;
+      }
+      this.announceStop(stop);
+    } catch (error) {
+      if (!(error instanceof LinkError)) {
+        this.sendEvent(new OutputEvent(`${explain(error)}\n`, "stderr"));
+        this.announceStop(stop);
+      }
+    }
+  }
+
   /** Replace each {expression} with its value in hex. */
   private async expandLog(message: string): Promise<string> {
     let out = "";
@@ -458,7 +486,7 @@ export class AcornSession extends DebugSession {
       }
     } else if (stop.reason === "watch") {
       const f = stop.fields;
-      event.body.text = `&${f.addr} written to &${f.val} by the instruction at &${f.wpc}`;
+      event.body.text = `&${f.addr} accessed (value &${f.val}) by the instruction at &${f.wpc}`;
     }
     if (stop.id !== undefined && this.dapIds.has(stop.id)) {
       event.body.hitBreakpointIds = [this.dapIds.get(stop.id)!];
@@ -1015,9 +1043,10 @@ export class AcornSession extends DebugSession {
   ): Promise<void> {
     try {
       const addr = await this.addressOf(args.name);
+      const bytes = Math.min(Math.max(args.bytes ?? 1, 1), 256);
       response.body = {
-        dataId: hex(addr, 4),
-        description: `&${hex(addr, 4)}`,
+        dataId: `${hex(addr, 4)}:${bytes}`,
+        description: bytes === 1 ? `&${hex(addr, 4)}` : `&${hex(addr, 4)} (${bytes} bytes)`,
         accessTypes: ["read", "write", "readWrite"],
         canPersist: false,
       };
@@ -1045,10 +1074,26 @@ export class AcornSession extends DebugSession {
       this.dataBreakpoints = [];
       const breakpoints: DebugProtocol.Breakpoint[] = [];
       for (const bp of args.breakpoints) {
+        const [addrText, lenText] = bp.dataId.split(":");
+        const length = parseInt(lenText ?? "1", 10) || 1;
         const kind = bp.accessType === "read" ? "r" : bp.accessType === "write" ? "w" : "rw";
-        const line = `watch add ${bp.dataId} 1 ${kind}`;
+        let when: string | undefined;
+        if (bp.hitCondition?.trim()) {
+          breakpoints.push({ verified: false, message: "hit counts are not supported on data breakpoints" });
+          continue;
+        }
+        try {
+          when = bp.condition?.trim() ? translate(bp.condition, this.symbols) : undefined;
+          if (when !== undefined) {
+            await this.client.command(`eval ${when}`);
+          }
+        } catch (error) {
+          breakpoints.push({ verified: false, message: explain(error) });
+          continue;
+        }
+        const line = `watch add ${addrText} ${length} ${kind}`;
         const id = parseInt(fields(await this.client.command(line)).id, 10);
-        this.specs.set(id, { kind: "watch", addr: parseInt(bp.dataId, 16), line });
+        this.specs.set(id, { kind: "watch", addr: parseInt(addrText, 16), line, when });
         this.dapIds.set(id, this.nextBreakpointId++);
         this.dataBreakpoints.push(id);
         breakpoints.push({ id: this.dapIds.get(id), verified: true });

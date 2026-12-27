@@ -102,6 +102,31 @@ describe("debugging depth", { skip: !fs.existsSync(SERVER) }, () => {
     await dap.event("stopped");
   });
 
+  it("watches a range, with a condition and a read access", async () => {
+    await raw.command("poke 1020 A9 01 8D 03 20 AD 02 20 4C 20 10");
+    const info = await dap.request("dataBreakpointInfo", { name: "&2002", bytes: 2 });
+    assert.equal(info.dataId, "2002:2");
+    const never = await dap.request("setDataBreakpoints", {
+      breakpoints: [{ dataId: info.dataId, accessType: "write", condition: "A == 7" }],
+    });
+    assert.equal(never.breakpoints[0].verified, true);
+    await raw.command("reg PC 1020");
+    await dap.request("continue", { threadId: 1 });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(dap.events.filter((e) => e.event === "stopped").length, 0);
+    await dap.request("setDataBreakpoints", {
+      breakpoints: [{ dataId: info.dataId, accessType: "write", condition: "A == 1" }],
+    });
+    const s = await dap.event("stopped");
+    assert.equal(s.reason, "data breakpoint");
+    assert.match(s.text, /^&2003 accessed/);
+    const bad = await dap.request("setDataBreakpoints", {
+      breakpoints: [{ dataId: info.dataId, accessType: "read", hitCondition: "3" }],
+    });
+    assert.equal(bad.breakpoints[0].verified, false);
+    await dap.request("setDataBreakpoints", { breakpoints: [] });
+  });
+
   it("ends the session on terminate", async () => {
     await dap.request("terminate");
     await dap.event("terminated");

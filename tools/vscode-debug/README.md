@@ -113,6 +113,11 @@ so it suits code that runs a few times a second, not a loop. Jump to Cursor
 moves the program counter without running. The debug console completes labels
 and register names.
 
+Data breakpoints watch a read, a write or both over a range of bytes (set the
+length in the Breakpoints view, or watch a variable). A condition is checked
+on each hit and the machine runs on while it is false; hit counts are not
+supported on data breakpoints.
+
 Watches also know the BASIC and MOS workspace: `LOMEM`, `VARTOP`, `STACK`,
 `HIMEM`, `ERL`, `TOP`, `PAGE` (high byte) and `ESC`. A word shows alone; in an
 expression use `HIMEM_LO` and `HIMEM_HI`.

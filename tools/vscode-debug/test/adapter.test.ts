@@ -222,7 +222,7 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
   it("stops on a data breakpoint", async () => {
     await raw.command("poke 1020 A9 01 8D 00 20 4C 20 10");
     const info = await dap.request("dataBreakpointInfo", { name: "&2000" });
-    assert.equal(info.dataId, "2000");
+    assert.equal(info.dataId, "2000:1");
     const set = await dap.request("setDataBreakpoints", {
       breakpoints: [{ dataId: info.dataId, accessType: "write" }],
     });
@@ -232,7 +232,7 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
     const s = await stopped();
     assert.equal(s.reason, "data breakpoint");
     assert.deepEqual(s.hitBreakpointIds, [set.breakpoints[0].id]);
-    assert.match(s.text, /^&2000 written to &01 by the instruction at &1022/);
+    assert.match(s.text, /^&2000 accessed \(value &01\) by the instruction at &1022/);
     await dap.request("setDataBreakpoints", { breakpoints: [] });
   });
 
