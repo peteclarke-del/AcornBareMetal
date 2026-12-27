@@ -282,7 +282,9 @@ settings, or to the active debug session's target.
   from the workspace (sent to `discs/` or `tapes/` unless the card already
   holds the same bytes), eject, write protect and rewind, and build an SSD
   from a folder with `tools/make_ssd.py` (`acornPi.discBuilder` names it;
-  a `NAME.inf` beside a file gives its name, load and execute addresses).
+  a `NAME.inf` beside a file gives its name, load and execute addresses;
+  a folder with a `!BOOT` file gets boot option *EXEC, and a host name
+  over 7 characters is refused unless it has an `.inf`).
   Fast forward is listed but reports that the target has no `speed`
   capability, as none has.
 - Acorn: Forget stored password.

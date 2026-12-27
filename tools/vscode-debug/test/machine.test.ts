@@ -7,7 +7,7 @@ import { after, before, describe, it } from "node:test";
 import { Capabilities, capabilitiesOf } from "../src/caps.js";
 import { Client } from "../src/client.js";
 import {
-  MachineStatus, buildSsd, closeMenu, ejectDisc, hasSpeed, insertDisc, isSlow, machineInfo, protectDisc, readStatus, reset,
+  MachineStatus, buildSsd, closeMenu, ssdArgs, ejectDisc, hasSpeed, insertDisc, isSlow, machineInfo, protectDisc, readStatus, reset,
   setPaused, setSpeed, statusText, switchModel,
 } from "../src/machine.js";
 import { HostServer, SERVER } from "./support.js";
@@ -57,6 +57,35 @@ describe("building an SSD", () => {
       fs.rmSync(out);
       assert.equal(image.length, 200 * 1024);
       assert.equal(image.subarray(8, 15).toString(), "HELLO  ");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves the boot option to the tool unless given", () => {
+    assert.deepEqual(ssdArgs("t.py", "dir", "out.ssd"), ["t.py", "dir", "out.ssd"]);
+    assert.deepEqual(ssdArgs("t.py", "dir", "out.ssd", "run"), ["t.py", "dir", "out.ssd", "--boot", "run"]);
+  });
+
+  it("sets the boot option when the folder has a !BOOT", { skip: !fs.existsSync(tool) }, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-ssd-"));
+    try {
+      fs.writeFileSync(path.join(dir, "!BOOT"), "*RUN MAIN\r");
+      const out = path.join(os.tmpdir(), `acorn-boot-${process.pid}.ssd`);
+      await buildSsd(tool, dir, out);
+      const image = fs.readFileSync(out);
+      fs.rmSync(out);
+      assert.equal((image[256 + 6] >> 4) & 3, 3);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a name the disc cannot hold", { skip: !fs.existsSync(tool) }, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-ssd-"));
+    try {
+      fs.writeFileSync(path.join(dir, "TOOLONGNAME"), "x");
+      await assert.rejects(() => buildSsd(tool, dir, path.join(dir, "o.ssd")), /TOOLONGNAME.*1 to 7/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

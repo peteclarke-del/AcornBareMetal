@@ -167,17 +167,22 @@ export async function insertTape(client: Client, local: string): Promise<string>
 export const ejectTape = (client: Client): Promise<string> => client.command("tape eject");
 export const rewindTape = (client: Client): Promise<string> => client.command("tape rewind");
 
+/** Arguments for make_ssd.py. Without a boot option the tool picks *EXEC when the folder holds a !BOOT file. */
+export function ssdArgs(tool: string, folder: string, output: string, boot?: string): string[] {
+  return boot ? [tool, folder, output, "--boot", boot] : [tool, folder, output];
+}
+
 /**
  * Build an SSD from a folder with tools/make_ssd.py. `tool` is the path to
  * that script, found in the workspace or set in `acornPi.discBuilder`.
  */
-export function buildSsd(tool: string, folder: string, output: string, boot = "none"): Promise<void> {
+export function buildSsd(tool: string, folder: string, output: string, boot?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (!fs.existsSync(tool)) {
       reject(new Error(`make_ssd.py not found at ${tool}: set acornPi.discBuilder`));
       return;
     }
-    execFile("python3", [tool, folder, output, "--boot", boot], { timeout: 30000 }, (error, _out, err) => {
+    execFile("python3", ssdArgs(tool, folder, output, boot), { timeout: 30000 }, (error, _out, err) => {
       if (error) {
         reject(new Error(err.trim() || `python3 failed: ${error.message}`));
       } else {
