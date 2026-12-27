@@ -1456,7 +1456,7 @@ The main menu row "Show keyboard" (`BBC_MENU_SHOW_KEYBOARD`), Scroll Lock
 the 80 by 32 grid and draws it as a menu-sized panel without blacking the
 screen (`presenter::draw_panel`); the remote canvas gets the same panel on a
 cleared canvas, which it nearly fills. While it is open the presenter,
-counter and toasts are skipped and every key is swallowed: the first new
+counter is skipped and every key is swallowed: the first new
 press closes it. Held keys are released on opening and ignored on closing, as
 for the menu. No setting is needed.
 
@@ -1504,32 +1504,25 @@ shows the remote display address as soon as the network has one.
 doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,
 `card`, `network`, `menu`, `timing`, `input`, `machine` and `error`. Each
 kind has a level in `config/acorn.ini` as `notice.<kind> = show`, `log` or
-`quiet`. Show puts a line over the picture and in ACORN.LOG, log only writes
-the log, quiet does neither. The defaults show `viewer`, `control`, `disc`
-and `network` and log the rest. `error` is always shown and the parser
-refuses any other level for it. Only the levels that differ from the default
-are written. A shown notice is one line (`src/frontend/bbc_toast.c`, drawn
-like the frame rate counter) on HDMI and on the remote canvas, and is hidden
-while the menu is open. `bbc_layout_make()` (`src/frontend/bbc_layout.c`)
-places it, and the counter, in the margins round the picture. The counter
-takes the top right of the screen beside the picture, else the top margin
-on the picture's right edge. The notice takes the margin between the
-picture and the bar (or the screen's bottom), else the top margin when the
-counter is not there. Only when no margin is big enough does an overlay
-fall back onto the picture (at 1080p the 2x notice does not fit the 28 rows
-round a 2x picture; the counter on its top right corner, the notice
-on its bottom rows, never over the bar); the presenter then leaves that
-area out of the frame copy, so it does not flicker. A slot that an overlay
-has left is cleared to black. The layout also names a `surround` rectangle,
-the whole screen, for a later bezel. The remote canvas is 640x512 with no
-margin, so both fall back: the counter on the picture's top right corner and
-the notice in the 24 rows above the status bar (or the canvas's bottom when
-the bar is off), never over the bar. `bbc_circle_notice()` (live.cpp) is the one entry: the platform
-layer's log lines, the remote display and the control port all post through
-it, and ACORN.LOG gets every notice that is not quiet. The serial console
-is not filtered. The Notices page under Display and remote cycles each kind and applies at
-once. Shown notices wait in a queue of four and each stays up for four
-seconds.
+`quiet`. Show and log both write the line to ACORN.LOG and the on-screen log; quiet
+does neither. The defaults show `viewer`, `control`, `disc` and `network` and
+log the rest. `error` is always shown and the parser refuses any other level
+for it. Only the levels that differ from the default are written. Nothing is
+drawn over the picture or on the status bar. `bbc_layout_make()`
+(`src/frontend/bbc_layout.c`) places the frame rate counter in the margins
+round the picture: the top right of the screen beside the picture, else the
+top margin on the picture's right edge. Only when no margin is big enough
+does it fall back onto the picture, at its top right corner (never over the
+bar); the presenter then leaves that area out of the frame copy, so it does
+not flicker. A slot the counter has left is cleared to black. The layout
+also names a `surround` rectangle, the whole screen, for a later bezel. The
+remote canvas is 640x512 with no margin, so the counter falls back there.
+`bbc_circle_notice()` (live.cpp) is the one entry: the platform layer's log
+lines, the remote display and the control port all post through it, and
+ACORN.LOG gets every notice that is not quiet. The serial console is not
+filtered. The Notices page under Display and remote cycles each kind and
+applies at once. Shown notices wait in a queue of four and each stays up for
+four seconds.
 
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of

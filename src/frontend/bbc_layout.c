@@ -41,47 +41,11 @@ static void place_counter(unsigned dst_w, const bbc_fps_rect_t *pic,
     out->counter.h = h;
 }
 
-static void place_notice(const bbc_fps_rect_t *pic, unsigned floor_y,
-                         unsigned h, bbc_layout_t *out)
-{
-    unsigned bottom = pic->y + pic->h;
-
-    if (h == 0u || pic->w == 0u)
-    {
-        return;
-    }
-    out->notice.x = pic->x;
-    out->notice.w = pic->w;
-    out->notice.h = h;
-    if (floor_y >= bottom && floor_y - bottom >= h)
-    {
-        /* Below the picture, just above the bar. */
-        out->notice.y = floor_y - h;
-    }
-    else if (pic->y >= h &&
-             (out->notice.y = pic->y - h, !bbc_layout_meets(&out->notice,
-                                                            &out->counter)))
-    {
-        /* Above the picture, when the counter is not there. */
-    }
-    else
-    {
-        /* Over the picture's bottom rows, never the bar. */
-        unsigned top = floor_y < bottom ? floor_y : bottom;
-
-        out->notice.y = top >= pic->y + h ? top - h : pic->y;
-        out->notice_over_picture = 1u;
-    }
-}
-
 void bbc_layout_make(unsigned dst_w, unsigned dst_h,
                      const bbc_scale_plan_t *plan,
                      const bbc_statusbar_layout_t *bar, unsigned counter_w,
-                     unsigned counter_h, unsigned notice_h,
-                     bbc_layout_t *out)
+                     unsigned counter_h, bbc_layout_t *out)
 {
-    unsigned floor_y = dst_h;
-
     memset(out, 0, sizeof(*out));
     out->surround.w = dst_w;
     out->surround.h = dst_h;
@@ -95,10 +59,8 @@ void bbc_layout_make(unsigned dst_w, unsigned dst_h,
         out->bar.y = bar->y;
         out->bar.w = bar->w;
         out->bar.h = bar->h;
-        floor_y = bar->y;
     }
     place_counter(dst_w, &out->picture, counter_w, counter_h, out);
-    place_notice(&out->picture, floor_y, notice_h, out);
 }
 
 void bbc_layout_counter_slot(unsigned chars, unsigned cell_w, unsigned cell_h,
@@ -108,13 +70,4 @@ void bbc_layout_counter_slot(unsigned chars, unsigned cell_w, unsigned cell_h,
 
     *w = (chars * cell_w + 4u) * sc + 4u * sc;
     *h = (cell_h + 4u) * sc + 4u * sc;
-}
-
-unsigned bbc_layout_notice_slot(unsigned cell_h, unsigned scale)
-{
-    unsigned w;
-    unsigned h;
-
-    bbc_layout_counter_slot(0u, 0u, cell_h, scale, &w, &h);
-    return h;
 }

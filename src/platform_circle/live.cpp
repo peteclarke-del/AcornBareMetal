@@ -19,7 +19,6 @@ extern "C" {
 #include "bbc_layout.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
-#include "bbc_toast.h"
 #include "bbc_statusbar.h"
 #include "bbc_fan.h"
 #include "bbc_thermal.h"
@@ -3289,10 +3288,9 @@ static int canvas_glyph(void *context, char c, unsigned x, unsigned y)
 }
 
 /* Keep the canvas current while a viewer is connected. */
-/* The counter and the notice on the remote canvas, placed by the same
- * layout as the screen's. The canvas has no margin, so both fall back onto
- * the picture: the counter at its top right, the notice in the rows above
- * the status bar when it is shown. */
+/* The counter on the remote canvas, placed by the same layout as the
+ * screen's. The canvas has no margin, so it falls back onto the picture's
+ * top right. */
 static void canvas_overlays(void)
 {
     bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
@@ -3300,7 +3298,6 @@ static void canvas_overlays(void)
     bbc_fps_style_t style = {7u, 1u, 0u, BBC_CANVAS_GLYPH_WIDTH,
                              BBC_CANVAS_GLYPH_HEIGHT, 1u, canvas_glyph,
                              &s_canvas_font};
-    const char *toast = bbc_notice_current(&s_toasts, now_us());
     bbc_scale_plan_t plan = {};
     bbc_statusbar_layout_t bar = {0u, BBC_CANVAS_HEIGHT - BBC_CANVAS_GLYPH_HEIGHT,
                                   BBC_CANVAS_WIDTH, BBC_CANVAS_GLYPH_HEIGHT,
@@ -3316,16 +3313,10 @@ static void canvas_overlays(void)
                         ? ((unsigned)strlen(s_fps.text) *
                                BBC_CANVAS_GLYPH_WIDTH + 4u) + 4u
                         : 0u,
-                    s_config.show_fps ? slot : 0u,
-                    toast != nullptr ? slot : 0u, &lay);
+                    s_config.show_fps ? slot : 0u, &lay);
     if (s_config.show_fps && lay.counter.h != 0u) {
         bbc_fps_draw(&surface, &style, &s_fps, lay.counter.x + lay.counter.w,
                      lay.counter.y);
-    }
-    if (toast != nullptr && lay.notice.h != 0u) {
-        bbc_toast_draw(&surface, &style, toast, lay.notice.x,
-                       lay.notice.x + lay.notice.w,
-                       lay.notice.y + lay.notice.h);
     }
 }
 
@@ -3970,7 +3961,7 @@ public:
      * while the frame is drawn. */
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
              const bbc_fps_t *fps, bbc_picture_t picture,
-             bbc_scanlines_t scanlines, const char *toast,
+             bbc_scanlines_t scanlines,
              const bbc_status_cells_t *bar)
     {
         unsigned width = fb->GetWidth();
@@ -3985,7 +3976,6 @@ public:
         unsigned x0;
         unsigned y0;
         bbc_fps_rect_t hole = {0u, 0u, 0u, 0u};
-        bbc_fps_rect_t note = {0u, 0u, 0u, 0u};
         bbc_statusbar_layout_t bl = {0u, 0u, 0u, 0u, 1u, 0u};
         bbc_layout_t lay;
 
@@ -4014,7 +4004,6 @@ public:
         bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
         unsigned counter_w = 0u;
         unsigned counter_h = 0u;
-        unsigned notice_h = 0u;
 
         m_scale = plan.scale_x != 0u ? plan.scale_x
                                      : (out_w / frame->width > 1u
@@ -4029,11 +4018,8 @@ public:
             bbc_layout_counter_slot((unsigned)strlen(fps->text), style.cell_w,
                                     style.cell_h, sc, &counter_w, &counter_h);
         }
-        if (toast != nullptr) {
-            notice_h = bbc_layout_notice_slot(style.cell_h, sc);
-        }
         bbc_layout_make(width, height, &plan, bar != nullptr ? &bl : nullptr,
-                        counter_w, counter_h, notice_h, &lay);
+                        counter_w, counter_h, &lay);
         m_lay = lay;
         if (lay.counter_over_picture && lay.counter.h != 0u &&
             (!bbc_fps_panel(&surface, &style, fps,
@@ -4042,36 +4028,17 @@ public:
              hole.x < x0 || hole.x + hole.w > x0 + out_w)) {
             hole.w = 0u;
         }
-        if (lay.notice_over_picture && lay.notice.h != 0u &&
-            !bbc_toast_rect(&surface, &style, toast, lay.notice.x,
-                            lay.notice.x + lay.notice.w,
-                            lay.notice.y + lay.notice.h, &note)) {
-            note.w = 0u;
-        }
-        /* A reading or notice that was in a margin and is now elsewhere,
-         * or shorter, is cleared to black. */
+        /* A reading that was in a margin and is now elsewhere, or shorter,
+         * is cleared to black. */
         bbc_fps_rect_t counter_slot = {0u, 0u, 0u, 0u};
-        bbc_fps_rect_t notice_slot = {0u, 0u, 0u, 0u};
-        int toast_same = toast == nullptr ? m_toast_text[0] == '\0'
-                                          : strcmp(toast, m_toast_text) == 0;
 
         if (lay.counter.h != 0u && !lay.counter_over_picture) {
             counter_slot = lay.counter;
         }
-        if (toast != nullptr && lay.notice.h != 0u &&
-            !lay.notice_over_picture) {
-            notice_slot = lay.notice;
-        }
         if (!same_rect(counter_slot, m_counter_slot)) {
             clear_rect(&surface, m_counter_slot);
         }
-        if (!toast_same || !same_rect(notice_slot, m_notice_slot)) {
-            clear_rect(&surface, m_notice_slot);
-        }
         m_counter_slot = counter_slot;
-        m_notice_slot = notice_slot;
-        strncpy(m_toast_text, toast != nullptr ? toast : "",
-                sizeof(m_toast_text) - 1u);
         if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
             y0 != m_y0 || bar_y != m_bar_y) {
             for (unsigned y = 0; y < height; y++) {
@@ -4140,9 +4107,6 @@ public:
                 if (hole.w != 0u && row >= hole.y &&
                     row < hole.y + hole.h) {
                     skip = &hole;
-                } else if (note.w != 0u && row >= note.y &&
-                           row < note.y + note.h) {
-                    skip = &note;
                 }
                 if (skip != nullptr) {
                     memcpy(dst + x0 * bytes, line, (skip->x - x0) * bytes);
@@ -4189,22 +4153,6 @@ public:
         if (m_lay.counter.h != 0u && (bytes == 2u || bytes == 4u)) {
             bbc_fps_draw(&surface, &style, fps,
                          m_lay.counter.x + m_lay.counter.w, m_lay.counter.y);
-        }
-    }
-
-    /* The notice line in its row from the last draw(). */
-    void draw_toast(CBcmFrameBuffer *fb, const char *text)
-    {
-        unsigned bytes = fb->GetDepth() / 8u;
-        bbc_fps_surface_t surface = {(uint8_t *)(uintptr_t)fb->GetBuffer(),
-                                     fb->GetPitch(), bytes, fb->GetWidth(),
-                                     fb->GetHeight()};
-        bbc_fps_style_t style = fps_style(bytes);
-
-        if (m_lay.notice.h != 0u && (bytes == 2u || bytes == 4u)) {
-            bbc_toast_draw(&surface, &style, text, m_lay.notice.x,
-                           m_lay.notice.x + m_lay.notice.w,
-                           m_lay.notice.y + m_lay.notice.h);
         }
     }
 
@@ -4424,8 +4372,6 @@ private:
     unsigned m_out_h = 0;
     bbc_layout_t m_lay = {};
     bbc_fps_rect_t m_counter_slot = {};
-    bbc_fps_rect_t m_notice_slot = {};
-    char m_toast_text[96] = {};
     unsigned m_bar_y = 0;
     int m_bar_drawn = 0;
     bbc_status_cells_t m_bar_cells = {};
@@ -4748,7 +4694,6 @@ void bbc_live_run(const bbc_live_devices &dev)
     next = now_us();
     stats_start = next;
     int stop_drawn = 0;
-    int toast_up = 0;
     bbc_statusbar_mode_t bar_mode = s_bar;
     for (;;) {
         uint64_t now;
@@ -4929,22 +4874,15 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (s_overlay_open) {
                 /* The picture below the overlay stays as it was. */
                 remote_canvas();
-            } else if (ran || !stop_drawn || toast_up || bar_changed ||
-                       bbc_notice_current(&s_toasts, now_us()) != nullptr) {
+            } else if (ran || !stop_drawn || bar_changed) {
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
-                const char *toast = bbc_notice_current(&s_toasts, now_us());
-
-                toast_up = toast != nullptr;
 
                 presented = s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_picture, s_scan, toast, bar);
+                    s_picture, s_scan, bar);
                 if (presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
-                }
-                if (presented && toast != nullptr) {
-                    s_presenter.draw_toast(fb, toast);
                 }
                 remote_canvas();
             }

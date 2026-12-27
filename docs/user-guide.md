@@ -713,8 +713,8 @@ added to the name; the real card's battery is unconfirmed.
   seen. "Only on activity" shows the bar while a drive, the tape or the card
   is busy and for two seconds after. On HDMI the bar goes under the picture
   and moves the picture up if there is no room; on the remote display it
-  covers the last 16 rows of the canvas. The menu hides it, notice levels do
-  not affect it, and a change takes effect at once.
+  covers the last 16 rows of the canvas. The menu hides it and a change
+  takes effect at once.
 - A board too slow to hold 50 Hz with an option on does not use it: the
   picture falls back to 4:3, scanlines to off and the status bar to off, and one line says so in
   `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
@@ -745,9 +745,9 @@ added to the name; the real card's battery is unconfirmed.
 - Notices are the short messages about a remote viewer or control client
   arriving or leaving, discs and the MMC card being saved, the network
   coming up, and the like. Each belongs to a kind, and the Notices page under
-  Display and remote sets each kind to Show (a line over the bottom of the
-  picture for four seconds, and in ACORN.LOG), Log only (ACORN.LOG alone) or
-  Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
+  Display and remote sets each kind to Show or Log (both write the line to
+  ACORN.LOG and the log on the display; nothing is drawn over the picture or
+  on the status bar) or Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
   `config/acorn.ini`. Viewer, control, disc and network notices show by
   default; card, menu, timing, keyboard and machine notices are logged only.
   Errors are always shown. The serial console still prints every line.

@@ -50,7 +50,7 @@ Common to all four:
   VS Code extension with debugger, live screen, BBC BASIC
   support, trace and hardware views.
 - Picture size (4:3, whole numbers, stretch), scanlines, a status bar of
-  drive, tape and card lights, a frame rate counter and on-screen notices,
+  drive, tape and card lights, a frame rate counter and a log of notices,
   held back on boards too slow to keep 50 Hz with them.
 - Second processors and 1 MHz bus devices are offered only where the board
   can still make every field; the Expansions page says what was left out.
