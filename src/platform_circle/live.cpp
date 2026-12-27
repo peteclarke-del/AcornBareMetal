@@ -3328,6 +3328,22 @@ static void menu_act(bbc_menu_action_t action)
     case BBC_MENU_DRIVE:
         change_drive(bbc_menu_drive(&s_menu));
         break;
+    case BBC_MENU_DRIVE_BOOT: {
+        int code;
+
+        change_drive(0);
+        if (s_machine == nullptr || s_discs[0].data == nullptr ||
+            strcmp(s_discs[0].path, bbc_menu_config(&s_menu)->drive[0].path) != 0) {
+            break; /* the disc did not load; the menu says why */
+        }
+        code = acorn_machine_boot(s_machine);
+        if (code != 0) {
+            menu_status(acorn_boot_reason(code));
+        } else {
+            close_menu();
+        }
+        break;
+    }
     case BBC_MENU_TAPE:
     case BBC_MENU_TAPE_NEW:
     case BBC_MENU_TAPE_REWIND: {

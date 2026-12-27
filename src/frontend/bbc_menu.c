@@ -63,6 +63,8 @@ enum
     I_REMOTE,
     I_CONTROL,
     I_NETWAIT,
+    I_AUTOBOOT,
+    I_ATTACH_BOOT,
     I_FPS,
     I_CPU_CLOCK,
     I_PICTURE,
@@ -334,7 +336,7 @@ enum
 {
     MAIN_ROWS = 11,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
-    DRIVES_ROWS = 20,
+    DRIVES_ROWS = 23,
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
@@ -1081,7 +1083,9 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
     {
         menu->drive = menu->target - T_DRIVE0;
         menu->running.drive[menu->drive] = menu->edit.drive[menu->drive];
-        return BBC_MENU_DRIVE;
+        return menu->boot_after && menu->target == T_DRIVE0
+                   ? BBC_MENU_DRIVE_BOOT
+                   : BBC_MENU_DRIVE;
     }
     if (target_is_slot(menu->target))
     {
@@ -2010,7 +2014,13 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         menu->edit.machine = machine_order(r->arg);
         return BBC_MENU_NONE;
     case I_ATTACH:
+    case I_ATTACH_BOOT:
+        menu->boot_after = r->id == I_ATTACH_BOOT;
         browse(menu, unit_target(r->arg));
+        return BBC_MENU_NONE;
+    case I_AUTOBOOT:
+        m->autoboot = bbc_config_autoboot(&menu->edit, menu->edit.machine) ? 2 : 1;
+        menu->running.model[menu->edit.machine].autoboot = m->autoboot;
         return BBC_MENU_NONE;
     case I_HD_ATTACH:
         browse(menu, T_HD0 + r->arg);
@@ -2576,9 +2586,23 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
                                           : menu->edit.drive[unit].path;
     char value[BBC_CONFIG_PATH_MAX];
 
-    if (i == 14)
+    if (i == 14 || i == 20)
     {
         set_row(r, ROW_BLANK, "", "");
+        return;
+    }
+    if (i == 21)
+    {
+        set_row(r, ROW_TOGGLE, "Auto-boot disc 0", "");
+        r->id = I_AUTOBOOT;
+        r->on = bbc_config_autoboot(&menu->edit, menu->edit.machine);
+        return;
+    }
+    if (i == 22)
+    {
+        set_row(r, ROW_SUBMENU, "Attach and boot disc", "");
+        r->id = I_ATTACH_BOOT;
+        r->arg = 0;
         return;
     }
     if (k == 0)

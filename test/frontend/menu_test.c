@@ -294,6 +294,32 @@ static bbc_menu_action_t choose(const char *label)
 
 
 
+static void test_disc_boot(void)
+{
+    open_menu();
+    choose("Disc drives");
+    CHECK(!ticked("Auto-boot disc 0"));
+    CHECK(choose("Auto-boot disc 0") == BBC_MENU_NONE);
+    CHECK(ticked("Auto-boot disc 0"));
+    CHECK(bbc_config_autoboot(bbc_menu_config(&menu), BBC_MODEL_B));
+    CHECK(!bbc_config_autoboot(bbc_menu_config(&menu), BBC_MODEL_MASTER128));
+    CHECK(choose("Auto-boot disc 0") == BBC_MENU_NONE);
+    CHECK(!ticked("Auto-boot disc 0"));
+
+    /* Choosing a file through the boot row asks for the boot as well. */
+    CHECK(choose("Attach and boot disc") == BBC_MENU_NONE);
+    CHECK(screen_has("Folder: /"));
+    CHECK(go("game.ssd"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DRIVE_BOOT);
+    CHECK(bbc_menu_drive(&menu) == 0);
+    CHECK(strcmp(bbc_menu_config(&menu)->drive[0].path, "game.ssd") == 0);
+
+    /* The plain attach row does not. */
+    CHECK(choose("Attach disc image") == BBC_MENU_NONE);
+    CHECK(go("Zed.dsd"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DRIVE);
+}
+
 static void test_main_page(void)
 {
     open_menu();
@@ -2304,6 +2330,7 @@ int main(void)
     test_board_info();
     test_remote();
     test_disc_browse();
+    test_disc_boot();
     test_tape();
     test_bad_folders();
     test_machine_and_roms();

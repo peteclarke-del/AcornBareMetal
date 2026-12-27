@@ -61,6 +61,8 @@ typedef enum
     /* Put the configured image in drive bbc_menu_drive(), or take it out
      * if the configuration has none. Also used for write protect. */
     BBC_MENU_DRIVE,
+    /* The same, then boot the disc in drive 0 (SHIFT+BREAK). */
+    BBC_MENU_DRIVE_BOOT,
     /* Start or stop the remote display as bbc_menu_config()->net.remote
      * says. It applies at once, so the running configuration follows. */
     BBC_MENU_REMOTE,
@@ -171,6 +173,7 @@ typedef struct
 
     /* The file browser: what the chosen file is for, and the folder. */
     int target;
+    int boot_after; /* the chosen disc is to be booted once it is in */
     char folder[BBC_CONFIG_PATH_MAX];
     bbc_menu_entry_t entries[BBC_MENU_ENTRIES];
     int entry_count;
