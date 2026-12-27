@@ -79,6 +79,10 @@ or `name+N` (N in hex), and so may the labels in the condition of `bp add`,
 defined at two addresses is refused. `acorn_ctl.Client.symbols` does the same
 for the Python client.
 
+`acorn_remote.py profile get [N]` prints the profile as a table of count,
+share of the total, address (`ADDR/BANK` in a sideways slot) and the label
+with offset; run `profile on`, exercise the program, then `profile get`.
+
 Memory moves to and from a PC file with `acorn_remote.py mem save ADDR LEN FILE`
 and `mem load ADDR FILE`; the client uses `peek` and `poke` in pieces.
 

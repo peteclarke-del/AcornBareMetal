@@ -294,6 +294,28 @@ def run_trace(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
         print(ctl.command("trace", *args))
 
 
+def format_profile(text: str, symbols) -> str:  # type: ignore[no-untyped-def]
+    """The reply of `profile get` as `COUNT PCT ADDR[/BANK] label+off` rows."""
+    lines = text.split("\n")
+    total = int(lines[0].partition("=")[2] or 0) if lines[0].startswith("total=") else 0
+    rows = [f"{total} instructions counted"]
+    for line in lines[1:]:
+        addr, bank, count = line.split()
+        where = addr if bank == "-" else f"{addr}/{bank}"
+        label = symbols.name(int(addr, 16)) if symbols else ""
+        pct = 100.0 * int(count) / total if total else 0.0
+        rows.append(f"{int(count):>10} {pct:5.1f}% {where:<7} {label or ''}".rstrip())
+    return "\n".join(rows)
+
+
+def run_profile(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    if args[:1] == ["get"]:
+        body = ctl.payload("profile", *args).decode("latin-1")
+        print(format_profile(body, ctl.symbols))
+    else:
+        print(ctl.command("profile", *args))
+
+
 def run_wait_any(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
     if args[:1] in (["text"], ["pc"], ["fields"], ["idle"]):
         run_wait(ctl, args)
@@ -315,7 +337,7 @@ COMMANDS = {
     "config": _with(run_config), "regs": run_raw, "reg": run_raw,
     "eval": run_raw, "peek": _with(run_peek), "poke": run_raw,
     "find": _with(run_find), "mem": _with(run_mem), "hw": run_raw,
-    "trace": run_trace, "profile": run_raw, "dis": _with(run_dis), "pause": run_raw,
+    "trace": run_trace, "profile": run_profile, "dis": _with(run_dis), "pause": run_raw,
     "resume": run_raw, "step": run_raw, "stepover": run_raw,
     "stepout": run_raw, "finish": run_raw, "run": run_raw,
     "wait": run_wait_any, "bp": run_raw, "watch": run_raw, "watched": run_raw,

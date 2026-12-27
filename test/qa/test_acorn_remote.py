@@ -120,6 +120,32 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("cannot read symbols", r.stderr)
 
+    def test_profile_table(self) -> None:
+        labels = self.root / "game.sym"
+        labels.write_text("start = &C000\nnext = &C001\n")
+        self.assertEqual(self.cli("profile", "on").stdout.strip(), "ok")
+        time.sleep(0.3)
+        self.assertEqual(self.cli("profile", "off").stdout.strip(), "ok")
+        r = self.cli("--symbols", str(labels), "profile", "get", "3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = r.stdout.strip().split("\n")
+        self.assertIn("instructions counted", rows[0])
+        self.assertEqual(len(rows), 4)
+        self.assertRegex(rows[1], r"^ *\d+ +\d+\.\d% C00[0-9A-F] +(start|next)")
+
+    def test_format_profile(self) -> None:
+        import acorn_remote
+        import acorn_syms
+        syms = acorn_syms.Symbols()
+        syms.add("osrdch", 0xE000)
+        text = acorn_remote.format_profile(
+            "total=200\nE003 - 150\n8123 4 50", syms)
+        self.assertEqual(text.split("\n"), [
+            "200 instructions counted",
+            "       150  75.0% E003    osrdch+3",
+            "        50  25.0% 8123/4",
+        ])
+
     def test_syncdir(self) -> None:
         local = self.root / "up"
         local.mkdir()
