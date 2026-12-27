@@ -18,18 +18,20 @@
 
 #include "acorn_cpu.h"
 #include "json_mini.h"
+#include "vectors.h"
 
 typedef struct {
     const char *name;
     uint8_t model;
     const char *machines;
     const char *harte; /* SingleStepTests set that matches the model */
+    unsigned vectors;  /* tests in the vendored vector file, 0 for none yet */
 } cpu_model_t;
 
 static const cpu_model_t k_models[] = {
-    { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)", "6502" },
-    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02" },
-    { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102", "wdc65c02" },
+    { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)", "6502", 756 },
+    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02", 0 },
+    { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102", "wdc65c02", 0 },
 };
 #define N_MODELS (sizeof(k_models) / sizeof(k_models[0]))
 
@@ -307,23 +309,7 @@ static int lenient_mode(const char *set, unsigned op)
     return EXACT;
 }
 
-typedef struct {
-    uint16_t addr;
-    uint8_t value;
-    uint8_t write;
-    uint8_t any;
-} cycle_t;
-
-typedef struct {
-    uint16_t pc;
-    uint8_t s, a, x, y, p;
-    int nram;
-    struct { uint16_t addr; uint8_t value; } ram[64];
-} cpu_state_t;
-
-/* The default run takes every SAMPLE_STRIDE-th opcode; fetch.py fetches the
- * same ones. */
-enum { MAX_CYCLES = 16, SAMPLE_STRIDE = 7 };
+enum { SAMPLE_STRIDE = 7 };
 
 /* Matches SAMPLE_EXTRA in fetch.py. */
 static int in_sample_extra(unsigned op)
@@ -339,12 +325,6 @@ static int in_sample_extra(unsigned op)
     }
     return 0;
 }
-
-typedef struct {
-    cpu_state_t init, fin;
-    cycle_t cycles[MAX_CYCLES];
-    int ncycles;
-} step_test_t;
 
 static void parse_state(jp_t *j, cpu_state_t *st)
 {
@@ -672,6 +652,58 @@ static void harte_run(const char *dir, const cpu_model_t *m, int verbose)
     }
 }
 
+/* Run the vendored vector file for the model: every line must parse, and the
+ * count must match, so a truncated or missing file fails. */
+static void vector_run(const char *vecdir, const cpu_model_t *m)
+{
+    static step_test_t t;
+    char what[48];
+    char path[1024];
+    char line[2048];
+    char first[160] = "";
+    char why[160];
+    unsigned long count = 0;
+    unsigned long bad = 0;
+    unsigned seen[256] = {0};
+    unsigned ops = 0;
+    unsigned op;
+    FILE *f;
+
+    snprintf(what, sizeof(what), "vectors %s", m->harte);
+    snprintf(path, sizeof(path), "%s/%s.vec", vecdir, m->harte);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        fail(m->name, what, "%s is missing", path);
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        if (line[0] == '#') {
+            continue;
+        }
+        memset(&t, 0, sizeof(t));
+        if (vec_parse(line, &t, &op) != 0) {
+            fail(m->name, what, "line %lu does not parse", count + 1);
+            fclose(f);
+            return;
+        }
+        count++;
+        ops += seen[op & 0xFFu]++ == 0;
+        if (step_run(m, &t, lenient_mode(m->harte, op), why, sizeof(why))) {
+            if (bad++ == 0) {
+                snprintf(first, sizeof(first), "%02X: %s", op, why);
+            }
+        }
+    }
+    fclose(f);
+    if (count != m->vectors) {
+        fail(m->name, what, "%lu tests, expected %u", count, m->vectors);
+    } else if (bad != 0) {
+        fail(m->name, what, "%lu of %lu differ, first %s", bad, count, first);
+    } else {
+        pass(m->name, what, "%u opcodes, %lu tests", ops, count);
+    }
+}
+
 /* Bus traces of the interrupt sequences and the JMP (ind) page wrap, which
  * Harte's sets do not cover. A trace entry is the bus address, with bit 16
  * set for a write. */
@@ -776,7 +808,8 @@ static void bus_run(const cpu_model_t *m)
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "build/cpu-tests";
-    int verbose = argc > 2 && strcmp(argv[2], "-v") == 0;
+    const char *vecdir = argc > 2 ? argv[2] : "test/cpu/vectors";
+    int verbose = argc > 3 && strcmp(argv[3], "-v") == 0;
     size_t i;
 
     for (i = 0; i < N_MODELS; i++) {
@@ -786,6 +819,9 @@ int main(int argc, char **argv)
                   "klaus.git/bin_files/6502_functional_test.bin", 0x3469u,
                   200000000ull);
         bus_run(m);
+        if (m->vectors != 0) {
+            vector_run(vecdir, m);
+        }
         decimal_run(dir, m);
         interrupt_run(dir, m);
         if (m->model == qe6502_model_wdc) {

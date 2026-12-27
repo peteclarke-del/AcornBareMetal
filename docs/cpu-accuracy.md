@@ -21,6 +21,7 @@ when it is missing. It is part of `make unit`. See `docs/third-party.md` for the
 | Dormann interrupt (IRQ, NMI, BRK, overlap) | pass | pass | pass |
 | Dormann 65C02 extended | not run | pass, built without bit instructions | pass |
 | Harte single step: registers, RAM and every bus cycle | sample | sample | sample |
+| Vendored vectors: every undocumented opcode, up to 8 tests each, bus-cycle exact | pass | not yet | not yet |
 | Bus trace of BRK, IRQ and NMI, D and B flags | pass | pass | pass |
 | JMP (ind) at a page end: NMOS wraps in the page, CMOS does not | pass | pass | pass |
 
@@ -32,6 +33,12 @@ Known differences come from it. Opcodes with a known difference are relaxed
 only as far as the difference goes: a registers-unchanged check for the
 undefined NOPs, the cycles up to the halt for a JAM, and every cycle but the
 decimal extra read's address for ADC #.
+
+The vendored vectors (`test/cpu/vectors/*.vec`) are chosen from the Harte
+sets by `tools/cpu/mkvectors.py`, which keeps the tests that between them
+cover the most carry, decimal, page-crossing and result-flag cases. They run
+offline in `make unit`; the runner fails if a file is missing or its test
+count is wrong.
 
 ## Bus timing
 

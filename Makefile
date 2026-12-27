@@ -1100,12 +1100,12 @@ cpu-tests: $(CPU_SUITE_BIN)
 	-python3 tools/cpu/fetch.py interrupt
 	-python3 tools/cpu/fetch.py extended
 	-for set in 6502 synertek65c02 wdc65c02; do python3 tools/cpu/fetch.py harte $$set; done
-	$(CPU_SUITE_BIN) $(CPU_TEST_DIR)
+	$(CPU_SUITE_BIN) $(CPU_TEST_DIR) test/cpu/vectors
 
 cpu-tests-full: $(CPU_SUITE_BIN)
 	-for set in 6502 synertek65c02 wdc65c02; do python3 tools/cpu/fetch.py harte $$set --all; done
-	$(CPU_SUITE_BIN) $(CPU_TEST_DIR) -v
+	$(CPU_SUITE_BIN) $(CPU_TEST_DIR) test/cpu/vectors -v
 
-$(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h src/cpu/qe6502/src/qe6502.c Makefile
+$(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h test/cpu/vectors.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
