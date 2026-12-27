@@ -289,9 +289,9 @@ $(STATUS_TEST_BIN): test/frontend/status_test.c src/frontend/bbc_status.c src/fr
 statusbar: $(STATUSBAR_TEST_BIN)
 	$(STATUSBAR_TEST_BIN)
 
-$(STATUSBAR_TEST_BIN): test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
+$(STATUSBAR_TEST_BIN): test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_status.c src/frontend/bbc_status.h src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/statusbar_test.c src/frontend/bbc_statusbar.c src/frontend/bbc_status.c src/frontend/bbc_scale.c src/harness/format.c -o $@ $(LDFLAGS)
 
 $(COST_TEST_BIN): test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_host.c src/frontend/bbc_host.h src/frontend/bbc_scale.h Makefile
 	@mkdir -p $(BUILD_DIR)
