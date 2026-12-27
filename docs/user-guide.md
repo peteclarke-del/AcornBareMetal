@@ -754,11 +754,18 @@ added to the name; the real card's battery is unconfirmed.
   arriving or leaving, discs and the MMC card being saved, the network
   coming up, and the like. Each belongs to a kind, and the Notices page under
   Display and remote sets each kind to Show or Log (both write the line to
-  ACORN.LOG and the log on the display; nothing is drawn over the picture or
-  on the status bar) or Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
+  ACORN.LOG and the log column on the display) or Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
   `config/acorn.ini`. Viewer, control, disc and network notices show by
   default; card, menu, timing, keyboard and machine notices are logged only.
   Errors are always shown. The serial console still prints every line.
+- The log column is the left margin of the HDMI screen beside the picture.
+  While the machine runs it lists the newest notices, wrapped to the margin,
+  oldest at the top of the lines shown, in white on black above the status bar.
+  It is drawn only when a line arrives or the screen was cleared, so it costs
+  nothing between notices. It comes back whole after the menu, the start-up
+  report or the keyboard overlay closes. A picture that fills the width, such
+  as stretch, leaves no margin and no column; the notices still reach ACORN.LOG
+  and the serial port. The remote display has no margin and shows no column.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the machine's speed and the frames presented in the
   last second at the top right of the screen, as `SPD 100%  50.0 fps`, on HDMI and on the remote

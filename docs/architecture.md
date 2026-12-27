@@ -1536,6 +1536,23 @@ bar); the presenter then leaves that area out of the frame copy, so it does
 not flicker. A slot the counter has left is cleared to black. The layout
 also names a `surround` rectangle, the whole screen, for a later bezel. The
 remote canvas picture area is 640x512 with no margin, so the counter falls back there.
+**Log column.** `src/frontend/bbc_logpane.c` keeps the last 32 lines of
+console text in a ring (120 characters a line, control characters dropped) and
+wraps them to a width when they are read, so a margin that changes with the
+picture re-wraps. `bbc_logpane_fit()` places it in the left margin of the
+layout, above the bar and below a counter that sits in the margin, and gives
+nothing when the margin holds fewer than eight cells. Once the boot screen
+ends, `bbc_circle_console_pane()` makes `write_all_console()` put text on the
+serial port and into a queue (`src/frontend/bbc_logq.c`, a flag-guarded byte
+ring, so any core or interrupt may write) instead of `CScreenDevice::Write()`;
+Circle's own logger writes only to its in-memory sink. The live loop empties the queue into the
+ring at the start of each field. `presenter::draw_log()` repaints the margin
+from the ring, from the top, only when a line arrived or the presenter
+cleared the whole screen since the last paint (an epoch counter); the menu,
+report and overlay do not draw it, and the clear that follows their closing
+brings it back. Before the boot screen ends and after the live loop returns the
+console writes to the screen as before. The remote canvas has no margin and no column.
+
 `bbc_circle_notice()` (live.cpp) is the one entry: the platform layer's log
 lines, the remote display and the control port all post through it, and
 ACORN.LOG gets every notice that is not quiet. The serial console is not
