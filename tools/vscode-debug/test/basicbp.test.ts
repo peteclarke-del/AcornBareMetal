@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { AcornSession } from "../src/adapter.js";
+import { lineAt, lineCondition } from "../src/basicdebug.js";
 import { Client } from "../src/client.js";
 import { DapClient, HostServer, SERVER, asset, enterBasic } from "./support.js";
 
@@ -14,30 +15,87 @@ const ROMS: [string, string | undefined][] = [
 ];
 const LISTING = ["10 A%=1:B%=2", "20 FOR I%=1 TO 3: A%=A%+1: NEXT", "30 PRINT A%", "40 END", ""].join("\n");
 
-const IV = asset("roms_bbc_shared_basic4_1984_acorn_rom");
+describe("line conditions", () => {
+  const line = { number: 30, address: 0x0eab, length: 9 };
+  it("match the pointer BASIC leaves at the first statement", () => {
+    assert.equal(lineCondition(line), "@0A==1 && @0B==0xAE && @0C==0x0E");
+    assert.equal(lineCondition(line, "line"), "@0A==4 && @0B==0xAB && @0C==0x0E");
+  });
+  it("find the line holding a pointer", () => {
+    assert.equal(lineAt([line], 0x0eab)?.number, 30);
+    assert.equal(lineAt([line], 0x0eb4), undefined);
+  });
+});
 
-describe("BASIC IV line breakpoints", { skip: !fs.existsSync(SERVER) || !mos || !IV, timeout: 60000 }, () => {
-  it("are refused with the reason", async () => {
+const IV = asset("roms_bbc_shared_basic4_1984_acorn_rom");
+const ROUTES = [
+  "10 A%=1:GOTO 30",
+  '20 PRINT "skipped":END',
+  "30 GOSUB 100",
+  "40 IF A%=2 THEN 60",
+  '50 PRINT "no":END',
+  "60 ON A% GOTO 70,80 ELSE 80",
+  "70 END",
+  "80 PROCp:A%=FNf",
+  "90 END",
+  "100 A%=2:RETURN",
+  "110 DEF PROCp",
+  "120 PRINT 1",
+  "130 ENDPROC",
+  "140 DEF FNf",
+  "150 =3",
+  "",
+].join("\n");
+/** The lines of ROUTES that start executing, in order. */
+const ROUTE_ORDER = [10, 30, 100, 40, 60, 80, 120, 130, 150, 90];
+
+for (const [label, rom] of [...ROMS, ["BASIC IV", IV]] as [string, string | undefined][]) {
+  describe(`${label} line breakpoints on every route into a line`, { skip: !fs.existsSync(SERVER) || !mos || !rom, timeout: 90000 }, () => {
     const server = new HostServer();
-    await server.start("pw", ["--os", mos!, "--rom", `15:${IV}`]);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-bas-"));
-    const file = path.join(dir, "p.bas");
-    fs.writeFileSync(file, "10 END\n");
-    const dap = new DapClient(new AcornSession());
-    try {
+    let dir = "";
+    let file = "";
+    let raw: Client;
+    let dap: DapClient;
+
+    before(async () => {
+      await server.start("pw", ["--os", mos!, "--rom", `15:${rom}`, "--speed", "5"]);
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "acorn-bas-"));
+      file = path.join(dir, "routes.bas");
+      fs.writeFileSync(file, ROUTES);
+      raw = await Client.connect("127.0.0.1", server.port, "pw");
+      await new Promise((r) => setTimeout(r, 2500));
+      for (const line of ROUTES.split("\n").filter((l) => l !== "")) {
+        await enterBasic(raw, line);
+      }
+      dap = new DapClient(new AcornSession());
       await dap.request("initialize", { adapterID: "acorn-pi", pathFormat: "path" });
       await dap.request("attach", { host: "127.0.0.1", port: server.port, password: "pw", stopOnAttach: false });
       await dap.event("initialized");
       await dap.request("configurationDone");
-      const reply = await dap.request("setBreakpoints", { source: { path: file }, breakpoints: [{ line: 1 }] });
-      assert.equal(reply.breakpoints[0].verified, false);
-      assert.match(reply.breakpoints[0].message, /BASIC IV is not supported/);
-    } finally {
+    });
+
+    after(() => {
+      raw.close();
       server.stop();
       fs.rmSync(dir, { recursive: true, force: true });
-    }
+    });
+
+    it("stops once at the start of each line the program runs", async () => {
+      const all = ROUTES.split("\n").filter((l) => l !== "").map((_, i) => ({ line: i + 1 }));
+      const reply = await dap.request("setBreakpoints", { source: { path: file }, breakpoints: all });
+      assert.ok(reply.breakpoints.every((b: { verified: boolean }) => b.verified));
+      await raw.command("basic line RUN");
+      const seen: number[] = [];
+      for (let i = 0; i < ROUTE_ORDER.length; i++) {
+        await dap.event("stopped", 20000);
+        const frames = (await dap.request("stackTrace", { threadId: 1 })).stackFrames;
+        seen.push(parseInt(/BASIC line (\d+)/.exec(frames[0].name)?.[1] ?? "0", 10));
+        await dap.request("continue", { threadId: 1 });
+      }
+      assert.deepEqual(seen, ROUTE_ORDER);
+    });
   });
-});
+}
 
 for (const [label, rom] of ROMS.slice(0, 1)) {
 describe(`${label} line breakpoints`, { skip: !fs.existsSync(SERVER) || !mos || !rom, timeout: 90000 }, () => {

@@ -788,7 +788,7 @@ export class AcornSession extends DebugSession {
       } else {
         const hits = /^\s*(\d+)\s*$/.exec(bp.hitCondition ?? "");
         const ignore = hits ? ` ignore=${Math.max(parseInt(hits[1], 10) - 1, 0)}` : "";
-        const command = `bp add ${hex(dispatch.address, 4)} bank=${dispatch.bank}${ignore} if ${lineCondition(line)}`;
+        const command = `bp add ${hex(dispatch.address, 4)} bank=${dispatch.bank}${ignore} if ${lineCondition(line, dispatch.style)}`;
         const id = parseInt(fields(await this.client.command(command)).id, 10);
         this.specs.set(id, { kind: "bp", addr: dispatch.address, line: command });
         this.dapIds.set(id, this.nextBreakpointId++);

@@ -218,11 +218,11 @@ Limits: a breakpoint stops at the first statement of a line, not at the
 statements after a `:`; a `FOR` line stops once, not on each pass round the
 loop; the breakpoint cannot have a condition (the condition language knows
 the machine's registers and memory, not BASIC variables), but hit counts work.
-BASIC I, II and III are supported. BASIC IV and the Master's BASIC reach the
-first statement of a line by a second route, so their line breakpoints are
-refused with that reason; a `basic bp` command in the control port, with
-the interpreter's own line number as the match, is what would be needed. While
-a line breakpoint is set the machine checks it at every BASIC statement.
+BASIC I to IV are supported, including the Master's BASIC. BASIC IV's
+statement loop is entered at two points; the breakpoint sits on the one every
+route passes, so GOTO, GOSUB, RETURN, ON, IF THEN line, PROC, FN and falling
+through to the next line all stop. While a line breakpoint is set the machine
+checks it at every BASIC statement.
 
 ## Commands
 
