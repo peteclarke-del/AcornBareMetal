@@ -23,7 +23,7 @@ static int run(bbc_fps_t *fps, uint64_t *t, int n, int presented, int late)
 
     for (int i = 0; i < n; i++) {
         *t += FIELD_US;
-        changed |= bbc_fps_field(fps, *t, presented, late);
+        changed |= bbc_fps_field(fps, *t, 1, presented, late);
     }
     return changed;
 }
@@ -36,51 +36,51 @@ static void test_rate(void)
     bbc_fps_reset(&fps);
     CHECK(fps.text[0] == '\0');
     /* The first field only starts the clock. */
-    CHECK(bbc_fps_field(&fps, t, 1, 0) == 0);
+    CHECK(bbc_fps_field(&fps, t, 1, 1, 0) == 0);
     CHECK(run(&fps, &t, 49, 1, 0) == 0 && fps.text[0] == '\0');
     CHECK(run(&fps, &t, 1, 1, 0) == 1);
-    CHECK(strcmp(fps.text, "50.0") == 0 && fps.red == 0);
+    CHECK(strcmp(fps.text, "SPD 100%  50.0 fps") == 0 && fps.red == 0);
     /* The same reading is not reported twice. */
     CHECK(run(&fps, &t, 50, 1, 0) == 0);
-    CHECK(strcmp(fps.text, "50.0") == 0);
+    CHECK(strcmp(fps.text, "SPD 100%  50.0 fps") == 0);
 
     /* Fields not presented do not count. */
     CHECK(run(&fps, &t, 5, 0, 1) == 0);
     CHECK(run(&fps, &t, 45, 1, 0) == 1);
-    CHECK(strcmp(fps.text, "45.0") == 0 && fps.red == 1);
+    CHECK(strcmp(fps.text, "SPD 100%  45.0 fps") == 0 && fps.red == 1);
 
     /* The next clean second goes back to normal. */
     CHECK(run(&fps, &t, 50, 1, 0) == 1);
-    CHECK(strcmp(fps.text, "50.0") == 0 && fps.red == 0);
+    CHECK(strcmp(fps.text, "SPD 100%  50.0 fps") == 0 && fps.red == 0);
 
     /* One late field anywhere in the second is enough. */
     CHECK(run(&fps, &t, 20, 1, 0) == 0);
     CHECK(run(&fps, &t, 1, 1, 1) == 0);
     CHECK(run(&fps, &t, 29, 1, 0) == 1);
-    CHECK(strcmp(fps.text, "50.0") == 0 && fps.red == 1);
+    CHECK(strcmp(fps.text, "SPD 100%  50.0 fps") == 0 && fps.red == 1);
 
     /* The rate is the fields over the time they took. */
     bbc_fps_reset(&fps);
     t = 0;
-    CHECK(bbc_fps_field(&fps, t, 1, 0) == 0);
+    CHECK(bbc_fps_field(&fps, t, 1, 1, 0) == 0);
     for (int i = 1; i <= 60; i++) {
-        (void)bbc_fps_field(&fps, (uint64_t)i * 16667u, 1, 0);
+        (void)bbc_fps_field(&fps, (uint64_t)i * 16667u, 1, 1, 0);
     }
-    CHECK(strcmp(fps.text, "60.0") == 0);
+    CHECK(strcmp(fps.text, "SPD 120%  60.0 fps") == 0);
 
     /* A reset forgets the reading and starts a new second. */
     bbc_fps_reset(&fps);
     CHECK(fps.text[0] == '\0' && !fps.started);
     t = 900000000u;
-    CHECK(bbc_fps_field(&fps, t, 1, 0) == 0);
+    CHECK(bbc_fps_field(&fps, t, 1, 1, 0) == 0);
     CHECK(run(&fps, &t, 25, 1, 0) == 0);
-    CHECK(run(&fps, &t, 25, 1, 0) == 1 && strcmp(fps.text, "50.0") == 0);
+    CHECK(run(&fps, &t, 25, 1, 0) == 1 && strcmp(fps.text, "SPD 100%  50.0 fps") == 0);
 }
 
 #define CELL_W 8
 #define CELL_H 16
 
-static char seen[16];
+static char seen[32];
 static unsigned seen_n;
 
 /* Every pixel is ink except the cell's first column. */
@@ -105,7 +105,7 @@ static void test_draw(unsigned bytes, unsigned scale)
     bbc_fps_style_t st = {INK, LATE, PAPER, CELL_W, CELL_H, scale, glyph,
                           NULL};
     bbc_fps_t fps;
-    unsigned panel_w = (4 * CELL_W + 4) * scale;
+    unsigned panel_w = (18 * CELL_W + 4) * scale;
     unsigned panel_h = (CELL_H + 4) * scale;
     unsigned x0 = W - 4 * scale - panel_w;
     unsigned y0 = 4 * scale;
@@ -119,12 +119,12 @@ static void test_draw(unsigned bytes, unsigned scale)
     bbc_fps_draw(&s, &st, &fps, W, 0);
     CHECK(px[0] == 0xAA && px[(W - 1) * bytes] == 0xAA);
 
-    (void)bbc_fps_field(&fps, t, 1, 0);
+    (void)bbc_fps_field(&fps, t, 1, 1, 0);
     run(&fps, &t, 50, 1, 0);
     seen_n = 0;
     memset(seen, 0, sizeof(seen));
     bbc_fps_draw(&s, &st, &fps, W, 0);
-    CHECK(strcmp(seen, "50.0") == 0);
+    CHECK(strcmp(seen, "SPD 100%  50.0 fps") == 0);
     for (unsigned y = 0; y < H; y++) {
         for (unsigned x = 0; x < W; x++) {
             uint32_t v = px[((size_t)y * W + x) * bytes];
@@ -144,7 +144,7 @@ static void test_draw(unsigned bytes, unsigned scale)
     }
     CHECK(outside == 0);
     /* Seven of every eight columns of each cell are ink. */
-    CHECK(ink == 4u * 7u * CELL_H * scale * scale);
+    CHECK(ink == 18u * 7u * CELL_H * scale * scale);
     CHECK(ink + paper == panel_w * panel_h);
     /* Nothing else was touched, and the panel sits at the top right. */
     CHECK(px[((size_t)y0 * W + x0) * bytes] == PAPER);

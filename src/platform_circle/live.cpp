@@ -4982,7 +4982,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         if (s_menu_open || !s_config.show_fps) {
             bbc_fps_reset(&s_fps);
         } else {
-            (void)bbc_fps_field(&s_fps, now, presented,
+            (void)bbc_fps_field(&s_fps, now, machine_ran, presented,
                                 resynced || !presented ||
                                     now - next > FIELD_LATE_US);
         }

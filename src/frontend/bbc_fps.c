@@ -13,7 +13,29 @@ void bbc_fps_reset(bbc_fps_t *fps)
     memset(fps, 0, sizeof(*fps));
 }
 
-static void format_tenths(char *out, unsigned tenths)
+static char *format_whole(char *out, unsigned value)
+{
+    char digits[8];
+    unsigned n = 0;
+
+    if (value > 9999u)
+    {
+        value = 9999u;
+    }
+    do
+    {
+        digits[n++] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value != 0u);
+    while (n != 0u)
+    {
+        *out++ = digits[--n];
+    }
+    *out = '\0';
+    return out;
+}
+
+static char *format_tenths(char *out, unsigned tenths)
 {
     char digits[8];
     unsigned n = 0;
@@ -36,12 +58,16 @@ static void format_tenths(char *out, unsigned tenths)
     *out++ = '.';
     *out++ = (char)('0' + tenths % 10u);
     *out = '\0';
+    return out;
 }
 
-int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int presented, int late)
+int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int ran, int presented,
+                  int late)
 {
     uint64_t elapsed;
     uint64_t tenths;
+    uint64_t speed;
+    char *end;
     char text[BBC_FPS_TEXT_MAX];
     int red;
     int changed;
@@ -51,10 +77,12 @@ int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int presented, int late)
         fps->started = 1;
         fps->start_us = now_us;
         fps->presented = 0;
+        fps->ran = 0;
         fps->late = 0;
         return 0;
     }
     fps->presented += presented != 0;
+    fps->ran += ran > 0 ? (unsigned)ran : 0u;
     fps->late |= late != 0;
     elapsed = now_us - fps->start_us;
     if (elapsed < BBC_FPS_WINDOW_US)
@@ -62,13 +90,22 @@ int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int presented, int late)
         return 0;
     }
     tenths = ((uint64_t)fps->presented * 10000000u + elapsed / 2u) / elapsed;
-    format_tenths(text, tenths > 9999u ? 9999u : (unsigned)tenths);
+    speed = ((uint64_t)fps->ran * 100u * 1000000u /
+                 BBC_FPS_FIELDS_PER_SECOND +
+             elapsed / 2u) /
+            elapsed;
+    memcpy(text, "SPD ", 5);
+    end = format_whole(text + 4, speed > 9999u ? 9999u : (unsigned)speed);
+    memcpy(end, "%  ", 4);
+    end = format_tenths(end + 3, tenths > 9999u ? 9999u : (unsigned)tenths);
+    memcpy(end, " fps", 5);
     red = fps->late;
     changed = red != fps->red || strcmp(text, fps->text) != 0;
     memcpy(fps->text, text, sizeof(fps->text));
     fps->red = red;
     fps->start_us = now_us;
     fps->presented = 0;
+    fps->ran = 0;
     fps->late = 0;
     return changed;
 }

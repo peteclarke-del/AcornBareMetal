@@ -15,15 +15,18 @@
 #include <stdint.h>
 
 #define BBC_FPS_WINDOW_US 1000000u
-#define BBC_FPS_TEXT_MAX 8
+#define BBC_FPS_FIELDS_PER_SECOND 50u
+#define BBC_FPS_TEXT_MAX 24
 
 typedef struct
 {
     int started;
     uint64_t start_us;
     unsigned presented;
+    unsigned ran;
     int late;
-    /* The last reading; empty until the first second is over. */
+    /* The last reading, such as "SPD 100%  50.0 fps"; empty until the
+     * first second is over. */
     char text[BBC_FPS_TEXT_MAX];
     int red;
 } bbc_fps_t;
@@ -32,11 +35,14 @@ typedef struct
  * the counter is switched off or the machine was paused. */
 void bbc_fps_reset(bbc_fps_t *fps);
 
-/* Count one field at time now_us. presented is 1 if it was copied to the
- * screen; late is 1 if it was late (see docs/architecture.md). The first
- * field after a reset only starts the clock. Returns 1 when this field
- * closed a second and the reading changed. */
-int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int presented, int late);
+/* Count one field at time now_us. ran is how many emulated fields the
+ * machine ran for it (1 normally, more while fast forwarding, 0 if held);
+ * presented is 1 if it was copied to the screen; late is 1 if it was late
+ * (see docs/architecture.md). The first field after a reset only starts the
+ * clock. Returns 1 when this field closed a second and the reading changed:
+ * the speed as a percentage of the real machine and the frames presented. */
+int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int ran, int presented,
+                  int late);
 
 /* Whether pixel (x, y) of the cell for character c is ink. */
 typedef int (*bbc_fps_glyph_fn)(void *context, char c, unsigned x,
