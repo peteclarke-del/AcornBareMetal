@@ -54,8 +54,20 @@ size_t bbc_logq_take(bbc_logq_t *q, char *out, size_t cap)
 {
     size_t n;
     size_t first;
+    size_t lead = 0;
 
+    if (cap == 0u)
+    {
+        return 0;
+    }
     acquire(q);
+    if (q->dropped != 0u)
+    {
+        q->dropped = 0;
+        *out++ = '\n';
+        cap--;
+        lead = 1u;
+    }
     n = q->used < cap ? q->used : cap;
     first = BBC_LOGQ_SIZE - q->head;
     if (first > n)
@@ -67,5 +79,5 @@ size_t bbc_logq_take(bbc_logq_t *q, char *out, size_t cap)
     q->head = (q->head + (unsigned)n) % BBC_LOGQ_SIZE;
     q->used -= (unsigned)n;
     release(q);
-    return n;
+    return n + lead;
 }
