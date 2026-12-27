@@ -118,6 +118,7 @@ struct bbc_machine
     uint8_t user_seen_pb;
     uint8_t user_seen_clk;
     uint8_t user_seen_cb2;
+    uint8_t user_seen_ca2;
     int user_in_notify;
     int user_cb1_pinned; /* something drives the clock wire */
 

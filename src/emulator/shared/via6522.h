@@ -20,6 +20,8 @@ struct via6522
     uint8_t t1_reload; /* free run: the latch loads on the next cycle */
     uint8_t ca1_in, ca2_in;  /* CA1 and CA2 as last seen */
     uint8_t ira_latch, irb_latch; /* port inputs held by ACR bits 0 and 1 */
+    uint8_t ca2_out, cb2_pcr_out; /* the levels PCR output modes drive */
+    uint8_t pulse;                /* bit 0 CA2, bit 1 CB2: low for one cycle */
     uint8_t pb6_in;    /* PB6 as last seen, for T2 pulse counting */
     uint8_t pb7_out;   /* the T1 output on PB7 while ACR bit 7 is set */
     /* Shift register: bits left in the current group, VIA cycles to the next
@@ -48,6 +50,8 @@ int via6522_sr_mode(const via6522_t *v);
 int via6522_cb1_driven(const via6522_t *v);
 int via6522_cb1_level(const via6522_t *v);
 int via6522_cb2_level(const via6522_t *v);
+/* CA2 is an output while PCR bit 3 is set. */
+int via6522_ca2_level(const via6522_t *v);
 /* Port B as read: PB7 is the T1 output while ACR bit 7 is set. */
 static inline uint8_t via6522_pb7_merge(const via6522_t *v, uint8_t pins)
 {
@@ -69,6 +73,16 @@ void via6522_set_cb2(via6522_t *v, int level);
  * selects. A CA1 edge also latches port A when ACR bit 0 is set. */
 void via6522_set_ca1(via6522_t *v, int level);
 void via6522_set_ca2(via6522_t *v, int level);
+/* The CPU reads or writes ORA (handshake 1) or IRA without handshake (0), or
+ * ORB (is_write says which). These clear the CA1/CB1 flag and the CA2/CB2
+ * flag unless PCR makes that line an independent interrupt, and start the
+ * handshake or pulse output on CA2 (any access with handshake) and CB2
+ * (writes only). */
+void via6522_port_a_access(via6522_t *v, int handshake);
+void via6522_port_b_access(via6522_t *v, int is_write);
+/* The pulse output ends a cycle after it starts. */
+void via6522_pulse_end(via6522_t *v);
+
 /* A port read as the CPU sees it: the latched inputs where ACR holds them. */
 uint8_t via6522_port_a_latched(const via6522_t *v, uint8_t value);
 uint8_t via6522_port_b_latched(const via6522_t *v, uint8_t value);
@@ -91,6 +105,10 @@ void via6522_sr_tick(via6522_t *v);
 /* One VIA cycle: shift register, then T1 and T2. */
 static inline void via6522_tick(via6522_t *v)
 {
+    if (v->pulse != 0u)
+    {
+        via6522_pulse_end(v);
+    }
     if (v->sr_run != 0u)
     {
         via6522_sr_tick(v);

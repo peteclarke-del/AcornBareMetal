@@ -336,6 +336,7 @@ void bbc_user_port_sync(bbc_machine_t *m)
     m->user_seen_pb = (uint8_t)((v->orb & v->ddrb) | (uint8_t)~v->ddrb);
     m->user_seen_clk = (uint8_t)via6522_cb1_level(v);
     m->user_seen_cb2 = (uint8_t)via6522_cb2_level(v);
+    m->user_seen_ca2 = 1u;
     m->uservia.clk_seen = m->user_seen_clk;
 }
 
@@ -366,13 +367,45 @@ static void user_port_reset(bbc_machine_t *m)
     bbc_user_port_sync(m);
 }
 
+/* CA2 rising after a low output is the printer strobe: the byte on port A
+ * is taken, and the printer acknowledges on CA1 if it is set to. */
+static void printer_strobe(bbc_machine_t *m)
+{
+    if (m->printer_len < sizeof(m->printer_bytes))
+    {
+        m->printer_bytes[m->printer_len++] = m->uservia.ora;
+    }
+    m->printer_strobes++;
+    if (m->printer_ack != 0)
+    {
+        m->printer_ack_pending = 1;
+        m->printer_ack_due = m->cycles + 100u;
+    }
+    else
+    {
+        m->printer_pending = 1;
+    }
+}
+
 static void user_port_notify(bbc_machine_t *m)
 {
     const via6522_t *v = &m->uservia;
+    /* An input CA2 is no strobe source. */
+    uint8_t ca2 = (v->pcr & 0x08u) != 0u ? (uint8_t)via6522_ca2_level(v) : 1u;
     uint8_t pb = (uint8_t)((v->orb & v->ddrb) | (uint8_t)~v->ddrb);
     uint8_t clk = (uint8_t)via6522_cb1_level(v);
     uint8_t cb2 = (uint8_t)via6522_cb2_level(v);
 
+    if (ca2 != m->user_seen_ca2)
+    {
+        uint8_t was = m->user_seen_ca2;
+
+        m->user_seen_ca2 = ca2;
+        if (was == 0u)
+        {
+            printer_strobe(m);
+        }
+    }
     if (pb == m->user_seen_pb && clk == m->user_seen_clk &&
         cb2 == m->user_seen_cb2)
     {
@@ -444,14 +477,17 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                        ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
                        : v->orb);
         }
-        v->ifr &= (uint8_t)~0x18u;
+        via6522_port_b_access(v, 0);
         break;
     case 0x1:
     case 0xF:
         value = (is_user == 0 && m->system_rom_active != 0)
                     ? system_slow_read(m, v)
                     : via6522_port_a_latched(v, v->ora);
-        v->ifr &= (uint8_t)~0x03u;
+        if (offset == 0x1u)
+        {
+            via6522_port_a_access(v, 1);
+        }
         break;
     default:
         value = via6522_read(v, offset, 1);
@@ -487,8 +523,6 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int is_user)
 {
-    uint8_t old_pcr;
-
     switch (offset)
     {
     case 0x0:
@@ -500,11 +534,15 @@ void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         {
             v->orb = value;
         }
-        v->ifr &= (uint8_t)~0x18u;
+        via6522_port_b_access(v, 1);
         via6522_wire_update(v);
         break;
     case 0x1:
     case 0xF:
+        if (offset == 0x1u)
+        {
+            via6522_port_a_access(v, 1);
+        }
         v->ora = value;
         if (is_user == 0 && m->system_rom_active != 0 &&
             m->via_latch[0] == 0u)
@@ -523,18 +561,6 @@ void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         {
             bbc_rtc_write(m, value);
         }
-        if (is_user == 0 && m->system_rom_active != 0 &&
-            m->via_latch[3] == 0u)
-        {
-            /* Manual keyboard column test drives CA2 through IFR bit 0.
-             * Preserve the flag just set for the selected column, and drop
-             * stale handshake bits from unrelated port writes. */
-            v->ifr &= (uint8_t)~0x02u;
-        }
-        else
-        {
-            v->ifr &= (uint8_t)~0x03u;
-        }
         break;
     case 0x3:
     {
@@ -551,28 +577,6 @@ void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         }
         break;
     }
-    case 0xC:
-        old_pcr = v->pcr;
-        via6522_write(v, offset, value);
-        if (is_user != 0 &&
-            (old_pcr & 0x0Eu) == 0x0Cu && (value & 0x0Eu) == 0x0Eu)
-        {
-            if (m->printer_len < sizeof(m->printer_bytes))
-            {
-                m->printer_bytes[m->printer_len++] = v->ora;
-            }
-            m->printer_strobes++;
-            if (m->printer_ack != 0)
-            {
-                m->printer_ack_pending = 1;
-                m->printer_ack_due = m->cycles + 100u;
-            }
-            else
-            {
-                m->printer_pending = 1;
-            }
-        }
-        break;
     default:
         via6522_write(v, offset, value);
         break;

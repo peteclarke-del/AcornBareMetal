@@ -92,7 +92,7 @@ uint8_t elk_ap5_read(elk_ap5_t *a, unsigned reg, int effects)
 
         if (effects != 0)
         {
-            v->ifr &= (uint8_t)~0x18u;
+            via6522_port_b_access(v, 0);
         }
         return value;
     }
@@ -100,7 +100,7 @@ uint8_t elk_ap5_read(elk_ap5_t *a, unsigned reg, int effects)
     case 0xF:
         if (effects != 0 && (reg & 0xFu) == 1u)
         {
-            v->ifr &= (uint8_t)~0x03u;
+            via6522_port_a_access(v, 1);
         }
         return (uint8_t)((v->ora & v->ddra) | (uint8_t)~v->ddra);
     default:
@@ -116,11 +116,11 @@ void elk_ap5_write(elk_ap5_t *a, unsigned reg, uint8_t value)
     {
     case 0x0:
         v->orb = value;
-        v->ifr &= (uint8_t)~0x18u;
+        via6522_port_b_access(v, 1);
         via6522_wire_update(v);
         break;
     case 0x1:
-        v->ifr &= (uint8_t)~0x03u;
+        via6522_port_a_access(v, 1);
         v->ora = value;
         break;
     case 0xF:

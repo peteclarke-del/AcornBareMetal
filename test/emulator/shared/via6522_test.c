@@ -360,8 +360,87 @@ static void test_ca2_edge(void)
     }
 }
 
+/* R6522 datasheet, ORA/ORB access and PCR: reading or writing ORA clears the
+ * CA1 flag and the CA2 flag, except that independent modes (PCR 001, 011)
+ * leave CA2 alone; ORB does the same for CB1 and CB2. */
+static void test_flag_clears(void)
+{
+    static const struct { uint8_t pcr; uint8_t left_a, left_b; } rows[] = {
+        { 0x00, 0x00, 0x00 }, { 0x02, 0x01, 0x00 }, { 0x06, 0x01, 0x00 },
+        { 0x04, 0x00, 0x00 }, { 0x20, 0x00, 0x08 }, { 0x60, 0x00, 0x08 },
+        { 0x40, 0x00, 0x00 },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
+    {
+        via6522_t v;
+
+        fresh(&v);
+        v.pcr = rows[i].pcr;
+        v.ifr = 0x1B;
+        via6522_port_a_access(&v, 1);
+        CHECK((v.ifr & 0x03u) == rows[i].left_a);
+        CHECK((v.ifr & 0x18u) == 0x18u);
+        via6522_port_b_access(&v, 0);
+        CHECK((v.ifr & 0x18u) == rows[i].left_b);
+    }
+}
+
+/* CA2 output modes: 100 goes low on an ORA access and high on the CA1 edge;
+ * 101 is low for one cycle; 110 and 111 hold low and high. Likewise CB2 on
+ * an ORB write. */
+static void test_handshake(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    via6522_write(&v, PCR, 0x08);
+    CHECK(via6522_ca2_level(&v) == 1);
+    via6522_port_a_access(&v, 0);
+    CHECK(via6522_ca2_level(&v) == 1);   /* register F: no handshake */
+    via6522_port_a_access(&v, 1);
+    CHECK(via6522_ca2_level(&v) == 0);
+    run(&v, 20);
+    CHECK(via6522_ca2_level(&v) == 0);
+    via6522_set_ca1(&v, 1);              /* PCR bit 0 clear: falling edge */
+    CHECK(via6522_ca2_level(&v) == 0);
+    via6522_set_ca1(&v, 0);
+    CHECK(via6522_ca2_level(&v) == 1);
+
+    via6522_write(&v, PCR, 0x0A);
+    via6522_port_a_access(&v, 1);
+    CHECK(via6522_ca2_level(&v) == 0);
+    run(&v, 1);
+    CHECK(via6522_ca2_level(&v) == 1);
+
+    via6522_write(&v, PCR, 0x0C);
+    CHECK(via6522_ca2_level(&v) == 0);
+    via6522_write(&v, PCR, 0x0E);
+    CHECK(via6522_ca2_level(&v) == 1);
+
+    fresh(&v);
+    via6522_write(&v, PCR, 0x80);
+    via6522_port_b_access(&v, 0);
+    CHECK(via6522_cb2_level(&v) == 1);   /* a read does not start CB2 */
+    via6522_port_b_access(&v, 1);
+    CHECK(via6522_cb2_level(&v) == 0);
+    via6522_set_cb1(&v, 1);
+    via6522_set_cb1(&v, 0);              /* CB1 falling edge ends it */
+    CHECK(via6522_cb2_level(&v) == 1);
+    via6522_write(&v, PCR, 0xA0);
+    via6522_port_b_access(&v, 1);
+    CHECK(via6522_cb2_level(&v) == 0);
+    run(&v, 1);
+    CHECK(via6522_cb2_level(&v) == 1);
+    via6522_write(&v, PCR, 0xC0);
+    CHECK(via6522_cb2_level(&v) == 0);
+}
+
 int main(void)
 {
+    test_flag_clears();
+    test_handshake();
     test_input_latch();
     test_ca2_edge();
     test_t2_pulse_count();

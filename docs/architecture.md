@@ -391,7 +391,11 @@ edges on PB6, which a user-port peripheral supplies through
 `bbc_machine_via_pin(BBC_VIA_PIN_PB6)`. ACR bits 0 and 1 hold the port A and
 B inputs at the active CA1 or CB1 edge, and reads return the held value.
 CA2 and CB2 as inputs flag the edge PCR selects, both for the normal and the
-independent modes.
+independent modes. An ORA or ORB access clears the CA1/CB1 flag and clears
+the CA2/CB2 flag only when PCR does not make it an independent interrupt;
+register &F (ORA without handshake) touches no flag. CA2 and CB2 output
+modes (handshake, one-cycle pulse, manual low and high) are driven by the
+VIA, and the printer strobe is a rising CA2 after a low output.
 
 **RS423 serial.** The 6850 ACIA at `&FE08-&FE0F` has status/control and
 transmit/receive data registers, overrun, framing and parity status, and an

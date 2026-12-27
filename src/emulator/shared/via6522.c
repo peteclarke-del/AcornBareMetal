@@ -43,7 +43,16 @@ int via6522_cb1_level(const via6522_t *v)
 
 int via6522_cb2_level(const via6522_t *v)
 {
-    return via6522_sr_mode(v) >= 4 ? v->cb2_out : v->cb2_ext;
+    if (via6522_sr_mode(v) >= 4)
+    {
+        return v->cb2_out;
+    }
+    return (v->pcr & 0x80u) != 0u ? v->cb2_pcr_out : v->cb2_ext;
+}
+
+int via6522_ca2_level(const via6522_t *v)
+{
+    return (v->pcr & 0x08u) != 0u ? v->ca2_out : v->ca2_in;
 }
 
 static void notify(via6522_t *v)
@@ -78,6 +87,10 @@ void via6522_set_ca1(via6522_t *v, int level)
     if (old != v->ca1_in && (v->ca1_in != 0u) == ((v->pcr & 0x01u) != 0u))
     {
         v->ifr |= 0x02u;
+        if ((v->pcr & 0x0Eu) == 0x08u)
+        {
+            v->ca2_out = 1u; /* handshake output ends on the CA1 edge */
+        }
         if ((v->acr & 0x01u) != 0u)
         {
             v->ira_latch = port_pins(v, 0);
@@ -106,6 +119,49 @@ uint8_t via6522_port_b_latched(const via6522_t *v, uint8_t value)
     return (v->acr & 0x02u) != 0u
                ? (uint8_t)((value & v->ddrb) | (v->irb_latch & ~v->ddrb))
                : value;
+}
+
+void via6522_port_a_access(via6522_t *v, int handshake)
+{
+    v->ifr &= (uint8_t)~0x02u;
+    if ((v->pcr & 0x0Au) != 0x02u)
+    {
+        v->ifr &= (uint8_t)~0x01u;
+    }
+    if (handshake != 0 && (v->pcr & 0x0Cu) == 0x08u)
+    {
+        v->ca2_out = 0;
+        v->pulse |= (v->pcr & 0x02u) != 0u ? 1u : 0u;
+    }
+}
+
+void via6522_port_b_access(via6522_t *v, int is_write)
+{
+    v->ifr &= (uint8_t)~0x10u;
+    if ((v->pcr & 0xA0u) != 0x20u)
+    {
+        v->ifr &= (uint8_t)~0x08u;
+    }
+    if (is_write != 0 && (v->pcr & 0xC0u) == 0x80u)
+    {
+        v->cb2_pcr_out = 0;
+        v->pulse |= (v->pcr & 0x20u) != 0u ? 2u : 0u;
+        notify(v);
+    }
+}
+
+void via6522_pulse_end(via6522_t *v)
+{
+    if ((v->pulse & 1u) != 0u)
+    {
+        v->ca2_out = 1u;
+    }
+    if ((v->pulse & 2u) != 0u)
+    {
+        v->cb2_pcr_out = 1u;
+    }
+    v->pulse = 0;
+    notify(v);
 }
 
 void via6522_set_cb2(via6522_t *v, int level)
@@ -194,6 +250,10 @@ void via6522_wire_update(via6522_t *v)
     if (via6522_cb1_driven(v) == 0 && rising == ((v->pcr & 0x10u) != 0u))
     {
         v->ifr |= 0x10u;
+        if ((v->pcr & 0xE0u) == 0x80u)
+        {
+            v->cb2_pcr_out = 1u;
+        }
         if ((v->acr & 0x02u) != 0u)
         {
             v->irb_latch = port_pins(v, 1);
@@ -376,7 +436,14 @@ void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
         v->acr = value;
         via6522_wire_update(v);
         break;
-    case 0xC: v->pcr = value; break;
+    case 0xC:
+        v->pcr = value;
+        /* Manual modes drive CA2 and CB2 low or high; the handshake and
+         * pulse modes idle high. */
+        v->ca2_out = (uint8_t)((value & 0x0Cu) != 0x0Cu || (value & 0x02u) != 0u);
+        v->cb2_pcr_out = (uint8_t)((value & 0xC0u) != 0xC0u || (value & 0x20u) != 0u);
+        notify(v);
+        break;
     case 0xD: v->ifr &= (uint8_t)~value; break;
     case 0xE:
         if ((value & 0x80u) != 0u)
