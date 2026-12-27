@@ -88,6 +88,27 @@ static void write_inline(card_queue_t *q, const char *path, const void *data, si
     }
 }
 
+/* Wait a bounded time for the queued work on path before running a write or
+ * job on this core. Returns -1 if the path is still busy, so a stalled worker
+ * cannot hold core 0 for long; the caller reports the failure. */
+#define CARD_SETTLE_US 250000u
+
+static int settle(card_queue_t *q, const char *path)
+{
+    if (!card_queue_busy(q, path)) {
+        return 0;
+    }
+    (void)card_queue_drain(q, CARD_SETTLE_US);
+    return card_queue_busy(q, path) ? -1 : 0;
+}
+
+static void refuse(card_done_fn done, void *user)
+{
+    if (done) {
+        done(user, 0, "card queue busy");
+    }
+}
+
 /* The newest write of path, if it has not started. A job of the same name
  * queued after it keeps a newer write from moving ahead of the job. */
 static card_entry_t *find_queued(card_queue_t *q, const char *path)
@@ -120,7 +141,10 @@ int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t l
     card_queue_poll(q);
     copy = malloc(len ? len : 1);
     if (!copy) {
-        card_queue_drain(q, 0);
+        if (settle(q, path) != 0) {
+            refuse(done, user);
+            return 0;
+        }
         write_inline(q, path, data, len, mkdir_first, done, user);
         return 0;
     }
@@ -150,10 +174,11 @@ int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t l
 
     if (q->put_idx - LOAD(&q->done_idx) >= CARD_QUEUE_DEPTH) {
         /* Full: wait for this path's earlier writes, then write inline. */
-        if (card_queue_busy(q, path)) {
-            card_queue_drain(q, 0);
+        if (settle(q, path) != 0) {
+            refuse(done, user);
+        } else {
+            write_inline(q, path, copy, len, mkdir_first, done, user);
         }
-        write_inline(q, path, copy, len, mkdir_first, done, user);
         free(copy);
         return 0;
     }
@@ -270,8 +295,9 @@ int card_queue_put_job(card_queue_t *q, const char *name, card_job_fn job, void 
     if (!q->async || q->put_idx - LOAD(&q->done_idx) >= CARD_QUEUE_DEPTH) {
         card_entry_t j;
 
-        if (q->async && card_queue_busy(q, name)) {
-            card_queue_drain(q, 0);
+        if (q->async && settle(q, name) != 0) {
+            refuse(done, user);
+            return 0;
         }
         memset(&j, 0, sizeof j);
         j.job = job;

@@ -202,6 +202,28 @@ static void test_full_and_drain(void)
     CHECK(f.n == CARD_QUEUE_DEPTH + 1 && strcmp(f.log[f.n - 1], "G8=d") == 0);
 }
 
+static int job_run(void *ctx, char *why);
+
+/* A stalled worker must not hold the caller: a write of a file with an
+ * earlier write pending (a job of that name), with the ring full, is refused after a bounded wait. */
+static void test_stalled_worker(void)
+{
+    static card_queue_t q;
+    fake_t f = {0};
+    card_io_t io = io_for(&f);
+    result_t r[CARD_QUEUE_DEPTH] = {{0}}, late = {0};
+    char name[16];
+
+    card_queue_init(&q, &io, 1);
+    for (int i = 0; i < CARD_QUEUE_DEPTH; i++) {
+        snprintf(name, sizeof name, "S%d", i);
+        card_queue_put(&q, name, "d", 1, 0, done, &r[i]);
+    }
+    card_queue_put_job(&q, "S3", job_run, &f, done, &late);
+    CHECK(late.calls == 1 && late.ok == 0 && strcmp(late.why, "card queue busy") == 0);
+    CHECK(f.n == 0);
+}
+
 static int job_run(void *ctx, char *why)
 {
     fake_t *f = ctx;
@@ -313,6 +335,7 @@ int main(void)
     test_mkdir();
     test_inline();
     test_full_and_drain();
+    test_stalled_worker();
     test_job();
 #ifdef CARD_THREADS
     test_threads();
