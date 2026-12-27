@@ -290,6 +290,12 @@ void bbc_config_defaults(bbc_config_t *config);
  * understood. */
 int bbc_config_parse(bbc_config_t *config, const char *text, size_t len);
 
+/* Set one key of a machine's section, named by its id, leaving the rest of
+ * the section as it is. Returns 0, -1 for a bad value, or -2 for an unknown
+ * machine or key. */
+int bbc_config_set_model(bbc_config_t *config, const char *id,
+                         const char *key, const char *value);
+
 /* Called for each line not understood: its number (from 1), the reason and
  * the line's text, cut to BBC_CONFIG_BAD_TEXT - 1 characters. */
 #define BBC_CONFIG_BAD_TEXT 64

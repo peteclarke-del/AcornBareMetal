@@ -1166,6 +1166,18 @@ int bbc_config_autoboot(const bbc_config_t *config, bbc_model_t model)
     return own != 0 ? own == 1 : config->autoboot != 0;
 }
 
+int bbc_config_set_model(bbc_config_t *config, const char *id,
+                         const char *key, const char *value)
+{
+    bbc_model_t model;
+
+    if (bbc_config_model_from_id(id, &model) != 0)
+    {
+        return -2;
+    }
+    return model_setting(model, &config->model[model], key, value);
+}
+
 int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
                         bbc_config_bad_fn bad_fn, void *ctx)
 {

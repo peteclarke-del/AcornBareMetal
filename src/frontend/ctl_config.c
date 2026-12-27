@@ -177,23 +177,25 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
     {
         return -2;
     }
+    trial = malloc(sizeof *trial);
+    if (trial == NULL)
+    {
+        return -2;
+    }
+    *trial = *config;
     if (section[0] != '\0')
     {
-        n = bbc_snprintf(text, sizeof text, "[%s]\n%s = %s\n", section, name,
-                         value);
+        /* Not through the parser: a section header there empties the
+         * machine's ROM slots, as a file lists every one. */
+        bad = bbc_config_set_model(trial, section, name, value);
     }
     else
     {
         n = bbc_snprintf(text, sizeof text, "%s = %s\n", key, value);
+        bad = n < 0 || (size_t)n >= sizeof text
+                  ? -1
+                  : bbc_config_parse(trial, text, (size_t)n);
     }
-    trial = malloc(sizeof *trial);
-    if (trial == NULL || n < 0 || (size_t)n >= sizeof text)
-    {
-        free(trial);
-        return -2;
-    }
-    *trial = *config;
-    bad = bbc_config_parse(trial, text, (size_t)n);
     if (bad == 0)
     {
         *config = *trial;

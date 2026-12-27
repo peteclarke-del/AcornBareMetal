@@ -23,6 +23,16 @@ class ConfigTests(HostServerCase):
         self.assertEqual(c.config_get("tape"), "tapes/a b.uef")
         c.config_apply()
 
+    def test_machine_key_keeps_the_rom_slots(self) -> None:
+        c = self.start()
+        before = {k: v for k, v in c.config_list("modelb.").items()
+                  if k.startswith("modelb.slot") and v}
+        self.assertTrue(before)
+        c.config_set("modelb.tube", "65c02")
+        after = {k: v for k, v in c.config_list("modelb.").items()
+                 if k.startswith("modelb.slot") and v}
+        self.assertEqual(after, before)
+
     def test_absent_key_reads_empty(self) -> None:
         c = self.start()
         self.assertEqual(c.config_get("drive1"), "")
