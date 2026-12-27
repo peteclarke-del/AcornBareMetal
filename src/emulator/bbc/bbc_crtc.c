@@ -27,6 +27,40 @@ uint8_t bbc_crtc_read(const bbc_crtc_t *c, unsigned reg)
     return 0;
 }
 
+uint8_t bbc_crtc_read_clear(bbc_crtc_t *c, unsigned reg)
+{
+    if (reg == 16 || reg == 17)
+        c->lp_full = 0;
+    return bbc_crtc_read(c, reg);
+}
+
+void bbc_crtc_light_pen(bbc_crtc_t *c, uint16_t ma)
+{
+    c->r[16] = (uint8_t)((ma >> 8) & 0x3F);
+    c->r[17] = (uint8_t)ma;
+    c->lp_full = 1;
+}
+
+uint8_t bbc_crtc_status(const bbc_crtc_t *c)
+{
+    return (uint8_t)((c->lp_full ? 0x40u : 0u) | (c->vdispen ? 0u : 0x20u));
+}
+
+unsigned bbc_crtc_hsync_start(const bbc_crtc_t *c)
+{
+    return c->r[2];
+}
+
+unsigned bbc_crtc_hsync_width(const bbc_crtc_t *c)
+{
+    return c->r[3] & 15u;
+}
+
+int bbc_crtc_interlace_sync(const bbc_crtc_t *c)
+{
+    return (c->r[8] & 3) == 1;
+}
+
 int bbc_crtc_running(const bbc_crtc_t *c)
 {
     return c->r[0] != 0 && c->r[4] != 0;

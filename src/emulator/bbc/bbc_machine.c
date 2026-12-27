@@ -722,7 +722,7 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
         {
             return (addr & 1u) == 0u
                        ? m->crtc_address
-                       : bbc_crtc_read(&m->video, m->crtc_address & 0x1Fu);
+                       : bbc_crtc_read_clear(&m->video, m->crtc_address & 0x1Fu);
         }
         return addr < 0xFE10u ? bbc_acia_read(m, addr) : 0xFEu;
     case 0xFE80u:

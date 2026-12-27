@@ -223,6 +223,45 @@ static void test_reads(void)
     CHECK(bbc_crtc_read(&c, 16) == 0x12);
 }
 
+/* MC6845 datasheet, registers R16/R17 and the status register. */
+static void test_light_pen(void)
+{
+    bbc_crtc_t c;
+
+    bbc_crtc_reset(&c, 0);
+    program(&c, mode1);
+    CHECK((bbc_crtc_status(&c) & 0x40) == 0);
+    bbc_crtc_light_pen(&c, 0x2ABC);
+    CHECK((bbc_crtc_status(&c) & 0x40) != 0);
+    CHECK(bbc_crtc_read(&c, 16) == 0x2A && bbc_crtc_read(&c, 17) == 0xBC);
+    CHECK((bbc_crtc_status(&c) & 0x40) != 0);       /* a const read keeps it */
+    CHECK(bbc_crtc_read_clear(&c, 12) == 0x0B);
+    CHECK((bbc_crtc_status(&c) & 0x40) != 0);
+    CHECK(bbc_crtc_read_clear(&c, 17) == 0xBC);
+    CHECK((bbc_crtc_status(&c) & 0x40) == 0);
+    bbc_crtc_light_pen(&c, 0xFFFF);                 /* 14 bit address */
+    CHECK(bbc_crtc_read(&c, 16) == 0x3F);
+    c.vdispen = 0;
+    CHECK((bbc_crtc_status(&c) & 0x20) != 0);
+}
+
+/* R2 and R3 bits 3:0 as the renderer reads them; R8 modes 01 and 11. */
+static void test_sync_registers(void)
+{
+    bbc_crtc_t c;
+
+    bbc_crtc_reset(&c, 0);
+    bbc_crtc_write(&c, 2, 98);
+    bbc_crtc_write(&c, 3, 0x24);
+    CHECK(bbc_crtc_hsync_start(&c) == 98 && bbc_crtc_hsync_width(&c) == 4);
+    bbc_crtc_write(&c, 8, 0x01);
+    CHECK(bbc_crtc_interlace_sync(&c) && !bbc_crtc_interlace_video(&c));
+    bbc_crtc_write(&c, 8, 0x93);
+    CHECK(!bbc_crtc_interlace_sync(&c) && bbc_crtc_interlace_video(&c));
+    bbc_crtc_write(&c, 8, 0x00);
+    CHECK(!bbc_crtc_interlace_sync(&c) && !bbc_crtc_interlace_video(&c));
+}
+
 struct count { unsigned lines; uint64_t last_start; };
 
 static void count_sink(void *ctx, const bbc_crtc_t *c, uint64_t start, uint32_t len)
@@ -259,6 +298,8 @@ static void test_run_to(void)
 
 int main(void)
 {
+    test_light_pen();
+    test_sync_registers();
     test_frame_length();
     test_adjust_lines();
     test_interlace_frame();
