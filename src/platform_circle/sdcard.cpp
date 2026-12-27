@@ -5,6 +5,7 @@
 #include <fatfs/ff.h>
 
 #include <circle/alloc.h>
+#include <circle/multicore.h>
 #include <circle/sched/scheduler.h>
 
 #include <string.h>
@@ -16,6 +17,44 @@ static FATFS s_fs;
 static int s_emmc_ok = 0;
 static int s_mounted = 0;
 static int s_mount_tried = 0;
+
+/* FatFs is not reentrant: one core at a time may be inside it. The lock is
+ * held by a core, not a task, so a task that yields inside a call (a long
+ * read) lets another task on the same core in, as before. */
+static unsigned s_lock_owner = ~0u;
+static unsigned s_lock_depth;
+
+static void card_lock(void)
+{
+    unsigned me = CMultiCoreSupport::ThisCore();
+
+    if (__atomic_load_n(&s_lock_owner, __ATOMIC_RELAXED) == me) {
+        s_lock_depth++;
+        return;
+    }
+    for (;;) {
+        unsigned none = ~0u;
+
+        if (__atomic_compare_exchange_n(&s_lock_owner, &none, me, 0,
+                                        __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+            break;
+        }
+        __asm__ volatile("yield");
+    }
+    s_lock_depth = 1;
+}
+
+static void card_unlock(void)
+{
+    if (--s_lock_depth == 0) {
+        __atomic_store_n(&s_lock_owner, ~0u, __ATOMIC_RELEASE);
+    }
+}
+
+struct CardGuard {
+    CardGuard() { card_lock(); }
+    ~CardGuard() { card_unlock(); }
+};
 
 /* One file stays open between bbc_circle_write_file calls so that reports
  * can be appended to; bbc_circle_report_finish closes it. */
@@ -30,6 +69,7 @@ extern "C" void bbc_circle_sd_ready(int emmc_ok)
 
 extern "C" int bbc_circle_sd_mount(void)
 {
+    CardGuard guard;
     if (s_mounted) {
         return 1;
     }
@@ -67,41 +107,47 @@ static int volume_path(const char *path, char *out, size_t cap)
 static void rd_close(void);
 
 /* The reason for the last failure, in words for a notice. */
-static const char *s_error = "";
+static const char *s_errors[CORES];
+
+/* The text of the last failure on this core. */
+static const char *&card_err(void)
+{
+    return s_errors[CMultiCoreSupport::ThisCore() % CORES];
+}
 
 extern "C" const char *bbc_circle_card_error(void)
 {
-    return s_error;
+    return card_err();
 }
 
 static void card_fail(FRESULT r)
 {
     switch (r) {
     case FR_WRITE_PROTECTED:
-        s_error = "card is write-protected";
+        card_err() = "card is write-protected";
         break;
     case FR_DISK_ERR:
     case FR_INT_ERR:
     case FR_NOT_READY:
     case FR_INVALID_DRIVE:
-        s_error = "card error";
+        card_err() = "card error";
         break;
     case FR_NO_FILESYSTEM:
     case FR_NOT_ENABLED:
-        s_error = "card has no readable FAT file system";
+        card_err() = "card has no readable FAT file system";
         break;
     case FR_NO_FILE:
     case FR_NO_PATH:
-        s_error = "file or folder not found";
+        card_err() = "file or folder not found";
         break;
     case FR_DENIED:
-        s_error = "card is full or the folder is full";
+        card_err() = "card is full or the folder is full";
         break;
     case FR_LOCKED:
-        s_error = "file is in use";
+        card_err() = "file is in use";
         break;
     default:
-        s_error = "card write failed";
+        card_err() = "card write failed";
         break;
     }
 }
@@ -109,11 +155,11 @@ static void card_fail(FRESULT r)
 static int ready_path(const char *path, char *out, size_t cap)
 {
     if (!bbc_circle_sd_mount()) {
-        s_error = "card not readable";
+        card_err() = "card not readable";
         return -1;
     }
     if (volume_path(path, out, cap) != 0) {
-        s_error = "file name not valid";
+        card_err() = "file name not valid";
         return -1;
     }
     return 0;
@@ -122,6 +168,7 @@ static int ready_path(const char *path, char *out, size_t cap)
 extern "C" int bbc_circle_write_file(const char *path, const char *text,
                                      size_t len, int append)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     UINT written = 0;
 
@@ -147,7 +194,7 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
 
         if (r != FR_OK || written != (UINT)len) {
             if (r == FR_OK) {
-                s_error = "card is full";
+                card_err() = "card is full";
             } else {
                 card_fail(r);
             }
@@ -160,6 +207,7 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
 extern "C" int bbc_circle_replace_file(const char *path, const void *data,
                                        size_t len)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     char temp[BBC_CIRCLE_PATH_MAX + 12];
     FIL file;
@@ -180,7 +228,7 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
     r = f_write(&file, data, (UINT)len, &written);
     ok = r == FR_OK && written == (UINT)len;
     if (r == FR_OK && !ok) {
-        s_error = "card is full";
+        card_err() = "card is full";
     } else if (!ok) {
         card_fail(r);
     }
@@ -211,6 +259,7 @@ extern "C" int bbc_circle_replace_file(const char *path, const void *data,
 
 extern "C" uint8_t *bbc_circle_read_file(const char *path, size_t *size_out)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     FIL file;
     uint8_t *buffer;
@@ -289,6 +338,7 @@ extern "C" bbc_circle_file_t *bbc_circle_file_open(const char *path,
                                                    uint64_t *size,
                                                    int write)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     bbc_circle_file_t *file;
 
@@ -314,6 +364,7 @@ extern "C" bbc_circle_file_t *bbc_circle_file_open(const char *path,
 extern "C" int bbc_circle_file_read(bbc_circle_file_t *file, uint64_t offset,
                                     void *buf, size_t len)
 {
+    CardGuard guard;
     UINT got = 0;
 
     if (file == nullptr || offset > file->size || len > file->size - offset ||
@@ -329,6 +380,7 @@ extern "C" int bbc_circle_file_read(bbc_circle_file_t *file, uint64_t offset,
 extern "C" int bbc_circle_file_write(bbc_circle_file_t *file, uint64_t offset,
                                      const void *buf, size_t len)
 {
+    CardGuard guard;
     UINT put = 0;
 
     rd_close();
@@ -344,11 +396,13 @@ extern "C" int bbc_circle_file_write(bbc_circle_file_t *file, uint64_t offset,
 
 extern "C" int bbc_circle_file_sync(bbc_circle_file_t *file)
 {
+    CardGuard guard;
     return file != nullptr && f_sync(&file->fil) == FR_OK ? 0 : -1;
 }
 
 extern "C" void bbc_circle_file_close(bbc_circle_file_t *file)
 {
+    CardGuard guard;
     if (file != nullptr) {
         (void)f_close(&file->fil);
         free(file->map);
@@ -359,6 +413,7 @@ extern "C" void bbc_circle_file_close(bbc_circle_file_t *file)
 extern "C" int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
                                    void *context)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     DIR dir;
     FILINFO info;
@@ -384,6 +439,7 @@ extern "C" int bbc_circle_list_dir(const char *path, bbc_circle_dir_fn fn,
 
 extern "C" int bbc_circle_make_dir(const char *path)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     FRESULT r;
 
@@ -408,6 +464,7 @@ extern "C" int bbc_circle_make_dir(const char *path)
 
 extern "C" int bbc_circle_delete_file(const char *path)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
 
     rd_close();
@@ -419,6 +476,7 @@ extern "C" int bbc_circle_delete_file(const char *path)
 
 extern "C" int bbc_circle_stat(const char *path, uint64_t *size, int *is_dir)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     FILINFO info;
 
@@ -438,6 +496,7 @@ extern "C" int bbc_circle_stat(const char *path, uint64_t *size, int *is_dir)
 
 extern "C" int bbc_circle_file_is_readonly(const char *path)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     FILINFO info;
 
@@ -447,6 +506,7 @@ extern "C" int bbc_circle_file_is_readonly(const char *path)
 
 extern "C" int bbc_circle_rename(const char *from, const char *to)
 {
+    CardGuard guard;
     char a[BBC_CIRCLE_PATH_MAX + 8];
     char b[BBC_CIRCLE_PATH_MAX + 8];
 
@@ -460,6 +520,7 @@ extern "C" int bbc_circle_rename(const char *from, const char *to)
 
 extern "C" int bbc_circle_free_space(uint64_t *bytes)
 {
+    CardGuard guard;
     DWORD clusters = 0;
     FATFS *fs = nullptr;
 
@@ -489,6 +550,7 @@ static void rd_close(void)
 extern "C" int bbc_circle_read_at(const char *path, uint64_t offset, void *buf,
                                   size_t len)
 {
+    CardGuard guard;
     char full[BBC_CIRCLE_PATH_MAX + 8];
     UINT got = 0;
 
@@ -522,6 +584,7 @@ static char s_wr_final[BBC_CIRCLE_PATH_MAX + 8];
 
 extern "C" int bbc_circle_wopen(const char *path)
 {
+    CardGuard guard;
     FRESULT r;
 
     rd_close();
@@ -542,6 +605,7 @@ extern "C" int bbc_circle_wopen(const char *path)
 
 extern "C" int bbc_circle_wwrite(const void *data, size_t len)
 {
+    CardGuard guard;
     UINT put = 0;
 
     return s_wr_open && f_write(&s_wr, data, (UINT)len, &put) == FR_OK &&
@@ -552,6 +616,7 @@ extern "C" int bbc_circle_wwrite(const void *data, size_t len)
 
 extern "C" int bbc_circle_wclose(int commit)
 {
+    CardGuard guard;
     char old[BBC_CIRCLE_PATH_MAX + 12];
     FRESULT r;
     int ok;
@@ -590,6 +655,7 @@ extern "C" int bbc_circle_wclose(int commit)
 
 extern "C" void bbc_circle_report_finish(void)
 {
+    CardGuard guard;
     if (s_out_open) {
         (void)f_close(&s_out);
         s_out_open = 0;
