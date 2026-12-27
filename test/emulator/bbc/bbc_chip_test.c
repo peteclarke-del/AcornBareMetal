@@ -1,0 +1,73 @@
+#include "../../../src/emulator/bbc/bbc_machine.c"
+
+#include <stdio.h>
+
+/* Chip-level behaviour of the BBC machine seen through its own registers. */
+
+static int failures;
+
+#define CHECK(cond)                                                     \
+    do                                                                  \
+    {                                                                   \
+        if (!(cond))                                                    \
+        {                                                               \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);      \
+            failures++;                                                 \
+        }                                                               \
+    } while (0)
+
+static uint8_t rtc_get(bbc_machine_t *m, uint8_t reg)
+{
+    m->rtc_address = reg;
+    return bbc_rtc_read(m);
+}
+
+static void rtc_put(bbc_machine_t *m, uint8_t reg, uint8_t value)
+{
+    m->rtc_address = reg;
+    bbc_rtc_write(m, value);
+}
+
+/* The Master's clock runs from emulated cycles, TIME and date read back as
+ * set, register C clears on a read and drives the IRQ line. */
+static void test_rtc(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+
+    bbc_machine_set_model(m, BBC_MODEL_MASTER128);
+    bbc_rtc_set_time(m, 24, 12, 31, 23, 59, 58);
+    CHECK(rtc_get(m, 0) == 58);
+    m->cycles += 2u * BBC_RTC_CYCLES_PER_SECOND;
+    CHECK(rtc_get(m, 0) == 0 && rtc_get(m, 2) == 0 && rtc_get(m, 4) == 0);
+    CHECK(rtc_get(m, 9) == 25 && rtc_get(m, 8) == 1 && rtc_get(m, 7) == 1);
+    CHECK(rtc_get(m, 10) == 0x26); /* UIP clear well before the update */
+    m->cycles += BBC_RTC_CYCLES_PER_SECOND - 100u;
+    CHECK((rtc_get(m, 10) & 0x80u) != 0);
+
+    /* The update flag raises IRQ once enabled; reading C drops it. */
+    rtc_get(m, 12);
+    rtc_put(m, 11, 0x06 | 0x10);
+    CHECK(m->rtc_irq == 0);
+    m->cycles += 200u;
+    bbc_rtc_run(m);
+    CHECK(m->rtc_irq == 1);
+    CHECK((rtc_get(m, 12) & 0x90u) == 0x90u);
+    CHECK(m->rtc_irq == 0);
+
+    /* Writes to the time registers stick; UIP does not. */
+    rtc_put(m, 10, 0xA6);
+    CHECK(rtc_get(m, 10) == 0x26);
+    bbc_machine_destroy(m);
+}
+
+int main(void)
+{
+    test_rtc();
+    if (failures != 0)
+    {
+        printf("bbc chip test: %d failure(s)\n", failures);
+        return 1;
+    }
+    printf("bbc chip test: ok\n");
+    return 0;
+}

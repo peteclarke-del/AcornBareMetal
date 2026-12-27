@@ -4,6 +4,7 @@
 /* The BBC machine's private state, shared by the .c files that implement it.
  * Nothing outside src/emulator/bbc includes this header. */
 
+#include "bbc_rtc_clock.h"
 #include "../shared/aqr.h"
 #include "sd_spi.h"
 #include "acorn_cpu.h"
@@ -168,6 +169,8 @@ struct bbc_machine
     int system_rom_partial;
 
     uint8_t rtc[BBC_MACHINE_CMOS_SIZE];
+    bbc_rtc_clock_t rtc_clock;
+    uint8_t rtc_irq;          /* the MC146818 IRQ output */
     uint8_t rtc_address;
     uint8_t via_latch[8];
     int rtc_ce;
@@ -245,6 +248,10 @@ struct bbc_machine
 uint8_t bbc_rtc_read(bbc_machine_t *m);
 void bbc_rtc_write(bbc_machine_t *m, uint8_t value);
 void bbc_rtc_defaults(bbc_machine_t *m);
+void bbc_rtc_run(bbc_machine_t *m);
+void bbc_rtc_set_time(bbc_machine_t *m, unsigned year, unsigned month,
+                      unsigned day, unsigned hour, unsigned minute,
+                      unsigned second);
 
 /* bbc_sound.c */
 void bbc_sound_catch_up(bbc_machine_t *m);

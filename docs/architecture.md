@@ -369,7 +369,14 @@ model, not a USB limitation.
 **VIAs, RTC and ADC.** Both 6522 VIAs need timers, shift registers, control
 lines and interrupt flags. The system VIA also drives the slow data bus and the
 screen-start latch. The 146818 supplies time and 50 bytes of CMOS, persisted in
-a file. The uPD7002 ADC is at `&FE18-&FE1B` on the Master (not `&FEC0`, which
+a file. `bbc_rtc_clock.c` runs the clock from emulated cycles (one second is
+2,000,000): seconds carry through to the year with leap years, BCD or binary
+and 12 or 24 hour as register B selects, alarms with `&C0` don't-care bytes,
+the periodic rate from register A, UIP in the 244 us before an update, and the
+register C flags. The divider (register A bits 6:4) must read 010 for it to
+run, and SET holds the update. The clock advances on each register access and
+once per video event, so its IRQ reaches the CPU at field granularity. It
+starts at 2000-01-01 00:00:00 on a new machine. The uPD7002 ADC is at `&FE18-&FE1B` on the Master (not `&FEC0`, which
 is the BBC B/B+ address). `bbc_adc.c` models the four channels as two
 sticks (`acorn_machine_set_stick`): a write to the control register starts a
 conversion of 4 ms (8-bit) or 10 ms (12-bit; the times are the BBC user

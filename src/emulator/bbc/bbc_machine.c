@@ -186,6 +186,10 @@ static void video_reset(bbc_machine_t *m)
 
 static void video_event(bbc_machine_t *m)
 {
+    if (m->model == BBC_MODEL_MASTER128)
+    {
+        bbc_rtc_run(m);
+    }
     if (!bbc_crtc_running(&m->video))
     {
         m->sysvia.ifr |= 0x02u;
@@ -1188,7 +1192,7 @@ static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m,
 
     if ((m->uservia.ifr & m->uservia.ier & 0x7Fu) != 0u ||
         (m->sysvia.ifr & m->sysvia.ier & 0x7Fu) != 0u ||
-        bbc_acia_irq(m) != 0 ||
+        bbc_acia_irq(m) != 0 || m->rtc_irq != 0u ||
         (m->model == BBC_MODEL_MASTER128 && (m->acccon & 0x80u) != 0u) ||
         (extras != 0 && m->tube != NULL && tube_irq_line(m)))
     {
@@ -1778,6 +1782,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
         machine->cycles = 0;
+        bbc_rtc_clock_start(&machine->rtc_clock, 0u);
+        machine->rtc_irq = 0;
         machine->wait = 0;
         if (machine->bus != NULL)
         {

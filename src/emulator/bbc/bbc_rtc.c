@@ -4,25 +4,36 @@
 
 /* The Master 128's MC146818 real time clock and its battery-backed RAM. */
 
+/* Bring the clock up to the present cycle; keep the IRQ line in step. */
+void bbc_rtc_run(bbc_machine_t *m)
+{
+    bbc_rtc_clock_advance(&m->rtc_clock, m->rtc, m->cycles);
+    m->rtc_irq = (uint8_t)bbc_rtc_clock_irq(m->rtc);
+}
+
 uint8_t bbc_rtc_read(bbc_machine_t *m)
 {
     uint8_t addr = (uint8_t)(m->rtc_address & 0x3Fu);
+    uint8_t value;
 
-    if (addr == 0x0Cu)
+    if (addr > 0x0Du)
     {
-        uint8_t value = m->rtc[0x0Cu];
-        m->rtc[0x0Cu] = 0;
+        return m->rtc[addr];
+    }
+    bbc_rtc_run(m);
+    switch (addr)
+    {
+    case 0x0Au:
+        return bbc_rtc_clock_reg_a(&m->rtc_clock, m->rtc, m->cycles);
+    case 0x0Cu:
+        value = bbc_rtc_clock_read_c(m->rtc);
+        m->rtc_irq = 0;
         return value;
-    }
-    if (addr == 0x0Du)
-    {
+    case 0x0Du:
         return (uint8_t)(m->rtc[0x0Du] | 0x80u);
+    default:
+        return m->rtc[addr];
     }
-    if (addr == 0x0Au)
-    {
-        return (uint8_t)(m->rtc[0x0Au] & (uint8_t)~0x80u);
-    }
-    return m->rtc[addr];
 }
 
 void bbc_rtc_write(bbc_machine_t *m, uint8_t value)
@@ -33,7 +44,31 @@ void bbc_rtc_write(bbc_machine_t *m, uint8_t value)
     {
         return;
     }
+    if (addr <= 0x0Bu)
+    {
+        bbc_rtc_run(m);
+    }
+    if (addr == 0x0Au)
+    {
+        value &= 0x7Fu; /* UIP is read only */
+    }
     m->rtc[addr] = value;
+    if (addr == 0x0Bu)
+    {
+        bbc_rtc_clock_update_irq(m->rtc);
+        m->rtc_irq = (uint8_t)bbc_rtc_clock_irq(m->rtc);
+    }
+}
+
+void bbc_rtc_set_time(bbc_machine_t *m, unsigned year, unsigned month,
+                      unsigned day, unsigned hour, unsigned minute,
+                      unsigned second)
+{
+    bbc_rtc_run(m);
+    bbc_rtc_clock_set(m->rtc, year % 100u, month < 1u ? 1u : month > 12u ? 12u : month,
+                      day < 1u ? 1u : day > 31u ? 31u : day, hour % 24u,
+                      minute % 60u, second % 60u);
+    bbc_rtc_clock_start(&m->rtc_clock, m->cycles);
 }
 
 /* Battery-backed configuration bytes of a Master 128 with MOS 3.20. They
@@ -61,6 +96,8 @@ void bbc_rtc_defaults(bbc_machine_t *m)
     m->rtc[0x0Au] = 0x26u;
     m->rtc[0x0Bu] = 0x06u;
     m->rtc[0x0Du] = 0x80u;
+    bbc_rtc_clock_set(m->rtc, 0u, 1u, 1u, 0u, 0u, 0u);
+    bbc_rtc_clock_start(&m->rtc_clock, 0u);
     memcpy(&m->rtc[CMOS_USER_BASE], k_master128_cmos,
            sizeof(k_master128_cmos));
 }
