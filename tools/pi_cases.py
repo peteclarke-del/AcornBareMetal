@@ -162,16 +162,29 @@ def first_machine(run: Run, wanted: tuple[str, ...]) -> str:
     raise SkipCase(f"no ROMs for {' or '.join(wanted)}")
 
 
+TUBE_ROMS = ("roms/Tube/6502.rom", "roms/TUBE6502.ROM")
+
+
+def tube_rom_on_card(run: Run, configured: str) -> str | None:
+    """The 6502 client ROM to use: the configured one, else a usual name."""
+    for rom in ((configured,) if configured else TUBE_ROMS):
+        folder, _, name = rom.rpartition("/")
+        try:
+            names = {n.lower() for n, _s, _d in run.ctl.ls(folder)}
+        except acorn_ctl.CtlError:
+            continue
+        if name.lower() in names:
+            return rom
+    return None
+
+
 def tube_65c02(run: Run) -> None:
     """A 65C02 second processor: BASIC on the Tube starts its PAGE at &800."""
     machine = first_machine(run, ("master128", "modelb", "bplus"))
-    rom = run.ctl.config_get(f"{machine}.tube_rom") or "roms/Tube/6502.rom"
-    try:
-        names = {n.lower() for n, _s, _d in run.ctl.ls(rom.rsplit("/", 1)[0])}
-    except acorn_ctl.CtlError:
-        names = set()
-    if rom.rsplit("/", 1)[-1].lower() not in names:
+    rom = tube_rom_on_card(run, run.ctl.config_get(f"{machine}.tube_rom"))
+    if rom is None:
         raise SkipCase("no Tube client ROM on the card")
+    run.setting(f"{machine}.tube_rom", rom)
     run.setting("machine", machine)
     try:
         run.setting(f"{machine}.tube", "65c02")

@@ -55,14 +55,17 @@ class Run:
 
     def restore(self, key: str, value: str) -> None:
         """Put a setting back. One that read empty was at its default, which
-        a switch takes as off and a path takes as empty."""
+        a switch takes as off, a choice as none and a path as empty."""
         if value:
             self.ctl.config_set(key, value)
             return
-        try:
-            self.ctl.config_set(key, "off")
-        except acorn_ctl.CtlError:
-            self.ctl.config_set(key, "")
+        for default in ("off", "none"):
+            try:
+                self.ctl.config_set(key, default)
+                return
+            except acorn_ctl.CtlError:
+                pass
+        self.ctl.config_set(key, "")
 
     def send(self, name: str, data: bytes) -> str:
         """Put a file under the test folder; returns its card path."""
