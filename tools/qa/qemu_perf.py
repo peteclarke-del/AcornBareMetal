@@ -410,8 +410,9 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
     drive = ("drive0 = DRIVE0.SSD\n"
              if scenario.program is not None else "")
     # QEMU has no network: its notice must not land in a measured window.
+    # The bar is on by default; a scenario that measures it turns it on.
     config.write_text(machine + drive + "notice.network = log\n"
-                      + scenario.settings)
+                      "statusbar = off\n" + scenario.settings)
     command += ["--file", f"{config}=config/acorn.ini"]
     index = json.loads((ROOT / "build" / "asset-index.json").read_text())
     for asset, card_name in scenario.assets:

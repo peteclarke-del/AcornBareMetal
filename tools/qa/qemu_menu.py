@@ -76,7 +76,7 @@ MMB = "TEST.MMB"
 # The Model B ROM set with MMFS in slot 13, below DFS, so that DFS stays the
 # boot filing system and *MMFS selects the card. QEMU's board is a Pi 3B at
 # 700 MHz, which would hold back the status bar, so the card acts as a Pi 4.
-CONFIG = """host = pi4\n[modelb]
+CONFIG = """host = pi4\nstatusbar = off\n[modelb]
 system_rom = OS12.ROM
 font_rom = SAA5050.ROM
 slot15 = BASIC2.ROM

@@ -49,7 +49,7 @@ UP_NOTICE = "net: Network up: "
 
 def make_card(scratch: pathlib.Path, wait: bool, timeout: int) -> None:
     config = scratch / "acorn.ini"
-    text = ("machine = modelb\nremote = on\n"
+    text = ("machine = modelb\nremote = on\nstatusbar = off\n"
             f"remote_password = {PASSWORD}\n")
     if wait:
         text += f"net_wait = on\nnet_wait_timeout = {timeout}\n"

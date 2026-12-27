@@ -644,18 +644,18 @@ static void test_statusbar_row(void)
 {
     open_menu();
     choose("Display and remote");
-    CHECK(go("Status bar") && has_row("Status bar", "Off"));
+    CHECK(go("Status bar") && has_row("Status bar", "On"));
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ON);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_STATUSBAR);
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ACTIVITY);
+    CHECK(has_row("Status bar", "Only on activity"));
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_STATUSBAR);
     CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
+    CHECK(menu.running.statusbar == BBC_STATUSBAR_OFF);
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_STATUSBAR);
     CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ON);
     CHECK(menu.running.statusbar == BBC_STATUSBAR_ON);
     CHECK(has_row("Status bar", "On"));
-    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_STATUSBAR);
-    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ACTIVITY);
-    CHECK(has_row("Status bar", "Only on activity"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_STATUSBAR);
-    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
-    CHECK(menu.running.statusbar == BBC_STATUSBAR_OFF);
 }
 
 static void test_fan_rows(void)
@@ -708,7 +708,7 @@ static void test_statusbar_held_back(void)
     CHECK(go("Status bar") &&
           has_row("Status bar", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_OFF);
+    CHECK(bbc_menu_config(&menu)->statusbar == BBC_STATUSBAR_ON);
 }
 
 static void test_keyboard_row(void)

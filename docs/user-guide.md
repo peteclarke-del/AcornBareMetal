@@ -68,7 +68,7 @@ you already have. If the part cannot be made the card is built without it and
 the run says why.
 
 `--status-bar off|on|activity` writes the `statusbar` key; without it the key
-is left out and the bar stays off. `--control-password-file FILE` switches the
+is left out and the bar is on, where the board can hold 50 Hz with it. `--control-password-file FILE` switches the
 control port on from the start, and `--control-firmware` makes a development
 card (see [docs/development.md](development.md)).
 
@@ -699,8 +699,8 @@ added to the name; the real card's battery is unconfirmed.
   `maximum`: the saving has not been measured on hardware, and a Model B at
   600 MHz needs about 14 ms of its 20 ms on a Pi 4, which leaves little room
   for a Tube or a viewer.
-- The status bar ("Status bar" on the Display page, `statusbar = off`, `on`
-  or `activity`) is a row of lights along the bottom of the screen, on HDMI
+- The status bar ("Status bar" on the Display page, `statusbar = on`, `off`
+  or `activity`, on by default) is a row of lights along the bottom of the screen, on HDMI
   and on the remote display, in the manner of VICE. It shows the machine's
   state and no messages. From the left: `PWR` (green), `CAPS` (red) and
   `SHFT` (amber) lamps as on the keyboard; each disc drive as `D0 T05`, the
@@ -725,7 +725,7 @@ added to the name; the real card's battery is unconfirmed.
   rows. The menu hides it and a change takes effect at once.
 - A board too slow to hold 50 Hz with an option on does not use it: the
   picture falls back to 4:3, scanlines to off and the status bar to off, and one line says so in
-  `ACORN.LOG`. `acorn.ini` keeps what it asked for, so the same card works in
+  `ACORN.LOG` (nothing is said for the status bar on its default, on). `acorn.ini` keeps what it asked for, so the same card works in
   a faster Pi. See "Display options and boards" below for which board needs
   what.
 - `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
@@ -927,7 +927,7 @@ ROMs and options. Switches take `on` or `off`.
 | `rom_folder` | path | `roms` | Where the ROM scan starts. |
 | `picture` | `4:3`, `whole`, `stretch` | `4:3` | How the picture fills the screen. |
 | `scanlines` | `off`, `light`, `strong` | `off` | Darken alternate rows on HDMI. |
-| `statusbar` | `off`, `on`, `activity` | `off` | Row of lights along the bottom of the screen; `activity` shows it only while something is busy. |
+| `statusbar` | `off`, `on`, `activity` | `on` | Row of lights and figures along the bottom of the screen; `activity` shows it only while something is busy. A board that cannot hold 50 Hz with it leaves it off. |
 | `fps` | switch | off | Frame rate counter. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
 | `host` | `zero2w`, `pi3`, `pi4`, `pi5` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |

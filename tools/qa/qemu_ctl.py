@@ -103,6 +103,7 @@ def make_card(scratch: pathlib.Path) -> None:
     config = scratch / "acorn.ini"
     config.write_text("machine = modelb\nremote = off\ncontrol = on\nfan_pin = 4\n"
                       f"control_password = {PASSWORD}\n"
+                      "statusbar = off\n"
                       "drive0 = DRIVE0.SSD\nautoboot = on\n")
     subprocess.run([sys.executable, str(ROOT / "tools" / "make_sd.py"),
                     "--output", str(CARD), "--drive0", disc[0],

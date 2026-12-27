@@ -3023,7 +3023,8 @@ static void display_options(void)
                    want_scan == BBC_SCANLINES_LIGHT ? "light" : "strong",
                    bbc_cost_needs(s_picture, want_scan, BBC_STATUSBAR_OFF));
     }
-    if ((due & BBC_COST_DROPPED_BAR) != 0u) {
+    if ((due & BBC_COST_DROPPED_BAR) != 0u &&
+        want_bar != BBC_STATUSBAR_ON) {
         log_notice(BBC_NOTICE_MACHINE, "live: status bar needs %s, using none",
                    bbc_cost_needs(s_picture, s_scan, want_bar));
     }

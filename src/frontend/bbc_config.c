@@ -57,6 +57,7 @@ void bbc_config_defaults(bbc_config_t *config)
 
     memset(config, 0, sizeof(*config));
     config->machine = BBC_MODEL_B;
+    config->statusbar = BBC_STATUSBAR_ON;
     config->net.remote = 1;
     bbc_fan_defaults(&config->fan);
     config->net.wait_timeout = BBC_CONFIG_NET_WAIT_DEFAULT;

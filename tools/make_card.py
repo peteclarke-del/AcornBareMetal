@@ -1239,7 +1239,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--remote", choices=["on", "off"])
     p.add_argument("--status-bar", choices=["off", "on", "activity"],
                    help="the status bar along the bottom of the screen "
-                   "(default off): on, or only while a drive, the tape or "
+                   "(default on): off, or only while a drive, the tape or "
                    "the card is busy")
     p.add_argument("--remote-password", help="password for the remote "
                    "display (visible in ps; --remote-password-file is safer)")

@@ -895,7 +895,8 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.scanlines == c.scanlines);
     }
     CHECK(parse_text(&b, "scanlines = heavy\n") == 1);
-    CHECK(a.statusbar == BBC_STATUSBAR_OFF && strstr(text, "statusbar = off"));
+    /* On by default. */
+    CHECK(a.statusbar == BBC_STATUSBAR_ON && strstr(text, "statusbar = on"));
     for (int m = 0; m < BBC_STATUSBAR_COUNT; m++) {
         bbc_config_t c;
         char t2[4096];
@@ -904,6 +905,20 @@ static void test_net(void)
         c.statusbar = (bbc_statusbar_mode_t)m;
         CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
         CHECK(parse_text(&b, t2) == 0 && b.statusbar == c.statusbar);
+    }
+    {
+        bbc_config_t c;
+        char t2[4096];
+
+        /* "off" is read and written back. */
+        bbc_config_defaults(&c);
+        CHECK(parse_text(&c, "statusbar = off\n") == 0 &&
+              c.statusbar == BBC_STATUSBAR_OFF);
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0 &&
+              strstr(t2, "statusbar = off") != NULL);
+        bbc_config_defaults(&c);
+        CHECK(parse_text(&c, "statusbar = nope\n") == 1 &&
+              c.statusbar == BBC_STATUSBAR_ON);
     }
     CHECK(parse_text(&b, "statusbar = ACTIVITY\n") == 0 &&
           b.statusbar == BBC_STATUSBAR_ACTIVITY);

@@ -9,7 +9,7 @@
  *   mmb = BEEB.MMB
  *   mmb_protect = 0
  *   fps = on
- *   statusbar = off     (or on, activity)
+ *   statusbar = on      (the default; or off, activity)
  *   fastfwd = 4x        (fast forward: 2x, 4x or unlimited; off if left out)
  *   rom_folder = roms
  *   remote = on        (the default)
@@ -254,7 +254,9 @@ typedef struct
     bbc_scanlines_t scanlines;
     /* Run this many fields for each one shown. */
     bbc_fastfwd_t fastfwd;
-    /* A row of lights along the bottom of the screen. */
+    /* A row of lights along the bottom of the screen. On by default; it is
+     * left off a board that cannot hold 50 Hz with it, and the log says so
+     * only for the other mode, which was asked for. */
     bbc_statusbar_mode_t statusbar;
     /* Test setting: act as this board instead of the one detected.
      * BBC_HOST_UNKNOWN means use the detected board. */
