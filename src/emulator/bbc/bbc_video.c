@@ -950,6 +950,11 @@ static int gather_bitmap(const bbc_video_state_t *s, unsigned ma_start,
 /* Fill key and the window buffers for the picture s describes. log, when
  * given, is a logged picture of palette events only. Returns 0 when the
  * picture is not one that can be compared. */
+/* The model is copied into the key as a whole and keys are compared as
+ * bytes, so it must hold no padding. */
+_Static_assert(sizeof(bbc_crtc_t) == 40 && offsetof(bbc_crtc_t, origin) == 32,
+               "bbc_crtc_t has padding");
+
 static int make_key(const bbc_video_state_t *s, const bbc_vidlog_t *log,
                     bbc_vkey_t *k, uint8_t *win0, uint8_t *win1)
 {

@@ -188,6 +188,50 @@ static void run(uint8_t ula, unsigned r1, unsigned r9, unsigned start_ma,
     }
 }
 
+/* A repeated logged picture is skipped only when its events and the memory
+ * its model reads match: the value of a palette event and a second display
+ * window each decide the picture. */
+static void logged_keys(void)
+{
+    bbc_video_state_t s;
+    unsigned start = 0x3000 / 8;
+    unsigned n = 0;
+
+    memset(&cached, 0, sizeof(cached));
+    memset(&prev, 0, sizeof(prev));
+    rng_state = 77;
+    for (size_t i = 0; i < sizeof(ram); i++) {
+        ram[i] = (uint8_t)rng();
+    }
+    for (unsigned i = 0; i < 16; i++) {
+        palette[i] = (uint8_t)((i << 4) | (rng() & 0x07u));
+    }
+    high_view = NULL;
+    setup(80, 25, 7, start);
+    use_log = 1;
+    s = state(0x9C, 0);
+    log_start(0x9C, start);
+    log_palette(2000, 0x35);
+    field(&s, n++);
+    field(&s, n++);
+    log_start(0x9C, start);
+    log_palette(2000, 0x32);
+    field(&s, n++);
+
+    /* The model starts the picture one row away from R12/R13. */
+    log_start(0x9C, start);
+    log_.model.ma_row = (uint16_t)(start + 80u);
+    log_.model.ma = log_.model.ma_row;
+    log_palette(2000, 0x32);
+    field(&s, n++);
+    field(&s, n++);
+    for (unsigned i = 0; i < 80u * 8u; i++) {
+        ram[(start + 25u * 80u) * 8u + i] ^= 0x5Au;
+    }
+    field(&s, n++);
+    use_log = 0;
+}
+
 int main(void)
 {
     memset(&cached, 0, sizeof(cached));
@@ -210,6 +254,7 @@ int main(void)
     run(0x9C, 80, 7, 0x3000 / 8, 8);
     run(0xE0, 40, 9, 0x3000 / 8, 9);
     use_log = 0;
+    logged_keys();
     if (skipped < 300u) {
         printf("FAIL only %u unchanged fields\n", skipped);
         failures++;
