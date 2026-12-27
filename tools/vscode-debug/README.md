@@ -38,6 +38,23 @@ Add a launch configuration:
 The password is never a property of the configuration. Without `passwordFile`
 or the `ACORN_PASSWORD` environment variable, VS Code asks for it.
 
+### Connection
+
+Every request has a reply timeout (`timeoutMs`, default 10000) and an idle
+link is probed with `ping`, so a dead link ends the session with a message
+instead of hanging. A refused connection, a wrong or missing password, an
+address locked out after repeated wrong passwords and a silent target each
+say so. A target without the `debug` capability is refused with the list of
+what it does have.
+
+An attach session that loses the link reconnects (`reconnect`, default true:
+six tries over about 15 seconds), then sets again any breakpoint or
+watchpoint the target no longer holds, which is the case after a board
+restart. A launch session ends instead, because a restarted board has lost
+the deployed disc. Reads answer `err 6 busy` while the on-screen menu is
+open; they are retried, and a step that is refused leaves the session
+stopped with the reason in the debug console.
+
 Symbols come from ld65 `--dbgfile` files (labels and source lines), ld65 `-Ln`
 label files, and plain files with `name = &1900` lines. A label in a sideways
 ROM bank carries `bank=N` in the plain format. BeebAsm's `-labels` file (or

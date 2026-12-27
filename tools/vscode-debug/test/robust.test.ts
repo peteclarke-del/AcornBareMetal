@@ -164,6 +164,7 @@ describe("adapter session over a faulty link", { skip: !fs.existsSync(SERVER), t
       port: proxy.port,
       password: PASSWORD,
       stopOnAttach: true,
+      reconnect: false,
     });
     await dap.event("initialized");
     await dap.request("configurationDone");
@@ -206,6 +207,76 @@ describe("adapter session over a faulty link", { skip: !fs.existsSync(SERVER), t
     const out = await dap.event("output");
     assert.equal(out.category, "stderr");
     assert.match(out.output, /127\.0\.0\.1/);
+    await dap.event("terminated");
+  });
+});
+
+describe("reconnect", { skip: !fs.existsSync(SERVER), timeout: 30000 }, () => {
+  const server = new HostServer();
+  let proxy: FaultProxy;
+  let dap: DapClient;
+  let raw: Client;
+
+  before(async () => {
+    await server.start(PASSWORD);
+    proxy = new FaultProxy();
+    await proxy.start(server.port);
+    raw = await Client.connect("127.0.0.1", server.port, PASSWORD);
+    dap = new DapClient(new AcornSession());
+    await dap.request("initialize", { adapterID: "acorn-pi", pathFormat: "path" });
+    await dap.request("attach", {
+      host: "127.0.0.1",
+      port: proxy.port,
+      password: PASSWORD,
+      stopOnAttach: true,
+      reconnectDelaysMs: [50, 100, 200, 400],
+    });
+    await dap.event("initialized");
+    await dap.request("configurationDone");
+    await dap.event("stopped");
+    await dap.request("setInstructionBreakpoints", {
+      breakpoints: [{ instructionReference: "0x1000" }],
+    });
+  });
+
+  after(() => {
+    raw.close();
+    proxy.stop();
+    server.stop();
+  });
+
+  async function reconnected(): Promise<string> {
+    for (;;) {
+      const out = await dap.event("output");
+      if (/^Reconnected/.test(out.output)) {
+        return out.output;
+      }
+    }
+  }
+
+  it("keeps the breakpoints across a dropped connection", async () => {
+    proxy.reset();
+    assert.doesNotMatch(await reconnected(), /restarted/);
+    assert.match((await raw.payload("bp list")).toString(), /addr=1000/);
+  });
+
+  it("sets the breakpoints again when the target has lost them", async () => {
+    const id = /id=(\d+) addr=1000/.exec((await raw.payload("bp list")).toString())![1];
+    await raw.command(`bp del ${id}`);
+    proxy.reset();
+    assert.match(await reconnected(), /target had restarted, 1 breakpoints/);
+    assert.match((await raw.payload("bp list")).toString(), /addr=1000/);
+  });
+
+  it("gives up with a message when the target stays away", async () => {
+    await proxy.refuse();
+    proxy.reset();
+    for (;;) {
+      const out = await dap.event("output");
+      if (/^Gave up reconnecting/.test(out.output)) {
+        break;
+      }
+    }
     await dap.event("terminated");
   });
 });

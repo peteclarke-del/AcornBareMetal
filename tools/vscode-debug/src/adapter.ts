@@ -36,7 +36,22 @@ export interface AcornLaunchArguments
   stopOnAttach?: boolean;
   /** Launch: stay stopped at the reset instead of running. */
   stopOnEntry?: boolean;
+  /** Attach: reconnect after a lost link (default true). */
+  reconnect?: boolean;
+  /** Reply timeout in ms for a slow link (default 10000). */
+  timeoutMs?: number;
+  /** Waits between reconnect tries in ms (default 0.5 s rising to 5 s). */
+  reconnectDelaysMs?: number[];
 }
+
+/** A breakpoint or watchpoint as sent, kept to set it again after a restart. */
+interface Spec {
+  kind: "bp" | "watch";
+  addr: number;
+  line: string;
+}
+
+const RECONNECT_DELAYS_MS = [500, 1000, 2000, 3000, 4000, 5000];
 
 interface Stop {
   reason: string;
@@ -212,49 +227,141 @@ export class AcornSession extends DebugSession {
 
   /** Open the connection, log in, subscribe to events and read symbols. */
   protected async connect(args: AcornLaunchArguments): Promise<void> {
+    this.args = args;
+    this.sourceRoot = args.sourceRoot ?? "";
+    this.stopAtAttach = args.stopOnAttach ?? false;
+    await this.adopt(await this.dial(args));
+    this.symbols = loadSymbolFiles(args.symbols ?? [], this.sourceRoot, args.sources ?? []);
+  }
+
+  private async dial(args: AcornLaunchArguments): Promise<Client> {
     let password = args.password ?? process.env.ACORN_PASSWORD;
     if (password === undefined && args.passwordFile) {
       const file = args.passwordFile.replace(/^~(?=\/|$)/, os.homedir());
       password = fs.readFileSync(file, "utf8").trim();
     }
-    this.sourceRoot = args.sourceRoot ?? "";
-    this.stopAtAttach = args.stopOnAttach ?? false;
-    this.client = await Client.connect(
-      args.host ?? "127.0.0.1",
-      args.port,
-      password,
-    );
-    this.client.on("event", (line: string) => this.onEvent(line));
-    this.client.on("close", (error: Error) => this.linkLost(error));
-    const helloLine = await this.client.command("hello");
+    return Client.connect(args.host ?? "127.0.0.1", args.port, password, {
+      commandTimeoutMs: args.timeoutMs,
+    });
+  }
+
+  /** Use `client` as the link: events, capabilities and run state. */
+  private async adopt(client: Client): Promise<void> {
+    this.client = client;
+    client.on("event", (line: string) => this.onEvent(line));
+    client.on("close", (error: Error) => this.linkLost(error, client));
+    const helloLine = await client.command("hello");
     const hello = fields(helloLine);
     this.caps = Capabilities.parse(helloLine);
     const lacks = this.caps.missing("debug", "debugger");
     if (lacks !== "") {
-      this.client.close();
+      client.close();
       throw new Error(lacks);
     }
     this.cpu = hello.cpu ?? "6502";
-    await this.client.command("events on");
-    const status = fields(await this.client.command("status"));
+    await client.command("events on");
+    const status = fields(await client.command("status"));
     this.paused = status.state === "paused";
-    this.symbols = loadSymbolFiles(args.symbols ?? [], this.sourceRoot, args.sources ?? []);
   }
 
-  /** The link is gone: say why, free every waiter and end the session. */
-  private linkLost(error: Error): void {
-    if (this.ending) {
+  /**
+   * The link is gone. An attach session tries to reconnect; any other ends,
+   * with the cause written to the debug console and every waiter freed.
+   */
+  private linkLost(error: Error, client: Client): void {
+    if (this.ending || client !== this.client) {
       return;
     }
-    this.ending = true;
     const why = error instanceof LinkError ? error.message : `connection lost: ${error.message}`;
-    this.sendEvent(new OutputEvent(`${why}\n`, "stderr"));
     for (const w of this.stopWaiters.splice(0)) {
       w.reject(error);
     }
+    const args = this.args;
+    if (this.launching === undefined && args !== undefined && args.reconnect !== false && !(error instanceof LinkError && error.kind === "auth")) {
+      this.sendEvent(new OutputEvent(`${why}\nReconnecting...\n`, "stderr"));
+      void this.reconnect(args, why);
+      return;
+    }
+    this.ending = true;
+    this.sendEvent(new OutputEvent(`${why}\n`, "stderr"));
     this.sendEvent(new TerminatedEvent());
   }
 
+  private args: AcornLaunchArguments | undefined;
+
+  private async reconnect(args: AcornLaunchArguments, why: string): Promise<void> {
+    const wasPaused = this.paused;
+    for (const delay of args.reconnectDelaysMs ?? RECONNECT_DELAYS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (this.ending) {
+        return;
+      }
+      try {
+        await this.adopt(await this.dial(args));
+        const moved = await this.restoreBreakpoints();
+        this.sendEvent(
+          new OutputEvent(
+            `Reconnected to ${args.host ?? "127.0.0.1"}:${args.port}` +
+              (moved > 0 ? `; the target had restarted, ${moved} breakpoints set again` : "") +
+              "\n",
+            "console",
+          ),
+        );
+        if (this.paused && !wasPaused) {
+          this.announceStop(this.lastStop ?? { reason: "pause", pc: 0, fields: {} });
+        } else if (!this.paused && wasPaused) {
+          this.sendEvent(new ContinuedEvent(THREAD, true));
+        }
+        return;
+      } catch (error) {
+        if (error instanceof LinkError && error.kind === "auth") {
+          why = error.message;
+          break;
+        }
+      }
+    }
+    this.ending = true;
+    this.sendEvent(new OutputEvent(`Gave up reconnecting: ${why}\n`, "stderr"));
+    this.sendEvent(new TerminatedEvent());
+  }
+
+  /** Set again the breakpoints the target no longer has; returns how many. */
+  private async restoreBreakpoints(): Promise<number> {
+    const present = new Map<string, number>();
+    for (const [kind, list] of [["bp", "bp list"], ["watch", "watch list"]] as const) {
+      const text = (await this.client.payload(list)).toString("latin1");
+      for (const row of text.split("\n")) {
+        const f = fields(row);
+        if (f.id !== undefined) {
+          present.set(`${kind}${f.id}`, parseInt(f.addr, 16));
+        }
+      }
+    }
+    const remap = new Map<number, number>();
+    for (const [id, spec] of [...this.specs]) {
+      if (present.get(`${spec.kind}${id}`) === spec.addr) {
+        continue;
+      }
+      const fresh = parseInt(fields(await this.client.command(spec.line)).id, 10);
+      remap.set(id, fresh);
+    }
+    const to = (id: number): number => remap.get(id) ?? id;
+    const dap = new Map([...this.dapIds].map(([id, n]) => [to(id), n]));
+    this.dapIds.clear();
+    dap.forEach((n, id) => this.dapIds.set(id, n));
+    const specs = new Map([...this.specs].map(([id, spec]) => [to(id), spec]));
+    this.specs.clear();
+    specs.forEach((spec, id) => this.specs.set(id, spec));
+    for (const [file, ids] of this.sourceBreakpoints) {
+      this.sourceBreakpoints.set(file, ids.map(to));
+    }
+    this.functionBreakpoints = this.functionBreakpoints.map(to);
+    this.instructionBreakpoints = this.instructionBreakpoints.map(to);
+    this.dataBreakpoints = this.dataBreakpoints.map(to);
+    return remap.size;
+  }
+
+  private readonly specs = new Map<number, Spec>();
   private ending = false;
 
   private fail(response: DebugProtocol.Response, error: unknown): void {
@@ -432,10 +539,9 @@ export class AcornSession extends DebugSession {
     const cond = spec.condition?.trim()
       ? ` if ${translate(spec.condition, this.symbols)}`
       : "";
-    const reply = await this.client.command(
-      `bp add ${hex(address, 4)}${bankText}${ignore}${cond}`,
-    );
-    const id = parseInt(fields(reply).id, 10);
+    const line = `bp add ${hex(address, 4)}${bankText}${ignore}${cond}`;
+    const id = parseInt(fields(await this.client.command(line)).id, 10);
+    this.specs.set(id, { kind: "bp", addr: address, line });
     this.dapIds.set(id, this.nextBreakpointId++);
     return id;
   }
@@ -462,6 +568,7 @@ export class AcornSession extends DebugSession {
     await Promise.all(
       ids.map((id) => {
         this.dapIds.delete(id);
+        this.specs.delete(id);
         return this.client.command(`bp del ${id}`).catch(() => "");
       }),
     );
@@ -763,6 +870,7 @@ export class AcornSession extends DebugSession {
       await Promise.all(
         this.dataBreakpoints.map((id) => {
           this.dapIds.delete(id);
+          this.specs.delete(id);
           return this.client.command(`watch del ${id}`);
         }),
       );
@@ -770,8 +878,9 @@ export class AcornSession extends DebugSession {
       const breakpoints: DebugProtocol.Breakpoint[] = [];
       for (const bp of args.breakpoints) {
         const kind = bp.accessType === "read" ? "r" : bp.accessType === "write" ? "w" : "rw";
-        const reply = await this.client.command(`watch add ${bp.dataId} 1 ${kind}`);
-        const id = parseInt(fields(reply).id, 10);
+        const line = `watch add ${bp.dataId} 1 ${kind}`;
+        const id = parseInt(fields(await this.client.command(line)).id, 10);
+        this.specs.set(id, { kind: "watch", addr: parseInt(bp.dataId, 16), line });
         this.dapIds.set(id, this.nextBreakpointId++);
         this.dataBreakpoints.push(id);
         breakpoints.push({ id: this.dapIds.get(id), verified: true });
