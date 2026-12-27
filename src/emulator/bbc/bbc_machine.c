@@ -2153,6 +2153,9 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
             }
         }
         break;
+    case BBC_VIA_PIN_PB6:
+        via6522_set_pb6(&machine->uservia, level);
+        break;
     default:
         break;
     }

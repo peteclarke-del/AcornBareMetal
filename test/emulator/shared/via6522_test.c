@@ -259,8 +259,44 @@ static void test_pb7(void)
     CHECK(v.pb7_out == 1);
 }
 
+/* Rockwell R6522 datasheet, ACR bit 5: T2 counts falling edges on PB6 and
+ * flags once when the count passes zero; b-em via.c counts the same way. */
+static void test_t2_pulse_count(void)
+{
+    via6522_t v;
+    int i;
+
+    fresh(&v);
+    via6522_write(&v, ACR, 0x20);
+    via6522_write(&v, T2CL, 2);
+    via6522_write(&v, T2CH, 0);
+    run(&v, 50);
+    CHECK(v.t2_counter == 2 && (v.ifr & 0x20u) == 0); /* the clock does not count */
+    via6522_set_pb6(&v, 0);
+    via6522_set_pb6(&v, 1); /* rising edge counts nothing */
+    via6522_set_pb6(&v, 0);
+    CHECK(v.t2_counter == 0 && (v.ifr & 0x20u) == 0);
+    via6522_set_pb6(&v, 1);
+    via6522_set_pb6(&v, 0);
+    CHECK((v.ifr & 0x20u) != 0 && v.t2_running == 0);
+    v.ifr = 0;
+    for (i = 0; i < 3; i++)
+    {
+        via6522_set_pb6(&v, 1);
+        via6522_set_pb6(&v, 0);
+    }
+    CHECK((v.ifr & 0x20u) == 0); /* flags once per load */
+
+    fresh(&v);
+    via6522_write(&v, T2CL, 9); /* timed mode ignores PB6 */
+    via6522_write(&v, T2CH, 0);
+    via6522_set_pb6(&v, 0);
+    CHECK(v.t2_counter == 9);
+}
+
 int main(void)
 {
+    test_t2_pulse_count();
     test_pb7();
     test_t1();
     test_t1_flag_clears();

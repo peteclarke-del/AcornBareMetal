@@ -18,6 +18,7 @@ struct via6522
     uint16_t t1_latch, t1_counter, t2_latch, t2_counter;
     uint8_t t1_running, t2_running;
     uint8_t t1_reload; /* free run: the latch loads on the next cycle */
+    uint8_t pb6_in;    /* PB6 as last seen, for T2 pulse counting */
     uint8_t pb7_out;   /* the T1 output on PB7 while ACR bit 7 is set */
     /* Shift register: bits left in the current group, VIA cycles to the next
      * clock edge and per half clock, and the levels the VIA drives on CB1
@@ -57,6 +58,9 @@ static inline int via6522_irq(const via6522_t *v)
 
 /* An outside source moves CB2: flags the interrupt on the edge PCR selects. */
 void via6522_set_cb2(via6522_t *v, int level);
+/* An outside source moves PB6. With ACR bit 5 set each falling edge counts
+ * T2 down; the flag rises when it passes zero. */
+void via6522_set_pb6(via6522_t *v, int level);
 /* An outside source moves CB1: flags the interrupt on the edge PCR selects. */
 void via6522_set_cb1(via6522_t *v, int level);
 /* Call after anything that may move the wires (ORB, DDRB, ACR, CB1). */
@@ -99,8 +103,8 @@ static inline void via6522_tick(via6522_t *v)
             v->pb7_out = 1u;
         }
     }
-    /* ACR bit 5 makes T2 count PB6 pulses, which nothing drives yet.
-     * Otherwise it counts down every cycle, flags once at zero and runs on. */
+    /* ACR bit 5 makes T2 count PB6 pulses (via6522_set_pb6). Otherwise it
+     * counts down every cycle, flags once at zero and runs on. */
     if ((v->acr & 0x20u) == 0u)
     {
         v->t2_counter--;

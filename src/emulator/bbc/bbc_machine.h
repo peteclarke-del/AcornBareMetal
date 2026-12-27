@@ -41,7 +41,8 @@ typedef enum {
     BBC_VIA_PIN_CB1 = 0,
     BBC_VIA_PIN_CB2,
     BBC_VIA_PIN_CA1,
-    BBC_VIA_PIN_CA2
+    BBC_VIA_PIN_CA2,
+    BBC_VIA_PIN_PB6
 } bbc_via_pin_t;
 
 /* A peripheral on the user port. lines runs whenever the effective PB output

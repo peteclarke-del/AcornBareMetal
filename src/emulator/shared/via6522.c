@@ -8,6 +8,7 @@ void via6522_reset(via6522_t *v)
     v->ifr = v->ier = 0;
     v->t1_running = v->t2_running = v->t1_reload = 0;
     v->pb7_out = 1u;
+    v->pb6_in = 1u;
     v->t1_latch = v->t1_counter = v->t2_latch = v->t2_counter = 0xFFFFu;
     v->sr = v->sr_count = v->sr_run = 0;
     v->sr_div = v->sr_half = 0;
@@ -64,6 +65,22 @@ void via6522_set_cb2(via6522_t *v, int level)
         v->ifr |= 0x08u;
     }
     notify(v);
+}
+
+void via6522_set_pb6(via6522_t *v, int level)
+{
+    int old = v->pb6_in;
+
+    v->pb6_in = (uint8_t)(level != 0);
+    if (old != 0 && level == 0 && (v->acr & 0x20u) != 0u)
+    {
+        v->t2_counter--;
+        if (v->t2_counter == 0xFFFFu && v->t2_running != 0)
+        {
+            v->ifr |= 0x20u;
+            v->t2_running = 0;
+        }
+    }
 }
 
 void via6522_set_cb1(via6522_t *v, int level)
