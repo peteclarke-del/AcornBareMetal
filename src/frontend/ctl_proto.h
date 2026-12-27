@@ -205,6 +205,19 @@ void ctl_screen_abort(ctl_proto_t *p);
 /* True while a file transfer is running. */
 int ctl_proto_transferring(const ctl_proto_t *p);
 
+/* Time limits, in ms, after which the transport drops a silent peer. */
+#define CTL_STALL_LOGIN_MS 5000u    /* from connect to login */
+#define CTL_STALL_LINE_MS 30000u    /* from the first byte of a command line */
+#define CTL_STALL_PUT_MS 60000u     /* between bytes of an incoming put */
+#define CTL_STALL_IDLE_MS 600000u   /* between commands, with nothing awaited */
+
+/* True when the connection should be dropped. age_ms is the time since it
+ * was accepted, line_ms since the line being read began, quiet_ms since the
+ * last byte arrived. A client with events on or a wait parked is expected to
+ * be silent, and a get, crc or screen capture is limited by the sender. */
+int ctl_proto_stalled(const ctl_proto_t *p, uint32_t age_ms, uint32_t line_ms,
+                      uint32_t quiet_ms);
+
 void ctl_basic_pump(ctl_proto_t *p);
 
 /* Put the card right after an interrupted put or replace: an X.putold with no

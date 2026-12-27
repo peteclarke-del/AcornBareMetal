@@ -741,6 +741,22 @@ int ctl_proto_transferring(const ctl_proto_t *p)
     return p->xfer.kind != CTL_XFER_NONE;
 }
 
+int ctl_proto_stalled(const ctl_proto_t *p, uint32_t age_ms, uint32_t line_ms,
+                      uint32_t quiet_ms)
+{
+    if (p->password_required != 0 && p->authed == 0)
+        return age_ms > CTL_STALL_LOGIN_MS;
+    if (p->xfer.kind == CTL_XFER_PUT || p->xfer.kind == CTL_XFER_BASIC_PUT)
+        return quiet_ms > CTL_STALL_PUT_MS;
+    if (p->xfer.kind != CTL_XFER_NONE)
+        return 0;
+    if (p->line_len != 0 || p->overflow != 0)
+        return line_ms > CTL_STALL_LINE_MS;
+    if (p->events != 0 || p->waiting != 0)
+        return 0;
+    return quiet_ms > CTL_STALL_IDLE_MS;
+}
+
 const uint8_t *ctl_proto_pending(const ctl_proto_t *p, size_t *len)
 {
     *len = p->out.tail - p->out.head;

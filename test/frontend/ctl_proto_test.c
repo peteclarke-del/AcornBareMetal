@@ -1328,6 +1328,37 @@ static void test_recover(void)
     CHECK(fs_find("d/c.ssd.putnew2") >= 0);
 }
 
+static void test_stalled(void)
+{
+    ctl_proto_t p;
+    ctl_ops_t ops;
+
+    memset(&ops, 0, sizeof ops);
+    ctl_proto_init(&p, &ops, NULL, 1, "00");
+    CHECK(!ctl_proto_stalled(&p, CTL_STALL_LOGIN_MS, 0, 0));
+    CHECK(ctl_proto_stalled(&p, CTL_STALL_LOGIN_MS + 1, 0, 0));
+    p.authed = 1;
+    CHECK(!ctl_proto_stalled(&p, 0, 0, CTL_STALL_IDLE_MS));
+    CHECK(ctl_proto_stalled(&p, 0, 0, CTL_STALL_IDLE_MS + 1));
+    p.events = 1;
+    CHECK(!ctl_proto_stalled(&p, 0, 0, CTL_STALL_IDLE_MS + 1));
+    p.events = 0;
+    p.waiting = 1;
+    CHECK(!ctl_proto_stalled(&p, 0, 0, CTL_STALL_IDLE_MS + 1));
+    p.waiting = 0;
+    p.line_len = 3;
+    CHECK(!ctl_proto_stalled(&p, 0, CTL_STALL_LINE_MS, 0));
+    CHECK(ctl_proto_stalled(&p, 0, CTL_STALL_LINE_MS + 1, 0));
+    p.line_len = 0;
+    p.xfer.kind = CTL_XFER_PUT;
+    CHECK(!ctl_proto_stalled(&p, 0, 0, CTL_STALL_PUT_MS));
+    CHECK(ctl_proto_stalled(&p, 0, 0, CTL_STALL_PUT_MS + 1));
+    p.xfer.kind = CTL_XFER_GET;
+    CHECK(!ctl_proto_stalled(&p, 0, 0, CTL_STALL_IDLE_MS * 2));
+    ctl_proto_init(&p, &ops, NULL, 0, "00");
+    CHECK(!ctl_proto_stalled(&p, CTL_STALL_LOGIN_MS * 2, 0, 0));
+}
+
 int main(void)
 {
     test_tokenize();
@@ -1346,6 +1377,7 @@ int main(void)
     test_conditions();
     test_menu();
     test_recover();
+    test_stalled();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);

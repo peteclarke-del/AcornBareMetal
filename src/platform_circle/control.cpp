@@ -26,8 +26,6 @@ extern "C" {
 #include <string.h>
 
 #define MAX_CONNECTIONS CTL_MAX_CLIENTS
-#define LOGIN_MS 5000u
-#define LINE_MS 30000u
 #define RECEIVE_SIZE 2048u
 #define SEND_CHUNK 1400u
 
@@ -258,6 +256,7 @@ public:
         size_t pending_len = 0;
         uint32_t born = now_ms();
         uint32_t line_since = born;
+        uint32_t last_rx = born;
         int was_authed = 0;
 
         hex_nonce(nonce);
@@ -283,6 +282,9 @@ public:
                     break;
                 }
                 pending_len += (size_t)n;
+                if (n > 0) {
+                    last_rx = now;
+                }
             }
             if (pending_len > 0) {
                 size_t used = ctl_proto_receive(&m_proto, pending, pending_len);
@@ -314,11 +316,13 @@ public:
             if (ctl_proto_done(&m_proto)) {
                 break;
             }
-            if (m_proto.line_len == 0) {
+            if (m_proto.line_len == 0 && m_proto.overflow == 0) {
                 line_since = now;
             }
-            if ((unauthenticated() && now - born > LOGIN_MS) ||
-                now - line_since > LINE_MS) {
+            if (ctl_proto_stalled(&m_proto, now - born, now - line_since,
+                                  now - last_rx)) {
+                log_text(BBC_NOTICE_CONTROL, "control: client %s timed out",
+                         address_text());
                 break;
             }
             if (!s_enabled || ctl_authfail_blocked(&s_fails, m_address, now)) {

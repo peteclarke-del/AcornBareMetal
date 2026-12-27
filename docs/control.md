@@ -32,7 +32,12 @@ crosses the network: `hello` returns a random nonce and `auth` sends
 HMAC-SHA256 of the nonce keyed with the password, but anyone who captures
 the handshake can guess the password offline, so pick a long one. Five failed logins from one
 address close the connection and refuse that address for a minute. An
-unauthenticated connection has five seconds to log in.
+unauthenticated connection has five seconds to log in. A silent peer is
+dropped so dead connections cannot fill the four slots: 30 seconds into a
+command line, 60 seconds without a byte during a `put` or `basic put` (the
+partial file is discarded and the writer is released), and 10 minutes between
+commands. A client with events on or a `wait` parked is never dropped for
+silence.
 
 ## Command line client
 
