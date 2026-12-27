@@ -107,8 +107,51 @@ static void test_system_port_b(void)
     bbc_machine_destroy(m);
 }
 
+static void key_event(bbc_machine_t *m, int ikn, int down)
+{
+    bbc_machine_key(m, ikn, down);
+    m->cycles += 100000u;
+    bbc_key_events_run(m);
+}
+
+/* BBC Microcomputer Advanced User Guide, keyboard: in autoscan the encoder
+ * raises CA2 while a key is down (not SHIFT or CTRL, row 0); with scanning
+ * off (addressable latch bit 3 low) CA2 reflects the column written to port
+ * A, 0 to 9, through the 'any key in the column' line. */
+static void test_keyboard_ca2(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    via6522_t *v = &m->sysvia;
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->system_rom_active = 1;
+    m->via_latch[3] = 1;                       /* autoscan */
+    key_event(m, 0x00, 1);                     /* SHIFT */
+    CHECK((v->ifr & 0x01u) == 0);
+    key_event(m, 0x41, 1);                     /* A: row 4 column 1 */
+    CHECK((v->ifr & 0x01u) != 0);
+    v->ifr = 0;
+    key_event(m, 0x41, 0);
+    CHECK((v->ifr & 0x01u) == 0);              /* a release is no event */
+    key_event(m, 0x00, 0);
+
+    m->via_latch[3] = 0;                       /* manual scan */
+    key_event(m, 0x41, 1);
+    CHECK((v->ifr & 0x01u) == 0);
+    bbc_via_write(m, v, 1, 0x02, 0);           /* column 2: empty */
+    CHECK((v->ifr & 0x01u) == 0);
+    bbc_via_write(m, v, 1, 0x01, 0);           /* column 1 holds A */
+    CHECK((v->ifr & 0x01u) != 0);
+    bbc_via_write(m, v, 1, 0x41, 0);
+    CHECK(bbc_via_read(m, v, 1, 0) == 0xC1u);  /* bit 7: that key is down */
+    bbc_via_write(m, v, 1, 0x51, 0);
+    CHECK(bbc_via_read(m, v, 1, 0) == 0x51u);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_keyboard_ca2();
     test_system_port_b();
     test_rtc();
     test_rtc_api();

@@ -359,9 +359,11 @@ an optional extra mixer input. Cassette and RS423 data are digital streams and
 do not need to pass through the audio mixer.
 
 **Keyboard.** The 93-key keyboard uses a modified 8 x 13 matrix. The encoder
-scans it in free-run mode and raises system VIA CA1 on a key press. The MOS
+scans it in free-run mode and raises system VIA CA2 on a key press (CA1 is
+vertical sync); a release raises nothing. With scanning off (latch bit 3 low),
+a write to port A sets CA2 only if a key is down in that column. The MOS
 selects rows and columns through the slow data bus. Shift and Control do not
-generate the initial interrupt. The emulator will feed the raw matrix, not
+generate the interrupt. The emulator will feed the raw matrix, not
 translated characters; MOS auto-repeat, Shift/Ctrl behaviour and key scanning
 stay in the emulated ROM. The encoder's rollover limit is part of the keyboard
 model, not a USB limitation.

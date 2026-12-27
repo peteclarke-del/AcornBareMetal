@@ -9,7 +9,14 @@ void bbc_key_events_run(bbc_machine_t *m)
     while (keyq_pop_due(&m->keyq, m->cycles, &event))
     {
         m->key_matrix[(event.key >> 4) & 7][event.key & 15] = event.down;
-        m->sysvia.ifr |= 0x01u;
+        /* The encoder raises CA2 for a key going down in autoscan, not for a
+         * release, and SHIFT and CTRL (row 0) are not scanned. In manual
+         * scan only the column write does. */
+        if (event.down != 0 && (event.key & 0x70u) != 0u &&
+            (m->system_rom_active == 0 || m->via_latch[3] != 0u))
+        {
+            m->sysvia.ifr |= 0x01u;
+        }
     }
 }
 
