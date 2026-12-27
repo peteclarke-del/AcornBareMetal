@@ -35,8 +35,15 @@ Add a launch configuration:
       "stopOnAttach": true
     }
 
-The password is never a property of the configuration. Without `passwordFile`
-or the `ACORN_PASSWORD` environment variable, VS Code asks for it.
+The password is never stored in settings or in `launch.json`. It is taken
+from the first of these that has one:
+
+1. `passwordFile`, a file holding the password (`~` is expanded);
+2. the environment variable named by `passwordEnv`, default `ACORN_PASSWORD`;
+3. VS Code secret storage, keyed by host and port;
+4. a prompt, which offers to remember the answer in secret storage.
+
+`Acorn: Forget stored password` removes the stored entry.
 
 ### Connection
 
@@ -122,6 +129,11 @@ settings, or to the active debug session's target.
 - Acorn: Fetch BASIC program. Opens the program in memory as text.
 - Acorn: Upload file to card, and Acorn: Upload disc image to card (defaults
   to the `discs/` folder; mount it from the machine's menu).
+- Acorn: Forget stored password.
+
+Settings: `acornPi.host`, `acornPi.port`, `acornPi.passwordFile`,
+`acornPi.passwordEnv`, `acornPi.timeoutMs` and `acornPi.reconnect`. A debug
+configuration can override each of them.
 
 ## Build and run
 

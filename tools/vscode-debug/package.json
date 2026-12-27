@@ -97,6 +97,20 @@
                 "type": "boolean",
                 "description": "Pause the machine when the debugger attaches.",
                 "default": true
+              },
+              "passwordEnv": {
+                "type": "string",
+                "description": "Environment variable holding the control port password."
+              },
+              "timeoutMs": {
+                "type": "number",
+                "description": "Reply timeout in ms.",
+                "default": 10000
+              },
+              "reconnect": {
+                "type": "boolean",
+                "description": "Reconnect after a lost link (attach sessions).",
+                "default": true
               }
             }
           },
@@ -181,6 +195,20 @@
                 "type": "boolean",
                 "description": "Stay stopped at the reset instead of running.",
                 "default": false
+              },
+              "passwordEnv": {
+                "type": "string",
+                "description": "Environment variable holding the control port password."
+              },
+              "timeoutMs": {
+                "type": "number",
+                "description": "Reply timeout in ms.",
+                "default": 10000
+              },
+              "reconnect": {
+                "type": "boolean",
+                "description": "Reconnect after a lost link (attach sessions).",
+                "default": true
               }
             }
           }
@@ -264,6 +292,10 @@
       {
         "command": "acornPi.uploadDisc",
         "title": "Acorn: Upload disc image to card"
+      },
+      {
+        "command": "acornPi.forgetPassword",
+        "title": "Acorn: Forget stored password"
       }
     ],
     "configuration": {
@@ -282,7 +314,22 @@
         "acornPi.passwordFile": {
           "type": "string",
           "default": "",
-          "description": "File holding the control port password."
+          "description": "File holding the control port password. The password is never kept in settings."
+        },
+        "acornPi.passwordEnv": {
+          "type": "string",
+          "default": "",
+          "description": "Name of the environment variable holding the control port password (default ACORN_PASSWORD)."
+        },
+        "acornPi.timeoutMs": {
+          "type": "number",
+          "default": 10000,
+          "description": "How long to wait for the Pi to answer a command before the link is dropped. Raise it on a slow link."
+        },
+        "acornPi.reconnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Attach sessions reconnect after a lost link and set breakpoints again."
         }
       }
     }

@@ -1,51 +1,35 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 
 import * as vscode from "vscode";
 
 import { putBasic } from "./basic.js";
 import { Client, DEFAULT_PORT } from "./client.js";
+import { PasswordPrompt, PasswordTarget, resolvePassword, secretKey } from "./password.js";
 
-interface Target {
-  host: string;
-  port: number;
-  password?: string;
-  passwordFile?: string;
-}
+interface Target extends PasswordTarget {}
 
-/** Passwords typed this session, by `host:port`; never written anywhere. */
-const typedPasswords = new Map<string, string>();
+let secrets: vscode.SecretStorage;
 
-function expandHome(file: string): string {
-  return file.replace(/^~(?=\/|$)/, os.homedir());
-}
+const prompt: PasswordPrompt = {
+  async ask(where) {
+    const password = await vscode.window.showInputBox({
+      prompt: `Control port password for ${where}`,
+      password: true,
+      ignoreFocusOut: true,
+    });
+    if (password === undefined) {
+      return undefined;
+    }
+    const keep = await vscode.window.showQuickPick(["Ask again next time", "Remember in VS Code secret storage"], {
+      placeHolder: "Keep this password?",
+    });
+    return { password, remember: keep?.startsWith("Remember") ?? false };
+  },
+};
 
-/** The password for a target: file, environment, an earlier entry or a prompt. */
-async function passwordFor(target: Target): Promise<string | undefined> {
-  if (target.password !== undefined) {
-    return target.password;
-  }
-  if (target.passwordFile) {
-    return fs.readFileSync(expandHome(target.passwordFile), "utf8").trim();
-  }
-  if (process.env.ACORN_PASSWORD !== undefined) {
-    return process.env.ACORN_PASSWORD;
-  }
-  const key = `${target.host}:${target.port}`;
-  const known = typedPasswords.get(key);
-  if (known !== undefined) {
-    return known;
-  }
-  const typed = await vscode.window.showInputBox({
-    prompt: `Control port password for ${key}`,
-    password: true,
-    ignoreFocusOut: true,
-  });
-  if (typed !== undefined) {
-    typedPasswords.set(key, typed);
-  }
-  return typed;
+function passwordFor(target: Target): Promise<string | undefined> {
+  return resolvePassword(target, secrets, prompt);
 }
 
 /** The running debug session's target, else the settings. */
@@ -60,13 +44,17 @@ function currentTarget(): Target {
     password: config.password,
     passwordFile:
       config.passwordFile ?? (settings.get<string>("passwordFile") || undefined),
+    passwordEnv: config.passwordEnv ?? (settings.get<string>("passwordEnv") || undefined),
   };
 }
 
 async function withClient<T>(work: (client: Client) => Promise<T>): Promise<T | undefined> {
   const target = currentTarget();
   const password = await passwordFor(target);
-  const client = await Client.connect(target.host, target.port, password);
+  const settings = vscode.workspace.getConfiguration("acornPi");
+  const client = await Client.connect(target.host, target.port, password, {
+    commandTimeoutMs: settings.get<number>("timeoutMs", 10000),
+  });
   try {
     return await work(client);
   } finally {
@@ -125,8 +113,18 @@ async function uploadFile(folder: string): Promise<void> {
   }
 }
 
+async function forgetPassword(): Promise<void> {
+  const target = currentTarget();
+  await secrets.delete(secretKey(target));
+  void vscode.window.showInformationMessage(
+    `Forgot the stored password for ${target.host}:${target.port}.`,
+  );
+}
+
 export function activate(context: vscode.ExtensionContext): void {
+  secrets = context.secrets;
   context.subscriptions.push(
+    vscode.commands.registerCommand("acornPi.forgetPassword", () => guarded(forgetPassword)),
     vscode.commands.registerCommand("acornPi.sendBasic", () => guarded(() => sendBasic(false))),
     vscode.commands.registerCommand("acornPi.sendBasicAndRun", () => guarded(() => sendBasic(true))),
     vscode.commands.registerCommand("acornPi.fetchBasic", () => guarded(fetchBasic)),
@@ -141,6 +139,8 @@ export function activate(context: vscode.ExtensionContext): void {
         config.host ||= settings.get<string>("host", "acorn.local");
         config.port ||= settings.get<number>("port", DEFAULT_PORT);
         config.passwordFile ||= settings.get<string>("passwordFile") || undefined;
+        config.timeoutMs ??= settings.get<number>("timeoutMs", 10000);
+        config.reconnect ??= settings.get<boolean>("reconnect", true);
         config.stopOnAttach ??= true;
         const root = folder?.uri.fsPath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         if (root !== undefined) {
@@ -151,6 +151,7 @@ export function activate(context: vscode.ExtensionContext): void {
             host: config.host,
             port: config.port,
             passwordFile: config.passwordFile,
+            passwordEnv: config.passwordEnv ?? (settings.get<string>("passwordEnv") || undefined),
           });
           if (password === undefined) {
             return undefined;

@@ -1,5 +1,3 @@
-import * as fs from "node:fs";
-import * as os from "node:os";
 import {
   ContinuedEvent,
   OutputEvent,
@@ -20,6 +18,7 @@ import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
+import { readPasswordFile } from "./password.js";
 import { Symbols } from "./symbols/index.js";
 import { loadSymbolFiles } from "./symbols/load.js";
 
@@ -29,6 +28,8 @@ export interface AcornLaunchArguments
   port?: number;
   password?: string;
   passwordFile?: string;
+  /** Environment variable holding the password (default ACORN_PASSWORD). */
+  passwordEnv?: string;
   symbols?: string[];
   sourceRoot?: string;
   /** Source files (globs) whose `.label` lines become breakable; for BeebAsm. */
@@ -235,11 +236,10 @@ export class AcornSession extends DebugSession {
   }
 
   private async dial(args: AcornLaunchArguments): Promise<Client> {
-    let password = args.password ?? process.env.ACORN_PASSWORD;
-    if (password === undefined && args.passwordFile) {
-      const file = args.passwordFile.replace(/^~(?=\/|$)/, os.homedir());
-      password = fs.readFileSync(file, "utf8").trim();
-    }
+    const password =
+      args.password ??
+      (args.passwordFile ? readPasswordFile(args.passwordFile) : undefined) ??
+      process.env[args.passwordEnv || "ACORN_PASSWORD"];
     return Client.connect(args.host ?? "127.0.0.1", args.port, password, {
       commandTimeoutMs: args.timeoutMs,
     });
