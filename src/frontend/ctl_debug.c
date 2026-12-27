@@ -376,9 +376,11 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
     uint32_t len = 1;
     uint32_t n;
     uint32_t bank = (uint32_t)-1;
+    uint32_t ignore = 0;
     int kind = 0;
     int rom = 0;
     int id;
+    char cond[ACORN_DEBUG_MAX_COND + 1] = "";
 
     if (d == NULL)
     {
@@ -408,22 +410,31 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
             }
             used += (size_t)bbc_snprintf(
                 out + used, sizeof out - used,
-                "id=%d addr=%04X len=%u kind=%s%s%s hits=%u on=%d\n", w->id,
+                "id=%d addr=%04X len=%u kind=%s%s%s%s%s hits=%u on=%d\n", w->id,
                 w->addr, w->len,
                 w->kind == (ACORN_WATCH_READ | ACORN_WATCH_WRITE) ? "rw"
                 : w->kind == ACORN_WATCH_READ                     ? "r"
                                                                   : "w",
                 w->rom_only != 0 ? " rom=1" : "", w->log_only != 0 ? " log=1" : "",
+                w->has_cond != 0 ? " cond=" : "", w->has_cond != 0 ? w->cond : "",
                 (unsigned)w->hits, w->enabled != 0);
         }
         return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
     }
     if (argc < 4 || ctl_parse_hex(argv[2], &addr) != 0 || addr > 0xFFFFu)
     {
-        return ctl_reply_err(p, CTL_E_ARG, "watch add ADDR [LEN] r|w|rw [rom] [bank=N]");
+        return ctl_reply_err(p, CTL_E_ARG, "watch add ADDR [LEN] r|w|rw [rom] [bank=N] [ignore=N] [if EXPR]");
     }
     for (int i = 3; i < argc; i++)
     {
+        if (ctl_streq(argv[i], "if"))
+        {
+            if (join(argv, i + 1, argc, cond, sizeof cond) != 0)
+            {
+                return ctl_reply_err(p, CTL_E_LONG, "condition too long");
+            }
+            break;
+        }
         if (ctl_streq(argv[i], "r"))
         {
             kind = ACORN_WATCH_READ;
@@ -444,6 +455,9 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
         {
             bank = n;
         }
+        else if (option(argv[i], "ignore", &ignore))
+        {
+        }
         else if (ctl_parse_dec(argv[i], &len) != 0)
         {
             return ctl_reply_err(p, CTL_E_ARG, "bad option");
@@ -453,7 +467,8 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
     {
         return ctl_reply_err(p, CTL_E_ARG, "say r, w or rw");
     }
-    id = acorn_debug_watch_add(d, (uint16_t)addr, (uint16_t)len, kind, rom, (int)bank, 0);
+    id = acorn_debug_watch_add_cond(d, (uint16_t)addr, (uint16_t)len, kind, rom, (int)bank,
+                                    ignore, cond);
     return id > 0 ? ctl_reply(p, "ok id=%d", id) : debug_error(p, id);
 }
 

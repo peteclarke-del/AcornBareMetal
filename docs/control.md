@@ -100,13 +100,13 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
 | `wait text STRING MS`, `wait pc ADDR MS`, `wait fields N [MS]`, `wait idle [MS]` | Park until the screen shows STRING (1 to 64 characters, quote it if it holds spaces), the program counter reads ADDR, N more fields have run, or every typed key has been taken. The reply is `ok`, or `err 14 timeout` after MS (at most 600000, default 5000). The conditions are checked between fields by the control task, never in the field loop. `pc` samples, so it catches a program sitting at ADDR (an idle loop), not one passing through. A stop does not end these waits. One wait is parked per connection. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
-| `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes. |
+| `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes: `watch add ADDR [LEN] r\|w\|rw [rom] [bank=N] [ignore=N] [if EXPR]`. With caps token `wcond` the condition is judged on the Pi for each access in range, and an access that fails it is not a hit (it neither counts nor stops, and `ignore` counts only the accesses that pass). `list` shows ` cond=EXPR`. |
 | `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. |
 | `shot FILE` | Save the screen; the Pi image does not provide it and answers with an error. |
 | `ping`, `quit`, `events on\|off` | Test the link, close it, and switch the `! stopped` and `! resumed` events on or off. |
 | `eval EXPR`, `dis ADDR [N]` | Evaluate a condition expression; disassemble. |
 
-Conditions use `A X Y S PC P ROM` (ROM is the sideways slot paged at &8000), `@ADDR`, numbers (bare digits are hex, `#` is
+Conditions use `A X Y S PC P ROM` (ROM is the sideways slot paged at &8000), `V` and `ADDR` (the byte and the address of the access a watch condition judges; 0 in a breakpoint), `@ADDR`, numbers (bare digits are hex, `#` is
 decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses. A condition may be up to 191 characters and 96 terms.
 
 ## Machine control

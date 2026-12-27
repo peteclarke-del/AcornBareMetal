@@ -378,6 +378,25 @@ class ControlTests(unittest.TestCase):
         addr, pc, _ = reply[1].split(":")
         self.assertEqual((addr, pc), ("0070", "C003"))
 
+    def test_watch_condition(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertIn("wcond", c.ask("hello"))
+        self.assertTrue(c.ask("watch add 70 w if V==").startswith("err 2"))
+        self.assertTrue(c.ask("watch add 70 w if nonsense").startswith("err 2"))
+        self.assertTrue(c.ask("watch add 70 w if ADDR==71").startswith("ok id="))
+        time.sleep(0.4)
+        c.sock.sendall(b"watch list\n")
+        listing = " ".join(c.data())
+        self.assertIn("cond=ADDR==71", listing)
+        self.assertIn("hits=0", listing)
+        c.ask("watch clear")
+        reply = c.ask("watch add 70 w ignore=1 if V<=0FF")
+        self.assertTrue(reply.startswith("ok id="), reply)
+        time.sleep(0.4)
+        c.sock.sendall(b"watch list\n")
+        self.assertNotIn("hits=0", " ".join(c.data()))
+
     def test_key_and_shot(self) -> None:
         port, root = self.start()
         c = self.client(port)
