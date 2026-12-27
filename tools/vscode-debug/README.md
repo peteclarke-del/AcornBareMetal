@@ -144,6 +144,10 @@ instructions executed, with their text, registers and flags, refreshed at each
 stop. Start tracing arms the slower debug loop on the target, so it is off until
 you ask and ends with the session.
 
+The extension contributes the problem matchers `$beebasm` and `$ca65`, so a
+build task with `"problemMatcher": "$beebasm"` (or `"$ca65"`) lists assembler
+errors and warnings in the Problems panel.
+
 The Acorn Profile view lists the 32 most executed addresses with their share of
 all instructions counted, the nearest label and, when the symbols carry a line
 table, the source line, which a click opens. Start profiling counts every

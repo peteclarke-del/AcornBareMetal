@@ -45,3 +45,31 @@ describe("package", () => {
     assert.ok(pkg.activationEvents.includes("onDebugResolve:acorn-pi"));
   });
 });
+
+describe("problem matchers", () => {
+  const matcher = (name: string): RegExp => {
+    const m = pkg.contributes.problemMatchers.find((p: { name: string }) => p.name === name);
+    return new RegExp(m.pattern.regexp);
+  };
+
+  it("reads BeebAsm errors and warnings", () => {
+    const [, file, line, severity, message] = matcher("beebasm").exec("src/main.asm:12: error: Syntax error")!;
+    assert.deepEqual([file, line, severity, message], ["src/main.asm", "12", "error", "Syntax error"]);
+    assert.equal(matcher("beebasm").exec("src/main.asm:3: warning: unused")![3], "warning");
+    assert.equal(matcher("beebasm").exec("Assembling main.asm"), null);
+  });
+
+  it("reads ca65 errors and warnings", () => {
+    const [, file, line, severity, message] = matcher("ca65").exec("src/boot.s(7): Error: Symbol 'x' is undefined")!;
+    assert.deepEqual([file, line, severity, message], ["src/boot.s", "7", "Error", "Symbol 'x' is undefined"]);
+    assert.equal(matcher("ca65").exec("boot.s(9): Warning: Unused")![3], "Warning");
+    assert.equal(matcher("ca65").exec("ca65 V2.19"), null);
+  });
+
+  it("is used by the shipped example tasks", () => {
+    for (const [dir, name] of [["beebasm", "$beebasm"], ["cc65", "$ca65"]]) {
+      const tasks = JSON.parse(fs.readFileSync(path.join(root, "examples", dir, ".vscode/tasks.json"), "utf8"));
+      assert.equal(tasks.tasks[0].problemMatcher, name);
+    }
+  });
+});

@@ -5,18 +5,11 @@
       "label": "build",
       "type": "shell",
       "command": "make",
-      "group": { "kind": "build", "isDefault": true },
-      "problemMatcher": {
-        "owner": "ca65",
-        "fileLocation": ["relative", "${workspaceFolder}"],
-        "pattern": {
-          "regexp": "^(.+?)\\((\\d+)\\):\\s+(Error|Warning):\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "severity": 3,
-          "message": 4
-        }
-      }
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$ca65"
     }
   ]
 }
