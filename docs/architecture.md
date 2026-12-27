@@ -304,10 +304,20 @@ differ. Any change to the registers, ULA, memory views or font draws every
 row.
 
 A bitmap row expands each display byte through a 256 entry table of
-character pixels built for the ULA control and palette in force, and keeps
-the table until either changes. The cursor inverts its characters after the
-row is expanded, found from the cursor address rather than tested per
-character.
+character pixels for the ULA control and palette in force. Entries are filled
+on first use and the table is emptied when either changes, so a palette
+written on every scan line costs only the bytes each line draws. The cursor
+inverts its characters after the row is expanded, found from the cursor
+address rather than tested per character.
+
+A picture that changes every field pays for the key, the window compare and a
+row hash of the whole frame on top of the render. On the host, MODE 0 with all
+of display memory rewritten each field costs about 0.15 ms a field cached
+against 0.10 ms uncached, and 9 times less than the per-pixel expander it
+replaced. Row hashes are 64 bit: a collision would leave one row stale until it
+next changes. Keys are compared as bytes, so everything copied into one must
+hold no padding (`bbc_crtc_t` is asserted to have none).
+
 A bitmap picture that changed redraws only the character rows whose display
 bytes differ from the last picture's, when the registers, palette, memory
 views and blink phase are the same; the rest keep their pixels and stamps.
@@ -1369,7 +1379,10 @@ layout (plan, depth, picture, scanlines, bar and panel rectangles,
 frame geometry). With the same signature it builds and copies only the output
 rows whose source row `bbc_frame_row_changed_since` reports, and none when
 `bbc_frame_changed_since` is false; anything else, or an `invalidate()`,
-redraws every row. The line buffer caps the width at 4096 pixels. The remote display is
+redraws every row. The row loop is `bbc_present_rows()` in
+`src/frontend/bbc_present.c`, host-tested against a full redraw for each
+picture mode, scanline setting and depth, with a panel hole and a
+status bar. The line buffer caps the width at 4096 pixels. The remote display is
 not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 
 **Scanlines.** "Scanlines" on the Display page (`scanlines = off`, `light` or
