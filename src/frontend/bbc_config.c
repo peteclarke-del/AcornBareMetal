@@ -90,6 +90,35 @@ void bbc_config_set_ram_kb(bbc_config_model_t *m, bbc_model_t model, int kb)
     m->ram_kb = kb == (model == BBC_MODEL_B ? 32 : 64) ? 0 : kb;
 }
 
+int bbc_config_parse_uint(const char *text, unsigned max, unsigned *out)
+{
+    unsigned long v = 0;
+    const char *p = text;
+
+    if (*p < '0' || *p > '9')
+    {
+        return -1;
+    }
+    for (; *p >= '0' && *p <= '9'; p++)
+    {
+        v = v * 10u + (unsigned long)(*p - '0');
+        if (v > max)
+        {
+            return -1;
+        }
+    }
+    while (*p == ' ' || *p == '\t')
+    {
+        p++;
+    }
+    if (*p != '\0')
+    {
+        return -1;
+    }
+    *out = (unsigned)v;
+    return 0;
+}
+
 int bbc_config_ram_valid(bbc_model_t model, int kb)
 {
     return kb == 0 || (model == BBC_MODEL_B && (kb == 16 || kb == 32)) ||
@@ -968,13 +997,14 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     }
     if (strcmp(key, "ram") == 0)
     {
-        int kb = atoi(value);
+        unsigned kb;
 
-        if (!bbc_config_ram_valid(model, kb))
+        if (bbc_config_parse_uint(value, 1024u, &kb) != 0 ||
+            !bbc_config_ram_valid(model, (int)kb))
         {
             return -1;
         }
-        bbc_config_set_ram_kb(m, model, kb);
+        bbc_config_set_ram_kb(m, model, (int)kb);
         return 0;
     }
     if (strncmp(key, "board", 5) == 0 && key[5] >= '1' &&
@@ -1032,13 +1062,13 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     }
     if (strcmp(key, "tube_clock") == 0)
     {
-        int mhz = atoi(value);
+        unsigned mhz;
 
-        if (mhz < 0 || mhz > 64)
+        if (bbc_config_parse_uint(value, 64u, &mhz) != 0)
         {
             return -1;
         }
-        m->tube_mhz = (unsigned)mhz;
+        m->tube_mhz = mhz;
         return 0;
     }
     if (strcmp(key, "tube_fit") == 0)
@@ -1053,13 +1083,13 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     }
     if (strcmp(key, "bus_jim_ram_mb") == 0)
     {
-        int mb = atoi(value);
+        unsigned mb;
 
-        if (mb < 0 || mb > BUS_JIM_MAX_MB)
+        if (bbc_config_parse_uint(value, BUS_JIM_MAX_MB, &mb) != 0)
         {
             return -1;
         }
-        m->jim_ram_mb = (unsigned)mb;
+        m->jim_ram_mb = mb;
         return 0;
     }
     if (strncmp(key, "bus_harddisc_image", 18) == 0 && key[18] >= '0' &&
@@ -1078,13 +1108,13 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     }
     if (strcmp(key, "music5000_gain") == 0)
     {
-        int g = atoi(value);
+        unsigned g;
 
-        if (g < 1 || g > 256)
+        if (bbc_config_parse_uint(value, 256u, &g) != 0 || g < 1u)
         {
             return -1;
         }
-        m->music5000_gain = (unsigned)g;
+        m->music5000_gain = g;
         return 0;
     }
     if (strcmp(key, "ap5_bus") == 0)

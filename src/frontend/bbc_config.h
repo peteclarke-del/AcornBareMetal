@@ -324,6 +324,11 @@ int bbc_config_ram_kb(const bbc_config_model_t *m, bbc_model_t model);
 void bbc_config_set_ram_kb(bbc_config_model_t *m, bbc_model_t model, int kb);
 int bbc_config_ram_valid(bbc_model_t model, int kb);
 
+/* Parse a plain decimal number of at most max. Returns 0, or -1 for an empty
+ * string, a sign, a non-digit (a trailing space or tab is allowed) or a value
+ * over max. */
+int bbc_config_parse_uint(const char *text, unsigned max, unsigned *out);
+
 const char *bbc_config_model_id(bbc_model_t model);
 /* "BBC Model B" or "BBC Master 128". */
 const char *bbc_config_model_title(bbc_model_t model);

@@ -522,6 +522,30 @@ static void test_ram(void)
     CHECK(bbc_config_parse(&c, "[modelb]\nram = 12\n", 18) == 1);
     CHECK(c.model[BBC_MODEL_B].ram_kb == 16 &&
           c.model[BBC_MODEL_BPLUS].ram_kb == 128);
+
+    /* Numbers are plain decimal and bounded: no wrap, sign or trailing junk. */
+    {
+        static const char *const bad[] = {
+            "[modelb]\nram = 4294967328\n", "[modelb]\nram = 99999999999999999999999999999\n",
+            "[modelb]\nram = -32\n", "[modelb]\nram = +32\n", "[modelb]\nram = 32k\n",
+            "[master128]\nmusic5000_gain = 4294967297\n", "[master128]\nmusic5000_gain = 0\n",
+            "[master128]\ntube_clock = 18446744073709551620\n", "[master128]\nbus_jim_ram_mb = 4294967296\n"};
+
+        for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++)
+        {
+            CHECK(bbc_config_parse(&c, bad[i], strlen(bad[i])) == 1);
+        }
+        CHECK(c.model[BBC_MODEL_B].ram_kb == 16);
+    }
+    {
+        unsigned v = 7;
+
+        CHECK(bbc_config_parse_uint("12", 12u, &v) == 0 && v == 12u);
+        CHECK(bbc_config_parse_uint("12 ", 12u, &v) == 0);
+        CHECK(bbc_config_parse_uint("13", 12u, &v) == -1);
+        CHECK(bbc_config_parse_uint("", 12u, &v) == -1);
+        CHECK(bbc_config_parse_uint("1 2", 12u, &v) == -1);
+    }
 }
 
 static void test_board_build(void)
