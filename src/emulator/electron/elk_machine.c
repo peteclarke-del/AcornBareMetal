@@ -1530,6 +1530,10 @@ void elk_machine_status(const elk_machine_t *m, acorn_status_t *out)
         out->tape_pos_x10 = (uint16_t)((tape_src_position(m->tape.src) * 1000u) /
                                        tape_src_length(m->tape.src));
     }
+    if ((e->flags & (ELK_EXP_PLUS1 | ELK_EXP_PLUS3)) != 0u)
+    {
+        out->has |= ACORN_STATUS_HAS_JOY;
+    }
     if ((e->flags & ELK_EXP_PLUS3) != 0u)
     {
         for (int d = 0; d < WD1770_DRIVES; d++)

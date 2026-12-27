@@ -322,3 +322,306 @@ int bbc_status_cells_equal(const bbc_status_cells_t *a,
 {
     return memcmp(a, b, sizeof *a) == 0;
 }
+
+/* Items --------------------------------------------------------------------*/
+
+/* Candidates in screen order for each group, each with a rank: the highest
+ * ranks are dropped last. */
+typedef struct
+{
+    bbc_status_item_t item;
+    uint8_t rank;
+    uint8_t right;
+    uint8_t kept;
+} cand_t;
+
+typedef struct
+{
+    cand_t c[BBC_STATUS_ITEMS];
+    unsigned n;
+} cands_t;
+
+enum
+{
+    RANK_MUTE = 1,
+    RANK_OC,
+    RANK_CTL,
+    RANK_VNC,
+    RANK_TUBE,
+    RANK_JOY2,
+    RANK_JOY1,
+    RANK_SD,
+    RANK_TAPE,
+    RANK_SHIFT,
+    RANK_CAPS,
+    RANK_DRIVE0, /* drives take four ranks, drive 0 the highest */
+    RANK_WARP = RANK_DRIVE0 + ACORN_STATUS_DRIVES,
+    RANK_THR,
+    RANK_POWER,
+    RANK_PAUSE,
+    RANK_FPS,
+    RANK_SPEED
+};
+
+static cand_t *add(cands_t *cs, uint8_t kind, uint8_t rank, int right,
+                   const char *text)
+{
+    cand_t *c;
+    size_t n = strlen(text);
+
+    if (cs->n >= BBC_STATUS_ITEMS)
+    {
+        return NULL;
+    }
+    c = &cs->c[cs->n++];
+    memset(c, 0, sizeof *c);
+    c->rank = rank;
+    c->right = right != 0;
+    c->kept = 1;
+    c->item.kind = kind;
+    c->item.attr = BBC_STATUS_ATTR_TEXT;
+    memcpy(c->item.text, text, n < BBC_ITEM_TEXT_MAX ? n : BBC_ITEM_TEXT_MAX - 1u);
+    n = strlen(c->item.text);
+    c->item.w = (uint16_t)(kind == BBC_ITEM_LED ? BBC_ITEM_LED_CELLS +
+                                                      (n != 0u ? 1u + n : 0u)
+                           : kind == BBC_ITEM_STICK
+                               ? n + 1u + BBC_ITEM_STICK_CELLS
+                               : n);
+    return c;
+}
+
+static cand_t *add_led(cands_t *cs, uint8_t rank, int right, const char *text,
+                       uint8_t led)
+{
+    cand_t *c = add(cs, BBC_ITEM_LED, rank, right, text);
+
+    if (c != NULL)
+    {
+        c->item.led = led;
+    }
+    return c;
+}
+
+static uint8_t drive_led(uint8_t rw, uint8_t motor)
+{
+    return rw == BBC_STATUS_WRITE  ? BBC_LED_RED
+           : rw == BBC_STATUS_READ ? BBC_LED_GREEN
+           : motor != 0            ? BBC_LED_AMBER
+                                   : BBC_LED_OFF;
+}
+
+static void build_items(const bbc_status_view_t *v, cands_t *cs)
+{
+    const bbc_status_live_t *l = &v->live;
+    char text[BBC_ITEM_TEXT_MAX];
+    cand_t *c;
+
+    add_led(cs, RANK_POWER, 0, "PWR", l->power != 0 ? BBC_LED_GREEN : BBC_LED_OFF);
+    if ((v->has & ACORN_STATUS_HAS_CAPS) != 0u)
+    {
+        add_led(cs, RANK_CAPS, 0, "CAPS", v->caps != 0 ? BBC_LED_RED : BBC_LED_OFF);
+    }
+    if ((v->has & ACORN_STATUS_HAS_SHIFT) != 0u)
+    {
+        add_led(cs, RANK_SHIFT, 0, "SHFT",
+                v->shift != 0 ? BBC_LED_AMBER : BBC_LED_OFF);
+    }
+    for (int d = 0; d < ACORN_STATUS_DRIVES; d++)
+    {
+        if ((v->has & (ACORN_STATUS_HAS_DRIVE0 << d)) == 0u)
+        {
+            continue;
+        }
+        if (v->drive[d].loaded != 0)
+        {
+            bbc_snprintf(text, sizeof text, "D%d T%02u", d,
+                         (unsigned)v->drive[d].track);
+            add_led(cs, (uint8_t)(RANK_DRIVE0 + ACORN_STATUS_DRIVES - 1 - d),
+                    0, text, drive_led(v->drive[d].rw, v->drive[d].motor));
+        }
+        else
+        {
+            bbc_snprintf(text, sizeof text, "D%d --", d);
+            c = add_led(cs, (uint8_t)(RANK_DRIVE0 + ACORN_STATUS_DRIVES - 1 - d),
+                        0, text, BBC_LED_OFF);
+            if (c != NULL)
+            {
+                c->item.attr = BBC_STATUS_ATTR_DIM;
+            }
+        }
+    }
+    if ((v->has & ACORN_STATUS_HAS_TAPE) != 0u)
+    {
+        if (v->tape_pos_x10 != ACORN_STATUS_TAPE_NONE)
+        {
+            bbc_snprintf(text, sizeof text, "TAPE %u%%%s",
+                         (unsigned)(v->tape_pos_x10 / 10u),
+                         v->tape_motor != 0 ? " PLAY" : "");
+        }
+        else
+        {
+            bbc_snprintf(text, sizeof text, "TAPE --");
+        }
+        c = add_led(cs, RANK_TAPE, 0, text,
+                    v->tape_motor != 0 ? BBC_LED_AMBER : BBC_LED_OFF);
+        if (c != NULL && v->tape_motor == 0 &&
+            v->tape_pos_x10 == ACORN_STATUS_TAPE_NONE)
+        {
+            c->item.attr = BBC_STATUS_ATTR_DIM;
+        }
+    }
+    if ((v->has & ACORN_STATUS_HAS_MMC) != 0u)
+    {
+        add_led(cs, RANK_SD, 0, "SD", drive_led(v->mmc, 0));
+    }
+    if (l->tube != 0)
+    {
+        add_led(cs, RANK_TUBE, 0, "TUBE", BBC_LED_OFF);
+    }
+    if ((v->has & ACORN_STATUS_HAS_JOY) != 0u)
+    {
+        for (int p = 0; p < 2; p++)
+        {
+            bbc_snprintf(text, sizeof text, "J%d", p + 1);
+            c = add(cs, BBC_ITEM_STICK, (uint8_t)(p == 0 ? RANK_JOY1 : RANK_JOY2),
+                    0, text);
+            if (c != NULL)
+            {
+                c->item.stick = l->stick[p];
+            }
+        }
+    }
+
+    if (l->viewer != 0)
+    {
+        add_led(cs, RANK_VNC, 1, "VNC", BBC_LED_GREEN);
+    }
+    if (l->control != 0)
+    {
+        add_led(cs, RANK_CTL, 1, "CTL", BBC_LED_GREEN);
+    }
+    if (l->muted != 0)
+    {
+        c = add(cs, BBC_ITEM_TEXT, RANK_MUTE, 1, "MUTE");
+        if (c != NULL)
+        {
+            c->item.attr = BBC_STATUS_ATTR_DIM;
+        }
+    }
+    if (l->overclock > 1u)
+    {
+        bbc_snprintf(text, sizeof text, "OC %ux", (unsigned)l->overclock);
+        add(cs, BBC_ITEM_TEXT, RANK_OC, 1, text);
+    }
+    if (l->throttled != 0)
+    {
+        c = add(cs, BBC_ITEM_TEXT, RANK_THR, 1, "THR");
+        if (c != NULL)
+        {
+            c->item.attr = BBC_STATUS_ATTR_WARN;
+        }
+    }
+    if (l->warp != 0)
+    {
+        add(cs, BBC_ITEM_TEXT, RANK_WARP, 1, "WARP");
+    }
+    if (l->debugger != 0)
+    {
+        c = add(cs, BBC_ITEM_TEXT, RANK_PAUSE, 1, "PAUSE");
+        if (c != NULL)
+        {
+            c->item.attr = BBC_STATUS_ATTR_WARN;
+        }
+    }
+    if (l->speed_pct != 0u)
+    {
+        bbc_snprintf(text, sizeof text, "SPD %u%%", (unsigned)l->speed_pct);
+        c = add(cs, BBC_ITEM_TEXT, RANK_SPEED, 1, text);
+        if (c != NULL && l->late != 0)
+        {
+            c->item.attr = BBC_STATUS_ATTR_WARN;
+        }
+        bbc_snprintf(text, sizeof text, "%u.%u fps", (unsigned)(l->fps_x10 / 10u),
+                     (unsigned)(l->fps_x10 % 10u));
+        add(cs, BBC_ITEM_TEXT, RANK_FPS, 1, text);
+    }
+}
+
+/* Cells a group takes, with its gaps. */
+static unsigned group_cells(const cands_t *cs, int right)
+{
+    unsigned total = 0;
+    unsigned n = 0;
+
+    for (unsigned i = 0; i < cs->n; i++)
+    {
+        if (cs->c[i].kept != 0 && cs->c[i].right == right)
+        {
+            total += cs->c[i].item.w + (n++ != 0u ? BBC_ITEM_GAP : 0u);
+        }
+    }
+    return total;
+}
+
+void bbc_status_items(const bbc_status_view_t *v, unsigned width_cells,
+                      bbc_status_items_t *out)
+{
+    cands_t cs;
+    unsigned x;
+
+    memset(&cs, 0, sizeof cs);
+    memset(out, 0, sizeof *out);
+    build_items(v, &cs);
+    /* Drop the lowest rank until both groups fit with a gap between. */
+    while (group_cells(&cs, 0) + group_cells(&cs, 1) + BBC_ITEM_GAP + 2u >
+           width_cells)
+    {
+        cand_t *low = NULL;
+
+        for (unsigned i = 0; i < cs.n; i++)
+        {
+            if (cs.c[i].kept != 0 && (low == NULL || cs.c[i].rank < low->rank))
+            {
+                low = &cs.c[i];
+            }
+        }
+        if (low == NULL)
+        {
+            break;
+        }
+        low->kept = 0;
+    }
+    x = 1u;
+    for (unsigned i = 0; i < cs.n; i++)
+    {
+        if (cs.c[i].kept != 0 && cs.c[i].right == 0)
+        {
+            cs.c[i].item.x = (uint16_t)x;
+            x += cs.c[i].item.w + BBC_ITEM_GAP;
+        }
+    }
+    x = width_cells > 1u ? width_cells - 1u : 0u;
+    for (unsigned i = cs.n; i-- > 0u;)
+    {
+        if (cs.c[i].kept != 0 && cs.c[i].right != 0)
+        {
+            x = x >= cs.c[i].item.w ? x - cs.c[i].item.w : 0u;
+            cs.c[i].item.x = (uint16_t)x;
+            x = x >= BBC_ITEM_GAP ? x - BBC_ITEM_GAP : 0u;
+        }
+    }
+    for (unsigned i = 0; i < cs.n; i++)
+    {
+        if (cs.c[i].kept != 0)
+        {
+            out->item[out->count++] = cs.c[i].item;
+        }
+    }
+}
+
+int bbc_status_item_equal(const bbc_status_item_t *a, const bbc_status_item_t *b)
+{
+    return a->kind == b->kind && a->led == b->led && a->attr == b->attr &&
+           a->stick == b->stick && a->x == b->x && a->w == b->w &&
+           strcmp(a->text, b->text) == 0;
+}

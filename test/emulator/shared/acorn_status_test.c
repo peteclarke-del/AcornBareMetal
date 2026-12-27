@@ -66,6 +66,7 @@ static void test_bbc_leds_tape(bbc_model_t model)
     CHECK((s.has & ACORN_STATUS_HAS_SHIFT) != 0u);
     CHECK((s.has & ACORN_STATUS_HAS_TAPE) != 0u);
     CHECK((s.has & ACORN_STATUS_HAS_MMC) == 0u);
+    CHECK((s.has & ACORN_STATUS_HAS_JOY) != 0u);
     CHECK(s.tape_pos_x10 == ACORN_STATUS_TAPE_NONE);
     /* The addressable latch, active low: bit 6 caps, bit 7 shift. */
     acorn_machine_bbc(m)->system_rom_active = 1;
@@ -191,6 +192,10 @@ static void test_electron_plus3(void)
 
     acorn_machine_status(m, &s);
     CHECK((s.has & ACORN_STATUS_HAS_DRIVE0) == 0u);
+    CHECK((s.has & ACORN_STATUS_HAS_JOY) == 0u);
+    acorn_machine_set_expansions(m, ELK_EXP_PLUS1);
+    acorn_machine_status(m, &s);
+    CHECK((s.has & ACORN_STATUS_HAS_JOY) != 0u);
     acorn_machine_set_expansions(m, ELK_EXP_PLUS3);
     acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
     CHECK(acorn_machine_insert_disc(m, 0, disc, sizeof disc, 1, BBC_DISC_DFS,
@@ -198,6 +203,7 @@ static void test_electron_plus3(void)
     acorn_machine_status(m, &s);
     CHECK((s.has & ACORN_STATUS_HAS_DRIVE0) != 0u);
     CHECK((s.has & (ACORN_STATUS_HAS_DRIVE0 << 1)) != 0u);
+    CHECK((s.has & ACORN_STATUS_HAS_JOY) != 0u);
     CHECK(s.drive[0].loaded == 1);
     bus_write(m, 0xFCC0, 0x29);
     bus_write(m, 0xFCC6, 1);

@@ -2474,7 +2474,7 @@ void bbc_machine_status(const bbc_machine_t *m, acorn_status_t *out)
     }
     /* Addressable latch bits 6 and 7 drive the LEDs, active low. */
     out->has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_SHIFT |
-               ACORN_STATUS_HAS_TAPE;
+               ACORN_STATUS_HAS_TAPE | ACORN_STATUS_HAS_JOY;
     out->caps = m->via_latch[6] == 0u;
     out->shift = m->via_latch[7] == 0u;
     out->tape_motor = m->cassette_motor != 0;

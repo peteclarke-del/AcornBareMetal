@@ -18,6 +18,8 @@
 #define ACORN_STATUS_HAS_SHIFT 0x02u
 #define ACORN_STATUS_HAS_TAPE 0x04u
 #define ACORN_STATUS_HAS_MMC 0x08u
+/* A joystick interface is fitted. */
+#define ACORN_STATUS_HAS_JOY 0x100u
 /* Drive n is fitted: ACORN_STATUS_HAS_DRIVE0 << n. */
 #define ACORN_STATUS_HAS_DRIVE0 0x10u
 

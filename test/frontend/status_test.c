@@ -348,11 +348,259 @@ static void test_live_fields_redraw(void)
     CHECK(bbc_status_update(&s, &m, &l, 7000) == 0);
 }
 
+/* Items -------------------------------------------------------------------*/
+
+static const bbc_status_item_t *find(const bbc_status_items_t *it,
+                                     const char *text)
+{
+    for (unsigned i = 0; i < it->count; i++)
+    {
+        if (strcmp(it->item[i].text, text) == 0)
+        {
+            return &it->item[i];
+        }
+    }
+    return NULL;
+}
+
+/* No item overlaps another or leaves the bar. */
+static void check_fit(const bbc_status_items_t *it, unsigned width)
+{
+    for (unsigned i = 0; i < it->count; i++)
+    {
+        const bbc_status_item_t *a = &it->item[i];
+
+        CHECK(a->x + a->w <= width);
+        for (unsigned j = i + 1; j < it->count; j++)
+        {
+            const bbc_status_item_t *b = &it->item[j];
+
+            CHECK(a->x + a->w <= b->x || b->x + b->w <= a->x);
+        }
+    }
+}
+
+static void bbc_view(bbc_status_t *s, bbc_status_live_t *live,
+                     acorn_status_t *m)
+{
+    bbc_status_init(s);
+    memset(m, 0, sizeof *m);
+    m->has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_SHIFT |
+             ACORN_STATUS_HAS_TAPE | ACORN_STATUS_HAS_DRIVE0 |
+             (ACORN_STATUS_HAS_DRIVE0 << 1) | ACORN_STATUS_HAS_MMC |
+             ACORN_STATUS_HAS_JOY;
+    m->tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    m->drive[0].loaded = 1;
+    m->drive[0].track = 7;
+    *live = live0;
+}
+
+/* Every figure carries its legend, and the LEDs take the colours VICE
+ * users expect. */
+static void test_items_bbc(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live;
+    bbc_status_items_t it;
+    const bbc_status_item_t *e;
+
+    bbc_view(&s, &live, &m);
+    m.caps = 1;
+    live.tube = 1;
+    live.stick[0] = BBC_STATUS_JOY_LEFT | BBC_STATUS_JOY_FIRE;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_items(&s.view, 160, &it);
+    check_fit(&it, 160);
+    CHECK(it.item[0].x == 1 && strcmp(it.item[0].text, "PWR") == 0);
+    CHECK(it.item[0].kind == BBC_ITEM_LED && it.item[0].led == BBC_LED_GREEN);
+    CHECK(it.item[0].w == BBC_ITEM_LED_CELLS + 1 + 3);
+    CHECK(find(&it, "CAPS")->led == BBC_LED_RED);
+    CHECK(find(&it, "SHFT")->led == BBC_LED_OFF);
+    CHECK(find(&it, "D0 T07") != NULL && find(&it, "D0 T07")->led == BBC_LED_OFF);
+    e = find(&it, "D1 --");
+    CHECK(e != NULL && e->attr == BBC_STATUS_ATTR_DIM && e->led == BBC_LED_OFF);
+    CHECK(find(&it, "TAPE --") != NULL);
+    CHECK(find(&it, "SD") != NULL && find(&it, "SD")->led == BBC_LED_OFF);
+    CHECK(find(&it, "TUBE") != NULL);
+    e = find(&it, "J1");
+    CHECK(e != NULL && e->kind == BBC_ITEM_STICK &&
+          e->stick == (BBC_STATUS_JOY_LEFT | BBC_STATUS_JOY_FIRE));
+    CHECK(e->w == 2 + 1 + BBC_ITEM_STICK_CELLS);
+    CHECK(find(&it, "J2") != NULL && find(&it, "J2")->stick == 0);
+    /* Speed and rate sit at the far end, each with a legend. */
+    e = &it.item[it.count - 1];
+    CHECK(strcmp(e->text, "50.0 fps") == 0 && e->x + e->w == 159);
+    CHECK(strcmp(it.item[it.count - 2].text, "SPD 100%") == 0);
+    CHECK(find(&it, "WARP") == NULL && find(&it, "PAUSE") == NULL &&
+          find(&it, "OC 2x") == NULL && find(&it, "VNC") == NULL);
+
+    /* Activity: write is red, read green, a running motor amber. */
+    m.drive[0].motor = 1;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_items(&s.view, 160, &it);
+    CHECK(find(&it, "D0 T07")->led == BBC_LED_AMBER);
+    m.drive[0].io_count = 1;
+    m.drive[0].io_write = 1;
+    m.mmc_io_count = 1;
+    (void)bbc_status_update(&s, &m, &live, 300);
+    bbc_status_items(&s.view, 160, &it);
+    CHECK(find(&it, "D0 T07")->led == BBC_LED_RED);
+    CHECK(find(&it, "SD")->led == BBC_LED_GREEN);
+    m.drive[0].io_count = 2;
+    m.drive[0].io_write = 0;
+    (void)bbc_status_update(&s, &m, &live, 400);
+    bbc_status_items(&s.view, 160, &it);
+    CHECK(find(&it, "D0 T07")->led == BBC_LED_GREEN);
+
+    m.tape_motor = 1;
+    m.tape_pos_x10 = 456;
+    m.shift = 1;
+    (void)bbc_status_update(&s, &m, &live, 500);
+    bbc_status_items(&s.view, 160, &it);
+    CHECK(find(&it, "TAPE 45% PLAY") != NULL &&
+          find(&it, "TAPE 45% PLAY")->led == BBC_LED_AMBER);
+    CHECK(find(&it, "SHFT")->led == BBC_LED_AMBER);
+}
+
+static void test_items_right(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live;
+    bbc_status_items_t it;
+
+    bbc_view(&s, &live, &m);
+    live.late = 1;
+    live.muted = live.viewer = live.control = live.debugger = 1;
+    live.throttled = live.warp = 1;
+    live.overclock = 2;
+    live.speed_pct = 187;
+    live.fps_x10 = 431;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_items(&s.view, 240, &it);
+    check_fit(&it, 240);
+    CHECK(strcmp(it.item[it.count - 1].text, "43.1 fps") == 0);
+    CHECK(strcmp(it.item[it.count - 2].text, "SPD 187%") == 0);
+    CHECK(it.item[it.count - 2].attr == BBC_STATUS_ATTR_WARN);
+    CHECK(strcmp(it.item[it.count - 3].text, "PAUSE") == 0);
+    CHECK(strcmp(it.item[it.count - 4].text, "WARP") == 0);
+    CHECK(strcmp(it.item[it.count - 5].text, "THR") == 0);
+    CHECK(it.item[it.count - 5].attr == BBC_STATUS_ATTR_WARN);
+    CHECK(strcmp(it.item[it.count - 6].text, "OC 2x") == 0);
+    CHECK(strcmp(it.item[it.count - 7].text, "MUTE") == 0);
+    CHECK(it.item[it.count - 7].attr == BBC_STATUS_ATTR_DIM);
+    CHECK(find(&it, "VNC")->led == BBC_LED_GREEN);
+    CHECK(find(&it, "CTL")->led == BBC_LED_GREEN);
+    /* No speed reading yet: no speed or rate items. */
+    live.speed_pct = 0;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_items(&s.view, 240, &it);
+    CHECK(find(&it, "SPD 0%") == NULL && find(&it, "0.0 fps") == NULL);
+}
+
+/* Narrower bars drop the least useful items first. */
+static void test_items_crowded(void)
+{
+    static const unsigned widths[] = {240, 160, 120, 100, 80, 60, 40, 20, 4};
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live;
+    bbc_status_items_t it;
+    unsigned last = 100;
+
+    bbc_view(&s, &live, &m);
+    m.has |= (ACORN_STATUS_HAS_DRIVE0 << 2) | (ACORN_STATUS_HAS_DRIVE0 << 3);
+    live.tube = 1;
+    live.muted = live.viewer = live.control = live.debugger = 1;
+    live.overclock = 4;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    for (unsigned i = 0; i < sizeof widths / sizeof widths[0]; i++)
+    {
+        bbc_status_items(&s.view, widths[i], &it);
+        check_fit(&it, widths[i]);
+        CHECK(it.count <= last);
+        last = it.count;
+    }
+    bbc_status_items(&s.view, 240, &it);
+    CHECK(find(&it, "D3 --") != NULL && find(&it, "MUTE") != NULL &&
+          find(&it, "TUBE") != NULL && find(&it, "J2") != NULL);
+    bbc_status_items(&s.view, 100, &it);
+    CHECK(find(&it, "MUTE") == NULL && find(&it, "OC 4x") == NULL &&
+          find(&it, "J2") == NULL);
+    CHECK(find(&it, "PWR") != NULL && find(&it, "PAUSE") != NULL);
+    CHECK(find(&it, "SPD 100%") != NULL && find(&it, "50.0 fps") != NULL);
+    /* At 80 cells the speed, rate, pause and power still show. */
+    bbc_status_items(&s.view, 80, &it);
+    CHECK(find(&it, "SPD 100%") != NULL && find(&it, "50.0 fps") != NULL);
+    CHECK(find(&it, "PAUSE") != NULL && find(&it, "PWR") != NULL);
+    CHECK(find(&it, "TUBE") == NULL && find(&it, "J1") == NULL);
+    bbc_status_items(&s.view, 40, &it);
+    CHECK(find(&it, "SPD 100%") != NULL && find(&it, "50.0 fps") != NULL);
+    CHECK(find(&it, "D0 T07") == NULL);
+    bbc_status_items(&s.view, 4, &it);
+    CHECK(it.count == 0);
+}
+
+/* An Electron with nothing fitted: no shift light, drives, card, sticks. */
+static void test_items_electron(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live = live0;
+    bbc_status_items_t it;
+
+    bbc_status_init(&s);
+    memset(&m, 0, sizeof m);
+    m.has = ACORN_STATUS_HAS_CAPS | ACORN_STATUS_HAS_TAPE;
+    m.tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_items(&s.view, 160, &it);
+    CHECK(find(&it, "PWR") && find(&it, "CAPS") && find(&it, "TAPE --"));
+    CHECK(!find(&it, "SHFT") && !find(&it, "D0 --") && !find(&it, "SD") &&
+          !find(&it, "J1") && !find(&it, "TUBE"));
+    m.has |= ACORN_STATUS_HAS_JOY;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_items(&s.view, 160, &it);
+    CHECK(find(&it, "J1") && find(&it, "J2"));
+}
+
+static void test_item_equal(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live;
+    bbc_status_items_t a;
+    bbc_status_items_t b;
+
+    bbc_view(&s, &live, &m);
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_items(&s.view, 160, &a);
+    bbc_status_items(&s.view, 160, &b);
+    CHECK(a.count == b.count);
+    for (unsigned i = 0; i < a.count; i++)
+    {
+        CHECK(bbc_status_item_equal(&a.item[i], &b.item[i]));
+    }
+    m.caps = 1;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_items(&s.view, 160, &b);
+    CHECK(!bbc_status_item_equal(&find(&a, "CAPS")[0], find(&b, "CAPS")));
+    CHECK(bbc_status_item_equal(find(&a, "PWR"), find(&b, "PWR")));
+    bbc_status_items(&s.view, 161, &a);
+    CHECK(!bbc_status_item_equal(find(&a, "50.0 fps"), find(&b, "50.0 fps")));
+}
+
 int main(void)
 {
     test_hold();
     test_stick_and_warp();
     test_live_fields_redraw();
+    test_items_bbc();
+    test_items_right();
+    test_items_crowded();
+    test_items_electron();
+    test_item_equal();
     test_fields();
     test_busy();
     test_rate();

@@ -155,6 +155,62 @@ typedef struct
 void bbc_status_cells(const bbc_status_view_t *view,
                       bbc_status_cells_t *cells);
 
+/* The bar as items placed in font cells, the form the drawer takes. An LED
+ * item is a lamp two cells wide, a gap, then its legend; a text item is its
+ * legend alone; a stick item is its legend and a gap and a four cell
+ * picture of the directions and the fire button. */
+typedef enum
+{
+    BBC_ITEM_LED = 0,
+    BBC_ITEM_TEXT,
+    BBC_ITEM_STICK
+} bbc_status_kind_t;
+
+typedef enum
+{
+    BBC_LED_OFF = 0,
+    BBC_LED_GREEN,
+    BBC_LED_RED,
+    BBC_LED_AMBER,
+    BBC_LED_COUNT
+} bbc_status_led_t;
+
+#define BBC_ITEM_TEXT_MAX 16u
+#define BBC_ITEM_LED_CELLS 2u
+#define BBC_ITEM_STICK_CELLS 4u
+#define BBC_ITEM_GAP 2u
+#define BBC_STATUS_ITEMS 24u
+
+typedef struct
+{
+    uint8_t kind;  /* bbc_status_kind_t */
+    uint8_t led;   /* bbc_status_led_t, for an LED item */
+    uint8_t attr;  /* BBC_STATUS_ATTR_* of the legend */
+    uint8_t stick; /* BBC_STATUS_JOY_* bits, for a stick item */
+    uint16_t x;    /* first cell */
+    uint16_t w;    /* cells */
+    char text[BBC_ITEM_TEXT_MAX];
+} bbc_status_item_t;
+
+typedef struct
+{
+    unsigned count;
+    bbc_status_item_t item[BBC_STATUS_ITEMS];
+} bbc_status_items_t;
+
+/* Lay out the bar for a width in cells. The machine's items run from the
+ * left edge and speed and remote state from the right, each group one cell
+ * in. When the two cannot both fit, the least useful item goes first: the
+ * speed and frame rate stay longest, then a debugger hold and the power
+ * light, and the joystick and Tube lights go before the rest. Items the
+ * machine does not have are left out. */
+void bbc_status_items(const bbc_status_view_t *view, unsigned width_cells,
+                      bbc_status_items_t *out);
+
+/* Whether two items draw the same. */
+int bbc_status_item_equal(const bbc_status_item_t *a,
+                          const bbc_status_item_t *b);
+
 int bbc_status_cells_equal(const bbc_status_cells_t *a,
                            const bbc_status_cells_t *b);
 
