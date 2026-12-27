@@ -351,6 +351,33 @@
           "description": "Screen view refresh rate in pictures per second. Each picture is an uncompressed PNG sent over the control port."
         }
       }
-    }
+    },
+    "languages": [
+      {
+        "id": "bbcbasic",
+        "aliases": [
+          "BBC BASIC",
+          "bbcbasic"
+        ],
+        "extensions": [
+          ".bas",
+          ".bbc"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "bbcbasic",
+        "scopeName": "source.bbcbasic",
+        "path": "./syntaxes/bbcbasic.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "bbcbasic",
+        "path": "./snippets/bbcbasic.json"
+      }
+    ]
   }
 }

@@ -1,0 +1,52 @@
+{
+  "FOR loop": {
+    "prefix": "for",
+    "body": [
+      "FOR ${1:I%} = ${2:0} TO ${3:10}",
+      "  $0",
+      "NEXT"
+    ],
+    "description": "FOR ... NEXT"
+  },
+  "REPEAT loop": {
+    "prefix": "repeat",
+    "body": [
+      "REPEAT",
+      "  $0",
+      "UNTIL ${1:FALSE}"
+    ],
+    "description": "REPEAT ... UNTIL"
+  },
+  "Procedure": {
+    "prefix": "def",
+    "body": [
+      "DEF PROC${1:name}",
+      "$0",
+      "ENDPROC"
+    ],
+    "description": "DEF PROC"
+  },
+  "Function": {
+    "prefix": "deffn",
+    "body": [
+      "DEF FN${1:name}",
+      "<=${0:0}"
+    ],
+    "description": "DEF FN"
+  },
+  "Assembler pass": {
+    "prefix": "asm",
+    "body": [
+      "DIM code% ${1:256}",
+      "FOR pass% = 0 TO 2 STEP 2",
+      "  P% = code%",
+      "  [OPT pass%",
+      "  .start",
+      "  $0",
+      "  RTS",
+      "  ]",
+      "NEXT"
+    ],
+    "description": "Two-pass assembler skeleton"
+  }
+}

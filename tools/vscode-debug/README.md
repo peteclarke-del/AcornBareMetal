@@ -131,6 +131,15 @@ Held keys are released when the panel loses focus. Acorn: Copy screen text puts 
 `screen text` characters on the clipboard, and Acorn: Save screenshot writes a
 PNG. These need a target that reports the `screen` capability.
 
+## BBC BASIC
+
+Files ending `.bas` or `.bbc` open as BBC BASIC, with highlighting for
+keywords (matched anywhere, as the BASIC tokeniser does), line numbers,
+strings, `REM`, `DATA`, star commands, `&` hex, `PROC` and `FN` names and
+assembler blocks between `[` and `]` (mnemonics for the 6502 and 65C02,
+labels, `OPT`, `EQU`, `\` comments), plus snippets for loops, `DEF` and a
+two-pass assembler skeleton.
+
 ## Commands
 
 All commands connect to the host in the `acornPi.host` and `acornPi.port`
