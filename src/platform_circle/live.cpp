@@ -799,6 +799,8 @@ static bbc_circle_file_t *s_tape_wav;
 #define TAPE_SAVE_TRIES 3u
 
 static int load_tape(const char *path, char *err, size_t cap);
+static int tape_apply(const uint8_t *file, size_t size, const char *path, char *err,
+                      size_t cap);
 
 static bool is_wav_path(const char *path)
 {
@@ -808,50 +810,133 @@ static bool is_wav_path(const char *path)
            (path[n - 2] | 0x20) == 'a' && (path[n - 1] | 0x20) == 'v';
 }
 
+/* One save of the tape's output: the file is read, joined with the output and
+ * written on core 3, then the joined data goes into the machine. */
+enum { TJ_OK, TJ_READONLY, TJ_UNREADABLE, TJ_NOT_UEF, TJ_CANNOT, TJ_WRITE };
+
+struct tape_job {
+    char path[BBC_CONFIG_PATH_MAX];
+    uint8_t *chunks;
+    size_t chunks_len;
+    uint8_t *joined;
+    size_t joined_len;
+    int result;
+};
+
+static tape_job *s_tape_job; /* in flight, or kept for a retry */
+static int s_tape_inflight;
+
+static void tape_job_free(tape_job *j)
+{
+    free(j->chunks);
+    free(j->joined);
+    free(j);
+}
+
+/* Core 3, or core 0 with no worker. */
+static int tape_job_run(void *ctx, char *why)
+{
+    tape_job *j = static_cast<tape_job *>(ctx);
+    uint8_t *file;
+    size_t size = 0;
+    int status;
+
+    if (bbc_circle_file_is_readonly(j->path)) {
+        j->result = TJ_READONLY;
+        return -1;
+    }
+    file = bbc_circle_read_file(j->path, &size);
+    if (file == nullptr) {
+        j->result = TJ_UNREADABLE;
+        return -1;
+    }
+    status = tape_file_append(file, size, j->chunks, j->chunks_len, &j->joined,
+                              &j->joined_len);
+    free(file);
+    if (status != TAPE_FILE_OK) {
+        j->result = status == TAPE_FILE_NOT_UEF ? TJ_NOT_UEF : TJ_CANNOT;
+        return -1;
+    }
+    if (bbc_circle_replace_file(j->path, j->joined, j->joined_len) != 0) {
+        bbc_snprintf(why, CARD_WHY_MAX, "%s", bbc_circle_card_error());
+        free(j->joined);
+        j->joined = nullptr;
+        j->result = TJ_WRITE;
+        return -1;
+    }
+    j->result = TJ_OK;
+    return 0;
+}
+
+/* Core 0. A failed write is kept and tried again later, up to
+ * TAPE_SAVE_TRIES times; any other failure drops the output. */
+static void tape_job_done(void *user, int ok, const char *why)
+{
+    tape_job *j = static_cast<tape_job *>(user);
+    char err[BBC_MENU_COLS + 1];
+
+    s_tape_inflight = 0;
+    switch (j->result) {
+    case TJ_OK:
+        log_notice(BBC_NOTICE_DISC, "live: tape %s saved", j->path);
+        if (s_machine != nullptr && strcmp(j->path, s_config.tape) == 0) {
+            (void)tape_apply(j->joined, j->joined_len, j->path, err, sizeof(err));
+        }
+        break;
+    case TJ_READONLY:
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s is read-only, output dropped", j->path);
+        break;
+    case TJ_UNREADABLE:
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s not readable, output dropped", j->path);
+        break;
+    case TJ_NOT_UEF:
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s is not a UEF, output dropped", j->path);
+        break;
+    case TJ_CANNOT:
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s cannot take the output", j->path);
+        break;
+    default:
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s not saved: %s", j->path, ok ? "" : why);
+        if (++s_tape_failed < TAPE_SAVE_TRIES) {
+            s_tape_quiet = WRITE_BACK_FIELDS;
+            return;
+        }
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s output dropped", j->path);
+        break;
+    }
+    s_tape_failed = 0;
+    s_tape_job = nullptr;
+    tape_job_free(j);
+}
+
+static void tape_job_submit(tape_job *j)
+{
+    s_tape_job = j;
+    s_tape_inflight = 1;
+    (void)card_queue_put_job(&s_cq, j->path, tape_job_run, j, tape_job_done, j);
+}
+
 static void save_tape(const uint8_t *chunks, size_t chunks_len)
 {
     const char *path = s_config.tape;
-    size_t size = 0;
-    uint8_t *file = nullptr;
-    uint8_t *joined = nullptr;
-    size_t joined_len = 0;
-    char err[BBC_MENU_COLS + 1];
-    int status;
+    tape_job *j;
 
     if (path[0] == '\0') {
         log_notice(BBC_NOTICE_ERROR, "live: tape output dropped, no tape in");
     } else if (is_wav_path(path)) {
         log_notice(BBC_NOTICE_ERROR, "live: tape %s is a recording, output dropped", path);
-    } else if (bbc_circle_file_is_readonly(path)) {
-        log_notice(BBC_NOTICE_ERROR, "live: tape %s is read-only, output dropped", path);
-    } else if ((file = bbc_circle_read_file(path, &size)) == nullptr) {
-        log_notice(BBC_NOTICE_ERROR, "live: tape %s not readable, output dropped", path);
+    } else if ((j = static_cast<tape_job *>(calloc(1, sizeof(*j)))) == nullptr ||
+               (j->chunks = static_cast<uint8_t *>(malloc(chunks_len))) == nullptr) {
+        log_notice(BBC_NOTICE_ERROR, "live: tape %s output dropped, no memory", path);
+        free(j);
     } else {
-        status = tape_file_append(file, size, chunks, chunks_len, &joined,
-                                  &joined_len);
-        if (status == TAPE_FILE_NOT_UEF) {
-            log_notice(BBC_NOTICE_ERROR, "live: tape %s is not a UEF, output dropped", path);
-        } else if (status != TAPE_FILE_OK) {
-            log_notice(BBC_NOTICE_ERROR, "live: tape %s cannot take the output", path);
-        } else if (bbc_circle_replace_file(path, joined, joined_len) != 0) {
-            log_notice(BBC_NOTICE_ERROR, "live: tape %s not saved: %s", path,
-                       bbc_circle_card_error());
-            if (++s_tape_failed < TAPE_SAVE_TRIES) {
-                /* Keep the output and try again later. */
-                s_tape_quiet = WRITE_BACK_FIELDS;
-                free(file);
-                free(joined);
-                return;
-            }
-            log_notice(BBC_NOTICE_ERROR, "live: tape %s output dropped", path);
-        } else {
-            log_notice(BBC_NOTICE_DISC, "live: tape %s saved", path);
-            (void)load_tape(path, err, sizeof(err));
-        }
+        memcpy(j->chunks, chunks, chunks_len);
+        j->chunks_len = chunks_len;
+        memcpy(j->path, path, strlen(path) + 1u);
+        acorn_machine_tape_saved_done(s_machine);
+        tape_job_submit(j);
+        return;
     }
-    free(file);
-    free(joined);
-    s_tape_failed = 0;
     acorn_machine_tape_saved_done(s_machine);
 }
 
@@ -897,6 +982,13 @@ static void write_back_tape(void)
     size_t len = 0;
     const uint8_t *chunks;
 
+    if (s_tape_job != nullptr) {
+        /* New output waits for the one being saved, or retried. */
+        if (!s_tape_inflight && s_tape_quiet != 0u && --s_tape_quiet == 0u) {
+            tape_job_submit(s_tape_job);
+        }
+        return;
+    }
     if (s_machine == nullptr) {
         return;
     }
@@ -1674,6 +1766,26 @@ static tape_src_t *open_wav_tape(const char *path, bbc_circle_file_t **file,
 
 /* Put the cassette image in the tape deck, wound to its start, or take the
  * tape out if the path is empty. Returns 0, or -1 with the problem in err. */
+/* Put tape file data into the machine. */
+static int tape_apply(const uint8_t *file, size_t size, const char *path, char *err,
+                      size_t cap)
+{
+    char why[48] = "Cannot use the tape";
+
+    if (acorn_machine_load_tape(s_machine, file, size, why, sizeof(why)) != 0) {
+        bbc_snprintf(err, cap, "%s: %s", why, path);
+        return -1;
+    }
+    if (s_tape_wav != nullptr) {
+        bbc_circle_file_close(s_tape_wav);
+        s_tape_wav = nullptr;
+    }
+    for (unsigned i = 0, id; acorn_machine_tape_note(s_machine, i, &id); i++) {
+        log_notice(BBC_NOTICE_DISC, "live: tape chunk &%04X skipped", id);
+    }
+    return 0;
+}
+
 static int load_tape(const char *path, char *err, size_t cap)
 {
     static const uint8_t empty[1] = {0};
@@ -1707,21 +1819,9 @@ static int load_tape(const char *path, char *err, size_t cap)
             return -1;
         }
     }
-    result = acorn_machine_load_tape(s_machine, file != nullptr ? file : empty,
-                                     size, why, sizeof(why));
+    result = tape_apply(file != nullptr ? file : empty, size, path, err, cap);
     free(file);
-    if (result != 0) {
-        bbc_snprintf(err, cap, "%s: %s", why, path);
-        return -1;
-    }
-    if (s_tape_wav != nullptr) {
-        bbc_circle_file_close(s_tape_wav);
-        s_tape_wav = nullptr;
-    }
-    for (unsigned i = 0, id; acorn_machine_tape_note(s_machine, i, &id); i++) {
-        log_notice(BBC_NOTICE_DISC, "live: tape chunk &%04X skipped", id);
-    }
-    return 0;
+    return result;
 }
 
 /* load_tape for the start and for apply, which also list a failure. */

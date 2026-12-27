@@ -1136,9 +1136,11 @@ writes of that file. With no worker the write runs inline. Restarting the
 board waits up to ten seconds for the queue to empty. FatFs is guarded by a
 lock held by one core at a time, so core 0 reads and core 3 writes cannot
 overlap. The log (`ACORN.LOG`), the disc images, the battery-backed RAM and
-the ROM index are saved this way; an eject, a reset and a control port file
-operation on a mounted image wait for their image to reach the card, and
-refuse if it cannot.
+the ROM index are saved this way, and so is the tape's output: a job on core 3
+reads the tape file, joins the output to it and writes it back, and core 0
+loads the joined data without reading the file again. An eject, a reset and a
+control port file operation on a mounted image wait for their image to reach
+the card, and refuse if it cannot.
 
 ### 7.5 Frame and audio pacing
 
