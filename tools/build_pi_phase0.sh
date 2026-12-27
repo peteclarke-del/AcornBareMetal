@@ -157,6 +157,7 @@ OBJS := \\
 	src/frontend/bbc_fps.o \\
 	src/frontend/bbc_scale.o \\
 	src/frontend/bbc_notice.o \\
+	src/frontend/card_queue.o \\
 	src/frontend/bbc_problems.o \\
 	src/frontend/bbc_report.o \\
 	src/frontend/bbc_netwatch.o \\

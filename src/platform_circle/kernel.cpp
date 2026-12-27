@@ -514,19 +514,21 @@ extern "C" void bbc_circle_log_note(const char *line)
     log_append("\n", 1u);
 }
 
-extern "C" void bbc_circle_save_log(const char *path, const char *status)
+extern "C" size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *status)
 {
-    static char out[sizeof(s_log_text) + 160];
     int tail;
 
     log_drain();
+    if (cap < sizeof(s_log_text)) {
+        return 0;
+    }
     memcpy(out, s_log_text, s_log_used);
-    tail = bbc_snprintf(out + s_log_used, sizeof(out) - s_log_used,
-                        "now: %s\n", status != nullptr ? status : "");
+    tail = bbc_snprintf(out + s_log_used, cap - s_log_used, "now: %s\n",
+                        status != nullptr ? status : "");
     if (tail < 0) {
         tail = 0;
     }
-    (void)bbc_circle_replace_file(path, out, s_log_used + (size_t)tail);
+    return s_log_used + (size_t)tail;
 }
 
 extern "C" void bbc_circle_write(const char *text, size_t len)

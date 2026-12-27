@@ -1124,6 +1124,19 @@ an emulated bus time. Core 0 raises the controller interrupt when the
 emulated operation time expires. This keeps disc latency plausible and keeps
 core 0 deterministic even if the SD card stalls.
 
+Card writes made while a machine runs go through an ordered queue
+(`src/frontend/card_queue.c`). Core 0 hands over a copy of the data and
+carries on; the core 3 worker runs the writes one at a time in the order they
+were queued, ahead of the MMC card's job, and core 0 collects each result
+once a field and calls the completion callback, so notices and problems are
+raised on core 0 only. A queued write that has not started is replaced by a
+newer write of the same file. Eight writes can wait; when the ring is full or
+the copy cannot be allocated, the write runs on core 0 after the earlier
+writes of that file. With no worker the write runs inline. Restarting the
+board waits up to ten seconds for the queue to empty. FatFs is guarded by a
+lock held by one core at a time, so core 0 reads and core 3 writes cannot
+overlap. The log (`ACORN.LOG`) is saved this way.
+
 ### 7.5 Frame and audio pacing
 
 - The tick source is a free-running Pi system timer. Frame starts are scheduled

@@ -35,6 +35,7 @@ extern "C" {
 #include "bbc_pckbd.h"
 #include "bbc_keymap.h"
 #include "bbc_menu.h"
+#include "card_queue.h"
 #include "bbc_wifi.h"
 #include "elk_keys.h"
 #include "bbc_machine.h"
@@ -1123,6 +1124,41 @@ static int mmb_run_job(void)
     return 0;
 }
 
+/* Card writes made while a machine runs go to core 3 through this queue. */
+#define CARD_DRAIN_US 10000000u
+
+static card_queue_t s_cq;
+
+static int card_io_replace(void *, const char *path, const void *data, size_t len)
+{
+    return bbc_circle_replace_file(path, data, len);
+}
+
+static int card_io_make_dir(void *, const char *path)
+{
+    return bbc_circle_make_dir(path);
+}
+
+static const char *card_io_error(void *)
+{
+    return bbc_circle_card_error();
+}
+
+static void card_io_wake(void *)
+{
+    bbc_circle_wake_core(3u);
+}
+
+static uint64_t card_io_now(void *)
+{
+    return now_us();
+}
+
+static void card_io_yield(void *)
+{
+    CScheduler::Get()->Yield();
+}
+
 /* Core 3. */
 static int mmb_worker(void)
 {
@@ -1135,6 +1171,14 @@ static int mmb_worker(void)
     ok = mmb_run_job() == 0;
     __atomic_store_n(&s_job.state, ok ? JOB_OK : JOB_FAILED, __ATOMIC_RELEASE);
     return 1;
+}
+
+/* Core 3: the queued card writes, then the MMC card's job. */
+static int card_worker(void)
+{
+    int did = card_queue_worker(&s_cq);
+
+    return mmb_worker() | did;
 }
 
 /* What the card row of the menu says about the card. */
@@ -2140,13 +2184,19 @@ static void menu_status(const char *text)
     log_notice(BBC_NOTICE_MENU, "menu: %s", text);
 }
 
-/* Circle's log and the notices, with the network state, to ACORN.LOG. */
+/* Circle's log and the notices, with the network state, to ACORN.LOG. The
+ * write runs on core 3, so a save does not make a field late. */
 static void save_log(void)
 {
+    static char text[BBC_CIRCLE_LOG_MAX];
     char state[96];
+    size_t len;
 
     bbc_remote_describe(state, sizeof(state));
-    bbc_circle_save_log("ACORN.LOG", state);
+    len = bbc_circle_log_snapshot(text, sizeof(text), state);
+    if (len != 0) {
+        (void)card_queue_put(&s_cq, "ACORN.LOG", text, len, 0, nullptr, nullptr);
+    }
 }
 
 /* Restart the board for the control port: every pending write and the log
@@ -2160,6 +2210,9 @@ static void restart_board(void)
     (void)flush_nvram();
     bbc_circle_log_note("control: restarting the board");
     save_log();
+    if (card_queue_drain(&s_cq, CARD_DRAIN_US) != 0) {
+        log_notice(BBC_NOTICE_MACHINE, "restart: card writes did not finish");
+    }
     reboot();
 }
 
@@ -4438,8 +4491,14 @@ void bbc_live_run(const bbc_live_devices &dev)
     int have_file;
 
     s_serial = dev.serial;
-    s_mmb_async = bbc_circle_add_worker(mmb_worker) == 0;
-    log_notice(BBC_NOTICE_MACHINE, "live: MMC card access on core %s", s_mmb_async ? "3" : "0");
+    s_mmb_async = bbc_circle_add_worker(card_worker) == 0;
+    {
+        card_io_t io = {card_io_replace, card_io_make_dir, card_io_error, card_io_wake,
+                        card_io_now, card_io_yield, nullptr};
+
+        card_queue_init(&s_cq, &io, s_mmb_async);
+    }
+    log_notice(BBC_NOTICE_MACHINE, "live: card access on core %s", s_mmb_async ? "3" : "0");
     log_notice(BBC_NOTICE_NETWORK, "%s", bbc_wifi_driver_line());
     bbc_canvas_palette(s_canvas_palette);
     bbc_boot_status("Reading settings");
@@ -4546,6 +4605,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         resynced = 0;
         machine_ran = 0;
 
+        card_queue_poll(&s_cq);
         write_back_mmb();
         if (log_fields <= LOG_SAVE_SECOND && (++log_fields == LOG_SAVE_FIRST ||
                                               log_fields == LOG_SAVE_SECOND) &&

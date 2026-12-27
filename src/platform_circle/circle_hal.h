@@ -123,10 +123,12 @@ int bbc_circle_file_is_readonly(const char *path);
  * data. */
 uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
 
-/* Write Circle's log so far to a file, then a "now:" line with status. */
-void bbc_circle_save_log(const char *path, const char *status);
-/* Add a line to the text bbc_circle_save_log writes, after what Circle has
- * logged so far. */
+/* Circle's log so far, then a "now:" line with status, as the text of the log
+ * file. out holds at least BBC_CIRCLE_LOG_MAX bytes. Returns the length, 0 if
+ * out is too small. */
+#define BBC_CIRCLE_LOG_MAX 0x10100u
+size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *status);
+/* Add a line to the log text, after what Circle has logged so far. */
 void bbc_circle_log_note(const char *line);
 
 /* A notice of a bbc_notice_kind_t: logged and shown as its kind says. */

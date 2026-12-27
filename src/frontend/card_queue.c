@@ -16,7 +16,13 @@ static void run_job(card_queue_t *q, card_entry_t *e)
     e->why[0] = 0;
     if (e->mkdir_first) {
         char dir[CARD_PATH_MAX];
-        const char *slash = strrchr(e->path, '/');
+        const char *slash = NULL;
+
+        for (const char *p = e->path; *p; p++) {
+            if (*p == '/') {
+                slash = p;
+            }
+        }
         if (slash && slash > e->path && q->io.make_dir) {
             size_t n = (size_t)(slash - e->path);
             memcpy(dir, e->path, n);
