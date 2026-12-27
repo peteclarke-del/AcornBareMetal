@@ -589,6 +589,41 @@ static int has_usage(const unsigned char keys[6], unsigned char usage)
     return 0;
 }
 
+/* Card writes made while a machine runs go to core 3 through this queue. */
+#define CARD_DRAIN_US 10000000u
+
+static card_queue_t s_cq;
+
+static int card_io_replace(void *, const char *path, const void *data, size_t len)
+{
+    return bbc_circle_replace_file(path, data, len);
+}
+
+static int card_io_make_dir(void *, const char *path)
+{
+    return bbc_circle_make_dir(path);
+}
+
+static const char *card_io_error(void *)
+{
+    return bbc_circle_card_error();
+}
+
+static void card_io_wake(void *)
+{
+    bbc_circle_wake_core(3u);
+}
+
+static uint64_t card_io_now(void *)
+{
+    return now_us();
+}
+
+static void card_io_yield(void *)
+{
+    CScheduler::Get()->Yield();
+}
+
 /* ---- Battery-backed RAM ---- */
 
 /* The banks are compared with the last copy saved to the card about every
@@ -669,24 +704,38 @@ struct live_disc {
     bbc_disc_layout_t layout;
     int write_protect;
     unsigned quiet;
+    unsigned pending; /* saves queued and not yet reported */
 };
 
 static live_disc s_discs[BBC_CONFIG_DRIVES];
 
-/* A failed save is tried again WRITE_BACK_FIELDS later; the copy in
- * memory is kept until one works. */
-static int save_disc(live_disc *d)
+/* The card queue reported a save. A failed one is tried again
+ * WRITE_BACK_FIELDS later; the copy in memory is kept until one works. */
+static void disc_saved(void *user, int ok, const char *why)
 {
-    int ok = bbc_circle_replace_file(d->path, d->data, d->size) == 0;
+    live_disc *d = static_cast<live_disc *>(user);
 
-    d->quiet = ok ? 0u : WRITE_BACK_FIELDS;
+    if (d->pending != 0u) {
+        d->pending--;
+    }
+    if (ok == CARD_SUPERSEDED) {
+        return;
+    }
     if (ok) {
         log_notice(BBC_NOTICE_DISC, "live: %s saved", d->path);
     } else {
-        log_notice(BBC_NOTICE_ERROR, "live: %s not saved: %s", d->path,
-                   bbc_circle_card_error());
+        d->quiet = WRITE_BACK_FIELDS;
+        log_notice(BBC_NOTICE_ERROR, "live: %s not saved: %s", d->path, why);
     }
-    return ok;
+}
+
+/* Hand the image to the card queue. Writes that arrive after this call set
+ * quiet again. */
+static void save_disc(live_disc *d)
+{
+    d->quiet = 0u;
+    d->pending++;
+    (void)card_queue_put(&s_cq, d->path, d->data, d->size, 0, disc_saved, d);
 }
 
 static void write_back_discs(void)
@@ -705,8 +754,8 @@ static void write_back_discs(void)
     }
 }
 
-/* Save any writes now, as before an eject or a new machine. 0 if the file
- * on the card is up to date. */
+/* Save any writes now and wait for the card, as before an eject or a new
+ * machine. 0 if the file on the card is up to date. */
 static int flush_disc(int drive)
 {
     live_disc *d = &s_discs[drive];
@@ -717,7 +766,13 @@ static int flush_disc(int drive)
     if (s_machine != nullptr && acorn_machine_take_disc_dirty(s_machine, drive)) {
         d->quiet = 1u;
     }
-    return d->quiet == 0u || save_disc(d) ? 0 : -1;
+    if (d->quiet != 0u) {
+        save_disc(d);
+    }
+    if (d->pending != 0u) {
+        (void)card_queue_drain(&s_cq, CARD_DRAIN_US);
+    }
+    return d->quiet == 0u && d->pending == 0u ? 0 : -1;
 }
 
 /* Output to the cassette port goes to the end of the inserted tape once the
@@ -1122,41 +1177,6 @@ static int mmb_run_job(void)
         }
     }
     return 0;
-}
-
-/* Card writes made while a machine runs go to core 3 through this queue. */
-#define CARD_DRAIN_US 10000000u
-
-static card_queue_t s_cq;
-
-static int card_io_replace(void *, const char *path, const void *data, size_t len)
-{
-    return bbc_circle_replace_file(path, data, len);
-}
-
-static int card_io_make_dir(void *, const char *path)
-{
-    return bbc_circle_make_dir(path);
-}
-
-static const char *card_io_error(void *)
-{
-    return bbc_circle_card_error();
-}
-
-static void card_io_wake(void *)
-{
-    bbc_circle_wake_core(3u);
-}
-
-static uint64_t card_io_now(void *)
-{
-    return now_us();
-}
-
-static void card_io_yield(void *)
-{
-    CScheduler::Get()->Yield();
 }
 
 /* Core 3. */
