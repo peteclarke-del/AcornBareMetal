@@ -34,39 +34,60 @@ def dfs_title(image: bytes) -> str:
 
 def dfs_disc(title: str,
              files: list[tuple[str, int, int, bytes]] | None = None,
-             boot: int = 0) -> bytes:
+             boot: int = 0, cycle: int = 0) -> bytes:
     """A DFS disc of 80 tracks holding the given files, each (name, load,
     execute, data) with a name like "$.HELLO", and boot option boot (0 to 3).
-    Data starts at sector 2."""
+    Files are saved in the order given from sector 2 up. The catalogue lists
+    them as Acorn DFS does, the highest start sector first, so the last file
+    saved is entry 1. cycle is the catalogue cycle number (0 to 99, held as
+    BCD). A name longer than 7 characters, a title longer than 12 or a
+    duplicate name (compared without case, as DFS does) raises ValueError."""
     sectors = 80 * 10
     image = bytearray(DISC_SIZE)
-    name = title.encode("ascii")[:12].ljust(12, b"\0")
+    if len(title) > 12:
+        raise ValueError(f"title {title!r} is longer than 12 characters")
+    name = title.encode("ascii").ljust(12, b"\0")
     image[0:8] = name[:8]
     image[256:260] = name[8:12]
     files = files or []
     if len(files) > 31:
         raise ValueError("a DFS catalogue holds 31 files")
-    image[256 + 5] = len(files) * 8
+    if not 0 <= cycle <= 99:
+        raise ValueError("the cycle number is 0 to 99")
+    seen: dict[str, str] = {}
+    entries = []
     next_sector = 2
-    for index, (path, load, execute, data) in enumerate(files):
+    for path, load, execute, data in files:
         directory, _, leaf = path.rpartition(".")
-        slot = 8 + index * 8
-        image[slot:slot + 7] = leaf.encode("ascii")[:7].ljust(7, b" ")
-        image[slot + 7] = ord(directory or "$")
+        if not 1 <= len(leaf) <= 7:
+            raise ValueError(f"{path}: a DFS name is 1 to 7 characters")
+        key = ((directory or "$") + "." + leaf).upper()
+        if key in seen:
+            raise ValueError(f"duplicate file name {path} (also {seen[key]})")
+        seen[key] = path
         size = len(data)
         count = (size + 255) // 256
         if next_sector + count > sectors:
             raise ValueError("disc full")
+        entries.append((directory or "$", leaf, load, execute, size,
+                        next_sector))
+        image[next_sector * 256:next_sector * 256 + size] = data
+        next_sector += count
+    image[256 + 4] = ((cycle // 10) << 4) | (cycle % 10)
+    image[256 + 5] = len(entries) * 8
+    for index, (directory, leaf, load, execute, size, start) in enumerate(
+            reversed(entries)):
+        slot = 8 + index * 8
+        image[slot:slot + 7] = leaf.encode("ascii").ljust(7, b" ")
+        image[slot + 7] = ord(directory)
         image[256 + slot:256 + slot + 2] = (load & 0xFFFF).to_bytes(2, "little")
         image[256 + slot + 2:256 + slot + 4] = (
             (execute & 0xFFFF).to_bytes(2, "little"))
         image[256 + slot + 4:256 + slot + 6] = size.to_bytes(3, "little")[:2]
         image[256 + slot + 6] = (
             (((execute >> 16) & 3) << 6) | ((size >> 16) & 3) << 4
-            | (((load >> 16) & 3) << 2) | ((next_sector >> 8) & 3))
-        image[256 + slot + 7] = next_sector & 0xFF
-        image[next_sector * 256:next_sector * 256 + size] = data
-        next_sector += count
+            | (((load >> 16) & 3) << 2) | ((start >> 8) & 3))
+        image[256 + slot + 7] = start & 0xFF
     image[256 + 6] = ((sectors >> 8) & 3) | ((boot & 3) << 4)
     image[256 + 7] = sectors & 0xFF
     return bytes(image)

@@ -47,8 +47,8 @@ class MakeSsdTests(unittest.TestCase):
         self.assertEqual(image[:4], b"Demo")
         self.assertEqual(image[256 + 6] >> 4 & 3, 3)
         cat = catalogue(image)
-        self.assertEqual(cat[0], ("$.DATA", 0x1900, 0x1900, 10, 2))
-        self.assertEqual(cat[1], ("$.MAIN", 0xFF2000 & 0x3FFFF, 0xFF2010 & 0x3FFFF, 300, 3))
+        self.assertEqual(cat[1], ("$.DATA", 0x1900, 0x1900, 10, 2))
+        self.assertEqual(cat[0], ("$.MAIN", 0xFF2000 & 0x3FFFF, 0xFF2010 & 0x3FFFF, 300, 3))
         self.assertEqual(image[3 * 256:3 * 256 + 2], b"\x01\x01")
 
     def test_directory_letter(self) -> None:

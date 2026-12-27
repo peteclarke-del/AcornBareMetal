@@ -48,6 +48,54 @@ class BuildMmbTests(unittest.TestCase):
         self.assertEqual((info[6] >> 2) & 3, 3)
         self.assertEqual(disc[2 * 256:2 * 256 + 513], b"y" * 513)
 
+    @staticmethod
+    def parse(image: bytes) -> dict:
+        """An independent DFS catalogue reader: entries as listed, the
+        title, cycle number (decoded from BCD), boot option and size."""
+        names, cat = image[0:8] + image[256:260], image[256:]
+        entries = []
+        for i in range(cat[5] // 8):
+            n, e = image[8 + 8 * i:16 + 8 * i], cat[8 + 8 * i:16 + 8 * i]
+            entries.append((chr(n[7]) + "." + n[:7].decode().rstrip(),
+                            e[0] | e[1] << 8 | (e[6] >> 2 & 3) << 16,
+                            e[4] | e[5] << 8 | (e[6] >> 4 & 3) << 16,
+                            e[7] | (e[6] & 3) << 8))
+        return {"title": names.rstrip(b"\0 ").decode(),
+                "cycle": (cat[4] >> 4) * 10 + (cat[4] & 15),
+                "boot": cat[6] >> 4 & 3,
+                "sectors": cat[7] | (cat[6] & 3) << 8, "entries": entries}
+
+    def test_catalogue_lists_highest_sector_first(self) -> None:
+        disc = make_mmb.dfs_disc("ORDER", [
+            ("$.FIRST", 0x1900, 0x1900, b"a" * 300),
+            ("W.SECOND", 0x2000, 0x2000, b"b" * 10),
+            ("$.THIRD", 0x3000, 0x3000, b"c" * 256)], boot=3, cycle=12)
+        cat = self.parse(disc)
+        self.assertEqual([e[0] for e in cat["entries"]],
+                         ["$.THIRD", "W.SECOND", "$.FIRST"])
+        self.assertEqual([e[3] for e in cat["entries"]], [5, 4, 2])
+        self.assertEqual(cat["boot"], 3)
+        self.assertEqual(cat["cycle"], 12)
+        self.assertEqual(disc[256 + 4], 0x12)
+        self.assertEqual(cat["sectors"], 800)
+        self.assertEqual(cat["title"], "ORDER")
+        self.assertEqual(disc[5 * 256:6 * 256], b"c" * 256)
+
+    def test_duplicate_names_are_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "duplicate file name \\$.hello"):
+            make_mmb.dfs_disc("D", [("$.HELLO", 0, 0, b""),
+                                    ("$.hello", 0, 0, b"")])
+        make_mmb.dfs_disc("D", [("$.HELLO", 0, 0, b""),
+                                ("W.HELLO", 0, 0, b"")])
+
+    def test_long_names_and_titles_are_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "1 to 7 characters"):
+            make_mmb.dfs_disc("D", [("$.EIGHTCHR", 0, 0, b"")])
+        with self.assertRaisesRegex(ValueError, "12 characters"):
+            make_mmb.dfs_disc("THIRTEEN CHRS")
+        with self.assertRaisesRegex(ValueError, "0 to 99"):
+            make_mmb.dfs_disc("D", cycle=100)
+
     def test_rejects_bad_sizes(self) -> None:
         with self.assertRaises(ValueError):
             make_mmb.build_mmb([])
