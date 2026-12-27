@@ -127,6 +127,27 @@ class MakeSsdTests(unittest.TestCase):
             out = subprocess.run([str(exe), str(image)], capture_output=True, text=True).stdout.strip()
             self.assertEqual(out, str(expect), boot)
 
+    def test_long_title_is_refused_and_folder_name_is_cut(self) -> None:
+        d = self.folder() / "a_very_long_folder_name"
+        d.mkdir()
+        (d / "A").write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "12 characters"):
+            make_ssd.build(d, "THIRTEEN CHRS")
+        out = d.parent / "o.ssd"
+        r = subprocess.run([sys.executable, str(TOOL), str(d), str(out), "--title", "THIRTEEN CHRS"],
+                           capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr.startswith("make_ssd: ")), (1, True))
+        r = subprocess.run([sys.executable, str(TOOL), str(d), str(out)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(out.read_bytes()[:8], b"a_very_l")
+
+    def test_two_letter_directory_is_reported(self) -> None:
+        d = self.folder()
+        (d / "X").write_bytes(b"abc")
+        (d / "X.inf").write_text("$.AB.X 0 0\n")
+        r = subprocess.run([sys.executable, str(TOOL), str(d), str(d / "o.ssd")], capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr.startswith("make_ssd: ")), (1, True), r.stderr)
+
     def test_command_line(self) -> None:
         d = self.folder()
         (d / "HELLO").write_bytes(b"hi")

@@ -63,7 +63,7 @@ def build(folder: pathlib.Path, title: str, boot: str | None = None, cycle: int 
     files = collect(folder)
     if boot is None:
         boot = "exec" if any(f[0].upper() == "$.!BOOT" for f in files) else "none"
-    return make_mmb.dfs_disc(title[:12], files, BOOT_OPTIONS[boot], cycle)
+    return make_mmb.dfs_disc(title, files, BOOT_OPTIONS[boot], cycle)
 
 
 def main(argv: list[str]) -> int:
@@ -76,7 +76,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--cycle", type=int, default=0, help="catalogue cycle number, 0 to 99")
     args = parser.parse_args(argv)
     try:
-        image = build(args.folder, args.title or args.folder.resolve().name, args.boot, args.cycle)
+        # An explicit title is checked; the folder name is cut to fit.
+        image = build(args.folder, args.title or args.folder.resolve().name[:12], args.boot, args.cycle)
     except (OSError, ValueError) as error:
         print(f"make_ssd: {error}", file=sys.stderr)
         return 1

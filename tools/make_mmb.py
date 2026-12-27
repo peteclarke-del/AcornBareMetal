@@ -46,6 +46,8 @@ def dfs_disc(title: str,
     image = bytearray(DISC_SIZE)
     if len(title) > 12:
         raise ValueError(f"title {title!r} is longer than 12 characters")
+    if not title.isascii():
+        raise ValueError(f"title {title!r} is not ASCII")
     name = title.encode("ascii").ljust(12, b"\0")
     image[0:8] = name[:8]
     image[256:260] = name[8:12]
@@ -59,6 +61,8 @@ def dfs_disc(title: str,
     next_sector = 2
     for path, load, execute, data in files:
         directory, _, leaf = path.rpartition(".")
+        if len(directory) > 1 or not (directory + leaf).isascii():
+            raise ValueError(f"{path}: a DFS name is a one-character directory, a dot and 1 to 7 ASCII characters")
         if not 1 <= len(leaf) <= 7:
             raise ValueError(f"{path}: a DFS name is 1 to 7 characters")
         key = ((directory or "$") + "." + leaf).upper()

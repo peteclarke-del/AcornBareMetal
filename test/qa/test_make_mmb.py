@@ -81,6 +81,26 @@ class BuildMmbTests(unittest.TestCase):
         self.assertEqual(cat["title"], "ORDER")
         self.assertEqual(disc[5 * 256:6 * 256], b"c" * 256)
 
+    def test_catalogue_bytes(self) -> None:
+        image = make_mmb.dfs_disc("TITLE", [("$.A", 0x1900, 0x1900, b"x" * 10),
+                                            ("W.BB", 0x2000, 0x2010, b"y" * 300)],
+                                  boot=2, cycle=7)
+        self.assertEqual(image[0:8], b"TITLE\0\0\0")
+        self.assertEqual(image[8:24], b"BB     W" + b"A      $")
+        self.assertEqual(image[256:260], b"\0\0\0\0")
+        self.assertEqual(image[260:264], bytes([0x07, 16, 0x23, 0x20]))
+        self.assertEqual(image[264:272], bytes([0x00, 0x20, 0x10, 0x20, 0x2C, 0x01, 0x00, 0x03]))
+        self.assertEqual(image[272:280], bytes([0x00, 0x19, 0x00, 0x19, 0x0A, 0x00, 0x00, 0x02]))
+        self.assertEqual(image[2 * 256:2 * 256 + 10], b"x" * 10)
+        self.assertEqual(image[3 * 256:3 * 256 + 300], b"y" * 300)
+
+    def test_bad_names_are_a_value_error(self) -> None:
+        for name in ("AB.X", "$.AB.X", "$.caf\u00e9"):
+            with self.assertRaisesRegex(ValueError, "DFS name"):
+                make_mmb.dfs_disc("D", [(name, 0, 0, b"")])
+        with self.assertRaisesRegex(ValueError, "not ASCII"):
+            make_mmb.dfs_disc("caf\u00e9")
+
     def test_duplicate_names_are_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "duplicate file name \\$.hello"):
             make_mmb.dfs_disc("D", [("$.HELLO", 0, 0, b""),
