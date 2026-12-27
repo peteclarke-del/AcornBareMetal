@@ -107,6 +107,47 @@ static void test_system_port_b(void)
     bbc_machine_destroy(m);
 }
 
+/* ACR bit 1 latches IRB on a CB1 edge from the pins; the system VIA's
+ * pins are the fire buttons (R6522 datasheet, input latching). */
+static void test_system_latching(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+    via6522_t *v = &m->sysvia;
+    joy_stick_t stick;
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->system_rom_active = 1;
+    v->ddrb = 0x0F;
+    v->acr = 0x02;
+    v->pcr = 0x00;
+    memset(&stick, 0, sizeof stick);
+    stick.buttons = JOY_FIRE1;
+    bbc_machine_set_stick(m, 0, &stick);
+    via6522_set_cb1(v, 1);
+    via6522_set_cb1(v, 0);                      /* falling edge: latch */
+    stick.buttons = 0;
+    bbc_machine_set_stick(m, 0, &stick);
+    CHECK((bbc_via_read(m, v, 0, 0) & 0x10u) == 0);   /* latched, not live */
+    v->acr = 0x00;
+    CHECK((bbc_via_read(m, v, 0, 0) & 0x10u) != 0);
+    bbc_machine_destroy(m);
+}
+
+/* PB6 as an input shows the level T2 counts (R6522 datasheet, PB6). */
+static void test_user_pb6(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    CHECK((bbc_via_read(m, &m->uservia, 0, 1) & 0x40u) != 0);
+    bbc_machine_via_pin(m, BBC_VIA_PIN_PB6, 0);
+    CHECK((bbc_via_read(m, &m->uservia, 0, 1) & 0x40u) == 0);
+    m->uservia.ddrb = 0x40;                     /* output: the latch */
+    m->uservia.orb = 0x40;
+    CHECK((bbc_via_read(m, &m->uservia, 0, 1) & 0x40u) != 0);
+    bbc_machine_destroy(m);
+}
+
 /* Seconds since 1970 to the clock; the day clamps to the month. */
 static void test_rtc_unix(void)
 {
@@ -452,6 +493,8 @@ int main(void)
     test_rtc();
     test_rtc_api();
     test_rtc_unix();
+    test_system_latching();
+    test_user_pb6();
     if (failures != 0)
     {
         printf("bbc chip test: %d failure(s)\n", failures);

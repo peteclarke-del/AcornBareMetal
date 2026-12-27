@@ -354,8 +354,13 @@ static void user_port_wires(void *ctx)
 
 /* Nothing drives the clock line while both ends are inputs; a card socket
  * holds it high. */
+static uint8_t system_pins(void *ctx, int port_b);
+
 static void user_port_reset(bbc_machine_t *m)
 {
+    m->sysvia.pins = system_pins;
+    m->sysvia.pins_ctx = m;
+    m->uservia.pb6_in = 1u; /* nothing pulls PB6 low */
     m->uservia.pb1_is_clock = 1;
     m->uservia.wires = user_port_wires;
     m->uservia.wires_ctx = m;
@@ -444,6 +449,7 @@ user_port_b_pins(const bbc_machine_t *m, const via6522_t *v)
               ? (uint8_t)via6522_cb1_level(v)
               : 1u;
     pins = (uint8_t)((pins & ~0x02u) | (uint8_t)(clk << 1));
+    pins &= (uint8_t)(0xBFu | (uint8_t)(v->pb6_in << 6));
     return (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb));
 }
 
@@ -465,17 +471,39 @@ static uint8_t user_port_pins(void *ctx, int port_b)
 /* System VIA IRB: PB0-3 and any other output bit read the latch, the inputs
  * the pins. PB4 and PB5 are the joystick fire buttons; PB6 and PB7 are the
  * speech chip's lines, which float high with none fitted. */
-static uint8_t system_port_b_read(const bbc_machine_t *m, const via6522_t *v)
+static uint8_t system_port_b_pins(const bbc_machine_t *m, const via6522_t *v)
 {
-    uint8_t pins = (uint8_t)~m->fire_pb;
-
     /* Without a system ROM (no-ROM stub mode) the register is a plain latch. */
     if (m->system_rom_active == 0)
     {
-        return via6522_pb7_merge(v, v->orb);
+        return v->orb;
     }
+    return (uint8_t)((v->orb & v->ddrb) | ((uint8_t)~m->fire_pb & (uint8_t)~v->ddrb));
+}
+
+static uint8_t system_port_b_read(const bbc_machine_t *m, const via6522_t *v)
+{
     return via6522_pb7_merge(
-        v, (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb)));
+        v, via6522_port_b_latched(v, system_port_b_pins(m, v)));
+}
+
+/* The levels a CA1 or CB1 edge latches into IRA or IRB. Port A is the slow
+ * bus: the keyboard row, or the RTC's register without clearing its flags. */
+static uint8_t system_pins(void *ctx, int port_b)
+{
+    const bbc_machine_t *m = (const bbc_machine_t *)ctx;
+    const via6522_t *v = &m->sysvia;
+
+    if (port_b != 0)
+    {
+        return system_port_b_pins(m, v);
+    }
+    if (m->system_rom_active == 0 || m->via_latch[3] != 0u)
+    {
+        return v->ora;
+    }
+    return (uint8_t)((v->ora & 0x7Fu) |
+                     (bbc_key_is_down(m, (int)(v->ora & 0x7Fu)) ? 0x80u : 0u));
 }
 
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
@@ -499,7 +527,7 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
     case 0x1:
     case 0xF:
         value = (is_user == 0 && m->system_rom_active != 0)
-                    ? system_slow_read(m, v)
+                    ? via6522_port_a_latched(v, system_slow_read(m, v))
                     : via6522_port_a_latched(v, v->ora);
         if (offset == 0x1u)
         {
