@@ -30,7 +30,7 @@ that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk; delete
 | Dormann interrupt (IRQ, NMI, BRK, overlap) | pass | pass | pass |
 | Dormann 65C02 extended | not run | pass, built without bit instructions | pass |
 | Harte single step, complete set (`cpu-full`): registers, RAM and every bus cycle | pass | pass | pass |
-| Vendored vectors: every undocumented opcode, up to 8 tests each, bus-cycle exact | pass | not yet | not yet |
+| Vendored vectors: every undocumented opcode, bus-cycle exact | pass | pass | not yet |
 | Bus trace of BRK, IRQ and NMI, D and B flags | pass | pass | pass |
 | JMP (ind) at a page end: NMOS wraps in the page, CMOS does not | pass | pass | pass |
 

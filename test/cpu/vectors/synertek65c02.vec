@@ -1,0 +1,157 @@
+# synertek65c02: undocumented opcodes, from SingleStepTests/65x02 (MIT, Tom Harte). Format: tools/cpu/mkvectors.py
+02 f8d3 83 9c f6 4d 66 ; f8d3:2 f8d4:b1 f8d5:6b ; f8d5 83 9c f6 4d 66 ; f8d3:2 f8d4:b1 f8d5:6b ; f8d3:2:r f8d4:b1:r
+02 9096 f8 43 8 43 ad ; 9096:2 9097:66 9098:13 ; 9098 f8 43 8 43 ad ; 9096:2 9097:66 9098:13 ; 9096:2:r 9097:66:r
+03 c623 d5 5e 68 da 2e ; c623:3 c624:48 c625:7a ; c624 d5 5e 68 da 2e ; c623:3 c624:48 c625:7a ; c623:3:r
+03 ae a6 91 d4 c9 e1 ; ae:3 af:ff b0:31 ; af a6 91 d4 c9 e1 ; ae:3 af:ff b0:31 ; ae:3:r
+07 2f7b 32 42 71 5d 2f ; 2f7b:7 2f7c:28 2f7d:a5 28:ba ; 2f7d 32 42 71 5d 2f ; 28:ba 2f7b:7 2f7c:28 2f7d:a5 ; 2f7b:7:r 2f7c:28:r 28:ba:r
+07 5385 5b aa df 95 e0 ; 5385:7 5386:8a 5387:a9 8a:4f ; 5387 5b aa df 95 e0 ; 8a:4f 5385:7 5386:8a 5387:a9 ; 5385:7:r 5386:8a:r 8a:4f:r
+0B dd26 51 f3 cc d9 2c ; dd26:b dd27:d6 dd28:1e ; dd27 51 f3 cc d9 2c ; dd26:b dd27:d6 dd28:1e ; dd26:b:r
+0B d6be cb 0 7e 15 e7 ; d6be:b d6bf:12 d6c0:9c ; d6bf cb 0 7e 15 e7 ; d6be:b d6bf:12 d6c0:9c ; d6be:b:r
+0F 8da5 9c 88 57 65 e8 ; 8da5:f 8da6:7c 8da7:f5 8da8:e1 ; 8da8 9c 88 57 65 e8 ; 8da5:f 8da6:7c 8da7:f5 8da8:e1 ; 8da5:f:r 8da6:7c:r 8da7:f5:r
+0F c67d c1 0 20 aa 27 ; c67d:f c67e:da c67f:c8 c680:ee ; c680 c1 0 20 aa 27 ; c67d:f c67e:da c67f:c8 c680:ee ; c67d:f:r c67e:da:r c67f:c8:r
+13 2efc 27 9b cc 20 ef ; 2efc:13 2efd:4d 2efe:9f ; 2efd 27 9b cc 20 ef ; 2efc:13 2efd:4d 2efe:9f ; 2efc:13:r
+13 bb66 c6 0 2f cd 20 ; bb66:13 bb67:d2 bb68:89 ; bb67 c6 0 2f cd 20 ; bb66:13 bb67:d2 bb68:89 ; bb66:13:r
+17 f0f6 ac f6 d2 9b a6 ; f0f6:17 f0f7:ab f0f8:f6 ab:3 7d:db ; f0f8 ac f6 d2 9b a6 ; 7d:db ab:3 f0f6:17 f0f7:ab f0f8:f6 ; f0f6:17:r f0f7:ab:r ab:3:r 7d:db:r
+17 a409 5e 69 d5 61 69 ; a409:17 a40a:44 a40b:3b 44:7c 19:f5 ; a40b 5e 69 d5 61 69 ; 19:f5 44:7c a409:17 a40a:44 a40b:3b ; a409:17:r a40a:44:r 44:7c:r 19:f5:r
+1B 5fde 7 c2 60 a6 e9 ; 5fde:1b 5fdf:d9 5fe0:63 ; 5fdf 7 c2 60 a6 e9 ; 5fde:1b 5fdf:d9 5fe0:63 ; 5fde:1b:r
+1B bde9 92 1 21 89 26 ; bde9:1b bdea:c2 bdeb:24 ; bdea 92 1 21 89 26 ; bde9:1b bdea:c2 bdeb:24 ; bde9:1b:r
+1F e2e6 f0 15 64 32 6f ; e2e6:1f e2e7:8f e2e8:5 e2e9:93 ; e2e9 f0 15 64 32 6f ; e2e6:1f e2e7:8f e2e8:5 e2e9:93 ; e2e6:1f:r e2e7:8f:r e2e8:5:r e2e8:5:r
+1F 2a46 65 93 d0 61 a0 ; 2a46:1f 2a47:11 2a48:3 2a49:79 ; 2a49 65 93 d0 61 a0 ; 2a46:1f 2a47:11 2a48:3 2a49:79 ; 2a46:1f:r 2a47:11:r 2a48:3:r 2a48:3:r
+22 dd69 aa f0 37 7b 6f ; dd69:22 dd6a:25 dd6b:a4 ; dd6b aa f0 37 7b 6f ; dd69:22 dd6a:25 dd6b:a4 ; dd69:22:r dd6a:25:r
+22 77d3 b6 0 18 92 a0 ; 77d3:22 77d4:1a 77d5:52 ; 77d5 b6 0 18 92 a0 ; 77d3:22 77d4:1a 77d5:52 ; 77d3:22:r 77d4:1a:r
+23 7560 32 a 1e 36 23 ; 7560:23 7561:2f 7562:d7 ; 7561 32 a 1e 36 23 ; 7560:23 7561:2f 7562:d7 ; 7560:23:r
+23 4967 38 f3 92 d4 ec ; 4967:23 4968:ed 4969:3f ; 4968 38 f3 92 d4 ec ; 4967:23 4968:ed 4969:3f ; 4967:23:r
+27 7098 5 a3 de 9c 65 ; 7098:27 7099:9b 709a:3e 9b:c9 ; 709a 5 a3 de 9c 65 ; 9b:c9 7098:27 7099:9b 709a:3e ; 7098:27:r 7099:9b:r 9b:c9:r
+27 5945 a8 0 fd 6a ae ; 5945:27 5946:32 5947:28 32:4c ; 5947 a8 0 fd 6a ae ; 32:4c 5945:27 5946:32 5947:28 ; 5945:27:r 5946:32:r 32:4c:r
+2B c1b8 84 79 7c 27 25 ; c1b8:2b c1b9:ae c1ba:e9 ; c1b9 84 79 7c 27 25 ; c1b8:2b c1b9:ae c1ba:e9 ; c1b8:2b:r
+2B 84f7 cc a4 9a cc ee ; 84f7:2b 84f8:fe 84f9:76 ; 84f8 cc a4 9a cc ee ; 84f7:2b 84f8:fe 84f9:76 ; 84f7:2b:r
+2F e8d1 1e 94 3b 9 ad ; e8d1:2f e8d2:ad e8d3:cb e8d4:7 ; e8d4 1e 94 3b 9 ad ; e8d1:2f e8d2:ad e8d3:cb e8d4:7 ; e8d1:2f:r e8d2:ad:r e8d3:cb:r
+2F d3ff 98 12 b2 d5 66 ; d3ff:2f d400:47 d401:bd d402:6d ; d402 98 12 b2 d5 66 ; d3ff:2f d400:47 d401:bd d402:6d ; d3ff:2f:r d400:47:r d401:bd:r
+33 8cf2 40 e1 a2 f2 aa ; 8cf2:33 8cf3:31 8cf4:36 ; 8cf3 40 e1 a2 f2 aa ; 8cf2:33 8cf3:31 8cf4:36 ; 8cf2:33:r
+33 2676 9f 0 9e 3d 65 ; 2676:33 2677:39 2678:a0 ; 2677 9f 0 9e 3d 65 ; 2676:33 2677:39 2678:a0 ; 2676:33:r
+37 b7f8 20 1e 6c d6 e7 ; b7f8:37 b7f9:91 b7fa:cb 91:4a fd:11 ; b7fa 20 1e 6c d6 e7 ; 91:4a fd:11 b7f8:37 b7f9:91 b7fa:cb ; b7f8:37:r b7f9:91:r 91:4a:r fd:11:r
+37 b9cf 79 85 af b2 28 ; b9cf:37 b9d0:e4 b9d1:31 e4:bc 93:a3 ; b9d1 79 85 af b2 28 ; 93:a3 e4:bc b9cf:37 b9d0:e4 b9d1:31 ; b9cf:37:r b9d0:e4:r e4:bc:r 93:a3:r
+3B 6f00 ad aa a2 e3 2b ; 6f00:3b 6f01:c2 6f02:2e ; 6f01 ad aa a2 e3 2b ; 6f00:3b 6f01:c2 6f02:2e ; 6f00:3b:r
+3B cb66 fb 12 9c e7 e4 ; cb66:3b cb67:d2 cb68:40 ; cb67 fb 12 9c e7 e4 ; cb66:3b cb67:d2 cb68:40 ; cb66:3b:r
+3F bb97 2f 40 9d 34 e2 ; bb97:3f bb98:f3 bb99:cd bb9a:67 ; bb9a 2f 40 9d 34 e2 ; bb97:3f bb98:f3 bb99:cd bb9a:67 ; bb97:3f:r bb98:f3:r bb99:cd:r bb99:cd:r
+3F 1ed2 65 fd e8 a0 29 ; 1ed2:3f 1ed3:aa 1ed4:ae 1ed5:cb ; 1ed5 65 fd e8 a0 29 ; 1ed2:3f 1ed3:aa 1ed4:ae 1ed5:cb ; 1ed2:3f:r 1ed3:aa:r 1ed4:ae:r 1ed4:ae:r
+42 f319 f 66 85 c9 ee ; f319:42 f31a:d2 f31b:79 ; f31b f 66 85 c9 ee ; f319:42 f31a:d2 f31b:79 ; f319:42:r f31a:d2:r
+42 7a51 3f 92 bc cf 25 ; 7a51:42 7a52:b3 7a53:65 ; 7a53 3f 92 bc cf 25 ; 7a51:42 7a52:b3 7a53:65 ; 7a51:42:r 7a52:b3:r
+43 6000 6d 47 de d4 a5 ; 6000:43 6001:ef 6002:7a ; 6001 6d 47 de d4 a5 ; 6000:43 6001:ef 6002:7a ; 6000:43:r
+43 9174 2f e0 19 36 6e ; 9174:43 9175:83 9176:fd ; 9175 2f e0 19 36 6e ; 9174:43 9175:83 9176:fd ; 9174:43:r
+44 d5c9 a0 1e dc 6b 22 ; d5c9:44 d5ca:3c d5cb:d4 3c:99 ; d5cb a0 1e dc 6b 22 ; 3c:99 d5c9:44 d5ca:3c d5cb:d4 ; d5c9:44:r d5ca:3c:r 3c:99:r
+44 ca5e 5d 81 db 30 ed ; ca5e:44 ca5f:24 ca60:92 24:bd ; ca60 5d 81 db 30 ed ; 24:bd ca5e:44 ca5f:24 ca60:92 ; ca5e:44:r ca5f:24:r 24:bd:r
+47 bc40 1a ce 82 45 28 ; bc40:47 bc41:d1 bc42:cb d1:b5 ; bc42 1a ce 82 45 28 ; d1:b5 bc40:47 bc41:d1 bc42:cb ; bc40:47:r bc41:d1:r d1:b5:r
+47 1f2a 70 0 4a 95 ef ; 1f2a:47 1f2b:b2 1f2c:da b2:11 ; 1f2c 70 0 4a 95 ef ; b2:11 1f2a:47 1f2b:b2 1f2c:da ; 1f2a:47:r 1f2b:b2:r b2:11:r
+4B a997 2a c7 f2 78 ec ; a997:4b a998:d1 a999:bf ; a998 2a c7 f2 78 ec ; a997:4b a998:d1 a999:bf ; a997:4b:r
+4B 94fc f b 91 de 27 ; 94fc:4b 94fd:b3 94fe:73 ; 94fd f b 91 de 27 ; 94fc:4b 94fd:b3 94fe:73 ; 94fc:4b:r
+4F 9a4d 76 45 12 4e 69 ; 9a4d:4f 9a4e:f5 9a4f:60 9a50:e3 ; 9a50 76 45 12 4e 69 ; 9a4d:4f 9a4e:f5 9a4f:60 9a50:e3 ; 9a4d:4f:r 9a4e:f5:r 9a4f:60:r
+4F 3fe f5 96 49 19 a2 ; 3fe:4f 3ff:ed 400:99 401:a3 ; 401 f5 96 49 19 a2 ; 3fe:4f 3ff:ed 400:99 401:a3 ; 3fe:4f:r 3ff:ed:r 400:99:r
+53 6f70 5d 10 9b e1 e4 ; 6f70:53 6f71:1b 6f72:9a ; 6f71 5d 10 9b e1 e4 ; 6f70:53 6f71:1b 6f72:9a ; 6f70:53:r
+53 78c e4 94 1b c5 2b ; 78c:53 78d:dd 78e:e3 ; 78d e4 94 1b c5 2b ; 78c:53 78d:dd 78e:e3 ; 78c:53:r
+54 251 a3 e2 c3 be 2d ; 251:54 252:30 253:ce 30:44 f3:ce ; 253 a3 e2 c3 be 2d ; 30:44 f3:ce 251:54 252:30 253:ce ; 251:54:r 252:30:r 30:44:r f3:ce:r
+54 9fa8 4b 0 de b7 e6 ; 9fa8:54 9fa9:7a 9faa:a1 7a:55 58:8d ; 9faa 4b 0 de b7 e6 ; 58:8d 7a:55 9fa8:54 9fa9:7a 9faa:a1 ; 9fa8:54:r 9fa9:7a:r 7a:55:r 58:8d:r
+57 9754 42 e5 fa 93 a3 ; 9754:57 9755:c3 9756:51 c3:f4 bd:9 ; 9756 42 e5 fa 93 a3 ; bd:9 c3:f4 9754:57 9755:c3 9756:51 ; 9754:57:r 9755:c3:r c3:f4:r bd:9:r
+57 affb c5 12 f 15 68 ; affb:57 affc:7c affd:f 7c:50 8b:5f ; affd c5 12 f 15 68 ; 7c:50 8b:5f affb:57 affc:7c affd:f ; affb:57:r affc:7c:r 7c:50:r 8b:5f:r
+5B 8b68 75 e9 5b c3 2e ; 8b68:5b 8b69:6c 8b6a:ec ; 8b69 75 e9 5b c3 2e ; 8b68:5b 8b69:6c 8b6a:ec ; 8b68:5b:r
+5B 7a72 8f 0 e3 44 e5 ; 7a72:5b 7a73:91 7a74:f1 ; 7a73 8f 0 e3 44 e5 ; 7a72:5b 7a73:91 7a74:f1 ; 7a72:5b:r
+5C 7e40 80 db c0 1f 6f ; 7e40:5c 7e41:83 7e42:a9 7e43:ef ; 7e43 80 db c0 1f 6f ; 7e40:5c 7e41:83 7e42:a9 7e43:ef ; 7e40:5c:r 7e41:83:r 7e42:a9:r 7e42:a9:r
+5C f162 f6 0 ad 7d a0 ; f162:5c f163:45 f164:1c f165:91 ; f165 f6 0 ad 7d a0 ; f162:5c f163:45 f164:1c f165:91 ; f162:5c:r f163:45:r f164:1c:r f164:1c:r
+5F 31f2 36 90 95 63 2f ; 31f2:5f 31f3:85 31f4:15 31f5:f9 ; 31f5 36 90 95 63 2f ; 31f2:5f 31f3:85 31f4:15 31f5:f9 ; 31f2:5f:r 31f3:85:r 31f4:15:r 31f4:15:r
+5F 207e 55 0 3b 2e e4 ; 207e:5f 207f:55 2080:ae 2081:93 ; 2081 55 0 3b 2e e4 ; 207e:5f 207f:55 2080:ae 2081:93 ; 207e:5f:r 207f:55:r 2080:ae:r 2080:ae:r
+62 da80 f7 eb d4 c2 63 ; da80:62 da81:97 da82:7b ; da82 f7 eb d4 c2 63 ; da80:62 da81:97 da82:7b ; da80:62:r da81:97:r
+62 47fd 3a 38 3 8e ac ; 47fd:62 47fe:9d 47ff:e6 ; 47ff 3a 38 3 8e ac ; 47fd:62 47fe:9d 47ff:e6 ; 47fd:62:r 47fe:9d:r
+63 da20 80 61 7d d4 ef ; da20:63 da21:64 da22:dc ; da21 80 61 7d d4 ef ; da20:63 da21:64 da22:dc ; da20:63:r
+63 3124 70 c8 24 46 20 ; 3124:63 3125:aa 3126:79 ; 3125 70 c8 24 46 20 ; 3124:63 3125:aa 3126:79 ; 3124:63:r
+67 7a4e c7 20 12 8d a1 ; 7a4e:67 7a4f:f3 7a50:5a f3:81 ; 7a50 c7 20 12 8d a1 ; f3:81 7a4e:67 7a4f:f3 7a50:5a ; 7a4e:67:r 7a4f:f3:r f3:81:r
+67 94ed b0 b0 1c b0 6a ; 94ed:67 94ee:0 94ef:5d 0:fc ; 94ef b0 b0 1c b0 6a ; 0:fc 94ed:67 94ee:0 94ef:5d ; 94ed:67:r 94ee:0:r 0:fc:r
+6B e654 fb c6 f4 4 a0 ; e654:6b e655:f4 e656:2c ; e655 fb c6 f4 4 a0 ; e654:6b e655:f4 e656:2c ; e654:6b:r
+6B 6ffa e7 0 61 e5 6b ; 6ffa:6b 6ffb:6d 6ffc:19 ; 6ffb e7 0 61 e5 6b ; 6ffa:6b 6ffb:6d 6ffc:19 ; 6ffa:6b:r
+6F d3df 63 bd 35 56 a8 ; d3df:6f d3e0:ae d3e1:b4 d3e2:ea ; d3e2 63 bd 35 56 a8 ; d3df:6f d3e0:ae d3e1:b4 d3e2:ea ; d3df:6f:r d3e0:ae:r d3e1:b4:r
+6F e429 b5 0 19 70 63 ; e429:6f e42a:78 e42b:46 e42c:32 ; e42c b5 0 19 70 63 ; e429:6f e42a:78 e42b:46 e42c:32 ; e429:6f:r e42a:78:r e42b:46:r
+73 e44 63 51 6a ec 29 ; e44:73 e45:14 e46:7a ; e45 63 51 6a ec 29 ; e44:73 e45:14 e46:7a ; e44:73:r
+73 e541 54 e2 e5 bc e2 ; e541:73 e542:ac e543:2b ; e542 54 e2 e5 bc e2 ; e541:73 e542:ac e543:2b ; e541:73:r
+77 85b e6 11 34 f aa ; 85b:77 85c:41 85d:da 41:a0 75:18 ; 85d e6 11 34 f aa ; 41:a0 75:18 85b:77 85c:41 85d:da ; 85b:77:r 85c:41:r 41:a0:r 75:18:r
+77 376c a b5 a3 35 65 ; 376c:77 376d:3b 376e:a3 3b:0 de:b1 ; 376e a b5 a3 35 65 ; 3b:0 de:b1 376c:77 376d:3b 376e:a3 ; 376c:77:r 376d:3b:r 3b:0:r de:b1:r
+7B 389c 1d 1b 85 60 a7 ; 389c:7b 389d:f0 389e:69 ; 389d 1d 1b 85 60 a7 ; 389c:7b 389d:f0 389e:69 ; 389c:7b:r
+7B cfd7 60 de 1b 75 6c ; cfd7:7b cfd8:72 cfd9:44 ; cfd8 60 de 1b 75 6c ; cfd7:7b cfd8:72 cfd9:44 ; cfd7:7b:r
+7F b961 31 c4 a cb 62 ; b961:7f b962:72 b963:7d b964:ce ; b964 31 c4 a cb 62 ; b961:7f b962:72 b963:7d b964:ce ; b961:7f:r b962:72:r b963:7d:r b963:7d:r
+7F e27c fd 0 df 2b ad ; e27c:7f e27d:18 e27e:e4 e27f:b9 ; e27f fd 0 df 2b ad ; e27c:7f e27d:18 e27e:e4 e27f:b9 ; e27c:7f:r e27d:18:r e27e:e4:r e27e:e4:r
+82 6f46 71 11 59 ec 61 ; 6f46:82 6f47:62 6f48:6b ; 6f48 71 11 59 ec 61 ; 6f46:82 6f47:62 6f48:6b ; 6f46:82:r 6f47:62:r
+82 8c48 71 ad 5a 83 aa ; 8c48:82 8c49:c 8c4a:10 ; 8c4a 71 ad 5a 83 aa ; 8c48:82 8c49:c 8c4a:10 ; 8c48:82:r 8c49:c:r
+83 57f3 84 1b f7 b3 66 ; 57f3:83 57f4:b0 57f5:5b ; 57f4 84 1b f7 b3 66 ; 57f3:83 57f4:b0 57f5:5b ; 57f3:83:r
+83 e750 9f df 69 86 ad ; e750:83 e751:91 e752:7b ; e751 9f df 69 86 ad ; e750:83 e751:91 e752:7b ; e750:83:r
+87 df9a 5 cf 38 c3 2a ; df9a:87 df9b:c4 df9c:24 c4:2f ; df9c 5 cf 38 c3 2a ; c4:2f df9a:87 df9b:c4 df9c:24 ; df9a:87:r df9b:c4:r c4:2f:r
+87 c78 4d 4a c7 4e e5 ; c78:87 c79:1d c7a:e1 1d:13 ; c7a 4d 4a c7 4e e5 ; 1d:13 c78:87 c79:1d c7a:e1 ; c78:87:r c79:1d:r 1d:13:r
+8B 91d2 13 d5 ad 11 a8 ; 91d2:8b 91d3:be 91d4:f0 ; 91d3 13 d5 ad 11 a8 ; 91d2:8b 91d3:be 91d4:f0 ; 91d2:8b:r
+8B 781b 12 0 72 16 63 ; 781b:8b 781c:e2 781d:ca ; 781c 12 0 72 16 63 ; 781b:8b 781c:e2 781d:ca ; 781b:8b:r
+8F 1dd8 d3 1f 50 fb a7 ; 1dd8:8f 1dd9:9f 1dda:93 1ddb:d2 ; 1ddb d3 1f 50 fb a7 ; 1dd8:8f 1dd9:9f 1dda:93 1ddb:d2 ; 1dd8:8f:r 1dd9:9f:r 1dda:93:r
+8F 7af8 cf 92 42 24 68 ; 7af8:8f 7af9:bd 7afa:df 7afb:54 ; 7afb cf 92 42 24 68 ; 7af8:8f 7af9:bd 7afa:df 7afb:54 ; 7af8:8f:r 7af9:bd:r 7afa:df:r
+93 3476 a5 a9 b6 c3 60 ; 3476:93 3477:9f 3478:91 ; 3477 a5 a9 b6 c3 60 ; 3476:93 3477:9f 3478:91 ; 3476:93:r
+93 1c19 b0 0 e e0 ab ; 1c19:93 1c1a:35 1c1b:94 ; 1c1a b0 0 e e0 ab ; 1c19:93 1c1a:35 1c1b:94 ; 1c19:93:r
+97 aa30 d5 90 be cd a5 ; aa30:97 aa31:df aa32:1b df:31 9d:b7 ; aa32 d5 90 be cd a5 ; 9d:b7 df:31 aa30:97 aa31:df aa32:1b ; aa30:97:r aa31:df:r df:31:r 9d:b7:r
+97 d4af b 2d 8 5f 6e ; d4af:97 d4b0:e1 d4b1:9 e1:69 e9:47 ; d4b1 b 2d 8 5f 6e ; e1:69 e9:47 d4af:97 d4b0:e1 d4b1:9 ; d4af:97:r d4b0:e1:r e1:69:r e9:47:r
+9B 8e1a d3 ea 7b de af ; 8e1a:9b 8e1b:c5 8e1c:8c ; 8e1b d3 ea 7b de af ; 8e1a:9b 8e1b:c5 8e1c:8c ; 8e1a:9b:r
+9B a193 76 0 bf 2c 60 ; a193:9b a194:e1 a195:2f ; a194 76 0 bf 2c 60 ; a193:9b a194:e1 a195:2f ; a193:9b:r
+9F 3baf a2 f7 a4 48 ad ; 3baf:9f 3bb0:aa 3bb1:69 3bb2:4b ; 3bb2 a2 f7 a4 48 ad ; 3baf:9f 3bb0:aa 3bb1:69 3bb2:4b ; 3baf:9f:r 3bb0:aa:r 3bb1:69:r 3bb1:69:r
+9F d93 41 7b b3 b0 62 ; d93:9f d94:f8 d95:62 d96:c0 ; d96 41 7b b3 b0 62 ; d93:9f d94:f8 d95:62 d96:c0 ; d93:9f:r d94:f8:r d95:62:r d95:62:r
+A3 c9ea 5a c7 e8 1a a0 ; c9ea:a3 c9eb:a0 c9ec:0 ; c9eb 5a c7 e8 1a a0 ; c9ea:a3 c9eb:a0 c9ec:0 ; c9ea:a3:r
+A3 660b 16 5d ee 7b 6b ; 660b:a3 660c:36 660d:ea ; 660c 16 5d ee 7b 6b ; 660b:a3 660c:36 660d:ea ; 660b:a3:r
+A7 ac17 44 ae 62 5c 2d ; ac17:a7 ac18:1b ac19:ef 1b:da ; ac19 44 ae 62 5c 2d ; 1b:da ac17:a7 ac18:1b ac19:ef ; ac17:a7:r ac18:1b:r 1b:da:r
+A7 b6b2 24 0 83 b7 e2 ; b6b2:a7 b6b3:6e b6b4:21 6e:13 ; b6b4 24 0 83 b7 e2 ; 6e:13 b6b2:a7 b6b3:6e b6b4:21 ; b6b2:a7:r b6b3:6e:r 6e:13:r
+AB a494 3b bb 3d cb e7 ; a494:ab a495:4a a496:7e ; a495 3b bb 3d cb e7 ; a494:ab a495:4a a496:7e ; a494:ab:r
+AB 5048 6d 27 55 de 28 ; 5048:ab 5049:e7 504a:a4 ; 5049 6d 27 55 de 28 ; 5048:ab 5049:e7 504a:a4 ; 5048:ab:r
+AF ba25 6 c0 69 ac 2a ; ba25:af ba26:f3 ba27:92 ba28:cd ; ba28 6 c0 69 ac 2a ; ba25:af ba26:f3 ba27:92 ba28:cd ; ba25:af:r ba26:f3:r ba27:92:r
+AF 2d6a ae 6d c 1b e1 ; 2d6a:af 2d6b:be 2d6c:92 2d6d:6c ; 2d6d ae 6d c 1b e1 ; 2d6a:af 2d6b:be 2d6c:92 2d6d:6c ; 2d6a:af:r 2d6b:be:r 2d6c:92:r
+B3 588d 7 ca 3 e6 60 ; 588d:b3 588e:5b 588f:b7 ; 588e 7 ca 3 e6 60 ; 588d:b3 588e:5b 588f:b7 ; 588d:b3:r
+B3 3bc1 8 5a ce 13 af ; 3bc1:b3 3bc2:72 3bc3:a7 ; 3bc2 8 5a ce 13 af ; 3bc1:b3 3bc2:72 3bc3:a7 ; 3bc1:b3:r
+B7 789c 9a d0 9b e1 62 ; 789c:b7 789d:68 789e:4d 68:3a 3:18 ; 789e 9a d0 9b e1 62 ; 3:18 68:3a 789c:b7 789d:68 789e:4d ; 789c:b7:r 789d:68:r 68:3a:r 3:18:r
+B7 dedb 44 b 9d d2 ad ; dedb:b7 dedc:ce dedd:40 ce:37 6b:e0 ; dedd 44 b 9d d2 ad ; 6b:e0 ce:37 dedb:b7 dedc:ce dedd:40 ; dedb:b7:r dedc:ce:r ce:37:r 6b:e0:r
+BB 6a6e b 11 2d f2 ad ; 6a6e:bb 6a6f:4b 6a70:15 ; 6a6f b 11 2d f2 ad ; 6a6e:bb 6a6f:4b 6a70:15 ; 6a6e:bb:r
+BB 3e2f 2 e5 6 59 62 ; 3e2f:bb 3e30:af 3e31:f7 ; 3e30 2 e5 6 59 62 ; 3e2f:bb 3e30:af 3e31:f7 ; 3e2f:bb:r
+BF ca3 f7 c6 94 bc e6 ; ca3:bf ca4:94 ca5:1 ca6:5c ; ca6 f7 c6 94 bc e6 ; ca3:bf ca4:94 ca5:1 ca6:5c ; ca3:bf:r ca4:94:r ca5:1:r ca5:1:r
+BF f697 bf 0 38 e0 29 ; f697:bf f698:7a f699:86 f69a:54 ; f69a bf 0 38 e0 29 ; f697:bf f698:7a f699:86 f69a:54 ; f697:bf:r f698:7a:r f699:86:r f699:86:r
+C2 2539 85 61 70 95 25 ; 2539:c2 253a:bd 253b:77 ; 253b 85 61 70 95 25 ; 2539:c2 253a:bd 253b:77 ; 2539:c2:r 253a:bd:r
+C2 f8bd 35 a8 c c0 ea ; f8bd:c2 f8be:1d f8bf:db ; f8bf 35 a8 c c0 ea ; f8bd:c2 f8be:1d f8bf:db ; f8bd:c2:r f8be:1d:r
+C3 5d88 43 b7 55 13 21 ; 5d88:c3 5d89:dc 5d8a:b5 ; 5d89 43 b7 55 13 21 ; 5d88:c3 5d89:dc 5d8a:b5 ; 5d88:c3:r
+C3 befd 11 4d a2 4f ee ; befd:c3 befe:4 beff:18 ; befe 11 4d a2 4f ee ; befd:c3 befe:4 beff:18 ; befd:c3:r
+C7 687b f5 9 66 12 ed ; 687b:c7 687c:6f 687d:fe 6f:95 ; 687d f5 9 66 12 ed ; 6f:95 687b:c7 687c:6f 687d:fe ; 687b:c7:r 687c:6f:r 6f:95:r
+C7 ec7b 32 ee 62 f 26 ; ec7b:c7 ec7c:25 ec7d:86 25:d2 ; ec7d 32 ee 62 f 26 ; 25:d2 ec7b:c7 ec7c:25 ec7d:86 ; ec7b:c7:r ec7c:25:r 25:d2:r
+CB 7487 15 d2 f9 6 22 ; 7487:cb 7488:4a 7489:20 ; 7488 15 d2 f9 6 22 ; 7487:cb 7488:4a 7489:20 ; 7487:cb:r 7488:4a:r
+CB 145f 5a 0 d6 21 e9 ; 145f:cb 1460:81 1461:da ; 1460 5a 0 d6 21 e9 ; 145f:cb 1460:81 1461:da ; 145f:cb:r 1460:81:r
+CF 8d03 f8 d3 22 4b 65 ; 8d03:cf 8d04:8a 8d05:c 8d06:99 ; 8d06 f8 d3 22 4b 65 ; 8d03:cf 8d04:8a 8d05:c 8d06:99 ; 8d03:cf:r 8d04:8a:r 8d05:c:r
+CF befe 6d 50 fc 73 aa ; befe:cf beff:29 bf00:f3 bf01:1d ; bf01 6d 50 fc 73 aa ; befe:cf beff:29 bf00:f3 bf01:1d ; befe:cf:r beff:29:r bf00:f3:r
+D3 47a4 43 72 4e 9b ad ; 47a4:d3 47a5:5 47a6:6d ; 47a5 43 72 4e 9b ad ; 47a4:d3 47a5:5 47a6:6d ; 47a4:d3:r
+D3 30c1 11 c3 84 fc 66 ; 30c1:d3 30c2:39 30c3:37 ; 30c2 11 c3 84 fc 66 ; 30c1:d3 30c2:39 30c3:37 ; 30c1:d3:r
+D4 b589 e5 5d d6 41 a8 ; b589:d4 b58a:9c b58b:bf 9c:4 72:ba ; b58b e5 5d d6 41 a8 ; 72:ba 9c:4 b589:d4 b58a:9c b58b:bf ; b589:d4:r b58a:9c:r 9c:4:r 72:ba:r
+D4 efdb 8e ca b4 96 63 ; efdb:d4 efdc:4a efdd:c4 4a:70 fe:36 ; efdd 8e ca b4 96 63 ; 4a:70 fe:36 efdb:d4 efdc:4a efdd:c4 ; efdb:d4:r efdc:4a:r 4a:70:r fe:36:r
+D7 dc0c 1a c8 b6 c0 6c ; dc0c:d7 dc0d:24 dc0e:1b 24:da da:85 ; dc0e 1a c8 b6 c0 6c ; 24:da da:85 dc0c:d7 dc0d:24 dc0e:1b ; dc0c:d7:r dc0d:24:r 24:da:r da:85:r
+D7 3791 a5 7a 9b de a7 ; 3791:d7 3792:b8 3793:72 b8:91 53:98 ; 3793 a5 7a 9b de a7 ; 53:98 b8:91 3791:d7 3792:b8 3793:72 ; 3791:d7:r 3792:b8:r b8:91:r 53:98:r
+DB 6aeb 6f 61 9e d5 27 ; 6aeb:db 6aec:cf 6aed:42 cf:8b 6d:85 ; 6aed 6f 61 9e d5 27 ; 6d:85 cf:8b 6aeb:db 6aec:cf 6aed:42 ; 6aeb:db:r 6aec:cf:r cf:8b:r 6d:85:r
+DB 2a01 26 ce 4b f7 e8 ; 2a01:db 2a02:8f 2a03:cb 8f:d3 da:6e ; 2a03 26 ce 4b f7 e8 ; 8f:d3 da:6e 2a01:db 2a02:8f 2a03:cb ; 2a01:db:r 2a02:8f:r 8f:d3:r da:6e:r
+DC bd6b a9 f1 e3 13 25 ; bd6b:dc bd6c:31 bd6d:cc bd6e:ee ; bd6e a9 f1 e3 13 25 ; bd6b:dc bd6c:31 bd6d:cc bd6e:ee ; bd6b:dc:r bd6c:31:r bd6d:cc:r bd6d:cc:r
+DC fa4e 55 0 1f fa ee ; fa4e:dc fa4f:29 fa50:8e fa51:d6 ; fa51 55 0 1f fa ee ; fa4e:dc fa4f:29 fa50:8e fa51:d6 ; fa4e:dc:r fa4f:29:r fa50:8e:r fa50:8e:r
+DF dfd6 4 e9 69 c0 a8 ; dfd6:df dfd7:7d dfd8:dd dfd9:e8 ; dfd9 4 e9 69 c0 a8 ; dfd6:df dfd7:7d dfd8:dd dfd9:e8 ; dfd6:df:r dfd7:7d:r dfd8:dd:r dfd8:dd:r
+DF 8bff fe 2 8f b1 6b ; 8bff:df 8c00:48 8c01:2f 8c02:a1 ; 8c02 fe 2 8f b1 6b ; 8bff:df 8c00:48 8c01:2f 8c02:a1 ; 8bff:df:r 8c00:48:r 8c01:2f:r 8c01:2f:r
+E2 d849 91 f4 0 31 ab ; d849:e2 d84a:9e d84b:2a ; d84b 91 f4 0 31 ab ; d849:e2 d84a:9e d84b:2a ; d849:e2:r d84a:9e:r
+E2 574e 85 2b e8 2 64 ; 574e:e2 574f:ea 5750:92 ; 5750 85 2b e8 2 64 ; 574e:e2 574f:ea 5750:92 ; 574e:e2:r 574f:ea:r
+E3 3df3 68 dd 15 14 e8 ; 3df3:e3 3df4:77 3df5:c2 ; 3df4 68 dd 15 14 e8 ; 3df3:e3 3df4:77 3df5:c2 ; 3df3:e3:r
+E3 e693 98 9 2c e2 27 ; e693:e3 e694:21 e695:28 ; e694 98 9 2c e2 27 ; e693:e3 e694:21 e695:28 ; e693:e3:r
+E7 cd04 32 33 0 20 2e ; cd04:e7 cd05:c cd06:99 c:de ; cd06 32 33 0 20 2e ; c:de cd04:e7 cd05:c cd06:99 ; cd04:e7:r cd05:c:r c:de:r
+E7 df71 5 ed 73 c8 e1 ; df71:e7 df72:12 df73:af 12:1b ; df73 5 ed 73 c8 e1 ; 12:1b df71:e7 df72:12 df73:af ; df71:e7:r df72:12:r 12:1b:r
+EB 9bdb 1b 7f 4f f7 6c ; 9bdb:eb 9bdc:12 9bdd:fa ; 9bdc 1b 7f 4f f7 6c ; 9bdb:eb 9bdc:12 9bdd:fa ; 9bdb:eb:r
+EB f5b6 9c c5 1e c a7 ; f5b6:eb f5b7:46 f5b8:69 ; f5b7 9c c5 1e c a7 ; f5b6:eb f5b7:46 f5b8:69 ; f5b6:eb:r
+EF d9b1 4d 3a 43 e0 67 ; d9b1:ef d9b2:9b d9b3:3f d9b4:3b ; d9b4 4d 3a 43 e0 67 ; d9b1:ef d9b2:9b d9b3:3f d9b4:3b ; d9b1:ef:r d9b2:9b:r d9b3:3f:r
+EF 3c1c e1 db 2b 2c a8 ; 3c1c:ef 3c1d:82 3c1e:4 3c1f:10 ; 3c1f e1 db 2b 2c a8 ; 3c1c:ef 3c1d:82 3c1e:4 3c1f:10 ; 3c1c:ef:r 3c1d:82:r 3c1e:4:r
+F3 cd06 5e e7 b6 fa aa ; cd06:f3 cd07:cc cd08:2a ; cd07 5e e7 b6 fa aa ; cd06:f3 cd07:cc cd08:2a ; cd06:f3:r
+F3 d75a 42 0 e0 3 61 ; d75a:f3 d75b:9a d75c:ba ; d75b 42 0 e0 3 61 ; d75a:f3 d75b:9a d75c:ba ; d75a:f3:r
+F4 49d3 3a f0 11 59 ea ; 49d3:f4 49d4:5d 49d5:8d 5d:13 6e:fa ; 49d5 3a f0 11 59 ea ; 5d:13 6e:fa 49d3:f4 49d4:5d 49d5:8d ; 49d3:f4:r 49d4:5d:r 5d:13:r 6e:fa:r
+F4 8c79 c6 0 a7 2a 25 ; 8c79:f4 8c7a:6e 8c7b:3 6e:5f 15:7e ; 8c7b c6 0 a7 2a 25 ; 15:7e 6e:5f 8c79:f4 8c7a:6e 8c7b:3 ; 8c79:f4:r 8c7a:6e:r 6e:5f:r 15:7e:r
+F7 76f5 6d fc 58 f9 2c ; 76f5:f7 76f6:c 76f7:c0 c:c5 64:40 ; 76f7 6d fc 58 f9 2c ; c:c5 64:40 76f5:f7 76f6:c 76f7:c0 ; 76f5:f7:r 76f6:c:r c:c5:r 64:40:r
+F7 487f 40 0 19 4b e3 ; 487f:f7 4880:d2 4881:24 d2:51 eb:e4 ; 4881 40 0 19 4b e3 ; d2:51 eb:e4 487f:f7 4880:d2 4881:24 ; 487f:f7:r 4880:d2:r d2:51:r eb:e4:r
+FB bdea 55 e6 10 d0 a2 ; bdea:fb bdeb:a4 bdec:e2 ; bdeb 55 e6 10 d0 a2 ; bdea:fb bdeb:a4 bdec:e2 ; bdea:fb:r
+FB 6c7c 87 21 d3 f1 6d ; 6c7c:fb 6c7d:49 6c7e:28 ; 6c7d 87 21 d3 f1 6d ; 6c7c:fb 6c7d:49 6c7e:28 ; 6c7c:fb:r
+FC 8143 b2 a5 9d d5 27 ; 8143:fc 8144:17 8145:6a 8146:43 ; 8146 b2 a5 9d d5 27 ; 8143:fc 8144:17 8145:6a 8146:43 ; 8143:fc:r 8144:17:r 8145:6a:r 8145:6a:r
+FC 81ff cc b 6 e4 ec ; 81ff:fc 8200:64 8201:4 8202:89 ; 8202 cc b 6 e4 ec ; 81ff:fc 8200:64 8201:4 8202:89 ; 81ff:fc:r 8200:64:r 8201:4:r 8201:4:r
+FF 4a2c 12 b6 54 62 af ; 4a2c:ff 4a2d:79 4a2e:81 4a2f:ab ; 4a2f 12 b6 54 62 af ; 4a2c:ff 4a2d:79 4a2e:81 4a2f:ab ; 4a2c:ff:r 4a2d:79:r 4a2e:81:r 4a2e:81:r
+FF 683a f 61 16 3 64 ; 683a:ff 683b:ec 683c:96 683d:7c ; 683d f 61 16 3 64 ; 683a:ff 683b:ec 683c:96 683d:7c ; 683a:ff:r 683b:ec:r 683c:96:r 683c:96:r

@@ -35,7 +35,7 @@ typedef struct {
 
 static const cpu_model_t k_models[] = {
     { "nmos",  qe6502_model_nmos,  "BBC B, B+, Electron (NMOS 6502)", "6502", 756, 2560000ul },
-    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02", 0, 0 },
+    { "65c12", qe6502_model_65c12, "BBC Master 128 (65SC12)", "synertek65c02", 156, 2560000ul },
     { "wdc",   qe6502_model_wdc,   "Tube 65C02 and 65C102", "wdc65c02", 0, 0 },
 };
 #define N_MODELS (sizeof(k_models) / sizeof(k_models[0]))
