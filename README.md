@@ -64,6 +64,9 @@ Common to all four:
   address, once the network is up (the remote display must be on). The note
   goes when a keyboard is plugged in. A remote display or control port with no
   password gets a notice too.
+- Inserting a disc or tape from the control port that fails raises a notice with
+  the reason, and the failure is listed by `problems` until a later insert of
+  that file works.
 
 ## Planned
 

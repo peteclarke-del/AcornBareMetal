@@ -293,8 +293,9 @@ static bbc_notice_queue_t s_toasts;
 static bbc_notice_levels_t s_levels;
 static int s_levels_set;
 
-/* A notice from anywhere in the platform layer: the log gets it unless its
- * kind is quiet, and the screen gets it if its kind is shown. */
+/* Record a problem from a network task. The tasks share core 0 with the
+ * live loop and the scheduler switches only when a task sleeps, so the list
+ * needs no lock; this must not yield. */
 extern "C" void bbc_circle_problem(int code, const char *detail)
 {
     if (!bbc_problems_has((bbc_prob_code_t)code)) {
@@ -302,6 +303,8 @@ extern "C" void bbc_circle_problem(int code, const char *detail)
     }
 }
 
+/* A notice from anywhere in the platform layer: the log gets it unless its
+ * kind is quiet, and the screen gets it if its kind is shown. */
 extern "C" void bbc_circle_notice(int kind, const char *text)
 {
     if (!s_levels_set) {
@@ -414,6 +417,9 @@ static void attach_keyboard(const bbc_live_devices &dev)
         ((CUSBKeyboardDevice *)keyboard)
             ->RegisterKeyStatusHandlerRaw(key_report, FALSE);
         s_keyboard = keyboard;
+        /* A note that none was attached no longer holds. */
+        bbc_problems_clear_source(BBC_PROB_SRC_INPUT);
+        s_kbd_noted = 0;
         log_notice(BBC_NOTICE_INPUT, "live: keyboard attached");
     }
 }
@@ -1996,6 +2002,10 @@ static int read_config(bbc_config_t *config)
 
     bbc_config_defaults(config);
     bbc_problems_clear_source(BBC_PROB_SRC_CONFIG);
+    bbc_problems_clear_source(BBC_PROB_SRC_CARD);
+    if (!bbc_circle_sd_mount()) {
+        bbc_circle_problem(BBC_PROB_CARD_NOT_MOUNTED, nullptr);
+    }
     if (text != nullptr) {
         int bad = bbc_config_parse_ex(config, text, size, config_bad, nullptr);
 
@@ -2244,6 +2254,13 @@ static int media_load_disc(int drive, const bbc_config_drive_t *cfg, char *why,
         return CTL_E_ARG;
     }
     result = load_disc(drive, cfg, why, cap);
+    if (cfg->path[0] != '\0') {
+        bbc_problems_clear_file(cfg->path);
+    }
+    if (result != 0) {
+        media_problem(BBC_PROB_DISC_FAIL, cfg->path, why);
+        log_notice(BBC_NOTICE_ERROR, "live: %s", why);
+    }
     drive_now(drive, &s_config.drive[drive]);
     bbc_menu_set_drive(&s_menu, drive, &s_config.drive[drive]);
     if (result == 0) {
@@ -2313,10 +2330,15 @@ static int media_tape(void *, ctl_tape_t what, const char *path, char *why,
     if (load_tape(s_config.tape, why, cap) != 0) {
         char ignored[BBC_MENU_COLS + 1];
 
+        media_problem(BBC_PROB_TAPE_FAIL, what == CTL_TAPE_INSERT ? path : saved, why);
+        log_notice(BBC_NOTICE_ERROR, "live: %s", why);
         memcpy(s_config.tape, saved, sizeof(saved));
         (void)load_tape(s_config.tape, ignored, sizeof(ignored));
         return strstr(why, "Cannot read") != nullptr ? CTL_E_NOT_FOUND
                                                      : CTL_E_ARG;
+    }
+    if (s_config.tape[0] != '\0') {
+        bbc_problems_clear_file(s_config.tape);
     }
     bbc_menu_set_tape(&s_menu, s_config.tape);
     log_notice(BBC_NOTICE_DISC, "live: control tape %s %s",
@@ -2556,11 +2578,25 @@ static int media_problems(void *, ctl_problem_emit_t emit, void *ctx)
             break;
         }
         bbc_problem_text(p, what, sizeof(what));
+        /* The fields are tab-separated and the lines newline-separated. */
+        for (char *c = what; *c != '\0'; c++) {
+            if (*c == '\t' || *c == '\n' || *c == '\r') {
+                *c = ' ';
+            }
+        }
         bbc_snprintf(line, sizeof(line), "%s\t%s\t%s\t%s\t%u\t%s",
                      p->level == BBC_PROB_ERROR ? "error" : "warn",
                      bbc_problem_source_name((bbc_prob_src_t)p->source),
                      bbc_problem_id((bbc_prob_code_t)p->code), p->file,
                      (unsigned)p->line, what);
+        emit(ctx, line);
+    }
+    if (bbc_problems_dropped() > 0u) {
+        char more[80];
+        char line[sizeof(more) + 24];
+
+        bbc_problems_dropped_text(more, sizeof(more));
+        bbc_snprintf(line, sizeof(line), "warn\t\tmore\t\t0\t%s", more);
         emit(ctx, line);
     }
     return 0;
@@ -2660,6 +2696,8 @@ static void save_config(void)
              bbc_circle_replace_file(BBC_CONFIG_FILE, text, (size_t)n) == 0;
 
     if (ok) {
+        /* The file is written afresh, so its old line errors are gone. */
+        bbc_problems_clear_source(BBC_PROB_SRC_CONFIG);
         menu_status("Saved to " BBC_CONFIG_FILE);
     } else {
         char why[BBC_MENU_COLS + 1];

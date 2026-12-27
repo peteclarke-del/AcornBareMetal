@@ -382,6 +382,7 @@ public:
         if (listener.Bind(BBC_CONTROL_PORT) < 0 || listener.Listen() < 0) {
             s_state = "cannot listen";
             log_text(BBC_NOTICE_ERROR, "control: %s", s_state);
+            bbc_circle_problem(BBC_PROB_CONTROL_FAILED, s_state);
             return;
         }
         bbc_net_publish("_acorn-ctl._tcp", BBC_CONTROL_PORT);

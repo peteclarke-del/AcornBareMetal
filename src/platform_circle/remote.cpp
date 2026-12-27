@@ -246,6 +246,7 @@ public:
             listener.Listen() < 0) {
             s_failure = "cannot listen";
             log_text(BBC_NOTICE_ERROR, "remote: %s", s_failure);
+            bbc_circle_problem(BBC_PROB_REMOTE_FAILED, s_failure);
             return;
         }
         rfb_server_set_handlers(rfb, on_key, on_text, nullptr);
@@ -592,6 +593,7 @@ public:
         if (chosen == BBC_LINK_WIFI && !wifi_supplicant_start()) {
             s_failure = "Wi-Fi: supplicant failed";
             log_text(BBC_NOTICE_ERROR, "remote: %s", s_failure);
+            bbc_circle_problem(BBC_PROB_REMOTE_FAILED, s_failure);
             bbc_netwatch_error(s_failure);
             return;
         }
