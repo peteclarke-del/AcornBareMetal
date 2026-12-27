@@ -101,6 +101,10 @@ static int cmd_disc(ctl_proto_t *p, int argc, char **argv)
         int words = argc - 4 - boot; /* ro or rw, when given */
         int err;
 
+        if (boot && drive != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "only drive 0 boots");
+        }
         if (words > 1 || (words == 1 && !ctl_streq(argv[4], "ro") &&
                           !ctl_streq(argv[4], "rw")))
         {

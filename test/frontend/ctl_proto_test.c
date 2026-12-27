@@ -1092,8 +1092,9 @@ static void test_media(void)
     CHECK(strcmp(disc_call, "insert 0 discs/a.ssd 1 boot") == 0);
     CHECK(strncmp(talk(&p, "disc insert 0 a.ssd boot ro\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "disc insert 0 a.ssd ro rw boot\n"), "err 2", 5) == 0);
-    CHECK(strcmp(talk(&p, "disc insert 1 discs/b.dsd boot\n"), "ok\n") == 0);
-    CHECK(strcmp(disc_call, "insert 1 discs/b.dsd 0") == 0);
+    disc_call[0] = '\0';
+    CHECK(strncmp(talk(&p, "disc insert 1 discs/b.dsd boot\n"), "err 2", 5) == 0);
+    CHECK(disc_call[0] == '\0');
     CHECK(strcmp(talk(&p, "disc insert 0 boot\n"), "ok\n") == 0);
     CHECK(strcmp(disc_call, "insert 0 boot 0") == 0);
     disc_call[0] = '\0';
