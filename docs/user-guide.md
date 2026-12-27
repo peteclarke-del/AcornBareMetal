@@ -281,9 +281,10 @@ menu switches between them.
   MODE 7 through an SAA5050 model. A 6845 line counter model times the
   vertical sync interrupt and applies palette, Video ULA, CRTC and screen
   wrap writes at the character where they land, so raster palette splits,
-  mode splits, vertical rupture, interlace and display delay draw as on the
-  machine; a field with no such write takes the whole-field path at no extra
-  cost. The Electron draws a byte at a time as the beam moves. Not exact:
+  mode splits, vertical rupture, interlace and display delay (not
+  in teletext) draw as on the machine; a field with no such write takes the
+  whole-field path at no extra cost. The Electron draws a byte at a time as
+  the beam moves. Not exact:
   horizontal sync position, sub-character timing, CPU writes to screen RAM
   during a field, the light pen and Electron changes within a byte.
 - The System VIA carries the keyboard matrix. On the Pi a USB keyboard types

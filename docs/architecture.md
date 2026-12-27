@@ -257,10 +257,10 @@ width, flash), screen wrap and the display bank take effect in the span after
 the write. CRTC writes go to the counters, so R12 and R13 are taken at the
 start of the next CRTC frame as on the part, and a frame cut short by R4
 (vertical rupture) starts a second screen part way down the picture. The
-display delay (R8 bits 5:4) shifts a bitmap picture right by whole characters (MODE 7
-sets one and stays at the left edge), and
-interlace sync and video shows both the even and the odd raster of each
-counter line, as a whole-frame picture does, so a picture is the same
+display delay (R8 bits 5:4) shifts a bitmap picture right by whole
+characters when the field carries logged writes (the whole-field path does not
+apply it); a teletext picture ignores it, as MODE 7 sets one. Interlace sync
+and video shows both the even and the odd raster of each counter line, as a whole-frame picture does, so a picture is the same
 height with or without a logged change. R0 to R11
 read back as 0 and R12 to R15 as written, as on the part; R16 and R17, the
 light pen latch, read 0 because nothing strobes the pen input. The memory

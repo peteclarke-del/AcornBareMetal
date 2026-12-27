@@ -520,7 +520,7 @@ static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
     unsigned chars = r->s.crtc[1];
     unsigned count;
 
-    if (r->skew == 3u) {
+    if (r->skew == 3u && !r->tele) {
         return;
     }
     if (upto > chars) {
