@@ -45,6 +45,7 @@ typedef struct {
     uint8_t valid;
     uint8_t ula;
     uint8_t palette[16];
+    uint8_t have[256];      /* px[b] is filled in */
     uint8_t px[256][16];
 } bbc_btab_t;
 

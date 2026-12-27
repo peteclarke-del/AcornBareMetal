@@ -1,5 +1,6 @@
 #include "bbc_video.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #include "bbc_crtc.h"
@@ -104,42 +105,52 @@ static void bitmap_mode(const bbc_video_state_t *s, bitmap_mode_t *md)
     md->flash = (s->ula_control & 0x01u) != 0u;
 }
 
-/* Fill t for the ULA control and palette in s unless it already holds them. */
-static void btab_build(const bbc_video_state_t *s, const bitmap_mode_t *md,
-                       bbc_btab_t *t)
+/* Make t describe the ULA control and palette in s. Entries are filled on
+ * first use, so a palette that changes every scan line costs only the bytes
+ * the line draws. */
+static void btab_build(const bbc_video_state_t *s, bbc_btab_t *t)
 {
     if (t->valid != 0u && t->ula == s->ula_control &&
         memcmp(t->palette, s->ula_palette, sizeof(t->palette)) == 0) {
         return;
     }
-    for (unsigned b = 0; b < 256u; b++) {
-        uint8_t *out = t->px[b];
-        uint8_t byte = (uint8_t)b;
+    memset(t->have, 0, sizeof(t->have));
+    t->ula = s->ula_control;
+    memcpy(t->palette, s->ula_palette, sizeof(t->palette));
+    t->valid = 1;
+}
+
+/* The pixels of display byte b, filled in when first asked for. */
+static const uint8_t *btab_entry(bbc_btab_t *t, const bitmap_mode_t *md,
+                                 uint8_t b)
+{
+    uint8_t *out = t->px[b];
+
+    if (t->have[b] == 0u) {
+        uint8_t byte = b;
 
         for (unsigned p = 0; p < md->pixels_per_byte; p++) {
             unsigned logical = ((byte >> 4) & 8u) | ((byte >> 3) & 4u) |
                                ((byte >> 2) & 2u) | ((byte >> 1) & 1u);
-            uint8_t entry = s->ula_palette[logical];
+            uint8_t entry = t->palette[logical];
             uint8_t colour = (uint8_t)((entry & 7u) ^ 7u);
 
             if (md->flash && (entry & 8u) != 0u) {
                 colour ^= 7u;
             }
-            memset(out, colour, md->pixel_px);
-            out += md->pixel_px;
+            memset(out + p * md->pixel_px, colour, md->pixel_px);
             byte = (uint8_t)((byte << 1) | 1u);
         }
+        t->have[b] = 1;
     }
-    t->ula = s->ula_control;
-    memcpy(t->palette, s->ula_palette, sizeof(t->palette));
-    t->valid = 1;
+    return out;
 }
 
 /* Characters first to first + count - 1 of one scan line, written from out,
  * which points at the pixel where character first starts. ma_row is the
  * display address of the row's first character and ra the raster. */
 static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
-                        const bbc_btab_t *tbl, uint8_t *out, unsigned ma_row,
+                        bbc_btab_t *tbl, uint8_t *out, unsigned ma_row,
                         unsigned ra, unsigned first, unsigned count,
                         unsigned cursor_ma, int cursor_line)
 {
@@ -158,7 +169,7 @@ static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
             if ((addr & 0x8000u) != 0u) {
                 addr -= md->wrap;
             }
-            px = tbl->px[display_byte(s, addr)];
+            px = btab_entry(tbl, md, display_byte(s, addr));
             if (cpx == 8u) {
                 memcpy(o, px, 8);
             } else {
@@ -198,7 +209,7 @@ static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f,
     unsigned y = 0;
 
     bitmap_mode(s, &md);
-    btab_build(s, &md, tbl);
+    btab_build(s, tbl);
     if (chars * md.char_px > BBC_VIDEO_MAX_WIDTH) {
         chars = BBC_VIDEO_MAX_WIDTH / md.char_px;
     }
@@ -658,7 +669,7 @@ static void replay_draw(replay_t *r, const bbc_crtc_t *c, unsigned y,
          * one after it hold the even and odd raster, as a whole frame does. */
         unsigned lines = bbc_crtc_interlace_video(c) ? 2u : 1u;
 
-        btab_build(&r->s, &r->md, &r->tbl);
+        btab_build(&r->s, &r->tbl);
 
         for (unsigned k = 0; k < lines; k++) {
             unsigned ra = lines == 2u ? ((c->sc & 3u) << 1) | k : c->sc;
