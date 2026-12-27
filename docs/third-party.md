@@ -230,6 +230,13 @@ the checksum.
   chosen and converted by `tools/cpu/mkz80.py`; `cpu-full` fetches and
   converts the whole set (about 1.6 GB).
 
+- The 8088 single-step tests (`SingleStepTests/8088`, version 2 JSON, commit
+  `d9d99b76`), MIT, copyright 2024 SingleStepTests, run against the 80186
+  simulator for the instructions the two parts share.
+  `test/cpu/vectors/i8088.vec` holds the most varied tests of each opcode
+  file, chosen and converted by `tools/cpu/mk8088.py`; `cpu-full` fetches and
+  converts the whole set (about 730 MB compressed).
+
 ## VS Code extension build tools
 
 `tools/vscode-debug` depends at run time on `@vscode/debugadapter` and
