@@ -333,8 +333,8 @@ menu switches between them.
   drives, ROMs and RAM, Expansions, Reset, Speed, Display and remote, Joysticks, and Settings
   management, which saves the settings, loads the saved ones again, or
   restores the defaults on a second Enter and keeps the network settings. Save
-shows "Saving" while the card takes the file, then "Saved" or the reason it
-failed. It looks and works like the VICE text menu: a title
+  shows "Saving" while the card takes the file, then "Saved" or the reason it
+  failed. It looks and works like the VICE text menu: a title
   bar, a blue cursor bar, `->` on rows that open a page, a tick or an empty
   box on switches. Up and Down move and wrap, a letter jumps to the next row
   that starts with it, Enter or Right opens a row or flips a switch, Left or

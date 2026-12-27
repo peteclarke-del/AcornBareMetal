@@ -1132,10 +1132,16 @@ once a field and calls the completion callback, so notices and problems are
 raised on core 0 only. A queued write that has not started is replaced by a
 newer write of the same file. Eight writes can wait; when the ring is full or
 the copy cannot be allocated, the write runs on core 0 after the earlier
-writes of that file. With no worker the write runs inline. Restarting the
+writes of that file, and fails with "card queue busy" if those do not finish
+within a quarter of a second. With no worker the write runs inline. Restarting the
 board waits up to ten seconds for the queue to empty. FatFs is guarded by a
 lock held by one core at a time, so core 0 reads and core 3 writes cannot
-overlap. The log (`ACORN.LOG`), the disc images, the battery-backed RAM and
+overlap: a menu listing or disc load on core 0 waits for a write in progress
+(up to about 100 ms for a log, tape or disc), and the MMC card's reads wait
+behind it the same way. A control port operation on a file with a write
+pending waits for that write. The tape job reads without yielding, as the
+scheduler has no per-core state. Halt and power-off do not drain the queue;
+only a restart and a disc flush do. The log (`ACORN.LOG`), the disc images, the battery-backed RAM and
 the ROM index are saved this way, and so is the tape's output: a job on core 3
 reads the tape file, joins the output to it and writes it back, and core 0
 loads the joined data without reading the file again. An eject, a reset and a
