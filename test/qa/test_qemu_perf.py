@@ -26,8 +26,9 @@ class BootDiscTests(unittest.TestCase):
         disc = qemu_perf.boot_disc("10 PRINT 1\nRUN\n")
         self.assertEqual(disc[256 + 6] >> 4 & 3, 3)
         self.assertEqual(disc[256 + 5], 2 * 8)
-        self.assertEqual(disc[8:13], b"!BOOT")
-        self.assertEqual(disc[16:19], b"BIG")
+        # The catalogue lists the last file saved first, as DFS does.
+        self.assertEqual(disc[8:11], b"BIG")
+        self.assertEqual(disc[16:21], b"!BOOT")
         self.assertEqual(disc[512:527], b"10 PRINT 1\rRUN\r")
 
 
