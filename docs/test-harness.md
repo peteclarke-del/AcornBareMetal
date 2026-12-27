@@ -261,6 +261,8 @@ warm-up and then 100 fields counted:
 | `control-idle` | Model B at the BASIC prompt with the control port on and no client connected |
 | `control-client` | the same with a client logged in and idle |
 | `control-armed` | the same with a client logged in and a breakpoint and a watchpoint armed, so the checked run loop runs |
+| `control-profile` | the same idle prompt with a client logged in and `profile on`, so the debug loop counts every instruction |
+| `control-trace` | the same with `trace on` |
 | `basic4-loop` | Master 128 running a BASIC REPEAT loop that prints a counter, with a client logged in and idle |
 | `basic4-bp` | the same with a BASIC line breakpoint armed as the VS Code extension sets it, on a line that never runs, so its condition is tested at every statement |
 | `basic4-step` | the same with a step over armed whose condition never holds, as the extension builds it for a line that calls a PROC |
@@ -324,7 +326,10 @@ so a stale baseline cannot hide their cost: `control-idle` and
 `control-client` within the margin, `control-armed` within 8% and
 `control-transfer` within 5%. `basic4-bp` and `basic4-step` are judged against `basic4-loop`, and the
 `basic4-dense` pair against `basic4-dense`, of the same run, within the same
-8% as `control-armed`; they measure 6.0% to 6.6%.
+8% as `control-armed`; they measure 6.0% to 6.6%. `control-profile` and
+`control-trace` are judged against `control-client` within 12%: the debug
+loop they run adds 1.7M instructions a field (10.7%), the same for both,
+which the estimate puts at 15.7 ms of the 20 ms field on a Pi 3B+.
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update

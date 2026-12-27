@@ -205,7 +205,8 @@ TRANSFER_MARGIN = 5.0
 # in percent. Measured growth is 0.07 % idle and 1.6 % while a disc loads;
 # each margin is under twice that, so a doubled cost fails.
 BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 1.0,
-               "disc-bar-activity": 1.0}
+               "disc-bar-activity": 1.0, "control-profile": 12,
+               "control-trace": 12}
 # Runs judged against the same program without the debugger armed.
 ARMED_PAIRS = {"basic4-bp": "basic4-loop", "basic4-step": "basic4-loop",
                "basic4-dense-bp": "basic4-dense",
@@ -230,6 +231,14 @@ SCENARIOS = [
              "client logged in, a breakpoint and a watchpoint armed",
              warm=150, moving=False, settings=CONTROL_SETTINGS,
              client="armed"),
+    Scenario("control-profile", "Model B at the MODE 7 BASIC prompt with a "
+             "client logged in and the execution profile counting",
+             warm=150, moving=False, settings=CONTROL_SETTINGS,
+             client="profile"),
+    Scenario("control-trace", "Model B at the MODE 7 BASIC prompt with a "
+             "client logged in and the instruction trace recording",
+             warm=150, moving=False, settings=CONTROL_SETTINGS,
+             client="trace"),
     Scenario("basic4-loop", "Master 128 running a BASIC loop with a client "
              "logged in and idle", BASIC_LOOP_PROGRAM, machine="master128",
              settings=CONTROL_SETTINGS, client="idle"),
@@ -528,6 +537,9 @@ class Client:
             for line in ("bp add 0120", "watch add 0900 4 rw"):
                 if not ctl.ask(line).startswith("ok"):
                     self.error = f"{line} refused"
+        if self.mode in ("profile", "trace"):
+            if ctl.ask(f"{self.mode} on") != "ok":
+                self.error = f"{self.mode} on refused"
         if self.mode == "basicbp":
             self.arm_basic_line(ctl, LINE_CONDITION)
         if self.mode == "basicstep":
@@ -845,6 +857,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"{(r['average'] / plain['average'] - 1) * 100:.1f}% over "
                 f"mode7-idle {plain['average']:,} (margin {margin:g}%)")
     for name, plain_name in (*ARMED_PAIRS.items(),
+                             ("control-profile", "control-client"),
+                             ("control-trace", "control-client"),
                              ("mode7-bar-on", "mode7-idle"),
                              ("disc-bar-on", "disc-load"),
                              ("disc-bar-activity", "disc-load")):

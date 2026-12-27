@@ -42,6 +42,8 @@
     "basic4-step": 17723009,
     "basic4-dense": 16572770,
     "basic4-dense-bp": 17601942,
-    "basic4-dense-step": 17669666
+    "basic4-dense-step": 17669666,
+    "control-profile": 17635055,
+    "control-trace": 17635022
   }
 }
