@@ -1521,8 +1521,7 @@ remote canvas is 640x512 with no margin, so the counter falls back there.
 lines, the remote display and the control port all post through it, and
 ACORN.LOG gets every notice that is not quiet. The serial console is not
 filtered. The Notices page under Display and remote cycles each kind and
-applies at once. Shown notices wait in a queue of four and each stays up for
-four seconds.
+applies at once.
 
 **Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of

@@ -289,8 +289,7 @@ private:
 
 static int16_t s_field_audio[2u * AUDIO_RING]; /* left, right frames */
 
-/* The toasts waiting for the screen, and what each kind of notice does. */
-static bbc_notice_queue_t s_toasts;
+/* What each kind of notice does. */
 static bbc_notice_levels_t s_levels;
 static int s_levels_set;
 
@@ -305,20 +304,20 @@ extern "C" void bbc_circle_problem(int code, const char *detail)
 }
 
 /* A notice from anywhere in the platform layer: the log gets it unless its
- * kind is quiet, and the screen gets it if its kind is shown. */
+ * kind is quiet. */
 extern "C" void bbc_circle_notice(int kind, const char *text)
 {
     if (!s_levels_set) {
         bbc_notice_defaults(&s_levels);
         s_levels_set = 1;
     }
-    if (bbc_notice_post(&s_toasts, &s_levels, (bbc_notice_kind_t)kind,
-                        text) != BBC_NOTICE_QUIET) {
+    if (bbc_notice_level(&s_levels, (bbc_notice_kind_t)kind) !=
+        BBC_NOTICE_QUIET) {
         bbc_circle_log_note(text);
     }
 }
 
-/* Serial gets every line; the log and the screen follow the notice kind. */
+/* Serial gets every line; the log follows the notice kind. */
 static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
 {
     char text[BBC_STATS_LINE_MAX];

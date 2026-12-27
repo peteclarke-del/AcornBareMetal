@@ -1,4 +1,4 @@
-/* Unit tests for notice kinds, levels and the on-screen queue. */
+/* Unit tests for notice kinds, levels and the log rule. */
 #include "bbc_notice.h"
 
 #include <stdio.h>
@@ -57,63 +57,25 @@ static void test_names(void)
     CHECK(bbc_notice_level_parse("loud") == -1);
 }
 
-static void test_queue(void)
+static void test_quiet(void)
 {
-    bbc_notice_queue_t q;
     bbc_notice_levels_t l;
-    uint64_t t = 1000000;
 
-    memset(&q, 0, sizeof(q));
     bbc_notice_defaults(&l);
-    CHECK(bbc_notice_current(&q, t) == NULL);
-
-    /* Log only and quiet notices never reach the screen. */
-    CHECK(bbc_notice_post(&q, &l, BBC_NOTICE_MENU, "menu") == BBC_NOTICE_LOG);
+    CHECK(bbc_notice_level(&l, BBC_NOTICE_MENU) == BBC_NOTICE_LOG);
+    CHECK(bbc_notice_level(&l, BBC_NOTICE_DISC) == BBC_NOTICE_SHOW);
     bbc_notice_set(&l, BBC_NOTICE_DISC, BBC_NOTICE_QUIET);
-    CHECK(bbc_notice_post(&q, &l, BBC_NOTICE_DISC, "disc") ==
-          BBC_NOTICE_QUIET);
-    CHECK(bbc_notice_current(&q, t) == NULL);
-
-    CHECK(bbc_notice_post(&q, &l, BBC_NOTICE_VIEWER, "one") ==
-          BBC_NOTICE_SHOW);
-    CHECK(bbc_notice_post(&q, &l, BBC_NOTICE_CONTROL, "two") ==
-          BBC_NOTICE_SHOW);
-    CHECK(strcmp(bbc_notice_current(&q, t), "one") == 0);
-    t += BBC_NOTICE_SHOWN_US - 1;
-    CHECK(strcmp(bbc_notice_current(&q, t), "one") == 0);
-    t += 1;
-    CHECK(strcmp(bbc_notice_current(&q, t), "two") == 0);
-    t += BBC_NOTICE_SHOWN_US;
-    CHECK(bbc_notice_current(&q, t) == NULL);
-
-    /* Past the queue the oldest make way. */
-    for (int i = 0; i < 6; i++) {
-        char text[8];
-
-        snprintf(text, sizeof(text), "n%d", i);
-        bbc_notice_post(&q, &l, BBC_NOTICE_ERROR, text);
-    }
-    CHECK(strcmp(bbc_notice_current(&q, t), "n2") == 0);
-    t += BBC_NOTICE_SHOWN_US;
-    CHECK(strcmp(bbc_notice_current(&q, t), "n3") == 0);
-
-    /* Long text is cut, not overrun. */
-    memset(&q, 0, sizeof(q));
-    {
-        char big[200];
-
-        memset(big, 'x', sizeof(big) - 1);
-        big[sizeof(big) - 1] = '\0';
-        bbc_notice_post(&q, &l, BBC_NOTICE_ERROR, big);
-        CHECK(strlen(bbc_notice_current(&q, t)) == BBC_NOTICE_TEXT_MAX);
-    }
+    CHECK(bbc_notice_level(&l, BBC_NOTICE_DISC) == BBC_NOTICE_QUIET);
+    /* An error is logged whatever is asked of it. */
+    CHECK(bbc_notice_set(&l, BBC_NOTICE_ERROR, BBC_NOTICE_QUIET) == -1);
+    CHECK(bbc_notice_level(&l, BBC_NOTICE_ERROR) == BBC_NOTICE_SHOW);
 }
 
 int main(void)
 {
     test_levels();
     test_names();
-    test_queue();
+    test_quiet();
     if (failures != 0) {
         printf("notice: %d failures\n", failures);
         return 1;
