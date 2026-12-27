@@ -4122,76 +4122,27 @@ public:
 
         m_seen = frame->serial;
         m_seen_valid = true;
-        if (!full && !bbc_frame_changed_since(frame, seen)) {
-            out_h = 0;
-        }
-        unsigned built = ~0u;
-        unsigned dimmed = ~0u;
+        bbc_present_job_t job = {};
 
-        for (unsigned row_y = 0; row_y < out_h;) {
-            unsigned sy;
-            unsigned copies;
-
-            if (plan.lines != 0u) {
-                sy = row_y / plan.lines;
-                copies = out_h - row_y;
-                if (copies > plan.lines) {
-                    copies = plan.lines;
-                }
-            } else {
-                sy = bbc_scale_srcrow(&plan, row_y, frame->height);
-                copies = 1u;
-            }
-            if (!full && !bbc_frame_row_changed_since(frame, sy, seen)) {
-                row_y += copies;
-                continue;
-            }
-            if (sy != built) {
-                build_line(&frame->pixels[sy * frame->width], plan, bytes,
-                           out_w);
-                built = sy;
-            }
-            for (unsigned c = 0; c < copies; c++) {
-                unsigned row = y0 + row_y + c;
-                uint8_t *dst = base + row * pitch;
-
-                if (row >= bar_y) {
-                    continue;
-                }
-                const uint8_t *line = (const uint8_t *)s_line;
-
-                if (scanlines != BBC_SCANLINES_OFF &&
-                    bbc_scale_row_dark(&plan, row_y + c, frame->height)) {
-                    if (dimmed != sy) {
-                        if (bytes == 2u) {
-                            bbc_scale_dim16((uint16_t *)s_dim,
-                                            (const uint16_t *)s_line, out_w,
-                                            scanlines);
-                        } else {
-                            bbc_scale_dim32(s_dim, s_line, out_w, scanlines);
-                        }
-                        dimmed = sy;
-                    }
-                    line = (const uint8_t *)s_dim;
-                }
-
-                const bbc_fps_rect_t *skip = nullptr;
-
-                if (hole.w != 0u && row >= hole.y &&
-                    row < hole.y + hole.h) {
-                    skip = &hole;
-                }
-                if (skip != nullptr) {
-                    memcpy(dst + x0 * bytes, line, (skip->x - x0) * bytes);
-                    memcpy(dst + (skip->x + skip->w) * bytes,
-                           line + (skip->x + skip->w - x0) * bytes,
-                           (x0 + out_w - skip->x - skip->w) * bytes);
-                } else {
-                    memcpy(dst + x0 * bytes, line, out_w * bytes);
-                }
-            }
-            row_y += copies;
-        }
+        job.frame = frame;
+        job.plan = &plan;
+        job.scanlines = scanlines;
+        job.bytes = bytes;
+        job.out_w = out_w;
+        job.out_h = out_h;
+        job.x0 = x0;
+        job.y0 = y0;
+        job.bar_y = bar_y;
+        job.pitch = pitch;
+        job.hole = hole;
+        job.full = full;
+        job.seen = seen;
+        job.xmap = s_xmap;
+        job.colour = m_colour;
+        job.base = base;
+        job.line = s_line;
+        job.dim = s_dim;
+        bbc_present_rows(&job);
         if (bar != nullptr) {
             paint_bar(base, pitch, bytes, width, height, bar, bar_changed, bl);
         }
@@ -4487,15 +4438,6 @@ private:
         m_out_w = 0;
         m_out_h = 0;
         m_seen_valid = false;
-    }
-
-    /* One output line from a source line, by whole-number scale or, when
-     * stretched, through the column map. */
-    void build_line(const uint8_t *src, const bbc_scale_plan_t &plan,
-                    unsigned bytes, unsigned out_w)
-    {
-        bbc_present_line(src, plan.scale_x, s_xmap, m_colour, bytes, out_w,
-                         s_line);
     }
 
     struct draw_sig {

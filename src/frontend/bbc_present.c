@@ -1,5 +1,7 @@
 #include "bbc_present.h"
 
+#include <string.h>
+
 #if defined(BBC_PRESENT_NEON_SHIM)
 #include "neon_shim.h"
 #define PRESENT_NEON 1
@@ -141,3 +143,81 @@ void bbc_present_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
         LINE(uint32_t);
     }
 }
+
+#ifndef BBC_PRESENT_NEON_SHIM
+void bbc_present_rows(const bbc_present_job_t *j)
+{
+    const bbc_frame_t *frame = j->frame;
+    const bbc_scale_plan_t *plan = j->plan;
+    unsigned out_h = j->out_h;
+    unsigned built = ~0u;
+    unsigned dimmed = ~0u;
+
+    if (!j->full && !bbc_frame_changed_since(frame, j->seen)) {
+        return;
+    }
+    for (unsigned row_y = 0; row_y < out_h;) {
+        unsigned sy;
+        unsigned copies;
+
+        if (plan->lines != 0u) {
+            sy = row_y / plan->lines;
+            copies = out_h - row_y;
+            if (copies > plan->lines) {
+                copies = plan->lines;
+            }
+        } else {
+            sy = bbc_scale_srcrow(plan, row_y, frame->height);
+            copies = 1u;
+        }
+        if (!j->full && !bbc_frame_row_changed_since(frame, sy, j->seen)) {
+            row_y += copies;
+            continue;
+        }
+        if (sy != built) {
+            bbc_present_line(&frame->pixels[sy * frame->width], plan->scale_x,
+                             j->xmap, j->colour, j->bytes, j->out_w, j->line);
+            built = sy;
+        }
+        for (unsigned c = 0; c < copies; c++) {
+            unsigned row = j->y0 + row_y + c;
+            uint8_t *dst = j->base + (size_t)row * j->pitch;
+            const uint8_t *line = (const uint8_t *)j->line;
+            const bbc_fps_rect_t *skip = NULL;
+
+            if (row >= j->bar_y) {
+                continue;
+            }
+            if (j->scanlines != BBC_SCANLINES_OFF &&
+                bbc_scale_row_dark(plan, row_y + c, frame->height)) {
+                if (dimmed != sy) {
+                    if (j->bytes == 2u) {
+                        bbc_scale_dim16((uint16_t *)j->dim,
+                                        (const uint16_t *)j->line, j->out_w,
+                                        j->scanlines);
+                    } else {
+                        bbc_scale_dim32(j->dim, j->line, j->out_w,
+                                        j->scanlines);
+                    }
+                    dimmed = sy;
+                }
+                line = (const uint8_t *)j->dim;
+            }
+            if (j->hole.w != 0u && row >= j->hole.y &&
+                row < j->hole.y + j->hole.h) {
+                skip = &j->hole;
+            }
+            if (skip != NULL) {
+                memcpy(dst + j->x0 * j->bytes, line,
+                       (skip->x - j->x0) * j->bytes);
+                memcpy(dst + (skip->x + skip->w) * j->bytes,
+                       line + (skip->x + skip->w - j->x0) * j->bytes,
+                       (j->x0 + j->out_w - skip->x - skip->w) * j->bytes);
+            } else {
+                memcpy(dst + j->x0 * j->bytes, line, j->out_w * j->bytes);
+            }
+        }
+        row_y += copies;
+    }
+}
+#endif
