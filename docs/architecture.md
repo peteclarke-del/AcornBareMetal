@@ -257,7 +257,8 @@ width, flash), screen wrap and the display bank take effect in the span after
 the write. CRTC writes go to the counters, so R12 and R13 are taken at the
 start of the next CRTC frame as on the part, and a frame cut short by R4
 (vertical rupture) starts a second screen part way down the picture. The
-display delay (R8 bits 5:4) shifts the picture right by whole characters, and
+display delay (R8 bits 5:4) shifts a bitmap picture right by whole characters (MODE 7
+sets one and stays at the left edge), and
 interlace sync and video shows both the even and the odd raster of each
 counter line, as a whole-frame picture does, so a picture is the same
 height with or without a logged change. R0 to R11
