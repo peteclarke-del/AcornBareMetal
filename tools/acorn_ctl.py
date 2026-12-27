@@ -44,6 +44,7 @@ class Client:
         self.sock = socket.create_connection((host, port), timeout=timeout)
         self.buf = b""
         self.events: list[str] = []
+        self.symbols = None  # an acorn_syms.Symbols: labels in address arguments
 
     def __enter__(self) -> "Client":
         return self
@@ -108,7 +109,10 @@ class Client:
         return reply
 
     def command(self, *words: str) -> str:
-        """Send one command and return its one-line reply."""
+        """Send one command and return its one-line reply. With `symbols`
+        set, labels in its address arguments are sent as hex."""
+        if self.symbols and words and not any(" " in w for w in words):
+            words = (words[0], *self.symbols.rewrite(words[0], list(words[1:])))
         line = " ".join(words)
         if "\n" in line:
             raise ValueError("a command is one line")

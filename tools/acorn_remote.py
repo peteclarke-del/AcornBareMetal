@@ -5,6 +5,11 @@ The host comes from --host, ACORN_HOST or acorn.local; the password from
 --password-file or ACORN_PASSWORD (never the command line). Every command
 exits non-zero with the `err N text` line when the Pi refuses it.
 
+--symbols FILE (repeatable) or ACORN_SYMBOLS loads labels: addresses in bp,
+watch, dis, peek, poke, find, run, mem, wait pc, reg PC and eval may be names
+(name+4), and dis, trace, regs, status, bp list, watch list, find and watched
+print <label+N> after addresses.
+
   status | regs | pause | resume | step [N] | stepover | finish | wait [MS]
   reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
   peek ADDR LEN [--bin FILE] | poke ADDR HEX | find ADDR LEN HEX|"text"
@@ -30,6 +35,8 @@ exits non-zero with the `err N text` line when the Pi refuses it.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import os
 import pathlib
 import re
@@ -39,6 +46,7 @@ import zlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import acorn_ctl  # noqa: E402
+import acorn_syms  # noqa: E402
 
 def password(args: argparse.Namespace) -> str | None:
     if args.password_file:
@@ -322,6 +330,9 @@ COMMANDS = {
     "reboot": run_raw, "basic": _with(run_basic), "type": run_type,
 }
 
+# Commands whose text replies get `<label+N>` after each address.
+ANNOTATED = {"dis", "trace", "regs", "status", "bp", "watch", "find", "watched"}
+
 USAGE = {
     "type": "type TEXT",
     "syncdir": "syncdir LOCALDIR REMOTEDIR   (sync with two arguments does the same)",
@@ -344,7 +355,13 @@ def run(ctl: acorn_ctl.Client, command: str, args: list[str]) -> int:
     if handler is None:
         print(f"unknown command {command}; known: {' '.join(sorted(COMMANDS))}", file=sys.stderr)
         return 2
-    handler(ctl, command, args)
+    if ctl.symbols and command in ANNOTATED:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            handler(ctl, command, args)
+        sys.stdout.write(ctl.symbols.annotate(command, args, out.getvalue()))
+    else:
+        handler(ctl, command, args)
     return 0
 
 
@@ -354,6 +371,9 @@ def main(argv: list[str] | None = None) -> int:
                                                         "acorn.local"))
     parser.add_argument("--port", type=int, default=acorn_ctl.PORT)
     parser.add_argument("--password-file")
+    parser.add_argument("--symbols", action="append", metavar="FILE",
+                        help="label file (BeebAsm, ld65 or name = &ADDR); repeatable, "
+                        "or ACORN_SYMBOLS as a path list")
     parser.add_argument("command")
     parser.add_argument("args", nargs=argparse.REMAINDER)
     ns = parser.parse_args(argv)
@@ -362,8 +382,18 @@ def main(argv: list[str] | None = None) -> int:
         print(usage(target) if target in COMMANDS else "commands: " + " ".join(sorted(COMMANDS)))
         return 0
     try:
+        files = ns.symbols or [f for f in os.environ.get("ACORN_SYMBOLS", "").split(os.pathsep) if f]
+        try:
+            symbols = acorn_syms.load_files(files)
+        except OSError as error:
+            print(f"cannot read symbols: {error}", file=sys.stderr)
+            return 1
         with acorn_ctl.connect(ns.host, ns.port, password(ns)) as ctl:
+            ctl.symbols = symbols
             return run(ctl, ns.command, ns.args)
+    except acorn_syms.SymbolError as error:
+        print(error, file=sys.stderr)
+        return 1
     except acorn_ctl.CtlError as error:
         print(error, file=sys.stderr)
         return 1

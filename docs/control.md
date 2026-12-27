@@ -69,6 +69,16 @@ card's pending writes. `acorn_remote.py COMMAND --help` and `help` print the
 usage, and every port command in the tables below can be typed as it is.
 Every command exits non-zero with the `err N text` line when the Pi refuses it.
 
+Labels work on the command line. `--symbols FILE` (repeatable) or
+`ACORN_SYMBOLS` names BeebAsm label files, ld65 debug or `-Ln` files and plain
+`name = &ADDR` files. The address arguments of `bp add`, `watch`, `dis`,
+`peek`, `poke`, `find`, `run`, `mem`, `wait pc` and `reg PC` may then be a name
+or `name+N` (N in hex), and so may the labels in the condition of `bp add`,
+`watch add` and `eval`. `dis`, `trace get`, `regs`, `status`, `bp list`,
+`watch list`, `find` and `watched` print `<label+N>` after each address. A name
+defined at two addresses is refused. `acorn_ctl.Client.symbols` does the same
+for the Python client.
+
 Memory moves to and from a PC file with `acorn_remote.py mem save ADDR LEN FILE`
 and `mem load ADDR FILE`; the client uses `peek` and `poke` in pieces.
 

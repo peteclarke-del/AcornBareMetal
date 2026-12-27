@@ -103,6 +103,23 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("known:", r.stderr)
 
+    def test_symbols(self) -> None:
+        labels = self.root / "game.sym"
+        labels.write_text("start = &C000\nnext = &C001\n")
+        self.assertEqual(self.cli("--symbols", str(labels), "peek", "start", "3").stdout.strip(), "A200E8")
+        r = self.cli("--symbols", str(labels), "dis", "start", "2")
+        self.assertIn("C000 <start>\t", r.stdout)
+        self.assertIn("C002 <next+1>\t", r.stdout)
+        r = self.cli("--symbols", str(labels), "bp", "add", "next", "if", "A==0", "&&", "@start", "!=", "0")
+        self.assertTrue(r.stdout.startswith("ok id="), r.stderr)
+        r = self.cli("--symbols", str(labels), "bp", "list")
+        self.assertIn("addr=C001 <next> ", r.stdout)
+        self.assertIn("cond=A==0 && @&C000 != 0", r.stdout)
+        self.assertEqual(self.cli("peek", "start", "3").returncode, 1)  # no labels: not an address
+        r = self.cli("--symbols", str(self.root / "missing.sym"), "ping")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot read symbols", r.stderr)
+
     def test_syncdir(self) -> None:
         local = self.root / "up"
         local.mkdir()
