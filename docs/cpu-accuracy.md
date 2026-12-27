@@ -157,8 +157,11 @@ No public single-step data exists for the 6809, so `test/cpu/m6809_test.c`
 (`make cpu6809`, part of `make unit`) checks it against the Motorola
 programming manual: the flags of the 8-bit and 16-bit arithmetic and logic
 groups, DAA, MUL, SEX, ABX, the shifts and rotates, the 16-bit loads and
-compares, and TFR and EXG. The Tube maps the vector page FFxx to FExx, which
-the simulator reads.
+compares, TFR and EXG, LEA, every indexed postbyte form including the
+indirect ones, PSHS, PULS and PSHU with their stack layout, all sixteen branch
+conditions in short and long form for every N, Z, V and C combination, BSR,
+JSR, LBSR and RTS, SWI, SWI2, SWI3, RTI, and IRQ and FIRQ entry and masking.
+The Tube maps the vector page FFxx to FExx, which the simulator reads.
 
 Not verified: cycle counts, the undefined opcodes, the flags the manual calls
 undefined, NMI, and the interrupt-latch behaviour. CWAI is not implemented,
