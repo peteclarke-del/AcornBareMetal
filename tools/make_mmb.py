@@ -33,9 +33,11 @@ def dfs_title(image: bytes) -> str:
 
 
 def dfs_disc(title: str,
-             files: list[tuple[str, int, int, bytes]] | None = None) -> bytes:
+             files: list[tuple[str, int, int, bytes]] | None = None,
+             boot: int = 0) -> bytes:
     """A DFS disc of 80 tracks holding the given files, each (name, load,
-    execute, data) with a name like "$.HELLO". Data starts at sector 2."""
+    execute, data) with a name like "$.HELLO", and boot option boot (0 to 3).
+    Data starts at sector 2."""
     sectors = 80 * 10
     image = bytearray(DISC_SIZE)
     name = title.encode("ascii")[:12].ljust(12, b"\0")
@@ -65,7 +67,7 @@ def dfs_disc(title: str,
         image[256 + slot + 7] = next_sector & 0xFF
         image[next_sector * 256:next_sector * 256 + size] = data
         next_sector += count
-    image[256 + 6] = (sectors >> 8) & 3
+    image[256 + 6] = ((sectors >> 8) & 3) | ((boot & 3) << 4)
     image[256 + 7] = sectors & 0xFF
     return bytes(image)
 

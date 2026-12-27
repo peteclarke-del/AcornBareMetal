@@ -2931,15 +2931,33 @@ def adfs_map_check(sector: bytes) -> int:
     return total & 0xFF
 
 
-def build_blank_adfs_disc(title: str, sectors: int = 2560) -> bytes:
-    """An empty ADFS disc with the old (8-bit) map; 2560 sectors is the
-    two-sided 80-track L format."""
+def build_blank_adfs_disc(title: str, sectors: int = 2560,
+                          files: list[tuple[str, bytes]] | None = None,
+                          boot: int = 0) -> bytes:
+    """An ADFS disc with the old (8-bit) map; 2560 sectors is the two-sided
+    80-track L format. files are (name, data) pairs placed in the root
+    directory, in name order, from sector 7; boot is the boot option."""
     image = bytearray(sectors * 256)
     free_start = bytearray(256)
     free_len = bytearray(256)
-    free_start[0:3] = (7).to_bytes(3, "little")
+    used = 7
+    entries = []
+    for name, data in sorted(files or []):
+        count = (len(data) + 255) // 256
+        entry = bytearray(26)
+        leaf = bytearray(name.encode("ascii")[:10].ljust(10, b"\r"))
+        leaf[0] |= 0x80
+        leaf[1] |= 0x80
+        entry[0:10] = leaf
+        entry[18:22] = len(data).to_bytes(4, "little")
+        entry[22:25] = used.to_bytes(3, "little")
+        entries.append(bytes(entry))
+        image[used * 256:used * 256 + len(data)] = data
+        used += count
+    free_start[0:3] = used.to_bytes(3, "little")
     free_start[0xFC:0xFF] = sectors.to_bytes(3, "little")
-    free_len[0:3] = (sectors - 7).to_bytes(3, "little")
+    free_len[0:3] = (sectors - used).to_bytes(3, "little")
+    free_len[0xFD] = boot & 3
     free_len[0xFB:0xFD] = b"\x00\x01"
     free_len[0xFE] = 3
     free_start[0xFF] = adfs_map_check(free_start)
@@ -2951,6 +2969,8 @@ def build_blank_adfs_disc(title: str, sectors: int = 2560) -> bytes:
     root[0x4CC:0x4D6] = b"$".ljust(10, b"\r")
     root[0x4D6:0x4D9] = (2).to_bytes(3, "little")
     root[0x4D9:0x4EC] = title.encode("ascii")[:18].ljust(19, b"\r")
+    for index, entry in enumerate(entries):
+        root[5 + index * 26:5 + (index + 1) * 26] = entry
     root[0x4FB:0x4FF] = b"Hugo"
     image[0x200:0x700] = root
     return bytes(image)
@@ -2966,6 +2986,46 @@ def build_synthetic_mmb() -> bytes:
         ("MMBDISC2", make_mmb.dfs_disc("MMBDISC2")),
         ("MMBDISC3", make_mmb.dfs_disc("MMBDISC3")),
     ]
+    return make_mmb.build_mmb(discs)
+
+
+BOOT_MARKER = "AUTOBOOT-OK"
+
+
+def boot_text() -> bytes:
+    """A !BOOT for boot option 3 (*EXEC): BASIC reads it as typed input."""
+    return f'PRINT "{BOOT_MARKER}"\r'.encode("ascii")
+
+
+def boot_program() -> bytes:
+    """A !BOOT for boot option 2 (*RUN): a routine at &1900 that prints the
+    marker with OSASCI."""
+    code = bytes([
+        0xA2, 0x00,              # LDX #0
+        0xBD, 0x0E, 0x19,        # loop: LDA msg,X
+        0xF0, 0x06,              # BEQ done
+        0x20, 0xE3, 0xFF,        # JSR OSASCI
+        0xE8,                    # INX
+        0xD0, 0xF5,              # BNE loop
+        0x60,                    # done: RTS
+    ])
+    return code + (BOOT_MARKER + "\r").encode("ascii") + b"\0"
+
+
+def build_boot_dfs_disc(option: int) -> bytes:
+    """A DFS disc whose !BOOT prints the marker, with boot option option."""
+    if option == 2:
+        entry = ("$.!BOOT", 0x1900, 0x1900, boot_program())
+    else:
+        entry = ("$.!BOOT", 0, 0, boot_text())
+    return make_mmb.dfs_disc("BOOTDISC", [entry], boot=option)
+
+
+def build_boot_mmb() -> bytes:
+    """A four-disc MMB whose disc 0 boots with *EXEC !BOOT."""
+    discs = [("MMBBOOT0", build_boot_dfs_disc(3))]
+    discs += [(f"MMBDISC{n}", make_mmb.dfs_disc(f"MMBDISC{n}"))
+              for n in range(1, 4)]
     return make_mmb.build_mmb(discs)
 
 
@@ -3721,17 +3781,44 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
-    data = build_synthetic_mmb()
-    rel = "media/mmc/synthetic.mmb"
-    path = output / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-    assets["synthetic_mmb"] = {
-        "path": rel,
-        "kind": "mmc",
-        "size": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
+    boot_discs = {
+        "dfs_boot_opt3_80t_disc": ("dfs_boot_opt3_80t.ssd",
+                                   build_boot_dfs_disc(3)),
+        "dfs_boot_opt2_80t_disc": ("dfs_boot_opt2_80t.ssd",
+                                   build_boot_dfs_disc(2)),
+        "dfs_boot_opt0_80t_disc": ("dfs_boot_opt0_80t.ssd",
+                                   build_boot_dfs_disc(0)),
+        "adfs_boot_opt3_l_disc": (
+            "adfs_boot_opt3_l.adl",
+            build_blank_adfs_disc("BOOTDISC", files=[("!BOOT", boot_text())],
+                                  boot=3)),
+        "adfs_boot_opt0_l_disc": (
+            "adfs_boot_opt0_l.adl",
+            build_blank_adfs_disc("BOOTDISC", files=[("!BOOT", boot_text())],
+                                  boot=0)),
     }
+    for name, (fname, data) in boot_discs.items():
+        rel = f"media/floppy/{fname}"
+        (output / rel).write_bytes(data)
+        assets[name] = {
+            "path": rel,
+            "kind": "floppy",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    for name, rel, data in (
+            ("synthetic_mmb", "media/mmc/synthetic.mmb", build_synthetic_mmb()),
+            ("synthetic_boot_mmb", "media/mmc/synthetic_boot.mmb",
+             build_boot_mmb())):
+        path = output / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        assets[name] = {
+            "path": rel,
+            "kind": "mmc",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
     return assets
 
 
