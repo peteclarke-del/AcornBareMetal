@@ -14,7 +14,7 @@ print <label+N> after addresses.
   reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
   peek ADDR LEN [--bin FILE] | poke ADDR HEX | find ADDR LEN HEX|"text"
   trace on|off|get [N] | trace size N | trace range LO HI|off
-  profile on|off|clear|get [N] [bank=B]
+  profile on|off|clear|free|get [N] [bank=B]
   mem save ADDR LEN FILE | mem load ADDR FILE
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
@@ -313,12 +313,14 @@ def run_trace(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
 def format_profile(text: str, symbols) -> str:  # type: ignore[no-untyped-def]
     """The reply of `profile get` as `COUNT PCT ADDR[/BANK] label+off` rows."""
     lines = text.split("\n")
-    total = int(lines[0].partition("=")[2] or 0) if lines[0].startswith("total=") else 0
-    rows = [f"{total} instructions counted"]
+    head = lines[0].split()
+    total = int(head[0].partition("=")[2] or 0) if head and head[0].startswith("total=") else 0
+    rows = [f"{total} instructions counted" + (" (a counter saturated)" if "saturated" in head else "")]
     for line in lines[1:]:
         addr, bank, count = line.split()
         where = addr if bank == "-" else f"{addr}/{bank}"
-        label = symbols.name(int(addr, 16)) if symbols else ""
+        # Label files carry no bank, so only the flat map is named.
+        label = symbols.name(int(addr, 16)) if symbols and bank == "-" else ""
         pct = 100.0 * int(count) / total if total else 0.0
         rows.append(f"{int(count):>10} {pct:5.1f}% {where:<7} {label or ''}".rstrip())
     return "\n".join(rows)

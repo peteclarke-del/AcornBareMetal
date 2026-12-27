@@ -71,8 +71,10 @@ Every command exits non-zero with the `err N text` line when the Pi refuses it.
 
 Labels work on the command line. `--symbols FILE` (repeatable) or
 `ACORN_SYMBOLS` names BeebAsm label files, ld65 debug or `-Ln` files and plain
-`name = &ADDR` files. The address arguments of `bp add`, `watch`, `dis`,
-`peek`, `poke`, `find`, `run`, `mem`, `wait pc` and `reg PC` may then be a name
+`name = &ADDR` files. A word that starts with `&`, `$` or `0x` is always hex,
+so `dis &DEAD` reads the address even when a label is called `DEAD`. A label
+names an address only within 1 KB above it. The address arguments of `bp add`, `watch`, `dis`,
+`peek`, `poke`, `find`, `run`, `mem`, `trace range`, `wait pc` and `reg PC` may then be a name
 or `name+N` (N in hex), and so may the labels in the condition of `bp add`,
 `watch add` and `eval`. `dis`, `trace get`, `regs`, `status`, `bp list`,
 `watch list`, `find` and `watched` print `<label+N>` after each address. A name
@@ -81,7 +83,7 @@ for the Python client.
 
 `acorn_remote.py profile get [N]` prints the profile as a table of count,
 share of the total, address (`ADDR/BANK` in a sideways slot) and the label
-with offset; run `profile on`, exercise the program, then `profile get`.
+with offset (flat-map rows only: label files carry no bank); run `profile on`, exercise the program, then `profile get`.
 
 `acorn_remote.py basic put` and `basic send` check the listing first, and
 `basic check FILE` does only that (`tools/basic_check.py`, also usable on its
@@ -122,7 +124,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
 | `hw [via\|crtc\|ula\|paging\|all]` | Hardware registers, read only, with no side effects and no cost until sent (caps token `hw`). The reply is `data N` and one `group.name=HEX` line per register. BBC: `sysvia.` and `uservia.` (`orb ora ddrb ddra t1 t1l t2 sr acr pcr ifr ier`), `crtc.r0` to `crtc.r17` and `crtc.addr`, `ula.control` and `ula.p0` to `ula.p15` (the palette as written), `paging.romsel`, `paging.acccon`, `paging.drive` and `paging.s0` to `paging.s15` (each sideways slot: 0 empty, 1 ROM, 2 RAM, 3 write-protected RAM, 4 AQR RAM). Electron: `ula.status enable comms mode motor caps divider start addr` and `ula.p0` to `ula.p7`, `paging.rompage`, `paging.expansions` and the slots. `via` gives both VIAs; a group the machine does not have gives an empty payload. |
 | `trace on\|off`, `trace get [N]`, `trace size N`, `trace range LO HI\|off` | Record every executed instruction in a ring (1024 entries unless sized; this arms the slower debug loop, so keep it off otherwise). `get` returns the last N (up to 256), oldest first, as `PC A X Y S P ROM` hex lines. `size` takes a power of two from 64 to 16384 and empties the ring. `range` keeps only instructions fetched in LO..HI (hex), so the ring holds the code of interest. |
-| `profile on\|off\|clear`, `profile get [N] [bank=B]` | Count executed addresses (caps token `profile`). Addresses in &8000..&BFFF count per sideways slot, all others in one flat map. The counters (about 1.3 MB) are allocated on the first `on`, kept while off and cost nothing then; while on, each instruction pays one extra test and one increment. `get` returns `total=COUNT`, then the top N (default 32, up to 256) as `ADDR BANK COUNT` lines, highest first, BANK `-` for the flat map. `bank=B` lists only that slot. |
+| `profile on\|off\|clear\|free`, `profile get [N] [bank=B]` | Count executed addresses (caps token `profile`). Addresses in &8000..&BFFF count per sideways slot, all others in one flat map. While on, the machine runs the debug loop, which calls the table once per instruction, as `trace` does; off, nothing is paid. The counters (about 1.3 MB) are allocated on the first `on` and kept until `free`; `bp clear` zeroes them. `get` scans the 256-address pages that hold a count, once (0.4 ms on a PC when a fifth of all pages are in use, 2 ms with every page full; the Pi is several times slower, and the live loop waits meanwhile), and returns `total=COUNT` (with ` saturated` when a counter stopped at 2^32 - 1, so shares are low), then the top N (default 32, up to 256) as `ADDR BANK COUNT` lines, highest first, BANK `-` for the flat map. `bank=B` lists only that slot. `clear` zeroes the counts. |
 | `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
 | `wait text STRING MS`, `wait pc ADDR MS`, `wait fields N [MS]`, `wait idle [MS]` | Park until the screen shows STRING (1 to 64 characters, quote it if it holds spaces), the program counter reads ADDR, N more fields have run, or every typed key has been taken. The reply is `ok`, or `err 14 timeout` after MS (at most 600000, default 5000). The conditions are checked between fields by the control task, never in the field loop. `pc` samples, so it catches a program sitting at ADDR (an idle loop), not one passing through. A stop does not end these waits. One wait is parked per connection. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |

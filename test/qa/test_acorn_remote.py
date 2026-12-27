@@ -138,6 +138,7 @@ class RemoteTests(unittest.TestCase):
         import acorn_syms
         syms = acorn_syms.Symbols()
         syms.add("osrdch", 0xE000)
+        syms.add("lang", 0x8100)
         text = acorn_remote.format_profile(
             "total=200\nE003 - 150\n8123 4 50", syms)
         self.assertEqual(text.split("\n"), [
@@ -145,6 +146,11 @@ class RemoteTests(unittest.TestCase):
             "       150  75.0% E003    osrdch+3",
             "        50  25.0% 8123/4",
         ])
+
+    def test_format_profile_saturated(self) -> None:
+        import acorn_remote
+        text = acorn_remote.format_profile("total=10 saturated\nC000 - 10", None)
+        self.assertEqual(text.split("\n")[0], "10 instructions counted (a counter saturated)")
 
     def test_syncdir(self) -> None:
         local = self.root / "up"

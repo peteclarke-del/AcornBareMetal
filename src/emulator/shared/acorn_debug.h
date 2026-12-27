@@ -198,6 +198,9 @@ typedef struct acorn_debug
     uint16_t trace_lo, trace_hi;
     uint8_t profile_on;     /* count executed addresses in prof[] */
     uint32_t *prof;         /* ACORN_DEBUG_PROF_SLOTS counters, made on first use */
+    uint8_t prof_page[ACORN_DEBUG_PROF_SLOTS / 256u]; /* 256-counter pages with a count */
+    uint64_t prof_total;    /* the sum of the counters */
+    uint8_t prof_saturated; /* a counter reached 2^32 - 1 and stopped */
     uint8_t jam_reported;
     uint8_t until_kind;     /* 0, or UNTIL_OVER / UNTIL_OUT while it runs */
     uint16_t until_pc;      /* over: the instruction after the JSR */
@@ -231,14 +234,18 @@ void acorn_debug_trace_range(acorn_debug_t *d, int on, uint16_t lo, uint16_t hi)
  * negative error when the counters cannot be allocated. */
 int acorn_debug_profile(acorn_debug_t *d, int on);
 void acorn_debug_profile_clear(acorn_debug_t *d);
+/* Turns profiling off and releases the counters. */
+void acorn_debug_profile_free(acorn_debug_t *d);
 typedef struct
 {
     uint16_t addr;
     int8_t bank; /* sideways slot, or -1 for the flat map */
     uint32_t count;
 } acorn_profile_entry_t;
-/* Instructions counted since the last clear (saturating at 2^32 - 1). */
-uint32_t acorn_debug_profile_total(const acorn_debug_t *d);
+/* Instructions counted since the last clear. */
+uint64_t acorn_debug_profile_total(const acorn_debug_t *d);
+/* True when a counter stopped at 2^32 - 1: its row and the shares are low. */
+int acorn_debug_profile_saturated(const acorn_debug_t *d);
 /* The top counts, highest first, up to max (bank >= 0 limits it to that slot;
  * -1 takes all). Returns how many. */
 size_t acorn_debug_profile_top(const acorn_debug_t *d, acorn_profile_entry_t *out,

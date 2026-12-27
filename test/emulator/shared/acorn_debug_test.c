@@ -599,6 +599,32 @@ static void test_profile(void)
     acorn_debug_free(d);
 }
 
+static void test_profile_reset(void)
+{
+    acorn_debug_t *d = (acorn_debug_t *)malloc(sizeof *d);
+    acorn_profile_entry_t top[2];
+
+    acorn_debug_init(d);
+
+    CHECK(acorn_debug_profile(d, 1) == 0);
+    CHECK(acorn_debug_trace(d, 1) == 0);
+    acorn_debug_trace_range(d, 1, 0x1000, 0x1FFF);
+    fetch_at(d, 0xC000, 0);
+    CHECK(acorn_debug_profile_total(d) == 1);
+    d->prof[0xC000] = UINT32_MAX;
+    fetch_at(d, 0xC000, 0);
+    CHECK(acorn_debug_profile_saturated(d) && acorn_debug_profile_total(d) == 1);
+    acorn_debug_clear(d);
+    CHECK(d->trace_range_on == 0 && d->profile_on == 0);
+    CHECK(acorn_debug_profile_total(d) == 0 && !acorn_debug_profile_saturated(d));
+    CHECK(acorn_debug_profile_top(d, top, 2, -1) == 0);
+    CHECK(acorn_debug_profile(d, 1) == 0);
+    acorn_debug_profile_free(d);
+    CHECK(d->prof == NULL && d->profile_on == 0);
+    CHECK(acorn_debug_profile_top(d, top, 2, -1) == 0);
+    acorn_debug_free(d);
+}
+
 static void test_trace_size_and_range(void)
 {
     acorn_debug_t *d = (acorn_debug_t *)malloc(sizeof *d);
@@ -631,6 +657,7 @@ static void test_trace_size_and_range(void)
 int main(void)
 {
     test_profile();
+    test_profile_reset();
     test_trace_size_and_range();
     test_clear_stops_trace();
     test_disarmed_matches();

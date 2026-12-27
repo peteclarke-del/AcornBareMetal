@@ -539,10 +539,12 @@ static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
 
 #define PROFILE_GET_MAX 256
 
-/* profile on|off|clear|get [N] [bank=B]: executed-address counts. get lists
- * `total=COUNT`, then the top N (default 32) as `ADDR BANK COUNT`, BANK `-`
- * for the flat map and the slot number for &8000..&BFFF. Counting costs a flag test per
- * instruction while on and nothing while off. */
+/* profile on|off|clear|free|get [N] [bank=B]: executed-address counts. get
+ * lists `total=COUNT` (with ` saturated` when a counter stopped at 2^32 - 1),
+ * then the top N (default 32) as `ADDR BANK COUNT`, BANK `-` for the flat map
+ * and the slot number for &8000..&BFFF. While on the machine runs the debug
+ * loop; off, it costs nothing. get scans every counter once; free releases
+ * them. */
 static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
 {
     acorn_debug_t *d = table(p);
@@ -553,6 +555,7 @@ static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
     static char out[PROFILE_GET_MAX * 24 + 32];
     size_t used = 0;
     size_t n;
+    uint64_t total;
     int rc;
 
     if (d == NULL)
@@ -569,6 +572,11 @@ static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
         acorn_debug_profile_clear(d);
         return ctl_reply_ok(p);
     }
+    if (argc == 2 && ctl_streq(argv[1], "free"))
+    {
+        acorn_debug_profile_free(d);
+        return ctl_reply_ok(p);
+    }
     for (int i = 2; argc >= 2 && ctl_streq(argv[1], "get") && i < argc; i++)
     {
         if (option(argv[i], "bank", &bank) && bank < ACORN_DEBUG_PROF_BANKS)
@@ -583,11 +591,17 @@ static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
     }
     if (argc < 2 || !ctl_streq(argv[1], "get"))
     {
-        return ctl_reply_err(p, CTL_E_ARG, "profile on|off|clear|get [N] [bank=B]");
+        return ctl_reply_err(p, CTL_E_ARG, "profile on|off|clear|free|get [N] [bank=B]");
     }
     n = acorn_debug_profile_top(d, top, count, slot);
-    used = (size_t)bbc_snprintf(out, sizeof out, "total=%u\n",
-                                acorn_debug_profile_total(d));
+    total = acorn_debug_profile_total(d);
+    used = (size_t)(total < 1000000000u
+                        ? bbc_snprintf(out, sizeof out, "total=%u%s\n", (unsigned)total,
+                                       acorn_debug_profile_saturated(d) ? " saturated" : "")
+                        : bbc_snprintf(out, sizeof out, "total=%u%09u%s\n",
+                                       (unsigned)(total / 1000000000u),
+                                       (unsigned)(total % 1000000000u),
+                                       acorn_debug_profile_saturated(d) ? " saturated" : ""));
     for (size_t i = 0; i < n; i++)
     {
         if (top[i].bank < 0)

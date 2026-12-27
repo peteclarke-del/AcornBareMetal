@@ -629,7 +629,9 @@ void acorn_debug_clear(acorn_debug_t *d)
     d->ring_count = 0;
     d->watch_pending = 0;
     d->trace_on = 0;
+    d->trace_range_on = 0;
     d->profile_on = 0;
+    acorn_debug_profile_clear(d);
     rebuild(d);
 }
 
@@ -983,9 +985,19 @@ int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
     }
     if (d->profile_on != 0 && d->prof != NULL)
     {
-        uint32_t *c = &d->prof[prof_index(ctx->pc, ctx->rom_slot)];
+        size_t at = prof_index(ctx->pc, ctx->rom_slot);
+        uint32_t *c = &d->prof[at];
 
-        *c += *c != UINT32_MAX;
+        d->prof_page[at >> 8] = 1;
+        if (*c != UINT32_MAX)
+        {
+            (*c)++;
+            d->prof_total++;
+        }
+        else
+        {
+            d->prof_saturated = 1;
+        }
     }
     if (d->trace_on != 0 && d->trace != NULL &&
         (d->trace_range_on == 0 ||
@@ -1099,6 +1111,20 @@ void acorn_debug_profile_clear(acorn_debug_t *d)
     {
         memset(d->prof, 0, ACORN_DEBUG_PROF_SLOTS * sizeof *d->prof);
     }
+    memset(d->prof_page, 0, sizeof d->prof_page);
+    d->prof_total = 0;
+    d->prof_saturated = 0;
+}
+
+void acorn_debug_profile_free(acorn_debug_t *d)
+{
+    free(d->prof);
+    d->prof = NULL;
+    memset(d->prof_page, 0, sizeof d->prof_page);
+    d->prof_total = 0;
+    d->prof_saturated = 0;
+    d->profile_on = 0;
+    recount(d);
 }
 
 size_t acorn_debug_profile_top(const acorn_debug_t *d, acorn_profile_entry_t *out,
@@ -1112,8 +1138,15 @@ size_t acorn_debug_profile_top(const acorn_debug_t *d, acorn_profile_entry_t *ou
     }
     for (size_t i = 0; i < ACORN_DEBUG_PROF_SLOTS; i++)
     {
-        uint32_t c = d->prof[i];
+        uint32_t c;
         size_t at;
+
+        if ((i & 255u) == 0 && d->prof_page[i >> 8] == 0)
+        {
+            i += 255u;
+            continue;
+        }
+        c = d->prof[i];
 
         if (c == 0 || (bank >= 0 && (i < 65536u || (i - 65536u) / 16384u != (size_t)bank)))
         {
@@ -1144,13 +1177,12 @@ size_t acorn_debug_profile_top(const acorn_debug_t *d, acorn_profile_entry_t *ou
     return n;
 }
 
-uint32_t acorn_debug_profile_total(const acorn_debug_t *d)
+uint64_t acorn_debug_profile_total(const acorn_debug_t *d)
 {
-    uint64_t sum = 0;
+    return d->prof_total;
+}
 
-    for (size_t i = 0; d->prof != NULL && i < ACORN_DEBUG_PROF_SLOTS; i++)
-    {
-        sum += d->prof[i];
-    }
-    return sum > UINT32_MAX ? UINT32_MAX : (uint32_t)sum;
+int acorn_debug_profile_saturated(const acorn_debug_t *d)
+{
+    return d->prof_saturated != 0;
 }

@@ -391,9 +391,24 @@ class ControlTests(unittest.TestCase):
         self.assertIn("cond=ADDR==71", listing)
         self.assertIn("hits=0", listing)
         c.ask("watch clear")
-        reply = c.ask("watch add 70 w ignore=1 if V<=0FF")
-        self.assertTrue(reply.startswith("ok id="), reply)
-        time.sleep(0.4)
+
+    def test_watch_condition_decides_the_stop(self) -> None:
+        # The program reads &0070 in a loop. A condition that fails never
+        # stops it and never counts a hit; one that passes stops it.
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertTrue(c.ask("watch add 70 r if V>&FF").startswith("ok id="))
+        time.sleep(0.5)
+        self.assertIn("state=running", c.ask("status"))
+        c.sock.sendall(b"watch list\n")
+        self.assertIn("hits=0", " ".join(c.data()))
+        c.ask("watch clear")
+        self.assertTrue(c.ask("watch add 70 r ignore=1 if V<=&FF").startswith("ok id="))
+        for _ in range(50):
+            if "state=paused" in c.ask("status"):
+                break
+            time.sleep(0.1)
+        self.assertIn("state=paused", c.ask("status"))
         c.sock.sendall(b"watch list\n")
         self.assertNotIn("hits=0", " ".join(c.data()))
 
@@ -531,6 +546,9 @@ class ControlTests(unittest.TestCase):
         for row in rows[1:]:
             self.assertTrue(0xC000 <= int(row.split()[0], 16) < 0xC010, row)
         self.assertEqual(c.ask("profile clear"), "ok")
+        c.sock.sendall(b"profile get\n")
+        self.assertEqual(c.data(), ["total=0"])
+        self.assertEqual(c.ask("profile free"), "ok")
         c.sock.sendall(b"profile get\n")
         self.assertEqual(c.data(), ["total=0"])
 
