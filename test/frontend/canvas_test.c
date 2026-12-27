@@ -49,6 +49,8 @@ static void test_frame(void)
     memset(frame->pixels, 5, sizeof(frame->pixels));
     bbc_canvas_frame(canvas, frame);
     CHECK(AT(canvas, 0, 0) == 5 && AT(canvas, 639, 511) == 5);
+    /* The rows under the picture are left for the status bar. */
+    CHECK(AT(canvas, 0, 512) == 0 && AT(canvas, 639, 531) == 0);
 
     /* Too tall with repeat 2: cut, not overrun. */
     frame->height = 400;
@@ -85,7 +87,7 @@ static void test_statusbar(void)
     bbc_canvas_statusbar_place(&bar);
     bbc_canvas_statusbar_inks(&inks);
     bbc_canvas_palette(palette);
-    CHECK(bar.y == 492 && bar.h == 20 && bar.w == 640 && bar.scale == 1);
+    CHECK(bar.y == 512 && bar.h == 20 && bar.w == 640 && bar.scale == 1);
     CHECK(bbc_statusbar_cells(&bar, &style) == 80);
     CHECK(palette[inks.led[BBC_LED_GREEN]] == bbc_video_rgb(2));
     CHECK(palette[inks.led[BBC_LED_RED]] == bbc_video_rgb(1));
@@ -101,10 +103,10 @@ static void test_statusbar(void)
     items.item[0].w = 6;
     strcpy(items.item[0].text, "PWR");
     bbc_statusbar_paint(&s, &style, &inks, &items, NULL, &bar);
-    CHECK(AT(canvas, 0, 491) == 5 && AT(canvas, 639, 491) == 5);
-    CHECK(AT(canvas, 0, 492) == BBC_CANVAS_PAPER(0));
-    CHECK(AT(canvas, 639, 511) == BBC_CANVAS_PAPER(0));
-    for (unsigned y = 492; y < 512; y++)
+    CHECK(AT(canvas, 0, 511) == 5 && AT(canvas, 639, 511) == 5);
+    CHECK(AT(canvas, 0, 512) == BBC_CANVAS_PAPER(0));
+    CHECK(AT(canvas, 639, 531) == BBC_CANVAS_PAPER(0));
+    for (unsigned y = 512; y < 532; y++)
     {
         for (unsigned x = 0; x < 640; x++)
         {

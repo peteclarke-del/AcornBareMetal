@@ -255,8 +255,8 @@ typedef struct
     /* Run this many fields for each one shown. */
     bbc_fastfwd_t fastfwd;
     /* A row of lights along the bottom of the screen. On by default; it is
-     * left off a board that cannot hold 50 Hz with it, and the log says so
-     * only for the other mode, which was asked for. */
+     * left off a board that cannot hold 50 Hz with it; the log says so only
+     * for activity, since on cannot be told from the default. */
     bbc_statusbar_mode_t statusbar;
     /* Test setting: act as this board instead of the one detected.
      * BBC_HOST_UNKNOWN means use the detected board. */

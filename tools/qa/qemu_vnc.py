@@ -165,12 +165,12 @@ def save(client: rfb_client.RFBClient, name: str) -> None:
 
 def bar_pixels(client: rfb_client.RFBClient, x0: float = 0.0,
                x1: float = 1.0) -> int:
-    """Light pixels in rows 492 to 511, where the status bar is drawn over
+    """Light pixels in rows 512 to 531, the status bar under the picture on
     the canvas, between two fractions of the width; the MODE 7 prompt
     leaves them black."""
     count = 0
     lo, hi = int(client.width * x0), int(client.width * x1)
-    for y in range(492, 512):
+    for y in range(512, 532):
         row = client.framebuffer[(y * client.width + lo) * 4:
                                  (y * client.width + hi) * 4]
         count += sum(1 for at in range(0, len(row), 4)

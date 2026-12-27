@@ -665,7 +665,7 @@ added to the name; the real card's battery is unconfirmed.
   HDMI screen. 4:3 is the largest whole multiple of 640x512 that fits.
   Whole numbers scales each axis by its own whole multiple and so changes the
   shape. Stretch fills the screen with nearest-neighbour sampling. The remote
-  display always sends the 640x512 canvas and the viewer scales it.
+  display always sends the 640x532 canvas (picture and bar) and the viewer scales it.
 - Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
   `strong`, off by default) darken the lower half of each source line's rows
   on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
@@ -707,9 +707,11 @@ added to the name; the real card's battery is unconfirmed.
   number and the head track, its lamp amber while the motor runs, green
   while reading and red while writing, and `D1 --` for a drive with no disc;
   `TAPE 12%` with the lamp amber and `PLAY` while the motor runs; `SD`
-  (green reading, red writing); `TUBE` when a second processor is fitted; and
+  (green reading, red writing); `TUBE` when a second processor is fitted (a lamp that stays dim: the
+  machine does not report Tube activity); and
   `J1` and `J2`, each a cross of four squares and a fire button that light
-  with the stick. From the right: `SPD 100%` and `50.0 fps` (the speed turns
+  with the stick. From the right: `SPD 100%` and `50.0 fps` (dashes until a reading is
+  taken, and while paused; the speed turns
   amber when a field was late), `PAUSE` while a debugger holds the machine,
   `WARP` while it runs above real time, `THR` while the ARM is held below its
   top clock because the SoC is hot, `OC 2x` while overclocked, `MUTE`, and
@@ -721,8 +723,8 @@ added to the name; the real card's battery is unconfirmed.
   stay. "Only on activity" shows the bar while a drive, the tape or the card
   is busy and for two seconds after. On HDMI the bar goes under the picture
   and moves the picture up if there is no room; a picture that fills the
-  screen has no bar. On the remote display it covers the canvas's last 20
-  rows. The menu hides it and a change takes effect at once.
+  screen has no bar. On the remote display it has 20 rows of its own under the
+  picture. The menu hides it and a change takes effect at once.
 - A board too slow to hold 50 Hz with an option on does not use it: the
   picture falls back to 4:3, scanlines to off and the status bar to off, and one line says so in
   `ACORN.LOG` (nothing is said for the status bar on its default, on). `acorn.ini` keeps what it asked for, so the same card works in

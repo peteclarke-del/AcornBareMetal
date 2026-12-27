@@ -17,12 +17,12 @@ void bbc_canvas_frame(uint8_t *canvas, const bbc_frame_t *frame)
     {
         width = BBC_CANVAS_WIDTH;
     }
-    if (lines > BBC_CANVAS_HEIGHT)
+    if (lines > BBC_CANVAS_PICTURE_HEIGHT)
     {
-        lines = BBC_CANVAS_HEIGHT;
+        lines = BBC_CANVAS_PICTURE_HEIGHT;
     }
     x0 = (BBC_CANVAS_WIDTH - width) / 2u;
-    y0 = (BBC_CANVAS_HEIGHT - lines) / 2u;
+    y0 = (BBC_CANVAS_PICTURE_HEIGHT - lines) / 2u;
     for (unsigned y = 0; y < lines; y++)
     {
         const uint8_t *src = &frame->pixels[(y / repeat) * frame->width];
@@ -137,7 +137,7 @@ void bbc_canvas_panel(uint8_t *canvas,
 void bbc_canvas_statusbar_place(bbc_statusbar_layout_t *bar)
 {
     bar->x = 0u;
-    bar->y = BBC_CANVAS_HEIGHT - BBC_CANVAS_BAR_HEIGHT;
+    bar->y = BBC_CANVAS_PICTURE_HEIGHT;
     bar->w = BBC_CANVAS_WIDTH;
     bar->h = BBC_CANVAS_BAR_HEIGHT;
     bar->scale = 1u;

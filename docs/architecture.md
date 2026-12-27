@@ -1325,7 +1325,7 @@ numbers picks each axis's own whole multiple. Stretch fills the screen: the
 presenter builds each output line through a column map held in a table, and
 picks the source line for each output row, so the per-pixel work is one table
 load. The line buffer caps the width at 4096 pixels. The remote display is
-not affected: its canvas is a fixed 640x512 and the viewer does the scaling.
+not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 
 **Scanlines.** "Scanlines" on the Display page (`scanlines = off`, `light` or
 `strong`, default off) applies at once on HDMI only. A source line is shown
@@ -1359,7 +1359,7 @@ power (green), CAPS LOCK (red) and SHIFT LOCK (amber), as on the keyboard;
 each drive with its number and head track, its lamp amber while the motor
 runs, green reading and red writing; the tape position and motor, with
 `PLAY` while the motor runs; the SD card (green reading, red writing); a
-Tube lamp when a second processor is fitted; and the two joystick ports
+Tube lamp when a second processor is fitted (it stays dim: Tube activity is not reported); and the two joystick ports
 as a cross of four squares and a fire button, lit as the stick was last
 sent to the machine. From the right: `SPD` with the speed percentage and
 the frame rate with `fps` (the speed in amber when a field was late), then
@@ -1378,9 +1378,9 @@ than that it moves up as far as it can; a picture that fills the screen
 (stretch) has no bar rather than one over it. The presenter skips the rows
 under the bar and repaints only the items that differ from what is on the
 screen, rebuilding the list only when the status changed. The remote display
-is a fixed 640x512 canvas that the 4:3 picture fills, and a viewer may
-ignore a size change, so the bar is drawn over the canvas's last 20 rows:
-source lines 246 to 255 of a full height mode. It uses the BBC red, green and
+is a fixed canvas, 640x512 for the 4:3 picture plus the bar rows, and a viewer may
+ignore a size change, so the canvas is always 640x532: the picture's 512 rows
+and 20 rows under them for the bar, black when the bar is off. It uses the BBC red, green and
 yellow for the lamps, since the canvas palette has no other. With the bar off
 the canvas is as before. `activity` shows the bar while a drive, the tape
 motor or the card is lit and for 2 s after, then clears it. The notice
@@ -1424,7 +1424,7 @@ keyboard overlay and the notice line draw a text panel only while shown. The
 armed control port costs 0.77M more than an idle one (`control-armed`), set
 by a user who is debugging; a board whose budget is below the base cost is
 already short without it. The remote display encodes on another core and
-draws a fixed 640x512 canvas whatever the picture options say.
+draws a fixed 640x532 canvas (the 640x512 picture and a 20-row status bar under it) whatever the picture options say.
 
 On a Pi 4 the firmware may report less than the table's 1.8 GHz; the lower
 clock is used, so the budget follows it. A scenario that needs an option the
@@ -1536,7 +1536,7 @@ does it fall back onto the picture, at its top right corner (never over the
 bar); the presenter then leaves that area out of the frame copy, so it does
 not flicker. A slot the counter has left is cleared to black. The layout
 also names a `surround` rectangle, the whole screen, for a later bezel. The
-remote canvas is 640x512 with no margin, so the counter falls back there.
+remote canvas picture area is 640x512 with no margin, so the counter falls back there.
 `bbc_circle_notice()` (live.cpp) is the one entry: the platform layer's log
 lines, the remote display and the control port all post through it, and
 ACORN.LOG gets every notice that is not quiet. The serial console is not
@@ -1599,7 +1599,7 @@ The RFB server (`src/frontend/rfb_server.c`) is a byte-stream state machine
 with no sockets, tested on the host. It speaks RFB 3.3, 3.7 and 3.8, with no
 security or VNC authentication (challenges from the hardware RNG), Raw and
 Hextile encodings, any true-colour pixel format and colour-map mode, and it
-sends only the 16x16 tiles that changed. The frame is a 640x512 canvas of
+sends only the 16x16 tiles that changed. The frame is a 640x532 canvas (picture and status bar rows) of
 palette indices (`src/frontend/bbc_canvas.c`): eight BBC colours plus four
 five ink and three paper colours for the menu, which the remote viewer sees too.
 

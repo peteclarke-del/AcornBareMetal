@@ -12,7 +12,9 @@
 #include "bbc_video.h"
 
 #define BBC_CANVAS_WIDTH 640
-#define BBC_CANVAS_HEIGHT 512
+#define BBC_CANVAS_PICTURE_HEIGHT 512
+#define BBC_CANVAS_BAR_HEIGHT (BBC_CANVAS_GLYPH_HEIGHT + 4)
+#define BBC_CANVAS_HEIGHT (BBC_CANVAS_PICTURE_HEIGHT + BBC_CANVAS_BAR_HEIGHT)
 #define BBC_CANVAS_COLOURS 16
 
 /* A menu cell attribute is ink in bits 0-2 and paper in bits 3-4. The inks
@@ -63,10 +65,9 @@ int bbc_canvas_menu_glyph(bbc_canvas_glyph_fn glyph, void *context, char c,
 
 /* The status bar's place on the canvas and its colours, for
  * bbc_statusbar_paint() on the canvas as a one byte a pixel surface. The
- * bar covers the canvas's last BBC_CANVAS_BAR_HEIGHT rows, after the frame
- * is drawn: the canvas has no margin to put it in. The lamps use the BBC
- * colours red, green and yellow. */
-#define BBC_CANVAS_BAR_HEIGHT (BBC_CANVAS_GLYPH_HEIGHT + 4)
+ * bar has the BBC_CANVAS_BAR_HEIGHT rows under the picture's
+ * BBC_CANVAS_PICTURE_HEIGHT, so it never covers the picture. The lamps use
+ * the BBC colours red, green and yellow. */
 void bbc_canvas_statusbar_place(bbc_statusbar_layout_t *bar);
 void bbc_canvas_statusbar_inks(bbc_statusbar_inks_t *inks);
 

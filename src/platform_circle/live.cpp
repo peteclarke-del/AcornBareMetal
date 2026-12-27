@@ -3287,8 +3287,8 @@ static int canvas_glyph(void *context, char c, unsigned x, unsigned y)
     return font->GetPixel(x, font->GetPixelLine(c, y)) ? 1 : 0;
 }
 
-/* The status bar over the canvas's last rows, rebuilt when what it shows
- * has changed. */
+/* The status bar in the canvas's rows under the picture, rebuilt when what
+ * it shows has changed. */
 static void canvas_statusbar(void)
 {
     static bbc_status_items_t items;
@@ -3313,8 +3313,8 @@ static void canvas_statusbar(void)
 
 /* Keep the canvas current while a viewer is connected. */
 /* The counter on the remote canvas, placed by the same layout as the
- * screen's. The canvas has no margin, so it falls back onto the picture's
- * top right. */
+ * screen's. The picture area has no margin, so it falls back onto the
+ * picture's top right. */
 static void canvas_overlays(void)
 {
     bbc_fps_surface_t surface = {s_canvas, BBC_CANVAS_WIDTH, 1u,
@@ -3323,15 +3323,13 @@ static void canvas_overlays(void)
                              BBC_CANVAS_GLYPH_HEIGHT, 1u, canvas_glyph,
                              &s_canvas_font};
     bbc_scale_plan_t plan = {};
-    bbc_statusbar_layout_t bar;
     unsigned slot = (BBC_CANVAS_GLYPH_HEIGHT + 4u) + 4u;
     bbc_layout_t lay;
 
-    bbc_canvas_statusbar_place(&bar);
     plan.out_w = BBC_CANVAS_WIDTH;
-    plan.out_h = BBC_CANVAS_HEIGHT;
-    bbc_layout_make(BBC_CANVAS_WIDTH, BBC_CANVAS_HEIGHT, &plan,
-                    s_bar_shown ? &bar : nullptr,
+    plan.out_h = BBC_CANVAS_PICTURE_HEIGHT;
+    bbc_layout_make(BBC_CANVAS_WIDTH, BBC_CANVAS_PICTURE_HEIGHT, &plan,
+                    nullptr,
                     s_config.show_fps
                         ? ((unsigned)strlen(s_fps.text) *
                                BBC_CANVAS_GLYPH_WIDTH + 4u) + 4u
