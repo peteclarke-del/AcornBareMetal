@@ -298,13 +298,21 @@ static void test_disc_boot(void)
 {
     open_menu();
     choose("Disc drives");
-    CHECK(!ticked("Auto-boot disc 0"));
-    CHECK(choose("Auto-boot disc 0") == BBC_MENU_NONE);
-    CHECK(ticked("Auto-boot disc 0"));
+    CHECK(!ticked("Auto-boot at power-on"));
+    CHECK(choose("Auto-boot at power-on") == BBC_MENU_NONE);
+    CHECK(ticked("Auto-boot at power-on"));
     CHECK(bbc_config_autoboot(bbc_menu_config(&menu), BBC_MODEL_B));
     CHECK(!bbc_config_autoboot(bbc_menu_config(&menu), BBC_MODEL_MASTER128));
-    CHECK(choose("Auto-boot disc 0") == BBC_MENU_NONE);
-    CHECK(!ticked("Auto-boot disc 0"));
+    CHECK(choose("Auto-boot at power-on") == BBC_MENU_NONE);
+    CHECK(!ticked("Auto-boot at power-on"));
+
+    /* The boot rows sit with drive 0, straight after its attach row. */
+    open_menu();
+    choose("Disc drives");
+    CHECK(selected("Attach disc image"));
+    (void)press(BBC_MENU_KEY_DOWN, 1);
+    CHECK(selected("Attach and boot disc"));
+    CHECK(screen_has("New blank tape"));
 
     /* Choosing a file through the boot row asks for the boot as well. */
     CHECK(choose("Attach and boot disc") == BBC_MENU_NONE);

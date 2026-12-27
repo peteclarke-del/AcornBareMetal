@@ -437,9 +437,10 @@ global part of `config/acorn.ini`, or in a machine's section to override it
 for that machine; off by default) boots the disc in drive 0 at power-on and
 when the machine is changed from the menu; with an MMB attached and no floppy in drive 0, or one that no fitted filing system reads, it boots the MMB's disc 0. The control port's `boot` and
 `disc insert DRIVE PATH boot` do it on demand, and `reset shift` is the same
-hold with no checks on the disc. On the menu's "Disc drives" page, "Auto-boot
-disc 0" switches the setting for the machine being edited and "Attach and boot
-disc" browses for an image, puts it in drive 0 and boots it.
+hold with no checks on the disc. On the menu's "Disc drives" page, under
+"Disc drive 0", "Attach and boot disc" browses for an image, puts it in the
+drive and boots it, and "Auto-boot at power-on" switches the setting for the
+machine being edited.
 
 SHIFT is held until the filing system has started on the disc, then released
 after a field or two, so keys the user types afterwards are their own and a

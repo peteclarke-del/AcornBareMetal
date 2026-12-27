@@ -336,7 +336,7 @@ enum
 {
     MAIN_ROWS = 11,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
-    DRIVES_ROWS = 23,
+    DRIVES_ROWS = 22,
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 17,
     RESET_ROWS = 3,
@@ -2579,30 +2579,34 @@ static void machine_row(const bbc_menu_t *menu, int i, row_t *r)
 
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
 {
-    int unit = i < 5 ? 0 : i < 10 ? 1 : i < 14 ? UNIT_MMB : UNIT_TAPE;
-    int k = i - (unit < UNIT_MMB ? unit * 5 : unit == UNIT_MMB ? 10 : 15);
+    /* Drive 0 has two rows more than drive 1: the boot rows sit with it. */
+    static const int8_t drive0_k[] = {0, 1, -1, 2, 3, -1, 4};
+    int j = i < 7 ? 0 : i - 2;
+    int unit = i < 7 ? 0 : j < 10 ? 1 : j < 14 ? UNIT_MMB : UNIT_TAPE;
+    int k = i < 7 ? drive0_k[i]
+                  : j - (unit < UNIT_MMB ? unit * 5 : unit == UNIT_MMB ? 10 : 15);
     const char *path = unit == UNIT_TAPE  ? menu->edit.tape
                        : unit == UNIT_MMB ? menu->edit.mmb.path
                                           : menu->edit.drive[unit].path;
     char value[BBC_CONFIG_PATH_MAX];
 
-    if (i == 14 || i == 20)
+    if (j == 14)
     {
         set_row(r, ROW_BLANK, "", "");
         return;
     }
-    if (i == 21)
-    {
-        set_row(r, ROW_TOGGLE, "Auto-boot disc 0", "");
-        r->id = I_AUTOBOOT;
-        r->on = bbc_config_autoboot(&menu->edit, menu->edit.machine);
-        return;
-    }
-    if (i == 22)
+    if (i == 2)
     {
         set_row(r, ROW_SUBMENU, "Attach and boot disc", "");
         r->id = I_ATTACH_BOOT;
         r->arg = 0;
+        return;
+    }
+    if (i == 5)
+    {
+        set_row(r, ROW_TOGGLE, "Auto-boot at power-on", "");
+        r->id = I_AUTOBOOT;
+        r->on = bbc_config_autoboot(&menu->edit, menu->edit.machine);
         return;
     }
     if (k == 0)

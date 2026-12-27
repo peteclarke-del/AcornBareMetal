@@ -604,10 +604,10 @@ def mount_mmb(machine: Machine) -> None:
     MMFS on the Model B."""
     machine.key("f11")
     machine.wait_for("menu: open")
-    # The MMC card's Attach row is the sixth selectable row of the drives
+    # The MMC card's Attach row is the eighth selectable row down of the drives
     # page; the browser opens in DISCS, so go up to the root.
     open_page(machine, "drives")
-    machine.key("down", 6)
+    machine.key("down", 8)
     machine.key("ret")
     machine.key("ret")
     machine.key("t")
