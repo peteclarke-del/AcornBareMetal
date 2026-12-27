@@ -67,6 +67,12 @@ static WORD iy;
 static WORD sp;
 static WORD pc;
 static WORD IFF;
+static WORD wz;         /* MEMPTR */
+static uint8_t im;      /* interrupt mode */
+static uint8_t qf;      /* F if the last instruction wrote it, else 0 */
+static uint8_t pf;      /* the last instruction was LD A,I or LD A,R */
+static uint8_t eif;     /* the last instruction was EI */
+static uint8_t halted;
 
 static const unsigned char partab[256] = {
    4,0,0,4,0,4,4,0,0,4,4,0,4,0,0,4,
@@ -89,6 +95,46 @@ static const unsigned char partab[256] = {
 
 #define parity(x)   partab[(x)&0xff]
 
+/* Whether an unprefixed opcode, or the one after DD/FD, writes F. */
+static int writes_f(unsigned op)
+{
+   switch (op >> 6) {
+   case 0:
+      switch (op & 7) {
+      case 4: case 5: case 7: return 1;
+      case 1: return (op & 8) != 0;
+      default: return 0;
+      }
+   case 2: return 1;
+   case 3: return (op & 7) == 6;
+   default: return 0;
+   }
+}
+
+/* Whether the instruction first (and then op) writes F. DD CB and FD CB
+   arrive as first = 0xcb. */
+static int q_writes(unsigned first, unsigned op)
+{
+   switch (first) {
+   case 0xcb:
+      return (op & 0xc0) == 0 || (op & 0xc0) == 0x40;
+   case 0xed:
+      if (op >= 0xa0)
+         return op <= 0xbb && (op & 7) < 4;
+      if (op < 0x40 || op > 0x7f)
+         return 0;
+      switch (op & 7) {
+      case 0: case 2: case 4: return 1;
+      case 7: return op == 0x57 || op == 0x5f || op == 0x67 || op == 0x6f;
+      default: return 0;
+      }
+   case 0xdd: case 0xfd:
+      return writes_f(op);
+   default:
+      return writes_f(first);
+   }
+}
+
 #define POP(x)   do {            \
    WORD y=GetBYTE_pp(SP);\
    x = (WORD) (y | (GetBYTE_pp(SP) << 8));      \
@@ -99,11 +145,12 @@ static const unsigned char partab[256] = {
    mm_PutBYTE(SP, (uint8_t)x);                        \
 } while (0)
 
-#define JPC(cond) PC = cond ? (FASTREG) GetWORD(PC) : PC+2
+#define JPC(cond) do { WZ = GetWORD(PC); PC = (cond) ? WZ : PC+2; } while (0)
 
 #define CALLC(cond) {                     \
+    FASTREG adrr = GetWORD(PC);               \
+    WZ = adrr;                       \
     if (cond) {                        \
-   FASTREG adrr = GetWORD(PC);               \
    PUSH(PC+2);                     \
    PC = adrr;                     \
     }                           \
@@ -196,10 +243,23 @@ simz80_execute(int tube_cycles)
     FASTREG IY = iy;
     FASTWORK temp, acu, sum, cbits;
     FASTWORK op, adr;
+    FASTREG WZ = wz;
+    FASTREG RC = 0;         /* instruction fetches since the last save */
+    FASTREG QF = qf, PF = pf, EIF = eif;
+    FASTREG FO, CONT = 0;
 
  (void)tube_cycles;
+ if (halted) {
+    qf = 0;
+    return (PC&0xffff)|0x10000;
+ }
  do {
-   switch(GetBYTE_pp(PC)) {
+   CONT = 0;
+   EIF = 0;
+   PF = 0;
+   RC++;
+   op = 0;
+   switch(FO = GetBYTE_pp(PC)) {
    case 0x00:         /* NOP */
       break;
    case 0x01:         /* LD BC,nnnn */
@@ -208,6 +268,7 @@ simz80_execute(int tube_cycles)
       break;
    case 0x02:         /* LD (BC),A */
       PutBYTE(BC, hreg(AF));
+      WZ = ((BC + 1) & 0xff) | (AF & 0xff00);
       break;
    case 0x03:         /* INC BC */
       ++BC;
@@ -237,6 +298,7 @@ simz80_execute(int tube_cycles)
    case 0x09:         /* ADD HL,BC */
       HL &= 0xffff;
       BC &= 0xffff;
+      WZ = HL + 1;
       sum = HL + BC;
       cbits = (HL ^ BC ^ sum) >> 8;
       HL = sum;
@@ -244,6 +306,7 @@ simz80_execute(int tube_cycles)
          (cbits & 0x10) | ((cbits >> 8) & 1);
       break;
    case 0x0A:         /* LD A,(BC) */
+      WZ = BC + 1;
       Sethreg(AF, GetBYTE(BC));
       break;
    case 0x0B:         /* DEC BC */
@@ -269,7 +332,7 @@ simz80_execute(int tube_cycles)
          (sum & 0x28) | (AF & 0xc4) | (temp & 1);
       break;
    case 0x10:         /* DJNZ dd */
-      PC += ((BC -= 0x100) & 0xff00) ? (WORD)((signed char) GetBYTE(PC) + 1) : 1;
+      if ((BC -= 0x100) & 0xff00) { PC += (WORD)((signed char) GetBYTE(PC) + 1); WZ = PC; } else PC += 1;
       break;
    case 0x11:         /* LD DE,nnnn */
       DE = GetWORD(PC);
@@ -277,6 +340,7 @@ simz80_execute(int tube_cycles)
       break;
    case 0x12:         /* LD (DE),A */
       PutBYTE(DE, hreg(AF));
+      WZ = ((DE + 1) & 0xff) | (AF & 0xff00);
       break;
    case 0x13:         /* INC DE */
       ++DE;
@@ -299,11 +363,12 @@ simz80_execute(int tube_cycles)
          (AF & 0xc4) | ((AF >> 15) & 1);
       break;
    case 0x18:         /* JR dd */
-      PC += (1) ? (WORD)((signed char) GetBYTE(PC) + 1 ): 1;
+      if (1) { PC += (WORD)((signed char) GetBYTE(PC) + 1); WZ = PC; } else PC += 1;
       break;
    case 0x19:         /* ADD HL,DE */
       HL &= 0xffff;
       DE &= 0xffff;
+      WZ = HL + 1;
       sum = HL + DE;
       cbits = (HL ^ DE ^ sum) >> 8;
       HL = sum;
@@ -311,6 +376,7 @@ simz80_execute(int tube_cycles)
          (cbits & 0x10) | ((cbits >> 8) & 1);
       break;
    case 0x1A:         /* LD A,(DE) */
+      WZ = DE + 1;
       Sethreg(AF, GetBYTE(DE));
       break;
    case 0x1B:         /* DEC DE */
@@ -336,14 +402,14 @@ simz80_execute(int tube_cycles)
          (sum & 0x28) | (AF & 0xc4) | (temp & 1);
       break;
    case 0x20:         /* JR NZ,dd */
-      PC += (!TSTFLAG(Z)) ? (uint32_t)((signed char) GetBYTE(PC) + 1 ): 1;
+      if (!TSTFLAG(Z)) { PC += (uint32_t)((signed char) GetBYTE(PC) + 1); WZ = PC; } else PC += 1;
       break;
    case 0x21:         /* LD HL,nnnn */
       HL = GetWORD(PC);
       PC += 2;
       break;
    case 0x22:         /* LD (nnnn),HL */
-      temp = GetWORD(PC);
+      temp = GetWORD(PC); WZ = temp + 1;
       PutWORD(temp, HL);
       PC += 2;
       break;
@@ -392,10 +458,11 @@ simz80_execute(int tube_cycles)
          (AF & 0x12) | partab[acu] | cbits;
       break;
    case 0x28:         /* JR Z,dd */
-      PC += (TSTFLAG(Z)) ? (uint32_t)((signed char) GetBYTE(PC) + 1 ): 1;
+      if (TSTFLAG(Z)) { PC += (uint32_t)((signed char) GetBYTE(PC) + 1); WZ = PC; } else PC += 1;
       break;
    case 0x29:         /* ADD HL,HL */
       HL &= 0xffff;
+      WZ = HL + 1;
       sum = HL + HL;
       cbits = (/*HL ^ HL ^ */sum) >> 8;
       HL = sum;
@@ -403,7 +470,7 @@ simz80_execute(int tube_cycles)
          (cbits & 0x10) | ((cbits >> 8) & 1);
       break;
    case 0x2A:         /* LD HL,(nnnn) */
-      temp = GetWORD(PC);
+      temp = GetWORD(PC); WZ = temp + 1;
       HL = GetWORD(temp);
       PC += 2;
       break;
@@ -427,15 +494,16 @@ simz80_execute(int tube_cycles)
       AF = (~AF & ~0xffu) | (AF & 0xc5) | ((~AF >> 8) & 0x28) | 0x12;
       break;
    case 0x30:         /* JR NC,dd */
-      PC += (!TSTFLAG(C)) ? (uint32_t)((signed char) GetBYTE(PC) + 1) : 1;
+      if (!TSTFLAG(C)) { PC += (uint32_t)((signed char) GetBYTE(PC) + 1); WZ = PC; } else PC += 1;
       break;
    case 0x31:         /* LD SP,nnnn */
       SP = GetWORD(PC);
       PC += 2;
       break;
    case 0x32:         /* LD (nnnn),A */
-      temp = GetWORD(PC);
+      temp = GetWORD(PC); WZ = temp + 1;
       PutBYTE(temp, hreg(AF));
+      WZ = ((temp + 1) & 0xff) | (AF & 0xff00);
       PC += 2;
       break;
    case 0x33:         /* INC SP */
@@ -455,14 +523,15 @@ simz80_execute(int tube_cycles)
       PutBYTE(HL, GetBYTE_pp(PC));
       break;
    case 0x37:         /* SCF */
-      AF = (AF&~0x3bu)|((AF>>8)&0x28)|1;
+      AF = (AF&~0x3bu)|((((AF>>8)|(AF^QF))&0x28))|1;
       break;
    case 0x38:         /* JR C,dd */
-      PC += (TSTFLAG(C)) ? (uint32_t)((signed char) GetBYTE(PC) + 1 ): 1;
+      if (TSTFLAG(C)) { PC += (uint32_t)((signed char) GetBYTE(PC) + 1); WZ = PC; } else PC += 1;
       break;
    case 0x39:         /* ADD HL,SP */
       HL &= 0xffff;
       SP &= 0xffff;
+      WZ = HL + 1;
       sum = HL + SP;
       cbits = (HL ^ SP ^ sum) >> 8;
       HL = sum;
@@ -470,7 +539,7 @@ simz80_execute(int tube_cycles)
          (cbits & 0x10) | ((cbits >> 8) & 1);
       break;
    case 0x3A:         /* LD A,(nnnn) */
-      temp = GetWORD(PC);
+      temp = GetWORD(PC); WZ = temp + 1;
       Sethreg(AF, GetBYTE(temp));
       PC += 2;
       break;
@@ -491,7 +560,7 @@ simz80_execute(int tube_cycles)
       Sethreg(AF, GetBYTE_pp(PC));
       break;
    case 0x3F:         /* CCF */
-      AF = (AF&~0x3bu)|((AF>>8)&0x28)|((AF&1)<<4)|(~AF&1);
+      AF = (AF&~0x3bu)|((((AF>>8)|(AF^QF))&0x28))|((AF&1)<<4)|(~AF&1);
       break;
    case 0x40:         /* LD B,B */
       /* nop */
@@ -656,8 +725,8 @@ simz80_execute(int tube_cycles)
       PutBYTE(HL, lreg(HL));
       break;
    case 0x76:         /* HALT */
-      SAVE_STATE();
-      return PC&0xffff;
+      halted = 1;
+      break;
    case 0x77:         /* LD (HL),A */
       PutBYTE(HL, hreg(AF));
       break;
@@ -1080,7 +1149,7 @@ simz80_execute(int tube_cycles)
       SET_FLAG_CP(temp,sum,cbits);
       break;
    case 0xC0:         /* RET NZ */
-      if (!TSTFLAG(Z)) POP(PC);
+      if (!TSTFLAG(Z)) { POP(PC); WZ = PC; }
       break;
    case 0xC1:         /* POP BC */
       POP(BC);
@@ -1105,18 +1174,20 @@ simz80_execute(int tube_cycles)
       SET_FLAG_ADC(sum,cbits);
       break;
    case 0xC7:         /* RST 0 */
-      PUSH(PC); PC = 0;
+      PUSH(PC); PC = 0; WZ = PC;
       break;
    case 0xC8:         /* RET Z */
-      if (TSTFLAG(Z)) POP(PC);
+      if (TSTFLAG(Z)) { POP(PC); WZ = PC; }
       break;
    case 0xC9:         /* RET */
       POP(PC);
+      WZ = PC;
       break;
    case 0xCA:         /* JP Z,nnnn */
       JPC(TSTFLAG(Z));
       break;
    case 0xCB:         /* CB prefix */
+      RC++;
       adr = HL;
       switch ((op = GetBYTE(PC)) & 7) {
           /*
@@ -1189,8 +1260,7 @@ simz80_execute(int tube_cycles)
             (uint32_t)(((op & 0x38) == 0x38) << 7);
          else
             AF = (AF & (uint32_t)~0xfe) | 0x54;
-         if ((op&7) != 6)
-            AF |= (acu & 0x28);
+         AF |= (((op&7) != 6 ? acu : WZ >> 8)) & 0x28;
          temp = acu;
          break;
       case 0x80:      /* RES */
@@ -1225,10 +1295,10 @@ simz80_execute(int tube_cycles)
       SET_FLAG_ADC(sum,cbits);
       break;
    case 0xCF:         /* RST 8 */
-      PUSH(PC); PC = 8;
+      PUSH(PC); PC = 8; WZ = PC;
       break;
    case 0xD0:         /* RET NC */
-      if (!TSTFLAG(C)) POP(PC);
+      if (!TSTFLAG(C)) { POP(PC); WZ = PC; }
       break;
    case 0xD1:         /* POP DE */
       POP(DE);
@@ -1237,7 +1307,9 @@ simz80_execute(int tube_cycles)
       JPC(!TSTFLAG(C));
       break;
    case 0xD3:         /* OUT (nn),A */
-      Output(GetBYTE_pp(PC) | (hreg(AF)<<8), hreg(AF));
+      temp = GetBYTE_pp(PC);
+      Output(temp | (AF & 0xff00), hreg(AF));
+      WZ = ((temp + 1) & 0xff) | (AF & 0xff00);
       break;
    case 0xD4:         /* CALL NC,nnnn */
       CALLC(!TSTFLAG(C));
@@ -1253,10 +1325,10 @@ simz80_execute(int tube_cycles)
       SET_FLAG_SBC(sum,cbits);
       break;
    case 0xD7:         /* RST 10H */
-      PUSH(PC); PC = 0x10;
+      PUSH(PC); PC = 0x10; WZ = PC;
       break;
    case 0xD8:         /* RET C */
-      if (TSTFLAG(C)) POP(PC);
+      if (TSTFLAG(C)) { POP(PC); WZ = PC; }
       break;
    case 0xD9:         /* EXX */
       regs[regs_sel].bc = (WORD)BC;
@@ -1271,16 +1343,20 @@ simz80_execute(int tube_cycles)
       JPC(TSTFLAG(C));
       break;
    case 0xDB:         /* IN A,(nn) */
-      Sethreg(AF, Input(GetBYTE_pp(PC) | (hreg(AF)<<8)));
+      temp = GetBYTE_pp(PC) | (AF & 0xff00);
+      WZ = temp + 1;
+      Sethreg(AF, Input(temp));
       break;
    case 0xDC:         /* CALL C,nnnn */
       CALLC(TSTFLAG(C));
       break;
    case 0xDD:         /* DD prefix */
+      RC++;
       switch (op = GetBYTE_pp(PC)) {
       case 0x09:         /* ADD IX,BC */
          IX &= 0xffff;
          BC &= 0xffff;
+         WZ = IX + 1;
          sum = IX + BC;
          cbits = (IX ^ BC ^ sum) >> 8;
          IX = sum;
@@ -1290,6 +1366,7 @@ simz80_execute(int tube_cycles)
       case 0x19:         /* ADD IX,DE */
          IX &= 0xffff;
          DE &= 0xffff;
+         WZ = IX + 1;
          sum = IX + DE;
          cbits = (IX ^ DE ^ sum) >> 8;
          IX = sum;
@@ -1301,7 +1378,7 @@ simz80_execute(int tube_cycles)
          PC += 2;
          break;
       case 0x22:         /* LD (nnnn),IX */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          PutWORD(temp, IX);
          PC += 2;
          break;
@@ -1323,6 +1400,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x29:         /* ADD IX,IX */
          IX &= 0xffff;
+         WZ = IX + 1;
          sum = IX + IX;
          cbits = (/*IX ^ IX ^ */sum) >> 8;
          IX = sum;
@@ -1330,7 +1408,7 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | ((cbits >> 8) & 1);
          break;
       case 0x2A:         /* LD IX,(nnnn) */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          IX = GetWORD(temp);
          PC += 2;
          break;
@@ -1352,23 +1430,27 @@ simz80_execute(int tube_cycles)
          break;
       case 0x34:         /* INC (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr)+1;
          PutBYTE(adr, temp);
          SET_FLAG_INC(temp);
          break;
       case 0x35:         /* DEC (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr)-1;
          PutBYTE(adr, temp);
          SET_FLAG_DEC(temp);
          break;
       case 0x36:         /* LD (IX+dd),nn */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, GetBYTE_pp(PC));
          break;
       case 0x39:         /* ADD IX,SP */
          IX &= 0xffff;
          SP &= 0xffff;
+         WZ = IX + 1;
          sum = IX + SP;
          cbits = (IX ^ SP ^ sum) >> 8;
          IX = sum;
@@ -1383,6 +1465,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x46:         /* LD B,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(BC, GetBYTE(adr));
          break;
       case 0x4C:         /* LD C,IXH */
@@ -1393,6 +1476,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x4E:         /* LD C,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Setlreg(BC, GetBYTE(adr));
          break;
       case 0x54:         /* LD D,IXH */
@@ -1403,6 +1487,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x56:         /* LD D,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(DE, GetBYTE(adr));
          break;
       case 0x5C:         /* LD E,H */
@@ -1413,6 +1498,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x5E:         /* LD E,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Setlreg(DE, GetBYTE(adr));
          break;
       case 0x60:         /* LD IXH,B */
@@ -1435,6 +1521,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x66:         /* LD H,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(HL, GetBYTE(adr));
          break;
       case 0x67:         /* LD IXH,A */
@@ -1460,6 +1547,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x6E:         /* LD L,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Setlreg(HL, GetBYTE(adr));
          break;
       case 0x6F:         /* LD IXL,A */
@@ -1467,30 +1555,37 @@ simz80_execute(int tube_cycles)
          break;
       case 0x70:         /* LD (IX+dd),B */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(BC));
          break;
       case 0x71:         /* LD (IX+dd),C */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, lreg(BC));
          break;
       case 0x72:         /* LD (IX+dd),D */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(DE));
          break;
       case 0x73:         /* LD (IX+dd),E */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, lreg(DE));
          break;
       case 0x74:         /* LD (IX+dd),H */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(HL));
          break;
       case 0x75:         /* LD (IX+dd),L */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, lreg(HL));
          break;
       case 0x77:         /* LD (IX+dd),A */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(AF));
          break;
       case 0x7C:         /* LD A,IXH */
@@ -1501,6 +1596,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x7E:         /* LD A,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(AF, GetBYTE(adr));
          break;
       case 0x84:         /* ADD A,IXH */
@@ -1519,6 +1615,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x86:         /* ADD A,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu + temp;
@@ -1541,6 +1638,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x8E:         /* ADC A,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu + temp + TSTFLAG(C);
@@ -1563,6 +1661,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x96:         /* SUB (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu - temp;
@@ -1585,6 +1684,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x9E:         /* SBC A,(IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu - temp - TSTFLAG(C);
@@ -1603,6 +1703,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xA6:         /* AND (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          sum = ((AF >> 8) & GetBYTE(adr)) & 0xff;
          AF = (uint32_t)(sum << 8) | (sum & 0xa8) | 0x10 |
             (uint32_t)((sum == 0) << 6) | partab[sum];
@@ -1617,6 +1718,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xAE:         /* XOR (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          sum = ((AF >> 8) ^ GetBYTE(adr)) & 0xff;
          AF = (sum << 8) | (sum & 0xa8) | (uint32_t)((sum == 0) << 6) | partab[sum];
          break;
@@ -1630,6 +1732,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xB6:         /* OR (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          sum = ((AF >> 8) | GetBYTE(adr)) & 0xff;
          AF = (sum << 8) | (sum & 0xa8) | (uint32_t)((sum == 0) << 6) | partab[sum];
          break;
@@ -1651,6 +1754,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xBE:         /* CP (IX+dd) */
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          AF = (AF & (uint32_t)~0x28) | (temp & 0x28);
          acu = hreg(AF);
@@ -1659,22 +1763,11 @@ simz80_execute(int tube_cycles)
          SET_FLAG_CP(temp,sum,cbits);
          break;
       case 0xCB:         /* CB prefix */
+         FO = 0xcb;
          adr = IX + (uint32_t)((signed char) GetBYTE_pp(PC));
-         switch ((op = GetBYTE(PC)) & 7) {
-             /*
-              * default: suppresses compiler warning: "warning:
-              * 'acu' may be used uninitialized in this function"
-              */
-         default:
-         case 0: ++PC; acu = hreg(BC); break;
-         case 1: ++PC; acu = lreg(BC); break;
-         case 2: ++PC; acu = hreg(DE); break;
-         case 3: ++PC; acu = lreg(DE); break;
-         case 4: ++PC; acu = hreg(HL); break;
-         case 5: ++PC; acu = lreg(HL); break;
-         case 6: ++PC; acu = GetBYTE(adr);  break;
-         case 7: ++PC; acu = hreg(AF); break;
-         }
+         WZ = adr;
+         op = GetBYTE_pp(PC);
+         acu = GetBYTE(adr);
          switch (op & 0xc0) {
          /*
           * Use default to suppress compiler warning: "warning:
@@ -1731,8 +1824,7 @@ simz80_execute(int tube_cycles)
                (uint32_t)(((op & 0x38) == 0x38) << 7);
             else
                AF = (AF & (uint32_t)~0xfe) | 0x54;
-            if ((op&7) != 6)
-               AF |= (acu & 0x28);
+            AF |= (WZ >> 8) & 0x28;
             temp = acu;
             break;
          case 0x80:      /* RES */
@@ -1742,22 +1834,24 @@ simz80_execute(int tube_cycles)
             temp = acu | (1 << ((op >> 3) & 7));
             break;
          }
-         switch (op & 7) {
-         case 0: Sethreg(BC, temp); break;
-         case 1: Setlreg(BC, temp); break;
-         case 2: Sethreg(DE, temp); break;
-         case 3: Setlreg(DE, temp); break;
-         case 4: Sethreg(HL, temp); break;
-         case 5: Setlreg(HL, temp); break;
-         case 6: PutBYTE(adr, temp);  break;
-         case 7: Sethreg(AF, temp); break;
+         if ((op & 0xc0) != 0x40) {
+            PutBYTE(adr, temp);
+            switch (op & 7) {
+            case 0: Sethreg(BC, temp); break;
+            case 1: Setlreg(BC, temp); break;
+            case 2: Sethreg(DE, temp); break;
+            case 3: Setlreg(DE, temp); break;
+            case 4: Sethreg(HL, temp); break;
+            case 5: Setlreg(HL, temp); break;
+            case 7: Sethreg(AF, temp); break;
+            }
          }
          break;
       case 0xE1:         /* POP IX */
          POP(IX);
          break;
       case 0xE3:         /* EX (SP),IX */
-         temp = IX; POP(IX); PUSH(temp);
+         temp = IX; POP(IX); PUSH(temp); WZ = IX;
          break;
       case 0xE5:         /* PUSH IX */
          PUSH(IX);
@@ -1768,7 +1862,7 @@ simz80_execute(int tube_cycles)
       case 0xF9:         /* LD SP,IX */
          SP = IX;
          break;
-      default: PC--;      /* ignore DD */
+      default: PC--; RC--; CONT = 1;      /* the prefix has no effect */
       }
       break;
    case 0xDE:         /* SBC A,nn */
@@ -1779,10 +1873,10 @@ simz80_execute(int tube_cycles)
       SET_FLAG_SBC(sum,cbits);
       break;
    case 0xDF:         /* RST 18H */
-      PUSH(PC); PC = 0x18;
+      PUSH(PC); PC = 0x18; WZ = PC;
       break;
    case 0xE0:         /* RET PO */
-      if (!TSTFLAG(P)) POP(PC);
+      if (!TSTFLAG(P)) { POP(PC); WZ = PC; }
       break;
    case 0xE1:         /* POP HL */
       POP(HL);
@@ -1791,7 +1885,7 @@ simz80_execute(int tube_cycles)
       JPC(!TSTFLAG(P));
       break;
    case 0xE3:         /* EX (SP),HL */
-      temp = HL; POP(HL); PUSH(temp);
+      temp = HL; POP(HL); PUSH(temp); WZ = HL;
       break;
    case 0xE4:         /* CALL PO,nnnn */
       CALLC(!TSTFLAG(P));
@@ -1805,10 +1899,10 @@ simz80_execute(int tube_cycles)
          (uint32_t)((sum == 0) << 6) | partab[sum];
       break;
    case 0xE7:         /* RST 20H */
-      PUSH(PC); PC = 0x20;
+      PUSH(PC); PC = 0x20; WZ = PC;
       break;
    case 0xE8:         /* RET PE */
-      if (TSTFLAG(P)) POP(PC);
+      if (TSTFLAG(P)) { POP(PC); WZ = PC; }
       break;
    case 0xE9:         /* JP (HL) */
       PC = HL;
@@ -1823,8 +1917,10 @@ simz80_execute(int tube_cycles)
       CALLC(TSTFLAG(P));
       break;
    case 0xED:         /* ED prefix */
+      RC++;
       switch (op = GetBYTE_pp(PC)) {
       case 0x40:         /* IN B,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Sethreg(BC, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -1832,11 +1928,13 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x41:         /* OUT (C),B */
+         WZ = BC + 1;
          Output(BC, hreg(BC));
          break;
       case 0x42:         /* SBC HL,BC */
          HL &= 0xffff;
          BC &= 0xffff;
+         WZ = HL + 1;
          sum = HL - BC - TSTFLAG(C);
          cbits = (HL ^ BC ^ sum) >> 8;
          HL = sum;
@@ -1846,7 +1944,7 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | 2 | ((cbits >> 8) & 1);
          break;
       case 0x43:         /* LD (nnnn),BC */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          PutWORD(temp, BC);
          PC += 2;
          break;
@@ -1872,19 +1970,21 @@ simz80_execute(int tube_cycles)
       case 0x6D:
       case 0x75:
       case 0x7D:
-         IFF |= IFF >> 1;
+         IFF = (IFF & 2) ? 3 : 0;
          POP(PC);
+         WZ = PC;
          break;
       case 0x46:         /* IM 0 */
       case 0x4E:
       case 0x66:
       case 0x6E:
-         /* interrupt mode 0 */
+         im = 0;
          break;
       case 0x47:         /* LD I,A */
          ir = (WORD)((ir & 255) | (AF & (uint32_t)~255));
          break;
       case 0x48:         /* IN C,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Setlreg(BC, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -1892,11 +1992,13 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x49:         /* OUT (C),C */
+         WZ = BC + 1;
          Output(BC, lreg(BC));
          break;
       case 0x4A:         /* ADC HL,BC */
          HL &= 0xffff;
          BC &= 0xffff;
+         WZ = HL + 1;
          sum = HL + BC + TSTFLAG(C);
          cbits = (HL ^ BC ^ sum) >> 8;
          HL = sum;
@@ -1906,14 +2008,16 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | ((cbits >> 8) & 1);
          break;
       case 0x4B:         /* LD BC,(nnnn) */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          BC = GetWORD(temp);
          PC += 2;
          break;
       case 0x4F:         /* LD R,A */
          ir = (WORD)((ir & (WORD)~255) | ((AF >> 8) & 255));
+         RC = 0;
          break;
       case 0x50:         /* IN D,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Sethreg(DE, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -1921,11 +2025,13 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x51:         /* OUT (C),D */
+         WZ = BC + 1;
          Output(BC, hreg(DE));
          break;
       case 0x52:         /* SBC HL,DE */
          HL &= 0xffff;
          DE &= 0xffff;
+         WZ = HL + 1;
          sum = HL - DE - TSTFLAG(C);
          cbits = (HL ^ DE ^ sum) >> 8;
          HL = sum;
@@ -1935,18 +2041,20 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | 2 | ((cbits >> 8) & 1);
          break;
       case 0x53:         /* LD (nnnn),DE */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          PutWORD(temp, DE);
          PC += 2;
          break;
       case 0x56:         /* IM 1 */
       case 0x76:
-         /* interrupt mode 1 */
+         im = 1;
          break;
       case 0x57:         /* LD A,I */
-         AF = (AF & 0x29) | (ir & (uint32_t)~255) | ((ir >> 8) & 0x80) | (uint32_t)(((ir & ~255) == 0) << 6) | ((IFF & 2) << 1);
+         AF = (AF & 0x01) | (ir & (uint32_t)~255) | ((ir >> 8) & 0xa8) | (uint32_t)(((ir & ~255) == 0) << 6) | ((IFF & 2) << 1);
+         PF = 1;
          break;
       case 0x58:         /* IN E,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Setlreg(DE, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -1954,11 +2062,13 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x59:         /* OUT (C),E */
+         WZ = BC + 1;
          Output(BC, lreg(DE));
          break;
       case 0x5A:         /* ADC HL,DE */
          HL &= 0xffff;
          DE &= 0xffff;
+         WZ = HL + 1;
          sum = HL + DE + TSTFLAG(C);
          cbits = (HL ^ DE ^ sum) >> 8;
          HL = sum;
@@ -1968,19 +2078,21 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | ((cbits >> 8) & 1);
          break;
       case 0x5B:         /* LD DE,(nnnn) */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          DE = GetWORD(temp);
          PC += 2;
          break;
       case 0x5E:         /* IM 2 */
       case 0x7E:
-         /* interrupt mode 2 */
+         im = 2;
          break;
       case 0x5F:         /* LD A,R */
-         AF = (AF & 0x29) | (uint32_t)((ir & 255) << 8) | (ir & 0x80) | (uint32_t)(((ir & 255) == 0) << 6) | (uint32_t)((IFF & 2) << 1);
-          ir = (ir + 1) & 0xff;
+         temp = (ir & 0x80) | ((ir + RC) & 0x7f);
+         AF = (AF & 0x01) | (uint32_t)(temp << 8) | (temp & 0xa8) | (uint32_t)((temp == 0) << 6) | (uint32_t)((IFF & 2) << 1);
+         PF = 1;
          break;
       case 0x60:         /* IN H,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Sethreg(HL, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -1988,10 +2100,12 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x61:         /* OUT (C),H */
+         WZ = BC + 1;
          Output(BC, hreg(HL));
          break;
       case 0x62:         /* SBC HL,HL */
          //HL &= 0xffff;
+         WZ = HL + 1;
          sum = /*HL - HL*/0 - TSTFLAG(C);
          cbits = (/*HL ^ HL ^*/ sum) >> 8;
          HL = sum;
@@ -2001,11 +2115,12 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | 2 | ((cbits >> 8) & 1);
          break;
       case 0x63:         /* LD (nnnn),HL */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          PutWORD(temp, HL);
          PC += 2;
          break;
       case 0x67:         /* RRD */
+         WZ = HL + 1;
          temp = GetBYTE(HL);
          acu = hreg(AF);
          PutBYTE(HL, hdig(temp) | (ldig(acu) << 4));
@@ -2014,6 +2129,7 @@ simz80_execute(int tube_cycles)
             partab[acu] | (AF & 1);
          break;
       case 0x68:         /* IN L,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Setlreg(HL, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -2021,10 +2137,12 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x69:         /* OUT (C),L */
+         WZ = BC + 1;
          Output(BC, lreg(HL));
          break;
       case 0x6A:         /* ADC HL,HL */
          HL &= 0xffff;
+         WZ = HL + 1;
          sum = HL + HL + TSTFLAG(C);
          cbits = (/*HL ^ HL ^ */sum) >> 8;
          HL = sum;
@@ -2034,11 +2152,12 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | ((cbits >> 8) & 1);
          break;
       case 0x6B:         /* LD HL,(nnnn) */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          HL = GetWORD(temp);
          PC += 2;
          break;
       case 0x6F:         /* RLD */
+         WZ = HL + 1;
          temp = GetBYTE(HL);
          acu = hreg(AF);
          PutBYTE(HL, (ldig(temp) << 4) | ldig(acu));
@@ -2047,6 +2166,7 @@ simz80_execute(int tube_cycles)
             partab[acu] | (AF & 1);
          break;
       case 0x70:         /* IN F,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Setlreg(temp, temp);
          AF = (AF &(uint32_t) ~0xfe) | (temp & 0xa8) |
@@ -2054,11 +2174,13 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x71:         /* OUT (C),0 */
+         WZ = BC + 1;
          Output(BC, 0);
          break;
       case 0x72:         /* SBC HL,SP */
          HL &= 0xffff;
          SP &= 0xffff;
+         WZ = HL + 1;
          sum = HL - SP - TSTFLAG(C);
          cbits = (HL ^ SP ^ sum) >> 8;
          HL = sum;
@@ -2068,11 +2190,12 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | 2 | ((cbits >> 8) & 1);
          break;
       case 0x73:         /* LD (nnnn),SP */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          PutWORD(temp, SP);
          PC += 2;
          break;
       case 0x78:         /* IN A,(C) */
+         WZ = BC + 1;
          temp = Input(BC);
          Sethreg(AF, temp);
          AF = (AF & (uint32_t)~0xfe) | (temp & 0xa8) |
@@ -2080,11 +2203,13 @@ simz80_execute(int tube_cycles)
             parity(temp);
          break;
       case 0x79:         /* OUT (C),A */
+         WZ = BC + 1;
          Output(BC, hreg(AF));
          break;
       case 0x7A:         /* ADC HL,SP */
          HL &= 0xffff;
          SP &= 0xffff;
+         WZ = HL + 1;
          sum = HL + SP + TSTFLAG(C);
          cbits = (HL ^ SP ^ sum) >> 8;
          HL = sum;
@@ -2094,7 +2219,7 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | ((cbits >> 8) & 1);
          break;
       case 0x7B:         /* LD SP,(nnnn) */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          SP = GetWORD(temp);
          PC += 2;
          break;
@@ -2274,7 +2399,7 @@ simz80_execute(int tube_cycles)
 //         SETFLAG(Z, 1);
          AF = (AF & (uint32_t)~0xff) | 0x42;   // Not exact, but close
          break;
-      default: if (0x40 <= op && op <= 0x7f) PC--;      /* ignore ED */
+      default: break;      /* two-byte no-operation */
       }
       break;
    case 0xEE:         /* XOR nn */
@@ -2282,10 +2407,10 @@ simz80_execute(int tube_cycles)
       AF = (sum << 8) | (sum & 0xa8) | (uint32_t)((sum == 0) << 6) | partab[sum];
       break;
    case 0xEF:         /* RST 28H */
-      PUSH(PC); PC = 0x28;
+      PUSH(PC); PC = 0x28; WZ = PC;
       break;
    case 0xF0:         /* RET P */
-      if (!TSTFLAG(S)) POP(PC);
+      if (!TSTFLAG(S)) { POP(PC); WZ = PC; }
       break;
    case 0xF1:         /* POP AF */
       POP(AF);
@@ -2307,10 +2432,10 @@ simz80_execute(int tube_cycles)
       AF = (sum << 8) | (sum & 0xa8) | (uint32_t)((sum == 0) << 6) | partab[sum];
       break;
    case 0xF7:         /* RST 30H */
-      PUSH(PC); PC = 0x30;
+      PUSH(PC); PC = 0x30; WZ = PC;
       break;
    case 0xF8:         /* RET M */
-      if (TSTFLAG(S)) POP(PC);
+      if (TSTFLAG(S)) { POP(PC); WZ = PC; }
       break;
    case 0xF9:         /* LD SP,HL */
       SP = HL;
@@ -2320,15 +2445,18 @@ simz80_execute(int tube_cycles)
       break;
    case 0xFB:         /* EI */
       IFF = 3;
+      EIF = 1;
       break;
    case 0xFC:         /* CALL M,nnnn */
       CALLC(TSTFLAG(S));
       break;
    case 0xFD:         /* FD prefix */
+      RC++;
       switch (op = GetBYTE_pp(PC)) {
       case 0x09:         /* ADD IY,BC */
          IY &= 0xffff;
          BC &= 0xffff;
+         WZ = IY + 1;
          sum = IY + BC;
          cbits = (IY ^ BC ^ sum) >> 8;
          IY = sum;
@@ -2338,6 +2466,7 @@ simz80_execute(int tube_cycles)
       case 0x19:         /* ADD IY,DE */
          IY &= 0xffff;
          DE &= 0xffff;
+         WZ = IY + 1;
          sum = IY + DE;
          cbits = (IY ^ DE ^ sum) >> 8;
          IY = sum;
@@ -2349,7 +2478,7 @@ simz80_execute(int tube_cycles)
          PC += 2;
          break;
       case 0x22:         /* LD (nnnn),IY */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          PutWORD(temp, IY);
          PC += 2;
          break;
@@ -2371,6 +2500,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x29:         /* ADD IY,IY */
          IY &= 0xffff;
+         WZ = IY + 1;
          sum = IY + IY;
          cbits = (/*IY ^ IY ^ */sum) >> 8;
          IY = sum;
@@ -2378,7 +2508,7 @@ simz80_execute(int tube_cycles)
             (cbits & 0x10) | ((cbits >> 8) & 1);
          break;
       case 0x2A:         /* LD IY,(nnnn) */
-         temp = GetWORD(PC);
+         temp = GetWORD(PC); WZ = temp + 1;
          IY = GetWORD(temp);
          PC += 2;
          break;
@@ -2400,23 +2530,27 @@ simz80_execute(int tube_cycles)
          break;
       case 0x34:         /* INC (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr)+1;
          PutBYTE(adr, temp);
          SET_FLAG_INC(temp);
          break;
       case 0x35:         /* DEC (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr)-1;
          PutBYTE(adr, temp);
          SET_FLAG_DEC(temp);
          break;
       case 0x36:         /* LD (IY+dd),nn */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, GetBYTE_pp(PC));
          break;
       case 0x39:         /* ADD IY,SP */
          IY &= 0xffff;
          SP &= 0xffff;
+         WZ = IY + 1;
          sum = IY + SP;
          cbits = (IY ^ SP ^ sum) >> 8;
          IY = sum;
@@ -2431,6 +2565,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x46:         /* LD B,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(BC, GetBYTE(adr));
          break;
       case 0x4C:         /* LD C,IYH */
@@ -2441,6 +2576,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x4E:         /* LD C,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Setlreg(BC, GetBYTE(adr));
          break;
       case 0x54:         /* LD D,IYH */
@@ -2451,6 +2587,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x56:         /* LD D,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(DE, GetBYTE(adr));
          break;
       case 0x5C:         /* LD E,H */
@@ -2461,6 +2598,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x5E:         /* LD E,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Setlreg(DE, GetBYTE(adr));
          break;
       case 0x60:         /* LD IYH,B */
@@ -2483,6 +2621,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x66:         /* LD H,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(HL, GetBYTE(adr));
          break;
       case 0x67:         /* LD IYH,A */
@@ -2508,6 +2647,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x6E:         /* LD L,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Setlreg(HL, GetBYTE(adr));
          break;
       case 0x6F:         /* LD IYL,A */
@@ -2515,30 +2655,37 @@ simz80_execute(int tube_cycles)
          break;
       case 0x70:         /* LD (IY+dd),B */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(BC));
          break;
       case 0x71:         /* LD (IY+dd),C */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, lreg(BC));
          break;
       case 0x72:         /* LD (IY+dd),D */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(DE));
          break;
       case 0x73:         /* LD (IY+dd),E */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, lreg(DE));
          break;
       case 0x74:         /* LD (IY+dd),H */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(HL));
          break;
       case 0x75:         /* LD (IY+dd),L */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, lreg(HL));
          break;
       case 0x77:         /* LD (IY+dd),A */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          PutBYTE(adr, hreg(AF));
          break;
       case 0x7C:         /* LD A,IYH */
@@ -2549,6 +2696,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x7E:         /* LD A,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          Sethreg(AF, GetBYTE(adr));
          break;
       case 0x84:         /* ADD A,IYH */
@@ -2567,6 +2715,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x86:         /* ADD A,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu + temp;
@@ -2589,6 +2738,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x8E:         /* ADC A,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu + temp + TSTFLAG(C);
@@ -2611,6 +2761,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x96:         /* SUB (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu - temp;
@@ -2633,6 +2784,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0x9E:         /* SBC A,(IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          acu = hreg(AF);
          sum = acu - temp - TSTFLAG(C);
@@ -2651,6 +2803,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xA6:         /* AND (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          sum = ((AF >> 8) & GetBYTE(adr)) & 0xff;
          AF = (uint32_t)(sum << 8) | (sum & 0xa8) | 0x10 |
             (uint32_t)((sum == 0) << 6) | partab[sum];
@@ -2665,6 +2818,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xAE:         /* XOR (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          sum = ((AF >> 8) ^ GetBYTE(adr)) & 0xff;
          AF = (sum << 8) | (sum & 0xa8) | (uint32_t)((sum == 0) << 6) | partab[sum];
          break;
@@ -2678,6 +2832,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xB6:         /* OR (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          sum = ((AF >> 8) | GetBYTE(adr)) & 0xff;
          AF = (sum << 8) | (sum & 0xa8) | (uint32_t)((sum == 0) << 6) | partab[sum];
          break;
@@ -2699,6 +2854,7 @@ simz80_execute(int tube_cycles)
          break;
       case 0xBE:         /* CP (IY+dd) */
          adr = IY + (uint16_t)((signed char) GetBYTE_pp(PC));
+         WZ = adr;
          temp = GetBYTE(adr);
          AF = (AF & (uint32_t)~0x28) | (temp & 0x28);
          acu = hreg(AF);
@@ -2707,22 +2863,11 @@ simz80_execute(int tube_cycles)
          SET_FLAG_CP(temp,sum,cbits);
          break;
       case 0xCB:         /* CB prefix */
+         FO = 0xcb;
          adr = IY + (uint32_t)((signed char) GetBYTE_pp(PC));
-         switch ((op = GetBYTE(PC)) & 7) {
-             /*
-              * default: suppresses compiler warning: "warning:
-              * 'acu' may be used uninitialized in this function"
-              */
-         default:
-         case 0: ++PC; acu = hreg(BC); break;
-         case 1: ++PC; acu = lreg(BC); break;
-         case 2: ++PC; acu = hreg(DE); break;
-         case 3: ++PC; acu = lreg(DE); break;
-         case 4: ++PC; acu = hreg(HL); break;
-         case 5: ++PC; acu = lreg(HL); break;
-         case 6: ++PC; acu = GetBYTE(adr);  break;
-         case 7: ++PC; acu = hreg(AF); break;
-         }
+         WZ = adr;
+         op = GetBYTE_pp(PC);
+         acu = GetBYTE(adr);
          switch (op & 0xc0) {
          /*
           * Use default to suppress compiler warning: "warning:
@@ -2780,8 +2925,7 @@ simz80_execute(int tube_cycles)
                (uint32_t)(((op & 0x38) == 0x38) << 7);
             else
                AF = (AF & (uint32_t)~0xfe) | 0x54;
-            if ((op&7) != 6)
-               AF |= (acu & 0x28);
+            AF |= (WZ >> 8) & 0x28;
             temp = acu;
             break;
          case 0x80:      /* RES */
@@ -2791,22 +2935,24 @@ simz80_execute(int tube_cycles)
             temp = acu | (1 << ((op >> 3) & 7));
             break;
          }
-         switch (op & 7) {
-         case 0: Sethreg(BC, temp); break;
-         case 1: Setlreg(BC, temp); break;
-         case 2: Sethreg(DE, temp); break;
-         case 3: Setlreg(DE, temp); break;
-         case 4: Sethreg(HL, temp); break;
-         case 5: Setlreg(HL, temp); break;
-         case 6: PutBYTE(adr, temp);  break;
-         case 7: Sethreg(AF, temp); break;
+         if ((op & 0xc0) != 0x40) {
+            PutBYTE(adr, temp);
+            switch (op & 7) {
+            case 0: Sethreg(BC, temp); break;
+            case 1: Setlreg(BC, temp); break;
+            case 2: Sethreg(DE, temp); break;
+            case 3: Setlreg(DE, temp); break;
+            case 4: Sethreg(HL, temp); break;
+            case 5: Setlreg(HL, temp); break;
+            case 7: Sethreg(AF, temp); break;
+            }
          }
          break;
       case 0xE1:         /* POP IY */
          POP(IY);
          break;
       case 0xE3:         /* EX (SP),IY */
-         temp = IY; POP(IY); PUSH(temp);
+         temp = IY; POP(IY); PUSH(temp); WZ = IY;
          break;
       case 0xE5:         /* PUSH IY */
          PUSH(IY);
@@ -2817,7 +2963,7 @@ simz80_execute(int tube_cycles)
       case 0xF9:         /* LD SP,IY */
          SP = IY;
          break;
-      default: PC--;      /* ignore DD */
+      default: PC--; RC--; CONT = 1;      /* the prefix has no effect */
       }
       break;
    case 0xFE:         /* CP nn */
@@ -2829,12 +2975,18 @@ simz80_execute(int tube_cycles)
       SET_FLAG_CP(temp,sum,cbits);
       break;
    case 0xFF:         /* RST 38H */
-      PUSH(PC); PC = 0x38;
+      PUSH(PC); PC = 0x38; WZ = PC;
     }
+    QF = !CONT && q_writes((unsigned)FO, (unsigned)op) ? (AF & 0xff) : 0;
     tubeUseCycles(1);
-    } while (tubeContinueRunning());
+    } while (CONT || (!halted && tubeContinueRunning()));
 /* make registers visible for debugging if interrupted */
     SAVE_STATE();
+    wz = (WORD)WZ;
+    ir = (WORD)((ir & 0xff80u) | ((ir + RC) & 0x7fu));
+    qf = (uint8_t)QF;
+    pf = (uint8_t)PF;
+    eif = (uint8_t)EIF;
     return (PC&0xffff)|0x10000;   /* flag non-bios stop */
 }
 
@@ -2845,6 +2997,10 @@ void simz80_reset() {
    sp = 0x0000;
    ir = 0;
    IFF = 0;
+   wz = 0;
+   im = 0;
+   qf = pf = eif = 0;
+   halted = 0;
    af[0] = 0;
    af[1] = 0;
    af_sel = 0;
@@ -2854,6 +3010,8 @@ void simz80_reset() {
 void simz80_NMI()
 {
    WORD SP = sp;
+   halted = 0;
+   IFF = (WORD)(IFF & ~1);
    PUSH(pc);
    pc = 0x0066;
    sp = SP;
@@ -2862,12 +3020,42 @@ void simz80_NMI()
 void simz80_IRQ()
 {
    WORD SP = sp;
-   IFF = (WORD)(IFF & ~1);
+   halted = 0;
+   IFF = 0;
    PUSH(pc);
    pc = GetWORD(0xfffe);
    sp = SP;
 }
 
 int simz80_is_IRQ_enabled() {
-   return (int)(IFF & 1);
+   return (int)(IFF & 1) && !eif;
+}
+
+void simz80_get_state(simz80_state_t *st)
+{
+   st->pc = pc; st->sp = sp;
+   st->af = af[af_sel]; st->af2 = af[1 - af_sel];
+   st->bc = regs[regs_sel].bc; st->bc2 = regs[1 - regs_sel].bc;
+   st->de = regs[regs_sel].de; st->de2 = regs[1 - regs_sel].de;
+   st->hl = regs[regs_sel].hl; st->hl2 = regs[1 - regs_sel].hl;
+   st->ix = ix; st->iy = iy; st->wz = wz;
+   st->i = (uint8_t)(ir >> 8); st->r = (uint8_t)ir;
+   st->iff1 = IFF & 1; st->iff2 = (IFF >> 1) & 1;
+   st->im = im; st->q = qf; st->p = pf; st->ei = eif;
+   st->halted = halted;
+}
+
+void simz80_set_state(const simz80_state_t *st)
+{
+   pc = st->pc; sp = st->sp;
+   af_sel = 0; regs_sel = 0;
+   af[0] = st->af; af[1] = st->af2;
+   regs[0].bc = st->bc; regs[1].bc = st->bc2;
+   regs[0].de = st->de; regs[1].de = st->de2;
+   regs[0].hl = st->hl; regs[1].hl = st->hl2;
+   ix = st->ix; iy = st->iy; wz = st->wz;
+   ir = (WORD)((st->i << 8) | st->r);
+   IFF = (WORD)((st->iff1 & 1) | ((st->iff2 & 1) << 1));
+   im = st->im; qf = st->q; pf = st->p; eif = st->ei;
+   halted = st->halted;
 }

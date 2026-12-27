@@ -78,6 +78,16 @@ extern void copro_z80_write_io(unsigned int, unsigned char);
 #define Output(port, value)
 #endif
 
+/* The whole register file, for tests and the debugger. The simulator holds
+   one machine; set_state starts it from st. */
+typedef struct {
+   uint16_t pc, sp, af, bc, de, hl, af2, bc2, de2, hl2, ix, iy, wz;
+   uint8_t i, r, iff1, iff2, im, q, p, ei, halted;
+} simz80_state_t;
+
+extern void simz80_get_state(simz80_state_t *st);
+extern void simz80_set_state(const simz80_state_t *st);
+
 // Some extra functions for handling RST, IRQ and NMI
 
 extern void simz80_reset();
