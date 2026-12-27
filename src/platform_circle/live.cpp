@@ -3224,6 +3224,11 @@ void bbc_live_flush(const char *path)
         flush_mmb();
         (void)drain_mmb();
     }
+    /* Any other file written through the queue (log, settings, ROM index,
+     * battery RAM, tape output): the caller must see the finished file. */
+    if (card_queue_busy(&s_cq, path)) {
+        (void)card_queue_drain(&s_cq, CARD_DRAIN_US);
+    }
 }
 
 /* Start or stop the remote display as the running settings say. A static
