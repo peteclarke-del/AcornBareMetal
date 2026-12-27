@@ -1,0 +1,234 @@
+/* Ordered queue of SD card writes; see card_queue.h. */
+#include "card_queue.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+enum { E_FREE, E_EDIT, E_QUEUED, E_RUNNING, E_DONE };
+
+#define LOAD(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define STORE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+
+static void run_job(card_queue_t *q, card_entry_t *e)
+{
+    int ok = 1;
+
+    e->why[0] = 0;
+    if (e->mkdir_first) {
+        char dir[CARD_PATH_MAX];
+        const char *slash = strrchr(e->path, '/');
+        if (slash && slash > e->path && q->io.make_dir) {
+            size_t n = (size_t)(slash - e->path);
+            memcpy(dir, e->path, n);
+            dir[n] = 0;
+            if (q->io.make_dir(q->io.ctx, dir) != 0) {
+                ok = 0;
+            }
+        }
+    }
+    if (ok && q->io.replace(q->io.ctx, e->path, e->data, e->len) != 0) {
+        ok = 0;
+    }
+    if (!ok) {
+        const char *why = q->io.error ? q->io.error(q->io.ctx) : NULL;
+        strncpy(e->why, why && *why ? why : "card write failed", CARD_WHY_MAX - 1);
+        e->why[CARD_WHY_MAX - 1] = 0;
+    }
+    e->ok = ok;
+}
+
+int card_queue_init(card_queue_t *q, const card_io_t *io, int async)
+{
+    if (!q || !io || !io->replace) {
+        return -1;
+    }
+    memset(q, 0, sizeof *q);
+    q->io = *io;
+    q->async = async != 0;
+    return 0;
+}
+
+static void finish(card_entry_t *e)
+{
+    free(e->data);
+    e->data = NULL;
+    e->len = 0;
+}
+
+static void write_inline(card_queue_t *q, const char *path, const void *data, size_t len,
+                         int mkdir_first, card_done_fn done, void *user)
+{
+    card_entry_t e;
+
+    memset(&e, 0, sizeof e);
+    strncpy(e.path, path, CARD_PATH_MAX - 1);
+    e.data = (void *)data;
+    e.len = len;
+    e.mkdir_first = mkdir_first;
+    run_job(q, &e);
+    if (done) {
+        done(user, e.ok, e.why);
+    }
+}
+
+static card_entry_t *find_queued(card_queue_t *q, const char *path)
+{
+    for (uint32_t i = LOAD(&q->done_idx); i != q->put_idx; i++) {
+        card_entry_t *e = &q->e[i % CARD_QUEUE_DEPTH];
+        if (LOAD(&e->state) == E_QUEUED && strcmp(e->path, path) == 0) {
+            return e;
+        }
+    }
+    return NULL;
+}
+
+int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t len,
+                   int mkdir_first, card_done_fn done, void *user)
+{
+    card_entry_t *e;
+    void *copy;
+    int want;
+
+    if (!q || !path || !*path || strlen(path) >= CARD_PATH_MAX || (len && !data)) {
+        return -1;
+    }
+    if (!q->async) {
+        write_inline(q, path, data, len, mkdir_first, done, user);
+        return 0;
+    }
+    card_queue_poll(q);
+    copy = malloc(len ? len : 1);
+    if (!copy) {
+        card_queue_drain(q, 0);
+        write_inline(q, path, data, len, mkdir_first, done, user);
+        return 0;
+    }
+    memcpy(copy, data, len);
+
+    /* Replace a write that has not started.  The edit state keeps the worker
+     * off the entry while its data changes; if it started first the CAS fails
+     * and the new write queues behind it. */
+    e = find_queued(q, path);
+    want = E_QUEUED;
+    if (e && __atomic_compare_exchange_n(&e->state, &want, E_EDIT, 0, __ATOMIC_ACQ_REL,
+                                         __ATOMIC_ACQUIRE)) {
+        card_done_fn old_done = e->done;
+        void *old_user = e->user;
+        free(e->data);
+        e->data = copy;
+        e->len = len;
+        e->mkdir_first = mkdir_first;
+        e->done = done;
+        e->user = user;
+        STORE(&e->state, E_QUEUED);
+        if (old_done) {
+            old_done(old_user, CARD_SUPERSEDED, "");
+        }
+        return 0;
+    }
+
+    if (q->put_idx - LOAD(&q->done_idx) >= CARD_QUEUE_DEPTH) {
+        /* Full: wait for this path's earlier writes, then write inline. */
+        if (card_queue_busy(q, path)) {
+            card_queue_drain(q, 0);
+        }
+        write_inline(q, path, copy, len, mkdir_first, done, user);
+        free(copy);
+        return 0;
+    }
+    e = &q->e[q->put_idx % CARD_QUEUE_DEPTH];
+    strncpy(e->path, path, CARD_PATH_MAX - 1);
+    e->path[CARD_PATH_MAX - 1] = 0;
+    e->data = copy;
+    e->len = len;
+    e->mkdir_first = mkdir_first;
+    e->done = done;
+    e->user = user;
+    e->ok = 0;
+    STORE(&e->state, E_QUEUED);
+    STORE(&q->put_idx, q->put_idx + 1);
+    if (q->io.wake) {
+        q->io.wake(q->io.ctx);
+    }
+    return 0;
+}
+
+int card_queue_busy(const card_queue_t *q, const char *path)
+{
+    for (uint32_t i = LOAD(&q->done_idx); i != LOAD(&q->put_idx); i++) {
+        const card_entry_t *e = &q->e[i % CARD_QUEUE_DEPTH];
+        if (!path || strcmp(e->path, path) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int card_queue_poll(card_queue_t *q)
+{
+    int n = 0;
+
+    while (q->done_idx != q->put_idx) {
+        card_entry_t *e = &q->e[q->done_idx % CARD_QUEUE_DEPTH];
+        card_done_fn done;
+        void *user;
+        int ok;
+        char why[CARD_WHY_MAX];
+
+        if (LOAD(&e->state) != E_DONE) {
+            break;
+        }
+        done = e->done;
+        user = e->user;
+        ok = e->ok;
+        memcpy(why, e->why, sizeof why);
+        finish(e);
+        STORE(&e->state, E_FREE);
+        STORE(&q->done_idx, q->done_idx + 1);
+        n++;
+        if (done) {
+            done(user, ok, why);
+        }
+    }
+    return n;
+}
+
+int card_queue_drain(card_queue_t *q, uint64_t timeout_us)
+{
+    uint64_t start = q->io.now_us ? q->io.now_us(q->io.ctx) : 0;
+
+    for (;;) {
+        card_queue_poll(q);
+        if (q->done_idx == q->put_idx) {
+            return 0;
+        }
+        if (timeout_us && q->io.now_us && q->io.now_us(q->io.ctx) - start >= timeout_us) {
+            return -(int)(q->put_idx - q->done_idx);
+        }
+        if (q->io.wake) {
+            q->io.wake(q->io.ctx);
+        }
+        if (q->io.yield) {
+            q->io.yield(q->io.ctx);
+        }
+    }
+}
+
+int card_queue_worker(card_queue_t *q)
+{
+    card_entry_t *e;
+    int want = E_QUEUED;
+
+    if (LOAD(&q->run_idx) == LOAD(&q->put_idx)) {
+        return 0;
+    }
+    e = &q->e[q->run_idx % CARD_QUEUE_DEPTH];
+    if (!__atomic_compare_exchange_n(&e->state, &want, E_RUNNING, 0, __ATOMIC_ACQ_REL,
+                                     __ATOMIC_ACQUIRE)) {
+        return 0;
+    }
+    run_job(q, e);
+    STORE(&q->run_idx, q->run_idx + 1);
+    STORE(&e->state, E_DONE);
+    return 1;
+}

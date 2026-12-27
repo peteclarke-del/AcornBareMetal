@@ -91,6 +91,7 @@ ADDON_TEST_BIN := $(BUILD_DIR)/addon-test
 NOTICE_TEST_BIN := $(BUILD_DIR)/notice-test
 PROBLEMS_TEST_BIN := $(BUILD_DIR)/problems-test
 NETWATCH_TEST_BIN := $(BUILD_DIR)/netwatch-test
+CARDQUEUE_TEST_BIN := $(BUILD_DIR)/card-queue-test
 TOAST_TEST_BIN := $(BUILD_DIR)/toast-test
 IDLE_TEST_BIN := $(BUILD_DIR)/idle-test
 STATS_TEST_BIN := $(BUILD_DIR)/stats-test
@@ -188,7 +189,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout hostboard cost status statusbar addon notice problems netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout hostboard cost status statusbar addon notice problems netwatch cardqueue toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -211,7 +212,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord keyhold canvas fps speed scale layout hostboard cost status statusbar addon notice problems netwatch toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus cpu-tests
+unit: video keymap keysym keychord keyhold canvas fps speed scale layout hostboard cost status statusbar addon notice problems netwatch cardqueue toast idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -317,6 +318,13 @@ $(PROBLEMS_TEST_BIN): test/frontend/problems_test.c src/frontend/bbc_problems.c 
 $(NOTICE_TEST_BIN): test/frontend/notice_test.c src/frontend/bbc_notice.c src/frontend/bbc_notice.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/notice_test.c src/frontend/bbc_notice.c -o $@ $(LDFLAGS)
+
+cardqueue: $(CARDQUEUE_TEST_BIN)
+	$(CARDQUEUE_TEST_BIN)
+
+$(CARDQUEUE_TEST_BIN): test/frontend/card_queue_test.c src/frontend/card_queue.c src/frontend/card_queue.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/card_queue_test.c src/frontend/card_queue.c -o $@ $(LDFLAGS) -lpthread
 
 netwatch: $(NETWATCH_TEST_BIN)
 	$(NETWATCH_TEST_BIN)
@@ -776,6 +784,8 @@ tsan:
 	$(BUILD_DIR)/tube-own-tsan
 	$(CC) $(CPPFLAGS) -std=c17 -O1 -g -fsanitize=thread test/emulator/shared/bus1m_test.c src/emulator/shared/bus1m.c -o $(BUILD_DIR)/bus1m-tsan -lpthread
 	$(BUILD_DIR)/bus1m-tsan
+	$(CC) $(CPPFLAGS) -Isrc/frontend -std=c17 -O1 -g -fsanitize=thread -DCARD_THREADS test/frontend/card_queue_test.c src/frontend/card_queue.c -o $(BUILD_DIR)/card-queue-tsan -lpthread
+	$(BUILD_DIR)/card-queue-tsan
 
 busbeebsid: $(BUS_BEEBSID_TEST_BIN)
 	$(BUS_BEEBSID_TEST_BIN)
