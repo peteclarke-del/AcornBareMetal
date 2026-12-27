@@ -2662,12 +2662,16 @@ static int shot_begin(void *, ctl_screen_t which, unsigned *width,
     if (s_machine == nullptr || s_frame.width == 0 || s_frame.height == 0) {
         return CTL_E_NO_MACHINE;
     }
-    s_shot_frame = static_cast<bbc_frame_t *>(malloc(sizeof *s_shot_frame));
+    /* Header and picture only: the change stamps and caches after the
+     * pixels are not needed to read the picture out. */
+    const size_t shot_size = offsetof(bbc_frame_t, pixels) +
+                             (size_t)s_frame.width * s_frame.height;
+
+    s_shot_frame = static_cast<bbc_frame_t *>(malloc(shot_size));
     if (s_shot_frame == nullptr) {
         return CTL_E_BUSY;
     }
-    memcpy(s_shot_frame, &s_frame,
-           offsetof(bbc_frame_t, pixels) + (size_t)s_frame.width * s_frame.height);
+    memcpy(s_shot_frame, &s_frame, shot_size);
     *width = s_shot_frame->width;
     *height = ctl_bmp_height(s_shot_frame);
     return 0;
