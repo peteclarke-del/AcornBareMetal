@@ -1340,7 +1340,7 @@ display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
 is not supported there.
 
-**Status bar.** `statusbar = off`, `on` or `activity` (default off) turns on
+**Status bar.** `statusbar = off`, `on` or `activity` (default on) turns on
 one row of lights along the bottom of the screen, on HDMI and on the remote
 display. `acorn_machine_status()` reads the front panel from state the
 machine already keeps, with no side effects: the lock LEDs (the BBC latch
