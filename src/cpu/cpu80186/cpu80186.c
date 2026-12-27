@@ -33,6 +33,33 @@
 #include "iop80186.h"
 #include "cpu80186_host.h"
 
+/* Offsets wrap inside their segment: a word at offset FFFF takes its second
+ * byte from offset 0. */
+#undef getmem8
+#undef getmem16
+#undef putmem8
+#undef putmem16
+static inline uint8_t getmem8(uint16_t seg, uint32_t off)
+{
+  return read86(segbase(seg) + (off & 0xFFFF));
+}
+
+static inline uint16_t getmem16(uint16_t seg, uint32_t off)
+{
+  return (uint16_t)(getmem8(seg, off) | getmem8(seg, off + 1) << 8);
+}
+
+static inline void putmem8(uint16_t seg, uint32_t off, uint8_t val)
+{
+  write86(segbase(seg) + (off & 0xFFFF), val);
+}
+
+static inline void putmem16(uint16_t seg, uint32_t off, uint16_t val)
+{
+  putmem8(seg, off, (uint8_t)val);
+  putmem8(seg, off + 1, (uint8_t)(val >> 8));
+}
+
 #if 0
 uint64_t curtimer, lasttimer;
 #endif
@@ -51,11 +78,19 @@ static const uint8_t parity[0x100] =
 static uint8_t opcode, segoverride, reptype;
 uint16_t segregs[4],ip;
 static uint16_t savecs, saveip, useseg, oldsp;
-static uint8_t tempcf, cf, pf, af, zf, sf, tf, df, of, mode, reg, rm, oldal;
+static uint8_t tempcf, cf, pf, af, zf, sf, tf, df, of, mode, reg, rm;
 uint8_t ifl;
 static uint16_t oper1, oper2, res16, disp16, temp16, dummy, stacksize, frametemp;
 static uint8_t oper1b, oper2b, res8, disp8, nestlev, addrbyte;
 static uint32_t temp1, temp2, temp3, ea;
+
+/* The address n bytes on from the effective address, within its segment. */
+static uint32_t ea_at(uint32_t n)
+{
+  uint32_t base = (uint32_t)useseg << 4;
+
+  return base + ((ea - base + n) & 0xFFFF);
+}
 
 //uint64_t totalexec;
 //#define INC_TOTAL_EXEC() totalexec++; loopcount++
@@ -533,7 +568,7 @@ static uint16_t readrm16(uint8_t rmval)
   if (mode < 3)
   {
     getea(rmval);
-    return (uint16_t)(read86(ea) | ( read86(ea + 1) << 8));
+    return (uint16_t)(read86(ea) | ( read86(ea_at(1)) << 8));
   }
   else
   {
@@ -560,7 +595,7 @@ static void writerm16(uint8_t rmval, uint16_t value)
   {
     getea(rmval);
     write86(ea, (uint8_t)value & 0xFF);
-    write86(ea + 1, (uint8_t)(value >> 8));
+    write86(ea_at(1), (uint8_t)(value >> 8));
   }
   else
   {
@@ -581,27 +616,25 @@ static void writerm8(uint8_t rmval, uint8_t value)
   }
 }
 
+/* DAA and DAS as the 8086 family does them: AF raises the limit of the high
+ * digit test from 99 to 9F, and CF follows the high adjustment alone. */
 static void op_daa_das(int8_t low_nibble, int8_t high_nibble) {
-  oldal = regs.byteregs[regal];
-  uint8_t oldcftemp = cf;
+  uint8_t oldal = regs.byteregs[regal];
+  uint8_t low = ((oldal & 0xF) > 9) || af;
+  uint8_t high = cf || (oldal > (af ? 0x9F : 0x99));
 
-  if (((regs.byteregs[regal] & 0xF) > 9) || (af == 1))
+  if (low)
   {
-    oper1 = (uint16_t)(regs.byteregs[regal] + low_nibble);
-    regs.byteregs[regal] = (uint8_t)oper1;
-    if (oper1 & 0xFF00)
-    {
-      cf = 1;
-    }
-    af = 1;
+    regs.byteregs[regal] = (uint8_t)(regs.byteregs[regal] + low_nibble);
   }
 
-  if ((oldal > 0x99) || (oldcftemp == 1))
+  if (high)
   {
     regs.byteregs[regal] = (uint8_t)(regs.byteregs[regal] + high_nibble);
-    cf = 1;
   }
 
+  af = low;
+  cf = high;
   flag_szp8(regs.byteregs[regal]);
 }
 
@@ -959,8 +992,8 @@ static void op_idiv8(uint16_t valdiv, uint8_t divisor)
   // Calculate the quotient and remainder
   d1 = s1 / s2;
   d2 = s1 % s2;
-  // Check for overflow in the 8-bit quotient (-128 to +127)
-  if (d1 > (127 + (sign1 ^ sign2)))
+  // The quotient must fit -127 to +127: the part faults on -128
+  if (d1 > 127)
   {
     intcall86(0);
     return;
@@ -1253,8 +1286,8 @@ static void op_grp5()
       push(segregs[regcs]);
       push(ip);
       getea(rm);
-      ip = (uint16_t) (read86(ea) + read86(ea + 1) * 256);
-      segregs[regcs] = (uint16_t) (read86(ea + 2) + read86(ea + 3) * 256);
+      ip = (uint16_t) (read86(ea) + read86(ea_at(1)) * 256);
+      segregs[regcs] = (uint16_t) (read86(ea_at(2)) + read86(ea_at(3)) * 256);
     break;
 
     case 4: /* JMP Ev */
@@ -1263,8 +1296,8 @@ static void op_grp5()
 
     case 5: /* JMP Mp */
       getea(rm);
-      ip = (uint16_t) (read86(ea) + read86(ea + 1) * 256);
-      segregs[regcs] = (uint16_t) (read86(ea + 2) + read86(ea + 3) * 256);
+      ip = (uint16_t) (read86(ea) + read86(ea_at(1)) * 256);
+      segregs[regcs] = (uint16_t) (read86(ea_at(2)) + read86(ea_at(3)) * 256);
     break;
 
     case 6: /* PUSH Ev */
@@ -3261,15 +3294,15 @@ void exec86(uint32_t tube_cycles)
         case 0xC4: /* C4 LES Gv Mp */
         modregrm();
         getea(rm);
-        putreg16(reg, (uint16_t)(read86(ea) + read86(ea + 1) * 256));
-        segregs[reges] = (uint16_t)(read86(ea + 2) + read86(ea + 3) * 256);
+        putreg16(reg, (uint16_t)(read86(ea) + read86(ea_at(1)) * 256));
+        segregs[reges] = (uint16_t)(read86(ea_at(2)) + read86(ea_at(3)) * 256);
         break;
 
         case 0xC5: /* C5 LDS Gv Mp */
         modregrm();
         getea(rm);
-        putreg16(reg, (uint16_t)(read86(ea) + read86(ea + 1) * 256));
-        segregs[regds] = (uint16_t)(read86(ea + 2) + read86(ea + 3) * 256);
+        putreg16(reg, (uint16_t)(read86(ea) + read86(ea_at(1)) * 256));
+        segregs[regds] = (uint16_t)(read86(ea_at(2)) + read86(ea_at(3)) * 256);
         break;
 
         case 0xC6: /* C6 MOV Eb Ib */
@@ -3405,7 +3438,7 @@ void exec86(uint32_t tube_cycles)
 #endif
 
         case 0xD7: /* D7 XLAT */
-        regs.byteregs[regal] = read86((uint32_t) (useseg * 16 + (regs.wordregs[regbx]) + regs.byteregs[regal]));
+        regs.byteregs[regal] = getmem8(useseg, (uint16_t)(regs.wordregs[regbx] + regs.byteregs[regal]));
         break;
 
         case 0xD8:
