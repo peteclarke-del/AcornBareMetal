@@ -224,6 +224,30 @@ route passes, so GOTO, GOSUB, RETURN, ON, IF THEN line, PROC, FN and falling
 through to the next line all stop. While a line breakpoint is set the machine
 checks it at every BASIC statement.
 
+### Stepping BASIC
+
+From a stop at a BASIC line, Step Over, Step Into and Step Out move by line.
+They work on BASIC I to IV, and need no breakpoint of their own: each step
+arms a temporary breakpoint in the statement loop and lets the machine run to
+it.
+
+- Step Into stops at the first statement outside the current line: the next
+  line, a GOTO target, the first line of a PROC or FN, or the line after a
+  RETURN, ENDPROC or `=`.
+- Step Over does the same but runs a PROC, FN or GOSUB called from the line
+  to its end. `LOCAL` does not count as a call.
+- Step Out runs to the first statement after the current PROC, FN or GOSUB
+  returns, and says so when there is nothing to step out of.
+
+The call stack lists the GOSUBs in progress, then the PROC or FN call in
+progress, each with the line it was made from. BASIC keeps outer PROC and FN
+calls on its own stack, mixed with their parameters and `LOCAL` variables, so
+only the innermost one is shown, and the order of a GOSUB against a PROC is not
+recovered. A step from a stop that is not at a BASIC line, or with instruction
+granularity, steps the 6502. Stepping over a line that calls its own PROC from
+the same place stops inside the call. A step that never finishes, such as the
+end of the program, leaves the machine running until Pause.
+
 ## Commands
 
 All commands connect to the host in the `acornPi.host` and `acornPi.port`

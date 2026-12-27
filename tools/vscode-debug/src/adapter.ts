@@ -16,6 +16,7 @@ import {
 import { DebugProtocol } from "@vscode/debugprotocol";
 
 import { Dispatch, ProgramLine, findDispatch, isBasicSource, lineAt, lineCondition, lineNumberOf, readProgram } from "./basicdebug.js";
+import { StepKind, callFrames, gosubReturns, inCall, readCallState, stepCondition } from "./basicstep.js";
 import { BasicVariable, readBasicVariables } from "./basicvars.js";
 import { Capabilities } from "./caps.js";
 import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
@@ -583,6 +584,10 @@ export class AcornSession extends DebugSession {
     const before = from === undefined ? undefined : this.symbols.lineForAddress(from);
     this.sendResponse(response);
     try {
+      if (granularity !== "instruction" && this.basic && from === this.basic.dispatch.address) {
+        this.announceStop(await this.basicStep(command === "step" ? "in" : command === "stepover" ? "over" : "out"));
+        return;
+      }
       let stop = await this.runTo(command);
       if (before && granularity !== "instruction" && command !== "stepout") {
         for (let i = 0; i < MAX_STATEMENT_STEPS; i++) {
@@ -600,6 +605,32 @@ export class AcornSession extends DebugSession {
         this.sendEvent(new OutputEvent(`${explain(error)}\n`, "stderr"));
         this.announceStop(this.lastStop);
       }
+    }
+  }
+
+  /**
+   * Step from a stop at a BASIC line: run to a temporary breakpoint at the
+   * dispatch loop whose condition says the step is over.
+   */
+  private async basicStep(kind: StepKind): Promise<Stop> {
+    const b = this.basic!;
+    const peek = (a: number, n: number): Promise<Buffer> => this.readBytes(a, n);
+    const state = await readCallState(peek, (await this.registers()).s);
+    const pointer = (await this.readBytes(0x0b, 2)).readUInt16LE(0);
+    const line = lineAt(b.lines, pointer);
+    if (!line) {
+      throw new Error("the machine is not at a line of the program");
+    }
+    if (kind === "out" && !inCall(state)) {
+      throw new Error("not inside a PROC, FN or GOSUB");
+    }
+    const command = `bp add ${hex(b.dispatch.address, 4)} bank=${b.dispatch.bank} if ${stepCondition(kind, line, state)}`;
+    const id = parseInt(fields(await this.client.command(command)).id, 10);
+    try {
+      const stop = await this.runTo("resume");
+      return stop.id === id ? { ...stop, reason: "step", id: undefined } : stop;
+    } finally {
+      await this.client.command(`bp del ${id}`).catch(() => "");
     }
   }
 
@@ -903,6 +934,18 @@ export class AcornSession extends DebugSession {
     return new StackFrame(0, `BASIC line ${line.number}`, source, b.sourceLine.get(line.number) ?? 0, 0);
   }
 
+  /** The GOSUB, PROC and FN calls in progress, innermost first. */
+  private async basicCalls(s: number): Promise<StackFrame[]> {
+    const b = this.basic!;
+    const peek = (a: number, n: number): Promise<Buffer> => this.readBytes(a, n);
+    const state = await readCallState(peek, s);
+    const returns = await gosubReturns(peek, state.gosubs);
+    const source = new Source(b.path.split("/").pop() ?? b.path, b.path);
+    return callFrames(state, returns, b.lines).map(
+      (c) => new StackFrame(0, c.name, source, b.sourceLine.get(c.line.number) ?? 0, 0),
+    );
+  }
+
   private makeFrame(id: number, pc: number, hint?: string): StackFrame {
     const line = this.symbols.lineForAddress(pc);
     const source = line
@@ -941,6 +984,7 @@ export class AcornSession extends DebugSession {
       const basicFrame = await this.basicFrame(regs.pc).catch(() => undefined);
       if (basicFrame) {
         frames.unshift(basicFrame);
+        frames.splice(1, 0, ...(await this.basicCalls(regs.s).catch(() => [])));
         frames.forEach((f, i) => (f.id = i));
       }
       const top = regs.s + 1;
