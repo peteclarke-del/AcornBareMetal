@@ -28,6 +28,7 @@ describe("line conditions", () => {
 });
 
 const IV = asset("roms_bbc_shared_basic4_1984_acorn_rom");
+const IV48 = asset("roms_bbc_master_basic48_1986_acorn_rom");
 const ROUTES = [
   "10 A%=1:GOTO 30",
   '20 PRINT "skipped":END',
@@ -49,7 +50,7 @@ const ROUTES = [
 /** The lines of ROUTES that start executing, in order. */
 const ROUTE_ORDER = [10, 30, 100, 40, 60, 80, 120, 130, 150, 90];
 
-for (const [label, rom] of [...ROMS, ["BASIC IV", IV]] as [string, string | undefined][]) {
+for (const [label, rom] of [...ROMS, ["BASIC IV", IV], ["BASIC48", IV48]] as [string, string | undefined][]) {
   describe(`${label} line breakpoints on every route into a line`, { skip: !fs.existsSync(SERVER) || !mos || !rom, timeout: 90000 }, () => {
     const server = new HostServer();
     let dir = "";

@@ -12,6 +12,7 @@ const mos = asset("modelb_mos_rom");
 const ROMS: [string, string | undefined][] = [
   ["BASIC II", asset("basic2_rom")],
   ["BASIC IV", asset("roms_bbc_shared_basic4_1984_acorn_rom")],
+  ["BASIC48", asset("roms_bbc_master_basic48_1986_acorn_rom")],
 ];
 const PROGRAM = [
   "10 A%=1",
