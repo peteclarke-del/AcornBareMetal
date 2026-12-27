@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 
-import { SecretStore, resolvePassword, secretKey } from "../src/password.js";
+import { SecretStore, resolvePassword, resolveVerified, secretKey } from "../src/password.js";
 
 class MemoryStore implements SecretStore {
   readonly map = new Map<string, string>();
@@ -58,5 +58,43 @@ describe("password sources", () => {
 
   it("returns nothing when the prompt is cancelled", async () => {
     assert.equal(await resolvePassword(target, new MemoryStore(), { ask: async () => undefined }, {}), undefined);
+  });
+});
+
+describe("verified password", () => {
+  const refused = (e: unknown): boolean => e instanceof Error && e.message === "refused";
+  const key = secretKey(target);
+
+  it("forgets a stored password the target refuses and asks again", async () => {
+    const store = new MemoryStore();
+    store.map.set(key, "old");
+    const asked: string[] = [];
+    const prompt = { ask: async () => (asked.push("x"), { password: "new", remember: true }) };
+    const got = await resolveVerified(
+      target, store, prompt,
+      async (pw) => { if (pw !== "new") { throw new Error("refused"); } },
+      refused, {},
+    );
+    assert.equal(got, "new");
+    assert.equal(asked.length, 1);
+    assert.equal(store.map.get(key), "new");
+  });
+
+  it("does not touch a store when a configured password is refused", async () => {
+    const store = new MemoryStore();
+    store.map.set(key, "kept");
+    await assert.rejects(
+      resolveVerified({ ...target, password: "cfg" }, store, never, async () => { throw new Error("refused"); }, refused, {}),
+      /refused/,
+    );
+    assert.equal(store.map.get(key), "kept");
+  });
+
+  it("passes other failures on", async () => {
+    await assert.rejects(
+      resolveVerified(target, new MemoryStore(), { ask: async () => ({ password: "p", remember: false }) },
+        async () => { throw new Error("down"); }, refused, {}),
+      /down/,
+    );
   });
 });

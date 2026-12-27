@@ -5,12 +5,13 @@ import * as vscode from "vscode";
 
 import { newProgram, putBasic, runProgram, sendBasic as typeListing, stopProgram } from "./basic.js";
 import { capabilitiesOf } from "./caps.js";
-import { Client, DEFAULT_PORT } from "./client.js";
+import { Client, DEFAULT_PORT, LinkError } from "./client.js";
+import { SharedLink } from "./link.js";
 import { ScreenPanel, copyScreenText, saveScreenshot } from "./screenpanel.js";
 import { registerHardwareView } from "./hwview.js";
 import { registerMachineView } from "./machineview.js";
 import { registerTraceView } from "./traceview.js";
-import { PasswordPrompt, PasswordTarget, resolvePassword, secretKey } from "./password.js";
+import { PasswordPrompt, PasswordTarget, resolvePassword, resolveVerified, secretKey } from "./password.js";
 
 interface Target extends PasswordTarget {}
 
@@ -33,8 +34,24 @@ const prompt: PasswordPrompt = {
   },
 };
 
+/** A login that finds out whether the password is right; a wrong stored one is forgotten. */
 function passwordFor(target: Target): Promise<string | undefined> {
-  return resolvePassword(target, secrets, prompt);
+  return resolveVerified(
+    target,
+    secrets,
+    prompt,
+    async (password) => {
+      try {
+        (await Client.connect(target.host, target.port, password, { pingMs: 0 })).close();
+      } catch (error) {
+        if (error instanceof LinkError && error.kind === "auth") {
+          throw error;
+        }
+        // An unreachable target is the session's to report.
+      }
+    },
+    (error) => error instanceof LinkError && error.kind === "auth",
+  );
 }
 
 /** The running debug session's target, else the settings. */
@@ -55,7 +72,7 @@ function currentTarget(): Target {
 
 async function open(): Promise<Client> {
   const target = currentTarget();
-  const password = await passwordFor(target);
+  const password = await resolvePassword(target, secrets, prompt);
   const settings = vscode.workspace.getConfiguration("acornPi");
   return Client.connect(target.host, target.port, password, {
     commandTimeoutMs: settings.get<number>("timeoutMs", 10000),
@@ -75,13 +92,19 @@ async function openWith(token: string, feature: string): Promise<Client> {
 
 const openScreen = (): Promise<Client> => openWith("screen", "screen capture");
 
-async function withClient<T>(work: (client: Client) => Promise<T>): Promise<T | undefined> {
-  const client = await open();
-  try {
-    return await work(client);
-  } finally {
-    client.close();
+/** The connection for short requests, shared so they do not use up the Pi's client slots. */
+const shared = new SharedLink(() => open().catch(forgetOnAuth));
+
+/** A wrong stored password is dropped so the next try asks again. */
+async function forgetOnAuth(error: unknown): Promise<never> {
+  if (error instanceof LinkError && error.kind === "auth") {
+    await secrets.delete(secretKey(currentTarget()));
   }
+  throw error;
+}
+
+function withClient<T>(work: (client: Client) => Promise<T>): Promise<T> {
+  return shared.use(work);
 }
 
 async function guarded(work: () => Promise<void>): Promise<void> {
@@ -156,7 +179,12 @@ export function activate(context: vscode.ExtensionContext): void {
   secrets = context.secrets;
   registerTraceView(context);
   registerHardwareView(context);
-  registerMachineView(context, open);
+  registerMachineView(context, withClient);
+  context.subscriptions.push(
+    { dispose: () => void shared.drop() },
+    vscode.debug.onDidStartDebugSession(() => void shared.drop()),
+    vscode.debug.onDidTerminateDebugSession(() => void shared.drop()),
+  );
   context.subscriptions.push(
     vscode.commands.registerCommand("acornPi.showScreen", () => ScreenPanel.show(openScreen)),
     vscode.commands.registerCommand("acornPi.copyScreenText", () => guarded(() => copyScreenText(openScreen))),

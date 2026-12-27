@@ -72,3 +72,31 @@ export async function resolvePassword(
   }
   return typed.password;
 }
+
+/**
+ * As `resolvePassword`, then checks the password with `verify`. A stored
+ * password that is refused is forgotten and the person is asked once more;
+ * a refused password from any other source is an error to show.
+ */
+export async function resolveVerified(
+  target: PasswordTarget,
+  store: SecretStore,
+  prompt: PasswordPrompt,
+  verify: (password: string | undefined) => PromiseLike<void>,
+  refused: (error: unknown) => boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | undefined> {
+  for (let tries = 0; ; tries++) {
+    const password = await resolvePassword(target, store, prompt, env);
+    try {
+      await verify(password);
+      return password;
+    } catch (error) {
+      const key = secretKey(target);
+      if (!refused(error) || tries > 0 || (await store.get(key)) !== password) {
+        throw error;
+      }
+      await store.delete(key);
+    }
+  }
+}

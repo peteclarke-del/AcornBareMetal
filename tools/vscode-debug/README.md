@@ -71,6 +71,14 @@ address locked out after repeated wrong passwords and a silent target each
 say so. A target without the `debug` capability is refused with the list of
 what it does have.
 
+The Pi serves a few clients at once and takes one login at a time from an
+address, so the extension keeps the number of connections small: the debug
+session, the screen view and its keys each have one, and the status bar,
+machine actions and BASIC commands share one. Logins are queued. The screen
+view stops on a wrong password instead of retrying, so it cannot lock the
+address out; a stored password the target refuses is forgotten and asked for
+again.
+
 An attach session that loses the link reconnects (`reconnect`, default true:
 six tries over about 15 seconds), then sets again any breakpoint or
 watchpoint the target no longer holds, which is the case after a board
@@ -172,7 +180,9 @@ work on the Pi. A paused machine whose picture has not changed is not
 captured again, and a hidden panel stops. Tick "Send keys to the machine" in
 the panel header and the keyboard goes to the machine while the panel has
 focus; it is off by default so typing in an editor never reaches the emulator.
-Held keys are released when the panel loses focus. Acorn: Copy screen text puts the
+Held keys are released when the panel loses focus or closes. The two Shift
+keys count as one machine key, and keys are positional, so Shift+2 gives `@`
+as on a PC layout, not `"` as on a BBC keyboard. Acorn: Copy screen text puts the
 `screen text` characters on the clipboard, and Acorn: Save screenshot writes a
 PNG. These need a target that reports the `screen` capability.
 

@@ -11,7 +11,8 @@ import {
 
 const POLL_MS = 5000;
 
-type Open = () => Promise<Client>;
+/** Runs work on a shared connection to the target. */
+type Use = <T>(work: (client: Client) => Promise<T>) => Promise<T>;
 
 interface Action {
   label: string;
@@ -135,7 +136,7 @@ function actions(): Action[] {
 }
 
 /** The status bar item and the machine actions menu. */
-export function registerMachineView(context: vscode.ExtensionContext, open: Open): void {
+export function registerMachineView(context: vscode.ExtensionContext, use: Use): void {
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   item.command = "acornPi.machineActions";
   item.name = "Acorn machine";
@@ -147,10 +148,8 @@ export function registerMachineView(context: vscode.ExtensionContext, open: Open
       return;
     }
     busy = true;
-    let client: Client | undefined;
     try {
-      client = await open();
-      const s = await readStatus(client);
+      const s = await use(readStatus);
       item.text = `$(chip) ${statusText(s)}`;
       item.backgroundColor = isSlow(s) ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
       item.tooltip = s.throttled ? "The board is throttled by the firmware." : "Acorn machine actions";
@@ -158,7 +157,6 @@ export function registerMachineView(context: vscode.ExtensionContext, open: Open
     } catch {
       item.hide();
     } finally {
-      client?.close();
       busy = false;
     }
   };
@@ -182,17 +180,13 @@ export function registerMachineView(context: vscode.ExtensionContext, open: Open
     if (!action) {
       return;
     }
-    let client: Client | undefined;
     try {
-      client = await open();
-      const note = await action.run(client, await capabilitiesOf(client));
+      const note = await use(async (client) => action.run(client, await capabilitiesOf(client)));
       if (typeof note === "string" && note !== "" && note !== "ok") {
         void vscode.window.showInformationMessage(note);
       }
     } catch (error) {
       void vscode.window.showErrorMessage(`Acorn Pi: ${error instanceof Error ? error.message : error}`);
-    } finally {
-      client?.close();
     }
     void poll();
   };

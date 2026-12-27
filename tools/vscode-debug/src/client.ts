@@ -14,6 +14,9 @@ export class CtlError extends Error {
   }
 }
 
+/** The tail of the login queue for each target. */
+const gates = new Map<string, Promise<unknown>>();
+
 export type LinkKind = "refused" | "timeout" | "reset" | "closed" | "auth";
 
 /** The link to the target failed; `kind` says how. */
@@ -130,11 +133,28 @@ export class Client extends EventEmitter {
     this.armPing();
   }
 
+  /**
+   * Connect and log in. Logins to one target run one at a time: the Pi
+   * refuses a second connection from an address while another is still
+   * unauthenticated.
+   */
   static connect(
     host: string,
     port: number = DEFAULT_PORT,
     password?: string,
     options: ClientOptions = {},
+  ): Promise<Client> {
+    const where = `${host}:${port}`;
+    const turn = (gates.get(where) ?? Promise.resolve()).then(() => Client.open(host, port, password, options));
+    gates.set(where, turn.catch(() => undefined));
+    return turn;
+  }
+
+  private static open(
+    host: string,
+    port: number,
+    password: string | undefined,
+    options: ClientOptions,
   ): Promise<Client> {
     const where = `${host}:${port}`;
     return new Promise((resolve, reject) => {
