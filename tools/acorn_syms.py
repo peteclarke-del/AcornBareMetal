@@ -13,6 +13,9 @@ import re
 
 REGISTERS = {"A", "X", "Y", "S", "PC", "P", "ROM", "V", "ADDR"}
 
+# An address further than this above the nearest label is not named after it.
+NAME_REACH = 0x400
+
 
 class SymbolError(ValueError):
     pass
@@ -65,7 +68,8 @@ class Symbols:
         return (base + offset) & 0xFFFF
 
     def name(self, addr: int) -> str | None:
-        """`label` or `label+N` for the nearest label at or below addr."""
+        """`label` or `label+N` for the nearest label at or below addr, within
+        NAME_REACH bytes."""
         if self._sorted is None:
             self._sorted = sorted((a, n) for n, a in self.labels)
         best = None
@@ -76,14 +80,15 @@ class Symbols:
                 best = (at, name)
             elif at == best[0] and best[1].startswith(".") and not name.startswith("."):
                 best = (at, name)
-        if best is None:
+        if best is None or addr - best[0] >= NAME_REACH:
             return None
         return best[1] if best[0] == addr else f"{best[1]}+{addr - best[0]:X}"
 
     # Command lines --------------------------------------------------
 
     def address(self, text: str) -> str:
-        """An address word with a label turned into hex; `SPACE:` is kept."""
+        """An address word with a label turned into hex; `SPACE:` is kept. A
+        word that starts with `&`, `$` or `0x` is always hex."""
         space, colon, rest = text.rpartition(":")
         value = self.resolve(rest)
         return text if value is None else f"{space}{colon}{value:04X}"
@@ -94,12 +99,12 @@ class Symbols:
 
         def swap(match: re.Match[str]) -> str:
             token = match.group(0)
-            if token.upper() in REGISTERS:
+            if token.upper() in REGISTERS or not re.match(r"[A-Za-z_.]", token):
                 return token
             value = self.lookup(token)
             return token if value is None else f"&{value:X}"
 
-        return [re.sub(r"[A-Za-z_.][\w.]*", swap, text)]
+        return [re.sub(r"0[xX][0-9A-Fa-f]+|[&$][0-9A-Fa-f]+|[A-Za-z_.][\w.]*", swap, text)]
 
     def rewrite(self, command: str, args: list[str]) -> list[str]:
         """The arguments of a command with labels resolved."""
@@ -131,6 +136,9 @@ class Symbols:
             at(1)
         elif command == "reg" and out[:1] and out[0].upper() == "PC":
             at(1)
+        elif command == "trace" and out[:1] == ["range"]:
+            at(1)
+            at(2)
         elif command == "eval":
             out = self.expression(out)
         return out

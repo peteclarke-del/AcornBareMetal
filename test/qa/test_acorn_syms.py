@@ -102,10 +102,32 @@ class RewriteTests(unittest.TestCase):
         self.assertEqual(self.s.rewrite("eval", ["pc", ">=", "done"]), ["pc >= &C005"])
         self.assertEqual(self.s.rewrite("watch", ["add", "70", "1", "w", "if", "V==6"])[-1], "V==6")
 
+    def test_hex_literals_are_not_labels(self) -> None:
+        s = acorn_syms.Symbols()
+        s.add("x1F", 0x1234)
+        s.add("DEAD", 0x2000)
+        self.assertEqual(s.rewrite("eval", ["A==0x1F"]), ["A==0x1F"])
+        self.assertEqual(s.rewrite("eval", ["A==&1F", "&&", "x1F"]), ["A==&1F && &1234"])
+        self.assertEqual(s.rewrite("eval", ["@$DEAD"]), ["@$DEAD"])
+        self.assertEqual(s.rewrite("dis", ["DEAD"]), ["2000"])
+        self.assertEqual(s.rewrite("dis", ["&DEAD"]), ["&DEAD"])
+
+    def test_trace_range(self) -> None:
+        self.assertEqual(self.s.rewrite("trace", ["range", "loop", "loop+10"]), ["range", "C002", "C012"])
+        self.assertEqual(self.s.rewrite("trace", ["range", "off"]), ["range", "off"])
+        self.assertEqual(self.s.rewrite("trace", ["get", "5"]), ["get", "5"])
+
 
 class AnnotateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.s = load("game.lbl")
+
+    def test_distant_labels_are_not_used(self) -> None:
+        s = acorn_syms.Symbols()
+        s.add("DEAD", 0xDEAD)
+        self.assertEqual(s.name(0xDEAD + 0x10), "DEAD+10")
+        self.assertIsNone(s.name(0xC0FF))
+        self.assertIsNone(s.name(0xDEAD + 0x400))
 
     def test_replies(self) -> None:
         a = self.s.annotate
