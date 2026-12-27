@@ -2,8 +2,6 @@
 
 #include <string.h>
 
-#define PAD 4u
-
 void bbc_logpane_init(bbc_logpane_t *p)
 {
     memset(p, 0, sizeof(*p));
@@ -149,11 +147,11 @@ int bbc_logpane_fit(const bbc_layout_t *layout, unsigned cell_w,
     memset(area, 0, sizeof(*area));
     *cols = 0u;
     *rows = 0u;
-    if (cell_w == 0u || cell_h == 0u || left <= 2u * PAD)
+    if (cell_w == 0u || cell_h == 0u || left <= 2u * BBC_LOGPANE_PAD)
     {
         return 0;
     }
-    c = (left - 2u * PAD) / cell_w;
+    c = (left - 2u * BBC_LOGPANE_PAD) / cell_w;
     if (c < BBC_LOGPANE_COLS_MIN)
     {
         return 0;
@@ -167,11 +165,11 @@ int bbc_logpane_fit(const bbc_layout_t *layout, unsigned cell_w,
     {
         top = layout->counter.y + layout->counter.h;
     }
-    if (bottom <= top + 2u * PAD)
+    if (bottom <= top + 2u * BBC_LOGPANE_PAD)
     {
         return 0;
     }
-    r = (bottom - top - 2u * PAD) / cell_h;
+    r = (bottom - top - 2u * BBC_LOGPANE_PAD) / cell_h;
     if (r > BBC_LOGPANE_ROWS_MAX)
     {
         r = BBC_LOGPANE_ROWS_MAX;

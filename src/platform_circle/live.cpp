@@ -17,6 +17,7 @@ extern "C" {
 #include "bbc_speed.h"
 #include "bbc_fps.h"
 #include "bbc_layout.h"
+#include "bbc_logpane.h"
 #include "bbc_notice.h"
 #include "bbc_scale.h"
 #include "bbc_statusbar.h"
@@ -154,6 +155,8 @@ static uint8_t s_net_address[4][4];
 static int s_was_serving;
 static CCharGenerator s_canvas_font;
 static bbc_fps_t s_fps;
+static bbc_logpane_t s_logpane;
+static bbc_logpane_row_t s_log_rows[BBC_LOGPANE_ROWS_MAX];
 /* The status bar: what the machine shows, and what the live loop adds. */
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
@@ -4072,6 +4075,7 @@ public:
             m_y0 = y0;
             m_bar_y = bar_y;
             m_bar_drawn = 0;
+            m_epoch++;
         }
         if (plan.scale_x == 0u && (m_map_out != out_w || m_map_src != frame->width)) {
             bbc_scale_xmap(s_xmap, out_w, frame->width);
@@ -4159,6 +4163,64 @@ public:
         if (m_lay.counter.h != 0u && (bytes == 2u || bytes == 4u)) {
             bbc_fps_draw(&surface, &style, fps,
                          m_lay.counter.x + m_lay.counter.w, m_lay.counter.y);
+        }
+    }
+
+    /* The log pane in the left margin of the last draw(): redrawn whole
+     * from the ring when it changed or the screen was cleared since it was
+     * last drawn. Nothing is drawn where there is no margin. */
+    void draw_log(CBcmFrameBuffer *fb, bbc_logpane_t *pane)
+    {
+        unsigned bytes = fb->GetDepth() / 8u;
+        unsigned cw = m_font.GetCharWidth();
+        unsigned ch = m_font.GetCharHeight();
+        bbc_fps_rect_t area;
+        unsigned cols;
+        unsigned rows;
+        unsigned n;
+        int changed = bbc_logpane_take_changed(pane);
+
+        if (m_lay.picture.w == 0u || (bytes != 2u && bytes != 4u) ||
+            (!changed && m_log_epoch == m_epoch)) {
+            if (changed) {
+                bbc_logpane_touch(pane);
+            }
+            return;
+        }
+        m_log_epoch = m_epoch;
+        if (!bbc_logpane_fit(&m_lay, cw, ch, &area, &cols, &rows) ||
+            area.w > MAX_LINE_PIXELS) {
+            return;
+        }
+        n = bbc_logpane_view(pane, cols, rows, s_log_rows);
+        uint32_t ink = pack(0xFFFFFFu, bytes);
+        uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
+        unsigned pitch = fb->GetPitch();
+
+        for (unsigned y = 0; y < area.h; y++) {
+            unsigned text_y = y >= BBC_LOGPANE_PAD ? y - BBC_LOGPANE_PAD : 0u;
+            unsigned row = text_y / ch;
+
+            memset(s_line, 0, area.w * bytes);
+            if (y >= BBC_LOGPANE_PAD && row < n) {
+                const char *text = s_log_rows[row];
+
+                for (unsigned c = 0; text[c] != '\0'; c++) {
+                    for (unsigned gx = 0; gx < cw; gx++) {
+                        if (!canvas_glyph(&m_font, text[c], gx, text_y % ch)) {
+                            continue;
+                        }
+                        unsigned x = BBC_LOGPANE_PAD + c * cw + gx;
+
+                        if (bytes == 2u) {
+                            ((uint16_t *)s_line)[x] = (uint16_t)ink;
+                        } else {
+                            s_line[x] = ink;
+                        }
+                    }
+                }
+            }
+            memcpy(base + (area.y + y) * pitch, s_line, area.w * bytes);
         }
     }
 
@@ -4424,6 +4486,8 @@ private:
     bbc_status_items_t m_bar_items = {};
     unsigned m_bar_cells = 0;
     unsigned m_scale = 1;
+    unsigned m_epoch = 0;     /* counts clears of the whole screen */
+    unsigned m_log_epoch = ~0u; /* m_epoch when the log pane was drawn */
 };
 
 static presenter s_presenter;
@@ -4623,6 +4687,17 @@ int bbc_live_fastfwd(void)
     return (int)bbc_live_fastfwd_mode();
 }
 
+/* Console text queued from any core goes into the log pane. */
+static void take_console(void)
+{
+    char text[256];
+    size_t n;
+
+    while ((n = bbc_circle_console_take(text, sizeof(text))) > 0u) {
+        bbc_logpane_put(&s_logpane, text, n);
+    }
+}
+
 void bbc_live_run(const bbc_live_devices &dev)
 {
     CBcmFrameBuffer *fb = dev.screen->GetFrameBuffer();
@@ -4735,6 +4810,8 @@ void bbc_live_run(const bbc_live_devices &dev)
 #endif
 
     bbc_boot_end();
+    bbc_logpane_init(&s_logpane);
+    bbc_circle_console_pane(1);
     if (s_report_open) {
         /* The owl and the network wait came first: time the report from here
          * and draw it on the cleared screen. */
@@ -4759,6 +4836,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         machine_ran = 0;
 
         card_queue_poll(&s_cq);
+        take_console();
         write_back_mmb();
         if (log_fields <= LOG_SAVE_SECOND && (++log_fields == LOG_SAVE_FIRST ||
                                               log_fields == LOG_SAVE_SECOND) &&
@@ -4937,6 +5015,9 @@ void bbc_live_run(const bbc_live_devices &dev)
                     s_presenter.draw_fps(fb, &s_fps);
                 }
                 remote_canvas();
+            }
+            if (!s_overlay_open) {
+                s_presenter.draw_log(fb, &s_logpane);
             }
         }
         if (sound != nullptr) {

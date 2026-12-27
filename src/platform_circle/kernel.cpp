@@ -3,6 +3,7 @@
 #include "boot_screen.h"
 #include "circle_hal.h"
 #include "bbc_idle.h"
+#include "bbc_logq.h"
 #include "format.h"
 #include "live.h"
 
@@ -46,6 +47,9 @@ static uint64_t now_us(void)
     return (uint64_t)CTimer::GetClockTicks64();
 }
 
+static bbc_logq_t s_console_q;
+static volatile int s_pane_on;
+
 static void write_all_console(const char *text, size_t len)
 {
     if (text == nullptr || len == 0) {
@@ -59,9 +63,24 @@ static void write_all_console(const char *text, size_t len)
         bbc_boot_status(text);
         return;
     }
+    if (s_pane_on) {
+        /* The live loop owns the display: it takes the text from here. */
+        (void)bbc_logq_put(&s_console_q, text, len);
+        return;
+    }
     if (s_pScreen != nullptr) {
         (void)s_pScreen->Write(text, len);
     }
+}
+
+extern "C" void bbc_circle_console_pane(int on)
+{
+    s_pane_on = on;
+}
+
+extern "C" size_t bbc_circle_console_take(char *out, size_t cap)
+{
+    return bbc_logq_take(&s_console_q, out, cap);
 }
 
 static void console_printf(const char *fmt, ...)

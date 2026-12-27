@@ -14,6 +14,11 @@ extern "C" {
 uint64_t bbc_circle_now_ns(void);
 void bbc_circle_describe(char *out, size_t cap);
 void bbc_circle_write(const char *text, size_t len);
+/* While on, console text goes to the serial port and a queue the live loop
+ * empties into the log pane, not to the screen. Safe from any core or
+ * interrupt: nothing is drawn by the caller. */
+void bbc_circle_console_pane(int on);
+size_t bbc_circle_console_take(char *out, size_t cap);
 /* The same to the serial port only: not the screen or the boot status line. */
 void bbc_circle_serial_write(const char *text, size_t len);
 

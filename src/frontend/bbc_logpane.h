@@ -16,6 +16,8 @@
 #define BBC_LOGPANE_LINE_MAX 120u
 #define BBC_LOGPANE_COLS_MAX 64u
 #define BBC_LOGPANE_ROWS_MAX 64u
+/* Blank pixels round the text inside the area. */
+#define BBC_LOGPANE_PAD 4u
 /* Narrower than this and the pane is not drawn. */
 #define BBC_LOGPANE_COLS_MIN 8u
 
