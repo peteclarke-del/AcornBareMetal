@@ -287,7 +287,7 @@ export class AcornSession extends DebugSession {
    * with the cause written to the debug console and every waiter freed.
    */
   private linkLost(error: Error, client: Client): void {
-    if (this.ending || client !== this.client) {
+    if (this.ending || client !== this.client || this.redialing) {
       return;
     }
     const why = error instanceof LinkError ? error.message : `connection lost: ${error.message}`;
@@ -306,8 +306,22 @@ export class AcornSession extends DebugSession {
   }
 
   private args: AcornLaunchArguments | undefined;
+  /** This session turned tracing on and has not turned it off. */
+  private traceArmed = false;
+
+  /** The reconnect loop owns the link; a try that fails part way must not start another loop. */
+  private redialing = false;
 
   private async reconnect(args: AcornLaunchArguments, why: string): Promise<void> {
+    this.redialing = true;
+    try {
+      await this.redial(args, why);
+    } finally {
+      this.redialing = false;
+    }
+  }
+
+  private async redial(args: AcornLaunchArguments, why: string): Promise<void> {
     const wasPaused = this.paused;
     for (const delay of args.reconnectDelaysMs ?? RECONNECT_DELAYS_MS) {
       await new Promise((resolve) => setTimeout(resolve, delay));
@@ -1365,8 +1379,10 @@ export class AcornSession extends DebugSession {
       if (command === "acornTrace") {
         if (args?.action === "on") {
           await armTrace(this.client);
+          this.traceArmed = true;
         } else if (args?.action === "off") {
           await disarmTrace(this.client);
+          this.traceArmed = false;
         }
         const wanted = args?.action === "get" ? Math.min(Math.max(args.count ?? 64, 1), 256) : 0;
         const entries = wanted > 0 ? await readTrace(this.client, this.symbols, wanted) : [];
@@ -1462,6 +1478,10 @@ export class AcornSession extends DebugSession {
       await Promise.all(
         this.dataBreakpoints.map((id) => this.client.command(`watch del ${id}`)),
       );
+      if (this.traceArmed) {
+        this.traceArmed = false;
+        await disarmTrace(this.client);
+      }
       if (this.paused) {
         this.foreignResume = false;
         await this.client.command("resume");

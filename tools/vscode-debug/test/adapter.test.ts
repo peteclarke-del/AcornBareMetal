@@ -293,8 +293,19 @@ describe("adapter", { skip: !fs.existsSync(SERVER) }, () => {
   });
 
   it("leaves the machine running and its breakpoints gone on disconnect", async () => {
+    await dap.request("acornTrace", { action: "on" });
     await dap.request("disconnect", {});
     assert.match(await raw.command("status"), /state=running/);
     assert.equal((await raw.payload("bp list")).length, 0);
+  });
+
+  it("turns tracing off when the session ends", async () => {
+    await raw.command("pause");
+    await raw.command("wait 500");
+    await raw.command("poke 1000 EA EA EA EA");
+    await raw.command("reg PC 1000");
+    await raw.command("step 2");
+    await raw.command("wait 500");
+    assert.equal((await raw.payload("trace get 8")).length, 0);
   });
 });
