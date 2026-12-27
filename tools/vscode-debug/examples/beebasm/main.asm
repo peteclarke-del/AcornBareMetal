@@ -2,6 +2,8 @@
 OSWRCH = &FFEE
 COUNTER = &70
 
+INCLUDE "macros.asm"
+
 ORG &1900
 
 .start
@@ -14,8 +16,12 @@ ORG &1900
     BNE print
 
 .loop
-    INC COUNTER
+    BUMP COUNTER
+    BUMP COUNTER
+    JSR tick
     JMP loop
+
+INCLUDE "tick.asm"
 
 .msg
     EQUS "Hello from BeebAsm", 13, 10, 0

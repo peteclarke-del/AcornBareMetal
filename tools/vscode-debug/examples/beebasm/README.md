@@ -16,3 +16,6 @@ the debugger maps each such line to its label. Any other line shows as
 unverified. Function breakpoints on a label name always work.
 
 Edit `.vscode/launch.json` for the Pi's host name and the password file.
+
+`macros.asm` holds a macro used twice in the loop and `tick.asm` a routine
+(a `.tick` label, so a breakpoint on that line works in the included file).

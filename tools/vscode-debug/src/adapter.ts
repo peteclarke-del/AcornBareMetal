@@ -684,11 +684,19 @@ export class AcornSession extends DebugSession {
           });
           continue;
         }
+        // A macro used twice has one source line at several addresses.
         const id = await this.tryAdd(addrs[0], undefined, bp, breakpoints);
         if (id === undefined) {
           continue;
         }
         ids.push(id);
+        for (const more of addrs.slice(1)) {
+          const extra = await this.tryAdd(more, undefined, bp, []);
+          if (extra !== undefined) {
+            this.dapIds.set(extra, this.dapIds.get(id)!);
+            ids.push(extra);
+          }
+        }
         breakpoints.push({
           id: this.dapIds.get(id),
           verified: true,

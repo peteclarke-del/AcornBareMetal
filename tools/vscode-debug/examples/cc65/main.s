@@ -3,6 +3,7 @@ OSWRCH  = $FFEE
 COUNTER = $70
 
         .export start
+        .include "macros.inc"
 
         .segment "CODE"
 
@@ -13,8 +14,12 @@ print:  lda msg,x
         inx
         bne print
 
-loop:   inc COUNTER
+loop:   bump COUNTER
+        bump COUNTER
+        jsr tick
         jmp loop
+
+        .include "tick.inc"
 
         .segment "RODATA"
 
