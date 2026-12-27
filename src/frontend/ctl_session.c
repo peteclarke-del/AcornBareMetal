@@ -219,6 +219,17 @@ static int op_keys_pending(void *user)
     return s->machine != NULL && acorn_machine_keys_pending(s->machine);
 }
 
+static int op_hw_state(void *user, const char *group, acorn_hw_reg_t *out)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return -CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_hw_state(s->machine, group, out);
+}
+
 static int op_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
 {
     ctl_session_t *s = user;
@@ -313,6 +324,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->joy = op_joy;
     ops->type_text = op_type_text;
     ops->keys_pending = op_keys_pending;
+    ops->hw_state = op_hw_state;
     ops->watch_set = op_watch_set;
     ops->watched = op_watched;
     ops->pause = op_pause;

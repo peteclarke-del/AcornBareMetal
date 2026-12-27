@@ -1976,6 +1976,58 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     bbc_sound_catch_up(machine);
 }
 
+static int hw_via(acorn_hw_reg_t *out, int n, const char *g, const via6522_t *v)
+{
+    n = acorn_hw_add(out, n, g, "orb", v->orb);
+    n = acorn_hw_add(out, n, g, "ora", v->ora);
+    n = acorn_hw_add(out, n, g, "ddrb", v->ddrb);
+    n = acorn_hw_add(out, n, g, "ddra", v->ddra);
+    n = acorn_hw_add(out, n, g, "t1", v->t1_counter);
+    n = acorn_hw_add(out, n, g, "t1l", v->t1_latch);
+    n = acorn_hw_add(out, n, g, "t2", v->t2_counter);
+    n = acorn_hw_add(out, n, g, "sr", v->sr);
+    n = acorn_hw_add(out, n, g, "acr", v->acr);
+    n = acorn_hw_add(out, n, g, "pcr", v->pcr);
+    n = acorn_hw_add(out, n, g, "ifr", v->ifr);
+    return acorn_hw_add(out, n, g, "ier", v->ier);
+}
+
+int bbc_machine_hw_state(const bbc_machine_t *m, acorn_hw_reg_t *out)
+{
+    int n = 0;
+
+    if (m == NULL)
+    {
+        return 0;
+    }
+    n = hw_via(out, n, "sysvia", &m->sysvia);
+    n = hw_via(out, n, "uservia", &m->uservia);
+    for (unsigned i = 0; i < 18; i++)
+    {
+        char name[4];
+
+        n = acorn_hw_add(out, n, "crtc", acorn_hw_index(name, 'r', i), m->crtc[i]);
+    }
+    n = acorn_hw_add(out, n, "crtc", "addr", m->crtc_address);
+    n = acorn_hw_add(out, n, "ula", "control", m->video_ula_control);
+    for (unsigned i = 0; i < 16; i++)
+    {
+        char name[4];
+
+        n = acorn_hw_add(out, n, "ula", acorn_hw_index(name, 'p', i), m->video_ula_palette[i]);
+    }
+    n = acorn_hw_add(out, n, "paging", "romsel", m->romsel);
+    n = acorn_hw_add(out, n, "paging", "acccon", m->acccon);
+    n = acorn_hw_add(out, n, "paging", "drive", m->drive_control);
+    for (unsigned i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        char name[4];
+
+        n = acorn_hw_add(out, n, "paging", acorn_hw_index(name, 's', i), m->slot_kind[i]);
+    }
+    return n;
+}
+
 int bbc_machine_set_reg(bbc_machine_t *m, int reg, uint16_t value)
 {
     if (m == NULL)

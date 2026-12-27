@@ -177,6 +177,11 @@ typedef struct
 int acorn_machine_tape_position(const acorn_machine_t *machine,
                                 acorn_tape_position_t *out);
 int acorn_machine_cassette_motor(const acorn_machine_t *machine);
+/* Hardware registers as "group.name" values: sysvia, uservia, crtc, ula and
+ * paging. `group` limits them to one of via, crtc, ula or paging; NULL gives
+ * all. Returns how many were written, at most ACORN_HW_MAX. No side effects. */
+int acorn_machine_hw_state(const acorn_machine_t *machine, const char *group,
+                           acorn_hw_reg_t *out);
 /* The front panel state: LEDs, tape, drives, SD card. No side effects. */
 void acorn_machine_status(const acorn_machine_t *machine, acorn_status_t *out);
 const uint64_t *acorn_machine_tape_output(const acorn_machine_t *machine,

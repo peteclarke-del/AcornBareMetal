@@ -941,6 +941,35 @@ void acorn_machine_regs(const acorn_machine_t *m, acorn_debug_ctx_t *regs)
     regs->pc = acorn_machine_pc(m);
 }
 
+static int hw_in_group(const char *name, const char *group)
+{
+    size_t len = strlen(group);
+
+    if (strcmp(group, "via") == 0)
+    {
+        return strncmp(name, "sysvia.", 7) == 0 || strncmp(name, "uservia.", 8) == 0;
+    }
+    return strncmp(name, group, len) == 0 && name[len] == '.';
+}
+
+int acorn_machine_hw_state(const acorn_machine_t *m, const char *group,
+                           acorn_hw_reg_t *out)
+{
+    acorn_hw_reg_t all[ACORN_HW_MAX];
+    int n = EITHER(m, bbc_machine_hw_state(m->bbc, all),
+                   elk_machine_hw_state(m->elk, all));
+    int kept = 0;
+
+    for (int i = 0; i < n; i++)
+    {
+        if (group == NULL || hw_in_group(all[i].name, group))
+        {
+            out[kept++] = all[i];
+        }
+    }
+    return kept;
+}
+
 int acorn_machine_set_reg(acorn_machine_t *m, int reg, uint16_t value)
 {
     return EITHER(m, bbc_machine_set_reg(m->bbc, reg, value),

@@ -8,6 +8,7 @@
 #include "joy.h"
 
 #include "acorn_debug.h"
+#include "acorn_hw.h"
 #include "acorn_space.h"
 #include "acorn_status.h"
 #include "bbc_video.h"
@@ -249,6 +250,9 @@ int bbc_machine_poke(bbc_machine_t *machine, acorn_space_t space, int bank,
  * runs its ordinary loop. */
 acorn_debug_t *bbc_machine_debug_enable(bbc_machine_t *machine);
 void bbc_machine_debug_disable(bbc_machine_t *machine);
+/* The VIAs, CRTC, video ULA and paging registers, at most ACORN_HW_MAX.
+ * Reads have no side effects. Returns how many were written. */
+int bbc_machine_hw_state(const bbc_machine_t *machine, acorn_hw_reg_t *out);
 /* Write a CPU register (ACORN_REG_*) while the machine is stopped before an
  * instruction. Returns 0, or -1 for an unknown register. */
 int bbc_machine_set_reg(bbc_machine_t *machine, int reg, uint16_t value);

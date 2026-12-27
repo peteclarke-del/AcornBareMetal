@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "acorn_debug.h"
+#include "acorn_hw.h"
 #include "acorn_space.h"
 #include "joy.h"
 
@@ -286,6 +287,9 @@ typedef struct ctl_ops
     const ctl_config_ops_t *config;
     /* The characters on the screen as lines with trailing spaces trimmed. */
     int (*screen_text)(void *user, char *out, size_t cap);
+    /* Hardware registers of one group ("via", "crtc", "ula", "paging"), or
+     * all when group is NULL. Returns the count, or a negative error. */
+    int (*hw_state)(void *user, const char *group, acorn_hw_reg_t *out);
     /* The card, or NULL when the file commands are not offered. */
     const ctl_card_ops_t *card;
     /* Reset, discs and tape, or NULL. */

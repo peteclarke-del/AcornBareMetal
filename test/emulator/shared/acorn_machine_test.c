@@ -455,6 +455,44 @@ static void test_mastersd(void)
     acorn_machine_destroy(m);
 }
 
+static const acorn_hw_reg_t *hw_find(const acorn_hw_reg_t *r, int n, const char *name)
+{
+    for (int i = 0; i < n; i++)
+    {
+        if (strcmp(r[i].name, name) == 0)
+        {
+            return &r[i];
+        }
+    }
+    return NULL;
+}
+
+static void test_hw_state(acorn_kind_t kind, bbc_model_t model)
+{
+    acorn_hw_reg_t r[ACORN_HW_MAX];
+    acorn_machine_t *m = acorn_machine_create(kind);
+    int n;
+    int via;
+    int ula;
+
+    if (kind == ACORN_BBC)
+    {
+        bbc_machine_set_model(acorn_machine_bbc(m), model);
+    }
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    n = acorn_machine_hw_state(m, NULL, r);
+    via = acorn_machine_hw_state(m, "via", r);
+    ula = acorn_machine_hw_state(m, "ula", r);
+    CHECK(n > 0 && n <= ACORN_HW_MAX);
+    CHECK(ula > 0);
+    CHECK(kind != ACORN_BBC || via == 24);
+    CHECK(kind != ACORN_ELECTRON || via == 0);
+    n = acorn_machine_hw_state(m, "paging", r);
+    CHECK(n > 0 && hw_find(r, n, kind == ACORN_BBC ? "paging.romsel" : "paging.rompage") != NULL);
+    CHECK(acorn_machine_hw_state(m, "nothing", r) == 0);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_bbc();
@@ -476,6 +514,9 @@ int main(void)
     test_overclock();
     test_overclock_electron();
     test_mastersd();
+    test_hw_state(ACORN_BBC, BBC_MODEL_B);
+    test_hw_state(ACORN_BBC, BBC_MODEL_MASTER128);
+    test_hw_state(ACORN_ELECTRON, BBC_MODEL_B);
     test_stereo(ACORN_BBC);
     test_stereo(ACORN_ELECTRON);
     if (failures != 0)

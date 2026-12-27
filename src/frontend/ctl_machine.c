@@ -506,7 +506,47 @@ static int cmd_status(ctl_proto_t *p, int argc, char **argv)
                      (unsigned)info.fields);
 }
 
+#define HW_TEXT_MAX (ACORN_HW_MAX * 28)
+
+/* hw [via|crtc|ula|paging|all]: one `group.name=VALUE` line per register,
+ * values in hex. Reads have no side effects. */
+static int cmd_hw(ctl_proto_t *p, int argc, char **argv)
+{
+    static acorn_hw_reg_t regs[ACORN_HW_MAX];
+    static char out[HW_TEXT_MAX];
+    const char *group = NULL;
+    size_t used = 0;
+    int n;
+
+    if (argc > 2 || (argc == 2 && !ctl_streq(argv[1], "all") &&
+                     !ctl_streq(argv[1], "via") && !ctl_streq(argv[1], "crtc") &&
+                     !ctl_streq(argv[1], "ula") && !ctl_streq(argv[1], "paging")))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "hw [via|crtc|ula|paging|all]");
+    }
+    if (p->ops->hw_state == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    if (argc == 2 && !ctl_streq(argv[1], "all"))
+    {
+        group = argv[1];
+    }
+    n = p->ops->hw_state(p->user, group, regs);
+    if (n < 0)
+    {
+        return ctl_reply_err(p, -n, NULL);
+    }
+    for (int i = 0; i < n; i++)
+    {
+        used += (size_t)bbc_snprintf(out + used, sizeof out - used, "%s=%X\n",
+                                     regs[i].name, (unsigned)regs[i].value);
+    }
+    return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+}
+
 const ctl_command_t ctl_machine_commands[] = {
+    {"hw", cmd_hw, 0},
     {"status", cmd_status, 0}, {"regs", cmd_regs, 0},
     {"health", cmd_health, 0},
     {"peek", cmd_peek, 0},     {"poke", cmd_poke, 0},

@@ -378,7 +378,7 @@ int main(int argc, char **argv)
         }
     }
     machine = acorn_machine_create(is_electron ? ACORN_ELECTRON : ACORN_BBC);
-    ctl_session_init(&session, "host", "debug,basic,media");
+    ctl_session_init(&session, "host", "debug,basic,media,hw");
     ctl_session_fill_ops(&ops);
     ops.now_ms = op_now_ms;
     ops.shot = op_shot;

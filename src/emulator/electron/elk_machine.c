@@ -964,6 +964,40 @@ uint64_t elk_machine_run_debug(elk_machine_t *m, uint64_t cycles,
     return m->cycles - start;
 }
 
+int elk_machine_hw_state(const elk_machine_t *m, acorn_hw_reg_t *out)
+{
+    int n = 0;
+
+    if (m == NULL)
+    {
+        return 0;
+    }
+    n = acorn_hw_add(out, n, "ula", "status", m->ula.status);
+    n = acorn_hw_add(out, n, "ula", "enable", m->ula.enable);
+    n = acorn_hw_add(out, n, "ula", "comms", m->ula.comms);
+    n = acorn_hw_add(out, n, "ula", "mode", m->ula.mode);
+    n = acorn_hw_add(out, n, "ula", "motor", m->ula.motor);
+    n = acorn_hw_add(out, n, "ula", "caps", m->ula.caps_led);
+    n = acorn_hw_add(out, n, "ula", "divider", m->ula.divider);
+    n = acorn_hw_add(out, n, "ula", "start", m->ula.start);
+    n = acorn_hw_add(out, n, "ula", "addr", m->ula.addr);
+    for (unsigned i = 0; i < 8; i++)
+    {
+        char name[4];
+
+        n = acorn_hw_add(out, n, "ula", acorn_hw_index(name, 'p', i), m->ula.palette[i]);
+    }
+    n = acorn_hw_add(out, n, "paging", "rompage", m->ula.rompage);
+    n = acorn_hw_add(out, n, "paging", "expansions", m->exp.flags);
+    for (unsigned i = 0; i < ELK_SLOT_COUNT; i++)
+    {
+        char name[4];
+
+        n = acorn_hw_add(out, n, "paging", acorn_hw_index(name, 's', i), m->slot_kind[i]);
+    }
+    return n;
+}
+
 int elk_machine_set_reg(elk_machine_t *m, int reg, uint16_t value)
 {
     if (m == NULL)
