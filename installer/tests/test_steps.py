@@ -145,6 +145,16 @@ class ContentsTests(Base):
         self.assertIsNone(self.settings.rom_tree)
         self.assertEqual(page.roms_row.get_subtitle(), "/roms")
 
+    def test_boot_disc_chosen_and_cleared(self) -> None:
+        choosers = steps.Choosers(file=lambda done: done(pathlib.Path("/g.ssd")))
+        page = steps.ContentsPage(self.settings, self.changed, choosers,
+                                  pathlib.Path("/roms"), pathlib.Path("/m"))
+        page._pick_boot()
+        self.assertEqual(self.settings.boot_disc, pathlib.Path("/g.ssd"))
+        self.assertEqual(page.boot_row.get_subtitle(), "/g.ssd")
+        page._clear_boot()
+        self.assertIsNone(self.settings.boot_disc)
+
     def test_mmb_off(self) -> None:
         page = steps.ContentsPage(self.settings, self.changed, steps.Choosers(),
                                   pathlib.Path("/roms"), pathlib.Path("/m"))

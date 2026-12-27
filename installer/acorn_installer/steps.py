@@ -327,12 +327,15 @@ class ContentsPage(StepPage):
         self.mmb_switch.connect("notify::active", self.changed)
         self.mmb_row.add_suffix(self.button("Change…", self._pick_mmb, "Change MMB file"))
         self.mmb_row.add_suffix(self.mmb_switch)
+        self.boot_row = Adw.ActionRow(title="Boot disc", subtitle_lines=1)
+        self.boot_row.add_suffix(self.button("Change…", self._pick_boot, "Choose a disc to boot"))
+        self.boot_row.add_suffix(self.button("Clear", self._clear_boot, "Boot no disc"))
         self.built_row = Adw.SwitchRow(
             title="Use the kernels already built",
             subtitle="Skips the kernel build, which takes a while",
         )
         self.built_row.connect("notify::active", self.changed)
-        for row in (self.roms_row, self.mmb_row, self.built_row):
+        for row in (self.roms_row, self.mmb_row, self.boot_row, self.built_row):
             group.add(row)
         self.add(group)
 
@@ -351,6 +354,7 @@ class ContentsPage(StepPage):
         s = self.settings
         self.roms_row.set_subtitle(str(s.rom_tree or self.default_rom_tree))
         self.mmb_row.set_subtitle(str(s.mmb or self.default_mmb))
+        self.boot_row.set_subtitle(str(s.boot_disc or "None: the card starts at the prompt"))
 
     def _pick_roms(self) -> None:
         if self.choosers.folder:
@@ -362,6 +366,13 @@ class ContentsPage(StepPage):
     def _pick_mmb(self) -> None:
         if self.choosers.file:
             self.choosers.file(self._set_mmb)
+
+    def _pick_boot(self) -> None:
+        if self.choosers.file:
+            self.choosers.file(lambda p: self._set("boot_disc", p))
+
+    def _clear_boot(self) -> None:
+        self._set("boot_disc", None)
 
     def _set_mmb(self, path: pathlib.Path) -> None:
         self.mmb_switch.set_active(True)

@@ -123,10 +123,30 @@ class Argv(unittest.TestCase):
         self.assertIn("--no-mmb", to_argv(good(use_mmb=False)))
         self.assertNotIn("--mmb", to_argv(good(use_mmb=False)))
 
+    def test_boot_disc(self) -> None:
+        self.assertNotIn("--boot-disc", to_argv(good()))
+        argv = to_argv(good(boot_disc=pathlib.Path("/g.ssd")))
+        self.assertEqual(flag(argv, "--boot-disc"), "/g.ssd")
+
 
 class Problems(unittest.TestCase):
     def test_good_settings_have_none(self) -> None:
         self.assertEqual(problems(good(), MACHINES), {})
+
+    def test_boot_disc_must_be_an_image(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            disc = pathlib.Path(tmp) / "g.ssd"
+            disc.write_bytes(b"x")
+            self.assertNotIn("boot_disc",
+                             problems(good(boot_disc=disc), MACHINES))
+            other = pathlib.Path(tmp) / "g.uef"
+            other.write_bytes(b"x")
+            self.assertIn("boot_disc",
+                          problems(good(boot_disc=other), MACHINES))
+        self.assertIn("no such file", problems(
+            good(boot_disc=pathlib.Path("/nonexistent/g.ssd")),
+            MACHINES)["boot_disc"])
 
     def test_no_machine(self) -> None:
         self.assertIn("machine", problems(good(machine=None), MACHINES))

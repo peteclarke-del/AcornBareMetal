@@ -46,6 +46,7 @@ class Settings:
     rom_tree: pathlib.Path | None = None
     mmb: pathlib.Path | None = None
     use_mmb: bool = True
+    boot_disc: pathlib.Path | None = None
     use_built: bool = False
     to_image: bool = False
     image: pathlib.Path = make_card.ROOT / "build" / "acorn-card.img"
@@ -87,6 +88,8 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
         argv.append("--no-mmb")
     elif s.mmb is not None:
         argv += ["--mmb", str(s.mmb)]
+    if s.boot_disc is not None:
+        argv += ["--boot-disc", str(s.boot_disc)]
     if s.use_built:
         argv.append("--no-build")
     return argv
@@ -173,6 +176,12 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
         found["rom_tree"] = f"{s.rom_tree}: not a folder"
     if s.use_mmb and s.mmb is not None and not s.mmb.is_file():
         found["mmb"] = f"{s.mmb}: no such file"
+    if s.boot_disc is not None:
+        if not s.boot_disc.is_file():
+            found["boot_disc"] = f"{s.boot_disc}: no such file"
+        elif s.boot_disc.suffix.upper() not in make_card.BOOT_DISC_SUFFIXES:
+            found["boot_disc"] = (f"{s.boot_disc.name}: not a disc image "
+                                  "(.ssd, .dsd, .adf, .adl or .adm)")
     if s.use_built:
         if not all(k.is_file() for k in make_card.KERNEL_BUILT.values()):
             found["built"] = "the kernels have not been built yet"

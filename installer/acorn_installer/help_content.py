@@ -94,6 +94,9 @@ HELP_TOPICS = (
                 "The ROMs come from the roms folder of the repository and "
                 "the disc collection from mmc/BEEB.MMB. Change either, or "
                 "turn the discs off. Most people press Next.",
+                "Boot disc copies a disc image (.ssd, .dsd, .adf, .adl or "
+                ".adm) to the card and starts it at power-on, as SHIFT+BREAK "
+                "does. Leave it empty to start at the prompt.",
                 "Use the kernels already built skips the kernel build. Leave "
                 "it off unless the kernels are up to date.",
             )),

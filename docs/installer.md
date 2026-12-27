@@ -12,7 +12,7 @@ write itself is the command line's, so the two refuse the same things.
 | Remote display | VNC on or off, then the password and host name |
 | Optional parts | Which parts that cannot be shipped to add: the MasterSD ROM; see below |
 | Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on) |
-| ROMs and discs | The ROM folder, the MMB file, and whether to reuse built kernels |
+| ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels |
 | Card | A disk from the list, or an image file |
 | Summary | Nothing; shows the choices and starts the run |
 | Working, Done | Nothing; progress, log, the result and what to do next |

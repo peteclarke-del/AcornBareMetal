@@ -35,7 +35,7 @@ OWNS = {
     "remote": ("password", "hostname"),
     "parts": (),
     "network": ("wifi",),
-    "contents": ("rom_tree", "mmb", "built"),
+    "contents": ("rom_tree", "mmb", "boot_disc", "built"),
     "card": ("target",),
 }
 
@@ -98,6 +98,8 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
     rows.append(("Optional parts", ", ".join(wanted) or "none"))
     rows.append(("ROMs", str(s.rom_tree or "the repository's roms folder")))
     rows.append(("Discs", str(s.mmb or "mmc/BEEB.MMB") if s.use_mmb else "none"))
+    if s.boot_disc is not None:
+        rows.append(("Boot disc", str(s.boot_disc)))
     if s.use_built:
         rows.append(("Kernels", "already built, not rebuilt"))
     if s.to_image:
