@@ -1,0 +1,20 @@
+# Typed text reaches the machine with the keys beside the letters: the hex and power signs and the assembler's brackets.
+id: boards.modelb_typed_symbols
+tags: board, keyboard, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 2500
+profile: slots=15:basic2_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "PRINT ~255;2^3"
+  press RETURN
+  run_until_text "FF8"
+  expect_text "FF8"
+  type "P%=&900:[RTS:]"
+  press RETURN
+  run_until_text "0900 60"
+  expect_text "0900 60"

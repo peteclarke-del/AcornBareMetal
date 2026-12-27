@@ -49,7 +49,10 @@ static const bbc_key_map_t key_char_map[] = {
     {'q', 0x10u, 0u}, {'r', 0x33u, 0u}, {'s', 0x51u, 0u},
     {'t', 0x23u, 0u}, {'u', 0x35u, 0u}, {'v', 0x63u, 0u},
     {'w', 0x21u, 0u}, {'x', 0x42u, 0u}, {'y', 0x44u, 0u},
-    {'z', 0x61u, 0u}
+    {'z', 0x61u, 0u}, {'[', 0x38u, 0u}, {'\\', 0x78u, 0u},
+    {']', 0x58u, 0u}, {'^', 0x18u, 0u}, {'_', 0x28u, 0u},
+    {'`', 0x28u, 1u}, {'{', 0x38u, 1u}, {'|', 0x78u, 1u},
+    {'}', 0x58u, 1u}, {'~', 0x18u, 1u}
 };
 
 static int lookup_char_key(char ch, uint8_t *ikn, int *shift)
