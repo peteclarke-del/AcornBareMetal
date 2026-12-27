@@ -119,6 +119,10 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
   protect. Changes reach the card about two seconds after the last write.
 - MMFS: a `BEEB.MMB` container under `software/mmc/` serves its discs
   through the user port. `tools/make_mmb.py` builds one from `.ssd` images.
+  `tools/make_ssd.py` builds one disc from a folder: files are `$.NAME` or
+  take a directory, load and execute address from a `NAME.inf`, a name over 7
+  characters or a title over 12 is refused, and a `!BOOT` file sets boot
+  option 3 (`--boot` overrides).
 - Tapes: the Cassette tape row inserts a UEF, CSW or WAV image from
   `software/tapes/`, rewinds or ejects it, or makes a blank UEF. `SAVE` and
   `*SPOOL` append to the inserted UEF.
@@ -163,7 +167,13 @@ health summary and the kernel's build id. Two clients use it:
   logpoints, data watchpoints, BBC BASIC line breakpoints, line stepping
   and variables, 6502 stepping, registers, BeebAsm and ld65 symbols and a
   `launch` that sends a build and runs it, plus a live screen panel, trace and hardware views,
-  machine and disc control, and three examples.
+  machine and disc control, and three examples. It keeps the control password
+  only in VS Code secret storage or asks for it, never in a launch file.
+
+On the command line `--symbols FILE` (BeebAsm, ld65 or `name = &ADDR` labels)
+lets `bp`, `watch`, `dis`, `peek` and `trace range` take label names and
+prints `<label+N>` in replies; `profile on`, run, `profile get` lists the
+hottest addresses; `basic check FILE` checks a BASIC listing before it is sent.
 
 A development card, built with `make_card.py --control-password-file FILE
 --control-firmware`, also takes new kernels and a `reboot` over the port;

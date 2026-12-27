@@ -265,6 +265,16 @@ trying. A card that cannot be saved stays in place until it can be.
 `tools/make_mmb.py` builds a container from `.ssd` images; it will not
 replace an existing file without `--force`.
 
+`tools/make_ssd.py FOLDER OUT.ssd [--title T] [--boot none|load|run|exec]`
+writes one 80-track DFS disc from a folder. Each file becomes `$.NAME`; a
+`NAME.inf` beside it (`$.HELLO FF1900 FF1900`) gives the directory letter and
+the load and execute addresses, and without one a file loads and runs at
+&1900. A name over 7 characters, a directory of more than one character, a
+title over 12 characters, a duplicate name (case ignored) and more than 31
+files are refused with a message. The catalogue lists the last file saved
+first, as Acorn DFS does. A file called `!BOOT` sets the boot option to
+`*EXEC` (3) unless `--boot` says otherwise.
+
 ## Machines and the menu
 
 Four machines run: the BBC Model B, the default, the B+ 64K, the Master 128

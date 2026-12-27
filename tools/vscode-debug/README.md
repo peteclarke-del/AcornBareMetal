@@ -54,7 +54,11 @@ workspace file. The extension reads it only from VS Code secret storage,
 keyed by host and port (`Acorn: Set control password`), or from a prompt that
 offers to remember the answer. When neither gives one it refuses and says
 what to do. A launch configuration with `password`, `passwordFile` or
-`passwordEnv` is rejected with a message to remove it.
+`passwordEnv` is rejected with a message to remove it. The settings
+`acornPi.passwordFile` and `acornPi.passwordEnv` no longer exist; if one is
+still set the extension says so when it starts. The extension does not read
+`ACORN_PASSWORD`; only the adapter run on its own (and a client that sends
+`password` in its attach arguments) does.
 
 `Acorn: Forget stored password` removes the stored entry.
 

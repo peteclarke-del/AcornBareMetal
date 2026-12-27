@@ -226,8 +226,25 @@ async function forgetPassword(): Promise<void> {
   );
 }
 
+/** Settings that once named a password source; the password now comes only from secret storage or a prompt. */
+const REMOVED_PASSWORD_SETTINGS = ["passwordFile", "passwordEnv"];
+
+function warnOfRemovedPasswordSettings(): void {
+  const settings = vscode.workspace.getConfiguration("acornPi");
+  const left = REMOVED_PASSWORD_SETTINGS.filter((key) => {
+    const found = settings.inspect(key);
+    return found?.globalValue !== undefined || found?.workspaceValue !== undefined || found?.workspaceFolderValue !== undefined;
+  });
+  if (left.length > 0) {
+    void vscode.window.showWarningMessage(
+      `acornPi.${left.join(" and acornPi.")} no longer set${left.length > 1 ? "" : "s"} the control password and ${left.length > 1 ? "are" : "is"} ignored. Run 'Acorn: Set control password' once and remove ${left.length > 1 ? "them" : "it"}.`,
+    );
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   secrets = context.secrets;
+  warnOfRemovedPasswordSettings();
   registerTraceView(context);
   registerProfileView(context);
   registerHardwareView(context);
