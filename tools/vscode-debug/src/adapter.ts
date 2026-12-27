@@ -53,6 +53,8 @@ interface Spec {
   kind: "bp" | "watch";
   addr: number;
   line: string;
+  /** Logpoint text: the hit prints it and the machine runs on. */
+  log?: string;
 }
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 3000, 4000, 5000];
@@ -123,6 +125,10 @@ export class AcornSession extends DebugSession {
       supportsDataBreakpoints: true,
       supportsEvaluateForHovers: true,
       supportsSetVariable: true,
+      supportsLogPoints: true,
+      supportsGotoTargetsRequest: true,
+      supportsTerminateRequest: true,
+      supportsCompletionsRequest: true,
       exceptionBreakpointFilters: [
         { filter: "jam", label: "CPU jam", default: true },
       ],
@@ -390,7 +396,10 @@ export class AcornSession extends DebugSession {
       this.lastStop = stop;
       this.basicCache = undefined;
       const waiters = this.stopWaiters.splice(0);
-      if (waiters.length > 0) {
+      const log = stop.reason === "bp" && stop.id !== undefined ? this.specs.get(stop.id)?.log : undefined;
+      if (log !== undefined && waiters.length === 0) {
+        void this.logHit(log);
+      } else if (waiters.length > 0) {
         waiters.forEach((w) => w.resolve(stop));
       } else {
         this.announceStop(stop);
@@ -402,6 +411,41 @@ export class AcornSession extends DebugSession {
         this.sendEvent(new ContinuedEvent(THREAD, true));
       }
     }
+  }
+
+  /** Print a logpoint's message and let the machine go on. */
+  private async logHit(message: string): Promise<void> {
+    try {
+      this.sendEvent(new OutputEvent(`${await this.expandLog(message)}\n`, "console"));
+      this.foreignResume = false;
+      try {
+        await this.client.command("resume");
+      } finally {
+        this.foreignResume = true;
+      }
+    } catch (error) {
+      if (!(error instanceof LinkError) && this.lastStop !== undefined) {
+        this.sendEvent(new OutputEvent(`${explain(error)}\n`, "stderr"));
+        this.announceStop(this.lastStop);
+      }
+    }
+  }
+
+  /** Replace each {expression} with its value in hex. */
+  private async expandLog(message: string): Promise<string> {
+    let out = "";
+    let at = 0;
+    for (const m of message.matchAll(/\{([^}]*)\}/g)) {
+      out += message.slice(at, m.index);
+      at = m.index + m[0].length;
+      try {
+        const value = fields(await this.client.command(`eval ${translate(m[1], this.symbols)}`)).value;
+        out += `&${value.toUpperCase()}`;
+      } catch (error) {
+        out += `{${explain(error)}}`;
+      }
+    }
+    return out + message.slice(at);
   }
 
   protected announceStop(stop: Stop): void {
@@ -537,7 +581,7 @@ export class AcornSession extends DebugSession {
   private async addBreakpoint(
     address: number,
     bank: number | undefined,
-    spec: { condition?: string; hitCondition?: string } = {},
+    spec: { condition?: string; hitCondition?: string; logMessage?: string } = {},
   ): Promise<number> {
     const bankText = bank === undefined ? "" : ` bank=${bank}`;
     const hits = /^\s*(\d+)\s*$/.exec(spec.hitCondition ?? "");
@@ -547,7 +591,7 @@ export class AcornSession extends DebugSession {
       : "";
     const line = `bp add ${hex(address, 4)}${bankText}${ignore}${cond}`;
     const id = parseInt(fields(await this.client.command(line)).id, 10);
-    this.specs.set(id, { kind: "bp", addr: address, line });
+    this.specs.set(id, { kind: "bp", addr: address, line, log: spec.logMessage });
     this.dapIds.set(id, this.nextBreakpointId++);
     return id;
   }
@@ -556,7 +600,7 @@ export class AcornSession extends DebugSession {
   private async tryAdd(
     address: number,
     bank: number | undefined,
-    spec: { condition?: string; hitCondition?: string },
+    spec: { condition?: string; hitCondition?: string; logMessage?: string },
     into: DebugProtocol.Breakpoint[],
   ): Promise<number | undefined> {
     try {
@@ -1237,6 +1281,65 @@ export class AcornSession extends DebugSession {
     } catch (error) {
       this.fail(response, error);
     }
+  }
+
+  protected async gotoTargetsRequest(
+    response: DebugProtocol.GotoTargetsResponse,
+    args: DebugProtocol.GotoTargetsArguments,
+  ): Promise<void> {
+    const addrs = this.symbols.addressesForLine(args.source.path ?? "", args.line);
+    response.body = {
+      targets: addrs.slice(0, 1).map((addr) => ({
+        id: addr,
+        label: `&${hex(addr, 4)}`,
+        line: args.line,
+      })),
+    };
+    this.sendResponse(response);
+  }
+
+  /** Move the program counter to the target and stay stopped there. */
+  protected async gotoRequest(
+    response: DebugProtocol.GotoResponse,
+    args: DebugProtocol.GotoArguments,
+  ): Promise<void> {
+    try {
+      await this.client.command(`reg PC ${hex(args.targetId, 4)}`);
+      this.basicCache = undefined;
+      const stop: Stop = { reason: "goto", pc: args.targetId, fields: {} };
+      this.lastStop = stop;
+      this.sendResponse(response);
+      this.sendEvent(new StoppedEvent("goto", THREAD));
+    } catch (error) {
+      this.fail(response, error);
+    }
+  }
+
+  protected async terminateRequest(
+    response: DebugProtocol.TerminateResponse,
+  ): Promise<void> {
+    this.sendResponse(response);
+    this.sendEvent(new TerminatedEvent());
+  }
+
+  /** Labels and registers that start the typed text, for the debug console. */
+  protected completionsRequest(
+    response: DebugProtocol.CompletionsResponse,
+    args: DebugProtocol.CompletionsArguments,
+  ): void {
+    const head = args.text.slice(0, Math.max(args.column - 1, 0));
+    const word = /[A-Za-z_.][A-Za-z0-9_.]*$/.exec(head)?.[0] ?? "";
+    const wanted = word.toLowerCase();
+    const names = [
+      ...this.symbols.labels.map((l) => l.name),
+      "A", "X", "Y", "S", "PC", "P", "ROM",
+    ];
+    const targets = names
+      .filter((n) => wanted !== "" && n.toLowerCase().startsWith(wanted) && n !== word)
+      .slice(0, 100)
+      .map((label) => ({ label, start: args.column - 1 - word.length, length: word.length }));
+    response.body = { targets };
+    this.sendResponse(response);
   }
 
   protected async disconnectRequest(

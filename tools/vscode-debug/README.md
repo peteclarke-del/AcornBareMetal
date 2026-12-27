@@ -107,6 +107,12 @@ variables, all editable; evaluate in watches, hovers and the debug console
 stepping; the hex editor over memory. The exception filter `CPU jam` reports a
 jammed CPU.
 
+A logpoint prints its message with each `{expression}` replaced by its value in
+hex, and the machine runs on. Each hit costs a stop and a resume over the link,
+so it suits code that runs a few times a second, not a loop. Jump to Cursor
+moves the program counter without running. The debug console completes labels
+and register names.
+
 Watches also know the BASIC and MOS workspace: `LOMEM`, `VARTOP`, `STACK`,
 `HIMEM`, `ERL`, `TOP`, `PAGE` (high byte) and `ESC`. A word shows alone; in an
 expression use `HIMEM_LO` and `HIMEM_HI`.
