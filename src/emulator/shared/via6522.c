@@ -253,7 +253,6 @@ void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
     case 0x3: v->ddra = value; break;
     case 0x4:
         v->t1_latch = (uint16_t)((v->t1_latch & 0xFF00u) | value);
-        v->ifr &= (uint8_t)~0x40u;
         break;
     case 0x5:
         v->t1_latch = (uint16_t)((v->t1_latch & 0x00FFu) |
@@ -269,6 +268,7 @@ void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
     case 0x7:
         v->t1_latch = (uint16_t)((v->t1_latch & 0x00FFu) |
                                  ((uint16_t)value << 8));
+        v->ifr &= (uint8_t)~0x40u;
         break;
     case 0x8:
         v->t2_latch = (uint16_t)((v->t2_latch & 0xFF00u) | value);

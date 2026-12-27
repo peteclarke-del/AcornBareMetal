@@ -1,5 +1,6 @@
 #include "via6522.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,7 +16,7 @@ static int failures;
         }                                                               \
     } while (0)
 
-enum { DDRB = 2, T1CL = 4, T1CH = 5, T1LL = 6, T2CL = 8, T2CH = 9, SR = 10,
+enum { DDRB = 2, T1CL = 4, T1CH = 5, T1LL = 6, T1LH = 7, T2CL = 8, T2CH = 9, SR = 10,
        ACR = 11, PCR = 12, IFR = 13, IER = 14 };
 
 static int hooks;
@@ -207,9 +208,30 @@ static void test_cb1_edge(void)
     CHECK((v.ifr & 0x10u) != 0);
 }
 
+/* Rockwell R6522 datasheet, register summary: a write to T1C-H or T1L-H
+ * clears the T1 flag; a write to T1C-L or T1L-L does not. */
+static void test_t1_flag_clears(void)
+{
+    static const struct { unsigned reg; int clears; } rows[] = {
+        { T1CL, 0 }, { T1LL, 0 }, { T1LH, 1 }, { T1CH, 1 }
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
+    {
+        via6522_t v;
+
+        fresh(&v);
+        v.ifr = 0x40u;
+        via6522_write(&v, rows[i].reg, 0x12);
+        CHECK(((v.ifr & 0x40u) == 0u) == (rows[i].clears != 0));
+    }
+}
+
 int main(void)
 {
     test_t1();
+    test_t1_flag_clears();
     test_t2_and_ier();
     test_cb1_wire();
     test_sr_internal_clock();

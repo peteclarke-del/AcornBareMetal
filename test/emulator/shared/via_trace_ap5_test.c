@@ -22,7 +22,7 @@ static const uint64_t golden[VIA_TRACE_CHECKS] = {
     0xa4f7a77f3f99a789ull,
     0x53ad9aabeac3c11eull,
     0x734b2a25ac7c590aull,
-    0xd93885a1fe5a5247ull,
+    0xe8d9e613653b9787ull,
 };
 
 static elk_ap5_t g_a;
