@@ -15,6 +15,7 @@ import {
 } from "@vscode/debugadapter";
 import { DebugProtocol } from "@vscode/debugprotocol";
 
+import { Capabilities } from "./caps.js";
 import { Client, CtlError, fields } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
@@ -207,6 +208,7 @@ export class AcornSession extends DebugSession {
   }
 
   private stopAtAttach = false;
+  protected caps = Capabilities.parse("");
 
   /** Open the connection, log in, subscribe to events and read symbols. */
   protected async connect(args: AcornLaunchArguments): Promise<void> {
@@ -224,7 +226,14 @@ export class AcornSession extends DebugSession {
     );
     this.client.on("event", (line: string) => this.onEvent(line));
     this.client.on("close", () => this.sendEvent(new TerminatedEvent()));
-    const hello = fields(await this.client.command("hello"));
+    const helloLine = await this.client.command("hello");
+    const hello = fields(helloLine);
+    this.caps = Capabilities.parse(helloLine);
+    const lacks = this.caps.missing("debug", "debugger");
+    if (lacks !== "") {
+      this.client.close();
+      throw new Error(lacks);
+    }
     this.cpu = hello.cpu ?? "6502";
     await this.client.command("events on");
     const status = fields(await this.client.command("status"));

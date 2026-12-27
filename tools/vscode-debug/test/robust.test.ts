@@ -3,8 +3,9 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import { after, before, describe, it } from "node:test";
 
+import { AcornSession } from "../src/adapter.js";
 import { Client, LinkError } from "../src/client.js";
-import { FaultProxy, HostServer, SERVER, freePort } from "./support.js";
+import { DapClient, FaultProxy, HostServer, SERVER, freePort } from "./support.js";
 
 const PASSWORD = "swordfish1";
 
@@ -119,6 +120,30 @@ describe("login against a target that hangs up", () => {
       );
     } finally {
       closer.close();
+    }
+  });
+});
+
+describe("adapter against a target without a debugger", () => {
+  it("refuses to attach and says what the target has", async () => {
+    const stub = net.createServer((s) => {
+      s.on("data", (d) => {
+        for (const line of d.toString().split("\n").filter((l) => l !== "")) {
+          s.write(line === "hello" ? "ok name=acorn-pi proto=1 caps=media\n" : "ok\n");
+        }
+      });
+    });
+    await new Promise<void>((r) => stub.listen(0, "127.0.0.1", () => r()));
+    const port = (stub.address() as net.AddressInfo).port;
+    const dap = new DapClient(new AcornSession());
+    try {
+      await dap.request("initialize", { adapterID: "acorn-pi", pathFormat: "path" });
+      await assert.rejects(
+        dap.request("attach", { host: "127.0.0.1", port }),
+        /no debugger.*caps=media/,
+      );
+    } finally {
+      stub.close();
     }
   });
 });
