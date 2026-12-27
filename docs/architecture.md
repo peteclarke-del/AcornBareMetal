@@ -308,6 +308,9 @@ character pixels built for the ULA control and palette in force, and keeps
 the table until either changes. The cursor inverts its characters after the
 row is expanded, found from the cursor address rather than tested per
 character.
+A bitmap picture that changed redraws only the character rows whose display
+bytes differ from the last picture's, when the registers, palette, memory
+views and blink phase are the same; the rest keep their pixels and stamps.
 
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and

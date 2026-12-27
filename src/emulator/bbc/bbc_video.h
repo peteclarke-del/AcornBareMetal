@@ -63,6 +63,8 @@ typedef struct {
     uint8_t valid;
     uint8_t cur;
     uint8_t reuse;          /* rows from the last picture may be kept */
+    uint8_t same_phase;     /* the blink and flash phases are as they were */
+    uint32_t old_len;       /* window_len[0] of the last picture */
     bbc_ttrow_t tt[BBC_VIDEO_TT_ROWS];
     bbc_btab_t btab;
     bbc_vkey_t key;

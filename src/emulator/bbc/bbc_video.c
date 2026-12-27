@@ -184,8 +184,9 @@ static void bitmap_span(const bbc_video_state_t *s, const bitmap_mode_t *md,
     }
 }
 
+/* skip, when given, has a flag per character row that is left as it is. */
 static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f,
-                          bbc_btab_t *tbl)
+                          bbc_btab_t *tbl, const uint8_t *skip)
 {
     const uint8_t *r = s->crtc;
     bitmap_mode_t md;
@@ -209,6 +210,10 @@ static void render_bitmap(const bbc_video_state_t *s, bbc_frame_t *f,
         for (unsigned ra = 0; ra < lines_per_row; ra++) {
             if (y >= BBC_VIDEO_MAX_HEIGHT) {
                 break;
+            }
+            if (skip != NULL && skip[row & 0x7Fu] != 0u) {
+                y++;
+                continue;
             }
             bitmap_span(s, &md, tbl, f->pixels + (size_t)y * f->width, ma_row, ra,
                         0, chars, cursor_ma, cursor_on_raster(s, ra));
@@ -572,7 +577,7 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
         bbc_btab_t t;
 
         t.valid = 0;
-        render_bitmap(state, frame, &t);
+        render_bitmap(state, frame, &t, NULL);
     }
 }
 
@@ -1041,6 +1046,8 @@ static int unchanged(const bbc_video_state_t *s, const bbc_vidlog_t *log,
         return 1;
     }
     c->reuse = c->valid != 0u && same_shape(&k, &c->key);
+    c->same_phase = c->valid != 0u && k.phase == c->key.phase;
+    c->old_len = c->key.window_len[0];
     c->key = k;
     c->cur ^= 1u;
     c->valid = 1;
@@ -1056,6 +1063,57 @@ static void stamp_text_rows(bbc_frame_t *f, uint32_t drawn)
         }
         for (unsigned y = row * TELETEXT_CELL_LINES;
              y < (row + 1u) * TELETEXT_CELL_LINES && y < f->height; y++) {
+            uint64_t h = row_hash(f->pixels + (size_t)y * f->width, f->width);
+
+            if (h != f->row_hash[y]) {
+                bbc_frame_mark_row(f, y);
+            }
+            f->row_hash[y] = h;
+        }
+    }
+}
+
+/* Flag the character rows whose display bytes match the last picture's, when
+ * that picture was the same but for them. Returns 0 when no row can be kept. */
+static int bitmap_unchanged_rows(const bbc_video_state_t *s,
+                                 const bbc_frame_t *f, const bbc_vcache_t *c,
+                                 uint8_t *skip)
+{
+    bitmap_mode_t md;
+    unsigned chars = s->crtc[1];
+    unsigned row_bytes;
+    unsigned rows;
+    const uint8_t *now = c->window[c->cur];
+    const uint8_t *before = c->window[c->cur ^ 1u];
+
+    if (c->valid == 0u || c->reuse == 0u || c->same_phase == 0u ||
+        f->hashed == 0u || c->old_len != c->key.window_len[0]) {
+        return 0;
+    }
+    bitmap_mode(s, &md);
+    if (chars * md.char_px > BBC_VIDEO_MAX_WIDTH) {
+        chars = BBC_VIDEO_MAX_WIDTH / md.char_px;
+    }
+    row_bytes = chars * 8u;
+    if (row_bytes == 0u || c->old_len / row_bytes > 128u) {
+        return 0;
+    }
+    rows = c->old_len / row_bytes;
+    memset(skip, 0, 128);
+    for (unsigned r = 0; r < rows; r++) {
+        skip[r] = memcmp(now + r * row_bytes, before + r * row_bytes,
+                         row_bytes) == 0;
+    }
+    return 1;
+}
+
+/* Stamp the lines of the character rows drawn that differ from before. */
+static void stamp_bitmap_rows(bbc_frame_t *f, const uint8_t *skip,
+                              unsigned lines)
+{
+
+    for (unsigned y = 0; y < f->height; y++) {
+        if (skip[(y / lines) & 0x7Fu] == 0u) {
             uint64_t h = row_hash(f->pixels + (size_t)y * f->width, f->width);
 
             if (h != f->row_hash[y]) {
@@ -1096,8 +1154,21 @@ void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
         }
         return;
     }
-    render_bitmap(state, frame, &frame->cache.btab);
-    stamp_rows(frame, &saved);
+    {
+        bbc_vcache_t *c = &frame->cache;
+        uint8_t skip[128];
+        int rows = bitmap_unchanged_rows(state, frame, c, skip);
+
+        render_bitmap(state, frame, &c->btab, rows ? skip : NULL);
+        if (rows && frame->width == saved.width &&
+            frame->height == saved.height &&
+            frame->teletext == saved.teletext) {
+            stamp_bitmap_rows(frame, skip, (state->crtc[9] & 0x1Fu) + 1u);
+            bbc_frame_end(frame, &saved, 1);
+        } else {
+            stamp_rows(frame, &saved);
+        }
+    }
 }
 
 int bbc_video_render_log_cached(const bbc_vidlog_t *log,
