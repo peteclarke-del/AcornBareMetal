@@ -41,7 +41,7 @@ Usage:
       [--wifi-ssid NAME --wifi-country CC
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
-      [--mmb FILE | --no-mmb]
+      [--boot-disc PATH] [--mmb FILE | --no-mmb]
       [--with PART]... [--with-file PART=PATH]...
   tools/make_card.py --list-parts
   tools/make_card.py --list
@@ -779,6 +779,8 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"mmb = {MMB_CARD_PATH}")
     for number in sorted(drives):
         lines.append(f"drive{number} = {drives[number]}")
+    if args.boot_disc:
+        lines.append("autoboot = on")
     if args.remote:
         lines.append(f"remote = {args.remote}")
     if args.remote_password:
@@ -840,9 +842,29 @@ def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
     return [(f"firmware/{n}", d) for n, d in sorted(blobs.items())]
 
 
+BOOT_DISC_SUFFIXES = (".SSD", ".DSD", ".ADF", ".ADL", ".ADM")
+
+
+def use_boot_disc(args: argparse.Namespace) -> None:
+    """--boot-disc is drive 0 with autoboot on."""
+    disc = args.boot_disc
+    if disc is None:
+        return
+    if disc.suffix.upper() not in BOOT_DISC_SUFFIXES:
+        raise CardError(f"{disc}: not a disc image the machines can boot "
+                        "(.ssd, .dsd, .adf, .adl or .adm)")
+    if args.drive0 and args.drive0 != disc:
+        raise CardError("--boot-disc is drive 0; drop --drive0")
+    if args.config:
+        raise CardError("--boot-disc writes the configuration; drop --config")
+    args.drive0 = disc
+
+
 def build_image(args: argparse.Namespace) -> pathlib.Path:
+    use_boot_disc(args)
     for disc in (args.drive0, args.drive1):
-        if disc and disc.suffix.upper() not in (".SSD", ".DSD"):
+        if (disc and disc != args.boot_disc
+                and disc.suffix.upper() not in (".SSD", ".DSD")):
             raise CardError(f"{disc}: not an .ssd or .dsd image")
     emit("step", "firmware")
     firmware = firmware_files(args.firmware)
@@ -1275,6 +1297,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="disc image to put in software/discs")
     p.add_argument("--drive0", type=pathlib.Path)
     p.add_argument("--drive1", type=pathlib.Path)
+    p.add_argument("--boot-disc", type=pathlib.Path,
+                   help="disc image (.ssd, .dsd, .adf, .adl or .adm) to put "
+                        "on the card, in drive 0, and boot at power-on")
     p.add_argument("--list", action="store_true",
                    help="list devices that can be written")
     p.add_argument("--device", help="write the image to this SD card device")

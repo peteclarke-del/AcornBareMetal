@@ -885,6 +885,41 @@ class Image(unittest.TestCase):
                      ["--config", "x.ini"]):
             self.assertFalse(make_card.open_remote(card_args(*argv)))
 
+    def test_boot_disc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            fw = tmp / "fw"
+            fw.mkdir()
+            write_firmware(fw, lambda name: name.encode() * 10)
+            kernel = tmp / "kernel8.img"
+            kernel.write_bytes(b"KERNEL" * 1000)
+            disc = tmp / "game.adf"
+            disc.write_bytes(b"\x05" * 2560)
+            base = ["--size-mb", "64", "--firmware", str(fw), "--kernel",
+                    str(kernel), "--no-mmb", "--no-prompt"]
+
+            def parse(*extra):
+                return make_card.parse_args(
+                    base + ["--image", str(tmp / "card.img"), *extra])
+
+            make_card.build_image(parse("--boot-disc", str(disc)))
+            volume = fat_image.FatVolume(tmp / "card.img")
+            try:
+                self.assertEqual(volume.read_file("software/discs/GAME.ADF"),
+                                 b"\x05" * 2560)
+                ini = volume.read_file("config/acorn.ini").decode()
+                self.assertIn("drive0 = software/discs/GAME.ADF", ini)
+                self.assertIn("autoboot = on", ini)
+            finally:
+                volume.close()
+            bad = tmp / "game.uef"
+            bad.write_bytes(b"x")
+            for extra in (["--boot-disc", str(bad)],
+                          ["--boot-disc", str(disc), "--drive0", str(bad)],
+                          ["--boot-disc", str(disc), "--config", "x.ini"]):
+                with self.assertRaises(make_card.CardError):
+                    make_card.build_image(parse(*extra))
+
     def test_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

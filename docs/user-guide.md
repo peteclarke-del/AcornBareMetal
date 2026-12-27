@@ -30,6 +30,7 @@ and that section replaces the machine's default ROM set.
 make card                                    # writes build/acorn-card.img
 tools/make_card.py --machine bplus --remote on --hostname beeb \
     --disc elite.ssd --drive0 game.ssd --roms path/to/roms
+tools/make_card.py --boot-disc game.ssd      # drive 0, booted at power-on
 tools/make_card.py --mmb other.MMB           # a container other than mmc/BEEB.MMB
 tools/make_card.py --list-parts              # optional parts and where they come from
 tools/make_card.py --with mastersd-rom       # build the MasterSD ROM on this machine
@@ -46,7 +47,10 @@ copied to `roms/` on the card with the same folders; the menu offers a ROM
 only on the machines its folder or its hash names. Without `--rom-tree`, the
 `roms/` folder of the repository is used when it exists; `--no-rom-tree`
 leaves it out. Likewise `mmc/BEEB.MMB` is added when it exists and
-`--no-mmb` leaves it out. The firmware is downloaded once into `build/firmware/` (or use
+`--no-mmb` leaves it out. `--boot-disc PATH` (an `.ssd`, `.dsd`, `.adf`, `.adl`
+or `.adm` image) copies the disc to the card, puts it in drive 0 and sets
+`autoboot = on`, so the card starts straight into the disc; it cannot be
+combined with `--config`. The firmware is downloaded once into `build/firmware/` (or use
 `--firmware DIR`) and the ARM stub is built from Circle's source. A
 board's kernel is built only when it is missing or older than what it is
 built from (`src/`, the build script and that board's Circle libraries), so
