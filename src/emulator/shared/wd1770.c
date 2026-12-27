@@ -742,6 +742,7 @@ static void start(wd1770_t *f, uint8_t cmd, uint64_t now)
         return;
     }
     f->command = cmd;
+    f->commands++;
     f->drq = 0;
     f->type1_status = (cmd & 0x80u) == 0u;
     f->status = ST_BUSY;

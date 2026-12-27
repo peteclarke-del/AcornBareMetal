@@ -95,7 +95,9 @@ static void test_read(void)
     specify(&f);
 
     const uint8_t p[3] = {5, 2, 0x23};
+    CHECK(f.commands == 0);
     command(&f, 0x53, p, 3);
+    CHECK(f.commands == 1);
     CHECK(transfer(&f, buf, NULL, &n) == 0x00);
     CHECK(n == 768);
     int ok = 1;

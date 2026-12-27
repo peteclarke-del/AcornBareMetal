@@ -58,6 +58,9 @@ typedef struct
     unsigned byte_index;
     int size_mismatch;
     uint8_t format_id[4];
+
+    /* Disc commands started since reset; read by the auto-boot logic. */
+    uint32_t commands;
 } i8271_t;
 
 /* i8271_init clears everything, including the drives. i8271_reset is the

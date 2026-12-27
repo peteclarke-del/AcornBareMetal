@@ -70,6 +70,9 @@ typedef struct
     unsigned fmt_count;
     uint8_t fmt_id[4];
     int fmt_have_id;
+
+    /* Commands accepted since reset; read by the auto-boot logic. */
+    uint32_t commands;
 } wd1770_t;
 
 /* wd1770_init clears everything, including the drives. wd1770_reset is the

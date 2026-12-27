@@ -92,8 +92,10 @@ static void test_spinup_and_seek(void)
     CHECK(wd1770_insert(&f, 0, img, sizeof img, 1, 10, 0, 1) == 0);
     wd1770_select(&f, 0, 0, 0, now);
 
+    CHECK(f.commands == 0);
     uint64_t t0 = now;
     st = command(&f, 0x00, NULL, NULL, NULL, 0);
+    CHECK(f.commands == 1);
     CHECK(now - t0 >= 5 * REV);
     CHECK((st & 0x81) == 0x80);
     CHECK((st & 0x20) != 0);

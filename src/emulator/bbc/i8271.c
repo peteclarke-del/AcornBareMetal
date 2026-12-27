@@ -226,6 +226,7 @@ static void start_disc_command(i8271_t *fdc, uint64_t now)
     int steps;
     uint64_t delay;
 
+    fdc->commands++;
     fdc->special[SR_OUTPUT] =
         (uint8_t)((fdc->special[SR_OUTPUT] & 0x3Fu) | (select << 6));
     fdc->unit = select == 2u ? 1 : 0;
