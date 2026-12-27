@@ -275,6 +275,7 @@ static int cmd_put(ctl_proto_t *p, int argc, char **argv)
     uint32_t size;
     uint32_t expect = 0;
     uint64_t space = 0;
+    ctl_dirent_t have;
     int err;
 
     if (argc < 3 || argc > 4 || ctl_parse_dec(argv[2], &size) != 0 ||
@@ -286,6 +287,10 @@ static int cmd_put(ctl_proto_t *p, int argc, char **argv)
         !may_change(p, argv[1]))
     {
         return 0;
+    }
+    if (card(p)->stat(p->user, argv[1], &have) == 0 && have.is_dir != 0)
+    {
+        return ctl_reply_err(p, CTL_E_REFUSED, "is a folder");
     }
     if (card(p)->free_space != NULL &&
         card(p)->free_space(p->user, &space) == 0 && space < size)
@@ -473,6 +478,20 @@ static int cmd_mv(ctl_proto_t *p, int argc, char **argv)
     if (!may_change(p, argv[1]) || !may_change(p, argv[2]))
     {
         return 0;
+    }
+    {
+        char from[CTL_PATH_MAX + 2];
+        char to[CTL_PATH_MAX + 1];
+        size_t n;
+
+        ctl_path_fold(argv[1], from, sizeof from - 1);
+        ctl_path_fold(argv[2], to, sizeof to);
+        n = strlen(from);
+        from[n] = '/';
+        if (strncmp(to, from, n + 1) == 0)
+        {
+            return ctl_reply_err(p, CTL_E_REFUSED, "cannot move a folder into itself");
+        }
     }
     err = card(p)->rename(p->user, argv[1], argv[2]);
     return err != 0 ? error_reply(p, err) : ctl_reply_ok(p);

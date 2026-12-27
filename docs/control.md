@@ -197,6 +197,7 @@ through the card (four folders deep) for `.putold` and `.putnew` files: a
 deleted, and every `.putnew` is deleted. Each restore logs `control: recovered
 X from X.putold`. Other files, including `.old` and `.part` files left by other
 tools or an interrupted put, are never touched.
+A `put` onto a folder and a `mv` of a folder into itself are refused (error 10).
 One put runs at a time. A disc image mounted in a drive, or the MMB, cannot be
 replaced, removed or renamed (error 6): eject it first. `get` of a mounted
 disc saves its pending writes first. `config/wpa_supplicant.conf` and

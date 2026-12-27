@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static int failures;
 
@@ -1288,7 +1289,7 @@ static void fs_add(const char *path, int is_dir)
 static int fs_find(const char *path)
 {
     for (int i = 0; i < MEM_MAX; i++)
-        if (fs[i].used && strcmp(fs[i].path, path) == 0)
+        if (fs[i].used && strcasecmp(fs[i].path, path) == 0)
             return i;
     return -1;
 }
@@ -1323,9 +1324,33 @@ static int fs_list(void *user, const char *dir, ctl_dir_emit_t emit, void *ctx)
 
 static int fs_stat(void *user, const char *path, ctl_dirent_t *out)
 {
+    int i = fs_find(path);
+
     (void)user;
-    (void)out;
-    return fs_find(path) >= 0 ? 0 : -1;
+    if (i >= 0)
+    {
+        memset(out, 0, sizeof *out);
+        out->is_dir = fs[i].is_dir;
+    }
+    return i >= 0 ? 0 : -1;
+}
+
+static int fs_opened;
+
+static int fs_write_close(void *user, int commit)
+{
+    (void)user;
+    (void)commit;
+    return 0;
+}
+
+static int fs_write_open(void *user, const char *path, uint64_t size)
+{
+    (void)user;
+    (void)path;
+    (void)size;
+    fs_opened++;
+    return 0;
 }
 
 static int fs_remove(void *user, const char *path)
@@ -1378,6 +1403,36 @@ static void test_recover(void)
     CHECK(fs_find("d/c.ssd.putnew2") >= 0);
 }
 
+static void test_card_commands(void)
+{
+    ctl_proto_t p;
+    ctl_card_ops_t card;
+    ctl_ops_t with_card = ops;
+
+    memset(&card, 0, sizeof card);
+    card.list = fs_list;
+    card.stat = fs_stat;
+    card.remove = fs_remove;
+    card.rename = fs_rename;
+    card.write_open = fs_write_open;
+    card.write_close = fs_write_close;
+    with_card.card = &card;
+    memset(fs, 0, sizeof fs);
+    fs_add("games", 1);
+    fs_add("games/sub", 1);
+    fs_add("a.txt", 0);
+    ctl_proto_init(&p, &with_card, NULL, 0, NULL);
+    CHECK(strncmp(talk(&p, "put games 4\n"), "err 10", 6) == 0);
+    CHECK(strncmp(talk(&p, "put GAMES 4\n"), "err 10", 6) == 0);
+    CHECK(fs_opened == 0);
+    CHECK(strncmp(talk(&p, "put a.txt 0\n"), "ok size=0", 9) == 0);
+    CHECK(fs_opened == 1);
+    CHECK(strncmp(talk(&p, "mv games games/sub/x\n"), "err 10", 6) == 0);
+    CHECK(strncmp(talk(&p, "mv Games games/sub\n"), "err 10", 6) == 0);
+    CHECK(strcmp(talk(&p, "mv a.txt b.txt\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "mv games gamesold\n"), "ok\n") == 0);
+}
+
 static void test_stalled(void)
 {
     ctl_proto_t p;
@@ -1428,6 +1483,7 @@ int main(void)
     test_conditions();
     test_menu();
     test_recover();
+    test_card_commands();
     test_stalled();
     if (failures != 0)
     {
