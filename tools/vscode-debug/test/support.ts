@@ -242,6 +242,9 @@ export class FaultProxy {
 /** Program a MODE 0 display and leave the host machine running, so a screen shot has a picture. */
 export async function showMode0(client: import("../src/client.js").Client): Promise<void> {
   await client.command("pause");
+  for (let i = 0; i < 100 && !(await client.command("status")).includes("state=paused"); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
   const regs = [127, 80, 98, 0x28, 38, 0, 32, 34, 1, 7];
   for (let reg = 0; reg < regs.length; reg++) {
     await client.command(`poke FE00 ${reg.toString(16).padStart(2, "0")}`);
