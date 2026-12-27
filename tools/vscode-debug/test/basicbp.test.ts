@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { AcornSession } from "../src/adapter.js";
-import { lineAt, lineCondition } from "../src/basicdebug.js";
+import { DISPATCH_PATTERN_IV, lineAt, lineCondition } from "../src/basicdebug.js";
 import { Client } from "../src/client.js";
 import { DapClient, HostServer, SERVER, asset, enterBasic } from "./support.js";
 
@@ -162,3 +162,19 @@ describe(`${label} line breakpoints`, { skip: !fs.existsSync(SERVER) || !mos || 
   });
 });
 }
+
+describe("Master 128 system image", { skip: !asset("master128_system_rom") }, () => {
+  it("holds a BASIC IV statement loop that the breakpoint pattern finds once", () => {
+    const image = fs.readFileSync(asset("master128_system_rom")!);
+    const hex = image.toString("hex").toUpperCase();
+    const hits = [...hex.matchAll(new RegExp(DISPATCH_PATTERN_IV, "g"))].map((m) => m.index! / 2);
+    assert.equal(hits.length, 1);
+    // The end-of-line code enters the loop two bytes in, at the INC &0A.
+    const loop = hits[0];
+    const at = hex.indexOf("A004840A80");
+    assert.ok(at >= 0 && at / 2 !== loop);
+    const rel = image[at / 2 + 5];
+    const target = at / 2 + 6 + (rel > 127 ? rel - 256 : rel);
+    assert.equal(target, loop + 2);
+  });
+});
