@@ -12,6 +12,8 @@ enum
     OP_PC,
     OP_P,
     OP_ROM,
+    OP_VAL,
+    OP_ADDR,
     OP_PEEK,
     OP_NOT,
     OP_COMPL,
@@ -152,7 +154,7 @@ static int parse_register(parser_t *ps)
         int op;
     } regs[] = {{"PC", OP_PC}, {"A", OP_A}, {"X", OP_X},
                 {"Y", OP_Y},   {"S", OP_S}, {"P", OP_P},
-                {"ROM", OP_ROM}};
+                {"ROM", OP_ROM}, {"V", OP_VAL}, {"ADDR", OP_ADDR}};
 
     for (size_t i = 0; i < sizeof regs / sizeof regs[0]; i++)
     {
@@ -348,6 +350,8 @@ static uint32_t eval_node(const acorn_expr_t *e, int i,
     case OP_PC: return c->pc;
     case OP_P: return c->p;
     case OP_ROM: return (uint32_t)c->rom_slot;
+    case OP_VAL: return c->value;
+    case OP_ADDR: return c->addr;
     case OP_LAND:
         return eval_node(e, n->left, c) != 0 && eval_node(e, n->right, c) != 0;
     case OP_LOR:
@@ -504,6 +508,14 @@ int acorn_debug_bp_add(acorn_debug_t *d, uint16_t addr, int bank,
 int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
                           int kind, int rom_only, int bank, uint32_t ignore)
 {
+    return acorn_debug_watch_add_cond(d, addr, len, kind, rom_only, bank,
+                                      ignore, NULL);
+}
+
+int acorn_debug_watch_add_cond(acorn_debug_t *d, uint16_t addr, uint16_t len,
+                               int kind, int rom_only, int bank,
+                               uint32_t ignore, const char *cond)
+{
     acorn_watchpoint_t *w = NULL;
 
     if (len == 0 || (uint32_t)addr + len > 0x10000u ||
@@ -524,6 +536,16 @@ int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
         return ACORN_DEBUG_E_FULL;
     }
     memset(w, 0, sizeof *w);
+    if (cond != NULL && cond[0] != '\0')
+    {
+        if (strlen(cond) >= ACORN_DEBUG_MAX_COND ||
+            acorn_expr_parse(cond, &w->expr) != 0)
+        {
+            return ACORN_DEBUG_E_EXPR;
+        }
+        strcpy(w->cond, cond);
+        w->has_cond = 1;
+    }
     w->id = d->next_id++;
     w->addr = addr;
     w->len = len;
@@ -676,9 +698,17 @@ int acorn_debug_exec_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
         {
             continue;
         }
-        if (b->has_cond != 0 && acorn_expr_eval(&b->expr, ctx) == 0)
+        if (b->has_cond != 0)
         {
-            continue;
+            acorn_debug_ctx_t c = *ctx;
+
+            c.addr = 0;
+            c.value = 0;
+            c.write = 0;
+            if (acorn_expr_eval(&b->expr, &c) == 0)
+            {
+                continue;
+            }
         }
         b->hits++;
         if (b->ignore != 0)
@@ -877,6 +907,18 @@ int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
         if (w->bank >= 0 && w->bank != ctx->rom_slot)
         {
             continue;
+        }
+        if (w->has_cond != 0)
+        {
+            acorn_debug_ctx_t c = *ctx;
+
+            c.addr = addr;
+            c.value = value;
+            c.write = (uint8_t)write;
+            if (acorn_expr_eval(&w->expr, &c) == 0)
+            {
+                continue;
+            }
         }
         w->hits++;
         if (w->ignore != 0)

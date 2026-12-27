@@ -34,11 +34,15 @@ typedef struct
     uint8_t s;
     uint8_t p;
     int rom_slot; /* sideways slot paged at &8000, for bank breakpoints */
+    uint16_t addr; /* watch conditions: the address touched (ADDR) */
+    uint8_t value; /* the byte read or written (V) */
+    uint8_t write; /* 1 for a write */
     void *user;
     uint8_t (*peek)(void *user, uint16_t addr);
 } acorn_debug_ctx_t;
 
-/* Condition language: A X Y S PC P, @EXPR (the byte at EXPR), numbers,
+/* Condition language: A X Y S PC P, V and ADDR (the byte and the address of
+ * the access a watch condition is judging; 0 in a breakpoint), @EXPR (the byte at EXPR), numbers,
  * ( ) ! ~ unary minus, + - & ^ | == != < > <= >= && ||; lowest to highest
  * binding: ||, &&, comparisons, |, ^, &, + -. A bare number starts with a
  * digit and is hex, as every address is; &1F, $1F and 0x1F are hex too and
@@ -95,6 +99,9 @@ typedef struct
     uint8_t enabled;
     uint32_t hits;
     uint32_t ignore;
+    char cond[ACORN_DEBUG_MAX_COND];
+    uint8_t has_cond;
+    acorn_expr_t expr;
 } acorn_watchpoint_t;
 
 /* A watch hit: the address touched, the instruction doing it, the value. */
@@ -212,6 +219,12 @@ int acorn_debug_bp_add(acorn_debug_t *d, uint16_t addr, int bank,
                        const char *cond, int temp, uint32_t ignore);
 int acorn_debug_watch_add(acorn_debug_t *d, uint16_t addr, uint16_t len,
                           int kind, int rom_only, int bank, uint32_t ignore);
+/* As watch_add, with a condition (NULL or empty for none) judged on each
+ * access in range: a false one is not a hit. Returns ACORN_DEBUG_E_EXPR for
+ * a bad condition. */
+int acorn_debug_watch_add_cond(acorn_debug_t *d, uint16_t addr, uint16_t len,
+                               int kind, int rom_only, int bank,
+                               uint32_t ignore, const char *cond);
 /* The Elkulator watch: record writes to addr..addr+len-1 in the hit ring
  * without stopping, replacing any earlier one and emptying the ring. Returns
  * the watch id or a negative error. */

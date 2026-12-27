@@ -302,11 +302,51 @@ static void test_watch(void)
     CHECK(acorn_debug_bp_add(&d, 0, -1, NULL, 0, 0) == ACORN_DEBUG_E_FULL);
 }
 
+static void test_watch_cond(void)
+{
+    acorn_debug_t d;
+    acorn_debug_ctx_t c = ctx();
+    acorn_expr_t e;
+    int w;
+
+    acorn_debug_init(&d);
+    CHECK(acorn_expr_parse("V==6", &e) == 0);
+    CHECK(acorn_expr_parse("ADDR >= 70 && v != 0", &e) == 0);
+    CHECK(acorn_expr_parse("AD", &e) != 0);
+    CHECK(acorn_debug_watch_add_cond(&d, 0x70, 1, ACORN_WATCH_WRITE, 0, -1, 0,
+                                     "V==") == ACORN_DEBUG_E_EXPR);
+    w = acorn_debug_watch_add_cond(&d, 0x70, 1, ACORN_WATCH_WRITE, 0, -1, 0,
+                                   "V==6");
+    CHECK(w > 0);
+    CHECK(strcmp(acorn_debug_watch_at(&d, 0)->cond, "V==6") == 0);
+    /* A false condition is not a hit: it neither counts nor stops. */
+    CHECK(acorn_debug_watch_hit(&d, &c, 0x70, 1, 5) == 0);
+    CHECK(acorn_debug_watch_at(&d, 0)->hits == 0);
+    CHECK(acorn_debug_watch_hit(&d, &c, 0x70, 1, 6) == w);
+    CHECK(acorn_debug_watch_at(&d, 0)->hits == 1);
+    acorn_debug_clear(&d);
+    /* ADDR and the write flag are judged per access; an ignore count only
+     * counts the accesses the condition passes. */
+    w = acorn_debug_watch_add_cond(&d, 0x70, 4, ACORN_WATCH_READ | ACORN_WATCH_WRITE,
+                                   0, -1, 1, "ADDR==72");
+    CHECK(acorn_debug_watch_hit(&d, &c, 0x71, 1, 0) == 0);
+    CHECK(acorn_debug_watch_hit(&d, &c, 0x72, 1, 0) == 0);
+    CHECK(acorn_debug_watch_hit(&d, &c, 0x72, 0, 0) == w);
+    CHECK(acorn_debug_watch_at(&d, 0)->hits == 2);
+    /* V and ADDR read 0 in a breakpoint, whatever the context holds. */
+    acorn_debug_clear(&d);
+    c.addr = 0x1234;
+    c.value = 9;
+    w = acorn_debug_bp_add(&d, 0x2000, -1, "V==0 && ADDR==0", 0, 0);
+    CHECK(acorn_debug_exec_hit(&d, &c) == w);
+}
+
 int main(void)
 {
     test_expr();
     test_bp();
     test_watch();
+    test_watch_cond();
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
