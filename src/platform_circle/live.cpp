@@ -112,6 +112,7 @@ static bbc_menu_t s_menu;
 static int s_menu_open;
 static ctl_health_t s_health;
 static int s_menu_dirty;
+static int s_menu_closed; /* the display still shows the menu */
 /* The keyboard overlay: the panel is drawn once over the stale picture. */
 static int s_overlay_open;
 
@@ -2387,6 +2388,7 @@ static void close_menu(void)
     bbc_break_clear(&s_chord);
     hold_closing_keys();
     s_menu_open = 0;
+    s_menu_closed = 1;
     log_notice(BBC_NOTICE_MENU, "menu: close");
 }
 
@@ -4849,7 +4851,10 @@ void bbc_live_run(const bbc_live_devices &dev)
                 bbc_control_tick();
             }
         } else {
-            if (was_open || (was_overlay && !s_overlay_open)) {
+            /* The flag covers a close late in the last field, as the
+             * control port's is. */
+            if (was_open || s_menu_closed || (was_overlay && !s_overlay_open)) {
+                s_menu_closed = 0;
                 s_presenter.invalidate();
                 stop_drawn = 0;
             }

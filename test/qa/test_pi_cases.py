@@ -187,6 +187,15 @@ class CaseTests(unittest.TestCase):
     def test_menu_case(self) -> None:
         self.assertEqual(self.outcome(pi_cases.menu_open_close, FakeBoard()), "PASS")
 
+    def test_menu_left_on_the_display(self) -> None:
+        board = FakeBoard()
+        clean = b"P6\n300 2\n255\n" + bytes(300 * 2 * 3)
+        barred = b"P6\n300 2\n255\n" + bytes([200] * 300 * 3) + bytes(300 * 3)
+        shots = iter([clean, barred])
+        board.screen_shot = lambda which="frame", fmt="ppm": next(shots)
+        self.assertEqual(pi_cases.bars(barred), 1)
+        self.assertEqual(self.outcome(pi_cases.menu_open_close, board), "FAIL")
+
     def test_settings_are_put_back(self) -> None:
         board = FakeBoard(roms=("modelb", "electron"))
         run = run_of(board)

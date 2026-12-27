@@ -4,6 +4,7 @@ Failure or SkipCase."""
 from __future__ import annotations
 
 import pathlib
+import time
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -120,13 +121,38 @@ def steady(run: Run) -> None:
         run.expect(int(h["underruns"]) == 0, f"underruns {h['underruns']}")
 
 
+def bars(ppm: bytes, run_length: int = 200) -> int:
+    """Rows of an image with a long run of one lit colour: the menu's title
+    and cursor bars have them, a machine's picture at its prompt does not."""
+    _magic, size, _depth, body = ppm.split(b"\n", 3)
+    w, h = (int(v) for v in size.split())
+    count = 0
+    for y in range(h):
+        row = body[y * w * 3:(y + 1) * w * 3]
+        length = 0
+        for x in range(0, len(row), 3):
+            lit = max(row[x:x + 3]) > 40
+            same = x > 0 and row[x:x + 3] == row[x - 3:x]
+            length = length + 1 if lit and same else int(lit)
+            if length >= run_length:
+                count += 1
+                break
+    return count
+
+
 def menu_open_close(run: Run) -> None:
+    """The menu opens and closes, and leaves nothing of itself on the display."""
+    start_machine(run, run.ctl.config_get("machine") or "modelb")
+    before = bars(run.ctl.screen_shot("display", "ppm"))
     run.ctl.menu_open()
     state = run.ctl.menu_state()
     run.expect(state["open"] is True and len(state["rows"]) > 0,  # type: ignore[arg-type]
                "the menu did not open")
     run.ctl.menu_close()
     run.expect(run.ctl.menu_state()["open"] is False, "the menu did not close")
+    time.sleep(0.5)
+    after = bars(run.ctl.screen_shot("display", "ppm"))
+    run.expect(after <= before, f"{after - before} rows of the menu are still on the display")
 
 
 def screenshot(run: Run) -> None:
