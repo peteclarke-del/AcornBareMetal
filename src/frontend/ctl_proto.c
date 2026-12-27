@@ -83,12 +83,10 @@ int ctl_tokenize(char *line, char **argv, int max)
             }
             in++;
         }
-        else
+        /* Bytes straight after a closing quote belong to the same word. */
+        while (*in != '\0' && *in != ' ' && *in != '\t')
         {
-            while (*in != '\0' && *in != ' ' && *in != '\t')
-            {
-                *out++ = *in++;
-            }
+            *out++ = *in++;
         }
         if (*in != '\0')
         {

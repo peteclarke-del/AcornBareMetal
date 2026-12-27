@@ -426,6 +426,13 @@ static void test_tokenize(void)
     CHECK(ctl_tokenize(c, v, 4) == 3 && strcmp(v[1], "a\"b") == 0);
     CHECK(ctl_tokenize(d, v, 4) == -1);
     CHECK(ctl_tokenize(e, v, 4) == -1);
+    {
+        char q[] = "put \"a b\"c d\"e\"";
+        char *w[4];
+
+        CHECK(ctl_tokenize(q, w, 4) == 3 && strcmp(w[1], "a bc") == 0 &&
+              strcmp(w[2], "d\"e\"") == 0);
+    }
     CHECK(ctl_streq("HeLLo", "hello") && !ctl_streq("hell", "hello"));
 }
 
