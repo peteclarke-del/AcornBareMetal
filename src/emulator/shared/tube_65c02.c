@@ -7,7 +7,10 @@
 
 /* The 6502 second processor: 64 KB of RAM, the Tube ULA at &FEF8 and a
  * 2 KB boot ROM overlaid at &F800 until the first access to the ULA.
- * The 65C102 of the Master Turbo is the same machine at 4 MHz. */
+ * The real board has an NMOS 6502 at 3 MHz, so it runs the NMOS opcode set;
+ * a faster clock stands for an accelerated board with a 65C02. The Master
+ * Turbo's 65SC102 is the same machine at 4 MHz with the 65SC12 opcode set
+ * of the Master 128 (docs/cpu-accuracy.md). */
 
 #define ROM_SIZE 0x800u
 
@@ -17,6 +20,7 @@ typedef struct
     tube_ula_t *ula;
     qe6502_t cpu;
     qe6502_tick_t tick;
+    uint8_t model;
     unsigned seen_gen;
     int held;
     int rom_mapped;
@@ -47,7 +51,7 @@ static void mem_write(para_t *p, uint16_t a, uint8_t v)
 
 static void start(para_t *p)
 {
-    p->cpu = qe6502_setup(qe6502_model_wdc);
+    p->cpu = qe6502_setup(p->model);
     p->rom_mapped = 1;
     p->tick = qe6502_restart(&p->cpu);
     p->seen_gen = tube_ula_para_reset_gen(p->ula);
@@ -119,7 +123,7 @@ static const tube_cpu_ops_t ops = {
 };
 
 static tube_cpu_t *create(tube_ula_t *ula, const tube_cpu_cfg_t *cfg,
-                          uint32_t clock)
+                          uint32_t clock, uint8_t model)
 {
     para_t *p = (para_t *)calloc(1, sizeof *p);
 
@@ -128,18 +132,22 @@ static tube_cpu_t *create(tube_ula_t *ula, const tube_cpu_cfg_t *cfg,
     p->base.ops = &ops;
     p->base.clock_hz = (cfg != NULL && cfg->clock_hz) ? cfg->clock_hz : clock;
     p->ula = ula;
+    p->model = model;
     start(p);
     return &p->base;
 }
 
 static tube_cpu_t *create_65c02(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)
 {
-    return create(ula, cfg, 3000000u);
+    int fast = cfg != NULL && cfg->clock_hz > 3000000u;
+
+    return create(ula, cfg, 3000000u,
+                  fast ? qe6502_model_wdc : qe6502_model_nmos);
 }
 
 static tube_cpu_t *create_65c102(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)
 {
-    return create(ula, cfg, 4000000u);
+    return create(ula, cfg, 4000000u, qe6502_model_65c12);
 }
 
 const tube_cpu_def_t tube_def_65c02 = {

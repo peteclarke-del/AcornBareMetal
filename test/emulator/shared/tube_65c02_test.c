@@ -114,8 +114,49 @@ static void timing(const tube_cpu_def_t *def)
     c->ops->destroy(c);
 }
 
+/* Opcode &1A is INC A on the CMOS parts and a one-byte NOP on the NMOS 6502
+ * of the real second processor. */
+static unsigned inc_a_result(const tube_cpu_def_t *def, uint32_t clock)
+{
+    static const uint8_t prog[] = {
+        0xa9, 0x10, 0x1a, 0x8d, 0x00, 0x03, 0x4c, 0x06, 0x02,
+    };
+    tube_ula_t u;
+    tube_cpu_cfg_t cfg;
+    tube_cpu_t *c;
+    unsigned v;
+
+    memset(&cfg, 0, sizeof cfg);
+    cfg.clock_hz = clock;
+    tube_ula_init(&u);
+    c = def->create(&u, &cfg);
+    CHECK(c != NULL);
+    for (unsigned i = 0; i < sizeof prog; i++)
+        c->ops->poke(c, 0x200 + i, prog[i]);
+    {
+        uint8_t rom[0x800];
+
+        make_rom(rom);
+        CHECK(c->ops->load_rom(c, rom, sizeof rom) == 0);
+    }
+    c->ops->reset(c);
+    c->ops->run(c, 100);
+    v = c->ops->peek(c, 0x300);
+    c->ops->destroy(c);
+    return v;
+}
+
+static void test_opcode_set(void)
+{
+    CHECK(inc_a_result(&tube_def_65c02, 0) == 0x10);
+    CHECK(inc_a_result(&tube_def_65c02, 3000000u) == 0x10);
+    CHECK(inc_a_result(&tube_def_65c02, 8000000u) == 0x11);
+    CHECK(inc_a_result(&tube_def_65c102, 0) == 0x11);
+}
+
 int main(void)
 {
+    test_opcode_set();
     CHECK(tube_cpu_find("65c02") == &tube_def_65c02);
     CHECK(tube_cpu_find("nope") == NULL);
     CHECK(tube_def_65c102.default_clock == 4000000u);

@@ -970,7 +970,7 @@ notices show by default; the rest are logged only. Errors always show.
 | `unrestricted_2mhz` | switch | 2 MHz RAM everywhere; not real hardware. |
 | `tube` | `none`, `65c02`, `65c102`, `z80`, `6809`, `80186`, `arm2` | Second processor. `65c102` and `80186` are Master 128 only. Default `none`. |
 | `tube_rom` | file | Client ROM the second processor boots. |
-| `tube_clock` | 8 | Only the `65c02` has a second speed: 8 MHz. Left out, the part's own speed (3 MHz for the 65C02). Any other value leaves the processor out. |
+| `tube_clock` | 8 | Only the `65c02` has a second speed: 8 MHz. Left out, the part's own speed (3 MHz for the 65C02). At 3 MHz the `65c02` runs the NMOS 6502 opcode set of the real board; at 8 MHz it stands for an accelerated board and runs the 65C02 set. Any other value leaves the processor out. |
 | `tube_fit` | `internal`, `external` | Master 128 Tube connector. Default `internal`. |
 | `bus_jim_ram_mb` | 0 to 16 | JIM RAM on the 1 MHz bus in MB. Default 0, none. |
 | `bus_harddisc_image0` to `bus_harddisc_image7` | file | ADFS hard disc images on the SCSI adapter. |

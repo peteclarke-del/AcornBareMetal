@@ -17,7 +17,7 @@ design that reproduces it.
 | Model | Host | Coprocessor | Notes |
 | --- | --- | --- | --- |
 | Master 128 | 65C12 at 2 MHz | None | 128 KB DRAM, 128 KB system ROM, four 16 KB sideways RAM banks as stock |
-| Master Turbo | 65C12 at 2 MHz | 65C102 at 4 MHz, 64 KB | Internal Tube; R65C02 extensions |
+| Master Turbo | 65C12 at 2 MHz | 65C102 at 4 MHz, 64 KB | Internal Tube; 65SC12 opcode set |
 | Master 512 | 65C12 at 2 MHz | Intel 80186 at 10 MHz, 512 KB plus 16 KB ROM | DOS Plus and GEM through the Tube; 1 MB expansion is an option |
 | Master AIV (Domesday) | 65C12 at 2 MHz | 65C102 at 4 MHz | Adds SCSI, VFS ROM and a Philips VP415 LaserDisc player. Later stage |
 
@@ -1265,8 +1265,7 @@ The CPU is the highest-risk accuracy component, especially the 65C12.
   cannot pass the 65C12 timing corpus, switch to a proven 65C12 core such as
   the one tested in beebjit. The rest of the emulator talks only to a CPU bus
   interface, so this choice is replaceable.
-- **65C102:** use a proven 65C02/Rockwell core, reusing the PiTubeDirect
-  65C102 work where practical.
+- **65C102:** the 65SC12 control store of the qe6502 core, at 4 MHz.
 - **80186:** use the PiTubeDirect 80x86 core lineage (Faux86/Fake86).
 
 All three CPU models have C cores as the primary path and are linked through
