@@ -196,6 +196,7 @@ OBJS := \\
 	src/harness/scenario_exec.o \\
 	src/harness/sha256.o \\
 	src/emulator/shared/acorn_machine.o \\
+	src/emulator/shared/acorn_boot.o \\
 	src/emulator/shared/acorn_debug.o \\
 	src/emulator/electron/elk_machine.o \\
 	src/emulator/electron/elk_exp.o \\
