@@ -114,6 +114,15 @@ that SEI and a PLP that sets I still take it, that a taken branch within its
 page skips the poll and one over a page does not, and that NMI is edge
 triggered.
 
+`make cpubus` checks the bus cycles that hardware can see: the dummy read
+before an indexed access across a page and in an indexed zero-page access,
+the double write of an NMOS read-modify-write against the repeated read on
+the CMOS parts, JSR's stack read and PHA's read of the next byte. It checks
+that an NMI before the vector fetch takes over a BRK or an IRQ on the NMOS
+part only, with B set on the stack for the BRK and clear for the IRQ, that an
+NMI after the fetch does not, and that an IRQ already waiting is taken
+straight after an RTI that clears I.
+
 VIA timers follow the 6522: a one-shot T1 or T2 loaded with N flags N + 1 VIA
 cycles after the write, T1 reads 0xFFFF for the cycle of the underflow, and
 free-run T1 has a period of N + 2. `make via6522` and `make via` check the
