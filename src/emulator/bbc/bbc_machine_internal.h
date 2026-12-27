@@ -139,7 +139,7 @@ struct bbc_machine
     uint64_t cas_rx_start;
     int cas_rx_pending;
     uint8_t cas_rx_byte;
-    int cas_rx_framing;
+    uint8_t cas_rx_errors;
     uint64_t cas_rx_due;
     /* Tape out: the transmit shifter drives the serial ULA tone generator
      * (2400 Hz for 1, 1200 Hz for 0, high tone when idle). Edges are kept
@@ -263,10 +263,15 @@ void bbc_sound_bus_write(bbc_machine_t *m, const via6522_t *v);
  * too. */
 void bbc_acia_set_dcd(bbc_machine_t *m, int level);
 void bbc_acia_receive(bbc_machine_t *m, uint8_t value);
+void bbc_acia_receive_frame(bbc_machine_t *m, uint8_t value, uint8_t errors);
+uint8_t bbc_acia_frame_errors(unsigned format, unsigned shift, int stop_high);
 uint8_t bbc_acia_read(bbc_machine_t *m, uint16_t addr);
 uint8_t bbc_acia_peek(const bbc_machine_t *m, uint16_t addr);
 void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value);
 void bbc_serial_rx_run(bbc_machine_t *m);
+
+#define ACIA_ST_FE 0x10u
+#define ACIA_ST_PE 0x40u
 
 /* IRQ output: the receive latch, or TDRE while control bits 6-5 are 01. */
 static inline int bbc_acia_irq(const bbc_machine_t *m)

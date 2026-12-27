@@ -417,6 +417,10 @@ selects receive and transmit clocks, and controls the cassette motor. RS423
 transmit data goes to a host byte stream sink. RS423 receive data comes from a
 host byte stream source. RTS, CTS, DCD and break are modelled as line state.
 The baud clock and word format drive the ACIA shift timing and status flags.
+Tape frames are checked against the word format: a wrong parity bit sets PE
+and a low stop bit sets FE, both held with the character until RDR is read; a
+frame arriving with RDR full sets OVRN and is lost. Host bytes carry no parity
+or framing errors.
 MOS stream selection (`OSBYTE 2`, `3`, `205`), interrupt handling and flow
 control stay in the emulated ROM. No physical serial port is required.
 

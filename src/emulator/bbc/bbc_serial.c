@@ -21,7 +21,7 @@ uint8_t bbc_acia_read(bbc_machine_t *m, uint16_t addr)
         m->acia_dcd_latched = 0;
         m->acia_status_read = 0;
     }
-    m->acia_status &= (uint8_t)~(0x01u | 0x20u);
+    m->acia_status &= (uint8_t)~(0x01u | 0x20u | 0x10u | 0x40u);
     if ((m->acia_status & 0x21u) == 0u && m->acia_dcd_latched == 0)
     {
         m->acia_irq_line = 0;
@@ -117,7 +117,38 @@ void bbc_acia_set_dcd(bbc_machine_t *m, int level)
     m->acia_dcd_in = level != 0;
 }
 
-void bbc_acia_receive(bbc_machine_t *m, uint8_t value)
+/* Error bits of a received frame. `shift` holds the data bits then any
+ * parity bit, first bit lowest; `stop_high` is the level of the stop bit.
+ * Control bits 4-2 give the word format (MC6850 datasheet, control
+ * register): 000-011 seven data bits with parity, 100 and 101 eight bits
+ * without, 110 and 111 eight bits with parity, odd formats having bit 2
+ * of the pair set. Returns ACIA_ST_PE and ACIA_ST_FE. */
+uint8_t bbc_acia_frame_errors(unsigned format, unsigned shift, int stop_high)
+{
+    unsigned data_bits = format >= 4u ? 8u : 7u;
+    uint8_t errors = stop_high != 0 ? 0u : ACIA_ST_FE;
+
+    if (format < 4u || format >= 6u)
+    {
+        unsigned ones = 0u;
+        unsigned v;
+
+        for (v = shift & ((2u << data_bits) - 1u); v != 0u; v >>= 1)
+        {
+            ones += v & 1u;
+        }
+        if ((ones & 1u) != (format & 1u))
+        {
+            errors |= ACIA_ST_PE;
+        }
+    }
+    return errors;
+}
+
+/* A frame reaches the receiver. A character still in RDR makes this one an
+ * overrun and is lost; otherwise RDR takes it with its parity and framing
+ * errors, which stay until RDR is read. */
+void bbc_acia_receive_frame(bbc_machine_t *m, uint8_t value, uint8_t errors)
 {
     if ((m->acia_status & 0x01u) != 0u)
     {
@@ -126,12 +157,19 @@ void bbc_acia_receive(bbc_machine_t *m, uint8_t value)
     else
     {
         m->acia_rx_data = value;
-        m->acia_status |= 0x01u;
+        m->acia_status = (uint8_t)((m->acia_status &
+                                    ~(ACIA_ST_PE | ACIA_ST_FE)) |
+                                   errors | 0x01u);
     }
     if ((m->acia_control & 0x80u) != 0u)
     {
         m->acia_irq_line = 1;
     }
+}
+
+void bbc_acia_receive(bbc_machine_t *m, uint8_t value)
+{
+    bbc_acia_receive_frame(m, value, 0u);
 }
 
 /* Bytes from the far end arrive one frame apart while RS423 is selected

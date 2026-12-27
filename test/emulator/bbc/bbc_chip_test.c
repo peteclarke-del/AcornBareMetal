@@ -237,8 +237,62 @@ static void test_master_tst_ifj(void)
     bbc_machine_destroy(m);
 }
 
+/* MC6850 datasheet, control and status registers. Frame formats: 000 and
+ * 001 are 7 bits with even and odd parity and 2 stop bits, 010 and 011 the
+ * same with one, 100 and 101 are 8 bits without parity, 110 and 111 are 8
+ * bits with even and odd parity. */
+static void test_acia_errors(void)
+{
+    static const struct
+    {
+        unsigned format, shift;
+        int stop;
+        uint8_t errors;
+    } rows[] = {
+        { 2, 0x00, 1, 0 },                          /* 7E1, zero ones */
+        { 2, 0x7F, 1, ACIA_ST_PE },                 /* seven ones */
+        { 2, 0x41, 1, 0 },                          /* two ones, parity 0 */
+        { 2, 0x01, 1, ACIA_ST_PE },                 /* one one, parity 0 */
+        { 2, 0x81, 1, 0 },                          /* one one, parity 1 */
+        { 3, 0x01, 1, 0 },                          /* odd: one one is ok */
+        { 3, 0x03, 1, ACIA_ST_PE },
+        { 5, 0xFF, 1, 0 },                          /* 8N1: no parity */
+        { 4, 0x00, 0, ACIA_ST_FE },                 /* 8N2, stop low */
+        { 6, 0x101, 1, 0 },                         /* 8E1 */
+        { 6, 0x001, 1, ACIA_ST_PE },
+        { 7, 0x001, 0, ACIA_ST_FE },                /* 8O1: odd, stop low */
+        { 2, 0x01, 0, ACIA_ST_PE | ACIA_ST_FE },
+    };
+    unsigned i;
+    bbc_machine_t *m = bbc_machine_create();
+
+    for (i = 0; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        CHECK(bbc_acia_frame_errors(rows[i].format, rows[i].shift,
+                                    rows[i].stop) == rows[i].errors);
+    }
+
+    /* Errors stay with the character until RDR is read; a second frame
+     * with RDR full is an overrun and is lost. */
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->acia_control = 0x15;
+    bbc_acia_receive_frame(m, 0x41, ACIA_ST_PE);
+    CHECK((bbc_acia_read(m, 0xFE08) & 0x41u) == 0x41u);
+    bbc_acia_receive_frame(m, 0x42, 0);
+    CHECK((bbc_acia_read(m, 0xFE08) & 0x20u) != 0);
+    CHECK(bbc_acia_read(m, 0xFE09) == 0x41);
+    CHECK((bbc_acia_read(m, 0xFE08) & 0x71u) == 0);
+    bbc_acia_receive_frame(m, 0x43, ACIA_ST_FE);
+    CHECK((bbc_acia_read(m, 0xFE08) & 0x11u) == 0x11u);
+    bbc_acia_read(m, 0xFE09);
+    bbc_acia_receive_frame(m, 0x44, 0);
+    CHECK((bbc_acia_read(m, 0xFE08) & 0x51u) == 0x01u); /* stale FE gone */
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
+    test_acia_errors();
     test_master_sheila();
     test_master_tst_ifj();
     test_ghosting();

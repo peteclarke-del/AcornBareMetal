@@ -57,11 +57,7 @@ void bbc_cassette_tick(bbc_machine_t *m)
         m->cas_rx_pending = 0;
         if ((m->acia_control & 0x03u) != 0x03u)
         {
-            bbc_acia_receive(m, m->cas_rx_byte);
-            if (m->cas_rx_framing != 0)
-            {
-                m->acia_status |= 0x10u;
-            }
+            bbc_acia_receive_frame(m, m->cas_rx_byte, m->cas_rx_errors);
         }
     }
     if (m->cas_rx_active != 0 &&
@@ -79,7 +75,9 @@ void bbc_cassette_tick(bbc_machine_t *m)
             m->cas_rx_pending = 1;
             m->cas_rx_byte = (uint8_t)(m->cas_rx_shift &
                                        ((1u << data_bits) - 1u));
-            m->cas_rx_framing = m->tape_tone == 0;
+            m->cas_rx_errors = bbc_acia_frame_errors(
+                (m->acia_control >> 2) & 7u, m->cas_rx_shift,
+                m->tape_tone);
             m->cas_rx_due = m->cas_rx_start +
                             (uint64_t)(frame_bits + 2u) * 16000000u /
                                 cassette_baud(m);
