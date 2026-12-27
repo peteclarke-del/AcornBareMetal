@@ -618,6 +618,10 @@ static uint8_t op_grp2_8(uint8_t cnt)
 #ifdef CPU_V20 //80186/V20 class CPUs limit shift count to 31
   cnt &= 0x1F;
 #endif
+  if (cnt == 0)
+  {
+    return (uint8_t)s;
+  }
   switch (reg)
   {
     case 0: /* ROL r/m8 */
@@ -768,6 +772,10 @@ static uint16_t op_grp2_16(uint8_t cnt)
 #ifdef CPU_V20 //80186/V20 class CPUs limit shift count to 31
   cnt &= 0x1F;
 #endif
+  if (cnt == 0)
+  {
+    return (uint16_t)s;
+  }
   switch (reg)
   {
     case 0: /* ROL r/m8 */
@@ -1036,7 +1044,7 @@ static void op_grp3_8()
 
       temp3 = (temp1 * temp2) & 0xFFFF;
       putreg16(regax, temp3 & 0xFFFF);
-      if (regs.byteregs[regah])
+      if ((int16_t)temp3 != (int8_t)temp3)
       {
         cf = 1;
         of = 1;
@@ -1191,7 +1199,7 @@ static void op_grp3_16()
       temp3 = temp1 * temp2;
       putreg16(regax, (uint16_t) temp3 ); /* into register ax */
       putreg16(regdx, (uint16_t) (temp3 >> 16)); /* into register dx */
-      if (getreg16 (regdx))
+      if ((int32_t)temp3 != (int16_t)temp3)
       {
         cf = 1;
         of = 1;
@@ -1285,7 +1293,7 @@ void intcall86(uint8_t intnum)
   if (intnum == 0x19)
     didbootstrap = 1;
 
-  push(makeflagsword());
+  push(makeflagsword() | 0xF000);
   push(segregs[regcs]);
   push(ip);
   segregs[regcs] = getmem16(0, (uint32_t) (intnum * 4 + 2));
@@ -2599,15 +2607,17 @@ void exec86(uint32_t tube_cycles)
         case 0x86: /* 86 XCHG Gb Eb */
         modregrm();
         oper1b = getreg8(reg);
-        putreg8(reg, readrm8(rm));
+        oper2b = readrm8(rm);
         writerm8(rm, oper1b);
+        putreg8(reg, oper2b);
         break;
 
         case 0x87: /* 87 XCHG Gv Ev */
         modregrm();
         oper1 = getreg16(reg);
-        putreg16(reg, readrm16(rm));
+        oper2 = readrm16(rm);
         writerm16(rm, oper1);
+        putreg16(reg, oper2);
         break;
 
         case 0x88: /* 88 MOV Eb Gb */
@@ -2632,7 +2642,7 @@ void exec86(uint32_t tube_cycles)
 
         case 0x8C: /* 8C MOV Ew Sw */
         modregrm();
-        writerm16(rm, getsegreg(reg));
+        writerm16(rm, getsegreg(reg & 3));
         break;
 
         case 0x8D: /* 8D LEA Gv M */
@@ -2643,7 +2653,7 @@ void exec86(uint32_t tube_cycles)
 
         case 0x8E: /* 8E MOV Sw Ew */
         modregrm();
-        putsegreg(reg, readrm16(rm));
+        putsegreg(reg & 3, readrm16(rm));
         break;
 
         case 0x8F: /* 8F POP Ev */
@@ -3377,7 +3387,7 @@ void exec86(uint32_t tube_cycles)
 
         regs.byteregs[regah] = (uint8_t)(regs.byteregs[regal] / oper1);
         regs.byteregs[regal] = (uint8_t)(regs.byteregs[regal] % oper1);
-        flag_szp16(getreg16(regax));
+        flag_szp8(regs.byteregs[regal]);
         break;
 
         case 0xD5: /* D5 AAD I0 */
@@ -3385,8 +3395,7 @@ void exec86(uint32_t tube_cycles)
         StepIP(1);
         regs.byteregs[regal] = (uint8_t)(regs.byteregs[regah] * oper1 + regs.byteregs[regal]);
         regs.byteregs[regah] = 0;
-        flag_szp16((uint16_t)(regs.byteregs[regah] * oper1 + regs.byteregs[regal]));
-        sf = 0;
+        flag_szp8(regs.byteregs[regal]);
         break;
 
         case 0xD6: /* D6 XLAT on V20/V30, SALC on 8086/8088 */
