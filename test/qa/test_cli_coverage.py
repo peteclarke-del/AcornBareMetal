@@ -39,6 +39,30 @@ def port_commands() -> set[str]:
     return names
 
 
+def command_sources() -> dict[str, str]:
+    """The text of the source file each port command is registered in."""
+    where: dict[str, str] = {}
+    for source in (REPO_ROOT / "src" / "frontend").glob("*.c"):
+        text = source.read_text()
+        for table in re.finditer(r"ctl_command_t\s+\w+\[\]\s*=\s*\{(.*?)\};", text, re.S):
+            for name in re.findall(r'\{\s*"(\w+)"\s*,', table.group(1)):
+                where[name] = text
+    return where
+
+
+def documented_forms() -> set[tuple[str, str]]:
+    """(command, sub-command) for each documented `cmd sub ...` form whose
+    second word is a plain lower-case word."""
+    forms: set[tuple[str, str]] = set()
+    for line in (REPO_ROOT / "docs" / "control.md").read_text().splitlines():
+        match = re.match(r"\|\s*(`(?:[^|\\]|\\.)*)\|", line)
+        for span in re.findall(r"`([^`]+)`", match.group(1)) if match else []:
+            words = span.split()
+            if len(words) > 1 and re.fullmatch(r"[a-z]\w*", words[0]) and re.fullmatch(r"[a-z]+", words[1]):
+                forms.add((words[0], words[1]))
+    return forms
+
+
 def documented_commands() -> set[str]:
     """The first word of every backticked command in a first table column."""
     names: set[str] = set()
@@ -59,6 +83,27 @@ class CliCoverageTests(unittest.TestCase):
 
     def test_documented(self) -> None:
         self.assertEqual(sorted(port_commands() - documented_commands()), [])
+
+    def test_documented_commands_exist(self) -> None:
+        # The settings table of the same document is not a command table.
+        stale = {n for n in documented_commands() - port_commands() if not n.startswith("control")}
+        self.assertEqual(sorted(stale), [])
+
+    def test_every_command_literal_is_in_a_table(self) -> None:
+        # A command registered in another form than `ctl_command_t NAME[]`
+        # would escape the checks above.
+        found: set[str] = set()
+        for source in (REPO_ROOT / "src" / "frontend").glob("ctl_*.c"):
+            found.update(re.findall(r'\{\s*"(\w+)"\s*,\s*cmd_\w+', source.read_text()))
+        self.assertEqual(sorted(found - port_commands()), [])
+
+    def test_documented_sub_commands_are_handled(self) -> None:
+        sources = command_sources()
+        forms = documented_forms()
+        self.assertIn(("profile", "get"), forms)
+        missing = [f"{cmd} {sub}" for cmd, sub in sorted(forms)
+                   if cmd in sources and f'"{sub}"' not in sources[cmd]]
+        self.assertEqual(missing, [])
 
     def test_command_line(self) -> None:
         wanted = port_commands() - set(NOT_ON_THE_COMMAND_LINE)
