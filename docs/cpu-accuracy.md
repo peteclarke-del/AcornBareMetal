@@ -13,7 +13,8 @@ and licences.
 The same two targets run the Z80 core of the Z80 second processor against
 the SingleStepTests Z80 vectors, with `make unit` using a vendored subset
 (two tests of each of the 1604 opcode sequences) and `make cpu-full` the 1.6
-million tests of the whole set. The 80186 core has its own section below.
+million tests of the whole set. The 80186 and 6809 cores have their own
+sections below.
 
 Both end with a `ran N checks, M single-step tests` line and exit non-zero on
 a failure, a missing input, a test count that differs from the set's, or a run
@@ -148,6 +149,21 @@ OUTS, IMUL with an immediate, shifts by an immediate, PUSH with an
 immediate), the undefined opcode trap, the divide fault's return address, the
 on-chip timers, DMA and interrupt controller beyond the Tube tests, and
 timing.
+
+## 6809
+
+The 6809 second processor runs the GCC6809 simulator in `src/cpu/mc6809nc`.
+No public single-step data exists for the 6809, so `test/cpu/m6809_test.c`
+(`make cpu6809`, part of `make unit`) checks it against the Motorola
+programming manual: the flags of the 8-bit and 16-bit arithmetic and logic
+groups, DAA, MUL, SEX, ABX, the shifts and rotates, the 16-bit loads and
+compares, and TFR and EXG. The Tube maps the vector page FFxx to FExx, which
+the simulator reads.
+
+Not verified: cycle counts, the undefined opcodes, the flags the manual calls
+undefined, NMI, and the interrupt-latch behaviour. CWAI is not implemented,
+and an IRQ or FIRQ raised while masked is dropped, not held until the mask
+clears; the Tube's host drives the lines level-sensitive and re-asserts them.
 
 ## Bus timing
 
