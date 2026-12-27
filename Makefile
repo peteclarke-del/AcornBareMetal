@@ -74,6 +74,7 @@ SCENARIO_JSON := $(BUILD_DIR)/scenarios-host.json
 SMOKE_BIN := $(BUILD_DIR)/synthetic-smoke
 SMOKE_SOURCES := test/smoke/synthetic_rom_smoke.c src/cpu/qe6502/src/qe6502.c
 VIDEO_TEST_BIN := $(BUILD_DIR)/video-test
+PICGOLDEN_TEST_BIN := $(BUILD_DIR)/picgolden-test
 KEYMAP_TEST_BIN := $(BUILD_DIR)/keymap-test
 KEYSYM_TEST_BIN := $(BUILD_DIR)/keysym-test
 KEYCHORD_TEST_BIN := $(BUILD_DIR)/keychord-test
@@ -190,7 +191,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video keymap keysym keychord keyhold canvas fps scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: speed cpu-tests cpu-tests-full all host phase0 tsan scenarios smoke unit video picgolden keymap keysym keychord keyhold canvas fps scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -213,7 +214,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video keymap keysym keychord keyhold canvas fps speed scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus cpu-tests
+unit: video picgolden keymap keysym keychord keyhold canvas fps speed scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcvidlog bbcstretch irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -221,6 +222,13 @@ video: $(VIDEO_TEST_BIN)
 $(VIDEO_TEST_BIN): test/video/video_test.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c src/emulator/bbc/bbc_video.h src/emulator/bbc/bbc_vidlog.h src/emulator/bbc/bbc_crtc.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/video/video_test.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c -o $@ $(LDFLAGS)
+
+picgolden: $(PICGOLDEN_TEST_BIN)
+	$(PICGOLDEN_TEST_BIN)
+
+$(PICGOLDEN_TEST_BIN): test/video/pic_golden_test.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c src/emulator/bbc/bbc_video.h src/emulator/bbc/bbc_vidlog.h src/emulator/bbc/bbc_crtc.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/video/pic_golden_test.c src/emulator/bbc/bbc_video.c src/emulator/bbc/bbc_crtc.c -o $@ $(LDFLAGS)
 
 keymap: $(KEYMAP_TEST_BIN)
 	$(KEYMAP_TEST_BIN)
