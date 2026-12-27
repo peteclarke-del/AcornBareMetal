@@ -762,6 +762,9 @@ void bbc_frame_end(bbc_frame_t *f, const bbc_frame_geom_t *saved, int hashed)
         f->changed_serial = f->serial;
     }
     f->hashed = (uint8_t)hashed;
+    if (!hashed) {
+        f->cache.valid = 0;
+    }
 }
 
 /* FNV-1a over 64 bit words; rows are a multiple of 8 pixels except in odd
@@ -800,6 +803,158 @@ static void stamp_rows(bbc_frame_t *f, const bbc_frame_geom_t *saved)
     bbc_frame_end(f, saved, 1);
 }
 
+/* Copy the display bytes a bitmap picture reads, character by character as
+ * the renderer addresses them, for up to max_rows rows from ma_start. Returns
+ * the length, or -1 when the window does not fit in cap. */
+static int gather_bitmap(const bbc_video_state_t *s, unsigned ma_start,
+                         unsigned max_rows, uint8_t *dst, unsigned cap)
+{
+    bitmap_mode_t md;
+    unsigned chars = s->crtc[1];
+    unsigned lines = (s->crtc[9] & 0x1Fu) + 1u;
+    unsigned rows = max_rows;
+    unsigned n = 0;
+    unsigned ma_row = ma_start;
+
+    bitmap_mode(s, &md);
+    if (chars * md.char_px > BBC_VIDEO_MAX_WIDTH) {
+        chars = BBC_VIDEO_MAX_WIDTH / md.char_px;
+    }
+    if (rows * lines > BBC_VIDEO_MAX_HEIGHT) {
+        rows = (BBC_VIDEO_MAX_HEIGHT + lines - 1u) / lines;
+    }
+    if (rows * chars * 8u > cap) {
+        return -1;
+    }
+    for (unsigned row = 0; row < rows; row++) {
+        for (unsigned c = 0; c < chars; c++) {
+            unsigned addr = (((ma_row + c) & 0x3FFFu) << 3) & 0xFFFFu;
+
+            if ((addr & 0x8000u) != 0u) {
+                addr -= md.wrap;
+            }
+            addr &= 0x7FFFu;
+            memcpy(dst + n, (addr < 0x3000u ? s->ram_low : s->ram_high) + addr,
+                   8);
+            n += 8u;
+        }
+        ma_row += s->crtc[1];
+    }
+    return (int)n;
+}
+
+static unsigned phase_bits(const bbc_video_state_t *s)
+{
+    switch ((s->crtc[10] >> 5) & 3u) {
+    case 2:
+        return (s->field >> 3) & 1u;
+    case 3:
+        return (s->field >> 4) & 1u;
+    default:
+        return 0;
+    }
+}
+
+/* Fill key and the window buffers for the picture s describes. log, when
+ * given, is a logged picture of palette events only. Returns 0 when the
+ * picture is not one that can be compared. */
+static int make_key(const bbc_video_state_t *s, const bbc_vidlog_t *log,
+                    bbc_vkey_t *k, uint8_t *win0, uint8_t *win1)
+{
+    int tele = (s->ula_control & 0x02u) != 0u;
+
+    memset(k, 0, sizeof(*k));
+    memcpy(k->crtc, s->crtc, sizeof(k->crtc));
+    memcpy(k->palette, s->ula_palette, sizeof(k->palette));
+    k->ula_control = s->ula_control;
+    k->screen_size_bits = s->screen_size_bits;
+    k->ram_low = s->ram_low;
+    k->ram_high = s->ram_high;
+    if (log != NULL) {
+        if (tele || log->count > BBC_VIDEO_KEY_EVENTS) {
+            return 0;
+        }
+        for (unsigned i = 0; i < log->count; i++) {
+            if (log->ev[i].kind != BBC_VEV_PALETTE) {
+                return 0;
+            }
+            k->ev[i].cycle = log->ev[i].cycle;
+            k->ev[i].kind = log->ev[i].kind;
+            k->ev[i].reg = log->ev[i].reg;
+            k->ev[i].value = log->ev[i].value;
+        }
+        k->events = (uint8_t)log->count;
+        k->logged = 1;
+        k->model = log->model;
+        k->model.origin = 0;
+        k->model.frame_count = 0;
+    }
+    if (tele) {
+        unsigned flash = 0;
+
+        for (unsigned i = 0; i < 0x400u; i++) {
+            uint8_t b = s->ram_high[0x7C00u + i];
+
+            win0[i] = b;
+            flash |= (b & 0x7Fu) == 0x08u;
+        }
+        k->window_len[0] = 0x400u;
+        k->flash_codes = (uint8_t)flash;
+        k->phase = (uint8_t)(flash && (s->field & 63u) >= 16u);
+        k->font = s->teletext_font;
+        k->font_hash = s->teletext_font != NULL
+                           ? row_hash(s->teletext_font,
+                                      BBC_VIDEO_TELETEXT_FONT_SIZE)
+                           : 0u;
+        return 1;
+    }
+    k->phase = (uint8_t)phase_bits(s);
+    {
+        unsigned r6 = s->crtc[6] & 0x7Fu;
+        unsigned a = (((unsigned)(s->crtc[12] & 0x3Fu) << 8) | s->crtc[13]);
+        int n = gather_bitmap(s, a, r6, win0, BBC_VIDEO_WINDOW);
+
+        if (n < 0) {
+            return 0;
+        }
+        k->window_len[0] = (uint32_t)n;
+        if (log != NULL && log->model.ma_row != a) {
+            n = gather_bitmap(s, log->model.ma_row, r6, win1,
+                              BBC_VIDEO_WINDOW);
+            if (n < 0) {
+                return 0;
+            }
+            k->window_len[1] = (uint32_t)n;
+        }
+    }
+    return 1;
+}
+
+/* True when the picture s (and log) matches the one last drawn, so the
+ * frame already shows it. Otherwise the key and windows are left in the
+ * cache's spare half for commit_key. */
+static int unchanged(const bbc_video_state_t *s, const bbc_vidlog_t *log,
+                     bbc_vcache_t *c)
+{
+    uint8_t *spare = c->window[c->cur ^ 1u];
+    bbc_vkey_t k;
+
+    if (!make_key(s, log, &k, spare, spare + BBC_VIDEO_WINDOW)) {
+        c->valid = 0;
+        return 0;
+    }
+    if (c->valid != 0u && memcmp(&k, &c->key, sizeof(k)) == 0 &&
+        memcmp(c->window[c->cur], spare, k.window_len[0]) == 0 &&
+        memcmp(c->window[c->cur] + BBC_VIDEO_WINDOW, spare + BBC_VIDEO_WINDOW,
+               k.window_len[1]) == 0) {
+        return 1;
+    }
+    c->key = k;
+    c->cur ^= 1u;
+    c->valid = 1;
+    return 0;
+}
+
 void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
 {
     bbc_frame_geom_t saved;
@@ -808,6 +963,12 @@ void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
         return;
     }
     bbc_frame_begin(frame, &saved);
+    if (frame->hashed != 0u && unchanged(state, NULL, &frame->cache)) {
+        return;
+    }
+    if (frame->hashed == 0u) {
+        frame->cache.valid = 0;
+    }
     bbc_video_render(state, frame);
     stamp_rows(frame, &saved);
 }
@@ -817,15 +978,31 @@ int bbc_video_render_log_cached(const bbc_vidlog_t *log,
                                 bbc_frame_t *frame)
 {
     bbc_frame_geom_t saved;
+    bbc_video_state_t ls;
 
-    if (frame == NULL) {
+    if (frame == NULL || log == NULL || state == NULL) {
         return 0;
     }
     saved.width = frame->width;
     saved.height = frame->height;
     saved.line_repeat = frame->line_repeat;
     saved.teletext = frame->teletext;
+    if (log->exact && !log->overflow && frame->hashed != 0u) {
+        ls = *state;
+        ls.crtc = log->crtc;
+        ls.ula_control = log->ula_control;
+        ls.ula_palette = log->palette;
+        ls.screen_size_bits = (uint8_t)(log->latch[0] | (log->latch[1] << 1));
+        ls.ram_high = log->shadow != 0u ? state->ram_shadow : state->ram_low;
+        if (unchanged(&ls, log, &frame->cache)) {
+            frame->serial++;
+            return 1;
+        }
+    } else {
+        frame->cache.valid = 0;
+    }
     if (bbc_video_render_log(log, state, frame) == 0) {
+        frame->cache.valid = 0;
         return 0;
     }
     frame->serial++;

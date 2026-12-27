@@ -13,6 +13,39 @@
 #define BBC_VIDEO_MAX_HEIGHT 512
 #define BBC_VIDEO_TELETEXT_FONT_SIZE 960
 
+/* Palette events a logged picture may carry and still be skipped when it
+ * repeats; the compare window is at most BBC_VIDEO_WINDOW bytes a side. */
+#define BBC_VIDEO_KEY_EVENTS 64
+#define BBC_VIDEO_WINDOW 0xA000
+
+/* What the last picture was drawn from, private to the renderer: the
+ * registers, the memory the picture reads and the phases that matter. */
+typedef struct {
+    uint8_t crtc[16];
+    uint8_t palette[16];
+    uint8_t ula_control;
+    uint8_t screen_size_bits;
+    uint8_t phase;
+    uint8_t logged;
+    uint8_t events;
+    uint8_t flash_codes;
+    uint16_t pad;
+    uint32_t window_len[2];
+    const uint8_t *ram_low;
+    const uint8_t *ram_high;
+    const uint8_t *font;
+    uint64_t font_hash;
+    bbc_crtc_t model;
+    bbc_videv_t ev[BBC_VIDEO_KEY_EVENTS];
+} bbc_vkey_t;
+
+typedef struct {
+    uint8_t valid;
+    uint8_t cur;
+    bbc_vkey_t key;
+    uint8_t window[2][2 * BBC_VIDEO_WINDOW];
+} bbc_vcache_t;
+
 /* Pixels are physical BBC colours: bit 0 red, bit 1 green, bit 2 blue. */
 typedef struct {
     uint16_t width;
@@ -32,6 +65,7 @@ typedef struct {
     uint32_t row_serial[BBC_VIDEO_MAX_HEIGHT];
     uint64_t row_hash[BBC_VIDEO_MAX_HEIGHT];
     uint8_t hashed;             /* row_hash describes the pixels */
+    bbc_vcache_t cache;
 } bbc_frame_t;
 
 /* Everything the CRTC, Video ULA and SAA5050 read for one field. */
