@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ctl_path.h"
 #include "format.h"
 
 #define TEXT_MAX 16384
@@ -55,6 +56,33 @@ static int split(const char *key, char *section, size_t section_cap,
         }
     }
     return -1;
+}
+
+/* Keys whose value names a file or folder on the card. */
+static int path_key(const char *section, const char *name)
+{
+    static const char *const globals[] = {"tape", "drive0", "drive1", "mmb",
+                                          "rom_folder", NULL};
+    static const char *const models[] = {"system_rom", "font_rom", "tube_rom",
+                                         "rom", NULL};
+    const char *const *list = section[0] != '\0' ? models : globals;
+
+    for (int i = 0; list[i] != NULL; i++)
+    {
+        if (equal(name, list[i]))
+        {
+            return 1;
+        }
+    }
+    return section[0] != '\0' && strncmp(name, "slot", 4) == 0;
+}
+
+/* A path value takes the checks a disc insert takes: no ".." or absolute
+ * path, and never the Wi-Fi key or the settings file. */
+static int path_value_ok(const char *value)
+{
+    return value[0] == '\0' ||
+           (ctl_path_check(value, 0) == 0 && !ctl_path_protected(value));
 }
 
 static int has_control(const char *s)
@@ -175,6 +203,10 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
         return -1;
     }
     if (has_control(value) || strlen(value) >= BBC_CONFIG_PATH_MAX)
+    {
+        return -2;
+    }
+    if (path_key(section, name) && !path_value_ok(value))
     {
         return -2;
     }

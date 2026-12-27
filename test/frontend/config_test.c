@@ -1,6 +1,7 @@
 /* Unit tests for the machine configuration file and machine set-up. */
 #include "bbc_config.h"
 #include "bbc_cost.h"
+#include "ctl_config.h"
 
 #include <stdio.h>
 #include <unistd.h>
@@ -1518,8 +1519,34 @@ static void test_joystick(void)
     CHECK(b.joy.port[0] == BBC_JOY_PORT_PAD2 && b.joy.keys.up == 0x1A);
 }
 
+static void test_ctl_config_paths(void)
+{
+    static const char *const keys[] = {"drive0", "drive1", "tape", "mmb",
+                                       "rom_folder", "modelb.system_rom",
+                                       "modelb.slot3", "master128.slot5"};
+    static const char *const bad[] = {"config/acorn.ini", "Config/WPA_supplicant.conf",
+                                      "config", "../x", "/etc/passwd", "a/../b"};
+    bbc_config_t c;
+    bbc_menu_action_t action;
+    int drive;
+
+    bbc_config_defaults(&c);
+    for (unsigned k = 0; k < sizeof keys / sizeof keys[0]; k++)
+    {
+        for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++)
+        {
+CHECK(ctl_config_set(&c, keys[k], bad[i], &action, &drive) == -2);
+        }
+        CHECK(ctl_config_set(&c, keys[k], "discs/ok.rom", &action, &drive) == 0);
+    }
+    CHECK(strcmp(c.drive[0].path, "discs/ok.rom") == 0);
+    CHECK(ctl_config_set(&c, "drive0", "", &action, &drive) == 0);
+    CHECK(ctl_config_set(&c, "modelb.slot3", "ram", &action, &drive) == 0);
+}
+
 int main(void)
 {
+    test_ctl_config_paths();
     test_harddisc();
     test_net();
     test_ram();
