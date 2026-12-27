@@ -301,9 +301,10 @@ scale: $(SCALE_TEST_BIN)
 present: $(PRESENT_TEST_BIN)
 	$(PRESENT_TEST_BIN)
 
-$(PRESENT_TEST_BIN): test/frontend/present_test.c src/frontend/bbc_present.c src/frontend/bbc_present.h src/frontend/bbc_scale.c Makefile
+$(PRESENT_TEST_BIN): test/frontend/present_test.c src/frontend/bbc_present.c src/frontend/bbc_present.h src/frontend/bbc_scale.c test/frontend/neon_shim.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/present_test.c src/frontend/bbc_present.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/frontend $(CFLAGS) -DBBC_PRESENT_NEON_SHIM -Dbbc_present_line=present_line_neon -c src/frontend/bbc_present.c -o $@.neon.o
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/present_test.c src/frontend/bbc_present.c src/frontend/bbc_scale.c $@.neon.o -o $@ $(LDFLAGS)
 
 $(SCALE_TEST_BIN): test/frontend/scale_test.c src/frontend/bbc_scale.c src/frontend/bbc_scale.h src/emulator/bbc/bbc_video.h Makefile
 	mkdir -p $(BUILD_DIR)

@@ -1361,7 +1361,9 @@ presenter builds each output line through a column map held in a table, and
 picks the source line for each output row, so the per-pixel work is one table
 load. Whole-number scales repeat each source pixel in a
 loop per scale, with no divide (`bbc_present_line()`, `src/frontend/bbc_present.c`,
-host-tested).
+host-tested). On AArch64 scales 1 and 2 expand sixteen source pixels a step
+with a table lookup per colour byte plane; the host test runs that path over a
+scalar copy of the few intrinsics and compares it with the plain loop.
 The presenter keeps the render serial it last drew and a signature of the
 layout (plan, depth, picture, scanlines, bar and panel rectangles,
 frame geometry). With the same signature it builds and copies only the output

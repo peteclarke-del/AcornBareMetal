@@ -18,6 +18,11 @@ static uint32_t rng(void)
     return rng_state;
 }
 
+/* The same builder compiled with the NEON path over the scalar shim. */
+void present_line_neon(const uint8_t *src, unsigned scale, const uint16_t *xmap,
+                       const uint32_t *colour, unsigned bytes, unsigned out_w,
+                       uint32_t *dst);
+
 /* The loops as the presenter first had them. */
 static void old_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
                      const uint32_t *colour, unsigned bytes, unsigned out_w,
@@ -72,6 +77,13 @@ int main(void)
                            src_w);
                     failures++;
                 }
+                memset(b, 0xA5, sizeof(b));
+                present_line_neon(src, scale, xmap, colour, bytes, out_w, b);
+                if (memcmp(a, b, sizeof(a)) != 0) {
+                    printf("FAIL neon bytes %u scale %u width %u\n", bytes,
+                           scale, src_w);
+                    failures++;
+                }
                 /* A line cut short of a whole source pixel. */
                 if (scale > 1u && out_w > 1u) {
                     memset(a, 0xA5, sizeof(a));
@@ -79,6 +91,9 @@ int main(void)
                     old_line(src, scale, xmap, colour, bytes, out_w - 1u, a);
                     bbc_present_line(src, scale, xmap, colour, bytes,
                                      out_w - 1u, b);
+                    memset(b, 0xA5, sizeof(b));
+                    present_line_neon(src, scale, xmap, colour, bytes,
+                                      out_w - 1u, b);
                     if (memcmp(a, b, sizeof(a)) != 0) {
                         printf("FAIL cut bytes %u scale %u width %u\n", bytes,
                                scale, src_w);
