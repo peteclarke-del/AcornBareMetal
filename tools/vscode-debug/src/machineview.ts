@@ -6,7 +6,7 @@ import { Capabilities, capabilitiesOf } from "./caps.js";
 import { Client } from "./client.js";
 import {
   DISC_EXTENSIONS, MODELS, buildSsd, ResetKind, closeMenu, ejectDisc, ejectTape, hasSpeed, insertDisc, insertTape,
-  isSlow, protectDisc, readStatus, reset, rewindTape, setPaused, statusText, switchModel,
+  isSlow, protectDisc, FASTFWD_MODES, OVERCLOCK_RATES, setSpeed, readStatus, reset, rewindTape, setPaused, statusText, switchModel,
 } from "./machine.js";
 
 const POLL_MS = 5000;
@@ -126,10 +126,21 @@ function actions(): Action[] {
     { label: "Rewind tape", run: (c) => rewindTape(c) },
     {
       label: "Fast forward or overclock",
-      run: async (_c, caps) => {
+      run: async (c, caps) => {
         if (!hasSpeed(caps)) {
-          throw new Error(`This target has no speed control (it reports caps=${[...caps.tokens].join(",")}).`);
+          throw new Error(caps.missing("media", "speed control"));
         }
+        const what = await vscode.window.showQuickPick(["overclock", "fastfwd"], { title: "Speed" });
+        if (what === undefined) {
+          return undefined;
+        }
+        const kind = what === "overclock" ? "overclock" : "fastfwd";
+        const value = await vscode.window.showQuickPick(kind === "overclock" ? OVERCLOCK_RATES : FASTFWD_MODES, { title: kind });
+        if (value === undefined) {
+          return undefined;
+        }
+        await setSpeed(c, kind, value);
+        return `${kind} ${value}`;
       },
     },
   ];

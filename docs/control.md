@@ -244,7 +244,7 @@ bar item with the model, run state and field rate (`machine info`, `status`,
 switch (`config set machine` and `config apply`), close the menu, disc and
 tape insert and eject from the workspace, and building an SSD with
 `tools/make_ssd.py`. It reads the `caps` of `hello` and tells the developer
-when the target lacks a command (`speed` is not offered by any target). A
+when the target lacks a command (the speed actions need the `media` token, which carries `speed`). A
 lost link ends or reconnects the session with a message; none of these
 hangs the editor.
 

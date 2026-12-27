@@ -105,9 +105,27 @@ export async function switchModel(client: Client, caps: Capabilities, model: str
   await client.command("config apply");
 }
 
-/** Whether the target can change its speed. None can today. */
+/** Overclock rates and fast forward modes the `speed` command accepts. */
+export const OVERCLOCK_RATES = ["off", "2x", "4x", "8x", "max"];
+export const FASTFWD_MODES = ["off", "2x", "4x", "unlimited"];
+
+/** Whether the target has the `speed` command, which ships in the media group. */
 export function hasSpeed(caps: Capabilities): boolean {
-  return caps.has("speed");
+  return caps.has("media");
+}
+
+/** The speed line: `overclock=N fastfwd=MODE pct=P`. */
+export async function readSpeed(client: Client): Promise<Record<string, string>> {
+  return lines(await client.command("speed"));
+}
+
+/** Set the overclock rate or the fast forward mode of the running machine. */
+export async function setSpeed(client: Client, what: "overclock" | "fastfwd", value: string): Promise<void> {
+  const allowed = what === "overclock" ? OVERCLOCK_RATES : FASTFWD_MODES;
+  if (!allowed.includes(value)) {
+    throw new Error(`${what} takes ${allowed.join(", ")}`);
+  }
+  await client.command(`speed ${what} ${value}`);
 }
 
 /** The kinds of disc image the card and menu accept. */

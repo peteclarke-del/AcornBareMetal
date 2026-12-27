@@ -8,7 +8,7 @@ import { Capabilities, capabilitiesOf } from "../src/caps.js";
 import { Client } from "../src/client.js";
 import {
   MachineStatus, buildSsd, closeMenu, ejectDisc, hasSpeed, insertDisc, isSlow, machineInfo, protectDisc, readStatus, reset,
-  setPaused, statusText, switchModel,
+  setPaused, setSpeed, statusText, switchModel,
 } from "../src/machine.js";
 import { HostServer, SERVER } from "./support.js";
 
@@ -30,8 +30,17 @@ describe("machine status text", () => {
   });
 
   it("offers speed only when the target reports it", () => {
-    assert.equal(hasSpeed(Capabilities.parse("ok caps=debug,speed")), true);
+    assert.equal(hasSpeed(Capabilities.parse("ok caps=debug,media")), true);
     assert.equal(hasSpeed(Capabilities.parse("ok caps=debug,basic")), false);
+  });
+
+  it("sends the speed command and rejects unknown rates", async () => {
+    const sent: string[] = [];
+    const client = { command: async (c: string) => (sent.push(c), "ok") } as unknown as Client;
+    await setSpeed(client, "overclock", "4x");
+    await setSpeed(client, "fastfwd", "unlimited");
+    assert.deepEqual(sent, ["speed overclock 4x", "speed fastfwd unlimited"]);
+    await assert.rejects(setSpeed(client, "overclock", "9x"));
   });
 });
 
