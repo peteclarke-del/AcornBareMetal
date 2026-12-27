@@ -84,6 +84,8 @@ void bbc_machine_set_stick(bbc_machine_t *machine, int port,
  * without one. */
 int bbc_machine_rtc_get(bbc_machine_t *machine, unsigned f[6]);
 int bbc_machine_rtc_set(bbc_machine_t *machine, const unsigned f[6]);
+/* Set the clock from seconds since 1970 (UTC). -1 outside 2000 to 2099. */
+int bbc_machine_rtc_set_unix(bbc_machine_t *machine, uint64_t seconds);
 /* Model the keyboard matrix ghost key: three keys at the corners of a
  * rectangle of the matrix make the fourth read down. Off by default. */
 void bbc_machine_set_key_ghosting(bbc_machine_t *machine, int on);

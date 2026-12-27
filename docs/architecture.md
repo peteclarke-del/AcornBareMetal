@@ -384,8 +384,9 @@ and 12 or 24 hour as register B selects, alarms with `&C0` don't-care bytes,
 the periodic rate from register A, UIP in the 244 us before an update, and the
 register C flags. The divider (register A bits 6:4) must read 010 for it to
 run, and SET holds the update. The clock advances on each register access and
-once per video event, so its IRQ reaches the CPU at field granularity. It
-starts at 2000-01-01 00:00:00 on a new machine. The uPD7002 ADC is at `&FE18-&FE1B` on the Master (not `&FEC0`, which
+once per video event, so its IRQ reaches the CPU at field granularity. A new machine starts at 2000-01-01 00:00:00; the Pi build then sets it
+from the board clock (`bbc_circle_wall_clock`) when that has been set, through
+`acorn_machine_rtc_set_unix`. The uPD7002 ADC is at `&FE18-&FE1B` on the Master (not `&FEC0`, which
 is the BBC B/B+ address). `bbc_adc.c` models the four channels as two
 sticks (`acorn_machine_set_stick`): a write to the control register starts a
 conversion of 4 ms (8-bit) or 10 ms (12-bit; the times are the BBC user

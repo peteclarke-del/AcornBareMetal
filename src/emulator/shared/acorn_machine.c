@@ -552,6 +552,11 @@ int acorn_machine_rtc_set(acorn_machine_t *m, const unsigned f[6])
     return m->kind == ACORN_BBC ? bbc_machine_rtc_set(m->bbc, f) : -1;
 }
 
+int acorn_machine_rtc_set_unix(acorn_machine_t *m, uint64_t seconds)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_rtc_set_unix(m->bbc, seconds) : -1;
+}
+
 bus1m_t *acorn_machine_bus(const acorn_machine_t *m)
 {
     return m->kind == ACORN_BBC ? bbc_machine_bus(m->bbc)

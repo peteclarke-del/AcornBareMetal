@@ -107,6 +107,34 @@ static void test_system_port_b(void)
     bbc_machine_destroy(m);
 }
 
+/* Seconds since 1970 to the clock; the day clamps to the month. */
+static void test_rtc_unix(void)
+{
+    static const struct
+    {
+        uint64_t secs;
+        unsigned f[6];
+    } rows[] = {
+        {946684800u, {2000, 1, 1, 0, 0, 0}},
+        {1709210096u, {2024, 2, 29, 12, 34, 56}},
+        {4102444799u, {2099, 12, 31, 23, 59, 59}},
+    };
+    bbc_machine_t *m = bbc_machine_create();
+    unsigned g[6], f[6] = {2025, 2, 31, 0, 0, 0};
+
+    bbc_machine_set_model(m, BBC_MODEL_MASTER128);
+    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; i++)
+    {
+        CHECK(bbc_machine_rtc_set_unix(m, rows[i].secs) == 0);
+        CHECK(bbc_machine_rtc_get(m, g) == 0 &&
+              memcmp(g, rows[i].f, sizeof g) == 0);
+    }
+    CHECK(bbc_machine_rtc_set_unix(m, 946684799u) == -1);
+    CHECK(bbc_machine_rtc_set(m, f) == 0);
+    CHECK(bbc_machine_rtc_get(m, g) == 0 && g[1] == 2 && g[2] == 28);
+    bbc_machine_destroy(m);
+}
+
 static void key_event(bbc_machine_t *m, int ikn, int down)
 {
     bbc_machine_key(m, ikn, down);
@@ -150,8 +178,8 @@ static void test_keyboard_ca2(void)
 }
 
 /* Three keys at the corners of a rectangle of the matrix make the fourth
- * read as down (MAME has no such model; this follows the physical matrix,
- * where a pressed key joins its row and column wires). SHIFT is separate. */
+ * read as down (no reference emulator is followed: this models the
+ * physical matrix, where a pressed key joins its row and column wires). SHIFT is separate. */
 static void test_ghosting(void)
 {
     bbc_machine_t *m = bbc_machine_create();
@@ -273,7 +301,8 @@ static void test_acia_errors(void)
     }
 
     /* Errors stay with the character until RDR is read; a second frame
-     * with RDR full is an overrun and is lost. */
+     * with RDR full is an overrun and is lost, the first character
+     * staying in RDR (MC6850 datasheet, status register, bit 5). */
     bbc_machine_set_model(m, BBC_MODEL_B);
     m->acia_control = 0x15;
     bbc_acia_receive_frame(m, 0x41, ACIA_ST_PE);
@@ -422,6 +451,7 @@ int main(void)
     test_system_port_b();
     test_rtc();
     test_rtc_api();
+    test_rtc_unix();
     if (failures != 0)
     {
         printf("bbc chip test: %d failure(s)\n", failures);

@@ -2166,6 +2166,8 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
         acorn_machine_destroy(machine);
         return nullptr;
     }
+    /* Before 2000 the board clock was never set: keep the default date. */
+    (void)acorn_machine_rtc_set_unix(machine, bbc_circle_wall_clock());
     return machine;
 }
 

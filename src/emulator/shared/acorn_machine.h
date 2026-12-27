@@ -123,6 +123,8 @@ void acorn_machine_set_stick(acorn_machine_t *machine, int port,
  * for out of range fields when setting. */
 int acorn_machine_rtc_get(acorn_machine_t *machine, unsigned f[6]);
 int acorn_machine_rtc_set(acorn_machine_t *machine, const unsigned f[6]);
+/* The same from seconds since 1970 (UTC), as a host clock reports it. */
+int acorn_machine_rtc_set_unix(acorn_machine_t *machine, uint64_t seconds);
 
 /* Fits the 1 MHz bus. The machine owns it once this returns 0; the
  * Electron does not take one yet and returns -1, leaving it with the caller. */

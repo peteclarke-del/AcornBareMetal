@@ -1,5 +1,6 @@
 #include "bbc_machine_internal.h"
 
+#include <stdint.h>
 #include <string.h>
 
 /* The Master 128's MC146818 real time clock and its battery-backed RAM. */
@@ -64,9 +65,19 @@ void bbc_rtc_set_time(bbc_machine_t *m, unsigned year, unsigned month,
                       unsigned day, unsigned hour, unsigned minute,
                       unsigned second)
 {
+    static const uint8_t mdays[12] = {31, 28, 31, 30, 31, 30,
+                                       31, 31, 30, 31, 30, 31};
+    unsigned limit;
+
     bbc_rtc_run(m);
-    bbc_rtc_clock_set(m->rtc, year % 100u, month < 1u ? 1u : month > 12u ? 12u : month,
-                      day < 1u ? 1u : day > 31u ? 31u : day, hour % 24u,
+    month = month < 1u ? 1u : month > 12u ? 12u : month;
+    limit = mdays[month - 1u];
+    if (month == 2u && year % 4u == 0u)
+    {
+        limit = 29u;
+    }
+    bbc_rtc_clock_set(m->rtc, year % 100u, month,
+                      day < 1u ? 1u : day > limit ? limit : day, hour % 24u,
                       minute % 60u, second % 60u);
     bbc_rtc_clock_start(&m->rtc_clock, m->cycles);
 }
@@ -93,6 +104,27 @@ int bbc_machine_rtc_set(bbc_machine_t *m, const unsigned f[6])
     }
     bbc_rtc_set_time(m, f[0] - 2000u, f[1], f[2], f[3], f[4], f[5]);
     return 0;
+}
+
+int bbc_machine_rtc_set_unix(bbc_machine_t *m, uint64_t seconds)
+{
+    unsigned long long days = seconds / 86400u;
+    unsigned rem = (unsigned)(seconds % 86400u);
+    unsigned long long z = days + 719468u, era = z / 146097u;
+    unsigned doe = (unsigned)(z - era * 146097u);
+    unsigned yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+    unsigned doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
+    unsigned mp = (5u * doy + 2u) / 153u;
+    unsigned f[6];
+
+    /* Civil date from days since 1970 (Hinnant's algorithm). */
+    f[2] = doy - (153u * mp + 2u) / 5u + 1u;
+    f[1] = mp < 10u ? mp + 3u : mp - 9u;
+    f[0] = (unsigned)(yoe + era * 400u) + (f[1] <= 2u ? 1u : 0u);
+    f[3] = rem / 3600u;
+    f[4] = rem / 60u % 60u;
+    f[5] = rem % 60u;
+    return bbc_machine_rtc_set(m, f);
 }
 
 /* Battery-backed configuration bytes of a Master 128 with MOS 3.20. They

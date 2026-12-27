@@ -50,6 +50,11 @@ static uint64_t now_us(void)
 static bbc_logq_t s_console_q;
 static volatile int s_pane_on;
 
+uint64_t bbc_circle_wall_clock(void)
+{
+    return s_pTimer != nullptr ? (uint64_t)s_pTimer->GetUniversalTime() : 0u;
+}
+
 static void write_all_console(const char *text, size_t len)
 {
     if (text == nullptr || len == 0) {
