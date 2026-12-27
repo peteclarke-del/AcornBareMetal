@@ -22,6 +22,16 @@ typedef struct {
     uint8_t line_repeat;
     uint8_t teletext;
     uint8_t pixels[BBC_VIDEO_MAX_WIDTH * BBC_VIDEO_MAX_HEIGHT];
+    /* Change stamps, kept after the pixels so a copy of the header and
+     * picture leaves them out. A render through the cached entry points
+     * advances serial and stamps each row it changed with the new value.
+     * A zeroed frame has every row changed on its first render. */
+    uint32_t serial;
+    uint32_t changed_serial;    /* last serial that changed any row */
+    uint32_t geom_serial;       /* last serial that changed the geometry */
+    uint32_t row_serial[BBC_VIDEO_MAX_HEIGHT];
+    uint64_t row_hash[BBC_VIDEO_MAX_HEIGHT];
+    uint8_t hashed;             /* row_hash describes the pixels */
 } bbc_frame_t;
 
 /* Everything the CRTC, Video ULA and SAA5050 read for one field. */
@@ -50,6 +60,35 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame);
  * the caller then uses bbc_video_render. */
 int bbc_video_render_log(const bbc_vidlog_t *log,
                          const bbc_video_state_t *state, bbc_frame_t *frame);
+
+/* The same as bbc_video_render and bbc_video_render_log, and the frame's
+ * change stamps say which rows differ from the previous picture. */
+void bbc_video_render_cached(const bbc_video_state_t *state,
+                             bbc_frame_t *frame);
+int bbc_video_render_log_cached(const bbc_vidlog_t *log,
+                                const bbc_video_state_t *state,
+                                bbc_frame_t *frame);
+
+/* Stamping for a renderer that diffs the rows itself: begin saves the
+ * geometry and advances the serial, mark_row stamps a changed row, end
+ * stamps every row when the geometry moved from the saved one. */
+typedef struct {
+    uint16_t width;
+    uint16_t height;
+    uint8_t line_repeat;
+    uint8_t teletext;
+} bbc_frame_geom_t;
+
+void bbc_frame_begin(bbc_frame_t *frame, bbc_frame_geom_t *saved);
+void bbc_frame_mark_row(bbc_frame_t *frame, unsigned row);
+void bbc_frame_end(bbc_frame_t *frame, const bbc_frame_geom_t *saved,
+                   int hashed);
+
+/* Whether row, or any row, changed in a render after the one numbered
+ * serial. A reader keeps the serial it last drew and asks with it. */
+int bbc_frame_row_changed_since(const bbc_frame_t *frame, unsigned row,
+                                uint32_t serial);
+int bbc_frame_changed_since(const bbc_frame_t *frame, uint32_t serial);
 
 /* Physical colour to 0xRRGGBB. */
 uint32_t bbc_video_rgb(uint8_t colour);

@@ -730,3 +730,116 @@ int bbc_video_render_log(const bbc_vidlog_t *log,
                                       : y);
     return 1;
 }
+
+void bbc_frame_begin(bbc_frame_t *f, bbc_frame_geom_t *saved)
+{
+    saved->width = f->width;
+    saved->height = f->height;
+    saved->line_repeat = f->line_repeat;
+    saved->teletext = f->teletext;
+    f->serial++;
+}
+
+void bbc_frame_mark_row(bbc_frame_t *f, unsigned row)
+{
+    f->row_serial[row] = f->serial;
+    f->changed_serial = f->serial;
+}
+
+static int geom_moved(const bbc_frame_t *f, const bbc_frame_geom_t *g)
+{
+    return g->width != f->width || g->height != f->height ||
+           g->line_repeat != f->line_repeat || g->teletext != f->teletext;
+}
+
+void bbc_frame_end(bbc_frame_t *f, const bbc_frame_geom_t *saved, int hashed)
+{
+    if (geom_moved(f, saved)) {
+        f->geom_serial = f->serial;
+        for (unsigned y = 0; y < f->height; y++) {
+            bbc_frame_mark_row(f, y);
+        }
+        f->changed_serial = f->serial;
+    }
+    f->hashed = (uint8_t)hashed;
+}
+
+/* FNV-1a over 64 bit words; rows are a multiple of 8 pixels except in odd
+ * geometries, so the tail goes a byte at a time. */
+static uint64_t row_hash(const uint8_t *p, size_t n)
+{
+    uint64_t h = 1469598103934665603ull;
+    size_t i = 0;
+
+    for (; i + 8u <= n; i += 8u) {
+        uint64_t w;
+
+        memcpy(&w, p + i, 8);
+        h = (h ^ w) * 1099511628211ull;
+        h ^= h >> 29;
+    }
+    for (; i < n; i++) {
+        h = (h ^ p[i]) * 1099511628211ull;
+    }
+    return h;
+}
+
+/* Stamp the rows whose pixels differ from the last hashed picture. */
+static void stamp_rows(bbc_frame_t *f, const bbc_frame_geom_t *saved)
+{
+    int same = f->hashed != 0u && !geom_moved(f, saved);
+
+    for (unsigned y = 0; y < f->height; y++) {
+        uint64_t h = row_hash(f->pixels + (size_t)y * f->width, f->width);
+
+        if (!same || h != f->row_hash[y]) {
+            bbc_frame_mark_row(f, y);
+        }
+        f->row_hash[y] = h;
+    }
+    bbc_frame_end(f, saved, 1);
+}
+
+void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
+{
+    bbc_frame_geom_t saved;
+
+    if (state == NULL || frame == NULL) {
+        return;
+    }
+    bbc_frame_begin(frame, &saved);
+    bbc_video_render(state, frame);
+    stamp_rows(frame, &saved);
+}
+
+int bbc_video_render_log_cached(const bbc_vidlog_t *log,
+                                const bbc_video_state_t *state,
+                                bbc_frame_t *frame)
+{
+    bbc_frame_geom_t saved;
+
+    if (frame == NULL) {
+        return 0;
+    }
+    saved.width = frame->width;
+    saved.height = frame->height;
+    saved.line_repeat = frame->line_repeat;
+    saved.teletext = frame->teletext;
+    if (bbc_video_render_log(log, state, frame) == 0) {
+        return 0;
+    }
+    frame->serial++;
+    stamp_rows(frame, &saved);
+    return 1;
+}
+
+int bbc_frame_row_changed_since(const bbc_frame_t *f, unsigned row,
+                                uint32_t serial)
+{
+    return row >= BBC_VIDEO_MAX_HEIGHT || f->row_serial[row] > serial;
+}
+
+int bbc_frame_changed_since(const bbc_frame_t *f, uint32_t serial)
+{
+    return f->changed_serial > serial || f->geom_serial > serial;
+}

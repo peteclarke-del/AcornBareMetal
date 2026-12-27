@@ -2215,7 +2215,7 @@ void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
     /* A frame whose registers changed is drawn from its log; the frame just
      * finished is the one the log holds. */
     log = &machine->vlog[machine->vlog_cur ^ 1u];
-    if (log->count != 0u && bbc_video_render_log(log, &state, frame) != 0)
+    if (log->count != 0u && bbc_video_render_log_cached(log, &state, frame) != 0)
     {
         return;
     }
@@ -2230,7 +2230,7 @@ void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
         state.screen_size_bits = (uint8_t)(log->latch[0] | (log->latch[1] << 1));
         state.ram_high = log->shadow != 0u ? state.ram_shadow : state.ram_low;
     }
-    bbc_video_render(&state, frame);
+    bbc_video_render_cached(&state, frame);
 }
 
 uint32_t bbc_machine_field_count(const bbc_machine_t *machine)

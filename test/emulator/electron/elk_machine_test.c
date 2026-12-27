@@ -325,9 +325,29 @@ static void test_picture_size(void)
     elk_machine_destroy(m);
 }
 
+static void test_render_stamps(void)
+{
+    static bbc_frame_t frame;
+    elk_machine_t *m = elk_machine_create();
+    uint32_t seen;
+
+    elk_machine_render(m, &frame);
+    CHECK(frame.serial == 1u);
+    CHECK(bbc_frame_row_changed_since(&frame, 0, 0));
+    CHECK(bbc_frame_row_changed_since(&frame, 255, 0));
+    seen = frame.serial;
+    elk_machine_render(m, &frame);
+    CHECK(frame.serial == seen + 1u);
+    CHECK(!bbc_frame_changed_since(&frame, seen));
+    CHECK(!bbc_frame_row_changed_since(&frame, 7, seen));
+    CHECK(frame.geom_serial == 1u);
+    elk_machine_destroy(m);
+}
+
 int main(void)
 {
     test_picture_size();
+    test_render_stamps();
     test_sound();
     test_keyboard_read();
     test_rom_paging();

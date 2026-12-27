@@ -277,6 +277,15 @@ text is hidden for 16 fields of 64; b-em uses 32 and 16. The glyph rounding
 was compared by hand with beebjit's smoothed glyphs and no test pins it; the
 glyph sits in columns 1 to 5 of its cell, as in b-em and beebjit.
 
+The machines draw through `bbc_video_render_cached` and
+`bbc_video_render_log_cached`, and the Electron through a row compare. Each
+render advances `bbc_frame_t.serial` and stamps every row whose pixels
+changed with it (`row_serial`), and a change of picture size with
+`geom_serial`. A reader keeps the serial it last drew and asks
+`bbc_frame_row_changed_since` or `bbc_frame_changed_since`, so a field it
+skipped is caught up on its next draw. The stamps sit after the pixels, so a
+copy of the header and picture leaves them out.
+
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:

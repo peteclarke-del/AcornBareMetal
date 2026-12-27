@@ -1143,11 +1143,25 @@ uint32_t elk_machine_field_count(const elk_machine_t *m)
 
 void elk_machine_render(const elk_machine_t *m, bbc_frame_t *frame)
 {
+    bbc_frame_geom_t saved;
+
+    bbc_frame_begin(frame, &saved);
     frame->width = ELK_LINE_PIXELS;
     frame->height = ELK_ACTIVE_LINES;
     frame->line_repeat = 2;
     frame->teletext = 0;
-    memcpy(frame->pixels, m->plane, sizeof(m->plane));
+    for (unsigned y = 0; y < ELK_ACTIVE_LINES; y++)
+    {
+        uint8_t *dst = frame->pixels + (size_t)y * ELK_LINE_PIXELS;
+        const uint8_t *src = m->plane[y];
+
+        if (memcmp(dst, src, ELK_LINE_PIXELS) != 0)
+        {
+            memcpy(dst, src, ELK_LINE_PIXELS);
+            bbc_frame_mark_row(frame, y);
+        }
+    }
+    bbc_frame_end(frame, &saved, 0);
 }
 
 size_t elk_machine_take_audio(elk_machine_t *m, int16_t *out, size_t cap)
