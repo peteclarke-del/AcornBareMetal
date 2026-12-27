@@ -2224,180 +2224,88 @@ simz80_execute(int tube_cycles)
          PC += 2;
          break;
       case 0xA0:         /* LDI */
-         acu = GetBYTE_pp(HL);
-         PutBYTE_pp(DE, acu);
-         acu += hreg(AF);
-         AF = (AF & (uint32_t)~0x3e) | (acu & 8) | (uint32_t)((acu & 2) << 4) |
-            (uint32_t)(((--BC & 0xffff) != 0) << 2);
+      case 0xA8:         /* LDD */
+      case 0xB0:         /* LDIR */
+      case 0xB8:         /* LDDR */
+         adr = (op & 8) ? 0xffffu : 1;
+         temp = GetBYTE(HL);
+         PutBYTE(DE, temp);
+         HL = (HL + adr) & 0xffff;
+         DE = (DE + adr) & 0xffff;
+         BC = (BC - 1) & 0xffff;
+         temp += hreg(AF);
+         AF = (AF & 0xffc1) | (temp & 8) | ((temp & 2) << 4) | (BC ? 4 : 0);
+         if ((op & 0x10) && BC) {
+            PC -= 2;
+            WZ = PC + 1;
+            AF = (AF & ~0x28u) | ((PC >> 8) & 0x28);
+         }
          break;
       case 0xA1:         /* CPI */
+      case 0xA9:         /* CPD */
+      case 0xB1:         /* CPIR */
+      case 0xB9:         /* CPDR */
+         adr = (op & 8) ? 0xffffu : 1;
          acu = hreg(AF);
-         temp = GetBYTE_pp(HL);
-         sum = acu - temp;
-         cbits = acu ^ temp ^ sum;
-         AF = (AF & (uint32_t)~0xfe) | (sum & 0x80) | ((sum & 0xff)?0:1<<6) |
-            (uint32_t)(((sum - ((cbits&16)>>4))&2) << 4) | (cbits & 16) |
-            ((sum - ((cbits >> 4) & 1)) & 8) |
-            ((--BC & 0xffff)?(1<<2):0 ) | 2;
-         if ((sum & 15) == 8 && (cbits & 16) != 0)
-            AF &= (uint32_t)~8;
+         temp = GetBYTE(HL);
+         sum = (acu - temp) & 0xff;
+         cbits = (acu ^ temp ^ sum) & 0x10;
+         HL = (HL + adr) & 0xffff;
+         BC = (BC - 1) & 0xffff;
+         WZ += adr;
+         temp = sum - (cbits >> 4);
+         AF = (AF & 0xff01) | 2 | (sum & 0x80) | (sum ? 0 : 0x40) | cbits |
+            (temp & 8) | ((temp & 2) << 4) | (BC ? 4 : 0);
+         if ((op & 0x10) && BC && sum) {
+            PC -= 2;
+            WZ = PC + 1;
+            AF = (AF & ~0x28u) | ((PC >> 8) & 0x28);
+         }
          break;
       case 0xA2:         /* INI */
-         PutBYTE(HL, Input(BC)); ++HL;
-         Sethreg(BC, hreg(BC) - 1);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, hreg(BC) == 0);
-         temp = hreg(BC);
-         AF = (AF & (uint32_t)~0xff) | (temp & 0xbb) |
-            (uint32_t)(((temp & 0xff) == 0) << 6) |
-            (uint32_t)((temp == 0x7f) << 2);   // Not exact, but close
-         break;
-      case 0xA3:         /* OUTI */
-         Output(BC, GetBYTE(HL)); ++HL;
-         Sethreg(BC, hreg(BC) - 1);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, hreg(BC) == 0);
-         temp = hreg(BC);
-         AF = (AF & (uint32_t)~0xff) | (temp & 0xbb) |
-            (uint32_t)(((temp & 0xff) == 0) << 6) |
-            (uint32_t)((temp == 0x7f) << 2);   // Not exact, but close
-         break;
-      case 0xA8:         /* LDD */
-         acu = GetBYTE_mm(HL);
-         PutBYTE_mm(DE, acu);
-         acu += hreg(AF);
-         AF = (AF & (uint32_t)~0x3e) | (acu & 8) | (uint32_t)((acu & 2) << 4) |
-            (uint32_t)(((--BC & 0xffff) != 0) << 2);
-         break;
-      case 0xA9:         /* CPD */
-         acu = hreg(AF);
-         temp = GetBYTE_mm(HL);
-         sum = acu - temp;
-         cbits = acu ^ temp ^ sum;
-         AF = (AF & (uint32_t)~0xfe) | (sum & 0x80) | ((sum & 0xff)?0:1<< 6) |
-            (uint32_t)(((sum - ((cbits&16)>>4))&2) << 4) | (cbits & 16) |
-            (uint32_t)((sum - ((cbits >> 4) & 1)) & 8) |
-            ((--BC & 0xffff)?(1<<2):0) | 2;
-         if ((sum & 15) == 8 && (cbits & 16) != 0)
-            AF &= (uint32_t)~8;
-         break;
       case 0xAA:         /* IND */
-         PutBYTE(HL, Input(BC)); --HL;
-         Sethreg(BC, hreg(BC) - 1);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, lreg(BC) == 0);
-         temp = hreg(BC);
-         AF = (AF & (uint32_t)~0xff) | (temp & 0xbb) |
-            (uint32_t)(((temp & 0xff) == 0) << 6) |
-            (uint32_t)((temp == 0x7f) << 2);   // Not exact, but close
-         break;
-      case 0xAB:         /* OUTD */
-         Output(BC, GetBYTE(HL)); --HL;
-         Sethreg(BC, hreg(BC) - 1);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, lreg(BC) == 0);
-         temp = hreg(BC);
-         AF = (AF & (uint32_t)~0xff) | (temp & 0xbb) |
-            (uint32_t)(((temp & 0xff) == 0) << 6) |
-            (uint32_t)((temp == 0x7f) << 2);   // Not exact, but close
-         break;
-      case 0xB0:         /* LDIR */
-         BC &= 0xffff;
-         if (BC == 0) BC |= 0x10000;
-         do {
-            acu = GetBYTE_pp(HL);
-            PutBYTE_pp(DE, acu);
-         } while (--BC);
-         acu += hreg(AF);
-         AF = (AF & (uint32_t)~0x3e) | (acu & 8) | (uint32_t)((acu & 2) << 4);
-         break;
-      case 0xB1:         /* CPIR */
-         acu = hreg(AF);
-         BC &= 0xffff;
-         if (BC == 0) BC |= 0x10000;
-         do {
-            temp = GetBYTE_pp(HL);
-            op = --BC != 0;
-            sum = acu - temp;
-         } while (op && sum != 0);
-         cbits = acu ^ temp ^ sum;
-         AF = (AF & (uint32_t)~0xfe) | (sum & 0x80) | (uint32_t)(!(sum & 0xff) << 6) |
-            (((sum - ((cbits&16)>>4))&2) << 4) |
-            (cbits & 16) | ((sum - ((cbits >> 4) & 1)) & 8) |
-            op << 2 | 2;
-         if ((sum & 15) == 8 && (cbits & 16) != 0)
-            AF &= (uint32_t)~8;
-         break;
       case 0xB2:         /* INIR */
-         temp = hreg(BC);
-         if (temp == 0) temp |= 0x100;
-         do {
-            PutBYTE(HL, Input(BC)); ++HL; BC-=0x100;
-         } while (--temp);
-//         Sethreg(BC, 0);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, 1);
-         AF = (AF & (uint32_t)~0xff) | 0x42;   // Not exact, but close
-         break;
-      case 0xB3:         /* OTIR */
-         temp = hreg(BC);
-         if (temp == 0) temp |= 0x100;
-         do {
-            Output(BC, GetBYTE(HL)); ++HL; BC-=0x100;
-         } while (--temp);
-//         Sethreg(BC, 0);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, 1);
-         AF = (AF & (uint32_t)~0xff) | 0x42;   // Not exact, but close
-         break;
-      case 0xB8:         /* LDDR */
-         BC &= 0xffff;
-         if (BC == 0) BC |= 0x10000;
-         do {
-            acu = GetBYTE_mm(HL);
-            PutBYTE_mm(DE, acu);
-         } while (--BC);
-         acu += hreg(AF);
-         AF = (AF & (uint32_t)~0x3e) | (acu & 8) | (uint32_t)((acu & 2) << 4);
-         break;
-      case 0xB9:         /* CPDR */
-         acu = hreg(AF);
-         BC &= 0xffff;
-         if (BC == 0) BC |= 0x10000;
-         do {
-            temp = GetBYTE_mm(HL);
-            op = --BC != 0;
-            sum = acu - temp;
-         } while (op && sum != 0);
-         cbits = acu ^ temp ^ sum;
-         AF = (AF & (uint32_t)~0xfe) | (sum & 0x80) | (uint32_t)(!(sum & 0xff) << 6) |
-            (((sum - ((cbits&16)>>4))&2) << 4) |
-            (cbits & 16) | ((sum - ((cbits >> 4) & 1)) & 8) |
-            op << 2 | 2;
-         if ((sum & 15) == 8 && (cbits & 16) != 0)
-            AF &= (uint32_t)~8;
-         break;
       case 0xBA:         /* INDR */
-         temp = hreg(BC);
-         if (temp == 0) temp |= 0x100;
-         do {
-            PutBYTE(HL, Input(BC)); --HL; BC-=0x100;
-         } while (--temp);
-//         Sethreg(BC, 0);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, 1);
-         AF = (AF & (uint32_t)~0xff) | 0x42;   // Not exact, but close
-         break;
+         adr = (op & 8) ? 0xffffu : 1;
+         WZ = BC + adr;
+         temp = Input(BC);
+         PutBYTE(HL, temp);
+         BC -= 0x100;
+         HL = (HL + adr) & 0xffff;
+         cbits = temp + ((lreg(BC) + adr) & 0xff);
+         goto blockio;
+      case 0xA3:         /* OUTI */
+      case 0xAB:         /* OUTD */
+      case 0xB3:         /* OTIR */
       case 0xBB:         /* OTDR */
-         temp = hreg(BC);
-         if (temp == 0) temp |= 0x100;
-         do {
-            Output(BC, GetBYTE(HL)); --HL; BC-=0x100;
-         } while (--temp);
-//         Sethreg(BC, 0);
-//         SETFLAG(N, 1);
-//         SETFLAG(Z, 1);
-         AF = (AF & (uint32_t)~0xff) | 0x42;   // Not exact, but close
+         adr = (op & 8) ? 0xffffu : 1;
+         temp = GetBYTE(HL);
+         BC -= 0x100;
+         Output(BC, temp);
+         WZ = BC + adr;
+         HL = (HL + adr) & 0xffff;
+         cbits = temp + lreg(HL);
+      blockio:
+         sum = hreg(BC);
+         AF = (AF & 0xff00) | (sum & 0xa8) | (sum ? 0 : 0x40) | ((temp & 0x80) >> 6) |
+            (cbits > 0xff ? 0x11 : 0) | partab[(cbits & 7) ^ sum];
+         if ((op & 0x10) && sum) {
+            PC -= 2;
+            WZ = PC + 1;
+            AF = (AF & ~0x28u) | ((PC >> 8) & 0x28);
+            if (AF & 1) {
+               if (temp & 0x80) {
+                  AF ^= partab[(sum - 1) & 7] ^ 4;
+                  temp = (sum & 0xf) == 0;
+               } else {
+                  AF ^= partab[(sum + 1) & 7] ^ 4;
+                  temp = (sum & 0xf) == 0xf;
+               }
+               AF = (AF & ~0x10u) | (temp ? 0x10 : 0);
+            } else {
+               AF ^= partab[sum & 7] ^ 4;
+            }
+         }
          break;
       default: break;      /* two-byte no-operation */
       }
