@@ -108,6 +108,22 @@ BASIC_LOOP_PROGRAM = """\
 RUN
 """
 
+# No PRINT, so nearly every instruction is the statement loop.
+BASIC_DENSE_PROGRAM = """\
+10 REPEAT
+20 A%=A%+1:B%=B%+A%:C%=C%+B%:D%=D%+1
+30 UNTIL FALSE
+RUN
+"""
+
+# A step over a line that calls a PROC, as the extension builds it, and that
+# never holds here: the line is outside the program and no stack test passes.
+STEP_CONDITION = ("(@0C<0x01||@0C>0x01||(@0C==0x01&&@0B<0x00)||"
+                  "(@0C==0x01&&@0B>0x00))&&(@25<0x00||(@25==0x00&&"
+                  "((S==0xF0&&@1fc==0x01&&@1fd==0x02&&@1fe==0x03)||"
+                  "(@05>0xFF||(@05==0xFF&&@04>0xFF)))))")
+LINE_CONDITION = "@0A==4&&@0B==0x20&&@0C==0x0F"
+
 SOUND_PROGRAM = """\
 10 ENVELOPE 1,1,2,-2,2,4,4,4,100,-1,-1,-1,126,100
 20 ENVELOPE 2,129,0,0,0,0,0,0,126,-1,0,-1,126,60
@@ -186,8 +202,12 @@ TRANSFER_MARGIN = 5.0
 # Allowed growth of a run with the status bar over the same run without it,
 # in percent. Measured growth is 0.07 % idle and 1.6 % while a disc loads;
 # each margin is under twice that, so a doubled cost fails.
-BAR_MARGINS = {"basic4-bp": ARMED_MARGIN, "mode7-bar-on": 0.5, "disc-bar-on": 2.5,
+BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 2.5,
                "disc-bar-activity": 2.5}
+# Runs judged against the same program without the debugger armed.
+ARMED_PAIRS = {"basic4-bp": "basic4-loop", "basic4-step": "basic4-loop",
+               "basic4-dense-bp": "basic4-dense",
+               "basic4-dense-step": "basic4-dense"}
 
 SCENARIOS = [
     Scenario("mode7-idle", "Model B at the MODE 7 BASIC prompt", warm=150,
@@ -215,6 +235,22 @@ SCENARIOS = [
              "logged in and a line breakpoint on a line that never runs",
              BASIC_LOOP_PROGRAM, machine="master128",
              settings=CONTROL_SETTINGS, client="basicbp"),
+    Scenario("basic4-step", "Master 128 running a BASIC loop with a client "
+             "logged in and a step over armed that never ends",
+             BASIC_LOOP_PROGRAM, machine="master128",
+             settings=CONTROL_SETTINGS, client="basicstep"),
+    Scenario("basic4-dense", "Master 128 running a BASIC loop of arithmetic "
+             "statements with a client logged in and idle",
+             BASIC_DENSE_PROGRAM, machine="master128",
+             settings=CONTROL_SETTINGS, client="idle"),
+    Scenario("basic4-dense-bp", "the arithmetic loop with a line breakpoint "
+             "on a line that never runs", BASIC_DENSE_PROGRAM,
+             machine="master128", settings=CONTROL_SETTINGS,
+             client="basicbp"),
+    Scenario("basic4-dense-step", "the arithmetic loop with a step over "
+             "armed that never ends", BASIC_DENSE_PROGRAM,
+             machine="master128", settings=CONTROL_SETTINGS,
+             client="basicstep"),
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
              moving=False, settings=CONTROL_SETTINGS, client="get"),
@@ -490,25 +526,26 @@ class Client:
                 if not ctl.ask(line).startswith("ok"):
                     self.error = f"{line} refused"
         if self.mode == "basicbp":
-            self.arm_basic_line(ctl)
+            self.arm_basic_line(ctl, LINE_CONDITION)
+        if self.mode == "basicstep":
+            self.arm_basic_line(ctl, STEP_CONDITION)
         self.ctl = ctl
         if self.mode == "get":
             self.thread = threading.Thread(target=self.read_loop, daemon=True)
             self.thread.start()
         return True
 
-    def arm_basic_line(self, ctl) -> None:
-        """A line breakpoint as the VS Code extension sets it: a conditional
-        breakpoint in the BASIC IV statement loop, on a line that is not in
-        the program, so the condition is tested at every statement."""
+    def arm_basic_line(self, ctl, condition: str) -> None:
+        """A line breakpoint or step as the VS Code extension sets it: a
+        conditional breakpoint in the BASIC IV statement loop whose condition
+        is never true, so it is tested at every statement."""
         for bank in range(15, -1, -1):
             reply = ctl.ask(f"find @{bank}:8000 16384 {BASIC_IV_LOOP}")
             hit = re.match(r"ok \d+\s+(\S+)", reply)
             if hit:
                 offset = int(hit.group(1), 16) + 2
                 address = 0x8000 + offset if offset < 0x4000 else offset
-                line = (f"bp add {address:04X} bank={bank} "
-                        "if @0A==4&&@0B==0x20&&@0C==0x0F")
+                line = f"bp add {address:04X} bank={bank} if {condition}"
                 if not ctl.ask(line).startswith("ok"):
                     self.error = f"{line} refused"
                 return
@@ -804,12 +841,12 @@ def main(argv: list[str] | None = None) -> int:
                 f"{name}: average {r['average']:,} is "
                 f"{(r['average'] / plain['average'] - 1) * 100:.1f}% over "
                 f"mode7-idle {plain['average']:,} (margin {margin:g}%)")
-    for name, plain_name in (("basic4-bp", "basic4-loop"),
+    for name, plain_name in (*ARMED_PAIRS.items(),
                              ("mode7-bar-on", "mode7-idle"),
                              ("disc-bar-on", "disc-load"),
                              ("disc-bar-activity", "disc-load")):
         r, ref = results.get(name), results.get(plain_name)
-        margin = BAR_MARGINS[name]
+        margin = BAR_MARGINS.get(name, ARMED_MARGIN)
         if r and ref and r["average"] > ref["average"] * (1 + margin / 100):
             problems.append(
                 f"{name}: average {r['average']:,} is "

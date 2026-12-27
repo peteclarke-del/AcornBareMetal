@@ -158,9 +158,9 @@ health summary and the kernel's build id. Two clients use it:
 
 - `tools/acorn_remote.py`, a command line client built on `tools/acorn_ctl.py`;
 - the VS Code extension in `tools/vscode-debug`: a debugger with breakpoints,
-  logpoints, data watchpoints, BBC BASIC line breakpoints, line
-  stepping and variables, 6502 stepping, registers, BeebAsm and ld65 symbols and a `launch` that sends a
-  build and runs it, plus a live screen panel, trace and hardware views,
+  logpoints, data watchpoints, BBC BASIC line breakpoints, line stepping
+  and variables, 6502 stepping, registers, BeebAsm and ld65 symbols and a
+  `launch` that sends a build and runs it, plus a live screen panel, trace and hardware views,
   machine and disc control, and three examples.
 
 A development card, built with `make_card.py --control-password-file FILE

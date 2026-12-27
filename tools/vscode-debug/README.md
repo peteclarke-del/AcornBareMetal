@@ -218,13 +218,19 @@ Limits: a breakpoint stops at the first statement of a line, not at the
 statements after a `:`; a `FOR` line stops once, not on each pass round the
 loop; the breakpoint cannot have a condition (the condition language knows
 the machine's registers and memory, not BASIC variables), but hit counts work.
-BASIC I to IV are supported, including the Master's BASIC. BASIC IV's
+BASIC I to IV are supported, including the Master's BASIC. The tests run
+against the real BASIC II, BASIC IV and BASIC48 ROMs on a Model B; the Master
+128 system image is checked only for the statement loop signature, as the host
+server cannot run it. Electron BASIC (BASIC II) has the same statement loop as
+the Model B's but is not tested on an Electron. BASIC IV's
 statement loop is entered at two points; the breakpoint sits on the one every
 route passes, so GOTO, GOSUB, RETURN, ON, IF THEN line, PROC, FN and falling
 through to the next line all stop. While a line breakpoint is set the machine
 checks it at every BASIC statement, which costs about 6% more emulation work
-than the same program without it (`basic4-bp` in `make qemu-perf`). A step
-costs the same while it runs.
+than the same program without it (`basic4-bp`, and `basic4-dense-bp` on a loop
+of arithmetic with no PRINT, in `make qemu-perf`: 6.1% and 6.2%). A step in
+progress costs the same, 6.0% and 6.6% (`basic4-step`, `basic4-dense-step`),
+because the cost is the checked run loop and not the condition.
 
 ### Stepping BASIC
 

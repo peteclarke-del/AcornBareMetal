@@ -344,7 +344,8 @@ port itself is a few scheduler tasks that sleep until a client sends
 something. `make qemu-perf` measures a logged-in idle client (no cost),
 armed breakpoints and watchpoints (about 5%), a BASIC line breakpoint
 (`basic4-bp`: a conditional breakpoint in the BASIC statement loop, tested at
-every statement, 6% over the same program without it) and a looping `get` of
+every statement, and a step condition armed in the same place, each 6 to 7%
+over the same program without it) and a looping `get` of
 a large file (about 2% on average).
 
 A screen view takes `screen shot frame png` between fields, so the capture is
