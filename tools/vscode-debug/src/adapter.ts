@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import {
   ContinuedEvent,
   OutputEvent,
@@ -13,6 +14,7 @@ import {
 } from "@vscode/debugadapter";
 import { DebugProtocol } from "@vscode/debugprotocol";
 
+import { Dispatch, ProgramLine, findDispatch, isBasicSource, lineAt, lineCondition, lineNumberOf, readProgram } from "./basicdebug.js";
 import { BasicVariable, readBasicVariables } from "./basicvars.js";
 import { Capabilities } from "./caps.js";
 import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
@@ -585,6 +587,11 @@ export class AcornSession extends DebugSession {
     try {
       const path = args.source.path ?? "";
       await this.deleteAll(this.sourceBreakpoints.get(path) ?? []);
+      if (isBasicSource(path)) {
+        response.body = { breakpoints: await this.setBasicBreakpoints(path, args) };
+        this.sendResponse(response);
+        return;
+      }
       const ids: number[] = [];
       const breakpoints: DebugProtocol.Breakpoint[] = [];
       for (const bp of args.breakpoints ?? []) {
@@ -616,6 +623,81 @@ export class AcornSession extends DebugSession {
     } catch (error) {
       this.fail(response, error);
     }
+  }
+
+  /** The BASIC program in the debugged file: dispatch address, lines in memory, source map. */
+  private basic: { dispatch: Dispatch; path: string; sourceLine: Map<number, number>; lines: ProgramLine[] } | undefined;
+
+  /**
+   * Line breakpoints in a BASIC listing: each source line starting with a
+   * line number that is in the program in memory becomes a conditional
+   * breakpoint in the interpreter's dispatch loop.
+   */
+  private async setBasicBreakpoints(
+    path: string,
+    args: DebugProtocol.SetBreakpointsArguments,
+  ): Promise<DebugProtocol.Breakpoint[]> {
+    const wanted = args.breakpoints ?? [];
+    const sourceLine = new Map<number, number>();
+    let text = "";
+    try {
+      text = fs.readFileSync(path, "latin1");
+    } catch {
+      // Unsaved file: the editor's line numbers are all we have.
+    }
+    text.split(/\r?\n/).forEach((l, i) => {
+      const n = lineNumberOf(l);
+      if (n !== undefined) {
+        sourceLine.set(n, i + 1);
+      }
+    });
+    const none = (message: string): DebugProtocol.Breakpoint[] =>
+      wanted.map((bp) => ({ verified: false, line: bp.line, message }));
+    if (wanted.length === 0) {
+      this.sourceBreakpoints.set(path, []);
+      return [];
+    }
+    let dispatch: Dispatch | undefined;
+    try {
+      dispatch = this.basic?.dispatch ?? (await findDispatch(this.client));
+    } catch (error) {
+      return none((error as Error).message);
+    }
+    if (!dispatch) {
+      return none("no BBC BASIC ROM found in the machine, so BASIC lines cannot be stopped at");
+    }
+    const lines = await readProgram(this.client, (a, n) => this.readBytes(a, n));
+    this.basic = { dispatch, path, sourceLine, lines };
+    const numbers = new Map(lines.map((l) => [l.number, l]));
+    const ids: number[] = [];
+    const out: DebugProtocol.Breakpoint[] = [];
+    for (const bp of wanted) {
+      const row = text.split(/\r?\n/)[bp.line - 1] ?? "";
+      const number = lineNumberOf(row);
+      const line = number === undefined ? undefined : numbers.get(number);
+      if (number === undefined) {
+        out.push({ verified: false, line: bp.line, message: "this line has no BASIC line number" });
+      } else if (!line) {
+        out.push({
+          verified: false,
+          line: bp.line,
+          message: `line ${number} is not in the program in the machine: send the program first`,
+        });
+      } else if (bp.condition) {
+        out.push({ verified: false, line: bp.line, message: "BASIC line breakpoints take no condition" });
+      } else {
+        const hits = /^\s*(\d+)\s*$/.exec(bp.hitCondition ?? "");
+        const ignore = hits ? ` ignore=${Math.max(parseInt(hits[1], 10) - 1, 0)}` : "";
+        const command = `bp add ${hex(dispatch.address, 4)} bank=${dispatch.bank}${ignore} if ${lineCondition(line)}`;
+        const id = parseInt(fields(await this.client.command(command)).id, 10);
+        this.specs.set(id, { kind: "bp", addr: dispatch.address, line: command });
+        this.dapIds.set(id, this.nextBreakpointId++);
+        ids.push(id);
+        out.push({ id: this.dapIds.get(id), verified: true, line: bp.line });
+      }
+    }
+    this.sourceBreakpoints.set(path, ids);
+    return out;
   }
 
   protected async setFunctionBreakPointsRequest(
@@ -706,6 +788,21 @@ export class AcornSession extends DebugSession {
       : `${near.label.name}+${near.offset}`;
   }
 
+  /** The BASIC line a stop at the interpreter's dispatch loop is about to run. */
+  private async basicFrame(pc: number): Promise<StackFrame | undefined> {
+    const b = this.basic;
+    if (!b || pc !== b.dispatch.address) {
+      return undefined;
+    }
+    const pointer = (await this.readBytes(0x0b, 2)).readUInt16LE(0);
+    const line = lineAt(b.lines, pointer) ?? lineAt(await readProgram(this.client, (a, n) => this.readBytes(a, n)), pointer);
+    if (!line) {
+      return undefined;
+    }
+    const source = new Source(b.path.split("/").pop() ?? b.path, b.path);
+    return new StackFrame(0, `BASIC line ${line.number}`, source, b.sourceLine.get(line.number) ?? 0, 0);
+  }
+
   private makeFrame(id: number, pc: number, hint?: string): StackFrame {
     const line = this.symbols.lineForAddress(pc);
     const source = line
@@ -741,6 +838,11 @@ export class AcornSession extends DebugSession {
     try {
       const regs = await this.registers();
       const frames = [this.makeFrame(0, regs.pc)];
+      const basicFrame = await this.basicFrame(regs.pc).catch(() => undefined);
+      if (basicFrame) {
+        frames.unshift(basicFrame);
+        frames.forEach((f, i) => (f.id = i));
+      }
       const top = regs.s + 1;
       const length = Math.min(0x100 - top, 128);
       if (length >= 2) {

@@ -148,6 +148,27 @@ The layout is the same in BASIC II and BASIC IV, and both are checked against
 the real ROMs. Hovering over a name or typing it in the debug console shows
 its value. Arrays are not expanded, and `FN` calls are not evaluated.
 
+### BASIC line breakpoints
+
+Click in the gutter of a numbered line of a `.bas` or `.bbc` file. The control
+port has no per-line hook in the interpreter, so a line breakpoint is an
+ordinary breakpoint in the BASIC ROM's statement loop, found at attach by its
+bytes in the sideways ROMs, with a condition that the program pointer is at
+the start of the line. The program must already be in the machine (send it
+first), and the line must start with its line number; a breakpoint on any
+other line, or on a line missing from the machine, is shown unverified with the
+reason. The stop shows a "BASIC line N" frame on top, mapped to the editor line.
+
+Limits: a breakpoint stops at the first statement of a line, not at the
+statements after a `:`; a `FOR` line stops once, not on each pass round the
+loop; the breakpoint cannot have a condition (the condition language knows
+the machine's registers and memory, not BASIC variables), but hit counts work.
+BASIC I, II and III are supported. BASIC IV and the Master's BASIC reach the
+first statement of a line by a second route, so their line breakpoints are
+refused with that reason; a `basic bp` command in the control port, with
+the interpreter's own line number as the match, is what would be needed. While
+a line breakpoint is set the machine checks it at every BASIC statement.
+
 ## Commands
 
 All commands connect to the host in the `acornPi.host` and `acornPi.port`

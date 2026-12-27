@@ -251,3 +251,10 @@ export async function showMode0(client: import("../src/client.js").Client): Prom
   await client.command("resume");
   await new Promise((r) => setTimeout(r, 200));
 }
+
+/** Type one line at BASIC's prompt and wait until the machine has taken it. */
+export async function enterBasic(client: import("../src/client.js").Client, line: string): Promise<void> {
+  await client.command(`basic line ${JSON.stringify(line)}`);
+  await client.command("wait idle 10000", 15000);
+  await new Promise((r) => setTimeout(r, 500));
+}

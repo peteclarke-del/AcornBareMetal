@@ -44,6 +44,9 @@
       },
       {
         "language": "6502"
+      },
+      {
+        "language": "bbcbasic"
       }
     ],
     "debuggers": [
@@ -55,7 +58,8 @@
         "languages": [
           "asm",
           "ca65",
-          "6502"
+          "6502",
+          "bbcbasic"
         ],
         "configurationAttributes": {
           "attach": {

@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 
 import { readBasicVariables } from "../src/basicvars.js";
 import { Client } from "../src/client.js";
-import { HostServer, asset, SERVER } from "./support.js";
+import { HostServer, asset, enterBasic, SERVER } from "./support.js";
 import * as fs from "node:fs";
 
 const os = asset("modelb_mos_rom");
@@ -28,16 +28,10 @@ for (const [label, rom] of roms) {
       server.stop();
     });
 
-    async function enter(line: string): Promise<void> {
-      await client.command(`basic line ${JSON.stringify(line)}`);
-      await client.command("wait idle 10000", 15000);
-      await new Promise((r) => setTimeout(r, 500));
-    }
-
     it("reads what the program set", async () => {
-      await enter("10 DEF PROCx:ENDPROC");
-      await enter("11 DEF FNy=1");
-      await enter("RUN");
+      await enterBasic(client, "10 DEF PROCx:ENDPROC");
+      await enterBasic(client, "11 DEF FNy=1");
+      await enterBasic(client, "RUN");
       for (const line of [
         "A%=1234",
         "ALPHA%=9",
@@ -47,7 +41,7 @@ for (const [label, rom] of roms) {
         "Q(2)=7.5",
         "P=FNy:PROCx",
       ]) {
-        await enter(line);
+        await enterBasic(client, line);
       }
       await client.command("pause");
       await client.command("wait 500");
