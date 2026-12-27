@@ -50,8 +50,10 @@ def start_machine(run: Run, machine: str) -> None:
     """Switch to a machine and wait for BASIC's prompt."""
     if run.ctl.config_get("machine") != machine:
         run.setting("machine", machine)
-        run.ctl.config_apply()
+    # Applying builds the machine again, so an earlier case's screen is gone.
+    run.ctl.config_apply()
     run.ctl.wait_text("BASIC", PROMPT_MS)
+    run.ctl.wait_text(">", PROMPT_MS)
     run.ctl.wait_idle(2000)
 
 
@@ -108,7 +110,10 @@ def steady(run: Run) -> None:
     for key in ("resyncs", "underruns", "fields"):
         if key not in first:
             raise SkipCase(f"health has no {key}")
-    for h in run.ctl.health_windows(STEADY_SECONDS):
+    for i, h in enumerate(run.ctl.health_windows(STEADY_SECONDS + 5)):
+        if i == 0:
+            # The window open at the start may hold the last case's switch.
+            continue
         run.expect(int(h["fields"]) >= STEADY_FIELDS_PER_5S,
                    f"only {h['fields']} fields in 5 s")
         run.expect(int(h["resyncs"]) == 0, f"resyncs {h['resyncs']}")

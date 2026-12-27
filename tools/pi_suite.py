@@ -53,6 +53,17 @@ class Run:
             self.saved[key] = self.ctl.config_get(key)
         self.ctl.config_set(key, value)
 
+    def restore(self, key: str, value: str) -> None:
+        """Put a setting back. One that read empty was at its default, which
+        a switch takes as off and a path takes as empty."""
+        if value:
+            self.ctl.config_set(key, value)
+            return
+        try:
+            self.ctl.config_set(key, "off")
+        except acorn_ctl.CtlError:
+            self.ctl.config_set(key, "")
+
     def send(self, name: str, data: bytes) -> str:
         """Put a file under the test folder; returns its card path."""
         path = f"{TEST_DIR}/{name}"
@@ -100,7 +111,7 @@ class Run:
             problems.append(f"rmdir {TEST_DIR}: {error}")
         for key, value in self.saved.items():
             try:
-                self.ctl.config_set(key, value)
+                self.restore(key, value)
             except (acorn_ctl.CtlError, OSError) as error:
                 problems.append(f"restore {key}: {error}")
         if self.saved:

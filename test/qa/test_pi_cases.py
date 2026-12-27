@@ -153,7 +153,7 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(self.outcome(pi_cases.disc_cat, board), "SKIP")
 
     def steady_outcome(self, board: FakeBoard) -> str:
-        ticks = itertools.chain([0.0, 0.0, 1.0], itertools.repeat(100.0))
+        ticks = itertools.chain([0.0, 0.0, 1.0, 2.0], itertools.repeat(100.0))
         with mock.patch.object(acorn_ctl.time, "sleep"), \
                 mock.patch.object(acorn_ctl.time, "monotonic",
                                   lambda: next(ticks)):
