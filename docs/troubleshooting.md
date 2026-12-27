@@ -38,7 +38,7 @@ list shows the line number and the line.
 | --- | --- |
 | System ROM not found | The file named for the machine is not on the card. Copy it there, or choose another in the menu under ROMs. Without one the machine cannot start. |
 | System ROM is the wrong size | The size found is shown. Use a whole image: 16 KB or 32 KB for the Model B, B+ and Electron, 128 KB for the Master 128. |
-| System ROM is not an operating system image | The file is a language or filing system ROM, or damaged. |
+| System ROM is not an operating system image | A 32 KB or 128 KB file has no reset vector in its top 16 KB, so it is a language or filing system ROM, or damaged. |
 | ROM not found; its slot is empty | A sideways ROM or cartridge named in the settings is missing. Copy it, or take it out of the ROM list. |
 | ROM is the wrong size; its slot is empty | A sideways ROM is 8 KB or 16 KB, a cartridge ROM 16 KB or 32 KB. |
 | ROM not loaded | The slot is taken by a cartridge, is RAM on the fitted board, or no slot is free. The reason follows. |
@@ -47,6 +47,12 @@ list shows the line number and the line.
 | Add-on not fitted | The board or machine cannot hold it, or the bus is full. The reason follows. |
 | Not enough memory for an add-on | Turn off other add-ons or lower the RAM or JIM RAM size. |
 | Not enough memory to create the machine | As above, then apply again from the menu. |
+
+## The card
+
+| Message | Cause and fix |
+| --- | --- |
+| The SD card could not be read | The card is not seated, is damaged, or does not hold a FAT32 or FAT16 boot partition first. Write it again with the card builder. |
 
 ## Disc, MMC and tape images
 
@@ -62,6 +68,8 @@ list shows the line number and the line.
 | --- | --- |
 | No keyboard attached | Shown once the network has an address, with the remote display address. Plug in a USB keyboard, or use the remote display. |
 | Remote display has no password | Anyone on the network can view and type. Set `remote_password` in acorn.ini. |
+| Remote display not available | The port could not be opened or the Wi-Fi supplicant failed. The reason follows. Check the cable or the Wi-Fi settings and restart. |
+| Control port not available | The port could not be opened. Check the network and restart. |
 | Control port has no password | Anyone on the network has full access. Set `control_password` in acorn.ini. |
 
 Network start-up messages (no link, waiting for an address, Wi-Fi without

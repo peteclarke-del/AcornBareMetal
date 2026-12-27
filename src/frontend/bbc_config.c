@@ -1727,6 +1727,21 @@ static void note_size(const bbc_config_io_t *io, bbc_prob_code_t code,
     note_detail(io, code, fmt, path, found);
 }
 
+/* A system ROM the machine refused: a size it cannot take, or a whole image
+ * whose reset vector is not in the top 16 KB. */
+static void note_system_refused(const bbc_config_io_t *io, const char *path,
+                                size_t size)
+{
+    if (size == 16384u || size == 32768u || size == 131072u)
+    {
+        note_detail(io, BBC_PROB_ROM_SYSTEM_BAD, "%s is not a system ROM", path,
+                    "no reset vector in the top 16 KB");
+        return;
+    }
+    note_size(io, BBC_PROB_ROM_SYSTEM_SIZE, "%s is not a system ROM", path,
+              size);
+}
+
 /* An 8 KB ROM appears twice in its 16 KB slot, as on the real board. */
 static int load_slot(bbc_machine_t *machine, int slot, uint8_t *data,
                      size_t size)
@@ -2332,8 +2347,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
     free(data);
     if (!ok)
     {
-        note_size(io, BBC_PROB_ROM_SYSTEM_SIZE, "%s is not a system ROM", m->system_rom,
-                  size);
+        note_system_refused(io, m->system_rom, size);
         return -1;
     }
     bbc_machine_set_ram_kb(machine, m->ram_kb);

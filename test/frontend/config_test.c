@@ -276,6 +276,7 @@ static const fake_file_t k_files[] = {
     {"roms/OS12.ROM", 16384, 0xC0},
     {"roms/BASIC2.ROM", 16384, 0x42},
     {"half.rom", 8192, 0x88},
+    {"bad32.rom", 32768, 0x42},
     {"roms/BPOS2.ROM", 32768, 0xB0},
     {"roms/DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
@@ -393,6 +394,11 @@ static void test_build_reports(void)
     CHECK(r.n == 1 && r.code[0] == BBC_PROB_ROM_SYSTEM_SIZE &&
           strcmp(r.file[0], "half.rom") == 0 &&
           strncmp(r.detail[0], "found ", 6) == 0);
+    r.n = 0;
+    strcpy(c.model[BBC_MODEL_MASTER128].system_rom, "bad32.rom");
+    CHECK(bbc_config_build(&c, m, &io) == -1);
+    CHECK(r.n == 1 && r.code[0] == BBC_PROB_ROM_SYSTEM_BAD &&
+          strcmp(r.file[0], "bad32.rom") == 0);
     bbc_machine_destroy(m);
 }
 
