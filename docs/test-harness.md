@@ -484,6 +484,7 @@ Step types:
 | Step | Effect |
 | --- | --- |
 | `reset cold`, `reset break`, `reset warm` | Apply the named reset |
+| `boot`, `boot_refused` | BREAK with SHIFT held until the filing system has started on the disc, as SHIFT+BREAK boots a disc on the real machines; the Master and B+ also hold `D` or `A` to select DFS or ADFS, and the Electron holds `D` for a DFS image. `boot` fails if the request is refused (no disc in drive 0, or boot option 0); `boot_refused` passes only if it is |
 | `run_fields N` | Advance N emulated fields headlessly |
 | `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout |
 | `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |

@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "acorn_space.h"
+#include "acorn_boot.h"
 #include "acorn_status.h"
 #include "bbc_machine.h"
 #include "bbc_video.h"
@@ -32,6 +33,9 @@ typedef struct
     bbc_machine_t *bbc;
     elk_machine_t *elk;
     uint64_t field_left; /* BBC: cycles left of a field the debugger stopped */
+    acorn_boot_t boot;
+    int boot_key; /* the filing system key held with SHIFT, or -1 */
+    uint32_t boot_fields; /* field count the boot has been stepped to */
 } acorn_machine_t;
 
 /* Machine key number that asks for a BREAK instead of a matrix key. */
@@ -48,6 +52,14 @@ elk_machine_t *acorn_machine_elk(acorn_machine_t *machine);
 uint32_t acorn_machine_field_cycles(const acorn_machine_t *machine);
 
 void acorn_machine_reset(acorn_machine_t *machine, bbc_machine_reset_t kind);
+/* BREAK with SHIFT held until the filing system has taken the boot, as
+ * SHIFT+BREAK does on the real machines. A key the user holds is left alone.
+ * Returns 0, or a refusal code (acorn_boot_reason) when drive 0 is empty or
+ * its disc has boot option 0; the machine is then left as it was. */
+int acorn_machine_boot(acorn_machine_t *machine);
+int acorn_machine_boot_active(const acorn_machine_t *machine);
+/* Disc controller commands accepted since the last reset. */
+uint32_t acorn_machine_disc_commands(const acorn_machine_t *machine);
 void acorn_machine_run_cycles(acorn_machine_t *machine, uint64_t cycles);
 void acorn_machine_run_field(acorn_machine_t *machine);
 

@@ -1,5 +1,52 @@
 #include "acorn_boot.h"
 
+/* ADFS old-map check byte of a free space sector. */
+static uint8_t map_check(const uint8_t *sector)
+{
+    unsigned total = 255;
+    int i;
+
+    for (i = 254; i >= 0; i--)
+    {
+        if (total > 255u)
+        {
+            total = (total & 0xFFu) + 1u;
+        }
+        total += sector[i];
+    }
+    return (uint8_t)total;
+}
+
+int acorn_boot_option(const uint8_t *data, size_t size, int adfs)
+{
+    if (data == NULL || size < 512u)
+    {
+        return -1;
+    }
+    if (!adfs)
+    {
+        return (data[256 + 6] >> 4) & 3;
+    }
+    if (map_check(data) != data[255] || map_check(data + 256) != data[511])
+    {
+        return -1; /* not an old-map disc */
+    }
+    return data[256 + 0xFD] & 3;
+}
+
+const char *acorn_boot_reason(int code)
+{
+    switch (code)
+    {
+    case ACORN_BOOT_NO_DISC:
+        return "No disc in drive 0";
+    case ACORN_BOOT_NO_OPTION:
+        return "Disc has no boot option: set *OPT 4,n";
+    default:
+        return "";
+    }
+}
+
 int acorn_boot_begin(acorn_boot_t *b, int shift_down, uint32_t commands)
 {
     b->phase = ACORN_BOOT_HOLD;

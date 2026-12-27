@@ -1448,6 +1448,21 @@ static bbc_scenario_exec_result_t run_step(
         }
         return BBC_SCENARIO_EXEC_PASS;
 
+    case BBC_SCENARIO_STEP_BOOT:
+    case BBC_SCENARIO_STEP_BOOT_REFUSED:
+    {
+        int code = acorn_machine_boot(machine);
+
+        if ((code != 0) != (step->kind == BBC_SCENARIO_STEP_BOOT_REFUSED))
+        {
+            (void)bbc_snprintf(detail, detail_cap, "boot %s (%s)",
+                               code != 0 ? "refused" : "not refused",
+                               acorn_boot_reason(code));
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        return BBC_SCENARIO_EXEC_PASS;
+    }
+
     case BBC_SCENARIO_STEP_RUN_FIELDS:
     {
         uint64_t add = (uint64_t)step->count * acorn_machine_field_cycles(machine);

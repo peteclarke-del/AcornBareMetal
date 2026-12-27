@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 
 #include "acorn_boot.h"
 
@@ -97,8 +98,59 @@ static void test_abort(void)
     CHECK(acorn_boot_abort(&b) == 0);
 }
 
+static void test_option(void)
+{
+    static uint8_t img[512 * 4];
+    unsigned i;
+
+    CHECK(acorn_boot_option(NULL, 0, 0) == -1);
+    CHECK(acorn_boot_option(img, 256, 0) == -1);
+    for (i = 0; i < 4; i++)
+    {
+        img[256 + 6] = (uint8_t)(0x03u | (i << 4));
+        CHECK(acorn_boot_option(img, sizeof img, 0) == (int)i);
+    }
+
+    /* Old-map ADFS: the free space sectors carry their check bytes. */
+    memset(img, 0, sizeof img);
+    img[256 + 0xFD] = 2;
+    img[255] = 0;
+    img[511] = 0;
+    CHECK(acorn_boot_option(img, sizeof img, 1) == -1);
+    {
+        unsigned total = 255;
+        int k;
+
+        for (k = 254; k >= 0; k--)
+        {
+            if (total > 255u)
+            {
+                total = (total & 0xFFu) + 1u;
+            }
+            total += img[k];
+        }
+        img[255] = (uint8_t)total;
+        total = 255;
+        for (k = 254; k >= 0; k--)
+        {
+            if (total > 255u)
+            {
+                total = (total & 0xFFu) + 1u;
+            }
+            total += img[256 + k];
+        }
+        img[511] = (uint8_t)total;
+    }
+    CHECK(acorn_boot_option(img, sizeof img, 1) == 2);
+    img[256 + 0xFD] = 1;
+    CHECK(acorn_boot_option(img, sizeof img, 1) == -1);
+    CHECK(acorn_boot_reason(ACORN_BOOT_NO_DISC)[0] != '\0');
+    CHECK(acorn_boot_reason(ACORN_BOOT_NO_OPTION)[0] != '\0');
+}
+
 int main(void)
 {
+    test_option();
     test_release_after_command();
     test_ceiling();
     test_user_shift_is_not_released();

@@ -289,6 +289,24 @@ int bbc_machine_type_text(bbc_machine_t *machine, const char *text)
     return 0;
 }
 
+int bbc_machine_key_number(const char *name)
+{
+    uint8_t ikn;
+
+    return name != NULL && lookup_named_key(name, &ikn) == 0 ? (int)ikn : -1;
+}
+
+int bbc_machine_key_down(const bbc_machine_t *machine, int ikn)
+{
+    return machine != NULL && ikn >= 0 && ikn <= 0x7F &&
+           bbc_key_is_down(machine, ikn);
+}
+
+uint32_t bbc_machine_disc_commands(const bbc_machine_t *machine)
+{
+    return machine == NULL ? 0u : machine->fdc.commands + machine->wdc.commands;
+}
+
 int bbc_machine_keys_pending(const bbc_machine_t *machine)
 {
     if (machine == NULL)

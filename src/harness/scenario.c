@@ -791,6 +791,14 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
                                 sizeof(options) / sizeof(options[0]), "reset",
                                 line, err, errcap);
     }
+    if (strcmp(command, "boot") == 0) {
+        step->kind = BBC_SCENARIO_STEP_BOOT;
+        return require_end(cursor, line, err, errcap);
+    }
+    if (strcmp(command, "boot_refused") == 0) {
+        step->kind = BBC_SCENARIO_STEP_BOOT_REFUSED;
+        return require_end(cursor, line, err, errcap);
+    }
     if (strcmp(command, "run_fields") == 0) {
         step->kind = BBC_SCENARIO_STEP_RUN_FIELDS;
         if (take_uint(&cursor, 4294967295u, &step->count, "field count",

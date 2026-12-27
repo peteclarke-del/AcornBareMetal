@@ -1447,6 +1447,24 @@ int elk_machine_keys_pending(const elk_machine_t *m)
     return m != NULL && keyq_pending(&m->keyq);
 }
 
+int elk_machine_key_number(const char *name)
+{
+    int key = name != NULL ? elk_key_by_name(name) : ELK_KEY_NONE;
+
+    return key >= 0 ? key : -1;
+}
+
+int elk_machine_key_down(const elk_machine_t *m, int key)
+{
+    return m != NULL && key >= 0 && key < ELK_KEY_COUNT &&
+           (m->keys[(unsigned)key >> 2] & (1u << (key & 3))) != 0u;
+}
+
+uint32_t elk_machine_disc_commands(const elk_machine_t *m)
+{
+    return m == NULL ? 0u : m->exp.wdc.commands;
+}
+
 int elk_machine_caps_led(const elk_machine_t *m)
 {
     return m != NULL && m->ula.caps_led != 0;
@@ -1710,6 +1728,18 @@ int elk_machine_insert_disc(elk_machine_t *m, int drive, uint8_t *data,
     }
     return wd1770_insert_layout(&m->exp.wdc, drive, data, size, sides,
                                 layout != BBC_DISC_DFS, writable);
+}
+
+const uint8_t *elk_machine_disc_image(const elk_machine_t *m, int drive,
+                                      size_t *size, int *adfs)
+{
+    if (m == NULL || drive < 0 || drive >= 2)
+    {
+        return NULL;
+    }
+    *adfs = m->exp.wdc.drive[drive].mfm != 0;
+    *size = m->exp.wdc.drive[drive].size;
+    return m->exp.wdc.drive[drive].data;
 }
 
 void elk_machine_eject_disc(elk_machine_t *m, int drive)

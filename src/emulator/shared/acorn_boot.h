@@ -1,6 +1,7 @@
 #ifndef ACORN_BOOT_H
 #define ACORN_BOOT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Holds SHIFT through a BREAK until the filing system has taken the boot.
@@ -31,6 +32,17 @@ typedef struct
     uint16_t fields;
     uint32_t commands; /* controller command count at the request */
 } acorn_boot_t;
+
+/* Why a boot is refused. */
+#define ACORN_BOOT_NO_DISC (-1)
+#define ACORN_BOOT_NO_OPTION (-2)
+
+/* The boot option (0 to 3) in a disc image's catalogue, or -1 when it cannot
+ * be told. adfs selects the ADFS old-map layout; otherwise it is DFS. */
+int acorn_boot_option(const uint8_t *data, size_t size, int adfs);
+
+/* A short sentence for a refusal code. */
+const char *acorn_boot_reason(int code);
 
 /* Start a boot. shift_down says SHIFT was already held by the user, in which
  * case the boot neither presses nor releases it. commands is the controller's

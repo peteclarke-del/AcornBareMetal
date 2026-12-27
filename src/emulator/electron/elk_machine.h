@@ -143,6 +143,12 @@ int elk_machine_key(elk_machine_t *machine, int key, int down);
 int elk_machine_key_named(elk_machine_t *machine, const char *name, int down);
 int elk_machine_type_text(elk_machine_t *machine, const char *text);
 int elk_machine_keys_pending(const elk_machine_t *machine);
+/* The key number for a key name such as "a", or -1. */
+int elk_machine_key_number(const char *name);
+int elk_machine_key_down(const elk_machine_t *machine, int key);
+uint32_t elk_machine_disc_commands(const elk_machine_t *machine);
+const uint8_t *elk_machine_disc_image(const elk_machine_t *machine, int drive,
+                                      size_t *size, int *adfs);
 
 /* Cassette: a tape image (tape_src.h), the motor relay
  * and the output recorded since the last motor-on edge (16 MHz units). */

@@ -117,6 +117,23 @@ int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
                                 layout != BBC_DISC_DFS, writable);
 }
 
+const uint8_t *bbc_machine_disc_image(const bbc_machine_t *machine, int drive,
+                                      size_t *size, int *adfs)
+{
+    if (machine == NULL || drive < 0 || drive >= I8271_DRIVES)
+    {
+        return NULL;
+    }
+    *adfs = machine->model != BBC_MODEL_B && machine->wdc.drive[drive].mfm != 0;
+    if (machine->model == BBC_MODEL_B)
+    {
+        *size = machine->fdc.drive[drive].size;
+        return machine->fdc.drive[drive].data;
+    }
+    *size = machine->wdc.drive[drive].size;
+    return machine->wdc.drive[drive].data;
+}
+
 void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
 {
     if (machine != NULL)

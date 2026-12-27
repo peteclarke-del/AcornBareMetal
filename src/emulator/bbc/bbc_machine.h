@@ -171,6 +171,16 @@ int bbc_machine_key(bbc_machine_t *machine, int ikn, int down);
 int bbc_machine_type_text(bbc_machine_t *machine, const char *text);
 /* 1 while queued key presses and releases are still to be delivered. */
 int bbc_machine_keys_pending(const bbc_machine_t *machine);
+/* Whether the matrix has the key (by internal key number) down now. */
+/* The internal key number for a key name such as "a", or -1. */
+int bbc_machine_key_number(const char *name);
+int bbc_machine_key_down(const bbc_machine_t *machine, int ikn);
+/* Disc controller commands accepted since the last reset. */
+uint32_t bbc_machine_disc_commands(const bbc_machine_t *machine);
+/* The image in a floppy drive, or NULL when it is empty; adfs is set for a
+ * double density (ADFS) image. */
+const uint8_t *bbc_machine_disc_image(const bbc_machine_t *machine, int drive,
+                                      size_t *size, int *adfs);
 
 void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind);
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles);

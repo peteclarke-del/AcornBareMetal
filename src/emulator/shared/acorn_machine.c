@@ -3,6 +3,7 @@
 #include "elk_machine.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #define BBC_ONLY(m, call, fail) \
     ((m)->kind == ACORN_BBC ? (call) : (fail))
@@ -68,8 +69,69 @@ uint32_t acorn_machine_field_cycles(const acorn_machine_t *m)
     return m->kind == ACORN_BBC ? BBC_MACHINE_FIELD_CYCLES : ELK_FIELD_CYCLES;
 }
 
+static int shift_key(const acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC ? 0x00 : ELK_KEY_SHIFT;
+}
+
+static int shift_down(const acorn_machine_t *m)
+{
+    return EITHER(m, bbc_machine_key_down(m->bbc, 0),
+                  elk_machine_key_down(m->elk, ELK_KEY_SHIFT));
+}
+
+/* Ends a boot: lets go of the keys it holds. */
+static void boot_finish(acorn_machine_t *m, int release_shift)
+{
+    if (release_shift)
+    {
+        (void)EITHER(m, bbc_machine_key(m->bbc, 0, 0),
+                     elk_machine_key(m->elk, ELK_KEY_SHIFT, 0));
+    }
+    if (m->boot_key >= 0)
+    {
+        (void)EITHER(m, bbc_machine_key(m->bbc, m->boot_key, 0),
+                     elk_machine_key(m->elk, m->boot_key, 0));
+        m->boot_key = -1;
+    }
+}
+
+/* The key held with SHIFT so the filing system that can read the disc takes
+ * the boot: the Master and B+ choose their filing system from a held key,
+ * and the Electron needs one only for a DFS image (ADFS is its default). */
+static const char *boot_key_name(const acorn_machine_t *m, int adfs)
+{
+    if (m->kind == ACORN_ELECTRON)
+    {
+        return adfs ? NULL : "d";
+    }
+    switch (bbc_machine_model(m->bbc))
+    {
+    case BBC_MODEL_MASTER128:
+    case BBC_MODEL_BPLUS:
+        return adfs ? "a" : "d";
+    default:
+        return NULL;
+    }
+}
+
+uint32_t acorn_machine_disc_commands(const acorn_machine_t *m)
+{
+    return EITHER(m, bbc_machine_disc_commands(m->bbc),
+                  elk_machine_disc_commands(m->elk));
+}
+
+int acorn_machine_boot_active(const acorn_machine_t *m)
+{
+    return acorn_boot_active(&m->boot);
+}
+
 void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
 {
+    if (acorn_boot_active(&m->boot))
+    {
+        boot_finish(m, acorn_boot_abort(&m->boot));
+    }
     m->field_left = 0;
     if (m->kind == ACORN_BBC)
     {
@@ -78,6 +140,71 @@ void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
     else
     {
         elk_machine_reset(m->elk, kind);
+    }
+}
+
+int acorn_machine_boot(acorn_machine_t *m)
+{
+    int held = shift_down(m);
+    size_t size = 0;
+    int adfs = 0;
+    const char *name;
+    const uint8_t *image =
+        EITHER(m, bbc_machine_disc_image(m->bbc, 0, &size, &adfs),
+               elk_machine_disc_image(m->elk, 0, &size, &adfs));
+
+    if (image == NULL)
+    {
+        return ACORN_BOOT_NO_DISC;
+    }
+    if (acorn_boot_option(image, size, adfs) == 0)
+    {
+        return ACORN_BOOT_NO_OPTION;
+    }
+    name = boot_key_name(m, adfs);
+
+    acorn_machine_reset(m, BBC_MACHINE_RESET_BREAK);
+    m->boot_fields = acorn_machine_field_count(m);
+    m->boot_key = -1;
+    if (name != NULL)
+    {
+        m->boot_key = EITHER(m, bbc_machine_key_number(name),
+                             elk_machine_key_number(name));
+    }
+    if (acorn_boot_begin(&m->boot, held, acorn_machine_disc_commands(m)))
+    {
+        (void)EITHER(m, bbc_machine_key(m->bbc, shift_key(m), 1),
+                     elk_machine_key(m->elk, shift_key(m), 1));
+    }
+    if (m->boot_key >= 0)
+    {
+        (void)EITHER(m, bbc_machine_key(m->bbc, m->boot_key, 1),
+                     elk_machine_key(m->elk, m->boot_key, 1));
+    }
+    return 0;
+}
+
+/* Steps the boot once for each field completed since the last call, however
+ * the machine was run. */
+static void boot_poll(acorn_machine_t *m)
+{
+    uint32_t now;
+    int release;
+
+    if (!acorn_boot_active(&m->boot))
+    {
+        return;
+    }
+    now = acorn_machine_field_count(m);
+    while (m->boot_fields != now && acorn_boot_active(&m->boot))
+    {
+        m->boot_fields++;
+        release = acorn_boot_step(&m->boot, acorn_machine_disc_commands(m));
+
+        if (!acorn_boot_active(&m->boot))
+        {
+            boot_finish(m, release);
+        }
     }
 }
 
@@ -91,6 +218,7 @@ void acorn_machine_run_cycles(acorn_machine_t *m, uint64_t cycles)
     {
         elk_machine_run_cycles(m->elk, cycles);
     }
+    boot_poll(m);
 }
 
 void acorn_machine_run_field(acorn_machine_t *m)
@@ -103,6 +231,7 @@ void acorn_machine_run_field(acorn_machine_t *m)
     {
         elk_machine_run_field(m->elk);
     }
+    boot_poll(m);
 }
 
 acorn_debug_t *acorn_machine_debug_enable(acorn_machine_t *m)
@@ -154,11 +283,18 @@ int acorn_machine_run_field_debug(acorn_machine_t *m, acorn_stop_t *stop)
     }
     if (m->kind == ACORN_ELECTRON)
     {
-        return elk_machine_run_field_debug(m->elk, stop);
+        int done = elk_machine_run_field_debug(m->elk, stop);
+
+        if (done != 0)
+        {
+            boot_poll(m);
+        }
+        return done;
     }
     if (d == NULL || (!acorn_debug_armed(d) && m->field_left == 0))
     {
         bbc_machine_run_field(m->bbc);
+        boot_poll(m);
         return 1;
     }
     left = m->field_left != 0 ? m->field_left : BBC_MACHINE_FIELD_CYCLES;
@@ -169,6 +305,7 @@ int acorn_machine_run_field_debug(acorn_machine_t *m, acorn_stop_t *stop)
         return 0;
     }
     m->field_left = 0;
+    boot_poll(m);
     return 1;
 }
 
@@ -210,12 +347,20 @@ size_t acorn_machine_take_audio(acorn_machine_t *m, int16_t *out, size_t cap)
 
 int acorn_machine_key(acorn_machine_t *m, int key, int down)
 {
+    if (down != 0 && key == shift_key(m))
+    {
+        acorn_boot_user_shift(&m->boot);
+    }
     return EITHER(m, bbc_machine_key(m->bbc, key, down),
                   elk_machine_key(m->elk, key, down));
 }
 
 int acorn_machine_key_named(acorn_machine_t *m, const char *name, int down)
 {
+    if (down != 0 && name != NULL && strcmp(name, "shift") == 0)
+    {
+        acorn_boot_user_shift(&m->boot);
+    }
     return EITHER(m, bbc_machine_key_named(m->bbc, name, down),
                   elk_machine_key_named(m->elk, name, down));
 }
