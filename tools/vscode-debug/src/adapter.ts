@@ -612,12 +612,15 @@ export class AcornSession extends DebugSession {
    * Step from a stop at a BASIC line: run to a temporary breakpoint at the
    * dispatch loop whose condition says the step is over.
    */
+  /** Id of the temporary breakpoint of a step in progress. */
+  private stepBreakpoint: number | undefined;
+
   private async basicStep(kind: StepKind): Promise<Stop> {
     const b = this.basic!;
     const peek = (a: number, n: number): Promise<Buffer> => this.readBytes(a, n);
     const state = await readCallState(peek, (await this.registers()).s);
     const pointer = (await this.readBytes(0x0b, 2)).readUInt16LE(0);
-    const line = lineAt(b.lines, pointer);
+    const line = lineAt(b.lines, pointer) ?? lineAt(await readProgram(this.client, (a, n) => this.readBytes(a, n)), pointer);
     if (!line) {
       throw new Error("the machine is not at a line of the program");
     }
@@ -626,10 +629,12 @@ export class AcornSession extends DebugSession {
     }
     const command = `bp add ${hex(b.dispatch.address, 4)} bank=${b.dispatch.bank} if ${stepCondition(kind, line, state)}`;
     const id = parseInt(fields(await this.client.command(command)).id, 10);
+    this.stepBreakpoint = id;
     try {
       const stop = await this.runTo("resume");
       return stop.id === id ? { ...stop, reason: "step", id: undefined } : stop;
     } finally {
+      this.stepBreakpoint = undefined;
       await this.client.command(`bp del ${id}`).catch(() => "");
     }
   }
@@ -1518,6 +1523,10 @@ export class AcornSession extends DebugSession {
         this.functionBreakpoints,
         this.instructionBreakpoints,
       ].flat();
+      if (this.stepBreakpoint !== undefined) {
+        all.push(this.stepBreakpoint);
+        this.stepBreakpoint = undefined;
+      }
       await this.deleteAll(all);
       await Promise.all(
         this.dataBreakpoints.map((id) => this.client.command(`watch del ${id}`)),

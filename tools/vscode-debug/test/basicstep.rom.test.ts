@@ -69,6 +69,12 @@ for (const [label, rom] of ROMS) {
       return frames.map((f: { name: string }) => f.name).filter((n: string) => /^(BASIC|GOSUB|PROC|FN)/.test(n));
     }
 
+    /** Breakpoints armed on the machine, user and temporary. */
+    async function bpCount(): Promise<number> {
+      const list = (await raw.payload("bp list")).toString();
+      return list.split("\n").filter((l) => l.includes("id=")).length;
+    }
+
     async function step(command: "next" | "stepIn" | "stepOut"): Promise<string> {
       await dap.request(command, { threadId: 1 });
       const stop = await dap.event("stopped", 30000);
@@ -122,16 +128,42 @@ for (const [label, rom] of ROMS) {
     it("shows a GOSUB in the call stack and steps out of it", async () => {
       await runTo(100);
       assert.deepEqual((await where()).slice(0, 2), ["BASIC line 100", "GOSUB from line 30"]);
+      const armed = await bpCount();
       const after = await step("stepOut");
-      assert.match(after, /^BASIC line (30|40)$/);
+      assert.equal(after, "BASIC line 40");
+      assert.equal(await bpCount(), armed);
+    });
+
+    it("steps out of an FN and of a nested PROC", async () => {
+      await runTo(120);
+      let armed = await bpCount();
+      assert.equal(await step("stepOut"), "BASIC line 50");
+      assert.equal(await bpCount(), armed);
+      await runTo(150);
+      armed = await bpCount();
+      assert.equal(await step("stepOut"), "BASIC line 90");
+      assert.equal(await bpCount(), armed);
     });
 
     it("refuses to step out at the top level and stays stopped", async () => {
       await runTo(10);
+      const armed = await bpCount();
       await dap.request("stepOut", { threadId: 1 });
       await dap.event("stopped", 30000);
       assert.equal((await where())[0], "BASIC line 10");
+      assert.equal(await bpCount(), armed);
       await dap.request("continue", { threadId: 1 });
+    });
+
+    it("removes a step breakpoint when disconnected mid-step", async () => {
+      await runTo(50);
+      const before = await bpCount();
+      // Stepping over END never reaches another line.
+      await dap.request("next", { threadId: 1 });
+      await new Promise((r) => setTimeout(r, 1500));
+      assert.equal(await bpCount(), before + 1);
+      await dap.request("disconnect", {});
+      assert.equal(await bpCount(), 0);
     });
   });
 }
