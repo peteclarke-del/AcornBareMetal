@@ -14,7 +14,29 @@ export class CtlError extends Error {
   }
 }
 
+export type LinkKind = "refused" | "timeout" | "reset" | "closed" | "auth";
+
+/** The link to the target failed; `kind` says how. */
+export class LinkError extends Error {
+  constructor(
+    readonly kind: LinkKind,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface ClientOptions {
+  /** Give up connecting after this long. */
+  connectTimeoutMs?: number;
+  /** Give up on a reply after this long; the link is then dropped. */
+  commandTimeoutMs?: number;
+  /** Send `ping` after this much silence on an idle link; 0 turns it off. */
+  pingMs?: number;
+}
+
 interface Pending {
+  timer?: NodeJS.Timeout;
   wantData: boolean;
   resolve: (value: string | Buffer) => void;
   reject: (error: Error) => void;
@@ -43,29 +65,71 @@ export class Client extends EventEmitter {
   private queue: Pending[] = [];
   private body: { size: number; pending: Pending } | undefined;
   private closed = false;
+  private pingTimer: NodeJS.Timeout | undefined;
+  private readonly commandTimeoutMs: number;
+  private readonly pingMs: number;
+  readonly where: string;
 
-  private constructor(private readonly socket: net.Socket) {
+  private constructor(
+    private readonly socket: net.Socket,
+    where: string,
+    options: ClientOptions,
+  ) {
     super();
+    this.where = where;
+    this.commandTimeoutMs = options.commandTimeoutMs ?? 10000;
+    this.pingMs = options.pingMs ?? 10000;
     socket.on("data", (chunk) => {
       this.buf = Buffer.concat([this.buf, chunk]);
       this.pump();
     });
-    socket.on("close", () => this.end(new Error("connection closed")));
-    socket.on("error", (error) => this.end(error));
+    socket.on("close", () =>
+      this.end(new LinkError("closed", `${where} closed the connection`)),
+    );
+    socket.on("error", (error: NodeJS.ErrnoException) =>
+      this.end(
+        new LinkError(
+          error.code === "ECONNREFUSED" ? "refused" : "reset",
+          `${where}: ${error.message}`,
+        ),
+      ),
+    );
+    this.armPing();
   }
 
   static connect(
     host: string,
     port: number = DEFAULT_PORT,
     password?: string,
+    options: ClientOptions = {},
   ): Promise<Client> {
+    const where = `${host}:${port}`;
     return new Promise((resolve, reject) => {
       const socket = net.createConnection({ host, port });
       socket.setNoDelay(true);
-      socket.once("error", reject);
+      const fail = (error: Error): void => {
+        clearTimeout(timer);
+        socket.destroy();
+        reject(error);
+      };
+      const timer = setTimeout(
+        () => fail(new LinkError("timeout", `no answer from ${where}`)),
+        options.connectTimeoutMs ?? 5000,
+      );
+      socket.once("error", (error: NodeJS.ErrnoException) =>
+        fail(
+          new LinkError(
+            error.code === "ECONNREFUSED" ? "refused" : "reset",
+            error.code === "ECONNREFUSED"
+              ? `${where} refused the connection: is the emulator running?`
+              : `${where}: ${error.message}`,
+          ),
+        ),
+      );
       socket.once("connect", async () => {
-        socket.off("error", reject);
-        const client = new Client(socket);
+        clearTimeout(timer);
+        socket.removeAllListeners("error");
+        const client = new Client(socket, where, options);
         try {
           if (password !== undefined) {
             await client.login(password);
@@ -79,15 +143,34 @@ export class Client extends EventEmitter {
     });
   }
 
+  private armPing(): void {
+    clearTimeout(this.pingTimer);
+    if (this.pingMs <= 0 || this.closed) {
+      return;
+    }
+    this.pingTimer = setTimeout(() => {
+      if (this.queue.length === 0 && !this.body) {
+        this.command("ping").catch(() => undefined);
+      }
+      this.armPing();
+    }, this.pingMs);
+    this.pingTimer.unref();
+  }
+
   private end(error: Error): void {
     if (this.closed) {
       return;
     }
     this.closed = true;
+    clearTimeout(this.pingTimer);
     for (const pending of this.queue.splice(0)) {
+      clearTimeout(pending.timer);
       pending.reject(error);
     }
-    this.body?.pending.reject(error);
+    if (this.body) {
+      clearTimeout(this.body.pending.timer);
+      this.body.pending.reject(error);
+    }
     this.body = undefined;
     this.emit("close", error);
   }
@@ -102,6 +185,7 @@ export class Client extends EventEmitter {
         const data = this.buf.subarray(0, size);
         this.buf = this.buf.subarray(size + 1);
         this.body = undefined;
+        clearTimeout(pending.timer);
         pending.resolve(Buffer.from(data));
         continue;
       }
@@ -124,6 +208,11 @@ export class Client extends EventEmitter {
     if (!pending) {
       return;
     }
+    if (!line.startsWith("err ") && pending.wantData && /^data \d+$/.test(line)) {
+      // The body follows; the timer keeps running until it is complete.
+    } else {
+      clearTimeout(pending.timer);
+    }
     if (line.startsWith("err ")) {
       const rest = line.slice(4);
       const space = rest.indexOf(" ");
@@ -141,33 +230,48 @@ export class Client extends EventEmitter {
     }
   }
 
-  private send(line: string, wantData: boolean): Promise<string | Buffer> {
+  private send(
+    line: string,
+    wantData: boolean,
+    timeoutMs = this.commandTimeoutMs,
+  ): Promise<string | Buffer> {
     if (this.closed) {
-      return Promise.reject(new Error("connection closed"));
+      return Promise.reject(new LinkError("closed", `${this.where} is not connected`));
     }
     if (line.includes("\n")) {
       return Promise.reject(new Error("a command is one line"));
     }
     return new Promise((resolve, reject) => {
-      this.queue.push({ wantData, resolve, reject });
+      this.queue.push({ wantData, resolve, reject, timer: this.watch(line, timeoutMs) });
       this.socket.write(Buffer.from(line + "\n", "latin1"));
     });
   }
 
+  /** A reply that never comes leaves the queue out of step: drop the link. */
+  private watch(line: string, timeoutMs: number): NodeJS.Timeout | undefined {
+    if (timeoutMs <= 0) {
+      return undefined;
+    }
+    return setTimeout(() => {
+      const word = line.split(" ")[0];
+      this.end(new LinkError("timeout", `${this.where} did not answer "${word}" in ${timeoutMs} ms`));
+      this.socket.destroy();
+    }, timeoutMs);
+  }
+
   /** Send a command and return its one-line reply. */
-  async command(line: string): Promise<string> {
-    return (await this.send(line, false)) as string;
+  async command(line: string, timeoutMs?: number): Promise<string> {
+    return (await this.send(line, false, timeoutMs)) as string;
   }
 
   /** Send a command whose reply is `data N`, N bytes and a newline. */
-  async payload(line: string): Promise<Buffer> {
-    return (await this.send(line, true)) as Buffer;
+  async payload(line: string, timeoutMs?: number): Promise<Buffer> {
+    return (await this.send(line, true, timeoutMs)) as Buffer;
   }
 
   /** Send `line`, then raw bytes, and return the reply to the whole. */
-  async upload(line: string, data: Buffer): Promise<string> {
-    const reply = this.command(line);
-    const first = await reply;
+  async upload(line: string, data: Buffer, timeoutMs?: number): Promise<string> {
+    const first = await this.command(line, timeoutMs);
     if (first !== "ok go") {
       return first;
     }
@@ -176,6 +280,7 @@ export class Client extends EventEmitter {
         wantData: false,
         resolve: (v) => resolve(v as string),
         reject,
+        timer: this.watch(line, timeoutMs ?? this.commandTimeoutMs + data.length / 20),
       });
     });
     this.socket.write(data);

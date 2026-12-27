@@ -139,3 +139,89 @@ export class DapClient {
     }
   }
 }
+
+/**
+ * A TCP proxy in front of the host server that injects link faults: silence,
+ * resets, a dropped tail, delay, and `err 6 busy` for chosen commands.
+ */
+export class FaultProxy {
+  port = 0;
+  silent = false;
+  delayMs = 0;
+  /** Answer lines matching this with `err 6 busy` instead of forwarding. */
+  busy: RegExp | undefined;
+  private server!: net.Server;
+  private readonly pairs = new Set<net.Socket>();
+
+  async start(target: number): Promise<void> {
+    this.server = net.createServer((client) => {
+      const up = net.createConnection({ host: "127.0.0.1", port: target });
+      this.pairs.add(client);
+      this.pairs.add(up);
+      const drop = (): void => {
+        client.destroy();
+        up.destroy();
+      };
+      client.on("error", drop);
+      up.on("error", drop);
+      client.on("close", () => up.destroy());
+      up.on("close", () => client.destroy());
+      let pending = "";
+      client.on("data", (chunk) => {
+        if (this.silent) {
+          return;
+        }
+        if (!this.busy) {
+          this.relay(up, chunk);
+          return;
+        }
+        pending += chunk.toString("latin1");
+        for (let eol = pending.indexOf("\n"); eol >= 0; eol = pending.indexOf("\n")) {
+          const line = pending.slice(0, eol + 1);
+          pending = pending.slice(eol + 1);
+          if (this.busy.test(line)) {
+            client.write("err 6 busy\n");
+          } else {
+            this.relay(up, Buffer.from(line, "latin1"));
+          }
+        }
+      });
+      up.on("data", (chunk) => {
+        if (!this.silent) {
+          this.relay(client, chunk);
+        }
+      });
+    });
+    await new Promise<void>((resolve) =>
+      this.server.listen(0, "127.0.0.1", () => resolve()),
+    );
+    this.port = (this.server.address() as net.AddressInfo).port;
+  }
+
+  private relay(to: net.Socket, chunk: Buffer): void {
+    if (this.delayMs > 0) {
+      setTimeout(() => to.write(chunk), this.delayMs);
+    } else {
+      to.write(chunk);
+    }
+  }
+
+  /** Reset every open connection. */
+  reset(): void {
+    for (const s of this.pairs) {
+      s.destroy();
+    }
+    this.pairs.clear();
+  }
+
+  /** Stop listening: new connections are refused. */
+  async refuse(): Promise<void> {
+    this.reset();
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+
+  stop(): void {
+    this.reset();
+    this.server.close();
+  }
+}
