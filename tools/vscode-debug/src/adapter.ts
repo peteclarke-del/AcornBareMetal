@@ -16,7 +16,7 @@ import {
 import { DebugProtocol } from "@vscode/debugprotocol";
 
 import { Capabilities } from "./caps.js";
-import { Client, CtlError, fields } from "./client.js";
+import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
@@ -66,7 +66,7 @@ export class AcornSession extends DebugSession {
   protected paused = false;
   protected cpu = "6502";
   private lastStop: Stop | undefined;
-  private stopWaiters: ((stop: Stop) => void)[] = [];
+  private stopWaiters: { resolve: (stop: Stop) => void; reject: (e: Error) => void }[] = [];
   private foreignResume = true;
   private nextBreakpointId = 1;
   /** DAP breakpoint id for each server id. */
@@ -164,7 +164,7 @@ export class AcornSession extends DebugSession {
 
   private async redeploy(args: AcornLaunchArguments): Promise<void> {
     if (!this.paused) {
-      const stopped = new Promise<Stop>((resolve) => this.stopWaiters.push(resolve));
+      const stopped = this.nextStop();
       await this.client.command("pause");
       const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, 3000));
       if ((await Promise.race([stopped, timeout])) === undefined) {
@@ -225,7 +225,7 @@ export class AcornSession extends DebugSession {
       password,
     );
     this.client.on("event", (line: string) => this.onEvent(line));
-    this.client.on("close", () => this.sendEvent(new TerminatedEvent()));
+    this.client.on("close", (error: Error) => this.linkLost(error));
     const helloLine = await this.client.command("hello");
     const hello = fields(helloLine);
     this.caps = Capabilities.parse(helloLine);
@@ -241,8 +241,24 @@ export class AcornSession extends DebugSession {
     this.symbols = loadSymbolFiles(args.symbols ?? [], this.sourceRoot, args.sources ?? []);
   }
 
+  /** The link is gone: say why, free every waiter and end the session. */
+  private linkLost(error: Error): void {
+    if (this.ending) {
+      return;
+    }
+    this.ending = true;
+    const why = error instanceof LinkError ? error.message : `connection lost: ${error.message}`;
+    this.sendEvent(new OutputEvent(`${why}\n`, "stderr"));
+    for (const w of this.stopWaiters.splice(0)) {
+      w.reject(error);
+    }
+    this.sendEvent(new TerminatedEvent());
+  }
+
+  private ending = false;
+
   private fail(response: DebugProtocol.Response, error: unknown): void {
-    const text = error instanceof CtlError ? error.message : String(error);
+    const text = explain(error);
     this.sendErrorResponse(response, 1000, text);
   }
 
@@ -263,7 +279,7 @@ export class AcornSession extends DebugSession {
       this.lastStop = stop;
       const waiters = this.stopWaiters.splice(0);
       if (waiters.length > 0) {
-        waiters.forEach((w) => w(stop));
+        waiters.forEach((w) => w.resolve(stop));
       } else {
         this.announceStop(stop);
       }
@@ -307,12 +323,13 @@ export class AcornSession extends DebugSession {
   }
 
   private nextStop(): Promise<Stop> {
-    return new Promise((resolve) => this.stopWaiters.push(resolve));
+    return new Promise((resolve, reject) => this.stopWaiters.push({ resolve, reject }));
   }
 
   /** Release the machine with `command` and wait for the stop it ends in. */
   private async runTo(command: string): Promise<Stop> {
     const stop = this.nextStop();
+    stop.catch(() => undefined);
     this.foreignResume = false;
     try {
       await this.client.command(command);
@@ -373,7 +390,11 @@ export class AcornSession extends DebugSession {
       }
       this.announceStop(stop);
     } catch (error) {
-      this.sendEvent(new OutputEvent(`${error}\n`, "stderr"));
+      if (!(error instanceof LinkError) && this.lastStop !== undefined) {
+        // The step did not start: say why and show the machine as stopped.
+        this.sendEvent(new OutputEvent(`${explain(error)}\n`, "stderr"));
+        this.announceStop(this.lastStop);
+      }
     }
   }
 
@@ -549,14 +570,14 @@ export class AcornSession extends DebugSession {
   }
 
   protected async readBytes(address: number, length: number): Promise<Buffer> {
-    const reply = await this.client.command(
-      `peek ${hex(address & 0xffff, 4)} ${length}`,
+    const reply = await retryBusy(() =>
+      this.client.command(`peek ${hex(address & 0xffff, 4)} ${length}`),
     );
     return Buffer.from(reply, "hex");
   }
 
   protected async registers(): Promise<Record<string, number>> {
-    const f = fields(await this.client.command("regs full"));
+    const f = fields(await retryBusy(() => this.client.command("regs full")));
     const out: Record<string, number> = {};
     for (const name of ["pc", "a", "x", "y", "s", "p"]) {
       out[name] = parseInt(f[name] ?? "0", 16);
@@ -1000,6 +1021,7 @@ export class AcornSession extends DebugSession {
     } catch {
       // The machine is left as it is when the link is already gone.
     }
+    this.ending = true;
     this.client?.close();
     this.sendResponse(response);
   }

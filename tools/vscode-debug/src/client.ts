@@ -8,7 +8,7 @@ export const DEFAULT_PORT = 6500;
 export class CtlError extends Error {
   constructor(
     readonly code: number,
-    text: string,
+    readonly text: string,
   ) {
     super(`err ${code} ${text}`.trim());
   }
@@ -33,6 +33,32 @@ export interface ClientOptions {
   commandTimeoutMs?: number;
   /** Send `ping` after this much silence on an idle link; 0 turns it off. */
   pingMs?: number;
+}
+
+/** What a failure means to a person, in a sentence. */
+export function explain(error: unknown): string {
+  if (error instanceof CtlError && error.code === 6 && /^(busy)?$/.test(error.text)) {
+    return "The machine is busy, most likely with its menu open. Close it with Acorn: Close menu, or press F11 on the Pi.";
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Run a read-only request again a few times while the target answers busy. */
+export async function retryBusy<T>(
+  run: () => Promise<T>,
+  tries = 3,
+  delayMs = 250,
+): Promise<T> {
+  for (let n = 1; ; n++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof CtlError) || error.code !== 6 || n >= tries) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
 }
 
 interface Pending {

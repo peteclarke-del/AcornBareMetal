@@ -147,3 +147,65 @@ describe("adapter against a target without a debugger", () => {
     }
   });
 });
+
+describe("adapter session over a faulty link", { skip: !fs.existsSync(SERVER), timeout: 30000 }, () => {
+  const server = new HostServer();
+  let proxy: FaultProxy;
+  let dap: DapClient;
+
+  before(async () => {
+    await server.start(PASSWORD);
+    proxy = new FaultProxy();
+    await proxy.start(server.port);
+    dap = new DapClient(new AcornSession());
+    await dap.request("initialize", { adapterID: "acorn-pi", pathFormat: "path" });
+    await dap.request("attach", {
+      host: "127.0.0.1",
+      port: proxy.port,
+      password: PASSWORD,
+      stopOnAttach: true,
+    });
+    await dap.event("initialized");
+    await dap.request("configurationDone");
+    await dap.event("stopped");
+  });
+
+  after(() => {
+    proxy.stop();
+    server.stop();
+  });
+
+  it("explains a busy machine when a read is refused", async () => {
+    proxy.busy = /^regs/;
+    await assert.rejects(dap.request("stackTrace", { threadId: 1 }), /menu open/);
+    proxy.busy = undefined;
+  });
+
+  it("retries a read that is briefly busy", async () => {
+    let seen = 0;
+    proxy.busy = /^peek/;
+    setTimeout(() => (proxy.busy = undefined), 300);
+    const body = await dap.request("readMemory", { memoryReference: "0x1000", count: 4 });
+    seen = body.data.length;
+    assert.ok(seen > 0);
+  });
+
+  it("shows the machine stopped again when a step is refused", async () => {
+    proxy.busy = /^stepover/;
+    await dap.request("next", { threadId: 1 });
+    const out = await dap.event("output");
+    assert.match(out.output, /menu open/);
+    await dap.event("stopped");
+    proxy.busy = undefined;
+  });
+
+  it("ends the session with the cause when the link is lost", async () => {
+    proxy.silent = true;
+    await dap.request("next", { threadId: 1 });
+    proxy.reset();
+    const out = await dap.event("output");
+    assert.equal(out.category, "stderr");
+    assert.match(out.output, /127\.0\.0\.1/);
+    await dap.event("terminated");
+  });
+});
