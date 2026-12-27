@@ -1,6 +1,7 @@
 import { Symbols } from "./symbols/index.js";
 
-const REGISTERS = new Set(["A", "X", "Y", "S", "PC", "P", "ROM"]);
+/** V and ADDR are the byte and address of the access a watch condition judges. */
+const REGISTERS = new Set(["A", "X", "Y", "S", "PC", "P", "ROM", "V", "ADDR"]);
 
 /**
  * MOS and BASIC workspace, the same on every model. A word item can be
@@ -72,4 +73,21 @@ export function translate(text: string, symbols: Symbols): string {
 /** The label named by the whole text, if it is a bare label. */
 export function bareLabel(text: string, symbols: Symbols) {
   return symbols.byName(text.trim());
+}
+
+/**
+ * The command that adds a watch. A target with the `wcond` token judges the
+ * condition itself, so the machine does not stop and resume for every
+ * access that fails it; otherwise the condition stays with the adapter
+ * (`when`), which checks it at each stop.
+ */
+export function watchCommand(
+  base: string,
+  condition: string | undefined,
+  hasWatchCondition: boolean,
+): { line: string; when: string | undefined } {
+  if (condition === undefined) {
+    return { line: base, when: undefined };
+  }
+  return hasWatchCondition ? { line: `${base} if ${condition}`, when: undefined } : { line: base, when: condition };
 }

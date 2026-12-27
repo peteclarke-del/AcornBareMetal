@@ -151,9 +151,13 @@ and not at all while the view is hidden. It needs a target that reports the
 `hw` capability.
 
 Data breakpoints watch a read, a write or both over a range of bytes (set the
-length in the Breakpoints view, or watch a variable). A condition is checked
-on each hit and the machine runs on while it is false; hit counts are not
-supported on data breakpoints.
+length in the Breakpoints view, or watch a variable). A target with the
+`wcond` capability judges the condition itself, so the machine never stops
+for an access that fails it; the condition may use `V` (the byte read or
+written) and `ADDR` (the address touched), and the registers are those at the
+start of the accessing instruction. Any other target stops at each hit and the
+adapter checks the condition, with the registers as the instruction left them.
+Hit counts are not supported on data breakpoints.
 
 Watches also know the BASIC and MOS workspace: `LOMEM`, `VARTOP`, `STACK`,
 `HIMEM`, `ERL`, `TOP`, `PAGE` (high byte) and `ESC`. A word shows alone; in an

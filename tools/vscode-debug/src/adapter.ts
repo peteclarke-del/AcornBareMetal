@@ -22,7 +22,7 @@ import { Capabilities } from "./caps.js";
 import { Client, LinkError, explain, fields, retryBusy } from "./client.js";
 import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
-import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
+import { ExprError, bareLabel, translate, watchCommand, workspaceName } from "./expr.js";
 import { parseHardware } from "./hardware.js";
 import { stackRows } from "./stack.js";
 import { armTrace, disarmTrace, readTrace, traceLine } from "./trace.js";
@@ -1175,9 +1175,13 @@ export class AcornSession extends DebugSession {
           breakpoints.push({ verified: false, message: explain(error) });
           continue;
         }
-        const line = `watch add ${addrText} ${length} ${kind}`;
+        const { line, when: clientWhen } = watchCommand(
+          `watch add ${addrText} ${length} ${kind}`,
+          when,
+          this.caps.has("wcond"),
+        );
         const id = parseInt(fields(await this.client.command(line)).id, 10);
-        this.specs.set(id, { kind: "watch", addr: parseInt(addrText, 16), line, when });
+        this.specs.set(id, { kind: "watch", addr: parseInt(addrText, 16), line, when: clientWhen });
         this.dapIds.set(id, this.nextBreakpointId++);
         this.dataBreakpoints.push(id);
         breakpoints.push({ id: this.dapIds.get(id), verified: true });

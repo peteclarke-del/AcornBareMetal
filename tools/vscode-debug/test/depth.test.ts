@@ -110,6 +110,7 @@ describe("debugging depth", { skip: !fs.existsSync(SERVER) }, () => {
       breakpoints: [{ dataId: info.dataId, accessType: "write", condition: "A == 7" }],
     });
     assert.equal(never.breakpoints[0].verified, true);
+    assert.match((await raw.payload("watch list")).toString(), /cond=A == 7/);
     await raw.command("reg PC 1020");
     await dap.request("continue", { threadId: 1 });
     await new Promise((r) => setTimeout(r, 300));
