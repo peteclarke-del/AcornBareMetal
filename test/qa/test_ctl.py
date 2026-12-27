@@ -491,6 +491,49 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(c.ask("trace off"), "ok")
         self.assertTrue(c.ask("trace get 0").startswith("err 2"))
 
+    def test_trace_size_and_range(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertTrue(c.ask("trace size 100").startswith("err 2"))
+        self.assertEqual(c.ask("trace size 4096"), "ok")
+        self.assertTrue(c.ask("trace range 2000 1000").startswith("err 2"))
+        self.assertEqual(c.ask("trace range C004 C005"), "ok")
+        self.assertEqual(c.ask("trace on"), "ok")
+        time.sleep(0.3)
+        self.assertEqual(c.ask("pause"), "ok")
+        for _ in range(100):
+            if c.ask("status").split()[2] == "state=paused":
+                break
+            time.sleep(0.02)
+        c.sock.sendall(b"trace get 256\n")
+        rows = c.data()
+        self.assertGreater(len(rows), 3)
+        for row in rows:
+            self.assertIn(row.split()[0], ("C004", "C005"), row)
+        self.assertEqual(c.ask("trace range off"), "ok")
+
+    def test_profile(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertIn("profile", c.ask("hello"))
+        self.assertTrue(c.ask("profile get 0").startswith("err 2"))
+        self.assertTrue(c.ask("profile get bank=16").startswith("err 2"))
+        self.assertEqual(c.ask("profile on"), "ok")
+        time.sleep(0.3)
+        self.assertEqual(c.ask("profile off"), "ok")
+        c.sock.sendall(b"profile get 4\n")
+        rows = c.data()
+        self.assertTrue(rows[0].startswith("total="), rows)
+        self.assertGreater(int(rows[0][6:]), 0)
+        self.assertEqual(len(rows), 5)
+        counts = [int(r.split()[2]) for r in rows[1:]]
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        for row in rows[1:]:
+            self.assertTrue(0xC000 <= int(row.split()[0], 16) < 0xC010, row)
+        self.assertEqual(c.ask("profile clear"), "ok")
+        c.sock.sendall(b"profile get\n")
+        self.assertEqual(c.data(), ["total=0"])
+
     def test_wait(self) -> None:
         port, _ = self.start()
         a, b = self.client(port), self.client(port)

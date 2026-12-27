@@ -474,16 +474,20 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
 
 #define TRACE_GET_MAX 256
 
-/* trace on|off|get [N]: the last N executed instructions, oldest first, one
- * `PC A X Y S P ROM` line each, in hex. The ring keeps the last 1024. */
+/* trace on|off|get [N]|size N|range LO HI|range off: the last N executed
+ * instructions, oldest first, one `PC A X Y S P ROM` line each, in hex. The
+ * ring holds 1024 unless sized; a range keeps only fetches inside it. */
 static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
 {
     acorn_debug_t *d = table(p);
     uint32_t count = 64;
+    uint32_t lo;
+    uint32_t hi;
     static acorn_trace_entry_t t[TRACE_GET_MAX];
     static char out[TRACE_GET_MAX * 24];
     size_t used = 0;
     size_t n;
+    int rc;
 
     if (d == NULL)
     {
@@ -491,16 +495,38 @@ static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
     }
     if (argc == 2 && (ctl_streq(argv[1], "on") || ctl_streq(argv[1], "off")))
     {
-        acorn_debug_trace(d, ctl_streq(argv[1], "on"));
+        rc = acorn_debug_trace(d, ctl_streq(argv[1], "on"));
+        return rc == 0 ? ctl_reply_ok(p) : debug_error(p, rc);
+    }
+    if (argc == 3 && ctl_streq(argv[1], "size") &&
+        ctl_parse_dec(argv[2], &count) == 0)
+    {
+        rc = acorn_debug_trace_size(d, count);
+        return rc == 0 ? ctl_reply_ok(p) : debug_error(p, rc);
+    }
+    if (argc == 3 && ctl_streq(argv[1], "range") && ctl_streq(argv[2], "off"))
+    {
+        acorn_debug_trace_range(d, 0, 0, 0);
+        return ctl_reply_ok(p);
+    }
+    if (argc == 4 && ctl_streq(argv[1], "range"))
+    {
+        if (ctl_parse_hex(argv[2], &lo) != 0 || ctl_parse_hex(argv[3], &hi) != 0 ||
+            lo > hi || hi > 0xFFFFu)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "trace range LO HI|off");
+        }
+        acorn_debug_trace_range(d, 1, (uint16_t)lo, (uint16_t)hi);
         return ctl_reply_ok(p);
     }
     if (argc < 2 || argc > 3 || !ctl_streq(argv[1], "get") ||
         (argc == 3 && (ctl_parse_dec(argv[2], &count) != 0 || count == 0 ||
                        count > TRACE_GET_MAX)))
     {
-        return ctl_reply_err(p, CTL_E_ARG, "trace on|off|get [N]");
+        return ctl_reply_err(p, CTL_E_ARG,
+                             "trace on|off|get [N]|size N|range LO HI|off");
     }
-    n = acorn_debug_trace_get(d, t, count);
+    n = d->trace != NULL ? acorn_debug_trace_get(d, t, count) : 0;
     for (size_t i = 0; i < n; i++)
     {
         used += (size_t)bbc_snprintf(out + used, sizeof out - used,
@@ -511,6 +537,75 @@ static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
 }
 
+#define PROFILE_GET_MAX 256
+
+/* profile on|off|clear|get [N] [bank=B]: executed-address counts. get lists
+ * `total=COUNT`, then the top N (default 32) as `ADDR BANK COUNT`, BANK `-`
+ * for the flat map and the slot number for &8000..&BFFF. Counting costs a flag test per
+ * instruction while on and nothing while off. */
+static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_debug_t *d = table(p);
+    uint32_t count = 32;
+    uint32_t bank = 0;
+    int slot = -1;
+    static acorn_profile_entry_t top[PROFILE_GET_MAX];
+    static char out[PROFILE_GET_MAX * 24 + 32];
+    size_t used = 0;
+    size_t n;
+    int rc;
+
+    if (d == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_NO_MACHINE, NULL);
+    }
+    if (argc == 2 && (ctl_streq(argv[1], "on") || ctl_streq(argv[1], "off")))
+    {
+        rc = acorn_debug_profile(d, ctl_streq(argv[1], "on"));
+        return rc == 0 ? ctl_reply_ok(p) : debug_error(p, rc);
+    }
+    if (argc == 2 && ctl_streq(argv[1], "clear"))
+    {
+        acorn_debug_profile_clear(d);
+        return ctl_reply_ok(p);
+    }
+    for (int i = 2; argc >= 2 && ctl_streq(argv[1], "get") && i < argc; i++)
+    {
+        if (option(argv[i], "bank", &bank) && bank < ACORN_DEBUG_PROF_BANKS)
+        {
+            slot = (int)bank;
+        }
+        else if (i != 2 || ctl_parse_dec(argv[i], &count) != 0 || count == 0 ||
+                 count > PROFILE_GET_MAX)
+        {
+            argc = 0;
+        }
+    }
+    if (argc < 2 || !ctl_streq(argv[1], "get"))
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "profile on|off|clear|get [N] [bank=B]");
+    }
+    n = acorn_debug_profile_top(d, top, count, slot);
+    used = (size_t)bbc_snprintf(out, sizeof out, "total=%u\n",
+                                acorn_debug_profile_total(d));
+    for (size_t i = 0; i < n; i++)
+    {
+        if (top[i].bank < 0)
+        {
+            used += (size_t)bbc_snprintf(out + used, sizeof out - used,
+                                         "%04X - %u\n", top[i].addr, top[i].count);
+        }
+        else
+        {
+            used += (size_t)bbc_snprintf(out + used, sizeof out - used,
+                                         "%04X %d %u\n", top[i].addr, top[i].bank,
+                                         top[i].count);
+        }
+    }
+    return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+}
+
 const ctl_command_t ctl_debug_commands[] = {
     {"eval", cmd_eval, 0}, {"reg", cmd_reg, 0}, {"dis", cmd_dis, 0},
-    {"bp", cmd_bp, 0},     {"trace", cmd_trace, 0}, {NULL, NULL, 0}};
+    {"bp", cmd_bp, 0},     {"trace", cmd_trace, 0}, {"profile", cmd_profile, 0},
+    {NULL, NULL, 0}};

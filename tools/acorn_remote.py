@@ -13,7 +13,8 @@ print <label+N> after addresses.
   status | regs | pause | resume | step [N] | stepover | finish | wait [MS]
   reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
   peek ADDR LEN [--bin FILE] | poke ADDR HEX | find ADDR LEN HEX|"text"
-  trace on|off|get [N]
+  trace on|off|get [N] | trace size N | trace range LO HI|off
+  profile on|off|clear|get [N] [bank=B]
   mem save ADDR LEN FILE | mem load ADDR FILE
   bp add|del|list ... | watch add|del|list|clear ...
   ls [PATH] | get REMOTE [LOCAL] | put LOCAL REMOTE | rm | mv A B | mkdir D
@@ -314,7 +315,7 @@ COMMANDS = {
     "config": _with(run_config), "regs": run_raw, "reg": run_raw,
     "eval": run_raw, "peek": _with(run_peek), "poke": run_raw,
     "find": _with(run_find), "mem": _with(run_mem), "hw": run_raw,
-    "trace": run_trace, "dis": _with(run_dis), "pause": run_raw,
+    "trace": run_trace, "profile": run_raw, "dis": _with(run_dis), "pause": run_raw,
     "resume": run_raw, "step": run_raw, "stepover": run_raw,
     "stepout": run_raw, "finish": run_raw, "run": run_raw,
     "wait": run_wait_any, "bp": run_raw, "watch": run_raw, "watched": run_raw,
