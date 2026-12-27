@@ -222,6 +222,7 @@ OBJS := \\
 	src/emulator/electron/elk_keys.o \\
 	src/emulator/bbc/bbc_machine.o \\
 	src/emulator/bbc/bbc_rtc.o \\
+	src/emulator/bbc/bbc_rtc_clock.o \\
 	src/emulator/bbc/bbc_sound.o \\
 	src/emulator/bbc/bbc_cassette.o \\
 	src/emulator/bbc/bbc_serial.o \\
