@@ -9,6 +9,7 @@ checksums: a file that does not match the commit cannot be checked out.
   fetch.py interrupt        the same for the interrupt test
   fetch.py extended         the 65C02 extended test without bit ops, WAI, STP
   fetch.py harte SET        one complete SingleStepTests/65x02 set (about 450 MB)
+  fetch.py z80              the complete SingleStepTests/z80 set (about 1.5 GB)
 
 Sets: 6502 synertek65c02 wdc65c02 rockwell65c02. Used by `make cpu-full`;
 `make unit` runs the vendored copies and never fetches. On any failure the
@@ -25,6 +26,8 @@ KLAUS = ("https://github.com/Klaus2m5/6502_65C02_functional_tests.git",
          "7954e2dbb49c469ea286070bf46cdd71aeb29e4b")
 HARTE = ("https://github.com/SingleStepTests/65x02.git",
          "2f6980a2d95757486c7bee24355c360e40e2a224")
+Z80 = ("https://github.com/SingleStepTests/z80.git",
+       "ebe1875d48f374bcfd4b505d8eb8ee751568b5f7")
 SETS = ("6502", "synertek65c02", "wdc65c02", "rockwell65c02")
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -190,7 +193,7 @@ def extended():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", choices=("klaus", "decimal", "interrupt", "extended", "harte"))
+    ap.add_argument("what", choices=("klaus", "decimal", "interrupt", "extended", "harte", "z80"))
     ap.add_argument("set", nargs="?", choices=SETS)
     args = ap.parse_args()
     try:
@@ -210,6 +213,8 @@ def main():
         elif args.what == "extended":
             checkout("klaus", KLAUS, ["65C02_extended_opcodes_test.a65c"])
             extended()
+        elif args.what == "z80":
+            checkout("z80", Z80, ["v1"])
         else:
             if args.set is None:
                 ap.error("harte needs a set")
