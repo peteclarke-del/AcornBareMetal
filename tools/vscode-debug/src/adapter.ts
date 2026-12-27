@@ -23,6 +23,7 @@ import { DeployArguments, deploy } from "./deploy.js";
 import { Line, before, parseLines } from "./disasm.js";
 import { ExprError, bareLabel, translate, workspaceName } from "./expr.js";
 import { readPasswordFile } from "./password.js";
+import { parseHardware } from "./hardware.js";
 import { stackRows } from "./stack.js";
 import { armTrace, disarmTrace, readTrace, traceLine } from "./trace.js";
 import { Symbols } from "./symbols/index.js";
@@ -1362,6 +1363,16 @@ export class AcornSession extends DebugSession {
         const wanted = args?.action === "get" ? Math.min(Math.max(args.count ?? 64, 1), 256) : 0;
         const entries = wanted > 0 ? await readTrace(this.client, this.symbols, wanted) : [];
         response.body = { lines: entries.map(traceLine), where: entries.map((e) => e.where) };
+        this.sendResponse(response);
+        return;
+      }
+      if (command === "acornHw") {
+        const lacks = this.caps.missing("hw", "hardware register view");
+        if (lacks !== "") {
+          throw new Error(lacks);
+        }
+        const text = (await retryBusy(() => this.client.payload("hw all"))).toString("latin1");
+        response.body = { groups: parseHardware(text) };
         this.sendResponse(response);
         return;
       }

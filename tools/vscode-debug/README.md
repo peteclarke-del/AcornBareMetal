@@ -123,6 +123,12 @@ instructions executed, with their text, registers and flags, refreshed at each
 stop. Start tracing arms the slower debug loop on the target, so it is off until
 you ask and ends with the session.
 
+The Acorn Hardware view shows both VIAs, the CRTC, the video ULA and the paging
+state (ROM select, ACCCON, what each sideways slot holds), with the bit fields
+decoded. It refreshes at each stop and once a second while the machine runs,
+and not at all while the view is hidden. It needs a target that reports the
+`hw` capability.
+
 Data breakpoints watch a read, a write or both over a range of bytes (set the
 length in the Breakpoints view, or watch a variable). A condition is checked
 on each hit and the machine runs on while it is false; hit counts are not

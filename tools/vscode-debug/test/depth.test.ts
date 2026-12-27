@@ -158,6 +158,13 @@ describe("debugging depth", { skip: !fs.existsSync(SERVER) }, () => {
     assert.match(variables[0].memoryReference, /^0x01/);
   });
 
+  it("reads the hardware registers when the target has them", async () => {
+    const { groups } = await dap.request("acornHw", {});
+    assert.deepEqual(groups.map((g: any) => g.title).slice(0, 2), ["System VIA (&FE40)", "User VIA (&FE60)"]);
+    const paging = groups.find((g: any) => g.title.startsWith("Paging"));
+    assert.ok(paging.rows.some((r: any) => r.name === "romsel"));
+  });
+
   it("ends the session on terminate", async () => {
     await dap.request("terminate");
     await dap.event("terminated");

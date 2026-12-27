@@ -289,6 +289,11 @@
           "command": "acornPi.traceRefresh",
           "when": "view == acornPi.trace",
           "group": "navigation"
+        },
+        {
+          "command": "acornPi.hardwareRefresh",
+          "when": "view == acornPi.hardware",
+          "group": "navigation"
         }
       ]
     },
@@ -359,6 +364,11 @@
       {
         "command": "acornPi.traceRefresh",
         "title": "Acorn: Refresh trace",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "acornPi.hardwareRefresh",
+        "title": "Acorn: Refresh hardware view",
         "icon": "$(refresh)"
       }
     ],
@@ -436,6 +446,11 @@
         {
           "id": "acornPi.trace",
           "name": "Acorn Trace",
+          "when": "debugType == 'acorn-pi'"
+        },
+        {
+          "id": "acornPi.hardware",
+          "name": "Acorn Hardware",
           "when": "debugType == 'acorn-pi'"
         }
       ]
