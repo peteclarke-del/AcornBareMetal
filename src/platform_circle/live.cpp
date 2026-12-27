@@ -4069,8 +4069,11 @@ public:
             clear_rect(&surface, m_counter_slot);
         }
         m_counter_slot = counter_slot;
+        bool full = !m_seen_valid;
+
         if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
             y0 != m_y0 || bar_y != m_bar_y) {
+            full = true;
             for (unsigned y = 0; y < height; y++) {
                 memset(base + y * pitch, 0, width * bytes);
             }
@@ -4086,6 +4089,37 @@ public:
             bbc_scale_xmap(s_xmap, out_w, frame->width);
             m_map_out = out_w;
             m_map_src = frame->width;
+        }
+        /* Everything but the picture's own rows that decides what a row
+         * looks like. A change redraws every row. */
+        draw_sig sig;
+
+        memset(&sig, 0, sizeof sig);
+        sig.out_w = out_w;
+        sig.out_h = out_h;
+        sig.x0 = x0;
+        sig.y0 = y0;
+        sig.scale_x = plan.scale_x;
+        sig.lines = plan.lines;
+        sig.depth = depth;
+        sig.bar_y = bar_y;
+        sig.picture = (unsigned)picture;
+        sig.scanlines = (unsigned)scanlines;
+        sig.hole = hole;
+        sig.width = frame->width;
+        sig.height = frame->height;
+        sig.repeat = frame->line_repeat;
+        sig.teletext = frame->teletext;
+        if (memcmp(&sig, &m_sig, sizeof sig) != 0) {
+            full = true;
+            m_sig = sig;
+        }
+        uint32_t seen = m_seen;
+
+        m_seen = frame->serial;
+        m_seen_valid = true;
+        if (!full && !bbc_frame_changed_since(frame, seen)) {
+            out_h = 0;
         }
         unsigned built = ~0u;
         unsigned dimmed = ~0u;
@@ -4103,6 +4137,10 @@ public:
             } else {
                 sy = bbc_scale_srcrow(&plan, row_y, frame->height);
                 copies = 1u;
+            }
+            if (!full && !bbc_frame_row_changed_since(frame, sy, seen)) {
+                row_y += copies;
+                continue;
             }
             if (sy != built) {
                 build_line(&frame->pixels[sy * frame->width], plan, bytes,
@@ -4234,6 +4272,7 @@ public:
     {
         m_out_w = 0;
         m_out_h = 0;
+        m_seen_valid = false;
     }
 
     /* The menu as a panel in the middle of the screen, in the largest
@@ -4443,6 +4482,7 @@ private:
         m_depth = depth;
         m_out_w = 0;
         m_out_h = 0;
+        m_seen_valid = false;
     }
 
     /* One output line from a source line, by whole-number scale or, when
@@ -4454,7 +4494,16 @@ private:
                          s_line);
     }
 
+    struct draw_sig {
+        unsigned out_w, out_h, x0, y0, scale_x, lines, depth, bar_y;
+        unsigned picture, scanlines, width, height, repeat, teletext;
+        bbc_fps_rect_t hole;
+    };
+
     CCharGenerator m_font;
+    draw_sig m_sig = {};
+    uint32_t m_seen = 0;
+    bool m_seen_valid = false;
     uint32_t m_colour[8] = {};
     unsigned m_depth = 0;
     unsigned m_x0 = 0;

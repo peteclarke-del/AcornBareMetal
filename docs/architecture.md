@@ -1361,7 +1361,13 @@ presenter builds each output line through a column map held in a table, and
 picks the source line for each output row, so the per-pixel work is one table
 load. Whole-number scales repeat each source pixel in a
 loop per scale, with no divide (`bbc_present_line()`, `src/frontend/bbc_present.c`,
-host-tested). The line buffer caps the width at 4096 pixels. The remote display is
+host-tested).
+The presenter keeps the render serial it last drew and a signature of the
+layout (plan, depth, picture, scanlines, bar and panel rectangles,
+frame geometry). With the same signature it builds and copies only the output
+rows whose source row `bbc_frame_row_changed_since` reports, and none when
+`bbc_frame_changed_since` is false; anything else, or an `invalidate()`,
+redraws every row. The line buffer caps the width at 4096 pixels. The remote display is
 not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 
 **Scanlines.** "Scanlines" on the Display page (`scanlines = off`, `light` or
