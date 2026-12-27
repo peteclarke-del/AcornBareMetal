@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,20 @@ def catalogue(image: bytes) -> list[tuple[str, int, int, int, int]]:
         start = image[256 + slot + 7] | (extra & 3) << 8
         out.append((chr(image[slot + 7]) + "." + name, load, execute, length, start))
     return out
+
+
+BOOT_READER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include "acorn_boot.h"
+int main(int argc, char **argv) {
+    FILE *f = fopen(argv[1], "rb");
+    static unsigned char buf[204800];
+    size_t n = fread(buf, 1, sizeof buf, f);
+    printf("%d\n", acorn_boot_option(buf, n, 0));
+    return 0;
+}
+"""
 
 
 class MakeSsdTests(unittest.TestCase):
@@ -68,6 +83,49 @@ class MakeSsdTests(unittest.TestCase):
         (d / "X.inf").write_text("toolongname.x 0\n")
         with self.assertRaises(ValueError):
             make_ssd.build(d, "t", "none")
+
+    def test_long_host_name_refused(self) -> None:
+        d = self.folder()
+        (d / "LONGNAME1").write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "LONGNAME1"):
+            make_ssd.build(d, "t")
+
+    def test_boot_file_sets_exec_option(self) -> None:
+        d = self.folder()
+        (d / "!BOOT").write_bytes(b'*RUN MAIN\r')
+        (d / "MAIN").write_bytes(b"x")
+        self.assertEqual(make_ssd.build(d, "t")[256 + 6] >> 4 & 3, 3)
+        self.assertEqual(make_ssd.build(d, "t", "none")[256 + 6] >> 4 & 3, 0)
+        self.assertEqual(make_ssd.build(d, "t", "run")[256 + 6] >> 4 & 3, 2)
+        (d / "!BOOT").unlink()
+        self.assertEqual(make_ssd.build(d, "t")[256 + 6] >> 4 & 3, 0)
+
+    def test_cycle_number_is_bcd(self) -> None:
+        d = self.folder()
+        (d / "A").write_bytes(b"x")
+        self.assertEqual(make_ssd.build(d, "t", cycle=42)[256 + 4], 0x42)
+
+    def test_emulator_reads_the_boot_option(self) -> None:
+        cc = shutil.which("cc") or shutil.which("gcc")
+        if not cc:
+            self.skipTest("no C compiler")
+        d = self.folder()
+        exe = d / "reader"
+        src = d / "reader.c"
+        src.write_text(BOOT_READER)
+        shared = REPO_ROOT / "src" / "emulator" / "shared"
+        r = subprocess.run([cc, "-I", str(shared), str(src), str(shared / "acorn_boot.c"), "-o", str(exe)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            self.skipTest("reader does not build: " + r.stderr[:200])
+        files = d / "disc"
+        files.mkdir()
+        (files / "!BOOT").write_bytes(b"x")
+        for boot, expect in ((None, 3), ("load", 1), ("none", 0)):
+            image = d / "t.ssd"
+            image.write_bytes(make_ssd.build(files, "t", boot))
+            out = subprocess.run([str(exe), str(image)], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(out, str(expect), boot)
 
     def test_command_line(self) -> None:
         d = self.folder()

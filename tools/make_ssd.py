@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Build a single-sided DFS disc image (.ssd) from a folder.
 
-Each file in the folder is stored as $.NAME (names cut to 7 characters). A
+Each file in the folder is stored as $.NAME (a host name over 7 characters is
+refused: give it a NAME.inf). A
 sidecar NAME.inf, as BeebAsm and most tools write it, gives the directory,
 load and execute addresses (a length and a lock flag are ignored):
 
     $.HELLO  FF1900  FF1900  000100
 
 Without one a file loads and runs at &1900. A file called !BOOT is the boot
-file. At most 31 files fit. The image is 80 tracks, 200 KB.
+file, and with one the boot option is *EXEC unless --boot says otherwise.
+At most 31 files fit. The image is 80 tracks, 200 KB.
 """
 
 from __future__ import annotations
@@ -47,17 +49,21 @@ def collect(folder: pathlib.Path) -> list[tuple[str, int, int, bytes]]:
             name, load, execute = inf
         else:
             # A dot would read as the directory separator.
-            name, load, execute = re.sub(r"[^!-~]|\.", "_", path.name)[:7], LOAD_DEFAULT, LOAD_DEFAULT
+            name, load, execute = re.sub(r"[^!-~]|\.", "_", path.name), LOAD_DEFAULT, LOAD_DEFAULT
+            if len(name) > 7:
+                raise ValueError(f"{path.name}: a DFS name is 1 to 7 characters; add {path.name}.inf to name it")
         if len(name) < 2 or name[1] != ".":
             name = "$." + name
         files.append((name, load, execute, path.read_bytes()))
     return files
 
 
-def build(folder: pathlib.Path, title: str, boot: str) -> bytes:
-    image = bytearray(make_mmb.dfs_disc(title[:12], collect(folder)))
-    image[256 + 6] |= BOOT_OPTIONS[boot] << 4
-    return bytes(image)
+def build(folder: pathlib.Path, title: str, boot: str | None = None, cycle: int = 0) -> bytes:
+    """boot None picks *EXEC when the folder holds a !BOOT file, else none."""
+    files = collect(folder)
+    if boot is None:
+        boot = "exec" if any(f[0].upper() == "$.!BOOT" for f in files) else "none"
+    return make_mmb.dfs_disc(title[:12], files, BOOT_OPTIONS[boot], cycle)
 
 
 def main(argv: list[str]) -> int:
@@ -65,11 +71,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("folder", type=pathlib.Path)
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--title", default="")
-    parser.add_argument("--boot", choices=sorted(BOOT_OPTIONS), default="none",
-                        help="boot option stored in the catalogue")
+    parser.add_argument("--boot", choices=sorted(BOOT_OPTIONS), default=None,
+                        help="boot option stored in the catalogue (default: exec with a !BOOT file)")
+    parser.add_argument("--cycle", type=int, default=0, help="catalogue cycle number, 0 to 99")
     args = parser.parse_args(argv)
     try:
-        image = build(args.folder, args.title or args.folder.resolve().name, args.boot)
+        image = build(args.folder, args.title or args.folder.resolve().name, args.boot, args.cycle)
     except (OSError, ValueError) as error:
         print(f"make_ssd: {error}", file=sys.stderr)
         return 1
