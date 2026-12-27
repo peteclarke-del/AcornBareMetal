@@ -39,9 +39,22 @@ typedef struct {
     bbc_videv_t ev[BBC_VIDEO_KEY_EVENTS];
 } bbc_vkey_t;
 
+/* A teletext row as last drawn: what it was drawn from. */
+#define BBC_VIDEO_TT_CHARS 53
+#define BBC_VIDEO_TT_ROWS 26
+typedef struct {
+    uint8_t codes[BBC_VIDEO_TT_CHARS];
+    uint8_t lower;
+    uint8_t flash;          /* flash phase, when the row holds a flash code */
+    uint8_t cursor;         /* 0xFF, or the cursor column and blink phase */
+    uint8_t valid;
+} bbc_ttrow_t;
+
 typedef struct {
     uint8_t valid;
     uint8_t cur;
+    uint8_t reuse;          /* rows from the last picture may be kept */
+    bbc_ttrow_t tt[BBC_VIDEO_TT_ROWS];
     bbc_vkey_t key;
     uint8_t window[2][2 * BBC_VIDEO_WINDOW];
 } bbc_vcache_t;

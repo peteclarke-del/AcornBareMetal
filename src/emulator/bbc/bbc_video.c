@@ -439,7 +439,23 @@ static void tt_span(const bbc_video_state_t *s, tt_state_t *st, uint8_t *out,
     }
 }
 
-static void render_teletext(const bbc_video_state_t *s, bbc_frame_t *f)
+static unsigned phase_bits(const bbc_video_state_t *s)
+{
+    switch ((s->crtc[10] >> 5) & 3u) {
+    case 2:
+        return (s->field >> 3) & 1u;
+    case 3:
+        return (s->field >> 4) & 1u;
+    default:
+        return 0;
+    }
+}
+
+/* Draw the teletext rows of a field. With a cache, a row whose source is
+ * what it was drawn from last time is left as it is; the returned mask has a
+ * bit for each row drawn. */
+static uint32_t render_teletext(const bbc_video_state_t *s, bbc_frame_t *f,
+                                bbc_vcache_t *tc)
 {
     const uint8_t *r = s->crtc;
     unsigned chars = r[1];
@@ -450,6 +466,7 @@ static void render_teletext(const bbc_video_state_t *s, bbc_frame_t *f)
      * the first 16 fields of 64. */
     int flash_visible = (s->field & 63u) >= 16u;
     int lower_half = 0;
+    uint32_t drawn = 0;
 
     if (chars * TELETEXT_CELL_WIDTH > BBC_VIDEO_MAX_WIDTH) {
         chars = BBC_VIDEO_MAX_WIDTH / TELETEXT_CELL_WIDTH;
@@ -465,6 +482,31 @@ static void render_teletext(const bbc_video_state_t *s, bbc_frame_t *f)
     for (unsigned row = 0; row < rows; row++) {
         int has_double = tt_row_has_double(s, ma_row, chars);
 
+        if (tc != NULL) {
+            bbc_ttrow_t *t = &tc->tt[row];
+            bbc_ttrow_t now;
+            unsigned col = (cursor_ma - ma_row) & 0x3FFFu;
+            int flash = 0;
+
+            memset(&now, 0, sizeof(now));
+            for (unsigned c = 0; c < chars; c++) {
+                now.codes[c] = tt_code(s, (ma_row + c) & 0x3FFFu);
+                flash |= now.codes[c] == 0x08u;
+            }
+            now.lower = (uint8_t)lower_half;
+            now.flash = (uint8_t)(flash && flash_visible);
+            now.cursor = (s->ula_control & 0x40u) != 0u && col < chars
+                             ? (uint8_t)(col | (phase_bits(s) << 6))
+                             : 0xFFu;
+            now.valid = 1;
+            if (tc->reuse != 0u && memcmp(t, &now, sizeof(now)) == 0) {
+                lower_half = has_double && !lower_half;
+                ma_row += r[1];
+                continue;
+            }
+            *t = now;
+            drawn |= 1u << row;
+        }
         for (unsigned line = 0; line < TELETEXT_CELL_LINES; line++) {
             tt_state_t st;
 
@@ -478,6 +520,7 @@ static void render_teletext(const bbc_video_state_t *s, bbc_frame_t *f)
         lower_half = has_double && !lower_half;
         ma_row += r[1];
     }
+    return drawn;
 }
 
 void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
@@ -486,7 +529,7 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame)
         return;
     }
     if ((state->ula_control & 0x02u) != 0u) {
-        render_teletext(state, frame);
+        render_teletext(state, frame, NULL);
     } else {
         render_bitmap(state, frame);
     }
@@ -843,18 +886,6 @@ static int gather_bitmap(const bbc_video_state_t *s, unsigned ma_start,
     return (int)n;
 }
 
-static unsigned phase_bits(const bbc_video_state_t *s)
-{
-    switch ((s->crtc[10] >> 5) & 3u) {
-    case 2:
-        return (s->field >> 3) & 1u;
-    case 3:
-        return (s->field >> 4) & 1u;
-    default:
-        return 0;
-    }
-}
-
 /* Fill key and the window buffers for the picture s describes. log, when
  * given, is a logged picture of palette events only. Returns 0 when the
  * picture is not one that can be compared. */
@@ -900,7 +931,8 @@ static int make_key(const bbc_video_state_t *s, const bbc_vidlog_t *log,
         }
         k->window_len[0] = 0x400u;
         k->flash_codes = (uint8_t)flash;
-        k->phase = (uint8_t)(flash && (s->field & 63u) >= 16u);
+        k->phase = (uint8_t)((flash && (s->field & 63u) >= 16u) |
+                             (phase_bits(s) << 1));
         k->font = s->teletext_font;
         k->font_hash = s->teletext_font != NULL
                            ? row_hash(s->teletext_font,
@@ -930,6 +962,20 @@ static int make_key(const bbc_video_state_t *s, const bbc_vidlog_t *log,
     return 1;
 }
 
+/* Whether two keys differ at most in the parts that row caches track
+ * themselves: the phases and the display bytes. */
+static int same_shape(const bbc_vkey_t *a, const bbc_vkey_t *b)
+{
+    bbc_vkey_t x = *a;
+    bbc_vkey_t y = *b;
+
+    x.phase = y.phase = 0;
+    x.flash_codes = y.flash_codes = 0;
+    x.window_len[0] = y.window_len[0] = 0;
+    x.window_len[1] = y.window_len[1] = 0;
+    return memcmp(&x, &y, sizeof(x)) == 0;
+}
+
 /* True when the picture s (and log) matches the one last drawn, so the
  * frame already shows it. Otherwise the key and windows are left in the
  * cache's spare half for commit_key. */
@@ -949,10 +995,30 @@ static int unchanged(const bbc_video_state_t *s, const bbc_vidlog_t *log,
                k.window_len[1]) == 0) {
         return 1;
     }
+    c->reuse = c->valid != 0u && same_shape(&k, &c->key);
     c->key = k;
     c->cur ^= 1u;
     c->valid = 1;
     return 0;
+}
+
+/* Stamp the rows of the text lines drawn that differ from before. */
+static void stamp_text_rows(bbc_frame_t *f, uint32_t drawn)
+{
+    for (unsigned row = 0; row < BBC_VIDEO_TT_ROWS; row++) {
+        if ((drawn & (1u << row)) == 0u) {
+            continue;
+        }
+        for (unsigned y = row * TELETEXT_CELL_LINES;
+             y < (row + 1u) * TELETEXT_CELL_LINES && y < f->height; y++) {
+            uint64_t h = row_hash(f->pixels + (size_t)y * f->width, f->width);
+
+            if (h != f->row_hash[y]) {
+                bbc_frame_mark_row(f, y);
+            }
+            f->row_hash[y] = h;
+        }
+    }
 }
 
 void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
@@ -968,6 +1034,22 @@ void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
     }
     if (frame->hashed == 0u) {
         frame->cache.valid = 0;
+    }
+    if ((state->ula_control & 0x02u) != 0u) {
+        bbc_vcache_t *c = &frame->cache;
+        uint32_t drawn;
+
+        c->reuse = c->reuse && frame->hashed != 0u;
+        drawn = render_teletext(state, frame, c->valid != 0u ? c : NULL);
+        if (c->valid == 0u || frame->hashed == 0u ||
+            frame->width != saved.width || frame->height != saved.height ||
+            frame->teletext != saved.teletext) {
+            stamp_rows(frame, &saved);
+        } else {
+            stamp_text_rows(frame, drawn);
+            bbc_frame_end(frame, &saved, 1);
+        }
+        return;
     }
     bbc_video_render(state, frame);
     stamp_rows(frame, &saved);

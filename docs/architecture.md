@@ -295,6 +295,14 @@ compared the same way when its events are all palette writes: the events and
 the counter snapshot join the key, and the window covers both the CRTC start
 address and the snapshot's. Anything else renders and is stamped.
 
+A teletext picture that changed keeps the rows it can. Each row remembers the
+codes it was drawn from, whether it is the lower half of a double height pair,
+the flash phase when it holds a flash code, and the cursor column and blink
+phase when the cursor is on it. A row that matches is not drawn again and its
+lines are not stamped; a row that is drawn is stamped only where its pixels
+differ. Any change to the registers, ULA, memory views or font draws every
+row.
+
 **VideoNuLA.** Design, not built. An optional replacement Video ULA, configurable on every BBC
 model (A, B, B+, Master 128 and Master Compact). With it fitted, `&FE22` and
 `&FE23` stop mirroring `&FE20` and `&FE21`:

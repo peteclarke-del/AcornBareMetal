@@ -113,7 +113,8 @@ static void setup(unsigned r1, unsigned r6, unsigned r9, unsigned start_ma)
     crtc[9] = (uint8_t)r9;
     crtc[10] = (uint8_t)crtc_cursor;
     crtc[11] = 7;
-    crtc[15] = 40;
+    crtc[14] = (uint8_t)((start_ma + 45u) >> 8);
+    crtc[15] = (uint8_t)(start_ma + 45u);
     crtc[12] = (uint8_t)(start_ma >> 8);
     crtc[13] = (uint8_t)start_ma;
 }
@@ -173,6 +174,7 @@ static void run(uint8_t ula, unsigned r1, unsigned r9, unsigned start_ma,
         /* A few cells change per field, and some fields change nothing. */
         for (unsigned k = rng() % 4u; n % 5u != 4u && k > 0; k--) {
             ram[0x3000u + rng() % 0x4000u] = (uint8_t)rng();
+            ram[0x7C00u + rng() % 0x400u] = (uint8_t)rng();
         }
         if (n == 20) {
             palette[3] ^= 0x07u;
@@ -195,6 +197,10 @@ int main(void)
     run(0xE0, 40, 9, 0x3000 / 8, 3);
     run(0x9E, 40, 9, 0x7C00, 4);
     run(0x9C, 80, 7, 0x3000 / 8, 5);
+    crtc_cursor = 0x40;
+    run(0xDE, 40, 9, 0x7C00, 10);
+    crtc_cursor = 0x60;
+    run(0xDE, 40, 9, 0x7C00, 11);
     crtc_cursor = 0x40;
     run(0x9C, 80, 7, 0x3000 / 8, 6);
     crtc_cursor = 0x60;
