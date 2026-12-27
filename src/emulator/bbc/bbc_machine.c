@@ -413,7 +413,8 @@ user_port_b_read(const bbc_machine_t *m, const via6522_t *v)
               ? (uint8_t)via6522_cb1_level(v)
               : 1u;
     pins = (uint8_t)((pins & ~0x02u) | (uint8_t)(clk << 1));
-    return (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb));
+    return via6522_pb7_merge(
+        v, (uint8_t)((v->orb & v->ddrb) | (pins & (uint8_t)~v->ddrb)));
 }
 
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
@@ -430,9 +431,10 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         }
         else
         {
-            value = m->system_rom_active != 0
-                        ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
-                        : v->orb;
+            value = via6522_pb7_merge(
+                v, m->system_rom_active != 0
+                       ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
+                       : v->orb);
         }
         v->ifr &= (uint8_t)~0x18u;
         break;
@@ -462,9 +464,10 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
         {
             return user_port_b_read(m, v);
         }
-        return m->system_rom_active != 0
+        return via6522_pb7_merge(
+            v, m->system_rom_active != 0
                    ? (uint8_t)((v->orb | 0x30u) & ~m->fire_pb)
-                   : v->orb;
+                   : v->orb);
     case 0x1:
     case 0xF:
         return v->ora;

@@ -18,6 +18,7 @@ struct via6522
     uint16_t t1_latch, t1_counter, t2_latch, t2_counter;
     uint8_t t1_running, t2_running;
     uint8_t t1_reload; /* free run: the latch loads on the next cycle */
+    uint8_t pb7_out;   /* the T1 output on PB7 while ACR bit 7 is set */
     /* Shift register: bits left in the current group, VIA cycles to the next
      * clock edge and per half clock, and the levels the VIA drives on CB1
      * and CB2 and sees from outside. clk_seen is the last CB1 wire level. */
@@ -39,6 +40,16 @@ int via6522_sr_mode(const via6522_t *v);
 int via6522_cb1_driven(const via6522_t *v);
 int via6522_cb1_level(const via6522_t *v);
 int via6522_cb2_level(const via6522_t *v);
+/* Port B as read: PB7 is the T1 output while ACR bit 7 is set. */
+static inline uint8_t via6522_pb7_merge(const via6522_t *v, uint8_t pins)
+{
+    if ((v->acr & 0x80u) == 0u)
+    {
+        return pins;
+    }
+    return (uint8_t)((pins & 0x7Fu) | (v->pb7_out != 0u ? 0x80u : 0u));
+}
+
 static inline int via6522_irq(const via6522_t *v)
 {
     return (v->ifr & v->ier & 0x7Fu) != 0u;
@@ -80,10 +91,12 @@ static inline void via6522_tick(via6522_t *v)
         if ((v->acr & 0x40u) != 0u)
         {
             v->t1_reload = 1u;
+            v->pb7_out ^= 1u;
         }
         else
         {
             v->t1_running = 0;
+            v->pb7_out = 1u;
         }
     }
     /* ACR bit 5 makes T2 count PB6 pulses, which nothing drives yet.

@@ -228,8 +228,40 @@ static void test_t1_flag_clears(void)
     }
 }
 
+/* Rockwell R6522 datasheet, ACR bit 7 and the T1 PB7 output: a T1C-H write
+ * drives PB7 low; one-shot raises it at the underflow; free run toggles it
+ * at every underflow. b-em via.c does the same. */
+static void test_pb7(void)
+{
+    via6522_t v;
+
+    fresh(&v);
+    CHECK(via6522_pb7_merge(&v, 0x7Fu) == 0x7Fu); /* ACR7 clear: pins pass */
+    via6522_write(&v, ACR, 0x80);
+    via6522_write(&v, T1CL, 3);
+    via6522_write(&v, T1CH, 0);
+    CHECK(via6522_pb7_merge(&v, 0xFFu) == 0x7Fu);
+    run(&v, 4);
+    CHECK(via6522_pb7_merge(&v, 0x00u) == 0x80u);
+    run(&v, 100);
+    CHECK(via6522_pb7_merge(&v, 0x00u) == 0x80u); /* one shot stays high */
+
+    fresh(&v);
+    via6522_write(&v, ACR, 0xC0);
+    via6522_write(&v, T1CL, 3);
+    via6522_write(&v, T1CH, 0);
+    CHECK(v.pb7_out == 0);
+    run(&v, 4);
+    CHECK(v.pb7_out == 1);
+    run(&v, 5); /* period N + 2 */
+    CHECK(v.pb7_out == 0);
+    run(&v, 5);
+    CHECK(v.pb7_out == 1);
+}
+
 int main(void)
 {
+    test_pb7();
     test_t1();
     test_t1_flag_clears();
     test_t2_and_ier();

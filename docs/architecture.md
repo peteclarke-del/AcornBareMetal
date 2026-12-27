@@ -384,7 +384,9 @@ clock. On the user VIA, PB1 and CB1 are one wire. A user-port peripheral
 (`bbc_user_port_t`) is told whenever the effective PB levels, the clock wire
 or CB2 change, and drives CB2 and an external CB1 through
 `bbc_machine_via_pin`. IRB on the user VIA reads latch bits for outputs and
-pin levels for inputs.
+pin levels for inputs. With ACR bit 7 set, PB7 reads the Timer 1 output: low
+after a T1C-H write, then toggling at each underflow in free run or high
+after the underflow in one-shot.
 
 **RS423 serial.** The 6850 ACIA at `&FE08-&FE0F` has status/control and
 transmit/receive data registers, overrun, framing and parity status, and an
