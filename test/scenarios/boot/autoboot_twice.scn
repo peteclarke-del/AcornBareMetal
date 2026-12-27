@@ -1,0 +1,17 @@
+# A second boot request while the first still holds SHIFT boots as well.
+id: boot.autoboot.twice
+tags: boot, autoboot, dfs, floppy, master128
+model: master128
+requires: master128_system_rom, dfs_boot_opt3_80t_disc
+timeout_fields: 1200
+run_in: both
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  reset cold
+  run_until_text ">"
+  boot
+  run_fields 5
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"

@@ -38,6 +38,7 @@ typedef struct
 /* Why a boot is refused. */
 #define ACORN_BOOT_NO_DISC (-1)
 #define ACORN_BOOT_NO_OPTION (-2)
+#define ACORN_BOOT_NO_FS (-3)
 
 /* The boot option (0 to 3) in a disc image's catalogue, or -1 when it cannot
  * be told. adfs selects the ADFS old-map layout; otherwise it is DFS. */

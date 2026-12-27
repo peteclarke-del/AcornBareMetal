@@ -432,7 +432,7 @@ SHIFT+BREAK boots the disc in drive 0 on the real machines, and the emulator
 does the same on every machine and filing system. `autoboot = on` (in the
 global part of `config/acorn.ini`, or in a machine's section to override it
 for that machine; off by default) boots the disc in drive 0 at power-on and
-when the machine is changed from the menu. The control port's `boot` and
+when the machine is changed from the menu; with no floppy in drive 0 and an MMB attached it boots the MMB's disc 0. The control port's `boot` and
 `disc insert DRIVE PATH boot` do it on demand, and `reset shift` is the same
 hold with no checks on the disc. On the menu's "Disc drives" page, "Auto-boot
 disc 0" switches the setting for the machine being edited and "Attach and boot
@@ -457,6 +457,14 @@ new (E) map has no boot option the emulator can read, so it is booted and left
 to the filing system. A machine with no disc interface, or a Master
 cartridge, has nothing to boot. With several filing system ROMs fitted the
 ROM order still decides who answers SHIFT+BREAK on a Model B.
+
+The boot is refused with a notice ("No filing system ROM fitted for this
+disc") when no sideways ROM that reads the image is fitted, judged by the ROM
+titles: a DFS, DNFS or MMFS title for an `.ssd`, ADFS for an `.adf`, MMFS for
+an MMB. The scenarios cover the Model B, B+ and Master 128 with DFS, the Master
+128 and the Electron Plus 3 with ADFS, and the MMB. The Electron with a DFS
+image and the B+ with an ADFS image use the same held keys but are not tested,
+as the ROMs they need are not in the test set.
 
 ### Cassette tapes
 

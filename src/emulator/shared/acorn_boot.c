@@ -65,6 +65,8 @@ const char *acorn_boot_reason(int code)
         return "No disc in drive 0";
     case ACORN_BOOT_NO_OPTION:
         return "Disc has no boot option: set *OPT 4,n";
+    case ACORN_BOOT_NO_FS:
+        return "No filing system ROM fitted for this disc";
     default:
         return "";
     }

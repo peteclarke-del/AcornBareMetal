@@ -115,6 +115,49 @@ static const char *boot_key_name(const acorn_machine_t *m, int adfs)
     }
 }
 
+enum
+{
+    FS_DFS,
+    FS_ADFS,
+    FS_MMFS
+};
+
+/* Whether a sideways ROM that can read the disc is fitted, judged by the
+ * titles in the ROM headers. ADFS reads ADFS images; the DFS family and
+ * MMFS read DFS ones, and MMFS the MMB. */
+static int fitted_fs(const acorn_machine_t *m, int fs)
+{
+    int slot;
+
+    for (slot = 0; slot < 16; slot++)
+    {
+        uint8_t head[0x30];
+        const char *t = (const char *)head + 9;
+        size_t i;
+
+        if (acorn_machine_peek(m, ACORN_SPACE_ROM, slot, 0, head,
+                               sizeof(head)) != 0 ||
+            (head[6] & 0x80) == 0 /* no service entry */)
+        {
+            continue;
+        }
+        head[sizeof(head) - 1] = 0;
+        for (i = 0; t[i] != 0; i++)
+        {
+            int adfs = strncmp(t + i, "ADFS", 4) == 0;
+            int dfs = strncmp(t + i, "DFS", 3) == 0 ||
+                      strncmp(t + i, "DNFS", 4) == 0 ||
+                      strncmp(t + i, "MMFS", 4) == 0;
+
+            if (fs == FS_ADFS ? adfs : (fs == FS_MMFS ? strncmp(t + i, "MMFS", 4) == 0 : dfs))
+            {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 uint32_t acorn_machine_disc_commands(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_disc_commands(m->bbc),
@@ -147,8 +190,21 @@ void acorn_machine_reset(acorn_machine_t *m, bbc_machine_reset_t kind)
  * the boot is taken. */
 static void boot_hold(acorn_machine_t *m, const char *name)
 {
-    int held = shift_down(m);
+    int held;
 
+    if (acorn_boot_active(&m->boot))
+    {
+        /* A boot still under way owns SHIFT unless the user took it over;
+         * the matrix may not show the release yet. */
+        int release = acorn_boot_abort(&m->boot);
+
+        boot_finish(m, release);
+        held = !release;
+    }
+    else
+    {
+        held = shift_down(m);
+    }
     acorn_machine_reset(m, BBC_MACHINE_RESET_BREAK);
     m->boot_fields = acorn_machine_field_count(m);
     m->boot_key = -1;
@@ -185,6 +241,10 @@ int acorn_machine_boot(acorn_machine_t *m)
     if (image == NULL && !m->mmb_attached)
     {
         return ACORN_BOOT_NO_DISC;
+    }
+    if (!fitted_fs(m, image != NULL ? (adfs ? FS_ADFS : FS_DFS) : FS_MMFS))
+    {
+        return ACORN_BOOT_NO_FS;
     }
     if ((image != NULL ? acorn_boot_option(image, size, adfs)
                        : acorn_boot_mmb_option(&m->mmb)) == 0)
@@ -362,6 +422,10 @@ int acorn_machine_key(acorn_machine_t *m, int key, int down)
     {
         acorn_boot_user_shift(&m->boot);
     }
+    if (down != 0 && key == m->boot_key)
+    {
+        m->boot_key = -1; /* the user's press, not the boot's */
+    }
     return EITHER(m, bbc_machine_key(m->bbc, key, down),
                   elk_machine_key(m->elk, key, down));
 }
@@ -371,6 +435,12 @@ int acorn_machine_key_named(acorn_machine_t *m, const char *name, int down)
     if (down != 0 && name != NULL && strcmp(name, "shift") == 0)
     {
         acorn_boot_user_shift(&m->boot);
+    }
+    if (down != 0 && name != NULL &&
+        EITHER(m, bbc_machine_key_number(name), elk_machine_key_number(name)) ==
+            m->boot_key)
+    {
+        m->boot_key = -1;
     }
     return EITHER(m, bbc_machine_key_named(m->bbc, name, down),
                   elk_machine_key_named(m->elk, name, down));
