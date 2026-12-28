@@ -5,7 +5,7 @@ id: tube.electron.ap5_z80
 tags: tube, boot, electron, z80
 model: electron
 requires: electron_os_basic_rom, roms_electron_mame_electron_plus3_ap6v133t_rom, roms_all_mame_bbc_tube_z80_z80_120_rom
-profile: slots=12:roms_electron_mame_electron_plus3_ap6v133t_rom expansions=ap5 tube=z80:roms_all_mame_bbc_tube_z80_z80_120_rom
+profile: slots=12:roms_electron_mame_electron_plus3_ap6v133t_rom expansions=plus1,ap5 tube=z80:roms_all_mame_bbc_tube_z80_z80_120_rom
 timeout_fields: 1500
 run_in: host
 

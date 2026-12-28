@@ -4,7 +4,7 @@ id: tube.electron.ap5_6502
 tags: tube, boot, basic, electron
 model: electron
 requires: electron_os_basic_rom, roms_electron_mame_electron_plus3_ap6v133t_rom, roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
-profile: slots=12:roms_electron_mame_electron_plus3_ap6v133t_rom expansions=ap5 tube=65c02:roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
+profile: slots=12:roms_electron_mame_electron_plus3_ap6v133t_rom expansions=plus1,ap5 tube=65c02:roms_all_tube_6502_64k_v1_1_19xx_acorn_rom
 timeout_fields: 600
 run_in: host
 

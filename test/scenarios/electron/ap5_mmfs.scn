@@ -5,7 +5,7 @@ tags: electron, ap5, mmc, mmfs
 model: electron
 requires: electron_os_basic_rom, emmfs_rom, synthetic_mmb
 timeout_fields: 1500
-profile: slots=4:emmfs_rom expansions=ap5
+profile: slots=4:emmfs_rom expansions=plus1,ap5
 run_in: both
 
 steps:

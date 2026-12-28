@@ -559,7 +559,8 @@ Key ghosting is a global `key_ghosting = on` or `off`, off by default. The
 BBC and Electron keyboards have no diodes in their matrix, so three keys held
 at three corners of a rectangle make the fourth corner read as pressed. Off,
 a USB keyboard's chords never type a key that is not held. On the BBC, SHIFT
-and CTRL have wires of their own and never ghost.
+and CTRL have wires of their own and never ghost. On the Electron a longer
+chain of held keys through several columns conducts the same way.
 
 The Joysticks page of the F11 menu sets all of this and applies it at once:
 the source of each port, the pad stick, the dead zone, the four inversions,
@@ -631,6 +632,9 @@ share with one already kept, is left out and the problems list says why, for
 example "Ramtop ElkSD64: uses the expansion edge: remove the Plus 1". The
 control port's `config set` refuses the same changes with the same words, and
 leaves the settings as they were.
+
+An `acorn.ini` written before the AP5 needed a cartridge slot, with `ap5 = on` and no `plus1 = on`,
+loses the AP5 and what depends on it (the MMC card) at load; add `plus1 = on` to the `[electron]` section.
 
 ### Tube second processor
 
