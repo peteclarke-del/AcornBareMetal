@@ -330,6 +330,21 @@ class NetworkPage(StepPage):
                     self.ssid_row, self.passphrase_row, self.country_row):
             group.add(row)
         self.add(group)
+        clock = Adw.PreferencesGroup(
+            title="Clock",
+            description="The Master 128 keeps local time. The Pi sets it from "
+                        "a time server once the network is up.")
+        self.ntp_row = Adw.ComboRow(
+            title="Set the clock from the network",
+            model=Gtk.StringList.new(["When the network is on", "Always", "Never"]))
+        self.server_row = Adw.EntryRow(title="Time server, blank for pool.ntp.org")
+        self.zone_row = Adw.EntryRow(title="Time zone: minutes from UTC, or uk")
+        self.ntp_row.connect("notify::selected", self.changed)
+        for row in (self.server_row, self.zone_row):
+            row.connect("changed", self.changed)
+        for row in (self.ntp_row, self.server_row, self.zone_row):
+            clock.add(row)
+        self.add(clock)
 
     def sync_from_settings(self) -> None:
         was, self._loading = self._loading, True
@@ -338,6 +353,9 @@ class NetworkPage(StepPage):
         self.ssid_row.set_text(s.ssid)
         self.passphrase_row.set_text(s.passphrase)
         self.country_row.set_text(s.country)
+        self.ntp_row.set_selected({"": 0, "on": 1, "off": 2}.get(s.ntp, 0))
+        self.server_row.set_text(s.ntp_server)
+        self.zone_row.set_text(s.timezone)
         self._loading = was
         self.refresh()
 
@@ -347,6 +365,9 @@ class NetworkPage(StepPage):
         s.ssid = self.ssid_row.get_text()
         s.passphrase = self.passphrase_row.get_text()
         s.country = self.country_row.get_text()
+        s.ntp = ("", "on", "off")[self.ntp_row.get_selected()]
+        s.ntp_server = self.server_row.get_text()
+        s.timezone = self.zone_row.get_text()
 
     def refresh(self) -> None:
         s = self.settings

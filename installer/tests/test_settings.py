@@ -184,6 +184,19 @@ class Argv(unittest.TestCase):
         self.assertNotIn("--remote-password", argv)
         self.assertNotIn("--hostname", argv)
 
+    def test_clock_options(self) -> None:
+        self.assertNotIn("--ntp", to_argv(good()))
+        argv = to_argv(good(ntp="on", ntp_server=" time.example.org ",
+                            timezone="-300"))
+        self.assertEqual(flag(argv, "--ntp"), "on")
+        self.assertIn("--ntp-server=time.example.org", argv)
+        self.assertIn("--timezone=-300", argv)
+        make_card.check_settings(make_card.parse_args(argv))
+        found = problems(good(ntp_server="a..b", timezone="1h"), MACHINES)
+        self.assertIn("time server", found["ntp_server"])
+        self.assertIn("time zone", found["timezone"])
+        self.assertFalse(problems(good(timezone="uk"), MACHINES))
+
     def test_contents(self) -> None:
         argv = to_argv(good(rom_tree=pathlib.Path("/r"),
                             mmb=pathlib.Path("/m.MMB"), use_built=True))

@@ -36,7 +36,7 @@ OWNS = {
     "remote": ("password", "hostname"),
     "control": ("control_password", "control_evict"),
     "parts": (),
-    "network": ("wifi",),
+    "network": ("wifi", "ntp_server", "timezone"),
     "contents": ("rom_tree", "mmb", "boot_disc", "built"),
     "card": ("target",),
 }
@@ -99,6 +99,15 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
         rows.append(("Control port", text))
     else:
         rows.append(("Control port", "off"))
+    if s.ntp or s.ntp_server.strip() or s.timezone.strip():
+        parts = []
+        if s.ntp:
+            parts.append(f"set from the network: {s.ntp}")
+        if s.ntp_server.strip():
+            parts.append(f"server {s.ntp_server.strip()}")
+        if s.timezone.strip():
+            parts.append(f"time zone {s.timezone.strip()}")
+        rows.append(("Clock", ", ".join(parts)))
     if s.wifi_wanted:
         rows.append(("Network", f"Wi-Fi {s.ssid}, country {s.country}"))
     else:

@@ -44,6 +44,9 @@ class Settings:
     remote: bool = True
     password: str = ""
     hostname: str = "acorn"
+    ntp: str = ""  # "", "on" or "off"; empty leaves it to the firmware
+    ntp_server: str = ""
+    timezone: str = ""  # minutes east of UTC, or "uk"
     control: bool = False
     control_password: str = ""
     control_firmware: bool = False
@@ -87,6 +90,12 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
             argv += ["--remote-password-file", str(password_file)]
         if s.hostname:
             argv += ["--hostname", s.hostname]
+    if s.ntp:
+        argv += ["--ntp", s.ntp]
+    if s.ntp_server.strip():
+        argv += ["--ntp-server=" + s.ntp_server.strip()]
+    if s.timezone.strip():
+        argv += ["--timezone=" + s.timezone.strip()]
     if s.control and control_file is not None:
         argv += ["--control-password-file", str(control_file)]
         if s.control_firmware:
@@ -162,7 +171,7 @@ def _plain(message: str) -> str:
 
 def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     """Field name -> what is wrong with it. Empty when the settings can be
-    built. The keys are machine, fan, password, hostname, control_password, control_evict, wifi, rom_tree, mmb,
+    built. The keys are machine, fan, password, hostname, ntp_server, timezone, control_password, control_evict, wifi, rom_tree, mmb,
     target."""
     found: dict[str, str] = {}
     if s.machine not in machines:
@@ -183,6 +192,14 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
         if _refusal(probe):
             found["hostname"] = ("the name must be letters, digits and "
                                  "hyphens, at most 31")
+    probe = make_card.parse_args([])
+    probe.ntp_server = s.ntp_server.strip() or None
+    if _refusal(probe):
+        found["ntp_server"] = "the time server is a name or address, such as pool.ntp.org"
+    probe = make_card.parse_args([])
+    probe.timezone = s.timezone.strip() or None
+    if _refusal(probe):
+        found["timezone"] = "the time zone is minutes from -720 to 840, or uk"
     if s.control:
         if not CONTROL_PASSWORD.fullmatch(s.control_password):
             found["control_password"] = (

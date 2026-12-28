@@ -149,6 +149,14 @@ class NetworkTests(Base):
         for row in (page.ssid_row, page.passphrase_row, page.country_row):
             self.assertTrue(row.get_visible())
 
+    def test_clock_rows_write_settings(self) -> None:
+        page = steps.NetworkPage(self.settings, self.changed)
+        page.ntp_row.set_selected(2)
+        page.server_row.set_text("10.0.2.2:12345")
+        page.zone_row.set_text("uk")
+        self.assertEqual((self.settings.ntp, self.settings.ntp_server,
+                          self.settings.timezone), ("off", "10.0.2.2:12345", "uk"))
+
     def test_remote_off_explains_instead_of_offering_wifi(self) -> None:
         self.settings.remote = False
         page = steps.NetworkPage(self.settings, self.changed)

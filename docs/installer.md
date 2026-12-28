@@ -14,7 +14,7 @@ Start it with `installer/acorn-pi-installer` or `make installer`;
 | Remote display | VNC on or off, then the password (1 to 8 characters) and the host name (letters, digits and hyphens, up to 31) |
 | Control port | Off, or the control password (8 to 32 characters), whether firmware commands are allowed (`--control-firmware`) and the eviction time in seconds, 5 to 3600 (`--control-evict-seconds`, passed only when not 30) |
 | Optional parts | Which optional parts to add (the MasterSD ROM), each with its licence and source; see below |
-| Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on) |
+| Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on); and the clock: whether to set it from the network, the time server and the time zone (minutes from UTC, or `uk`) |
 | ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels |
 | Card | A disk from the list, or an image file |
 | Summary | Nothing; shows the choices and starts the run |
