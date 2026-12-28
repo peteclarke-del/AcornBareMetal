@@ -1847,6 +1847,29 @@ static void test_settings_management(void)
     CHECK(has_row("Machine", "BBC B+ 64K"));
 }
 
+/* A change made from outside the menu and not applied is still there when
+ * the menu is closed and opened again, so Save writes it, until Apply ends it. */
+static void test_staged_change(void)
+{
+    bbc_config_t staged;
+    bbc_config_t running;
+    char text[8192];
+
+    open_menu();
+    running = menu.running;
+    staged = *bbc_menu_config(&menu);
+    staged.model[BBC_MODEL_ELECTRON].expansions |= ELK_EXP_PLUS1;
+    bbc_menu_stage(&menu, &staged);
+    bbc_menu_open(&menu, &running);
+    CHECK(bbc_config_format(bbc_menu_config(&menu), text, sizeof(text)) > 0);
+    CHECK(strstr(text, "plus1 = on") != NULL);
+
+    bbc_menu_unstage(&menu);
+    bbc_menu_open(&menu, &running);
+    CHECK(bbc_config_format(bbc_menu_config(&menu), text, sizeof(text)) > 0);
+    CHECK(strstr(text, "plus1 = on") == NULL);
+}
+
 static void test_expansion_rom(void)
 {
     const bbc_config_model_t *m;
@@ -2530,6 +2553,7 @@ int main(void)
     test_every_page_walk();
     test_slot_image_rules();
     test_cursor_on_choice();
+    test_staged_change();
     test_expansion_rom();
     test_settings_management();
     test_busy();

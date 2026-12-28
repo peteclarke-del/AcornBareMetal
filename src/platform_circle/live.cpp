@@ -3568,6 +3568,7 @@ static void menu_act(bbc_menu_action_t action)
         close_menu();
         break;
     case BBC_MENU_APPLY:
+        bbc_menu_unstage(&s_menu);
         apply_config(bbc_menu_config(&s_menu));
         break;
     case BBC_MENU_BREAK:
@@ -3840,7 +3841,7 @@ static int ctl_cfg_set(void *, const char *key, const char *value, char *why,
     *edit = *bbc_menu_config(&s_menu);
     r = ctl_config_set(edit, key, value, &action, &drive, why, cap);
     if (r == 0) {
-        bbc_menu_replace_edit(&s_menu, edit);
+        bbc_menu_stage(&s_menu, edit);
     }
     free(edit);
     if (r != 0) {
@@ -3868,7 +3869,7 @@ static int ctl_cfg_apply(void *, char *why, size_t cap)
     *edit = *bbc_menu_config(&s_menu);
     cleared = ctl_config_scrub(edit);
     if (cleared != 0) {
-        bbc_menu_replace_edit(&s_menu, edit);
+        bbc_menu_stage(&s_menu, edit);
         s_menu_dirty = 1;
     }
     free(edit);

@@ -187,6 +187,9 @@ typedef struct
     int defaults_pending, defaults_armed;
     /* Machine changes were kept for later: the next open restores them. */
     int keep;
+    /* Settings set from outside the menu, waiting for Apply: kept when the
+     * menu reopens. */
+    int staged;
     /* The ROM the Plus 1 and Plus 3 switches last fitted, so switching off
      * takes out that one and no other. */
     char fitted[2][BBC_CONFIG_PATH_MAX];
@@ -248,6 +251,11 @@ char *bbc_menu_take_index(bbc_menu_t *menu, size_t *len, const char **path);
 /* Make config the settings being edited, as when the saved ones are loaded.
  * They take effect on Apply. */
 void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config);
+/* Make config the settings being edited without a status line, and keep them
+ * across a close and reopen until Apply or Discard. */
+void bbc_menu_stage(bbc_menu_t *menu, const bbc_config_t *config);
+/* Drop the staged mark; the next open starts from the running settings. */
+void bbc_menu_unstage(bbc_menu_t *menu);
 /* Open on the main page with the running machine's configuration. */
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running);
 

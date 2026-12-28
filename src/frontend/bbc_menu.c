@@ -716,6 +716,17 @@ void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config)
     bbc_menu_set_status(menu, "Saved settings loaded. Apply to use them.");
 }
 
+void bbc_menu_stage(bbc_menu_t *menu, const bbc_config_t *config)
+{
+    menu->edit = *config;
+    menu->staged = 1;
+}
+
+void bbc_menu_unstage(bbc_menu_t *menu)
+{
+    menu->staged = 0;
+}
+
 void bbc_menu_set_busy(bbc_menu_t *menu, bbc_menu_busy_fn busy, void *context)
 {
     menu->busy = busy;
@@ -784,8 +795,8 @@ void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
 
     menu->keep = 0;
     menu->running = *running;
-    menu->edit = *running;
-    if (keep)
+    menu->edit = menu->staged ? waiting : *running;
+    if (keep && !menu->staged)
     {
         /* What was kept for later: the changes that need a reset. */
         menu->edit.machine = waiting.machine;
@@ -2124,6 +2135,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_RESUME;
     case I_DISCARD:
         menu->edit = menu->running;
+        menu->staged = 0;
         return BBC_MENU_RESUME;
     case I_MACHINE:
         menu->edit.machine = machine_order(r->arg);
