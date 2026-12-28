@@ -1408,11 +1408,16 @@ static void test_electron_expansions(void)
     choose("Expansions");
     m = &menu.edit.model[BBC_MODEL_ELECTRON];
     CHECK(selected("Electron Plus 1") && !ticked("Electron Plus 1"));
+    /* The AP5 plugs into a cartridge slot, which the Plus 1 provides. */
+    CHECK(has_row("Electron AP5", "(needs a cartridge slot)"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(ticked("Electron Plus 1") && m->expansions == ELK_EXP_PLUS1);
+    CHECK(!has_row("Electron AP5", "(needs a cartridge slot)"));
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
+    /* The Plus 1 stays while the AP5 sits in its slot. */
+    CHECK(has_row("Electron Plus 1", "(remove the AP5 first)"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == ELK_EXP_PLUS1);
     /* The bus page is closed until the AP5 is fitted. */

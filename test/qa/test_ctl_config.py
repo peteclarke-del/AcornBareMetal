@@ -98,6 +98,10 @@ class ConfigTests(HostServerCase):
             self.assertEqual(e.exception.code, 2, key)
             self.assertIn("needs the AP5", str(e.exception), key)
         self.assertEqual(c.config_get("electron.bus_jim_ram_mb"), "")
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.config_set("electron.ap5", "on")
+        self.assertIn("needs a cartridge slot", str(e.exception))
+        c.config_set("electron.plus1", "on")
         c.config_set("electron.ap5", "on")
         c.config_set("electron.bus_jim_ram_mb", "1")
         with self.assertRaises(acorn_ctl.CtlError) as e:
