@@ -150,7 +150,7 @@ static const uint8_t k_master128_cmos[BBC_MACHINE_CMOS_SIZE - CMOS_USER_BASE] = 
 void bbc_rtc_defaults(bbc_machine_t *m)
 {
     m->rtc[0x0Au] = 0x26u;
-    m->rtc[0x0Bu] = 0x06u;
+    m->rtc[0x0Bu] = 0x02u; /* 24-hour, BCD: what MOS 3.20 reads and writes */
     m->rtc[0x0Du] = 0x80u;
     bbc_rtc_clock_set(m->rtc, 0u, 1u, 1u, 0u, 0u, 0u);
     bbc_rtc_clock_start(&m->rtc_clock, 0u);

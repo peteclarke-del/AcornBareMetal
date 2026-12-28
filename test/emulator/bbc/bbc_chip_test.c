@@ -29,17 +29,18 @@ static void rtc_put(bbc_machine_t *m, uint8_t reg, uint8_t value)
 }
 
 /* The Master's clock runs from emulated cycles, TIME and date read back as
- * set, register C clears on a read and drives the IRQ line. */
+ * set in BCD as MOS 3.20 expects, register C clears on a read and drives the
+ * IRQ line. */
 static void test_rtc(void)
 {
     bbc_machine_t *m = bbc_machine_create();
 
     bbc_machine_set_model(m, BBC_MODEL_MASTER128);
     bbc_rtc_set_time(m, 24, 12, 31, 23, 59, 58);
-    CHECK(rtc_get(m, 0) == 58);
+    CHECK(rtc_get(m, 0) == 0x58);
     m->cycles += 2u * BBC_RTC_CYCLES_PER_SECOND;
     CHECK(rtc_get(m, 0) == 0 && rtc_get(m, 2) == 0 && rtc_get(m, 4) == 0);
-    CHECK(rtc_get(m, 9) == 25 && rtc_get(m, 8) == 1 && rtc_get(m, 7) == 1);
+    CHECK(rtc_get(m, 9) == 0x25 && rtc_get(m, 8) == 1 && rtc_get(m, 7) == 1);
     CHECK(rtc_get(m, 10) == 0x26); /* UIP clear well before the update */
     m->cycles += BBC_RTC_CYCLES_PER_SECOND - 100u;
     CHECK((rtc_get(m, 10) & 0x80u) != 0);
