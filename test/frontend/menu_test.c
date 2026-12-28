@@ -2034,6 +2034,35 @@ static int cursor_to(int row)
     return 0;
 }
 
+/* Controls that must be on one page only, and how often a walk met each. */
+static const char *const k_once[] = {
+    "Electron Plus 1", "Electron Plus 3", "Electron AP5", "First Byte joystick",
+    "Ramtop ElkSD64", "Ramtop ElkSD128", "Music 5000", "BeebSID",
+    "External connector", "Unrestricted 2 MHz", "Hard disc images",
+    "Disc drives", "Tube coprocessor", "1 MHz bus", "Plus 1 cartridges",
+    "Cartridges", "Turbo board", "Internal upgrades", "Storage"};
+#define ONCE_COUNT ((int)(sizeof(k_once) / sizeof(k_once[0])))
+static int once_seen[ONCE_COUNT];
+
+/* Count the controls on this page: a toggle or a row that opens a page. */
+static void note_controls(void)
+{
+    bbc_menu_render(&menu);
+    for (int row = 1; row < BBC_MENU_ROWS; row++) {
+        const char *t = menu.text[row];
+
+        if (t[1] != BBC_GLYPH_TICK && t[1] != BBC_GLYPH_BOX &&
+            strchr(t, BBC_GLYPH_ARROW) == NULL) {
+            continue;
+        }
+        for (int i = 0; i < ONCE_COUNT; i++) {
+            if (in_label(t, k_once[i])) {
+                once_seen[i]++;
+            }
+        }
+    }
+}
+
 #define WALK_MAX 96
 #define WALK_DEPTH 4
 
@@ -2051,6 +2080,7 @@ static void walk_pages(int depth, const int *path)
     int rows[BBC_MENU_ROWS], count = 0;
 
     CHECK(page_styled());
+    note_controls();
     if (walked_count < WALK_MAX) {
         walked[walked_count].depth = depth;
         memcpy(walked[walked_count].row, path, sizeof(int) * (size_t)depth);
@@ -2107,8 +2137,17 @@ static void test_every_page_walk(void)
         press(BBC_MENU_KEY_ENTER, 1);
         press(BBC_MENU_KEY_BACK, 1);
         walked_count = 0;
+        memset(once_seen, 0, sizeof(once_seen));
         walk_pages(0, start);
         CHECK(walked_count >= 10);
+        for (int i = 0; i < ONCE_COUNT; i++) {
+            if (once_seen[i] > 1) {
+                fprintf(stderr, "%s: %s on %d pages\n", k_machines[m],
+                        k_once[i], once_seen[i]);
+            }
+            CHECK(once_seen[i] <= 1);
+        }
+        CHECK(once_seen[ONCE_COUNT - 1] == 1);
         for (int i = 0; i < walked_count; i++) {
             int ok = 1;
 
