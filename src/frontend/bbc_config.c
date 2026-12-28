@@ -1213,13 +1213,13 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     }
     if (strcmp(key, "music5000_gain") == 0)
     {
-        unsigned g;
+        unsigned gain;
 
-        if (bbc_config_parse_uint(value, 256u, &g) != 0 || g < 1u)
+        if (bbc_config_parse_uint(value, 256u, &gain) != 0 || gain < 1u)
         {
             return -1;
         }
-        m->music5000_gain = g;
+        m->music5000_gain = gain;
         return 0;
     }
     if (strcmp(key, "ap5_bus") == 0)

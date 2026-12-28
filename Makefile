@@ -351,7 +351,7 @@ addon: $(ADDON_TEST_BIN)
 
 $(ADDON_TEST_BIN): test/frontend/addon_test.c src/frontend/bbc_addon.c src/frontend/bbc_addon.h src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_board.h src/frontend/bbc_cost.h src/frontend/bbc_host.c Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/emulator/bbc -Isrc/emulator/shared $(CFLAGS) test/frontend/addon_test.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/emulator/bbc -Isrc/emulator/shared $(CFLAGS) test/frontend/addon_test.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/harness/format.c src/frontend/bbc_cost.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
 
 notice: $(NOTICE_TEST_BIN)
 	$(NOTICE_TEST_BIN)
@@ -1175,7 +1175,7 @@ asan:
 FUZZ_RUNS ?= 20000
 FUZZ_BIN := $(BUILD_DIR)/fuzz-parsers
 FUZZ_SRCS := src/frontend/bbc_config.c src/frontend/bbc_romscan.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c \
-	src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c \
+	src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c \
 	src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c \
 	src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/bbc_idle.c \
 	src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c \
