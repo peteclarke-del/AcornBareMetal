@@ -199,7 +199,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -222,7 +222,8 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-unit: video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus cpu-tests
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus
+unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
 	$(VIDEO_TEST_BIN)
@@ -1144,3 +1145,38 @@ $(I86_SUITE_BIN): test/cpu/i86_suite.c src/cpu/cpu80186/cpu80186.c src/cpu/cpu80
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h test/cpu/vectors.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
+
+# The project's own sources, checked with the stricter warnings. Vendored code
+# (src/cpu, src/audio) is left out.
+OWN_SOURCES := $(wildcard src/frontend/*.c src/emulator/*/*.c src/harness/*.c) src/runner_main.c
+OWN_WARN := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror
+
+warn: $(BUILD_DIR)/bbc_owl_art.inc
+	@printf '%s\n' $(OWN_SOURCES) | xargs -P 4 -I{} $(CC) -fsyntax-only $(CPPFLAGS) -I$(BUILD_DIR) -Isrc/audio/fastsid $(OWN_WARN) {}
+
+# Every host unit test under the address and undefined-behaviour sanitizers.
+# The CPU instruction suites are left out: they run millions of cases. Leak
+# reports are off: the tests leave their fixtures to the process exit.
+asan: export ASAN_OPTIONS := detect_leaks=0
+asan:
+	$(MAKE) -k $(UNIT_TESTS) BUILD_DIR=build/asan \
+	  CFLAGS='-std=c17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined' \
+	  LDFLAGS='-fsanitize=address,undefined -lm'
+
+# A fixed-seed run of the parser fuzzer; pass FUZZ_RUNS=N for a longer one.
+FUZZ_RUNS ?= 20000
+FUZZ_BIN := $(BUILD_DIR)/fuzz-parsers
+FUZZ_SRCS := src/frontend/bbc_config.c src/frontend/bbc_romscan.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c \
+	src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_host.c src/frontend/bbc_cost.c \
+	src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c \
+	src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/bbc_idle.c \
+	src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c \
+	src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c \
+	src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_session.c \
+	$(MACHINE_SOURCES)
+
+fuzz:
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/audio/fastsid -std=c17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+	  test/fuzz/fuzz_parsers.c $(FUZZ_SRCS) -o $(FUZZ_BIN) -lm
+	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)

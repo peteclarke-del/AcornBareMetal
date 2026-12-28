@@ -83,6 +83,17 @@ PLP delay, branch postponement, NMI edge) `cpubus` (dummy cycles, NMI taking ove
 test-qa` also runs `tools/qa/rfb_client.py` against
 `build/rfb-host-server`, a host build of the same server.
 
+Three more targets guard the code's own hygiene. `make warn` compiles every
+project source (not `src/cpu` or `src/audio`) with `-Wshadow -Wconversion
+-Wsign-conversion -Werror` on top of the usual warnings; the tests are not
+yet held to it. `make asan` builds and runs the unit tests, minus the CPU
+instruction suites, under AddressSanitizer and UBSan in `build/asan` (leak
+reports are off). `make fuzz` builds `test/fuzz/fuzz_parsers.c` with the
+sanitizers and runs a fixed-seed mutation of random and near-valid input
+through the control line parser, the ini reader, UEF and gzip decoders and the
+disc catalogue reader (`FUZZ_RUNS=N` for a longer run). Built with
+`-DFUZZ_LIBFUZZER` under clang the same file is a libFuzzer target.
+
 ## 3. Run modes
 
 | Mode | Where | Pacing | Use |
