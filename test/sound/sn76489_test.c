@@ -3,6 +3,10 @@
 #include <math.h>
 #include <stdio.h>
 
+#ifndef GOLDEN
+#define GOLDEN 0x8a7c7e69e03d42e2ull
+#endif
+
 static int failures;
 static int16_t buf[48000];
 
@@ -245,6 +249,46 @@ static void test_muted_split(void)
     }
 }
 
+/* Fixed pseudo-random register traffic and run lengths, hashed over the
+ * samples and the chip state. The value was taken from the chip before the
+ * muted-chip shortcuts, which stepped every tick. */
+static uint32_t rnd_state = 12345u;
+
+static uint32_t rnd(void)
+{
+    rnd_state ^= rnd_state << 13;
+    rnd_state ^= rnd_state >> 17;
+    rnd_state ^= rnd_state << 5;
+    return rnd_state;
+}
+
+static void test_golden(void)
+{
+    sn76489_t sn;
+    uint64_t h = 1469598113u;
+    static int16_t out[4096];
+
+    sn76489_reset(&sn);
+    for (int i = 0; i < 4000; i++)
+    {
+        uint32_t r = rnd() % 10u;
+
+        if (r < 2u)
+            sn76489_write(&sn, (uint8_t)rnd());
+        else if (r < 3u)
+            silence(&sn);
+        else if (r < 4u)
+            sn76489_write(&sn, (uint8_t)(0x90u | (rnd() % 3u)));
+        sn76489_run(&sn, rnd() % 7u == 0u ? rnd() % 40000u : rnd() % 900u);
+        size_t n = sn76489_take(&sn, out, 4096);
+        for (size_t k = 0; k < n; k++)
+            h = (h * 1099511628211u) ^ (uint16_t)out[k];
+        h ^= sn.phase + sn.sum_count * 3u + (uint32_t)sn.dc_in;
+        h ^= sn.counter[0] + sn.counter[3] * 7u + sn.noise_rng;
+    }
+    CHECK(h == GOLDEN);
+}
+
 int main(void)
 {
     test_registers();
@@ -253,6 +297,7 @@ int main(void)
     test_noise();
     test_ring();
     test_muted_split();
+    test_golden();
     if (failures != 0)
     {
         printf("sn76489: %d failures\n", failures);
