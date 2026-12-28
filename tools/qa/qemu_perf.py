@@ -214,10 +214,11 @@ BLOB_SIZE = 256 * 1024
 BASIC_IV_LOOP = "A40AE60AB10BC920F0F6C9CF900C0AAA"
 # What a run may cost over its reference run, in instructions per field. The
 # figures are absolute, so they do not move when the picture gets cheaper:
-# each is the measured growth times under two, so a doubled cost fails.
+# each is the measured growth times under two, so a doubled cost fails. A
+# growth under 3k is below the run-to-run spread of 0.03%, so those get 6k.
 PAIR_ALLOWANCE = {
     # The control port open, and a client logged in and idle.
-    "control-idle": ("mode7-idle", 10_000),
+    "control-idle": ("mode7-idle", 6_000),
     "control-client": ("mode7-idle", 20_000),
     # A breakpoint and a watchpoint armed: the checked run loop.
     "control-armed": ("mode7-idle", 1_850_000),
@@ -238,9 +239,9 @@ PAIR_ALLOWANCE = {
     "mode7-whole": ("mode7-scroll", 300_000),
     "mode7-scan-light-43": ("mode7-scroll", 200_000),
     # The status bar, idle and while a disc loads.
-    "mode7-bar-on": ("mode7-idle", 10_000),
-    "disc-bar-on": ("disc-load", 600_000),
-    "disc-bar-activity": ("disc-load", 600_000),
+    "mode7-bar-on": ("mode7-idle", 6_000),
+    "disc-bar-on": ("disc-load", 300_000),
+    "disc-bar-activity": ("disc-load", 300_000),
 }
 
 SCENARIOS = [

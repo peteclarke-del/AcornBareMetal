@@ -205,7 +205,12 @@ skipped when the asset index has no MMFS ROM. Pictures go to
 `build/qemu-menu*.ppm`. The serial log reports the field rate and core
 statistics every 250 fields: core 0 must sleep at least 10 percent, no field may
 start 10 ms late, and cores 1 to 3 must each sleep at least 95 percent in some
-window and not wake in their quietest. Runs take the shared emulator lock.
+window and not wake in their quietest. The late-start check skips statistics
+lines that show QEMU not keeping real time: resyncs, a busiest field over 50 ms,
+or core 0 asleep under 10% of the window, where fields queue behind each other.
+The BASIC loop phase saturates core 0 under QEMU, so its windows say nothing
+about sleeping between fields; the idle floor is checked on the other windows.
+Runs take the shared emulator lock.
 
 `make qemu-ctl` (`tools/qa/qemu_ctl.py`) boots the live Model B with the
 control port on, forwards port 6500, logs in with a wrong and a right
@@ -360,11 +365,12 @@ Pairs are also judged against a reference run of the same build, so a stale
 baseline cannot hide a cost, and by an allowance in instructions per field
 rather than a percentage, so the limit does not move when the picture gets
 cheaper. `PAIR_ALLOWANCE` in `tools/qa/qemu_perf.py` holds each one, set to
-under twice the measured growth:
+under twice the measured growth (a growth under 3k is below the run-to-run
+spread, so those get 6k):
 
 | Run | Over | Measured | Allowed |
 |---|---|---|---|
-| `control-idle` | `mode7-idle` | 0.3k | 10k |
+| `control-idle` | `mode7-idle` | 0.2k | 6k |
 | `control-client` | `mode7-idle` | 5k to 11k | 20k |
 | `control-armed` | `mode7-idle` | 1.04M | 1.85M |
 | `control-profile` | `control-client` | 1.29M | 2.3M |
@@ -376,14 +382,15 @@ under twice the measured growth:
 | `mode7-scan-light`, `mode7-scan-strong` | `mode7-scroll` | 3.78M | 7.0M |
 | `mode7-whole` | `mode7-scroll` | 0.17M | 0.3M |
 | `mode7-scan-light-43` | `mode7-scroll` | 0.12M | 0.2M |
-| `mode7-bar-on` | `mode7-idle` | 4k | 10k |
-| `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.04M | 0.6M |
+| `mode7-bar-on` | `mode7-idle` | 2k | 6k |
+| `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.04M to 0.15M | 0.3M |
 
 The debug loop that `control-armed`, `control-profile` and `control-trace`
-run costs about 1M instructions a field on top of the ordinary loop: the
-profile adds 0.25M for the table update and the trace 0.66M for the
-registers it stores. The estimate puts `control-trace` at 10.6 ms of the 20 ms field on a
-Pi 3B+.
+run costs about 1M instructions a field on top of the ordinary loop
+(`control-armed`, 1.04M). On top of that loop the profile adds 0.25M for the
+table update and the trace 0.66M for the registers it stores, which makes
+the 1.29M and 1.70M in the table. The estimate puts `control-trace` at
+10.6 ms of the 20 ms field on a Pi 3B+.
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
