@@ -118,6 +118,9 @@ void elk_machine_set_board(elk_machine_t *machine, elk_board_t board,
 void elk_machine_set_overclock(elk_machine_t *machine, unsigned ratio);
 unsigned elk_machine_overclock(const elk_machine_t *machine);
 void elk_machine_set_unrestricted(elk_machine_t *machine, int on);
+/* Model the matrix ghost keys: three keys at the corners of a rectangle make
+ * the fourth read as down. Off by default. */
+void elk_machine_set_key_ghosting(elk_machine_t *machine, int on);
 
 /* Plus 3 drives. The image buffer belongs to the caller. */
 int elk_machine_insert_disc(elk_machine_t *machine, int drive, uint8_t *data,

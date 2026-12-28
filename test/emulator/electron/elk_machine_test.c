@@ -95,6 +95,44 @@ static void test_keyboard_read(void)
     elk_machine_destroy(m);
 }
 
+/* Three keys at the corners of a rectangle of the matrix make the fourth
+ * read as down, once ghosting is on. Column 0 is read with A0 low alone. */
+static void test_key_ghosting(void)
+{
+    static const uint8_t code[] = {0xA9, 0x08, 0x8D, 0x05, 0xFE,
+                                   0xAD, 0xFE, 0xBF, 0x8D, 0x00, 0x03,
+                                   0x4C, 0x05, 0xC0};
+    elk_machine_t *m = elk_machine_create();
+
+    load(m, code, sizeof code);
+    /* Keys 2 and 50 and 48 are column 0 row 2, column 12 row 2 and column 12
+     * row 0: the fourth corner is column 0 row 0, key 0. */
+    CHECK(elk_machine_key(m, 2, 1) == 0 && elk_machine_key(m, 50, 1) == 0 &&
+          elk_machine_key(m, 48, 1) == 0);
+    elk_machine_run_cycles(m, 400000);
+    CHECK(!elk_machine_key_down(m, 0));
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0x04);
+    elk_machine_set_key_ghosting(m, 1);
+    CHECK(elk_machine_key_down(m, 0) && !elk_machine_key_down(m, 1));
+    elk_machine_run_cycles(m, 400000);
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0x05);
+    /* Letting go of a corner takes the ghost away. */
+    CHECK(elk_machine_key(m, 48, 0) == 0);
+    elk_machine_run_cycles(m, 400000);
+    CHECK(!elk_machine_key_down(m, 0));
+    CHECK(elk_machine_peek_memory(m, 0x0300) == 0x04);
+    /* Four keys down make no ghost, and two in a row make none. */
+    CHECK(elk_machine_key(m, 48, 1) == 0 && elk_machine_key(m, 0, 1) == 0);
+    elk_machine_run_cycles(m, 400000);
+    CHECK(!elk_machine_key_down(m, 1));
+    elk_machine_set_key_ghosting(m, 0);
+    CHECK(elk_machine_key_down(m, 0));
+    CHECK(elk_machine_key(m, 0, 0) == 0);
+    elk_machine_run_cycles(m, 400000);
+    CHECK(!elk_machine_key_down(m, 0));
+    elk_machine_destroy(m);
+}
+
 static void test_rom_paging(void)
 {
     static const uint8_t rom[16] = {0x11, 0x22};
@@ -350,6 +388,7 @@ int main(void)
     test_render_stamps();
     test_sound();
     test_keyboard_read();
+    test_key_ghosting();
     test_rom_paging();
     test_plus3_registers();
     test_plus1();

@@ -79,6 +79,8 @@ struct elk_machine
     uint8_t plane[ELK_ACTIVE_LINES][ELK_LINE_PIXELS];
 
     uint8_t keys[14];
+    uint8_t ghost[14];  /* keys read as down by the matrix alone */
+    uint8_t key_ghosting;
     keyq_t keyq;
     keyq_event_t keyq_ev[KEY_EVENTS];
     uint64_t ev_last_due;
@@ -149,6 +151,40 @@ static void sound_tick(elk_machine_t *m)
     }
 }
 
+/* The matrix has no diodes: three keys at the corners of a rectangle of two
+ * columns and two rows make the fourth corner read as down. */
+static void key_ghost_update(elk_machine_t *m)
+{
+    memset(m->ghost, 0, sizeof(m->ghost));
+    if (m->key_ghosting == 0)
+    {
+        return;
+    }
+    for (unsigned c = 0; c < 14u; c++)
+    {
+        for (unsigned c2 = c + 1u; c2 < 14u; c2++)
+        {
+            /* Rows held in both columns, and those held in only one. */
+            uint8_t both = m->keys[c] & m->keys[c2];
+            uint8_t only_c = m->keys[c] & (uint8_t)~m->keys[c2];
+            uint8_t only_c2 = m->keys[c2] & (uint8_t)~m->keys[c];
+
+            if (both == 0u)
+            {
+                continue;
+            }
+            /* A row held in both columns joins them: any other row held in
+             * one of them shows in the other. */
+            m->ghost[c2] |= only_c;
+            m->ghost[c] |= only_c2;
+        }
+    }
+    for (unsigned c = 0; c < 14u; c++)
+    {
+        m->ghost[c] &= (uint8_t)~m->keys[c] & 0x0Fu;
+    }
+}
+
 static void key_set(elk_machine_t *m, int key, int down)
 {
     unsigned col = (unsigned)key >> 2;
@@ -161,6 +197,10 @@ static void key_set(elk_machine_t *m, int key, int down)
     else
     {
         m->keys[col] &= (uint8_t)~bit;
+    }
+    if (m->key_ghosting != 0)
+    {
+        key_ghost_update(m);
     }
 }
 
@@ -340,7 +380,7 @@ static uint8_t keyboard_read(const elk_machine_t *m, uint16_t a)
     {
         if (((a >> i) & 1u) == 0u)
         {
-            v |= m->keys[i];
+            v |= m->keys[i] | m->ghost[i];
         }
     }
     return v & 0x0Fu;
@@ -818,6 +858,7 @@ void elk_machine_reset(elk_machine_t *m, bbc_machine_reset_t kind)
         acorn_text_reset(&m->text);
         elk_ula_reset(&m->ula, 1);
         memset(m->keys, 0, sizeof(m->keys));
+        memset(m->ghost, 0, sizeof(m->ghost));
         keyq_init(&m->keyq, m->keyq_ev, KEY_EVENTS, KEY_EVENTS);
     }
     else
@@ -1518,7 +1559,8 @@ int elk_machine_key_number(const char *name)
 int elk_machine_key_down(const elk_machine_t *m, int key)
 {
     return m != NULL && key >= 0 && key < ELK_KEY_COUNT &&
-           (m->keys[(unsigned)key >> 2] & (1u << (key & 3))) != 0u;
+           ((m->keys[(unsigned)key >> 2] | m->ghost[(unsigned)key >> 2]) &
+            (1u << (key & 3))) != 0u;
 }
 
 uint32_t elk_machine_disc_commands(const elk_machine_t *m)
@@ -1925,6 +1967,15 @@ void elk_machine_set_board(elk_machine_t *m, elk_board_t board, int option)
                                                                         : option)
                                          : 0;
     m->ostc_on = board == ELK_BOARD_OSTC && option != 0;
+}
+
+void elk_machine_set_key_ghosting(elk_machine_t *m, int on)
+{
+    if (m != NULL)
+    {
+        m->key_ghosting = on != 0;
+        key_ghost_update(m);
+    }
 }
 
 void elk_machine_set_unrestricted(elk_machine_t *m, int on)
