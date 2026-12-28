@@ -1215,7 +1215,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-UNIT_TESTS += audioring tapefile
+UNIT_TESTS += audioring tapefile bbcmedia
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
 TAPE_FILE_TEST_BIN := $(BUILD_DIR)/tape-file-test
 audioring: $(AUDIO_RING_TEST_BIN)
@@ -1231,4 +1231,12 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile
+.PHONY: audioring tapefile bbcmedia
+
+BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
+bbcmedia: $(BBC_MEDIA_TEST_BIN)
+	$(BBC_MEDIA_TEST_BIN)
+
+$(BBC_MEDIA_TEST_BIN): test/emulator/bbc/bbc_media_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/bbc_media_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
