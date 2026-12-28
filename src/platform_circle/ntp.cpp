@@ -40,10 +40,19 @@ static int s_started;
 static void log_line(const char *text)
 {
     char line[160];
+    int n = bbc_snprintf(line, sizeof(line) - 2u, "ntp: %s", text);
 
-    if (bbc_snprintf(line, sizeof(line), "ntp: %s", text) > 0) {
-        bbc_circle_log_note(line);
+    if (n < 0) {
+        return;
     }
+    if ((size_t)n > sizeof(line) - 3u) {
+        n = (int)(sizeof(line) - 3u);
+    }
+    line[n] = '\0';
+    bbc_circle_log_note(line);
+    line[n++] = '\r';
+    line[n++] = '\n';
+    bbc_circle_serial_write(line, (size_t)n);
 }
 
 class ntp_task : public CTask {
@@ -69,17 +78,28 @@ public:
             if (exchange(&utc, why, sizeof(why))) {
                 apply(utc);
                 failures = 0;
-                CScheduler::Get()->MsSleep(REFRESH_S * 1000u);
+                pause_s(REFRESH_S);
                 continue;
             }
             if (++failures == 1) {
                 failed(why);
             }
-            CScheduler::Get()->MsSleep(RETRY_S * 1000u);
+            pause_s(RETRY_S);
         }
     }
 
 private:
+    /* Waits for the period by the monotonic clock, in one-second slices, so
+     * an early wake-up never repeats the query. */
+    static void pause_s(unsigned seconds)
+    {
+        const uint64_t end = bbc_circle_now_ns() + (uint64_t)seconds * 1000000000ull;
+
+        while (bbc_circle_now_ns() < end && bbc_clock_source(&s_clock) != BBC_CLOCK_HAND) {
+            CScheduler::Get()->MsSleep(1000);
+        }
+    }
+
     /* One query to the configured server: resolve, send up to TRIES times,
      * and wait for a reply that answers it. */
     int exchange(uint64_t *utc, char *why, size_t cap)
@@ -157,6 +177,10 @@ private:
     {
         char text[80];
         int first = bbc_clock_source(&s_clock) != BBC_CLOCK_NETWORK;
+
+        if (bbc_clock_source(&s_clock) == BBC_CLOCK_HAND) {
+            return; /* set by hand while the query was in flight */
+        }
 
         CTimer::Get()->SetTime((unsigned)utc, FALSE);
         if (first) {
