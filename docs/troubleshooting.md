@@ -38,11 +38,12 @@ list shows the line number and the line.
 | --- | --- |
 | System ROM not found | The file named for the machine is not on the card. Copy it there, or choose another in the menu under ROMs. Without one the machine cannot start. |
 | System ROM is the wrong size | The size found is shown. Use a whole image: 16 KB or 32 KB for the Model B, B+ and Electron, 128 KB for the Master 128. |
-| System ROM is not an operating system image | A 32 KB or 128 KB file has no reset vector in its top 16 KB, so it is a language or filing system ROM, or damaged. |
+| System ROM is not an operating system image | A 16 KB, 32 KB or 128 KB file has no reset vector in its top 16 KB, so it is a language or filing system ROM, or damaged. |
 | ROM not found; its slot is empty | A sideways ROM or cartridge named in the settings is missing. Copy it, or take it out of the ROM list. |
 | ROM is the wrong size; its slot is empty | A sideways ROM is 8 KB or 16 KB, a cartridge ROM 16 KB or 32 KB. |
-| ROM not loaded | The slot is taken by a cartridge, is RAM on the fitted board, or no slot is free. The reason follows. |
-| Hard disc image not found, or cannot be used | The drive is left out. The image must be a whole disc image on the card. |
+| ROM not loaded | The slot holds a cartridge, its bank is RAM on the fitted board, or there is nowhere to fit it; the reason follows. Move the ROM to a free ROM slot in the menu. |
+| Hard disc image not found; the drive is not fitted | Copy the image to that name on the card, or choose another in the menu. |
+| Hard disc image cannot be used; the drive is not fitted | The image must be a whole SCSI or IDE disc image with a size the controller accepts. |
 | Tube not fitted: a ROM it needs is missing | The Tube needs a host ROM in the filing system or Plus 1, or a client ROM. The reason names which. |
 | Add-on not fitted | The board or machine cannot hold it, or the bus is full. The reason follows. |
 | Not enough memory for an add-on | Turn off other add-ons or lower the RAM or JIM RAM size. |
@@ -90,7 +91,8 @@ colon, for example `game.ssd not saved: card is full`. The reasons are:
 | file or folder not found | A folder in the path is missing. |
 | file is in use | Another process holds the file. |
 | file name not valid | The name has characters the card layer refuses. |
-| card error, card write failed | A read or write error from the card. Try the card in a PC. |
+| card error | The card did not respond or reported a read or write error. Try the card in a PC. |
+| card write failed | The write failed for another reason. Try the card in a PC. |
 
 A disc image, the saved settings, the ROM index and a tape that cannot be saved
 are all reported this way. The machine keeps the copy in memory and tries

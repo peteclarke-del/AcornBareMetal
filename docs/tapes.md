@@ -2,7 +2,8 @@
 
 The Model B, B+, Master 128 and Electron read tapes from UEF and CSW files,
 from WAV recordings of a cassette recorder and from the text capture format
-the test harness uses. Saving appends to a UEF. The menu lists tapes from `software/tapes/` on the card.
+the test harness uses. Saving appends to a UEF. The menu lists tapes from
+`software/tapes/` on the card.
 
 ## Formats
 
@@ -13,7 +14,7 @@ reason in the menu.
 
 | Format | Source |
 |---|---|
-| UEF 0.10, plain or gzip | The UEF file format draft specification 0.10, document draft 28 (10 January 2006), by Thomas Harte with additions by Fraser Ross and Greg Cook, read from the published text. |
+| UEF 0.10, plain or gzip | The UEF file format draft specification 0.10, document draft 28 (10 January 2006), by Thomas Harte with additions by Fraser Ross and Greg Cook. |
 | CSW 1 and 2, run length and zlib | The CSW 2.0 specification (Kevin Thacker). Version 2 header extensions are skipped. |
 | WAV, PCM 8 or 16 bit, mono or stereo, 8 to 48 kHz | A recording of a real tape, or of a recorder's output. Played from the card through the audio decoder below. |
 | Text capture | `BBC-CASSETTE-CAPTURE 1`, see `docs/synthetic-fixtures.md`. |
@@ -40,9 +41,9 @@ than the file has ends the tape there.
 ## How it plays
 
 `tape_src` turns the file into transition times on demand, in 16 MHz ticks,
-and the cassette receivers consume them as they did the old edge list. Only
-the decoded file is held (a UEF of the size of a cassette side is tens of
-kilobytes; as edges it was megabytes) and rewinding costs nothing. The
+and the cassette receivers consume them as they are produced. Only the
+decoded file is held (tens of kilobytes for a cassette side) and rewinding
+costs nothing. The
 fractional tick is carried between edges so a long tape does not drift. Baud
 is the receiver's business: the ACIA divider on the BBC family, the fixed
 1200 baud ULA on the Electron, so 300 baud tapes load on the BBC family only.
@@ -62,7 +63,8 @@ which rewinds it. Output always goes to the end, never over earlier blocks.
 
 The output is dropped, with a line in the log, when no tape is in, when the
 file is read-only (FAT attribute), or when the tape is a CSW or a capture.
-A failed write is retried every two seconds, three tries in all, and logged as not saved; then the output is dropped.
+A failed write is retried every two seconds, three tries in all, and logged
+as not saved; then the output is dropped.
 
 ## Audio recordings
 
@@ -86,25 +88,29 @@ its time is the last midpoint crossing before that, interpolated to a
 does not limit the timing. A span under 0.8 percent of full scale counts as
 silence and gives no edges, so carrier detect drops on a gap.
 
-Limits: the decoder does not correct tape speed. Edge times follow the nominal
-sample rate, so a recording played fast or slow reaches the receiver as it is
-and loads while the error is within the receiver's tolerance (about 5
-percent; the tests use 4). Hiss above a quarter of the span, or dropouts
-longer than the envelope decay (about 0.2 s), can lose or add edges.
-
 ## Menu
 
-Disc drives, Cassette tape: insert from the file browser (`.uef`, `.csw`, `.wav` and
-`.cass` only), eject, rewind (the row shows the time and block, "01:20  block
-3 of 9"; the total length is found by one pass over the tape the first time the menu asks, not when the tape goes in), and "New blank tape", which writes the next free `TAPEnnn.UEF`
-in `software/tapes/` and puts it in the deck.
+On the Disc drives page, the Cassette tape group has Insert tape image (the
+file browser lists `.uef`, `.csw`, `.wav` and `.cass` files), Eject, Rewind and
+New blank tape. The position shows as time and block, for example "01:20
+block 3 of 9"; the total length is found by one pass over the tape the first
+time the menu asks, not when the tape goes in. New blank tape writes the next
+free `TAPEnnn.UEF` in `software/tapes/` and puts it in the deck.
 
-## Not done
+## Limits
+
+- The audio decoder does not correct tape speed. Edge times follow the
+  nominal sample rate, so a recording played fast or slow reaches the
+  receiver as it is and loads while the error is within the receiver's
+  tolerance (about 5 percent; the tests use 4). Hiss above a quarter of the
+  span, or dropouts longer than the envelope decay (about 0.2 s), can lose or
+  add edges.
 
 - Fast loading. A trap on the filing system differs on four operating
   systems, and running the machine unthrottled while the motor is on would
   change frame pacing, audio and display timing.
-- Saving to CSW or WAV (the output of a save is added to a UEF only), overwriting blocks in the middle of a tape.
+- Saving to CSW or WAV, and overwriting blocks in the middle of a tape: the
+  output of a save is added to a UEF only.
 - 300 baud on the Electron.
 - Gap chunks (&0112) on saves: silence is written as the idle carrier, &0110.
 - A read-ahead for WAV tapes: the card is read inside the machine tick, one piece at a time, so a slow card read can cost a field while a recording plays.
@@ -118,6 +124,6 @@ the WAVs are clean, inverted, quiet, offset in level, 8 bit, stereo and at
 `tape_src_test` checks edge times, every chunk, damaged input and a fuzz
 loop; `tape_pcm_test` decodes tones at five rates, with noise, offset,
 inversion and speed error; `tape_wav_test` covers the file formats and
-streaming; `tape_write_test` checks the recorder and the file append. Scenarios
-under `test/scenarios/cassette/` load the program (from UEF, CSW and WAV) on all four machines and
-save and reload it.
+streaming; `tape_write_test` checks the recorder and the file append.
+Scenarios under `test/scenarios/cassette/` load the program (from UEF, CSW
+and WAV) on all four machines and save and reload it.

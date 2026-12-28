@@ -3,7 +3,9 @@
 Setting up a card, running the machines, the menu and its settings.
 
 - [First boot](#first-boot), [making a card](#making-a-card) and [the graphical installer](#graphical-installer)
-- [Machines and the menu](#machines-and-the-menu)
+- [Machines and the menu](#machines-and-the-menu), [MMFS](#mmfs),
+  [cassette tapes](#cassette-tapes), [joysticks](#joysticks) and
+  [expansions](#expansions)
 - [Display, notices and the network](#display-notices-and-the-network) and
   [supported boards](#supported-boards)
 - [ROMs and the card contents](#roms-and-the-card-contents)
@@ -71,7 +73,7 @@ the run says why.
 is left out and the bar is on, where the board can hold 50 Hz with it. `--control-password-file FILE` switches the
 control port on from the start, and `--control-firmware` makes a development
 card (see [docs/development.md](development.md)). `--control-evict-seconds N`
-sets how long a connection must be quiet before a new client may make it
+(needs `--control-password-file`) sets how long a connection must be quiet before a new client may make it
 leave when all four slots are held (5 to 3600, default 30).
 
 `config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
@@ -99,7 +101,7 @@ only to newly built cards; an existing card keeps the value in its
 
 A fan can be switched by a GPIO pin. Set `fan_pin = N` in `acorn.ini` (BCM
 number, not header position; `fan_pin = off` is the default), or give
-`--fan-pin N` to `make_card.py`; the menu's Display page has "Fan pin" (used
+`--fan-pin N` to `make_card.py`; the menu's Display and remote page has "Fan pin" (used
 from the next start) and "Fan on at". The fan runs from the moment the
 settings are read until the first temperature reading, runs whenever a
 reading fails, comes on at `fan_on` (60 C) and goes off at `fan_off` (50 C),
@@ -147,7 +149,8 @@ nothing is asked when input or output is not a terminal. A card
 that will serve the remote display without a password gets a warning, asked or
 not; the display is on unless `--remote off` or the configuration says otherwise.
 
-`--device` only accepts a whole, unmounted, removable disk of at most 256 GB.
+`--device` only accepts a whole, unmounted, removable disk of at most 256 GB;
+`--force-large` lifts the limit.
 It checks the disk, asks the questions, then names the disk and asks you to
 type `yes` before anything is built, so nothing long runs before the card is
 agreed; `--yes` skips that. The build runs as you, so nothing under `build/`
@@ -157,6 +160,12 @@ checks the disk again just before writing, then verifies what it wrote. On
 other
 systems write `build/acorn-card.img` with Raspberry Pi Imager (custom image)
 or balenaEtcher.
+
+Other options: `--image FILE` and `--size-mb N` set the image path and size,
+`--net-wait [SECONDS]` holds the start until the network is up (1 to 120,
+default 20), `--fan-on C` and `--fan-off C` set the fan's temperatures (with
+`--fan-pin`), and `--wifi-firmware DIR` names the folder for the Wi-Fi
+firmware.
 
 ## Graphical installer
 
@@ -504,9 +513,9 @@ stops. The write goes through a temporary file, so a failed write leaves the
 old tape. Nothing is saved when no tape is in, when the file is read-only, or
 when the tape is a CSW or WAV.
 
-Not done: saving to CSW or WAV, overwriting blocks in the middle of a tape,
-300 baud on the Electron, and fast loading. The chunks read are listed in
-[tapes.md](tapes.md).
+Saves go to a UEF only and are appended, never written over earlier blocks;
+the Electron is fixed at 1200 baud; there is no fast loading. The chunks read
+are listed in [tapes.md](tapes.md).
 
 ### Joysticks
 
@@ -517,12 +526,7 @@ First Byte interface. A port takes its stick from a pad, from the keyboard, or
 from nothing. Nothing here has been tried on real hardware: no pad has been
 connected to a Pi, and QEMU has no gamepad to plug in.
 
-What the models follow: the register layout and the CB1 polarity of the BBC
-ADC match b-em's `adc.c`, but b-em's conversion is a fixed stub, so the
-formats and times come from the MOS ADVAL code and the BBC user guide (4 ms
-for 8 bits, 10 ms for 12; other sources quote up to 24 ms for 12 bits, which
-is unchecked). The Plus 1 conversion and mapping follow Elkulator's `adc.c`
-and the First Byte interface its `firstbyte.c`.
+A conversion takes 4 ms for 8 bits and 10 ms for 12.
 
 A stick pushed right or down reads high on the BBC (as in b-em) and low on the
 Electron's Plus 1 (as in Elkulator), so the same pad direction gives opposite
@@ -530,8 +534,7 @@ ADVAL values on the two machines. Both emulators play real software, but
 neither polarity has been checked against hardware. The inversion settings
 below turn either one round.
 
-Not done: a digital joystick on the BBC user port. No pin list for one is on
-hand to check against, so it is left until there is one.
+A digital joystick on the BBC user port is not emulated.
 
 The `[joystick]` section of `config/acorn.ini` sets:
 
@@ -566,10 +569,6 @@ The control port's `joy PORT X Y BUTTONS` command drives a port with a stick
 (see `docs/control.md`), for tests and for the hardware suite. A port on
 `auto` follows it once a client has used it, and `joy PORT off` hands the
 port back.
-
-The pad and ADC paths cost a 64-bit compare per machine cycle and a few
-instructions per field. `make qemu-perf` keeps the idle scenarios (mode 7,
-Master and Electron) inside the 2 percent margin of `test/perf/baseline.json`.
 
 ## Expansions
 
@@ -674,13 +673,13 @@ added to the name; the real card's battery is unconfirmed.
 
 ## Display, notices and the network
 
-- Picture size ("Picture size" on the Display page, `picture = 4:3`,
+- Picture size ("Picture size" on the Display and remote page, `picture = 4:3`,
   `stretch` or `whole` in `config/acorn.ini`) sets how the picture fills the
   HDMI screen. 4:3 is the largest whole multiple of 640x512 that fits.
   Whole numbers scales each axis by its own whole multiple and so changes the
   shape. Stretch fills the screen with nearest-neighbour sampling. The remote
   display always sends the 640x532 canvas (picture and bar) and the viewer scales it.
-- Scanlines ("Scanlines" on the Display page, `scanlines = off`, `light` or
+- Scanlines ("Scanlines" on the Display and remote page, `scanlines = off`, `light` or
   `strong`, off by default) darken the lower half of each source line's rows
   on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
   rows per scanline: a 50 Hz mode with doubled lines, or any picture at a
@@ -692,12 +691,12 @@ added to the name; the real card's battery is unconfirmed.
   timers, sound, disc and tape stay at real time and 50 Hz, like a turbo
   board. A board that cannot hold the rate beside the display options runs
   the next rate down and logs one line. `fastfwd = 2x`, `4x` or `unlimited`
-  runs whole fields back to back, muted, with the display still at 50 Hz.
+  in the global part runs whole fields back to back, muted, with the display still at 50 Hz.
   Both are off by default and cost nothing when off. The Speed page of the
   menu sets them at once; Page Down held fast forwards unlimited, and Page Up
   steps the fast forward mode through off, 2x, 4x and unlimited; the mode Page Up
   leaves is saved with the next menu save.
-- CPU clock ("CPU clock" on the Display page, `cpu_clock = maximum` or
+- CPU clock ("CPU clock" on the Display and remote page, `cpu_clock = maximum` or
   `automatic` in `acorn.ini`) lets the ARM clock follow the load. In automatic
   mode each 5-second window sets the clock to the lowest 100 MHz step at which
   the busiest field would use at most 60% of its 20 ms (estimated from the
@@ -713,7 +712,7 @@ added to the name; the real card's battery is unconfirmed.
   `maximum`: the saving has not been measured on hardware, and a Model B at
   600 MHz needs about 14 ms of its 20 ms on a Pi 4, which leaves little room
   for a Tube or a viewer.
-- The status bar ("Status bar" on the Display page, `statusbar = on`, `off`
+- The status bar ("Status bar" on the Display and remote page, `statusbar = on`, `off`
   or `activity`, on by default) is a row of lights along the bottom of the screen, on HDMI
   and on the remote display, in the manner of VICE. It shows the machine's
   state and no messages, as one row in the middle of the bar. First the machine: `PWR` (green), `CAPS` (red) and
@@ -800,16 +799,6 @@ added to the name; the real card's battery is unconfirmed.
   read back a BBC BASIC program as text. A command line client and a VS Code
   debugger extension (`tools/vscode-debug`) use it; see
   [docs/control.md](control.md).
-- MMFS 1.60 runs unmodified on the B, B+ and Master 128 against a virtual SD
-  card on the user port, which serves a `BEEB.MMB` container through a
-  generated FAT32 volume. The scenario harness mounts one with `insert mmc`;
-  `tools/make_mmb.py` builds a container from `.ssd` images. On the Pi the
-  container stays on the SD card, is read a disc at a time and has its
-  changes written back in place (see [MMFS](#mmfs)).
-- A scenario test harness runs the same C engine on the host and in the Pi
-  image, and the Circle build for the Pi 3B+ runs the platform checks: HDMI
-  720p50 timing, 48 kHz HDMI audio, USB HID hotplug, SD/FAT and multicore
-  timers.
 
 ## Supported boards
 
@@ -837,7 +826,7 @@ the frame buffer's palette, page flipping nor vertical sync.
 ### Display options and boards
 
 Options that cost emulation time are offered only on a board that can still
-make every 20 ms field with them on. The Display page greys a row the board
+make every 20 ms field with them on. The Display and remote page greys a row the board
 cannot hold and says why; a saved `acorn.ini` that asks for more falls back
 to 4:3, no scanlines and no status bar at boot and at Apply, logs one line, and keeps its
 keys, so the same card works in a faster Pi. The figures behind this are in
@@ -856,15 +845,15 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Control port | yes | yes | yes | yes |
 
 The overclock rows come from measured instruction counts (the MODE 7 prompt costs
-5.7 M instructions a field more at 2x and 33 M more at 8x), and a stretched picture
+5.8 M instructions a field more at 2x and 33 M more at 8x), and a stretched picture
 lowers the rate a board holds. The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
 running below its usual clock counts for less. A board the firmware does not
 identify counts as a Zero 2 W. The remote display ignores both options. The
 FPS counter costs 0.4%, the keyboard overlay and notices draw only text while
-shown, and the armed control port costs 4.9% more than an idle one, so none
+shown, and the armed control port costs 6% more than an idle one, so none
 of those is held back.
 
-Tested so far:
+What the tests cover:
 
 - All three kernels build without warnings, and `make unit` and
   `make test-qa` pass.
@@ -882,7 +871,7 @@ picture at the display's refresh rate. The `[pi500]` and `[pi5]` filters
 picking `kernel_2712.img` on a Pi 500 are untested too; Circle lists the
 Pi 500 as untested.
 
-Not built, or not proven:
+Limits:
 
 - GPIO video and 15 kHz RGB for a CRT. HDMI is the only video output.
 - Wi-Fi works only in a kernel built with Circle's driver. Release kernels
@@ -953,6 +942,12 @@ ROMs and options. Switches take `on` or `off`.
 | `scanlines` | `off`, `light`, `strong` | `off` | Darken alternate rows on HDMI. |
 | `statusbar` | `off`, `on`, `activity` | `on` | Row of lights and figures along the bottom of the screen; `activity` shows it only while something is busy. A board that cannot hold 50 Hz with it leaves it off. |
 | `fps` | switch | off | Frame rate counter. |
+| `cpu_clock` | `maximum`, `automatic` | `maximum` | ARM clock policy. |
+| `fastfwd` | `off`, `2x`, `4x`, `unlimited` | `off` | Fast forward mode. |
+| `autoboot` | switch | off | Boot the disc in drive 0 at power-on; also valid in a machine section. |
+| `fan_pin` | `off` or a BCM number | `off` | GPIO pin that switches the fan. |
+| `fan_on`, `fan_off` | 30 to 85 | 60, 50 | Degrees C; `fan_off` must be below `fan_on`. |
+| `fan_active` | `high`, `low` | `high` | Level that runs the fan. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
 | `host` | `zero2w`, `pi3`, `pi4`, `pi5` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
 | `remote` | switch | on | VNC remote display. |
@@ -985,6 +980,8 @@ notices show by default; the rest are logged only. Errors always show.
 | `board` | `none`, `mrb`, `ostc` | Electron turbo board. |
 | `mrb_mode` | `normal`, `turbo`, `64k` | Mode of the Slogger board. |
 | `ostc_switch` | switch | The OSTC's switch. |
+| `overclock` | `off`, `2x`, `4x`, `8x`, `max` | CPU speed-up with video, timers and sound at real time. |
+| `autoboot` | switch | Overrides the global `autoboot` for this machine. |
 | `unrestricted_2mhz` | switch | 2 MHz RAM everywhere; not real hardware. |
 | `tube` | `none`, `65c02`, `65c102`, `z80`, `6809`, `80186`, `arm2` | Second processor. `65c102` and `80186` are Master 128 only. Default `none`. |
 | `tube_rom` | file | Client ROM the second processor boots. |
@@ -1008,6 +1005,8 @@ notices show by default; the rest are logged only. Errors always show.
 | F1 to F9, F10 | f1 to f9, f0. |
 | End | COPY. |
 | Scroll Lock or Alt+K | Keyboard overlay. Any key closes it. |
+| Page Down (held) | Fast forward, unlimited. |
+| Page Up | Step fast forward through off, 2x, 4x and unlimited. |
 | Alt+V (remote viewer) | Type the viewer's clipboard into the machine. |
 
 In the menu, Up and Down move, a letter jumps to the next row starting with
@@ -1020,7 +1019,7 @@ and has the same F11, F12 and Alt+M.
 
 The root holds what the Pi boots from: the firmware, the kernels
 (`kernel8.img`, `kernel8-rpi4.img`, `kernel_2712.img`), `config.txt`,
-`cmdline.txt` and `README.TXT`. The rest:
+`cmdline.txt` and `README.txt`. The rest:
 
 | Folder | Contents |
 | --- | --- |
@@ -1059,8 +1058,6 @@ menu marks a configured ROM that is absent or does not suit the machine, and
 Apply and reset refuses it. ROMs in the wrong folder appear under Unknown ROMs
 and cannot be chosen. Check the folder name in [the card layout](#card-layout)
 and the machine's section of `acorn.ini`.
-
-The keyboard overlay does not work yet on the Pi.
 
 Changes to a disc did not stick. The Pi writes a disc image back about two
 seconds after the last write, and sooner when the menu opens or the machine

@@ -25,7 +25,7 @@ The Display and remote page of the F11 menu shows the link in use and its
 state: `Wi-Fi 192.168.1.5:5900`, `Wi-Fi, connecting`, `Wi-Fi, getting an
 address`, `Ethernet: waiting for an address, 42 s` (also `no link`, `no network device`), or the reason there is none
 (`Wi-Fi: no firmware on the card`, `Wi-Fi: no network device`, `Wi-Fi: no
-network configured`, `Wi-Fi: not in this build`). The serial log has the same reasons.
+network configured`, `Wi-Fi: supplicant failed`, `Wi-Fi: not in this build`). The serial log has the same reasons.
 
 ## Setting up Wi-Fi
 
@@ -188,7 +188,7 @@ link), and says "still waiting" every
 10 s for the first minute and every 30 s after. When the address arrives a
 notice shows `Network up: 192.168.0.16, acorn.local` (kind `network`, so the
 notice settings apply), and a minute without a network gives one `Network
-still down` notice. Services are announced by mDNS again each time the address
+still down after 60 s: no address` notice (or `no link`, `no device`). Services are announced by mDNS again each time the address
 is back.
 
 With `net_wait = on` (or "Wait for network at boot" on the Display and remote
