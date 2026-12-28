@@ -83,7 +83,7 @@ class FlowTests(unittest.TestCase):
 
     def test_summary_names_the_status_bar(self) -> None:
         s = Settings(machine="modelb", to_image=True)
-        self.assertEqual(dict(flow.summary(s, None))["Status bar"], "Off")
+        self.assertEqual(dict(flow.summary(s, None))["Status bar"], "On")
         s.status_bar = "activity"
         self.assertEqual(dict(flow.summary(s, None))["Status bar"],
                          "Only on activity")

@@ -24,7 +24,7 @@ HELP_TOPICS = (
     HelpTopic(
         "overview",
         "Making a card",
-        "Eight short pages, then the card is built and written.",
+        "Seven short pages and a summary, then the card is built and written.",
         "installer-machine.png",
         (
             HelpSection("The pages", (
@@ -40,10 +40,15 @@ HELP_TOPICS = (
                 "are present are listed. The others stay on the card and can "
                 "be chosen from the emulator's menu.",
             )),
+            HelpSection("Cooling fan", (
+                "Optional. Leave the pin blank unless a fan is wired to a "
+                "GPIO pin; the pins accepted are 4, 5, 6, 12 to 14, 16 to 27 "
+                "and 45.",
+            )),
             HelpSection("Status bar", (
                 "A row of lights along the bottom of the screen: power, the "
                 "lock keys, each drive with its track, the tape, the SD card "
-                "and the speed. Off by default. On keeps it up; Only on "
+                "and the speed. On by default. Off hides it; Only on "
                 "activity shows it while a drive, the tape or the card is "
                 "busy. It can be changed later from the menu.",
             )),
@@ -169,8 +174,9 @@ HELP_TOPICS = (
                 "working page shows the failing step.",
             )),
             HelpSection("The Pi shows nothing", (
-                "Use HDMI0, the socket beside the power input. Nothing is "
-                "drawn at boot; connect with a VNC viewer to see the screen.",
+                "Use HDMI0, the socket beside the power input; the other HDMI "
+                "socket stays blank. With no display, connect a VNC viewer "
+                "to the Pi on port 5900.",
             )),
         ),
     ),

@@ -39,13 +39,13 @@ class MachineTests(Base):
 
     def test_status_bar_row_follows_and_sets_the_choice(self) -> None:
         page = steps.MachinePage(self.settings, self.changed, MACHINES)
-        self.assertEqual(page.status_row.get_selected(), 0)
+        self.assertEqual(page.status_row.get_selected(), 1)
         page.status_row.set_selected(2)
         self.assertEqual(self.settings.status_bar, "activity")
-        self.settings.status_bar = "on"
+        self.settings.status_bar = "off"
         page.sync_from_settings()
-        self.assertEqual(page.status_row.get_selected(), 1)
-        self.assertEqual(self.settings.status_bar, "on")
+        self.assertEqual(page.status_row.get_selected(), 0)
+        self.assertEqual(self.settings.status_bar, "off")
 
     def test_no_machine_shows_why(self) -> None:
         page = steps.MachinePage(Settings(), self.changed, [])

@@ -3,15 +3,17 @@
 `installer/` holds a GTK 4 and libadwaita front end for `tools/make_card.py`.
 The window asks, builds and writes; every rule about settings, disks and the
 write itself is the command line's, so the two refuse the same things.
+Start it with `installer/acorn-pi-installer` or `make installer`;
+`make install-installer` adds a launcher entry for the current user.
 
 ## Pages
 
 | Page | Asks |
 | --- | --- |
-| Machine | The machine that starts at boot, only those with their boot ROM; and the status bar (Off, On, Only on activity), passed as `--status-bar` only when it is not Off |
-| Remote display | VNC on or off, then the password and host name |
+| Machine | The machine that starts at boot, only those with their boot ROM; the status bar (On, Off, Only on activity), passed as `--status-bar` only when it is not On; and the cooling fan's GPIO pin, blank for none (`--fan-pin`) |
+| Remote display | VNC on or off, then the password (1 to 8 characters) and the host name (letters, digits and hyphens, up to 31) |
 | Control port | Off, or the control password (8 to 32 characters), whether firmware commands are allowed (`--control-firmware`) and the eviction time in seconds, 5 to 3600 (`--control-evict-seconds`, passed only when not 30) |
-| Optional parts | Which parts that cannot be shipped to add: the MasterSD ROM; see below |
+| Optional parts | Which optional parts to add (the MasterSD ROM), each with its licence and source; see below |
 | Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on) |
 | ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels |
 | Card | A disk from the list, or an image file |
@@ -64,7 +66,7 @@ private files (`--wifi-pass-file`, `--remote-password-file`,
 0.25}`. Every other line is log text.
 
 `write_helper.py` is the only program that runs as root. It accepts only
-`--image`, `--device` and `--progress-json`, opens the image without following
+`--image`, `--device`, `--size`, `--model` and `--progress-json`, opens the image without following
 links, and calls `make_card.write_device`, which re-checks the disk, opens it
 exclusively, writes, and compares SHA-256 on read-back. From a checkout there
 is no polkit policy, so pkexec shows its generic prompt with the helper's

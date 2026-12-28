@@ -1,9 +1,10 @@
 """The one program that runs as root: write a built image to an SD card.
 
-Started by pkexec with exactly --image, --device and --progress-json. Every
-check on the device is make_card's write_device (whole disk, removable or MMC,
-not mounted, not the running system, opened exclusively, read back and
-compared by SHA-256). This file only checks the image and its caller.
+Started by pkexec with --image, --device, --progress-json, --size and
+--model. Every check on the device is make_card's write_device (whole disk,
+removable or MMC, not mounted, not the running system, opened exclusively,
+read back and compared by SHA-256). This file only checks the image and its
+caller.
 """
 
 from __future__ import annotations

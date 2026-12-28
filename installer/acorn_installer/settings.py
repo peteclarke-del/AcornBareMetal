@@ -39,7 +39,7 @@ CONTROL_PASSWORD = re.compile(r"[!-~]{8,32}")
 @dataclasses.dataclass
 class Settings:
     machine: str | None = None
-    status_bar: str = "off"
+    status_bar: str = "on"
     fan_pin: str = ""
     remote: bool = True
     password: str = ""
@@ -77,7 +77,7 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
     argv = ["--no-prompt", "--image", str(s.image)]
     if s.machine:
         argv += ["--machine", s.machine]
-    if s.status_bar != "off":
+    if s.status_bar != "on":
         argv += ["--status-bar", s.status_bar]
     if s.fan_pin.strip():
         argv += ["--fan-pin", s.fan_pin.strip()]
