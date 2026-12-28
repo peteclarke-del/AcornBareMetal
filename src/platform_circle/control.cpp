@@ -267,6 +267,7 @@ public:
         uint32_t born = now_ms();
         uint32_t line_since = born;
         int was_authed = 0;
+        uint32_t rx_acc = 0;
 
         m_last_rx = born;
         /* A peer that stops reading ends the send, not the whole port. */
@@ -296,7 +297,14 @@ public:
                 }
                 pending_len += (size_t)n;
                 if (n > 0) {
-                    m_last_rx = now;
+                    /* In a transfer the peer must keep up a minimum rate,
+                     * so a byte a minute cannot hold the writer. */
+                    rx_acc += (uint32_t)n;
+                    if (!ctl_proto_transferring(&m_proto) ||
+                        rx_acc >= CTL_PUT_MIN_BYTES) {
+                        m_last_rx = now;
+                        rx_acc = 0;
+                    }
                 }
             }
             if (pending_len > 0) {
@@ -304,9 +312,9 @@ public:
 
                 memmove(pending, pending + used, pending_len - used);
                 pending_len -= used;
-                if (used > 0) {
-                    /* Work done for the peer, such as a slow card write,
-                     * is not its silence. */
+                if (now_ms() - now >= 1000u) {
+                    /* Our own slow work, such as a card write, is not the
+                     * peer's silence. */
                     m_last_rx = now_ms();
                 }
             }

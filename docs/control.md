@@ -35,7 +35,7 @@ address close the connection and refuse that address for a minute; each
 further five failures within the hour double the refusal, up to an hour. An
 unauthenticated connection has five seconds to log in. A silent peer is
 dropped so dead connections cannot fill the four slots: 30 seconds into a
-command line, 60 seconds without a byte during a `put` or `basic put` (the
+command line, 60 seconds without 256 bytes during a `put` or `basic put` (the
 partial file is discarded and the writer is released), and 10 minutes between
 commands. A client with events on or a `wait` parked is not dropped for
 silence, but with all four slots held a new connection makes the one that
