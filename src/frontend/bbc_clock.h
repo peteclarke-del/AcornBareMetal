@@ -36,6 +36,10 @@ int bbc_clock_offset_minutes(const bbc_clock_tz_t *tz, uint64_t utc);
 /* Local time as seconds since 1970 (UTC seconds plus the offset). */
 uint64_t bbc_clock_local(uint64_t utc, const bbc_clock_tz_t *tz);
 
+/* The reverse: UTC seconds for a local time. In the hour that repeats when
+ * summer time ends the later reading is taken. */
+uint64_t bbc_clock_utc(uint64_t local, const bbc_clock_tz_t *tz);
+
 /* Where the board clock came from. The state is read by the control port and
  * the menu and written by the network task, so the fields are accessed
  * atomically. Header only, so every build that reads it needs no extra file. */

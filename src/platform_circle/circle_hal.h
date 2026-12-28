@@ -70,6 +70,8 @@ int bbc_circle_idle_timer(void);
 /* Seconds since 1970 (UTC) from the board's clock, or 0 while nothing has set
  * it (the Pi has no battery clock). */
 uint64_t bbc_circle_wall_clock(void);
+/* Set the board clock, seconds since 1970 (UTC). */
+void bbc_circle_set_wall_clock(uint64_t utc);
 /* The share of window_us that a worker core (1 to 3) spent waiting for an
  * event since the last call for that core, in whole percent. */
 unsigned bbc_circle_core_idle_percent(unsigned core, uint64_t window_us);

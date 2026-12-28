@@ -1,6 +1,7 @@
 #include "control.h"
 
 #include "live.h"
+#include "ntp.h"
 #include "version.h"
 
 #include "bbc_notice.h"
@@ -557,6 +558,8 @@ static void init_once(void)
         initialised = 1;
         ctl_session_init(&s_session, "1", "debug,basic,media,screen,menu,config,hw,wcond,profile");
         s_session.build = bbc_build_id + BBC_BUILD_MARKER_LEN;
+        s_session.clock = bbc_ntp_clock();
+        s_session.board_clock = bbc_ntp_set_board_clock;
         ctl_session_fill_ops(&s_ops);
         s_ops.now_ms = op_now_ms;
         s_ops.health = op_health;

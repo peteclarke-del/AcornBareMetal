@@ -97,6 +97,9 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
     [BBC_PROB_CONTROL_FAILED] = {BBC_PROB_WARN, BBC_PROB_SRC_NETWORK,
         "Control port not available",
         "Check the network cable or the Wi-Fi settings, then restart."},
+    [BBC_PROB_NTP_FAILED] = {BBC_PROB_WARN, BBC_PROB_SRC_NETWORK,
+        "The clock could not be set from the network",
+        "Check ntp_server and that the network can reach it; the clock keeps its default or the time set by hand."},
     [BBC_PROB_TAPE_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
         "Tape image not loaded",
         "Check the file is on the card and is a .uef, .csw or .wav tape."},
@@ -131,7 +134,8 @@ static const char *const k_ids[BBC_PROB_CODES] = {
     "control_no_password",
     "card_not_mounted",
     "remote_failed",
-    "control_failed"
+    "control_failed",
+    "ntp_failed"
 };
 
 static const char *const k_sources[BBC_PROB_SRCS] = {

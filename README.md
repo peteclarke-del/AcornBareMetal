@@ -154,7 +154,8 @@ while there is no address, and `net_wait = on` holds the machine's start until
 the network is up. `ACORN.LOG` on the card records the link, the address and
 what the network did; it is the first place to look when a viewer cannot
 connect. [docs/network.md](docs/network.md) has the Wi-Fi setup and the steps
-to take when the network did not come up.
+to take when the network did not come up. The Master 128's clock is set by
+SNTP once the network is up (`ntp`, `ntp_server`, `timezone`).
 
 ## Developing for it
 

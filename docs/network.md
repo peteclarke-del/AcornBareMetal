@@ -200,6 +200,29 @@ Ethernet, Wi-Fi without firmware or a network) it gives up at once and the
 notice says why. The wait is off by default and adds
 nothing to a boot when it is off.
 
+### The clock
+
+The Pi has no battery clock, so the Master 128's clock starts at 2000-01-01
+unless something sets it. Once the network holds an address, a task sends one
+standard SNTP query (UDP port 123, 48 bytes, carrying no data about the
+machine) to `ntp_server` (`pool.ntp.org` by default; a name or an address,
+with `:port` for a server on another port). It sets the board clock from the
+reply and, the first time, corrects the running Master's clock between fields;
+later replies, once an hour, adjust only the board clock so a program never
+sees the time step. A reply that is short, from the wrong server, not from a
+synchronised server, or that does not answer this query is refused. With no
+answer it tries again after five minutes.
+
+The Master's clock holds local time, so `timezone` gives the offset from UTC in
+minutes (`-300`, `330`), or `uk` for GMT with British Summer Time. `ntp = off`
+never sends the query. With `ntp` left out the query is sent when the network
+is on (remote display or control port) and a failure is only logged and shown
+once as a notice; with `ntp = on` the network is started for it and a failure
+also appears in the problem list. A clock set with `rtc set` on the control
+port is the time of record from then on and the query stops. `rtc` and `machine info` on
+the control port say where the clock came from (`network`, `hand` or
+`default`).
+
 ### The network did not come up
 
 1. Read `ACORN.LOG` on the card. The `net:` lines say how far it got: `no

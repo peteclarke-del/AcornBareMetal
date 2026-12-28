@@ -4,6 +4,7 @@
 #include "control.h"
 #include "format.h"
 #include "netwatch.h"
+#include "ntp.h"
 #include "pads.h"
 #include "remote.h"
 #include "boot_screen.h"
@@ -2166,8 +2167,13 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
         acorn_machine_destroy(machine);
         return nullptr;
     }
-    /* Before 2000 the board clock was never set: keep the default date. */
-    (void)acorn_machine_rtc_set_unix(machine, bbc_circle_wall_clock());
+    /* Until the network or the control port has set the board clock, keep the
+     * default date. */
+    const uint64_t local = bbc_ntp_machine_time();
+
+    if (local != 0) {
+        (void)acorn_machine_rtc_set_unix(machine, local);
+    }
     return machine;
 }
 
@@ -2583,6 +2589,7 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
         return CTL_E_NO_MACHINE;
     }
     emit(ctx, "board", bbc_host_key(s_host.family));
+    emit(ctx, "clock_source", bbc_clock_source_name(bbc_clock_source(bbc_ntp_clock())));
     emit(ctx, "machine", bbc_config_model_id(s_config.machine));
     bbc_snprintf(value, sizeof(value), "%d",
                  bbc_config_ram_kb(&s_config.model[s_config.machine],
@@ -3296,6 +3303,7 @@ static void remote_apply(void)
                       BBC_CANVAS_HEIGHT, s_canvas_palette);
     log_notice(BBC_NOTICE_NETWORK, "remote: %s", net->remote ? "on" : "off");
     bbc_control_configure(s_config.control, settings);
+    bbc_ntp_configure(*net, net->remote || s_config.control.on, settings);
     remote_info();
 }
 
@@ -4864,6 +4872,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             /* A card pulled from a Pi with no keyboard still has a log.
              * Not while the menu is open: opening it saved the log. */
             save_log();
+        }
+        if (s_machine != nullptr && bbc_ntp_take_correction()) {
+            (void)acorn_machine_rtc_set_unix(s_machine, bbc_ntp_machine_time());
         }
         if (bbc_netwatch_log_due()) {
             /* The reason is on the card when the network came up late or not at all. */

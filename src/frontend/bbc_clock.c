@@ -78,3 +78,14 @@ uint64_t bbc_clock_local(uint64_t utc, const bbc_clock_tz_t *tz)
     int64_t t = (int64_t)utc + (int64_t)bbc_clock_offset_minutes(tz, utc) * 60;
     return t < 0 ? 0 : (uint64_t)t;
 }
+
+uint64_t bbc_clock_utc(uint64_t local, const bbc_clock_tz_t *tz)
+{
+    int64_t guess = (int64_t)local - (int64_t)bbc_clock_offset_minutes(tz, local) * 60;
+    int64_t t;
+
+    if (guess < 0)
+        guess = 0;
+    t = (int64_t)local - (int64_t)bbc_clock_offset_minutes(tz, (uint64_t)guess) * 60;
+    return t < 0 ? 0 : (uint64_t)t;
+}

@@ -55,6 +55,13 @@ uint64_t bbc_circle_wall_clock(void)
     return s_pTimer != nullptr ? (uint64_t)s_pTimer->GetUniversalTime() : 0u;
 }
 
+void bbc_circle_set_wall_clock(uint64_t utc)
+{
+    if (s_pTimer != nullptr) {
+        s_pTimer->SetTime((unsigned)utc, FALSE);
+    }
+}
+
 static void write_all_console(const char *text, size_t len)
 {
     if (text == nullptr || len == 0) {

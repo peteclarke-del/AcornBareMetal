@@ -154,6 +154,7 @@ OBJS := \\
 	src/platform_circle/control.o \\
 	src/platform_circle/version.o \\
 	src/platform_circle/netwatch.o \\
+	src/platform_circle/ntp.o \\
 	src/frontend/ctl_proto.o \\
 	src/frontend/ctl_auth.o \\
 	src/frontend/ctl_machine.o \\
@@ -183,6 +184,8 @@ OBJS := \\
 	src/frontend/bbc_problems.o \\
 	src/frontend/bbc_report.o \\
 	src/frontend/bbc_netwatch.o \\
+	src/frontend/bbc_sntp.o \\
+	src/frontend/bbc_clock.o \\
 	src/frontend/bbc_layout.o \\
 	src/frontend/bbc_logpane.o \\
 	src/frontend/bbc_logq.o \\

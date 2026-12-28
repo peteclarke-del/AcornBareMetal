@@ -59,6 +59,7 @@ typedef enum
     BBC_PROB_CARD_NOT_MOUNTED,
     BBC_PROB_REMOTE_FAILED,
     BBC_PROB_CONTROL_FAILED,
+    BBC_PROB_NTP_FAILED,
     BBC_PROB_CODES
 } bbc_prob_code_t;
 

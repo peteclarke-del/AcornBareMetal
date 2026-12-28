@@ -35,6 +35,10 @@ machine's own image files, and USB input handling.
 - The remote display serves the screen over VNC on port 5900 and accepts keys
   and the viewer's clipboard. It is on by default and unencrypted, and is
   password-protected only when `remote_password` (1 to 8 characters) is set.
+- With the network on it sends one SNTP query (UDP port 123, a fixed 48-byte
+  packet) to `ntp_server`, `pool.ntp.org` by default, at start-up and then
+  hourly, and uses the time in the reply. Nothing about the machine or its
+  settings is sent. `ntp = off` stops it.
 - The control port on 6500 is off by default. When on, it needs a password of
   8 to 32 characters, and a client that has logged in can read and write files
   on the card. A card built with `--control-firmware` also lets it replace

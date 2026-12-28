@@ -120,6 +120,27 @@ static void test_uk_rule(void)
     CHECK(civil_is(bbc_clock_local(unix_of(2024, 12, 1, 12, 0, 0), &tz), 2024, 12, 1, 12, 0, 0));
 }
 
+static void test_utc(void)
+{
+    bbc_clock_tz_t uk = {0, 1}, fixed = {-300, 0};
+    uint64_t utc = unix_of(2024, 7, 1, 12, 0, 0);
+
+    CHECK(bbc_clock_utc(bbc_clock_local(utc, &uk), &uk) == utc);
+    CHECK(bbc_clock_utc(bbc_clock_local(utc, &fixed), &fixed) == utc);
+    CHECK(bbc_clock_utc(unix_of(2024, 7, 1, 13, 0, 0), &uk) == utc);
+    /* round trip across the spring change, on both sides of it */
+    for (uint64_t t = unix_of(2024, 3, 30, 0, 0, 0); t < unix_of(2024, 4, 2, 0, 0, 0); t += 900)
+    {
+        uint64_t l = bbc_clock_local(t, &uk);
+        int skipped = l >= unix_of(2024, 3, 31, 1, 0, 0) && l < unix_of(2024, 3, 31, 2, 0, 0);
+        CHECK(skipped || bbc_clock_utc(l, &uk) == t);
+    }
+    /* the hour that repeats in October: the later reading wins */
+    uint64_t l = unix_of(2024, 10, 27, 1, 30, 0);
+    CHECK(bbc_clock_utc(l, &uk) == unix_of(2024, 10, 27, 1, 30, 0));
+    CHECK(bbc_clock_utc(100, &fixed) == 18100);
+}
+
 int main(void)
 {
     test_known();
@@ -127,6 +148,7 @@ int main(void)
     test_rejects();
     test_fixed_offset();
     test_uk_rule();
+    test_utc();
     if (failures)
     {
         printf("%d failure(s)\n", failures);
