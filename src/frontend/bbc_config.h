@@ -30,6 +30,11 @@
  *   netmask = 255.255.255.0
  *   gateway = 192.168.0.1
  *   dns = 192.168.0.1
+ *   ntp = on            (off leaves the clock alone; left out, the clock is set
+ *                        when the network is on and a failure passes quietly)
+ *   ntp_server = pool.ntp.org  (a name or dotted quad, with :port if not 123)
+ *   timezone = 0        (minutes east of UTC, -720 to 840, or uk for GMT and
+ *                        British Summer Time; the Master 128 clock holds local time)
  *   net_wait = off      (on holds the start until the network is up)
  *   net_wait_timeout = 20  (seconds, 1 to 120)
  *
@@ -63,6 +68,7 @@
  * relative to the root of the card. Lines starting '#' or ';' are
  * comments. */
 
+#include "bbc_clock.h"
 #include "bbc_joy.h"
 #include "bbc_fan.h"
 #include "bbc_problems.h"
@@ -183,6 +189,19 @@ typedef struct
 #define BBC_CONFIG_NET_WAIT_MAX 120u
 #define BBC_CONFIG_NET_WAIT_DEFAULT 20u
 
+/* The SNTP server: a host name or dotted quad, with an optional :port. */
+#define BBC_CONFIG_NTP_SERVER_MAX 63
+#define BBC_CONFIG_NTP_SERVER_DEFAULT "pool.ntp.org"
+
+/* Setting the clock from the network. AUTO is on when the network is on, and
+ * a failure is not reported as a problem; ON was asked for and is. */
+typedef enum
+{
+    BBC_NTP_AUTO,
+    BBC_NTP_ON,
+    BBC_NTP_OFF
+} bbc_ntp_t;
+
 /* Which network the remote display uses. Auto means Wi-Fi when a network
  * is configured on the card, else Ethernet. */
 typedef enum
@@ -206,6 +225,9 @@ typedef struct
     char hostname[BBC_CONFIG_HOSTNAME_MAX + 1];
     int wait;              /* hold the start until the network is up */
     unsigned wait_timeout; /* seconds, BBC_CONFIG_NET_WAIT_MIN..MAX */
+    bbc_ntp_t ntp;
+    char ntp_server[BBC_CONFIG_NTP_SERVER_MAX + 1];
+    bbc_clock_tz_t tz;
 } bbc_config_net_t;
 
 /* The control port: remote debugging and file access. Off by default; it

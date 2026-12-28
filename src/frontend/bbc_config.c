@@ -66,6 +66,7 @@ void bbc_config_defaults(bbc_config_t *config)
     bbc_joy_config_defaults(&config->joy.map);
     bbc_joy_keys_defaults(&config->joy.keys);
     memcpy(config->net.hostname, "acorn", sizeof("acorn")); /* a path setter would write past the field */
+    memcpy(config->net.ntp_server, BBC_CONFIG_NTP_SERVER_DEFAULT, sizeof(BBC_CONFIG_NTP_SERVER_DEFAULT));
     set_path(config->rom_folder, BBC_CONFIG_ROM_FOLDER);
     set_standard(b->system_rom, "OS12.ROM");
     set_standard(b->font_rom, "SAA5050.ROM");
@@ -546,6 +547,101 @@ static int valid_hostname(const char *name)
     return 1;
 }
 
+/* A host name or dotted quad, then an optional :port from 1 to 65535. Labels
+ * are letters, digits and hyphens, none empty or starting with a hyphen. */
+static int valid_ntp_server(const char *s)
+{
+    size_t n = strlen(s), label = 0;
+    const char *colon = strchr(s, ':');
+
+    if (n == 0 || n > BBC_CONFIG_NTP_SERVER_MAX)
+    {
+        return 0;
+    }
+    if (colon != NULL)
+    {
+        unsigned port = 0;
+
+        n = (size_t)(colon - s);
+        if (colon[1] == '\0' || strlen(colon + 1) > 5)
+        {
+            return 0;
+        }
+        for (const char *p = colon + 1; *p != '\0'; p++)
+        {
+            if (*p < '0' || *p > '9')
+            {
+                return 0;
+            }
+            port = port * 10 + (unsigned)(*p - '0');
+        }
+        if (port < 1 || port > 65535)
+        {
+            return 0;
+        }
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        char ch = s[i];
+
+        if (ch == '.')
+        {
+            if (label == 0 || i + 1 == n)
+            {
+                return 0;
+            }
+            label = 0;
+            continue;
+        }
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') ||
+              (ch >= 'A' && ch <= 'Z') || ch == '-') ||
+            (label == 0 && ch == '-'))
+        {
+            return 0;
+        }
+        label++;
+    }
+    return n > 0;
+}
+
+/* Minutes east of UTC, or uk. The target changes only on success. */
+static int parse_timezone(const char *value, bbc_clock_tz_t *tz)
+{
+    int neg = 0, v = 0;
+    const char *p = value;
+
+    if (equal_nocase(value, "uk"))
+    {
+        tz->uk = 1;
+        tz->minutes = 0;
+        return 0;
+    }
+    if (*p == '-' || *p == '+')
+    {
+        neg = *p++ == '-';
+    }
+    if (*p == '\0' || strlen(p) > 4)
+    {
+        return -1;
+    }
+    for (; *p != '\0'; p++)
+    {
+        if (*p < '0' || *p > '9')
+        {
+            return -1;
+        }
+        v = v * 10 + (*p - '0');
+    }
+    v = neg ? -v : v;
+    if (v < BBC_TZ_MIN || v > BBC_TZ_MAX)
+    {
+        return -1;
+    }
+    tz->uk = 0;
+    tz->minutes = v;
+    return 0;
+}
+
 /* Whole seconds, min..max. The target changes only on success. */
 static int parse_seconds(const char *value, unsigned min, unsigned max,
                          unsigned *out)
@@ -727,6 +823,31 @@ static int net_setting(bbc_config_net_t *net, const char *key,
         memset(net->hostname, 0, sizeof(net->hostname));
         memcpy(net->hostname, value, strlen(value));
         return 0;
+    }
+    if (strcmp(key, "ntp") == 0)
+    {
+        int on;
+
+        if (parse_remote(value, &on) != 0)
+        {
+            return -1;
+        }
+        net->ntp = on ? BBC_NTP_ON : BBC_NTP_OFF;
+        return 0;
+    }
+    if (strcmp(key, "ntp_server") == 0)
+    {
+        if (!valid_ntp_server(value))
+        {
+            return -1;
+        }
+        memset(net->ntp_server, 0, sizeof(net->ntp_server));
+        memcpy(net->ntp_server, value, strlen(value));
+        return 0;
+    }
+    if (strcmp(key, "timezone") == 0)
+    {
+        return parse_timezone(value, &net->tz);
     }
     if (strcmp(key, "link") == 0)
     {
@@ -1702,6 +1823,25 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "link = %s%s\n",
             config->net.link == BBC_LINK_WIFI ? "wifi" : "ethernet", "");
+    }
+    if (config->net.ntp != BBC_NTP_AUTO)
+    {
+        put(&t, "ntp = %s%s\n", config->net.ntp == BBC_NTP_ON ? "on" : "off", "");
+    }
+    if (strcmp(config->net.ntp_server, BBC_CONFIG_NTP_SERVER_DEFAULT) != 0)
+    {
+        put(&t, "ntp_server = %s%s\n", config->net.ntp_server, "");
+    }
+    if (config->net.tz.uk)
+    {
+        put(&t, "timezone = uk%s%s\n", "", "");
+    }
+    else if (config->net.tz.minutes != 0)
+    {
+        char num[8];
+
+        (void)bbc_snprintf(num, sizeof(num), "%d", config->net.tz.minutes);
+        put(&t, "timezone = %s%s\n", num, "");
     }
     if (config->net.wait)
     {

@@ -1784,12 +1784,73 @@ static void test_ctl_config_scrub(void)
     CHECK(ctl_config_scrub(&c) == 0);
 }
 
+static void test_ntp(void)
+{
+    bbc_config_t a, b;
+    int n;
+
+    bbc_config_defaults(&a);
+    CHECK(a.net.ntp == BBC_NTP_AUTO && strcmp(a.net.ntp_server, "pool.ntp.org") == 0);
+    CHECK(a.net.tz.minutes == 0 && a.net.tz.uk == 0);
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "ntp") == NULL && strstr(text, "timezone") == NULL);
+
+    bbc_config_defaults(&b);
+    CHECK(parse_text(&b, "ntp = on\n") == 0 && b.net.ntp == BBC_NTP_ON);
+    CHECK(parse_text(&b, "ntp = off\n") == 0 && b.net.ntp == BBC_NTP_OFF);
+    CHECK(parse_text(&b, "ntp = sometimes\n") == 1 && b.net.ntp == BBC_NTP_OFF);
+
+    CHECK(parse_text(&b, "ntp_server = time.example.org\n") == 0 && strcmp(b.net.ntp_server, "time.example.org") == 0);
+    CHECK(parse_text(&b, "ntp_server = 10.0.2.2:12345\n") == 0 && strcmp(b.net.ntp_server, "10.0.2.2:12345") == 0);
+    CHECK(parse_text(&b, "ntp_server = 10.0.2.2:0\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = 10.0.2.2:65536\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = 10.0.2.2:\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = :123\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = a..b\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = .a\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = a.\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = -a.b\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = a b\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = a_b.org\n") == 1);
+    CHECK(parse_text(&b, "ntp_server = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n") == 1);
+    CHECK(strcmp(b.net.ntp_server, "10.0.2.2:12345") == 0);
+
+    CHECK(parse_text(&b, "timezone = 330\n") == 0 && b.net.tz.minutes == 330 && b.net.tz.uk == 0);
+    CHECK(parse_text(&b, "timezone = -300\n") == 0 && b.net.tz.minutes == -300);
+    CHECK(parse_text(&b, "timezone = +60\n") == 0 && b.net.tz.minutes == 60);
+    CHECK(parse_text(&b, "timezone = 840\n") == 0 && parse_text(&b, "timezone = -720\n") == 0);
+    CHECK(parse_text(&b, "timezone = 841\n") == 1 && b.net.tz.minutes == -720);
+    CHECK(parse_text(&b, "timezone = -721\n") == 1);
+    CHECK(parse_text(&b, "timezone = 1h\n") == 1);
+    CHECK(parse_text(&b, "timezone = -\n") == 1);
+    CHECK(parse_text(&b, "timezone = 99999\n") == 1);
+    CHECK(parse_text(&b, "timezone = UK\n") == 0 && b.net.tz.uk == 1);
+    CHECK(parse_text(&b, "timezone = 60\n") == 0 && b.net.tz.uk == 0 && b.net.tz.minutes == 60);
+
+    /* written back and read again */
+    a.net.ntp = BBC_NTP_ON;
+    strcpy(a.net.ntp_server, "ntp.example.org:1230");
+    a.net.tz.minutes = -90;
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(strstr(text, "ntp = on") && strstr(text, "ntp_server = ntp.example.org:1230") &&
+          strstr(text, "timezone = -90"));
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0);
+    CHECK(b.net.ntp == BBC_NTP_ON && strcmp(b.net.ntp_server, a.net.ntp_server) == 0 && b.net.tz.minutes == -90);
+    a.net.tz.uk = 1;
+    n = bbc_config_format(&a, text, sizeof(text));
+    CHECK(strstr(text, "timezone = uk") != NULL);
+    bbc_config_defaults(&b);
+    CHECK(bbc_config_parse(&b, text, (size_t)n) == 0 && b.net.tz.uk == 1);
+}
+
 int main(void)
 {
     test_ctl_config_paths();
     test_ctl_config_scrub();
     test_harddisc();
     test_net();
+    test_ntp();
     test_ram();
     test_fan();
     test_nvram_build();
