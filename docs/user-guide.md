@@ -262,7 +262,7 @@ above for `mmc/BEEB.MMB`, or `--mmb FILE` for another container.
 
 The Electron's user port is on the AP5. Use `MMFS/U/EMMFS.rom`, put it on the
 card as `EMMFS.ROM` and set `[electron]` to `slot4 = EMMFS.ROM` and
-`ap5 = on`; `make_card.py` writes that section when `ELECTRON.ROM` and
+`plus1 = on` and `ap5 = on`; `make_card.py` writes that section when `ELECTRON.ROM` and
 `EMMFS.ROM` are present.
 
 The file is fixed in size and never loaded whole. The Pi reads the 8 KB
@@ -338,7 +338,7 @@ menu switches between them.
   The Slogger Master RAM Board (normal, turbo and 64K shadow) and the OSTC
   give 2 MHz RAM as the real boards do; "Unrestricted 2 MHz" in the menu is not real
   hardware. The AP5 gives a 6522 VIA at `&FCB0` with a user port, where the
-  SD card runs the "U" build of MMFS (`ap5 = on`, MMFS in a sideways slot).
+  SD card runs the "U" build of MMFS (`plus1 = on` and `ap5 = on`, MMFS in a sideways slot).
   Its Tube connector and the 1 MHz bus are described under
   [Expansions](#expansions).
 - The three BBC models have the SN76489 sound chip on the System VIA, producing 48
@@ -597,7 +597,8 @@ greyed with the reason. Choosing one never removes another. On the Electron:
 
 | Device | Plugs into | Not with |
 | --- | --- | --- |
-| Plus 1, Plus 3, AP5 | the rear expansion edge | |
+| Plus 1, Plus 3 | the rear expansion edge | |
+| AP5 | the rear expansion edge | needs a cartridge slot, which the Plus 1 provides; not with ElkSD64 or ElkSD128 |
 | First Byte joystick interface | the edge | Plus 3 (both answer at &FCC0), Ramtop ElkSD64, Ramtop ElkSD128 |
 | Ramtop ElkSD64 | the edge | Plus 1 (it answers at &FC71 and &FC72), AP5, First Byte, ElkSD128 |
 | Ramtop ElkSD128 | the edge | Plus 1, Plus 3, AP5, First Byte, ElkSD64 |
@@ -607,7 +608,8 @@ greyed with the reason. Choosing one never removes another. On the Electron:
 
 The Plus 3 passes the edge through, so a Plus 1 or an ElkSD64 can sit with it.
 The Ramtop cards plug straight into the edge and pass nothing on, so they
-take no other edge device but that. The pairs the hardware descriptions do
+take no other edge device but that. The AP5 plugs into a cartridge slot, so it is greyed until the Plus 1 is fitted, and the
+Plus 1 stays while the AP5 is on. The pairs the hardware descriptions do
 not settle (Plus 3 with Plus 1, Plus 1 with AP5, ElkSD64 with Plus 3) are
 allowed because nothing in the machine's address decode clashes; the Ramtop
 cards with the AP5 or First Byte interface are refused on the same
@@ -616,7 +618,7 @@ description of how they connect, though the decode would allow them.
 When `acorn.ini` asks for a set that does not fit together, whatever order
 its lines are in, the loader keeps items in this order: Plus 1, Plus 3, AP5,
 First Byte interface, the Ramtop cards, the boards and add-ons, then the
-cartridges by socket. An item that needs one that is not there, or cannot
+cartridges by socket. An item that needs one that is not there (the AP5 needs a cartridge slot), or cannot
 share with one already kept, is left out and the problems list says why, for
 example "Ramtop ElkSD64: uses the expansion edge: remove the Plus 1". The
 control port's `config set` refuses the same changes with the same words, and

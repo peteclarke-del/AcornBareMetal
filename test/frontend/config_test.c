@@ -1537,8 +1537,18 @@ static void test_expansion_clashes(void)
     CHECK(bbc_config_set_model(&c, "electron", "bus_harddisc_image0", "a.hdd",
                                why, sizeof(why)) == -1 &&
           e->hd_image[0][0] == '\0');
+    /* The AP5 plugs into a cartridge slot, which the Plus 1 provides. */
+    CHECK(bbc_config_set_model(&c, "electron", "ap5", "on", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "needs a cartridge slot") == 0 &&
+          (e->expansions & ELK_EXP_AP5) == 0u);
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "on", why,
+                               sizeof(why)) == 0);
     CHECK(bbc_config_set_model(&c, "electron", "ap5", "on", why,
                                sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "off", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "remove the AP5 first") == 0);
     CHECK(bbc_config_set_model(&c, "electron", "bus_jim_ram_mb", "1", why,
                                sizeof(why)) == 0 && e->jim_ram_mb == 1u);
     CHECK(bbc_config_set_model(&c, "electron", "ap5", "off", why,
@@ -1605,8 +1615,13 @@ static void test_settled_file(void)
                  &l) == 2);
     CHECK(e->jim_ram_mb == 0u && e->tube[0] == '\0' &&
           (e->expansions & ELK_EXP_AP5) == 0u);
-    CHECK(settle(&c, "[electron]\nap5 = on\nbus_jim_ram_mb = 1\n", &l) == 0 &&
+    CHECK(settle(&c, "[electron]\nplus1 = on\nap5 = on\nbus_jim_ram_mb = 1\n",
+                 &l) == 0 &&
           e->jim_ram_mb == 1u);
+    /* The AP5 without a slot is dropped, and the add-ons on it with it. */
+    CHECK(settle(&c, "[electron]\nap5 = on\nbus_jim_ram_mb = 1\n", &l) == 2);
+    CHECK(strcmp(l.text[0], "AP5: needs a cartridge slot") == 0);
+    CHECK((e->expansions & ELK_EXP_AP5) == 0u && e->jim_ram_mb == 0u);
     /* A file that sets nothing clashing reports nothing. */
     CHECK(settle(&c, "[electron]\nplus3 = on\nboard1 = elksd64\n", &l) == 0);
     CHECK(strcmp(e->fitted[0].id, "elksd64") == 0);

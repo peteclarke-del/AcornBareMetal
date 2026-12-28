@@ -76,7 +76,7 @@ def mmb_sections(present: set[str]) -> list[str]:
         lines += slots(entries)
     if "EMMFS.ROM" in present and "ELECTRON.ROM" in present:
         lines += ["", "[electron]", "system_rom = ELECTRON.ROM",
-                  "slot4 = EMMFS.ROM", "ap5 = on"]
+                  "slot4 = EMMFS.ROM", "plus1 = on", "ap5 = on"]
     return lines
 
 

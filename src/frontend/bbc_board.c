@@ -116,6 +116,7 @@ static bbc_board_fit_t fits_item(const bbc_board_set_t *set, bbc_item_t item,
     case BBC_COMPAT_NOT_FOR_MODEL:
         return BBC_BOARD_NOT_FOR_MODEL;
     case BBC_COMPAT_NEEDS:
+    case BBC_COMPAT_NEEDS_SLOT:
         bbc_compat_text(&reason, item, why, size);
         return BBC_BOARD_NEEDS;
     case BBC_COMPAT_ALREADY:

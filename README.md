@@ -22,7 +22,7 @@ on real hardware; see [Supported boards](#supported-boards).
 | Video | every mode, MODE 7 by an SAA5050 model | the same, with shadow screen | the same, with shadow RAM | modes 0 to 6, RAM contention |
 | Sound | SN76489 | SN76489 | SN76489 | one channel |
 | Disc interface | 8271 (DFS, .ssd .dsd) | 1770 (.ssd .dsd) | 1770 (.ssd .dsd, ADFS .adf .adm .adl) | Plus 3 1770 (ADFS) |
-| MMFS (`BEEB.MMB`) | yes | yes | yes | with the AP5 |
+| MMFS (`BEEB.MMB`) | yes | yes | yes | with the Plus 1 and AP5 |
 | Cassette | UEF, CSW, WAV and text capture, 1200 and 300 baud; saves to UEF | the same | the same | the same at 1200 baud |
 | RAM options | 16 or 32 KB, sideways RAM boards | 64 KB or B+128, boards | built in, cartridges | RAM boards, Plus 1, cartridges |
 | Printer, user port, RS423 | yes | yes | yes | printer through the Plus 1 |

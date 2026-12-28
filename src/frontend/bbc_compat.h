@@ -52,6 +52,7 @@ typedef enum
     BBC_COMPAT_OK = 0,
     BBC_COMPAT_NOT_FOR_MODEL,
     BBC_COMPAT_NEEDS,      /* another item must be fitted first */
+    BBC_COMPAT_NEEDS_SLOT, /* it plugs into a cartridge slot and none is fitted */
     BBC_COMPAT_CLASH,      /* shares the connector or an address with another */
     BBC_COMPAT_ALREADY,    /* fitted */
     BBC_COMPAT_SOCKETS,    /* both cartridge sockets are in use */

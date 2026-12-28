@@ -426,6 +426,7 @@ class Config(unittest.TestCase):
         lines = make_sd.mmb_config({"EMMFS.ROM", "ELECTRON.ROM"}).splitlines()
         self.assertIn("[electron]", lines)
         self.assertIn("slot4 = EMMFS.ROM", lines)
+        self.assertIn("plus1 = on", lines)
         self.assertIn("ap5 = on", lines)
         self.assertNotIn("ap5 = on", make_sd.mmb_config({"EMMFS.ROM"}))
 

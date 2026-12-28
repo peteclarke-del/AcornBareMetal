@@ -20,9 +20,13 @@ typedef struct
     uint32_t needs;        /* items that must be fitted */
     unsigned needs_models; /* machines the need applies on */
     uint32_t clashes;      /* items it cannot share a machine with */
+    unsigned needs_slot;   /* machines where it plugs into a cartridge slot */
 } item_t;
 
 #define BIT BBC_ITEM_BIT
+
+/* Items that provide a cartridge slot on the Electron. */
+static const uint32_t k_slot_providers = BIT(BBC_ITEM_PLUS1);
 
 /* The Plus 3 passes the expansion edge through, so a card that shares
  * nothing with it can sit behind it. The Ramtop cards plug straight into the
@@ -37,7 +41,7 @@ static const item_t k_items[BBC_ITEM_COUNT] = {
     [BBC_ITEM_PLUS3] = {"plus3", "Plus 3", EL, BBC_CONN_EDGE, 0, 0,
                         BIT(BBC_ITEM_FIRSTBYTE) | BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_AP5] = {"ap5", "AP5", EL, BBC_CONN_EDGE, 0, 0,
-                      BIT(BBC_ITEM_ELKSD64) | BIT(BBC_ITEM_ELKSD128)},
+                      BIT(BBC_ITEM_ELKSD64) | BIT(BBC_ITEM_ELKSD128), EL},
     [BBC_ITEM_FIRSTBYTE] = {"firstbyte", "First Byte interface", EL,
                             BBC_CONN_EDGE, 0, 0, BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_ELKSD64] = {"elksd64", "Ramtop ElkSD64", EL, BBC_CONN_EDGE, 0, 0,
@@ -166,6 +170,10 @@ bbc_compat_result_t bbc_compat_check(bbc_model_t model,
     {
         return refuse(why, BBC_COMPAT_ALREADY, add);
     }
+    if ((it->needs_slot & bit) != 0u && (have->items & k_slot_providers) == 0u)
+    {
+        return refuse(why, BBC_COMPAT_NEEDS_SLOT, first_of(k_slot_providers));
+    }
     for (int i = 0; i < BBC_ITEM_COUNT; i++)
     {
         if ((have->items & BIT(i)) != 0u && shares(add, (bbc_item_t)i))
@@ -196,6 +204,17 @@ bbc_compat_result_t bbc_compat_check_remove(bbc_model_t model,
             return refuse(why, BBC_COMPAT_NEEDED_BY, (bbc_item_t)i);
         }
     }
+    if ((k_slot_providers & BIT(item)) != 0u &&
+        (have->items & k_slot_providers & ~BIT(item)) == 0u)
+    {
+        for (int i = 0; i < BBC_ITEM_COUNT; i++)
+        {
+            if ((have->items & BIT(i)) != 0u && (k_items[i].needs_slot & bit) != 0u)
+            {
+                return refuse(why, BBC_COMPAT_NEEDED_BY, (bbc_item_t)i);
+            }
+        }
+    }
     return refuse(why, BBC_COMPAT_OK, item);
 }
 
@@ -211,6 +230,9 @@ void bbc_compat_text(const bbc_compat_why_t *why, bbc_item_t item, char *buf,
         break;
     case BBC_COMPAT_NEEDS:
         (void)bbc_snprintf(buf, size, "needs the %s", other);
+        break;
+    case BBC_COMPAT_NEEDS_SLOT:
+        (void)bbc_snprintf(buf, size, "needs a cartridge slot");
         break;
     case BBC_COMPAT_CLASH:
         (void)bbc_snprintf(buf, size,

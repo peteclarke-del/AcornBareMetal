@@ -65,6 +65,12 @@ static void test_edge_pairs(void)
                       BBC_COMPAT_ALREADY);
                 continue;
             }
+            if (e[b] == BBC_ITEM_AP5 && e[a] != BBC_ITEM_PLUS1) {
+                /* The AP5 needs a cartridge slot: see test_ap5_slot. */
+                CHECK(add(BBC_MODEL_ELECTRON, e[a], e[b]) ==
+                      BBC_COMPAT_NEEDS_SLOT);
+                continue;
+            }
             CHECK((add(BBC_MODEL_ELECTRON, e[a], e[b]) == BBC_COMPAT_OK) ==
                   ok[a][b]);
             CHECK(ok[a][b] == ok[b][a]);
@@ -156,6 +162,35 @@ static void test_internal(void)
           BBC_COMPAT_NOT_FOR_MODEL);
 }
 
+/* The AP5 plugs into a cartridge slot, which only the Plus 1 provides. */
+static void test_ap5_slot(void)
+{
+    bbc_compat_set_t none = {0u, 0};
+    bbc_compat_set_t p1 = {BBC_ITEM_BIT(BBC_ITEM_PLUS1), 0};
+    bbc_compat_set_t both = {BBC_ITEM_BIT(BBC_ITEM_PLUS1) |
+                                 BBC_ITEM_BIT(BBC_ITEM_AP5), 0};
+    bbc_compat_why_t why;
+    char text[80];
+
+    CHECK(bbc_compat_check(BBC_MODEL_ELECTRON, &none, BBC_ITEM_AP5, &why) ==
+          BBC_COMPAT_NEEDS_SLOT);
+    bbc_compat_text(&why, BBC_ITEM_AP5, text, sizeof(text));
+    CHECK(strcmp(text, "needs a cartridge slot") == 0);
+    CHECK(bbc_compat_check(BBC_MODEL_ELECTRON, &p1, BBC_ITEM_AP5, NULL) ==
+          BBC_COMPAT_OK);
+    p1.items |= BBC_ITEM_BIT(BBC_ITEM_PLUS3) | BBC_ITEM_BIT(BBC_ITEM_FIRSTBYTE);
+    CHECK(bbc_compat_check(BBC_MODEL_ELECTRON, &p1, BBC_ITEM_AP5, NULL) ==
+          BBC_COMPAT_OK);
+    CHECK(bbc_compat_check_remove(BBC_MODEL_ELECTRON, &both, BBC_ITEM_PLUS1,
+                                  &why) == BBC_COMPAT_NEEDED_BY);
+    CHECK(why.other == BBC_ITEM_AP5);
+    CHECK(bbc_compat_check_remove(BBC_MODEL_ELECTRON, &both, BBC_ITEM_AP5,
+                                  NULL) == BBC_COMPAT_OK);
+    /* No other machine has an AP5. */
+    CHECK(bbc_compat_check(BBC_MODEL_MASTER128, &none, BBC_ITEM_AP5, NULL) ==
+          BBC_COMPAT_NOT_FOR_MODEL);
+}
+
 static void test_ap5_ports(void)
 {
     static const bbc_item_t ports[] = {BBC_ITEM_TUBE, BBC_ITEM_JIM,
@@ -214,6 +249,7 @@ int main(void)
     test_cartridges();
     test_sockets();
     test_internal();
+    test_ap5_slot();
     test_ap5_ports();
     test_remove();
     if (failures == 0) {
