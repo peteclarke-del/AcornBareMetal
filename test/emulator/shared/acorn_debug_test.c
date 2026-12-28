@@ -490,6 +490,49 @@ static acorn_stop_t machine_stop(acorn_machine_t *m)
     return stop;
 }
 
+/* The record-only path agrees with the stop-testing path on both machines,
+ * and a watch or a step still stops with the trace on. */
+static void test_record_only_kind(acorn_kind_t kind)
+{
+    acorn_machine_t *a = routine_machine(kind);
+    acorn_machine_t *b = routine_machine(kind);
+    acorn_machine_t *c = routine_machine(kind);
+    acorn_debug_t *da = acorn_machine_debug_enable(a);
+    acorn_debug_t *db = acorn_machine_debug_enable(b);
+    acorn_debug_t *dc = acorn_machine_debug_enable(c);
+    acorn_trace_entry_t ta[64], tb[64];
+    acorn_stop_t s;
+    size_t n;
+
+    CHECK(acorn_debug_profile(da, 1) == 0 && acorn_debug_trace(da, 1) == 0);
+    CHECK(acorn_debug_profile(db, 1) == 0 && acorn_debug_trace(db, 1) == 0);
+    acorn_debug_step(db, 1000000);
+    machine_stop(a);
+    machine_stop(b);
+    CHECK(da->trace_count > 1000 && da->trace_count == db->trace_count);
+    CHECK(acorn_debug_profile_total(da) == da->trace_count);
+    CHECK(acorn_debug_profile_total(da) == acorn_debug_profile_total(db));
+    n = acorn_debug_trace_get(da, ta, 64);
+    CHECK(n == 64 && acorn_debug_trace_get(db, tb, 64) == n);
+    CHECK(memcmp(ta, tb, sizeof ta) == 0);
+    CHECK(ta[63].s != 0 && ta[63].pc >= 0xC000);
+
+    CHECK(acorn_debug_trace(dc, 1) == 0);
+    CHECK(acorn_debug_watch_add(dc, 0x0100, 0x100, ACORN_WATCH_WRITE, 0, -1,
+                                0) > 0);
+    s = machine_stop(c);
+    CHECK(s.reason == ACORN_STOP_WATCH && dc->trace_count > 0);
+    acorn_debug_clear(dc);
+    acorn_debug_resume(dc);
+    CHECK(acorn_debug_trace(dc, 1) == 0);
+    acorn_debug_step(dc, 5);
+    s = machine_stop(c);
+    CHECK(s.reason == ACORN_STOP_STEP && dc->trace_count == 5);
+    acorn_machine_destroy(a);
+    acorn_machine_destroy(b);
+    acorn_machine_destroy(c);
+}
+
 static void test_step_over_out(acorn_kind_t kind)
 {
     acorn_machine_t *m = routine_machine(kind);
@@ -682,7 +725,7 @@ static void test_record_only(void)
     n = acorn_debug_trace_get(da, ta, 64);
     CHECK(n == 64 && acorn_debug_trace_get(db, tb, 64) == n);
     CHECK(memcmp(ta, tb, sizeof ta) == 0);
-    CHECK(ta[63].a != 0 || ta[63].x != 0 || ta[63].s != 0);
+    CHECK(ta[63].s != 0 && ta[63].pc >= 0xC000);
     acorn_debug_bp_add(da, 0xC005, -1, NULL, 0, 0);
     s = run_to_stop(a);
     CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC005);
@@ -714,6 +757,8 @@ int main(void)
     test_set_reg(ACORN_ELECTRON);
     test_step_over_out(ACORN_BBC);
     test_step_over_out(ACORN_ELECTRON);
+    test_record_only_kind(ACORN_BBC);
+    test_record_only_kind(ACORN_ELECTRON);
     if (failures != 0)
     {
         printf("%d failure(s)\n", failures);
