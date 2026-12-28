@@ -71,7 +71,7 @@ class Flow:
 
     @staticmethod
     def position(step: str) -> str:
-        """"Step 2 of 7" for the setup pages and the summary."""
+        """"Step 2 of 8" for the setup pages and the summary."""
         steps = (*SETUP, SUMMARY)
         if step not in steps:
             return ""
