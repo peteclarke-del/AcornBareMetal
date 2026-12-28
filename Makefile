@@ -1213,3 +1213,22 @@ fuzz:
 	$(CC) $(CPPFLAGS) -Isrc/audio/fastsid -Itest/frontend -std=c17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 	  test/fuzz/fuzz_parsers.c $(FUZZ_SRCS) -o $(FUZZ_BIN) -lm
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
+
+# Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
+UNIT_TESTS += audioring tapefile
+AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
+TAPE_FILE_TEST_BIN := $(BUILD_DIR)/tape-file-test
+audioring: $(AUDIO_RING_TEST_BIN)
+	$(AUDIO_RING_TEST_BIN)
+
+$(AUDIO_RING_TEST_BIN): test/emulator/shared/audio_ring_test.c src/emulator/shared/audio_ring.c src/emulator/shared/audio_ring.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/audio_ring_test.c src/emulator/shared/audio_ring.c -o $@ $(LDFLAGS)
+
+tapefile: $(TAPE_FILE_TEST_BIN)
+	$(TAPE_FILE_TEST_BIN)
+
+$(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
+.PHONY: audioring tapefile
