@@ -6,8 +6,8 @@ The Electron's ULA register map, palette decode, screen address counter, mode
 tables, interrupt timing and keyboard matrix (`src/emulator/electron/elk_ula.c`,
 `elk_ula.h`, `elk_keys.h`) follow the MAME Electron driver
 (`electron.cpp`, `electron_ula.cpp`) and its Plus 1 and Plus 3 slot devices.
-No code is copied; the behaviour and tables are. MAME's files are licensed
-BSD-3-Clause:
+The behaviour and tables follow MAME; the code is written here. MAME's files
+are licensed BSD-3-Clause:
 
 > Copyright (c) Wilbert Pol, Nigel Barnes
 >
@@ -44,11 +44,18 @@ zlib by Mark Adler (zlib licence): canonical Huffman tables built from code
 lengths, and decoding by counts. No code is copied. Input is untrusted, so
 every read is bounds checked and the output is capped.
 
+## qe6502 core
+
+`src/cpu/qe6502/` holds the qe6502 6502 core (github.com/nnqe/qe6502, commit
+`7af43cec306de72459e0b71d6587066876afaa3a`), MIT licence, copyright 2025
+Nikolay Nedelchev. The licence is in `src/cpu/qe6502/LICENSE` and the local
+changes are in its `NOTICE.md`.
+
 ## Electron timing notes
 
 The 2 MHz and 1 MHz access rules, the display-end and RTC interrupt positions
-and the 250 held lines in mode 3 follow the ElectrEm timing notes as quoted in the MAME
-driver. Only the described behaviour is used.
+and the 250 held lines in mode 3 follow the ElectrEm timing notes as quoted in
+the MAME driver. Only the described behaviour is used.
 
 ## Open Source Turbo Card
 
@@ -58,7 +65,8 @@ Verilog by G. Colville (ramtop-retro.uk). No code from it is used.
 
 ## Slogger Master RAM Board
 
-The three modes and the `&FC7F` mapping bit follow the MAME driver. No Slogger code or ROM is used.
+The three modes and the `&FC7F` mapping bit follow the MAME driver. No Slogger
+code or ROM is used.
 
 ## Wi-Fi firmware
 
@@ -120,11 +128,12 @@ The MasterSD cartridge's SD driver (`MMC_MasterSD.asm`, `top_MSD.asm`) is in
 the `dmcoles/MMFS` fork of MMFS. The fork shows no licence file, so none of
 its source or any ROM built from it is kept in this repository. With `--with
 mastersd-rom` (or the installer's Optional parts page) `tools/make_card.py`
-downloads the source archive at commit
+(through `tools/parts.py`) downloads the source archive at commit
 `97927fa932bbc93d2c5ec479fda3fbfa87c73b46` from codeload.github.com, checks
 SHA-256 `018fc316e4e55ef3d3e3e38e7f87aa06b95e5f5de0f30be9242c555d83a084e7`,
 caches it under the user's cache folder, builds the ROM there with BeebAsm and
-puts only the ROM on that user's card. The emulator models the register
+puts only the ROM on that user's card. `--with-file mastersd-rom=PATH` takes a
+ROM built by hand instead. The emulator models the register
 interface the driver uses and contains none of its code.
 
 ## Z80 simulator (yaze)
@@ -134,8 +143,8 @@ interface the driver uses and contains none of its code.
 changes), through the copy in hoglet67's PiTubeDirect with J.G. Harston's
 fixes (`simz80.c`, `simz80.h`, `mem_mmu.h`). It is licensed GPL version 2 or
 later, so it combines with this project's GPL version 3; each file keeps its
-own notice. Changes: the debugger hooks are removed, and the run loop is
-bounded by `yaze_host.h`. `src/emulator/shared/tube_z80.c` is the Tube
+own notice. The local changes are listed in `src/cpu/yaze/NOTICE.md`; the
+debugger hooks are removed, and the run loop is bounded by `yaze_host.h`. `src/emulator/shared/tube_z80.c` is the Tube
 parasite built on it. The simulator keeps its registers in static variables,
 so one Z80 second processor exists at a time.
 
@@ -205,8 +214,10 @@ so one BeebSID exists at a time.
 
 ## CPU conformance tests
 
-`make cpu-tests` (part of `make unit`) runs two third-party test sets against
-the qe6502 core from vendored copies and needs no network. `make cpu-full`
+`make cpu-tests` (part of `make unit`) runs four third-party test sets from
+vendored copies and needs no network: Dormann's and Harte's 6502 sets against
+the qe6502 core, the Z80 set against yaze and the 8088 set against the 80186
+core. `make cpu-full`
 fetches the sources and the complete sets with `tools/cpu/fetch.py`, each from
 git at a pinned commit into `build/cpu-tests/`, where git's object hashes are
 the checksum.
@@ -228,7 +239,7 @@ the checksum.
   (`src/cpu/yaze`, GPL version 2 or later, see its `NOTICE.md`).
   `test/cpu/vectors/z80.vec` holds two tests of each of the 1604 sequences,
   chosen and converted by `tools/cpu/mkz80.py`; `cpu-full` fetches and
-  converts the whole set (about 1.6 GB).
+  converts the whole set (about 1.5 GB).
 
 - The 8088 single-step tests (`SingleStepTests/8088`, version 2 JSON, commit
   `d9d99b76`), MIT, copyright 2024 SingleStepTests, run against the 80186

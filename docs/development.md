@@ -34,14 +34,13 @@ the QEMU kernel does not. The chip's firmware is fetched when a card with a
 network name is built. Every kernel logs `network: Wi-Fi driver built in` or
 `not built in` at start-up.
 
-[docs/pi-phase0.md](pi-phase0.md) covers the toolchain, SD card layout
+[Pi platform checks](pi-platform-checks.md) covers the toolchain, SD card layout
 and running the checks on the board.
 
 ## Checks
 
-Run them cheapest first. The targets down to `make pi-kernels` need no QEMU.
-The `qemu-` targets boot the Pi image and are for a finished piece of work,
-one at a time.
+The targets down to `make pi-kernels` need no QEMU. The `qemu-` targets boot
+the Pi image under QEMU and take minutes each; run one at a time.
 
 | Target | What it runs |
 | --- | --- |
@@ -51,12 +50,17 @@ one at a time.
 | `make test-qa` | Python tests for the runner, the asset tools and the card builder. |
 | `make installer-test` | The installer's tests. |
 | `make test-vscode` | The debugger adapter against the host control server (`make vscode-deps` first). |
-| `make tsan` | The Tube own-core and 1 MHz bus tests, the two that use threads, under ThreadSanitizer. |
+| `make tsan` | The Tube own-core, 1 MHz bus and card queue tests, the ones that use threads, under ThreadSanitizer. |
+| `make asan` | Every host unit test under the address and undefined-behaviour sanitizers. |
+| `make fuzz` | A fixed-seed run of the parser fuzzer; `FUZZ_RUNS=N` makes it longer. |
+| `make warn` | The project's own sources with the stricter warnings. |
+| `make cpu-tests` | The vendored CPU suites and single-step vectors (part of `make unit`). `make cpu-full` fetches the complete sets first; see [cpu-accuracy.md](cpu-accuracy.md). |
 | `make pi-kernels` | The three kernels, with the compiler warnings on; needs the `aarch64-none-elf` toolchain on `PATH`. |
 | `make qemu-menu` | The menu, driven by keys, in the Pi image under QEMU. |
 | `make qemu-vnc` | A VNC login, typing, pasting and the menu. |
 | `make qemu-net` | A boot with the network down, the wait and the recovery. |
 | `make qemu-ctl` | The control port, the command line client and the VS Code adapter. |
+| `make qemu-firstrun` | A card with no ROMs and a card with a bad `acorn.ini`: the start-up problem report. |
 | `make qemu-perf` | Instructions per field in fixed scenarios against `test/perf/baseline.json`. |
 
 ## Development card
@@ -93,7 +97,7 @@ unless `--host` or `ACORN_HOST` says otherwise.
 
 ## Control port
 
-`control = on` and a `control_password` of at least 8 characters in
+`control = on` and a `control_password` of 8 to 32 characters in
 `config/acorn.ini` open a text protocol on port 6500 for debugging the running
 machine; the Display and remote page of the menu has a switch for it. The
 port stays shut without a password. [docs/control.md](control.md) has the
@@ -127,13 +131,14 @@ below full speed, so the machine runs slower than a real one there.
 `make qemu-vnc` needs a QEMU whose dwc2 USB host controller completes NAKed
 transfers, as Circle expects; with stock QEMU 10.2 the USB Ethernet never
 gets a reply. `tools/build_qemu.sh` builds one into `build/qemu` (about ten
-minutes; it needs glib, SDL2, ninja and a C compiler), and `run_qemu.sh`
+minutes; it needs glib, SDL2, ninja and a C compiler), and `tools/run_qemu.sh`
 uses it from then on. `QEMU_BIN` names another build.
 
 `make qemu-perf` is the speed check that works without a Pi. QEMU's frame
 rate is not a measure of the Pi, but under `-icount` the instructions the
-image runs per emulated field are exact. It runs an idle MODE 7 prompt, a
-MODE 2 graphics loop, a sound loop, a disc load and an idle Master, prints the
+image runs per emulated field are exact. It runs fixed scenarios (the idle prompts, graphics, sound and disc loads, the
+control port, BASIC breakpoints, display options, the status bar, the
+Electron, the 1 MHz bus synths and each second processor), prints the
 average, median and worst instructions per field with the busiest functions
 and an estimated time per field on a Pi 3B+ and a Pi 4 (from an assumed IPC,
 so only a guide), and fails when an average is more than 2% over
@@ -141,18 +146,18 @@ so only a guide), and fails when an average is more than 2% over
 refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
 
 Stretching the picture to fill the 720p screen costs about 4.8 million
-instructions a field more than the 4:3 picture, 31% at the MODE 7 prompt and
-16% in the MODE 2 loop (`mode7-stretch`, `mode2-stretch`), so a board
+instructions a field more than the 4:3 picture at the MODE 7 prompt (30%) and
+2.2 million in the MODE 2 loop (16%) (`mode7-stretch`, `mode2-stretch`), so a board
 with little room left cannot hold it at 50 Hz, and the Display page does not
-offer it there (see "Display options and boards" for which boards get which options).
+offer it there (see [Display options and boards](user-guide.md#display-options-and-boards) for which boards get which options).
 Whole numbers cost about 2.4 million a field at MODE 7 (+15%,
 `mode7-whole`); 4:3 costs nothing extra. Stretch costs the same on a Master
 (`master-stretch`), and the frame rate counter 0.4% (`fps-on`).
 Scanlines cost about 236 thousand instructions a field (1.7%) in the MODE 2
 loop at the default picture, which has two rows to a source line at 720p
 (`mode2-scan-light`, `mode2-scan-strong`; light and strong cost the same). A
-stretched MODE 7 picture has 1.4 rows to a source line, so scanlines darken
-nothing there and add nothing (`mode7-scan-light`).
+stretched MODE 7 picture has 1.4 rows to a source line; scanlines there cost
+about 447 thousand instructions a field (2.2%, `mode7-scan-light`).
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](test-harness.md), "Pi in QEMU".
@@ -182,8 +187,6 @@ Pi1MHz publish into `pitubedirect/` and `pi1mhz/`. Rerun it to pick up
 upstream changes.
 
 ## Subsystems
-
-Each subsection is where the notes for that part of the emulator go.
 
 ### Storage
 

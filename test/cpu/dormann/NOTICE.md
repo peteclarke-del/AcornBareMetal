@@ -13,7 +13,7 @@ in `tools/cpu/fetch.py`. Licence: GNU GPL v3 (`license.txt`).
   quirks of an NMI hitting a BRK.
 - `extended1.bin`: the 65C02 extended test built without the Rockwell bit
   instructions, WAI and STP, for the 65SC12.
-- `*.pass`: the address of each built test's pass trap.
+- `*.pass`: the address of the pass trap of the interrupt and extended tests.
 
 The decimal, interrupt and extended images are `fetch.py decimal`,
 `interrupt` and `extended` output (ca65 and ld65); they start at $000A.
