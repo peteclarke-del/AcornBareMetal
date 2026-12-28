@@ -112,6 +112,16 @@ static void test_rejects(void)
     CHECK(bbc_sntp_parse(p, 48, MARKER + 1, &t) == BBC_SNTP_NO_MATCH);
     CHECK(bbc_sntp_parse(p, 48, MARKER ^ (1ull << 32), &t) == BBC_SNTP_NO_MATCH);
 
+    /* A refusal that does not answer this query is ignored, not final. */
+    reply(p, good);
+    p[1] = 0;
+    CHECK(bbc_sntp_parse(p, 48, MARKER + 1, &t) == BBC_SNTP_NO_MATCH);
+    p[1] = 2;
+    p[0] |= 3 << 6;
+    CHECK(bbc_sntp_parse(p, 48, MARKER + 1, &t) == BBC_SNTP_NO_MATCH);
+    p[0] = (4 << 3) | 3;
+    CHECK(bbc_sntp_parse(p, 48, MARKER + 1, &t) == BBC_SNTP_NO_MATCH);
+
     reply(p, 0);
     put32(p + 44, 0);
     CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_NO_TIME);

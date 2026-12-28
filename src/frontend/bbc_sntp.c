@@ -31,6 +31,10 @@ bbc_sntp_result_t bbc_sntp_parse(const uint8_t *pkt, size_t len, uint64_t tx_mar
 {
     if (len < BBC_SNTP_PACKET)
         return BBC_SNTP_SHORT;
+    /* The originate check comes first: a stray packet from the server's
+     * address, a refusal included, must not end the exchange. */
+    if (get32(pkt + 24) != (uint32_t)(tx_marker >> 32) || get32(pkt + 28) != (uint32_t)tx_marker)
+        return BBC_SNTP_NO_MATCH;
     unsigned mode = pkt[0] & 7, version = (pkt[0] >> 3) & 7, leap = pkt[0] >> 6;
     if (mode != 4 && mode != 5)
         return BBC_SNTP_BAD_MODE;
@@ -40,8 +44,6 @@ bbc_sntp_result_t bbc_sntp_parse(const uint8_t *pkt, size_t len, uint64_t tx_mar
         return BBC_SNTP_ALARM;
     if (pkt[1] == 0 || pkt[1] > 15)
         return BBC_SNTP_KISS;
-    if (get32(pkt + 24) != (uint32_t)(tx_marker >> 32) || get32(pkt + 28) != (uint32_t)tx_marker)
-        return BBC_SNTP_NO_MATCH;
     uint32_t secs = get32(pkt + 40);
     if (secs == 0 && get32(pkt + 44) == 0)
         return BBC_SNTP_NO_TIME;
