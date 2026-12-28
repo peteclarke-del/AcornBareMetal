@@ -344,7 +344,9 @@ private:
             return -1;
         }
         if (!*closing && rfb_server_authenticated(gate)) {
-            bbc_net_login_ok(key);
+            if (s_password[0] != '\0') {
+                bbc_net_login_ok(key);
+            }
             return 1;
         }
         return 0;
@@ -431,7 +433,9 @@ private:
                 }
                 if (!logged_in && rfb_server_authenticated(rfb)) {
                     logged_in = 1;
-                    bbc_net_login_ok(key);
+                    if (s_password[0] != '\0') {
+                        bbc_net_login_ok(key);
+                    }
                 }
             }
             pending = rfb_server_pending(rfb, &data);

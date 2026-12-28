@@ -317,7 +317,9 @@ public:
             }
             if (!was_authed && !unauthenticated()) {
                 was_authed = 1;
-                ctl_authfail_clear(&s_fails, m_address);
+                if (m_proto.password_required != 0) {
+                    ctl_authfail_clear(&s_fails, m_address);
+                }
                 log_text(BBC_NOTICE_CONTROL, "control: client %s logged in", address_text());
             }
             out = ctl_proto_pending(&m_proto, &out_len);
