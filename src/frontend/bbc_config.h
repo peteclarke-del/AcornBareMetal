@@ -369,6 +369,20 @@ uint32_t bbc_config_edge_items(const bbc_config_model_t *m);
 /* Everything the model has fitted, for the compatibility rules. */
 bbc_compat_set_t bbc_config_compat_set(const bbc_config_model_t *m,
                                        bbc_model_t model);
+/* Whether the item may be added (on) or taken out (off) of the set the model
+ * holds, with the reason when it may not. The menu, `config set` and the
+ * loader all decide through this. */
+bbc_compat_result_t bbc_config_change_check(const bbc_config_model_t *m,
+                                            bbc_model_t model,
+                                            bbc_item_t item, int on,
+                                            bbc_compat_why_t *why);
+/* Settle a configuration read from a file: walk the items in the order the
+ * compatibility table lists them (edge devices, boards, add-ons), then the
+ * cartridges by socket, and take out each one that does not fit with those
+ * already kept. Each is reported through bad_fn as a settings problem with
+ * the reason. Returns how many were taken out. */
+int bbc_config_resolve(bbc_config_model_t *m, bbc_model_t model,
+                       bbc_config_bad_fn bad_fn, void *ctx);
 /* The expansion flags the machine is built with. */
 unsigned bbc_config_expansions(const bbc_config_model_t *m);
 /* Fit a board in the first free place, or take one out and close the gap.

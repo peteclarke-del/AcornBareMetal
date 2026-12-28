@@ -1522,8 +1522,36 @@ static void test_expansion_clashes(void)
                                sizeof(why)) == -1);
     CHECK(bbc_config_set_model(&c, "electron", "plus1", "on", NULL, 0u) == -1);
 
-    /* A file is read in order: the first of a clashing pair stays and the
-     * later line is reported. */
+    /* Add-ons that need the AP5 are refused without it, and the AP5 stays
+     * while one is on it. */
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_set_model(&c, "electron", "bus_jim_ram_mb", "1", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "needs the AP5") == 0 && e->jim_ram_mb == 0u);
+    CHECK(bbc_config_set_model(&c, "electron", "bus_music5000", "on", why,
+                               sizeof(why)) == -1 && e->music5000 == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "bus_beebsid", "on", why,
+                               sizeof(why)) == -1 && e->beebsid == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "tube", "65c02", why,
+                               sizeof(why)) == -1 && e->tube[0] == '\0');
+    CHECK(bbc_config_set_model(&c, "electron", "bus_harddisc_image0", "a.hdd",
+                               why, sizeof(why)) == -1 &&
+          e->hd_image[0][0] == '\0');
+    CHECK(bbc_config_set_model(&c, "electron", "ap5", "on", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "bus_jim_ram_mb", "1", why,
+                               sizeof(why)) == 0 && e->jim_ram_mb == 1u);
+    CHECK(bbc_config_set_model(&c, "electron", "ap5", "off", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "remove the JIM RAM first") == 0);
+    CHECK((e->expansions & ELK_EXP_AP5) != 0u);
+    /* The Model B needs no AP5. */
+    CHECK(bbc_config_set_model(&c, "modelb", "bus_jim_ram_mb", "1", why,
+                               sizeof(why)) == 0);
+
+    /* A file is settled once it is read, whatever order its lines come in:
+     * the first of a clashing pair in the table's order stays and each one
+     * left out is reported with its reason. */
     bbc_config_defaults(&c);
     line_bad = bbc_config_parse(&c,
                                 "[electron]\nplus1 = on\nboard1 = elksd128\n"
@@ -1536,6 +1564,60 @@ static void test_expansion_clashes(void)
     bbc_config_defaults(&c);
     CHECK(bbc_config_parse(&c, "[electron]\nboard1 = elksd128\n", 29) == 0);
     CHECK(strcmp(e->fitted[0].id, "elksd128") == 0);
+}
+
+static int settle(bbc_config_t *c, const char *ini, bad_log_t *l)
+{
+    memset(l, 0, sizeof(*l));
+    bbc_config_defaults(c);
+    return bbc_config_parse_ex(c, ini, strlen(ini), bad_note, l);
+}
+
+static void test_settled_file(void)
+{
+    bbc_config_t c;
+    bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
+    bad_log_t l;
+
+    /* The cartridge before the Plus 1 that holds it is kept. */
+    CHECK(settle(&c, "[electron]\ncart1 = abr\nplus1 = on\n", &l) == 0);
+    CHECK(strcmp(e->cart[0].id, "abr") == 0 &&
+          (e->expansions & ELK_EXP_PLUS1) != 0u);
+    /* The Plus 1 switched off after its cartridge takes the cartridge too. */
+    CHECK(settle(&c, "[electron]\nplus1 = on\ncart1 = abr\nplus1 = off\n",
+                 &l) == 1);
+    CHECK(e->cart[0].id[0] == '\0' && (e->expansions & ELK_EXP_PLUS1) == 0u);
+    CHECK(l.why[0] == BBC_PROB_INI_EXPANSION_CLASH &&
+          strcmp(l.text[0], "Retro Hardware ABR: needs the Plus 1") == 0);
+    /* An old card: the Plus 1 and an ElkSD64 together. */
+    CHECK(settle(&c, "[electron]\nplus1 = on\nboard1 = elksd64\n", &l) == 1);
+    CHECK((e->expansions & ELK_EXP_PLUS1) != 0u && e->fitted[0].id[0] == '\0');
+    CHECK(strcmp(l.text[0],
+                 "Ramtop ElkSD64: uses the expansion edge: remove the Plus 1") ==
+          0);
+    /* The same in the other order gives the same machine. */
+    CHECK(settle(&c, "[electron]\nboard1 = elksd64\nplus1 = on\n", &l) == 1);
+    CHECK((e->expansions & ELK_EXP_PLUS1) != 0u && e->fitted[0].id[0] == '\0');
+    /* Add-ons without the AP5, however they are ordered. */
+    CHECK(settle(&c,
+                 "[electron]\nbus_jim_ram_mb = 1\ntube = 65c02\nap5 = on\n"
+                 "ap5 = off\n",
+                 &l) == 2);
+    CHECK(e->jim_ram_mb == 0u && e->tube[0] == '\0' &&
+          (e->expansions & ELK_EXP_AP5) == 0u);
+    CHECK(settle(&c, "[electron]\nap5 = on\nbus_jim_ram_mb = 1\n", &l) == 0 &&
+          e->jim_ram_mb == 1u);
+    /* A file that sets nothing clashing reports nothing. */
+    CHECK(settle(&c, "[electron]\nplus3 = on\nboard1 = elksd64\n", &l) == 0);
+    CHECK(strcmp(e->fitted[0].id, "elksd64") == 0);
+}
+
+static void test_model_b_keys(void)
+{
+    bbc_config_t c;
+    char why[80];
+
+    bbc_config_defaults(&c);
     /* The Model B ignores the Electron's keys. */
     CHECK(bbc_config_set_model(&c, "modelb", "plus1", "on", why,
                                sizeof(why)) == 0);
@@ -1710,6 +1792,8 @@ int main(void)
     test_build();
     test_firstbyte();
     test_expansion_clashes();
+    test_settled_file();
+    test_model_b_keys();
     test_joystick();
     test_build_reports();
     if (failures != 0) {

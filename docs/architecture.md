@@ -1247,8 +1247,10 @@ opens with the cursor on the current one.
 What may be fitted with what is decided in one place, `bbc_compat.c`: a table
 of every board, cartridge and add-on with the machines that have it, where it
 plugs in, what it needs and what it cannot share a machine with. The menu
-greys a row from `bbc_compat_check` and shows the reason, the settings loader
-and `config set` refuse an item it rejects, and `bbc_board_fits` takes its
+greys a row from `bbc_compat_check` and shows the reason, `config set` refuses
+an item it rejects, the settings loader reads every line and then settles the
+set with `bbc_config_resolve` (items in table order, each that does not fit
+with those kept is left out and reported), and `bbc_board_fits` takes its
 item-level answers from it; only bank arithmetic stays in `bbc_board.c`.
 The grid's 8 by 16 pixel glyphs fill the 640 by 512 remote canvas and fit
 720p at one-to-one.

@@ -89,6 +89,21 @@ class ConfigTests(HostServerCase):
         self.assertIn("remove the Retro Hardware ABR first", str(e.exception))
         self.assertEqual(c.config_get("electron.plus1"), "on")
 
+    def test_addons_need_the_ap5(self) -> None:
+        c = self.start()
+        for key, value in (("bus_jim_ram_mb", "1"), ("bus_music5000", "on"),
+                           ("bus_beebsid", "on"), ("tube", "65c02")):
+            with self.assertRaises(acorn_ctl.CtlError, msg=key) as e:
+                c.config_set("electron." + key, value)
+            self.assertEqual(e.exception.code, 2, key)
+            self.assertIn("needs the AP5", str(e.exception), key)
+        self.assertEqual(c.config_get("electron.bus_jim_ram_mb"), "")
+        c.config_set("electron.ap5", "on")
+        c.config_set("electron.bus_jim_ram_mb", "1")
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.config_set("electron.ap5", "off")
+        self.assertIn("remove the JIM RAM first", str(e.exception))
+
     def test_needs_login(self) -> None:
         c = self.start("--password", "swordfish1")
         for words in (("config", "get", "picture"),

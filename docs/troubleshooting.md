@@ -30,6 +30,7 @@ list shows the line number and the line.
 | Name or value too long | A name is up to 31 characters and a value up to 255. |
 | Setting not known | The name is misspelt or not a setting. Save the settings from the menu to see the names. |
 | Value not accepted | The setting does not take that value. The menu shows the choices. |
+| Expansion left out: it cannot be fitted with the others | The file asks for a set that does not fit together, such as a cartridge without the Plus 1 or an ElkSD64 with the Plus 1. The line shows the item and the reason. The first item that fits, in the order Plus 1, Plus 3, AP5, First Byte, Ramtop cards, boards and add-ons, then cartridges, is kept. Change the set in the menu and save. |
 | Setting skipped: its section header is wrong | The header above it was bad, so the setting has no machine. |
 
 ## ROMs and add-ons

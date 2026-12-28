@@ -587,8 +587,8 @@ and the 2 MHz option. Expansions holds what plugs in from outside: on the
 Electron the edge devices (Plus 1, Plus 3, AP5, First Byte, ElkSD64 and
 ElkSD128), the Plus 1's cartridges, and the Tube and 1 MHz bus pages (greyed
 until the AP5 is fitted); on the Master 128 the cartridge slots, the Tube and
-the 1 MHz bus. Storage holds Disc drives (the drives, the MMC card and the
-cassette) and Hard disc images, so a disc is reached one way only.
+the 1 MHz bus. Storage holds the Disc drives page (drives 0 and 1, the MMC card and the
+cassette tape) and Hard disc images, so a disc is reached one way only.
 
 ### What fits with what
 
@@ -611,9 +611,16 @@ take no other edge device but that. The pairs the hardware descriptions do
 not settle (Plus 3 with Plus 1, Plus 1 with AP5, ElkSD64 with Plus 3) are
 allowed because nothing in the machine's address decode clashes; the Ramtop
 cards with the AP5 or First Byte interface are refused on the same
-description of how they connect, though the decode would allow them. In `acorn.ini` a line that would clash with an
-earlier one is reported as a setting not understood and ignored; the first
-line wins.
+description of how they connect, though the decode would allow them.
+
+When `acorn.ini` asks for a set that does not fit together, whatever order
+its lines are in, the loader keeps items in this order: Plus 1, Plus 3, AP5,
+First Byte interface, the Ramtop cards, the boards and add-ons, then the
+cartridges by socket. An item that needs one that is not there, or cannot
+share with one already kept, is left out and the problems list says why, for
+example "Ramtop ElkSD64: uses the expansion edge: remove the Plus 1". The
+control port's `config set` refuses the same changes with the same words, and
+leaves the settings as they were.
 
 ### Tube second processor
 
