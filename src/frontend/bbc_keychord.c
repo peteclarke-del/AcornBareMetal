@@ -126,6 +126,9 @@ int bbc_chord_remote(bbc_keychord_t *state, uint32_t keysym, int down)
     } else if (keysym == 'k' || keysym == 'K') {
         hidden = &state->rk_hidden;
         result = BBC_CHORD_KEYBOARD;
+    } else if (keysym == 'v' || keysym == 'V') {
+        hidden = &state->rv_hidden;
+        result = BBC_CHORD_PASTE;
     } else {
         return BBC_CHORD_PASS;
     }

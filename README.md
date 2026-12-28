@@ -46,7 +46,7 @@ Common to all four:
   [user guide](docs/user-guide.md#joysticks).
 - An overclocked 6502 at 2x, 4x or as fast as the board holds, and fast
   forward, set on the Speed page of the menu. Page Down held fast forwards.
-- A VNC remote display over Ethernet or Wi-Fi, with keyboard and pasted text.
+- A VNC remote display over Ethernet or Wi-Fi, with keyboard and the viewer's clipboard typed on Alt+V.
 - A password-protected control port for debugging, a command line client and a
   VS Code extension with debugger, live screen, BBC BASIC
   support, trace and hardware views.

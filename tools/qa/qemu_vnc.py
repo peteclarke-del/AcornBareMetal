@@ -4,8 +4,8 @@
 Boots the live Model B with the remote display switched on and a password,
 on QEMU's user network with the Pi's port 5900 forwarded to the host. A VNC
 client then checks that a wrong password is refused, logs in, reads the
-screen, types MODE 1 and a red CLS and sees the screen turn red, pastes a
-yellow CLS through the clipboard, opens and closes the run-time menu with
+screen, types MODE 1 and a red CLS and sees the screen turn red, sends a
+yellow CLS as the clipboard and sees it typed only on Alt+V, opens and closes the run-time menu with
 F11 and Escape, shows and closes the keyboard overlay with Scroll Lock, and
 disconnects. Pictures of each step go to
 build/qemu-vnc-*.ppm.
@@ -123,6 +123,13 @@ def wait_screen(client: rfb_client.RFBClient, what: str, test,
     print(f"ok: screen shows {what}")
 
 
+def paste(client: rfb_client.RFBClient) -> None:
+    """Alt+V: type the clipboard the viewer last sent."""
+    client.key(ALT_L, True)
+    client.tap(ord("v"))
+    client.key(ALT_L, False)
+
+
 def drive(machine: Machine, port: int) -> None:
     machine.wait_for("live: BBC Model B running", timeout=600)
     machine.wait_for("remote: listening on", timeout=120)
@@ -150,7 +157,12 @@ def drive(machine: Machine, port: int) -> None:
         wait_screen(client, "red", lambda c: share(c, RED) > 0.8)
         save(client, "red")
 
+        # The viewer's clipboard is typed only on Alt+V, not when it arrives.
         client.cut_text("COLOUR 130\rCLS\r")
+        if client.wait_for(lambda c: share(c, YELLOW) > 0.1, timeout=5.0):
+            raise RuntimeError("the clipboard was typed as it arrived")
+        print("ok: clipboard held until asked for")
+        paste(client)
         wait_screen(client, "yellow", lambda c: share(c, YELLOW) > 0.8)
 
         client.tap(F11)
@@ -197,9 +209,11 @@ def drive(machine: Machine, port: int) -> None:
         idle = socket.create_connection(("127.0.0.1", port), timeout=30)
         try:
             client.cut_text("COLOUR 129\rCLS\r")
+            paste(client)
             wait_screen(client, "red after a stranger",
                         lambda c: share(c, RED) > 0.8)
             client.cut_text("COLOUR 130\rCLS\r")
+            paste(client)
             wait_screen(client, "yellow after a stranger",
                         lambda c: share(c, YELLOW) > 0.8)
         finally:

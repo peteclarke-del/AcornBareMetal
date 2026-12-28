@@ -65,7 +65,11 @@ void bbc_remote_frame(void);
  * down 0 means the viewer went away, so held keys should be released. */
 int bbc_remote_take_key(uint32_t *keysym, int *down);
 
-/* Text pasted in the viewer, Latin-1. Returns the length copied. */
+/* Queue the viewer's clipboard, as it last sent it, to be typed. The
+ * clipboard is forgotten when the viewer goes. Returns 0 if it is empty. */
+int bbc_remote_paste(void);
+
+/* Text queued by bbc_remote_paste(), Latin-1. Returns the length copied. */
 size_t bbc_remote_take_text(char *out, size_t cap);
 
 /* One line for the menu: the link in use with the address and port, or

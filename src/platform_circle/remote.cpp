@@ -54,6 +54,9 @@ static unsigned s_key_head;
 static unsigned s_key_tail;
 static char s_text[TEXT_MAX];
 static size_t s_text_len;
+/* The viewer's clipboard as it last sent it: typed only when asked for. */
+static char s_clip[TEXT_MAX];
+static size_t s_clip_len;
 static int s_release_all;
 
 /* Screen updates are encoded on core 3 when it is free, so the emulation
@@ -138,11 +141,13 @@ static void on_key(void *context, uint32_t keysym, int down)
 static void on_text(void *context, const char *text, size_t len)
 {
     (void)context;
-    if (len > TEXT_MAX - s_text_len) {
-        len = TEXT_MAX - s_text_len;
+    /* Viewers send their clipboard when they connect and whenever it
+     * changes, so it is kept here and not typed. */
+    if (len > TEXT_MAX) {
+        len = TEXT_MAX;
     }
-    memcpy(s_text + s_text_len, text, len);
-    s_text_len += len;
+    memcpy(s_clip, text, len);
+    s_clip_len = len;
 }
 
 static void fill_random(void *context, uint8_t *out, size_t len)
@@ -463,6 +468,7 @@ private:
          * stay held. The loop runs on this core between task passes. */
         s_key_head = s_key_tail;
         s_release_all = 1;
+        s_clip_len = 0;
         delete waiting;
         if (taken != nullptr) {
             rfb_server_t *old = *active;
@@ -780,6 +786,18 @@ int bbc_remote_take_key(uint32_t *keysym, int *down)
     *down = s_keys[s_key_head].down;
     s_key_head = (s_key_head + 1u) % KEY_RING;
     return 1;
+}
+
+int bbc_remote_paste(void)
+{
+    size_t len = s_clip_len;
+
+    if (len > TEXT_MAX - s_text_len) {
+        len = TEXT_MAX - s_text_len;
+    }
+    memcpy(s_text + s_text_len, s_clip, len);
+    s_text_len += len;
+    return len != 0u;
 }
 
 size_t bbc_remote_take_text(char *out, size_t cap)

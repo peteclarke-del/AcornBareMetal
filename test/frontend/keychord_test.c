@@ -209,8 +209,26 @@ static void test_remote_alt_k(void)
     CHECK(bbc_chord_remote(&s, 'm', 1) == BBC_CHORD_TOGGLE);
 }
 
+static void test_remote_alt_v(void)
+{
+    bbc_keychord_t s;
+
+    memset(&s, 0, sizeof(s));
+    /* V alone is a key for the machine. */
+    CHECK(bbc_chord_remote(&s, 'v', 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'v', 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 0xFFEAu, 1) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'v', 1) == BBC_CHORD_PASTE);
+    /* Its repeat and release never reach the machine or paste again. */
+    CHECK(bbc_chord_remote(&s, 'V', 1) == BBC_CHORD_SWALLOW);
+    CHECK(bbc_chord_remote(&s, 0xFFEAu, 0) == BBC_CHORD_PASS);
+    CHECK(bbc_chord_remote(&s, 'v', 0) == BBC_CHORD_SWALLOW);
+    CHECK(bbc_chord_remote(&s, 'v', 1) == BBC_CHORD_PASS);
+}
+
 int main(void)
 {
+    test_remote_alt_v();
     test_short_press();
     test_long_hold();
     test_sources();

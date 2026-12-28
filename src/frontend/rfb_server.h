@@ -37,8 +37,8 @@ typedef void (*rfb_random_fn)(void *context, uint8_t *out, size_t len);
 void rfb_server_set_random(rfb_server_t *server, rfb_random_fn fill,
                            void *context);
 
-/* Key events carry X11 keysyms. Text pasted in the viewer arrives as
- * Latin-1 through the text handler. */
+/* Key events carry X11 keysyms. The viewer's clipboard arrives as Latin-1
+ * through the text handler, whole, each time the viewer sends it. */
 void rfb_server_set_handlers(rfb_server_t *server, rfb_key_fn key,
                              rfb_text_fn text, void *context);
 

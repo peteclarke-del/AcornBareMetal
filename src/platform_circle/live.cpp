@@ -3448,6 +3448,10 @@ static void drain_remote(void)
                    BBC_CHORD_PASS) {
             if (chord == BBC_CHORD_TOGGLE) {
                 toggle_menu();
+            } else if (chord == BBC_CHORD_PASTE) {
+                if (!s_menu_open && !s_overlay_open) {
+                    (void)bbc_remote_paste();
+                }
             } else if (chord == BBC_CHORD_KEYBOARD && s_overlay_open) {
                 close_overlay();
             } else if (chord == BBC_CHORD_KEYBOARD &&

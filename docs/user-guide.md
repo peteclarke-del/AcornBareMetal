@@ -787,7 +787,9 @@ added to the name; the real card's battery is unconfirmed.
   over the output after the machine has run, so the emulated machine and the
   scenarios never see it.
 - The Pi can run headless as a remote machine: a VNC server over Ethernet
-  or Wi-Fi shows the screen and takes the keyboard and pasted text. Core 3
+  or Wi-Fi shows the screen and takes the keyboard. Alt+V in the viewer types
+  the viewer's clipboard into the machine; the clipboard is never typed on
+  its own, although viewers send it when they connect. Core 3
   encodes the updates, so a viewer does not disturb the 50 Hz machine. One
   viewer is served at a time; a new one takes over from the one connected,
   once it has passed the password check when one is set.
@@ -1005,6 +1007,7 @@ notices show by default; the rest are logged only. Errors always show.
 | F1 to F9, F10 | f1 to f9, f0. |
 | End | COPY. |
 | Scroll Lock or Alt+K | Keyboard overlay. Any key closes it. |
+| Alt+V (remote viewer) | Type the viewer's clipboard into the machine. |
 
 In the menu, Up and Down move, a letter jumps to the next row starting with
 it, Enter or Right opens a row or flips a switch, Left or Backspace goes up
