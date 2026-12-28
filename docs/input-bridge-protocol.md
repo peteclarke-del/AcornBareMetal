@@ -192,7 +192,7 @@ legends and the `;` and `:` keys are likewise to be checked. The manual counts
 
 ### BBC Model B, B+, Master and Master Compact
 
-The profile uses the internal key number (IKN, `row << 4 | column`, V:
+The profile uses the internal key number (IKN, `row * 16 + column`, V:
 beebwiki and the emulator). The bridge inverts the table in `bbc_keymap.c`, so
 a key that produces an IKN in the emulator's USB path produces the same IKN
 through the bridge. BREAK is F12, COPY is End, f0 is F10.
@@ -228,7 +228,7 @@ are 0 and ignored on receipt.
 | Profile | Matrix bytes | Bit position of a key |
 | --- | --- | --- |
 | 1 Electron | 7 | `4 x A + D`: A is the column (address line 0 to 13) and D the row (data line 0 to 3). Byte `(4A+D) / 8`, bit `(4A+D) mod 8` |
-| 2 BBC B, B+ | 16 | Byte `2 x row + column / 8`, bit `column mod 8`, with `row << 4 | column` the IKN |
+| 2 BBC B, B+ | 16 | Byte `2 x row + column / 8`, bit `column mod 8`, with `row * 16 + column` the IKN |
 | 3 Master | 16 | As profile 2; columns 0 to 12 |
 | 4 Master Compact | 16 | As profile 3 |
 | 5 Atom | 11 | Bytes 0 to 9: row 0 to 9, bits 0 to 5 the columns. Byte 10: bit 0 CTRL, bit 1 SHIFT, bit 2 REPT |
@@ -338,9 +338,9 @@ loop never calls a blocking USB function.
   on a USB keyboard and needs no bridge support.
 - `links` are written into IKN &02 to &09 of row 0 and held, without raising
   the keyboard interrupt, as for SHIFT and CTRL on that row (U).
-- On a profile 1 or 5 snapshot the emulator maps cells into its Electron or
-  Atom matrix once those machines exist; until then the bridge's boot keyboard
-  path is the only route.
+- On a profile 1 snapshot the emulator maps cells into the Electron matrix. A
+  profile 5 snapshot is ignored until an Atom model exists, and the bridge's
+  boot keyboard path is the only route.
 - Emulator LED lines are written to `LED_STATE`.
 - With two bridges attached each is a separate source, told apart by the
   unique ID in the USB serial number. Both feed the union above, both receive
@@ -490,7 +490,7 @@ the hardware design notes, section 9.
 Optional, Pico 2 W only. The Pico is an A2DP source (V: `a2dp_source_demo`,
 SBC through BTstack's bundled encoder) and plays the emulator's sound on
 Bluetooth speakers or headphones. HDMI sound stays the default. A2DP adds
-about 100 to 200 ms (S: quoted end-to-end figures run 100 to 250 ms for SBC),
+about 100 to 250 ms (S: quoted end-to-end figures for SBC),
 so sound lags the picture in games. The menu says so.
 
 The Pi sends PCM to the Pico over the vendor interface. This works on every
@@ -558,8 +558,8 @@ advertises 44.1 and 48 kHz), so no resampling is needed on the Pico.
 
 ### Selecting the output
 
-`audio_out = hdmi | bluetooth` in `acorn.ini` and an "Audio output" row in the
-F11 menu, with the sink chosen from the list that `AUDIO_SCAN` builds. The row
+`audio_out = hdmi | bluetooth` would be read from `acorn.ini`, with an "Audio
+output" row in the F11 menu, with the sink chosen from the list that `AUDIO_SCAN` builds. The row
 marks Bluetooth as high latency. The change is in the immediate class (AHAL
 section 6). HDMI audio remains the pacing source for the emulator; when
 Bluetooth is selected the same samples are copied to the bridge and HDMI is
@@ -582,7 +582,7 @@ supported module for audio; the SBC cost on the RP2040 is unmeasured (U).
 
 | Type | Name | Request | Response |
 | --- | --- | --- | --- |
-| 0x70 | `GET_DIAG` | optional `cursor` | up to eight `diag` entries per frame, and `more` |
+| 0x70 | `GET_DIAG` | optional `cursor` | up to seven `diag` entries per frame, and `more` |
 | 0x71 | `CLEAR_DIAG` | none | none |
 | 0x72 | `GET_CONFIG` | optional key list | `cfg` entries |
 | 0x73 | `SET_CONFIG` | `cfg` entries | `cfg` entries as applied |
@@ -623,7 +623,7 @@ changes apply at once and persist only after `SAVE_CONFIG`.
 | Wired matrix | Scan 1 ms, eager debounce 0, USB interval 1 ms, Circle completion | 2 to 3 ms |
 | Bluetooth HID | Connection interval 7.5 to 15 ms (S), BTstack timer variance (S), USB 1 ms | 10 to 20 ms |
 | Boot keyboard | Scan 1 ms, USB interval 2 ms | 3 to 4 ms |
-| Bluetooth audio | Buffer 40 ms, SBC frame 2.7 ms, A2DP and sink 100 to 200 ms | 150 to 250 ms |
+| Bluetooth audio | Buffer 40 ms, SBC frame 2.7 ms, A2DP and sink 100 to 250 ms | 150 to 300 ms |
 
 The emulator runs a field every 20 ms and the machine's own keyboard scan is
 100 Hz, so input latency of a few milliseconds is invisible to the emulated
@@ -667,7 +667,7 @@ Circle 51.1.1 never offers a vendor-class interface to its device factory:
 `CUSBFunction::GetInterfaceName` returns "unknown" for class 0xFF and the
 factory is then not called (V: `lib/usb/usbfunction.cpp`). The vendor name
 path (`ven<vid>-<pid>`) is tried for function 0 only, so it cannot bind
-interface 1. The patch has three parts, in `tools/circle-patches/`:
+interface 1. The patch, to be added to `tools/circle-patches/`, has three parts:
 
 1. In `GetInterfaceName`, drop the `!= 0xFF` condition so class 0xFF gives
    `int<class>-<sub>-<proto>`. For this device the name is `intff-1-1`. Existing
@@ -757,7 +757,7 @@ Notes:
 - The firmware's PIO use for the scan and the sense shift registers alongside
   the radio driver's state machine.
 - The Electron sense-line margin through the keyboard diode at the 3.3 V input
-  threshold (hardware design notes, section 12).
+  threshold (hardware design notes, section 11).
 - Eager debounce lockout on real switches.
 - Bluetooth: BTstack RAM at the raised connection limits; how many gamepads'
   descriptors the normaliser accepts; HID latency with and without A2DP

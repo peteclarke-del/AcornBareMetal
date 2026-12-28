@@ -16,11 +16,9 @@ verified in a primary source or source code, **S** from a secondary source,
 
 ## 1. Scope and terms
 
-Today the emulator models the BBC Model B, B+ and Master 128. The Electron is
-being added, with the Plus 1, Plus 3, AP5, Slogger Master RAM Board and the
-Open Source Turbo Card (OSTC). The Atom and Master Compact follow. The model
-below covers them so the first implementation does not need reshaping, but
-only the BBC family can be run against it until the Electron lands.
+The emulator models the BBC Model B, B+, Master 128 and Electron, with the
+Electron's Plus 1, Plus 3, AP5, Slogger Master RAM Board and Open Source Turbo
+Card (OSTC). The Atom and Master Compact are not built; the model covers them.
 
 | Term | Meaning |
 | --- | --- |
@@ -113,7 +111,7 @@ provenance. The codes are in section 11.
 
 The addresses below are the stock ones. A provider may place a resource
 elsewhere only where the catalogue says so. Machine types: **B** is the Model
-B, **B+**, **M128** the Master 128, **Elk** the Electron (in progress). Later:
+B, **B+**, **M128** the Master 128, **Elk** the Electron. Not built:
 **Atom**, **MC** the Master Compact.
 
 ### Sideways slots
@@ -141,7 +139,7 @@ ownership unit.
 | `bus.fred` | &FC00 | &FC00 | &FC00 | &FC00 |
 | `bus.jim` | &FD00 | &FD00 | &FD00 | &FD00 |
 | `tube.0` | &FEE0 | &FEE0 | &FEE0 | &FCE0 with an AP5 (S) |
-| `analogue.0` | &FEC0 | &FEC0 | &FEC0 | &FC70 (Plus 1) |
+| `analogue.0` | &FEC0 | &FEC0 | &FE18 | &FC70 (Plus 1) |
 | `printer.0` | User VIA port A | User VIA port A | User VIA port A | &FC71 (Plus 1) |
 | `serial.0` | &FE08 | &FE08 | &FE08 | &FC60 (S) |
 | disc controller | &FE80 (8271) | &FE84 (1770) | &FE28 (1770) | &FCC0 (S) |
@@ -225,7 +223,7 @@ reset. The timing follows the machine: 50 Hz and 312 lines for the Electron
 and the BBC family, about 60 Hz and 262 lines for the Atom (U).
 
 The `dpi` provider needs pins, so it claims them as `gpio` resources below.
-The Pi 5, Pi 500 and Pi 500+ route DPI through the RP1 chip and Circle has no
+The Pi 5 and Pi 500 route DPI through the RP1 chip and Circle has no
 driver, so `dpi` is not offered there.
 
 ### The GPIO header
@@ -262,7 +260,7 @@ Diagnostics never use the header. With no serial lead, the emulator writes
 diagnostics to a file on the SD card and to the screen, so the serial owner is
 rarely used.
 
-On the Pi 5, Pi 500 and Pi 500+ the header is driven through the RP1 chip.
+On the Pi 5 and Pi 500 the header is driven through the RP1 chip.
 Which pins can be driven in real time from a bare-metal kernel there is U, and
 `bus` providers are not offered on those boards until it is known.
 
@@ -277,7 +275,7 @@ Which pins can be driven in real time from a bare-metal kernel there is U, and
 | Imported cartridge ROM | imported | `slot.N` content | A controller that can read the ROM safely |
 | Physical cartridge ROM | passthrough | `slot.N` live | Board B and a live-bus design |
 | Physical Plus 1 or AP5 peripherals | bridged or passthrough | `analogue.0`, `printer.0`, `via.ap5` | Board B |
-| Electron expansions: Plus 1, Plus 3, AP5, Slogger Master RAM Board, OSTC | virtual | Their resources on the Electron (U: addresses and registers are catalogued when each is built) | None |
+| Electron expansions: Plus 1, Plus 3, AP5, Slogger Master RAM Board, OSTC | virtual | Their resources on the Electron (addresses in section 3 and `src/emulator/electron/`) | None |
 | HDMI | virtual | `video.out` | Nothing |
 | DPI 15 kHz RGB | virtual | `video.out` | Board C and the DPI pins |
 | Composite | virtual | `video.out` | A Pi 3B+ or Pi 4 |
@@ -449,8 +447,8 @@ Re-resolution replaces handlers. Nothing is changed while a field runs.
 
 ## 8. Configuration
 
-Keys live in `config/acorn.ini`. The names are illustrative but concrete: the
-parser follows the existing section and key style. The virtual content of a
+These keys are designed and not yet read by the emulator. They would live in
+`config/acorn.ini`, in the existing section and key style. The virtual content of a
 slot still comes from the existing `slotNN` key of the machine section.
 
 ```ini
@@ -495,7 +493,7 @@ message from a device cannot set it.
 
 ## 9. Menu and log
 
-The F11 menu gains a "Hardware" page. One row per resource that is bound,
+The F11 menu has a "Hardware" page. One row per resource that is bound,
 absent, in conflict or pending:
 
 | Column | Content |
@@ -790,8 +788,7 @@ the FIQ, one per address).
 
 ### What changes in the emulation loop
 
-The emulator today runs each 20 ms field as a burst of about 10 ms and waits
-out the rest (`docs/architecture.md`, field deadline 20 ms). Emulated time
+The emulator runs each 20 ms field as one burst and waits out the rest (`docs/architecture.md`, field deadline 20 ms). Emulated time
 runs ahead of real time inside the field. That is wrong for a live device,
 which lives in real time. The loop has two scheduling modes.
 
@@ -944,7 +941,7 @@ ahal: slot.12 -> virtual:rom-image [virtual-selected]
 - Whether the firmware's legacy DPI parameters work under Circle on the Pi 4,
   and whether a `gpio=` list covering only the wired pins drives the display.
 - The Atom's field rate on a UK machine.
-- Registers and addresses of the Electron Plus 3, Slogger Master RAM Board and
-  OSTC.
+- Whether the Plus 3, Slogger Master RAM Board and OSTC registers in the
+  emulator match the real hardware beyond the cases the ROMs exercise.
 - Lockstep slack, stall cost and headroom.
 - How B-Em, BeebEm and beebjit treat expansion hardware.

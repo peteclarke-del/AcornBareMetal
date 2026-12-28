@@ -17,18 +17,17 @@ Marks used here and in the two specifications: **V** read in a primary source
 (datasheet, service manual, application note, official Raspberry Pi
 documentation or SDK source), **D** derived from V facts by arithmetic or
 reasoning shown in the text, **U** unverified. Unmarked statements are design
-intent. Every U item is collected in section 12, the list to measure or read
+intent. Every U item is collected in section 11, the list to measure or read
 before any PCB is made. Pin tables for the Acorn machines come from scanned
 manuals and are not manufacturing data.
 
 ## 1. Vision and scope
 
-The emulator runs a family of Acorn 8-bit machines on a Raspberry Pi. Today it
-emulates the BBC Model B, B+ and Master 128. The Electron is being added now,
-with its expansions: Plus 1, Plus 3, Advanced Plus 5 (AP5), the Slogger Master
-RAM Board and the Open Source Turbo Card (OSTC). The Master Compact and Atom
-follow. A "super Electron" beyond the original hardware is pinned for later and
-is not designed here.
+The emulator runs a family of Acorn 8-bit machines on a Raspberry Pi. It
+emulates the BBC Model B, B+, Master 128 and Electron. The Electron takes the
+Plus 1, Plus 3, Advanced Plus 5 (AP5), Slogger Master RAM Board and Open Source
+Turbo Card (OSTC). The Master Compact and Atom are not built. A "super
+Electron" beyond the original hardware is not designed here.
 
 The Pi can sit inside an original case and use the original keyboard and
 expansion hardware. The principle:
@@ -48,11 +47,11 @@ Target uses:
   equivalents, with virtual peripherals filling the gaps.
 - Any mixture of physical and virtual, chosen per device or per resource.
 
-Supported Pi boards are the 3B+, 4, 5 and 500, and the 500+ (Pi 5 and Pi 500
-class boards are all required). The test boards are a Pi 4 and a Pi 500. There
-is no serial lead, so diagnostics go to a file on the SD card and to the
-screen. HDMI to an MSI PRO MP2412 is the standard output; 15 kHz RGB is an
-addition (section 8).
+The supported boards are listed in the README; only the Pi 4 has run this on
+hardware. The Pi 5 and Pi 500 reach the header through the RP1 chip (sections 6
+and 7). There is no serial lead, so diagnostics go to a file on the SD card and
+to the screen. HDMI is the standard output; 15 kHz RGB is an addition (section
+8).
 
 ## 2. Architecture and terms
 
@@ -88,7 +87,7 @@ Terms used in all three documents:
 
 | Term | Meaning |
 | --- | --- |
-| Board A | The universal input bridge: a Pico module, a carrier PCB and the standard adapter connector. A USB device |
+| Board A | The universal input bridge: a Pico module, a carrier PCB and the standard adapter connector. It is a USB device. |
 | Machine adapter | A small PCB or cable for one machine's keyboard connector, plugged into Board A's standard adapter connector |
 | Board B | The universal expansion bridge: level shifters and a CPLD or FPGA on the Pi's GPIO, with a management Pico on USB. Later |
 | Board C | The video output adapter: a 15 kHz RGB board on the Pi's GPIO header |
@@ -212,8 +211,7 @@ GP1 header remains for a lead if one is ever fitted.
 | Mounting | Compact PCB inside the Electron case |
 | Expansion | A reserved connector for a future controller |
 
-The wired keyboard path is built and proved first. Bluetooth is a later,
-optional part of the same protocol.
+The wired keyboard path comes first. Bluetooth is an optional part of the same protocol.
 
 ### USB shape
 
@@ -339,7 +337,7 @@ plus 0.6 V at 0.33 mA of pull-up current, against a 0.8 V VIL for both a 3.3 V
 74LVC and a 5 V 74AHCT input (V: TI datasheets). Diode orientation and drop are
 U. If the margin proves too small on a real keyboard, the option is a
 comparator or Schmitt-trigger input on the sense lines. This is item 3 of
-section 12.
+section 11.
 
 LED sink. Each LED line is a BSS138 or similar logic-level N-channel FET
 (U: part not chosen) with its gate on a GPIO and its drain on the connector
@@ -609,7 +607,7 @@ other duties, which is why Board A scans through shift registers. The matrix
 has no diodes, so open-drain scan lines are required. The row pull-up values
 are inside the encoder and are U; Board A's sense buffers see them through the
 keyboard cable at 5 V. The Master has no start-up links: its configuration is
-in battery-backed CMOS RAM (the emulator already models this).
+in battery-backed CMOS RAM (the emulator models it).
 
 The Master's rollover is two keys (V). A
 variant of the Master has the encoder on the keyboard and a 17-way connector
@@ -707,7 +705,7 @@ physical ROM part of every bus access.
 
 Live participation needs the Pi's own GPIO, driven from a dedicated core and
 kept in lockstep with real time while the device is in use. That changes the
-emulation loop: today each 20 ms field runs as a burst of about 10 ms and then
+emulation loop: today each 20 ms field runs as one burst of emulation and then
 waits, so the emulated CPU runs ahead of the wall clock inside a field. A
 machine with a live device cannot run ahead. The [AHAL
 specification](ahal.md) says what changes.
@@ -715,10 +713,10 @@ specification](ahal.md) says what changes.
 It also changes which Pi boards can do the job. The bus uses most of the
 header, and so does the 15 kHz video output (section 8). A Pi 4 can run one or
 the other on the shared pins, not both, unless the video mode and the bus fit
-the pins left over. On the Pi 5, Pi 500 and Pi 500+ the header is driven
+the pins left over. On the Pi 5 and Pi 500 the header is driven
 through the RP1 I/O chip, and the access latency available to a bare-metal
 bus engine is U. Whether live bus participation is worth supporting on those
-boards is an open question (section 11).
+boards is undecided (section 10).
 
 ### Electrical safety
 
@@ -773,7 +771,7 @@ overlays switch the whole group, so the group is claimed as a unit. A narrower
 `gpio=` list that switches only the pins Board C wires (GPIO 0 to 3 and the
 three colour MSBs) would leave the rest free for a live bus. Whether the
 firmware then drives the display correctly with the other data pins left as
-GPIO is U and is item 1 of section 12.
+GPIO is U and is item 1 of section 11.
 
 What each mode removes from other uses:
 
@@ -790,7 +788,8 @@ A cooling fan switched by a pin (`fan_pin` in `acorn.ini`) is one more owner.
 It is refused on GPIO 0 to 3, 7 to 11 and 15 and accepted on GPIO 4 to
 6, 12, 13 and 16 to 27, which includes pins DPI format 2 leaves free
 (20 to 27) and pins it takes (4 to 6, 12, 13, 16 to 19), so a build with DPI
-video or a bus board must choose a pin from 20 to 27. GPIO 14, the official
+video or a bus board must choose a pin from 20 to 27. On a Pi 5 or Pi 500 only pin 45, the
+board's fan header, is accepted; it is not on the 40-way header. GPIO 14, the official
 case fan's wire, is the serial transmit pin and a DPI data pin.
 
 AHAL therefore models each header pin as a resource with an owner: DPI,
@@ -799,7 +798,7 @@ refuses an assignment that shares a pin and says which owner holds it (AHAL
 section 5). Diagnostics never use the header: they go to a file on the SD card
 and to the screen.
 
-The Pi 5, Pi 500 and Pi 500+ reach DPI through the RP1 chip, with the
+The Pi 5 and Pi 500 reach DPI through the RP1 chip, with the
 `vc4-kms-dpi-generic` overlay under Linux, and Circle has no driver for it (S:
 project notes; not checked in the Raspberry Pi documentation). On those boards
 15 kHz video is deferred, and with it the question of live bus work.
@@ -959,10 +958,10 @@ Hz frames (D: line count U). The Pi 500 has no composite output at all (V). The
 AV jack's pin order is U, taken from the Pi 4 schematic before a cable is made.
 
 Composite proves 50 Hz output and the emulator's pacing on a common television
-with no new hardware, and is the first step of section 10. It is not RGB
+with no new hardware, and is the first test of this output. It is not RGB
 quality and it is not available on the Pi 500.
 
-### Pi 5, Pi 500 and Pi 500+
+### Pi 5 and Pi 500
 
 DPI on these boards runs through the RP1 chip and has no Circle driver. The
 Pi 500's only 15 kHz route is DPI over its header (it has no composite jack, V).
@@ -978,10 +977,7 @@ signals feed the same buffer when a driver exists.
 | BTstack inside the bridge firmware | The Raspberry Pi agreement in the pico-sdk (`LICENSE.RP`) |
 
 The bridge firmware is its own repository, with the Pico SDK, TinyUSB for the
-device stack and BTstack for Bluetooth. A sensible layout is `firmware/` with
-`usb/`, `bluetooth/`, `keyboard/` per profile and `config/`; `hardware/` with
-one folder per adapter; and `docs/` with the protocol, connector
-specifications and assembly.
+device stack and BTstack for Bluetooth.
 
 BTstack. The source as BlueKitchen publishes it is under a BSD-style licence
 with a fourth clause limiting use to personal benefit and no commercial
@@ -1016,73 +1012,24 @@ device and the emulator sees only its descriptors and frames. Codecs beyond SBC
 (aptX, LDAC, AAC) carry their own licences and are not used; BTstack ships SBC
 only (V).
 
-## 10. Phases
+## 10. Undecided points
 
-1. Prove the input interface. Read and measure the Electron keyboard (section
-   12), then fix the standard adapter connector and the pin allocation. Build the
-   Electron adapter and Board A. Write keyboard scanning and the USB keyboard,
-   bind the vendor interface in Circle, and test all keys, modifiers,
-   rollover, BREAK and the caps LED against the Pi. The emulator's Electron model
-   is being built alongside and is the consumer of the matrix report.
-2. Composite video test. Enable the Pi 4's composite output with
-   `enable_tvout=1` and check 50 Hz output and pacing on a television.
-3. DPI proof. On a Pi 4, set the legacy DPI parameters from `config.txt` under
-   Circle, read the pixel clock and the sync pins with a scope, test the
-   combined-sync bit, then build Board C for a monitor with a DIN-6 input.
-4. Generalise input. Matrix report for every profile. BBC, Master, Master Compact
-   and Atom adapters. Diagnostics and configuration. Bluetooth input as an
-   optional addition on the Pico 2 W.
-5. Emulator mouse. USB HID mouse on the Pi, common mouse events, an AMX backend
-   on a user port, checked with original AMX ROMs.
-6. AHAL. Inventory, resolver, ownership and conflict handling, ROM and RAM
-   mapping, GPIO resource ownership, configuration and menu.
-7. Electron expansions in the emulator: Plus 1, Plus 3, AP5, Slogger Master RAM
-   Board and the OSTC, as virtual providers first.
-8. Physical expansion. Document the Electron and BBC expansion connectors
-   electrically, choose the local bus logic, build a safe bus monitor, add ROM
-   import, then live peripherals, then true passthrough where needed.
-9. Bluetooth audio. A2DP source, once the radio-sharing cost is measured.
-10. Pi 5, Pi 500 and Pi 500+ DPI, when a driver exists. The super Electron is
-    pinned for after the original hardware is complete.
+- Board B assumes one owner per VIA (AHAL section 3). The AP5's two ports are
+  the A and B sides of one 6522 and share its timers and IRQ line, so giving
+  one side to a virtual device and keeping the other physical needs
+  per-register routing.
+- Live bus support on the Pi 5 and Pi 500 depends on the header
+  latency through the RP1 chip (U).
+- A Bluetooth gamepad can feed the analogue port, a user-port joystick or
+  keyboard keys. The default is undecided, as is whether the analogue port is
+  real hardware on Board A (the spare ADC pins) or only virtual.
+- The Pi stays outside the Electron case, with Board A and the keyboard
+  inside. The Pi 500 cannot go inside.
+- Connector maker and pitch for each adapter, the final USB vendor and product
+  ID, the hot-plug policy, ROM identification, the first supported expansion
+  hardware, and the measured cost of A2DP and the HID host sharing the radio.
 
-Bluetooth input and the DPI proof are independent of each other and are done in
-whichever order the hardware arrives.
-
-## 11. Open questions for the user
-
-1. Splitting an AP5. The AP5 has one 6522 chip at &FCB0. The 2014 redesign adds
-   a second socket for the same chip, so its "two ports" are the A side and the
-   B side of one 6522 and share its timers, interrupt flags and IRQ line. The
-   emulator treats the chip as the unit that has one owner. Board B could only
-   give one side to a virtual device and keep the other physical if it routes
-   individual registers between the emulator and the real chip, and nothing may
-   then need the shared registers on the side it does not own. Do you want
-   Board B designed with per-register routing, or is one owner per VIA enough?
-   The specifications currently assume one owner per VIA.
-2. Pi 5 and Pi 500 live GPIO. Live bus work needs the Pi's header driven in real
-   time, and the header on those boards sits behind the RP1 chip. Do you want
-   Board B to support the Pi 5, Pi 500 and Pi 500+ at all, or only the Pi 3B+
-   and Pi 4, with the newer boards limited to USB devices?
-3. Gamepads. A Bluetooth gamepad can feed the Acorn analogue port (joystick
-   axes and fire buttons), a user-port joystick, or keyboard keys. Which should
-   be the default, and should the analogue port be real hardware on Board A (the
-   spare ADC pins) or only virtual?
-4. Keyboard checks. Which machines can be opened and measured: an Electron
-   (pin order, diode orientation, sense voltage), a BBC (the PL13 pin list and
-   LED polarity), a Master 128 (two PL24 pins) and a Master Compact (the
-   connector)? Each answer removes a U from section 5.
-5. Mounting. Does the Pi stay outside the Electron case, with Board A and the
-   keyboard inside, or is the Pi to go inside? The Pi 500 cannot go inside;
-   the Pi 4 might.
-6. Video. Which 15 kHz displays do you have for the DPI test: an Acorn monitor
-   with a DIN-6 TTL input, a SCART television, or only composite?
-
-Smaller points left to the schematic and layout: the connector maker and pitch
-for each adapter, the final USB vendor and product ID, the hot-plug policy, ROM
-identification, the first supported expansion hardware, and the measured cost
-of A2DP and the HID host sharing the radio.
-
-## 12. To measure or read before a PCB
+## 11. To measure or read before a PCB
 
 1. Pi 4 DPI under Circle with the legacy `config.txt` path: does the firmware
    produce a DPI signal, on which pins, and does a 16 MHz pixel clock appear at
@@ -1112,7 +1059,7 @@ of A2DP and the HID host sharing the radio.
 11. The 74LVC07 class open-drain buffer, the FET and the TVS part against their
     datasheets.
 
-## 13. Cautions
+## 12. Cautions
 
 1. Verify every connector pinout against the primary schematic and the physical
    hardware before connecting anything. The pin tables here are not
@@ -1136,7 +1083,7 @@ of A2DP and the HID host sharing the radio.
 11. Keep the Pico 2 W antenna at a board edge, clear of metal and copper.
 12. Do not enable `enable_tvout` on a Pi 4 expecting HDMI to remain.
 
-## 14. References
+## 13. References
 
 Primary documents:
 
