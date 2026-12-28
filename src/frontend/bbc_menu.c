@@ -15,6 +15,8 @@ enum
     PAGE_MAIN = 0,
     PAGE_MACHINE,
     PAGE_DRIVES,
+    PAGE_MMC,
+    PAGE_TAPE,
     PAGE_ROMS,
     PAGE_SLOTS,
     PAGE_RAM,
@@ -353,6 +355,8 @@ static void padkey_row(const bbc_menu_t *menu, int i, row_t *r);
 static void harddisc_row(const bbc_menu_t *menu, int i, row_t *r);
 static void machine_row(const bbc_menu_t *menu, int i, row_t *r);
 static void drives_row(const bbc_menu_t *menu, int i, row_t *r);
+static void mmc_row(const bbc_menu_t *menu, int i, row_t *r);
+static void tape_row(const bbc_menu_t *menu, int i, row_t *r);
 static void roms_row(const bbc_menu_t *menu, int i, row_t *r);
 static void slots_row(const bbc_menu_t *menu, int i, row_t *r);
 static int ram_count(const bbc_menu_t *menu);
@@ -398,10 +402,12 @@ enum
 {
     MAIN_ROWS = 12,
     MACHINE_ROWS = BBC_CONFIG_MODELS,
-    DRIVES_ROWS = 22,
+    DRIVES_ROWS = 12,
+    MMC_ROWS = 4,
+    TAPE_ROWS = 5,
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 7,
-    STORAGE_ROWS = 2,
+    STORAGE_ROWS = 4,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 13,
     SETTINGS_ROWS = 3,
@@ -420,6 +426,10 @@ static int page_count(const bbc_menu_t *menu)
         return MACHINE_ROWS;
     case PAGE_DRIVES:
         return DRIVES_ROWS;
+    case PAGE_MMC:
+        return MMC_ROWS;
+    case PAGE_TAPE:
+        return TAPE_ROWS;
     case PAGE_ROMS:
         return roms_count(menu);
     case PAGE_SLOTS:
@@ -479,6 +489,12 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_DRIVES:
         drives_row(menu, i, r);
+        break;
+    case PAGE_MMC:
+        mmc_row(menu, i, r);
+        break;
+    case PAGE_TAPE:
+        tape_row(menu, i, r);
         break;
     case PAGE_ROMS:
         roms_row(menu, i, r);
@@ -2689,20 +2705,10 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     /* Drive 0 has two rows more than drive 1: the boot rows sit with it. */
     static const int8_t drive0_k[] = {0, 1, -1, 2, 3, -1, 4};
-    int j = i < 7 ? 0 : i - 2;
-    int unit = i < 7 ? 0 : j < 10 ? 1 : j < 14 ? UNIT_MMB : UNIT_TAPE;
-    int k = i < 7 ? drive0_k[i]
-                  : j - (unit < UNIT_MMB ? unit * 5 : unit == UNIT_MMB ? 10 : 15);
-    const char *path = unit == UNIT_TAPE  ? menu->edit.tape
-                       : unit == UNIT_MMB ? menu->edit.mmb.path
-                                          : menu->edit.drive[unit].path;
-    char value[BBC_CONFIG_PATH_MAX];
+    int unit = i < 7 ? 0 : 1;
+    int k = i < 7 ? drive0_k[i] : i - 7;
+    const char *path = menu->edit.drive[unit].path;
 
-    if (j == 14)
-    {
-        set_row(r, ROW_BLANK, "", "");
-        return;
-    }
     if (i == 2)
     {
         set_row(r, ROW_SUBMENU, "Attach and boot disc", "");
@@ -2719,57 +2725,102 @@ static void drives_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     if (k == 0)
     {
-        set_row(r, ROW_HEAD, unit == 0   ? "Disc drive 0"
-                             : unit == 1 ? "Disc drive 1"
-                             : unit == UNIT_MMB ? "MMC card"
-                                                : "Cassette tape",
-                "");
+        set_row(r, ROW_HEAD, unit == 0 ? "Disc drive 0" : "Disc drive 1", "");
     }
     else if (k == 1)
     {
-        const char *name = path[0] != '\0' ? base_name(path) : "(none)";
-
-        if (unit == UNIT_MMB && path[0] != '\0' && menu->mmb_fault[0] != '\0')
-        {
-            (void)bbc_snprintf(value, sizeof(value), "%s  (%s)", name,
-                               menu->mmb_fault);
-            name = value;
-        }
-        set_row(r, ROW_SUBMENU, unit == UNIT_MMB    ? "Attach MMB container"
-                                : unit == UNIT_TAPE ? "Insert tape image"
-                                                    : "Attach disc image",
-                name);
+        set_row(r, ROW_SUBMENU, "Attach disc image",
+                path[0] != '\0' ? base_name(path) : "(none)");
         r->id = I_ATTACH;
     }
     else if (k == 2)
     {
-        set_row(r, ROW_ITEM, unit == UNIT_TAPE ? "Eject" : "Detach", "");
+        set_row(r, ROW_ITEM, "Detach", "");
         r->id = I_DETACH;
         r->enabled = path[0] != '\0';
-    }
-    else if (k == 3 && unit == UNIT_TAPE)
-    {
-        set_row(r, ROW_ITEM, "Rewind", path[0] != '\0' ? menu->tape_note : "");
-        r->id = I_REWIND;
-        r->enabled = path[0] != '\0';
-    }
-    else if (k == 4 && unit == UNIT_TAPE)
-    {
-        set_row(r, ROW_ITEM, "New blank tape", "");
-        r->id = I_NEWTAPE;
     }
     else if (k == 3)
     {
         set_row(r, ROW_TOGGLE, "Write protect", "");
         r->id = I_PROTECT;
-        r->on = unit == UNIT_MMB ? menu->edit.mmb.write_protect
-                                 : menu->edit.drive[unit].write_protect;
+        r->on = menu->edit.drive[unit].write_protect;
     }
     else
     {
         set_row(r, ROW_BLANK, "", "");
     }
     r->arg = unit;
+}
+
+/* The MMC card holds a collection of disc images in one container. */
+static void mmc_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const char *path = menu->edit.mmb.path;
+    char value[BBC_CONFIG_PATH_MAX];
+
+    switch (i)
+    {
+    case 0:
+    {
+        const char *name = path[0] != '\0' ? base_name(path) : "(none)";
+
+        if (path[0] != '\0' && menu->mmb_fault[0] != '\0')
+        {
+            (void)bbc_snprintf(value, sizeof(value), "%s  (%s)", name,
+                               menu->mmb_fault);
+            name = value;
+        }
+        set_row(r, ROW_SUBMENU, "Attach MMB container", name);
+        r->id = I_ATTACH;
+        break;
+    }
+    case 1:
+        set_row(r, ROW_ITEM, "Detach", "");
+        r->id = I_DETACH;
+        r->enabled = path[0] != '\0';
+        break;
+    case 2:
+        set_row(r, ROW_TOGGLE, "Write protect", "");
+        r->id = I_PROTECT;
+        r->on = menu->edit.mmb.write_protect;
+        break;
+    default:
+        set_row(r, ROW_BLANK, "", "");
+        break;
+    }
+    r->arg = UNIT_MMB;
+}
+
+static void tape_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const char *path = menu->edit.tape;
+
+    switch (i)
+    {
+    case 0:
+        set_row(r, ROW_SUBMENU, "Insert tape image",
+                path[0] != '\0' ? base_name(path) : "(none)");
+        r->id = I_ATTACH;
+        break;
+    case 1:
+        set_row(r, ROW_ITEM, "Eject", "");
+        r->id = I_DETACH;
+        r->enabled = path[0] != '\0';
+        break;
+    case 2:
+        set_row(r, ROW_ITEM, "Rewind", path[0] != '\0' ? menu->tape_note : "");
+        r->id = I_REWIND;
+        r->enabled = path[0] != '\0';
+        break;
+    case 3:
+        set_row(r, ROW_ITEM, "New blank tape", "");
+        r->id = I_NEWTAPE;
+        break;
+    default:
+        set_row(r, ROW_BLANK, "", "");
+        break;
+    }
+    r->arg = UNIT_TAPE;
 }
 
 /* The board with this id on the Electron's edge connector, or -1. */
@@ -3211,6 +3262,20 @@ static void storage_row(const bbc_menu_t *menu, int i, row_t *r)
     if (i == 0)
     {
         open_row(r, "Disc drives", "", PAGE_DRIVES, 1);
+    }
+    else if (i == 1)
+    {
+        const char *path = menu->edit.mmb.path;
+
+        open_row(r, "MMC card", path[0] != '\0' ? base_name(path) : "(none)",
+                 PAGE_MMC, 1);
+    }
+    else if (i == 2)
+    {
+        const char *path = menu->edit.tape;
+
+        open_row(r, "Cassette tape", path[0] != '\0' ? base_name(path) : "(none)",
+                 PAGE_TAPE, 1);
     }
     else
     {
@@ -4474,7 +4539,7 @@ void bbc_menu_set_joy(bbc_menu_t *menu, const bbc_joy_live_t *live)
 static const char *page_title(const bbc_menu_t *menu)
 {
     static const char *const k_titles[PAGE_COUNT] = {
-        "main menu",  "machine", "disc drives",        "memory and ROMs",
+        "main menu",  "machine", "disc drives", "MMC card", "cassette tape", "memory and ROMs",
         "sideways ROMs and RAM", "main RAM", "expansions", "reset",
         "display and remote", "settings", "choose a file", "", "",
         "add a RAM board", "RAM board", "notices", "hard disc images",

@@ -322,7 +322,6 @@ static void test_disc_boot(void)
     CHECK(selected("Attach disc image"));
     (void)press(BBC_MENU_KEY_DOWN, 1);
     CHECK(selected("Attach and boot disc"));
-    CHECK(screen_has("New blank tape"));
 
     /* Choosing a file through the boot row asks for the boot as well. */
     CHECK(choose("Attach and boot disc") == BBC_MENU_NONE);
@@ -967,7 +966,7 @@ static void test_disc_browse(void)
     choose("Storage");
     choose("Disc drives");
     CHECK(screen_has("Acorn BBC Model B - disc drives"));
-    CHECK(screen_has("Disc drive 0") && screen_has("MMC card"));
+    CHECK(screen_has("Disc drive 0") && screen_has("Disc drive 1"));
     CHECK(selected("Attach disc image") &&
           has_row("Attach disc image", "(none)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
@@ -1073,8 +1072,9 @@ static void test_tape(void)
     open_menu();
     software_folders = 1;
     choose("Storage");
-    choose("Disc drives");
-    CHECK(screen_has("Cassette tape"));
+    CHECK(has_row("MMC card", "(none)") && has_row("Cassette tape", "(none)"));
+    choose("Cassette tape");
+    CHECK(screen_has("Acorn BBC Model B - cassette tape"));
     CHECK(go("Insert tape image") && has_row("Insert tape image", "(none)"));
     /* Nothing to rewind or eject yet. */
     CHECK(choose("Rewind") == BBC_MENU_NONE);
@@ -1297,7 +1297,7 @@ static void test_mmb(void)
 
     open_menu();
     choose("Storage");
-    choose("Disc drives");
+    choose("MMC card");
     CHECK(go("Attach MMB container") && has_row("Attach MMB", "(none)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     /* Only .MMB files, in any case, and folders are listed. */
@@ -1313,8 +1313,8 @@ static void test_mmb(void)
     press(BBC_MENU_KEY_BACK, 2);
     CHECK(has_row("Reset", "(changes waiting)"));
     choose("Storage");
-    choose("Disc drives");
-    CHECK(go_nth("Write protect", 3));
+    choose("MMC card");
+    CHECK(go("Write protect"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(c->mmb.write_protect == 1 &&
           cursor_mark() == BBC_GLYPH_TICK);
@@ -1326,14 +1326,14 @@ static void test_mmb(void)
     CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_BACK, 1);
     choose("Storage");
-    choose("Disc drives");
+    choose("MMC card");
     go("Attach MMB container");
     CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_NONE);
     CHECK(c->mmb.path[0] == '\0');
     press(BBC_MENU_KEY_BACK, 2);
     CHECK(has_row("Reset", "(changes waiting)"));
     choose("Storage");
-    choose("Disc drives");
+    choose("MMC card");
     CHECK(go("Detach"));
 }
 
@@ -1343,7 +1343,7 @@ static void test_mmb_fault(void)
 
     open_menu();
     choose("Storage");
-    choose("Disc drives");
+    choose("MMC card");
     memset(&card, 0, sizeof(card));
     snprintf(card.path, sizeof(card.path), "%s", "discs/BEEB.MMB");
     bbc_menu_set_mmb(&menu, &card);
@@ -2052,7 +2052,8 @@ static const char *const k_once[] = {
     "Ramtop ElkSD64", "Ramtop ElkSD128", "Music 5000", "BeebSID",
     "External connector", "Unrestricted 2 MHz", "Hard disc images",
     "Disc drives", "Tube coprocessor", "1 MHz bus", "Plus 1 cartridges",
-    "Cartridges", "Turbo board", "Internal upgrades", "Storage"};
+    "Cartridges", "Turbo board", "Internal upgrades", "Storage", "MMC card",
+    "Cassette tape"};
 #define ONCE_COUNT ((int)(sizeof(k_once) / sizeof(k_once[0])))
 static int once_seen[ONCE_COUNT];
 
