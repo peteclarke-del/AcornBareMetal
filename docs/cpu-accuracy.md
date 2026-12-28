@@ -32,8 +32,8 @@ differs from the set's, or a run that checked nothing. `cpu-full` needs `cc65` a
 ## Which part each machine has
 
 - Model B, B+ and Electron: NMOS 6502 or 6502A.
-- 6502 second processor: a CMOS 65SC02 at 3 MHz (a GTE G65SC02 on surviving
-  boards; the service manual says only "6502C"). It has the 65C02 additions
+- 6502 second processor: a CMOS 65SC02 at 3 MHz (a GTE 65SC02P-1 on a surviving
+  board; the service manual says only "6502C"). It has the 65C02 additions
   without the Rockwell bit instructions, so it takes the 65SC12 opcode set.
   The Master's BASIC IV, which uses 65C02 opcodes, runs on it across the
   Tube.
