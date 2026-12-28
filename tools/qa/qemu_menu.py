@@ -619,12 +619,13 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
         print("note: no MOS320.ROM on the card; Master switch not tried")
         return
     # Machine page: Master 128 is the third radio; Reset follows Machine by
-    # four rows once back on the main page.
+    # four rows once back on the main page, as the Master has no upgrades row.
     open_page(machine, "machine")
     machine.key("down", 2)
     machine.key("ret")
     machine.key("backspace")
-    machine.key("down", MAIN["reset"] - MAIN["machine"])
+    # The Master has no Internal upgrades row, so Reset is one row closer.
+    machine.key("down", MAIN["reset"] - MAIN["machine"] - 1)
     machine.key("ret")
     machine.key("ret")
     machine.wait_for(f"live: {DISC} in drive 0")
