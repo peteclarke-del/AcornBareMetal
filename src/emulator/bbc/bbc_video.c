@@ -86,10 +86,15 @@ typedef struct {
     int flash;
 } bitmap_mode_t;
 
+unsigned bbc_video_wrap_size(unsigned screen_size_bits)
+{
+    static const unsigned size[4] = {0x4000u, 0x2000u, 0x5000u, 0x2800u};
+
+    return size[screen_size_bits & 3u];
+}
+
 static void bitmap_mode(const bbc_video_state_t *s, bitmap_mode_t *md)
 {
-    static const unsigned wrap_size[4] = {0x4000u, 0x5000u, 0x2000u,
-                                          0x2800u};
     int fast = (s->ula_control & 0x10u) != 0u;
     unsigned field_chars = 10u << ((s->ula_control >> 2) & 3u);
 
@@ -102,7 +107,7 @@ static void bitmap_mode(const bbc_video_state_t *s, bitmap_mode_t *md)
     if (md->pixel_px == 0u) {
         md->pixel_px = 1u;
     }
-    md->wrap = wrap_size[s->screen_size_bits & 3u];
+    md->wrap = bbc_video_wrap_size(s->screen_size_bits);
     md->flash = (s->ula_control & 0x01u) != 0u;
 }
 

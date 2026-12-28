@@ -32,13 +32,13 @@ static uint8_t system_slow_read(bbc_machine_t *m, const via6522_t *v)
  * space. */
 static void video_latch_window(bbc_machine_t *m, bbc_vidlog_t *log)
 {
-    static const unsigned wrap_size[4] = { 0x4000u, 0x5000u, 0x2000u, 0x2800u };
     unsigned lo = 0x7C00u;
     int shadow = display_shadow(m);
 
     if ((m->video_ula_control & 0x02u) == 0u)
     {
-        unsigned wrap = wrap_size[(m->via_latch[4] | (m->via_latch[5] << 1)) & 3u];
+        unsigned wrap = bbc_video_wrap_size(m->via_latch[4] |
+                                            (m->via_latch[5] << 1));
         unsigned start = ((((unsigned)m->crtc[12] << 8) | m->crtc[13]) << 3) &
                          0xFFFFu;
 

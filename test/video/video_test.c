@@ -122,6 +122,13 @@ static void test_scroll_wrap(void)
 {
     bbc_video_state_t s;
 
+    /* The latch bits the MOS writes: MODE 3 clears both, MODE 6 sets C0,
+     * MODE 0 to 2 set C1, MODE 4 and 5 set both. */
+    CHECK(bbc_video_wrap_size(0) == 0x4000u &&
+              bbc_video_wrap_size(1) == 0x2000u &&
+              bbc_video_wrap_size(2) == 0x5000u &&
+              bbc_video_wrap_size(3) == 0x2800u,
+          "latch bits select the 16, 8, 20 and 10 KB rings");
     /* MODE 1 screen (20 KB from &3000) scrolled so the second character
      * row starts past &7FFF: the address wraps back by 20 KB. */
     bitmap_setup(80, (0x8000 - 80 * 8) / 8);
@@ -130,7 +137,7 @@ static void test_scroll_wrap(void)
     }
     ram[0x3000] = 0x80;
     s = state(0x9C);
-    s.screen_size_bits = 1; /* 20 KB */
+    s.screen_size_bits = 2; /* 20 KB */
     bbc_video_render(&s, &frame);
     CHECK(pixel(0, 8) == 7 && pixel(1, 8) == 0,
           "row past &7FFF wraps to &3000 for a 20 KB screen");

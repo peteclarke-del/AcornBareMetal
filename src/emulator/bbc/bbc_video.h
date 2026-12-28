@@ -121,6 +121,10 @@ void bbc_video_render(const bbc_video_state_t *state, bbc_frame_t *frame);
 int bbc_video_render_log(const bbc_vidlog_t *log,
                          const bbc_video_state_t *state, bbc_frame_t *frame);
 
+/* The size of the display memory ring a bitmap mode scrolls through, from
+ * the addressable latch bits C0 | C1 << 1: 16 KB, 8 KB, 20 KB or 10 KB. */
+unsigned bbc_video_wrap_size(unsigned screen_size_bits);
+
 /* The same as bbc_video_render and bbc_video_render_log, and the frame's
  * change stamps say which rows differ from the previous picture. */
 void bbc_video_render_cached(const bbc_video_state_t *state,
