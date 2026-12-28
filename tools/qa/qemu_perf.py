@@ -15,7 +15,7 @@ than its allowance (PAIR_ALLOWANCE) over its reference run. --update rewrites
 the baseline.
 
 Usage: tools/qa/qemu_perf.py [--scenario NAME ...] [--margin PERCENT]
-                             [--update] [--window FIELDS] [--list]
+                             [--update] [--window FIELDS] [--lines N] [--list]
 """
 
 from __future__ import annotations
@@ -418,6 +418,27 @@ def mark_address(elf: pathlib.Path) -> str:
     raise RuntimeError(f"no bbc_perf_mark in {elf}")
 
 
+def source_lines(elf: pathlib.Path, blocks: list, count: int) -> list[dict]:
+    """The `count` source lines that run the most instructions. Each block is
+    (address, instructions, runs); the hottest blocks are expanded to their
+    instructions and looked up in one addr2line run."""
+    if count <= 0:
+        return []
+    blocks = sorted(blocks, key=lambda b: b[1] * b[2], reverse=True)[:4000]
+    addresses = [(pc + 4 * i, runs) for pc, size, runs in blocks
+                 for i in range(size)]
+    tool = os.environ.get("PREFIX64", "aarch64-none-elf-") + "addr2line"
+    out = subprocess.run([tool, "-e", str(elf)] + [f"{a:x}" for a, _ in
+                                                    addresses],
+                         capture_output=True, text=True, check=True).stdout
+    share: collections.Counter = collections.Counter()
+    for (_, runs), where in zip(addresses, out.splitlines()):
+        share[where.rsplit("/", 1)[-1].split(" ")[0]] += runs
+    total = sum(runs for _, runs in addresses)
+    return [{"line": where, "percent": round(100 * v / total, 1)}
+            for where, v in share.most_common(count)]
+
+
 def symbols(elf: pathlib.Path) -> tuple[list[int], list[str]]:
     out = subprocess.run([NM, "-C", "-n", str(elf)], capture_output=True,
                          text=True, check=True).stdout
@@ -642,7 +663,7 @@ def percentile(values: list[int], pct: int) -> float:
 
 
 def run_scenario(scenario: Scenario, window: int, mark: str,
-                 scratch: pathlib.Path) -> dict:
+                 scratch: pathlib.Path, lines: int = 0) -> dict:
     card = make_card(scenario, scratch)
     out = scratch / "perf.txt"
     progress = scratch / "progress.txt"
@@ -766,6 +787,9 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
                 for name, v in share.most_common(8)],
         "wall_seconds": round(wall),
     }
+    if lines > 0:
+        result["lines"] = source_lines(KERNEL.with_suffix(".elf"), blocks,
+                                       lines)
     result["alive"] = check_alive(scenario, shots, counts, result)
     if result["alive"]:
         # The screens a failed scenario was judged on, for a look afterwards.
@@ -831,6 +855,10 @@ def report_table(results: dict, baseline: dict, margin: float) -> list[str]:
         lines.append(f"{name}: top functions by share of instructions")
         for entry in r["top"][:6]:
             lines.append(f"  {entry['percent']:5.1f}%  {entry['function']}")
+        if r.get("lines"):
+            lines.append(f"{name}: top source lines")
+            for entry in r["lines"]:
+                lines.append(f"  {entry['percent']:5.1f}%  {entry['line']}")
     return lines
 
 
@@ -850,6 +878,9 @@ def main(argv: list[str] | None = None) -> int:
                         default=float(os.environ.get("PERF_MARGIN", 2)),
                         help="allowed growth of an average, percent "
                              "(default 2, or PERF_MARGIN)")
+    parser.add_argument("--lines", type=int, default=0, metavar="N",
+                        help="also list the N source lines that run the "
+                             "most instructions in each scenario")
     parser.add_argument("--update", action="store_true",
                         help="write the results as the new baseline")
     args = parser.parse_args(argv)
@@ -885,7 +916,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"running {scenario.name} ...", flush=True)
             try:
                 result = run_scenario(scenario, args.window, mark,
-                                      pathlib.Path(scratch))
+                                      pathlib.Path(scratch), args.lines)
             except Skipped as why:
                 print(f"  skipped: {why}")
                 continue

@@ -397,7 +397,9 @@ the 1.29M and 1.70M in the table. The estimate puts `control-trace` at
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
-then replaces only that scenario's entry. A full run takes a few minutes.
+then replaces only that scenario's entry. `PERF_ARGS='--lines 20'` also lists
+the 20 source lines that run the most instructions in each scenario (the
+kernel is built with `-g`). A full run takes a few minutes.
 Every scenario's configuration sets `notice.network = log`: QEMU has no
 network, so the "network still down" notice would otherwise land in a measured
 window and add about 2% to it. Perf therefore does not cover a notice that is
