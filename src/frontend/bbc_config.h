@@ -18,6 +18,7 @@
  *   control_password = at-least-8
  *   control_open = off  (on accepts no password)
  *   control_firmware = off
+ *   control_evict_seconds = 30  (5 to 3600)
  *   fan_pin = off       (or a BCM GPIO number: 4 5 6 12 13 14 16 17 20 to 27,
  *                        45 on a Pi 5; 14 takes over the serial log)
  *   fan_on = 60         (degrees C, the fan starts at or above)
@@ -211,11 +212,18 @@ typedef struct
  * does not open without a password unless open is set. */
 #define BBC_CONFIG_CONTROL_PASSWORD_MAX 32
 
+/* With every slot held, a new client may make the connection quiet longest
+ * leave once it has been quiet this many seconds. */
+#define BBC_CONFIG_CONTROL_EVICT_MIN 5u
+#define BBC_CONFIG_CONTROL_EVICT_MAX 3600u
+#define BBC_CONFIG_CONTROL_EVICT_DEFAULT 30u
+
 typedef struct
 {
     int on;
     int open;     /* accept clients without a password */
     int firmware; /* allow access to firmware files on the card */
+    unsigned evict_seconds; /* BBC_CONFIG_CONTROL_EVICT_MIN..MAX */
     char password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
 } bbc_config_control_t;
 

@@ -61,6 +61,7 @@ void bbc_config_defaults(bbc_config_t *config)
     config->net.remote = 1;
     bbc_fan_defaults(&config->fan);
     config->net.wait_timeout = BBC_CONFIG_NET_WAIT_DEFAULT;
+    config->control.evict_seconds = BBC_CONFIG_CONTROL_EVICT_DEFAULT;
     bbc_notice_defaults(&config->notice);
     bbc_joy_config_defaults(&config->joy.map);
     bbc_joy_keys_defaults(&config->joy.keys);
@@ -545,6 +546,32 @@ static int valid_hostname(const char *name)
     return 1;
 }
 
+/* Whole seconds, min..max. The target changes only on success. */
+static int parse_seconds(const char *value, unsigned min, unsigned max,
+                         unsigned *out)
+{
+    unsigned seconds = 0;
+
+    if (*value == '\0')
+    {
+        return -1;
+    }
+    for (const char *c = value; *c != '\0'; c++)
+    {
+        if (*c < '0' || *c > '9' || seconds > max)
+        {
+            return -1;
+        }
+        seconds = seconds * 10u + (unsigned)(*c - '0');
+    }
+    if (seconds < min || seconds > max)
+    {
+        return -1;
+    }
+    *out = seconds;
+    return 0;
+}
+
 static int control_setting(bbc_config_control_t *c, const char *key,
                            const char *value)
 {
@@ -559,6 +586,11 @@ static int control_setting(bbc_config_control_t *c, const char *key,
     if (strcmp(key, "control_firmware") == 0)
     {
         return parse_remote(value, &c->firmware);
+    }
+    if (strcmp(key, "control_evict_seconds") == 0)
+    {
+        return parse_seconds(value, BBC_CONFIG_CONTROL_EVICT_MIN,
+                             BBC_CONFIG_CONTROL_EVICT_MAX, &c->evict_seconds);
     }
     if (strcmp(key, "control_password") == 0)
     {
@@ -673,26 +705,8 @@ static int net_setting(bbc_config_net_t *net, const char *key,
     }
     if (strcmp(key, "net_wait_timeout") == 0)
     {
-        unsigned seconds = 0;
-
-        if (*value == '\0')
-        {
-            return -1;
-        }
-        for (const char *c = value; *c != '\0'; c++)
-        {
-            if (*c < '0' || *c > '9' || seconds > BBC_CONFIG_NET_WAIT_MAX)
-            {
-                return -1;
-            }
-            seconds = seconds * 10u + (unsigned)(*c - '0');
-        }
-        if (seconds < BBC_CONFIG_NET_WAIT_MIN || seconds > BBC_CONFIG_NET_WAIT_MAX)
-        {
-            return -1;
-        }
-        net->wait_timeout = seconds;
-        return 0;
+        return parse_seconds(value, BBC_CONFIG_NET_WAIT_MIN,
+                             BBC_CONFIG_NET_WAIT_MAX, &net->wait_timeout);
     }
     if (strcmp(key, "remote_password") == 0)
     {
@@ -1342,6 +1356,26 @@ typedef struct
     int overflow;
 } text_out_t;
 
+/* v as decimal digits (up to 9999) in buf, which holds 8 bytes. */
+static const char *decimal(char *buf, unsigned v)
+{
+    char rev[8];
+    size_t n = 0;
+    size_t i = 0;
+
+    do
+    {
+        rev[n++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v != 0 && n < 4);
+    while (n > 0)
+    {
+        buf[i++] = rev[--n];
+    }
+    buf[i] = '\0';
+    return buf;
+}
+
 static void put(text_out_t *t, const char *fmt, const char *a, const char *b)
 {
     int n;
@@ -1450,14 +1484,9 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     if (config->net.wait_timeout != BBC_CONFIG_NET_WAIT_DEFAULT)
     {
         char digits[8];
-        unsigned v = config->net.wait_timeout;
-        size_t n = 0;
 
-        digits[n++] = (char)('0' + v / 100u % 10u);
-        digits[n++] = (char)('0' + v / 10u % 10u);
-        digits[n++] = (char)('0' + v % 10u);
-        digits[n] = '\0';
-        put(&t, "net_wait_timeout = %s%s\n", digits[0] == '0' ? digits + (digits[1] == '0' ? 2 : 1) : digits, "");
+        put(&t, "net_wait_timeout = %s%s\n",
+            decimal(digits, config->net.wait_timeout), "");
     }
     if (config->net.password[0] != '\0')
     {
@@ -1501,6 +1530,13 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     if (config->control.firmware)
     {
         put(&t, "control_firmware = on%s%s\n", "", "");
+    }
+    if (config->control.evict_seconds != BBC_CONFIG_CONTROL_EVICT_DEFAULT)
+    {
+        char digits[8];
+
+        put(&t, "control_evict_seconds = %s%s\n",
+            decimal(digits, config->control.evict_seconds), "");
     }
     if (config->net.ip[0] != '\0')
     {

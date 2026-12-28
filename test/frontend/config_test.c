@@ -1046,6 +1046,28 @@ static void test_net(void)
     CHECK(n > 0 && strstr(text, "control = on") != NULL &&
           strstr(text, "control_password = long-enough") != NULL &&
           strstr(text, "control_firmware") == NULL);
+    /* The eviction time is whole seconds, 5 to 3600, 30 by default. */
+    CHECK(b.control.evict_seconds == 30);
+    CHECK(strstr(text, "control_evict_seconds") == NULL);
+    CHECK(parse_text(&b, "control_evict_seconds = 90\n") == 0 &&
+          b.control.evict_seconds == 90);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "control_evict_seconds = 90\n") != NULL);
+    CHECK(parse_text(&b, "control_evict_seconds = 4\n") == 1 &&
+          b.control.evict_seconds == 90);
+    CHECK(parse_text(&b, "control_evict_seconds = 3601\n") == 1);
+    CHECK(parse_text(&b, "control_evict_seconds = 5s\n") == 1);
+    CHECK(parse_text(&b, "control_evict_seconds = -5\n") == 1);
+    CHECK(parse_text(&b, "control_evict_seconds =\n") == 1);
+    CHECK(parse_text(&b, "control_evict_seconds = 5\n") == 0 &&
+          b.control.evict_seconds == 5);
+    CHECK(parse_text(&b, "control_evict_seconds = 3600\n") == 0 &&
+          b.control.evict_seconds == 3600);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "control_evict_seconds = 3600\n") != NULL);
+    CHECK(parse_text(&b, "control_evict_seconds = 30\n") == 0);
+    n = bbc_config_format(&b, text, sizeof(text));
+    CHECK(n > 0 && strstr(text, "control_evict_seconds") == NULL);
     CHECK(parse_text(&b, "control = maybe\n") == 1);
     CHECK(parse_text(&b, "control = off\ncontrol_password =\n") == 0 &&
           b.control.on == 0 && b.control.password[0] == '\0');
