@@ -5,8 +5,10 @@
  * fitted to a machine. The menu offers only boards that fit, and the
  * configuration drops any that do not. */
 
+#include <stddef.h>
 #include <stdint.h>
 
+#include "bbc_compat.h"
 #include "bbc_machine.h"
 
 #define BBC_BOARD_MAX 4
@@ -42,8 +44,8 @@ typedef enum
 {
     BBC_BOARD_FITS = 0,
     BBC_BOARD_NOT_FOR_MODEL,
-    BBC_BOARD_NEEDS_PLUS1,
-    BBC_BOARD_NO_PLUS1,
+    BBC_BOARD_NEEDS,  /* another item must be fitted: the Plus 1 */
+    BBC_BOARD_CLASH,  /* shares a connector or an address with a fitted item */
     BBC_BOARD_BANK_TAKEN,
     BBC_BOARD_ALREADY,
     BBC_BOARD_ONE_MAIN_RAM,
@@ -56,7 +58,7 @@ typedef struct
 {
     bbc_model_t model;
     int ram_kb;
-    int plus1;
+    uint32_t items; /* BBC_ITEM_ bits fitted besides ids: Plus 1, Plus 3 ... */
     const char *const *ids;
     int count;
 } bbc_board_set_t;
@@ -78,6 +80,10 @@ uint16_t bbc_board_ram_banks(const bbc_board_t *b, bbc_model_t model,
  * else the reason. */
 bbc_board_fit_t bbc_board_fits(const bbc_board_set_t *set,
                                const bbc_board_t *b);
+/* As bbc_board_fits, and writes the reason in words to why. */
+bbc_board_fit_t bbc_board_fits_why(const bbc_board_set_t *set,
+                                   const bbc_board_t *b, char *why,
+                                   size_t size);
 const char *bbc_board_why(bbc_board_fit_t fit);
 
 #endif

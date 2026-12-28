@@ -360,6 +360,9 @@ int bbc_config_drop_unfit(bbc_config_model_t *m, bbc_model_t model);
 /* The First Byte joystick interface answers at &FCC0, which the Plus 3 and
  * the ElkSD128 also use. */
 int bbc_config_firstbyte_blocked(const bbc_config_model_t *m);
+/* The Plus 1, Plus 3, AP5 and First Byte interface the model has, as
+ * BBC_ITEM_ bits. */
+uint32_t bbc_config_edge_items(const bbc_config_model_t *m);
 /* The expansion flags the machine is built with. */
 unsigned bbc_config_expansions(const bbc_config_model_t *m);
 /* Fit a board in the first free place, or take one out and close the gap.

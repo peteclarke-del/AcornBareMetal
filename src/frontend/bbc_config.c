@@ -1882,21 +1882,21 @@ static int fit_boards(const bbc_config_model_t *m, bbc_model_t model,
     for (int i = 0; i < BBC_BOARD_MAX; i++)
     {
         bbc_board_set_t set = {model, bbc_config_ram_kb(m, model),
-                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
+                               bbc_config_edge_items(m), ids, n};
         const bbc_board_t *b = bbc_board_find(m->fitted[i].id);
         bbc_board_fit_t fit;
+        char reason[80];
 
         if (b == NULL)
         {
             continue;
         }
-        fit = bbc_board_fits(&set, b);
+        fit = bbc_board_fits_why(&set, b, reason, sizeof(reason));
         if (fit != BBC_BOARD_FITS)
         {
             char why[BBC_CONFIG_PATH_MAX];
 
-            (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
-                               bbc_board_why(fit));
+            (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title, reason);
             note(io, BBC_PROB_ADDON_NOT_FITTED, "board not fitted: %s", why);
             continue;
         }
@@ -1920,20 +1920,46 @@ static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
                                          const char **ids, int n,
                                          const bbc_config_io_t *io);
 
-int bbc_config_firstbyte_blocked(const bbc_config_model_t *m)
+uint32_t bbc_config_edge_items(const bbc_config_model_t *m)
 {
+    uint32_t items = 0u;
+
+    if ((m->expansions & ELK_EXP_PLUS1) != 0u)
+    {
+        items |= BBC_ITEM_BIT(BBC_ITEM_PLUS1);
+    }
     if ((m->expansions & ELK_EXP_PLUS3) != 0u)
     {
-        return 1;
+        items |= BBC_ITEM_BIT(BBC_ITEM_PLUS3);
     }
+    if ((m->expansions & ELK_EXP_AP5) != 0u)
+    {
+        items |= BBC_ITEM_BIT(BBC_ITEM_AP5);
+    }
+    if ((m->expansions & ELK_EXP_FIRSTBYTE) != 0u)
+    {
+        items |= BBC_ITEM_BIT(BBC_ITEM_FIRSTBYTE);
+    }
+    return items;
+}
+
+int bbc_config_firstbyte_blocked(const bbc_config_model_t *m)
+{
+    bbc_compat_set_t have = {bbc_config_edge_items(m) &
+                                 ~BBC_ITEM_BIT(BBC_ITEM_FIRSTBYTE),
+                             0};
+
     for (int i = 0; i < BBC_BOARD_MAX; i++)
     {
-        if (strcmp(m->fitted[i].id, "elksd128") == 0)
+        bbc_item_t item = bbc_item_find(m->fitted[i].id);
+
+        if (item != BBC_ITEM_COUNT)
         {
-            return 1;
+            have.items |= BBC_ITEM_BIT(item);
         }
     }
-    return 0;
+    return bbc_compat_check(BBC_MODEL_ELECTRON, &have, BBC_ITEM_FIRSTBYTE,
+                            NULL) == BBC_COMPAT_CLASH;
 }
 
 unsigned bbc_config_expansions(const bbc_config_model_t *m)
@@ -1952,7 +1978,7 @@ int bbc_config_drop_unfit(bbc_config_model_t *m, bbc_model_t model)
     for (int i = 0; i < BBC_BOARD_MAX; i++)
     {
         bbc_board_set_t set = {model, bbc_config_ram_kb(m, model),
-                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids, n};
+                               bbc_config_edge_items(m), ids, n};
         const bbc_board_t *b = bbc_board_find(m->fitted[i].id);
 
         if (m->fitted[i].id[0] == '\0')
@@ -2003,7 +2029,7 @@ int bbc_config_boards_offered(const bbc_config_model_t *m, bbc_model_t model,
     {
         const bbc_board_t *b = bbc_board_at(i);
         bbc_board_set_t set = {model, bbc_config_ram_kb(m, model),
-                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids,
+                               bbc_config_edge_items(m), ids,
                                fitted};
 
         if ((b->kind == BBC_BOARD_BANKS || b->kind == BBC_BOARD_MAIN_RAM) &&
@@ -2030,7 +2056,7 @@ int bbc_config_carts_offered(const bbc_config_model_t *m, bbc_model_t model,
     {
         const bbc_board_t *b = bbc_board_at(i);
         bbc_board_set_t set = {model, 0,
-                               (m->expansions & ELK_EXP_PLUS1) != 0u, ids,
+                               bbc_config_edge_items(m), ids,
                                fitted};
 
         if (b->kind == BBC_BOARD_CART && bbc_board_fits(&set, b) == BBC_BOARD_FITS)
@@ -2149,21 +2175,20 @@ static const bbc_board_t *cart_that_fits(const bbc_config_model_t *m,
                                          const bbc_config_io_t *io)
 {
     const bbc_board_t *b = bbc_board_find(m->cart[c].id);
-    bbc_board_set_t set = {model, 0, (m->expansions & ELK_EXP_PLUS1) != 0u,
-                           ids, n};
+    bbc_board_set_t set = {model, 0, bbc_config_edge_items(m), ids, n};
     bbc_board_fit_t fit;
+    char reason[80];
 
     if (b == NULL)
     {
         return NULL;
     }
-    fit = bbc_board_fits(&set, b);
+    fit = bbc_board_fits_why(&set, b, reason, sizeof(reason));
     if (fit != BBC_BOARD_FITS)
     {
         char why[BBC_CONFIG_PATH_MAX];
 
-        (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title,
-                           bbc_board_why(fit));
+        (void)bbc_snprintf(why, sizeof(why), "%s, %s", b->title, reason);
         note(io, BBC_PROB_ADDON_NOT_FITTED, "cartridge not fitted: %s", why);
         return NULL;
     }

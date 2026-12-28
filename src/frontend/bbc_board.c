@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "format.h"
+
 #define B BBC_BOARD_ON_B
 #define BP BBC_BOARD_ON_BPLUS
 #define MA BBC_BOARD_ON_MASTER
@@ -90,63 +92,101 @@ static uint16_t main_ram_banks(const bbc_board_set_t *set)
     return set->model == BBC_MODEL_BPLUS && set->ram_kb == 128 ? 0x3003u : 0u;
 }
 
-bbc_board_fit_t bbc_board_fits(const bbc_board_set_t *set,
-                               const bbc_board_t *b)
+/* The item-level rules for a board that is in the compatibility table. */
+static bbc_board_fit_t fits_item(const bbc_board_set_t *set, bbc_item_t item,
+                                 char *why, size_t size)
+{
+    bbc_compat_set_t have = {set->items, 0};
+    bbc_compat_why_t reason;
+
+    for (int i = 0; i < set->count; i++)
+    {
+        bbc_item_t f = bbc_item_find(set->ids[i]);
+
+        if (f != BBC_ITEM_COUNT)
+        {
+            have.items |= BBC_ITEM_BIT(f);
+            have.carts += bbc_item_conn(f) == BBC_CONN_CART;
+        }
+    }
+    switch (bbc_compat_check(set->model, &have, item, &reason))
+    {
+    case BBC_COMPAT_OK:
+        return BBC_BOARD_FITS;
+    case BBC_COMPAT_NOT_FOR_MODEL:
+        return BBC_BOARD_NOT_FOR_MODEL;
+    case BBC_COMPAT_NEEDS:
+        bbc_compat_text(&reason, item, why, size);
+        return BBC_BOARD_NEEDS;
+    case BBC_COMPAT_ALREADY:
+        return BBC_BOARD_ALREADY;
+    case BBC_COMPAT_SOCKETS:
+        return BBC_BOARD_SOCKETS_FULL;
+    default:
+        bbc_compat_text(&reason, item, why, size);
+        return BBC_BOARD_CLASH;
+    }
+}
+
+bbc_board_fit_t bbc_board_fits_why(const bbc_board_set_t *set,
+                                   const bbc_board_t *b, char *why,
+                                   size_t size)
 {
     uint16_t taken = main_ram_banks(set);
-    int carts = 0;
+    bbc_item_t item = bbc_item_find(b->id);
+    bbc_board_fit_t fit;
+    char text[80] = "";
 
     if ((b->models & bbc_board_model_bit(set->model)) == 0u)
     {
-        return BBC_BOARD_NOT_FOR_MODEL;
+        fit = BBC_BOARD_NOT_FOR_MODEL;
     }
-    if (set->model == BBC_MODEL_ELECTRON)
+    else if (item != BBC_ITEM_COUNT)
     {
-        if (b->kind == BBC_BOARD_CART && !set->plus1)
-        {
-            return BBC_BOARD_NEEDS_PLUS1;
-        }
-        if (b->kind == BBC_BOARD_EDGE && set->plus1)
-        {
-            return BBC_BOARD_NO_PLUS1;
-        }
+        fit = fits_item(set, item, text, sizeof(text));
     }
-    for (int i = 0; i < set->count; i++)
+    else
     {
-        const bbc_board_t *f = bbc_board_find(set->ids[i]);
+        fit = BBC_BOARD_FITS;
+        for (int i = 0; i < set->count && fit == BBC_BOARD_FITS; i++)
+        {
+            const bbc_board_t *f = bbc_board_find(set->ids[i]);
 
-        if (f == NULL)
-        {
-            continue;
+            if (f == NULL)
+            {
+                continue;
+            }
+            if (f == b)
+            {
+                fit = BBC_BOARD_ALREADY;
+            }
+            else if (f->kind == BBC_BOARD_MAIN_RAM &&
+                     b->kind == BBC_BOARD_MAIN_RAM)
+            {
+                fit = BBC_BOARD_ONE_MAIN_RAM;
+            }
+            else if (f->kind == BBC_BOARD_BANKS)
+            {
+                taken |= f->ram;
+            }
         }
-        if (f == b && (b->kind != BBC_BOARD_CART ||
-                       strcmp(b->id, "elksdp1") == 0 ||
-                       strcmp(b->id, "mastersd") == 0))
+        if (fit == BBC_BOARD_FITS && (taken & b->ram) != 0u)
         {
-            return BBC_BOARD_ALREADY;
-        }
-        if (f->kind == BBC_BOARD_MAIN_RAM && b->kind == BBC_BOARD_MAIN_RAM)
-        {
-            return BBC_BOARD_ONE_MAIN_RAM;
-        }
-        if (f->kind == BBC_BOARD_EDGE && b->kind == BBC_BOARD_EDGE)
-        {
-            return BBC_BOARD_ALREADY;
-        }
-        if (f->kind == BBC_BOARD_CART)
-        {
-            carts++;
-        }
-        else if (f->kind == BBC_BOARD_BANKS || f->kind == BBC_BOARD_EDGE)
-        {
-            taken |= f->ram;
+            fit = BBC_BOARD_BANK_TAKEN;
         }
     }
-    if (b->kind == BBC_BOARD_CART)
+    if (why != NULL && size > 0u)
     {
-        return carts >= 2 ? BBC_BOARD_SOCKETS_FULL : BBC_BOARD_FITS;
+        (void)bbc_snprintf(why, size, "%s",
+                           text[0] != '\0' ? text : bbc_board_why(fit));
     }
-    return (taken & b->ram) != 0u ? BBC_BOARD_BANK_TAKEN : BBC_BOARD_FITS;
+    return fit;
+}
+
+bbc_board_fit_t bbc_board_fits(const bbc_board_set_t *set,
+                               const bbc_board_t *b)
+{
+    return bbc_board_fits_why(set, b, NULL, 0u);
 }
 
 const char *bbc_board_why(bbc_board_fit_t fit)
@@ -157,10 +197,10 @@ const char *bbc_board_why(bbc_board_fit_t fit)
         return "";
     case BBC_BOARD_NOT_FOR_MODEL:
         return "not for this machine";
-    case BBC_BOARD_NEEDS_PLUS1:
-        return "needs the Plus 1";
-    case BBC_BOARD_NO_PLUS1:
-        return "cannot be used with the Plus 1";
+    case BBC_BOARD_NEEDS:
+        return "needs another item";
+    case BBC_BOARD_CLASH:
+        return "cannot be used with a fitted item";
     case BBC_BOARD_BANK_TAKEN:
         return "its banks are already RAM";
     case BBC_BOARD_ALREADY:

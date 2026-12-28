@@ -14,11 +14,13 @@ static int failures;
         }                                                                 \
     } while (0)
 
-static bbc_board_fit_t fits(bbc_model_t model, int ram_kb, int plus1,
+#define P1 BBC_ITEM_BIT(BBC_ITEM_PLUS1)
+
+static bbc_board_fit_t fits(bbc_model_t model, int ram_kb, uint32_t items,
                             const char *const *ids, int count,
                             const char *id)
 {
-    bbc_board_set_t set = {model, ram_kb, plus1, ids, count};
+    bbc_board_set_t set = {model, ram_kb, items, ids, count};
 
     return bbc_board_fits(&set, bbc_board_find(id));
 }
@@ -68,16 +70,22 @@ static void test_electron(void)
     const char *carts[] = {"abr", "emram32"};
 
     CHECK(fits(BBC_MODEL_ELECTRON, 0, 0, NULL, 0, "emram32") ==
-          BBC_BOARD_NEEDS_PLUS1);
-    CHECK(fits(BBC_MODEL_ELECTRON, 0, 1, NULL, 0, "emram32") == BBC_BOARD_FITS);
-    CHECK(fits(BBC_MODEL_ELECTRON, 0, 1, NULL, 0, "elksd64") ==
-          BBC_BOARD_NO_PLUS1);
+          BBC_BOARD_NEEDS);
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, P1, NULL, 0, "emram32") == BBC_BOARD_FITS);
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, P1, NULL, 0, "elksd64") ==
+          BBC_BOARD_CLASH);
     CHECK(fits(BBC_MODEL_ELECTRON, 0, 0, NULL, 0, "elksd128") == BBC_BOARD_FITS);
     CHECK(fits(BBC_MODEL_ELECTRON, 0, 0, sd, 1, "elksd128") ==
+          BBC_BOARD_CLASH);
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, 0, sd, 1, "elksd64") ==
           BBC_BOARD_ALREADY);
-    CHECK(fits(BBC_MODEL_ELECTRON, 0, 1, carts, 2, "jram") ==
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, BBC_ITEM_BIT(BBC_ITEM_PLUS3), NULL, 0,
+               "elksd128") == BBC_BOARD_CLASH);
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, BBC_ITEM_BIT(BBC_ITEM_PLUS3), NULL, 0,
+               "elksd64") == BBC_BOARD_FITS);
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, P1, carts, 2, "jram") ==
           BBC_BOARD_SOCKETS_FULL);
-    CHECK(fits(BBC_MODEL_ELECTRON, 0, 1, carts, 1, "jram") == BBC_BOARD_FITS);
+    CHECK(fits(BBC_MODEL_ELECTRON, 0, P1, carts, 1, "jram") == BBC_BOARD_FITS);
 }
 
 static void test_banks(void)
@@ -113,8 +121,18 @@ static void test_cart_banks(void)
     CHECK(bbc_board_ram_banks(abr, BBC_MODEL_MASTER128, 1) == 0x000Cu);
     CHECK(bbc_board_ram_banks(bbc_board_find("swr32"), BBC_MODEL_B, 0) ==
           0xC000u);
-    CHECK(strcmp(bbc_board_why(BBC_BOARD_NEEDS_PLUS1), "needs the Plus 1") ==
-          0);
+    {
+        bbc_board_set_t set = {BBC_MODEL_ELECTRON, 0, P1, NULL, 0};
+        char why[80];
+
+        CHECK(bbc_board_fits_why(&set, bbc_board_find("elksd64"), why,
+                                 sizeof(why)) == BBC_BOARD_CLASH);
+        CHECK(strcmp(why, "uses the expansion edge: remove the Plus 1") == 0);
+        set.items = 0u;
+        CHECK(bbc_board_fits_why(&set, bbc_board_find("abr"), why,
+                                 sizeof(why)) == BBC_BOARD_NEEDS);
+        CHECK(strcmp(why, "needs the Plus 1") == 0);
+    }
 }
 
 int main(void)
