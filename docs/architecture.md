@@ -1421,8 +1421,8 @@ off and logs one line.
 Other options were looked at the same way and are not held back. The frame
 rate counter costs 68 thousand instructions a field (0.4%, `fps-on`). The
 keyboard overlay and the notice line draw a text panel only while shown. The
-armed control port costs 0.96M more than an idle one (`control-armed`), set
-by a user who is debugging, as are `profile` and `trace`, which run the debug loop and cost 1.7M more (`control-profile`, `control-trace`); a board whose budget is below the base cost is
+armed control port costs 1.0M more than an idle one (`control-armed`), set
+by a user who is debugging, as are `profile` and `trace`, which run the debug loop and cost 1.3M and 1.7M more (`control-profile`, `control-trace`); a board whose budget is below the base cost is
 already short without it. The remote display encodes on another core and
 draws a fixed 640x532 canvas (the 640x512 picture and a 20-row status bar under it) whatever the picture options say.
 

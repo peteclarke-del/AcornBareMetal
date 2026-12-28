@@ -354,22 +354,39 @@ real board's.
 
 The run fails when a scenario's average is more than 2% above the baseline;
 `PERF_MARGIN=5` changes the margin. Two runs of the same scenario agree to
-within about 0.03%, so the margin leaves room for a real regression to show. The
-control scenarios are also judged against `mode7-idle` from the same run, so a
-stale baseline cannot hide their cost: `control-idle` and `control-client`
-within the margin, `control-armed` within 8% and `control-transfer` within 5%.
-`basic4-bp` and `basic4-step` are judged against `basic4-loop`, and the
-`basic4-dense` pair against `basic4-dense`, of the same run, within the same 8%
-as `control-armed`; they measure 6.0% to 6.6%. `control-profile` and
-`control-trace` are judged against `control-client` within 12%: the debug loop
-they run costs the same for both, about a tenth of a field. After a change that
-is meant to make the emulator heavier or lighter, rewrite the baseline with
-`make qemu-perf PERF_UPDATE=1` and commit it with the change.
-`PERF_ARGS='--scenario sound'` runs one scenario; a baseline update then
-replaces only that scenario's entry. Every scenario's configuration sets
-`notice.network = log`: QEMU has no network, so the "network still down" notice
-would otherwise land in a measured window and add about 2% to it. Perf therefore
-does not cover a notice that is on screen.
+within about 0.03%, so the margin leaves room for a real regression to show.
+Pairs are also judged against a reference run of the same build, so a stale
+baseline cannot hide a cost, and by an allowance in instructions per field
+rather than a percentage, so the limit does not move when the picture gets
+cheaper. `PAIR_ALLOWANCE` in `tools/qa/qemu_perf.py` holds each one, set to
+under twice the measured growth:
+
+| Run | Over | Measured | Allowed |
+|---|---|---|---|
+| `control-idle` | `mode7-idle` | 0.3k | 10k |
+| `control-client` | `mode7-idle` | 5k to 11k | 20k |
+| `control-armed` | `mode7-idle` | 1.04M | 1.85M |
+| `control-profile` | `control-client` | 1.29M | 2.3M |
+| `control-trace` | `control-client` | 1.70M | 3.0M |
+| `control-transfer` | `mode7-idle` | 0.28M | 0.5M |
+| `basic4-bp`, `basic4-step` | `basic4-loop` | 0.92M, 0.94M | 1.75M |
+| `basic4-dense-bp`, `-step` | `basic4-dense` | 1.01M, 1.08M | 2.0M |
+| `mode7-bar-on` | `mode7-idle` | 4k | 10k |
+| `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.31M | 0.6M |
+
+The debug loop that `control-armed`, `control-profile` and `control-trace`
+run costs about 1M instructions a field on top of the ordinary loop: the
+profile adds 0.25M for the table update and the trace 0.66M for the
+registers it stores. The estimate puts `control-trace` at 10.6 ms of the 20 ms field on a
+Pi 3B+.
+After a change that is meant to make the emulator heavier or lighter, rewrite
+the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
+change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
+then replaces only that scenario's entry. A full run takes a few minutes.
+Every scenario's configuration sets `notice.network = log`: QEMU has no
+network, so the "network still down" notice would otherwise land in a measured
+window and add about 2% to it. Perf therefore does not cover a notice that is
+on screen.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
 input, SD and screen output. Pi timed mode on real hardware remains the only

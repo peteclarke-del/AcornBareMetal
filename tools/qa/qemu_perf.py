@@ -10,8 +10,9 @@ window. The plugin is tools/qemu-plugins/perfprof.c.
 
 The summary goes to stdout and a JSON report to build/qemu-perf.json. The
 per-scenario averages are compared with test/perf/baseline.json; the run
-fails when one has grown by more than the margin. --update rewrites the
-baseline.
+fails when one has grown by more than the margin, or when a run costs more
+than its allowance (PAIR_ALLOWANCE) over its reference run. --update rewrites
+the baseline.
 
 Usage: tools/qa/qemu_perf.py [--scenario NAME ...] [--margin PERCENT]
                              [--update] [--window FIELDS] [--list]
@@ -200,21 +201,30 @@ CONTROL_PASSWORD = "perf-password"
 CONTROL_SETTINGS = f"control = on\ncontrol_password = {CONTROL_PASSWORD}\n"
 BLOB_SIZE = 256 * 1024
 BASIC_IV_LOOP = "A40AE60AB10BC920F0F6C9CF900C0AAA"
-# Allowed growth over mode7-idle, percent, for the runs that do real work: a
-# breakpoint and a watchpoint armed (the checked run loop), and a card file
-# being read over the network.
-ARMED_MARGIN = 8.0
-TRANSFER_MARGIN = 5.0
-# Allowed growth of a run with the status bar over the same run without it,
-# in percent. Measured growth is 0.07 % idle and 1.6 % while a disc loads;
-# each margin is under twice that, so a doubled cost fails.
-BAR_MARGINS = {"mode7-bar-on": 0.5, "disc-bar-on": 1.0,
-               "disc-bar-activity": 1.0, "control-profile": 12,
-               "control-trace": 12}
-# Runs judged against the same program without the debugger armed.
-ARMED_PAIRS = {"basic4-bp": "basic4-loop", "basic4-step": "basic4-loop",
-               "basic4-dense-bp": "basic4-dense",
-               "basic4-dense-step": "basic4-dense"}
+# What a run may cost over its reference run, in instructions per field. The
+# figures are absolute, so they do not move when the picture gets cheaper:
+# each is the measured growth times under two, so a doubled cost fails.
+PAIR_ALLOWANCE = {
+    # The control port open, and a client logged in and idle.
+    "control-idle": ("mode7-idle", 10_000),
+    "control-client": ("mode7-idle", 20_000),
+    # A breakpoint and a watchpoint armed: the checked run loop.
+    "control-armed": ("mode7-idle", 1_850_000),
+    # The profile counting, and the trace recording, on top of a client.
+    "control-profile": ("control-client", 2_300_000),
+    "control-trace": ("control-client", 3_000_000),
+    # A card file being read over the network.
+    "control-transfer": ("mode7-idle", 500_000),
+    # A line breakpoint or a step over armed in the BASIC statement loop.
+    "basic4-bp": ("basic4-loop", 1_750_000),
+    "basic4-step": ("basic4-loop", 1_750_000),
+    "basic4-dense-bp": ("basic4-dense", 2_000_000),
+    "basic4-dense-step": ("basic4-dense", 2_000_000),
+    # The status bar, idle and while a disc loads.
+    "mode7-bar-on": ("mode7-idle", 10_000),
+    "disc-bar-on": ("disc-load", 600_000),
+    "disc-bar-activity": ("disc-load", 600_000),
+}
 
 SCENARIOS = [
     Scenario("mode7-idle", "Model B at the MODE 7 BASIC prompt", warm=150,
@@ -856,33 +866,15 @@ def main(argv: list[str] | None = None) -> int:
         "assumed_ipc": {n: i for n, _, i in BOARDS},
         "scenarios": results}, indent=2) + "\n")
 
-    # What a connected client costs is judged against the plain idle run of
-    # the same build, so a stale baseline cannot hide it.
-    plain = results.get("mode7-idle")
-    for name, margin in (("control-idle", args.margin),
-                         ("control-client", args.margin),
-                         ("control-armed", ARMED_MARGIN),
-                         ("control-transfer", TRANSFER_MARGIN)):
-        r = results.get(name)
-        if plain and r and r["average"] > plain["average"] * (
-                1 + margin / 100):
+    # Each run is judged against its reference from the same build, so a
+    # stale baseline cannot hide a cost.
+    for name, (ref_name, allowance) in PAIR_ALLOWANCE.items():
+        r, ref = results.get(name), results.get(ref_name)
+        if r and ref and r["average"] > ref["average"] + allowance:
             problems.append(
                 f"{name}: average {r['average']:,} is "
-                f"{(r['average'] / plain['average'] - 1) * 100:.1f}% over "
-                f"mode7-idle {plain['average']:,} (margin {margin:g}%)")
-    for name, plain_name in (*ARMED_PAIRS.items(),
-                             ("control-profile", "control-client"),
-                             ("control-trace", "control-client"),
-                             ("mode7-bar-on", "mode7-idle"),
-                             ("disc-bar-on", "disc-load"),
-                             ("disc-bar-activity", "disc-load")):
-        r, ref = results.get(name), results.get(plain_name)
-        margin = BAR_MARGINS.get(name, ARMED_MARGIN)
-        if r and ref and r["average"] > ref["average"] * (1 + margin / 100):
-            problems.append(
-                f"{name}: average {r['average']:,} is "
-                f"{(r['average'] / ref['average'] - 1) * 100:.1f}% over "
-                f"{plain_name} {ref['average']:,} (margin {margin:g}%)")
+                f"{r['average'] - ref['average']:,} over {ref_name} "
+                f"{ref['average']:,} (allowance {allowance:,})")
     if not args.update:
         for name, r in results.items():
             base = baseline.get(name)
