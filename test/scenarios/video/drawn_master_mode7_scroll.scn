@@ -1,0 +1,23 @@
+# The scrolling MODE 7 text loop on the Master 128. Each field drawn from the
+# frame of the field before matches the same field drawn from nothing, and
+# every text row is a whole row of the field before.
+id: video.master.mode7_scroll_drawn
+tags: video
+model: master128
+requires: master128_system_rom, saa5050_font
+timeout_fields: 3000
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "10 REPEAT"
+  press RETURN
+  type "20 A%=A%+1:PRINT \"LINE \";A%;\" OF A SCROLLING TEXT SCREEN\""
+  press RETURN
+  type "30 UNTIL FALSE"
+  press RETURN
+  type "RUN"
+  press RETURN
+  run_fields 300
+  run_fields_drawn 1500 25

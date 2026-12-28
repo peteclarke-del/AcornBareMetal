@@ -1,0 +1,28 @@
+# The scrolling MODE 129 text loop on the Master 128, in the shadow bank. Each
+# field drawn from the frame of the field before matches the same field drawn
+# from nothing. MOS 3.20 types the new line over the old top row before it
+# moves the start address, so the top row is part typed in some fields; the
+# text row test is left to the other scenarios.
+id: video.master.mode129_scroll_drawn
+tags: video
+model: master128
+requires: master128_system_rom, saa5050_font
+timeout_fields: 4500
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "MODE 129"
+  press RETURN
+  run_until_text ">"
+  type "10 REPEAT"
+  press RETURN
+  type "20 A%=A%+1:PRINT \"LINE \";A%;\" OF A SCROLLING TEXT SCREEN\""
+  press RETURN
+  type "30 UNTIL FALSE"
+  press RETURN
+  type "RUN"
+  press RETURN
+  run_fields 1500
+  run_fields_drawn 600

@@ -1,5 +1,6 @@
 # A scrolling MODE 7 text loop in BASIC. Each field drawn from the frame of
-# the field before matches the same field drawn from nothing.
+# the field before matches the same field drawn from nothing, and every text
+# row is a whole row of the field before.
 id: video.bbc.mode7_scroll_drawn
 tags: video
 model: modelb
@@ -20,4 +21,5 @@ steps:
   press RETURN
   type "RUN"
   press RETURN
-  run_fields_drawn 1500
+  run_fields 300
+  run_fields_drawn 1500 25

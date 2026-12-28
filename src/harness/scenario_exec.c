@@ -477,9 +477,35 @@ static bbc_scenario_exec_result_t step_expect_frame(
     return BBC_SCENARIO_EXEC_PASS;
 }
 
+/* Whether band b of the frame, one of rows equal bands, is a copy of one of
+ * the bands of the picture before it: the same one, or one up to SCROLL_MAX
+ * lines further down. The line was either left alone or scrolled up. */
+#define SCROLL_MAX 8u
+
+static int band_is_scrolled(const bbc_frame_t *now, const bbc_frame_t *then,
+                            unsigned rows, unsigned b)
+{
+    size_t band = (size_t)(now->height / rows) * now->width;
+
+    for (unsigned k = 0; k <= SCROLL_MAX && b + k < rows; k++)
+    {
+        if (memcmp(now->pixels + b * band, then->pixels + (b + k) * band,
+                   band) == 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Run fields one at a time, drawing each into a frame kept between fields,
  * as the display does, and into a fresh frame. The two must match, pixel for
- * pixel, in every field. */
+ * pixel, in every field. With a row count, the picture is also split into
+ * that many text rows, and every row but the last few must be a row of the
+ * picture before, kept or scrolled up: a row part typed when the picture was
+ * drawn fails it. A start address read between its two bytes shows the
+ * picture a few columns out, as the 6845 does, so one field in a hundred may
+ * fail the test. */
 static bbc_scenario_exec_result_t step_run_fields_drawn(
     acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     uint64_t *cycles_used, uint64_t timeout_cycles, char *detail,
@@ -488,6 +514,7 @@ static bbc_scenario_exec_result_t step_run_fields_drawn(
     static bbc_frame_t kept;
     static bbc_frame_t fresh;
     static bbc_frame_t before;
+    unsigned torn = 0;
     uint64_t field = acorn_machine_field_cycles(machine);
 
     if (*cycles_used + step->count * field > timeout_cycles)
@@ -512,6 +539,26 @@ static bbc_scenario_exec_result_t step_run_fields_drawn(
                                index + 1, step->command, n, kept.width,
                                kept.height, fresh.width, fresh.height);
             return BBC_SCENARIO_EXEC_FAIL;
+        }
+        if (step->count2 != 0u && n != 0 && before.width == fresh.width &&
+            fresh.height % step->count2 == 0u)
+        {
+            for (unsigned b = 0; b + SCROLL_MAX < step->count2; b++)
+            {
+                if (!band_is_scrolled(&fresh, &before, step->count2, b))
+                {
+                    if (++torn > step->count / 100u)
+                    {
+                        (void)bbc_snprintf(detail, detail_cap,
+                                           "step %zu (%s): field %lu text "
+                                           "row %u is not a row of the field "
+                                           "before",
+                                           index + 1, step->command, n, b);
+                        return BBC_SCENARIO_EXEC_FAIL;
+                    }
+                    break;
+                }
+            }
         }
         for (unsigned y = 0; y < fresh.height; y++)
         {

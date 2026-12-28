@@ -1,0 +1,31 @@
+# A scrolling MODE 1 text loop in BASIC with interlaced video. Each field drawn from the frame of
+# the field before matches the same field drawn from nothing, and every text
+# row is a whole row of the field before once the screen has wrapped.
+id: video.bbc.mode1_interlace_drawn
+tags: video
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 4500
+profile: slots=15:basic2_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "MODE 1"
+  press RETURN
+  run_until_text ">"
+  type "VDU 23,0,8,3;0;0;0;"
+  press RETURN
+  run_until_text ">"
+  type "10 REPEAT"
+  press RETURN
+  type "20 A%=A%+1:PRINT \"LINE \";A%;\" OF A SCROLLING TEXT SCREEN\""
+  press RETURN
+  type "30 UNTIL FALSE"
+  press RETURN
+  type "RUN"
+  press RETURN
+  run_fields 1500
+  run_fields_drawn 600 32

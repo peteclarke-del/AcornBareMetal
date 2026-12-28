@@ -815,6 +815,12 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
             return -1;
         }
         step->has_count = 1;
+        skip_spaces(&cursor);
+        if (*cursor != '\0' &&
+            take_uint(&cursor, 64u, &step->count2, "text rows", line, err,
+                      errcap) != 0) {
+            return -1;
+        }
         return require_end(cursor, line, err, errcap);
     }
     if (strcmp(command, "run_until_text") == 0) {

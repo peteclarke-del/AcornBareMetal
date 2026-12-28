@@ -1,10 +1,11 @@
 # A scrolling MODE 1 text loop in BASIC. Each field drawn from the frame of
-# the field before matches the same field drawn from nothing.
+# the field before matches the same field drawn from nothing, and every text
+# row is a whole row of the field before once the screen has wrapped.
 id: video.bbc.mode1_scroll_drawn
 tags: video
 model: modelb
 requires: modelb_mos_rom, basic2_rom
-timeout_fields: 3000
+timeout_fields: 4500
 profile: slots=15:basic2_rom
 run_in: both
 
@@ -23,4 +24,5 @@ steps:
   press RETURN
   type "RUN"
   press RETURN
-  run_fields_drawn 600
+  run_fields 1500
+  run_fields_drawn 600 32
