@@ -51,7 +51,7 @@ def problems(port: int) -> list[list[str]]:
     """The control port's problem list, split into fields."""
     ctl = qemu_ctl.connect(port)
     try:
-        qemu_ctl.expect("login", ctl.login(PASSWORD) == "ok")
+        qemu_ctl.expect("login", qemu_ctl.login(ctl, PASSWORD) == "ok")
         head = ctl.ask("problems")
         if head == "ok":
             return []
