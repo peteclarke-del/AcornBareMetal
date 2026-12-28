@@ -894,8 +894,8 @@ The overclock rows come from measured instruction counts (the MODE 7 prompt cost
 lowers the rate a board holds. The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
 running below its usual clock counts for less. A board the firmware does not
 identify counts as a Zero 2 W. The remote display ignores both options. The
-FPS counter costs 0.4%, the keyboard overlay and notices draw only text while
-shown, and the armed control port costs 6% more than an idle one, so none
+FPS counter costs 2.8%, the keyboard overlay and notices draw only text while
+shown, and the armed control port costs 10% more than an idle one, so none
 of those is held back.
 
 What the tests cover:
