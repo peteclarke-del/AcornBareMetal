@@ -64,6 +64,8 @@ static void video_frame_start(bbc_machine_t *m)
     log->count = 0;
     log->exact = (uint8_t)bbc_crtc_running(&m->video);
     log->model = m->video;
+    memcpy(log->ram, m->base, sizeof(log->ram));
+    memcpy(log->shadow_ram, m->lynne, sizeof(log->shadow_ram));
     m->vlog_start = m->cycles;
 }
 
@@ -2298,6 +2300,13 @@ void bbc_machine_render(const bbc_machine_t *machine, bbc_frame_t *frame)
     /* A frame whose registers changed is drawn from its log; the frame just
      * finished is the one the log holds. */
     log = &machine->vlog[machine->vlog_cur ^ 1u];
+    if (log->exact != 0u)
+    {
+        /* The bytes the picture started with, as its registers are. */
+        state.ram_low = log->ram;
+        state.ram_shadow = log->shadow_ram - 0x3000;
+        state.ram_high = shadow ? state.ram_shadow : state.ram_low;
+    }
     if (log->count != 0u && bbc_video_render_log_cached(log, &state, frame) != 0)
     {
         return;

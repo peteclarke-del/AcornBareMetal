@@ -207,6 +207,52 @@ static void test_render_snapshot(void)
     free(m);
 }
 
+/* A program that scrolls moves the start address and then clears and prints
+ * into the row that was at the top. The picture that was in progress still
+ * shows that row as it was. With a logged register change in the picture too
+ * (the cursor, which MODE 7 text moves for each character) the log is the one
+ * replayed. */
+static void test_scroll_keeps_picture(int logged)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    static const uint8_t mode7[14] = { 63, 40, 51, 0x24, 30, 2, 25, 28,
+                                       0x93, 18, 0x72, 0x13, 0x28, 0x00 };
+    static bbc_frame_t a, b;
+    static uint8_t font[BBC_VIDEO_TELETEXT_FONT_SIZE];
+    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    unsigned i;
+
+    for (i = 0; i < sizeof(font); i++)
+    {
+        font[i] = (uint8_t)(((i / 10u) * 7u + i % 10u) & 0x3Fu) | 1u;
+    }
+    CHECK(bbc_machine_set_teletext_font(m, font, sizeof(font)) == 0);
+    bbc_video_ula_write(m, 0x4Bu);
+    for (i = 0; i < 14; i++)
+    {
+        crtc_set(m, i, mode7[i]);
+    }
+    for (i = 0; i < 0x400u; i++)
+    {
+        m->base[0x7C00u + i] = (uint8_t)(0x21u + (i / 40u) * 3u + i % 40u);
+    }
+    bbc_machine_run_field(m);
+    bbc_machine_run_field(m);
+    bbc_machine_render(m, &a);
+
+    video_frame_start(m);
+    memset(m->base + 0x7C00u, 0x20, 40);
+    if (logged)
+    {
+        bbc_video_note(m, BBC_VEV_CRTC, 15, 0x10);
+    }
+    video_frame_start(m);
+    bbc_machine_render(m, &b);
+    CHECK(a.width == b.width && a.height == b.height);
+    CHECK(memcmp(a.pixels, b.pixels, (size_t)a.width * a.height) == 0);
+    free(m);
+}
+
 /* A line of four cycles puts the sync event more lines away than one
  * planning pass steps through; it still happens on the cycle. */
 static void test_sync_far_off(void)
@@ -281,6 +327,8 @@ int main(void)
     test_sync_in_past();
     test_sync_far_off();
     test_render_snapshot();
+    test_scroll_keeps_picture(0);
+    test_scroll_keeps_picture(1);
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);
     if (failures) {

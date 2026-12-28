@@ -235,7 +235,12 @@ The BBC machine keeps a log of video changes for each frame
 state at the frame start, then every write that changed one of them, stamped
 with its CPU cycle offset into the frame. The log of the frame just finished
 and the one in progress swap at each frame start. An unchanged write is not
-logged, and a frame with more than 4096 changes is marked incomplete.
+logged, and a frame with more than 4096 changes is marked incomplete. The log
+also holds a copy of display memory (the main bank, and the shadow bank from
+&3000) as it stood at the frame start, and the picture is drawn from that
+copy: a program that scrolls by moving the start address and then clears and
+prints into the old top row does not change the picture that was in
+progress. Writes to display memory during a picture show in the next one.
 
 Vertical sync comes from a model of the 6845 counters (`bbc_crtc.c`) that
 steps a scan line at a time: R0 sets the line length, R4, R5 and R9 the
