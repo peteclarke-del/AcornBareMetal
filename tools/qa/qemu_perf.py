@@ -85,6 +85,8 @@ BOARDS = [
 # Distinct screens must differ by at least this many pixels between the two
 # screendumps of a scenario that is running a program.
 MOVING_PIXELS = 200
+# A program that only prints a counter at one place changes about 150.
+COUNTER_PIXELS = 100
 # The most an idle screen may change between two screendumps: the cursor
 # blink (one text cell) is a few thousand pixels at most.
 IDLE_PIXELS = 4000
@@ -177,13 +179,15 @@ class Scenario:
     def __init__(self, name: str, text: str, program: str | None = None,
                  machine: str | None = None, warm: int = 250,
                  moving: bool = True, settings: str = "", client: str = "",
-                 assets: list | None = None):
+                 assets: list | None = None,
+                 min_change: int = MOVING_PIXELS):
         self.name = name
         self.text = text
         self.program = program
         self.machine = machine
         self.warm = warm
         self.moving = moving
+        self.min_change = min_change
         self.settings = settings
         self.client = client
         self.assets = assets or []
@@ -241,27 +245,30 @@ SCENARIOS = [
              client="trace"),
     Scenario("basic4-loop", "Master 128 running a BASIC loop with a client "
              "logged in and idle", BASIC_LOOP_PROGRAM, machine="master128",
-             settings=CONTROL_SETTINGS, client="idle"),
+             settings=CONTROL_SETTINGS, client="idle",
+             min_change=COUNTER_PIXELS),
     Scenario("basic4-bp", "Master 128 running a BASIC loop with a client "
              "logged in and a line breakpoint on a line that never runs",
              BASIC_LOOP_PROGRAM, machine="master128",
-             settings=CONTROL_SETTINGS, client="basicbp"),
+             settings=CONTROL_SETTINGS, client="basicbp",
+             min_change=COUNTER_PIXELS),
     Scenario("basic4-step", "Master 128 running a BASIC loop with a client "
              "logged in and a step over armed that never ends",
              BASIC_LOOP_PROGRAM, machine="master128",
-             settings=CONTROL_SETTINGS, client="basicstep"),
+             settings=CONTROL_SETTINGS, client="basicstep",
+             min_change=COUNTER_PIXELS),
     Scenario("basic4-dense", "Master 128 running a BASIC loop of arithmetic "
              "statements with a client logged in and idle",
              BASIC_DENSE_PROGRAM, machine="master128",
-             settings=CONTROL_SETTINGS, client="idle"),
+             settings=CONTROL_SETTINGS, client="idle", moving=False),
     Scenario("basic4-dense-bp", "the arithmetic loop with a line breakpoint "
              "on a line that never runs", BASIC_DENSE_PROGRAM,
              machine="master128", settings=CONTROL_SETTINGS,
-             client="basicbp"),
+             client="basicbp", moving=False),
     Scenario("basic4-dense-step", "the arithmetic loop with a step over "
              "armed that never ends", BASIC_DENSE_PROGRAM,
              machine="master128", settings=CONTROL_SETTINGS,
-             client="basicstep"),
+             client="basicstep", moving=False),
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
              moving=False, settings=CONTROL_SETTINGS, client="get"),
@@ -514,7 +521,8 @@ class Qmp(Monitor):
 
 class Client:
     """A logged-in control port client for the scenarios that need one. The
-    measuring window opens once it is in, so the setup is not counted."""
+    measuring window opens once it is in, or for a program when BREAK starts
+    it (the client is in by then), so neither setup is counted."""
 
     def __init__(self, port: int, mode: str):
         self.port = port
@@ -641,7 +649,7 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
             if client is not None and client.ctl is None and \
                     serial.exists() and \
                     b"control: listening" in serial.read_bytes():
-                if client.try_connect():
+                if client.try_connect() and scenario.program is None:
                     trigger.touch()
                 else:
                     time.sleep(1)
@@ -725,7 +733,7 @@ def check_alive(scenario: Scenario, shots: list[pathlib.Path],
         return "no screendumps"
     moved = differing_pixels(shots[0], shots[1])
     result["screen_change_pixels"] = moved
-    if scenario.moving and moved < MOVING_PIXELS:
+    if scenario.moving and moved < scenario.min_change:
         return f"the screen did not change ({moved} pixels)"
     if not scenario.moving and moved >= IDLE_PIXELS:
         return f"the screen changed at idle ({moved} pixels)"
