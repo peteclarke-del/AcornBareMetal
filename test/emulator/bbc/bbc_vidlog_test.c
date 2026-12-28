@@ -211,15 +211,23 @@ static void test_render_snapshot(void)
  * into the row that was at the top. The picture that was in progress still
  * shows that row as it was. With a logged register change in the picture too
  * (the cursor, which MODE 7 text moves for each character) the log is the one
- * replayed. */
-static void test_scroll_keeps_picture(int logged)
+ * replayed. MODE 7 wraps at &8000 like the others do; MODE 1 is checked in
+ * the main bank and, on the Master, in the shadow bank. */
+static void test_scroll_keeps_picture(bbc_model_t model, int mode7, int logged,
+                                      int shadow)
 {
     static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
-    static const uint8_t mode7[14] = { 63, 40, 51, 0x24, 30, 2, 25, 28,
+    static const uint8_t crtc7[14] = { 63, 40, 51, 0x24, 30, 2, 25, 28,
                                        0x93, 18, 0x72, 0x13, 0x28, 0x00 };
+    static const uint8_t crtc1[14] = { 127, 80, 98, 0x28, 38, 0, 32, 34,
+                                       1, 7, 0x67, 8, 0x06, 0x00 };
     static bbc_frame_t a, b;
     static uint8_t font[BBC_VIDEO_TELETEXT_FONT_SIZE];
-    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    bbc_machine_t *m = run(model, code, sizeof(code));
+    uint8_t *ram;
+    uint16_t top = mode7 ? 0x7C00u : 0x3000u;
+    unsigned len = mode7 ? 0x400u : 0x5000u;
+    unsigned row = mode7 ? 40u : 640u;
     unsigned i;
 
     for (i = 0; i < sizeof(font); i++)
@@ -227,21 +235,31 @@ static void test_scroll_keeps_picture(int logged)
         font[i] = (uint8_t)(((i / 10u) * 7u + i % 10u) & 0x3Fu) | 1u;
     }
     CHECK(bbc_machine_set_teletext_font(m, font, sizeof(font)) == 0);
-    bbc_video_ula_write(m, 0x4Bu);
+    if (shadow)
+    {
+        m->acccon |= 1u;
+    }
+    ram = shadow ? m->lynne - 0x3000 : m->base;
+    bbc_video_ula_write(m, mode7 ? 0x4Bu : 0xD8u);
+    for (i = 0; i < 16; i++)
+    {
+        bbc_video_palette_write(m, (uint8_t)(i << 4 | (i & 7u)));
+    }
     for (i = 0; i < 14; i++)
     {
-        crtc_set(m, i, mode7[i]);
+        crtc_set(m, i, mode7 ? crtc7[i] : crtc1[i]);
     }
-    for (i = 0; i < 0x400u; i++)
+    for (i = 0; i < len; i++)
     {
-        m->base[0x7C00u + i] = (uint8_t)(0x21u + (i / 40u) * 3u + i % 40u);
+        ram[top + i] = mode7 ? (uint8_t)(0x21u + (i / 40u) * 3u + i % 40u)
+                             : (uint8_t)(i * 7u + (i >> 8));
     }
     bbc_machine_run_field(m);
     bbc_machine_run_field(m);
     bbc_machine_render(m, &a);
 
     video_frame_start(m);
-    memset(m->base + 0x7C00u, 0x20, 40);
+    memset(ram + top, mode7 ? 0x20 : 0, row);
     if (logged)
     {
         bbc_video_note(m, BBC_VEV_CRTC, 15, 0x10);
@@ -327,8 +345,12 @@ int main(void)
     test_sync_in_past();
     test_sync_far_off();
     test_render_snapshot();
-    test_scroll_keeps_picture(0);
-    test_scroll_keeps_picture(1);
+    test_scroll_keeps_picture(BBC_MODEL_B, 1, 0, 0);
+    test_scroll_keeps_picture(BBC_MODEL_B, 1, 1, 0);
+    test_scroll_keeps_picture(BBC_MODEL_B, 0, 0, 0);
+    test_scroll_keeps_picture(BBC_MODEL_B, 0, 1, 0);
+    test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 0, 1);
+    test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 1, 1);
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);
     if (failures) {
