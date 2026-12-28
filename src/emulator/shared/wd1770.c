@@ -866,11 +866,6 @@ void wd1770_select(wd1770_t *f, int unit, int side, int mfm, uint64_t now)
     f->mfm = mfm != 0;
 }
 
-int wd1770_nmi(const wd1770_t *f)
-{
-    return f->intrq != 0 || f->drq != 0;
-}
-
 void wd1770_reset(wd1770_t *f)
 {
     wd1770_drive_t drives[WD1770_DRIVES];

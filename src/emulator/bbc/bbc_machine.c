@@ -1274,7 +1274,7 @@ void bbc_adc_finish(bbc_machine_t *m)
     adc_sync_cb1(m);
 }
 
-static void fdc_tick(bbc_machine_t *m)
+static inline __attribute__((always_inline)) void fdc_tick(bbc_machine_t *m)
 {
     int nmi;
 

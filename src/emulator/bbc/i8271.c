@@ -602,11 +602,6 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
     }
 }
 
-int i8271_irq(const i8271_t *fdc)
-{
-    return (fdc->status & ST_INT) != 0u;
-}
-
 void i8271_reset(i8271_t *fdc)
 {
     i8271_drive_t drives[I8271_DRIVES];

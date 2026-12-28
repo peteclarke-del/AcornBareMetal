@@ -74,7 +74,10 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now);
 void i8271_run(i8271_t *fdc, uint64_t now);
 
 /* High while the INT output is asserted; the Model B wires it to NMI. */
-int i8271_irq(const i8271_t *fdc);
+static inline int i8271_irq(const i8271_t *fdc)
+{
+    return (fdc->status & 0x08u) != 0u;
+}
 
 /* Insert an image of one or two sides (two-sided images interleave the
  * sides track by track, as .dsd files do). A short image reads as zeros

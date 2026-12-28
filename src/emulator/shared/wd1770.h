@@ -91,7 +91,10 @@ void wd1770_run(wd1770_t *fdc, uint64_t now);
 void wd1770_select(wd1770_t *fdc, int unit, int side, int mfm, uint64_t now);
 
 /* The Master and B+ OR INTRQ and DRQ onto NMI. */
-int wd1770_nmi(const wd1770_t *fdc);
+static inline int wd1770_nmi(const wd1770_t *fdc)
+{
+    return fdc->intrq != 0 || fdc->drq != 0;
+}
 
 /* Insert an image of one or two sides (two-sided images interleave the
  * sides track by track). A short image reads as zeros past its end and
