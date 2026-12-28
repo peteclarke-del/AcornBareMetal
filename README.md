@@ -46,14 +46,16 @@ Common to all four:
   [user guide](docs/user-guide.md#joysticks).
 - An overclocked 6502 at 2x, 4x or as fast as the board holds, and fast
   forward, set on the Speed page of the menu. Page Down held fast forwards.
-- A VNC remote display over Ethernet or Wi-Fi, with keyboard and the viewer's clipboard typed on Alt+V.
+- A VNC remote display over Ethernet or Wi-Fi, with keyboard and the viewer's
+  clipboard typed on Alt+V.
 - A password-protected control port for debugging, a command line client and a
   VS Code extension with debugger, live screen, BBC BASIC
   support, trace and hardware views.
 - Picture size (4:3, whole numbers, stretch), scanlines, a status bar in the
-  manner of VICE (power, lock, drive, tape, card and joystick lights, each with a legend), a speed and frame rate
-  readout at the top right and a log of notices in the left margin,
-  held back on boards too slow to keep 50 Hz with them.
+  manner of VICE (power, lock, drive, tape, card and joystick lights, each with
+  a legend), a speed and frame rate readout at the top right and a log of
+  notices in the left margin, held back on boards too slow to keep 50 Hz with
+  them.
 - Second processors and 1 MHz bus devices are offered only where the board
   can still make every field; the Expansions page says what was left out.
 - Problems found at start-up (a line of `acorn.ini` not understood, a ROM or
@@ -71,9 +73,7 @@ Common to all four:
   the reason, and the failure is listed by `problems` until a later insert of
   that file works.
 
-## Planned
-
-None of this exists yet.
+## Not built
 
 - The AMX mouse and VideoNuLA.
 - The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors.
@@ -82,7 +82,6 @@ None of this exists yet.
 - Saving tapes to CSW or WAV.
 - The Model A, Master Compact and Atom.
 - Blank discs created from the menu, and named configurations.
-- A "super Electron" beyond anything Acorn made.
 
 ## Quick start
 
@@ -166,8 +165,8 @@ health summary and the kernel's build id. Two clients use it:
 - the VS Code extension in `tools/vscode-debug`: a debugger with breakpoints,
   logpoints, data watchpoints, BBC BASIC line breakpoints, line stepping
   and variables, 6502 stepping, registers, BeebAsm and ld65 symbols and a
-  `launch` that sends a build and runs it, plus a live screen panel, trace and hardware views,
-  machine and disc control, and three examples. It keeps the control password
+  `launch` that sends a build and runs it, plus a live screen panel, trace and
+  hardware views, machine and disc control, and three examples. It keeps the control password
   only in VS Code secret storage or asks for it, never in a launch file.
 
 On the command line `--symbols FILE` (BeebAsm, ld65 or `name = &ADDR` labels)
@@ -176,7 +175,8 @@ prints `<label+N>` in replies; `profile on`, run, `profile get` lists the
 hottest addresses; `basic check FILE` checks a BASIC listing before it is sent.
 
 A development card, built with `make_card.py --control-password-file FILE
---control-firmware` (and optionally `--control-evict-seconds N`), also takes new kernels and a `reboot` over the port;
+--control-firmware` (and optionally `--control-evict-seconds N`), also takes
+new kernels and a `reboot` over the port;
 `tools/pi_test.py` uses that to send a kernel, restart the board and run boot,
 disc, tape, menu, picture and 50 Hz checks on real hardware. The
 protocol is in [docs/control.md](docs/control.md) and the workflow in
@@ -217,7 +217,7 @@ Not built, or not proven:
 - A WAV tape is read inside the machine tick, so a slow card read can cost a
   field while a recording plays.
 - Tapes save to UEF only, and the later second processors are not built (see
-  [Planned](#planned)).
+  [Not built](#not-built)).
 
 ## Building and testing
 
@@ -255,8 +255,12 @@ Every target is described in
 - [Card installer](docs/installer.md).
 - [Architecture](docs/architecture.md): hardware map, chipset models and the
   emulator design, including parts not built yet.
-- [Test harness](docs/test-harness.md), [synthetic fixtures](docs/synthetic-fixtures.md)
-  and [Pi platform checks](docs/pi-phase0.md).
+- [Test harness](docs/test-harness.md),
+  [synthetic fixtures](docs/synthetic-fixtures.md) and
+  [Pi platform checks](docs/pi-platform-checks.md).
+- [CPU accuracy](docs/cpu-accuracy.md), [tape formats](docs/tapes.md),
+  [debugger label files](docs/labels.md) and the
+  [VS Code extension](tools/vscode-debug/README.md).
 - Designs, not built: [hardware design notes](docs/hardware-design-notes.md),
   [AHAL](docs/ahal.md) and the [input bridge protocol](docs/input-bridge-protocol.md).
 - [Third-party notices](docs/third-party.md).
