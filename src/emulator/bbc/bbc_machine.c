@@ -1350,9 +1350,13 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
 }
 
 /* One CPU tick. With hw set the hardware ticks too; clear, only the CPU
- * runs, for the extra ticks of an overclocked cycle. */
+ * runs, for the extra ticks of an overclocked cycle. With sync clear the
+ * IRQ line is taken as left by the previous machine_tick: the caller has
+ * synced it before the first tick and nothing since has changed state
+ * without a machine_tick after it. */
 static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
-                                                          int extras, int hw)
+                                                          int extras, int hw,
+                                                          int sync)
 {
     qe6502_tick_t tick;
     uint8_t data;
@@ -1394,7 +1398,10 @@ static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
     }
     is_fetch = qe6502_is_fetch(tick) != 0u ? 1 : 0;
     m->access_fetch = is_fetch;
-    update_irq(m, extras);
+    if (sync != 0)
+    {
+        update_irq(m, extras);
+    }
 
     if (qe6502_is_jammed(tick) != 0u)
     {
@@ -1977,7 +1984,7 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
             }
             break;
         }
-        step_cpu(m, m->tube != NULL, 1);
+        step_cpu(m, m->tube != NULL, 1, 1);
     }
     bbc_sound_catch_up(m);
     return i;
@@ -1996,7 +2003,7 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
 
     for (i = 0; i < cycles; i++)
     {
-        step_cpu(m, extras, 1);
+        step_cpu(m, extras, 1, 1);
         m->cpu_ticks++;
         for (k = 1; k < ratio; k++)
         {
@@ -2005,7 +2012,7 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
             {
                 break;
             }
-            step_cpu(m, extras, 0);
+            step_cpu(m, extras, 0, 1);
             m->cpu_ticks++;
         }
     }
@@ -2043,16 +2050,18 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     }
     else if (machine->tube != NULL)
     {
+        update_irq(machine, 1);
         for (i = 0; i < cycles; i++)
         {
-            step_cpu(machine, 1, 1);
+            step_cpu(machine, 1, 1, 0);
         }
     }
     else
     {
+        update_irq(machine, 0);
         for (i = 0; i < cycles; i++)
         {
-            step_cpu(machine, 0, 1);
+            step_cpu(machine, 0, 1, 0);
         }
     }
     bbc_sound_catch_up(machine);
