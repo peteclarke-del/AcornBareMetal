@@ -1215,7 +1215,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-UNIT_TESTS += audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig
+UNIT_TESTS += audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
 TAPE_FILE_TEST_BIN := $(BUILD_DIR)/tape-file-test
 audioring: $(AUDIO_RING_TEST_BIN)
@@ -1231,7 +1231,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig
+.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
 bbcmedia: $(BBC_MEDIA_TEST_BIN)
@@ -1269,3 +1269,11 @@ ctlconfig: $(CTL_CONFIG_TEST_BIN)
 $(CTL_CONFIG_TEST_BIN): test/frontend/ctl_config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+
+CTL_IMG_TEST_BIN := $(BUILD_DIR)/ctl-img-test
+ctlimg: $(CTL_IMG_TEST_BIN)
+	$(CTL_IMG_TEST_BIN)
+
+$(CTL_IMG_TEST_BIN): test/frontend/ctl_img_test.c src/emulator/shared/inflate.c $(CTL_CMD_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_img_test.c src/emulator/shared/inflate.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)
