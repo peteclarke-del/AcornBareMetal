@@ -434,6 +434,7 @@ static void rebuild(acorn_debug_t *d)
     memset(d->exec_bits, 0, sizeof d->exec_bits);
     memset(d->read_bits, 0, sizeof d->read_bits);
     memset(d->write_bits, 0, sizeof d->write_bits);
+    d->watching = 0;
     for (int i = 0; i < ACORN_DEBUG_MAX_BREAKPOINTS; i++)
     {
         if (d->bp[i].id != 0 && d->bp[i].enabled != 0)
@@ -449,6 +450,7 @@ static void rebuild(acorn_debug_t *d)
         {
             continue;
         }
+        d->watching = 1;
         if ((w->kind & ACORN_WATCH_READ) != 0)
         {
             set_bits(d->read_bits, w->addr, w->len);

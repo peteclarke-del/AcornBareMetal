@@ -915,19 +915,22 @@ static int debug_loop(elk_machine_t *m, uint64_t end, uint32_t goal,
                 stopped = acorn_debug_at_fetch(d, &ctx);
             }
         }
-        else if (qe6502_is_write(tick) != 0u)
+        else if (d->watching != 0)
         {
-            if (acorn_debug_write_maybe(d, tick.address) != 0)
+            if (qe6502_is_write(tick) != 0u)
+            {
+                if (acorn_debug_write_maybe(d, tick.address) != 0)
+                {
+                    debug_context(m, d->last_fetch_pc, &ctx);
+                    acorn_debug_watch_hit(d, &ctx, tick.address, 1, tick.bus);
+                }
+            }
+            else if (acorn_debug_read_maybe(d, tick.address) != 0)
             {
                 debug_context(m, d->last_fetch_pc, &ctx);
-                acorn_debug_watch_hit(d, &ctx, tick.address, 1, tick.bus);
+                acorn_debug_watch_hit(d, &ctx, tick.address, 0,
+                                      elk_machine_peek_memory(m, tick.address));
             }
-        }
-        else if (acorn_debug_read_maybe(d, tick.address) != 0)
-        {
-            debug_context(m, d->last_fetch_pc, &ctx);
-            acorn_debug_watch_hit(d, &ctx, tick.address, 0,
-                                  elk_machine_peek_memory(m, tick.address));
         }
         if (stopped != 0)
         {

@@ -175,6 +175,7 @@ typedef struct acorn_debug
     uint8_t exec_bits[8192]; /* one bit per address: some breakpoint here */
     uint8_t read_bits[8192];
     uint8_t write_bits[8192];
+    uint8_t watching;        /* some read or write bit is set */
     acorn_breakpoint_t bp[ACORN_DEBUG_MAX_BREAKPOINTS];
     acorn_watchpoint_t watch[ACORN_DEBUG_MAX_WATCHPOINTS];
     acorn_watch_hit_t ring[ACORN_DEBUG_WATCH_RING];
