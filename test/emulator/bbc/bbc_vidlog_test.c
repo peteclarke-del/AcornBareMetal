@@ -273,8 +273,9 @@ static void test_scroll_keeps_picture(bbc_model_t model, int mode7, int logged,
 
 /* A still screen is drawn once. Each field is drawn from a copy of the
  * display memory that alternates with the one before it, and the copies hold
- * the same bytes, so the picture is found unchanged and nothing is redrawn. */
-static void test_still_screen(bbc_model_t model, int mode7)
+ * the same bytes, so the picture is found unchanged and nothing is redrawn.
+ * notes adds a register write that leaves the value as it was. */
+static void test_still_screen(bbc_model_t model, int mode7, int notes)
 {
     static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
     static const uint8_t crtc7[14] = { 63, 40, 51, 0x24, 30, 2, 25, 28,
@@ -323,6 +324,10 @@ static void test_still_screen(bbc_model_t model, int mode7)
     for (i = 0; i < 12; i++)
     {
         bbc_machine_run_field(m);
+        if (notes)
+        {
+            crtc_set(m, 10, mode7 ? crtc7[10] : crtc1[10]);
+        }
         bbc_machine_render(m, &frame);
     }
     CHECK(frame.drawn == drawn);
@@ -432,9 +437,11 @@ int main(void)
     test_scroll_keeps_picture(BBC_MODEL_B, 0, 1, 0);
     test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 0, 1);
     test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 1, 1);
-    test_still_screen(BBC_MODEL_B, 1);
-    test_still_screen(BBC_MODEL_B, 0);
-    test_still_screen(BBC_MODEL_MASTER128, 1);
+    test_still_screen(BBC_MODEL_B, 1, 0);
+    test_still_screen(BBC_MODEL_B, 1, 1);
+    test_still_screen(BBC_MODEL_B, 0, 0);
+    test_still_screen(BBC_MODEL_B, 0, 1);
+    test_still_screen(BBC_MODEL_MASTER128, 1, 0);
     test_window();
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);

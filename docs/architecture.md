@@ -302,11 +302,10 @@ copy of the header and picture leaves them out.
 A render whose inputs match the last one draws nothing. The inputs are the
 CRTC registers R0 to R15, the ULA control and palette, the screen size latch,
 whether the high half of memory is the shadow bank, the cursor blink phase in
-use, the teletext flash phase when the screen holds a flash code, the font,
-and a copy of the display
-bytes the picture reads (the whole 1 KB for teletext). Where the bytes live
-is not part of it: a picture is drawn from the copy its log holds, and two
-logs alternate. `bbc_frame_t.drawn` counts the pictures drawn rather than
+use, the teletext flash phase when the screen holds a flash code, the font, and a
+copy of the display bytes the picture reads (the whole 1 KB for teletext).
+Where the bytes live is not part of it: a picture is drawn from the copy its
+log holds, and two logs alternate. `bbc_frame_t.drawn` counts the pictures drawn rather than
 found unchanged; a still screen leaves it alone. A logged picture is
 compared the same way when its events are all palette writes: the events and
 the counter snapshot join the key, and the window covers both the CRTC start
@@ -317,7 +316,7 @@ codes it was drawn from, whether it is the lower half of a double height pair,
 the flash phase when it holds a flash code, and the cursor column and blink
 phase when the cursor is on it. A row that matches is not drawn again and its
 lines are not stamped; a row that is drawn is stamped only where its pixels
-differ. Any change to the registers, ULA, memory views or font draws every
+differ. Any change to the registers, ULA, shadow flag or font draws every
 row.
 
 A bitmap row expands each display byte through a 256 entry table of

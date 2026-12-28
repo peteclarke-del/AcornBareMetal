@@ -971,6 +971,7 @@ static int make_key(const bbc_video_state_t *s, const bbc_vidlog_t *log,
     memcpy(k->palette, s->ula_palette, sizeof(k->palette));
     k->ula_control = s->ula_control;
     k->screen_size_bits = s->screen_size_bits;
+    /* ram_high equals ram_low unless the shadow bank is selected. */
     k->split = s->ram_high != s->ram_low;
     if (log != NULL) {
         if (tele || log->count > BBC_VIDEO_KEY_EVENTS) {
