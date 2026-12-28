@@ -26,6 +26,13 @@ class MergeTests(unittest.TestCase):
         self.assertEqual((rows[0]["lines"], rows[0]["hit"]), (2, 2))
         self.assertEqual((rows[0]["branches"], rows[0]["taken"]), (2, 2))
 
+    def test_differing_branch_counts_are_not_merged(self):
+        files = {}
+        coverage.merge_report(doc("src/a.h", [line(1, 1, (1, 0))]), files)
+        coverage.merge_report(doc("src/a.h", [line(1, 1, (0, 0, 1))]), files)
+        row = coverage.summarise(files)[0]
+        self.assertEqual((row["branches"], row["taken"]), (5, 2))
+
     def test_sorted_worst_first_with_total(self):
         files = {}
         coverage.merge_report(doc("src/good.c", [line(1, 1), line(2, 1)]), files)

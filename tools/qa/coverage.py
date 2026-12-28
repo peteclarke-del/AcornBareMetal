@@ -34,8 +34,11 @@ def merge_report(report: dict, files: dict) -> None:
         for line in entry.get("lines", []):
             number = line["line_number"]
             slot["lines"][number] = slot["lines"].get(number, 0) + line["count"]
+            # A line with a different branch count in another binary (inline
+            # code under #ifdef) is kept apart rather than mis-merged.
+            width = len(line.get("branches", []))
             for index, branch in enumerate(line.get("branches", [])):
-                key = (number, index)
+                key = (number, width, index)
                 slot["branches"][key] = (slot["branches"].get(key, False)
                                          or branch["count"] > 0)
 
