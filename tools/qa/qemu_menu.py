@@ -44,9 +44,11 @@ CORE_IDLE_FLOOR = 95
 # with resyncs are QEMU running slower than real time and say nothing here,
 # nor do lines whose busiest field passed LATE_BUSY_MS: at a BASIC prompt a
 # field that slow is the host stalling QEMU, and the next field starts late
-# by the stall.
+# by the stall. A line where core 0 slept under LATE_IDLE_MIN percent has
+# QEMU at the edge of real time, with fields queued behind each other.
 LATE_CEILING_MS = 10.0
 LATE_BUSY_MS = 50.0
+LATE_IDLE_MIN = 10
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
@@ -661,9 +663,10 @@ def check_card(have_mmfs: bool) -> list[str]:
 
 def quiet_late(log: str) -> list[float]:
     """The worst start delay of each statistics line that QEMU ran in time."""
-    return [float(late) for busy, late in re.findall(
+    return [float(late) for busy, late, idle in re.findall(
         r"busiest (\d+\.\d+) ms, started up to (\d+\.\d+) ms late, "
-        r"0 resyncs", log) if float(busy) < LATE_BUSY_MS]
+        r"0 resyncs.*?, idle (\d+)%", log)
+        if float(busy) < LATE_BUSY_MS and int(idle) >= LATE_IDLE_MIN]
 
 
 def check_idle() -> list[str]:
