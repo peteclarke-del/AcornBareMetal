@@ -37,7 +37,8 @@ Usage:
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
-      [--control-password-file FILE [--control-firmware]]
+      [--control-password-file FILE [--control-firmware]
+       [--control-evict-seconds N]]
       [--wifi-ssid NAME --wifi-country CC
        (--wifi-pass PASSPHRASE | --wifi-pass-file FILE) --wifi-firmware DIR]
       [--config FILE] [--disc PATH]... [--drive0 PATH] [--drive1 PATH]
@@ -579,6 +580,12 @@ def check_settings(args: argparse.Namespace) -> None:
                             "characters without spaces")
     elif args.control_firmware:
         raise CardError("--control-firmware needs --control-password-file")
+    if args.control_evict_seconds is not None:
+        if args.control_password_file is None:
+            raise CardError(
+                "--control-evict-seconds needs --control-password-file")
+        if not 5 <= args.control_evict_seconds <= 3600:
+            raise CardError("--control-evict-seconds must be 5 to 3600")
     if args.net_wait is not None and not 1 <= args.net_wait <= 120:
         raise CardError("--net-wait must be 1 to 120 seconds")
     check_fan(args)
@@ -810,6 +817,9 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"control_password = {args.control_password}")
         if args.control_firmware:
             lines.append("control_firmware = on")
+        if args.control_evict_seconds not in (None, 30):
+            lines.append(
+                f"control_evict_seconds = {args.control_evict_seconds}")
     if args.mmb:
         # The sections follow the global keys.
         lines += make_sd.mmb_sections(set(roms or {}))
@@ -1255,6 +1265,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--control-firmware", action="store_true",
                    help="let the control port replace the kernels and boot "
                    "files and restart the board, for a development card")
+    p.add_argument("--control-evict-seconds", type=int, metavar="N",
+                   help="with all four control slots held, a new client may "
+                   "make a connection quiet this long leave (5 to 3600, "
+                   "default 30)")
     p.add_argument("--fan-pin", type=int, metavar="GPIO",
                    help="switch a cooling fan with this GPIO pin (BCM "
                    "number; 14 is the official Pi 4 case fan and turns the "

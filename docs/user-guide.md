@@ -70,7 +70,9 @@ the run says why.
 `--status-bar off|on|activity` writes the `statusbar` key; without it the key
 is left out and the bar is on, where the board can hold 50 Hz with it. `--control-password-file FILE` switches the
 control port on from the start, and `--control-firmware` makes a development
-card (see [docs/development.md](development.md)).
+card (see [docs/development.md](development.md)). `--control-evict-seconds N`
+sets how long a connection must be quiet before a new client may make it
+leave when all four slots are held (5 to 3600, default 30).
 
 `config.txt` sets `temp_soft_limit=70` for the 3B+, which the firmware would
 otherwise hold at 1.2 GHz from 60 C, and `cmdline.txt` sets `socmaxtemp=78`,
@@ -959,6 +961,7 @@ ROMs and options. Switches take `on` or `off`.
 | `control_password` | 8 to 32 characters | none | Required unless `control_open` is on. |
 | `control_open` | switch | off | Accept control clients without a password. |
 | `control_firmware` | switch | off | Let clients replace kernels and boot files and restart the board. |
+| `control_evict_seconds` | 5 to 3600 | 30 | How long a connection must be quiet before a new client may make it leave when all four slots are held. Read at start-up. |
 
 Notice kinds are `viewer`, `control`, `disc`, `card`, `network`, `menu`,
 `timing`, `input`, `machine` and `error`. Viewer, control, disc and network

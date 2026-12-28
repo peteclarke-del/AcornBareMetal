@@ -363,6 +363,32 @@ class Config(unittest.TestCase):
             "control = on",
             make_card.generate_config(self.args(), {}).splitlines())
 
+    def test_control_evict_seconds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = pathlib.Path(tmp) / "pw"
+            secret.write_text("longenough\n", encoding="utf-8")
+            pw = ("--control-password-file", str(secret))
+
+            def lines(*extra):
+                args = self.args(*pw, *extra)
+                make_card.check_settings(args)
+                return make_card.generate_config(args, {}).splitlines()
+
+            self.assertIn("control_evict_seconds = 90",
+                          lines("--control-evict-seconds", "90"))
+            self.assertIn("control_evict_seconds = 5",
+                          lines("--control-evict-seconds", "5"))
+            self.assertNotIn("control_evict_seconds = 30",
+                             lines("--control-evict-seconds", "30"))
+            self.assertFalse([x for x in lines()
+                              if x.startswith("control_evict_seconds")])
+            for bad in ("4", "3601", "0", "-1"):
+                with self.assertRaises(make_card.CardError, msg=bad):
+                    lines("--control-evict-seconds", bad)
+        with self.assertRaises(make_card.CardError):
+            make_card.check_settings(
+                self.args("--control-evict-seconds", "90"))
+
     def test_net_wait_range(self):
         for bad in ("0", "121"):
             with self.assertRaises(make_card.CardError):

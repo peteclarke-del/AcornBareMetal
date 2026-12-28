@@ -20,6 +20,7 @@ control_password = at-least-8-characters
 | `control_password` | At least 8 characters, stored in clear like the VNC one. |
 | `control_open` | `on` accepts clients with no password. The serial log warns about it. |
 | `control_firmware` | `on` lets clients touch firmware files on the card. |
+| `control_evict_seconds` | Whole seconds, 5 to 3600, default 30. See below. Read at start-up. |
 
 The Display and remote page of the F11 menu has a Control port switch and a
 line saying what the port is doing. Without a password (and without
@@ -39,7 +40,8 @@ command line, 60 seconds without 256 bytes during a `put` or `basic put` (the
 partial file is discarded and the writer is released), and 10 minutes between
 commands. A client with events on or a `wait` parked is not dropped for
 silence, but with all four slots held a new connection makes the one that
-has been quiet longest (over 30 seconds, not mid-transfer) leave. A peer that
+has been quiet longest (over `control_evict_seconds`, 30 by default, not
+mid-transfer) leave. A peer that
 stops reading its replies is dropped after 30 seconds. A successful login
 clears the address's failure count only when a password was checked; the
 remote display shares the count.
