@@ -101,7 +101,7 @@ compile (`src/platform_circle`) are absent. At the last run the total was
 88.4% of lines and 68.7% of branches. `phase0.c` (the QEMU bring-up
 program), the scenario runner's own plumbing and the FastSID resampling and
 snapshot code are the least covered; the first needs the board emulator and
-the last is vendored. The target takes about ten
+the last is vendored. The target takes a few
 minutes, so it is not part of `make unit`.
 
 The control port command tests (`test/frontend/ctl_*_test.c`) each build a

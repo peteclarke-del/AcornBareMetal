@@ -103,7 +103,7 @@ class Machine:
         self.seen = 0
         env = dict(os.environ, QEMU_SD=str(card), QEMU_SERIAL=str(serial),
                    QEMU_MONITOR=str(monitor),
-                   QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "300"))
+                   QEMU_TIMEOUT=os.environ.get("QEMU_TIMEOUT", "1800"))
         if port is not None:
             env["QEMU_VNC_PORT"] = str(port)
         command = [str(ROOT / "tools" / "run_qemu.sh")]

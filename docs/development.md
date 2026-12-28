@@ -53,7 +53,7 @@ the Pi image under QEMU and take minutes each; run one at a time.
 | `make tsan` | The Tube own-core, 1 MHz bus and card queue tests, the ones that use threads, under ThreadSanitizer. |
 | `make asan` | Every host unit test under the address and undefined-behaviour sanitizers. |
 | `make fuzz` | A fixed-seed run of the parser fuzzer; `FUZZ_RUNS=N` makes it longer. |
-| `make coverage` | Line and branch coverage of `make unit` and `make scenarios`, per file under `src/`, worst first; the table is also in `build/cov/coverage.txt`. |
+| `make coverage` | Line and branch coverage of `make unit` and `make scenarios`, per file under `src/`, worst first, with a total (88.4% of lines at the last run); the table is also in `build/cov/coverage.txt`. |
 | `make warn` | The project's own sources with the stricter warnings. |
 | `make cpu-tests` | The vendored CPU suites and single-step vectors (part of `make unit`). `make cpu-full` fetches the complete sets first; see [cpu-accuracy.md](cpu-accuracy.md). |
 | `make pi-kernels` | The three kernels, with the compiler warnings on; needs the `aarch64-none-elf` toolchain on `PATH`. |
