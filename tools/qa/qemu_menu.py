@@ -45,7 +45,9 @@ CORE_IDLE_FLOOR = 95
 # nor do lines whose busiest field passed LATE_BUSY_MS: at a BASIC prompt a
 # field that slow is the host stalling QEMU, and the next field starts late
 # by the stall. A line where core 0 slept under LATE_IDLE_MIN percent has
-# QEMU at the edge of real time, with fields queued behind each other.
+# QEMU at the edge of real time: a field over 20 ms leaves the loop behind,
+# it does not sleep until it has caught up, and a backlog under five fields
+# (100 ms) is not a resync, so a line can show 99 ms late with none counted.
 LATE_CEILING_MS = 10.0
 LATE_BUSY_MS = 50.0
 LATE_IDLE_MIN = 10
@@ -545,8 +547,9 @@ def mount_mmb(machine: Machine) -> None:
     open_page(machine, "drives")
     machine.key("backspace")  # back to Storage
     machine.key("down")
-    machine.key("ret")
-    machine.key("ret")
+    machine.key("ret")  # the MMC card page
+    machine.key("ret")  # Attach MMB container: the browser, in DISCS
+    machine.key("ret")  # ".." up to the root
     machine.key("t")
     machine.key("ret")
     machine.key("backspace")
