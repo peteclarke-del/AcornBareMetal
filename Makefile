@@ -1215,7 +1215,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-UNIT_TESTS += audioring tapefile bbcmedia
+UNIT_TESTS += audioring tapefile bbcmedia ctlbasic
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
 TAPE_FILE_TEST_BIN := $(BUILD_DIR)/tape-file-test
 audioring: $(AUDIO_RING_TEST_BIN)
@@ -1231,7 +1231,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile bbcmedia
+.PHONY: audioring tapefile bbcmedia ctlbasic
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
 bbcmedia: $(BBC_MEDIA_TEST_BIN)
@@ -1240,3 +1240,16 @@ bbcmedia: $(BBC_MEDIA_TEST_BIN)
 $(BBC_MEDIA_TEST_BIN): test/emulator/bbc/bbc_media_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/bbc_media_test.c $(filter-out src/emulator/bbc/bbc_machine.c,$(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+
+# Control port command tests share the mock-ops helper in test/support.
+CTL_CMD_SOURCES := src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c \
+	src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/ctl_screen.c src/frontend/ctl_img.c \
+	src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c \
+	src/frontend/dis6502.c src/emulator/shared/acorn_debug.c src/harness/format.c src/frontend/bbc_speed.c
+CTL_BASIC_TEST_BIN := $(BUILD_DIR)/ctl-basic-test
+ctlbasic: $(CTL_BASIC_TEST_BIN)
+	$(CTL_BASIC_TEST_BIN)
+
+$(CTL_BASIC_TEST_BIN): test/frontend/ctl_basic_test.c test/support/ctl_talk.h $(CTL_CMD_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_basic_test.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)

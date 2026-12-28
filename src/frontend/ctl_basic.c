@@ -165,7 +165,8 @@ static int claim(ctl_proto_t *p)
 {
     if (s_owner != NULL && s_owner != p)
     {
-        return ctl_reply_err(p, CTL_E_BUSY, "BASIC buffers in use");
+        ctl_reply_err(p, CTL_E_BUSY, "BASIC buffers in use");
+        return -1;
     }
     s_owner = p;
     return 0;
