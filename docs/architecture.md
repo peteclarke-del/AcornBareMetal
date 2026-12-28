@@ -1163,9 +1163,11 @@ Audio output path:
 
 ### Hot path
 
-An idle BBC spends about 10M AArch64 instructions per 50 Hz field, three
-quarters of it inside `bbc_machine_run_cycles`: the CPU step, the device ticks
-and the IRQ line, once per CPU cycle. The CPU core itself is a few percent.
+An idle BBC spends about 8M AArch64 instructions per 50 Hz field, three
+quarters of it inside `bbc_machine_run_cycles` (74%, then `mem_read_b` 7.5%,
+the dispatcher 2%): the CPU step, the device ticks and the IRQ line, once per
+CPU cycle. The CPU core itself is a few percent. The Electron spends 45% in
+`elk_machine_run_field` and 32% in `draw_to`.
 `make qemu-perf PERF_ARGS='--lines 20'` ranks the source lines, and the changes
 are chosen from that list. Each keeps every trace, golden and scenario
 bit-identical.
