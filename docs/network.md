@@ -204,8 +204,8 @@ nothing to a boot when it is off.
 
 The Pi has no battery clock, so the Master 128's clock starts at 2000-01-01
 unless something sets it. Once the network holds an address, a task sends one
-standard SNTP query (UDP port 123, 48 bytes, carrying no data about the
-machine) to `ntp_server` (`pool.ntp.org` by default; a name or an address,
+standard SNTP query (UDP port 123, 48 bytes, the transmit field holds a
+scrambled counter, nothing about the machine) to `ntp_server` (`pool.ntp.org` by default; a name or an address,
 with `:port` for a server on another port). It sets the board clock from the
 reply and, the first time, corrects the running Master's clock between fields;
 later replies, once an hour, adjust only the board clock so a program never

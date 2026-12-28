@@ -26,9 +26,13 @@ extern "C" {
 #define TRIES 3u
 #define REPLY_WAIT_MS 1000u
 #define POLL_MS 50u
+#define MAX_PORT 65535u
 #define RETRY_S 300u   /* after a failure */
 #define REFRESH_S 3600u /* after a success */
 
+/* The task, the live loop and the control session all run on one core and
+ * switch only at yields, so the settings below need no lock. The clock state
+ * is atomic because the menu and control port read it between those points. */
 static bbc_clock_state_t s_clock;
 static bbc_clock_tz_t s_tz;
 static bbc_ntp_t s_mode = BBC_NTP_AUTO;
@@ -81,7 +85,8 @@ public:
                 pause_s(REFRESH_S);
                 continue;
             }
-            if (++failures == 1) {
+            /* A failed refresh after a good sync leaves a correct clock. */
+            if (++failures == 1 && bbc_clock_source(&s_clock) != BBC_CLOCK_NETWORK) {
                 failed(why);
             }
             pause_s(RETRY_S);
@@ -115,8 +120,12 @@ private:
         if (colon != nullptr) {
             *colon = '\0';
             port = 0;
-            for (const char *p = colon + 1; *p != '\0'; p++) {
+            for (const char *p = colon + 1; *p >= '0' && *p <= '9' && port <= MAX_PORT; p++) {
                 port = port * 10u + (unsigned)(*p - '0');
+            }
+            if (port == 0 || port > MAX_PORT) {
+                bbc_snprintf(why, cap, "bad port for %s", host);
+                return 0;
             }
         }
         if (bbc_config_parse_ip(host, quad) == 0) {
@@ -135,7 +144,14 @@ private:
             bbc_snprintf(why, cap, "cannot reach %s", host);
             return 0;
         }
-        const uint64_t marker = bbc_circle_now_ns() | 1u;
+        /* Matches the reply to the query; scrambled so the server learns
+         * nothing about the uptime. */
+        uint64_t marker = bbc_circle_now_ns() + 0x9e3779b97f4a7c15ull;
+
+        marker = (marker ^ (marker >> 30)) * 0xbf58476d1ce4e5b9ull;
+        marker = (marker ^ (marker >> 27)) * 0x94d049bb133111ebull;
+        marker ^= marker >> 31;
+        marker |= 1u;
         uint8_t query[BBC_SNTP_PACKET], reply[BBC_SNTP_PACKET + 32];
 
         bbc_sntp_query(query, marker);
@@ -144,7 +160,9 @@ private:
                 bbc_snprintf(why, cap, "send to %s failed", host);
                 return 0;
             }
-            for (unsigned waited = 0; waited < REPLY_WAIT_MS; waited += POLL_MS) {
+            const uint64_t give_up = bbc_circle_now_ns() + (uint64_t)REPLY_WAIT_MS * 1000000ull;
+
+            while (bbc_circle_now_ns() < give_up) {
                 int n = socket.Receive(reply, sizeof(reply), MSG_DONTWAIT);
 
                 if (n < 0) {
@@ -164,6 +182,7 @@ private:
                     bbc_snprintf(why, cap, "%s: %s", host, bbc_sntp_result_text(r));
                     return 0;
                 }
+                CScheduler::Get()->Yield();
             }
         }
         bbc_snprintf(why, cap, "no reply from %s", host);
@@ -176,15 +195,15 @@ private:
     static void apply(uint64_t utc)
     {
         char text[80];
-        int first = bbc_clock_source(&s_clock) != BBC_CLOCK_NETWORK;
+        /* Claims the source before the board clock moves, so a hand setting
+         * made while the query was in flight is never overwritten. */
+        int first = bbc_clock_note_network(&s_clock);
 
-        if (bbc_clock_source(&s_clock) == BBC_CLOCK_HAND) {
-            return; /* set by hand while the query was in flight */
+        if (first < 0) {
+            return;
         }
-
         CTimer::Get()->SetTime((unsigned)utc, FALSE);
         if (first) {
-            bbc_clock_note(&s_clock, BBC_CLOCK_NETWORK);
             bbc_clock_mark_pending(&s_clock);
             bbc_circle_notice(BBC_NOTICE_NETWORK, "Clock set from the network");
         }

@@ -69,6 +69,23 @@ static inline void bbc_clock_note(bbc_clock_state_t *c, bbc_clock_source_t src)
     __atomic_store_n(&c->source, (int)src, __ATOMIC_RELEASE);
 }
 
+/* Record the network as the source unless the clock was set by hand.
+ * Returns -1 if set by hand, 1 the first time the network sets it, else 0. */
+static inline int bbc_clock_note_network(bbc_clock_state_t *c)
+{
+    int cur = __atomic_load_n(&c->source, __ATOMIC_RELAXED);
+
+    do
+    {
+        if (cur == BBC_CLOCK_HAND)
+            return -1;
+        if (cur == BBC_CLOCK_NETWORK)
+            return 0;
+    } while (!__atomic_compare_exchange_n(&c->source, &cur, (int)BBC_CLOCK_NETWORK, 0, __ATOMIC_RELEASE,
+                                          __ATOMIC_RELAXED));
+    return 1;
+}
+
 static inline void bbc_clock_mark_pending(bbc_clock_state_t *c)
 {
     __atomic_store_n(&c->pending, 1, __ATOMIC_RELEASE);

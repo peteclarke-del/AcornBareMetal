@@ -141,8 +141,19 @@ static void test_utc(void)
     CHECK(bbc_clock_utc(100, &fixed) == 18100);
 }
 
+static void test_note_network(void)
+{
+    bbc_clock_state_t c = {0, 0};
+
+    CHECK(bbc_clock_note_network(&c) == 1 && bbc_clock_source(&c) == BBC_CLOCK_NETWORK);
+    CHECK(bbc_clock_note_network(&c) == 0);
+    bbc_clock_note(&c, BBC_CLOCK_HAND);
+    CHECK(bbc_clock_note_network(&c) == -1 && bbc_clock_source(&c) == BBC_CLOCK_HAND);
+}
+
 int main(void)
 {
+    test_note_network();
     test_known();
     test_round_trip();
     test_rejects();
