@@ -1056,7 +1056,7 @@ qemu-vnc:
 	python3 tools/qa/qemu_vnc.py $(QEMU_FLAGS)
 
 # Boots with the network link down and checks the wait for the network, the
-# watchdog and the recovery.
+# watchdog and the recovery, then the clock set from a canned SNTP server.
 qemu-net:
 	test -f build/circle-qemu/lib/libcircle.a || tools/build_circle.sh qemu
 	tools/build_pi_phase0.sh build/circle-qemu

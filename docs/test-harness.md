@@ -260,7 +260,12 @@ and gets no DHCP answer. Three boots: a wait of 15 s that times out and then
 recovers when the link returns (the serial log must show the wait, the
 timeout notice, the machine starting, the DHCP restart, the up lines and a
 VNC login); a wait of 40 s that ends with the network up when the link returns
-after 6 s; and no wait at all. QEMU's `usb-net` does not report carrier to the
+after 6 s; and no wait at all. Two more boots run a Master 128 with the control
+port on and `ntp_server` pointing at a canned SNTP server on the host (guest
+address 10.0.2.2, a port above 1023): `rtc` must report the server's date, the
+`timezone` offset and `source=network`, and `rtc set` must change it to
+`hand`; with nothing listening the log must show the failure and `rtc` the
+default date with `source=default`. QEMU's `usb-net` does not report carrier to the
 guest, so the PHY polling and the Pi 4 link handling in the Circle patch are
 not exercised; only a Pi 4 can confirm them.
 

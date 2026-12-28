@@ -58,7 +58,7 @@ the Pi image under QEMU and take minutes each; run one at a time.
 | `make pi-kernels` | The three kernels, with the compiler warnings on; needs the `aarch64-none-elf` toolchain on `PATH`. |
 | `make qemu-menu` | The menu, driven by keys, in the Pi image under QEMU. |
 | `make qemu-vnc` | A VNC login, typing, pasting and the menu. |
-| `make qemu-net` | A boot with the network down, the wait and the recovery. |
+| `make qemu-net` | A boot with the network down, the wait and the recovery, and the clock set from a canned SNTP server. |
 | `make qemu-ctl` | The control port, the command line client and the VS Code adapter. |
 | `make qemu-firstrun` | A card with no ROMs and a card with a bad `acorn.ini`: the start-up problem report. |
 | `make qemu-perf` | Instructions per field in fixed scenarios against `test/perf/baseline.json`. |
