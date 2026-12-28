@@ -33,7 +33,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_notice.c \
 	src/frontend/bbc_problems.c \
 	src/frontend/bbc_report.c \
-	src/frontend/bbc_board.c src/frontend/bbc_compat.c \
+	src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c \
 	src/frontend/bbc_host.c \
 	src/frontend/bbc_addon.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_boot.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
@@ -202,7 +202,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -1186,6 +1186,15 @@ asan:
 	$(MAKE) -k $(UNIT_TESTS) BUILD_DIR=build/asan \
 	  CFLAGS='-std=c17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined' \
 	  LDFLAGS='-fsanitize=address,undefined -lm'
+
+# Line and branch coverage of the unit tests and the scenarios, per source file
+# under src/, worst first. Built without LTO or optimisation in build/cov; the
+# report is also written to build/cov/coverage.txt.
+coverage:
+	find build/cov -name '*.gcda' -delete 2>/dev/null || true
+	$(MAKE) unit scenarios BUILD_DIR=build/cov \
+	  CFLAGS='-std=c17 -O0 -g --coverage' LDFLAGS='--coverage -lm'
+	python3 tools/qa/coverage.py --dir build/cov
 
 # A fixed-seed run of the parser fuzzer; pass FUZZ_RUNS=N for a longer one.
 FUZZ_RUNS ?= 20000

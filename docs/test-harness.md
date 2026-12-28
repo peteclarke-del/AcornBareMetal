@@ -89,6 +89,19 @@ complete Harte, Z80 and 8088 sets, fetched); see `docs/cpu-accuracy.md`.
 against `build/rfb-host-server` and the control client against
 `build/ctl-host-server`, host builds of the same servers.
 
+`make coverage` builds the unit tests and the scenario runner with gcov
+counters, without optimisation or LTO, in `build/cov`, runs `make unit` and
+`make scenarios` against them and prints one row per file under `src/`: lines
+and branches hit, as counts and percentages, worst line coverage first, then a
+total (`tools/qa/coverage.py`; plain `gcov`, nothing else to install). Each
+unit test links the sources it needs into its own binary, so the report merges
+them: a line or branch counts if any binary reached it. Scenarios that need
+ROMs count only when the asset index has them. Files the host build does not
+compile (`src/platform_circle`) are absent. At the last run the total was
+83.1% of lines and 64.5% of branches; the Tube cores, `phase0.c` and the
+control port file helpers are the least covered. The target takes about ten
+minutes, so it is not part of `make unit`.
+
 Three more targets guard the code's own hygiene. `make warn` compiles every
 project source (not `src/cpu` or `src/audio`) with `-Wshadow -Wconversion
 -Wsign-conversion -Werror` on top of the usual warnings; the tests are not
