@@ -1,7 +1,8 @@
 # Contributing
 
-The aim is a BBC Master that behaves like the real machine at full speed on a
-Raspberry Pi 3B+. Accuracy comes first; speed is earned by measurement.
+The aim is an accurate BBC Micro, Master or Electron that holds a real 50 Hz
+field on the Raspberry Pi boards it supports. Accuracy comes first; speed is
+earned by measurement.
 
 ## Before starting
 
@@ -34,7 +35,7 @@ Never commit ROM images, disc images, tape images or MMC containers. The
 Run before submitting:
 
 ```sh
-make phase0 smoke test-qa scenarios
+make unit phase0 smoke test-qa scenarios
 ```
 
 Without the private asset pack, scenarios that need ROMs report `NOT RUN`.

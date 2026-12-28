@@ -9,7 +9,7 @@ relies on.
 
 ## Verification
 
-- [ ] `make phase0 smoke test-qa scenarios` passes.
+- [ ] `make unit phase0 smoke test-qa scenarios` passes.
 - [ ] New or changed device behaviour has a scenario or unit test.
 - [ ] No ROM, disc, tape or MMC image has been added.
 - [ ] The portable core has no new platform dependency or hot-path allocation.

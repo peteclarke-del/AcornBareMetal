@@ -1,13 +1,13 @@
 # Support
 
 Search the README, the documents in `docs/` and existing issues before opening
-a report. Include the commit, the Pi model or host system, the emulated model
-(Master 128, Turbo or 512), the ROMs fitted and their slots, and the exact
+a report. Include the commit, the Pi model or host system, the emulated machine
+(Model B, B+ 64K, Master 128 or Electron), the ROMs fitted and their slots, and the exact
 steps.
 
 For a host test failure, attach the JSON report from `build/` with private
-paths removed. For a Pi problem, attach the report file the Pi image writes to
-the SD card.
+paths removed. For a Pi problem, attach `ACORN.LOG` from the root of the
+SD card.
 
 Do not upload ROM images, disc images or other copyrighted software. Name the
 ROM and version instead, or give its SHA-256 hash.
