@@ -228,6 +228,23 @@ void ctl_basic_pump(ctl_proto_t *p);
  * one line per file restored. */
 typedef void (*ctl_recover_log_t)(const char *line);
 void ctl_recover_old(const ctl_card_ops_t *card, void *user, ctl_recover_log_t log);
+
+/* The file operations a swap needs. Both return 0 on success, no_file when
+ * the name does not exist, or another status that ctl_swap_in returns. */
+typedef struct
+{
+    int (*unlink)(void *user, const char *path);
+    int (*rename)(void *user, const char *from, const char *to);
+    int no_file;
+} ctl_swap_ops_t;
+
+/* Puts temp in place of final without a moment when neither exists: the old
+ * file is renamed to final.putold, temp is renamed over it, then the old file
+ * goes. A failed second step puts the old file back. Boot recovery
+ * (ctl_recover_old) finishes the job after a power cut. Returns 0 or the
+ * status of the step that failed. */
+int ctl_swap_in(const ctl_swap_ops_t *ops, void *user, const char *temp,
+                const char *final);
 size_t ctl_basic_put_data(ctl_proto_t *p, const uint8_t *data, size_t len);
 void ctl_basic_abort(ctl_proto_t *p);
 

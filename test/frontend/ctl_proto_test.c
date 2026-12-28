@@ -1406,6 +1406,59 @@ static int fs_rename(void *user, const char *from, const char *to)
     return 0;
 }
 
+/* The swap's call order: at no point are both the old and the new file
+ * absent, and a failed second step puts the old file back. */
+static char swap_log[256];
+static int swap_fail_on; /* 1-based call that fails, 0 for none */
+static int swap_calls;
+static int swap_exists; /* the file being replaced is there */
+
+static int swap_step(const char *what, const char *a, const char *b, int missing)
+{
+    size_t n = strlen(swap_log);
+
+    snprintf(swap_log + n, sizeof swap_log - n, "%s %s %s;", what, a, b);
+    swap_calls++;
+    if (swap_calls == swap_fail_on)
+        return 9;
+    return missing ? 4 : 0;
+}
+
+static int swap_unlink(void *user, const char *path)
+{
+    (void)user;
+    return swap_step("rm", path, "", 0);
+}
+
+static int swap_rename(void *user, const char *from, const char *to)
+{
+    (void)user;
+    return swap_step("mv", from, to, !swap_exists && strcmp(from, "f") == 0);
+}
+
+static int run_swap(int exists, int fail_on)
+{
+    static const ctl_swap_ops_t ops = {swap_unlink, swap_rename, 4};
+
+    swap_log[0] = '\0';
+    swap_calls = 0;
+    swap_exists = exists;
+    swap_fail_on = fail_on;
+    return ctl_swap_in(&ops, NULL, "t", "f");
+}
+
+static void test_swap(void)
+{
+    CHECK(run_swap(1, 0) == 0);
+    CHECK(strcmp(swap_log, "rm f.putold ;mv f f.putold;mv t f;rm f.putold ;") == 0);
+    CHECK(run_swap(0, 0) == 0);
+    CHECK(strcmp(swap_log, "rm f.putold ;mv f f.putold;mv t f;") == 0);
+    CHECK(run_swap(1, 3) == 9);
+    CHECK(strcmp(swap_log, "rm f.putold ;mv f f.putold;mv t f;mv f.putold f;") == 0);
+    CHECK(run_swap(1, 2) == 9);
+    CHECK(strcmp(swap_log, "rm f.putold ;mv f f.putold;") == 0);
+}
+
 static void test_recover(void)
 {
     ctl_card_ops_t card;
@@ -1515,6 +1568,7 @@ int main(void)
     test_conditions();
     test_menu();
     test_recover();
+    test_swap();
     test_card_commands();
     test_stalled();
     if (failures != 0)

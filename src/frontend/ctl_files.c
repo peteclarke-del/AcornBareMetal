@@ -717,3 +717,27 @@ void ctl_recover_old(const ctl_card_ops_t *card, void *user, ctl_recover_log_t l
         card->rename != NULL && card->remove != NULL)
         recover_dir(card, user, "", 0, log);
 }
+
+int ctl_swap_in(const ctl_swap_ops_t *ops, void *user, const char *temp,
+                const char *final)
+{
+    char old[CTL_PATH_MAX + 16];
+    int aside;
+    int r;
+
+    bbc_snprintf(old, sizeof old, "%s" CTL_PUT_OLD_SUFFIX, final);
+    (void)ops->unlink(user, old);
+    aside = ops->rename(user, final, old);
+    if (aside != 0 && aside != ops->no_file)
+        return aside;
+    r = ops->rename(user, temp, final);
+    if (r != 0)
+    {
+        if (aside == 0)
+            (void)ops->rename(user, old, final);
+        return r;
+    }
+    if (aside == 0)
+        (void)ops->unlink(user, old);
+    return 0;
+}

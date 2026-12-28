@@ -2,6 +2,7 @@
 #include "format.h"
 extern "C" {
 #include "ctl_path.h"
+#include "ctl_proto.h"
 }
 
 #include <fatfs/ff.h>
@@ -206,32 +207,26 @@ extern "C" int bbc_circle_write_file(const char *path, const char *text,
     return 0;
 }
 
-/* Puts temp in place of final. The old file is renamed aside, not deleted, so
- * a power cut leaves the old file, the new one, or the old one under its
- * .putold name; boot recovery restores that. */
+static int fat_unlink(void *, const char *path)
+{
+    return (int)f_unlink(path);
+}
+
+static int fat_rename(void *, const char *from, const char *to)
+{
+    return (int)f_rename(from, to);
+}
+
+static const ctl_swap_ops_t s_swap_ops = {fat_unlink, fat_rename, (int)FR_NO_FILE};
+
+/* Puts temp in place of final (see ctl_swap_in). */
 static int swap_in(const char *temp, const char *final)
 {
-    char old[BBC_CIRCLE_PATH_MAX + 12];
-    FRESULT aside;
-    FRESULT r;
+    int r = ctl_swap_in(&s_swap_ops, nullptr, temp, final);
 
-    bbc_snprintf(old, sizeof(old), "%s" CTL_PUT_OLD_SUFFIX, final);
-    (void)f_unlink(old);
-    aside = f_rename(final, old);
-    if (aside != FR_OK && aside != FR_NO_FILE) {
-        card_fail(aside);
+    if (r != 0) {
+        card_fail((FRESULT)r);
         return -1;
-    }
-    r = f_rename(temp, final);
-    if (r != FR_OK) {
-        card_fail(r);
-        if (aside == FR_OK) {
-            (void)f_rename(old, final);
-        }
-        return -1;
-    }
-    if (aside == FR_OK) {
-        (void)f_unlink(old);
     }
     return 0;
 }
