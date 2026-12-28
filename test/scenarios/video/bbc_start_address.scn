@@ -5,6 +5,8 @@
 # the last row shows the first row of memory again after the screen wrap.
 # The picture that holds the write still shows the old start: the first
 # hash is the original stripes, white first, and the second the swapped ones.
+# The first leaves out the last rows: the picture is drawn from the memory it
+# started with, and the OS is still filling the end of the screen then.
 id: video.bbc.start_address
 tags: video, bbc, synthetic, crtc
 model: modelb
@@ -15,6 +17,6 @@ run_in: both
 steps:
   reset cold
   run_fields 5
-  expect_frame region=0,0,640,256 hash=4e11b0706b9a3f6d
+  expect_frame region=0,0,640,240 hash=14d77b9c0936265d
   run_fields 15
   expect_frame region=0,0,640,256 hash=cb17828a679a3f6d
