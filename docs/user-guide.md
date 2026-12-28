@@ -132,7 +132,7 @@ off until then. To keep the serial log, move
 the wire to another allowed pin.
 
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
-options (`--remote-password`, `--remote-password-file`, `--hostname`, `--ip` and so on) or the Wi-Fi
+options (`--remote-password`, `--remote-password-file`, `--hostname`, `--ip`, `--ntp`, `--ntp-server`, `--timezone` and so on) or the Wi-Fi
 options (`--wifi-ssid`, `--wifi-pass`, `--wifi-pass-file`, `--wifi-country`)
 given, the
 writer asks which machine the card starts (only machines whose ROMs are

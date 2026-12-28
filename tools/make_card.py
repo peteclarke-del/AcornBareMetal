@@ -37,6 +37,7 @@ Usage:
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
+      [--ntp on|off] [--ntp-server NAME[:PORT]] [--timezone=MINUTES|uk]
       [--control-password-file FILE [--control-firmware]
        [--control-evict-seconds N]]
       [--wifi-ssid NAME --wifi-country CC
@@ -547,6 +548,25 @@ def disc_card_name(path: pathlib.Path, taken: set[str]) -> str:
     return name
 
 
+NTP_SERVER = re.compile(
+    r"(?=.{1,63}$)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::([0-9]{1,5}))?")
+
+
+def check_clock(args: argparse.Namespace) -> None:
+    """Reject an NTP server or time zone the firmware would refuse."""
+    if args.ntp_server is not None:
+        m = NTP_SERVER.fullmatch(args.ntp_server)
+        if not m or (m.group(1) and not 1 <= int(m.group(1)) <= 65535):
+            raise CardError("--ntp-server must be a host name or address, "
+                            "with an optional :port")
+    tz = args.timezone
+    if tz is not None and tz.lower() != "uk":
+        if not re.fullmatch(r"[+-]?[0-9]{1,4}", tz) or not -720 <= int(tz) <= 840:
+            raise CardError("--timezone must be minutes from -720 to 840, "
+                            "or uk")
+
+
 QUAD = re.compile(r"^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
                   r"(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$")
 
@@ -593,6 +613,7 @@ def check_settings(args: argparse.Namespace) -> None:
             r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,30})", args.hostname):
         raise CardError("--hostname must be letters, digits and hyphens, "
                         "at most 31")
+    check_clock(args)
     for key in ("ip", "netmask", "gateway", "dns"):
         value = getattr(args, key)
         if value is not None and not QUAD.match(value):
@@ -689,6 +710,7 @@ def should_prompt(args: argparse.Namespace) -> bool:
     if (args.remote_password or args.remote_password_file or args.hostname
             or args.ip or args.netmask
             or args.gateway or args.dns or args.net_wait is not None
+            or args.ntp or args.ntp_server or args.timezone is not None
             or args.control_password_file is not None):
         return False
     return sys.stdin.isatty() and sys.stdout.isatty()
@@ -804,6 +826,12 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"hostname = {args.hostname}")
     if args.link:
         lines.append(f"link = {args.link}")
+    if args.ntp:
+        lines.append(f"ntp = {args.ntp}")
+    if args.ntp_server:
+        lines.append(f"ntp_server = {args.ntp_server}")
+    if args.timezone is not None:
+        lines.append(f"timezone = {args.timezone.lower()}")
     if args.net_wait is not None:
         lines.append("net_wait = on")
         if args.net_wait != 20:
@@ -830,6 +858,7 @@ def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
                 or args.status_bar or args.fan_pin is not None or args.hostname or args.link or args.ip or args.netmask or args.gateway
                 or args.dns or args.net_wait is not None
+                or args.ntp or args.ntp_server or args.timezone is not None
                 or args.control_password_file is not None)
 
 
@@ -1256,6 +1285,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--remote-password-file", type=pathlib.Path,
                    help="file holding the remote display password")
     p.add_argument("--hostname")
+    p.add_argument("--ntp", choices=["on", "off"],
+                   help="set the clock from the network (default: on when "
+                   "the network is on)")
+    p.add_argument("--ntp-server", metavar="NAME[:PORT]",
+                   help="SNTP server (default pool.ntp.org)")
+    p.add_argument("--timezone", metavar="MINUTES|uk",
+                   help="minutes east of UTC for the Master 128 clock, or "
+                   "uk for GMT and British Summer Time (default 0)")
     p.add_argument("--link", choices=["auto", "ethernet", "wifi"],
                    help="network for the remote display (default auto: "
                    "Wi-Fi when a network is on the card, else Ethernet)")

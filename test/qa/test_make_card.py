@@ -314,6 +314,26 @@ class Config(unittest.TestCase):
             "drive0 = DISCS/A.SSD", "remote = on", "remote_password = pw",
             "hostname = beeb", "ip = 10.0.0.5", "dns = 10.0.0.1"])
 
+    def test_clock(self):
+        args = self.args("--ntp", "on", "--ntp-server", "10.0.2.2:12345",
+                         "--timezone", "UK")
+        make_card.check_settings(args)
+        lines = make_card.generate_config(args, {}).splitlines()
+        self.assertEqual(lines[-3:], ["ntp = on",
+                                      "ntp_server = 10.0.2.2:12345",
+                                      "timezone = uk"])
+        args = self.args("--timezone=-300")
+        make_card.check_settings(args)
+        self.assertIn("timezone = -300",
+                      make_card.generate_config(args, {}).splitlines())
+        self.assertNotIn("ntp", make_card.generate_config(self.args("--machine", "bplus"), {}))
+        for bad in (["--timezone=841"], ["--timezone=-721"],
+                    ["--timezone=1h"], ["--ntp-server=a..b"],
+                    ["--ntp-server=x:70000"], ["--ntp-server=x:0"],
+                    ["--ntp-server=-x.org"], ["--ntp-server=a b"]):
+            with self.assertRaises(make_card.CardError, msg=bad):
+                make_card.check_settings(self.args(*bad))
+
     def test_fan(self):
         text = make_card.generate_config(self.args("--fan-pin", "14"), {})
         self.assertIn("fan_pin = 14", text.splitlines())
@@ -535,6 +555,7 @@ class Prompts(unittest.TestCase):
             for argv in (["--no-prompt"], ["--machine", "bplus"],
                          ["--remote", "off"], ["--config", "x.ini"],
                          ["--hostname", "beeb"], ["--remote-password", "x"],
+                         ["--ntp", "off"], ["--timezone", "60"],
                          ["--ip", "10.0.0.2", "--netmask", "255.0.0.0"]):
                 self.assertFalse(make_card.should_prompt(card_args(*argv)))
         finally:

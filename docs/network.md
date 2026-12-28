@@ -218,7 +218,7 @@ minutes (`-300`, `330`), or `uk` for GMT with British Summer Time. `ntp = off`
 never sends the query. With `ntp` left out the query is sent when the network
 is on (remote display or control port) and a failure is only logged and shown
 once as a notice; with `ntp = on` the network is started for it and a failure
-also appears in the problem list. A clock set with `rtc set` on the control
+also appears in the problem list. `make_card.py` writes them with `--ntp`, `--ntp-server` and `--timezone`. A clock set with `rtc set` on the control
 port is the time of record from then on and the query stops. The "Clock source" row on
 the Display and remote page, and `rtc` and `machine info` on the control port,
 say where the clock came from (`network`, `set by hand` or `default`; on the
