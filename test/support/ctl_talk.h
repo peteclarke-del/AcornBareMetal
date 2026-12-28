@@ -24,7 +24,7 @@ static int failures;
 static char talk_reply[CTL_OUT_SIZE + 1];
 
 /* Take everything the connection has queued. */
-static const char *ctl_drain(ctl_proto_t *p)
+static inline const char *ctl_drain(ctl_proto_t *p)
 {
     size_t total = 0;
     size_t n;
@@ -41,7 +41,7 @@ static const char *ctl_drain(ctl_proto_t *p)
 }
 
 /* Feed text and return the reply. The text must be taken whole. */
-static const char *ctl_talk(ctl_proto_t *p, const char *text)
+static inline const char *ctl_talk(ctl_proto_t *p, const char *text)
 {
     size_t len = strlen(text);
 
@@ -50,7 +50,7 @@ static const char *ctl_talk(ctl_proto_t *p, const char *text)
 }
 
 /* Run the pump until a get or capture has finished, collecting its output. */
-static const char *ctl_pump_all(ctl_proto_t *p)
+static inline const char *ctl_pump_all(ctl_proto_t *p)
 {
     static char all[4 * CTL_OUT_SIZE];
     size_t total = 0;

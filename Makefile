@@ -1215,7 +1215,9 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-UNIT_TESTS += audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu
+COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu
+UNIT_TESTS += $(COVER_TESTS)
+unit: $(COVER_TESTS)
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
 TAPE_FILE_TEST_BIN := $(BUILD_DIR)/tape-file-test
 audioring: $(AUDIO_RING_TEST_BIN)
