@@ -966,7 +966,7 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         return require_end(cursor, line, err, errcap);
     }
     if (strcmp(command, "stick") == 0) {
-        char token[32];
+        char axis_text[32];
         step->kind = BBC_SCENARIO_STEP_STICK;
         if (take_uint(&cursor, 1u, &step->count, "stick port", line, err,
                       errcap) != 0) {
@@ -974,11 +974,11 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         }
         for (int axis = 0; axis < 2; axis++) {
             long value;
-            if (take_word(&cursor, token, sizeof(token), "stick axis", line,
+            if (take_word(&cursor, axis_text, sizeof(axis_text), "stick axis", line,
                           err, errcap) != 0) {
                 return -1;
             }
-            if (parse_signed_token(token, &value) != 0 || value < -32768 ||
+            if (parse_signed_token(axis_text, &value) != 0 || value < -32768 ||
                 value > 32767) {
                 error_text(err, errcap, line, "stick axis",
                            "expected -32768 to 32767");

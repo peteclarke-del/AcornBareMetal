@@ -722,7 +722,7 @@ static void encode_tile(rfb_server_t *s, const uint8_t *canvas, unsigned x0,
         put8(s, nsub);
         for (i = 0; i < nsub; i++) {
             put8(s, (sx[i] << 4) | sy[i]);
-            put8(s, ((sw[i] - 1) << 4) | (sh[i] - 1));
+            put8(s, (unsigned)(((sw[i] - 1) << 4) | (sh[i] - 1)));
         }
         hs->fg = fg;
         hs->fg_valid = 1;
@@ -736,7 +736,7 @@ static void encode_tile(rfb_server_t *s, const uint8_t *canvas, unsigned x0,
         for (i = 0; i < nsub; i++) {
             put_pixel(s, hs->value[sc[i]]);
             put8(s, (sx[i] << 4) | sy[i]);
-            put8(s, ((sw[i] - 1) << 4) | (sh[i] - 1));
+            put8(s, (unsigned)(((sw[i] - 1) << 4) | (sh[i] - 1)));
         }
         hs->fg_valid = 0;
     } else {

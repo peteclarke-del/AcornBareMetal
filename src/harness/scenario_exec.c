@@ -1285,7 +1285,7 @@ static bbc_scenario_exec_result_t configure_profile(
     }
     if (hw.used != 0)
     {
-        bbc_config_io_t io = {&hw, hw_read, hw_note, NULL, 0, 0, NULL};
+        bbc_config_io_t io = {&hw, hw_read, hw_note, NULL, 0, 0, NULL, NULL};
 
         bbc_config_build_hardware(&hw.config, machine, &io);
         if (hw.failed != 0)

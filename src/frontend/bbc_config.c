@@ -2072,7 +2072,7 @@ static int nv_put_acorn(void *machine, const uint8_t *data, size_t size)
  * they hold. Each set of banks has its own file, so changing boards never
  * loads one board's contents into another. */
 static void load_nvram(const bbc_config_t *config, unsigned banks, size_t want,
-                       int (*put)(void *, const uint8_t *, size_t),
+                       int (*put_nvram)(void *, const uint8_t *, size_t),
                        void *machine, const bbc_config_io_t *io)
 {
     char path[BBC_CONFIG_PATH_MAX];
@@ -2089,7 +2089,7 @@ static void load_nvram(const bbc_config_t *config, unsigned banks, size_t want,
     {
         return;
     }
-    if (put(machine, data, size) != 0)
+    if (put_nvram(machine, data, size) != 0)
     {
         note(io, BBC_PROB_ADDON_NOT_FITTED,
              "%s does not match the battery-backed RAM fitted", path);

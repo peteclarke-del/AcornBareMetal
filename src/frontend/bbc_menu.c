@@ -1127,7 +1127,7 @@ int bbc_menu_usb_key(uint8_t usage, uint8_t modifiers)
 
     if (usage >= 0x04u && usage <= 0x1Du)
     {
-        return (shift ? 'A' : 'a') + (usage - 0x04u);
+        return (shift ? 'A' : 'a') + (int)(usage - 0x04u);
     }
     if (usage >= 0x1Eu && usage <= 0x27u)
     {
@@ -1575,11 +1575,11 @@ static void open_pick(bbc_menu_t *menu, int target)
 
         if (pick_wanted(menu, e))
         {
-            menu->pick[menu->pick_count++] = i;
+            menu->pick[menu->pick_count++] = (int16_t)i;
         }
         else if (e->info.machines == 0u && pick_kind(menu, e))
         {
-            menu->unknown[menu->unknown_count++] = i;
+            menu->unknown[menu->unknown_count++] = (int16_t)i;
         }
     }
     push_page(menu, PAGE_PICK, 0);
@@ -2239,8 +2239,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
 
         for (int n = 1; n < BBC_PICTURE_COUNT; n++)
         {
-            bbc_picture_t next = (bbc_picture_t)((from + n) %
-                                                 BBC_PICTURE_COUNT);
+            bbc_picture_t next = (bbc_picture_t)(((int)from + n) %
+                                                 (int)BBC_PICTURE_COUNT);
 
             if (picture_ok(menu, next))
             {
@@ -2325,7 +2325,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         for (int n = 1; n < BBC_STATUSBAR_COUNT; n++)
         {
             bbc_statusbar_mode_t next = (bbc_statusbar_mode_t)(
-                (menu->edit.statusbar + n) % BBC_STATUSBAR_COUNT);
+                ((int)menu->edit.statusbar + n) % (int)BBC_STATUSBAR_COUNT);
 
             if (statusbar_ok(menu, next))
             {
@@ -2343,7 +2343,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         for (int n = 1; n < BBC_OVERCLOCK_COUNT; n++)
         {
             bbc_overclock_t next =
-                (bbc_overclock_t)((*rate + n) % BBC_OVERCLOCK_COUNT);
+                (bbc_overclock_t)(((int)*rate + n) % (int)BBC_OVERCLOCK_COUNT);
 
             if (overclock_ok(menu, next))
             {
@@ -2378,8 +2378,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         for (int n = 1; n < BBC_SCANLINES_COUNT; n++)
         {
             bbc_scanlines_t next =
-                (bbc_scanlines_t)((menu->edit.scanlines + n) %
-                                  BBC_SCANLINES_COUNT);
+                (bbc_scanlines_t)(((int)menu->edit.scanlines + n) %
+                                  (int)BBC_SCANLINES_COUNT);
 
             if (scanlines_ok(menu, next))
             {

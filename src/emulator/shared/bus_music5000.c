@@ -207,7 +207,7 @@ static int32_t to_out(bus_music5000_t *m, int v, int32_t *err)
     int64_t acc = (int64_t)(v * (int)m->gain) * OUT_SCALE + *err;
     int32_t out = (int32_t)(acc >> 16);
 
-    *err = (int32_t)(acc - ((int64_t)out << 16));
+    *err = (int32_t)(acc - ((int64_t)out * 65536));
     if (out < -32768)
     {
         out = -32768;

@@ -117,7 +117,7 @@ static void sideways_info(const uint8_t *d, size_t len, size_t base,
     out->kind = BBC_ROMSCAN_SIDEWAYS;
     out->lang = (d[base + 6u] & 0x40u) != 0u;
     out->service = (d[base + 6u] & 0x80u) != 0u;
-    out->tube_host = bbc_romscan_has_tube_host(d, len);
+    out->tube_host = (uint8_t)bbc_romscan_has_tube_host(d, len);
     at = take_text(d, base + HEADER_TITLE, copy, out->title,
                    sizeof(out->title));
     if (at + 1u < copy && printable(d[at + 1u]))

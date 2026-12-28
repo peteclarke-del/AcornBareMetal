@@ -258,7 +258,7 @@ static int cmd_events(ctl_proto_t *p, int argc, char **argv)
     {
         return ctl_reply_err(p, CTL_E_ARG, "events on|off");
     }
-    p->events = ctl_streq(argv[1], "on");
+    p->events = (uint8_t)ctl_streq(argv[1], "on");
     return ctl_reply_ok(p);
 }
 

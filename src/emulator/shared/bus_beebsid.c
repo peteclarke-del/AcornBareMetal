@@ -136,7 +136,7 @@ static void sid_post(void *ctx, unsigned frames)
     {
         for (unsigned r = 0; r < SID_REGS; r++)
         {
-            fastsid_hooks.store(s->psid, (int)r, s->shadow[r]);
+            fastsid_hooks.store(s->psid, (WORD)r, (WORD)s->shadow[r]);
         }
         bus_wlog_clear(&s->synth_log);
         bus_wlog_clear(&s->cpu_log);
