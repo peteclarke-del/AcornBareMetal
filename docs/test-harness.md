@@ -98,9 +98,17 @@ unit test links the sources it needs into its own binary, so the report merges
 them: a line or branch counts if any binary reached it. Scenarios that need
 ROMs count only when the asset index has them. Files the host build does not
 compile (`src/platform_circle`) are absent. At the last run the total was
-83.1% of lines and 64.5% of branches; the Tube cores, `phase0.c` and the
-control port file helpers are the least covered. The target takes about ten
+88.4% of lines and 68.7% of branches. `phase0.c` (the QEMU bring-up
+program), the scenario runner's own plumbing and the FastSID resampling and
+snapshot code are the least covered; the first needs the board emulator and
+the last is vendored. The target takes about ten
 minutes, so it is not part of `make unit`.
+
+The control port command tests (`test/frontend/ctl_*_test.c`) each build a
+`ctl_ops_t` of mock callbacks and drive one connection with text. They share
+`test/support/ctl_talk.h` (`ctl_talk` feeds a line and returns the reply,
+`ctl_pump_all` runs a get or capture to its end, `CHECK` counts failures) and
+the `CTL_CMD_SOURCES` list in the Makefile.
 
 Three more targets guard the code's own hygiene. `make warn` compiles every
 project source (not `src/cpu` or `src/audio`) with `-Wshadow -Wconversion

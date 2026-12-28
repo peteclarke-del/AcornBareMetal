@@ -1215,7 +1215,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes
+COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
 UNIT_TESTS += $(COVER_TESTS)
 unit: $(COVER_TESTS)
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
@@ -1233,7 +1233,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes
+.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
 bbcmedia: $(BBC_MEDIA_TEST_BIN)
@@ -1359,3 +1359,11 @@ cpu6809modes: $(M6809_MODES_TEST_BIN)
 $(M6809_MODES_TEST_BIN): test/cpu/m6809_modes_test.c src/cpu/mc6809nc/mc6809.c src/cpu/mc6809nc/mc6809.h src/cpu/mc6809nc/mc6809_host.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/m6809_modes_test.c src/cpu/mc6809nc/mc6809.c -o $@ $(LDFLAGS)
+
+TUBE_Z80_MAP_TEST_BIN := $(BUILD_DIR)/tube-z80-map-test
+tubez80map: $(TUBE_Z80_MAP_TEST_BIN)
+	$(TUBE_Z80_MAP_TEST_BIN)
+
+$(TUBE_Z80_MAP_TEST_BIN): test/emulator/shared/tube_z80_map_test.c src/emulator/shared/tube_cpu.c src/emulator/shared/tube_cpu.h $(EXPANSION_SRCS) src/emulator/shared/tube_ula.c src/emulator/shared/tube_ula.h src/cpu/qe6502/src/qe6502.c Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tube_z80_map_test.c src/emulator/shared/tube_cpu.c $(EXPANSION_SRCS) src/emulator/shared/tube_ula.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
