@@ -1050,7 +1050,7 @@ that time plus a lead of 16 host cycles, in slices of 32 parasite cycles. The
 publish and the worker's sleep flag are sequentially consistent, so a worker
 cannot sleep through a publish. Core 0 pays an atomic store and a load on a
 line the worker reads, every 16 cycles and on each Tube access. QEMU shows
-none of that cache traffic and it is not yet measured on a Pi, so the cost
+none of that cache traffic and it is not measured on a Pi, so the cost
 table charges core 0 nothing for an own-core parasite. A worker more than
 1 ms behind runs flat out and counts the event; the host never waits for it.
 When the published time stops (menu open) the worker sleeps until the next
@@ -1060,58 +1060,39 @@ registers, and removal park the worker first. The simulators keep their
 registers in statics and take their machine from the first run, so a second
 parasite can be built while the first is live.
 
-For the Master 512, the 80186 timers, interrupt controller, chip selects and
-DMA0/Tube DRQ path are part of the parasite model. The Master 512 ROM is run
-as supplied, not patched for our convenience (except the optional 1 MB
-configuration described in the 512 technical sources).
+The Master 512 parasite is described under Master 512. Its cost is estimated
+from QEMU instruction counts and has not been measured on a Pi.
 
-If the 80186 cannot hold full speed on the Pi 3B+ alongside the host work, the
-80186 core is optimised on its own core. Reducing the coprocessor clock is a
-diagnostic option, not the default. The 80186 load is measured on a Pi 3B+
-first.
+### Display output
 
-### 7.3 Core 2: video presenter
+The machine renders each field into a `bbc_frame_t` on core 0
+(`bbc_video_render` and its variants), and the presenter scales it into the
+Circle frame buffer (`bbc_scale_plan`, `bbc_present_rows`). Both run on core 0,
+so the presenter never reads emulated RAM while the CPU runs.
 
-Core 2 receives the scanline/character stream from core 0, converts it to
-pixels, scales and presents it. Core 0 performs the real CRTC/DRAM fetches, so
-core 2 never reads emulated RAM and cannot race the CPU.
+The frame rate is set by the display mode, not by an internal sleep: pixel
+clock divided by total pixels times total lines gives exactly 50.000 Hz, as
+74.25 MHz / (1980 x 750) does for 1280x720p50. Scanline shading is a
+presentation filter only; the default is a clean, sharp 4:3 image.
 
-Output format:
-
-- Primary: 1280x720 progressive at 50 Hz exact. The 4:3 BBC raster is fitted
-  into a 960x720 pillarboxed area with nearest-neighbour or sharp scaling.
-- Fallbacks: 1920x1080p50 (1440x1080 pillarbox) and 720x576p50 (full 4:3).
-- Frame rate is set by the display mode, not by an internal sleep. Pixel clock
-  divided by total pixels x total lines gives exactly 50.000 Hz:
-  - 1280x720p50: 74.25 MHz / (1980 x 750) = 50 Hz.
-  - 1920x1080p50: 148.5 MHz / (2640 x 1125) = 50 Hz.
-  - 720x576p50: 27 MHz / (864 x 625) = 50 Hz.
-- The image is double buffered. Core 2 renders the next field into the back
-  buffer and flips at the host VSync boundary.
-- Interlaced emulated modes produce 50 fields per second. On a progressive
-  display each field is presented as one 50 Hz frame; bob or weave is a
-  configurable presentation choice, not a change to emulation.
-- Optional scanline shading and sharp-bilinear scaling are presentation
-  filters only. The default is a clean, sharp 4:3 image.
-
-On Pi 3B+ and Pi 4 the HDMI mode is selected by firmware in `config.txt`
-(`hdmi_group=1`, `hdmi_mode=19` for 720p50, with 31 or 17/18 as fallbacks).
-On Pi 5 the mode cannot yet be set; see section 8. The live presenter does
+On the Pi 3B+ and Pi 4 the HDMI mode is selected by firmware in `config.txt`
+(`hdmi_group=1`, `hdmi_mode=19` for 720p50, written by `tools/make_card.py`).
+On Pi 5 the mode cannot be set; see Pi 5 display limit. The live presenter does
 not depend on the mode: it takes the frame buffer's size, depth and pitch as
 granted, scales by whole numbers and centres, and is paced by the 50 Hz
 emulation clock rather than by vertical sync.
 
-### 7.4 Core 3: services and I/O
+### Core 3: card, hard disc and VNC encoding
 
-Core 3 handles everything that can block on wall-clock or file I/O:
+Core 3 runs the work that can block on file I/O:
 
-- Circle USB HID polling and hot-plug events, pushed into a lock-free input
-  queue for core 0.
-- SD/FAT file access, ROM loading after boot, floppy and hard-disc sector
-  reads and writes.
-- Feeding the audio ring from the mixer and refilling cleared buffers.
-- Logging, telemetry and persistent CMOS writes.
-- Encoding remote display updates (section 7.7).
+- hard disc sector access (`hd_worker`);
+- the MMC card job and the ordered card write queue (`card_worker`);
+- encoding remote display updates (see Remote display).
+
+USB input and audio are interrupt driven: Circle's USB reports arrive from the
+interrupt handler, and the HDMI sound interrupt pulls audio from the ring (see
+Frame and audio pacing).
 
 Work reaches the secondary cores through a table of eight workers
 (`bbc_circle_add_worker_on` names the core and a context pointer;
@@ -1119,11 +1100,9 @@ Work reaches the secondary cores through a table of eight workers
 sleeps until an event when none found work. Removing a worker waits for two
 passes of its core, so the caller can then free what the context points to.
 
-No file operation runs on core 0. A WD1770 or SCSI command is turned into a
-sector request. Core 3 completes it asynchronously and posts a completion with
-an emulated bus time. Core 0 raises the controller interrupt when the
-emulated operation time expires. This keeps disc latency plausible and keeps
-core 0 deterministic even if the SD card stalls.
+File access that can stall is moved off core 0 where a worker exists: hard
+disc sectors, the MMC card and card writes. Disc images are held in memory and
+written back through the card queue below.
 
 Card writes made while a machine runs go through an ordered queue
 (`src/frontend/card_queue.c`). Core 0 hands over a copy of the data and
@@ -1149,7 +1128,7 @@ loads the joined data without reading the file again. An eject, a reset and a
 control port file operation on a mounted image wait for their image to reach
 the card, and refuse if it cannot.
 
-### 7.5 Frame and audio pacing
+### Frame and audio pacing
 
 - The tick source is a free-running Pi system timer. Frame starts are scheduled
   on absolute 20 ms boundaries, not "20 ms after the last frame finished", so
@@ -1160,9 +1139,6 @@ the card, and refuse if it cannot.
   margin. If a frame overruns, the emulator still completes the next frame;
   it does not drop emulated time and does not silently skip video. Missed
   deadlines, worst frame time and audio ring low water are counted and logged.
-- An optional 60 Hz display fallback uses 5:6 cadence (five new fields in six
-  display refreshes) and is clearly reported as non-50 Hz. It is not the
-  acceptance mode.
 - The display must accept 50 Hz. A 60 Hz-only monitor cannot show true 50 fps
   without judder or frame repetition.
 
@@ -1171,33 +1147,24 @@ Audio output path:
 - All boards: HDMI audio through Circle's direct HDMI sound device
   (`CHDMISoundBaseDevice`, no VCHIQ), 48 kHz in chunks of 1920 words. On the
   Pi 4 it drives HDMI0 only. The Pi 5 has no analogue jack; I2S is optional.
-- The mixer runs at 48 kHz, 16-bit stereo. Core 3 keeps the output ring full;
-  core 0 produces exactly 960 samples per field. The machine's own sound is
-  mono and is copied to both sides; 1 MHz bus synths add their left and right
-  frames to it (`acorn_machine_take_audio_stereo`).
+- The mixer runs at 48 kHz, 16-bit stereo. The live loop writes 960 sample
+  frames per field into a ring that the HDMI sound interrupt drains in
+  1920-word chunks. The machine's own sound is mono and is copied to both
+  sides; 1 MHz bus synths add their left and right frames to it
+  (`acorn_machine_take_audio_stereo`). They render on core 2 and join the mix
+  one field later.
 
-### 7.6 CPU core strategy
+### CPU cores
 
-The CPU is the highest-risk accuracy component, especially the 65C12.
+The 6502 family runs on `src/cpu/qe6502`: the NMOS profile for the Model B, B+
+and Electron; the 65C12 profile for the Master 128, the 3 MHz 6502 second
+processor and the 65C102; and the WDC profile for a 65C02 clocked above 3 MHz.
+The 80186, Z80, 6809 and ARM2 run on the PiTubeDirect simulators. All sit
+behind a narrow bus interface. Each is checked for function and cycle timing
+before it is used for video or Tube work; the tests are described in
+[cpu-accuracy.md](cpu-accuracy.md).
 
-- **65C12:** start with a small bus-cycle 65C02 core (qe6502 is the first
-  candidate: small, MIT-licensed, explicit one-bus-cycle interface, Rockwell
-  and WDC profiles). Add a 65C12 profile and verify it. Required differences
-  include 65C02 opcodes, fixed `JMP (ind)` taking 6 cycles, BRK/IRQ clearing
-  decimal mode, +1 cycle for decimal ADC/SBC, 65C12 read-modify-write timing,
-  no undefined-opcode traps and correct flag behaviour. If the candidate
-  cannot pass the 65C12 timing corpus, switch to a proven 65C12 core such as
-  the one tested in beebjit. The rest of the emulator talks only to a CPU bus
-  interface, so this choice is replaceable.
-- **65C102:** the 65SC12 control store of the qe6502 core, at 4 MHz.
-- **80186:** use the PiTubeDirect 80x86 core lineage (Faux86/Fake86).
-
-All three CPU models have C cores as the primary path and are linked through
-a narrow C bus interface. CPU acceptance is not "it boots BASIC". Each model
-must pass functional and cycle-timing tests, including bus-cycle traces,
-before it is used for video or Tube work.
-
-### 7.7 Configuration, runtime menu and media
+### Configuration, runtime menu and media
 
 The SD card holds a text configuration, ROM images and media:
 
@@ -1216,8 +1183,7 @@ the Master and the other machines are chosen from the runtime menu.
 
 A configuration describes the machine as hardware: model, RAM size, slot
 contents and write permissions, and disc images. It contains no patches for
-particular programs. Coprocessor, VideoNuLA, mouse and joystick settings are
-planned. `config/acorn.ini` holds the selected
+particular programs. `config/acorn.ini` holds the selected
 model and the disc drives, then one section per model with its system ROM,
 character ROM and every filled sideways slot, so each model keeps its own
 ROM set (`src/frontend/bbc_config.c`):
@@ -1249,9 +1215,12 @@ slot4 = ram
 The Master's own sideways RAM (slots 4 to 7) and the ROMs in its 128 KB
 system ROM (slots 9 to 15) are present whatever the file says; a slot entry
 there replaces them. In the same way the B+ system ROM brings BASIC into
-slot 15 unless the section fills that slot.
+slot 15 unless the section fills that slot. The [user guide](user-guide.md)
+lists every key.
 
-**Runtime menu.** F11 opens a text menu, drawn by the presenter over the
+#### Runtime menu
+
+F11 or Alt+M opens a text menu, drawn by the presenter over the
 paused machine; F11 closes it, and so does Escape on the main page. The menu logic
 (`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into an
 80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
@@ -1295,17 +1264,17 @@ the Model B, 64K or the B+128 on the B+). It selects the machine (Model B, B+, M
 Electron), its ROM and RAM slots and its disc images, and saves the
 settings. Changes that need a reset are held as pending until "Apply and
 reset", which builds the new machine and powers it on; if the new machine
-cannot start, the old one carries on. Each option applies in one of three
+cannot start, the old one carries on. Each option applies in one of two
 ways:
 
 | Applies | Options |
 | --- | --- |
-| Immediately | Disc and tape insert/eject, tape rewind, write protect, picture size, scanlines, status bar; later VideoNuLA, mouse and joystick mapping, audio volume |
-| Apply and reset | Machine, sideways ROM and RAM slots, RAM size, expansions, the Tube processor and clock, 1 MHz bus devices |
+| Immediately | Disc and tape insert/eject, tape rewind, write protect, picture size, scanlines, status bar, FPS counter, joystick mapping, notices |
+| Apply and reset | Machine, sideways ROM and RAM slots, RAM size, expansions, the Tube processor, clock and fit, 1 MHz bus devices |
 
-Named configurations and blank disc images in the menu are still to come.
+#### Tape
 
-**Tape.** The Disc drives page ends with a Cassette tape block: insert
+The Disc drives page ends with a Cassette tape block: insert
 (file browser on `software/tapes`), eject and rewind. `tape` in
 `bbc_config_t` holds the path; `BBC_MENU_TAPE` and `BBC_MENU_TAPE_REWIND`
 reach `load_tape()` in `live.cpp`, which reads the file and calls
@@ -1316,7 +1285,9 @@ writes a blank UEF. Output the machine records (`tape_write.c`) is appended
 to the inserted UEF by `write_back_tape()` once the motor has been off for
 `WRITE_BACK_FIELDS`. Apply and the first build load the saved path as they load discs.
 
-**Picture size.** "Picture size" on the Display page (`picture = 4:3`,
+#### Picture size
+
+"Picture size" on the Display page (`picture = 4:3`,
 `stretch` or `whole`, default 4:3) applies at once. `bbc_scale_plan()`
 (`src/frontend/bbc_scale.c`, plain C, host-tested) turns the frame size, line
 repeat and screen size into the picture's size, position, horizontal scale
@@ -1340,7 +1311,9 @@ picture mode, scanline setting and depth, with a panel hole and a
 status bar. The line buffer caps the width at 4096 pixels. The remote display is
 not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 
-**Scanlines.** "Scanlines" on the Display page (`scanlines = off`, `light` or
+#### Scanlines
+
+"Scanlines" on the Display page (`scanlines = off`, `light` or
 `strong`, default off) applies at once on HDMI only. A source line is shown
 in `lines` output rows (its line repeat times the scale); the lower half of
 those rows is dark, so the bright part stays centred on the line, and a
@@ -1353,7 +1326,9 @@ display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
 is not supported there.
 
-**Status bar.** `statusbar = off`, `on` or `activity` (default on) turns on
+#### Status bar
+
+`statusbar = off`, `on` or `activity` (default on) turns on
 one row of lights along the bottom of the screen, on HDMI and on the remote
 display. `acorn_machine_status()` reads the front panel from state the
 machine already keeps, with no side effects: the lock LEDs (the BBC latch
@@ -1396,13 +1371,15 @@ screen, rebuilding the list only when the status changed. The remote display
 is a fixed canvas, 640x512 for the 4:3 picture plus the bar rows, and a viewer may
 ignore a size change, so the canvas is always 640x532: the picture's 512 rows
 and 20 rows under them for the bar, black when the bar is off. It uses the BBC red, green and
-yellow for the lamps, since the canvas palette has no other. With the bar off
-the canvas is as before. `activity` shows the bar while a drive, the tape
+yellow for the lamps, since the canvas palette has no other.
+`activity` shows the bar while a drive, the tape
 motor or the card is lit and for 2 s after, then clears it. The notice
 levels do not silence it. It is hidden while the menu or the keyboard
 overlay is up.
 
-**Cost of the display options.** `src/frontend/bbc_host.c` describes the
+#### Cost of the display options
+
+`src/frontend/bbc_host.c` describes the
 board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges
 whether it holds 50 Hz with an option on. Units are thousands of AArch64
 instructions per 20 ms field. A board's budget is 85% of one core
@@ -1436,7 +1413,7 @@ off and logs one line.
 Other options were looked at the same way and are not held back. The frame
 rate counter costs 68 thousand instructions a field (0.4%, `fps-on`). The
 keyboard overlay and the notice line draw a text panel only while shown. The
-armed control port costs 0.77M more than an idle one (`control-armed`), set
+armed control port costs 0.96M more than an idle one (`control-armed`), set
 by a user who is debugging, as are `profile` and `trace`, which run the debug loop and cost 1.7M more (`control-profile`, `control-trace`); a board whose budget is below the base cost is
 already short without it. The remote display encodes on another core and
 draws a fixed 640x532 canvas (the 640x512 picture and a 20-row status bar under it) whatever the picture options say.
@@ -1446,7 +1423,9 @@ clock is used, so the budget follows it. A scenario that needs an option the
 board would refuse sets `host = pi4` in `acorn.ini` (QEMU's board reports a
 Pi 3B).
 
-**Add-ons.** `src/frontend/bbc_addon.c` lists the second processors and 1 MHz
+#### Add-ons
+
+`src/frontend/bbc_addon.c` lists the second processors and 1 MHz
 bus devices with a cost per field and applies the same budget. The machine's
 base load (`bbc_cost_base_k`: 16300 for the BBC range, 12500 for the
 Electron) plus the display options in force sit on core 0. An add-on whose
@@ -1456,7 +1435,9 @@ platform can run them. A machine that cannot hold 50 Hz alone, a BBC model on
 a Zero 2 W, is given no add-ons. The menu lists only the add-ons that fit and
 names the rest in one line (`bbc_addon_left_out`).
 
-**Overclock.** The overclocked loop costs about 1.1 M instructions a field
+#### Overclock
+
+`overclock = 2x`, `4x`, `8x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.1 M instructions a field
 plus 4.6 M for each extra CPU tick per hardware cycle (measured at the MODE 7
 prompt: 5.7 M at 2x, 33 M at 8x; a Master at 4x takes 13 M), so
 `bbc_cost_overclock_k()` grows with the ratio. A Pi 4 holds up to 4x, a Pi 5
@@ -1471,9 +1452,11 @@ the ratio (never under 2x) and waits ten windows, under 40% it doubles it, up
 to `bbc_cost_overclock_ceiling()` (at most 64x). It is idle while fast
 forwarding.
 
-**Keyboard overlay.** The overlay draws the keyboard that is connected,
-picked by `bbc_input_source_t` (`bbc_kbdlay.h`). A USB keyboard, the only
-source today, is drawn by `src/frontend/bbc_pckbd.c`: an ISO-UK main block
+#### Keyboard overlay
+
+The overlay draws the keyboard that is connected,
+picked by `bbc_input_source_t` (`bbc_kbdlay.h`). A USB keyboard (the only source)
+is drawn by `src/frontend/bbc_pckbd.c`: an ISO-UK main block
 (ANSI once `bbc_pckbd_variant()` has seen the US backslash and not the UK
 keys) and the navigation cluster, no keypad because the key map sends
 nothing from it. Each key shows its cap and, under it, the machine function:
@@ -1481,21 +1464,21 @@ nothing from it. Each key shows its cap and, under it, the machine function:
 `src/frontend/bbc_kbdlay.c` name it (Shift and Ctrl are the modifier keys).
 On the Electron, keys it lacks (`elk_key_from_bbc_ikn()`) show `-`. The
 emulator's own keys come from `bbc_hotkeys[]` (`src/frontend/bbc_hotkey.h`)
-and are marked. A real Acorn keyboard on a GPIO matrix would use
-`bbc_kbdlay_render()`, which draws the BBC or Electron keys themselves. A
-remote viewer maps by character, so its keys can differ from the drawing.
+and are marked. A remote viewer maps by character, so its keys can differ from the drawing.
 
 The main menu row "Show keyboard" (`BBC_MENU_SHOW_KEYBOARD`), Scroll Lock
 (USB 0x47, or the X11 keysym 0xFF14 from a viewer) or Alt+K
 (`bbc_chord_alt_k()`, the same chord from a viewer) in `live.cpp` renders
 the 80 by 32 grid and draws it as a menu-sized panel without blacking the
 screen (`presenter::draw_panel`); the remote canvas gets the same panel on a
-cleared canvas, which it nearly fills. While it is open the presenter,
-counter is skipped and every key is swallowed: the first new
+cleared canvas, which it nearly fills. While it is open the picture and the frame rate
+counter are not redrawn and every key is swallowed: the first new
 press closes it. Held keys are released on opening and ignored on closing, as
 for the menu. No setting is needed.
 
-**Joysticks.** `src/frontend/bbc_joy.c` turns host input into the
+#### Joysticks
+
+`src/frontend/bbc_joy.c` turns host input into the
 `joy_stick_t` the machines take (`acorn_machine_set_stick`). The platform
 normalises a pad into a `bbc_pad_t` (left stick, right stick, d-pad bits and
 buttons by number); `bbc_joy_stick_from_pad()` then applies the dead zone,
@@ -1512,7 +1495,9 @@ feeds the pads' state to `bbc_menu_set_joy()` while the menu is open.
 repeat); the live loop feeds it every field so Start works with the menu
 shut, and sends its keys to the menu while it is open.
 
-**Boot screen.** `src/platform_circle/boot_screen.cpp` draws the owl
+#### Boot screen
+
+`src/platform_circle/boot_screen.cpp` draws the owl
 (`src/frontend/owl.png`, dark ink on a transparent background; the build
 runs `tools/owl_to_c.py`, which crops it to its ink, scales it to 600 lines
 and writes one brightness byte a pixel to `bbc_owl_art.inc` in the build
@@ -1525,17 +1510,21 @@ line instead of the screen; the serial port still gets everything.
 drawn, and when the live loop returns for a card with no live machine, so
 the runner's and any fatal error's text starts on a clean console.
 
-**Start-up problems.** `src/frontend/bbc_problems.c` holds a fixed list of
+#### Start-up problems
+
+`src/frontend/bbc_problems.c` holds a fixed list of
 problems found while reading `acorn.ini`, building the machine and loading
 images, each a code with a file, a line and a detail; the texts and fixes are
 in one table. `bbc_report.c` lays the list out as pages of the menu's grid.
 The live loop shows it before the machine runs: it times out when a machine
 exists and waits for a key when none does. A clean start adds nothing and
-draws nothing. With no machine for want of a
-system ROM the page is the first-run page, `bbc_report_firstrun()`, which also
+draws nothing. Without a
+system ROM the machine does not start and the page is the first-run page, `bbc_report_firstrun()`, which also
 shows the remote display address as soon as the network has one.
 
-**Notices.** Every message about what the machine and its surroundings are
+#### Notices
+
+Every message about what the machine and its surroundings are
 doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,
 `card`, `network`, `menu`, `timing`, `input`, `machine` and `error`. Each
 kind has a level in `config/acorn.ini` as `notice.<kind> = show`, `log` or
@@ -1550,9 +1539,11 @@ top margin on the picture's right edge. Only when no margin is big enough
 does it fall back onto the picture, at its top right corner (never over the
 bar); the presenter then leaves that area out of the frame copy, so it does
 not flicker. A slot the counter has left is cleared to black. The layout
-also names a `surround` rectangle, the whole screen, for a later bezel. The
-remote canvas picture area is 640x512 with no margin, so the counter falls back there.
-**Log column.** `src/frontend/bbc_logpane.c` keeps the last 32 lines of
+also names a `surround` rectangle, the whole screen. The remote canvas picture area is 640x512 with no margin, so the counter falls back there.
+
+#### Log column
+
+`src/frontend/bbc_logpane.c` keeps the last 32 lines of
 console text in a ring (120 characters a line, control characters dropped) and
 wraps them to a width when they are read, so a margin that changes with the
 picture re-wraps. `bbc_logpane_fit()` places it in the left margin of the
@@ -1576,7 +1567,9 @@ notices reach the log column only when their kind shows. The serial console is n
 filtered. The Notices page under Display and remote cycles each kind and
 applies at once.
 
-**Frame rate counter.** "FPS counter" in the menu (`fps = on` or `off` in
+#### Frame rate counter
+
+"FPS counter" in the menu (`fps = on` or `off` in
 `config/acorn.ini`, off by default) shows a small readout at the top right of
 the screen, outside the picture when there is a margin and on its corner
 when there is none, on HDMI and on the remote canvas. It applies at once and is not
@@ -1606,10 +1599,9 @@ frame buffer or the 8 bit remote canvas. The panel is drawn a line at a time
 in cached memory and copied out, a few hundred pixels a field, from the
 system timer that the loop already reads, with no mailbox call.
 
-Design, not built: removing VideoNuLA at run time makes `&FE22`/`&FE23` mirror `&FE20`/`&FE21`
-again and drops its palette and attribute state, as unplugging it would.
+#### Disc images
 
-**Disc images.** The menu browses the SD card and mounts images into the
+The menu browses the SD card and mounts images into the
 emulated drives: `.ssd` and `.dsd` (DFS), `.adf`, `.adl` and `.adm` (ADFS).
 A double-sided image occupies both surfaces of one drive, so the DFS sees
 drives 0 and 2. An image can be in only one drive at a time. Writes go back
@@ -1617,10 +1609,11 @@ to the image file two seconds after the last one, and before an eject or a
 new machine: the file is written under a new name and then renamed over the
 old one, so a failed write leaves the old file whole and the changes stay in
 memory to be tried again. A write-protected image rejects writes as a real
-disc would. The write-back runs on the emulation core for now; it moves to
-core 3 later.
+disc would.
 
-**Remote display.** With `remote = on` the Pi serves the screen over VNC on
+#### Remote display
+
+With `remote = on` the Pi serves the screen over VNC on
 port 5900, so it can run headless on the network:
 
 ```ini
@@ -1631,12 +1624,14 @@ hostname = acorn
 ```
 
 The RFB server (`src/frontend/rfb_server.c`) is a byte-stream state machine
-with no sockets, tested on the host. It speaks RFB 3.3, 3.7 and 3.8, with no
-security or VNC authentication (challenges from the hardware RNG), Raw and
-Hextile encodings, any true-colour pixel format and colour-map mode, and it
-sends only the 16x16 tiles that changed. The frame is a 640x532 canvas (picture and status bar rows) of
-palette indices (`src/frontend/bbc_canvas.c`): eight BBC colours plus four
-five ink and three paper colours for the menu, which the remote viewer sees too.
+with no sockets, tested on the host. It speaks RFB 3.3, 3.7 and 3.8. With
+`remote_password` set (at most 8 characters) it asks for VNC authentication,
+with the challenge drawn from the hardware RNG; without one it offers no
+security. Encodings are Raw and Hextile; any true-colour pixel format and
+colour-map mode are accepted, and only the 16x16 tiles that changed are sent.
+The frame is a 640x532 canvas (picture and status bar rows) of palette indices
+(`src/frontend/bbc_canvas.c`): the eight BBC colours, five ink colours and
+three paper colours for the menu, which the remote viewer sees too.
 
 On the Pi (`src/platform_circle/remote.cpp`) Circle's network stack runs as a
 cooperative task on core 0, which the emulation loop yields to once a field.
@@ -1655,7 +1650,7 @@ state, logs each change, and acts on the schedule it returns (log a "still
 waiting" line, restart the DHCP exchange, restart link negotiation). It posts
 the up and down notices, asks the live loop to save `ACORN.LOG` when the
 network first comes up or a wait gives up, and runs the optional wait at boot
-on the boot screen's status line. `tools/circle-patches/net-watch.patch` adds
+(`net_wait`, `net_wait_timeout`) on the boot screen's status line. `tools/circle-patches/net-watch.patch` adds
 the Circle hooks it uses; the calls are compiled out when the Circle tree
 lacks them (`CIRCLE_NET_WATCH`).
 
@@ -1664,26 +1659,6 @@ Viewer keys arrive as X11 keysyms and map by character
 SHIFT on or off as the character needs, so `"` types `"` whatever the
 viewer's layout. Clipboard text is typed through the same path as the menu's
 text entry. Sound is not sent.
-
-**Greaseweazle.** Design, not built. A Greaseweazle on a Pi USB port reads real BBC and Electron
-floppies. Core 3 speaks the Greaseweazle USB protocol, captures flux and
-decodes it: FM for single-density DFS (10 sectors of 256 bytes) and MFM for
-ADFS and double-density DFS (16 sectors of 256 bytes). Two modes are offered:
-
-- copy the whole disc into an image on the SD card, then mount it;
-- mount the physical drive directly. Tracks are read on first access and
-  cached, so the emulated WD1770 sees normal sector timing after the first
-  read of each track.
-
-Writing back to a real disc comes later and needs explicit confirmation in the
-menu. The protocol follows Greaseweazle's own host tools (public domain). The
-Acorn format table follows AcornFileForge's Greaseweazle layer (MIT).
-Circle's USB CDC serial support has to be confirmed on the Pi 3B+ before this
-work starts.
-
-The Master's system ROM is mandatory for boot. Without it the firmware shows a
-clear diagnostic on screen and serial console; it does not pretend to be a
-Master with missing ROMs.
 
 ### Control port and debugger
 
@@ -1714,44 +1689,19 @@ It is C17 with no sockets, so the host tests drive it over a fake transport.
 
 [docs/control.md](control.md) has the commands and the settings.
 
-### 7.8 Language and runtime efficiency
+### Language and runtime
 
-The main language is C17. Circle is C++17, so C++ is used only for the platform
-shell. AArch64 assembly is reserved for measured hot paths.
-
-- **Core:** freestanding C17 with no runtime, no dynamic allocation and no
-  C++ objects. Hot state lives in one cache-friendly structure. Memory is a
-  flat array of fixed regions with direct pointer tables for banked views.
-  Bus access is inlined where the compiler does better without a call.
-- **Platform:** C++17 is required by Circle and is limited to boot, MMU,
-  caches, GPIO, USB, SD, audio and framebuffer. It calls the core through a C
-  ABI. No C++ virtual call or exception is on a CPU, bus or pixel hot path.
-- **CPU cores:** the primary cores for all three CPU models are C. The
-  existing cores are reused rather than rewritten. PiTubeDirect's 65tube
-  assembly core may be reused as an optional 65C102 core, but it is existing
-  proven code, not a new rewrite.
-- **Assembly:** hand-written AArch64 code is used only for a CPU, scaler or
-  mixer kernel that profiling proves is a bottleneck. NEON intrinsics are preferred where they give the
-  same gain.
-- **No JIT in v1:** a JIT is a performance option, not an accuracy feature.
-  At 2 MHz and 10 MHz the expected limit is scheduler and video work, not
-  instruction decoding. beebjit's JIT is a strong reference, but it also
-  keeps a C interpreter for cases the JIT cannot handle. The CPU interface is
-  kept small so a JIT can be added later without changing devices or timing.
-- **Compiler:** `-std=c17 -O3 -flto`, per-model `-mcpu`, no `-ffast-math`,
-  and no undefined behaviour in timing code. Computed-goto dispatch is a
-  measured option, not a default.
+The core is portable C17 with no Circle dependency. C++17 is used only in
+`src/platform_circle`, which Circle requires; it calls the core through a C
+interface. There is no assembly: `bbc_present.c` uses NEON intrinsics on
+AArch64. The host build uses `-std=c17 -O3 -flto`.
 
 Cycle accuracy comes from counting every bus cycle, slow-bus wait state and
-CRTC slot in the scheduler. It does not come from the language. A faster
-language cannot fix a core that does not expose bus cycles or a device that
-counts time at the wrong point. The performance test is therefore: the cycle
-model passes its traces, and one 20 ms field completes inside its deadline on
-the Pi 3B+.
+CRTC slot, not from the language.
 
 ### Fast forward
 
-Fast forward runs the whole machine faster than real time: the CPU, video,
+`fastfwd = 2x`, `4x` or `unlimited` (default `off`) turns on fast forward, which runs the whole machine faster than real time: the CPU, video,
 timers, sound chip, disc and tape all advance together, so a tape load or a
 long computation takes less wall time. It is not the CPU overclock, which
 changes the machine and leaves the hardware at real time.
@@ -1770,22 +1720,21 @@ holds it, and less when it does not. The
 scenario harness has no wall clock, so `run_until_text` always runs unpaced;
 the tape scenarios show a load at that speed is unchanged.
 
-## 8. Raspberry Pi targets and platform limits
+## Raspberry Pi targets and platform limits
 
 Circle 51.x supports the Pi 3B+, Pi 4 and Pi 5. On the Pi 5 it is AArch64
 only, has IRQ but not FIQ, and its framebuffer support is limited: Circle
 relies on firmware display support, and the firmware cannot set most
 `config.txt` display modes on the Pi 5. The maintainer states that a Linux KMS
-display driver port is not available for Circle. This is a platform constraint,
-not an emulator bug.
+display driver port is not available for Circle.
 
-The Tube and 1 MHz column is the target; neither is built.
+| Board | Host emulation | Status | 50 Hz HDMI |
+| --- | --- | --- | --- |
+| Pi 3B+ | 1.4 GHz quad A53 | Runs in QEMU's raspi3b; not tried on hardware | 720p50 |
+| Pi 4 | Same source, more headroom | Tried on hardware | 720p50 |
+| Pi 5, 500 | AArch64 port, 2.4 GHz quad A76 + RP1 | Pi 5 kernel builds, not run; Pi 500 not tried | No bare-metal HDMI mode-setting path |
 
-| Target | Host emulation | Internal Tube / 1 MHz | 50 Hz HDMI | GPIO header |
-| --- | --- | --- | --- | --- |
-| Pi 3B+ | Base target, 1.4 GHz quad A53 | Required; 80186 load measured on the board | Required: 720p50 | Free for peripherals |
-| Pi 4 | Same source, more headroom | Required | Required | Free for peripherals |
-| Pi 5, 500 | AArch64 port, 2.4 GHz quad A76 + RP1 | Required | Not yet: no bare-metal HDMI mode-setting path | Free for peripherals |
+The Tube and 1 MHz bus devices run inside the Pi on every board.
 
 ### One card, three kernels
 
@@ -1858,9 +1807,8 @@ runs as hot as one that works. `bbc_circle_sleep_until` (kernel.cpp) arms
 Circle's user timer (the system timer's compare channel 1; on the Pi 5, which has
 none, the virtual counter's compare) for 300 us before the next field, executes WFI with IRQs masked, so a wake cannot be lost, and
 returns once the timer or any other interrupt arrives. The last 300 us are
-spun, so a field starts as punctually as before. USB, audio DMA and the
-network are interrupt driven, so they wake the core and are served as they
-were. The user timer is tested once at start-up; if it does not fire,
+spun, so a field starts on time. USB, audio DMA and the
+network are interrupt driven, so they wake the core and are served. The user timer is tested once at start-up; if it does not fire,
 only the 100 Hz kernel tick wakes the core, and it sleeps only while that
 tick is certain to come before the spin margin.
 
@@ -1915,51 +1863,19 @@ option is offered only where the board's budget holds the busiest machine
 
 ### Pi 5 display limit
 
-The Pi 5 is not listed as a 50 Hz HDMI host until one of these exists:
-
-1. A bare-metal way to force a 50 Hz HDMI mode on the Pi 5, or
-2. A small, maintained Pi 5 display mode-set path for the project.
-
-If neither is available, Pi 5 can still run the emulator and internal
-Tube/1 MHz services, and can be paced to 50 emulated fields per second.
-DSI or DPI panels could be investigated separately, but are not assumed.
+The Pi 5 and 500 are not 50 Hz HDMI hosts: Circle has no bare-metal HDMI
+mode-setting path for them, so the picture can follow the display's own
+refresh rate. Emulation is still paced by the system timer at 50 fields a
+second.
 
 ### GPIO header
 
-Tube coprocessors and 1 MHz bus devices run on the same Pi as the Master, so
-the Tube and 1 MHz bus never appear on the GPIO header and no bus timing has to
-be met in real time. The header is left for peripherals that need real pins:
-RS423 on the PL011 UART first, and later user port, printer or analogue inputs
-through suitable buffering.
+The Tube and 1 MHz bus run inside the Pi and never use the GPIO header. The
+only GPIO the firmware drives is the optional fan pin (`fan_pin`; see Fan).
 
-## 9. What is included and what is later
+## Sources
 
-This is the target scope. It is not what is built: [the README](../README.md#what-works-today) lists what works.
-
-**Version 1 scope**
-
-- Master 128, Turbo and 512 configurations.
-- All standard Master chipset, memory map, ROM/RAM slots, video and sound.
-- VideoNuLA as a configuration option.
-- USB keyboard and AMX/Acorn mouse profiles.
-- WD1770 floppy, internal 1 MHz bus, BeebSCSI SCSI and VFS/Domesday data
-  volumes.
-- Internal 65C102 and 80186 Tube coprocessors on the same Pi.
-- Pi 3B+ and Pi 4 at 1280x720p50. Pi 5 subject to the display limit in section 8.
-- User-supplied ROMs including View, ViewSheet, EDIT, AMX mouse ROM, VFS and
-  MMFS 1.60.
-- MMC/SD storage through MMFS and a `BEEB.MMB` container; RS423, cassette and
-  printer interfaces; cartridge ROM/RAM and FRED/JIM routing.
-
-**Later**
-
-- Master AIV VP415 media and LaserDisc overlay.
-- Econet module, the other PiTubeDirect CPU types, cartridge hardware beyond
-  ROM/RAM, speech (not fitted to the Master) and analogue video artefacts.
-
-## 10. Sources
-
-Primary Acorn documents used for this map:
+Primary Acorn documents:
 
 - Acorn Master Series Service Manual (Part 0443,004 Issue 1, April 1986):
   memory map, RAM split, LYNNE/HAZEL/ANDY, ACCCON and ROMSEL, LK18/LK19,
@@ -1987,21 +1903,15 @@ Independent technical references and cross-checks:
   some Acorn manual reprints contain errata in their link/slot tables.
 - 8BS "Mapped Master 128": chip list, keyboard, connectors and PL4/PL5/PL6
   pinouts.
-- Kieran Connell's BBC hardware wiki and real-Master test notes (2026):
+- Kieran Connell's BBC hardware wiki and real-Master test notes:
   cycle-level details and measured edge cases, including CRTC below `&3000`
-  with D set and palette write timing. These are hardware leads, not primary
-  Acorn specifications; verify disputed cases on a real Master.
+  with D set and palette write timing. These are not primary Acorn
+  specifications.
 - MAME `bbcm.cpp`, MDFS SHEILA address list, BeebWiki and beebium: cross-checks
   for ROMSEL readback, ACCCON and device addresses.
 - PiTubeDirect wiki: Tube timing, coprocessors and 65C102/80x86 support.
-- beebjit README, EXAMPLES and design notes: JIT execution and its C
-  interpreter fallback; useful context for keeping accuracy separate from the
-  execution engine.
-- Pi1MHz and BeebSCSI documentation: 1 MHz bus hard discs, VFS and Domesday.
-- VideoNuLA User Guide (February 2018 pack): `&FE22`/`&FE23` registers,
-  control codes, attribute modes and fitting on each BBC model.
-- SmallyMouse2, MAME BBC pointer and MDFS mouse pinouts: AMX quadrature
-  signals and rate limiting.
+- beebjit README, EXAMPLES and design notes: timing and behaviour cross-checks.
+- Pi1MHz and BeebSCSI documentation: 1 MHz bus devices and hard discs.
 - Circle README, Pi 5 appendix and discussion 651: Pi 5 support and HDMI
   limits.
 - MMFS 1.60 `README.txt` and the `MMFS/U/MMFS.log` listing: user-port MMC
