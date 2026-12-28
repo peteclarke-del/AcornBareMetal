@@ -302,9 +302,12 @@ int bbc_config_parse(bbc_config_t *config, const char *text, size_t len);
 
 /* Set one key of a machine's section, named by its id, leaving the rest of
  * the section as it is. Returns 0, -1 for a bad value, or -2 for an unknown
- * machine or key. */
+ * machine or key. A value that cannot be fitted with what the machine has,
+ * or whose removal strands another item, gives -1 and the reason in words
+ * in why (which may be NULL). */
 int bbc_config_set_model(bbc_config_t *config, const char *id,
-                         const char *key, const char *value);
+                         const char *key, const char *value, char *why,
+                         size_t size);
 
 /* Called for each line not understood: its number (from 1), the reason and
  * the line's text, cut to BBC_CONFIG_BAD_TEXT - 1 characters. */
@@ -363,6 +366,9 @@ int bbc_config_firstbyte_blocked(const bbc_config_model_t *m);
 /* The Plus 1, Plus 3, AP5 and First Byte interface the model has, as
  * BBC_ITEM_ bits. */
 uint32_t bbc_config_edge_items(const bbc_config_model_t *m);
+/* Everything the model has fitted, for the compatibility rules. */
+bbc_compat_set_t bbc_config_compat_set(const bbc_config_model_t *m,
+                                       bbc_model_t model);
 /* The expansion flags the machine is built with. */
 unsigned bbc_config_expansions(const bbc_config_model_t *m);
 /* Fit a board in the first free place, or take one out and close the gap.

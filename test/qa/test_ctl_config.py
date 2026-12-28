@@ -75,6 +75,20 @@ class ConfigTests(HostServerCase):
         self.assertEqual(c.config_get("machine"), "modelb")
         self.assertEqual(c.command("ping"), "ok")
 
+    def test_incompatible_expansions_are_refused_with_the_reason(self) -> None:
+        c = self.start()
+        c.config_set("electron.plus1", "on")
+        c.config_set("electron.cart1", "abr")
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.config_set("electron.board1", "elksd64")
+        self.assertEqual(e.exception.code, 2)
+        self.assertIn("uses the expansion edge: remove the Plus 1", str(e.exception))
+        self.assertEqual(c.config_get("electron.board1"), "")
+        with self.assertRaises(acorn_ctl.CtlError) as e:
+            c.config_set("electron.plus1", "off")
+        self.assertIn("remove the Retro Hardware ABR first", str(e.exception))
+        self.assertEqual(c.config_get("electron.plus1"), "on")
+
     def test_needs_login(self) -> None:
         c = self.start("--password", "swordfish1")
         for words in (("config", "get", "picture"),

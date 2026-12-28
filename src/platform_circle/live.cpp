@@ -3815,13 +3815,15 @@ static int ctl_cfg_set(void *, const char *key, const char *value, char *why,
         return CTL_E_BUSY;
     }
     *edit = *bbc_menu_config(&s_menu);
-    r = ctl_config_set(edit, key, value, &action, &drive);
+    r = ctl_config_set(edit, key, value, &action, &drive, why, cap);
     if (r == 0) {
         bbc_menu_replace_edit(&s_menu, edit);
     }
     free(edit);
     if (r != 0) {
-        bbc_snprintf(why, cap, r == -1 ? "no such setting" : "bad value");
+        if (r == -1 || why[0] == '\0') {
+            bbc_snprintf(why, cap, r == -1 ? "no such setting" : "bad value");
+        }
         return CTL_E_ARG;
     }
     s_menu.drive = drive;

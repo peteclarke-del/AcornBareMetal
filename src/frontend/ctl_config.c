@@ -244,7 +244,8 @@ static bbc_menu_action_t action_for(const char *name, int *drive)
 }
 
 int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
-                   bbc_menu_action_t *action, int *drive)
+                   bbc_menu_action_t *action, int *drive, char *why,
+                   size_t size)
 {
     char text[BBC_CONFIG_PATH_MAX + 64];
     bbc_config_t *trial;
@@ -256,6 +257,10 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
     if (split(key, section, sizeof section, &name) != 0)
     {
         return -1;
+    }
+    if (why != NULL && size > 0u)
+    {
+        why[0] = '\0';
     }
     if (has_control(value) || strlen(value) >= BBC_CONFIG_PATH_MAX)
     {
@@ -271,7 +276,7 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
     {
         /* Not through the parser: a section header there empties the
          * machine's ROM slots, as a file lists every one. */
-        bad = bbc_config_set_model(trial, section, name, value);
+        bad = bbc_config_set_model(trial, section, name, value, why, size);
     }
     else
     {

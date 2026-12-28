@@ -934,6 +934,26 @@ static int global_setting(bbc_config_t *config, const char *key,
     return net_setting(&config->net, key, value);
 }
 
+/* How a setting is checked against what the machine already has. A strict
+ * guard also refuses taking away what another item needs, and writes the
+ * reason in words to why. */
+typedef struct
+{
+    int strict;
+    char *why;
+    size_t size;
+} guard_t;
+
+static int refuse(const guard_t *g, const bbc_compat_why_t *reason,
+                  bbc_item_t item)
+{
+    if (g != NULL && g->why != NULL && g->size > 0u)
+    {
+        bbc_compat_text(reason, item, g->why, g->size);
+    }
+    return -1;
+}
+
 /* Expansion boards, as "plus1 = on" in the Electron's section. */
 static const struct
 {
@@ -945,8 +965,9 @@ static const struct
 /* "id" or "id,wp": a board of the catalogue that suits the model, or for a
  * cartridge socket a cartridge. Empty or "none" clears it. Whether it fits
  * with the other boards is decided when the machine is built. */
-static int board_setting(bbc_model_t model, bbc_config_board_t *b,
-                         const char *value, int cart)
+static int board_setting(bbc_model_t model, bbc_config_model_t *m,
+                         bbc_config_board_t *b, const char *value, int cart,
+                         const guard_t *g)
 {
     char id[BBC_CONFIG_PATH_MAX];
     const bbc_board_t *board;
@@ -976,6 +997,17 @@ static int board_setting(bbc_model_t model, bbc_config_board_t *b,
     {
         return -1;
     }
+    {
+        bbc_item_t item = bbc_item_find(id);
+        bbc_compat_set_t have = bbc_config_compat_set(m, model);
+        bbc_compat_why_t reason;
+
+        if (item != BBC_ITEM_COUNT &&
+            bbc_compat_check(model, &have, item, &reason) != BBC_COMPAT_OK)
+        {
+            return refuse(g, &reason, item);
+        }
+    }
     memcpy(b->id, id, n + 1);
     if (comma != NULL)
     {
@@ -995,7 +1027,7 @@ static int board_setting(bbc_model_t model, bbc_config_board_t *b,
 }
 
 static int model_setting(bbc_model_t model, bbc_config_model_t *m,
-                         const char *key, const char *value)
+                         const char *key, const char *value, const guard_t *g)
 {
     int slot;
 
@@ -1024,7 +1056,7 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     if (strncmp(key, "board", 5) == 0 && key[5] >= '1' &&
         key[5] <= '0' + BBC_BOARD_MAX && key[6] == '\0')
     {
-        return board_setting(model, &m->fitted[key[5] - '1'], value, 0);
+        return board_setting(model, m, &m->fitted[key[5] - '1'], value, 0, g);
     }
     if (strncmp(key, "cart", 4) == 0 && key[4] >= '1' &&
         key[4] <= '0' + BBC_CONFIG_CARTS)
@@ -1033,7 +1065,7 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
 
         if (key[5] == '\0')
         {
-            return board_setting(model, cart, value, 1);
+            return board_setting(model, m, cart, value, 1, g);
         }
         if (strcmp(key + 5, "_rom") == 0)
         {
@@ -1165,6 +1197,23 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
             {
                 return -1;
             }
+            if (model == BBC_MODEL_ELECTRON &&
+                ((m->expansions & k_boards[i].flag) != 0u) != (on != 0))
+            {
+                bbc_item_t item = bbc_item_find(k_boards[i].key);
+                bbc_compat_set_t have = bbc_config_compat_set(m, model);
+                bbc_compat_why_t reason;
+
+                if (on != 0 ? bbc_compat_check(model, &have, item, &reason) !=
+                                  BBC_COMPAT_OK
+                            : g != NULL && g->strict &&
+                                  bbc_compat_check_remove(model, &have, item,
+                                                          &reason) !=
+                                      BBC_COMPAT_OK)
+                {
+                    return refuse(g, &reason, item);
+                }
+            }
             m->expansions = on != 0 ? (m->expansions | k_boards[i].flag)
                                     : (m->expansions & ~k_boards[i].flag);
             return 0;
@@ -1212,15 +1261,21 @@ int bbc_config_autoboot(const bbc_config_t *config, bbc_model_t model)
 }
 
 int bbc_config_set_model(bbc_config_t *config, const char *id,
-                         const char *key, const char *value)
+                         const char *key, const char *value, char *why,
+                         size_t size)
 {
+    guard_t guard = {1, why, size};
     bbc_model_t model;
 
+    if (why != NULL && size > 0u)
+    {
+        why[0] = '\0';
+    }
     if (bbc_config_model_from_id(id, &model) != 0)
     {
         return -2;
     }
-    return model_setting(model, &config->model[model], key, value);
+    return model_setting(model, &config->model[model], key, value, &guard);
 }
 
 int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
@@ -1311,7 +1366,7 @@ int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
             why = BBC_PROB_INI_NO_SECTION;
         }
         else if ((r = in_global ? global_setting(config, key, value)
-                                : model_setting(model, section, key, value)) !=
+                                : model_setting(model, section, key, value, NULL)) !=
                  0)
         {
             why = r == -2 ? BBC_PROB_INI_KEY_UNKNOWN : BBC_PROB_INI_VALUE_BAD;
@@ -1943,21 +1998,53 @@ uint32_t bbc_config_edge_items(const bbc_config_model_t *m)
     return items;
 }
 
-int bbc_config_firstbyte_blocked(const bbc_config_model_t *m)
+bbc_compat_set_t bbc_config_compat_set(const bbc_config_model_t *m,
+                                       bbc_model_t model)
 {
-    bbc_compat_set_t have = {bbc_config_edge_items(m) &
-                                 ~BBC_ITEM_BIT(BBC_ITEM_FIRSTBYTE),
-                             0};
+    bbc_compat_set_t set = {0u, 0};
 
+    if (model == BBC_MODEL_ELECTRON)
+    {
+        set.items = bbc_config_edge_items(m);
+    }
     for (int i = 0; i < BBC_BOARD_MAX; i++)
     {
         bbc_item_t item = bbc_item_find(m->fitted[i].id);
 
         if (item != BBC_ITEM_COUNT)
         {
-            have.items |= BBC_ITEM_BIT(item);
+            set.items |= BBC_ITEM_BIT(item);
         }
     }
+    for (int c = 0; c < BBC_CONFIG_CARTS; c++)
+    {
+        bbc_item_t item = bbc_item_find(m->cart[c].id);
+
+        if (item != BBC_ITEM_COUNT)
+        {
+            set.items |= BBC_ITEM_BIT(item);
+            set.carts++;
+        }
+    }
+    set.items |= (m->tube[0] != '\0' ? BBC_ITEM_BIT(BBC_ITEM_TUBE) : 0u) |
+                 (m->jim_ram_mb != 0u ? BBC_ITEM_BIT(BBC_ITEM_JIM) : 0u) |
+                 (m->music5000 != 0 ? BBC_ITEM_BIT(BBC_ITEM_MUSIC5000) : 0u) |
+                 (m->beebsid != 0 ? BBC_ITEM_BIT(BBC_ITEM_BEEBSID) : 0u);
+    for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+    {
+        if (m->hd_image[u][0] != '\0')
+        {
+            set.items |= BBC_ITEM_BIT(BBC_ITEM_HDISC);
+        }
+    }
+    return set;
+}
+
+int bbc_config_firstbyte_blocked(const bbc_config_model_t *m)
+{
+    bbc_compat_set_t have = bbc_config_compat_set(m, BBC_MODEL_ELECTRON);
+
+    have.items &= ~BBC_ITEM_BIT(BBC_ITEM_FIRSTBYTE);
     return bbc_compat_check(BBC_MODEL_ELECTRON, &have, BBC_ITEM_FIRSTBYTE,
                             NULL) == BBC_COMPAT_CLASH;
 }

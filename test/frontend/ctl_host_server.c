@@ -146,12 +146,15 @@ static int op_config_set(void *user, const char *key, const char *value,
 {
     bbc_menu_action_t action;
     int drive;
-    int r = ctl_config_set(edit_config(), key, value, &action, &drive);
+    int r = ctl_config_set(edit_config(), key, value, &action, &drive, why, cap);
 
     (void)user;
     if (r != 0)
     {
-        snprintf(why, cap, r == -1 ? "no such setting" : "bad value");
+        if (r == -1 || why[0] == '\0')
+        {
+            snprintf(why, cap, r == -1 ? "no such setting" : "bad value");
+        }
         return CTL_E_ARG;
     }
     return 0;

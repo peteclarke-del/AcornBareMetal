@@ -20,9 +20,12 @@ int ctl_config_get(const bbc_config_t *config, const char *key, char *out,
 /* Parses key = value into config as the menu's loader would. On success
  * *action is what the menu does for the key (BBC_MENU_NONE for a change that
  * waits for Apply) and *drive the disc drive it names. Returns 0, -1 for a
- * key that is not offered, -2 for a value the parser refuses. */
+ * key that is not offered, -2 for a value the parser refuses. When the value
+ * cannot be fitted with what the machine has, why holds the reason in
+ * words; else it is empty. */
 int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
-                   bbc_menu_action_t *action, int *drive);
+                   bbc_menu_action_t *action, int *drive, char *why,
+                   size_t size);
 
 /* Empties every path in config that names a protected file or folder (the
  * settings, the Wi-Fi key), as a file edited by a put may. Returns how many

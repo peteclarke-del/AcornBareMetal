@@ -808,8 +808,8 @@ static void test_boards(void)
     const bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
     const char *ini =
         "[modelb]\nboard1 = swr64\nboard2 = ramamp,wp\nboard3 = we32kram\n"
-        "[electron]\ncart1 = abr,wp\ncart2 = romcart\n"
-        "cart2_rom = ara.rom\nboard1 = elksd128\n";
+        "[electron]\nplus1 = on\ncart1 = abr,wp\ncart2 = romcart\n"
+        "cart2_rom = ara.rom\n";
 
     bbc_config_defaults(&c);
     CHECK(bbc_config_parse(&c, ini, strlen(ini)) == 0);
@@ -817,7 +817,6 @@ static void test_boards(void)
     CHECK(strcmp(b->fitted[1].id, "ramamp") == 0 && b->fitted[1].wp == 1);
     CHECK(strcmp(e->cart[0].id, "abr") == 0 && e->cart[0].wp == 1);
     CHECK(strcmp(e->cart[1].rom, "ara.rom") == 0);
-    CHECK(strcmp(e->fitted[0].id, "elksd128") == 0);
 
     CHECK(bbc_config_format(&c, text, sizeof(text)) > 0);
     CHECK(strstr(text, "board2 = ramamp,wp\n") != NULL);
@@ -1479,6 +1478,69 @@ static void test_harddisc(void)
     acorn_machine_destroy(m);
 }
 
+static void test_expansion_clashes(void)
+{
+    bbc_config_t c;
+    bbc_config_model_t *e = &c.model[BBC_MODEL_ELECTRON];
+    char why[80];
+    int line_bad;
+
+    bbc_config_defaults(&c);
+    memset(e->fitted, 0, sizeof(e->fitted));
+    e->expansions = 0u;
+
+    /* A cartridge needs the Plus 1; the Plus 1 cannot go while one is in. */
+    CHECK(bbc_config_set_model(&c, "electron", "cart1", "abr", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "needs the Plus 1") == 0);
+    CHECK(e->cart[0].id[0] == '\0');
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "on", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "cart1", "abr", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "off", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "remove the Retro Hardware ABR first") == 0);
+    CHECK((e->expansions & ELK_EXP_PLUS1) != 0u);
+    CHECK(bbc_config_set_model(&c, "electron", "cart1", "none", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "board1", "elksd64", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "uses the expansion edge: remove the Plus 1") == 0);
+    CHECK(e->fitted[0].id[0] == '\0');
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "off", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "board1", "elksd64", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "on", why,
+                               sizeof(why)) == -1);
+    CHECK(strcmp(why, "uses the expansion edge: remove the Ramtop ElkSD64") ==
+          0);
+    CHECK(bbc_config_set_model(&c, "electron", "plus3", "on", why,
+                               sizeof(why)) == 0);
+    CHECK(bbc_config_set_model(&c, "electron", "firstbyte", "on", why,
+                               sizeof(why)) == -1);
+    CHECK(bbc_config_set_model(&c, "electron", "plus1", "on", NULL, 0u) == -1);
+
+    /* A file is read in order: the first of a clashing pair stays and the
+     * later line is reported. */
+    bbc_config_defaults(&c);
+    line_bad = bbc_config_parse(&c,
+                                "[electron]\nplus1 = on\nboard1 = elksd128\n"
+                                "cart1 = abr\n",
+                                52);
+    CHECK(line_bad == 1);
+    CHECK((e->expansions & ELK_EXP_PLUS1) != 0u);
+    CHECK(e->fitted[0].id[0] == '\0');
+    CHECK(strcmp(e->cart[0].id, "abr") == 0);
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_parse(&c, "[electron]\nboard1 = elksd128\n", 29) == 0);
+    CHECK(strcmp(e->fitted[0].id, "elksd128") == 0);
+    /* The Model B ignores the Electron's keys. */
+    CHECK(bbc_config_set_model(&c, "modelb", "plus1", "on", why,
+                               sizeof(why)) == 0);
+}
+
 static void test_firstbyte(void)
 {
     bbc_config_t a;
@@ -1578,19 +1640,20 @@ static void test_ctl_config_paths(void)
     bbc_config_t c;
     bbc_menu_action_t action;
     int drive;
+    char why[80];
 
     bbc_config_defaults(&c);
     for (unsigned k = 0; k < sizeof keys / sizeof keys[0]; k++)
     {
         for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++)
         {
-CHECK(ctl_config_set(&c, keys[k], bad[i], &action, &drive) == -2);
+        CHECK(ctl_config_set(&c, keys[k], bad[i], &action, &drive, why, sizeof why) == -2);
         }
-        CHECK(ctl_config_set(&c, keys[k], "discs/ok.rom", &action, &drive) == 0);
+        CHECK(ctl_config_set(&c, keys[k], "discs/ok.rom", &action, &drive, why, sizeof why) == 0);
     }
     CHECK(strcmp(c.drive[0].path, "discs/ok.rom") == 0);
-    CHECK(ctl_config_set(&c, "drive0", "", &action, &drive) == 0);
-    CHECK(ctl_config_set(&c, "modelb.slot3", "ram", &action, &drive) == 0);
+    CHECK(ctl_config_set(&c, "drive0", "", &action, &drive, why, sizeof why) == 0);
+    CHECK(ctl_config_set(&c, "modelb.slot3", "ram", &action, &drive, why, sizeof why) == 0);
 }
 
 /* A file edited by a put can name protected paths: scrub clears them. */
@@ -1646,6 +1709,7 @@ int main(void)
     test_bad_lines();
     test_build();
     test_firstbyte();
+    test_expansion_clashes();
     test_joystick();
     test_build_reports();
     if (failures != 0) {
