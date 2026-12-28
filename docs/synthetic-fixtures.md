@@ -1,18 +1,20 @@
-# Synthetic fixtures contract
+# Synthetic fixtures
 
-This document defines the synthetic ROMs and cassette captures used by the
-scenarios in `test/scenarios/`. `tools/build_synthetic_fixtures.py` makes
-these files from this contract (`make fixtures`).
+`make fixtures` builds the open test ROMs, discs and tape captures used by the
+scenarios in `test/scenarios/` with `tools/build_synthetic_fixtures.py` into
+`build/fixtures`, and adds them to `build/asset-index.json`. None is
+committed. This file describes what each one does. Paths are relative to
+`build/fixtures`:
 
-No synthetic fixture binary is committed here. Suggested output paths are
-relative to a fixture build folder that is added to the asset source folder:
-
-| Logical asset name | Suggested file | Size | Kind |
+| Logical asset name | File | Size | Kind |
 | --- | --- | --- | --- |
 | `synthetic_memory_paging_rom` | `roms/synthetic_memory_paging_rom.rom` | 16384 | ROM |
 | `synthetic_rs423_rom` | `roms/synthetic_rs423_rom.rom` | 16384 | ROM |
 | `synthetic_overclock_rom` | `roms/synthetic_overclock_rom.rom` | 16384 | ROM |
 | `synthetic_elk_overclock_os_rom` | `roms/synthetic_elk_overclock_os_rom.rom` | 16384 | ROM |
+| `synthetic_elk_contention_os_rom` | `roms/synthetic_elk_contention_os_rom.rom` | 16384 | ROM |
+| `synthetic_bbc_palette_video_os_rom`, `synthetic_bbc_mode_video_os_rom`, `synthetic_bbc_rupture_video_os_rom`, `synthetic_bbc_start_video_os_rom` | `roms/<name>.rom` | 16384 | ROM |
+| `synthetic_elk_palette_video_os_rom`, `synthetic_elk_mode_video_os_rom` | `roms/<name>.rom` | 16384 | ROM |
 | `synthetic_tape_rom` | `roms/synthetic_tape_rom.rom` | 16384 | ROM |
 | `synthetic_printer_rom` | `roms/synthetic_printer_rom.rom` | 16384 | ROM |
 | `synthetic_user_via_rom` | `roms/synthetic_user_via_rom.rom` | 16384 | ROM |
@@ -42,8 +44,10 @@ relative to a fixture build folder that is added to the asset source folder:
 | `adfs_boot_opt0_l_disc` | `media/floppy/adfs_boot_opt0_l.adl` | 655360 | floppy |
 | `adfs_boot_opt3_l_disc` | `media/floppy/adfs_boot_opt3_l.adl` | 655360 | floppy |
 
-`test/manifests/synthetic-assets.txt` lists these logical names for
-`tools/qa/assets.py --requirements`.
+The video and contention OS ROMs (sections 21 and 22) and the tape files
+(section 23) are built the same way. `test/manifests/synthetic-assets.txt`
+lists every fixture the builder must produce; `make fixtures` fails if one is
+missing.
 
 ## 1. Common ROM contract
 
@@ -83,7 +87,7 @@ with code `1` (or the ROM-specific bad-mode string defined below).
 ### 1.3 Standalone synthetic profile
 
 Scenarios that do not require `master128_system_rom` run in the synthetic
-profile. The harness must provide this small environment:
+profile. The synthetic profile provides this small environment:
 
 - CPU starts at the selected ROM's language entry (`&8100`) with `S=&FF`,
   interrupts disabled, decimal mode clear, and the selected slot mapped.
@@ -144,7 +148,7 @@ Checks in order:
 | 6 | HAZEL: set ACCCON Y (bit 3); write and read back `0x3C` at `&C100`; clear Y and confirm `&C100` reads `0x00`. |
 | 7 | Shadow X: clear E and D. Write `0x01` to `&3000` with X clear. Set X (bit 2), write `0x02` to `&3000`. Clear X and read `0x01`; set X and read `0x02`. |
 | 8 | Shadow E: set Y and X clear; copy helper bytes `A9 03 8D 00 30 60` (`LDA #$03`, `STA $3000`, `RTS`) to HAZEL `&C000`. Set E (bit 1), call `&C000`. Main `&3000` must still read `0x01`; with X set, `&3000` must read `0x03`. Clear E and Y. |
-| 9 | Display D: clear X, set X and D (bits 2 and 0) so CPU writes and CRTC reads LYNNE. Clear LYNNE screen `&7C00`-`&7FFF` to spaces and print `MEMORY PAGING PASS` to it. The scenario snapshot must now show this text from LYNNE. |
+| 9 | Display D: clear X, set X and D (bits 2 and 0) so CPU writes and CRTC reads LYNNE. Clear LYNNE screen `&7C00`-`&7FFF` to spaces and print `MEMORY PAGING PASS` to it. The scenario snapshot must show this text from LYNNE. |
 
 The ROM runs checks 2-8 from a small helper copied to base RAM when ROMSEL is
 changed, so code fetches never come from the bank being switched out.
@@ -239,9 +243,9 @@ Print `RS423 OVERRUN PASS` on success.
 - Read RDR; it must be `0x55`. Fail `n=2` on a different byte.
 - Status bits 4, 5 and 6 (framing, overrun, parity) must be clear. Fail `n=3`.
 - Read the elapsed T1 count from motor-on to RDRF. It must be in the range
-  28,333 ± 350 timer ticks (1 MHz ticks; capture has 48 cycles of 2400 Hz
-  leader = 320,000 master ticks, then one 8N1 byte = 133,333 master ticks,
-  total 453,333 master ticks = 28,333 ticks). Fail `n=4`.
+  28,333 ± 350 timer ticks (1 MHz ticks; the capture has 48 cycles of 2400 Hz
+  leader = 320,000 ticks of the 16 MHz capture clock, then one 8N1 byte =
+  133,333, total 453,333 = 28,333 timer ticks). Fail `n=4`.
 - Write `&FE10 = 0x09` (motor off, cassette still selected), write ACIA control
   `0x03` reset, then print `CASSETTE TONE PASS`.
 
@@ -480,7 +484,7 @@ msg:    .byte "ROMFS-RUN-OK", 13, 0
 at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
 (through `OSWRCH`, followed by CR) on the Mode 7 screen.
 
-## 11a. `synthetic_elk_ram_rom`
+## 12. `synthetic_elk_ram_rom`
 
 - Title: `ELK RAM CHECK`
 - Type: `&82` (service only), for the Electron.
@@ -490,7 +494,7 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
 - With RAM in bank 2 the bytes are `55 AA`. Elkulator runs the same image
   with `-ram 2` (`make elkulator-check`).
 
-## 11a. `synthetic_aqr_rom` and `synthetic_elk_aqr_rom`
+## 13. `synthetic_aqr_rom` and `synthetic_elk_aqr_rom`
 
 - Title: `AQR PROBE`, type `&82`. The first is for a Master with an AQR in
   slot 1 (banks 0 and 1, FRED reached through IFJ); the second for an
@@ -505,7 +509,7 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
 - The Electron image runs on the auto-boot call and on `*AQR`; the Master
   image runs on `*AQR` only.
 
-## 11c. `synthetic_mastersd_rom`
+## 14. `synthetic_mastersd_rom`
 
 - Title `MASTERSD`, type `&82`, for a Master with a MasterSD in slot 1. A stub
   at `&0A00`, run on the auto-boot call and by `*MSD`, sets IFJ, starts the
@@ -514,7 +518,7 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
   `&75` the last two bytes of the block (`&55`, `&AA`), `&76` is `&5A` when
   finished.
 
-## 11b. `synthetic_bank_probe_rom` and `synthetic_elk_bank_probe_rom`
+## 15. `synthetic_bank_probe_rom` and `synthetic_elk_bank_probe_rom`
 
 - Title: `BANK PROBE`, type `&82` (service only). The first image selects
   banks through ROMSEL `&FE30` (BBC models), the second through `&FE05`
@@ -534,7 +538,7 @@ at `&2000`; `*RUN "RUNME"` loads to `&2000` and prints `ROMFS-RUN-OK`
 - The command `*PROBE` (service call 4) runs the same stub again, so a
   scenario can change a lock register and probe once more.
 
-## 12. Cassette capture format
+## 16. Cassette capture format
 
 Cassette fixtures and captures use a single line-oriented ASCII format,
 version 1, with LF line endings. File extension `.cass`.
@@ -553,11 +557,11 @@ transitions 78
 Rules:
 
 - Line 1 must be exactly `BBC-CASSETTE-CAPTURE 1`.
-- `clock_hz` must be `16000000` (the Master master tick clock).
+- `clock_hz` must be `16000000` (ticks are counted at 16 MHz on every model).
 - `initial_level` is `0` or `1` at tick 0.
-- `duration_ticks` is the capture length in master ticks from tick 0.
+- `duration_ticks` is the capture length in ticks from tick 0.
 - `transitions` is the exact number of following event lines.
-- Each event line is `<tick> <level>`: absolute master tick, then new line
+- Each event line is `<tick> <level>`: absolute tick, then new line
   level `0` or `1`. Ticks are strictly increasing; levels must alternate.
   Ticks and counts are unsigned decimal.
 - Blank lines and lines starting with `#` after the header are ignored.
@@ -569,17 +573,17 @@ Rules:
   cassette output comparator level transitions from the most recent motor-on
   edge to the capture point, with ticks relative to that motor-on edge. The
   output capture has `initial_level` equal to the level at motor-on and
-  `duration_ticks` equal to the elapsed master ticks. If the motor was never
+  `duration_ticks` equal to the elapsed ticks. If the motor was never
   on, the capture has `initial_level 0`, `duration_ticks 0` and
   `transitions 0`.
 - `replay_tape NAME` inserts a capture made earlier in the same scenario.
 
-### 12.1 Waveform generation algorithm
+### 16.1 Waveform generation algorithm
 
 Cassette fixture waveforms are square waves represented by level transitions.
 Use this exact integer schedule so builders and tests agree:
 
-- Maintain a rational time accumulator `U` in units of one third of a master
+- Maintain a rational time accumulator `U` in units of one third of a
   tick, starting at 0, with current level `L = initial_level`.
 - For a 1200 Hz half-cycle: `U += 20000`; for a 2400 Hz half-cycle:
   `U += 10000`. Each half-cycle emits one edge at tick `t = (U + 1) / 3`
@@ -591,7 +595,7 @@ Use this exact integer schedule so builders and tests agree:
   is two 2400 Hz cycles (4 edges, 10000 each). This agrees with the Acorn
   cassette signal: 1200 Hz for zero, 2400 Hz for one.
 
-### 12.2 `cassette_1200hz_capture`
+### 16.2 `cassette_1200hz_capture`
 
 - `initial_level 0`.
 - 48 cycles of 2400 Hz leader tone (96 edges). Leader is high tone, as on
@@ -601,7 +605,7 @@ Use this exact integer schedule so builders and tests agree:
 - Total `transitions 126`, `duration_ticks 460000` (last edge is tick 453333).
 - No trailer needed.
 
-### 12.3 `cassette_bad_crc_capture`
+### 16.3 `cassette_bad_crc_capture`
 
 Build the waveform from this byte stream with the algorithm above:
 
@@ -626,18 +630,17 @@ MOS reads the block, sees the bad CRC, prints `Data?` and returns to BASIC
 without hanging. The capture total length is about 1.45 s, which fits the
 scenario timeout of 500 fields (10 s emulated).
 
-### 12.4 `saved` capture in `storage.cassette.save_load_roundtrip`
+### 16.4 `saved` capture in `storage.cassette.save_load_roundtrip`
 
 This capture is produced at run time by `capture_tape saved` after MOS
 `SAVE "TAPEDEMO"` records the BASIC program `10 PRINT "TAPE ROUNDTRIP"` and
-stops the motor. MOS writes about 5 s of leader before the block and keeps
-the motor running for about 5 s after it. It
-uses the same format and the recording rule above. `replay_tape saved` feeds
+stops the motor. MOS writes leader before the block and keeps the motor
+running after it. It uses the same format and the recording rule above. `replay_tape saved` feeds
 it back after a cold reset for `LOAD "TAPEDEMO"` and `LIST`. The original
 `master128_system_rom` asset must stay read-only; the runner keeps the capture
 in memory until the scenario ends.
 
-## 13. `dfs_blank_80t_disc`
+## 17. `dfs_blank_80t_disc`
 
 An empty single-sided 80-track Acorn DFS disc: 800 sectors of 256 bytes, all
 zero except the catalogue. Sector 0 holds the first eight characters of the
@@ -645,7 +648,7 @@ title `BLANK`; sector 1 holds the last four, a file count of 0, boot option 0
 and the sector count `&320` in bytes 6 (low two bits) and 7. Scenarios write
 to a copy in memory, so the file itself never changes.
 
-## 14. `adfs_blank_l_disc`
+## 18. `adfs_blank_l_disc`
 
 An empty ADFS L disc: 2560 sectors of 256 bytes, two sides of 80 tracks of
 16 sectors, interleaved track by track. It uses the old map. Sector 0 holds
@@ -659,7 +662,7 @@ check byte: bytes 254 down to 0 added with end-around carry, starting from
 2 and the title `BLANK`. Names and titles are padded with carriage returns.
 Scenarios write to a copy in memory.
 
-## 15. `synthetic_mmb`
+## 19. `synthetic_mmb`
 
 A four-disc MMB container, built by `tools/make_mmb.py`: the 512-entry
 catalogue (8192 bytes) followed by four 200 KB discs, 827392 bytes in all.
@@ -669,7 +672,7 @@ Disc 0 holds one file, `$.HELLO`, loaded and executed at `&1900`, 21 bytes
 of text. The other discs are empty. The remaining catalogue entries are
 unformatted. Scenarios mount a copy in memory.
 
-## 16. Boot discs
+## 20. Boot discs
 
 Discs for the SHIFT+BREAK boot scenarios. Each holds one file, `!BOOT`, and
 a boot option in the catalogue. The disc title is `BOOTDISC`.
@@ -681,8 +684,56 @@ and option 0 does nothing. `dfs_boot_opt2_80t_disc` has option 2 (`*RUN
 through OSASCI.
 
 `adfs_boot_opt3_l_disc` and `adfs_boot_opt0_l_disc` are ADFS L discs as in
-section 14 with the same text file in the root directory, from sector 7, and
+section 18 with the same text file in the root directory, from sector 7, and
 the boot option in byte `&FD` of the second map sector.
 
-`synthetic_boot_mmb` is laid out as section 15 with the option 3 DFS boot disc
+`synthetic_boot_mmb` is laid out as section 19 with the option 3 DFS boot disc
 as disc 0.
+
+## 21. Overclock and contention images
+
+- `synthetic_overclock_rom` (title `SYNTH OVERCLOCK`) counts a RAM loop over
+  five vsyncs with a System VIA T1 free run beside it, and prints the loop
+  count, the T1 timeouts and the vsyncs.
+- `synthetic_elk_overclock_os_rom` is an Electron OS image that counts a RAM
+  loop in MODE 6 over five 50 Hz clock interrupts beside the display-end
+  interrupts, and prints the loop count, the display-end count and the clock
+  count.
+- `synthetic_elk_contention_os_rom` is an Electron OS image that counts a
+  tight RAM loop over one field in each display mode and prints the counts, so
+  the ULA's RAM contention shows up as different numbers.
+
+The Electron images need no BASIC and no keyboard; OSWRCH is vectored to a
+routine where the text capture reads the characters.
+
+## 22. Video OS images
+
+These are operating system images that need no keyboard and no other ROM. Each
+draws a picture and changes video registers at a chosen line and character, so
+a frame hash of a region on either side of the change is known without the
+emulator. The scenarios are `video/bbc_*.scn`, `electron/video_*.scn`.
+
+| Image | Picture and change |
+| --- | --- |
+| `synthetic_bbc_palette_video_os_rom` | MODE 0 style screen of one colour; palette entry 15 changes at line 100 |
+| `synthetic_bbc_mode_video_os_rom` | Fill byte `&F0`; the video ULA control register changes at line 128 |
+| `synthetic_bbc_rupture_video_os_rom` | Alternate row stripes; the CRTC start address and vertical total change at line 35 and the total again at line 45 |
+| `synthetic_bbc_start_video_os_rom` | Alternate row stripes; the CRTC start address changes at line 100 and stays |
+| `synthetic_elk_palette_video_os_rom` | One-bit screen; the palette registers change to red at line 150 and back at line 280 |
+| `synthetic_elk_mode_video_os_rom` | Fill byte `&F0`; the mode changes to 4 at line 150 and back to 0 at line 280 |
+
+The BBC images time their events from the vertical sync interrupt by a line
+timer; the Electron images from the real time clock interrupt at line 100.
+
+## 23. Tape files
+
+`tools/make_tapes.py` builds one tokenised BASIC program, `HELLO`, in the Acorn
+cassette filing system block format, so the machine's own OS loads it. Each
+file is a logical name `tape_<name>_<ext>`, kind `tape`, under `media/tape/`:
+
+| Files | Format |
+| --- | --- |
+| `tone_byte.uef`, `tone_byte_gz.uef`, `tone_byte.csw` | One `&55` byte after a leader tone |
+| `hello.uef`, `hello_gz.uef`, `hello_300.uef` | UEF, gzipped UEF and 300 baud UEF |
+| `hello_v1.csw`, `hello_v2z.csw`, `hello_300.csw` | CSW version 1, version 2 compressed and 300 baud |
+| `hello_22k.wav`, `hello_44k.wav`, `hello_8bit.wav`, `hello_inverted.wav`, `hello_quiet.wav`, `hello_dc.wav`, `hello_stereo.wav`, `hello_300.wav` | WAV at 22 and 44 kHz, 8-bit, inverted, quiet, with a DC offset, stereo and 300 baud |

@@ -17,5 +17,5 @@ The assembled routine is ordinary machine code at `code%`, so its instructions
 can be stepped from the Disassembly view once the program has run past the
 `NEXT` that ends the second pass.
 
-Line breakpoints need BASIC I, II or III in the machine (see the extension's
-README); the Model B's BASIC II is one.
+Line breakpoints work with BASIC I to IV (see the extension's README); the
+Model B's BASIC II is one.

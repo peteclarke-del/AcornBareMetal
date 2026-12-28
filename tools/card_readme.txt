@@ -28,5 +28,4 @@ the file browser opens in software/discs, and in software/mmc for the MMC
 card. Copy a disc image there from another computer and attach it from the
 menu.
 
-Cards made before this layout kept the ROMs at the root. They still work:
-a ROM that is not found in roms/ is looked for at the root.
+A ROM that is not found in roms/ is also looked for at the root of the card.

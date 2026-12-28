@@ -54,10 +54,8 @@ workspace file. The extension reads it only from VS Code secret storage,
 keyed by host and port (`Acorn: Set control password`), or from a prompt that
 offers to remember the answer. When neither gives one it refuses and says
 what to do. A launch configuration with `password`, `passwordFile` or
-`passwordEnv` is rejected with a message to remove it. The settings
-`acornPi.passwordFile` and `acornPi.passwordEnv` no longer exist; if one is
-still set the extension says so when it starts. The extension does not read
-`ACORN_PASSWORD`; only the adapter run on its own (and a client that sends
+`passwordEnv` is rejected with a message to remove it. The extension does not
+read `ACORN_PASSWORD`; only the adapter run on its own (and a client that sends
 `password` in its attach arguments) does.
 
 `Acorn: Forget stored password` removes the stored entry.
@@ -121,7 +119,8 @@ default, or `break`) and nothing boots by itself. SHIFT+BREAK keeps RAM, so
 power-on state is only guaranteed with `boot` off. `stopOnEntry` leaves it
 stopped at the reset. Restart in the debug toolbar repeats the whole sequence
 on the same connection. Every mutating step is refused while the menu is open
-on the Pi, so close it first. `attach` is unchanged.
+on the Pi, so close it first. `attach` does none of this and leaves the
+machine as it is.
 
 Supported: line, function, instruction and data breakpoints, with conditions
 (`A == 5 && @count != 0`, labels allowed) and hit counts; continue, pause and
@@ -303,8 +302,9 @@ settings, or to the active debug session's target.
   a `NAME.inf` beside a file gives its name, load and execute addresses;
   a folder with a `!BOOT` file gets boot option *EXEC, and a host name
   over 7 characters is refused unless it has an `.inf`).
-  Fast forward is listed but reports that the target has no `speed`
-  capability, as none has.
+  Fast forward or overclock sets the speed of the running machine (`speed
+  overclock`, `speed fastfwd`) and needs a target that reports the `media`
+  capability.
 - Acorn: Set control password.
 - Acorn: Forget stored password.
 

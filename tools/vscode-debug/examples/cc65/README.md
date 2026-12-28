@@ -14,7 +14,8 @@ and the debugger attaches with the symbols from `build/game.dbg`. Breakpoints
 set on source lines resolve through the `line` records ld65 writes, so any line
 that assembles to code can hold one.
 
-Edit `.vscode/launch.json` for the Pi's host name and the password file.
+Edit `.vscode/launch.json` for the Pi's host name. The extension asks for the control
+password the first time and keeps it in VS Code secret storage.
 
 `macros.inc` holds a macro used twice in the loop and `tick.inc` a routine, so
 breakpoints in included files and in macro bodies can be tried.

@@ -15,7 +15,8 @@ line that starts with a label (`.loop` here): list the source in `sources` and
 the debugger maps each such line to its label. Any other line shows as
 unverified. Function breakpoints on a label name always work.
 
-Edit `.vscode/launch.json` for the Pi's host name and the password file.
+Edit `.vscode/launch.json` for the Pi's host name. The extension asks for the control
+password the first time and keeps it in VS Code secret storage.
 
 `macros.asm` holds a macro used twice in the loop and `tick.asm` a routine
 (a `.tick` label, so a breakpoint on that line works in the included file).
