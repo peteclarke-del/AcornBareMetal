@@ -19,7 +19,7 @@ typedef enum
     BBC_SNTP_KISS,        /* stratum 0: the server refuses to answer */
     BBC_SNTP_NO_MATCH,    /* the reply does not answer our query */
     BBC_SNTP_NO_TIME,     /* the transmit timestamp is zero */
-    BBC_SNTP_OUT_OF_RANGE /* a date before 2000 */
+    BBC_SNTP_OUT_OF_RANGE /* a date before 2026 */
 } bbc_sntp_result_t;
 
 /* Build a client query. The transmit timestamp carries tx_marker, which the

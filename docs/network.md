@@ -210,7 +210,7 @@ with `:port` for a server on another port). It sets the board clock from the
 reply and, the first time, corrects the running Master's clock between fields;
 later replies, once an hour, adjust only the board clock so a program never
 sees the time step. A reply that is short, from the wrong server, not from a
-synchronised server, or that does not answer this query is refused. With no
+synchronised server, that dates from before 2026, or that does not answer this query is refused. SNTP is not authenticated: a host that can answer from the server's address and port with the right 64-bit counter can set the clock, so use `ntp = off` and `rtc set` on a network you do not trust. With no
 answer it tries again after five minutes.
 
 The Master's clock holds local time, so `timezone` gives the offset from UTC in

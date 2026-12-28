@@ -50,10 +50,10 @@ static void test_good(void)
 {
     uint8_t p[48];
     uint64_t t = 0;
-    /* 2024-02-29 12:00:00 UTC = 1709208000 */
-    reply(p, (uint32_t)(1709208000ull + 2208988800ull));
+    /* 2026-03-01 12:00:00 UTC = 1772366400 */
+    reply(p, (uint32_t)(1772366400ull + 2208988800ull));
     CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_OK);
-    CHECK(t == 1709208000ull);
+    CHECK(t == 1772366400ull);
     /* a longer packet with extension fields is accepted */
     CHECK(bbc_sntp_parse(p, 68, MARKER, &t) == BBC_SNTP_OK);
     /* broadcast mode */
@@ -80,7 +80,7 @@ static void test_rejects(void)
 {
     uint8_t p[48];
     uint64_t t = 0;
-    uint32_t good = (uint32_t)(1709208000ull + 2208988800ull);
+    uint32_t good = (uint32_t)(1772366400ull + 2208988800ull);
 
     reply(p, good);
     CHECK(bbc_sntp_parse(p, 47, MARKER, &t) == BBC_SNTP_SHORT);
@@ -126,15 +126,15 @@ static void test_rejects(void)
     put32(p + 44, 0);
     CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_NO_TIME);
 
-    /* 1999-12-31 23:59:59 UTC */
-    reply(p, (uint32_t)(946684799ull + 2208988800ull));
+    /* 2025-12-31 23:59:59 UTC */
+    reply(p, (uint32_t)(1767225599ull + 2208988800ull));
     CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_OUT_OF_RANGE);
     /* 1970 */
     reply(p, (uint32_t)2208988800ull);
     CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_OUT_OF_RANGE);
-    /* 2000-01-01 00:00:00 is the first accepted second */
-    reply(p, (uint32_t)(946684800ull + 2208988800ull));
-    CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_OK && t == 946684800ull);
+    /* 2026-01-01 00:00:00 is the first accepted second */
+    reply(p, (uint32_t)(1767225600ull + 2208988800ull));
+    CHECK(bbc_sntp_parse(p, 48, MARKER, &t) == BBC_SNTP_OK && t == 1767225600ull);
 }
 
 static void test_text(void)

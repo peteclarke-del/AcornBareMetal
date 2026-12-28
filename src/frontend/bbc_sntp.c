@@ -3,7 +3,7 @@
 #include <string.h>
 
 #define NTP_TO_UNIX 2208988800ull /* seconds from 1900 to 1970 */
-#define UNIX_2000 946684800ull
+#define UNIX_FLOOR 1767225600ull /* 2026-01-01: no genuine reply is older */
 
 static void put32(uint8_t *p, uint32_t v)
 {
@@ -53,7 +53,7 @@ bbc_sntp_result_t bbc_sntp_parse(const uint8_t *pkt, size_t len, uint64_t tx_mar
     if (ntp < NTP_TO_UNIX)
         return BBC_SNTP_OUT_OF_RANGE;
     uint64_t t = ntp - NTP_TO_UNIX;
-    if (t < UNIX_2000)
+    if (t < UNIX_FLOOR)
         return BBC_SNTP_OUT_OF_RANGE;
     *unix_s = t;
     return BBC_SNTP_OK;
@@ -71,7 +71,7 @@ const char *bbc_sntp_result_text(bbc_sntp_result_t r)
     case BBC_SNTP_KISS: return "server refused the query";
     case BBC_SNTP_NO_MATCH: return "reply does not match the query";
     case BBC_SNTP_NO_TIME: return "reply carries no time";
-    case BBC_SNTP_OUT_OF_RANGE: return "time before 2000";
+    case BBC_SNTP_OUT_OF_RANGE: return "time before 2026";
     }
     return "unknown";
 }
