@@ -368,11 +368,11 @@ under twice the measured growth:
 | `control-armed` | `mode7-idle` | 1.04M | 1.85M |
 | `control-profile` | `control-client` | 1.29M | 2.3M |
 | `control-trace` | `control-client` | 1.70M | 3.0M |
-| `control-transfer` | `mode7-idle` | 0.28M | 0.5M |
+| `control-transfer` | `mode7-idle` | 0.30M | 0.5M |
 | `basic4-bp`, `basic4-step` | `basic4-loop` | 0.92M, 0.94M | 1.75M |
 | `basic4-dense-bp`, `-step` | `basic4-dense` | 1.01M, 1.08M | 2.0M |
 | `mode7-bar-on` | `mode7-idle` | 4k | 10k |
-| `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.31M | 0.6M |
+| `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.04M | 0.6M |
 
 The debug loop that `control-armed`, `control-profile` and `control-trace`
 run costs about 1M instructions a field on top of the ordinary loop: the
