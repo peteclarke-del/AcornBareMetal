@@ -756,65 +756,82 @@ the banks it provides as RAM and which of them keep a battery. One rule
 so a config file cannot fit what the menu would refuse. Boards that do not
 fit are noted and left out of the build.
 
-- **Model B and B+ boards.** Sideways boards (Solidisk, Ramamp, ATPL, Watford,
-  Peartree and others) make banks RAM, optionally write protected or battery
-  backed. Main-RAM boards (Watford 32K, Aries B20, Memex, Raven-20) replace
-  &3000 to &7FFF through a latch; they use the `bx` memory path, which only
-  those machines take, so the stock path keeps its speed. The 16K Model B
-  mirrors its two 16K halves. The Watford 32K card answers &FFFC (whole 32K),
-  &FFFE (motherboard) and &FFFF (board RAM from &3000); it ignores &FFFD, as MAME does. No
-  documentation for the card was found, so that behaviour is unverified.
-- **Cartridges.** The Electron's two sockets need the Plus 1: rear is banks 0
-  and 1, front 2 and 3. The Master's slots 1 and 2 are banks 0, 1 and 2, 3.
-  Each cartridge holds two banks. The ABR keeps both on battery and locks them
-  through &FCDC to &FCDF. The AQR is a 256 KB store (`shared/aqr.h`) behind a
-  page register at &FCFC, with unlock at &FCFD and lock at &FCFE (MAME's
-  cart/aqr.cpp is the only source, so the register map has medium
-  confidence). The two banks hold a copy of the selected page; a write to
-  either goes to both and to the store, and the store follows the battery
-  rule in the nvram file after the 16K banks. The ElkSD Plus 1 keeps its ROM in the first bank
-  with RAM from &B600 up (`open_from`).
-- **Edge boards.** The ElkSD64 is 32 KB of RAM in banks 12 and 13 and a
-  bit-banged SD card on &FC71 and &FC72. The ElkSD128 is 128 KB in banks 0 to 7
-  with a byte engine at &FC80 and &FC81 and a lock at &FC82 (bank 6 locks on a
-  set bit, bank 7 on a clear one, opposite polarities as the hardware has
-  them). The cards use `sdcard_t` and `mmc_volume`, as the BBC user-port MMC
-  does; the engine runs lazily from the cycle count when a register is touched.
-- **Battery RAM.** `nvram/<model>-<banks>.bin` on the card, named by the mask
-  of battery-backed banks the machine reports (plus the stream size when it
-  is not 16K a bank, as with the AQR), is loaded when the machine is
-  built and written back by the live loop a couple of seconds after a bank
-  changes and before a menu reset, never on the memory path. Pulling the
-  power can lose the last interval of changes, as with discs.
-- **Master cartridges.** The Master takes the cartridges as RAM or ROM banks
-  0 to 3. FRED and JIM (&FC00 to &FDFF) go to the cartridge ROMSEL bit 0 picks
-  when ACCCON IFJ is set, and read as the floating bus (&FF) otherwise; the
-  ABR's lock registers (&FCDC to &FCDF) and the AQR's (&FCFC to &FCFE) are the
-  devices behind them, and their locks clear on a cold reset. The MasterSD (revision 2) adds an SD interface at &FC80
-  (SPI data) and &FC81 (status), behind the same IFJ gate, on the SPI engine the
-  ElkSD uses (`shared/sd_spi.c`). The cartridge's MMFS is the sideways RAM
-  build, which keeps its workspace in its own bank, so its image is loaded into
-  the cartridge's RAM bank and put back by a cold reset. The engine works only
-  when a register is touched, so it adds nothing to the per-field cost. Revision 1's registers are
-  not known and are not modelled.
-- **Elkulator.** A fork of Elkulator can force RAM into any bank
-  (`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
-  control channel can peek the paged bank, so plain RAM banks can be
-  compared byte for byte; it has no locks or cartridge registers.
+#### Model B and B+ boards
 
-## 4. Tube and coprocessors
+Sideways boards (Solidisk, Ramamp, ATPL, Watford,
+Peartree and others) make banks RAM, optionally write protected or battery
+backed. Main-RAM boards (Watford 32K, Aries B20, Memex, Raven-20) replace
+&3000 to &7FFF through a latch; they use the `bx` memory path, which only
+those machines take, so the stock path keeps its speed. The 16K Model B
+mirrors its two 16K halves. The Watford 32K card answers &FFFC (whole 32K),
+&FFFE (motherboard) and &FFFF (board RAM from &3000); it ignores &FFFD, as MAME does. No
+documentation for the card was found, so that behaviour is unverified.
 
-Built: `tube_ula.c`, `tube_run.c` and one file for each processor. The
-text below also describes the hardware of the Master Turbo and Master 512,
-which the 65C102 and 80186 second processors model.
+#### Cartridges
+
+The Electron's two sockets need the Plus 1: rear is banks 0
+and 1, front 2 and 3. The Master's slots 1 and 2 are banks 0, 1 and 2, 3.
+Each cartridge holds two banks. The ABR keeps both on battery and locks them
+through &FCDC to &FCDF. The AQR is a 256 KB store (`shared/aqr.h`) behind a
+page register at &FCFC, with unlock at &FCFD and lock at &FCFE (MAME's
+cart/aqr.cpp is the only source, so the register map has medium
+confidence). The two banks hold a copy of the selected page; a write to
+either goes to both and to the store, and the store follows the battery
+rule in the nvram file after the 16K banks. The ElkSD Plus 1 keeps its ROM in the first bank
+with RAM from &B600 up (`open_from`).
+
+#### Edge boards
+
+The ElkSD64 is 32 KB of RAM in banks 12 and 13 and a
+bit-banged SD card on &FC71 and &FC72. The ElkSD128 is 128 KB in banks 0 to 7
+with a byte engine at &FC80 and &FC81 and a lock at &FC82 (bank 6 locks on a
+set bit, bank 7 on a clear one, opposite polarities as the hardware has
+them). The cards use `sdcard_t` and `mmc_volume`, as the BBC user-port MMC
+does; the engine runs lazily from the cycle count when a register is touched.
+
+#### Battery RAM
+
+`nvram/<model>-<banks>.bin` on the card, named by the mask
+of battery-backed banks the machine reports (plus the stream size when it
+is not 16K a bank, as with the AQR), is loaded when the machine is
+built and written back by the live loop a couple of seconds after a bank
+changes and before a menu reset, never on the memory path. Pulling the
+power can lose the last interval of changes, as with discs.
+
+#### Master cartridges
+
+The Master takes the cartridges as RAM or ROM banks
+0 to 3. FRED and JIM (&FC00 to &FDFF) go to the cartridge ROMSEL bit 0 picks
+when ACCCON IFJ is set, and read as the floating bus (&FF) otherwise; the
+ABR's lock registers (&FCDC to &FCDF) and the AQR's (&FCFC to &FCFE) are the
+devices behind them, and their locks clear on a cold reset. The MasterSD (revision 2) adds an SD interface at &FC80
+(SPI data) and &FC81 (status), behind the same IFJ gate, on the SPI engine the
+ElkSD uses (`shared/sd_spi.c`). The cartridge's MMFS is the sideways RAM
+build, which keeps its workspace in its own bank, so its image is loaded into
+the cartridge's RAM bank and put back by a cold reset. The engine works only
+when a register is touched, so it adds nothing to the per-field cost. Revision 1's registers are
+not known and are not modelled.
+
+#### Elkulator
+
+A fork of Elkulator can force RAM into any bank
+(`-noram6` drops the stock bank 6 RAM, which is not hardware) and its
+control channel can peek the paged bank, so plain RAM banks can be
+compared byte for byte; it has no locks or cartridge registers.
+
+## Tube and coprocessors
+
+The Tube is built from `tube_ula.c`, `tube_run.c` and one file for each
+processor. The Master Turbo and Master 512 are a Master 128 with the 65C102 or
+80186 second processor fitted internally.
 
 The Tube ULA has four byte registers in each direction, each with status and
 control bits. Register 1 from parasite to host is a 24-byte FIFO. Registers 3
 and 4 have special two-byte and interrupt behaviour. The host side is at
 `&FEE0-&FEE7`; control bits are set with bit 7 and cleared with bit 7 clear.
 Parasite reset is held while the P control bit is set and released when it is cleared. The host tests for
-a Tube by trying to change the control bits. That probe must work when a
-coprocessor is configured and fail cleanly when none is fitted.
+a Tube by trying to change the control bits. The probe succeeds when a
+coprocessor is configured and fails cleanly when none is fitted.
 
 Only one Tube is active at a time. MOS selects internal or external with
 ACCCON ITU and `*CONFIGURE INTUBE/EXTUBE`. Both may be fitted, but only the
@@ -836,64 +853,55 @@ same test and offer a Tube on the B and B+ only when a fitted ROM has it; the
 Electron needs the host ROM in the Plus 1 slot. The setting stays in
 `acorn.ini` when it is left out.
 
-### 4.1 Master Turbo
+### Master Turbo
 
-- 65C102 at 4 MHz with 64 KB RAM, on the internal Tube.
-- CPU profile is 65C02 plus the Rockwell bit instructions used by the 65C102
-  (BBR/BBS/RMB/SMB), with the instruction timing used by that part.
-- The banner "Acorn TUBE 65C102 Co-Processor" and Tube-aware language start
-  are acceptance tests.
+- 65SC102 (called the 65C102 co-processor) at 4 MHz with 64 KB RAM, on the
+  internal Tube.
+- The opcode set is the 65SC12's: the 65C02 additions without the Rockwell bit
+  instructions (RMB, SMB, BBR, BBS). See [cpu-accuracy.md](cpu-accuracy.md).
 
-### 4.2 Master 512
+### Master 512
 
-- Intel 80186 at 10 MHz default, 512 KB RAM and 16 KB ROM. 1 MB expansion is
-  an optional memory size.
-- Memory map: `00000-3FFFF` is the lower 256 KB; `40000-7FFFF` is the upper
-  256 KB; `80000-BFFFF` aliases the upper 256 KB because LMCS decodes only the
-  bottom 256 KB and the bank split is not driven by A18; `C0000-FFFFF` is ROM,
-  repeated every 16 KB because UMCS is active in the top 256 KB and the ROM is
-  16 KB. The 1 MB variant needs LMCS disconnected so A18/A19 address the two
-  512 KB banks, plus a two-byte ROM patch that restricts UMCS to the top
-  64 KB (`F0000-FFFFF`). DOS Plus 2.1 supports memory expansion; this is an
-  optional configuration from the 512 technical sources, not the default.
-- Tube registers are in 80186 I/O space at even ports `80h-8Eh` (status/data
-  pairs for registers 1-4; register 3 data is `8Ah`) because PCS1 selects the
-  Tube ULA. INT0 is driven by Tube PIRQ (80186 interrupt `Ch`), and INT1 is
-  wired to PCS0. INT2 and INT3 are unconnected. Tube NMI is not connected.
-  DMA0 is driven from DRQ0 by Tube DRQ for register 3 transfers; DMA1 has DRQ1
-  tied high. Timer 0 output refreshes DRAM RAS/CAS and Timer 1 output drives
-  the 80186 NMI. The 80186 timers, interrupt controller, DMA and chip-select
-  setup are required. A generic 8086-only core is not sufficient.
-- The Master 128 remains the I/O processor. DOS Plus and GEM output still
-  reach the Master screen through the Tube, so the 50 Hz Master video path is
-  unchanged.
+- Intel 80186 at 10 MHz by default, with the 16 KB client ROM. The board has
+  512 KB of RAM, the default size; the model takes up to 1 MB.
+- The parasite is the PiTubeDirect 80186 core (`tube_80186.c`) with the client
+  ROM repeated at the top of the address space, the Tube on I/O ports `&80` to
+  `&8E` (status and data pairs for registers 1 to 4, register 3 data at `&8A`),
+  a one-channel DMA stepped by the Tube NMI, and the Tube IRQ on interrupt 12.
+  The 80186 timers and chip selects are not modelled. The client ROM runs as
+  supplied, without patches.
+- The Master 128 remains the I/O processor. DOS Plus and GEM output reach the
+  Master screen through the Tube, so the 50 Hz Master video path is unchanged.
 
-### 4.3 Coprocessor choices
+On the real board, LMCS decodes only the bottom 256 KB, so `80000-BFFFF`
+aliases the upper 256 KB of RAM, and UMCS repeats the 16 KB ROM through
+`C0000-FFFFF`. PCS1 selects the Tube ULA, INT0 is driven by Tube PIRQ, DMA0 by
+Tube DRQ, Timer 0 refreshes the DRAM and Timer 1 drives the NMI. A 1 MB variant
+disconnects LMCS and restricts UMCS to the top 64 KB with a two-byte ROM patch.
 
-- **65C02 and 65C102:** run on qe6502 in its WDC model, one bus cycle per
-  tick, behind the Tube ULA model in `src/emulator/shared/tube_ula.c`. The
-  parasite sees 64 KB of RAM, the ULA at `&FEF8-&FEFF` and a 2 KB boot ROM at
-  `&F800` until its first access to the ULA. `tube_run.c` ties the parasite's
-  clock (3 MHz for the 6502 second processor, 4 MHz for the 65C102) to the
-  host's 2 MHz cycle count.
-- **80186:** the 80x86 core of PiTubeDirect (Faux86/Fake86 lineage), in
-  `src/cpu/cpu80186/` and `tube_80186.c`. It has the 80186 instruction set,
-  up to 1 MB of RAM with the 16 KB client ROM repeated at the top, the Tube on
-  I/O ports `&80` to `&8E`, and a one-channel DMA that the Tube's NMI steps by
-  a byte.
-- **Z80, 6809 and ARM2:** the PiTubeDirect simulators in `src/cpu/yaze/`,
+### Coprocessor cores
+
+- The 65C02 and 65C102 run on qe6502 with the 65C12 profile, one bus cycle
+  per tick; a 65C02 clocked above 3 MHz uses the WDC profile. They sit behind
+  the Tube ULA model in `src/emulator/shared/tube_ula.c`. The parasite sees
+  64 KB of RAM, the ULA at `&FEF8-&FEFF` and a 2 KB boot ROM at `&F800` until
+  its first access to the ULA. `tube_run.c` ties the parasite's clock (3 MHz
+  for the 6502 second processor, 4 MHz for the 65C102) to the host's 2 MHz
+  cycle count.
+- The 80186 is the 80x86 core of PiTubeDirect (Faux86/Fake86 lineage), in
+  `src/cpu/cpu80186/` and `tube_80186.c`.
+- The Z80, 6809 and ARM2 are the PiTubeDirect simulators in `src/cpu/yaze/`,
   `src/cpu/mc6809nc/` and `src/cpu/mame_arm/`, behind `tube_z80.c`,
   `tube_6809.c` and `tube_arm2.c`. All run on the Model B, B+, Master and
   Electron. Each simulator keeps its registers in static variables, so one
   of each kind runs at a time.
-- The 32016, 65816, PDP-11, OPC, F100 and RISC-V parasites are not built. They
-  can be added behind the same Tube endpoint.
+- The 32016, 65816, PDP-11, OPC, F100 and RISC-V parasites are not built.
 
-## 5. 1 MHz bus, BeebSCSI and Domesday
+## The 1 MHz bus and BeebSCSI
 
-Built: the bus, JIM RAM, the SCSI hard disc adapter, the Music 5000 and
-BeebSID. Not built: the BeebSCSI services port, VFS and LV-DOS volumes, and
-Domesday support.
+The bus, JIM RAM, the SCSI hard disc adapter, the Music 5000 and BeebSID are
+emulated. The BeebSCSI services port, VFS and LV-DOS volumes and Domesday (the
+VP415 LaserDisc player) are not.
 
 The external 1 MHz bus exposes:
 
@@ -916,22 +924,22 @@ sound, an `audio` hook that adds its frames to the field's stereo mix.
 
 The devices are:
 
-1. **JIM RAM** (`bus_jim.c`), 1 to 16 MB behind the window. The Pi takes the
-   memory from the top of its heap (`bbc_platform_alloc_big`).
-2. **BeebSCSI-style SCSI hard discs** (`bus_scsi.c`) behind the Acorn host
-   adapter at `&FC40`, using `.dat` images with an optional `.dsc` geometry
-   file, eight units. The Pi opens an image in place on the card and reads and
-   writes a sector at a time on core 3, and the adapter answers busy until the
-   sector is there, so a slow card never holds up a field (each write is
-   synced before it completes). With the secondary cores off, the access runs
-   in the bus call and a write can cost a field. QEMU's card is too fast to
-   show either; the disc's cost on core 0 is unmeasured.
-3. **Music 5000** (`bus_music5000.c`), a shadow device over JIM pages `&30` to
-   `&3F`. Register writes are logged against the host clock and replayed as
-   the field's 48 kHz frames are rendered, so a note starts where the program
-   wrote it.
-4. **BeebSID** (`bus_beebsid.c`), the FastSID model at `&FC20` to `&FC3F`,
-   with the same write log.
+- JIM RAM (`bus_jim.c`), 1 to 16 MB behind the window. The Pi takes the
+  memory from the top of its heap (`bbc_platform_alloc_big`).
+- BeebSCSI-style SCSI hard discs (`bus_scsi.c`) behind the Acorn host
+  adapter at `&FC40`, using `.dat` images with an optional `.dsc` geometry
+  file, eight units. The Pi opens an image in place on the card and reads and
+  writes a sector at a time on core 3, and the adapter answers busy until the
+  sector is there, so a slow card never holds up a field (each write is
+  synced before it completes). With the secondary cores off, the access runs
+  in the bus call and a write can cost a field. QEMU's card is too fast to
+  show either; the disc's cost on core 0 is unmeasured.
+- Music 5000 (`bus_music5000.c`), a shadow device over JIM pages `&30` to
+  `&3F`. Register writes are logged against the host clock and replayed as
+  the field's 48 kHz frames are rendered, so a note starts where the program
+  wrote it.
+- BeebSID (`bus_beebsid.c`), the FastSID model at `&FC20` to `&FC3F`,
+  with the same write log.
 
 Both synths keep two logs (`bus_wlog.h`). The host side logs writes as they
 happen; `audio_post`, called on the machine's thread, hands them to the synth
@@ -944,102 +952,46 @@ or a machine change finishes the field in flight first. If the host log
 overflows within a field the synth takes the device's current state at the
 next post instead of replaying the lost writes.
 
-Floppy images go through the WD1770 and 8271 as before. VFS / LV-DOS read-only
-volumes for Domesday-style software are not built.
+Floppy images do not use the bus: they go through the WD1770 and 8271.
 
-Domesday scope is split:
+## USB input mapping
 
-- **Stage A:** Master Turbo + SCSI hard disc + VFS ROM, reading Domesday data
-  volumes and F-code media data at the SCSI level. v1 includes this stage.
-- **Stage B:** emulate the VP415 media side, including F-code handling and
-  genlocked LaserDisc video overlay onto the Master display. This is a later
-  project. It is not required for the first release.
+USB is handled by the Pi. The emulated machine never sees a USB stack:
+keyboard events become key-matrix state, and gamepads and keyboard joysticks
+become joystick state (see Joysticks).
 
-## 6. USB input mapping
+### Keyboard mapping
 
-USB is handled by the Pi. The emulated Master never sees a USB stack. USB HID
-keyboard and mouse events are converted into the electrical behaviour of the
-original devices.
-
-### 6.1 Keyboard
-
-- A boot-protocol USB HID keyboard is read by Circle. Hubs and hot-plug are
+- Circle reads a boot-protocol USB HID keyboard. Hubs and hot-plug are
   supported by the platform USB stack.
-- Each USB key is mapped to a Master matrix row and column. Host layouts can
-  be selected. Default is a UK physical layout with the Master's key positions.
-- The matrix stores pressed keys. The encoder's 2-key rollover and ghosting
-  behaviour are modelled; extra simultaneous keys do not make the machine
-  appear to have unlimited rollover.
-- Auto-repeat is generated by the MOS and the keyboard encoder, not by USB.
-  To emulate the encoder's repeat, the emulator holds the matrix state and lets
-  the keyboard encoder produce repeated key events.
-- BREAK is mapped to a configurable key (for example Pause or End) and has a
-  CTRL+BREAK combination. BREAK resets the host CPU and peripherals but not
-  DRAM, matching hardware. Power-on reset is a separate action.
-- The numeric keypad, cursor keypad and all ten function keys are part of the
-  matrix.
+- `bbc_keymap_usb` (`src/frontend/bbc_keymap.c`) maps each USB usage to a BBC
+  key number. The map is a fixed UK physical layout. F1 to F10 map to f1 to f9
+  and f0, F12 and Pause are BREAK, and the USB keypad is not mapped.
+- The matrix stores pressed keys. Auto-repeat is the MOS's: the emulator holds
+  the matrix state and the MOS produces the repeats.
+- BREAK resets the host CPU and peripherals but not DRAM, matching hardware.
+  Power-on reset is a separate action.
+- Viewer keys arrive as X11 keysyms and map by character
+  (`src/frontend/bbc_keysym.c`).
 
-### 6.2 AMX mouse on the User VIA
-
-Design, not built: the emulator has no mouse.
-
-The AMX mouse is a three-button quadrature device on the User Port. From the
-AMX pinout:
-
-| Signal | User VIA connection |
-| --- | --- |
-| X pulse | CB1 |
-| Y pulse | CB2 |
-| X direction | PB0 |
-| Y direction | PB2 |
-| Left button (active low) | PB5 |
-| Middle button (active low) | PB6 |
-| Right button (active low) | PB7 |
-
-PB1, PB3 and PB4 are left alone, as the AMX documentation says. A USB HID
-relative mouse maps:
-
-- Horizontal movement to X pulse and X direction.
-- Vertical movement to Y pulse and Y direction.
-- Left, middle and right buttons to PB5, PB6 and PB7.
-
-Movement is accumulated in fractional steps so a high-resolution mouse does
-not lose or gain distance. A quadrature rate limiter prevents overrunning the
-6522 interrupt handling, as the SmallyMouse2 adapter does for real BBC
-machines. The pulse edge, not a timer poll, drives CB1/CB2. Only one User Port
-device can be active at a time; enabling the AMX profile connects the mouse
-model to the User VIA.
-
-The AMX mouse ROM is a normal sideways ROM. It sets up the User VIA, hooks the
-Event and Keyboard vectors and counts CB1/CB2 interrupts. No AMX-specific
-shortcut is placed in the emulator.
-
-The Master 512 uses a two-button Acorn mouse on the same User Port, with a
-different pin profile. The same quadrature engine has selectable `amx3` and
-`acorn2` profiles. Wheel and extra USB buttons are ignored unless explicitly
-mapped.
-
-## 7. Emulator structure
+## Emulator structure
 
 ```text
 +----------------------------------------------------------------------+
-| Pi platform layer (Circle + HAL)                                     |
-| boot, MMU/caches, cores, timers, USB HID, SD/FAT, HDMI, audio, GPIO  |
+| Platform layer (src/platform_circle: Circle + HAL)                   |
+| boot, MMU/caches, cores, timers, USB HID, SD/FAT, HDMI, audio, net   |
 +----------------------------------------------------------------------+
-| Front end and services                                               |
-| config, ROM loader, media images, input mapper, presenter, audio     |
-| mixer, HDD service, diagnostics, frame/deadline counters             |
+| Frontend (src/frontend)                                              |
+| config, ROM scan, menu, presenter, remote display, control port,     |
+| notices, cost model                                                  |
 +----------------------------------------------------------------------+
-| Portable emulation core (no Circle dependency)                       |
-| Master128 machine                                                    |
-|   scheduler + memory controller + 65C12                              |
-|   CRTC + Video ULA + SAA5050                                         |
-|   SN76489 + system VIA + user VIA + RTC/CMOS + ADC + serial          |
-|   keyboard encoder + WD1770 + cartridges + 1MHz bus + Tube ULA       |
-| Tube endpoint -> 65C102 (Turbo) or 80186 (512)                       |
-| 1MHz devices -> BeebSCSI SCSI + VFS volumes + JIM                    |
+| Machine cores, no Circle dependency (src/emulator)                   |
+| bbc: Model B, B+, Master 128          electron                       |
+| shared: VIAs, WD1770, SD card, tape, 1 MHz bus, Tube ULA             |
+| Tube parasites: 6502 family, 80186, Z80, 6809, ARM2                  |
+| 1 MHz bus devices: JIM RAM, SCSI hard disc, Music 5000, BeebSID      |
 +----------------------------------------------------------------------+
-| Host build of the same core for automated tests and trace tools      |
+| Host build of the same cores for the scenario harness and tests      |
 +----------------------------------------------------------------------+
 ```
 
@@ -1059,40 +1011,31 @@ under `test/emulator/` in the same layout:
 A chip or module moves to `shared/` once a second machine uses it. Each folder
 is on the include path, so headers are included by name alone.
 
-### 7.1 Core 0: deterministic host scheduler
+### Core 0: machine, presenter and network
 
-Core 0 owns all Master-visible state and is the only core that changes it.
-Time is counted in 16 MHz master ticks. One field is exactly 320,000 ticks.
+Core 0 runs the machine, renders and presents each field and runs the network
+task. It owns all machine-visible state and is the only core that changes it.
+The other cores take work that can stall or wait: the Tube parasite (core 1),
+the 1 MHz bus synths (core 2) and card, hard disc and VNC work (core 3).
+Without a spare core that work runs on core 0.
 
-The scheduler is event-driven, not a 16 MHz busy loop. The fundamental events
-are:
+Time is the 2 MHz cycle count, 40,000 to a BBC field (the Electron's field is
+39,936). At each bus access the machine compares the count with the next video
+event (`video_due`) and with device deadlines, so there is no master-clock
+loop. CPU bus cycles are stretched for the slow peripherals, and VIA timers,
+the RTC and Tube FIFO events are resolved against the same count.
 
-- CPU bus cycles at 2 MHz, stretched for slow peripherals.
-- CRTC character cycles at 1 MHz, with 8-dot serialisation inside each
-  character. MODE 7 uses the SAA5050's 6 MHz dot timing.
-- 1 MHz bus cycles when FRED/JIM is selected.
-- VIA timers, RTC ticks and tube FIFO events.
-- Start-of-frame and VSync deadlines.
+The memory controller resolves every CPU or CRTC address through the current
+ACCCON, ROMSEL and IFJ state in one path: base RAM, LYNNE, HAZEL, ANDY,
+sideways ROM/RAM, FRED/JIM/SHEILA and the MOS ROM. There is no second video
+memory copy. A D-bit change is visible to the next CRTC fetch; an E-bit access
+depends on the previous opcode fetch. This is what makes mid-frame tricks work.
 
-At each event the memory controller resolves the CPU or CRTC address through
-the current ACCCON/ROMSEL/IFJ state. This single path handles base RAM, LYNNE,
-HAZEL, ANDY, sideways ROM/RAM, FRED/JIM/SHEILA and the MOS ROM. There is no
-second "video memory" copy. A D-bit change is visible to the next CRTC fetch;
-an E-bit access depends on the previous opcode fetch. This is what makes
-mid-frame tricks work.
+### Core 1: Tube coprocessor
 
-Core 0 produces a video event stream for the rasteriser and an audio sample
-stream for the mixer. It also exposes the Tube ULA host registers and the
-1 MHz bus registers to the device models.
-
-### 7.2 Core 1: Tube coprocessor
-
-Built, in `tube_run.c` and `live.cpp`.
-
-When a coprocessor is enabled, core 1 runs the parasite:
-
-- 65C102 at 4 MHz for Master Turbo.
-- 80186 at 10 MHz for Master 512.
+When a parasite's cost does not fit beside the host (`bbc_addon.c`), core 1
+runs it. Any of the Tube processors can run there: the 6502 family, 80186, Z80,
+6809 and ARM2.
 
 The Tube ULA endpoint is shared between core 0 and core 1. Each direction uses
 single-producer/single-consumer FIFO state with acquire/release operations.
