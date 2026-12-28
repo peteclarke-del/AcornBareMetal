@@ -3278,10 +3278,11 @@ def build_bbc_video_os(fill, palette, events, repeat: bool = True,
     prog.store(BBC_SHEILA["via_ier"], 0x7F)
     prog.store(BBC_SHEILA["via_pcr"], 0x01)
     prog.store(BBC_SHEILA["via_acr"], 0x40)
-    # Screen wrap for 20 KB: addressable latch bit 4 set, bit 5 clear.
+    # Screen wrap for 20 KB, as the MOS sets it for MODE 0 to 2: addressable
+    # latch bit 4 clear, bit 5 set.
     prog.store(0xFE42, 0xFF)
-    prog.store(0xFE40, 0x0C)
-    prog.store(0xFE40, 0x05)
+    prog.store(0xFE40, 0x04)
+    prog.store(0xFE40, 0x0D)
     _bbc_fill(prog, fill)
     init = prog.source()
 
