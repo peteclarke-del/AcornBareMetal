@@ -352,8 +352,8 @@ menu switches between them.
   turns on the Electron's expansions and turbo boards, presses BREAK or powers
   the machine off and on, turns the frame
   rate counter and the remote display on and off, and saves the settings to
-  `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
-  drives, Memory and ROMs, Internal upgrades (not on the Master 128), Expansions, Reset,
+  `config/acorn.ini`. These sit on pages under the main menu: Machine, Storage,
+  Memory and ROMs, Internal upgrades (not on the Master 128), Expansions, Reset,
   Speed, Display and remote, Joysticks, and Settings
   management, which saves the settings, loads the saved ones again, or
   restores the defaults on a second Enter and keeps the network settings. Save
@@ -461,7 +461,7 @@ global part of `config/acorn.ini`, or in a machine's section to override it
 for that machine; off by default) boots the disc in drive 0 at power-on and
 when the machine is changed from the menu; with an MMB attached and no floppy in drive 0, or one that no fitted filing system reads, it boots the MMB's disc 0. The control port's `boot` and
 `disc insert DRIVE PATH boot` do it on demand, and `reset shift` is the same
-hold with no checks on the disc. On the menu's "Disc drives" page, under
+hold with no checks on the disc. On the menu's Storage, Disc drives page, under
 "Disc drive 0", "Attach and boot disc" browses for an image, puts it in the
 drive and boots it, and "Auto-boot at power-on" switches the setting for the
 machine being edited.
@@ -573,9 +573,9 @@ port back.
 
 ## Expansions
 
-The Expansions page of the menu holds the second processor and the 1 MHz bus
-devices. On the Electron it also holds the Plus 1, Plus 3, AP5 and the other
-boards on the edge connector. Choices are made on the page and applied with
+The Expansions page of the menu lists what plugs in from outside: the
+Electron's edge devices and the Plus 1's cartridges, the Master's cartridges,
+and on every machine a Tube coprocessor page and a 1 MHz bus page. Choices are made on the page and applied with
 Reset, "Apply and reset".
 
 ### Where things are in the menu
@@ -585,8 +585,10 @@ upgrades holds what is inside the case: the Model B and B+'s RAM boards, and
 the Electron's turbo board (Slogger Master RAM Board or OSTC, one at a time)
 and the 2 MHz option. Expansions holds what plugs in from outside: on the
 Electron the edge devices (Plus 1, Plus 3, AP5, First Byte, ElkSD64 and
-ElkSD128), the Plus 1's cartridges and the Tube and 1 MHz bus devices; on the
-Master 128 the cartridge slots, the Tube and the 1 MHz bus.
+ElkSD128), the Plus 1's cartridges, and the Tube and 1 MHz bus pages (greyed
+until the AP5 is fitted); on the Master 128 the cartridge slots, the Tube and
+the 1 MHz bus. Storage holds Disc drives (the drives, the MMC card and the
+cassette) and Hard disc images, so a disc is reached one way only.
 
 ### What fits with what
 

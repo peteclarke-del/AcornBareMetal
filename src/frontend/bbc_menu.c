@@ -34,6 +34,9 @@ enum
     PAGE_SPEED,
     PAGE_UPGRADES,
     PAGE_CARTS,
+    PAGE_STORAGE,
+    PAGE_TUBE,
+    PAGE_BUS,
     PAGE_CLOSE,
     PAGE_COUNT
 };
@@ -316,6 +319,11 @@ static int roms_count(const bbc_menu_t *menu);
 static int upgrades_count(const bbc_menu_t *menu);
 static void upgrades_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
+static void storage_row(const bbc_menu_t *menu, int i, row_t *r);
+static int tube_rows(const bbc_menu_t *menu);
+static int bus_rows(const bbc_menu_t *menu);
+static void tube_row(const bbc_menu_t *menu, int i, row_t *r);
+static void bus_row(const bbc_menu_t *menu, int i, row_t *r);
 static void edge_toggle(bbc_config_model_t *m, const char *id);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -342,6 +350,7 @@ enum
     DRIVES_ROWS = 22,
     /* The Electron's boards, before the second processor rows. */
     ELK_EXPANSION_ROWS = 7,
+    STORAGE_ROWS = 2,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 13,
     SETTINGS_ROWS = 3,
@@ -372,6 +381,12 @@ static int page_count(const bbc_menu_t *menu)
         return board_rows(menu);
     case PAGE_EXPANSIONS:
         return expansion_rows(menu);
+    case PAGE_STORAGE:
+        return STORAGE_ROWS;
+    case PAGE_TUBE:
+        return tube_rows(menu);
+    case PAGE_BUS:
+        return bus_rows(menu);
     case PAGE_RESET:
         return RESET_ROWS;
     case PAGE_DISPLAY:
@@ -431,6 +446,15 @@ static void page_row(const bbc_menu_t *menu, int i, row_t *r)
         break;
     case PAGE_EXPANSIONS:
         expansions_row(menu, i, r);
+        break;
+    case PAGE_STORAGE:
+        storage_row(menu, i, r);
+        break;
+    case PAGE_TUBE:
+        tube_row(menu, i, r);
+        break;
+    case PAGE_BUS:
+        bus_row(menu, i, r);
         break;
     case PAGE_RESET:
     case PAGE_DISPLAY:
@@ -2006,7 +2030,8 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     if (r->id >= I_OPEN)
     {
         if (r->id - I_OPEN == PAGE_SLOTS || r->id - I_OPEN == PAGE_ROMS ||
-            r->id - I_OPEN == PAGE_EXPANSIONS)
+            r->id - I_OPEN == PAGE_EXPANSIONS ||
+            r->id - I_OPEN == PAGE_TUBE)
         {
             scan_card(menu);
         }
@@ -2567,7 +2592,7 @@ static void main_row(const bbc_menu_t *menu, int i, row_t *r)
                  PAGE_MACHINE, 1);
         break;
     case 3:
-        open_row(r, "Disc drives", "", PAGE_DRIVES, 1);
+        open_row(r, "Storage", "", PAGE_STORAGE, 1);
         break;
     case 4:
         open_row(r, "Memory and ROMs", "", PAGE_ROMS, 1);
@@ -2812,13 +2837,6 @@ static void tube_choose(bbc_config_model_t *m, int index)
     }
 }
 
-static int tube_base(const bbc_menu_t *menu)
-{
-    return menu->edit.machine == BBC_MODEL_ELECTRON     ? ELK_EXPANSION_ROWS
-           : menu->edit.machine == BBC_MODEL_MASTER128 ? 1
-                                                        : 0;
-}
-
 /* Heading, None, each processor offered, then the Master's connector, the
  * client ROM once one is chosen, and the line saying what was left out. */
 static int tube_left_out(const bbc_menu_t *menu, char *text, unsigned size)
@@ -2889,7 +2907,7 @@ static int synth_offered(const bbc_menu_t *menu, const char *id)
 
 static int bus_rows(const bbc_menu_t *menu)
 {
-    return 2 + JIM_SIZES + synth_offered(menu, "bus.music5000") +
+    return 1 + JIM_SIZES + synth_offered(menu, "bus.music5000") +
            synth_offered(menu, "bus.beebsid") +
            (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
 }
@@ -2898,13 +2916,16 @@ static int tube_rows(const bbc_menu_t *menu)
 {
     char text[BBC_MENU_COLS + 1];
 
-    return tube_core_rows(menu) + bus_rows(menu) +
-           tube_left_out(menu, text, sizeof(text));
+    return tube_core_rows(menu) + tube_left_out(menu, text, sizeof(text));
 }
 
+/* The connector rows: the Electron's edge devices and its Plus 1
+ * cartridges, the Master's cartridges, then the Tube and the 1 MHz bus. */
 static int expansion_rows(const bbc_menu_t *menu)
 {
-    return tube_base(menu) + tube_rows(menu);
+    return menu->edit.machine == BBC_MODEL_ELECTRON     ? ELK_EXPANSION_ROWS + 2
+           : menu->edit.machine == BBC_MODEL_MASTER128 ? 3
+                                                        : 2;
 }
 
 static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
@@ -2933,23 +2954,11 @@ static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
         r->arg = (int)mb;
         r->on = m->jim_ram_mb == mb;
     }
-    else if (i == JIM_SIZES + 1)
-    {
-        int n = 0;
-        char text[16];
-
-        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
-        {
-            n += m->hd_image[u][0] != '\0';
-        }
-        (void)bbc_snprintf(text, sizeof(text), "%d fitted", n);
-        open_row(r, "Hard disc images", text, PAGE_HARDDISC, 1);
-    }
-    else if (i < JIM_SIZES + 2 + synth_offered(menu, "bus.music5000") +
+    else if (i < JIM_SIZES + 1 + synth_offered(menu, "bus.music5000") +
                      synth_offered(menu, "bus.beebsid"))
     {
         int music = synth_offered(menu, "bus.music5000") &&
-                    i == JIM_SIZES + 2;
+                    i == JIM_SIZES + 1;
 
         set_row(r, ROW_TOGGLE, music ? "Music 5000" : "BeebSID", "");
         r->id = music ? I_MUSIC5000 : I_BEEBSID;
@@ -2976,11 +2985,6 @@ static void tube_row(const bbc_menu_t *menu, int i, row_t *r)
     int master = menu->edit.machine == BBC_MODEL_MASTER128;
     char text[BBC_MENU_COLS + 1];
 
-    if (i >= tube_core_rows(menu) && i < tube_core_rows(menu) + bus_rows(menu))
-    {
-        bus_row(menu, i - tube_core_rows(menu), r);
-        return;
-    }
     if (i == 0)
     {
         set_row(r, ROW_HEAD, "Tube coprocessor", "");
@@ -3068,6 +3072,31 @@ static void carts_open_row(const bbc_menu_t *menu, row_t *r)
              usable ? value : "(needs the Plus 1)", PAGE_CARTS, usable);
 }
 
+/* The Tube and 1 MHz bus rows that open their pages. */
+static void ports_open_rows(const bbc_menu_t *menu, int i, row_t *r)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    int usable = menu->edit.machine != BBC_MODEL_ELECTRON ||
+                 (m->expansions & ELK_EXP_AP5) != 0u;
+    const char *need = usable ? "" : "(needs the AP5)";
+
+    if (i == 0)
+    {
+        open_row(r, "Tube coprocessor",
+                 usable ? (m->tube[0] != '\0' ? m->tube : "none") : need,
+                 PAGE_TUBE, usable);
+    }
+    else
+    {
+        char text[16];
+        int n = (m->jim_ram_mb != 0u) + (m->music5000 != 0) +
+                (m->beebsid != 0);
+
+        (void)bbc_snprintf(text, sizeof(text), "%d fitted", n);
+        open_row(r, "1 MHz bus", usable ? text : need, PAGE_BUS, usable);
+    }
+}
+
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[BBC_MODEL_ELECTRON];
@@ -3079,19 +3108,16 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
             if (i == 0)
             {
                 carts_open_row(menu, r);
+                return;
             }
-            else
-            {
-                tube_row(menu, i - 1, r);
-            }
-            return;
+            i--;
         }
-        tube_row(menu, i, r);
+        ports_open_rows(menu, i, r);
         return;
     }
     if (i >= ELK_EXPANSION_ROWS)
     {
-        tube_row(menu, i - ELK_EXPANSION_ROWS, r);
+        ports_open_rows(menu, i - ELK_EXPANSION_ROWS, r);
         return;
     }
     if (i < 3)
@@ -3126,6 +3152,27 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
     else
     {
         carts_open_row(menu, r);
+    }
+}
+
+static void storage_row(const bbc_menu_t *menu, int i, row_t *r)
+{
+    if (i == 0)
+    {
+        open_row(r, "Disc drives", "", PAGE_DRIVES, 1);
+    }
+    else
+    {
+        const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+        char text[16];
+        int n = 0;
+
+        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+        {
+            n += m->hd_image[u][0] != '\0';
+        }
+        (void)bbc_snprintf(text, sizeof(text), "%d fitted", n);
+        open_row(r, "Hard disc images", text, PAGE_HARDDISC, 1);
     }
 }
 
@@ -4381,7 +4428,8 @@ static const char *page_title(const bbc_menu_t *menu)
         "display and remote", "settings", "choose a file", "", "",
         "add a RAM board", "RAM board", "notices", "hard disc images",
         "joysticks", "pad buttons that press keys", "speed",
-        "internal upgrades", "cartridges", "changes are waiting"};
+        "internal upgrades", "cartridges", "storage", "Tube coprocessor",
+        "1 MHz bus", "changes are waiting"};
 
     if (menu->page == PAGE_INSERT_SLOT)
     {

@@ -305,6 +305,7 @@ static bbc_menu_action_t choose(const char *label)
 static void test_disc_boot(void)
 {
     open_menu();
+    choose("Storage");
     choose("Disc drives");
     CHECK(!ticked("Auto-boot at power-on"));
     CHECK(choose("Auto-boot at power-on") == BBC_MENU_NONE);
@@ -316,6 +317,7 @@ static void test_disc_boot(void)
 
     /* The boot rows sit with drive 0, straight after its attach row. */
     open_menu();
+    choose("Storage");
     choose("Disc drives");
     CHECK(selected("Attach disc image"));
     (void)press(BBC_MENU_KEY_DOWN, 1);
@@ -373,11 +375,13 @@ static void test_tube_page(void)
      * host code. */
     open_menu();
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(screen_has("Tube needs a DNFS") && !screen_has("65C02 3 MHz"));
     CHECK(!screen_has("kept)"));
     open_menu();
     strcpy(menu.edit.model[BBC_MODEL_B].tube, "65c02");
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(screen_has("Tube needs a DNFS") && screen_has("65c02 kept)"));
     open_menu();
     strcpy(menu.edit.model[BBC_MODEL_B].slot[14].path,
@@ -391,11 +395,13 @@ static void test_tube_page(void)
         }
     }
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(screen_has("65C02 3 MHz") && !screen_has("Tube needs a DNFS"));
 
     open_menu();
     pick_master();
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(screen_has("Tube coprocessor") && ticked("None"));
     CHECK(screen_has("65C02 3 MHz") && screen_has("65C02 8 MHz"));
     CHECK(!screen_has("Client ROM"));
@@ -411,7 +417,9 @@ static void test_tube_page(void)
     CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].tube[0] == '\0');
 
     /* JIM RAM sizes are radios; the AP5 window is the Electron's alone. */
-    CHECK(screen_has("1 MHz bus: JIM RAM") || go("4 MB"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("1 MHz bus");
+    CHECK(screen_has("1 MHz bus: JIM RAM") && go("4 MB"));
     CHECK(!screen_has("narrow window"));
     choose("4 MB");
     CHECK(bbc_menu_config(&menu)->model[BBC_MODEL_MASTER128].jim_ram_mb == 4u);
@@ -426,6 +434,7 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(screen_has("65C102 4 MHz") && screen_has("External connector"));
     go("External connector");
     press(BBC_MENU_KEY_ENTER, 1);
@@ -437,6 +446,7 @@ static void test_tube_page(void)
     bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
     bbc_menu_set_host(&menu, &host);
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(has_row("Left out for this board", "65C02 3 MHz"));
     CHECK(!has_row("65C02 3 MHz", "Tube coprocessor"));
 
@@ -447,6 +457,7 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
+    choose("Tube coprocessor");
     CHECK(screen_has("Tube needs a DNFS") && !screen_has("65C02 3 MHz"));
 
     /* The Electron needs the AP5 for a Tube. */
@@ -456,13 +467,22 @@ static void test_tube_page(void)
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
-    CHECK(screen_has("Electron AP5") && screen_has("Tube coprocessor"));
-    press(BBC_MENU_KEY_PAGE_DOWN, 3);
-    CHECK(has_row("Switch the AP5 on", "") && !screen_has("65C02 3 MHz"));
+    CHECK(screen_has("Electron AP5") &&
+          has_row("Tube coprocessor", "(needs the AP5)") &&
+          has_row("1 MHz bus", "(needs the AP5)"));
+    {
+        int depth = menu.depth;
+
+        press(BBC_MENU_KEY_END, 1);
+        go("Tube coprocessor");
+        press(BBC_MENU_KEY_ENTER, 1);
+        CHECK(menu.depth == depth);
+    }
 
     /* The Music 5000 is a switch on the bus group. */
     open_menu();
     choose("Expansions");
+    choose("1 MHz bus");
     go("Music 5000");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(bbc_menu_config(&menu)->model[menu.edit.machine].music5000 == 1);
@@ -473,7 +493,7 @@ static void test_tube_page(void)
 
     /* The hard disc page names the image chosen for a drive. */
     open_menu();
-    choose("Expansions");
+    choose("Storage");
     go("Hard disc images");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Drive 0") && screen_has("Drive 7") &&
@@ -944,6 +964,7 @@ static void test_remote(void)
 static void test_disc_browse(void)
 {
     open_menu();
+    choose("Storage");
     choose("Disc drives");
     CHECK(screen_has("Acorn BBC Model B - disc drives"));
     CHECK(screen_has("Disc drive 0") && screen_has("MMC card"));
@@ -1007,13 +1028,15 @@ static void test_disc_browse(void)
         bbc_config_defaults(&config);
         strcpy(config.drive[0].path, "discs/elite.ssd");
         bbc_menu_open(&menu, &config);
+        choose("Storage");
         choose("Disc drives");
         go("Attach disc image");
         CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_DRIVE);
         CHECK(bbc_menu_config(&menu)->drive[0].path[0] == '\0');
         /* Disc changes are not pending: they are already in the machine. */
-        press(BBC_MENU_KEY_BACK, 1);
+        press(BBC_MENU_KEY_BACK, 2);
         CHECK(!screen_has("changes waiting"));
+        choose("Storage");
         choose("Disc drives");
     }
 
@@ -1038,6 +1061,7 @@ static void test_software_folder(void)
     /* With a software folder on the card, the browser opens there. */
     open_menu();
     software_folders = 1;
+    choose("Storage");
     choose("Disc drives");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(screen_has("Folder: /software/discs"));
@@ -1048,6 +1072,7 @@ static void test_tape(void)
 {
     open_menu();
     software_folders = 1;
+    choose("Storage");
     choose("Disc drives");
     CHECK(screen_has("Cassette tape"));
     CHECK(go("Insert tape image") && has_row("Insert tape image", "(none)"));
@@ -1091,6 +1116,7 @@ static void test_bad_folders(void)
     strcpy(config.drive[1].path, "broken/x.ssd");
     bbc_menu_init(&menu, &config, fake_list, NULL);
     bbc_menu_open(&menu, &config);
+    choose("Storage");
     choose("Disc drives");
     CHECK(go_nth("Attach disc image", 2));
     CHECK(on_row("x.ssd"));
@@ -1270,6 +1296,7 @@ static void test_mmb(void)
     const bbc_config_t *c;
 
     open_menu();
+    choose("Storage");
     choose("Disc drives");
     CHECK(go("Attach MMB container") && has_row("Attach MMB", "(none)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
@@ -1283,26 +1310,29 @@ static void test_mmb(void)
     CHECK(strcmp(c->mmb.path, "BEEB.MMB") == 0);
     CHECK(selected("Attach MMB container") &&
           has_row("Attach MMB container", "BEEB.MMB"));
-    press(BBC_MENU_KEY_BACK, 1);
+    press(BBC_MENU_KEY_BACK, 2);
     CHECK(has_row("Reset", "(changes waiting)"));
+    choose("Storage");
     choose("Disc drives");
     CHECK(go_nth("Write protect", 3));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(c->mmb.write_protect == 1 &&
           cursor_mark() == BBC_GLYPH_TICK);
     /* Applying makes the card part of the running configuration. */
-    press(BBC_MENU_KEY_BACK, 1);
+    press(BBC_MENU_KEY_BACK, 2);
     choose("Reset");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
     CHECK(strcmp(menu.running.mmb.path, "BEEB.MMB") == 0);
     CHECK(!screen_has("changes waiting"));
     press(BBC_MENU_KEY_BACK, 1);
+    choose("Storage");
     choose("Disc drives");
     go("Attach MMB container");
     CHECK(press(BBC_MENU_KEY_DELETE, 1) == BBC_MENU_NONE);
     CHECK(c->mmb.path[0] == '\0');
-    press(BBC_MENU_KEY_BACK, 1);
+    press(BBC_MENU_KEY_BACK, 2);
     CHECK(has_row("Reset", "(changes waiting)"));
+    choose("Storage");
     choose("Disc drives");
     CHECK(go("Detach"));
 }
@@ -1312,6 +1342,7 @@ static void test_mmb_fault(void)
     bbc_config_mmb_t card;
 
     open_menu();
+    choose("Storage");
     choose("Disc drives");
     memset(&card, 0, sizeof(card));
     snprintf(card.path, sizeof(card.path), "%s", "discs/BEEB.MMB");
@@ -1384,22 +1415,26 @@ static void test_electron_expansions(void)
     CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == ELK_EXP_PLUS1);
-    /* The bus rows are there but greyed until the AP5 is fitted. */
-    CHECK(has_row("AP5 passes the narrow window", ""));
+    /* The bus page is closed until the AP5 is fitted. */
+    CHECK(has_row("1 MHz bus", "(needs the AP5)"));
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
+    choose("1 MHz bus");
     choose("AP5 passes the narrow window");
     CHECK(m->ap5_narrow == 1);
     choose("2 MB");
     CHECK(m->jim_ram_mb == 2u);
+    press(BBC_MENU_KEY_BACK, 1);
     /* The AP5 stays while a device on it is fitted. */
     CHECK(has_row("Electron AP5", "(remove the JIM RAM first)"));
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
-    CHECK(go_nth("None", 2));
+    choose("1 MHz bus");
+    CHECK(go_nth("None", 1));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->jim_ram_mb == 0u);
+    press(BBC_MENU_KEY_BACK, 1);
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == ELK_EXP_PLUS1);
@@ -1922,7 +1957,7 @@ static void test_joysticks(void)
 static void test_every_page_keys(void)
 {
     static const char *const k_pages[] = {
-        "Machine", "Disc drives", "Memory and ROMs", "Reset",
+        "Machine", "Storage", "Memory and ROMs", "Reset",
         "Speed", "Display and remote", "Joysticks", "Settings management"};
 
     for (size_t i = 0; i < sizeof(k_pages) / sizeof(k_pages[0]); i++) {

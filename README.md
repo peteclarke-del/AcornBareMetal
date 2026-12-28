@@ -125,8 +125,10 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
 - Tapes: the Cassette tape row inserts a UEF, CSW or WAV image from
   `software/tapes/`, rewinds or ejects it, or makes a blank UEF. `SAVE` and
   `*SPOOL` append to the inserted UEF.
-- Expansions: the Expansions page fits a Tube second processor and 1 MHz bus
-  devices, and on the Electron the Plus 1, Plus 3, AP5 and RAM boards.
+- Expansions: the Expansions page opens a Tube coprocessor page and a 1 MHz
+  bus page, and on the Electron lists the Plus 1, Plus 3, AP5 and the other
+  edge devices. Internal upgrades holds the RAM and turbo boards. A row that
+  cannot be fitted with what is already fitted is greyed with the reason.
 - Display: Picture size, Scanlines and Status bar on the Display and remote
   page. Rows the board cannot hold are greyed with the reason.
 - Keyboard: F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are BREAK, End is

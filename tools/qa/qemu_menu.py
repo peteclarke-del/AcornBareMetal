@@ -66,7 +66,7 @@ FPS_AFTER = BUILD / "qemu-fps-on.ppm"
 DISC = "DISCS/BLANK.SSD"
 
 # Rows of the main menu, counted from Resume, so a path is a number of Down
-# presses and then Enter.
+# presses and then Enter. "drives" is the Storage row; Disc drives is its first.
 MAIN = {"keyboard": 1, "machine": 2, "drives": 3, "roms": 4, "upgrades": 5,
         "expansions": 6, "reset": 7, "speed": 8, "display": 9, "joysticks": 10,
         "settings": 11}
@@ -214,6 +214,8 @@ def open_page(machine: Machine, page: str) -> None:
     """From the top of the main menu, open one of its pages."""
     machine.key("down", MAIN[page])
     machine.key("ret")
+    if page == "drives":
+        machine.key("ret")  # Storage opens with Disc drives first
     if page == "roms":
         # The card is scanned on the way in, and keys sent meanwhile are
         # dropped.
@@ -525,6 +527,7 @@ def mount_mmb(machine: Machine) -> None:
     machine.key("t")
     machine.key("ret")
     machine.key("backspace")
+    machine.key("backspace")  # out of Disc drives, then out of Storage
     machine.key("down", MAIN["reset"] - MAIN["drives"])
     machine.key("ret")
     machine.key("ret")

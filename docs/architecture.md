@@ -1225,7 +1225,7 @@ paused machine; F11 closes it, and so does Escape on the main page. The menu log
 (`src/frontend/bbc_menu.c`) is plain C, tested on the host, and draws into an
 80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It has the
-look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
+look and keys of the VICE text menu: a stack of pages (Machine, Storage,
 Memory and ROMs, Internal upgrades, Expansions, Reset, Speed, Display and remote, Joysticks, Settings management),
 each built row by row on demand, with a framed message box for errors. Up
 and Down wrap, Left, Backspace or Esc goes up a page, and F11 or Esc on the
