@@ -431,8 +431,8 @@ static int free_slot(void)
     return -1;
 }
 
-/* With every slot held, ask the connection quiet the longest (over the
- * eviction age, and not mid-transfer) to leave, so idle or parked peers
+/* With every slot held, ask the connection quiet the longest (over
+ * control_evict_seconds, and not mid-transfer) to leave, so idle or parked peers
  * cannot lock the port. Returns 1 if one was asked. */
 static int evict_quietest(void)
 {
@@ -441,7 +441,7 @@ static int evict_quietest(void)
     for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
         control_conn *c = s_conns[i];
 
-        if (c != nullptr && c->idle_for(CTL_EVICT_QUIET_MS) &&
+        if (c != nullptr && c->idle_for(s_cfg.evict_seconds * 1000u) &&
             (quietest == nullptr || c->quiet_ms() > quietest->quiet_ms())) {
             quietest = c;
         }

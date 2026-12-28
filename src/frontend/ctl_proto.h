@@ -211,7 +211,6 @@ int ctl_proto_transferring(const ctl_proto_t *p);
 #define CTL_STALL_PUT_MS 60000u     /* between bytes of an incoming put */
 #define CTL_SEND_TIMEOUT_US 30000000u /* a send the peer does not read */
 #define CTL_PUT_MIN_BYTES 256u      /* per CTL_STALL_PUT_MS, in a transfer */
-#define CTL_EVICT_QUIET_MS 30000u   /* quiet this long, may make room */
 #define CTL_STALL_IDLE_MS 600000u   /* between commands, with nothing awaited */
 
 /* True when the connection should be dropped. age_ms is the time since it
