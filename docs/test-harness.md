@@ -293,18 +293,19 @@ warm-up and then 100 fields counted:
 | `basic4-loop` | Master 128 running a BASIC REPEAT loop that prints a counter, with a client logged in and idle |
 | `basic4-bp` | the same with a BASIC line breakpoint armed as the VS Code extension sets it, on a line that never runs, so its condition is tested at every statement |
 | `basic4-step` | the same with a step over armed whose condition never holds, as the extension builds it for a line that calls a PROC |
-| `basic4-dense` | a REPEAT loop of arithmetic statements with no PRINT, so nearly every instruction is the statement loop; client idle. The screen does not change, so the client reads `A%` at two points in the window and it must have risen |
+| `basic4-dense` | a REPEAT loop of arithmetic statements with no PRINT, so nearly every instruction is the statement loop; client idle. The screen does not change, so the client reads `A%` at the two screendumps and it must have risen |
 | `basic4-dense-bp`, `basic4-dense-step` | that loop with a line breakpoint, and with a step over |
 | `control-transfer` | the same with a client reading a 256 KB card file in a loop |
-| `mode7-stretch` | the MODE 7 prompt with the picture stretched to fill the screen |
-| `mode7-scan-light` | the MODE 7 prompt, stretched, with light scanlines (at 720p no line has two rows, so none is dimmed) |
+| `mode7-scroll` | Model B running a MODE 7 BASIC loop that prints a line each pass, so the text screen scrolls and every row is drawn |
+| `mode7-stretch` | the scrolling loop with the picture stretched to fill the screen |
+| `mode7-scan-light` | the scrolling loop, stretched, with light scanlines (at 720p no line has two rows, so none is dimmed) |
 | `mode7-scan-strong` | the same with strong scanlines |
 | `mode2-scan-light` | the MODE 2 triangle loop at the default picture with light scanlines (two rows to a line at 720p, so they darken) |
 | `mode2-scan-strong` | the same with strong scanlines |
 | `mode2-stretch` | the MODE 2 triangle loop with the picture stretched |
-| `mode7-whole` | the MODE 7 prompt with the picture at a whole-number scale on each axis |
-| `mode7-scan-light-43` | the MODE 7 prompt at the default picture with light scanlines (one row to a line at 720p, so none is dimmed) |
-| `master-stretch` | Master 128 at the BASIC prompt with the picture stretched |
+| `mode7-whole` | the scrolling loop with the picture at a whole-number scale on each axis |
+| `mode7-scan-light-43` | the scrolling loop at the default picture with light scanlines (one row to a line at 720p, so none is dimmed) |
+| `master-stretch` | Master 128 running the scrolling loop with the picture stretched |
 | `fps-on` | the MODE 7 prompt with the frame rate counter on |
 | `mode7-bar-on` | the MODE 7 prompt with the status bar on |
 | `disc-bar-on` | the `disc-load` loop with the status bar on |
@@ -371,6 +372,10 @@ under twice the measured growth:
 | `control-transfer` | `mode7-idle` | 0.30M | 0.5M |
 | `basic4-bp`, `basic4-step` | `basic4-loop` | 0.92M, 0.94M | 1.75M |
 | `basic4-dense-bp`, `-step` | `basic4-dense` | 1.01M, 1.08M | 2.0M |
+| `mode7-stretch` | `mode7-scroll` | 3.49M | 6.5M |
+| `mode7-scan-light`, `mode7-scan-strong` | `mode7-scroll` | 3.78M | 7.0M |
+| `mode7-whole` | `mode7-scroll` | 0.17M | 0.3M |
+| `mode7-scan-light-43` | `mode7-scroll` | 0.12M | 0.2M |
 | `mode7-bar-on` | `mode7-idle` | 4k | 10k |
 | `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.04M | 0.6M |
 

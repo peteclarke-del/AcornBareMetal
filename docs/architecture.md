@@ -1411,6 +1411,10 @@ that cost nothing are never held back.
 | Stretch with scanlines | the sum | stretch dims no extra rows at 720p |
 | Status bar, on or on activity | 0.08M | 34k measured at 720p (disc loop, `disc-bar-on`), x2.25; idle it adds 1k (`mode7-bar-on`) |
 
+`make qemu-perf` measures the options on a scrolling screen and finds less
+than the table: stretch 3.5M, whole number 0.17M and scanlines 0.03M to 0.28M
+at 720p. The table keeps the higher figures as a margin.
+
 The IPC figures are assumptions: only a Pi 4 and a Pi 500 are available to
 test. The 1080p scaling is not measured either, since QEMU draws at 720p.
 Stretch and whole numbers therefore need a Pi 4 or later, scanlines and the
@@ -1419,7 +1423,7 @@ picture and scanlines that resulted; a board that cannot hold it runs with it
 off and logs one line.
 
 Other options were looked at the same way and are not held back. The frame
-rate counter costs 68 thousand instructions a field (0.4%, `fps-on`). The
+rate counter costs 0.28M instructions a field (2.8%, `fps-on`). The
 keyboard overlay and the notice line draw a text panel only while shown. The
 armed control port costs 1.0M more than an idle one (`control-armed`), set
 by a user who is debugging, as are `profile` and `trace`, which run the debug loop and cost 1.3M and 1.7M more (`control-profile`, `control-trace`); a board whose budget is below the base cost is

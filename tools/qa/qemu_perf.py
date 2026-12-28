@@ -113,6 +113,15 @@ BASIC_LOOP_PROGRAM = """\
 RUN
 """
 
+# Prints a line each pass, so the whole text screen scrolls and the renderer
+# has the full picture to redraw, as the display options act on it.
+SCROLL_PROGRAM = """\
+10 REPEAT
+20 A%=A%+1:PRINT "LINE ";A%;" OF A SCROLLING TEXT SCREEN"
+30 UNTIL FALSE
+RUN
+"""
+
 # No PRINT, so nearly every instruction is the statement loop.
 BASIC_DENSE_PROGRAM = """\
 10 REPEAT
@@ -222,6 +231,12 @@ PAIR_ALLOWANCE = {
     "basic4-step": ("basic4-loop", 1_750_000),
     "basic4-dense-bp": ("basic4-dense", 2_000_000),
     "basic4-dense-step": ("basic4-dense", 2_000_000),
+    # The picture options on a screen that scrolls, so every row is drawn.
+    "mode7-stretch": ("mode7-scroll", 6_500_000),
+    "mode7-scan-light": ("mode7-scroll", 7_000_000),
+    "mode7-scan-strong": ("mode7-scroll", 7_000_000),
+    "mode7-whole": ("mode7-scroll", 300_000),
+    "mode7-scan-light-43": ("mode7-scroll", 200_000),
     # The status bar, idle and while a disc loads.
     "mode7-bar-on": ("mode7-idle", 10_000),
     "disc-bar-on": ("disc-load", 600_000),
@@ -231,6 +246,8 @@ PAIR_ALLOWANCE = {
 SCENARIOS = [
     Scenario("mode7-idle", "Model B at the MODE 7 BASIC prompt", warm=150,
              moving=False),
+    Scenario("mode7-scroll", "Model B, MODE 7 scrolling text loop in BASIC",
+             SCROLL_PROGRAM),
     Scenario("mode2-graphics", "Model B, MODE 2 triangle fill loop in BASIC",
              MODE2_PROGRAM),
     Scenario("sound", "Model B, SOUND and ENVELOPE loop on all channels",
@@ -285,14 +302,17 @@ SCENARIOS = [
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
              moving=False, settings=CONTROL_SETTINGS, client="get"),
-    Scenario("mode7-stretch", "Model B at the MODE 7 BASIC prompt, picture "
-             "stretched to fill the screen", warm=150, moving=False,
+    Scenario("mode7-stretch", "Model B, MODE 7 scrolling text loop in BASIC, picture "
+             "stretched to fill the screen",
+             program=SCROLL_PROGRAM,
              settings=HOST_PI4 + "picture = stretch\n"),
-    Scenario("mode7-scan-light", "Model B at the MODE 7 BASIC prompt, light "
-             "scanlines", warm=150, moving=False,
+    Scenario("mode7-scan-light", "Model B, MODE 7 scrolling text loop in BASIC, light "
+             "scanlines",
+             program=SCROLL_PROGRAM,
              settings=HOST_PI4 + "picture = stretch\nscanlines = light\n"),
-    Scenario("mode7-scan-strong", "Model B at the MODE 7 BASIC prompt, strong "
-             "scanlines", warm=150, moving=False,
+    Scenario("mode7-scan-strong", "Model B, MODE 7 scrolling text loop in BASIC, strong "
+             "scanlines",
+             program=SCROLL_PROGRAM,
              settings=HOST_PI4 + "picture = stretch\nscanlines = strong\n"),
     Scenario("mode2-stretch", "Model B, MODE 2 triangle fill loop in BASIC, "
              "picture stretched to fill the screen", MODE2_PROGRAM,
@@ -303,15 +323,17 @@ SCENARIOS = [
     Scenario("mode2-scan-strong", "Model B, MODE 2 triangle fill loop in "
              "BASIC, strong scanlines at the default picture", MODE2_PROGRAM,
              settings=HOST_PI4 + "scanlines = strong\n"),
-    Scenario("mode7-whole", "Model B at the MODE 7 BASIC prompt, picture at "
-             "a whole-number scale", warm=150, moving=False,
+    Scenario("mode7-whole", "Model B, MODE 7 scrolling text loop in BASIC, picture at "
+             "a whole-number scale",
+             program=SCROLL_PROGRAM,
              settings=HOST_PI4 + "picture = whole\n"),
-    Scenario("mode7-scan-light-43", "Model B at the MODE 7 BASIC prompt, "
-             "light scanlines at the default picture", warm=150,
-             moving=False, settings=HOST_PI4 + "scanlines = light\n"),
-    Scenario("master-stretch", "Master 128 at the MODE 7 BASIC prompt, "
+    Scenario("mode7-scan-light-43", "Model B, MODE 7 scrolling text loop in BASIC, "
+             "light scanlines at the default picture",
+             program=SCROLL_PROGRAM,
+             settings=HOST_PI4 + "scanlines = light\n"),
+    Scenario("master-stretch", "Master 128, MODE 7 scrolling text loop in BASIC, "
              "picture stretched to fill the screen", machine="master128",
-             warm=150, moving=False,
+             program=SCROLL_PROGRAM,
              settings=HOST_PI4 + "picture = stretch\n"),
     Scenario("fps-on", "Model B at the MODE 7 BASIC prompt with the frame "
              "rate counter on", warm=150, moving=False,
