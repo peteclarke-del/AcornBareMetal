@@ -1948,6 +1948,14 @@ static void test_joysticks(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(bbc_menu_config(&menu)->joy.keys.up != BBC_MENU_NONE);
 
+    /* Key ghosting is off, and applies at once when switched on. */
+    CHECK(go("Key ghosting") && !ticked("Key ghosting"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_KEY_GHOSTING);
+    CHECK(ticked("Key ghosting") && bbc_menu_config(&menu)->key_ghosting == 1 &&
+          menu.running.key_ghosting == 1);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_KEY_GHOSTING);
+    CHECK(!ticked("Key ghosting") && menu.running.key_ghosting == 0);
+
     CHECK(has_row("Pad 1", "not plugged in"));
     memset(&live, 0, sizeof(live));
     live.pad[0].present = 1;

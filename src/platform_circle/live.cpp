@@ -3655,6 +3655,14 @@ static void menu_act(bbc_menu_action_t action)
             open_overlay();
         }
         break;
+    case BBC_MENU_KEY_GHOSTING:
+        s_config.key_ghosting = bbc_menu_config(&s_menu)->key_ghosting;
+        if (s_machine != nullptr) {
+            acorn_machine_set_key_ghosting(s_machine, s_config.key_ghosting);
+        }
+        log_notice(BBC_NOTICE_MENU, "live: key ghosting %s",
+                   s_config.key_ghosting ? "on" : "off");
+        break;
     case BBC_MENU_JOYSTICK:
         s_config.joy = bbc_menu_config(&s_menu)->joy;
         log_notice(BBC_NOTICE_MENU, "live: joystick settings changed");

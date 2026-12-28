@@ -311,7 +311,9 @@ menu switches between them.
   horizontal sync position, sub-character timing, CPU writes to screen RAM
   during a field, the light pen and Electron changes within a byte.
 - The System VIA carries the keyboard matrix. On the Pi a USB keyboard types
-  on it, mapped by position on a UK layout.
+  on it, mapped by position on a UK layout. With `key_ghosting = on`, three
+  keys held at three corners of a rectangle in the matrix make the fourth
+  corner read as pressed, as on the real machine (see below).
 - Every sideways slot takes a ROM or RAM, and cartridge ROMs and the ROM
   filing system work.
 - Cassette tapes load and save on all four machines; see
@@ -552,6 +554,12 @@ The `[joystick]` section of `config/acorn.ini` sets:
 The BBC analogue port has only one fire button per stick, so `fire2` only
 matters to the Electron's First Byte interface. Keys that make up a
 keyboard joystick do not also press matrix keys.
+
+Key ghosting is a global `key_ghosting = on` or `off`, off by default. The
+BBC and Electron keyboards have no diodes in their matrix, so three keys held
+at three corners of a rectangle make the fourth corner read as pressed. Off,
+a USB keyboard's chords never type a key that is not held. On the BBC, SHIFT
+and CTRL have wires of their own and never ghost.
 
 The Joysticks page of the F11 menu sets all of this and applies it at once:
 the source of each port, the pad stick, the dead zone, the four inversions,
@@ -992,6 +1000,7 @@ ROMs and options. Switches take `on` or `off`.
 | `cpu_clock` | `maximum`, `automatic` | `maximum` | ARM clock policy. |
 | `fastfwd` | `off`, `2x`, `4x`, `unlimited` | `off` | Fast forward mode. |
 | `autoboot` | switch | off | Boot the disc in drive 0 at power-on; also valid in a machine section. |
+| `key_ghosting` | switch | off | Model the keyboard matrix ghost keys on every machine; applies at once. The Joysticks page of the menu has a Key ghosting row. |
 | `fan_pin` | `off` or a BCM number | `off` | GPIO pin that switches the fan. |
 | `fan_on`, `fan_off` | 30 to 85 | 60, 50 | Degrees C; `fan_off` must be below `fan_on`. |
 | `fan_active` | `high`, `low` | `high` | Level that runs the fan. |

@@ -350,7 +350,10 @@ selects rows and columns through the slow data bus. Shift and Control do not
 generate the interrupt. `bbc_machine_set_key_ghosting` makes three keys at the
 corners of a matrix rectangle read the fourth as down, as the physical matrix
 does (SHIFT and CTRL are on separate wires and never ghost); it is off by
-default so that a USB keyboard's chords do not type phantom keys. The emulator feeds the raw matrix, not
+default so that a USB keyboard's chords do not type phantom keys, and
+`elk_machine_set_key_ghosting` does the same for the Electron's 4 by 14
+matrix, where every key takes part. `key_ghosting` in `config/acorn.ini` sets
+both through `acorn_machine_set_key_ghosting`. The emulator feeds the raw matrix, not
 translated characters; MOS auto-repeat, Shift/Ctrl behaviour and key scanning
 stay in the emulated ROM.
 

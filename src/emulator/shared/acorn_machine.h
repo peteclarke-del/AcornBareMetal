@@ -216,6 +216,8 @@ unsigned acorn_machine_overclock(const acorn_machine_t *machine);
 void acorn_machine_set_board(acorn_machine_t *machine, elk_board_t board,
                              int option);
 void acorn_machine_set_unrestricted(acorn_machine_t *machine, int on);
+/* Model the keyboard matrix ghost keys on either machine. Off by default. */
+void acorn_machine_set_key_ghosting(acorn_machine_t *machine, int on);
 /* A ROM bank with RAM from offset 'from' up (Electron only). */
 void acorn_machine_set_top_ram(acorn_machine_t *machine, int slot,
                                unsigned from);

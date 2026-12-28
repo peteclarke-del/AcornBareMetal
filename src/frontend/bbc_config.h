@@ -253,6 +253,8 @@ typedef struct
     bbc_model_t machine;
     /* Show the frame rate over the picture. */
     int show_fps;
+    /* Model the keyboard matrix ghost keys, on both machines. */
+    int key_ghosting;
     /* Let the ARM clock follow the load, keeping the field time. Off holds
      * the board's maximum clock. */
     int cpu_auto;

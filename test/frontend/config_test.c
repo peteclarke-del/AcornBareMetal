@@ -997,6 +997,13 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && bbc_config_autoboot(&b, BBC_MODEL_BPLUS) &&
               !bbc_config_autoboot(&b, BBC_MODEL_MASTER128));
         CHECK(parse_text(&c, "autoboot = maybe\n") == 1);
+        /* Key ghosting is off unless the file turns it on. */
+        CHECK(c.key_ghosting == 0 && strstr(text, "key_ghosting = off"));
+        CHECK(parse_text(&c, "key_ghosting = on\n") == 0 && c.key_ghosting == 1);
+        CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0 &&
+              strstr(t2, "key_ghosting = on"));
+        CHECK(parse_text(&b, t2) == 0 && b.key_ghosting == 1);
+        CHECK(parse_text(&c, "key_ghosting = maybe\n") == 1);
     }
     CHECK(a.tape[0] == '\0' && strstr(text, "tape =") == NULL);
     CHECK(parse_text(&b, "tape = software/tapes/game.txt\n") == 0 &&

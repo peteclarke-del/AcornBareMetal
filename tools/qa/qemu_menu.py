@@ -321,8 +321,14 @@ def check_joysticks(machine: Machine) -> None:
     time.sleep(1)
     machine.command(f'screendump "{JOY_PICTURE}"')
     machine.key("ret", 5)  # round the six sources to auto again
+    machine.key("down", 17)  # Key ghosting, after the pad key list
+    machine.key("ret")
+    machine.wait_for("live: key ghosting on")
+    machine.key("ret")
+    machine.wait_for("live: key ghosting off")
     close_menu(machine)
-    print("ok: the Joysticks page opened and a source changed")
+    print("ok: the Joysticks page opened, a source changed and key ghosting "
+          "switched")
 
 
 def check_keyboard_overlay(machine: Machine) -> None:

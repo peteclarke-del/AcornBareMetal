@@ -41,6 +41,15 @@ class ConfigTests(HostServerCase):
         self.assertEqual(c.config_get("modelb.autoboot"), "off")
         self.assertEqual(c.config_get("autoboot"), "on")
 
+    def test_key_ghosting_is_off_until_set(self) -> None:
+        c = self.start()
+        self.assertEqual(c.config_get("key_ghosting"), "off")
+        c.config_set("key_ghosting", "on")
+        self.assertEqual(c.config_get("key_ghosting"), "on")
+        with self.assertRaises(acorn_ctl.CtlError):
+            c.config_set("key_ghosting", "maybe")
+        self.assertEqual(c.config_get("key_ghosting"), "on")
+
     def test_absent_key_reads_empty(self) -> None:
         c = self.start()
         self.assertEqual(c.config_get("drive1"), "")

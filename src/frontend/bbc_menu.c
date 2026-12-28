@@ -77,6 +77,7 @@ enum
     I_PICTURE,
     I_SCANLINES,
     I_SHOW_KEYBOARD,
+    I_KEY_GHOSTING,
     I_STATUSBAR,
     I_FAN_PIN,
     I_FAN_ON,
@@ -413,7 +414,7 @@ enum
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
-    JOY_ROWS = 2 + 2 + 4 + 2 + 6 + 1 + 2,
+    JOY_ROWS = 2 + 2 + 4 + 2 + 6 + 1 + 1 + 2,
     SPEED_ROWS = 2,
     CLOSE_ROWS = 3
 };
@@ -2390,6 +2391,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_PADKEY:
         joy_change(menu, r);
         return BBC_MENU_JOYSTICK;
+    case I_KEY_GHOSTING:
+        menu->edit.key_ghosting = !menu->edit.key_ghosting;
+        menu->running.key_ghosting = menu->edit.key_ghosting;
+        return BBC_MENU_KEY_GHOSTING;
     case I_SHOW_KEYBOARD:
         return BBC_MENU_SHOW_KEYBOARD;
     case I_FAN_PIN:
@@ -4419,11 +4424,17 @@ static void joy_row(const bbc_menu_t *menu, int i, row_t *r)
     {
         open_row(r, "Keys on pad buttons", "", PAGE_PADKEYS, 1);
     }
+    else if (i == 17)
+    {
+        set_row(r, ROW_TOGGLE, "Key ghosting", "");
+        r->id = I_KEY_GHOSTING;
+        r->on = menu->edit.key_ghosting;
+    }
     else
     {
-        const bbc_pad_t *p = &menu->joy_live.pad[i - 17];
+        const bbc_pad_t *p = &menu->joy_live.pad[i - 18];
 
-        (void)bbc_snprintf(text, sizeof(text), "Pad %d", i - 16);
+        (void)bbc_snprintf(text, sizeof(text), "Pad %d", i - 17);
         set_row(r, ROW_ITEM, text, "");
         r->enabled = 0;
         if (p->present)

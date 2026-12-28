@@ -968,6 +968,12 @@ void acorn_machine_set_unrestricted(acorn_machine_t *m, int on)
     }
 }
 
+void acorn_machine_set_key_ghosting(acorn_machine_t *m, int on)
+{
+    EITHER(m, bbc_machine_set_key_ghosting(m->bbc, on),
+           elk_machine_set_key_ghosting(m->elk, on));
+}
+
 void acorn_machine_regs(const acorn_machine_t *m, acorn_debug_ctx_t *regs)
 {
     EITHER(m, bbc_machine_debug_context(m->bbc, regs),

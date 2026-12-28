@@ -843,6 +843,10 @@ static int global_setting(bbc_config_t *config, const char *key,
 
         return parse_remote(value, &ignored);
     }
+    if (strcmp(key, "key_ghosting") == 0)
+    {
+        return parse_remote(value, &config->key_ghosting);
+    }
     if (strcmp(key, "autoboot") == 0)
     {
         return parse_remote(value, &config->autoboot);
@@ -1658,6 +1662,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         put(&t, "host = %s%s\n", bbc_host_key(config->host), "");
     }
     put(&t, "autoboot = %s%s\n", config->autoboot ? "on" : "off", "");
+    put(&t, "key_ghosting = %s%s\n", config->key_ghosting ? "on" : "off", "");
     if (config->tape[0] != '\0')
     {
         put(&t, "tape = %s%s\n", config->tape, "");
@@ -3439,6 +3444,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                             m->board == ELK_BOARD_MRB ? m->mrb_mode
                                                       : m->ostc_switch);
     acorn_machine_set_unrestricted(machine, m->unrestricted);
+    acorn_machine_set_key_ghosting(machine, config->key_ghosting);
     held = apply_carts(m, machine, io);
     edge = apply_edge(config, machine, io);
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)

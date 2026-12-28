@@ -41,6 +41,9 @@ Common to all four:
 - Disc images are mounted from the SD card and written back after changes.
 - The F11 menu picks the machine, ROMs, RAM, drives, expansions and display
   options, and saves them to `config/acorn.ini`.
+- Key ghosting (three keys at the corners of a matrix rectangle make the
+  fourth read as pressed) on all four machines, off by default; see the
+  [user guide](docs/user-guide.md#joysticks).
 - USB gamepads and keyboard keys as joysticks, set on the Joysticks page of
   the menu and in the `[joystick]` section; see the
   [user guide](docs/user-guide.md#joysticks).
