@@ -1354,6 +1354,14 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
  * IRQ line is taken as left by the previous machine_tick: the caller has
  * synced it before the first tick and nothing since has changed state
  * without a machine_tick after it. */
+enum
+{
+    TICK_CPU_ONLY = 0,
+    TICK_HARDWARE = 1,
+    IRQ_AS_LEFT = 0,
+    IRQ_RESYNC = 1
+};
+
 static inline __attribute__((always_inline)) void step_cpu(bbc_machine_t *m,
                                                           int extras, int hw,
                                                           int sync)
@@ -1984,7 +1992,7 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
             }
             break;
         }
-        step_cpu(m, m->tube != NULL, 1, 1);
+        step_cpu(m, m->tube != NULL, TICK_HARDWARE, IRQ_RESYNC);
     }
     bbc_sound_catch_up(m);
     return i;
@@ -2003,7 +2011,7 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
 
     for (i = 0; i < cycles; i++)
     {
-        step_cpu(m, extras, 1, 1);
+        step_cpu(m, extras, TICK_HARDWARE, IRQ_RESYNC);
         m->cpu_ticks++;
         for (k = 1; k < ratio; k++)
         {
@@ -2012,7 +2020,7 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
             {
                 break;
             }
-            step_cpu(m, extras, 0, 1);
+            step_cpu(m, extras, TICK_CPU_ONLY, IRQ_RESYNC);
             m->cpu_ticks++;
         }
     }
@@ -2053,7 +2061,7 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
         update_irq(machine, 1);
         for (i = 0; i < cycles; i++)
         {
-            step_cpu(machine, 1, 1, 0);
+            step_cpu(machine, 1, TICK_HARDWARE, IRQ_AS_LEFT);
         }
     }
     else
@@ -2061,7 +2069,7 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
         update_irq(machine, 0);
         for (i = 0; i < cycles; i++)
         {
-            step_cpu(machine, 0, 1, 0);
+            step_cpu(machine, 0, TICK_HARDWARE, IRQ_AS_LEFT);
         }
     }
     bbc_sound_catch_up(machine);

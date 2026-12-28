@@ -45,7 +45,7 @@ static uint64_t loop_cycles(bbc_model_t model, uint16_t addr)
     bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
     while (m->tick.address != 0xC008u || !qe6502_is_fetch(m->tick))
     {
-        step_cpu(m, 0, 1, 1);
+        step_cpu(m, 0, TICK_HARDWARE, IRQ_RESYNC);
         CHECK(m->cycles < 100000u);
         if (m->cycles >= 100000u)
         {
@@ -74,8 +74,61 @@ static void test_model(bbc_model_t model, const char *name)
     CHECK(fdc == fast);
 }
 
+/* A free-running timer interrupt on the user VIA while the main loop reads a
+ * 1 MHz device. run_cycles takes the IRQ line as the last cycle left it;
+ * stepping with a resync every cycle must agree at every field boundary. */
+static bbc_machine_t *irq_machine(void)
+{
+    static uint8_t rom[2u * BBC_MACHINE_ROM_SIZE];
+    uint8_t *os = rom + BBC_MACHINE_ROM_SIZE;
+    static const uint8_t code[] = {
+        0x78, 0xA9, 0xC0, 0x8D, 0x6E, 0xFE, 0xA9, 0x40, 0x8D, 0x6B, 0xFE,
+        0xA9, 0x37, 0x8D, 0x64, 0xFE, 0xA9, 0x00, 0x8D, 0x65, 0xFE, 0x58,
+        0xAD, 0x4D, 0xFE, 0x4C, 0x16, 0xC0};
+    static const uint8_t handler[] = {0x48, 0xAD, 0x64, 0xFE,
+                                      0xE6, 0x70, 0x68, 0x40};
+    bbc_machine_t *m = bbc_machine_create();
+
+    memset(rom, 0xEA, sizeof(rom));
+    memcpy(os, code, sizeof(code));
+    memcpy(os + 0x100, handler, sizeof(handler));
+    os[0x3FFC] = 0x00;
+    os[0x3FFD] = 0xC0;
+    os[0x3FFE] = 0x00;
+    os[0x3FFF] = 0xC1;
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    CHECK(bbc_machine_load_system_rom(m, rom, sizeof(rom)) == 0);
+    bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    return m;
+}
+
+static void test_irq_resync(void)
+{
+    bbc_machine_t *fast = irq_machine();
+    bbc_machine_t *slow = irq_machine();
+
+    for (int field = 0; field < 40; field++)
+    {
+        uint64_t chunk = 1000u + (uint64_t)field * 37u;
+
+        bbc_machine_run_cycles(fast, chunk);
+        for (uint64_t i = 0; i < chunk; i++)
+        {
+            step_cpu(slow, 0, TICK_HARDWARE, IRQ_RESYNC);
+        }
+        CHECK(fast->cycles == slow->cycles);
+        CHECK(bbc_machine_pc(fast) == bbc_machine_pc(slow));
+        CHECK(bbc_machine_s(fast) == bbc_machine_s(slow));
+        CHECK(fast->base[0x70] == slow->base[0x70]);
+    }
+    CHECK(fast->base[0x70] > 50u);
+    free(fast);
+    free(slow);
+}
+
 int main(void)
 {
+    test_irq_resync();
     test_model(BBC_MODEL_B, "B");
     test_model(BBC_MODEL_BPLUS, "B+");
     test_model(BBC_MODEL_MASTER128, "Master");
