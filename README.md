@@ -122,7 +122,7 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
   take a directory, load and execute address from a `NAME.inf`, a name over 7
   characters or a title over 12 is refused, and a `!BOOT` file sets boot
   option 3 (`--boot` overrides).
-- Tapes: the Cassette tape row inserts a UEF, CSW or WAV image from
+- Tapes: the Cassette tape page under Storage inserts a UEF, CSW or WAV image from
   `software/tapes/`, rewinds or ejects it, or makes a blank UEF. `SAVE` and
   `*SPOOL` append to the inserted UEF.
 - Expansions: the Expansions page opens a Tube coprocessor page and a 1 MHz

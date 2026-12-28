@@ -255,8 +255,8 @@ the disc drives. MMFS in a slot above DFS would be the filing system at boot
 but would also take `*DISC`, `*DISK` and `*DRIVE`, leaving disc images in the
 drives unreadable. On the Master 128 the DFS in the system ROM is above slot
 8, where `MAMMFS.ROM` goes, so it works the same way.
-The menu's "MMC card" row browses the SD card for a file ending `.MMB` (Delete
-takes the card out), and "Write protect" below it stops MMFS writing; both
+The menu's Storage, MMC card page browses the SD card for a file ending `.MMB` with
+"Attach MMB container" (Delete takes the card out), and "Write protect" stops MMFS writing; both
 take effect with "Apply and reset". `tools/make_card.py` writes all of the
 above for `mmc/BEEB.MMB`, or `--mmb FILE` for another container.
 
@@ -502,7 +502,7 @@ ULA and ACIA with carrier detect and motor control. The Electron's ULA is
 fixed at 1200 baud. A WAV is a recording of a real tape, decoded as it plays
 from the card and tolerant of level, polarity and offset.
 
-On the Disc drives page, Cassette tape inserts an image from the file
+On the Cassette tape page under Storage, Insert tape image inserts an image from the file
 browser, which lists `.uef`, `.csw`, `.wav` and `.cass` files, usually from
 `software/tapes/`. It also ejects the tape, rewinds it, shows the position as
 time and block, and makes a new blank tape, the next free `TAPEnnn.UEF` in
@@ -587,8 +587,8 @@ and the 2 MHz option. Expansions holds what plugs in from outside: on the
 Electron the edge devices (Plus 1, Plus 3, AP5, First Byte, ElkSD64 and
 ElkSD128), the Plus 1's cartridges, and the Tube and 1 MHz bus pages (greyed
 until the AP5 is fitted); on the Master 128 the cartridge slots, the Tube and
-the 1 MHz bus. Storage holds the Disc drives page (drives 0 and 1, the MMC card and the
-cassette tape) and Hard disc images, so a disc is reached one way only.
+the 1 MHz bus. Storage holds the Disc drives page (drives 0 and 1), the MMC card, the Cassette
+tape and Hard disc images, so a disc is reached one way only.
 
 ### What fits with what
 

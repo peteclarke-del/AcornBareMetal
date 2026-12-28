@@ -520,16 +520,17 @@ def mount_mmb(machine: Machine) -> None:
     MMFS on the Model B."""
     machine.key("f11")
     machine.wait_for("menu: open")
-    # The MMC card's Attach row is the eighth selectable row down of the drives
-    # page; the browser opens in DISCS, so go up to the root.
+    # The MMC card is the second row on Storage and its Attach row comes
+    # first on its page; the browser opens in DISCS, so go up to the root.
     open_page(machine, "drives")
-    machine.key("down", 8)
+    machine.key("backspace")  # back to Storage
+    machine.key("down")
     machine.key("ret")
     machine.key("ret")
     machine.key("t")
     machine.key("ret")
     machine.key("backspace")
-    machine.key("backspace")  # out of Disc drives, then out of Storage
+    machine.key("backspace")  # out of the MMC card page, then out of Storage
     machine.key("down", MAIN["reset"] - MAIN["drives"])
     machine.key("ret")
     machine.key("ret")

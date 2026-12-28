@@ -90,7 +90,7 @@ silence and gives no edges, so carrier detect drops on a gap.
 
 ## Menu
 
-On the Disc drives page, the Cassette tape group has Insert tape image (the
+On the Cassette tape page under Storage there are Insert tape image (the
 file browser lists `.uef`, `.csw`, `.wav` and `.cass` files), Eject, Rewind and
 New blank tape. The position shows as time and block, for example "01:20
 block 3 of 9"; the total length is found by one pass over the tape the first

@@ -1282,7 +1282,7 @@ ways:
 
 #### Tape
 
-The Disc drives page ends with a Cassette tape block: insert
+Storage has a Cassette tape page of its own: insert
 (file browser on `software/tapes`), eject and rewind. `tape` in
 `bbc_config_t` holds the path; `BBC_MENU_TAPE` and `BBC_MENU_TAPE_REWIND`
 reach `load_tape()` in `live.cpp`, which reads the file and calls
