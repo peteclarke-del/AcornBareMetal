@@ -33,6 +33,31 @@ class CardTests(unittest.TestCase):
                 volume.close()
 
 
+def ppm(width: int, height: int, lit: list[tuple[int, int]]) -> bytes:
+    data = bytearray(width * height * 3)
+    for x, y in lit:
+        at = (y * width + x) * 3
+        data[at:at + 3] = b"\xff\xff\xff"
+    return b"P6\n%d %d\n255\n" % (width, height) + bytes(data)
+
+
+class LogColumnTests(unittest.TestCase):
+    def test_counts_only_the_left_strip_above_the_foot(self) -> None:
+        lit = [(x, 100) for x in range(50)]
+        lit += [(400, 100), (5, 700), (qemu_common.LOG_STRIP_WIDTH, 100)]
+        self.assertEqual(qemu_common.log_column_pixels(ppm(1280, 720, lit)), 50)
+
+    def test_an_empty_screen_is_not_a_drawn_column(self) -> None:
+        self.assertEqual(qemu_common.log_column_pixels(ppm(1280, 720, [])), 0)
+        self.assertFalse(qemu_common.log_column_intact(0, 0))
+
+    def test_intact_means_present_and_not_collapsed(self) -> None:
+        self.assertTrue(qemu_common.log_column_intact(0, 40))
+        self.assertTrue(qemu_common.log_column_intact(100, 60))
+        self.assertFalse(qemu_common.log_column_intact(100, 40))
+        self.assertFalse(qemu_common.log_column_intact(10, 29))
+
+
 class WaitTests(unittest.TestCase):
     def machine(self, serial: pathlib.Path):
         m = qemu_common.Machine.__new__(qemu_common.Machine)

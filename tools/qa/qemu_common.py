@@ -21,6 +21,34 @@ KERNEL = BUILD / "pi-phase0-qemu" / "kernel8.img"
 KEYS = {" ": "spc", '"': "shift-2", "\n": "ret"}
 
 
+# The log column is the left margin of the 1280 x 720 screen, outside the
+# picture. The strip counted here is narrower than the column and stops short
+# of the status bar at the foot.
+LOG_STRIP_WIDTH = 100
+LOG_STRIP_FOOT = 40
+LOG_MIN_PIXELS = 30
+
+
+def log_column_pixels(ppm: bytes) -> int:
+    """Bright pixels in the log column's strip of a P6 screen dump."""
+    fields = ppm.split(None, 4)
+    width, height = int(fields[1]), int(fields[2])
+    pixels = ppm[len(ppm) - width * height * 3:]
+    count = 0
+    for y in range(0, height - LOG_STRIP_FOOT):
+        row = (y * width) * 3
+        for x in range(0, min(LOG_STRIP_WIDTH, width)):
+            if max(pixels[row + x * 3:row + x * 3 + 3]) > 160:
+                count += 1
+    return count
+
+
+def log_column_intact(before: int, after: int) -> bool:
+    """Whether a later count still shows a drawn column: text is there and
+    the count has not collapsed to a fraction of the first."""
+    return after >= LOG_MIN_PIXELS and 2 * after >= before
+
+
 def descendants(root: int) -> list[int]:
     """Process ids under root, parents before children."""
     table = subprocess.run(["ps", "-eo", "pid=,ppid="], capture_output=True,

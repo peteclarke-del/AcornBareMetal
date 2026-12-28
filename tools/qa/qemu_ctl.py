@@ -191,6 +191,16 @@ def data(ctl: acorn_ctl.Client, command: str) -> tuple[str, str]:
     return head, body.decode("latin-1")
 
 
+def log_column(ctl: acorn_ctl.Client, what: str, before: int = 0) -> int:
+    """The log column is drawn, and still is after the earlier count."""
+    _, body = image(ctl, "display ppm")
+    found = qemu_common.log_column_pixels(body)
+    expect(f"the log column is drawn {what}",
+           qemu_common.log_column_intact(before, found),
+           f"{found} px, {before} px before")
+    return found
+
+
 def tooling(ctl: acorn_ctl.Client) -> None:
     """Screen text, waits, the menu and settings of the running kernel."""
     expect("hello says whether firmware files are allowed",
@@ -206,6 +216,7 @@ def tooling(ctl: acorn_ctl.Client) -> None:
     expect("the menu starts closed", head == "data 0 open=0", head)
     expect("menu key is refused while closed",
            ctl.ask("menu key down").startswith("err 10"))
+    shown = log_column(ctl, "after the login")
     expect("menu open", ctl.ask("menu open") == "ok")
     head, body = data(ctl, "menu state")
     expect("the menu is open", " open=1 " in head, head)
@@ -218,6 +229,7 @@ def tooling(ctl: acorn_ctl.Client) -> None:
     expect("menu close", ctl.ask("menu close") == "ok")
     head, _ = data(ctl, "menu state")
     expect("the menu is closed again", head == "data 0 open=0", head)
+    log_column(ctl, "after the menu has opened and closed", shown)
     head, picture = data(ctl, "config get picture")
     expect("config get", head.startswith("data "), head)
     expect("config set", ctl.ask("config set picture whole") == "ok")

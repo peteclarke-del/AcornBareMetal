@@ -177,6 +177,20 @@ def margin_pixels(path: pathlib.Path) -> int:
     return count
 
 
+def check_log_column(machine: Machine, before: int, what: str) -> int:
+    """Screen dump and check that the log column is drawn and has not
+    collapsed since the first count. Returns the new count."""
+    picture = BUILD / "qemu-menu-log.ppm"
+    machine.command(f'screendump "{picture}"')
+    time.sleep(1)
+    found = qemu_common.log_column_pixels(picture.read_bytes())
+    if not qemu_common.log_column_intact(before, found):
+        raise RuntimeError(f"the log column is not intact {what}: "
+                           f"{found} px, {before} px at the start")
+    print(f"ok: log column drawn {what} ({found} px)")
+    return found
+
+
 def title_bar_pixels(path: pathlib.Path) -> int:
     """Light pixels in the band where the overlay's title bar sits, 640
     pixels wide and centred, 56 rows down on a 720 line screen. The BASIC
@@ -558,6 +572,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     machine.connect(timeout=30)
     machine.wait_for("live: keyboard attached")
     time.sleep(3)
+    log_first = check_log_column(machine, 0, "at start-up")
     switch_on_fps(machine)
     change_notices(machine)
     check_joysticks(machine)
@@ -565,6 +580,7 @@ def drive(machine: Machine, have_master: bool, have_mmfs: bool) -> None:
     check_status_bar(machine)
     check_menu_keys(machine)
     check_escape(machine, have_master)
+    check_log_column(machine, log_first, "after the menu has opened and closed")
 
     machine.key("f11")
     machine.wait_for("menu: open")

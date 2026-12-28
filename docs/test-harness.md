@@ -196,7 +196,9 @@ activity bar hides and when it is off, puts the disc in drive 0 from the file
 browser, saves a BASIC program to it, saves the settings, picks a small
 `TEST.MMB` as the MMC card and applies it, saves a program to disc 0 through
 MMFS in slot 13, and opens the Joysticks page and steps a joystick source, and
-switches to the Master 128, following each step in the serial log. It also
+switches to the Master 128, following each step in the serial log. It counts
+bright pixels in the log column of the left margin at start-up and again after
+the menu has closed, and fails when the column is empty or has collapsed. It also
 changes the notice levels, checks the keyboard overlay, Escape and the menu
 keys, lists the scanned ROMs and inserts a test ROM into slot 4. Afterwards the
 card must hold the programs in the disc image and in the MMB, which must not
@@ -215,7 +217,8 @@ Runs take the shared emulator lock.
 `make qemu-ctl` (`tools/qa/qemu_ctl.py`) boots the live Model B with the
 control port on, forwards port 6500, logs in with a wrong and a right
 password, reads registers, stops the machine, steps it and resumes it, and
-sets a breakpoint and sees it hit. It also boots a disc with `!BOOT` and
+sets a breakpoint and sees it hit. It checks that the log column is drawn after
+the login and after the menu has opened and closed. It also boots a disc with `!BOOT` and
 autoboot on, which must reach its program with no key pressed. It
 then runs `tools/acorn_remote.py` for card files and BASIC, and the VS Code
 adapter's test (`tools/vscode-debug/test/qemu.test.ts`, when `make
