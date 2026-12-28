@@ -293,7 +293,7 @@ warm-up and then 100 fields counted:
 | `basic4-loop` | Master 128 running a BASIC REPEAT loop that prints a counter, with a client logged in and idle |
 | `basic4-bp` | the same with a BASIC line breakpoint armed as the VS Code extension sets it, on a line that never runs, so its condition is tested at every statement |
 | `basic4-step` | the same with a step over armed whose condition never holds, as the extension builds it for a line that calls a PROC |
-| `basic4-dense` | a REPEAT loop of arithmetic statements with no PRINT, so nearly every instruction is the statement loop; client idle |
+| `basic4-dense` | a REPEAT loop of arithmetic statements with no PRINT, so nearly every instruction is the statement loop; client idle. The screen does not change, so the client reads `A%` at two points in the window and it must have risen |
 | `basic4-dense-bp`, `basic4-dense-step` | that loop with a line breakpoint, and with a step over |
 | `control-transfer` | the same with a client reading a 256 KB card file in a loop |
 | `mode7-stretch` | the MODE 7 prompt with the picture stretched to fill the screen |

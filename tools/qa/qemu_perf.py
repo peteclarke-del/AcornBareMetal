@@ -181,7 +181,7 @@ class Scenario:
                  machine: str | None = None, warm: int = 250,
                  moving: bool = True, settings: str = "", client: str = "",
                  assets: list | None = None,
-                 min_change: int = MOVING_PIXELS):
+                 min_change: int = MOVING_PIXELS, counts: bool = False):
         self.name = name
         self.text = text
         self.program = program
@@ -189,6 +189,8 @@ class Scenario:
         self.warm = warm
         self.moving = moving
         self.min_change = min_change
+        # The program prints nothing: it is alive if A% keeps rising.
+        self.counts = counts
         self.settings = settings
         self.client = client
         self.assets = assets or []
@@ -270,15 +272,16 @@ SCENARIOS = [
     Scenario("basic4-dense", "Master 128 running a BASIC loop of arithmetic "
              "statements with a client logged in and idle",
              BASIC_DENSE_PROGRAM, machine="master128",
-             settings=CONTROL_SETTINGS, client="idle", moving=False),
+             settings=CONTROL_SETTINGS, client="idle", moving=False,
+             counts=True),
     Scenario("basic4-dense-bp", "the arithmetic loop with a line breakpoint "
              "on a line that never runs", BASIC_DENSE_PROGRAM,
              machine="master128", settings=CONTROL_SETTINGS,
-             client="basicbp", moving=False),
+             client="basicbp", moving=False, counts=True),
     Scenario("basic4-dense-step", "the arithmetic loop with a step over "
              "armed that never ends", BASIC_DENSE_PROGRAM,
              machine="master128", settings=CONTROL_SETTINGS,
-             client="basicstep", moving=False),
+             client="basicstep", moving=False, counts=True),
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
              moving=False, settings=CONTROL_SETTINGS, client="get"),
@@ -568,6 +571,11 @@ class Client:
             self.thread.start()
         return True
 
+    def counter(self) -> int:
+        """A% of the running program: the resident integer variable at &0404."""
+        reply = self.ctl.ask("peek 0404 4").replace(" ", "")
+        return int.from_bytes(bytes.fromhex(reply), "little")
+
     def arm_basic_line(self, ctl, condition: str) -> None:
         """A line breakpoint or step as the VS Code extension sets it: a
         conditional breakpoint in the BASIC IV statement loop whose condition
@@ -633,6 +641,7 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
     trigger.unlink(missing_ok=True)
     serial.unlink(missing_ok=True)
     shots = []
+    counts = []
     started = time.monotonic()
     process = subprocess.Popen(
         [str(ROOT / "tools" / "run_qemu.sh"), "--headless", str(KERNEL)],
@@ -654,6 +663,8 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
             trigger.touch()
         shot_at = [scenario.warm + window // 10,
                    scenario.warm + 9 * window // 10]
+        count_at = [scenario.warm + window // 10,
+                    scenario.warm + window // 2] if scenario.counts else []
         while process.poll() is None:
             seen, reached = read_progress(progress)
             if client is not None and client.ctl is None and \
@@ -667,7 +678,8 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
                     b"keyboard attached" in serial.read_bytes():
                 attached = seen
             if waiting and attached is not None and \
-                    seen >= attached + SETTLE_FIELDS:
+                    seen >= attached + SETTLE_FIELDS and \
+                    (client is None or client.ctl is not None):
                 qmp.keys(["shift", "f12"], True)
                 break_up = seen + BREAK_FIELDS
                 waiting = False
@@ -679,6 +691,10 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
             if shift_up is not None and seen >= shift_up:
                 qmp.keys(["shift"], False)
                 shift_up = None
+            if count_at and reached >= count_at[0]:
+                # Read before the window ends: QEMU exits once it has.
+                counts.append(client.counter())
+                count_at.pop(0)
             if shot_at and reached >= shot_at[0]:
                 shot = scratch / f"shot{len(shots)}.ppm"
                 monitor.command(f'screendump "{shot}"')
@@ -727,7 +743,7 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
                 for name, v in share.most_common(8)],
         "wall_seconds": round(wall),
     }
-    result["alive"] = check_alive(scenario, shots, result)
+    result["alive"] = check_alive(scenario, shots, counts, result)
     if result["alive"]:
         # The screens a failed scenario was judged on, for a look afterwards.
         SHOTS.mkdir(parents=True, exist_ok=True)
@@ -737,7 +753,7 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
 
 
 def check_alive(scenario: Scenario, shots: list[pathlib.Path],
-                result: dict) -> str:
+                counts: list[int], result: dict) -> str:
     """Empty when the scenario did what it should, else the problem."""
     if len(shots) < 2:
         return "no screendumps"
@@ -747,6 +763,10 @@ def check_alive(scenario: Scenario, shots: list[pathlib.Path],
         return f"the screen did not change ({moved} pixels)"
     if not scenario.moving and moved >= IDLE_PIXELS:
         return f"the screen changed at idle ({moved} pixels)"
+    if scenario.counts:
+        result["counter"] = counts
+        if len(counts) < 2 or counts[1] <= counts[0]:
+            return f"the BASIC program is not running (A% {counts})"
     if scenario.name == "mode2-graphics":
         count = colours(shots[1])
         result["screen_colours"] = count
