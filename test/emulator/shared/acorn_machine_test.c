@@ -1,5 +1,6 @@
 #include "acorn_machine.h"
 #include "bbc_machine_internal.h"
+#include "bytes_equal.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -493,8 +494,33 @@ static void test_hw_state(acorn_kind_t kind, bbc_model_t model)
     acorn_machine_destroy(m);
 }
 
+/* The word compare agrees with memcmp at every length and difference. */
+static void test_bytes_equal(void)
+{
+    uint8_t a[40];
+    uint8_t b[40];
+
+    for (unsigned i = 0; i < sizeof a; i++)
+    {
+        a[i] = b[i] = (uint8_t)(i * 7u + 1u);
+    }
+    for (size_t n = 0; n <= sizeof a; n++)
+    {
+        CHECK(acorn_bytes_equal(a, b, n));
+        for (size_t at = 0; at < n; at++)
+        {
+            b[at] ^= 0x80u;
+            CHECK(!acorn_bytes_equal(a, b, n));
+            CHECK(acorn_bytes_equal(a, b, at));
+            b[at] ^= 0x80u;
+        }
+    }
+    CHECK(acorn_bytes_equal(a + 1, b + 1, 33));
+}
+
 int main(void)
 {
+    test_bytes_equal();
     test_bbc();
     test_bbc_text();
     test_bbc_tape();

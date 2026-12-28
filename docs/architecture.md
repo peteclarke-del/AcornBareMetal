@@ -1161,6 +1161,27 @@ Audio output path:
   (`acorn_machine_take_audio_stereo`). They render on core 2 and join the mix
   one field later.
 
+### Hot path
+
+An idle BBC spends about 10M AArch64 instructions per 50 Hz field, three
+quarters of it inside `bbc_machine_run_cycles`: the CPU step, the device ticks
+and the IRQ line, once per CPU cycle. The CPU core itself is a few percent.
+`make qemu-perf PERF_ARGS='--lines 20'` ranks the source lines, and the changes
+are chosen from that list. Each keeps every trace, golden and scenario
+bit-identical.
+
+- The IRQ line is updated once per cycle, after the devices have ticked.
+- The floppy controllers' interrupt tests are inline in the cycle loop.
+- The sound chip skips its filters while every channel is muted and the filter
+  state is at rest, and steps its counters in bulk.
+- Picture and Electron row comparisons use `acorn_bytes_equal`, which compares
+  64-bit words; the kernel's `memcmp` is byte-wise.
+- Builtins are off in the Pi build, so a hot path that needs an inlined copy
+  spells it `__builtin_memcpy`.
+- The copy to the display is Circle's assembly `memcpy`, one row at a time and
+  only for rows that changed. The kernels are not linked with LTO: the
+  toolchain's `ld` has no LTO plugin, and Circle links with `ld` directly.
+
 ### CPU cores
 
 The 6502 family runs on `src/cpu/qe6502`: the NMOS profile for the Model B, B+

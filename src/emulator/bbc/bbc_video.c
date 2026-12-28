@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <string.h>
+#include "bytes_equal.h"
 
 #include "bbc_crtc.h"
 
@@ -1056,9 +1057,9 @@ static int unchanged(const bbc_video_state_t *s, const bbc_vidlog_t *log,
         return 0;
     }
     if (c->valid != 0u && memcmp(&k, &c->key, sizeof(k)) == 0 &&
-        memcmp(c->window[c->cur], spare, k.window_len[0]) == 0 &&
-        memcmp(c->window[c->cur] + BBC_VIDEO_WINDOW, spare + BBC_VIDEO_WINDOW,
-               k.window_len[1]) == 0) {
+        acorn_bytes_equal(c->window[c->cur], spare, k.window_len[0]) &&
+        acorn_bytes_equal(c->window[c->cur] + BBC_VIDEO_WINDOW,
+                          spare + BBC_VIDEO_WINDOW, k.window_len[1])) {
         return 1;
     }
     c->reuse = c->valid != 0u && same_shape(&k, &c->key);
@@ -1117,8 +1118,8 @@ static int bitmap_unchanged_rows(const bbc_video_state_t *s,
     rows = c->old_len / row_bytes;
     memset(skip, 0, 128);
     for (unsigned r = 0; r < rows; r++) {
-        skip[r] = memcmp(now + r * row_bytes, before + r * row_bytes,
-                         row_bytes) == 0;
+        skip[r] = (uint8_t)acorn_bytes_equal(now + r * row_bytes,
+                                             before + r * row_bytes, row_bytes);
     }
     return 1;
 }
