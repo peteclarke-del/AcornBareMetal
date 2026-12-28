@@ -1215,7 +1215,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia
+COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen
 UNIT_TESTS += $(COVER_TESTS)
 unit: $(COVER_TESTS)
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
@@ -1233,7 +1233,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia
+.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
 bbcmedia: $(BBC_MEDIA_TEST_BIN)
@@ -1327,3 +1327,11 @@ ctlmedia: $(CTL_MEDIA_TEST_BIN)
 $(CTL_MEDIA_TEST_BIN): test/frontend/ctl_media_test.c test/support/ctl_talk.h $(CTL_CMD_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_media_test.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)
+
+CTL_SCREEN_TEST_BIN := $(BUILD_DIR)/ctl-screen-test
+ctlscreen: $(CTL_SCREEN_TEST_BIN)
+	$(CTL_SCREEN_TEST_BIN)
+
+$(CTL_SCREEN_TEST_BIN): test/frontend/ctl_screen_test.c test/support/ctl_talk.h $(CTL_CMD_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_screen_test.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)
