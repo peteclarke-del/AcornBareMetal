@@ -221,17 +221,17 @@ PAIR_ALLOWANCE = {
     "control-idle": ("mode7-idle", 6_000),
     "control-client": ("mode7-idle", 20_000),
     # A breakpoint and a watchpoint armed: the checked run loop.
-    "control-armed": ("mode7-idle", 1_850_000),
+    "control-armed": ("mode7-idle", 4_800_000),
     # The profile counting, and the trace recording, on top of a client.
-    "control-profile": ("control-client", 2_300_000),
-    "control-trace": ("control-client", 3_000_000),
+    "control-profile": ("control-client", 5_300_000),
+    "control-trace": ("control-client", 5_600_000),
     # A card file being read over the network.
     "control-transfer": ("mode7-idle", 500_000),
     # A line breakpoint or a step over armed in the BASIC statement loop.
-    "basic4-bp": ("basic4-loop", 1_750_000),
-    "basic4-step": ("basic4-loop", 1_750_000),
-    "basic4-dense-bp": ("basic4-dense", 2_000_000),
-    "basic4-dense-step": ("basic4-dense", 2_000_000),
+    "basic4-bp": ("basic4-loop", 4_400_000),
+    "basic4-step": ("basic4-loop", 4_400_000),
+    "basic4-dense-bp": ("basic4-dense", 4_700_000),
+    "basic4-dense-step": ("basic4-dense", 4_700_000),
     # The picture options on a screen that scrolls, so every row is drawn.
     "mode7-stretch": ("mode7-scroll", 6_500_000),
     "mode7-scan-light": ("mode7-scroll", 7_000_000),

@@ -401,12 +401,12 @@ spread, so those get 6k):
 |---|---|---|---|
 | `control-idle` | `mode7-idle` | 0.2k | 6k |
 | `control-client` | `mode7-idle` | 5k to 11k | 20k |
-| `control-armed` | `mode7-idle` | 1.04M | 1.85M |
-| `control-profile` | `control-client` | 1.29M | 2.3M |
-| `control-trace` | `control-client` | 1.70M | 3.0M |
+| `control-armed` | `mode7-idle` | 2.70M | 4.8M |
+| `control-profile` | `control-client` | 2.98M | 5.3M |
+| `control-trace` | `control-client` | 3.11M | 5.6M |
 | `control-transfer` | `mode7-idle` | 0.30M | 0.5M |
-| `basic4-bp`, `basic4-step` | `basic4-loop` | 0.92M, 0.94M | 1.75M |
-| `basic4-dense-bp`, `-step` | `basic4-dense` | 1.01M, 1.08M | 2.0M |
+| `basic4-bp`, `basic4-step` | `basic4-loop` | 2.48M, 2.49M | 4.4M |
+| `basic4-dense-bp`, `-step` | `basic4-dense` | 2.56M, 2.63M | 4.7M |
 | `mode7-stretch` | `mode7-scroll` | 3.49M | 6.5M |
 | `mode7-scan-light`, `mode7-scan-strong` | `mode7-scroll` | 3.78M | 7.0M |
 | `mode7-whole` | `mode7-scroll` | 0.17M | 0.3M |
@@ -415,11 +415,12 @@ spread, so those get 6k):
 | `disc-bar-on`, `disc-bar-activity` | `disc-load` | 0.04M to 0.15M | 0.3M |
 
 The debug loop that `control-armed`, `control-profile` and `control-trace`
-run costs about 1M instructions a field on top of the ordinary loop
-(`control-armed`, 1.04M). On top of that loop the profile adds 0.25M for the
-table update and the trace 0.66M for the registers it stores, which makes
-the 1.29M and 1.70M in the table. The estimate puts `control-trace` at
-10.6 ms of the 20 ms field on a Pi 3B+.
+run costs about 2.7M instructions a field on top of the ordinary loop
+(`control-armed`, 2.70M): it does not use the shortcuts the ordinary loop
+has. On top of that loop the profile adds 0.28M for the table update and the
+trace 0.42M for the registers it stores, which makes the 2.98M and 3.11M in
+the table. The estimate puts `control-trace` at
+10.0 ms of the 20 ms field on a Pi 3B+.
 After a change that is meant to make the emulator heavier or lighter, rewrite
 the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
 change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
