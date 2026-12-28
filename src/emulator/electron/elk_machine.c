@@ -151,37 +151,40 @@ static void sound_tick(elk_machine_t *m)
     }
 }
 
-/* The matrix has no diodes: three keys at the corners of a rectangle of two
- * columns and two rows make the fourth corner read as down. */
+/* The matrix has no diodes: a column reads a row as down when the two are
+ * joined through any chain of held keys. Three keys at the corners of a
+ * rectangle are the shortest chain. */
 static void key_ghost_update(elk_machine_t *m)
 {
+    uint8_t reach[14];
+    int changed;
+
     memset(m->ghost, 0, sizeof(m->ghost));
     if (m->key_ghosting == 0)
     {
         return;
     }
-    for (unsigned c = 0; c < 14u; c++)
+    memcpy(reach, m->keys, sizeof(reach));
+    do
     {
-        for (unsigned c2 = c + 1u; c2 < 14u; c2++)
+        changed = 0;
+        for (unsigned c = 0; c < 14u; c++)
         {
-            /* Rows held in both columns, and those held in only one. */
-            uint8_t both = m->keys[c] & m->keys[c2];
-            uint8_t only_c = m->keys[c] & (uint8_t)~m->keys[c2];
-            uint8_t only_c2 = m->keys[c2] & (uint8_t)~m->keys[c];
-
-            if (both == 0u)
+            for (unsigned c2 = c + 1u; c2 < 14u; c2++)
             {
-                continue;
+                /* Columns sharing a held row are one conductor. */
+                if ((reach[c] & reach[c2]) != 0u &&
+                    reach[c] != reach[c2])
+                {
+                    reach[c] = reach[c2] = (uint8_t)(reach[c] | reach[c2]);
+                    changed = 1;
+                }
             }
-            /* A row held in both columns joins them: any other row held in
-             * one of them shows in the other. */
-            m->ghost[c2] |= only_c;
-            m->ghost[c] |= only_c2;
         }
-    }
+    } while (changed != 0);
     for (unsigned c = 0; c < 14u; c++)
     {
-        m->ghost[c] &= (uint8_t)~m->keys[c] & 0x0Fu;
+        m->ghost[c] = (uint8_t)(reach[c] & ~m->keys[c] & 0x0Fu);
     }
 }
 

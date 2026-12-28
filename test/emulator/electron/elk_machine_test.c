@@ -130,6 +130,16 @@ static void test_key_ghosting(void)
     CHECK(elk_machine_key(m, 0, 0) == 0);
     elk_machine_run_cycles(m, 400000);
     CHECK(!elk_machine_key_down(m, 0));
+    /* A chain of keys through several columns conducts end to end: column 0
+     * row 0, column 1 rows 0 and 1, column 2 rows 1 and 2 join column 0 to
+     * row 2. */
+    elk_machine_set_key_ghosting(m, 1);
+    CHECK(elk_machine_key(m, 0, 1) == 0 && elk_machine_key(m, 4, 1) == 0 &&
+          elk_machine_key(m, 5, 1) == 0 && elk_machine_key(m, 9, 1) == 0 &&
+          elk_machine_key(m, 10, 1) == 0);
+    elk_machine_run_cycles(m, 400000);
+    CHECK(elk_machine_key_down(m, 2) && elk_machine_key_down(m, 1));
+    CHECK(!elk_machine_key_down(m, 3));
     elk_machine_destroy(m);
 }
 
