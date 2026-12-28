@@ -239,9 +239,10 @@ logged, and a frame with more than 4096 changes is marked incomplete. The log
 also holds a copy of the display memory its registers reach, as it stood at
 the frame start (from the screen base or the start address up to &7FFF, in
 the bank on show; 1 KB for MODE 7), and the picture is drawn from that copy.
-A register change in the picture copies what it newly reaches. A program that scrolls by moving the start address and then clears and
-prints into the old top row does not change the picture that was in
-progress. Writes to display memory during a picture show in the next one.
+A register change in the picture copies what it newly reaches. A program
+that scrolls by moving the start address and then clears and prints into the
+old top row does not change the picture that was in progress. Writes to
+display memory during a picture show in the next one.
 
 Vertical sync comes from a model of the 6845 counters (`bbc_crtc.c`) that
 steps a scan line at a time: R0 sets the line length, R4, R5 and R9 the
@@ -255,38 +256,39 @@ that changes them is written. While R0 or R4 is zero the frame keeps the
 
 A picture runs from one vertical sync to the next, and the log starts there.
 A picture with no logged change is drawn by `bbc_video_render` from the
-registers as they stand. One with changes is drawn by `bbc_video_render_log`,
-which replays the counters from the snapshot a scan line at a time and
-applies each logged change at the character after the one on the beam when
-the write landed: one character clock, 8 or 16 pixels, the finest step the
-6845 and the ULA share. Palette, ULA control (clock, pixel rate, cursor
-width, flash), screen wrap and the display bank take effect in the span after
-the write. CRTC writes go to the counters, so R12 and R13 are taken at the
-start of the next CRTC frame as on the part, and a frame cut short by R4
-(vertical rupture) starts a second screen part way down the picture. The
-display delay (R8 bits 5:4) shifts a bitmap picture right by whole
-characters when the field carries logged writes (the whole-field path does not
-apply it); a teletext picture ignores it, as MODE 7 sets one. Interlace sync
-and video shows both the even and the odd raster of each counter line, as a whole-frame picture does, so a picture is the same
-height with or without a logged change. R0 to R11
-read back as 0 and R12 to R15 as written, as on the part; R16 and R17
-are the light pen latch: `bbc_crtc_light_pen` latches an address (the part
-has no status register). Nothing in the machine
-strobes the pen input, so they read 0. The horizontal sync position and
-width (R2, R3 bits 3:0) are not used by the counters; the renderer reads them
-through `bbc_crtc_hsync_start` and `bbc_crtc_hsync_width`. The memory
-view of the debugger shows the values last written to R0 to R11. The
-picture keeps the width it started with; lines with fewer characters are
-padded with black. A line's length uses the character clock in force at its
-end, so a clock change part way along rescales the whole line. Display memory is read from the log's copy, so a CPU
-write to screen RAM during the picture is not placed on the beam. A
-teletext picture is replayed row by row with the SAA5050 state carried across
-the character spans of each line, so a CRTC change inside it applies where it
-happens; a picture that switches between teletext and bitmap uses the
-whole-field renderer. Teletext flash follows the SAA5050's six bit counter:
-text is hidden for 16 fields of 64; b-em uses 32 and 16. No test pins the
-glyph rounding; the glyph sits in columns 1 to 5 of its cell, as in b-em and
-beebjit.
+registers as they stand. One with changes is drawn by
+`bbc_video_render_log`, which replays the counters from the snapshot a scan
+line at a time and applies each logged change at the character after the one
+on the beam when the write landed: one character clock, 8 or 16 pixels, the
+finest step the 6845 and the ULA share. Palette, ULA control (clock, pixel
+rate, cursor width, flash), screen wrap and the display bank take effect in
+the span after the write. CRTC writes go to the counters, so R12 and R13 are
+taken at the start of the next CRTC frame as on the part, and a frame cut
+short by R4 (vertical rupture) starts a second screen part way down the
+picture. The display delay (R8 bits 5:4) shifts a bitmap picture right by
+whole characters when the field carries logged writes (the whole-field path
+does not apply it); a teletext picture ignores it, as MODE 7 sets one.
+Interlace sync and video shows both the even and the odd raster of each
+counter line, as a whole-frame picture does, so a picture is the same height
+with or without a logged change. R0 to R11 read back as 0 and R12 to R15 as
+written, as on the part; R16 and R17 are the light pen latch:
+`bbc_crtc_light_pen` latches an address (the part has no status register).
+Nothing in the machine strobes the pen input, so they read 0. The horizontal
+sync position and width (R2, R3 bits 3:0) are not used by the counters; the
+renderer reads them through `bbc_crtc_hsync_start` and
+`bbc_crtc_hsync_width`. The memory view of the debugger shows the values
+last written to R0 to R11. The picture keeps the width it started with;
+lines with fewer characters are padded with black. A line's length uses the
+character clock in force at its end, so a clock change part way along
+rescales the whole line. Display memory is read from the log's copy, so a
+CPU write to screen RAM during the picture is not placed on the beam. A
+teletext picture is replayed row by row with the SAA5050 state carried
+across the character spans of each line, so a CRTC change inside it applies
+where it happens; a picture that switches between teletext and bitmap uses
+the whole-field renderer. Teletext flash follows the SAA5050's six bit
+counter: text is hidden for 16 fields of 64; b-em uses 32 and 16. No test
+pins the glyph rounding; the glyph sits in columns 1 to 5 of its cell, as in
+b-em and beebjit.
 
 The machines draw through `bbc_video_render_cached` and
 `bbc_video_render_log_cached`, and the Electron through a row compare. Each
