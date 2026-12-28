@@ -230,6 +230,57 @@ static unsigned board_flag(int item)
                                  : ELK_EXP_AP5;
 }
 
+static bbc_config_model_t *edit_model(bbc_menu_t *menu);
+static int edge_index(const bbc_config_model_t *m, const char *id);
+
+/* Whether choosing the row keeps the fitted set legal. A row that the table
+ * refuses is greyed, so this holds the line for any other route to it. */
+static int row_change_ok(bbc_menu_t *menu, const row_t *r)
+{
+    const bbc_config_model_t *m = edit_model(menu);
+    bbc_item_t item;
+    int on;
+
+    switch (r->id)
+    {
+    case I_PLUS1:
+    case I_PLUS3:
+    case I_AP5:
+    case I_FIRSTBYTE:
+        item = r->id == I_PLUS1 ? BBC_ITEM_PLUS1
+               : r->id == I_PLUS3 ? BBC_ITEM_PLUS3
+               : r->id == I_AP5   ? BBC_ITEM_AP5
+                                  : BBC_ITEM_FIRSTBYTE;
+        on = (m->expansions & board_flag(r->id)) == 0u;
+        break;
+    case I_ELKSD64:
+    case I_ELKSD128:
+        item = r->id == I_ELKSD64 ? BBC_ITEM_ELKSD64 : BBC_ITEM_ELKSD128;
+        on = edge_index(m, bbc_item_id(item)) < 0;
+        break;
+    case I_TUBE:
+        item = BBC_ITEM_TUBE;
+        on = r->arg >= 0;
+        break;
+    case I_JIM_SIZE:
+        item = BBC_ITEM_JIM;
+        on = r->arg > 0;
+        break;
+    case I_MUSIC5000:
+        item = BBC_ITEM_MUSIC5000;
+        on = m->music5000 == 0;
+        break;
+    case I_BEEBSID:
+        item = BBC_ITEM_BEEBSID;
+        on = m->beebsid == 0;
+        break;
+    default:
+        return 1;
+    }
+    return bbc_config_change_check(m, menu->edit.machine, item, on, NULL) ==
+           BBC_COMPAT_OK;
+}
+
 static bbc_config_model_t *edit_model(bbc_menu_t *menu)
 {
     return &menu->edit.model[menu->edit.machine];
@@ -2038,6 +2089,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         push_page(menu, r->id - I_OPEN, 0);
         return BBC_MENU_NONE;
     }
+    if (!row_change_ok(menu, r))
+    {
+        return BBC_MENU_NONE;
+    }
     switch (r->id)
     {
     case I_RESUME:
@@ -3039,15 +3094,11 @@ static void compat_row(const bbc_menu_t *menu, row_t *r, bbc_item_t item,
                        int fitted)
 {
     const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
-    bbc_compat_set_t have = bbc_config_compat_set(m, menu->edit.machine);
     bbc_compat_why_t why;
     char text[BBC_MENU_COLS];
-    int ok;
+    int ok = bbc_config_change_check(m, menu->edit.machine, item, !fitted,
+                                     &why) == BBC_COMPAT_OK;
 
-    ok = fitted ? bbc_compat_check_remove(menu->edit.machine, &have, item,
-                                          &why) == BBC_COMPAT_OK
-                : bbc_compat_check(menu->edit.machine, &have, item, &why) ==
-                      BBC_COMPAT_OK;
     r->on = fitted;
     r->enabled = ok;
     if (!ok)
