@@ -58,8 +58,9 @@ class ConfigTests(HostServerCase):
     def test_refused_keys_and_values(self) -> None:
         c = self.start()
         for key in ("control_password", "remote_password", "control",
-                    "control_firmware", "control_evict_seconds", "link", "ip", "hostname", "nonsense",
-                    "modelb.", ".tube", "nomodel.tube", "../x"):
+                    "control_firmware", "control_evict_seconds", "link", "ip",
+                    "hostname", "nonsense", "modelb.", ".tube", "nomodel.tube",
+                    "../x"):
             with self.assertRaises(acorn_ctl.CtlError, msg=key) as e:
                 c.config_set(key, "x")
             self.assertEqual(e.exception.code, 2, key)

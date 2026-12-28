@@ -176,7 +176,7 @@ prints `<label+N>` in replies; `profile on`, run, `profile get` lists the
 hottest addresses; `basic check FILE` checks a BASIC listing before it is sent.
 
 A development card, built with `make_card.py --control-password-file FILE
---control-firmware`, also takes new kernels and a `reboot` over the port;
+--control-firmware` (and optionally `--control-evict-seconds N`), also takes new kernels and a `reboot` over the port;
 `tools/pi_test.py` uses that to send a kernel, restart the board and run boot,
 disc, tape, menu, picture and 50 Hz checks on real hardware. The
 protocol is in [docs/control.md](docs/control.md) and the workflow in

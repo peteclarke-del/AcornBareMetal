@@ -248,12 +248,11 @@ public:
 
     uint32_t address(void) const { return m_address; }
 
-    /* Whether the peer has sent nothing for at least ms and no transfer is
-     * running: it may be dropped to make room for a new client. */
-    int idle_for(uint32_t ms) const
+    /* Whether the peer is quiet for long enough, and not mid-transfer, to be
+     * dropped to make room for a new client. */
+    int evictable(unsigned seconds) const
     {
-        return !ctl_proto_transferring(&m_proto) &&
-               now_ms() - m_last_rx >= ms;
+        return ctl_proto_evictable(&m_proto, quiet_ms(), seconds);
     }
     uint32_t quiet_ms(void) const { return now_ms() - m_last_rx; }
     void evict(void) { m_evict = 1; }
@@ -432,8 +431,8 @@ static int free_slot(void)
 }
 
 /* With every slot held, ask the connection quiet the longest (over
- * control_evict_seconds, and not mid-transfer) to leave, so idle or parked peers
- * cannot lock the port. Returns 1 if one was asked. */
+ * control_evict_seconds, and not mid-transfer) to leave, so idle or parked
+ * peers cannot lock the port. Returns 1 if one was asked. */
 static int evict_quietest(void)
 {
     control_conn *quietest = nullptr;
@@ -441,7 +440,7 @@ static int evict_quietest(void)
     for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
         control_conn *c = s_conns[i];
 
-        if (c != nullptr && c->idle_for(s_cfg.evict_seconds * 1000u) &&
+        if (c != nullptr && c->evictable(s_cfg.evict_seconds) &&
             (quietest == nullptr || c->quiet_ms() > quietest->quiet_ms())) {
             quietest = c;
         }

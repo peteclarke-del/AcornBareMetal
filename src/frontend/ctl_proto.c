@@ -744,6 +744,13 @@ int ctl_proto_transferring(const ctl_proto_t *p)
     return p->xfer.kind != CTL_XFER_NONE;
 }
 
+int ctl_proto_evictable(const ctl_proto_t *p, uint32_t quiet_ms,
+                        unsigned evict_seconds)
+{
+    return !ctl_proto_transferring(p) &&
+           quiet_ms >= (uint32_t)evict_seconds * 1000u;
+}
+
 int ctl_proto_stalled(const ctl_proto_t *p, uint32_t age_ms, uint32_t line_ms,
                       uint32_t quiet_ms)
 {

@@ -73,6 +73,8 @@ tools/make_card.py --device /dev/sdX --control-password-file pw.txt \
 `--control-password-file` switches the control port on from the start with
 that password. `--control-firmware` needs it and sets `control_firmware = on`,
 which lets a client change the kernels and boot files and restart the board.
+`--control-evict-seconds N` (5 to 3600, default 30) sets how long a connection
+must be quiet before a new one may take its slot when all four are held.
 After that the loop is:
 
 ```sh

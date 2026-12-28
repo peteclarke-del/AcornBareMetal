@@ -220,6 +220,12 @@ int ctl_proto_transferring(const ctl_proto_t *p);
 int ctl_proto_stalled(const ctl_proto_t *p, uint32_t age_ms, uint32_t line_ms,
                       uint32_t quiet_ms);
 
+/* True when a connection that has sent nothing for quiet_ms may be asked to
+ * leave to make room: no transfer is running and the quiet time has reached
+ * evict_seconds. */
+int ctl_proto_evictable(const ctl_proto_t *p, uint32_t quiet_ms,
+                        unsigned evict_seconds);
+
 void ctl_basic_pump(ctl_proto_t *p);
 
 /* Put the card right after an interrupted put or replace: an X.putold with no

@@ -1518,6 +1518,22 @@ static void test_card_commands(void)
     CHECK(strcmp(talk(&p, "mv games gamesold\n"), "ok\n") == 0);
 }
 
+static void test_evictable(void)
+{
+    ctl_proto_t p;
+    ctl_ops_t ops;
+
+    memset(&ops, 0, sizeof ops);
+    ctl_proto_init(&p, &ops, NULL, 0, "00");
+    CHECK(!ctl_proto_evictable(&p, 29999, 30));
+    CHECK(ctl_proto_evictable(&p, 30000, 30));
+    CHECK(!ctl_proto_evictable(&p, 9999, 10));
+    CHECK(ctl_proto_evictable(&p, 10000, 10));
+    CHECK(ctl_proto_evictable(&p, 3600u * 1000u, 3600));
+    p.xfer.kind = CTL_XFER_PUT;
+    CHECK(!ctl_proto_evictable(&p, 3600u * 1000u, 5));
+}
+
 static void test_stalled(void)
 {
     ctl_proto_t p;
@@ -1570,6 +1586,7 @@ int main(void)
     test_recover();
     test_swap();
     test_card_commands();
+    test_evictable();
     test_stalled();
     if (failures != 0)
     {

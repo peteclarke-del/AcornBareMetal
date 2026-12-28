@@ -41,8 +41,8 @@ partial file is discarded and the writer is released), and 10 minutes between
 commands. A client with events on or a `wait` parked is not dropped for
 silence, but with all four slots held a new connection makes the one that
 has been quiet longest (over `control_evict_seconds`, 30 by default, not
-mid-transfer) leave. A peer that
-stops reading its replies is dropped after 30 seconds. A successful login
+mid-transfer) leave. A peer that stops reading its replies is dropped after
+30 seconds. A successful login
 clears the address's failure count only when a password was checked; the
 remote display shares the count.
 
