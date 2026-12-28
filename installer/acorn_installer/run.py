@@ -98,8 +98,10 @@ class Run:
         if s.image == cache_image():
             s.image.parent.chmod(0o700)
         with settings.passphrase_file(s) as secret, \
-                settings.password_file(s) as password:
-            build = self._make_build(settings.to_argv(s, secret, password))
+                settings.password_file(s) as password, \
+                settings.control_password_file(s) as control:
+            build = self._make_build(
+                settings.to_argv(s, secret, password, control))
             with self._lock:
                 if self._cancelled:
                     return Outcome(False, "Cancelled", cancelled=True)

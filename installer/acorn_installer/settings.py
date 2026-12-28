@@ -10,6 +10,7 @@ import contextlib
 import dataclasses
 import os
 import pathlib
+import re
 import tempfile
 from collections.abc import Iterator
 
@@ -30,6 +31,11 @@ STATUS_BAR_NAMES = {
 }
 
 
+CONTROL_EVICT_DEFAULT = 30
+CONTROL_EVICT_RANGE = (5, 3600)
+CONTROL_PASSWORD = re.compile(r"[!-~]{8,32}")
+
+
 @dataclasses.dataclass
 class Settings:
     machine: str | None = None
@@ -38,6 +44,10 @@ class Settings:
     remote: bool = True
     password: str = ""
     hostname: str = "acorn"
+    control: bool = False
+    control_password: str = ""
+    control_firmware: bool = False
+    control_evict: int = CONTROL_EVICT_DEFAULT
     wifi: bool = False
     ssid: str = ""
     passphrase: str = ""
@@ -59,9 +69,10 @@ class Settings:
 
 
 def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
-            password_file: pathlib.Path | None = None) -> list[str]:
+            password_file: pathlib.Path | None = None,
+            control_file: pathlib.Path | None = None) -> list[str]:
     """The make_card command line that builds the image for these settings.
-    The Wi-Fi passphrase and the remote password are passed in files, never
+    The Wi-Fi passphrase and the remote and control passwords are passed in files, never
     as arguments, which ps would show."""
     argv = ["--no-prompt", "--image", str(s.image)]
     if s.machine:
@@ -76,6 +87,12 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
             argv += ["--remote-password-file", str(password_file)]
         if s.hostname:
             argv += ["--hostname", s.hostname]
+    if s.control and control_file is not None:
+        argv += ["--control-password-file", str(control_file)]
+        if s.control_firmware:
+            argv.append("--control-firmware")
+        if s.control_evict != CONTROL_EVICT_DEFAULT:
+            argv += ["--control-evict-seconds", str(s.control_evict)]
     if s.wifi_wanted:
         argv += ["--wifi-ssid", s.ssid, "--wifi-country", s.country]
         if passphrase_file is not None:
@@ -121,6 +138,12 @@ def password_file(s: Settings) -> contextlib.AbstractContextManager:
     return _secret_file("acorn-remote-", s.password if s.remote else None)
 
 
+def control_password_file(s: Settings) -> contextlib.AbstractContextManager:
+    """A private file holding the control port password for a run."""
+    return _secret_file("acorn-control-",
+                        s.control_password if s.control else None)
+
+
 def _refusal(args) -> str | None:
     try:
         make_card.check_settings(args)
@@ -139,7 +162,7 @@ def _plain(message: str) -> str:
 
 def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     """Field name -> what is wrong with it. Empty when the settings can be
-    built. The keys are machine, fan, password, hostname, wifi, rom_tree, mmb,
+    built. The keys are machine, fan, password, hostname, control_password, control_evict, wifi, rom_tree, mmb,
     target."""
     found: dict[str, str] = {}
     if s.machine not in machines:
@@ -160,6 +183,15 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
         if _refusal(probe):
             found["hostname"] = ("the name must be letters, digits and "
                                  "hyphens, at most 31")
+    if s.control:
+        if not CONTROL_PASSWORD.fullmatch(s.control_password):
+            found["control_password"] = (
+                "the control password must be 8 to 32 letters, digits or "
+                "symbols, with no spaces")
+        low, high = CONTROL_EVICT_RANGE
+        if not low <= s.control_evict <= high:
+            found["control_evict"] = (
+                f"the time must be {low} to {high} seconds")
     if s.wifi_wanted:
         probe = make_card.parse_args([])
         probe.wifi_ssid = s.ssid or None

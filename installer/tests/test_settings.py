@@ -10,6 +10,7 @@ from unittest import mock
 from acorn_installer.card import make_card
 from acorn_installer.settings import (
     Settings,
+    control_password_file,
     passphrase_file,
     password_file,
     problems,
@@ -29,6 +30,75 @@ def good(**over) -> Settings:
 
 def flag(argv: list[str], name: str) -> str | None:
     return argv[argv.index(name) + 1] if name in argv else None
+
+
+class Control(unittest.TestCase):
+    PW = "controlpass1"
+
+    def on(self, **over) -> Settings:
+        over.setdefault("control_password", self.PW)
+        return good(control=True, **over)
+
+    def test_off_adds_nothing(self) -> None:
+        argv = to_argv(good(control_password=self.PW), None, None,
+                       pathlib.Path("c"))
+        self.assertFalse([a for a in argv if a.startswith("--control")])
+
+    def test_on_passes_the_file_and_not_the_default_time(self) -> None:
+        argv = to_argv(self.on(), None, None, pathlib.Path("/run/c"))
+        self.assertEqual(flag(argv, "--control-password-file"), "/run/c")
+        self.assertNotIn("--control-firmware", argv)
+        self.assertNotIn("--control-evict-seconds", argv)
+        self.assertNotIn(self.PW, argv)
+
+    def test_firmware_and_time_reach_make_card(self) -> None:
+        with control_password_file(self.on(control_firmware=True,
+                                           control_evict=60)) as path:
+            argv = to_argv(self.on(control_firmware=True, control_evict=60),
+                           None, None, path)
+            args = make_card.parse_args(argv)
+            make_card.check_settings(args)
+            self.assertEqual(args.control_password, self.PW)
+        self.assertTrue(args.control_firmware)
+        self.assertEqual(args.control_evict_seconds, 60)
+
+    def test_password_file_is_private_and_removed(self) -> None:
+        with control_password_file(self.on()) as path:
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(path.read_text(), self.PW)
+        self.assertFalse(path.exists())
+        with self.assertRaises(RuntimeError):
+            with control_password_file(self.on()) as path:
+                raise RuntimeError
+        self.assertFalse(path.exists())
+
+    def test_no_file_when_off(self) -> None:
+        with control_password_file(good(control_password=self.PW)) as path:
+            self.assertIsNone(path)
+
+    def test_validation_matches_make_card(self) -> None:
+        for pw in ("short", "has space 123", "x" * 33, "controlpass1"):
+            bad = "control_password" in problems(self.on(control_password=pw),
+                                                 MACHINES)
+            with control_password_file(self.on(control_password=pw)) as path:
+                try:
+                    make_card.check_settings(make_card.parse_args(
+                        ["--control-password-file", str(path or "")]
+                        if path else []))
+                    refused = False
+                except make_card.CardError:
+                    refused = True
+            self.assertEqual(bad, refused, pw)
+
+    def test_time_range(self) -> None:
+        for seconds, bad in ((4, True), (5, False), (3600, False),
+                             (3601, True)):
+            found = problems(self.on(control_evict=seconds), MACHINES)
+            self.assertEqual("control_evict" in found, bad, seconds)
+
+    def test_off_ignores_the_fields(self) -> None:
+        found = problems(good(control_password="x", control_evict=1), MACHINES)
+        self.assertFalse([k for k in found if k.startswith("control")])
 
 
 class Argv(unittest.TestCase):

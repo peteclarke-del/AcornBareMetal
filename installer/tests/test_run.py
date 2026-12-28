@@ -193,6 +193,23 @@ class RunTests(unittest.TestCase):
         self.assertFalse(pathlib.Path(name).exists())
         self.assertNotIn("hunter22hunter", " ".join(self.argv))
 
+    def test_control_password_file_exists_during_the_build_only(self) -> None:
+        s = self.settings(control=True, control_password="controlpass1",
+                          to_image=True, image=self.image)
+        seen = {}
+
+        class Peek(Fake):
+            def run(inner, on_event):
+                name = self.argv[self.argv.index("--control-password-file") + 1]
+                seen["text"] = pathlib.Path(name).read_text()
+                seen["name"] = name
+                return super().run(on_event)
+
+        self.run_with(s, None, Peek(job.Result(1)))
+        self.assertEqual(seen["text"], "controlpass1")
+        self.assertFalse(pathlib.Path(seen["name"]).exists())
+        self.assertNotIn("controlpass1", " ".join(self.argv))
+
 
 if __name__ == "__main__":
     unittest.main()
