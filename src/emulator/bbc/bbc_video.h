@@ -19,7 +19,8 @@
 #define BBC_VIDEO_WINDOW 0xA000
 
 /* What the last picture was drawn from, private to the renderer: the
- * registers, the memory the picture reads and the phases that matter. */
+ * registers, the display bytes it read (as copies, never where they lived: a
+ * picture may be drawn from alternating copies) and the phases that matter. */
 typedef struct {
     uint8_t crtc[16];
     uint8_t palette[16];
@@ -29,10 +30,9 @@ typedef struct {
     uint8_t logged;
     uint8_t events;
     uint8_t flash_codes;
-    uint16_t pad;
+    uint8_t split;          /* the high half reads another bank */
+    uint8_t pad;
     uint32_t window_len[2];
-    const uint8_t *ram_low;
-    const uint8_t *ram_high;
     const uint8_t *font;
     uint64_t font_hash;
     bbc_crtc_t model;
@@ -91,6 +91,7 @@ typedef struct {
     uint32_t row_serial[BBC_VIDEO_MAX_HEIGHT];
     uint64_t row_hash[BBC_VIDEO_MAX_HEIGHT];
     uint8_t hashed;             /* row_hash describes the pixels */
+    uint32_t drawn;             /* pictures drawn rather than found unchanged */
     bbc_vcache_t cache;
 } bbc_frame_t;
 

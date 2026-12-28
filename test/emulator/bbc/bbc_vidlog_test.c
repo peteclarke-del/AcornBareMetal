@@ -271,6 +271,64 @@ static void test_scroll_keeps_picture(bbc_model_t model, int mode7, int logged,
     free(m);
 }
 
+/* A still screen is drawn once. Each field is drawn from a copy of the
+ * display memory that alternates with the one before it, and the copies hold
+ * the same bytes, so the picture is found unchanged and nothing is redrawn. */
+static void test_still_screen(bbc_model_t model, int mode7)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    static const uint8_t crtc7[14] = { 63, 40, 51, 0x24, 30, 2, 25, 28,
+                                       0x93, 18, 0x72, 0x13, 0x28, 0x00 };
+    static const uint8_t crtc1[14] = { 127, 80, 98, 0x28, 38, 0, 32, 34,
+                                       1, 7, 0x67, 8, 0x06, 0x00 };
+    static bbc_frame_t frame;
+    static uint8_t font[BBC_VIDEO_TELETEXT_FONT_SIZE];
+    bbc_machine_t *m = run(model, code, sizeof(code));
+    uint16_t top = mode7 ? 0x7C00u : 0x3000u;
+    unsigned len = mode7 ? 0x400u : 0x5000u;
+    unsigned drawn;
+    unsigned i;
+
+    memset(&frame, 0, sizeof(frame));
+    for (i = 0; i < sizeof(font); i++)
+    {
+        font[i] = (uint8_t)(((i / 10u) * 7u + i % 10u) & 0x3Fu) | 1u;
+    }
+    CHECK(bbc_machine_set_teletext_font(m, font, sizeof(font)) == 0);
+    bbc_video_ula_write(m, mode7 ? 0x4Bu : 0xD8u);
+    for (i = 0; i < 16; i++)
+    {
+        bbc_video_palette_write(m, (uint8_t)(i << 4 | (i & 7u)));
+    }
+    for (i = 0; i < 14; i++)
+    {
+        crtc_set(m, i, mode7 ? crtc7[i] : crtc1[i]);
+    }
+    for (i = 0; i < len; i++)
+    {
+        m->base[top + i] = (uint8_t)(0x21u + i * 7u % 90u);
+    }
+    bbc_machine_run_field(m);
+    bbc_machine_run_field(m);
+    bbc_machine_render(m, &frame);
+    /* The blink and flash phases change on 16 field boundaries. */
+    while ((m->fields & 15u) != 0u)
+    {
+        bbc_machine_run_field(m);
+    }
+    bbc_machine_render(m, &frame);
+    bbc_machine_run_field(m);
+    bbc_machine_render(m, &frame);
+    drawn = frame.drawn;
+    for (i = 0; i < 12; i++)
+    {
+        bbc_machine_run_field(m);
+        bbc_machine_render(m, &frame);
+    }
+    CHECK(frame.drawn == drawn);
+    free(m);
+}
+
 /* A picture holds the display memory its registers reach, no more: a text
  * screen the ring at &7C00, a bitmap mode from the screen base. A change in
  * the picture adds what it newly reaches. */
@@ -374,6 +432,9 @@ int main(void)
     test_scroll_keeps_picture(BBC_MODEL_B, 0, 1, 0);
     test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 0, 1);
     test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 1, 1);
+    test_still_screen(BBC_MODEL_B, 1);
+    test_still_screen(BBC_MODEL_B, 0);
+    test_still_screen(BBC_MODEL_MASTER128, 1);
     test_window();
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);

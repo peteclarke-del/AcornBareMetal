@@ -301,9 +301,13 @@ copy of the header and picture leaves them out.
 
 A render whose inputs match the last one draws nothing. The inputs are the
 CRTC registers R0 to R15, the ULA control and palette, the screen size latch,
-the memory views, the cursor blink phase in use, the teletext flash phase
-when the screen holds a flash code, the font, and a copy of the display
-bytes the picture reads (the whole 1 KB for teletext). A logged picture is
+whether the high half of memory is the shadow bank, the cursor blink phase in
+use, the teletext flash phase when the screen holds a flash code, the font,
+and a copy of the display
+bytes the picture reads (the whole 1 KB for teletext). Where the bytes live
+is not part of it: a picture is drawn from the copy its log holds, and two
+logs alternate. `bbc_frame_t.drawn` counts the pictures drawn rather than
+found unchanged; a still screen leaves it alone. A logged picture is
 compared the same way when its events are all palette writes: the events and
 the counter snapshot join the key, and the window covers both the CRTC start
 address and the snapshot's. Anything else renders and is stamped.

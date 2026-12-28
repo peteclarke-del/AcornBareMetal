@@ -971,8 +971,7 @@ static int make_key(const bbc_video_state_t *s, const bbc_vidlog_t *log,
     memcpy(k->palette, s->ula_palette, sizeof(k->palette));
     k->ula_control = s->ula_control;
     k->screen_size_bits = s->screen_size_bits;
-    k->ram_low = s->ram_low;
-    k->ram_high = s->ram_high;
+    k->split = s->ram_high != s->ram_low;
     if (log != NULL) {
         if (tele || log->count > BBC_VIDEO_KEY_EVENTS) {
             return 0;
@@ -1157,6 +1156,7 @@ void bbc_video_render_cached(const bbc_video_state_t *state, bbc_frame_t *frame)
     if (frame->hashed != 0u && unchanged(state, NULL, &frame->cache)) {
         return;
     }
+    frame->drawn++;
     if (frame->hashed == 0u) {
         frame->cache.valid = 0;
     }
@@ -1225,6 +1225,7 @@ int bbc_video_render_log_cached(const bbc_vidlog_t *log,
         frame->cache.valid = 0;
         return 0;
     }
+    frame->drawn++;
     frame->serial++;
     stamp_rows(frame, &saved);
     return 1;
