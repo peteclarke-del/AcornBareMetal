@@ -284,9 +284,9 @@ $(CANVAS_TEST_BIN): test/frontend/canvas_test.c src/frontend/bbc_canvas.c src/fr
 layout: $(LAYOUT_TEST_BIN)
 	$(LAYOUT_TEST_BIN)
 
-$(LAYOUT_TEST_BIN): test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_layout.h src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
+$(LAYOUT_TEST_BIN): test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_layout.h src/frontend/bbc_statusbar.c src/frontend/bbc_statusbar.h src/frontend/bbc_status.c src/frontend/bbc_scale.c src/frontend/bbc_scale.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_statusbar.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/layout_test.c src/frontend/bbc_layout.c src/frontend/bbc_statusbar.c src/frontend/bbc_status.c src/harness/format.c src/frontend/bbc_scale.c -o $@ $(LDFLAGS)
 
 logpane: $(LOGPANE_TEST_BIN)
 	$(LOGPANE_TEST_BIN)

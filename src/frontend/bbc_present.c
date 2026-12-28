@@ -68,21 +68,21 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
 /* One source pixel repeated n times, stopping at the end of the line. */
 #define REPEAT(T, n)                                                          \
     do {                                                                      \
-        T *o = (T *)dst;                                                      \
+        T *row = (T *)dst;                                                    \
         unsigned x = 0;                                                       \
                                                                               \
         for (; x + (n) <= out_w; x += (n), src++) {                           \
             T c = (T)colour[*src & 7u];                                       \
                                                                               \
             for (unsigned k = 0; k < (n); k++) {                              \
-                o[x + k] = c;                                                 \
+                row[x + k] = c;                                                 \
             }                                                                 \
         }                                                                     \
         if (x < out_w) {                                                      \
             T c = (T)colour[*src & 7u];                                       \
                                                                               \
             for (; x < out_w; x++) {                                          \
-                o[x] = c;                                                     \
+                row[x] = c;                                                     \
             }                                                                 \
         }                                                                     \
     } while (0)
