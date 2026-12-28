@@ -145,6 +145,7 @@ typedef struct
     bbc_status_item_t item;
     uint8_t rank;
     uint8_t kept;
+    uint8_t extra; /* shown only while true: placed after the steady row */
 } cand_t;
 
 typedef struct
@@ -209,6 +210,8 @@ static cand_t *add_led(cands_t *cs, uint8_t rank, const char *text, uint8_t led)
     return c;
 }
 
+#define TAPE_CELLS 14u /* "TAPE 100% PLAY" */
+
 static uint8_t drive_led(uint8_t rw, uint8_t motor)
 {
     return rw == BBC_STATUS_WRITE  ? BBC_LED_RED
@@ -221,6 +224,7 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
 {
     const bbc_status_live_t *l = &v->live;
     char text[BBC_ITEM_TEXT_MAX];
+    unsigned steady;
     cand_t *c;
 
     add_led(cs, RANK_POWER, "PWR", l->power != 0 ? BBC_LED_GREEN : BBC_LED_OFF);
@@ -271,10 +275,15 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
         }
         c = add_led(cs, RANK_TAPE, text,
                     v->tape_motor != 0 ? BBC_LED_AMBER : BBC_LED_OFF);
-        if (c != NULL && v->tape_motor == 0 &&
-            v->tape_pos_x10 == ACORN_STATUS_TAPE_NONE)
+        if (c != NULL)
         {
-            c->item.attr = BBC_STATUS_ATTR_DIM;
+            /* Room for "TAPE 100% PLAY", so the row does not move as the
+             * legend grows. */
+            c->item.w = (uint16_t)(BBC_ITEM_LED_CELLS + 1u + TAPE_CELLS);
+            if (v->tape_motor == 0 && v->tape_pos_x10 == ACORN_STATUS_TAPE_NONE)
+            {
+                c->item.attr = BBC_STATUS_ATTR_DIM;
+            }
         }
     }
     if ((v->has & ACORN_STATUS_HAS_MMC) != 0u)
@@ -299,14 +308,9 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
         }
     }
 
-    if (l->viewer != 0)
-    {
-        add_led(cs, RANK_VNC, "VNC", BBC_LED_GREEN);
-    }
-    if (l->control != 0)
-    {
-        add_led(cs, RANK_CTL, "CTL", BBC_LED_GREEN);
-    }
+    add_led(cs, RANK_VNC, "VNC", l->viewer != 0 ? BBC_LED_GREEN : BBC_LED_OFF);
+    add_led(cs, RANK_CTL, "CTL", l->control != 0 ? BBC_LED_GREEN : BBC_LED_OFF);
+    steady = cs->n;
     if (l->muted != 0)
     {
         c = add(cs, BBC_ITEM_TEXT, RANK_MUTE, "MUTE");
@@ -340,17 +344,22 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
             c->item.attr = BBC_STATUS_ATTR_WARN;
         }
     }
+    for (unsigned i = steady; i < cs->n; i++)
+    {
+        cs->c[i].extra = 1;
+    }
 }
 
-/* Cells the kept items take, with their gaps. */
-static unsigned kept_cells(const cands_t *cs)
+/* Cells the kept items take, with their gaps: all of them, or only the
+ * steady ones. */
+static unsigned kept_cells(const cands_t *cs, int with_extras)
 {
     unsigned total = 0;
     unsigned n = 0;
 
     for (unsigned i = 0; i < cs->n; i++)
     {
-        if (cs->c[i].kept != 0)
+        if (cs->c[i].kept != 0 && (with_extras || cs->c[i].extra == 0))
         {
             total += cs->c[i].item.w + (n++ != 0u ? BBC_ITEM_GAP : 0u);
         }
@@ -368,7 +377,7 @@ void bbc_status_items(const bbc_status_view_t *v, unsigned width_cells,
     memset(out, 0, sizeof *out);
     build_items(v, &cs);
     /* Drop the lowest rank until the row fits with a cell at each end. */
-    while (kept_cells(&cs) + 2u > width_cells)
+    while (kept_cells(&cs, 1) + 2u > width_cells)
     {
         cand_t *low = NULL;
 
@@ -385,7 +394,14 @@ void bbc_status_items(const bbc_status_view_t *v, unsigned width_cells,
         }
         low->kept = 0;
     }
-    x = (width_cells - kept_cells(&cs)) / 2u;
+    /* The steady items are centred, so the row stays put as the passing
+     * ones come and go after it; it moves left only when they would not
+     * fit. */
+    x = (width_cells - kept_cells(&cs, 0)) / 2u;
+    if (x + kept_cells(&cs, 1) + 1u > width_cells)
+    {
+        x = width_cells - kept_cells(&cs, 1) - 1u;
+    }
     for (unsigned i = 0; i < cs.n; i++)
     {
         if (cs.c[i].kept != 0)

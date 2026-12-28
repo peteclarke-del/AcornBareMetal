@@ -294,7 +294,10 @@ static void test_items_bbc(void)
     /* Speed and rate are the counter's, not the bar's. */
     CHECK(find(&it, "SPD 100%") == NULL && find(&it, "50.0 fps") == NULL);
     CHECK(find(&it, "WARP") == NULL && find(&it, "PAUSE") == NULL &&
-          find(&it, "OC 2x") == NULL && find(&it, "VNC") == NULL);
+          find(&it, "OC 2x") == NULL);
+    /* The viewer and control lamps are there, unlit, with nobody connected. */
+    CHECK(find(&it, "VNC") != NULL && find(&it, "VNC")->led == BBC_LED_OFF);
+    CHECK(find(&it, "CTL") != NULL && find(&it, "CTL")->led == BBC_LED_OFF);
 
     /* Activity: write is red, read green, a running motor amber. */
     m.drive[0].motor = 1;
@@ -351,6 +354,41 @@ static void test_items_host(void)
     CHECK(it.item[it.count - 5].attr == BBC_STATUS_ATTR_DIM);
     CHECK(find(&it, "VNC")->led == BBC_LED_GREEN);
     CHECK(find(&it, "CTL")->led == BBC_LED_GREEN);
+}
+
+/* Lamps going on and off, a tape running and the passing flags leave every
+ * steady item where it was. */
+static void test_items_steady(void)
+{
+    bbc_status_t s;
+    acorn_status_t m;
+    bbc_status_live_t live;
+    bbc_status_items_t before;
+    bbc_status_items_t after;
+
+    bbc_view(&s, &live, &m);
+    m.tape_pos_x10 = ACORN_STATUS_TAPE_NONE;
+    m.tape_motor = 0;
+    (void)bbc_status_update(&s, &m, &live, 100);
+    bbc_status_items(&s.view, 160, &before);
+    live.viewer = live.control = live.muted = live.debugger = 1;
+    live.throttled = live.warp = 1;
+    m.tape_pos_x10 = 1000;
+    m.tape_motor = 1;
+    m.caps = !m.caps;
+    (void)bbc_status_update(&s, &m, &live, 200);
+    bbc_status_items(&s.view, 160, &after);
+    check_fit(&after, 160);
+    CHECK(after.count > before.count);
+    for (unsigned i = 0; i < before.count; i++)
+    {
+        CHECK(after.item[i].x == before.item[i].x &&
+              after.item[i].w == before.item[i].w);
+    }
+    CHECK(find(&after, "TAPE 100% PLAY") != NULL);
+    CHECK(strcmp(after.item[before.count - 1].text, "CTL") == 0 &&
+          after.item[before.count - 1].led == BBC_LED_GREEN);
+    CHECK(strcmp(after.item[before.count].text, "MUTE") == 0);
 }
 
 /* Narrower bars drop the least useful items first. */
@@ -453,6 +491,7 @@ int main(void)
     test_live_fields_redraw();
     test_items_bbc();
     test_items_host();
+    test_items_steady();
     test_items_crowded();
     test_items_electron();
     test_item_equal();

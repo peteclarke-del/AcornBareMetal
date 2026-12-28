@@ -724,10 +724,11 @@ added to the name; the real card's battery is unconfirmed.
   (green reading, red writing); `TUBE` when a second processor is fitted (a lamp that stays dim: the
   machine does not report Tube activity); and
   `J1` and `J2`, each a cross of four squares and a fire button that light
-  with the stick. Then the host: `VNC` and `CTL` lamps while a viewer or
-  control client is connected, `MUTE`, `OC 2x` while overclocked, `THR` while
-  the ARM is held below its top clock because the SoC is hot, `WARP` while
-  the machine runs above real time and `PAUSE` while a debugger holds it.
+  with the stick. Then the host: `VNC` and `CTL` lamps, lit while a viewer or
+  control client is connected. These keep their places whatever their state.
+  After them, only while they apply: `MUTE`, `OC 2x` while overclocked, `THR`
+  while the ARM is held below its top clock because the SoC is hot, `WARP`
+  while the machine runs above real time and `PAUSE` while a debugger holds it.
   Speed and frame rate are on the FPS counter, not the bar. A
   machine shows only what it has: the Electron has no shift lamp, drives
   only with a Plus 3 and sticks only with a Plus 1. A drive or card lamp

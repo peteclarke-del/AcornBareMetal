@@ -1451,9 +1451,12 @@ runs, green reading and red writing; the tape position and motor, with
 Tube lamp when a second processor is fitted (it stays dim: Tube activity is not reported); and the two joystick ports
 as a cross of four squares and a fire button, lit as the stick was last
 sent to the machine. Then the host: a
-lamp each for a viewer (`VNC`) and a control client (`CTL`), `MUTE`, `OC`
-with the clock ratio, `THR` when the SoC holds the clock down, `WARP` above
-real time and `PAUSE` while a debugger holds the machine. Speed and frame
+lamp each for a viewer (`VNC`) and a control client (`CTL`), lit while one
+is connected. These items are centred and keep their places whatever their
+state; the tape item is as wide as its longest legend. After them, only
+while they apply and without moving the rest: `MUTE`, `OC` with the clock
+ratio, `THR` when the SoC holds the clock down, `WARP` above real time and
+`PAUSE` while a debugger holds the machine. Speed and frame
 rate are not on the bar; the frame rate counter shows them. Nothing on the
 bar is a message. When the bar is too narrow the least useful item goes
 first, in the order mute, overclock, control, viewer, Tube, the sticks, the
