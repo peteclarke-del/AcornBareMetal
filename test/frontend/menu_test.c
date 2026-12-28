@@ -655,6 +655,18 @@ static void test_speed_page(void)
     CHECK(go("CPU overclock") && has_row("CPU overclock", "4x (saved: 8x)"));
 }
 
+static void test_clock_source_row(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Clock source") && has_row("Clock source", "default"));
+    bbc_menu_set_clock_source(&menu, BBC_CLOCK_NETWORK);
+    CHECK(has_row("Clock source", "network"));
+    bbc_menu_set_clock_source(&menu, BBC_CLOCK_HAND);
+    CHECK(has_row("Clock source", "set by hand"));
+    bbc_menu_set_clock_source(&menu, BBC_CLOCK_DEFAULT);
+}
+
 static void test_net_wait_row(void)
 {
     open_menu();
@@ -2490,6 +2502,7 @@ int main(void)
     test_keyboard_row();
     test_close_prompt();
     test_net_wait_row();
+    test_clock_source_row();
     test_speed_page();
     test_statusbar_row();
     test_statusbar_held_back();

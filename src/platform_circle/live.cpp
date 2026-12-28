@@ -3181,8 +3181,13 @@ static void control_info(void)
 static void remote_info(void)
 {
     char text[BBC_MENU_COLS + 1];
+    const bbc_clock_source_t source = bbc_clock_source(bbc_ntp_clock());
 
     control_info();
+    if (source != s_menu.clock_source) {
+        bbc_menu_set_clock_source(&s_menu, source);
+        s_menu_dirty = 1;
+    }
 
     if (!s_config.net.remote) {
         bbc_menu_set_remote_info(&s_menu, "");

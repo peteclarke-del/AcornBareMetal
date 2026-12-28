@@ -410,7 +410,7 @@ enum
     ELK_EXPANSION_ROWS = 7,
     STORAGE_ROWS = 4,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 13,
+    DISPLAY_ROWS = 14,
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
@@ -832,6 +832,11 @@ void bbc_menu_set_mmb_fault(bbc_menu_t *menu, const char *text)
 void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text)
 {
     set_text(menu->control_info, sizeof(menu->control_info), text);
+}
+
+void bbc_menu_set_clock_source(bbc_menu_t *menu, bbc_clock_source_t source)
+{
+    menu->clock_source = source;
 }
 
 void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text)
@@ -3411,6 +3416,13 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             }
             set_row(r, ROW_ITEM, "Fan pin", value);
             r->id = I_FAN_PIN;
+            return;
+        }
+        if (i == 13)
+        {
+            set_row(r, ROW_ITEM, "Clock source",
+                    bbc_clock_source_text(menu->clock_source));
+            r->enabled = 0;
             return;
         }
         if (i == 12)

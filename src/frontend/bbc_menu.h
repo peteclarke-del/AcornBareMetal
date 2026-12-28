@@ -194,6 +194,7 @@ typedef struct
     char tape_note[BBC_MENU_COLS + 1];
     char remote_info[BBC_MENU_COLS + 1];
     char control_info[BBC_MENU_COLS + 1];
+    bbc_clock_source_t clock_source; /* shown on the Display and remote page */
     char board_info[BBC_MENU_COLS + 1];
     bbc_joy_live_t joy_live;
     bbc_host_t host;
@@ -273,6 +274,8 @@ void bbc_menu_set_remote_info(bbc_menu_t *menu, const char *text);
 /* The pads' state, shown live while the Joysticks page is open. */
 void bbc_menu_set_joy(bbc_menu_t *menu, const bbc_joy_live_t *live);
 /* The control port's state line, shown under its switch. */
+/* Where the Master 128 clock came from. */
+void bbc_menu_set_clock_source(bbc_menu_t *menu, bbc_clock_source_t source);
 void bbc_menu_set_control_info(bbc_menu_t *menu, const char *text);
 /* A line about the host board for the foot of the main page, such as
  * "Board  Raspberry Pi 4 Model B  4096 MB  ARM 1800 MHz". Kept until
