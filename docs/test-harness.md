@@ -1,17 +1,15 @@
-# Test harness design
+# Test harness
 
-This document defines the automated test harness for the bare-metal BBC Master
-emulator. It is a first-class deliverable, not a set of ad-hoc scripts.
-
-The user has all required ROMs and disc images. They are kept in a private test
-asset pack outside the repository. The repository contains only test code,
-scenario definitions, hashes and synthetic fixtures. No copyrighted ROMs,
-disc images or screenshots are committed.
+The harness runs the emulator headless on the host and on the Pi through the
+same scenario engine. The ROMs and disc images the full suite needs are kept in
+a private asset pack outside the repository. The repository holds test code,
+scenario definitions, hashes and synthetic fixtures; no copyrighted ROMs, disc
+images or screenshots are committed.
 
 ## 1. Rules
 
 1. Test the emulated machine through its guest-visible behaviour: keyboard
-   matrix, mouse, media, reset, screen, audio, serial and printer streams, tape
+   matrix, media, reset, screen, audio, serial and printer streams, tape
    waveforms, cartridge slots and memory. Unit tests may call internal
    functions directly.
 2. Headless host tests use emulated time only. They do not sleep, read the wall
@@ -31,64 +29,72 @@ disc images or screenshots are committed.
 | Component | Language | Runs on | Purpose |
 | --- | --- | --- | --- |
 | Portable emulator core | C17 | Host and Pi | The same machine, CPU and device code under test |
-| Embedding library and scenario engine | C17 | Host and Pi | Create/reset/run a machine, inject input, run scenario steps, capture results |
-| Host runner | Python 3 standard library | Development PC | Select tests, resolve assets, launch headless runs, compare results, write reports |
-| CPU test runners | C17 | Host | Run functional vectors and bus-cycle traces without a full Master |
-| Synthetic test ROMs | 6502 assembly / C as needed | Host and Pi | Open fixtures for memory paging, VIAs, video, Tube and simple boot |
-| Pi test runner | C17, bare metal | Pi | Run fast or timed tests from SD, write logs and captures |
-| Asset resolver and packer | Python 3 | Host | Map logical asset names to files, check SHA-256, copy a work pack to SD |
+| Embedding library and scenario engine | C17 | Host and Pi | Create and reset a machine, inject input, run scenario steps, capture results |
+| Host runner | Python 3 standard library | Development PC | Select tests, resolve assets, launch headless runs, write reports |
+| CPU test runners | C17 | Host | Run functional vectors and bus-cycle traces without a full machine |
+| Synthetic test ROMs | Python (`tools/build_synthetic_fixtures.py`) | Host and Pi | Open fixtures for memory paging, VIAs, video, Tube and simple boot |
+| Pi test runner | C17, bare metal | Pi | Run scenarios and platform checks from SD, write logs |
+| Asset index helper | Python 3 | Host | Map logical asset names to files and check SHA-256 |
 
 The embedding library and scenario engine are test-support code. They do not
 belong inside the hot emulation core. They call the core through the same public
 machine interface used by the front end.
 
-The test-facing interface needs these operations:
+The scenario engine drives the machine through these operations:
 
-- Create a machine from a hardware profile; cold reset, warm reset, BREAK and
-  power cycle.
-- Advance exactly one field (320,000 master ticks), a chosen number of fields,
-  or a chosen number of master ticks. Headless runs never use wall-clock time.
-- Inject a key as a matrix position, including press, release and hold.
-- Inject mouse relative movement and button state, for the AMX, Acorn 512 and
-  generic profiles.
-- Insert or replace a floppy, hard-disc, tape or `BEEB.MMB` image.
-- Insert, replace or remove a cartridge in socket 0/1 or 2/3, and set a
-  cartridge socket to ROM, RAM or absent.
+- Create a machine from a hardware profile; cold reset, warm reset and BREAK.
+- Run a chosen number of fields (40,000 CPU cycles each on the BBC family,
+  39,936 on the Electron). Headless runs never use wall-clock time.
+- Press and release keys by matrix position, and type text.
 - Feed RS423 receive bytes and line states (RTS, CTS, DCD, break); read RS423
-  transmit bytes and RTS state.
-- Control the cassette motor and feed or capture tape waveforms.
-- Read printer output bytes and strobe events; set acknowledge and busy.
-- Read guest memory only for test checks and diagnostics.
-- Read a Mode 7 text snapshot, a frame region hash, a raw frame capture and a
-  48 kHz audio capture.
-- Record a ring-buffer trace of bus cycles and device events. Dump the last N
-  events on failure; full trace is optional per test.
-- Read counters: frame ticks, missed deadlines, worst frame work time, audio
-  underruns, Tube FIFO errors, 1 MHz bus errors, MMC timeouts and emulated CPU
-  cycles.
+  transmit bytes.
+- Capture and replay cassette waveforms.
+- Read printer output bytes and strobe events; set acknowledge.
+- Insert or replace floppy and MMC images.
+- Read guest memory, a Mode 7 text snapshot, a frame region hash and the 48 kHz
+  audio output for checks.
+- Keep a ring-buffer trace of bus cycles and device events, 256 events deep
+  (`src/harness/trace.h`).
 
-`make unit` runs the plain-C tests of the front-end code shared by the host
-and the Pi: video, keyboard map, configuration file, menu, floppy
-controllers and sound, plus the remote display pieces. `rfb` drives the VNC
-server through every handshake version, authentication, pixel formats and
-both encodings, byte by byte as well as whole; `des` checks the cipher
-against the textbook DES vector, a VNC challenge response, and that
-passwords stop at eight characters; `keysym` the character
-mapping and SHIFT forcing; `canvas` the frame and menu drawing; `scale` the picture layout planner, scanline rows and dimming; `notice` the notice kinds and levels; `owl` the boot screen art; `host` the board table; `cost` the cost rule on every board family; `fps` the frame rate
-reading, its late flag and the overlay's position and colours. The CPU
-tests are `cpu-tests` (vendored Dormann images and Harte vectors on every CPU model, the Z80 and 8088 vectors, offline) and `cpu-full` (the complete Harte, Z80 and 8088 sets, fetched),
-`bbctiming` and `bbcstretch` (the 1 MHz hold, as a cost table and as a counted
-loop on each BBC model) and `irqtiming` (interrupt recognition, CLI, SEI and
-PLP delay, branch postponement, NMI edge), `cpubus` (dummy cycles, NMI taking over BRK and IRQ, RTI) and `cpu6809` (6809 instructions, addressing, stacking, interrupts); see `docs/cpu-accuracy.md`. `make
-test-qa` also runs `tools/qa/rfb_client.py` against
-`build/rfb-host-server`, a host build of the same server.
+`make unit` runs the plain-C tests under `test/` and needs no ROMs: front end,
+devices, machines, Tube second processors, tape formats and the CPU suites.
+The notable ones:
+
+- `rfb` drives the VNC server through every handshake version,
+  authentication, pixel formats and both encodings, byte by byte as well as
+  whole.
+- `des` checks the cipher against the textbook DES vector and a VNC challenge
+  response, and that passwords stop at eight characters.
+- `keysym` checks the character mapping and SHIFT forcing.
+- `canvas` checks the frame and menu drawing.
+- `scale` checks the picture layout planner, scanline rows and dimming.
+- `notice` checks the notice kinds and levels.
+- `owl` checks the boot screen art.
+- `hostboard` checks the board table.
+- `cost` checks the cost rule on every board family.
+- `fps` checks the frame rate reading, its late flag and the overlay's
+  position and colours.
+- `bbctiming` and `bbcstretch` check the 1 MHz hold, as a cost table and as a
+  counted loop on each BBC model.
+- `irqtiming` checks interrupt recognition, CLI, SEI and PLP delay, branch
+  postponement and the NMI edge.
+- `cpubus` checks dummy cycles, NMI taking over BRK and IRQ, and RTI.
+- `cpu6809` checks 6809 instructions, addressing, stacking and interrupts.
+
+The CPU suites are `cpu-tests` (vendored Dormann images and Harte vectors on
+every CPU model, the Z80 and 8088 vectors, offline) and `cpu-full` (the
+complete Harte, Z80 and 8088 sets, fetched); see `docs/cpu-accuracy.md`.
+
+`make test-qa` runs the Python tests in `test/qa`, including the VNC client
+against `build/rfb-host-server` and the control client against
+`build/ctl-host-server`, host builds of the same servers.
 
 Three more targets guard the code's own hygiene. `make warn` compiles every
 project source (not `src/cpu` or `src/audio`) with `-Wshadow -Wconversion
 -Wsign-conversion -Werror` on top of the usual warnings; the tests are not
-yet held to it. `make asan` builds and runs the unit tests, minus the CPU
-instruction suites, under AddressSanitizer and UBSan in `build/asan` (leak
-reports are off). `make fuzz` builds `test/fuzz/fuzz_parsers.c` with the
+compiled with these flags. `make asan` builds and runs the unit tests, minus
+the CPU instruction suites, under AddressSanitizer and UBSan in `build/asan`
+(leak reports are off). `make fuzz` builds `test/fuzz/fuzz_parsers.c` with the
 sanitizers and runs a fixed-seed mutation of random and near-valid input
 through the control line parser and the card commands behind it (on a scratch
 folder), the ini reader, UEF and gzip decoders, the disc boot option reader and
@@ -100,14 +106,13 @@ the ROM classifier (`FUZZ_RUNS=N` for a longer run). Built with
 | Mode | Where | Pacing | Use |
 | --- | --- | --- | --- |
 | Host headless | PC | Emulated time only | Unit, CPU, boot, sideways, video, audio, input, storage, Tube, compatibility |
-| Host paced | PC | Optional wall-clock pacing | Check the live path and debugging; not a Pi performance claim |
 | Pi in QEMU | PC, QEMU `raspi3b` | Emulated Pi clock, not real time | The real bare-metal image with its menu, video, input and SD access, shown in a window |
-| Pi fast | Pi bare metal | No wall-clock waiting | Functional smoke tests on the real Pi core and platform |
+| Pi fast | Pi bare metal | No wall-clock waiting | Functional tests on the real Pi core and platform |
 | Pi timed | Pi bare metal | Real 50 Hz and audio clock | Performance, 30-minute soak, real USB/SD/HDMI/audio checks |
 
-The Pi test runner is a separate boot image or boot menu entry. It reads a
-scenario list from SD, runs the C scenario engine and writes results to SD and
-the serial console. It does not need Python or an operating system.
+The Pi runner is the same kernel image. When the card holds `RUNNER.TXT` it
+runs the listed scenarios and writes `RESULTS.TXT` to the card and JSON lines
+to the serial console. It does not need Python or an operating system.
 
 ### Pi in QEMU
 
@@ -118,7 +123,7 @@ with Circle's `--qemu` configure option and booted with
 `qemu-system-aarch64 -M raspi3b -kernel kernel8.img`.
 
 `make qemu-phase0` builds Circle for QEMU on first use
-(`tools/build_circle.sh qemu`), builds the phase0 image and boots it with
+(`tools/build_circle.sh qemu`), builds the runner image and boots it with
 `tools/run_qemu.sh`, which creates `build/qemu-sd.img` (128 MB, FAT32) if it is
 missing, logs serial output to `build/qemu-serial.log` and exits with QEMU's
 status when the image halts. Pass `QEMU_FLAGS=--headless` to run without a
@@ -141,7 +146,7 @@ under it.
 | USB keyboard and mouse | Yes (`usb-kbd`, `usb-mouse`) |
 | Serial console | Yes, to the host terminal or a pipe |
 | Exit with a status, host file access | Yes, through semihosting |
-| HDMI audio | No; the HDMI audio platform checks report `NOT RUN`. Sound scenarios measure the emulated output and still run |
+| HDMI audio | No; the HDMI audio platform check reports `NOT RUN`. Sound scenarios measure the emulated output and still run |
 | HDMI mode and 50 Hz vsync | No; the framebuffer has no real refresh |
 | Real-time behaviour and cycle timing | No; only the real Pi proves deadlines |
 | USB Greaseweazle | Only by passing a real device through to QEMU |
@@ -159,7 +164,7 @@ so a scenario that needs one (the real `BEEB.MMB`) reports `NOT RUN` there. The 
 drive the emulated keyboard inside the image, as on the host.
 
 Without `RUNNER.TXT` the image starts the live machine if the card holds
-`config/acorn.ini` or `OS12.ROM`, and runs phase0 if not. `make qemu-live`
+`config/acorn.ini` or `OS12.ROM`, and runs the platform checks if not. `make qemu-live`
 builds such a card with `tools/make_sd.py` and opens the QEMU window, where
 the machine takes USB keyboard input. QEMU's monitor `sendkey` and
 `screendump` commands drive and capture it for frame checks; `run_qemu.sh`
@@ -181,23 +186,32 @@ this emulator. It skips when the build, the fixtures or `xvfb-run` are
 missing. Elkulator has no cartridge lock registers, so the check covers plain
 RAM in a bank only.
 
-`make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that
-way. It boots a card with the ROMs and a blank DFS disc in `DISCS/` (the flat layout `make_sd.py` writes), opens
-the menu with F11, turns the frame rate counter on and looks for it at the
-top right of the picture, steps the status bar through On, On activity and Off on the Display page, checking lit pixels at both ends of the bottom rows with the picture intact, then none once the idle activity bar hides and when it is off, puts the disc in drive 0 from the file browser, saves a
-BASIC program to it, saves the settings, picks a small `TEST.MMB` as the MMC
-card and applies it, saves a program to disc 0 through MMFS in slot 13, and
-opens the Joysticks page and steps a joystick source, and switches to the Master 128, following each step in the serial log.
-Afterwards the card must hold the programs in the disc image and in the MMB,
-which must not have changed size, and the settings in `config/acorn.ini`.
-The MMB steps are skipped when the asset index has no MMFS ROM. A
-picture of the open menu goes to `build/qemu-menu.ppm`. The serial log
-reports the field rate every 250 fields. Runs take the shared emulator lock.
-GDB attaches through QEMU's `-s` option.
+`make qemu-menu` (`tools/qa/qemu_menu.py`) drives the run-time menu that way. It
+boots a card with the ROMs and a blank DFS disc in `DISCS/` (the flat layout
+`make_sd.py` writes), opens the menu with F11, turns the frame rate counter on
+and looks for it at the top right of the picture, steps the status bar through
+On, Only on activity and Off on the Display page, checking lit pixels at both
+ends of the bottom rows with the picture intact, then none once the idle
+activity bar hides and when it is off, puts the disc in drive 0 from the file
+browser, saves a BASIC program to it, saves the settings, picks a small
+`TEST.MMB` as the MMC card and applies it, saves a program to disc 0 through
+MMFS in slot 13, and opens the Joysticks page and steps a joystick source, and
+switches to the Master 128, following each step in the serial log. It also
+changes the notice levels, checks the keyboard overlay, Escape and the menu
+keys, lists the scanned ROMs and inserts a test ROM into slot 4. Afterwards the
+card must hold the programs in the disc image and in the MMB, which must not
+have changed size, and the settings in `config/acorn.ini`. The MMB steps are
+skipped when the asset index has no MMFS ROM. Pictures go to
+`build/qemu-menu*.ppm`. The serial log reports the field rate and core
+statistics every 250 fields: core 0 must sleep at least 10 percent, no field may
+start 10 ms late, and cores 1 to 3 must each sleep at least 95 percent in some
+window and not wake in their quietest. Runs take the shared emulator lock.
 
 `make qemu-ctl` (`tools/qa/qemu_ctl.py`) boots the live Model B with the
 control port on, forwards port 6500, logs in with a wrong and a right
-password, reads registers, stops the machine, steps it and resumes it. It
+password, reads registers, stops the machine, steps it and resumes it, and
+sets a breakpoint and sees it hit. It also boots a disc with `!BOOT` and
+autoboot on, which must reach its program with no key pressed. It
 then runs `tools/acorn_remote.py` for card files and BASIC, and the VS Code
 adapter's test (`tools/vscode-debug/test/qemu.test.ts`, when `make
 vscode-deps` has been run) against the same forwarded port. It also drives
@@ -216,19 +230,20 @@ missing system ROM. With the ROMs in the asset index it then boots a card
 with a bad line in acorn.ini and a missing disc image and checks both are
 listed and that the start-up report closes by itself.
 
-`make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to
-end. It boots a Model B card with `remote = on`, `statusbar = on` and a password, forwards a
-host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`), and
-connects with `tools/qa/rfb_client.py`. A wrong password must be refused;
-then it waits for the MOS banner and for lit pixels at both ends of rows 492 to 511, where the status bar is drawn over the canvas, types `MODE 1`, `COLOUR 129` and `CLS` as
-keysyms and expects a red screen, pastes `COLOUR 130` and `CLS` as clipboard
-text and expects yellow, and opens and closes the menu with F11 and Escape.
-Stock QEMU 10.2 retries NAKed bulk transfers inside its dwc2 controller,
-which Circle does not expect, so DHCP never completes. `tools/build_qemu.sh`
-builds QEMU with the change Circle's own QEMU fork carries
-(`tools/qemu-patches`) into `build/qemu`, which `run_qemu.sh` prefers;
-`QEMU_BIN` names another build. `QEMU_PCAP` records the Pi's traffic for
-tcpdump or Wireshark.
+`make qemu-vnc` (`tools/qa/qemu_vnc.py`) checks the remote display end to end.
+It boots a Model B card with `remote = on`, `statusbar = on` and a password,
+forwards a host port to the Pi's port 5900 (`QEMU_VNC_PORT` in `run_qemu.sh`),
+and connects with `tools/qa/rfb_client.py`. A wrong password must be refused;
+then it waits for the MOS banner and for lit pixels at both ends of rows 512 to
+531, where the status bar is drawn under the picture, types `MODE 1`, `COLOUR
+129` and `CLS` as keysyms and expects a red screen, sends `COLOUR 130` and `CLS`
+as clipboard text, checks nothing is typed until Alt+V, then expects yellow, and
+opens and closes the menu with F11 and Escape. Stock QEMU 10.2 retries NAKed
+bulk transfers inside its dwc2 controller, which Circle does not expect, so DHCP
+never completes. `tools/build_qemu.sh` builds QEMU with the change Circle's own
+QEMU fork carries (`tools/qemu-patches`) into `build/qemu`, which `run_qemu.sh`
+prefers; `QEMU_BIN` names another build. `QEMU_PCAP` records the Pi's traffic
+for tcpdump or Wireshark.
 
 `make qemu-net` (`tools/qa/qemu_net.py`) checks the network watchdog and the
 wait for the network at boot. It takes QEMU's link down through the monitor
@@ -300,16 +315,23 @@ warm-up and then 100 fields counted:
 | `bbc_b_overclock_2x` | the MODE 7 prompt with the CPU at 2x; `host = pi4` |
 | `bbc_b_overclock_8x` | the same at 8x; `host = pi5`, the only board that holds it |
 | `master_overclock_4x` | Master 128 at the BASIC prompt with the CPU at 4x |
+| `music5000-play` | Model B with the Music 5000 playing a note while BASIC counts |
+| `beebsid-play` | Model B with BeebSID playing a note while BASIC counts |
+| `parasite-65c02` | Master 128 with a 65C02 second processor at the BASIC prompt |
+| `parasite-z80`, `parasite-6809`, `parasite-80186`, `parasite-arm2` | Master 128 with that second processor at the client's prompt |
 
-The bar scenarios must stay within 0.5% (idle) or 2.5% (disc loading) of the run without the bar; the measured growth is 0.07% and 1.6%. The display scenarios set `host = pi4` in `acorn.ini`: QEMU's board reports a
-Pi 3B, which would hold back the options being measured.
+The bar scenarios must stay within 0.5% (idle) and 1.0% (disc loading) of the
+run without the bar. The display scenarios set `host = pi4` in `acorn.ini`:
+QEMU's board reports a Pi 3B, which would hold back the options being
+measured.
 
 The `control-client`, `control-armed` and `control-transfer` runs forward the
 control port from the host, connect once it is listening and open the
 measuring window only after the login.
 
-The three programs are the `!BOOT` file of a generated DFS disc with boot
-option 3 (`*EXEC !BOOT`). Once the keyboard has attached and the machine has
+Each BASIC program (the MODE 2 triangles, sound, disc load and the BASIC IV
+loops) is the `!BOOT` file of a generated DFS disc with boot option 3
+(`*EXEC !BOOT`). Once the keyboard has attached and the machine has
 settled, the script presses SHIFT+BREAK through QMP, releases BREAK five
 fields later (the machine resets on the release) and keeps SHIFT down through
 the boot, which boots the disc; the warm-up is counted from the release. Two screendumps inside
@@ -332,24 +354,22 @@ real board's.
 
 The run fails when a scenario's average is more than 2% above the baseline;
 `PERF_MARGIN=5` changes the margin. Two runs of the same scenario agree to
-within about 0.03%, so the margin leaves room for a real regression to show.
-The control scenarios are also judged against `mode7-idle` from the same run,
-so a stale baseline cannot hide their cost: `control-idle` and
-`control-client` within the margin, `control-armed` within 8% and
-`control-transfer` within 5%. `basic4-bp` and `basic4-step` are judged against `basic4-loop`, and the
-`basic4-dense` pair against `basic4-dense`, of the same run, within the same
-8% as `control-armed`; they measure 6.0% to 6.6%. `control-profile` and
-`control-trace` are judged against `control-client` within 12%: the debug
-loop they run adds 1.7M instructions a field (10.7%), the same for both,
-which the estimate puts at 15.7 ms of the 20 ms field on a Pi 3B+.
-After a change that is meant to make the emulator heavier or lighter, rewrite
-the baseline with `make qemu-perf PERF_UPDATE=1` and commit it with the
-change. `PERF_ARGS='--scenario sound'` runs one scenario; a baseline update
-then replaces only that scenario's entry. A full run takes a few minutes.
-Every scenario's configuration sets `notice.network = log`: QEMU has no
-network, so the "network still down" notice would otherwise land in a measured
-window and add about 2% to it. Perf therefore does not cover a notice that is
-on screen.
+within about 0.03%, so the margin leaves room for a real regression to show. The
+control scenarios are also judged against `mode7-idle` from the same run, so a
+stale baseline cannot hide their cost: `control-idle` and `control-client`
+within the margin, `control-armed` within 8% and `control-transfer` within 5%.
+`basic4-bp` and `basic4-step` are judged against `basic4-loop`, and the
+`basic4-dense` pair against `basic4-dense`, of the same run, within the same 8%
+as `control-armed`; they measure 6.0% to 6.6%. `control-profile` and
+`control-trace` are judged against `control-client` within 12%: the debug loop
+they run costs the same for both, about a tenth of a field. After a change that
+is meant to make the emulator heavier or lighter, rewrite the baseline with
+`make qemu-perf PERF_UPDATE=1` and commit it with the change.
+`PERF_ARGS='--scenario sound'` runs one scenario; a baseline update then
+replaces only that scenario's entry. Every scenario's configuration sets
+`notice.network = log`: QEMU has no network, so the "network still down" notice
+would otherwise land in a measured window and add about 2% to it. Perf therefore
+does not cover a notice that is on screen.
 
 The QEMU tier proves the bare-metal build, start-up, multicore hand-off, menu,
 input, SD and screen output. Pi timed mode on real hardware remains the only
