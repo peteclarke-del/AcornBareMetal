@@ -544,9 +544,10 @@ static void test_clear_stops_trace(void)
     acorn_debug_t *d = bbc_machine_debug_enable(m);
 
     acorn_debug_trace(d, 1);
-    CHECK(acorn_debug_fetch_maybe(d, 0xC000) != 0);
+    CHECK(acorn_debug_records(d) != 0);
     acorn_debug_clear(d);
     CHECK(d->trace_on == 0);
+    CHECK(acorn_debug_records(d) == 0);
     CHECK(acorn_debug_fetch_maybe(d, 0xC000) == 0);
     bbc_machine_destroy(m);
 }
@@ -563,6 +564,10 @@ static void fetch_at(acorn_debug_t *d, uint16_t pc, int slot)
         CHECK(acorn_debug_at_fetch(d, &r) == 0);
         d->skip_once = 0;
     }
+    else if (acorn_debug_records(d))
+    {
+        acorn_debug_record_fetch(d, &r);
+    }
 }
 
 static void test_profile(void)
@@ -575,7 +580,7 @@ static void test_profile(void)
     CHECK(acorn_debug_fetch_maybe(d, 0xC000) == 0);
     CHECK(acorn_debug_profile_top(d, top, 4, -1) == 0);
     CHECK(acorn_debug_profile(d, 1) == 0);
-    CHECK(acorn_debug_fetch_maybe(d, 0xC000) != 0);
+    CHECK(acorn_debug_records(d) != 0);
     for (int i = 0; i < 5; i++)
     {
         fetch_at(d, 0xC000, 0);
@@ -654,8 +659,40 @@ static void test_trace_size_and_range(void)
     acorn_debug_free(d);
 }
 
+/* The loop's record-only path counts and traces what the stop-testing path
+ * does, and a breakpoint still stops with the trace on. */
+static void test_record_only(void)
+{
+    bbc_machine_t *a = make();
+    bbc_machine_t *b = make();
+    acorn_debug_t *da = bbc_machine_debug_enable(a);
+    acorn_debug_t *db = bbc_machine_debug_enable(b);
+    acorn_trace_entry_t ta[64], tb[64];
+    acorn_stop_t s;
+    size_t n;
+
+    CHECK(acorn_debug_profile(da, 1) == 0 && acorn_debug_trace(da, 1) == 0);
+    CHECK(acorn_debug_profile(db, 1) == 0 && acorn_debug_trace(db, 1) == 0);
+    acorn_debug_step(db, 1000000);
+    bbc_machine_run_debug(a, 20000, &s);
+    bbc_machine_run_debug(b, 20000, &s);
+    CHECK(da->trace_count > 1000 && da->trace_count == db->trace_count);
+    CHECK(acorn_debug_profile_total(da) == da->trace_count);
+    CHECK(acorn_debug_profile_total(da) == acorn_debug_profile_total(db));
+    n = acorn_debug_trace_get(da, ta, 64);
+    CHECK(n == 64 && acorn_debug_trace_get(db, tb, 64) == n);
+    CHECK(memcmp(ta, tb, sizeof ta) == 0);
+    CHECK(ta[63].a != 0 || ta[63].x != 0 || ta[63].s != 0);
+    acorn_debug_bp_add(da, 0xC005, -1, NULL, 0, 0);
+    s = run_to_stop(a);
+    CHECK(s.reason == ACORN_STOP_BP && s.pc == 0xC005);
+    bbc_machine_destroy(a);
+    bbc_machine_destroy(b);
+}
+
 int main(void)
 {
+    test_record_only();
     test_profile();
     test_profile_reset();
     test_trace_size_and_range();

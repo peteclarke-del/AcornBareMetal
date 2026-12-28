@@ -309,15 +309,25 @@ int acorn_debug_exec_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
 int acorn_debug_watch_hit(acorn_debug_t *d, const acorn_debug_ctx_t *ctx,
                           uint16_t addr, int write, uint8_t value);
 
-/* True when a fetch at addr needs the slow path below. */
+/* True when a fetch at addr may stop the machine and needs at_fetch. */
 static inline int acorn_debug_fetch_maybe(const acorn_debug_t *d, uint16_t a)
 {
     return d->skip_once != 0 || d->watch_pending != 0 ||
            d->pause_request != 0 || d->stepping != 0 ||
-           d->until_kind != 0 || d->trace_on != 0 ||
-           d->profile_on != 0 ||
+           d->until_kind != 0 ||
            acorn_debug_exec_maybe(d, a) != 0;
 }
+
+/* True when every fetch is recorded in the profile or the trace. */
+static inline int acorn_debug_records(const acorn_debug_t *d)
+{
+    return d->trace_on != 0 || d->profile_on != 0;
+}
+
+/* Record a fetch that acorn_debug_fetch_maybe passed: ctx->pc and
+ * ctx->rom_slot always, the registers too when the trace is on. at_fetch
+ * does this after its stop tests. */
+void acorn_debug_record_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx);
 
 /* The machine is at an instruction fetch, ctx->pc the address, and
  * acorn_debug_fetch_maybe said yes. Returns 1 and fills d->stop when the

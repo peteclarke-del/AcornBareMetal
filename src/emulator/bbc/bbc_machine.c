@@ -1939,6 +1939,16 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
                     debug_context(m, tick.address, &ctx);
                     stopped = acorn_debug_at_fetch(d, &ctx);
                 }
+                else if (acorn_debug_records(d) != 0)
+                {
+                    ctx.pc = tick.address;
+                    ctx.rom_slot = m->romsel & 0x0F;
+                    if (d->trace_on != 0)
+                    {
+                        debug_context(m, tick.address, &ctx);
+                    }
+                    acorn_debug_record_fetch(d, &ctx);
+                }
             }
             else if (d->watching != 0)
             {

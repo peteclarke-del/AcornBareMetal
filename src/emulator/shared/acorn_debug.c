@@ -977,14 +977,8 @@ static size_t prof_index(uint16_t pc, int rom_slot)
     return pc;
 }
 
-int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+void acorn_debug_record_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
 {
-    int stop = fetch_check(d, ctx);
-
-    if (stop != 0)
-    {
-        return stop;
-    }
     if (d->profile_on != 0 && d->prof != NULL)
     {
         size_t at = prof_index(ctx->pc, ctx->rom_slot);
@@ -1016,6 +1010,17 @@ int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
         t->rom = (uint8_t)ctx->rom_slot;
         d->trace_count++;
     }
+}
+
+int acorn_debug_at_fetch(acorn_debug_t *d, const acorn_debug_ctx_t *ctx)
+{
+    int stop = fetch_check(d, ctx);
+
+    if (stop != 0)
+    {
+        return stop;
+    }
+    acorn_debug_record_fetch(d, ctx);
     return 0;
 }
 
