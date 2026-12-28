@@ -69,4 +69,7 @@ int rfb_server_ready(const rfb_server_t *server);
 /* 1 once the client has passed the security step (any password accepted). */
 int rfb_server_authenticated(const rfb_server_t *server);
 
+/* Wrong passwords the client has sent since it connected. */
+unsigned rfb_server_auth_failures(const rfb_server_t *server);
+
 #endif

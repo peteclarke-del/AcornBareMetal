@@ -212,7 +212,7 @@ static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
     }
 }
 
-static uint32_t address_key(const CIPAddress &ip)
+uint32_t bbc_net_address_key(const CIPAddress &ip)
 {
     const u8 *b = ip.Get();
 
@@ -355,6 +355,21 @@ private:
     ctl_proto_t m_proto;
 };
 
+bool bbc_net_blocked(uint32_t key)
+{
+    return ctl_authfail_blocked(&s_fails, key, now_ms()) != 0;
+}
+
+void bbc_net_login_failed(uint32_t key)
+{
+    ctl_authfail_record(&s_fails, key, now_ms());
+}
+
+void bbc_net_login_ok(uint32_t key)
+{
+    ctl_authfail_clear(&s_fails, key);
+}
+
 static bool may_accept(uint32_t address)
 {
     unsigned used = 0;
@@ -412,7 +427,7 @@ public:
                 sched->MsSleep(100);
                 continue;
             }
-            key = address_key(from);
+            key = bbc_net_address_key(from);
             if (!s_enabled || !may_accept(key)) {
                 delete client;
                 continue;

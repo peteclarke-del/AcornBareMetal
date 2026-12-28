@@ -13,9 +13,18 @@ extern "C" {
 #include "ctl_proto.h"
 }
 
+#include <circle/net/ipaddress.h>
+
 #include "remote.h"
 
 #define BBC_CONTROL_PORT 6500u
+
+/* The failed-login table the control port and the remote display share, keyed
+ * by IPv4 address. */
+uint32_t bbc_net_address_key(const CIPAddress &ip);
+bool bbc_net_blocked(uint32_t key);
+void bbc_net_login_failed(uint32_t key);
+void bbc_net_login_ok(uint32_t key);
 
 /* Put back files an interrupted put or replace left behind. Runs once, before
  * the first read of the settings. */

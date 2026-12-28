@@ -285,8 +285,10 @@ static void test_wrong_password(void)
 
             drain();
             CHECK(!rfb_server_authenticated(sess.server));
+            CHECK(rfb_server_auth_failures(sess.server) == 0);
             CHECK(feed(bad, 16) == -1);
             CHECK(!rfb_server_authenticated(sess.server));
+            CHECK(rfb_server_auth_failures(sess.server) == 1);
         }
         sess.out_len = 0;
         drain();

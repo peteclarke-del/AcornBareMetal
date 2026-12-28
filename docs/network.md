@@ -166,7 +166,9 @@ the card holds a network (WPA2-PSK), else through the USB Ethernet of the 3B+
 or the on-board Ethernet of the Pi 4, 5 and 500; `link = auto|ethernet|wifi`
 chooses (see "Choosing the link" and "Setting up Wi-Fi" above). Set `remote_password` (1
 to 8 characters) to require VNC authentication; without one any viewer on
-the network gets in. The address comes from DHCP unless `ip`, `netmask`,
+the network gets in. Failed VNC logins count with the control port's: five
+from one address refuse that address on both ports for a minute, longer
+after repeats (`control.md`). The address comes from DHCP unless `ip`, `netmask`,
 `gateway` and `dns` are set, and the machine announces itself by mDNS as
 `acorn.local` (change it with `hostname`). The Display and remote page shows
 the link in use and its address once the network is up. Ten seconds and a

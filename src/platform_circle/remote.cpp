@@ -1,4 +1,5 @@
 #include "remote.h"
+#include "control.h"
 
 #include "bbc_notice.h"
 #include "bbc_problems.h"
@@ -205,6 +206,7 @@ static void start_job(rfb_server_t *rfb)
  * it has passed, so a stranger cannot knock a viewer off. Both tasks run on
  * one core and switch only when they yield, so no lock guards these. */
 static CSocket *s_pending;
+static uint32_t s_pending_key;
 static CSocket *s_listener;
 
 class accept_task : public CTask {
@@ -215,19 +217,28 @@ public:
             CIPAddress from;
             u16 port;
             CSocket *client = s_listener->Accept(&from, &port);
+            uint32_t key;
 
             if (client == nullptr) {
                 CScheduler::Get()->MsSleep(100);
                 continue;
             }
+            key = bbc_net_address_key(from);
             {
                 CString who;
 
                 from.Format(&who);
+                if (bbc_net_blocked(key)) {
+                    log_text(BBC_NOTICE_VIEWER, "remote: refused %s after failed logins",
+                             (const char *)who);
+                    delete client;
+                    continue;
+                }
                 log_text(BBC_NOTICE_VIEWER, "remote: viewer %s connected", (const char *)who);
             }
             delete s_pending;
             s_pending = client;
+            s_pending_key = key;
         }
     }
 };
@@ -240,6 +251,7 @@ public:
         CSocket listener(s_net, IPPROTO_TCP);
         rfb_server_t *rfb, *gate;
         CSocket *next = nullptr;
+        uint32_t next_key = 0;
 
         while (!s_net->IsRunning()) {
             sched->MsSleep(100);
@@ -278,6 +290,7 @@ public:
         for (;;) {
             CSocket *client = next;
             int vetted = client != nullptr;
+            uint32_t key = next_key;
 
             next = nullptr;
             if (client == nullptr) {
@@ -287,9 +300,10 @@ public:
                     continue;
                 }
                 s_pending = nullptr;
+                key = s_pending_key;
             }
             if (s_on) {
-                next = serve(&rfb, &gate, client, vetted);
+                next = serve(&rfb, &gate, client, key, vetted, &next_key);
                 log_text(BBC_NOTICE_VIEWER, "remote: %s", "viewer gone");
             }
             delete client;
@@ -299,7 +313,8 @@ public:
 private:
     /* Drive a waiting viewer through the handshake on the spare server.
      * Returns 1 once it has authenticated, -1 when it is to be dropped. */
-    static int vet(rfb_server_t *gate, CSocket *client, int *closing)
+    static int vet(rfb_server_t *gate, CSocket *client, uint32_t key,
+                   int *closing)
     {
         uint8_t buffer[64];
         const uint8_t *data;
@@ -313,6 +328,9 @@ private:
             }
             if (n > 0 && rfb_server_receive(gate, buffer, (size_t)n) < 0) {
                 *closing = 1;
+                if (rfb_server_auth_failures(gate) != 0u) {
+                    bbc_net_login_failed(key);
+                }
             }
         }
         pending = rfb_server_pending(gate, &data);
@@ -324,7 +342,11 @@ private:
         } else if (*closing) {
             return -1;
         }
-        return !*closing && rfb_server_authenticated(gate) ? 1 : 0;
+        if (!*closing && rfb_server_authenticated(gate)) {
+            bbc_net_login_ok(key);
+            return 1;
+        }
+        return 0;
     }
 
     /* Serve one viewer, or carry on with one that the spare server has
@@ -332,11 +354,14 @@ private:
      * the servers swapped so that *active holds its session. The task yields
      * on every pass, so no step keeps the emulation core for long. */
     static CSocket *serve(rfb_server_t **active, rfb_server_t **spare,
-                          CSocket *client, int vetted)
+                          CSocket *client, uint32_t key, int vetted,
+                          uint32_t *taken_key)
     {
         rfb_server_t *rfb = *active;
         CSocket *waiting = nullptr, *taken = nullptr;
         unsigned waiting_since = 0, waiting_closing = 0;
+        uint32_t waiting_key = 0;
+        int logged_in = vetted;
         CScheduler *sched = CScheduler::Get();
         static uint8_t buffer[RECEIVE_SIZE];
         unsigned seen = s_frame_seq - 1u;
@@ -360,6 +385,7 @@ private:
                 }
                 if (waiting == nullptr) {
                     waiting = s_pending;
+                    waiting_key = s_pending_key;
                     s_pending = nullptr;
                     waiting_since = CTimer::GetClockTicks();
                     waiting_closing = 0;
@@ -372,12 +398,13 @@ private:
             }
             if (waiting != nullptr) {
                 int closing_now = (int)waiting_closing;
-                int state = vet(*spare, waiting, &closing_now);
+                int state = vet(*spare, waiting, waiting_key, &closing_now);
 
                 waiting_closing = (unsigned)closing_now;
                 if (state > 0) {
                     log_text(BBC_NOTICE_VIEWER, "remote: %s", "viewer replaced");
                     taken = waiting;
+                    *taken_key = waiting_key;
                     waiting = nullptr;
                     break;
                 }
@@ -397,6 +424,13 @@ private:
                 }
                 if (n > 0 && rfb_server_receive(rfb, buffer, (size_t)n) < 0) {
                     closing = 1;
+                    if (rfb_server_auth_failures(rfb) != 0u) {
+                        bbc_net_login_failed(key);
+                    }
+                }
+                if (!logged_in && rfb_server_authenticated(rfb)) {
+                    logged_in = 1;
+                    bbc_net_login_ok(key);
                 }
             }
             pending = rfb_server_pending(rfb, &data);

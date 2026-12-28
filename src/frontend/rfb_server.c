@@ -30,6 +30,7 @@ struct rfb_server {
     unsigned width, height, cols, rows;
     char name[NAME_MAX_LEN + 1];
     char password[RFB_PASSWORD_MAX + 1];
+    unsigned auth_failures; /* since the client connected */
     rfb_key_fn key_fn;
     rfb_text_fn text_fn;
     void *context;
@@ -219,6 +220,7 @@ void rfb_server_connect(rfb_server_t *s)
            0x9e3779b9u;
     s->out_len = s->out_pos = 0;
     s->ready = s->closing = 0;
+    s->auth_failures = 0;
     s->hextile = 0;
     s->enc_left = 0;
     s->cut_remaining = 0;
@@ -362,6 +364,7 @@ static int on_auth(rfb_server_t *s)
         set_phase(s, PH_INIT);
         return 0;
     }
+    s->auth_failures++;
     put32(s, 1);
     if (s->minor == 8) {
         put_string(s, "Authentication failed");
@@ -928,4 +931,9 @@ int rfb_server_ready(const rfb_server_t *s)
 int rfb_server_authenticated(const rfb_server_t *s)
 {
     return s->phase >= PH_INIT;
+}
+
+unsigned rfb_server_auth_failures(const rfb_server_t *s)
+{
+    return s->auth_failures;
 }
