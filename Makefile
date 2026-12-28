@@ -1215,7 +1215,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-UNIT_TESTS += audioring tapefile bbcmedia ctlbasic
+UNIT_TESTS += audioring tapefile bbcmedia ctlbasic ctlfiles
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
 TAPE_FILE_TEST_BIN := $(BUILD_DIR)/tape-file-test
 audioring: $(AUDIO_RING_TEST_BIN)
@@ -1231,7 +1231,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile bbcmedia ctlbasic
+.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
 bbcmedia: $(BBC_MEDIA_TEST_BIN)
@@ -1253,3 +1253,11 @@ ctlbasic: $(CTL_BASIC_TEST_BIN)
 $(CTL_BASIC_TEST_BIN): test/frontend/ctl_basic_test.c test/support/ctl_talk.h $(CTL_CMD_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_basic_test.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)
+
+CTL_FILES_TEST_BIN := $(BUILD_DIR)/ctl-files-test
+ctlfiles: $(CTL_FILES_TEST_BIN)
+	$(CTL_FILES_TEST_BIN)
+
+$(CTL_FILES_TEST_BIN): test/frontend/ctl_files_test.c test/support/ctl_talk.h $(CTL_CMD_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_files_test.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)
