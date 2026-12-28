@@ -49,8 +49,8 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(make(device="", to_image=True).problem("card"), "")
 
     def test_positions(self) -> None:
-        self.assertEqual(flow.Flow.position("machine"), "Step 1 of 7")
-        self.assertEqual(flow.Flow.position(flow.SUMMARY), "Step 7 of 7")
+        self.assertEqual(flow.Flow.position("machine"), "Step 1 of 8")
+        self.assertEqual(flow.Flow.position(flow.SUMMARY), "Step 8 of 8")
         self.assertEqual(flow.Flow.position(flow.WORKING), "")
 
     def test_summary_hides_secrets_and_names_the_disk(self) -> None:
@@ -60,6 +60,26 @@ class FlowTests(unittest.TestCase):
         self.assertIn("Wi-Fi Home, country GB", text)
         self.assertNotIn("secret", text)
         self.assertNotIn("hunter22", text)
+
+    def test_summary_describes_the_control_port_without_its_password(self) -> None:
+        s = Settings(machine="modelb", to_image=True)
+        self.assertEqual(dict(flow.summary(s, None))["Control port"], "off")
+        s.control, s.control_password = True, "hunter2hunter2"
+        s.control_firmware, s.control_evict = True, 60
+        rows = flow.summary(s, None)
+        self.assertEqual(
+            dict(rows)["Control port"],
+            "on, password set, firmware commands allowed, "
+            "quiet connections dropped after 60 s")
+        self.assertNotIn("hunter2", " ".join(f"{a} {b}" for a, b in rows))
+
+    def test_control_problems_stop_only_the_control_page(self) -> None:
+        f = make(control=True, control_password="short")
+        self.assertNotEqual(f.problem("control"), "")
+        self.assertEqual(f.problem("remote"), "")
+        self.assertEqual(f.first_invalid(), "control")
+        self.assertEqual(make(control=True, control_password="longenough",
+                              control_evict=4).first_invalid(), "control")
 
     def test_summary_names_the_status_bar(self) -> None:
         s = Settings(machine="modelb", to_image=True)

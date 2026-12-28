@@ -11,7 +11,7 @@ from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings, problems
 
 # Pages the user fills in, in order. The summary, the working page and the
 # done page follow them.
-SETUP = ("machine", "remote", "parts", "network", "contents", "card")
+SETUP = ("machine", "remote", "control", "parts", "network", "contents", "card")
 SUMMARY = "summary"
 WORKING = "working"
 DONE = "done"
@@ -20,6 +20,7 @@ ORDER = (*SETUP, SUMMARY, WORKING, DONE)
 TITLES = {
     "machine": "Machine",
     "remote": "Remote display",
+    "control": "Control port",
     "parts": "Optional parts",
     "network": "Network",
     "contents": "ROMs and discs",
@@ -33,6 +34,7 @@ TITLES = {
 OWNS = {
     "machine": ("machine", "fan"),
     "remote": ("password", "hostname"),
+    "control": ("control_password", "control_evict"),
     "parts": (),
     "network": ("wifi",),
     "contents": ("rom_tree", "mmb", "boot_disc", "built"),
@@ -69,7 +71,7 @@ class Flow:
 
     @staticmethod
     def position(step: str) -> str:
-        """"Step 2 of 6" for the setup pages and the summary."""
+        """"Step 2 of 7" for the setup pages and the summary."""
         steps = (*SETUP, SUMMARY)
         if step not in steps:
             return ""
@@ -89,6 +91,14 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
                      f"password {'set' if s.password else 'not set'}"))
     else:
         rows.append(("Remote display", "off"))
+    if s.control:
+        text = "on, password set"
+        if s.control_firmware:
+            text += ", firmware commands allowed"
+        text += f", quiet connections dropped after {s.control_evict} s"
+        rows.append(("Control port", text))
+    else:
+        rows.append(("Control port", "off"))
     if s.wifi_wanted:
         rows.append(("Network", f"Wi-Fi {s.ssid}, country {s.country}"))
     else:

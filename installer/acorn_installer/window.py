@@ -75,6 +75,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.pages: dict[str, Gtk.Widget] = {
             "machine": steps.MachinePage(self.settings, self._changed, machines),
             "remote": steps.RemotePage(self.settings, self._changed),
+            "control": steps.ControlPage(self.settings, self._changed),
             "parts": steps.PartsPage(self.settings, self._changed),
             "network": steps.NetworkPage(self.settings, self._changed),
             "contents": steps.ContentsPage(self.settings, self._changed, choosers,

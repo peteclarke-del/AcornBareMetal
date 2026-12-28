@@ -72,6 +72,34 @@ class RemoteTests(Base):
                          ("pw", "beeb"))
 
 
+class ControlTests(Base):
+    def test_rows_show_only_when_on(self) -> None:
+        page = steps.ControlPage(self.settings, self.changed)
+        for row in (page.password_row, page.firmware_row, page.evict_row):
+            self.assertFalse(row.get_visible())
+        page.control_row.set_active(True)
+        self.assertTrue(self.settings.control)
+        for row in (page.password_row, page.firmware_row, page.evict_row):
+            self.assertTrue(row.get_visible())
+
+    def test_widgets_write_the_settings(self) -> None:
+        page = steps.ControlPage(self.settings, self.changed)
+        page.control_row.set_active(True)
+        page.password_row.set_text("longenough")
+        page.firmware_row.set_active(True)
+        page.evict_row.set_value(90)
+        s = self.settings
+        self.assertEqual((s.control_password, s.control_firmware, s.control_evict),
+                         ("longenough", True, 90))
+
+    def test_widgets_show_the_settings(self) -> None:
+        self.settings.control_evict = 120
+        page = steps.ControlPage(self.settings, self.changed)
+        self.assertEqual(page.evict_row.get_value(), 120)
+        self.assertEqual(page.evict_row.get_adjustment().get_lower(), 5)
+        self.assertEqual(page.evict_row.get_adjustment().get_upper(), 3600)
+
+
 class PartsTests(Base):
     ROWS = [
         parts.PartRow("mastersd-rom", "MasterSD ROM", "the SD card",

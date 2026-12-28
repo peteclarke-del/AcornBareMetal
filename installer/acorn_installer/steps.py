@@ -20,7 +20,8 @@ from gi.repository import Adw, Gtk  # noqa: E402
 from . import parts  # noqa: E402
 from .devices import Disk, offered, refused  # noqa: E402
 from .parts import PartRow  # noqa: E402
-from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings  # noqa: E402
+from .settings import (CONTROL_EVICT_DEFAULT, CONTROL_EVICT_RANGE, MACHINE_NAMES,
+                       STATUS_BAR_NAMES, Settings)  # noqa: E402
 
 NO_MACHINE = (
     "No machine has its ROMs. Put the ROM files in the roms folder of the "
@@ -209,6 +210,57 @@ class RemotePage(StepPage):
         on = self.settings.remote
         self.password_row.set_visible(on)
         self.hostname_row.set_visible(on)
+
+
+class ControlPage(StepPage):
+    title_text = "Control port"
+    intro = ("Let another computer run and debug the Pi over the network. "
+             "Off unless you need it.")
+
+    def build(self) -> None:
+        group = Adw.PreferencesGroup()
+        self.control_row = Adw.SwitchRow(title="Control port")
+        self.password_row = Adw.PasswordEntryRow(
+            title="Password, 8 to 32 characters")
+        self.firmware_row = Adw.SwitchRow(
+            title="Allow firmware commands",
+            subtitle="Replaces kernels and boot files. For development cards only.")
+        self.evict_row = Adw.SpinRow(
+            title="Drop a quiet connection after (seconds) when the port is full",
+            adjustment=Gtk.Adjustment(value=CONTROL_EVICT_DEFAULT,
+                                      lower=CONTROL_EVICT_RANGE[0],
+                                      upper=CONTROL_EVICT_RANGE[1],
+                                      step_increment=1, page_increment=10))
+        self.control_row.connect("notify::active", self.changed)
+        self.password_row.connect("changed", self.changed)
+        self.firmware_row.connect("notify::active", self.changed)
+        self.evict_row.connect("notify::value", self.changed)
+        for row in (self.control_row, self.password_row, self.firmware_row,
+                    self.evict_row):
+            group.add(row)
+        self.add(group)
+
+    def sync_from_settings(self) -> None:
+        was, self._loading = self._loading, True
+        s = self.settings
+        self.control_row.set_active(s.control)
+        self.password_row.set_text(s.control_password)
+        self.firmware_row.set_active(s.control_firmware)
+        self.evict_row.set_value(s.control_evict)
+        self._loading = was
+        self.refresh()
+
+    def read_widgets(self) -> None:
+        s = self.settings
+        s.control = self.control_row.get_active()
+        s.control_password = self.password_row.get_text()
+        s.control_firmware = self.firmware_row.get_active()
+        s.control_evict = int(self.evict_row.get_value())
+
+    def refresh(self) -> None:
+        on = self.settings.control
+        for row in (self.password_row, self.firmware_row, self.evict_row):
+            row.set_visible(on)
 
 
 class PartsPage(StepPage):
