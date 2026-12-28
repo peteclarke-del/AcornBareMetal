@@ -9,6 +9,7 @@ void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps)
     s->build = "host";
     s->caps = caps;
     s->machine_name = "none";
+    s->clock = &s->clock_own;
 }
 
 void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
@@ -319,9 +320,23 @@ static int op_rtc_set(void *user, const unsigned f[6])
 {
     ctl_session_t *s = user;
 
-    return s->machine != NULL && acorn_machine_rtc_set(s->machine, f) == 0
-               ? 0
-               : CTL_E_UNSUPPORTED;
+    if (s->machine == NULL || acorn_machine_rtc_set(s->machine, f) != 0)
+    {
+        return CTL_E_UNSUPPORTED;
+    }
+    if (s->board_clock != NULL)
+    {
+        s->board_clock(s->board_ctx, f);
+    }
+    bbc_clock_note(s->clock, BBC_CLOCK_HAND);
+    return 0;
+}
+
+static const char *op_clock_source(void *user)
+{
+    ctl_session_t *s = user;
+
+    return bbc_clock_source_name(bbc_clock_source(s->clock));
 }
 
 static acorn_debug_t *op_debug(void *user)
@@ -342,6 +357,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->joy = op_joy;
     ops->rtc_get = op_rtc_get;
     ops->rtc_set = op_rtc_set;
+    ops->clock_source = op_clock_source;
     ops->type_text = op_type_text;
     ops->keys_pending = op_keys_pending;
     ops->hw_state = op_hw_state;

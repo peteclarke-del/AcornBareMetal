@@ -216,6 +216,7 @@ static int op_describe(void *user, ctl_describe_emit_t emit, void *ctx)
         emit(ctx, key, drives[i].data != NULL && drives[i].protect ? "1" : "0");
     }
     emit(ctx, "tape", tape_path);
+    emit(ctx, "clock_source", bbc_clock_source_name(bbc_clock_source(s->clock)));
     return 0;
 }
 

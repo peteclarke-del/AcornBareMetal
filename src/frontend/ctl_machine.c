@@ -480,7 +480,8 @@ static int parse_fields(const char *text, char sep, unsigned *out, int n)
     return *text == '\0' ? 0 : -1;
 }
 
-/* rtc, or rtc set YYYY-MM-DD HH:MM:SS. */
+/* rtc, or rtc set YYYY-MM-DD HH:MM:SS. The reply names where the clock came
+ * from. */
 static int cmd_rtc(ctl_proto_t *p, int argc, char **argv)
 {
     unsigned f[6];
@@ -504,9 +505,18 @@ static int cmd_rtc(ctl_proto_t *p, int argc, char **argv)
     }
     err = p->ops->rtc_get == NULL ? CTL_E_NO_MACHINE
                                   : p->ops->rtc_get(p->user, f);
-    return err != 0 ? ctl_reply_err(p, err, "no clock")
-                    : ctl_reply(p, "ok date=%04u-%02u-%02u time=%02u:%02u:%02u",
-                                f[0], f[1], f[2], f[3], f[4], f[5]);
+    if (err != 0)
+    {
+        return ctl_reply_err(p, err, "no clock");
+    }
+    if (p->ops->clock_source != NULL)
+    {
+        return ctl_reply(p, "ok date=%04u-%02u-%02u time=%02u:%02u:%02u source=%s",
+                         f[0], f[1], f[2], f[3], f[4], f[5],
+                         p->ops->clock_source(p->user));
+    }
+    return ctl_reply(p, "ok date=%04u-%02u-%02u time=%02u:%02u:%02u", f[0], f[1],
+                     f[2], f[3], f[4], f[5]);
 }
 
 static int cmd_key(ctl_proto_t *p, int argc, char **argv)

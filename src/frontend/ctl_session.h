@@ -7,6 +7,7 @@
  * run. The machine can be swapped (or absent) between fields. */
 
 #include "acorn_machine.h"
+#include "bbc_clock.h"
 #include "ctl_proto.h"
 
 typedef struct
@@ -25,6 +26,14 @@ typedef struct
     /* Sticks a client drives, by port, and whether it does. */
     joy_stick_t joy[2];
     int joy_driven[2];
+    /* Where the clock came from. The platform may point clock at the state
+     * the network task writes; init points it at clock_own. */
+    bbc_clock_state_t clock_own;
+    bbc_clock_state_t *clock;
+    /* Called with the fields of a clock set by hand, to set the board clock
+     * too. NULL where there is none. */
+    void (*board_clock)(void *ctx, const unsigned f[6]);
+    void *board_ctx;
 } ctl_session_t;
 
 /* The stick a client drives a port with: 1 and the stick, or 0 when none

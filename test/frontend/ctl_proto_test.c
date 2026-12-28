@@ -118,6 +118,13 @@ static int m_key(void *user, const char *name, int down)
 }
 
 static unsigned rtc_time[6] = {2000, 1, 1, 0, 0, 0};
+static const char *rtc_source = "default";
+
+static const char *m_clock_source(void *user)
+{
+    (void)user;
+    return rtc_source;
+}
 
 static int m_rtc_get(void *user, unsigned f[6])
 {
@@ -134,6 +141,7 @@ static int m_rtc_set(void *user, const unsigned f[6])
         return CTL_E_UNSUPPORTED;
     }
     memcpy(rtc_time, f, sizeof rtc_time);
+    rtc_source = "hand";
     return 0;
 }
 
@@ -381,6 +389,7 @@ static const ctl_ops_t ops = {.media = &media_ops,
                               .joy = m_joy,
                               .rtc_get = m_rtc_get,
                               .rtc_set = m_rtc_set,
+                              .clock_source = m_clock_source,
                               .watch_set = m_watch_set,
                               .watched = m_watched,
                               .shot = m_shot};
@@ -921,8 +930,13 @@ static void test_elkulator(void)
     CHECK(strncmp(talk(&p, "joy 1 0 0 4\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "joy 1 0 0\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "rtc\n"),
-                 "ok date=2000-01-01 time=00:00:00\n") == 0);
+                 "ok date=2000-01-01 time=00:00:00 source=default\n") == 0);
     CHECK(strcmp(talk(&p, "rtc set 2024-12-31 23:59:58\n"), "ok\n") == 0);
+    CHECK(strcmp(talk(&p, "rtc\n"),
+                 "ok date=2024-12-31 time=23:59:58 source=hand\n") == 0);
+    rtc_source = "network";
+    CHECK(strstr(talk(&p, "rtc\n"), " source=network\n") != NULL);
+    rtc_source = "hand";
     CHECK(rtc_time[0] == 2024 && rtc_time[1] == 12 && rtc_time[2] == 31 &&
           rtc_time[3] == 23 && rtc_time[4] == 59 && rtc_time[5] == 58);
     CHECK(strncmp(talk(&p, "rtc set 1999-01-01 00:00:00\n"), "err 13", 6) == 0);

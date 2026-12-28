@@ -36,4 +36,58 @@ int bbc_clock_offset_minutes(const bbc_clock_tz_t *tz, uint64_t utc);
 /* Local time as seconds since 1970 (UTC seconds plus the offset). */
 uint64_t bbc_clock_local(uint64_t utc, const bbc_clock_tz_t *tz);
 
+/* Where the board clock came from. The state is read by the control port and
+ * the menu and written by the network task, so the fields are accessed
+ * atomically. Header only, so every build that reads it needs no extra file. */
+typedef enum
+{
+    BBC_CLOCK_DEFAULT, /* nothing has set it */
+    BBC_CLOCK_HAND,    /* set by hand, from the control port */
+    BBC_CLOCK_NETWORK  /* set by SNTP */
+} bbc_clock_source_t;
+
+typedef struct
+{
+    int source;
+    int pending; /* the network time has arrived and the machine clock is not corrected yet */
+} bbc_clock_state_t;
+
+static inline bbc_clock_source_t bbc_clock_source(const bbc_clock_state_t *c)
+{
+    return (bbc_clock_source_t)__atomic_load_n(&c->source, __ATOMIC_RELAXED);
+}
+
+/* Record a new source. A hand setting cancels a correction not yet applied. */
+static inline void bbc_clock_note(bbc_clock_state_t *c, bbc_clock_source_t src)
+{
+    if (src == BBC_CLOCK_HAND)
+        __atomic_store_n(&c->pending, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&c->source, (int)src, __ATOMIC_RELEASE);
+}
+
+static inline void bbc_clock_mark_pending(bbc_clock_state_t *c)
+{
+    __atomic_store_n(&c->pending, 1, __ATOMIC_RELEASE);
+}
+
+/* 1 once after bbc_clock_mark_pending, else 0. */
+static inline int bbc_clock_take_pending(bbc_clock_state_t *c)
+{
+    if (!__atomic_load_n(&c->pending, __ATOMIC_RELAXED))
+        return 0;
+    return __atomic_exchange_n(&c->pending, 0, __ATOMIC_ACQUIRE);
+}
+
+/* The word used by the control port: "default", "hand" or "network". */
+static inline const char *bbc_clock_source_name(bbc_clock_source_t s)
+{
+    return s == BBC_CLOCK_NETWORK ? "network" : s == BBC_CLOCK_HAND ? "hand" : "default";
+}
+
+/* The words used by the menu. */
+static inline const char *bbc_clock_source_text(bbc_clock_source_t s)
+{
+    return s == BBC_CLOCK_NETWORK ? "network" : s == BBC_CLOCK_HAND ? "set by hand" : "default";
+}
+
 #endif

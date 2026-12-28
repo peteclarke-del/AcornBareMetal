@@ -261,6 +261,9 @@ typedef struct ctl_ops
      * machine without one. */
     int (*rtc_get)(void *user, unsigned f[6]);
     int (*rtc_set)(void *user, const unsigned f[6]);
+    /* Where the clock came from: "network", "hand" or "default". NULL: not
+     * reported. */
+    const char *(*clock_source)(void *user);
     /* The Elkulator watch: replace every watch with one over addr, len bytes;
      * rom counts only writes made by code at &8000 and above. */
     int (*watch_set)(void *user, uint16_t addr, uint16_t len, int rom);
