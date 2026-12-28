@@ -162,7 +162,9 @@ or balenaEtcher.
 
 `installer/acorn-pi-installer` (or `make installer`) is a small GTK 4 window
 for the same job, one question at a time: the machine that starts at boot
-(only machines whose ROMs are present), the remote display, the optional
+(only machines whose ROMs are present), the remote display, the control port
+(off unless wanted: password, firmware commands, and how long a quiet connection
+is kept when the port is full), the optional
 parts, the network (Ethernet or Wi-Fi), the ROMs, the MMB disc collection and an optional boot disc
 (`--boot-disc`; not remembered between runs), and the card. A summary
 follows, then the build with its log and the result. Back and Next are on every

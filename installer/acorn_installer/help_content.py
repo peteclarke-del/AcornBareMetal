@@ -24,12 +24,12 @@ HELP_TOPICS = (
     HelpTopic(
         "overview",
         "Making a card",
-        "Seven short pages, then the card is built and written.",
+        "Eight short pages, then the card is built and written.",
         "installer-machine.png",
         (
             HelpSection("The pages", (
                 "Each page asks about one thing: the machine, the remote "
-                "display, the optional parts, the network, the ROMs and "
+                "display, the control port, the optional parts, the network, the ROMs and "
                 "discs, and the card. "
                 "The summary shows everything chosen. Back changes an "
                 "answer; Next is off until the page is valid and says why.",
@@ -65,6 +65,31 @@ HELP_TOPICS = (
                 "give the network name, the passphrase and a two-letter "
                 "country code. The network must be WPA2-PSK. The passphrase "
                 "is stored hashed on the card.",
+            )),
+        ),
+    ),
+    HelpTopic(
+        "control",
+        "Control port",
+        "Let another computer run and debug the Pi.",
+        "installer-network.png",
+        (
+            HelpSection("Control port", (
+                "Off by default. When on, a computer on the network can "
+                "load programs and read the machine, after logging in with "
+                "the password, which is 8 to 32 printable characters with "
+                "no spaces. The password is kept in a private file while the "
+                "card is built and is not shown in the summary.",
+            )),
+            HelpSection("Firmware commands", (
+                "Off by default. Allowing them lets a logged-in computer "
+                "replace the kernels and boot files on the card. Use it for "
+                "development cards only.",
+            )),
+            HelpSection("Quiet connections", (
+                "Only a few connections fit at once. When the port is full, "
+                "a connection that has been quiet for this many seconds "
+                "(5 to 3600, default 30) is dropped to let a new one in.",
             )),
         ),
     ),

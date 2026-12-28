@@ -10,6 +10,7 @@ write itself is the command line's, so the two refuse the same things.
 | --- | --- |
 | Machine | The machine that starts at boot, only those with their boot ROM; and the status bar (Off, On, Only on activity), passed as `--status-bar` only when it is not Off |
 | Remote display | VNC on or off, then the password and host name |
+| Control port | Off, or the control password (8 to 32 characters), whether firmware commands are allowed (`--control-firmware`) and the eviction time in seconds, 5 to 3600 (`--control-evict-seconds`, passed only when not 30) |
 | Optional parts | Which parts that cannot be shipped to add: the MasterSD ROM; see below |
 | Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on) |
 | ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels |
@@ -42,7 +43,7 @@ visible folders in your home, so with it set `TMPDIR` to one.
 
 `flow.py` holds the page order and which settings problems belong to which
 page, so Next is allowed exactly when `make_card.check_settings` and the other
-checks in `settings.problems` accept that page. `steps.py` has the six
+checks in `settings.problems` accept that page. `steps.py` has the seven
 question pages, `run_pages.py` the summary, progress and result, and
 `window.py` the navigation.
 
@@ -54,8 +55,9 @@ password prompt; once the helper reports that it is writing it is refused.
 The image is built in a private cache folder and removed when the run ends or
 the window closes. The helper is told the size and model that were confirmed,
 and refuses a different disk that has taken the same name. The Wi-Fi
-passphrase and the remote password go to the build in private files
-(`--wifi-pass-file`, `--remote-password-file`), never on a command line.
+passphrase, the remote password and the control password go to the build in
+private files (`--wifi-pass-file`, `--remote-password-file`,
+`--control-password-file`), never on a command line.
 
 `--progress-json` adds one JSON object per line to the normal output:
 `{"type": "step", "value": "kernel pi4"}` and `{"type": "fraction", "value":
