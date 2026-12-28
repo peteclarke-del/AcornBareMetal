@@ -67,8 +67,9 @@ DISC = "DISCS/BLANK.SSD"
 
 # Rows of the main menu, counted from Resume, so a path is a number of Down
 # presses and then Enter.
-MAIN = {"keyboard": 1, "machine": 2, "drives": 3, "roms": 4, "expansions": 5,
-        "reset": 6, "speed": 7, "display": 8, "joysticks": 9, "settings": 10}
+MAIN = {"keyboard": 1, "machine": 2, "drives": 3, "roms": 4, "upgrades": 5,
+        "expansions": 6, "reset": 7, "speed": 8, "display": 9, "joysticks": 10,
+        "settings": 11}
 MMB = "TEST.MMB"
 
 # The Model B ROM set with MMFS in slot 13, below DFS, so that DFS stays the

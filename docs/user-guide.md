@@ -353,7 +353,8 @@ menu switches between them.
   the machine off and on, turns the frame
   rate counter and the remote display on and off, and saves the settings to
   `config/acorn.ini`. These sit on pages under the main menu: Machine, Disc
-  drives, ROMs and RAM, Expansions, Reset, Speed, Display and remote, Joysticks, and Settings
+  drives, Memory and ROMs, Internal upgrades (not on the Master 128), Expansions, Reset,
+  Speed, Display and remote, Joysticks, and Settings
   management, which saves the settings, loads the saved ones again, or
   restores the defaults on a second Enter and keeps the network settings. Save
   shows "Saving" while the card takes the file, then "Saved" or the reason it
@@ -372,7 +373,7 @@ menu switches between them.
   holds the machine still while it is down: a short press resets it on
   release (SHIFT+BREAK and CTRL+BREAK work), a two second hold resets
   nothing. Pause is BREAK too. Errors and notices
-  appear in a framed box that any key dismisses. Under ROMs and RAM the menu
+  appear in a framed box that any key dismisses. Under Memory and ROMs the menu
   scans the card (the `roms` folder, or the one `rom_folder` names in
   `config/acorn.ini`, and the folders below it, the card's root
   and the folders of the configured ROMs) and lists the system, character and
@@ -404,7 +405,7 @@ menu switches between them.
   left out with a note. The Watford 32K RAM card, Aries B20, Memex B20 and
   Raven-20 replace the Model B's RAM from &3000 (the Watford card can swap
   all 32K) when the program writes their switch address; the screen keeps
-  reading the motherboard RAM. The Main RAM page of the Model B and B+
+  reading the motherboard RAM. The Internal upgrades page of the Model B and B+
   lists the fitted boards, adds only boards that fit with the others
   already there, and sets a write-protect link or removes one. Battery-backed
   banks are read from `nvram/<model>-<banks>.bin` on the card when the machine
@@ -576,6 +577,16 @@ The Expansions page of the menu holds the second processor and the 1 MHz bus
 devices. On the Electron it also holds the Plus 1, Plus 3, AP5 and the other
 boards on the edge connector. Choices are made on the page and applied with
 Reset, "Apply and reset".
+
+### Where things are in the menu
+
+Each page holds one kind of thing and each setting is on one page. Internal
+upgrades holds what is inside the case: the Model B and B+'s RAM boards, and
+the Electron's turbo board (Slogger Master RAM Board or OSTC, one at a time)
+and the 2 MHz option. Expansions holds what plugs in from outside: on the
+Electron the edge devices (Plus 1, Plus 3, AP5, First Byte, ElkSD64 and
+ElkSD128), the Plus 1's cartridges and the Tube and 1 MHz bus devices; on the
+Master 128 the cartridge slots, the Tube and the 1 MHz bus.
 
 ### What fits with what
 

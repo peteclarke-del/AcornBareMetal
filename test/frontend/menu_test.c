@@ -882,7 +882,7 @@ static void test_board_info(void)
     bbc_menu_set_board_info(&menu, "Board  Raspberry Pi 4 Model B  4096 MB");
     CHECK(screen_has("Board  Raspberry Pi 4 Model B  4096 MB"));
     /* It is only on the main page, and stays when the menu opens again. */
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     CHECK(!screen_has("Board  Raspberry"));
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE);
     CHECK(screen_has("Board  Raspberry Pi 4 Model B"));
@@ -1166,8 +1166,8 @@ static void test_machine_and_roms(void)
     press(BBC_MENU_KEY_BACK, 1);
 
     /* The Master's ROMs: slots 9 to 15 are the system's until changed. */
-    choose("ROMs and RAM");
-    CHECK(screen_has("BBC Model B - ROMs and RAM *"));
+    choose("Memory and ROMs");
+    CHECK(screen_has("BBC Model B - memory and ROMs *"));
     CHECK(selected("System ROM") && has_row("System ROM", "MOS320.ROM"));
     choose("Sideways ROMs/RAM");
     CHECK(screen_has("sideways ROMs and RAM"));
@@ -1216,7 +1216,7 @@ static void test_machine_and_roms(void)
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(selected("Sideways ROMs/RAM"));
     press(BBC_MENU_KEY_BACK, 1);
-    CHECK(selected("ROMs and RAM"));
+    CHECK(selected("Memory and ROMs"));
 
     choose("Reset");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_APPLY);
@@ -1239,7 +1239,7 @@ static void test_rom_pickers(void)
     const bbc_config_model_t *m;
 
     open_menu();
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     /* Only the operating system of a Model B is offered, ticked as in use;
      * the Master's and the Electron's are the same size but not for it. */
     CHECK(selected("System ROM") && has_row("System ROM", "OS12.ROM"));
@@ -1397,13 +1397,16 @@ static void test_electron_expansions(void)
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
-    CHECK(go_nth("None", 3));
+    CHECK(go_nth("None", 2));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->jim_ram_mb == 0u);
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == ELK_EXP_PLUS1);
-    /* The turbo boards are radios under a heading. */
+    /* The turbo boards are radios under a heading, on their own page. */
+    CHECK(!screen_has("Turbo board") && !screen_has("Unrestricted"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Internal upgrades");
     CHECK(screen_has("Turbo board") && ticked("None"));
     choose("Slogger RAM board, 64K");
     CHECK(ticked("Slogger RAM board, 64K") && !ticked("None"));
@@ -1414,10 +1417,13 @@ static void test_electron_expansions(void)
     choose("Unrestricted 2 MHz");
     CHECK(has_row("Unrestricted", "(not real hardware)") && ticked("Unrestricted"));
     CHECK(m->unrestricted == 1);
-    /* Tick marks and headings: a heading is skipped by the cursor. */
-    go("None");
-    press(BBC_MENU_KEY_UP, 1);
-    CHECK(selected("First Byte joystick") && !selected("Turbo board"));
+    /* Nothing from the edge connector is on it. */
+    CHECK(!screen_has("Plus 1") && !screen_has("ElkSD"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    /* A heading is skipped by the cursor. */
+    go("First Byte joystick");
+    CHECK(selected("First Byte joystick"));
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(ticked("First Byte joystick") &&
           (m->expansions & ELK_EXP_FIRSTBYTE) != 0u);
@@ -1465,9 +1471,9 @@ static void test_electron_slots(void)
     go("Acorn Electron");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     /* The Electron has no character ROM. */
-    CHECK(has_row("Character ROM", "(not used)"));
+    CHECK(!screen_has("Character ROM"));
     choose("Sideways ROMs/RAM");
     m = &menu.edit.model[BBC_MODEL_ELECTRON];
     CHECK(has_row("Slot 12", "Plus 1"));
@@ -1501,7 +1507,7 @@ static void test_insert_rom(void)
 
     open_menu();
     m = &menu.edit.model[BBC_MODEL_B];
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     CHECK(selected("Insert a ROM"));
     press(BBC_MENU_KEY_ENTER, 1);
@@ -1546,7 +1552,7 @@ static void test_insert_rom(void)
     go("Acorn Electron");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_ENTER, 1);
@@ -1566,7 +1572,7 @@ static void test_slot_image_rules(void)
     bbc_romscan_entry_t *dfs = NULL;
 
     open_menu();
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     press(BBC_MENU_KEY_BACK, 1);
     for (int i = 0; menu.scan != NULL && i < menu.scan->count; i++) {
         bbc_romscan_entry_t *e = &menu.scan->entry[i];
@@ -1584,7 +1590,7 @@ static void test_slot_image_rules(void)
     menu.edit.machine = BBC_MODEL_BPLUS;
     strcpy(menu.edit.model[BBC_MODEL_BPLUS].system_rom, os->path);
     os->info.size = 0x8000u;
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     CHECK(has_row("Slot 15", "(BASIC is in the system ROM)"));
     go("Insert a ROM");
@@ -1595,7 +1601,7 @@ static void test_slot_image_rules(void)
 
     /* A 32 KB cartridge image goes only in the lower slot of a pair. */
     open_menu();
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     go("Insert a ROM");
     press(BBC_MENU_KEY_ENTER, 1);
@@ -1615,7 +1621,7 @@ static void test_compatibility(void)
 
     open_menu();
     m = &menu.edit.model[BBC_MODEL_B];
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     press(BBC_MENU_KEY_ENTER, 1);
     /* A Model B is offered the shared ROMs, not the Electron's. */
@@ -1648,7 +1654,7 @@ static void test_compatibility(void)
     go("Acorn Electron");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(has_row("View 2.26", "VIEW.ROM") && has_row("Plus 3", "PLUS3.ROM"));
@@ -1696,7 +1702,7 @@ static void test_incompatible_configured(void)
     go("BBC Master 128");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     CHECK(has_row("System ROM", "OS12.ROM (not for Master 128)"));
     press(BBC_MENU_KEY_BACK, 1);
     choose("Reset");
@@ -1817,7 +1823,7 @@ static void test_busy(void)
 {
     open_menu();
     bbc_menu_set_busy(&menu, note_busy, NULL);
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     choose("Insert a ROM");
     CHECK(busy_calls >= 1);
@@ -1837,7 +1843,7 @@ static void test_rom_index(void)
     /* With no index, the scan reads the ROMs and asks for one to be written. */
     open_menu();
     image_reads = 0;
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     choose("Insert a ROM");
     first = image_reads;
@@ -1852,7 +1858,7 @@ static void test_rom_index(void)
     index_size = len;
     open_menu();
     image_reads = 0;
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Sideways ROMs/RAM");
     choose("Insert a ROM");
     CHECK(image_reads < first);
@@ -1916,7 +1922,7 @@ static void test_joysticks(void)
 static void test_every_page_keys(void)
 {
     static const char *const k_pages[] = {
-        "Machine", "Disc drives", "ROMs and RAM", "Reset",
+        "Machine", "Disc drives", "Memory and ROMs", "Reset",
         "Speed", "Display and remote", "Joysticks", "Settings management"};
 
     for (size_t i = 0; i < sizeof(k_pages) / sizeof(k_pages[0]); i++) {
@@ -2101,23 +2107,25 @@ static void test_navigation(void)
     open_menu();
     /* Letters jump to the next row that starts with one. */
     press('r', 1);
-    CHECK(selected("ROMs and RAM"));
-    press('r', 1);
     CHECK(selected("Reset"));
     press('r', 1);
     CHECK(selected("Resume"));
     press('r', 1);
-    CHECK(selected("ROMs and RAM"));
+    CHECK(selected("Reset"));
+    press('m', 1);
+    CHECK(selected("Machine"));
+    press('m', 1);
+    CHECK(selected("Memory and ROMs"));
     /* Esc and Back go up one page, and close the menu from the main one. */
     press(BBC_MENU_KEY_ENTER, 1);
-    CHECK(screen_has("BBC Model B - ROMs and RAM") && menu.depth == 1);
+    CHECK(screen_has("BBC Model B - memory and ROMs") && menu.depth == 1);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(menu.depth == 2 && screen_has("system ROM"));
     CHECK(press(BBC_MENU_KEY_ESC, 1) == BBC_MENU_NONE && menu.depth == 1);
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_NONE && menu.depth == 0);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(press(BBC_MENU_KEY_LEFT, 1) == BBC_MENU_NONE && menu.depth == 0);
-    CHECK(selected("ROMs and RAM"));
+    CHECK(selected("Memory and ROMs"));
     CHECK(press(BBC_MENU_KEY_BACK, 1) == BBC_MENU_RESUME);
     /* Right enters a submenu as Enter does. */
     press(BBC_MENU_KEY_RIGHT, 1);
@@ -2188,7 +2196,7 @@ static void test_describe(void)
 static void test_main_ram(void)
 {
     open_menu();
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Main RAM");
     CHECK(screen_has("Acorn BBC Model B - main RAM"));
     CHECK(!ticked("16K") && ticked("32K"));
@@ -2198,9 +2206,9 @@ static void test_main_ram(void)
     go("32K");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(!ticked("16K") && ticked("32K"));
+    press(BBC_MENU_KEY_BACK, 1);
     CHECK(has_row("Sideways ROMs/RAM", "0 x 16K"));
     CHECK(!screen_has("Turbo board"));
-
     choose("Sideways ROMs/RAM");
     CHECK(screen_has("sideways ROMs and RAM"));
     press(BBC_MENU_KEY_BACK, 1);
@@ -2211,9 +2219,9 @@ static void test_main_ram(void)
     go("BBC Master 128");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
-    choose("Main RAM");
-    CHECK(ticked("128K, with shadow RAM"));
+    choose("Memory and ROMs");
+    /* One size, so no page to choose it on. */
+    CHECK(!screen_has("Main RAM"));
     CHECK(has_row("Sideways ROMs/RAM", "4 x 16K"));
 
     /* The B+ can be 64K or the B+128. */
@@ -2222,47 +2230,43 @@ static void test_main_ram(void)
     go("BBC B+ 64K");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Main RAM");
     CHECK(ticked("64K") && !ticked("128K, B+128"));
     go("128K, B+128");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(!ticked("64K") && ticked("128K, B+128"));
 
-    /* The Electron: 32K, and the turbo board with what it does. */
+    /* The Electron: no size to choose and no character ROM; the turbo board
+     * is an internal upgrade, with what it does. */
     open_menu();
     choose("Machine");
     go("Acorn Electron");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
-    choose("Main RAM");
-    CHECK(ticked("32K"));
-    go("Turbo board");
-    CHECK(has_row("Turbo board", "None"));
+    choose("Memory and ROMs");
+    CHECK(!screen_has("Main RAM") && !screen_has("Character ROM"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Internal upgrades");
+    CHECK(screen_has("Turbo board") && ticked("None"));
     CHECK(screen_has("Plain Electron, 1 MHz"));
-    choose("Turbo board");
-    CHECK(screen_has("expansions"));
     go("Slogger RAM board, turbo");
     press(BBC_MENU_KEY_ENTER, 1);
-    press(BBC_MENU_KEY_BACK, 1);
-    go("Turbo board");
-    CHECK(has_row("Turbo board", "Slogger RAM board, turbo"));
     CHECK(screen_has("RAM &0000-&2FFF, 2 MHz"));
+    CHECK(!screen_has("Ramtop"));
 }
 
 static void test_ram_boards(void)
 {
     open_menu();
-    choose("ROMs and RAM");
-    choose("Main RAM");
+    choose("Internal upgrades");
     CHECK(screen_has("RAM boards"));
     choose("Add a board...");
     CHECK(screen_has("add a RAM board"));
     CHECK(has_row("Solidisk SWR 128K", "banks 8-15"));
     CHECK(has_row("Aries B20", "&3000-&7FFF"));
     choose("Solidisk SWR 128K");
-    CHECK(screen_has("main RAM"));
+    CHECK(screen_has("internal upgrades"));
     CHECK(has_row("Solidisk SWR 128K", "banks 8-15"));
 
     /* Boards over the same banks are no longer offered. */
@@ -2291,12 +2295,17 @@ static void test_ram_size_refused(void)
 {
     open_menu();
     menu.edit.machine = BBC_MODEL_BPLUS;
-    choose("ROMs and RAM");
+    choose("Memory and ROMs");
     choose("Main RAM");
     choose("64K, with shadow RAM");
+    press(BBC_MENU_KEY_BACK, 2);
+    choose("Internal upgrades");
     choose("Add a board...");
     choose("Solidisk SWR 64K");
     CHECK(strcmp(menu.edit.model[BBC_MODEL_BPLUS].fitted[0].id, "swr64") == 0);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Memory and ROMs");
+    choose("Main RAM");
     CHECK(has_row("128K, B+128", "(a fitted board uses its banks)"));
     choose("128K, B+128");
     CHECK(!ticked("128K, B+128") && ticked("64K, with shadow RAM"));
@@ -2311,18 +2320,16 @@ static void test_cartridges(void)
     go("Acorn Electron");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
-    choose("Main RAM");
-    CHECK(screen_has("Cartridges"));
-    CHECK(screen_has("Fit the Plus 1 to use cartridges"));
+    choose("Expansions");
+    CHECK(has_row("Plus 1 cartridges", "(needs the Plus 1)"));
+    choose("Plus 1 cartridges");
     CHECK(!screen_has("Front cartridge"));
-    press(BBC_MENU_KEY_BACK, 2);
+    press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
     go("Electron Plus 1");
     press(BBC_MENU_KEY_ENTER, 1);
-    press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
-    choose("Main RAM");
+    CHECK(has_row("Plus 1 cartridges", "0 fitted"));
+    choose("Plus 1 cartridges");
     CHECK(has_row("Front cartridge", "empty"));
     choose("Front cartridge");
     CHECK(has_row("Retro Hardware ABR", "2 x 16K RAM"));
@@ -2331,14 +2338,11 @@ static void test_cartridges(void)
     choose("Retro Hardware ABR");
     CHECK(has_row("Front cartridge", "Retro Hardware ABR"));
     /* The Plus 1 stays while a cartridge is in it. */
-    press(BBC_MENU_KEY_BACK, 2);
-    choose("Expansions");
+    press(BBC_MENU_KEY_BACK, 1);
     CHECK(has_row("Electron Plus 1", "(remove the Retro Hardware ABR first)"));
     choose("Electron Plus 1");
     CHECK(ticked("Electron Plus 1"));
-    press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
-    choose("Main RAM");
+    choose("Plus 1 cartridges");
     choose("Front cartridge");
     CHECK(screen_has("Write-protect link"));
     choose("Take the cartridge out");
@@ -2360,8 +2364,8 @@ static void test_cartridges(void)
     go("BBC Master 128");
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
-    choose("ROMs and RAM");
-    choose("Main RAM");
+    choose("Expansions");
+    choose("Cartridges");
     CHECK(has_row("Cartridge slot 1", "empty"));
     CHECK(has_row("Cartridge slot 2", "empty"));
     choose("Cartridge slot 2");

@@ -1226,7 +1226,7 @@ paused machine; F11 closes it, and so does Escape on the main page. The menu log
 80 by 32 character grid; the Pi side (`src/platform_circle/live.cpp`) feeds it
 USB keys, reads folders through FatFs and carries out its actions. It has the
 look and keys of the VICE text menu: a stack of pages (Machine, Disc drives,
-ROMs and RAM, Expansions, Reset, Speed, Display and remote, Joysticks, Settings management),
+Memory and ROMs, Internal upgrades, Expansions, Reset, Speed, Display and remote, Joysticks, Settings management),
 each built row by row on demand, with a framed message box for errors. Up
 and Down wrap, Left, Backspace or Esc goes up a page, and F11 or Esc on the
 main page closes the menu. Closing goes through `bbc_menu_close_request()`:
@@ -1244,9 +1244,15 @@ released, so Escape does not reach the BBC.
 Settings management saves the settings, loads the saved ones or restores the
 defaults into the copy being edited; Apply puts them to use. A page of choices
 opens with the cursor on the current one.
+What may be fitted with what is decided in one place, `bbc_compat.c`: a table
+of every board, cartridge and add-on with the machines that have it, where it
+plugs in, what it needs and what it cannot share a machine with. The menu
+greys a row from `bbc_compat_check` and shows the reason, the settings loader
+and `config set` refuse an item it rejects, and `bbc_board_fits` takes its
+item-level answers from it; only bank arithmetic stays in `bbc_board.c`.
 The grid's 8 by 16 pixel glyphs fill the 640 by 512 remote canvas and fit
 720p at one-to-one.
-The ROMs and RAM pages list what a scan of the card finds
+The Memory and ROMs pages list what a scan of the card finds
 (`src/frontend/bbc_romscan.c` classifies images by their headers and vectors;
 the scan starts in `rom_folder`, default `roms`, and takes files whose path
 and size match a line of `roms/INDEX.TXT` from that index without reading them
