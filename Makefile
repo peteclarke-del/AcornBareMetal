@@ -34,6 +34,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_problems.c \
 	src/frontend/bbc_report.c \
 	src/frontend/bbc_board.c \
+	src/frontend/bbc_compat.c \
 	src/frontend/bbc_host.c \
 	src/frontend/bbc_addon.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_boot.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
@@ -165,6 +166,7 @@ CONFIG_TEST_BIN := $(BUILD_DIR)/config-test
 WIFI_TEST_BIN := $(BUILD_DIR)/wifi-test
 MENU_TEST_BIN := $(BUILD_DIR)/menu-test
 BOARD_TEST_BIN := $(BUILD_DIR)/board-test
+COMPAT_TEST_BIN := $(BUILD_DIR)/compat-test
 ROMSCAN_TEST_BIN := $(BUILD_DIR)/romscan-test
 DIS6502_TEST_BIN := $(BUILD_DIR)/dis6502-test
 BASIC_TOK_TEST_BIN := $(BUILD_DIR)/basic-tok-test
@@ -199,7 +201,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
 
 all: host
 
@@ -467,6 +469,13 @@ board: $(BOARD_TEST_BIN)
 $(BOARD_TEST_BIN): test/frontend/board_test.c src/frontend/bbc_board.c src/frontend/bbc_board.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/board_test.c src/frontend/bbc_board.c -o $@ $(LDFLAGS)
+
+compat: $(COMPAT_TEST_BIN)
+	$(COMPAT_TEST_BIN)
+
+$(COMPAT_TEST_BIN): test/frontend/compat_test.c src/frontend/bbc_compat.c src/frontend/bbc_compat.h src/frontend/bbc_board.c src/frontend/bbc_board.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/compat_test.c src/frontend/bbc_compat.c src/frontend/bbc_board.c src/harness/format.c -o $@ $(LDFLAGS)
 
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)

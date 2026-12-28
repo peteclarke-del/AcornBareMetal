@@ -183,6 +183,7 @@ OBJS := \\
 	src/frontend/bbc_joy.o \\
 	src/frontend/bbc_wifi.o \\
 	src/frontend/bbc_board.o \\
+	src/frontend/bbc_compat.o \\
 	src/frontend/bbc_host.o \\
 	src/frontend/bbc_cost.o \\
 	src/frontend/bbc_addon.o \\
