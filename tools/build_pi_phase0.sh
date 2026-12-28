@@ -83,6 +83,27 @@ case $VARIANT in
     *) IMAGE=kernel8.img ;;
 esac
 
+# The core is built with link-time optimisation, so the hot loops inline across
+# files. Circle links with ld, which loads gcc's LTO plugin when given the
+# environment the gcc driver would set. PI_LTO=0 builds without.
+LTO_FLAGS=
+LTO_LD=
+if [ "${PI_LTO:-1}" != 0 ]; then
+    case $RASPPI in
+        3) LTO_CPU=cortex-a53 ;;
+        4) LTO_CPU=cortex-a72 ;;
+        *) LTO_CPU=cortex-a76 ;;
+    esac
+    LTO_WRAPPER="$("${PREFIX64}gcc" -print-prog-name=lto-wrapper)"
+    LTO_PLUGIN="$(dirname "$LTO_WRAPPER")/liblto_plugin.so"
+    if [ -x "$LTO_WRAPPER" ] && [ -f "$LTO_PLUGIN" ]; then
+        LTO_FLAGS="-flto=auto -fno-fat-lto-objects"
+        LTO_LD=1
+    else
+        echo "note: no LTO plugin in the toolchain; building without LTO" >&2
+    fi
+fi
+
 # Make cannot handle spaces in Circle's include and library paths, so the
 # build reaches Circle through a link in the system temp folder.
 LINKDIR="$(mktemp -d)"
@@ -118,7 +139,7 @@ AARCH := 64
 RASPPI := $RASPPI
 STDLIB_SUPPORT := 1
 PREFIX64 := $PREFIX64
-OPTIMIZE := -O3 -DNDEBUG
+OPTIMIZE := -O3 -DNDEBUG $LTO_FLAGS
 C_STANDARD := -std=c17
 
 OBJS := \\
@@ -283,7 +304,20 @@ include \$(CIRCLEHOME)/Rules.mk
 -include \$(DEPS)
 EOF
 
-make -C "$STAGE" -j"$(nproc)"
+LD_ARG=()
+if [ -n "$LTO_LD" ]; then
+    cat > "$LINKDIR/ld-lto.sh" <<EOF
+#!/bin/sh
+export COLLECT_GCC="\$(command -v ${PREFIX64}gcc)"
+export COLLECT_LTO_WRAPPER="$LTO_WRAPPER"
+export COLLECT_GCC_OPTIONS="'-O3' '-flto' '-nostdlib' '-mcpu=$LTO_CPU' '-mlittle-endian'"
+exec ${PREFIX64}ld -plugin "$LTO_PLUGIN" -plugin-opt="$LTO_WRAPPER" \\
+    -plugin-opt=-fresolution="$STAGE/lto.res" -plugin-opt=-flinker-output=exec "\$@"
+EOF
+    chmod +x "$LINKDIR/ld-lto.sh"
+    LD_ARG=(LD="$LINKDIR/ld-lto.sh")
+fi
+make -C "$STAGE" -j"$(nproc)" "${LD_ARG[@]}"
 
 # Circle halts silently at start-up when the kernel ends past KERNEL_MAX_SIZE,
 # so a kernel that does not fit fails the build instead.

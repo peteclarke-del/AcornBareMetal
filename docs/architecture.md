@@ -1179,8 +1179,12 @@ bit-identical.
 - Builtins are off in the Pi build, so a hot path that needs an inlined copy
   spells it `__builtin_memcpy`.
 - The copy to the display is Circle's assembly `memcpy`, one row at a time and
-  only for rows that changed. The kernels are not linked with LTO: the
-  toolchain's `ld` has no LTO plugin, and Circle links with `ld` directly.
+  only for rows that changed.
+- The Pi kernels are built with `-flto`. Circle links with `ld`, so
+  `tools/build_pi_phase0.sh` loads gcc's LTO plugin into it and sets the
+  environment the gcc driver would. `PI_LTO=0` builds without, and a
+  toolchain with no plugin falls back to that. On QEMU's instruction count LTO
+  saves 6% on the MODE 7 and MODE 2 scenarios and 13% on the Electron.
 
 ### CPU cores
 
