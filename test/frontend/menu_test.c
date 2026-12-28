@@ -1462,11 +1462,17 @@ static void test_electron_expansions(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(ticked("First Byte joystick") &&
           (m->expansions & ELK_EXP_FIRSTBYTE) != 0u);
-    /* The SD interface is out while the Plus 1 is fitted. */
+    /* The Ramtop cards plug straight into the edge: not with the Plus 1 or
+     * the First Byte interface. */
     CHECK(has_row("Ramtop ElkSD64",
                   "(uses the expansion edge: remove the Plus 1)"));
     go("Electron Plus 1");
     press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(!ticked("Electron Plus 1"));
+    CHECK(has_row("Ramtop ElkSD64",
+                  "(uses the expansion edge: remove the First Byte)"));
+    choose("First Byte joystick");
+    CHECK(!ticked("First Byte joystick"));
     choose("Ramtop ElkSD64");
     CHECK(ticked("Ramtop ElkSD64") && strcmp(m->fitted[0].id, "elksd64") == 0);
     /* The Plus 1 cannot be put back while it is there. */
@@ -1476,7 +1482,7 @@ static void test_electron_expansions(void)
     CHECK(!ticked("Electron Plus 1") && (m->expansions & ELK_EXP_PLUS1) == 0u);
     /* The other SD card is refused, not swapped in. */
     CHECK(has_row("Ramtop ElkSD128",
-                  "(uses the expansion edge: remove the First Byte)"));
+                  "(uses the expansion edge: remove the ElkSD64)"));
     choose("Ramtop ElkSD128");
     CHECK(ticked("Ramtop ElkSD64") && !ticked("Ramtop ElkSD128") &&
           strcmp(m->fitted[0].id, "elksd64") == 0 &&
@@ -1484,6 +1490,7 @@ static void test_electron_expansions(void)
     choose("Ramtop ElkSD64");
     CHECK(!ticked("Ramtop ElkSD64") && m->fitted[0].id[0] == '\0');
     /* The ElkSD128 answers the joystick port the First Byte interface uses. */
+    choose("First Byte joystick");
     CHECK(has_row("Ramtop ElkSD128",
                   "(uses the expansion edge: remove the First Byte)"));
     choose("First Byte joystick");

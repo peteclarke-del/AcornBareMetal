@@ -24,8 +24,10 @@ typedef struct
 
 #define BIT BBC_ITEM_BIT
 
-/* The Plus 3 passes the expansion edge through, so the cards that share
- * nothing with it can sit behind it. The ElkSD64 answers at &FC71 and &FC72,
+/* The Plus 3 passes the expansion edge through, so a card that shares
+ * nothing with it can sit behind it. The Ramtop cards plug straight into the
+ * edge and pass nothing on, so no other edge device goes with them, except
+ * the Plus 3 in front of the ElkSD64. The ElkSD64 answers at &FC71 and &FC72,
  * which are the Plus 1's printer and status; the ElkSD128 also answers the
  * joystick ports at &FC70 and &FCC0. The First Byte interface and the Plus 3
  * both use &FCC0. */
@@ -34,13 +36,15 @@ static const item_t k_items[BBC_ITEM_COUNT] = {
                         BIT(BBC_ITEM_ELKSD64) | BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_PLUS3] = {"plus3", "Plus 3", EL, BBC_CONN_EDGE, 0, 0,
                         BIT(BBC_ITEM_FIRSTBYTE) | BIT(BBC_ITEM_ELKSD128)},
-    [BBC_ITEM_AP5] = {"ap5", "AP5", EL, BBC_CONN_EDGE, 0, 0, 0},
+    [BBC_ITEM_AP5] = {"ap5", "AP5", EL, BBC_CONN_EDGE, 0, 0,
+                      BIT(BBC_ITEM_ELKSD64) | BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_FIRSTBYTE] = {"firstbyte", "First Byte interface", EL,
                             BBC_CONN_EDGE, 0, 0, BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_ELKSD64] = {"elksd64", "Ramtop ElkSD64", EL, BBC_CONN_EDGE, 0, 0,
-                          BIT(BBC_ITEM_ELKSD128)},
+                          BIT(BBC_ITEM_ELKSD128) | BIT(BBC_ITEM_AP5) |
+                              BIT(BBC_ITEM_FIRSTBYTE)},
     [BBC_ITEM_ELKSD128] = {"elksd128", "Ramtop ElkSD128", EL, BBC_CONN_EDGE, 0,
-                           0, 0},
+                           0, BIT(BBC_ITEM_AP5)},
     [BBC_ITEM_SLOGGER] = {"slogger", "Slogger Master RAM Board", EL,
                           BBC_CONN_INTERNAL, 0, 0, BIT(BBC_ITEM_OSTC)},
     [BBC_ITEM_OSTC] = {"ostc", "OSTC board", EL, BBC_CONN_INTERNAL, 0, 0, 0},

@@ -431,7 +431,7 @@ menu switches between them.
   reset; without one the bank is plain RAM. The card is the MMB image of the Expansions page.
   What the Master's cartridges leave out is under
   [What each board leaves out](#what-each-board-leaves-out).
-  The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1):
+  The Electron's Expansions page also fits a Ramtop ElkSD64 (not with the Plus 1, AP5 or First Byte):
   32 KB of RAM in banks 12 and 13 and an SD card on &FC71 and &FC72, backed
   by the same card image as the AP5's user port. Its flash ROMs go in banks 14
   and 15 like any other ROM. The ElkSD128 (one or the other) has 128 KB of
@@ -598,17 +598,20 @@ greyed with the reason. Choosing one never removes another. On the Electron:
 | Device | Plugs into | Not with |
 | --- | --- | --- |
 | Plus 1, Plus 3, AP5 | the rear expansion edge | |
-| First Byte joystick interface | the edge | Plus 3, Ramtop ElkSD128 (both answer at &FCC0) |
-| Ramtop ElkSD64 | the edge | Plus 1 (it answers at &FC71 and &FC72), ElkSD128 |
-| Ramtop ElkSD128 | the edge | Plus 1, Plus 3, First Byte, ElkSD64 |
+| First Byte joystick interface | the edge | Plus 3 (both answer at &FCC0), Ramtop ElkSD64, Ramtop ElkSD128 |
+| Ramtop ElkSD64 | the edge | Plus 1 (it answers at &FC71 and &FC72), AP5, First Byte, ElkSD128 |
+| Ramtop ElkSD128 | the edge | Plus 1, Plus 3, AP5, First Byte, ElkSD64 |
 | ROM and RAM cartridges, ElkSD Plus 1 | the Plus 1's two sockets | needs the Plus 1; the ElkSD Plus 1 once |
 | Tube, JIM RAM, Music 5000, BeebSID, hard disc adapter | the AP5's ports | need the AP5 |
 | Slogger Master RAM Board, OSTC | inside the case | each other |
 
 The Plus 3 passes the edge through, so a Plus 1 or an ElkSD64 can sit with it.
-The pairs the hardware descriptions do not settle (Plus 3 with Plus 1, Plus 1
-with AP5, ElkSD64 with Plus 3) are allowed because nothing in the machine's
-address decode clashes. In `acorn.ini` a line that would clash with an
+The Ramtop cards plug straight into the edge and pass nothing on, so they
+take no other edge device but that. The pairs the hardware descriptions do
+not settle (Plus 3 with Plus 1, Plus 1 with AP5, ElkSD64 with Plus 3) are
+allowed because nothing in the machine's address decode clashes; the Ramtop
+cards with the AP5 or First Byte interface are refused on the same
+description of how they connect, though the decode would allow them. In `acorn.ini` a line that would clash with an
 earlier one is reported as a setting not understood and ignored; the first
 line wins.
 
