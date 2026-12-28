@@ -1822,6 +1822,7 @@ static void test_settings_management(void)
     CHECK(screen_has("Save settings") && screen_has("Load saved settings") &&
           screen_has("Restore defaults"));
     go("Restore defaults");
+    menu.staged = 1;
     snprintf(menu.edit.net.hostname, sizeof(menu.edit.net.hostname), "kept");
     snprintf(menu.edit.net.password, sizeof(menu.edit.net.password), "secret");
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
@@ -1833,6 +1834,7 @@ static void test_settings_management(void)
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(strcmp(menu.edit.net.hostname, "kept") == 0 &&
           strcmp(menu.edit.net.password, "secret") == 0);
+    CHECK(!menu.staged);
     press(BBC_MENU_KEY_ENTER, 1);
     press(BBC_MENU_KEY_BACK, 1);
     CHECK(has_row("Machine", "BBC Model B"));
@@ -1868,6 +1870,18 @@ static void test_staged_change(void)
     bbc_menu_open(&menu, &running);
     CHECK(bbc_config_format(bbc_menu_config(&menu), text, sizeof(text)) > 0);
     CHECK(strstr(text, "plus1 = on") == NULL);
+
+    /* Load and Defaults replace the edit, so nothing stays staged. */
+    bbc_menu_stage(&menu, &staged);
+    bbc_menu_replace_edit(&menu, &running);
+    bbc_menu_open(&menu, &running);
+    CHECK(bbc_config_format(bbc_menu_config(&menu), text, sizeof(text)) > 0);
+    CHECK(strstr(text, "plus1 = on") == NULL);
+
+    /* A staged copy that matches the running settings is dropped. */
+    bbc_menu_stage(&menu, &running);
+    bbc_menu_open(&menu, &running);
+    CHECK(!menu.staged);
 }
 
 static void test_expansion_rom(void)

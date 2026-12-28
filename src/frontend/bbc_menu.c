@@ -713,6 +713,7 @@ void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
 void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config)
 {
     menu->edit = *config;
+    menu->staged = 0;
     bbc_menu_set_status(menu, "Saved settings loaded. Apply to use them.");
 }
 
@@ -788,9 +789,25 @@ bbc_menu_action_t bbc_menu_close_request(bbc_menu_t *menu)
     return BBC_MENU_NONE;
 }
 
+/* Whether two settings write the same file. */
+static int config_same(const bbc_config_t *a, const bbc_config_t *b)
+{
+    static char ta[8192], tb[8192];
+    int na = bbc_config_format(a, ta, sizeof(ta));
+    int nb = bbc_config_format(b, tb, sizeof(tb));
+
+    return na > 0 && na == nb && memcmp(ta, tb, (size_t)na) == 0;
+}
+
 void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
 {
     bbc_config_t waiting = menu->edit;
+
+    /* A staged change that took effect some other way is nothing to keep. */
+    if (menu->staged && config_same(&menu->edit, running))
+    {
+        menu->staged = 0;
+    }
     int keep = menu->keep;
 
     menu->keep = 0;
@@ -2326,6 +2343,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
 
             bbc_config_defaults(&menu->edit);
             menu->edit.net = net;
+            menu->staged = 0;
         }
         bbc_menu_set_status(menu, "Defaults restored; network settings kept. Apply to use them, Save to keep them.");
         return BBC_MENU_NONE;
