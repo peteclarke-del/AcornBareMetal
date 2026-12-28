@@ -237,6 +237,7 @@ public:
                 log_text(BBC_NOTICE_VIEWER, "remote: viewer %s connected", (const char *)who);
             }
             delete s_pending;
+            (void)client->SetOptionSendTimeout(CTL_SEND_TIMEOUT_US);
             s_pending = client;
             s_pending_key = key;
         }

@@ -248,6 +248,16 @@ public:
 
     uint32_t address(void) const { return m_address; }
 
+    /* Whether the peer has sent nothing for at least ms and no transfer is
+     * running: it may be dropped to make room for a new client. */
+    int idle_for(uint32_t ms) const
+    {
+        return !ctl_proto_transferring(&m_proto) &&
+               now_ms() - m_last_rx >= ms;
+    }
+    uint32_t quiet_ms(void) const { return now_ms() - m_last_rx; }
+    void evict(void) { m_evict = 1; }
+
     void Run(void) override
     {
         CScheduler *sched = CScheduler::Get();
@@ -256,8 +266,11 @@ public:
         size_t pending_len = 0;
         uint32_t born = now_ms();
         uint32_t line_since = born;
-        uint32_t last_rx = born;
         int was_authed = 0;
+
+        m_last_rx = born;
+        /* A peer that stops reading ends the send, not the whole port. */
+        (void)m_socket->SetOptionSendTimeout(CTL_SEND_TIMEOUT_US);
 
         hex_nonce(nonce);
         ctl_proto_init(&m_proto, &s_ops, &s_session,
@@ -283,7 +296,7 @@ public:
                 }
                 pending_len += (size_t)n;
                 if (n > 0) {
-                    last_rx = now;
+                    m_last_rx = now;
                 }
             }
             if (pending_len > 0) {
@@ -291,6 +304,11 @@ public:
 
                 memmove(pending, pending + used, pending_len - used);
                 pending_len -= used;
+                if (used > 0) {
+                    /* Work done for the peer, such as a slow card write,
+                     * is not its silence. */
+                    m_last_rx = now_ms();
+                }
             }
             ctl_proto_pump(&m_proto);
             if (m_proto.auth_failures != failures) {
@@ -320,12 +338,13 @@ public:
                 line_since = now;
             }
             if (ctl_proto_stalled(&m_proto, now - born, now - line_since,
-                                  now - last_rx)) {
+                                  now - m_last_rx)) {
                 log_text(BBC_NOTICE_CONTROL, "control: client %s timed out",
                          address_text());
                 break;
             }
-            if (!s_enabled || ctl_authfail_blocked(&s_fails, m_address, now)) {
+            if (!s_enabled || m_evict ||
+                ctl_authfail_blocked(&s_fails, m_address, now)) {
                 break;
             }
         }
@@ -351,6 +370,8 @@ private:
 
     CSocket *m_socket;
     uint32_t m_address;
+    uint32_t m_last_rx = 0;
+    volatile int m_evict = 0;
     char m_text[16];
     ctl_proto_t m_proto;
 };
@@ -387,6 +408,39 @@ static bool may_accept(uint32_t address)
         }
     }
     return used < MAX_CONNECTIONS;
+}
+
+/* The first free connection slot, or -1. */
+static int free_slot(void)
+{
+    for (int i = 0; i < (int)MAX_CONNECTIONS; i++) {
+        if (s_conns[i] == nullptr) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* With every slot held, ask the connection quiet the longest (over the
+ * eviction age, and not mid-transfer) to leave, so idle or parked peers
+ * cannot lock the port. Returns 1 if one was asked. */
+static int evict_quietest(void)
+{
+    control_conn *quietest = nullptr;
+
+    for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
+        control_conn *c = s_conns[i];
+
+        if (c != nullptr && c->idle_for(CTL_EVICT_QUIET_MS) &&
+            (quietest == nullptr || c->quiet_ms() > quietest->quiet_ms())) {
+            quietest = c;
+        }
+    }
+    if (quietest == nullptr) {
+        return 0;
+    }
+    quietest->evict();
+    return 1;
 }
 
 class control_listener : public CTask {
@@ -432,12 +486,15 @@ public:
                 delete client;
                 continue;
             }
-            for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
-                if (s_conns[i] == nullptr) {
-                    s_conns[i] = new control_conn(client, key);
-                    client = nullptr;
-                    break;
+            if (free_slot() < 0 && evict_quietest()) {
+                /* The evicted task frees its slot on its next pass. */
+                for (int tries = 0; tries < 50 && free_slot() < 0; tries++) {
+                    sched->MsSleep(20);
                 }
+            }
+            if (free_slot() >= 0) {
+                s_conns[free_slot()] = new control_conn(client, key);
+                client = nullptr;
             }
             delete client;
         }
