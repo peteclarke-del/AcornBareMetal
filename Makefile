@@ -1340,9 +1340,9 @@ COMPAT_TEXT_TEST_BIN := $(BUILD_DIR)/compat-text-test
 compattext: $(COMPAT_TEXT_TEST_BIN)
 	$(COMPAT_TEXT_TEST_BIN)
 
-$(COMPAT_TEXT_TEST_BIN): test/frontend/compat_text_test.c src/frontend/bbc_compat.c src/frontend/bbc_compat.h Makefile
+$(COMPAT_TEXT_TEST_BIN): test/frontend/compat_text_test.c src/frontend/bbc_compat.c src/frontend/bbc_board.c src/frontend/bbc_compat.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/compat_text_test.c src/frontend/bbc_compat.c src/harness/format.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/compat_text_test.c src/frontend/bbc_compat.c src/frontend/bbc_board.c src/harness/format.c -o $@ $(LDFLAGS)
 
 CTL_RUN_TEST_BIN := $(BUILD_DIR)/ctl-run-test
 ctlrun: $(CTL_RUN_TEST_BIN)
