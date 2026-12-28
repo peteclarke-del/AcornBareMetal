@@ -179,12 +179,20 @@ static int screen_has(const char *text)
     return 0;
 }
 
+/* line holds label in its label column, not in a reason further along. */
+static int in_label(const char *line, const char *label)
+{
+    const char *at = strstr(line, label);
+
+    return at != NULL && at - line < 25;
+}
+
 /* The row holding label also holds value. */
 static int has_row(const char *label, const char *value)
 {
     bbc_menu_render(&menu);
     for (int row = 1; row < BBC_MENU_ROWS; row++) {
-        if (strstr(menu.text[row], label) != NULL) {
+        if (in_label(menu.text[row], label)) {
             return strstr(menu.text[row], value) != NULL;
         }
     }
@@ -196,7 +204,7 @@ static int ticked(const char *label)
 {
     bbc_menu_render(&menu);
     for (int row = 1; row < BBC_MENU_ROWS; row++) {
-        if (strstr(menu.text[row], label) != NULL) {
+        if (in_label(menu.text[row], label)) {
             return menu.text[row][1] == BBC_GLYPH_TICK;
         }
     }
@@ -228,7 +236,7 @@ static int selected(const char *text)
 {
     bbc_menu_render(&menu);
     for (int row = 1; row < BBC_MENU_ROWS; row++) {
-        if (strstr(menu.text[row], text) != NULL) {
+        if (in_label(menu.text[row], text)) {
             return menu.cell[row][0] == BBC_MENU_CELL_SELECTED ||
                    menu.cell[row][0] == BBC_MENU_CELL_SELECTED_DIM;
         }
@@ -268,7 +276,7 @@ static int go_nth(const char *label, int nth)
 {
     press(BBC_MENU_KEY_HOME, 1);
     for (int i = 0; i < 60; i++) {
-        if (on_row(label) && --nth == 0) {
+        if (in_label(cursor_row(), label) && --nth == 0) {
             return 1;
         }
         press(BBC_MENU_KEY_DOWN, 1);
@@ -1384,6 +1392,14 @@ static void test_electron_expansions(void)
     CHECK(m->ap5_narrow == 1);
     choose("2 MB");
     CHECK(m->jim_ram_mb == 2u);
+    /* The AP5 stays while a device on it is fitted. */
+    CHECK(has_row("Electron AP5", "(remove the JIM RAM first)"));
+    go("Electron AP5");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->expansions == (ELK_EXP_PLUS1 | ELK_EXP_AP5));
+    CHECK(go_nth("None", 3));
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->jim_ram_mb == 0u);
     go("Electron AP5");
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->expansions == ELK_EXP_PLUS1);
@@ -1406,21 +1422,37 @@ static void test_electron_expansions(void)
     CHECK(ticked("First Byte joystick") &&
           (m->expansions & ELK_EXP_FIRSTBYTE) != 0u);
     /* The SD interface is out while the Plus 1 is fitted. */
-    CHECK(has_row("Ramtop ElkSD64", "(not with the Plus 1)"));
+    CHECK(has_row("Ramtop ElkSD64",
+                  "(uses the expansion edge: remove the Plus 1)"));
     go("Electron Plus 1");
     press(BBC_MENU_KEY_ENTER, 1);
     choose("Ramtop ElkSD64");
     CHECK(ticked("Ramtop ElkSD64") && strcmp(m->fitted[0].id, "elksd64") == 0);
     /* The Plus 1 cannot be put back while it is there. */
-    CHECK(has_row("Electron Plus 1", "(not with an ElkSD)"));
+    CHECK(has_row("Electron Plus 1",
+                  "(uses the expansion edge: remove the ElkSD64)"));
+    choose("Electron Plus 1");
+    CHECK(!ticked("Electron Plus 1") && (m->expansions & ELK_EXP_PLUS1) == 0u);
+    /* The other SD card is refused, not swapped in. */
+    CHECK(has_row("Ramtop ElkSD128",
+                  "(uses the expansion edge: remove the First Byte)"));
+    choose("Ramtop ElkSD128");
+    CHECK(ticked("Ramtop ElkSD64") && !ticked("Ramtop ElkSD128") &&
+          strcmp(m->fitted[0].id, "elksd64") == 0 &&
+          m->fitted[1].id[0] == '\0');
     choose("Ramtop ElkSD64");
     CHECK(!ticked("Ramtop ElkSD64") && m->fitted[0].id[0] == '\0');
-    choose("Ramtop ElkSD64");
+    /* The ElkSD128 answers the joystick port the First Byte interface uses. */
+    CHECK(has_row("Ramtop ElkSD128",
+                  "(uses the expansion edge: remove the First Byte)"));
+    choose("First Byte joystick");
+    CHECK(!ticked("First Byte joystick"));
     choose("Ramtop ElkSD128");
-    CHECK(ticked("Ramtop ElkSD128") && !ticked("Ramtop ElkSD64") &&
+    CHECK(ticked("Ramtop ElkSD128") &&
           strcmp(m->fitted[0].id, "elksd128") == 0 &&
           m->fitted[1].id[0] == '\0');
-    CHECK(has_row("First Byte joystick", "(not with the Plus 3 or ElkSD128)") &&
+    CHECK(has_row("First Byte joystick",
+                  "(uses the expansion edge: remove the ElkSD128)") &&
           !ticked("First Byte joystick"));
 }
 
@@ -2254,6 +2286,23 @@ static void test_ram_boards(void)
     CHECK(ticked("Write-protect link"));
 }
 
+/* A main RAM size that would take banks from a fitted board is refused. */
+static void test_ram_size_refused(void)
+{
+    open_menu();
+    menu.edit.machine = BBC_MODEL_BPLUS;
+    choose("ROMs and RAM");
+    choose("Main RAM");
+    choose("64K, with shadow RAM");
+    choose("Add a board...");
+    choose("Solidisk SWR 64K");
+    CHECK(strcmp(menu.edit.model[BBC_MODEL_BPLUS].fitted[0].id, "swr64") == 0);
+    CHECK(has_row("128K, B+128", "(a fitted board uses its banks)"));
+    choose("128K, B+128");
+    CHECK(!ticked("128K, B+128") && ticked("64K, with shadow RAM"));
+    CHECK(strcmp(menu.edit.model[BBC_MODEL_BPLUS].fitted[0].id, "swr64") == 0);
+}
+
 /* Cartridges are for the Electron with its Plus 1. */
 static void test_cartridges(void)
 {
@@ -2281,6 +2330,15 @@ static void test_cartridges(void)
     CHECK(!screen_has("Solidisk"));
     choose("Retro Hardware ABR");
     CHECK(has_row("Front cartridge", "Retro Hardware ABR"));
+    /* The Plus 1 stays while a cartridge is in it. */
+    press(BBC_MENU_KEY_BACK, 2);
+    choose("Expansions");
+    CHECK(has_row("Electron Plus 1", "(remove the Retro Hardware ABR first)"));
+    choose("Electron Plus 1");
+    CHECK(ticked("Electron Plus 1"));
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("ROMs and RAM");
+    choose("Main RAM");
     choose("Front cartridge");
     CHECK(screen_has("Write-protect link"));
     choose("Take the cartridge out");
@@ -2317,6 +2375,7 @@ int main(void)
 {
     test_describe();
     test_cartridges();
+    test_ram_size_refused();
     test_ram_boards();
     test_main_ram();
     test_main_page();

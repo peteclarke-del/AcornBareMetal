@@ -312,8 +312,7 @@ static bbc_config_board_t *sel_board(bbc_menu_t *menu);
 static int boards_offered(const bbc_menu_t *menu, const bbc_board_t **out);
 static void ram_row(const bbc_menu_t *menu, int i, row_t *r);
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r);
-static void edge_toggle(bbc_config_model_t *m, const char *id,
-                        const char *other);
+static void edge_toggle(bbc_config_model_t *m, const char *id);
 static void small_row(const bbc_menu_t *menu, int i, row_t *r);
 static void browse_row(const bbc_menu_t *menu, int i, row_t *r);
 static void pick_row(const bbc_menu_t *menu, int i, row_t *r);
@@ -2038,7 +2037,6 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_AP5:
     case I_FIRSTBYTE:
         m->expansions ^= board_flag(r->id);
-        (void)bbc_config_drop_unfit(m, menu->edit.machine);
         if (r->id == I_PLUS1 || r->id == I_PLUS3)
         {
             if ((m->expansions & board_flag(r->id)) != 0u)
@@ -2052,10 +2050,10 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         }
         return BBC_MENU_NONE;
     case I_ELKSD64:
-        edge_toggle(m, "elksd64", "elksd128");
+        edge_toggle(m, "elksd64");
         return BBC_MENU_NONE;
     case I_ELKSD128:
-        edge_toggle(m, "elksd128", "elksd64");
+        edge_toggle(m, "elksd128");
         return BBC_MENU_NONE;
     case I_BOARD:
         board_set(m, r->arg);
@@ -2095,7 +2093,6 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         return BBC_MENU_NONE;
     case I_RAM_SIZE:
         bbc_config_set_ram_kb(m, menu->edit.machine, r->arg);
-        (void)bbc_config_drop_unfit(m, menu->edit.machine);
         return BBC_MENU_NONE;
     case I_INSERT:
         insert_rom(menu, r->arg);
@@ -2677,9 +2674,9 @@ static int edge_index(const bbc_config_model_t *m, const char *id)
     return -1;
 }
 
-/* Fit or take out an edge board; only one can be on the connector. */
-static void edge_toggle(bbc_config_model_t *m, const char *id,
-                        const char *other)
+/* Fit or take out an edge board. The row is greyed when it cannot be
+ * fitted, so nothing else is taken out. */
+static void edge_toggle(bbc_config_model_t *m, const char *id)
 {
     int at = edge_index(m, id);
 
@@ -2687,11 +2684,6 @@ static void edge_toggle(bbc_config_model_t *m, const char *id,
     {
         bbc_config_board_remove(m, at);
         return;
-    }
-    at = edge_index(m, other);
-    if (at >= 0)
-    {
-        bbc_config_board_remove(m, at);
     }
     (void)bbc_config_board_add(m, id);
 }
@@ -3004,6 +2996,30 @@ static void tube_row(const bbc_menu_t *menu, int i, row_t *r)
     }
 }
 
+/* Greys a toggle that the compatibility rules refuse, with the reason in
+ * the value column. A fitted item is refused only while another needs it. */
+static void compat_row(const bbc_menu_t *menu, row_t *r, bbc_item_t item,
+                       int fitted)
+{
+    const bbc_config_model_t *m = &menu->edit.model[menu->edit.machine];
+    bbc_compat_set_t have = bbc_config_compat_set(m, menu->edit.machine);
+    bbc_compat_why_t why;
+    char text[BBC_MENU_COLS];
+    int ok;
+
+    ok = fitted ? bbc_compat_check_remove(menu->edit.machine, &have, item,
+                                          &why) == BBC_COMPAT_OK
+                : bbc_compat_check(menu->edit.machine, &have, item, &why) ==
+                      BBC_COMPAT_OK;
+    r->on = fitted;
+    r->enabled = ok;
+    if (!ok)
+    {
+        bbc_compat_text(&why, item, text, sizeof(text));
+        (void)bbc_snprintf(r->value, sizeof(r->value), "(%s)", text);
+    }
+}
+
 static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
 {
     const bbc_config_model_t *m = &menu->edit.model[BBC_MODEL_ELECTRON];
@@ -3021,29 +3037,23 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
     if (i < 3)
     {
         static const int k_ids[3] = {I_PLUS1, I_PLUS3, I_AP5};
+        static const bbc_item_t k_items[3] = {BBC_ITEM_PLUS1, BBC_ITEM_PLUS3,
+                                              BBC_ITEM_AP5};
 
         set_row(r, ROW_TOGGLE,
                 i == 0 ? "Electron Plus 1" : i == 1 ? "Electron Plus 3"
                                                     : "Electron AP5",
                 "");
         r->id = k_ids[i];
-        r->on = (m->expansions & board_flag(k_ids[i])) != 0u;
-        if (i == 0 && !r->on && (edge_index(m, "elksd64") >= 0 ||
-                                 edge_index(m, "elksd128") >= 0))
-        {
-            set_text(r->value, sizeof(r->value), "(not with an ElkSD)");
-            r->enabled = 0;
-        }
+        compat_row(menu, r, k_items[i],
+                   (m->expansions & board_flag(k_ids[i])) != 0u);
     }
     else if (i == 3)
     {
-        int blocked = bbc_config_firstbyte_blocked(m);
-
-        set_row(r, ROW_TOGGLE, "First Byte joystick",
-                blocked ? "(not with the Plus 3 or ElkSD128)" : "");
+        set_row(r, ROW_TOGGLE, "First Byte joystick", "");
         r->id = I_FIRSTBYTE;
-        r->on = !blocked && (m->expansions & ELK_EXP_FIRSTBYTE) != 0u;
-        r->enabled = !blocked;
+        compat_row(menu, r, BBC_ITEM_FIRSTBYTE,
+                   (m->expansions & ELK_EXP_FIRSTBYTE) != 0u);
     }
     else if (i == 4)
     {
@@ -3069,13 +3079,11 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
     }
     else if (i == 15 || i == 16)
     {
-        int plus1 = (m->expansions & ELK_EXP_PLUS1) != 0u;
-
         set_row(r, ROW_TOGGLE, i == 15 ? "Ramtop ElkSD64" : "Ramtop ElkSD128",
-                plus1 ? "(not with the Plus 1)" : "");
+                "");
         r->id = i == 15 ? I_ELKSD64 : I_ELKSD128;
-        r->on = edge_index(m, i == 15 ? "elksd64" : "elksd128") >= 0;
-        r->enabled = !plus1;
+        compat_row(menu, r, i == 15 ? BBC_ITEM_ELKSD64 : BBC_ITEM_ELKSD128,
+                   edge_index(m, i == 15 ? "elksd64" : "elksd128") >= 0);
     }
     else
     {
@@ -3748,6 +3756,19 @@ static void ram_row(const bbc_menu_t *menu, int i, row_t *r)
         r->arg = size->kb;
         r->on = size->kb == 0 ||
                 size->kb == bbc_config_ram_kb(m, menu->edit.machine);
+        if (!r->on)
+        {
+            /* A size that would take banks from a fitted board is refused. */
+            bbc_config_model_t trial = *m;
+
+            bbc_config_set_ram_kb(&trial, menu->edit.machine, size->kb);
+            if (bbc_config_drop_unfit(&trial, menu->edit.machine) > 0)
+            {
+                set_text(r->value, sizeof(r->value),
+                         "(a fitted board uses its banks)");
+                r->enabled = 0;
+            }
+        }
     }
     else if (at < 0)
     {

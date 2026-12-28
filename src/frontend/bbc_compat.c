@@ -35,7 +35,7 @@ static const item_t k_items[BBC_ITEM_COUNT] = {
     [BBC_ITEM_PLUS3] = {"plus3", "Plus 3", EL, BBC_CONN_EDGE, 0, 0,
                         BIT(BBC_ITEM_FIRSTBYTE) | BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_AP5] = {"ap5", "AP5", EL, BBC_CONN_EDGE, 0, 0, 0},
-    [BBC_ITEM_FIRSTBYTE] = {"firstbyte", "First Byte joystick interface", EL,
+    [BBC_ITEM_FIRSTBYTE] = {"firstbyte", "First Byte interface", EL,
                             BBC_CONN_EDGE, 0, 0, BIT(BBC_ITEM_ELKSD128)},
     [BBC_ITEM_ELKSD64] = {"elksd64", "Ramtop ElkSD64", EL, BBC_CONN_EDGE, 0, 0,
                           BIT(BBC_ITEM_ELKSD128)},
@@ -68,6 +68,17 @@ static const item_t k_items[BBC_ITEM_COUNT] = {
                           BIT(BBC_ITEM_AP5), EL, 0},
     [BBC_ITEM_HDISC] = {"hdisc", "Hard disc adapter", ALL, BBC_CONN_AP5,
                         BIT(BBC_ITEM_AP5), EL, 0}};
+
+/* How a reason names an item, where the title is too long for a menu row. */
+static const char *const k_names[BBC_ITEM_COUNT] = {
+    [BBC_ITEM_FIRSTBYTE] = "First Byte",
+    [BBC_ITEM_ELKSD64] = "ElkSD64",
+    [BBC_ITEM_ELKSD128] = "ElkSD128"};
+
+static const char *item_name(bbc_item_t item)
+{
+    return k_names[item] != NULL ? k_names[item] : k_items[item].title;
+}
 
 /* Cartridges that fit one socket only once. */
 static const uint32_t k_single = BIT(BBC_ITEM_ELKSDP1) |
@@ -187,7 +198,7 @@ bbc_compat_result_t bbc_compat_check_remove(bbc_model_t model,
 void bbc_compat_text(const bbc_compat_why_t *why, bbc_item_t item, char *buf,
                      size_t size)
 {
-    const char *other = bbc_item_title(why->other);
+    const char *other = item_name(why->other);
 
     switch (why->result)
     {

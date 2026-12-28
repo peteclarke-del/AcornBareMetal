@@ -1514,7 +1514,7 @@ static void test_expansion_clashes(void)
                                sizeof(why)) == 0);
     CHECK(bbc_config_set_model(&c, "electron", "plus1", "on", why,
                                sizeof(why)) == -1);
-    CHECK(strcmp(why, "uses the expansion edge: remove the Ramtop ElkSD64") ==
+    CHECK(strcmp(why, "uses the expansion edge: remove the ElkSD64") ==
           0);
     CHECK(bbc_config_set_model(&c, "electron", "plus3", "on", why,
                                sizeof(why)) == 0);

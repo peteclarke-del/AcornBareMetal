@@ -88,7 +88,7 @@ static void test_edge_reasons(void)
     CHECK(bbc_compat_check(BBC_MODEL_ELECTRON, &s, BBC_ITEM_PLUS1, &why) ==
           BBC_COMPAT_CLASH);
     bbc_compat_text(&why, BBC_ITEM_PLUS1, text, sizeof(text));
-    CHECK(strcmp(text, "uses the expansion edge: remove the Ramtop ElkSD128") ==
+    CHECK(strcmp(text, "uses the expansion edge: remove the ElkSD128") ==
           0);
 }
 
