@@ -633,9 +633,6 @@ example "Ramtop ElkSD64: uses the expansion edge: remove the Plus 1". The
 control port's `config set` refuses the same changes with the same words, and
 leaves the settings as they were.
 
-An `acorn.ini` written before the AP5 needed a cartridge slot, with `ap5 = on` and no `plus1 = on`,
-loses the AP5 and what depends on it (the MMC card) at load; add `plus1 = on` to the `[electron]` section.
-
 ### Tube second processor
 
 The Tube coprocessor group lists None and then each processor that suits the
