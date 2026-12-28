@@ -59,7 +59,7 @@ uint8_t* RAM;
 
 static inline uint32_t map_address(uint32_t addr) {
    // Implement the Upper RAM alias
-   if (addr > 0x80000 && addr <= 0xBFFFF && addr >= RAM_LIMIT) {
+   if (addr >= 0x80000 && addr <= 0xBFFFF && addr >= RAM_LIMIT) {
       addr ^= 0xC0000;
    }
    return addr;
