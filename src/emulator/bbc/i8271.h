@@ -73,10 +73,13 @@ uint8_t i8271_peek(const i8271_t *fdc, unsigned reg);
 void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now);
 void i8271_run(i8271_t *fdc, uint64_t now);
 
+/* Status register bit that drives the INT output. */
+#define I8271_ST_INT 0x08u
+
 /* High while the INT output is asserted; the Model B wires it to NMI. */
 static inline int i8271_irq(const i8271_t *fdc)
 {
-    return (fdc->status & 0x08u) != 0u;
+    return (fdc->status & I8271_ST_INT) != 0u;
 }
 
 /* Insert an image of one or two sides (two-sided images interleave the

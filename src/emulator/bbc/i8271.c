@@ -5,7 +5,7 @@
 /* Status register bits. */
 #define ST_BUSY 0x80u
 #define ST_RESULT 0x10u
-#define ST_INT 0x08u
+#define ST_INT I8271_ST_INT
 #define ST_DATA 0x04u
 
 /* Result codes. */
