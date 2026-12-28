@@ -421,22 +421,31 @@ def mark_address(elf: pathlib.Path) -> str:
 def source_lines(elf: pathlib.Path, blocks: list, count: int) -> list[dict]:
     """The `count` source lines that run the most instructions. Each block is
     (address, instructions, runs); the hottest blocks are expanded to their
-    instructions and looked up in one addr2line run."""
+    instructions and looked up in batches. Percentages are of every
+    instruction run, not of the blocks looked up; unresolved addresses are
+    left out."""
     if count <= 0:
         return []
+    everything = sum(size * runs for _, size, runs in blocks)
     blocks = sorted(blocks, key=lambda b: b[1] * b[2], reverse=True)[:4000]
     addresses = [(pc + 4 * i, runs) for pc, size, runs in blocks
                  for i in range(size)]
     tool = os.environ.get("PREFIX64", "aarch64-none-elf-") + "addr2line"
-    out = subprocess.run([tool, "-e", str(elf)] + [f"{a:x}" for a, _ in
-                                                    addresses],
-                         capture_output=True, text=True, check=True).stdout
+    where: list[str] = []
+    for start in range(0, len(addresses), 1000):
+        chunk = addresses[start:start + 1000]
+        out = subprocess.run([tool, "-e", str(elf)] + [f"{a:x}"
+                                                        for a, _ in chunk],
+                             capture_output=True, text=True,
+                             check=True).stdout
+        where += out.splitlines()
     share: collections.Counter = collections.Counter()
-    for (_, runs), where in zip(addresses, out.splitlines()):
-        share[where.rsplit("/", 1)[-1].split(" ")[0]] += runs
-    total = sum(runs for _, runs in addresses)
-    return [{"line": where, "percent": round(100 * v / total, 1)}
-            for where, v in share.most_common(count)]
+    for (_, runs), line in zip(addresses, where):
+        if line.startswith("??"):
+            continue
+        share[line.rsplit("/", 1)[-1].split(" ")[0]] += runs
+    return [{"line": line, "percent": round(100 * v / everything, 1)}
+            for line, v in share.most_common(count)]
 
 
 def symbols(elf: pathlib.Path) -> tuple[list[int], list[str]]:
