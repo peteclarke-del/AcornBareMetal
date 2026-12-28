@@ -223,7 +223,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
