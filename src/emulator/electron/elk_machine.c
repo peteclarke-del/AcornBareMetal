@@ -1198,6 +1198,23 @@ uint32_t elk_machine_field_count(const elk_machine_t *m)
     return m != NULL ? m->field_count : 0;
 }
 
+/* Row compare in 64-bit words: the platform's byte-wise memcmp costs more
+ * than the rest of the render. */
+static int row_differs(const uint8_t *a, const uint8_t *b)
+{
+    uint64_t diff = 0;
+
+    for (unsigned i = 0; i < ELK_LINE_PIXELS; i += 8u)
+    {
+        uint64_t x, y;
+
+        __builtin_memcpy(&x, a + i, sizeof x);
+        __builtin_memcpy(&y, b + i, sizeof y);
+        diff |= x ^ y;
+    }
+    return diff != 0u;
+}
+
 void elk_machine_render(const elk_machine_t *m, bbc_frame_t *frame)
 {
     bbc_frame_geom_t saved;
@@ -1212,7 +1229,7 @@ void elk_machine_render(const elk_machine_t *m, bbc_frame_t *frame)
         uint8_t *dst = frame->pixels + (size_t)y * ELK_LINE_PIXELS;
         const uint8_t *src = m->plane[y];
 
-        if (memcmp(dst, src, ELK_LINE_PIXELS) != 0)
+        if (row_differs(dst, src))
         {
             memcpy(dst, src, ELK_LINE_PIXELS);
             bbc_frame_mark_row(frame, y);
