@@ -79,7 +79,7 @@ reading, its late flag and the overlay's position and colours. The CPU
 tests are `cpu-tests` (vendored Dormann images and Harte vectors on every CPU model, the Z80 and 8088 vectors, offline) and `cpu-full` (the complete Harte, Z80 and 8088 sets, fetched),
 `bbctiming` and `bbcstretch` (the 1 MHz hold, as a cost table and as a counted
 loop on each BBC model) and `irqtiming` (interrupt recognition, CLI, SEI and
-PLP delay, branch postponement, NMI edge) `cpubus` (dummy cycles, NMI taking over BRK and IRQ, RTI) and `cpu6809` (6809 instructions, addressing, stacking, interrupts); see `docs/cpu-accuracy.md`. `make
+PLP delay, branch postponement, NMI edge), `cpubus` (dummy cycles, NMI taking over BRK and IRQ, RTI) and `cpu6809` (6809 instructions, addressing, stacking, interrupts); see `docs/cpu-accuracy.md`. `make
 test-qa` also runs `tools/qa/rfb_client.py` against
 `build/rfb-host-server`, a host build of the same server.
 
