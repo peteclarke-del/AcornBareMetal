@@ -585,6 +585,13 @@ class Client:
             self.thread.join(timeout=5)
 
 
+def percentile(values: list[int], pct: int) -> float:
+    """The pct-th percentile by nearest rank, to show how far apart the cheap
+    and dear fields of a run are."""
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, len(ordered) * pct // 100)]
+
+
 def run_scenario(scenario: Scenario, window: int, mark: str,
                  scratch: pathlib.Path) -> dict:
     card = make_card(scenario, scratch)
@@ -694,6 +701,8 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
         "fields": len(fields),
         "average": round(sum(fields) / len(fields)),
         "median": round(statistics.median(fields)),
+        "p10": round(percentile(fields, 10)),
+        "p90": round(percentile(fields, 90)),
         "worst": max(fields),
         "best": min(fields),
         "top": [{"function": name[:100], "percent": round(100 * v / total, 1)}
@@ -735,19 +744,16 @@ def estimates(instructions: float) -> dict:
 
 def report_table(results: dict, baseline: dict, margin: float) -> list[str]:
     lines = []
-    head = (f"{'scenario':16} {'average':>10} {'median':>10} {'worst':>10} "
-            f"{'baseline':>10} {'change':>7}")
+    head = (f"{'scenario':16} {'average':>10} {'p10':>10} {'median':>10} "
+            f"{'p90':>10} {'worst':>10} {'baseline':>10} {'change':>7}")
     lines.append(head)
     for name, r in results.items():
         base = baseline.get(name)
-        change = ""
-        if base:
-            change = f"{(r['average'] / base - 1) * 100:+.1f}%"
-        lines.append(f"{name:16} {r['average']:>10,} {r['median']:>10,} "
-                     f"{r['worst']:>10,} {base or '':>10,} {change:>7}"
-                     if base else
-                     f"{name:16} {r['average']:>10,} {r['median']:>10,} "
-                     f"{r['worst']:>10,} {'-':>10} {'-':>7}")
+        change = f"{(r['average'] / base - 1) * 100:+.1f}%" if base else "-"
+        shown = f"{base:,}" if base else "-"
+        lines.append(f"{name:16} {r['average']:>10,} {r['p10']:>10,} "
+                     f"{r['median']:>10,} {r['p90']:>10,} {r['worst']:>10,} "
+                     f"{shown:>10} {change:>7}")
     lines.append("")
     lines.append("Estimated time per field in ms (field budget "
                  f"{FIELD_MS:.0f}), average / worst. An estimate from an "
