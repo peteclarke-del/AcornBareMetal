@@ -2195,6 +2195,11 @@ static int read_config(bbc_config_t *config)
         int bad = bbc_config_parse_ex(config, text, size, config_bad, nullptr);
 
         free(text);
+        if (ctl_config_scrub(config) != 0) {
+            (void)bbc_problems_add(BBC_PROB_INI_VALUE_BAD, BBC_CONFIG_FILE, 0,
+                                   "protected path");
+            bad++;
+        }
         log_notice(BBC_NOTICE_CARD, "live: %s read%s", BBC_CONFIG_FILE,
                  bad != 0 ? " with lines not understood" : "");
         return 1;
@@ -3823,8 +3828,25 @@ static int ctl_cfg_set(void *, const char *key, const char *value, char *why,
     return 0;
 }
 
-static int ctl_cfg_apply(void *, char *, size_t)
+static int ctl_cfg_apply(void *, char *why, size_t cap)
 {
+    bbc_config_t *edit = static_cast<bbc_config_t *>(malloc(sizeof(*edit)));
+    int cleared;
+
+    if (edit == nullptr) {
+        return CTL_E_BUSY;
+    }
+    *edit = *bbc_menu_config(&s_menu);
+    cleared = ctl_config_scrub(edit);
+    if (cleared != 0) {
+        bbc_menu_replace_edit(&s_menu, edit);
+        s_menu_dirty = 1;
+    }
+    free(edit);
+    if (cleared != 0) {
+        bbc_snprintf(why, cap, "a protected path was removed");
+        return CTL_E_ARG;
+    }
     menu_act(BBC_MENU_APPLY);
     s_menu_dirty = 1;
     return 0;

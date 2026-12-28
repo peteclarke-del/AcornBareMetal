@@ -58,23 +58,43 @@ static int split(const char *key, char *section, size_t section_cap,
     return -1;
 }
 
-/* Keys whose value names a file or folder on the card. */
-static int path_key(const char *section, const char *name)
-{
-    static const char *const globals[] = {"tape", "drive0", "drive1", "mmb",
-                                          "rom_folder", NULL};
-    static const char *const models[] = {"system_rom", "font_rom", "tube_rom",
-                                         "rom", NULL};
-    const char *const *list = section[0] != '\0' ? models : globals;
+/* Every path field of a configuration, so no key that names a file can
+ * escape the checks. Returns the count stored in list. */
+#define PATH_FIELDS_MAX (8 + BBC_CONFIG_MODELS * (3 + BBC_MACHINE_SLOT_COUNT + \
+                         BBC_CONFIG_HD_UNITS + BBC_CONFIG_CARTS))
 
-    for (int i = 0; list[i] != NULL; i++)
+static int path_fields(bbc_config_t *c, char *list[PATH_FIELDS_MAX])
+{
+    int n = 0;
+
+    for (int d = 0; d < BBC_CONFIG_DRIVES; d++)
     {
-        if (equal(name, list[i]))
+        list[n++] = c->drive[d].path;
+    }
+    list[n++] = c->mmb.path;
+    list[n++] = c->tape;
+    list[n++] = c->rom_folder;
+    for (int i = 0; i < BBC_CONFIG_MODELS; i++)
+    {
+        bbc_config_model_t *m = &c->model[i];
+
+        list[n++] = m->system_rom;
+        list[n++] = m->font_rom;
+        list[n++] = m->tube_rom;
+        for (int s = 0; s < BBC_MACHINE_SLOT_COUNT; s++)
         {
-            return 1;
+            list[n++] = m->slot[s].path;
+        }
+        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+        {
+            list[n++] = m->hd_image[u];
+        }
+        for (int k = 0; k < BBC_CONFIG_CARTS; k++)
+        {
+            list[n++] = m->cart[k].rom;
         }
     }
-    return section[0] != '\0' && strncmp(name, "slot", 4) == 0;
+    return n;
 }
 
 /* A path value takes the checks a disc insert takes: no ".." or absolute
@@ -83,6 +103,41 @@ static int path_value_ok(const char *value)
 {
     return value[0] == '\0' ||
            (ctl_path_check(value, 0) == 0 && !ctl_path_protected(value));
+}
+
+int ctl_config_scrub(bbc_config_t *config)
+{
+    char *list[PATH_FIELDS_MAX];
+    int n = path_fields(config, list);
+    int cleared = 0;
+
+    for (int i = 0; i < n; i++)
+    {
+        if (list[i][0] != '\0' && ctl_path_protected(list[i]))
+        {
+            list[i][0] = '\0';
+            cleared++;
+        }
+    }
+    return cleared;
+}
+
+/* 0 when every path that differs from base passes the insert checks. */
+static int paths_changed_ok(bbc_config_t *trial, bbc_config_t *base)
+{
+    char *a[PATH_FIELDS_MAX];
+    char *b[PATH_FIELDS_MAX];
+    int n = path_fields(trial, a);
+
+    (void)path_fields(base, b);
+    for (int i = 0; i < n; i++)
+    {
+        if (strcmp(a[i], b[i]) != 0 && !path_value_ok(a[i]))
+        {
+            return -1;
+        }
+    }
+    return 0;
 }
 
 static int has_control(const char *s)
@@ -206,10 +261,6 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
     {
         return -2;
     }
-    if (path_key(section, name) && !path_value_ok(value))
-    {
-        return -2;
-    }
     trial = malloc(sizeof *trial);
     if (trial == NULL)
     {
@@ -228,6 +279,10 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
         bad = n < 0 || (size_t)n >= sizeof text
                   ? -1
                   : bbc_config_parse(trial, text, (size_t)n);
+    }
+    if (bad == 0 && paths_changed_ok(trial, config) != 0)
+    {
+        bad = -1;
     }
     if (bad == 0)
     {

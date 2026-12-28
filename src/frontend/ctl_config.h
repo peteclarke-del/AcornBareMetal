@@ -24,6 +24,11 @@ int ctl_config_get(const bbc_config_t *config, const char *key, char *out,
 int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
                    bbc_menu_action_t *action, int *drive);
 
+/* Empties every path in config that names a protected file or folder (the
+ * settings, the Wi-Fi key), as a file edited by a put may. Returns how many
+ * it cleared. */
+int ctl_config_scrub(bbc_config_t *config);
+
 /* Calls emit for every key offered that the file holds, with its value. */
 typedef void (*ctl_config_emit_fn)(void *context, const char *key,
                                    const char *value);

@@ -1547,7 +1547,10 @@ static void test_ctl_config_paths(void)
 {
     static const char *const keys[] = {"drive0", "drive1", "tape", "mmb",
                                        "rom_folder", "modelb.system_rom",
-                                       "modelb.slot3", "master128.slot5"};
+                                       "modelb.slot3", "master128.slot5",
+                                       "modelb.bus_harddisc_image0",
+                                       "master128.cart1_rom",
+                                       "modelb.tube_rom", "modelb.font_rom"};
     static const char *const bad[] = {"config/acorn.ini", "Config/WPA_supplicant.conf",
                                       "config", "../x", "/etc/passwd", "a/../b"};
     bbc_config_t c;
@@ -1568,9 +1571,34 @@ CHECK(ctl_config_set(&c, keys[k], bad[i], &action, &drive) == -2);
     CHECK(ctl_config_set(&c, "modelb.slot3", "ram", &action, &drive) == 0);
 }
 
+/* A file edited by a put can name protected paths: scrub clears them. */
+static void test_ctl_config_scrub(void)
+{
+    bbc_config_t c;
+
+    bbc_config_defaults(&c);
+    CHECK(ctl_config_scrub(&c) == 0);
+    {
+        static const char ini[] =
+            "drive1 = Config/acorn.ini\n"
+            "mmb = config/wpa_supplicant.conf\n"
+            "tape = discs/a.uef\n"
+            "[modelb]\nbus_harddisc_image1 = config\n"
+            "[master128]\ncart2_rom = config/wpa_supplicant.conf\n"
+            "slot4 = config/acorn.ini\n";
+
+        (void)bbc_config_parse(&c, ini, sizeof ini - 1u);
+    }
+    CHECK(ctl_config_scrub(&c) == 5);
+    CHECK(c.drive[1].path[0] == '\0' && c.mmb.path[0] == '\0');
+    CHECK(strcmp(c.tape, "discs/a.uef") == 0);
+    CHECK(ctl_config_scrub(&c) == 0);
+}
+
 int main(void)
 {
     test_ctl_config_paths();
+    test_ctl_config_scrub();
     test_harddisc();
     test_net();
     test_ram();
