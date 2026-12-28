@@ -12,6 +12,7 @@
 #include "format.h"
 #include "platform.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -472,6 +473,70 @@ static bbc_scenario_exec_result_t step_expect_frame(
                            "%s (%lux%lu)",
                            index + 1, actual, expected, w, h);
         return BBC_SCENARIO_EXEC_FAIL;
+    }
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
+/* Run fields one at a time, drawing each into a frame kept between fields,
+ * as the display does, and into a fresh frame. The two must match, pixel for
+ * pixel, in every field. */
+static bbc_scenario_exec_result_t step_run_fields_drawn(
+    acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
+    uint64_t *cycles_used, uint64_t timeout_cycles, char *detail,
+    size_t detail_cap)
+{
+    static bbc_frame_t kept;
+    static bbc_frame_t fresh;
+    static bbc_frame_t before;
+    uint64_t field = acorn_machine_field_cycles(machine);
+
+    if (*cycles_used + step->count * field > timeout_cycles)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (%s): timeout", index + 1, step->command);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    (void)memset(&kept, 0, sizeof kept);
+    for (unsigned long n = 0; n < step->count; n++)
+    {
+        acorn_machine_run_cycles(machine, field);
+        *cycles_used += field;
+        (void)memset(&fresh, 0, offsetof(bbc_frame_t, pixels));
+        (void)memcpy(&before, &kept, sizeof kept);
+        acorn_machine_render(machine, &kept);
+        acorn_machine_render(machine, &fresh);
+        if (kept.width != fresh.width || kept.height != fresh.height)
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (%s): field %lu is %ux%u, fresh %ux%u",
+                               index + 1, step->command, n, kept.width,
+                               kept.height, fresh.width, fresh.height);
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+        for (unsigned y = 0; y < fresh.height; y++)
+        {
+            if (memcmp(kept.pixels + (size_t)y * kept.width,
+                       fresh.pixels + (size_t)y * fresh.width,
+                       fresh.width) != 0)
+            {
+                (void)bbc_snprintf(detail, detail_cap,
+                                   "step %zu (%s): field %lu row %u differs",
+                                   index + 1, step->command, n, y);
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            if (n != 0 && (before.width != fresh.width ||
+                           memcmp(before.pixels + (size_t)y * before.width,
+                                  fresh.pixels + (size_t)y * fresh.width,
+                                  fresh.width) != 0) &&
+                !bbc_frame_row_changed_since(&kept, y, before.serial))
+            {
+                (void)bbc_snprintf(detail, detail_cap,
+                                   "step %zu (%s): field %lu row %u changed "
+                                   "but not stamped",
+                                   index + 1, step->command, n, y);
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+        }
     }
     return BBC_SCENARIO_EXEC_PASS;
 }
@@ -1480,6 +1545,10 @@ static bbc_scenario_exec_result_t run_step(
         return BBC_SCENARIO_EXEC_PASS;
     }
 
+    case BBC_SCENARIO_STEP_RUN_FIELDS_DRAWN:
+        return step_run_fields_drawn(machine, step, index, cycles_used,
+                                     timeout_cycles, detail, detail_cap);
+
     case BBC_SCENARIO_STEP_RUN_UNTIL_TEXT:
         while (text_snapshot_contains(machine, step->text) == 0)
         {
@@ -1823,6 +1892,30 @@ bbc_scenario_exec_result_t bbc_scenario_execute(
     {
         const char *rom_name = scenario->requires[r];
 
+        if (strcmp(rom_name, "saa5050_font") == 0 &&
+            acorn_machine_bbc(machine) != NULL)
+        {
+            char path[768];
+            uint8_t *font = NULL;
+            size_t size = 0;
+
+            if (asset_path != NULL &&
+                asset_path(asset_user, rom_name, path, sizeof(path)) == 0)
+            {
+                font = read_asset_file(path, &size);
+            }
+            if (font == NULL ||
+                bbc_machine_set_teletext_font(acorn_machine_bbc(machine),
+                                              font, size) != 0)
+            {
+                free(font);
+                set_detail(detail, detail_cap, "cannot load teletext font");
+                destroy_machine(machine);
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            free(font);
+            continue;
+        }
         if (strcmp(rom_name, "master128_system_rom") == 0 ||
             strcmp(rom_name, "modelb_mos_rom") == 0 ||
             strcmp(rom_name, "bplus_system_rom") == 0 ||

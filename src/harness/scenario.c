@@ -808,6 +808,15 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         step->has_count = 1;
         return require_end(cursor, line, err, errcap);
     }
+    if (strcmp(command, "run_fields_drawn") == 0) {
+        step->kind = BBC_SCENARIO_STEP_RUN_FIELDS_DRAWN;
+        if (take_uint(&cursor, 4294967295u, &step->count, "field count",
+                      line, err, errcap) != 0) {
+            return -1;
+        }
+        step->has_count = 1;
+        return require_end(cursor, line, err, errcap);
+    }
     if (strcmp(command, "run_until_text") == 0) {
         step->kind = BBC_SCENARIO_STEP_RUN_UNTIL_TEXT;
         return parse_text_only(cursor, line, step, err, errcap);

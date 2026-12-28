@@ -586,7 +586,7 @@ Header fields:
 | `id` | Stable test name, for example `boot.master128.basic` |
 | `tags` | Free labels for selecting scenarios, for example `boot`, `storage`, `tube`, `speed`, `board`; they are not validated |
 | `model` | `master128`, `master128_turbo`, `master512`, `master512_1mb`, `aiv`, `modelb`, `bplus` or `electron` |
-| `requires` | Logical asset names; none for pure unit tests |
+| `requires` | Logical asset names; none for pure unit tests. `saa5050_font` loads the teletext character ROM into a BBC machine |
 | `timeout_fields` | Maximum emulated fields before the test is a timeout |
 | `profile` | Hardware profile overrides, space separated `key=value` (see below) |
 | `golden` | Parsed and not used |
@@ -618,6 +618,7 @@ Step types:
 | `reset cold`, `reset break`, `reset warm` | Apply the named reset |
 | `boot`, `boot_refused` | BREAK with SHIFT held until the filing system has started on the disc, as SHIFT+BREAK boots a disc on the real machines; the Master and B+ also hold `D` or `A` to select DFS or ADFS, and the Electron holds `D` for a DFS image. The MMB's disc in drive 0 boots through MMFS when no floppy is inserted, and MMB card activity counts as the filing system starting. `boot` fails if the request is refused (no disc or MMB, or boot option 0); `boot_refused` passes only if it is |
 | `run_fields N` | Advance N emulated fields (40,000 CPU cycles each on the BBC family) |
+| `run_fields_drawn N` | Advance N fields, drawing each into a frame kept from the field before, as the display does, and into a fresh frame. Fails on the first row that differs between them, or that changed and is not stamped as changed |
 | `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout |
 | `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |
 | `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into drive 0 or 1; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides |
