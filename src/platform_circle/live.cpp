@@ -2629,7 +2629,7 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
         bbc_snprintf(value, sizeof(value), "%X", m->expansions);
         emit(ctx, "expansions", value);
         bbc_snprintf(value, sizeof(value), "%d", m->board);
-        emit(ctx, "board", value);
+        emit(ctx, "turbo", value);
         for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++) {
             slots[i] = m->slot[i].kind == BBC_SLOT_ROM   ? 'R'
                        : m->slot[i].kind == BBC_SLOT_RAM ? 'W'
