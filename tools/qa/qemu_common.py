@@ -45,8 +45,11 @@ def log_column_pixels(ppm: bytes) -> int:
 
 def log_column_intact(before: int, after: int) -> bool:
     """Whether a later count still shows a drawn column: text is there and
-    the count has not collapsed to a fraction of the first."""
-    return after >= LOG_MIN_PIXELS and 2 * after >= before
+    the count has stayed within a factor of three of a first count that had
+    text, up or down (new
+    log lines move it a little; a wiped or garbled column moves it a lot)."""
+    return (after >= LOG_MIN_PIXELS and 2 * after >= before and
+            (before == 0 or after <= 3 * before))
 
 
 def descendants(root: int) -> list[int]:

@@ -56,6 +56,9 @@ class LogColumnTests(unittest.TestCase):
         self.assertTrue(qemu_common.log_column_intact(100, 60))
         self.assertFalse(qemu_common.log_column_intact(100, 40))
         self.assertFalse(qemu_common.log_column_intact(10, 29))
+        self.assertFalse(qemu_common.log_column_intact(100, 400))
+        self.assertTrue(qemu_common.log_column_intact(0, 291))
+        self.assertTrue(qemu_common.log_column_intact(100, 250))
 
 
 class WaitTests(unittest.TestCase):

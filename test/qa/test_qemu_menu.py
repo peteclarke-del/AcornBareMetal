@@ -35,6 +35,10 @@ class QuietLateTests(unittest.TestCase):
         log = timing(28.0, 85.0, 0, idle=0) + timing(3.0, 2.0, 0, idle=10)
         self.assertEqual(qemu_menu.quiet_late(log), [2.0])
 
+    def test_saturated_core_counts_on_a_quiet_host(self) -> None:
+        log = timing(28.0, 85.0, 0, idle=0) + timing(3.0, 2.0, 0, idle=10)
+        self.assertEqual(qemu_menu.quiet_late(log, False), [85.0, 2.0])
+
     def test_no_lines(self) -> None:
         self.assertEqual(qemu_menu.quiet_late("nothing\n"), [])
 

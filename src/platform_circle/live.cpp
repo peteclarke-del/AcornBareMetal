@@ -3656,6 +3656,8 @@ static void menu_act(bbc_menu_action_t action)
         }
         break;
     case BBC_MENU_KEY_GHOSTING:
+        /* The menu and the control port both act here, on the thread that
+         * runs the machine, so the key matrix is not shared. */
         s_config.key_ghosting = bbc_menu_config(&s_menu)->key_ghosting;
         if (s_machine != nullptr) {
             acorn_machine_set_key_ghosting(s_machine, s_config.key_ghosting);

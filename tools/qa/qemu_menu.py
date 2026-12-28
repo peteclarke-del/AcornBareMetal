@@ -17,6 +17,7 @@ Usage: tools/qa/qemu_menu.py [--headless]
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import pathlib
 import sys
@@ -45,12 +46,19 @@ CORE_IDLE_FLOOR = 95
 # nor do lines whose busiest field passed LATE_BUSY_MS: at a BASIC prompt a
 # field that slow is the host stalling QEMU, and the next field starts late
 # by the stall. A line where core 0 slept under LATE_IDLE_MIN percent has
-# QEMU at the edge of real time: a field over 20 ms leaves the loop behind,
-# it does not sleep until it has caught up, and a backlog under five fields
+# QEMU at the edge of real time: a field over 20 ms leaves the loop behind, it
+# does not sleep until it has caught up, and a backlog under five fields
 # (100 ms) is not a resync, so a line can show 99 ms late with none counted.
+# That happens when the host is loaded (other builds and emulators on the
+# machine); the line is skipped only if the host was busy when the run began
+# (1-minute load at least HOST_BUSY_LOAD of its cores), and counted otherwise.
 LATE_CEILING_MS = 10.0
 LATE_BUSY_MS = 50.0
 LATE_IDLE_MIN = 10
+HOST_BUSY_LOAD = 0.5
+# Rows down the Joysticks page to Key ghosting, after the pad key list;
+# test/frontend/menu_test.c checks the row stays there.
+JOY_GHOST_ROW = 17
 PICTURE = BUILD / "qemu-menu.ppm"
 BOX_PICTURE = BUILD / "qemu-menu-box.ppm"
 ROM_PICTURE = BUILD / "qemu-menu-roms.ppm"
@@ -323,7 +331,7 @@ def check_joysticks(machine: Machine) -> None:
     time.sleep(1)
     machine.command(f'screendump "{JOY_PICTURE}"')
     machine.key("ret", 5)  # round the six sources to auto again
-    machine.key("down", 17)  # Key ghosting, after the pad key list
+    machine.key("down", JOY_GHOST_ROW)
     machine.key("ret")
     machine.wait_for("live: key ghosting on")
     machine.key("ret")
@@ -687,15 +695,23 @@ def check_card(have_mmfs: bool) -> list[str]:
     return problems
 
 
-def quiet_late(log: str) -> list[float]:
-    """The worst start delay of each statistics line that QEMU ran in time."""
+def host_busy() -> bool:
+    """Whether other work already had half the host's cores busy."""
+    return os.getloadavg()[0] >= HOST_BUSY_LOAD * (os.cpu_count() or 1)
+
+
+def quiet_late(log: str, skip_saturated: bool = True) -> list[float]:
+    """The worst start delay of each statistics line that QEMU ran in time.
+    Saturated lines (core 0 under LATE_IDLE_MIN percent idle) are left out
+    when skip_saturated is set."""
+    floor = LATE_IDLE_MIN if skip_saturated else 0
     return [float(late) for busy, late, idle in re.findall(
         r"busiest (\d+\.\d+) ms, started up to (\d+\.\d+) ms late, "
         r"0 resyncs.*?, idle (\d+)%", log)
-        if float(busy) < LATE_BUSY_MS and int(idle) >= LATE_IDLE_MIN]
+        if float(busy) < LATE_BUSY_MS and int(idle) >= floor]
 
 
-def check_idle() -> list[str]:
+def check_idle(loaded: bool = False) -> list[str]:
     """The 5-second line reports how much of the time core 0 slept. QEMU runs
     slower than a Pi, so the share is far below a real board's; it must
     still be there and above zero, or the sleep never happens."""
@@ -706,7 +722,11 @@ def check_idle() -> list[str]:
     if max(shares) < IDLE_FLOOR:
         return [f"core 0 slept at most {max(shares)}% of the time "
                 f"(floor {IDLE_FLOOR}%)"]
-    late = quiet_late(log)
+    late = quiet_late(log, loaded)
+    if loaded:
+        print(f"menu: host was busy at the start, "
+              f"{len(quiet_late(log, False)) - len(late)} saturated "
+              f"lines left out")
     print(f"menu: core 0 idle up to {max(shares)}%, "
           f"worst field start {max(late, default=0.0):.2f} ms late")
     if late and max(late) >= LATE_CEILING_MS:
@@ -743,6 +763,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="run QEMU without a window")
     args = parser.parse_args(argv)
 
+    loaded = host_busy()
     with tempfile.TemporaryDirectory() as scratch:
         have_master, have_mmfs = make_card(pathlib.Path(scratch))
         machine = Machine(args.headless, pathlib.Path(scratch) / "monitor")
@@ -757,7 +778,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         finally:
             machine.stop()
-    problems = check_card(have_mmfs) + check_idle()
+    problems = check_card(have_mmfs) + check_idle(loaded)
     for problem in problems:
         print(f"FAIL: {problem}")
     if problems:
