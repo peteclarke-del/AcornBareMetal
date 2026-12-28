@@ -2,6 +2,7 @@
 #include "bbc_canvas.h"
 #include "bbc_cost.h"
 #include "bbc_menu.h"
+#include "ctl_config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1884,6 +1885,41 @@ static void test_staged_change(void)
     CHECK(!menu.staged);
 }
 
+/* The control port's config set stages through the menu, so Save writes it. */
+static void test_staged_set(void)
+{
+    static bbc_config_t scratch;
+    bbc_config_t running;
+    bbc_menu_action_t action = BBC_MENU_NONE;
+    char text[8192], why[96] = "";
+    int drive = 0;
+
+    open_menu();
+    running = menu.running;
+    CHECK(ctl_config_stage_set(&menu, &scratch, "electron.plus1", "on", &action,
+                               &drive, why, sizeof why) == 0);
+    bbc_menu_open(&menu, &running);
+    CHECK(bbc_config_format(bbc_menu_config(&menu), text, sizeof(text)) > 0);
+    CHECK(strstr(text, "plus1 = on") != NULL);
+
+    CHECK(ctl_config_stage_set(&menu, &scratch, "no.such.key", "on", &action,
+                               &drive, why, sizeof why) != 0);
+    CHECK(menu.staged);
+    bbc_menu_unstage(&menu);
+    bbc_menu_open(&menu, &running);
+    CHECK(bbc_config_format(bbc_menu_config(&menu), text, sizeof(text)) > 0);
+    CHECK(strstr(text, "plus1 = on") == NULL);
+
+    /* A path that names a protected file is cleared and staged. */
+    scratch = running;
+    strcpy(scratch.tape, "config/acorn.ini");
+    bbc_menu_stage(&menu, &scratch);
+    CHECK(ctl_config_stage_scrub(&menu, &scratch) == 1);
+    CHECK(menu.staged && bbc_menu_config(&menu)->tape[0] == '\0');
+    bbc_menu_unstage(&menu);
+    CHECK(ctl_config_stage_scrub(&menu, &scratch) == 0 && !menu.staged);
+}
+
 static void test_expansion_rom(void)
 {
     const bbc_config_model_t *m;
@@ -2568,6 +2604,7 @@ int main(void)
     test_slot_image_rules();
     test_cursor_on_choice();
     test_staged_change();
+    test_staged_set();
     test_expansion_rom();
     test_settings_management();
     test_busy();

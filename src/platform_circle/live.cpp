@@ -3838,11 +3838,7 @@ static int ctl_cfg_set(void *, const char *key, const char *value, char *why,
     if (edit == nullptr) {
         return CTL_E_BUSY;
     }
-    *edit = *bbc_menu_config(&s_menu);
-    r = ctl_config_set(edit, key, value, &action, &drive, why, cap);
-    if (r == 0) {
-        bbc_menu_stage(&s_menu, edit);
-    }
+    r = ctl_config_stage_set(&s_menu, edit, key, value, &action, &drive, why, cap);
     free(edit);
     if (r != 0) {
         if (r == -1 || why[0] == '\0') {
@@ -3866,10 +3862,8 @@ static int ctl_cfg_apply(void *, char *why, size_t cap)
     if (edit == nullptr) {
         return CTL_E_BUSY;
     }
-    *edit = *bbc_menu_config(&s_menu);
-    cleared = ctl_config_scrub(edit);
+    cleared = ctl_config_stage_scrub(&s_menu, edit);
     if (cleared != 0) {
-        bbc_menu_stage(&s_menu, edit);
         s_menu_dirty = 1;
     }
     free(edit);

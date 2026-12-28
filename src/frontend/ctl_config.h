@@ -38,4 +38,38 @@ typedef void (*ctl_config_emit_fn)(void *context, const char *key,
 void ctl_config_list(const bbc_config_t *config, ctl_config_emit_fn emit,
                      void *context);
 
+/* The control port's config set and config apply keep their change in the
+ * menu's edit copy, staged, so the menu's Save writes what config list
+ * reports until Apply or Discard. scratch is room for a copy of the settings.
+ * Return values are as for ctl_config_set and ctl_config_scrub; the copy is
+ * staged only when set succeeded or scrub cleared something. */
+static inline int ctl_config_stage_set(bbc_menu_t *menu, bbc_config_t *scratch,
+                                       const char *key, const char *value,
+                                       bbc_menu_action_t *action, int *drive,
+                                       char *why, size_t size)
+{
+    int r;
+
+    *scratch = *bbc_menu_config(menu);
+    r = ctl_config_set(scratch, key, value, action, drive, why, size);
+    if (r == 0)
+    {
+        bbc_menu_stage(menu, scratch);
+    }
+    return r;
+}
+
+static inline int ctl_config_stage_scrub(bbc_menu_t *menu, bbc_config_t *scratch)
+{
+    int cleared;
+
+    *scratch = *bbc_menu_config(menu);
+    cleared = ctl_config_scrub(scratch);
+    if (cleared != 0)
+    {
+        bbc_menu_stage(menu, scratch);
+    }
+    return cleared;
+}
+
 #endif
