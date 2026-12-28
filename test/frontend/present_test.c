@@ -42,11 +42,13 @@ static void old_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
     }
 }
 
-enum { FB_W = 700, FB_H = 600, FB_PITCH = FB_W * 4 };
+enum { FB_MAX_W = 1920, FB_MAX_H = 1080 };
+
+static unsigned fb_w, fb_h, fb_pitch;
 
 static bbc_frame_t frame;
-static uint8_t fb_inc[FB_H * FB_PITCH];
-static uint8_t fb_full[FB_H * FB_PITCH];
+static uint8_t fb_inc[FB_MAX_H * FB_MAX_W * 4];
+static uint8_t fb_full[FB_MAX_H * FB_MAX_W * 4];
 static uint32_t line_buf[2048];
 static uint32_t dim_buf[2048];
 static uint16_t xmap[2048];
@@ -68,7 +70,7 @@ static void present(uint8_t *fb, const bbc_scale_plan_t *plan, unsigned bytes,
     j.x0 = plan->x0;
     j.y0 = plan->y0;
     j.bar_y = bar_y;
-    j.pitch = FB_PITCH;
+    j.pitch = fb_pitch;
     j.hole = *hole;
     j.full = full;
     j.seen = seen;
@@ -83,94 +85,120 @@ static void present(uint8_t *fb, const bbc_scale_plan_t *plan, unsigned bytes,
 /* Redrawing only the rows that changed leaves the buffer as a full redraw
  * does, for every picture mode, scan line setting and depth, with a panel
  * hole and a status bar; a frame that did not change draws
- * nothing. */
+ * nothing. A scroll that stamps only the rows whose content changed is
+ * drawn the same, at three panel sizes. */
 static int rows_test(void)
 {
     static const bbc_picture_t modes[] = {BBC_PICTURE_4_3, BBC_PICTURE_STRETCH,
                                           BBC_PICTURE_WHOLE};
+    static const unsigned sizes[][2] = {{700, 600}, {1280, 720}, {1920, 1080}};
     int failures = 0;
 
-    for (unsigned m = 0; m < 3; m++) {
-        for (unsigned sl = 0; sl < BBC_SCANLINES_COUNT; sl++) {
-            for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
-                bbc_scale_plan_t plan;
-                bbc_fps_rect_t hole = {0, 0, 0, 0};
-                bbc_frame_geom_t saved;
-                unsigned bar_y = FB_H - 24u;
-                uint32_t seen;
+    for (unsigned r = 0; r < 3; r++) {
+        fb_w = sizes[r][0];
+        fb_h = sizes[r][1];
+        fb_pitch = fb_w * 4u;
+        for (unsigned m = 0; m < 3; m++) {
+            for (unsigned sl = 0; sl < BBC_SCANLINES_COUNT; sl++) {
+                for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
+                    bbc_scale_plan_t plan;
+                    bbc_fps_rect_t hole = {0, 0, 0, 0};
+                    bbc_frame_geom_t saved;
+                    unsigned bar_y = fb_h - 24u;
+                    uint32_t seen;
 
-                memset(&frame, 0, sizeof frame);
-                frame.width = 320;
-                frame.height = 256;
-                frame.line_repeat = 2;
-                bbc_scale_plan(modes[m], 320, 256, 2, FB_W, FB_H, 2048, &plan);
-                if (plan.scale_x == 0u) {
-                    bbc_scale_xmap(xmap, plan.out_w, 320);
-                }
-                hole.x = plan.x0 + plan.out_w / 2u;
-                hole.y = plan.y0 + 10u;
-                hole.w = 40;
-                hole.h = 16;
-                for (unsigned i = 0; i < 320u * 256u; i++) {
-                    frame.pixels[i] = (uint8_t)(rng() & 7u);
-                }
-                bbc_frame_begin(&frame, &saved);
-                for (unsigned y = 0; y < 256; y++) {
-                    bbc_frame_mark_row(&frame, y);
-                }
-                bbc_frame_end(&frame, &saved, 1);
-                memset(fb_inc, 0x11, sizeof fb_inc);
-                present(fb_inc, &plan, bytes, (bbc_scanlines_t)sl, &hole,
-                        bar_y, 1, 0);
-                seen = frame.serial;
-                for (unsigned step = 0; step < 4; step++) {
+                    memset(&frame, 0, sizeof frame);
+                    frame.width = 320;
+                    frame.height = 256;
+                    frame.line_repeat = 2;
+                    bbc_scale_plan(modes[m], 320, 256, 2, fb_w, fb_h, 2048, &plan);
+                    if (plan.scale_x == 0u) {
+                        bbc_scale_xmap(xmap, plan.out_w, 320);
+                    }
+                    hole.x = plan.x0 + plan.out_w / 2u;
+                    hole.y = plan.y0 + 10u;
+                    hole.w = 40;
+                    hole.h = 16;
+                    for (unsigned i = 0; i < 320u * 256u; i++) {
+                        frame.pixels[i] = (uint8_t)(rng() & 7u);
+                    }
                     bbc_frame_begin(&frame, &saved);
-                    for (unsigned k = 0; k < 9; k++) {
-                        unsigned y = rng() % 256u;
-
-                        frame.pixels[y * 320u + rng() % 320u] ^= 5u;
+                    for (unsigned y = 0; y < 256; y++) {
                         bbc_frame_mark_row(&frame, y);
                     }
                     bbc_frame_end(&frame, &saved, 1);
+                    memset(fb_inc, 0x11, (size_t)fb_pitch * fb_h);
                     present(fb_inc, &plan, bytes, (bbc_scanlines_t)sl, &hole,
-                        bar_y, 0, seen);
+                            bar_y, 1, 0);
                     seen = frame.serial;
-                    memset(fb_full, 0x11, sizeof fb_full);
-                    present(fb_full, &plan, bytes, (bbc_scanlines_t)sl, &hole,
-                        bar_y, 1, 0);
-                    if (memcmp(fb_inc, fb_full, sizeof fb_full) != 0) {
-                        printf("FAIL rows mode %u scan %u bytes %u step %u\n",
-                               m, sl, bytes, step);
-                        failures++;
-                    }
-                }
-                /* Nothing changed: the buffer is not touched. */
-                memset(fb_inc, 0x22, sizeof fb_inc);
-                present(fb_inc, &plan, bytes, (bbc_scanlines_t)sl, &hole,
-                        bar_y, 0, frame.serial);
-                for (size_t i = 0; i < sizeof fb_inc; i++) {
-                    if (fb_inc[i] != 0x22u) {
-                        printf("FAIL unchanged frame drew, mode %u\n", m);
-                        failures++;
-                        break;
-                    }
-                }
-                /* The hole and the rows below the bar stay as they were. */
-                for (unsigned y = hole.y; y < hole.y + hole.h; y++) {
-                    for (unsigned x = hole.x; x < hole.x + hole.w; x++) {
-                        if (fb_full[y * FB_PITCH + x * bytes] != 0x11u) {
-                            printf("FAIL hole drawn, mode %u\n", m);
+                    for (unsigned step = 0; step < 6; step++) {
+                        bbc_frame_begin(&frame, &saved);
+                        if (step >= 4u) {
+                            /* A scroll: the picture moves up a text row, the new
+                             * bottom row is filled, and only the rows whose
+                             * content changed are stamped. */
+                            uint8_t old[320u * 256u];
+
+                            memcpy(old, frame.pixels, sizeof old);
+                            memmove(frame.pixels, frame.pixels + 8u * 320u,
+                                    248u * 320u);
+                            for (unsigned i = 248u * 320u; i < 256u * 320u; i++) {
+                                frame.pixels[i] = (uint8_t)(rng() & 7u);
+                            }
+                            for (unsigned y = 0; y < 256u; y++) {
+                                if (memcmp(old + y * 320u, frame.pixels + y * 320u,
+                                           320u) != 0) {
+                                    bbc_frame_mark_row(&frame, y);
+                                }
+                            }
+                        }
+                        for (unsigned k = 0; step < 4u && k < 9; k++) {
+                            unsigned y = rng() % 256u;
+
+                            frame.pixels[y * 320u + rng() % 320u] ^= 5u;
+                            bbc_frame_mark_row(&frame, y);
+                        }
+                        bbc_frame_end(&frame, &saved, 1);
+                        present(fb_inc, &plan, bytes, (bbc_scanlines_t)sl, &hole,
+                            bar_y, 0, seen);
+                        seen = frame.serial;
+                        memset(fb_full, 0x11, (size_t)fb_pitch * fb_h);
+                        present(fb_full, &plan, bytes, (bbc_scanlines_t)sl, &hole,
+                            bar_y, 1, 0);
+                        if (memcmp(fb_inc, fb_full, (size_t)fb_pitch * fb_h) != 0) {
+                            printf("FAIL rows mode %u scan %u bytes %u step %u\n",
+                                   m, sl, bytes, step);
                             failures++;
-                            y = FB_H;
+                        }
+                    }
+                    /* Nothing changed: the buffer is not touched. */
+                    memset(fb_inc, 0x22, (size_t)fb_pitch * fb_h);
+                    present(fb_inc, &plan, bytes, (bbc_scanlines_t)sl, &hole,
+                            bar_y, 0, frame.serial);
+                    for (size_t i = 0; i < (size_t)fb_pitch * fb_h; i++) {
+                        if (fb_inc[i] != 0x22u) {
+                            printf("FAIL unchanged frame drew, mode %u\n", m);
+                            failures++;
                             break;
                         }
                     }
-                }
-                for (unsigned y = bar_y; y < FB_H; y++) {
-                    if (fb_full[y * FB_PITCH] != 0x11u) {
-                        printf("FAIL bar row drawn, mode %u\n", m);
-                        failures++;
-                        break;
+                    /* The hole and the rows below the bar stay as they were. */
+                    for (unsigned y = hole.y; y < hole.y + hole.h; y++) {
+                        for (unsigned x = hole.x; x < hole.x + hole.w; x++) {
+                            if (fb_full[y * fb_pitch + x * bytes] != 0x11u) {
+                                printf("FAIL hole drawn, mode %u\n", m);
+                                failures++;
+                                y = fb_h;
+                                break;
+                            }
+                        }
+                    }
+                    for (unsigned y = bar_y; y < fb_h; y++) {
+                        if (fb_full[y * fb_pitch] != 0x11u) {
+                            printf("FAIL bar row drawn, mode %u\n", m);
+                            failures++;
+                            break;
+                        }
                     }
                 }
             }
