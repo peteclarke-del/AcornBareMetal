@@ -7,10 +7,10 @@
 
 /* The 6502 second processor: 64 KB of RAM, the Tube ULA at &FEF8 and a
  * 2 KB boot ROM overlaid at &F800 until the first access to the ULA.
- * The real board has an NMOS 6502 at 3 MHz, so it runs the NMOS opcode set;
- * a faster clock stands for an accelerated board with a 65C02. The Master
- * Turbo's 65SC102 is the same machine at 4 MHz with the 65SC12 opcode set
- * of the Master 128 (docs/cpu-accuracy.md). */
+ * The board carries a CMOS 65SC02 at 3 MHz, which has the 65C02 additions
+ * without the Rockwell bit instructions: the 65SC12 opcode set. A faster
+ * clock stands for an accelerated board with a full 65C02. The Master
+ * Turbo's 65SC102 is the same machine at 4 MHz (docs/cpu-accuracy.md). */
 
 #define ROM_SIZE 0x800u
 
@@ -142,7 +142,7 @@ static tube_cpu_t *create_65c02(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)
     int fast = cfg != NULL && cfg->clock_hz > 3000000u;
 
     return create(ula, cfg, 3000000u,
-                  fast ? qe6502_model_wdc : qe6502_model_nmos);
+                  fast ? qe6502_model_wdc : qe6502_model_65c12);
 }
 
 static tube_cpu_t *create_65c102(tube_ula_t *ula, const tube_cpu_cfg_t *cfg)

@@ -23,16 +23,19 @@ that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk. It removes
 
 | Model | Control store | Used by |
 |-------|---------------|---------|
-| NMOS 6502 | `nmos` | Model B, B+, Electron, the 6502 second processor at its own 3 MHz |
-| 65SC12 | `65c12` | Master 128, the Master Turbo's 65C102 |
+| NMOS 6502 | `nmos` | Model B, B+, Electron |
+| 65SC12 | `65c12` | Master 128, the 6502 second processor at its own 3 MHz, the Master Turbo's 65C102 |
 | 65C02 (WDC) | `wdc` | the 6502 second processor when `tube_clock` is raised |
 | 65C02 (Rockwell) | `rw` | no machine; tested as the reference for the bit instructions |
 
 ## Which part each machine has
 
-- Model B, B+ and Electron: NMOS 6502 or 6502A. The 6502 second processor
-  is also an NMOS part (6502 at 3 MHz in Acorn's service manual), so it
-  takes the NMOS opcode set, undocumented opcodes included.
+- Model B, B+ and Electron: NMOS 6502 or 6502A.
+- 6502 second processor: a CMOS 65SC02 at 3 MHz (a GTE G65SC02 on surviving
+  boards; the service manual says only "6502C"). It has the 65C02 additions
+  without the Rockwell bit instructions, so it takes the 65SC12 opcode set.
+  The Master's BASIC IV, which uses 65C02 opcodes, runs on it across the
+  Tube.
 - Master 128: a 65SC12, which Acorn's manuals call the 65C12. It has the
   65C02 additions except the Rockwell bit instructions (RMB, SMB, BBR, BBS),
   and WAI and STP. Those opcodes and the other undefined ones are NOPs; 78

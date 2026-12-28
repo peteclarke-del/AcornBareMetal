@@ -114,8 +114,8 @@ static void timing(const tube_cpu_def_t *def)
     c->ops->destroy(c);
 }
 
-/* Opcode &1A is INC A on the CMOS parts and a one-byte NOP on the NMOS 6502
- * of the real second processor. */
+/* Opcode &1A is INC A on a CMOS part and a one-byte NOP on an NMOS 6502:
+ * every 6502 second processor is CMOS, at any clock. */
 static unsigned inc_a_result(const tube_cpu_def_t *def, uint32_t clock)
 {
     static const uint8_t prog[] = {
@@ -148,8 +148,8 @@ static unsigned inc_a_result(const tube_cpu_def_t *def, uint32_t clock)
 
 static void test_opcode_set(void)
 {
-    CHECK(inc_a_result(&tube_def_65c02, 0) == 0x10);
-    CHECK(inc_a_result(&tube_def_65c02, 3000000u) == 0x10);
+    CHECK(inc_a_result(&tube_def_65c02, 0) == 0x11);
+    CHECK(inc_a_result(&tube_def_65c02, 3000000u) == 0x11);
     CHECK(inc_a_result(&tube_def_65c02, 8000000u) == 0x11);
     CHECK(inc_a_result(&tube_def_65c102, 0) == 0x11);
 }
