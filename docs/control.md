@@ -180,7 +180,7 @@ trailing dot or space, or ends in `.part`, `.putold` or `.putnew`.
 
 | Command | Reply |
 | --- | --- |
-| `ls [PATH [SKIP]]` | A payload of `NAME<TAB>SIZE<TAB>f\|d` lines after a `# next=N` line; N is the SKIP to ask for more, or 0. A name over 63 bytes is listed by its short alias (with a `~`), which no command accepts, so the entry is at least visible. |
+| `ls [PATH [SKIP]]` | A payload of `NAME<TAB>SIZE<TAB>f\|d` lines after a `# next=N` line; N is the SKIP to ask for more, or 0. A name over 63 bytes is listed by its short alias (with a `~`), which no command accepts, so the entry is at least visible; an exFAT card has no alias, so such a name is not listed. |
 | `stat PATH` | `ok size=N type=f\|d` |
 | `get PATH [OFFSET [LENGTH]]` | `data N`, the bytes, a newline. |
 | `crc PATH` | `ok crc=HHHHHHHH size=N` (CRC-32). |

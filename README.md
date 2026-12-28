@@ -232,6 +232,9 @@ make fixtures        # open test ROMs, then:
 make scenarios       # machine scenarios on the host
 make test-qa         # Python tests for the runner and the card tools
 make tsan            # the threaded Tube and bus tests under ThreadSanitizer
+make warn            # the project's sources under the stricter warnings
+make asan            # the unit tests under ASan and UBSan
+make fuzz            # a fixed-seed run of the parser fuzzer
 make pi-kernels      # kernels for the Pi 3B+, Pi 4 and Pi 5/500
 make qemu-menu       # drive the menu in the Pi image under QEMU
 ```

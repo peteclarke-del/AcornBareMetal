@@ -1,26 +1,66 @@
 /* Feeds random and mutated bytes to the parsers that read untrusted input:
- * the control line framing, the ini reader, UEF tapes, gzip streams and the
- * disc catalogue reader. Run it built with ASan and UBSan (make fuzz). With
+ * the control line framing and the card commands behind it, the ini reader,
+ * UEF tapes, gzip streams, the disc boot option and the ROM classifier. Run it built with ASan and UBSan (make fuzz). With
  * -DFUZZ_LIBFUZZER it is a libFuzzer target that exercises all of them on
  * each input. */
 
+#define _XOPEN_SOURCE 700
+
 #include "acorn_boot.h"
 #include "bbc_config.h"
+#include "bbc_romscan.h"
+#include "ctl_host_card.h"
 #include "ctl_proto.h"
 #include "inflate.h"
 #include "tape_uef.h"
 
+#include <ftw.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define INPUT_MAX 4096
+
+/* A scratch folder stands in for the card, so ls, put, mv and rm run too. */
+static char card_root[128] = "/tmp/acorn-fuzz-XXXXXX";
+
+static int remove_entry(const char *path, const struct stat *st, int type,
+                        struct FTW *ftw)
+{
+    (void)st;
+    (void)type;
+    (void)ftw;
+    return remove(path);
+}
+
+static void card_remove(void)
+{
+    (void)nftw(card_root, remove_entry, 16, FTW_DEPTH | FTW_PHYS);
+}
+
+static void card_setup(void)
+{
+    const char *tmp = getenv("TMPDIR");
+
+    if (tmp != NULL && strlen(tmp) < 100)
+        snprintf(card_root, sizeof card_root, "%s/acorn-fuzz-XXXXXX", tmp);
+    if (mkdtemp(card_root) == NULL)
+    {
+        perror("mkdtemp");
+        exit(1);
+    }
+    ctl_host_card_root(card_root);
+    atexit(card_remove);
+}
 
 static void fuzz_lines(const uint8_t *data, size_t size)
 {
     static ctl_ops_t ops;
     ctl_proto_t p;
+
+    ops.card = &ctl_host_card;
     size_t used = 0;
     int idle = 0;
 
@@ -85,6 +125,10 @@ static void fuzz_gzip(const uint8_t *data, size_t size)
 
 static void fuzz_catalogue(const uint8_t *data, size_t size)
 {
+    bbc_romscan_info_t info;
+
+    bbc_romscan_identify(data, size, size, &info);
+    bbc_romscan_classify("BBC B/x.rom", data, size, &info);
     (void)acorn_boot_option(data, size, 0);
     (void)acorn_boot_option(data, size, 1);
 }
@@ -103,6 +147,13 @@ static void fuzz_all(const uint8_t *data, size_t size)
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
+    static int ready;
+
+    if (!ready)
+    {
+        card_setup();
+        ready = 1;
+    }
     fuzz_all(data, size);
     return 0;
 }
@@ -125,7 +176,8 @@ static const struct
     const char *text;
     size_t len;
 } seeds[] = {
-    {"hello\nauth 00\nput a/b 10 DEADBEEF\npeek ram:0 16\nls \"a b\" 0\n", 0},
+    {"hello\nauth 00\nput a/b 10 DEADBEEF\npeek ram:0 16\nls \"a b\" 0\n"
+     "mv a b\nmv b b/c\nrm b\nget a\n", 0},
     {"[modelb]\nram = 32\ndrive0 = a.ssd\n[master128]\ntube_clock = 4\n", 0},
     {"UEF File!\0\x0a\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 28},
     {"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\x01\x03\x00\xfc\xff" "abc", 18},
@@ -175,6 +227,7 @@ int main(int argc, char **argv)
     static uint8_t buf[INPUT_MAX + 8];
     unsigned long runs = argc > 1 ? strtoul(argv[1], NULL, 10) : 20000ul;
 
+    card_setup();
     for (unsigned long i = 0; i < runs; i++)
     {
         size_t n = make_input(buf);

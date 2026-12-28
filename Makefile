@@ -1173,10 +1173,10 @@ FUZZ_SRCS := src/frontend/bbc_config.c src/frontend/bbc_romscan.c src/frontend/b
 	src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c \
 	src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c \
 	src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_session.c \
-	$(MACHINE_SOURCES)
+	test/frontend/ctl_host_card.c $(MACHINE_SOURCES)
 
 fuzz:
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/audio/fastsid -std=c17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+	$(CC) $(CPPFLAGS) -Isrc/audio/fastsid -Itest/frontend -std=c17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 	  test/fuzz/fuzz_parsers.c $(FUZZ_SRCS) -o $(FUZZ_BIN) -lm
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)

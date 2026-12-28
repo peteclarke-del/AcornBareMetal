@@ -90,8 +90,9 @@ yet held to it. `make asan` builds and runs the unit tests, minus the CPU
 instruction suites, under AddressSanitizer and UBSan in `build/asan` (leak
 reports are off). `make fuzz` builds `test/fuzz/fuzz_parsers.c` with the
 sanitizers and runs a fixed-seed mutation of random and near-valid input
-through the control line parser, the ini reader, UEF and gzip decoders and the
-disc catalogue reader (`FUZZ_RUNS=N` for a longer run). Built with
+through the control line parser and the card commands behind it (on a scratch
+folder), the ini reader, UEF and gzip decoders, the disc boot option reader and
+the ROM classifier (`FUZZ_RUNS=N` for a longer run). Built with
 `-DFUZZ_LIBFUZZER` under clang the same file is a libFuzzer target.
 
 ## 3. Run modes
