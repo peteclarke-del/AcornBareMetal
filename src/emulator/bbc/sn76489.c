@@ -166,10 +166,103 @@ static void emit(sn76489_t *sn, int32_t x)
     audio_ring_push(&sn->ring, (int16_t)y);
 }
 
+/* A low-pass stage fed zero that returns the state it holds, and whose
+ * output rounds to zero. Fixed point leaves the state at a small constant
+ * after the input stops, not at zero. */
+static int stage_at_rest(const int32_t *xh, const int64_t *yh)
+{
+    int64_t y = (-(int64_t)LP_A1 * yh[0] - (int64_t)LP_A2 * yh[1] +
+                 ((int64_t)1 << (LP_SHIFT - 1))) >>
+                LP_SHIFT;
+
+    return xh[0] == 0 && xh[1] == 0 && y == yh[0] && yh[0] == yh[1] &&
+           yh[0] > -32768 && yh[0] < 32768;
+}
+
+/* True when every channel is at attenuation 15 and the filters and the
+ * sample sum are at rest: the output stays zero whatever the tone and noise
+ * state does, so only that state and the DC blocker need to move on. */
+static int at_rest(const sn76489_t *sn)
+{
+    for (int c = 0; c < 4; c++)
+    {
+        if (k_level[sn->volume[c]] != 0)
+        {
+            return 0;
+        }
+    }
+    return sn->sum == 0 && stage_at_rest(sn->lp_x[0], sn->lp_y[0]) &&
+           stage_at_rest(sn->lp_x[1], sn->lp_y[1]);
+}
+
+/* Skip 'n' ticks of a muted chip in which no counter reaches its expiry:
+ * the counters step down and the samples that fall due are all zero input
+ * to the DC blocker. */
+static void skip_quiet(sn76489_t *sn, uint32_t n)
+{
+    uint64_t total = (uint64_t)sn->phase + (uint64_t)n * SN76489_RATE;
+    uint64_t emits = total / SN76489_CLOCK;
+
+    for (int c = 0; c < 4; c++)
+    {
+        sn->counter[c] = (uint16_t)((sn->counter[c] - n) & 0x3FFu);
+    }
+    if (emits == 0u)
+    {
+        sn->sum_count += n;
+    }
+    else
+    {
+        /* Tick at which the last sample fell due, counting from 1. */
+        uint64_t last = (emits * SN76489_CLOCK - sn->phase + SN76489_RATE - 1u) /
+                        SN76489_RATE;
+
+        sn->sum_count = (uint32_t)(n - last);
+        for (uint64_t i = 0; i < emits; i++)
+        {
+            emit(sn, 0);
+        }
+    }
+    sn->phase = (uint32_t)(total % SN76489_CLOCK);
+}
+
+/* Ticks until the next counter expiry, counting that tick. */
+static uint32_t quiet_span(const sn76489_t *sn)
+{
+    uint32_t span = 1024u;
+
+    for (int c = 0; c < 4; c++)
+    {
+        uint32_t left = sn->counter[c] == 0u ? 1024u : sn->counter[c];
+
+        if (left < span)
+        {
+            span = left;
+        }
+    }
+    return span;
+}
+
 void sn76489_run(sn76489_t *sn, uint32_t ticks)
 {
-    while (ticks-- != 0u)
+    while (ticks != 0u)
     {
+        if (at_rest(sn))
+        {
+            uint32_t span = quiet_span(sn) - 1u;
+
+            if (span > ticks)
+            {
+                span = ticks;
+            }
+            if (span != 0u)
+            {
+                skip_quiet(sn, span);
+                ticks -= span;
+                continue;
+            }
+        }
+        ticks--;
         sn->sum += filter(sn, tick(sn));
         sn->sum_count++;
         sn->phase += SN76489_RATE;

@@ -192,6 +192,59 @@ static void test_ring(void)
     CHECK(sn.ring.count == AUDIO_RING_SIZE - 100);
 }
 
+/* A muted chip steps its counters in bulk. Any split of the same run
+ * gives the same state and the same samples. */
+static void test_muted_split(void)
+{
+    static const uint8_t setup[] = {0x80 | 0x05, 0x03, 0xA0 | 0x0D, 0x01,
+                                    0xC0 | 0x0A, 0x02,       0xE0 | 0x05};
+    static int16_t a[AUDIO_RING_SIZE], b[AUDIO_RING_SIZE];
+    sn76489_t one, many;
+    size_t na, nb;
+
+    for (int pass = 0; pass < 2; pass++)
+    {
+        sn76489_reset(&one);
+        sn76489_reset(&many);
+        for (size_t i = 0; i < sizeof setup; i++)
+        {
+            sn76489_write(&one, setup[i]);
+            sn76489_write(&many, setup[i]);
+        }
+        /* Let a sounding tone settle out of the filters first on pass 1. */
+        if (pass == 1)
+        {
+            sn76489_run(&one, 3000);
+            sn76489_run(&many, 3000);
+            silence(&one);
+            silence(&many);
+        }
+        else
+        {
+            silence(&one);
+            silence(&many);
+            sn76489_run(&one, 777);
+            sn76489_run(&many, 777);
+        }
+        sn76489_run(&one, 60000);
+        for (int i = 0; i < 60000 / 7; i++)
+            sn76489_run(&many, 7);
+        sn76489_run(&many, 60000 % 7);
+        CHECK(one.phase == many.phase);
+        CHECK(one.sum_count == many.sum_count);
+        CHECK(one.dc_in == many.dc_in && one.dc_out == many.dc_out);
+        CHECK(one.noise_rng == many.noise_rng);
+        for (int c = 0; c < 4; c++)
+            CHECK(one.counter[c] == many.counter[c] &&
+                  one.output[c] == many.output[c]);
+        na = sn76489_take(&one, a, AUDIO_RING_SIZE);
+        nb = sn76489_take(&many, b, AUDIO_RING_SIZE);
+        CHECK(na == nb);
+        for (size_t i = 0; i < na && i < nb; i++)
+            CHECK(a[i] == b[i]);
+    }
+}
+
 int main(void)
 {
     test_registers();
@@ -199,6 +252,7 @@ int main(void)
     test_ultrasonic();
     test_noise();
     test_ring();
+    test_muted_split();
     if (failures != 0)
     {
         printf("sn76489: %d failures\n", failures);
