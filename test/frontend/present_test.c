@@ -86,13 +86,20 @@ static void present(uint8_t *fb, const bbc_scale_plan_t *plan, unsigned bytes,
  * does, for every picture mode, scan line setting and depth, with a panel
  * hole and a status bar; a frame that did not change draws
  * nothing. A scroll that stamps only the rows whose content changed is
- * drawn the same, at three panel sizes. */
-static int rows_test(void)
+ * drawn the same, at three panel sizes, for a bitmap picture and a
+ * teletext one. */
+static int rows_geom(unsigned g)
 {
     static const bbc_picture_t modes[] = {BBC_PICTURE_4_3, BBC_PICTURE_STRETCH,
                                           BBC_PICTURE_WHOLE};
     static const unsigned sizes[][2] = {{700, 600}, {1280, 720}, {1920, 1080}};
+    /* A bitmap picture of 8 line character rows, and a teletext one: 480 by
+     * 500 with one output line to a source line and rows of 20. */
+    static const struct { unsigned w, h, repeat, cell, tele; } geoms[] = {
+        {320, 256, 2, 8, 0}, {480, 500, 1, 20, 1}};
     int failures = 0;
+
+    const unsigned fw = geoms[g].w, fh = geoms[g].h, cell = geoms[g].cell;
 
     for (unsigned r = 0; r < 3; r++) {
         fb_w = sizes[r][0];
@@ -108,22 +115,24 @@ static int rows_test(void)
                     uint32_t seen;
 
                     memset(&frame, 0, sizeof frame);
-                    frame.width = 320;
-                    frame.height = 256;
-                    frame.line_repeat = 2;
-                    bbc_scale_plan(modes[m], 320, 256, 2, fb_w, fb_h, 2048, &plan);
+                    frame.width = (uint16_t)fw;
+                    frame.height = (uint16_t)fh;
+                    frame.line_repeat = (uint8_t)geoms[g].repeat;
+                    frame.teletext = (uint8_t)geoms[g].tele;
+                    bbc_scale_plan(modes[m], fw, fh, geoms[g].repeat, fb_w,
+                                   fb_h, 2048, &plan);
                     if (plan.scale_x == 0u) {
-                        bbc_scale_xmap(xmap, plan.out_w, 320);
+                        bbc_scale_xmap(xmap, plan.out_w, fw);
                     }
                     hole.x = plan.x0 + plan.out_w / 2u;
                     hole.y = plan.y0 + 10u;
                     hole.w = 40;
                     hole.h = 16;
-                    for (unsigned i = 0; i < 320u * 256u; i++) {
+                    for (unsigned i = 0; i < fw * fh; i++) {
                         frame.pixels[i] = (uint8_t)(rng() & 7u);
                     }
                     bbc_frame_begin(&frame, &saved);
-                    for (unsigned y = 0; y < 256; y++) {
+                    for (unsigned y = 0; y < fh; y++) {
                         bbc_frame_mark_row(&frame, y);
                     }
                     bbc_frame_end(&frame, &saved, 1);
@@ -137,25 +146,27 @@ static int rows_test(void)
                             /* A scroll: the picture moves up a text row, the new
                              * bottom row is filled, and only the rows whose
                              * content changed are stamped. */
-                            uint8_t old[320u * 256u];
+                            static uint8_t old[BBC_VIDEO_MAX_WIDTH *
+                                               BBC_VIDEO_MAX_HEIGHT];
 
-                            memcpy(old, frame.pixels, sizeof old);
-                            memmove(frame.pixels, frame.pixels + 8u * 320u,
-                                    248u * 320u);
-                            for (unsigned i = 248u * 320u; i < 256u * 320u; i++) {
+                            memcpy(old, frame.pixels, (size_t)fw * fh);
+                            memmove(frame.pixels, frame.pixels + cell * fw,
+                                    (size_t)(fh - cell) * fw);
+                            for (unsigned i = (fh - cell) * fw; i < fh * fw;
+                                 i++) {
                                 frame.pixels[i] = (uint8_t)(rng() & 7u);
                             }
-                            for (unsigned y = 0; y < 256u; y++) {
-                                if (memcmp(old + y * 320u, frame.pixels + y * 320u,
-                                           320u) != 0) {
+                            for (unsigned y = 0; y < fh; y++) {
+                                if (memcmp(old + y * fw, frame.pixels + y * fw,
+                                           fw) != 0) {
                                     bbc_frame_mark_row(&frame, y);
                                 }
                             }
                         }
                         for (unsigned k = 0; step < 4u && k < 9; k++) {
-                            unsigned y = rng() % 256u;
+                            unsigned y = rng() % fh;
 
-                            frame.pixels[y * 320u + rng() % 320u] ^= 5u;
+                            frame.pixels[y * fw + rng() % fw] ^= 5u;
                             bbc_frame_mark_row(&frame, y);
                         }
                         bbc_frame_end(&frame, &saved, 1);
@@ -205,6 +216,11 @@ static int rows_test(void)
         }
     }
     return failures;
+}
+
+static int rows_test(void)
+{
+    return rows_geom(0) + rows_geom(1);
 }
 
 int main(void)
