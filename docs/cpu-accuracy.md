@@ -16,9 +16,10 @@ the SingleStepTests Z80 vectors, with `make unit` using a vendored subset
 million tests of the whole set. The 80186 and 6809 cores have their own
 sections below.
 
-Both end with a `ran N checks, M single-step tests` line and exit non-zero on
-a failure, a missing input, a test count that differs from the set's, or a run
-that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk. It removes
+The 6502 suite ends with a `ran N checks, M single-step tests` line, the Z80
+suite with `z80: ran N tests in F files` and the 80186 suite with `i86: ran N
+tests`. Each exits non-zero on a failure, a missing input, a test count that
+differs from the set's, or a run that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk. It removes
 `build/cpu-tests/` when every run passes; set `KEEP_CPU_DATA=1` to keep it.
 
 | Model | Control store | Used by |
@@ -47,9 +48,9 @@ that checked nothing. `cpu-full` needs `cc65` and about 2 GB of disk. It removes
 
 Sources: the 6502 second processor service manual
 (`Acorn_65022ndprocSM.pdf`), the Master Advanced Reference Manual, and the
-BBC Micro Tube and Master pages on Wikipedia. No datasheet for the 65SC102
-was found: its opcode set is inferred from it being sold as opcode
-compatible with the Master's part.
+BBC Micro Tube and Master pages on Wikipedia. The 65SC102 opcode set is
+inferred from its being sold as opcode compatible with the Master's part; no
+datasheet is cited.
 
 Length and cycles of the undefined opcodes on the 65SC12 (the control store
 `65c12`; the NMOS part is covered by the Harte set in full). The x7, xF, 5C,
@@ -130,8 +131,8 @@ opcode, and every byte written. Bus cycles and the prefetch queue are not
 compared. A divide fault leaves the arithmetic flags undefined, so they are
 not compared in the register or in the flags word the fault pushes.
 `make unit` runs a vendored subset (`test/cpu/vectors/i8088.vec`, the most
-varied tests of each opcode file); `make cpu-full` runs the 3 million tests
-of the whole set.
+varied tests of each opcode file); `make cpu-full` runs the whole set
+(323 files).
 
 `tools/cpu/mk8088.py` leaves out what the two parts do differently:
 
@@ -231,32 +232,25 @@ measured on a BBC's 6502A, whose analogue behaviour varies between parts:
 
 | Opcode | Result |
 |--------|--------|
-| ANE (8B) | `A = (A | EE) & X & imm` |
-| LXA (AB) | `A = X = (A | EE) & imm` |
+| ANE (8B) | `A = (A \| EE) & X & imm` |
+| LXA (AB) | `A = X = (A \| EE) & imm` |
 | SHA, SHX, SHY, TAS | the register AND (high byte of the address + 1); a page cross replaces the high byte of the address with the stored value |
 | LAS (BB) | `A = X = S = mem & S` |
 
 ## Cost
 
-`make qemu-perf` against `test/perf/baseline.json`, instructions per field
-under QEMU, with the 1 MHz hold and the VIA timer changes in place:
-
-| Scenario | Baseline | Now | Change |
-|----------|----------|-----|--------|
-| mode7-idle | 15,619,886 | 15,880,304 | +1.7% |
-| master-idle | 16,002,929 | 16,223,382 | +1.4% |
-| electron-idle | 10,161,479 | 10,343,332 | +1.8% |
-
-The limit is 2%. The hold costs one compare per CPU step, and the Electron
-figure comes from its own stretch model. The other scenarios have not been
-re-measured since the hold went in.
+The 1 MHz bus hold costs one compare per CPU step. `make qemu-perf` fails when
+a scenario grows more than 2% over `test/perf/baseline.json`; see
+`docs/test-harness.md`.
 
 ## Overclock
 
-`overclock` makes the 6502 run N CPU ticks per hardware cycle (2, 4 or 8),
-as a turbo board does. It is off by default and the 1x loops are separate
-code, so off costs nothing per cycle: `bbc_machine_run_cycles` picks the
-loop once per call.
+`overclock = 2x`, `4x`, `8x` or `max` in a machine's section makes the 6502
+run N CPU ticks per hardware cycle, as a turbo board does. `max` starts at 2x
+and the governor raises it as far as the board holds 50 Hz; a board that
+cannot hold a fixed rate runs a lower one. It is off by default and the 1x
+loops are separate code, so off costs nothing per cycle:
+`bbc_machine_run_cycles` picks the loop once per call.
 
 Video, the VIAs, the 6845, sound, the FDC, tape and the 50 Hz field stay at
 real time. `cycles` counts hardware cycles; `cpu_ticks` counts CPU ticks

@@ -1,7 +1,9 @@
 # Label files
 
 The VS Code debugger reads symbols from the files listed in the launch
-configuration's `symbols`. The format is recognised from the content.
+configuration's `symbols`. The format is recognised from the content. The command line client reads the
+same files with `--symbols FILE` (repeatable) or `ACORN_SYMBOLS`; it ignores
+`bank=N`.
 
 | Source | File | Gives |
 | --- | --- | --- |

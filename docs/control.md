@@ -17,7 +17,7 @@ control_password = at-least-8-characters
 | Key | Meaning |
 | --- | --- |
 | `control` | `on` opens the port once the network is up. |
-| `control_password` | At least 8 characters, stored in clear like the VNC one. |
+| `control_password` | 8 to 32 characters, stored in clear like the VNC one. |
 | `control_open` | `on` accepts clients with no password. The serial log warns about it. |
 | `control_firmware` | `on` lets clients touch firmware files on the card. |
 | `control_evict_seconds` | Whole seconds, 5 to 3600, default 30. See below. Read at start-up. |
@@ -136,8 +136,8 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `find ADDR LEN HEX` | Up to 16 addresses where the byte pattern occurs in LEN bytes (at most 64 KB) from ADDR. `acorn_remote.py find` also takes text (`text:dead` forces text where the word is valid hex), and the debug console takes quoted text. |
 | `hw [via\|crtc\|ula\|paging\|all]` | Hardware registers, read only, with no side effects and no cost until sent (caps token `hw`). The reply is `data N` and one `group.name=HEX` line per register. BBC: `sysvia.` and `uservia.` (`orb ora ddrb ddra t1 t1l t2 sr acr pcr ifr ier`), `crtc.r0` to `crtc.r17` and `crtc.addr`, `ula.control` and `ula.p0` to `ula.p15` (the palette as written), `paging.romsel`, `paging.acccon`, `paging.drive` and `paging.s0` to `paging.s15` (each sideways slot: 0 empty, 1 ROM, 2 RAM, 3 write-protected RAM, 4 AQR RAM). Electron: `ula.status enable comms mode motor caps divider start addr` and `ula.p0` to `ula.p7`, `paging.rompage`, `paging.expansions` and the slots. `via` gives both VIAs; a group the machine does not have gives an empty payload. |
 | `trace on\|off`, `trace get [N]`, `trace size N`, `trace range LO HI\|off` | Record every executed instruction in a ring (1024 entries unless sized; this arms the slower debug loop, so keep it off otherwise). `get` returns the last N (up to 256), oldest first, as `PC A X Y S P ROM` hex lines. `size` takes a power of two from 64 to 16384 and empties the ring. `range` keeps only instructions fetched in LO..HI (hex), so the ring holds the code of interest. |
-| `profile on\|off\|clear\|free`, `profile get [N] [bank=B]` | Count executed addresses (caps token `profile`). Addresses in &8000..&BFFF count per sideways slot, all others in one flat map. While on, the machine runs the debug loop, which calls the table once per instruction, as `trace` does: 1.7M more instructions a field than an idle client (+10.7%, measured in QEMU, `control-profile`). Off, nothing is paid. The counters (about 1.3 MB) are allocated on the first `on` and kept until `free`; `bp clear` zeroes them. `get` scans the 256-address pages that hold a count, once (0.4 ms on a PC when a fifth of all pages are in use, 2 ms with every page full; the Pi is several times slower, and the live loop waits meanwhile), and returns `total=COUNT` (with ` saturated` when a counter stopped at 2^32 - 1, so shares are low), then the top N (default 32, up to 256) as `ADDR BANK COUNT` lines, highest first, BANK `-` for the flat map. `bank=B` lists only that slot. `clear` zeroes the counts. |
-| `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. |
+| `profile on\|off\|clear\|free`, `profile get [N] [bank=B]` | Count executed addresses (caps token `profile`). Addresses in &8000..&BFFF count per sideways slot, all others in one flat map. While on, the machine runs the debug loop, which calls the table once per instruction, as `trace` does: 1.7M more instructions a field than an idle client (+10.8%, measured in QEMU, `control-profile`). Off, nothing is paid. The counters (about 1.3 MB) are allocated on the first `on` and kept until `free`; `bp clear` zeroes them. `get` scans the 256-address pages that hold a count, once (0.4 ms on a PC when a fifth of all pages are in use, 2 ms with every page full; the Pi is several times slower, and the live loop waits meanwhile), and returns `total=COUNT` (with ` saturated` when a counter stopped at 2^32 - 1, so shares are low), then the top N (default 32, up to 256) as `ADDR BANK COUNT` lines, highest first, BANK `-` for the flat map. `bank=B` lists only that slot. `clear` zeroes the counts. |
+| `pause`, `resume`, `step [N]`, `stepover`, `stepout` (or `finish`), `run [ADDR]` (with ADDR: run to that address), `wait [MS]` | Run control. A plain `wait` takes at most 30000 ms (default 5000). |
 | `wait text STRING MS`, `wait pc ADDR MS`, `wait fields N [MS]`, `wait idle [MS]` | Park until the screen shows STRING (1 to 64 characters, quote it if it holds spaces), the program counter reads ADDR, N more fields have run, or every typed key has been taken. The reply is `ok`, or `err 14 timeout` after MS (at most 600000, default 5000). The conditions are checked between fields by the control task, never in the field loop. `pc` samples, so it catches a program sitting at ADDR (an idle loop), not one passing through. A stop does not end these waits. One wait is parked per connection. |
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes: `watch add ADDR [LEN] r\|w\|rw [rom] [bank=N] [ignore=N] [if EXPR]`. With caps token `wcond` the condition is judged on the Pi for each access in range, and an access that fails it is not a hit (it neither counts nor stops, and `ignore` counts only the accesses that pass). `list` shows ` cond=EXPR`. |
@@ -162,7 +162,7 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses. A condition m
 | `disc eject DRIVE` | Empty the drive. |
 | `disc protect DRIVE on\|off` | Set write protect on the disc in the drive. |
 | `tape insert PATH`, `tape eject`, `tape rewind` | Put the UEF, CSW, WAV or text capture at card path PATH in the deck, wound to its start; eject it; or wind it back. |
-| `machine info` | `data N` and `KEY=VALUE` lines: `machine`, `ram_kb`, `drives`, `disc0`, `protect0`, `disc1`, `protect1`, `tape`, `autoboot` (`on` or `off`), `menu`, `picture` (`4:3`, `stretch` or `whole`), `scanlines`, `overclock` (the rate in force: `off`, `2x`, `4x`, `8x` or `max`), `fastfwd` (`off`, `2x`, `4x` or `unlimited`), `expansions` (hex mask of the Electron boards), `board` (the Electron turbo board) and `slots` (one character per sideways slot: `R` ROM, `W` RAM, `-` empty). On the Pi also `clock_mhz` and `temp_c` (the ARM clock and SoC temperature, 0 where the board cannot say) and `throttled` (`1` when the clock is below the board's maximum because the SoC is hot) and `fan` (`on`, `off`, or `none` when no fan pin is set). Works with the menu open. |
+| `machine info` | `data N` and `KEY=VALUE` lines: `board` (the Pi family: `zero2w`, `pi3`, `pi4`, `pi5` or `unknown`), `machine`, `ram_kb`, `drives`, `disc0`, `protect0`, `disc1`, `protect1`, `tape`, `autoboot` (`on` or `off`), `menu`, `picture` (`4:3`, `stretch` or `whole`), `scanlines`, `overclock` (the rate in force: `off`, `2x`, `4x`, `8x` or `max`), `fastfwd` (`off`, `2x`, `4x` or `unlimited`), `expansions` (hex mask of the Electron boards), `board` (the Electron turbo board number, sent after the first `board`) and `slots` (one character per sideways slot: `R` ROM, `W` RAM, `-` empty). On the Pi also `clock_mhz` and `temp_c` (the ARM clock and SoC temperature, 0 where the board cannot say) and `throttled` (`1` when the clock is below the board's maximum because the SoC is hot) and `fan` (`on`, `off`, or `none` when no fan pin is set). Works with the menu open. |
 | `speed` | `overclock=N fastfwd=MODE pct=P` as one `data` line: the CPU ticks per hardware cycle in force (1 when off), the fast forward mode, and the speed cell as a percentage. |
 | `speed overclock off\|2x\|4x\|8x\|max` | Set the CPU overclock of the running machine. A board that cannot hold the rate beside the display options replies `err 10 board cannot hold 8x` and changes nothing. Refused with the menu open. |
 | `speed fastfwd off\|2x\|4x\|unlimited` | Set the fast forward mode. The sound is muted while it runs. Refused with the menu open. The mode is the configured one: the next menu save writes it to `acorn.ini`. |
@@ -389,7 +389,7 @@ gate.
 With nothing armed the machine runs the same loop as without the port. The
 port itself is a few scheduler tasks that sleep until a client sends
 something. `make qemu-perf` measures a logged-in idle client (no cost),
-armed breakpoints and watchpoints (about 5%), a BASIC line breakpoint
+armed breakpoints and watchpoints (about 6%), a BASIC line breakpoint
 (`basic4-bp`: a conditional breakpoint in the BASIC statement loop, tested at
 every statement, and a step condition armed in the same place, each 6 to 7%
 over the same program without it) and a looping `get` of
@@ -398,9 +398,6 @@ a large file (about 2% on average).
 A screen view takes `screen shot frame png` between fields, so the capture is
 a copy and the field loop is never held. `tools/qa/screen_load.py` compares
 the field rate of a running machine with and without a client taking pictures
-(`--connect HOST:PORT --password PW` for a Pi or QEMU). On the host server a
-picture takes about 40 ms (85 ms at worst), and four a second changed the
-field rate by less than the run-to-run noise (43.0 against 41.9 fields a
-second on a loaded host). The VS Code panel defaults to 4 pictures a second
-and takes no new picture while the machine is paused. The `hw`
-command reads registers without side effects and runs only when sent.
+(`--connect HOST:PORT --password PW` for a Pi or QEMU). The VS Code panel
+defaults to 4 pictures a second and takes no new picture while the machine is
+paused.
