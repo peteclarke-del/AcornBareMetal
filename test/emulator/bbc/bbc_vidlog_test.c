@@ -271,6 +271,29 @@ static void test_scroll_keeps_picture(bbc_model_t model, int mode7, int logged,
     free(m);
 }
 
+/* A picture holds the display memory its registers reach, no more: a text
+ * screen the ring at &7C00, a bitmap mode from the screen base. A change in
+ * the picture adds what it newly reaches. */
+static void test_window(void)
+{
+    static const uint8_t code[] = { 0x4C, 0x00, 0xC0 };
+    bbc_machine_t *m = run(BBC_MODEL_B, code, sizeof(code));
+    bbc_vidlog_t *log;
+
+    bbc_video_ula_write(m, 0x4Bu);
+    video_frame_start(m);
+    log = &m->vlog[m->vlog_cur];
+    CHECK(log->ram_lo == 0x7C00u);
+    m->base[0x5000] = 0x5A;
+    bbc_video_ula_write(m, 0xD8u);
+    CHECK(log->ram_lo <= 0x3000u);
+    CHECK(log->ram[0x5000] == 0x5A);
+    video_frame_start(m);
+    log = &m->vlog[m->vlog_cur];
+    CHECK(log->ram_lo <= 0x3000u && log->shadow_lo == 0x8000u);
+    free(m);
+}
+
 /* A line of four cycles puts the sync event more lines away than one
  * planning pass steps through; it still happens on the cycle. */
 static void test_sync_far_off(void)
@@ -351,6 +374,7 @@ int main(void)
     test_scroll_keeps_picture(BBC_MODEL_B, 0, 1, 0);
     test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 0, 1);
     test_scroll_keeps_picture(BBC_MODEL_MASTER128, 0, 1, 1);
+    test_window();
     test_crtc_reads(BBC_MODEL_B);
     test_crtc_reads(BBC_MODEL_MASTER128);
     if (failures) {

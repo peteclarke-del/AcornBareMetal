@@ -24,12 +24,61 @@ static uint8_t system_slow_read(bbc_machine_t *m, const via6522_t *v)
     return v->ora;
 }
 
+/* Copy the display memory the picture can read, from the lowest address its
+ * registers reach up to &7FFF, into the log. A bank is copied once from the
+ * top down, so a register change in the picture only adds what it newly
+ * reaches. The ring of a bitmap mode wraps back to the screen base, and MODE 7
+ * lives at &7C00, so a text screen costs 1 KB, not the 32 KB of the address
+ * space. */
+static void video_latch_window(bbc_machine_t *m, bbc_vidlog_t *log)
+{
+    static const unsigned wrap_size[4] = { 0x4000u, 0x5000u, 0x2000u, 0x2800u };
+    unsigned lo = 0x7C00u;
+    int shadow = display_shadow(m);
+
+    if ((m->video_ula_control & 0x02u) == 0u)
+    {
+        unsigned wrap = wrap_size[(m->via_latch[4] | (m->via_latch[5] << 1)) & 3u];
+        unsigned start = ((((unsigned)m->crtc[12] << 8) | m->crtc[13]) << 3) &
+                         0xFFFFu;
+
+        lo = 0x8000u - wrap;
+        if (start < lo)
+        {
+            lo = start;
+        }
+    }
+    if (shadow == 0 || lo < 0x3000u)
+    {
+        if (lo < log->ram_lo)
+        {
+            memcpy(log->ram + lo, m->base + lo, log->ram_lo - lo);
+            log->ram_lo = (uint16_t)lo;
+        }
+    }
+    if (shadow != 0)
+    {
+        unsigned from = lo < 0x3000u ? 0x3000u : lo;
+
+        if (from < log->shadow_lo)
+        {
+            memcpy(log->shadow_ram + (from - 0x3000u),
+                   m->lynne + (from - 0x3000u), log->shadow_lo - from);
+            log->shadow_lo = (uint16_t)from;
+        }
+    }
+}
+
 /* Append a change to the frame log. */
 void bbc_video_note(bbc_machine_t *m, bbc_vev_kind_t kind, uint8_t reg,
                     uint8_t value)
 {
     bbc_vidlog_t *log = &m->vlog[m->vlog_cur];
 
+    if (kind != BBC_VEV_PALETTE && (kind != BBC_VEV_CRTC || reg == 12u || reg == 13u))
+    {
+        video_latch_window(m, log);
+    }
     if (log->count >= BBC_VIDLOG_EVENTS)
     {
         log->overflow = 1;
@@ -64,8 +113,9 @@ static void video_frame_start(bbc_machine_t *m)
     log->count = 0;
     log->exact = (uint8_t)bbc_crtc_running(&m->video);
     log->model = m->video;
-    memcpy(log->ram, m->base, sizeof(log->ram));
-    memcpy(log->shadow_ram, m->lynne, sizeof(log->shadow_ram));
+    log->ram_lo = 0x8000u;
+    log->shadow_lo = 0x8000u;
+    video_latch_window(m, log);
     m->vlog_start = m->cycles;
 }
 

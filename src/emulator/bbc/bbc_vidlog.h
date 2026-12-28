@@ -45,6 +45,8 @@ typedef struct {
     uint8_t overflow;       /* more events than fit: the log is incomplete */
     uint8_t exact;          /* the CRTC counters were running at the start */
     bbc_crtc_t model;       /* counter state at the frame start */
+    uint16_t ram_lo;        /* ram holds ram_lo to &7FFF */
+    uint16_t shadow_lo;     /* shadow_ram holds shadow_lo to &7FFF */
     uint8_t ram[BBC_VIDLOG_RAM];
     uint8_t shadow_ram[BBC_VIDLOG_SHADOW];
     uint32_t count;

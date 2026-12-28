@@ -236,9 +236,10 @@ state at the frame start, then every write that changed one of them, stamped
 with its CPU cycle offset into the frame. The log of the frame just finished
 and the one in progress swap at each frame start. An unchanged write is not
 logged, and a frame with more than 4096 changes is marked incomplete. The log
-also holds a copy of display memory (the main bank, and the shadow bank from
-&3000) as it stood at the frame start, and the picture is drawn from that
-copy: a program that scrolls by moving the start address and then clears and
+also holds a copy of the display memory its registers reach, as it stood at
+the frame start (from the screen base or the start address up to &7FFF, in
+the bank on show; 1 KB for MODE 7), and the picture is drawn from that copy.
+A register change in the picture copies what it newly reaches. A program that scrolls by moving the start address and then clears and
 prints into the old top row does not change the picture that was in
 progress. Writes to display memory during a picture show in the next one.
 
@@ -277,7 +278,7 @@ through `bbc_crtc_hsync_start` and `bbc_crtc_hsync_width`. The memory
 view of the debugger shows the values last written to R0 to R11. The
 picture keeps the width it started with; lines with fewer characters are
 padded with black. A line's length uses the character clock in force at its
-end, so a clock change part way along rescales the whole line. Display memory is read when the picture is drawn, so a CPU
+end, so a clock change part way along rescales the whole line. Display memory is read from the log's copy, so a CPU
 write to screen RAM during the picture is not placed on the beam. A
 teletext picture is replayed row by row with the SAA5050 state carried across
 the character spans of each line, so a CRTC change inside it applies where it
