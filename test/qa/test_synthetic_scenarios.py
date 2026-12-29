@@ -24,6 +24,7 @@ EXPECTED_IDS = {
     "storage.cassette.csw_tone_timing",
     "user_via.registers_timers",
     "user_via.user_port_irq",
+    "mouse.amx_synthetic",
     "printer.via.ack_busy",
 }
 
