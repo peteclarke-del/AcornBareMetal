@@ -129,7 +129,7 @@ export async function setSpeed(client: Client, what: "overclock" | "fastfwd", va
 }
 
 /** The kinds of disc image the card and menu accept. */
-export const DISC_EXTENSIONS = [".ssd", ".dsd", ".adf", ".adm", ".adl"];
+export const DISC_EXTENSIONS = [".ssd", ".dsd", ".adf", ".adm", ".adl", ".hfe", ".fsd"];
 
 /** Send a disc image from the workspace to `discs/` and mount it. */
 export async function insertDisc(
