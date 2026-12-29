@@ -1024,9 +1024,15 @@ static void media_changed(wd1770_t *f, int drive)
     if ((f->status & ST_BUSY) != 0u && f->unit == drive)
     {
         f->drq = 0;
-        finish(f, ST_RNF, f->last_now);
+        finish(f, (f->command & 0x80u) != 0u ? ST_RNF : 0u, f->last_now);
     }
     f->ready_at[drive] = f->last_now != 0u ? f->last_now + DISC_CHANGE_TIME : 0u;
+}
+
+void wd1770_clock_reset(wd1770_t *f)
+{
+    f->last_now = 0u;
+    memset(f->ready_at, 0, sizeof(f->ready_at));
 }
 
 int wd1770_insert_image(wd1770_t *f, int drive, const disc_image_t *img,

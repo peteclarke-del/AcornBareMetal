@@ -106,6 +106,10 @@ typedef struct
  * chip's master reset: it stops any command and keeps the discs in place. */
 void wd1770_init(wd1770_t *fdc);
 void wd1770_reset(wd1770_t *fdc);
+
+/* The machine's clock restarted from zero: forget the change windows, which
+ * are in the old time base. */
+void wd1770_clock_reset(wd1770_t *fdc);
 uint8_t wd1770_read(wd1770_t *fdc, unsigned reg, uint64_t now);
 /* The register as stored: no catch-up, no flag cleared. The type I index and
  * track 0 bits, derived from the drive on a real read, are not filled in. */

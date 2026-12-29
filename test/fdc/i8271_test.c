@@ -504,6 +504,84 @@ static void test_media_change(void)
     CHECK((drive_status(&f, 1) & 0x40) != 0);
 }
 
+/* The same on drive 1: drive 0's track stays, a break inside the window
+ * keeps it, and a restarted clock drops it. A write on its way is dropped
+ * and never lands on the new disc. */
+static void test_media_change_more(void)
+{
+    static uint8_t a[SSD_SIZE], b[SSD_SIZE], c[SSD_SIZE];
+    uint8_t buf[256];
+    size_t n = 0;
+    i8271_t f;
+    const uint8_t rd0[3] = {0, 0, 0x21};
+    const uint8_t wr0[3] = {0, 0, 0x21};
+
+    fill(a, 1);
+    fill(b, 1);
+    fill(c, 1);
+    b[0] ^= 0xFF;
+    i8271_init(&f);
+    now = 400000;
+    i8271_insert(&f, 0, c, sizeof c, 1, 1);
+    i8271_insert(&f, 1, a, sizeof a, 1, 1);
+    specify(&f);
+    now += DISC_CHANGE_TIME;
+    command(&f, 0x53, rd0, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == c[0]);
+    CHECK(f.trk_valid && f.trk_unit == 0);
+
+    /* Drive 1 changes: drive 0 keeps its track and stays ready. */
+    i8271_eject(&f, 1);
+    CHECK(f.trk_valid);
+    i8271_insert(&f, 1, b, sizeof b, 1, 1);
+    CHECK((drive_status(&f, 0) & 0x04) != 0);
+    CHECK((drive_status(&f, 1) & 0x40) == 0);
+    now += DISC_CHANGE_TIME;
+    CHECK((drive_status(&f, 1) & 0x40) != 0);
+
+    /* A reset inside the window does not end it. */
+    i8271_eject(&f, 0);
+    i8271_insert(&f, 0, a, sizeof a, 1, 1);
+    i8271_reset(&f);
+    CHECK((drive_status(&f, 0) & 0x04) == 0);
+    now += DISC_CHANGE_TIME;
+    CHECK((drive_status(&f, 0) & 0x04) != 0);
+
+    /* A restarted clock drops a window held in the old time base. */
+    now += 1000;
+    i8271_eject(&f, 0);
+    i8271_insert(&f, 0, a, sizeof a, 1, 1);
+    now = 0;
+    i8271_clock_reset(&f);
+    CHECK((drive_status(&f, 0) & 0x04) != 0);
+
+    /* A write waiting for its data when the disc goes writes nothing to the
+     * disc that replaces it. */
+    now = 400000;
+    i8271_clock_reset(&f);
+    i8271_eject(&f, 0);
+    i8271_insert(&f, 0, a, sizeof a, 1, 1);
+    now += DISC_CHANGE_TIME;
+    command(&f, 0x4B, wr0, 3);
+    for (int i = 0; i < 100000 && (i8271_read(&f, 0, now) & 0x04u) == 0u; i++)
+    {
+        now += 16;
+        i8271_run(&f, now);
+    }
+    i8271_write(&f, 4, 0x55, now);
+    i8271_eject(&f, 0);
+    i8271_insert(&f, 0, b, sizeof b, 1, 1);
+    now += DISC_CHANGE_TIME;
+    for (int i = 0; i < 40000; i++)
+    {
+        now += 16;
+        i8271_run(&f, now);
+    }
+    CHECK(!i8271_take_dirty(&f, 0));
+    CHECK(b[0] == (uint8_t)(pattern(0, 0, 0, 0) ^ 0xFF));
+    CHECK(a[0] == pattern(0, 0, 0, 0));
+}
+
 int main(void)
 {
     test_seek_and_status();
@@ -516,6 +594,7 @@ int main(void)
     test_format_track();
     test_weak_byte();
     test_media_change();
+    test_media_change_more();
     if (failures == 0)
         printf("i8271: all tests passed\n");
     return failures == 0 ? 0 : 1;

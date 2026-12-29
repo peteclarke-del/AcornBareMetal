@@ -1898,6 +1898,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->serial_rx_head = 0;
         machine->serial_rx_tail = 0;
         machine->cycles = 0;
+        i8271_clock_reset(&machine->fdc);
+        wd1770_clock_reset(&machine->wdc);
         bbc_rtc_clock_start(&machine->rtc_clock, 0u);
         machine->rtc_irq = 0;
         machine->wait = 0;

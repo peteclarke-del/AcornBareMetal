@@ -506,11 +506,14 @@ the first two sectors through `disc_image_head`, so it works on any image.
 
 Changing a disc (insert or eject, which the menu, the control port, autoboot
 and a write-protect change all go through) drops the controller's cached track
-for that drive, ends a command running on it with not ready (the 1770, which
-has no ready line, ends it with record not found and writes nothing to the new
-disc), and holds the drive not ready for `DISC_CHANGE_TIME` (one second). The
-8271 reports it in its drive status and fails a command with drive not ready;
-the 1770 gets no index pulses, so a command waits until the window has passed.
+for that drive, ends a command running on it with not ready (the 1770 has no
+ready line: it ends a read, write or format with record not found and a seek
+with no error flag, and writes nothing to the new disc), and holds the drive
+not ready for `DISC_CHANGE_TIME` (one second). The 8271 reports it in its drive
+status and fails a command with drive not ready; the 1770 gets no index
+pulses, so a command that waits for an index pulse waits until the window has
+passed. The window survives a chip reset and is cleared when the machine's
+clock restarts from zero (a cold reset).
 DFS tells a swapped disc by the drive's ready line dropping, so a swap with no
 such gap leaves it serving its cached catalogue. A disc present when the
 machine starts is ready at once.

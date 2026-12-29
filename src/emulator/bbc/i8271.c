@@ -777,7 +777,10 @@ void i8271_reset(i8271_t *fdc)
     uint8_t *spare[I8271_DRIVES];
     size_t spare_cap[I8271_DRIVES];
     int (*convert)(disc_image_t *img) = fdc->convert;
+    uint64_t last_now = fdc->last_now;
+    uint64_t ready_at[I8271_DRIVES];
 
+    memcpy(ready_at, fdc->ready_at, sizeof(ready_at));
     memcpy(spare, fdc->spare, sizeof(spare));
     memcpy(spare_cap, fdc->spare_cap, sizeof(spare_cap));
     memcpy(drives, fdc->drive, sizeof(drives));
@@ -788,9 +791,17 @@ void i8271_reset(i8271_t *fdc)
     memcpy(fdc->spare, spare, sizeof(spare));
     memcpy(fdc->spare_cap, spare_cap, sizeof(spare_cap));
     fdc->convert = convert;
+    fdc->last_now = last_now;
+    memcpy(fdc->ready_at, ready_at, sizeof(ready_at));
     fdc->due = I8271_IDLE;
     fdc->step_rate = 12u;
     fdc->settle = 10u;
+}
+
+void i8271_clock_reset(i8271_t *fdc)
+{
+    fdc->last_now = 0u;
+    memset(fdc->ready_at, 0, sizeof(fdc->ready_at));
 }
 
 void i8271_init(i8271_t *fdc)

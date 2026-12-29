@@ -680,6 +680,69 @@ static void test_media_change(void)
     CHECK(st == 0x80 && buf[0] == a[5 * 10 * 256 + 256]);
 }
 
+/* A change on drive 1 leaves drive 0's track and spin alone, a reset keeps a
+ * change window, a restarted clock drops it, and a Type I command cut short
+ * reports no error. */
+static void test_media_change_more(void)
+{
+    static uint8_t a[DFS_SIZE], b[DFS_SIZE], c[DFS_SIZE];
+    uint8_t buf[256];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(a, 1, 10);
+    fill(b, 1, 10);
+    fill(c, 1, 10);
+    b[5 * 10 * 256 + 256] ^= 0xFF;
+    b[256] ^= 0xFF;
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, a, sizeof a, 1, 10, 0, 1);
+    wd1770_insert(&f, 1, c, sizeof c, 1, 10, 0, 1);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 5);
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && f.trk_valid && f.trk_unit == 0);
+
+    wd1770_eject(&f, 1);
+    wd1770_insert(&f, 1, b, sizeof b, 1, 10, 0, 1);
+    CHECK(f.trk_valid && f.trk_unit == 0);
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && buf[0] == a[5 * 10 * 256 + 256]);
+
+    /* Drive 1 is held for the window, then reads its new disc. */
+    wd1770_select(&f, 1, 0, 0, now);
+    wd1770_write(&f, 1, 0, now);
+    wd1770_write(&f, 2, 1, now);
+    wd1770_write(&f, 0, 0x80, now);
+    CHECK(transfer(&f, buf, NULL, &n, sizeof buf, 2) == -1);
+    st = transfer(&f, buf, NULL, &n, sizeof buf, 20);
+    CHECK(st == 0x80 && buf[0] == b[256] && b[256] != c[256]);
+
+    /* A reset keeps the window. */
+    wd1770_select(&f, 0, 0, 0, now);
+    wd1770_eject(&f, 0);
+    wd1770_insert(&f, 0, a, sizeof a, 1, 10, 0, 1);
+    wd1770_reset(&f);
+    CHECK(f.ready_at[0] > f.last_now);
+
+    /* A restarted clock drops it. */
+    wd1770_clock_reset(&f);
+    CHECK(f.ready_at[0] == 0u && f.last_now == 0u);
+
+    /* A seek cut short ends without an error flag. */
+    now = 0;
+    wd1770_write(&f, 3, 40, now);
+    wd1770_write(&f, 0, 0x10, now);
+    now += 1000;
+    wd1770_run(&f, now);
+    CHECK((f.status & 0x01) != 0);
+    wd1770_eject(&f, 0);
+    CHECK((f.status & 0x01) == 0 && (f.status & 0x10) == 0);
+}
+
 int main(void)
 {
     test_spinup_and_seek();
@@ -697,6 +760,7 @@ int main(void)
     test_status_bits();
     test_weak_byte();
     test_media_change();
+    test_media_change_more();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);

@@ -92,6 +92,11 @@ typedef struct
  * chip's reset line: it stops any command and keeps the discs in place. */
 void i8271_init(i8271_t *fdc);
 void i8271_reset(i8271_t *fdc);
+
+/* The machine's clock restarted from zero: forget the change windows, which
+ * are in the old time base. */
+void i8271_clock_reset(i8271_t *fdc);
+
 uint8_t i8271_read(i8271_t *fdc, unsigned reg, uint64_t now);
 /* The register as the last read or run left it: no catch-up, no flag cleared. */
 uint8_t i8271_peek(const i8271_t *fdc, unsigned reg);
