@@ -8,7 +8,7 @@ tags: user_via, mouse, rom
 model: modelb
 requires: modelb_mos_rom, basic2_rom, amx_mouse_rom
 timeout_fields: 4000
-profile: slots=15:basic2_rom,13:amx_mouse_rom user_port=amx_mouse
+profile: slots=15:basic2_rom,12:amx_mouse_rom user_port=amx_mouse
 run_in: host
 
 steps:
