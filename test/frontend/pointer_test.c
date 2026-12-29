@@ -65,11 +65,30 @@ static void test_clip_and_rejoin(void)
     CHECK(dx == 0 && dy == 0);
 }
 
+static void test_bank_is_capped(void)
+{
+    bbc_pointer_t p;
+    int dx;
+    int dy;
+
+    bbc_pointer_init(&p, 640, 512);
+    bbc_pointer_event(&p, 0, 0, 0);
+    for (int i = 0; i < 100000; i++)
+    {
+        bbc_pointer_event(&p, 0, i % 2 ? 0 : 639, i % 2 ? 0 : 511);
+    }
+    bbc_pointer_event(&p, 0, 639, 511);
+    (void)bbc_pointer_take(&p, &dx, &dy);
+    CHECK(dx >= -BBC_POINTER_BANK && dx <= BBC_POINTER_BANK);
+    CHECK(dy >= -BBC_POINTER_BANK && dy <= BBC_POINTER_BANK);
+}
+
 int main(void)
 {
     test_origin_and_deltas();
     test_buttons();
     test_clip_and_rejoin();
+    test_bank_is_capped();
     if (failures != 0)
     {
         printf("%d failures\n", failures);

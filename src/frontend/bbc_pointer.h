@@ -4,9 +4,15 @@
 /* Turns a viewer's absolute pointer positions into mouse counts. The first
  * position after a connection only sets the origin, so a viewer that joins
  * mid-screen does not throw the mouse across it. Positions are clipped to the
- * picture, so a pointer dragged past the edge does not bank movement. */
+ * picture, so a pointer dragged past the edge does not bank movement. The
+ * counts not yet taken are capped, so a mouse that is never read does not
+ * overflow them.
+ *
+ * The state is not locked: the event and take calls must run on the same
+ * core, as the cooperative scheduler runs the remote task and the live loop. */
 
 #define BBC_POINTER_SCALE 2 /* mouse counts per picture pixel */
+#define BBC_POINTER_BANK 32767 /* most counts held on either axis */
 
 typedef struct
 {

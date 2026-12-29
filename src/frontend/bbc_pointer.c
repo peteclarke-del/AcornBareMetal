@@ -5,6 +5,13 @@ static int clip(int v, int max)
     return v < 0 ? 0 : v >= max ? max - 1 : v;
 }
 
+static int bank(int counts)
+{
+    return counts > BBC_POINTER_BANK    ? BBC_POINTER_BANK
+           : counts < -BBC_POINTER_BANK ? -BBC_POINTER_BANK
+                                        : counts;
+}
+
 void bbc_pointer_init(bbc_pointer_t *p, int width, int height)
 {
     p->width = width;
@@ -28,8 +35,8 @@ void bbc_pointer_event(bbc_pointer_t *p, unsigned buttons, int x, int y)
     y = clip(y, p->height);
     if (p->have != 0)
     {
-        p->dx += (x - p->x) * BBC_POINTER_SCALE;
-        p->dy += (y - p->y) * BBC_POINTER_SCALE;
+        p->dx = bank(p->dx + (x - p->x) * BBC_POINTER_SCALE);
+        p->dy = bank(p->dy + (y - p->y) * BBC_POINTER_SCALE);
     }
     p->have = 1;
     p->x = x;

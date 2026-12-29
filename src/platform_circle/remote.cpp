@@ -90,6 +90,8 @@ static char s_hostname[32];
 static const char *s_failure;
 static bool s_eth_failed; /* the Ethernet device did not start */
 static unsigned s_width;
+/* Written by the remote task, read by the live loop: both run on the one
+   core under the cooperative scheduler, so it needs no lock. */
 static bbc_pointer_t s_pointer;
 static unsigned s_height;
 
