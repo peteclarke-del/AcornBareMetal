@@ -756,13 +756,50 @@ static void disc_saved(void *user, int ok, const char *why)
 static void save_disc(live_disc *d)
 {
     d->quiet = 0u;
+    if (d->path[0] == '\0') {
+        return;
+    }
     d->pending++;
     (void)card_queue_put(&s_cq, d->path, d->data, d->size, 0, disc_saved, d);
 }
 
+/* The original of a disc that became a track image was saved by a queued
+ * copy; only a failure is worth a line. */
+static void retired_saved(void *, int ok, const char *why)
+{
+    if (!ok) {
+        log_notice(BBC_NOTICE_ERROR, "live: earlier writes not saved: %s", why);
+    }
+}
+
+/* The first name of the form stem.hfe, stem-1.hfe, stem-2.hfe ... that nothing
+ * on the card or in the write queue uses. False if there is none. */
+static bool free_track_name(const char *stem, size_t stem_len, char *path,
+                            size_t cap)
+{
+    for (unsigned n = 0; n < 10u; n++) {
+        uint64_t size;
+        int is_dir;
+
+        memcpy(path, stem, stem_len);
+        if (n == 0u) {
+            bbc_snprintf(path + stem_len, cap - stem_len, ".hfe");
+        } else {
+            bbc_snprintf(path + stem_len, cap - stem_len, "-%u.hfe", n);
+        }
+        if (bbc_circle_stat(path, &size, &is_dir) != 0 &&
+            card_queue_busy(&s_cq, path) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* A sector image that was given a track it cannot hold is now a track image
  * in the spare buffer. What it held before is saved to its own file, and the
- * track image goes beside it with an .hfe name. */
+ * track image goes beside it under an unused .hfe name, which is what the
+ * drive keeps writing to. The queue holds its own copy of the original, so the
+ * buffer can go at once. */
 static void become_track_image(int drive, live_disc *d)
 {
     char path[BBC_CONFIG_PATH_MAX];
@@ -778,27 +815,30 @@ static void become_track_image(int drive, live_disc *d)
     size_t size = 0;
     const uint8_t *img = acorn_machine_disc_image(s_machine, drive, &size);
 
-    if (img == nullptr || img != d->spare || stem + 5u > sizeof(path)) {
+    if (img == nullptr || img != d->spare) {
         return;
     }
-    memcpy(path, d->path, stem);
-    memcpy(path + stem, ".hfe", 5);
     if (d->quiet != 0u) {
-        save_disc(d);
+        d->quiet = 0u;
+        (void)card_queue_put(&s_cq, d->path, d->data, d->size, 0, retired_saved,
+                             nullptr);
     }
-    if (d->pending != 0u) {
-        (void)card_queue_drain(&s_cq, CARD_DRAIN_US);
-    }
-    if (d->pending == 0u) {
-        free(d->data);
-    }
+    free(d->data);
     d->data = d->spare;
     d->size = size;
     d->spare = nullptr;
     d->spare_cap = 0;
-    log_notice(BBC_NOTICE_DISC, "live: %s changed shape, kept as %s", d->path,
-               path);
-    bbc_snprintf(d->path, sizeof(d->path), "%s", path);
+    if (stem + 8u <= sizeof(path) &&
+        free_track_name(d->path, stem, path, sizeof(path))) {
+        log_notice(BBC_NOTICE_DISC, "live: %s changed shape, kept as %s",
+                   d->path, path);
+        bbc_snprintf(d->path, sizeof(d->path), "%s", path);
+    } else {
+        /* Nowhere to put it: the drive goes on with it, unsaved. */
+        log_notice(BBC_NOTICE_ERROR, "live: %s changed shape, no name for it",
+                   d->path);
+        d->path[0] = '\0';
+    }
 }
 
 /* Whether the machine wrote to the drive since the last call. */

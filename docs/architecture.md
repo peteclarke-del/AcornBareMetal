@@ -497,9 +497,11 @@ single sided, FM and read only.
 it cannot hold (a format to another shape, a deleted mark, a bad CRC) becomes
 an HFE file in a spare buffer the platform supplies per drive
 (`acorn_machine_set_disc_spare`, `disc_hfe_size` bytes); `take_disc_dirty` then
-returns 2 and the platform saves `acorn_machine_disc_image` as a new file,
-leaving the original as it was. Without a spare buffer the write is dropped
-from the image and only the loaded track keeps it. The boot option check reads
+returns 2 and the platform saves `acorn_machine_disc_image` as a new file under
+a free name, after saving the original with the writes made before the change.
+Without a spare buffer the store returns `DISC_SHAPE`: the controller drops its
+cached track and ends the command with a write fault (1770) or write protect
+result (8271), and the image keeps what it had. The boot option check reads
 the first two sectors through `disc_image_head`, so it works on any image.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector

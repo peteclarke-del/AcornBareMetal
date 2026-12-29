@@ -465,7 +465,7 @@ can format a disc to any layout the chip can write (the 8271 and 1770
 format, read address, read track and write track commands all work).
 
 - `.hfe` (HxC floppy emulator, versions 1 and 3) is read and written. Only
-  250 kbit/s tracks are read; version 3 opcodes set the index point, skip bits
+  250 kbit/s tracks are read (a high density file is refused); version 3 opcodes set the index point, skip bits
   and mark weak bytes, and a bit rate change is ignored. A track a program
   writes is stored back into the file.
 - `.fsd` is read only; the drive reads as write protected. Its error bytes
@@ -474,8 +474,20 @@ format, read address, read track and write track commands all work).
 - A sector image (`.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`) stays a sector file
   while what is written fits it. If a program writes a track the image cannot
   hold (another sector count or size, a deleted mark, a bad CRC) the original
-  file is left as it was and the disc continues as an HFE file beside it, named
-  after it with `.hfe`.
+  file is saved with the writes made before it and then left alone, and the
+  disc continues as an HFE file beside it, named after it with `.hfe` (or
+  `-1.hfe`, `-2.hfe` and so on if that name is taken, so no other file is
+  overwritten). The configuration still names the original; choose the HFE file
+  from the menu to use the track image after a restart. With no spare memory
+  for the track image, a write that needs one fails with a write fault, or
+  with a write protect result on the 8271, and the disc keeps what it had.
+- Sync, gap 2, gap 3 and gap 5 lengths in a format command are not
+  reproduced; only the gap after the index is, so a disc that depends on gap
+  sizes is not recreated by formatting.
+- Weak and fuzzy bytes, and address or data marks that follow a gap with no
+  sync bytes in front of them, are only recognised when a run of zero bytes
+  precedes the mark; a protected disc that relies on anything else reads as
+  plain data.
 - SCP and KryoFlux flux files are not read.
 
 ### Booting a disc
