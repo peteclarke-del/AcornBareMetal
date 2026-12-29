@@ -110,6 +110,9 @@ static CDevice *s_keyboard;
 #define MENU_REPEAT_US 60000u
 
 static acorn_machine_t *s_machine;
+/* The mouse buttons last given to s_machine, so a held button reaches a
+ * machine built meanwhile. */
+static unsigned s_mouse_buttons_sent;
 static bbc_config_t s_config;
 static bbc_menu_t s_menu;
 static int s_menu_open;
@@ -1826,7 +1829,11 @@ static int attach_mmb(const bbc_config_mmb_t *cfg, char *err, size_t cap)
     backing.write = mmb_write;
     backing.size = s_mmb.size;
     if (acorn_machine_attach_mmb(s_machine, &backing, !s_mmb.write_protect) != 0) {
-        bbc_snprintf(err, cap, "Cannot use %s as an MMC card", s_mmb.path);
+        bbc_snprintf(err, cap, acorn_machine_has_mouse(s_machine)
+                                   ? "Cannot use %s as an MMC card: the AMX "
+                                     "mouse is on the user port"
+                                   : "Cannot use %s as an MMC card",
+                     s_mmb.path);
         (void)close_mmb();
         return -1;
     }
@@ -2994,6 +3001,7 @@ static void apply_config(const bbc_config_t *config)
         acorn_machine_destroy(s_machine);
     }
     s_machine = machine;
+    s_mouse_buttons_sent = 0u;
     if (s_tape_wav != nullptr) {
         /* The old machine's WAV is gone with it. */
         bbc_circle_file_close(s_tape_wav);
@@ -3538,13 +3546,9 @@ static void toggle_menu(void)
     }
 }
 
-/* The viewer's keys go by character to the machine, or to the menu while
- * it is open; F11 opens and closes it as on a USB keyboard. Pasted text is
- * typed into the machine. */
-static unsigned s_mouse_buttons_sent;
-
-/* The viewer's pointer and the USB mouse drive the AMX mouse while the machine has one and
- * nothing is open over it. What it moved meanwhile is dropped. */
+/* The viewer's pointer and the USB mouse drive the AMX mouse while the
+ * machine has one and nothing is open over it. What it moved meanwhile is
+ * dropped. */
 static void apply_mouse(void)
 {
     int dx = 0;
@@ -3574,6 +3578,9 @@ static void apply_mouse(void)
     }
 }
 
+/* The viewer's keys go by character to the machine, or to the menu while
+ * it is open; F11 opens and closes it as on a USB keyboard. Pasted text is
+ * typed into the machine. */
 static void drain_remote(void)
 {
     uint32_t keysym;

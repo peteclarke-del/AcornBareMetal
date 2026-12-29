@@ -23,7 +23,10 @@ static void handler(unsigned buttons, int dx, int dy, int)
     __atomic_store_n(&s_buttons, amx_buttons(buttons), __ATOMIC_RELAXED);
 }
 
-#define ATTACH_EVERY_FIELDS 25u
+/* A replug is seen by the device pointer changing. Circle may hand the new
+ * device the old one's address, so the poll is short enough that no replug
+ * by hand falls between two polls. */
+#define ATTACH_EVERY_FIELDS 5u
 
 void mouse_attach(CDeviceNameService *devices)
 {

@@ -723,8 +723,8 @@ built.
 
 The Model B, B+ and Master 128 list "AMX mouse on the user port" on the
 Expansions page (`user_port = amx_mouse`). The mouse takes the port, so an
-`.mmb` card on the user port is not attached while it is fitted; the Master's
-MasterSD does not use it. The mouse reads as the AMX hardware does: each count
+`.mmb` card on the user port is not attached while it is fitted, and the
+notice says the mouse is the reason; the Master's MasterSD does not use it. The mouse reads as the AMX hardware does: each count
 is a low pulse on CB1 (X) or CB2 (Y), with the direction on PB0 (high is
 right) or PB2 (high is up) and the buttons on PB5 (left), PB6 (middle) and PB7
 (right).
