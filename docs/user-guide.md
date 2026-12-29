@@ -736,6 +736,39 @@ is open the pointer is ignored. A USB mouse works the same way, one count per
 count it reports, with its left, middle and right buttons. The control port's
 `mouse` commands drive it too.
 
+#### Using the AMX mouse ROM
+
+Fit the AMX Mouse Support ROM (v3.31 or v2.1) in a free sideways slot on the
+ROMs page, and set the user port to `amx_mouse`. The ROM reserves its
+workspace only after a BREAK, so type:
+
+```
+*POINTER ON
+```
+
+then press BREAK. The start-up banner now reads "AMX Super Rom on" and PAGE
+has risen by &100. The pointer commands work only in the two-colour modes, 0
+and 4:
+
+```
+MODE 4
+*MCURSOR OFF
+*POINTER 80
+*SHOWPOINTER
+```
+
+`*POINTER 80` selects the arrow icon and `*SHOWPOINTER` draws it. The ROM does
+not follow the mouse by itself: `*MOVEPOINTER` moves the pointer to the mouse
+position, so a program calls it in a loop. `*MCURSOR OFF` makes the mouse
+count in graphics coordinates (0 to 1279 across, 0 to 1023 up), which
+`OSWORD 64` returns: put 64 in `A%`, the address of a 7 byte block in `X%` and
+`Y%`, and `CALL &FFF1`. Bytes 0 to 3 are the X and Y coordinates, and byte 6
+holds the buttons in bits 7 (right), 6 (middle) and 5 (left), each clear while
+its button is down. `*BUTTONS OFF` stops the buttons typing keys.
+
+AMX Pagemaker, Stop Press and Design come as ROMs in the same way: fit the
+mouse ROM, the application's support ROM and the application.
+
 With a mouse fitted the machine runs each field in slices of 500 cycles, so
 the mouse can take a step in every slice: about 2000 counts a second on each
 axis, and the driver in the mouse ROM or program sets the pace below that.

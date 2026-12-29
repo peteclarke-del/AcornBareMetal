@@ -669,6 +669,11 @@ already contains character codes. This is a screen-memory decode, not OCR.
 Graphical applications such as View, ViewSheet and AMX Art use frame region
 hashes plus a scripted key sequence. No OCR is required for the test to run.
 
+The AMX scenarios hash an 18 by 18 pixel region around the pointer sprite: the
+arrow's hash at the expected position and the blank hash where it is not. A
+pointer test needs a BREAK after `*POINTER ON`, because the ROM reserves its
+workspace at BREAK.
+
 The parser checks step names and arguments against this vocabulary during
 load. An unknown step or a malformed argument gives an `ERROR` result.
 
