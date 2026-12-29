@@ -474,6 +474,14 @@ bytes from the index. Write Track interprets the stream the way the chip does
 (F5 and F6 are A1 and C2 with a missing clock, F7 writes the CRC, F8 to FE are
 FM marks), builds the track it describes and stores it the same way.
 
+`disc_cells.c` converts between a track and a bitcell stream: each byte is 16
+cells of clock and data, MFM or FM, and a mark is found by its missing clock
+after a run of sync (three A1 or C2 in MFM, a zero byte in FM). `disc_hfe.c`
+reads and writes `.hfe` files over it: the header, the track list and the two
+sides of a track interleaved in 256-byte blocks. A track written back is
+re-encoded into the space it already has, so the file buffer never moves.
+Only double-density tracks of one turn at 300 rpm are read.
+
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
 arrives, with sector n starting n slots of a turn along. A track written back

@@ -88,6 +88,17 @@ void disc_track_seal_data(disc_track_t *t, int i);
  * track; -1 if the track has none. */
 int disc_track_next_idam(const disc_track_t *t, uint32_t pos);
 
+/* Bitcell streams, as HFE stores them: cell i is bit i & 7 of byte i >> 3,
+ * clock and data cells alternating, MFM or FM. disc_track_from_cells decodes
+ * nbits cells into t (marks found by their missing clocks, the scan done),
+ * returning 0, or -1 if the stream is empty or too long for a track.
+ * disc_track_to_cells encodes t and then gap bytes up to cap_bits cells,
+ * returning the cells written, a multiple of 16. */
+int disc_track_from_cells(disc_track_t *t, const uint8_t *bits, uint32_t nbits,
+                          int enc);
+uint32_t disc_track_to_cells(const disc_track_t *t, uint8_t *bits,
+                             uint32_t cap_bits);
+
 /* Raw flux sources (SCP, KryoFlux, Greaseweazle) are not decoded yet. */
 int disc_flux_decode(disc_track_t *t, int enc, const uint8_t *flux,
                      size_t size);

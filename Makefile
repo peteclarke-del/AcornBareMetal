@@ -56,7 +56,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/bbc_crtc.c \
 	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c \
-	src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c \
+	src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/disc_cells.c src/emulator/shared/disc_hfe.c \
 	src/emulator/shared/sdcard.c \
 	src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c \
 	src/emulator/shared/mmc_volume.c \
@@ -112,6 +112,7 @@ PCKBD_TEST_BIN := $(BUILD_DIR)/pckbd-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
 DISCTRACK_TEST_BIN := $(BUILD_DIR)/disctrack-test
+DISCHFE_TEST_BIN := $(BUILD_DIR)/dischfe-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 SDCARD_TEST_BIN := $(BUILD_DIR)/sdcard-test
 SDCARD_SCRATCH ?= $(BUILD_DIR)/sdcard-scratch
@@ -196,7 +197,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/bbc_crtc.c \
-	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
+	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/disc_cells.c src/emulator/shared/disc_hfe.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_boot.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c $(EXPANSION_SRCS) src/emulator/shared/tube_run.c \
@@ -226,7 +227,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
@@ -986,6 +987,13 @@ $(WD1770_TEST_BIN): test/fdc/wd1770_test.c test/fdc/track_build.h src/emulator/s
 
 disctrack: $(DISCTRACK_TEST_BIN)
 	$(DISCTRACK_TEST_BIN)
+
+dischfe: $(DISCHFE_TEST_BIN)
+	$(DISCHFE_TEST_BIN)
+
+$(DISCHFE_TEST_BIN): test/fdc/disc_hfe_test.c src/emulator/shared/disc_hfe.c src/emulator/shared/disc_hfe.h src/emulator/shared/disc_cells.c src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/disc_hfe_test.c src/emulator/shared/disc_hfe.c src/emulator/shared/disc_cells.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
 
 $(DISCTRACK_TEST_BIN): test/fdc/disc_track_test.c src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
