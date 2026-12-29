@@ -364,6 +364,7 @@ static void test_format_track(void)
     mem_disc_init(&m, DISC_FM, 7);
     mem_disc_ready(&m);
     i8271_insert_image(&f, 1, &m.img, 1);
+    now += DISC_CHANGE_TIME;
     for (int r = 0; r < 5; r++)
     {
         ids[r * 4] = 7;
@@ -433,6 +434,68 @@ static void test_weak_byte(void)
     CHECK(a[10] != b[10] && a[9] == b[9] && a[11] == b[11]);
 }
 
+static uint8_t drive_status(i8271_t *f, int drive)
+{
+    command(f, drive == 0 ? 0x6C : 0xAC, NULL, 0);
+    now += 16;
+    i8271_run(f, now);
+    return i8271_read(f, 1, now);
+}
+
+/* A changed disc leaves the drive not ready for the change window, drops the
+ * track read from the old disc, and ends a command running on it. */
+static void test_media_change(void)
+{
+    static uint8_t a[SSD_SIZE], b[SSD_SIZE];
+    uint8_t buf[256];
+    size_t n = 0;
+    i8271_t f;
+
+    fill(a, 1);
+    fill(b, 1);
+    b[0] ^= 0xFF;
+    i8271_init(&f);
+    now = 400000;
+    i8271_insert(&f, 0, a, sizeof a, 1, 1);
+    specify(&f);
+    CHECK((drive_status(&f, 0) & 0x04) != 0);
+
+    const uint8_t rd[3] = {0, 0, 0x21};
+    command(&f, 0x53, rd, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == a[0]);
+
+    i8271_eject(&f, 0);
+    CHECK((drive_status(&f, 0) & 0x04) == 0);
+    i8271_insert(&f, 0, b, sizeof b, 1, 1);
+    CHECK((drive_status(&f, 0) & 0x04) == 0);
+    command(&f, 0x53, rd, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x10);
+
+    now += DISC_CHANGE_TIME;
+    CHECK((drive_status(&f, 0) & 0x04) != 0);
+    command(&f, 0x53, rd, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == b[0]);
+
+    /* A swap with no gap between eject and insert is the same. */
+    i8271_eject(&f, 0);
+    i8271_insert(&f, 0, a, sizeof a, 1, 1);
+    CHECK((drive_status(&f, 0) & 0x04) == 0);
+    now += DISC_CHANGE_TIME;
+    command(&f, 0x53, rd, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == a[0]);
+
+    /* A command running when the disc goes ends not ready. */
+    command(&f, 0x53, rd, 3);
+    i8271_eject(&f, 0);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x10);
+
+    /* A disc present at start-up is ready at once. */
+    i8271_init(&f);
+    now = 0;
+    i8271_insert(&f, 1, a, sizeof a, 1, 1);
+    CHECK((drive_status(&f, 1) & 0x40) != 0);
+}
+
 int main(void)
 {
     test_seek_and_status();
@@ -444,6 +507,7 @@ int main(void)
     test_size_mismatch();
     test_format_track();
     test_weak_byte();
+    test_media_change();
     if (failures == 0)
         printf("i8271: all tests passed\n");
     return failures == 0 ? 0 : 1;

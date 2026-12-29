@@ -1,0 +1,35 @@
+# Load a file, swap the disc in drive 0, catalogue: the first catalogue shows the new disc.
+id: storage.dfs.swap_master_hfe_fsd
+tags: storage, dfs, floppy, master128
+model: master128
+requires: master128_system_rom, dfs_blank_80t_hfe, protected_style_fsd
+timeout_fields: 900
+run_in: both
+
+steps:
+  insert floppy 0 dfs_blank_80t_hfe
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  type "10 PRINT \"SWAPTEST\""
+  press RETURN
+  type "SAVE \"HFETEST\""
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "HFETEST"
+  type "NEW"
+  press RETURN
+  type "LOAD \"HFETEST\""
+  press RETURN
+  type "LIST"
+  press RETURN
+  run_until_text "SWAPTEST"
+  insert floppy 0 protected_style_fsd
+  type "*CAT"
+  press RETURN
+  run_until_text "PROTECTED"
+  expect_text "PROTECTED"

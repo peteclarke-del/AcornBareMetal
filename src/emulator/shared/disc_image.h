@@ -11,6 +11,10 @@
 #define DISC_SECTOR 0
 #define DISC_CUSTOM 1 /* tracks supplied by the load and store hooks */
 
+/* Ticks of the 2 MHz clock a drive stays not ready after its disc is changed:
+ * the time to take one disc out and put another in. */
+#define DISC_CHANGE_TIME 2000000u
+
 /* disc_image_store: the track cannot be kept in this image. */
 #define DISC_SHAPE (-2)
 

@@ -1,0 +1,34 @@
+# Load a file, swap the disc in drive 1, catalogue: the first catalogue shows the new disc.
+id: storage.dfs.swap_8271_ssd_fsd_drive1
+tags: storage, dfs, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, dfs_blank_80t_disc, protected_style_fsd
+timeout_fields: 900
+profile: slots=15:basic2_rom,14:dnfs120_rom
+run_in: both
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  insert floppy 1 dfs_blank_80t_disc
+  reset cold
+  run_until_text "Acorn DFS"
+  run_until_text ">"
+  type "10 PRINT \"SWAPTEST\""
+  press RETURN
+  type "SAVE \":1.HFETEST\""
+  press RETURN
+  type "*CAT 1"
+  press RETURN
+  run_until_text "HFETEST"
+  type "NEW"
+  press RETURN
+  type "LOAD \":1.HFETEST\""
+  press RETURN
+  type "LIST"
+  press RETURN
+  run_until_text "SWAPTEST"
+  insert floppy 1 protected_style_fsd
+  type "*CAT 1"
+  press RETURN
+  run_until_text "PROTECTED"
+  expect_text "PROTECTED"

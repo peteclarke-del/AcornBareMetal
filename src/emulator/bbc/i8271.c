@@ -120,16 +120,22 @@ static int current_op(const i8271_t *fdc)
     return op_for((uint8_t)(fdc->command & 0x3Fu));
 }
 
+/* A drive is ready with a disc in it, once the change window has passed. */
+static int drive_ready(const i8271_t *fdc, int unit)
+{
+    return fdc->drive[unit].data != NULL && fdc->last_now >= fdc->ready_at[unit];
+}
+
 static uint8_t input_port(const i8271_t *fdc, int unit)
 {
     const i8271_drive_t *d = &fdc->drive[unit];
     uint8_t v = 0x80u;
 
-    if (fdc->drive[0].data != NULL)
+    if (drive_ready(fdc, 0))
     {
         v |= 0x04u;
     }
-    if (fdc->drive[1].data != NULL)
+    if (drive_ready(fdc, 1))
     {
         v |= 0x40u;
     }
@@ -345,7 +351,7 @@ static void start_disc_command(i8271_t *fdc, uint64_t now)
     fdc->unit = select == 2u ? 1 : 0;
     fdc->side = (fdc->special[SR_OUTPUT] >> 5) & 1;
     d = &fdc->drive[fdc->unit];
-    if (select == 0u || select == 3u || (d->data == NULL && op != OP_SEEK))
+    if (select == 0u || select == 3u || (!drive_ready(fdc, fdc->unit) && op != OP_SEEK))
     {
         fdc->status = ST_BUSY;
         fdc->phase = PH_END;
@@ -596,6 +602,7 @@ static void data_step(i8271_t *fdc, uint64_t now)
 
 void i8271_run(i8271_t *fdc, uint64_t now)
 {
+    fdc->last_now = now;
     while (fdc->due <= now)
     {
         uint64_t at = fdc->due;
@@ -792,6 +799,22 @@ void i8271_init(i8271_t *fdc)
     i8271_reset(fdc);
 }
 
+/* The disc in a drive has gone or been replaced: nothing read from the old
+ * one may be served, and the drive is not ready until a new disc has been
+ * swapped in and spun up. A machine that has not run yet starts ready. */
+static void media_changed(i8271_t *fdc, int drive)
+{
+    if (fdc->trk_valid != 0 && fdc->trk_unit == drive)
+    {
+        fdc->trk_valid = 0;
+    }
+    if (fdc->phase != PH_IDLE && fdc->unit == drive && fdc->phase != PH_PARAMS)
+    {
+        finish(fdc, RES_NOT_READY);
+    }
+    fdc->ready_at[drive] = fdc->last_now != 0u ? fdc->last_now + DISC_CHANGE_TIME : 0u;
+}
+
 int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,
                        int writable)
 {
@@ -817,7 +840,7 @@ int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,
     d->tracks = img->tracks;
     d->writable = writable != 0 && img->writable != 0;
     d->dirty = 0;
-    fdc->trk_valid = 0;
+    media_changed(fdc, drive);
     return 0;
 }
 
@@ -872,6 +895,6 @@ void i8271_eject(i8271_t *fdc, int drive)
 
         memset(&fdc->drive[drive], 0, sizeof(fdc->drive[drive]));
         fdc->drive[drive].head = head;
-        fdc->trk_valid = 0;
+        media_changed(fdc, drive);
     }
 }

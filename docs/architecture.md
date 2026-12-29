@@ -504,6 +504,14 @@ cached track and ends the command with a write fault (1770) or write protect
 result (8271), and the image keeps what it had. The boot option check reads
 the first two sectors through `disc_image_head`, so it works on any image.
 
+Changing a disc (insert or eject, which the menu, the control port, autoboot
+and a write-protect change all go through) drops the controller's cached track
+for that drive, ends a command running on it with not ready, and holds the
+drive not ready for `DISC_CHANGE_TIME` (one second). DFS tells a swapped disc
+by the drive's ready line dropping, so a swap with no such gap leaves it
+serving its cached catalogue. A disc present when the machine starts is ready
+at once.
+
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
 arrives, with sector n starting n slots of a turn along. A track written back

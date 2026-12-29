@@ -81,6 +81,11 @@ typedef struct
 
     /* Disc commands started since reset; read by the auto-boot logic. */
     uint32_t commands;
+
+    /* Time of the last call, and when each drive is ready again after its
+     * disc was changed. */
+    uint64_t last_now;
+    uint64_t ready_at[I8271_DRIVES];
 } i8271_t;
 
 /* i8271_init clears everything, including the drives. i8271_reset is the
