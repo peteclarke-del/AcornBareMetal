@@ -455,6 +455,8 @@ static void execute(i8271_t *fdc, uint64_t now)
     }
     if (op_for(cmd) == OP_NONE)
     {
+        fdc->unhandled++;
+        fdc->unhandled_cmd = cmd;
         fdc->status = ST_BUSY;
         fdc->phase = PH_END;
         fdc->result = RES_NOT_FOUND;
@@ -787,6 +789,8 @@ void i8271_reset(i8271_t *fdc)
     uint64_t last_now = fdc->last_now;
     uint64_t ready_at[I8271_DRIVES];
     uint8_t changed[I8271_DRIVES];
+    uint32_t unhandled = fdc->unhandled;
+    uint8_t unhandled_cmd = fdc->unhandled_cmd;
 
     memcpy(ready_at, fdc->ready_at, sizeof(ready_at));
     memcpy(changed, fdc->changed, sizeof(changed));
@@ -803,6 +807,8 @@ void i8271_reset(i8271_t *fdc)
     fdc->last_now = last_now;
     memcpy(fdc->ready_at, ready_at, sizeof(ready_at));
     memcpy(fdc->changed, changed, sizeof(changed));
+    fdc->unhandled = unhandled;
+    fdc->unhandled_cmd = unhandled_cmd;
     fdc->due = I8271_IDLE;
     fdc->step_rate = 12u;
     fdc->settle = 10u;

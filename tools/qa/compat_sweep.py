@@ -7,8 +7,10 @@ hash of the picture, the program counter, whether the CPU has jammed and the
 screen text. The classes are
 
   picture_changing  the picture keeps changing at the end of the run
-  error_text        the screen shows an error message, which is recorded
-  trap              the CPU jammed; the program counter is recorded
+  error_text        the picture has stopped on an error message, which is
+                    recorded; a picture still changing is never this class
+  trap              the CPU jammed, or the 8271 was given a command it does not
+                    carry out; the program counter and the command are recorded
   prompt            the machine is idle at a BASIC or filing system prompt
   waiting_for_key   a constant picture with the CPU in the operating system
                     ROM, which is where a program waits at OSRDCH
@@ -68,13 +70,15 @@ def screen_class(probes: list[dict]) -> tuple[str, str]:
         if p["jam"]:
             return "trap", f"CPU jam at PC={p['pc']}"
     last = probes[-1]
+    if last["fdc"]:
+        return "trap", (f"8271 command {last['fdc_cmd']} not carried out "
+                        f"({last['fdc']} times), PC={last['pc']}")
     hashes = {p["hash"] for p in probes[-4:]}
-    found = ERROR_RE.search(last["text"])
-    if found:
-        return "error_text", last["text"]
     texts = {p["text"] for p in probes[-4:]}
     if len(hashes) > 2 or len(texts) > 1:
         return "picture_changing", last["text"]
+    if ERROR_RE.search(last["text"]):
+        return "error_text", last["text"]
     if PROMPT_RE.search(last["text"]):
         return "prompt", last["text"]
     if all(int(p["pc"], 16) >= 0xC000 for p in probes[-4:]):
@@ -92,10 +96,12 @@ def judge(status: str, detail: str, probes: list[dict]) -> tuple[str, str]:
 def parse_probes(stderr: str) -> list[dict]:
     out = []
     for line in stderr.splitlines():
-        m = re.match(r"probe fields=(\d+) hash=(\w+) pc=(\w+) jam=(\d) text=(.*)", line)
+        m = re.match(r"probe fields=(\d+) hash=(\w+) pc=(\w+) jam=(\d) "
+                     r"fdc=(\d+):(\w+) text=(.*)", line)
         if m:
             out.append({"fields": int(m[1]), "hash": m[2], "pc": m[3],
-                        "jam": m[4] == "1", "text": m[5]})
+                        "jam": m[4] == "1", "fdc": int(m[5]), "fdc_cmd": m[6],
+                        "text": m[7]})
     return out
 
 
@@ -257,6 +263,10 @@ def write_reports(rows: list[dict], out: pathlib.Path) -> None:
     for r in rows:
         counts[r["class"]] = counts.get(r["class"], 0) + 1
     lines = ["# Compatibility sweep", "", f"{len(rows)} runs.", "",
+             "The classes are read off the screen text and picture hashes, so "
+             "they point at images to look at and are not verdicts: error_text "
+             "and hang in particular can be a program working as designed, and "
+             "`.mmb` containers are not swept.", "",
              "| Class | Runs |", "| --- | ---: |"]
     lines += [f"| {k} | {v} |" for k, v in sorted(counts.items())]
     lines += ["", "| " + " | ".join(cols) + " |", "| " + " | ".join("---" for _ in cols) + " |"]

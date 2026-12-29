@@ -299,6 +299,9 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *machine, uint64_t cycles,
 uint16_t bbc_machine_pc(const bbc_machine_t *machine);
 /* 1 once the CPU has executed a jam opcode and stopped for good. */
 int bbc_machine_jammed(const bbc_machine_t *machine);
+/* Commands the 8271 has been given and does not carry out; the last one's
+ * code goes to *last when it is not NULL. */
+unsigned bbc_machine_fdc_unhandled(const bbc_machine_t *machine, uint8_t *last);
 uint8_t bbc_machine_s(const bbc_machine_t *machine);
 
 #endif

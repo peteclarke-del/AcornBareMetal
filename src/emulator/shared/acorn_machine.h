@@ -272,6 +272,10 @@ int acorn_machine_poke(acorn_machine_t *machine, acorn_space_t space,
 uint16_t acorn_machine_pc(const acorn_machine_t *machine);
 /* 1 once the CPU has executed a jam opcode and stopped for good. */
 int acorn_machine_jammed(const acorn_machine_t *machine);
+/* Disc controller commands the machine was given and does not carry out; the
+ * last one's code goes to *last when it is not NULL. 0 on the Electron. */
+unsigned acorn_machine_fdc_unhandled(const acorn_machine_t *machine,
+                                     uint8_t *last);
 /* Write a CPU register (ACORN_REG_*) while the machine is stopped. */
 int acorn_machine_set_reg(acorn_machine_t *machine, int reg, uint16_t value);
 /* The CPU registers, and the sideways slot paged at &8000. */

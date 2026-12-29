@@ -15,8 +15,9 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "qa"))
 import compat_sweep as cs  # noqa: E402
 
 
-def probe(text="", h="aa", pc="e000", jam=False):
-    return {"fields": 1, "hash": h, "pc": pc, "jam": jam, "text": text}
+def probe(text="", h="aa", pc="e000", jam=False, fdc=0, fdc_cmd="00"):
+    return {"fields": 1, "hash": h, "pc": pc, "jam": jam, "fdc": fdc,
+            "fdc_cmd": fdc_cmd, "text": text}
 
 
 def rom_image(service: bytes, title=b"JAMMER") -> bytes:
@@ -54,9 +55,20 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(cs.screen_class([probe("loading", pc="2000")] * 8)[0], "hang")
 
     def test_parse_probe_lines(self):
-        out = cs.parse_probes("noise\nprobe fields=200 hash=00ff pc=e4e0 jam=1 text=A | B\n")
+        out = cs.parse_probes("noise\nprobe fields=200 hash=00ff pc=e4e0 jam=1 "
+                              "fdc=2:1d text=A | B\n")
         self.assertEqual(out, [{"fields": 200, "hash": "00ff", "pc": "e4e0",
-                                "jam": True, "text": "A | B"}])
+                                "jam": True, "fdc": 2, "fdc_cmd": "1d",
+                                "text": "A | B"}])
+
+    def test_unhandled_controller_command_is_a_trap(self):
+        cls, info = cs.screen_class([probe("x", fdc=3, fdc_cmd="1d")] * 8)
+        self.assertEqual(cls, "trap")
+        self.assertIn("1d", info)
+
+    def test_error_words_in_a_moving_picture_are_not_errors(self):
+        probes = [probe("Escape to quit", h=str(i)) for i in range(8)]
+        self.assertEqual(cs.screen_class(probes)[0], "picture_changing")
 
 
 class ImageTest(unittest.TestCase):

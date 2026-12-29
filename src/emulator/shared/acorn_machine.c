@@ -976,6 +976,15 @@ int acorn_machine_jammed(const acorn_machine_t *m)
     return EITHER(m, bbc_machine_jammed(m->bbc), elk_machine_jammed(m->elk));
 }
 
+unsigned acorn_machine_fdc_unhandled(const acorn_machine_t *m, uint8_t *last)
+{
+    if (m == NULL || m->kind != ACORN_BBC)
+    {
+        return 0;
+    }
+    return bbc_machine_fdc_unhandled(m->bbc, last);
+}
+
 uint8_t acorn_machine_s(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_s(m->bbc), elk_machine_s(m->elk));

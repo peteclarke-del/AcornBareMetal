@@ -587,8 +587,25 @@ static void test_media_change_more(void)
     CHECK(a[0] == pattern(0, 0, 0, 0));
 }
 
+/* A command the chip does not carry out is counted, and the count survives
+ * a reset. */
+static void test_unhandled(void)
+{
+    i8271_t f;
+
+    i8271_init(&f);
+    CHECK(f.unhandled == 0);
+    command(&f, 0x41, NULL, 0);
+    now += 400000u;
+    i8271_run(&f, now);
+    CHECK(f.unhandled == 1 && f.unhandled_cmd == 0x01);
+    i8271_reset(&f);
+    CHECK(f.unhandled == 1 && f.unhandled_cmd == 0x01);
+}
+
 int main(void)
 {
+    test_unhandled();
     test_seek_and_status();
     test_read();
     test_write_and_seek();

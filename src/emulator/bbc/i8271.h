@@ -89,6 +89,10 @@ typedef struct
     uint64_t last_now;
     uint64_t ready_at[I8271_DRIVES];
     uint8_t changed[I8271_DRIVES];
+    /* Commands the chip does not carry out, and the last one's code. Kept
+     * over a reset. */
+    uint32_t unhandled;
+    uint8_t unhandled_cmd;
 } i8271_t;
 
 /* i8271_init clears everything, including the drives. i8271_reset is the

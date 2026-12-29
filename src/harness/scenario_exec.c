@@ -1668,19 +1668,24 @@ static void step_probe(acorn_machine_t *machine, uint64_t cycles_used)
 {
     static bbc_frame_t frame;
     char visible[SNAPSHOT_SIZE];
-    char line[SNAPSHOT_SIZE + 96];
+    char line[SNAPSHOT_SIZE + 112];
+    uint8_t fdc_cmd = 0;
+    unsigned fdc_count;
     int len;
 
     acorn_machine_render(machine, &frame);
     screen_summary(machine, visible, sizeof(visible));
+    fdc_count = acorn_machine_fdc_unhandled(machine, &fdc_cmd);
     len = bbc_snprintf(line, sizeof(line),
-                       "probe fields=%llu hash=%016llx pc=%04x jam=%d text=%s\n",
+                       "probe fields=%llu hash=%016llx pc=%04x jam=%d "
+                       "fdc=%u:%02x text=%s\n",
                        (unsigned long long)(cycles_used /
                                             acorn_machine_field_cycles(machine)),
                        (unsigned long long)frame_fnv(&frame, 0, 0, frame.width,
                                                      frame.height),
                        (unsigned)acorn_machine_pc(machine),
-                       acorn_machine_jammed(machine), visible);
+                       acorn_machine_jammed(machine), fdc_count,
+                       (unsigned)fdc_cmd, visible);
     if (len > 0)
     {
         bbc_platform_current()->write(line, (size_t)len);
