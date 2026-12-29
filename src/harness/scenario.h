@@ -7,6 +7,7 @@
 #define BBC_SCENARIO_TAGS_MAX 128
 #define BBC_SCENARIO_MODEL_MAX 24
 #define BBC_SCENARIO_RUN_IN_MAX 16
+#define BBC_SCENARIO_GAP_MAX 160
 #define BBC_SCENARIO_PROFILE_MAX 256
 #define BBC_SCENARIO_GOLDEN_MAX 256
 #define BBC_SCENARIO_ASSET_NAME_MAX 64
@@ -96,6 +97,9 @@ typedef struct {
     int has_golden;
     char golden[BBC_SCENARIO_GOLDEN_MAX];
     char run_in[BBC_SCENARIO_RUN_IN_MAX];
+    /* A fault the scenario is known to hit: a failure reports NOT RUN with
+     * this text, a pass fails so the header gets removed. Empty if none. */
+    char known_gap[BBC_SCENARIO_GAP_MAX];
     bbc_scenario_step_t steps[BBC_SCENARIO_MAX_STEPS];
     size_t step_count;
     int has_steps;

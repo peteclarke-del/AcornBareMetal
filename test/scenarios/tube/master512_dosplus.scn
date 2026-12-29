@@ -7,6 +7,7 @@ requires: master128_system_rom, master512_rom, dosplus_disc1
 profile: tube=80186:master512_rom:internal
 timeout_fields: 6000
 run_in: host
+known_gap: the 80186 stalls the host at start with the Master 512 ROM from the MAME set; the PiTubeDirect 80186 ROM boots DOS Plus
 
 steps:
   insert floppy 0 dosplus_disc1

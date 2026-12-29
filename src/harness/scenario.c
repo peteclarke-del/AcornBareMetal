@@ -1188,6 +1188,10 @@ static int parse_header(bbc_scenario_t *scenario, char *key, char *value,
         return copy_field(scenario->model, sizeof(scenario->model), value,
                           line, "model", err, errcap);
     }
+    if (strcmp(key, "known_gap") == 0) {
+        return copy_field(scenario->known_gap, sizeof(scenario->known_gap),
+                          value, line, "known_gap", err, errcap);
+    }
     if (strcmp(key, "requires") == 0) {
         return parse_requires(scenario, value, line, err, errcap);
     }

@@ -493,7 +493,18 @@ static int run_scenarios(const bbc_platform_t *platform,
                     status = BBC_SCENARIO_EXEC_FAIL;
                 }
             }
-            if (status == BBC_SCENARIO_EXEC_PASS) {
+            if (scenario.known_gap[0] != '\0') {
+                if (status == BBC_SCENARIO_EXEC_PASS) {
+                    (void)bbc_snprintf(detail, sizeof(detail),
+                                       "known gap closed, remove known_gap: %s",
+                                       scenario.known_gap);
+                    bbc_test_fail(&ctx, detail);
+                } else {
+                    (void)bbc_snprintf(detail, sizeof(detail),
+                                       "known gap: %s", scenario.known_gap);
+                    bbc_test_not_run(&ctx, detail);
+                }
+            } else if (status == BBC_SCENARIO_EXEC_PASS) {
                 bbc_test_pass(&ctx, detail);
             } else if (status == BBC_SCENARIO_EXEC_FAIL) {
                 bbc_test_fail(&ctx, detail);

@@ -603,6 +603,7 @@ Header fields:
 | `profile` | Hardware profile overrides, space separated `key=value` (see below) |
 | `golden` | Parsed and not used |
 | `run_in` | `host`, `pi`, or `both` |
+| `known_gap` | Optional text naming a fault the scenario is known to hit. The scenario still runs: a failure reports NOT RUN with the text, a pass fails so the header is removed |
 
 Profile keys; any other key fails the scenario:
 
