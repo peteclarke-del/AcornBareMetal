@@ -44,4 +44,9 @@ int disc_image_load(const disc_image_t *img, int cyl, int side,
 int disc_image_store(disc_image_t *img, int cyl, int side,
                      const disc_track_t *t);
 
+/* The bytes of sector r on a sector image, or NULL if the image has no such
+ * whole sector. Writes through it bypass the track model: the caller drops
+ * any track it holds. */
+uint8_t *disc_image_sector_ptr(disc_image_t *img, int cyl, int side, int r);
+
 #endif

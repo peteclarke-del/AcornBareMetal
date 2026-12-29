@@ -3,10 +3,12 @@
 
 /* Western Digital WD1770 floppy disc controller of the Master and B+.
  * Discs are sector images of 256-byte sectors: DFS images (.ssd, .dsd) are
- * FM with 10 sectors a track, ADFS images (.adf, .adl) MFM with 16. A track
- * in the image holds the sectors the chip finds when the head is over it,
- * and the ID fields carry the head's track number. The density selected by
- * the drive control latch must match the image, or no sector is found.
+ * FM with 10 sectors a track, ADFS images (.adf, .adl) MFM with 16. The
+ * chip reads a track made from the image when the head arrives (see
+ * disc_image.h), finds sectors by their ID fields, which carry the head's
+ * track number, and stores a written sector back into the image. The density
+ * selected by the drive control latch must match the image, or no sector is
+ * found.
  *
  * The image buffers belong to the caller; writes land in them and set the
  * drive's dirty flag. Time is counted in 2 MHz cycles. Read Track returns
@@ -14,6 +16,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+#include "disc_image.h"
 
 #define WD1770_DRIVES 2
 #define WD1770_SECTOR_SIZE 256u
@@ -30,6 +34,7 @@ typedef struct
     int writable;
     int dirty;
     int head;
+    disc_image_t img;
 } wd1770_drive_t;
 
 typedef struct
@@ -65,6 +70,14 @@ typedef struct
     unsigned byte_index;
     unsigned byte_count;
     uint8_t id[6];
+    unsigned sec_index; /* header of the track under the head being served */
+
+    /* The track under the head of the selected drive, decoded on demand. */
+    disc_track_t trk;
+    int trk_valid;
+    int trk_unit;
+    int trk_cyl;
+    int trk_side;
 
     int fmt_state;
     unsigned fmt_count;

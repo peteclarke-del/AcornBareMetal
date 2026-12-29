@@ -81,6 +81,9 @@ int disc_track_add_sector(disc_track_t *t, uint8_t c, uint8_t h, uint8_t r,
 /* Rebuild t->sec from the byte stream. */
 void disc_track_scan(disc_track_t *t);
 
+/* Recompute the CRC after the data field of sector i and mark it good. */
+void disc_track_seal_data(disc_track_t *t, int i);
+
 /* The first header at or after a byte position, wrapping past the end of the
  * track; -1 if the track has none. */
 int disc_track_next_idam(const disc_track_t *t, uint32_t pos);

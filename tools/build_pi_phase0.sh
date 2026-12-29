@@ -282,6 +282,8 @@ OBJS := \\
 	src/audio/fastsid/fastsid.o \\
 	src/emulator/shared/tube_run.o \\
 	src/emulator/shared/wd1770.o \\
+	src/emulator/shared/disc_track.o \\
+	src/emulator/shared/disc_image.o \\
 	src/emulator/shared/sdcard.o \\
 	src/emulator/shared/mmc_volume.o \\
 	src/emulator/bbc/sn76489.o \\

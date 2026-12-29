@@ -454,8 +454,8 @@ are handled by MOS; the model does not interpret printer control languages.
 `src/emulator/shared/disc_track.c` holds a track as the controllers see it:
 the data bytes of one turn after clock removal, a flag byte for each (address
 mark, weak), and a scan of the sector headers and data fields with their CRC
-results. Both chips are being moved onto it from sector images; a bitcell or
-flux source fills the same structure.
+results. A bitcell or flux source fills the same structure. The WD1770 reads
+and writes through it.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
@@ -469,8 +469,8 @@ mirrored at `&FE2C-&FE2F`, with the drive control latch at `&FE24`: bits 0
 and 1 select drive 0 or 1, bit 2 low holds the chip in reset, bit 4 picks
 the side and bit 5 selects single density. INTRQ and DRQ are ORed onto NMI,
 and the filing system moves every byte in its NMI handler. The chip works on
-sector images: DFS images are FM with 10 sectors a track, ADFS images MFM
-with 16, and a read in the wrong density finds no sectors, which is how DFS
+sector images turned into tracks: DFS images are FM with 10 sectors a
+track, ADFS images MFM with 16, and a read in the wrong density finds no sectors, which is how DFS
 and ADFS tell a disc's format. Two-sided images, `.dsd` and `.adl` alike,
 interleave the sides track by track, as beebjit and b-em store them, even
 though ADFS numbers an L disc's sectors through side 0 before side 1. Spin-up waits for six index pulses, and an

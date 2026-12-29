@@ -122,3 +122,17 @@ int disc_image_store(disc_image_t *img, int cyl, int side,
     img->dirty = 1;
     return 0;
 }
+
+uint8_t *disc_image_sector_ptr(disc_image_t *img, int cyl, int side, int r)
+{
+    size_t at;
+
+    if (img->format != DISC_SECTOR || !in_range(img, cyl, side) || r < 0 ||
+        r >= img->sectors)
+    {
+        return NULL;
+    }
+    at = track_offset(img, cyl, side) +
+         (size_t)r * (size_t)img->sector_size;
+    return at + (size_t)img->sector_size <= img->size ? img->data + at : NULL;
+}

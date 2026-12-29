@@ -56,7 +56,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/bbc_crtc.c \
 	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c \
-	src/emulator/shared/wd1770.c \
+	src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c \
 	src/emulator/shared/sdcard.c \
 	src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c \
 	src/emulator/shared/mmc_volume.c \
@@ -196,7 +196,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/bbc_crtc.c \
-	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
+	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_boot.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c $(EXPANSION_SRCS) src/emulator/shared/tube_run.c \
@@ -980,9 +980,9 @@ $(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emul
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c -o $@ $(LDFLAGS) -lm
 
-$(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h Makefile
+$(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
 
 disctrack: $(DISCTRACK_TEST_BIN)
 	$(DISCTRACK_TEST_BIN)

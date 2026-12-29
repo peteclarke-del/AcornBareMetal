@@ -238,6 +238,30 @@ void disc_track_scan(disc_track_t *t)
     }
 }
 
+void disc_track_seal_data(disc_track_t *t, int i)
+{
+    disc_idam_t *s;
+    uint32_t size;
+    uint32_t from;
+    uint16_t crc;
+
+    if (i < 0 || i >= t->nsec || t->sec[i].dam_pos == 0u)
+    {
+        return;
+    }
+    s = &t->sec[i];
+    size = 128u << (s->n & 7u);
+    if (s->dam_pos + 3u + size > t->len)
+    {
+        return;
+    }
+    from = t->enc == DISC_MFM ? s->dam_pos - 3u : s->dam_pos;
+    crc = crc_over(t, from, s->dam_pos + 1u + size, 0xFFFFu);
+    t->bytes[s->dam_pos + 1u + size] = (uint8_t)(crc >> 8);
+    t->bytes[s->dam_pos + 2u + size] = (uint8_t)crc;
+    s->data_crc_ok = 1u;
+}
+
 int disc_track_next_idam(const disc_track_t *t, uint32_t pos)
 {
     int first = -1;
