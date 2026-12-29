@@ -485,6 +485,13 @@ Version 3 files are read too: their opcodes set the index point, skip cells
 and mark weak bytes, which the controllers read with a different value each
 pass. A bit rate change is ignored.
 
+`disc_fsd.c` reads `.fsd` files, which list each track's sectors as recorded
+(logical track, head, sector and size, the bytes read, an error byte). A track
+is built from the list when the head arrives: deleted marks, bad data CRCs,
+data cut short and unreadable tracks (filled with 0xE5) come through, and the
+fuzzy sectors of the two discs that need them are flagged weak. The image is
+single sided, FM and read only.
+
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
 arrives, with sector n starting n slots of a turn along. A track written back
