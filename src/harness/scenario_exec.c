@@ -95,90 +95,6 @@ static scsi_pattern_t *scsi_pattern_create(unsigned sectors)
  * the machine and is dropped with it. */
 static bus_scsi_t *scenario_scsi;
 
-typedef struct
-{
-    FILE *fp;
-} scsi_file_t;
-
-static int scsi_file_read(void *ctx, uint64_t off, uint8_t *buf, size_t len)
-{
-    scsi_file_t *f = (scsi_file_t *)ctx;
-
-    if (fseek(f->fp, (long)off, SEEK_SET) != 0 ||
-        fread(buf, 1, len, f->fp) != len)
-    {
-        return -1;
-    }
-    return 0;
-}
-
-static void scsi_file_close(void *ctx)
-{
-    scsi_file_t *f = (scsi_file_t *)ctx;
-
-    fclose(f->fp);
-    free(f);
-}
-
-/* Fits a hard disc image read from a file, read-only so the asset stays as
- * it was. */
-static bbc_scenario_exec_result_t insert_hdd(
-    const bbc_scenario_step_t *step, size_t index,
-    bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
-    size_t detail_cap)
-{
-    char path[768];
-    scsi_file_t *f;
-    bus_scsi_backing_t b;
-    long size;
-
-    if (scenario_scsi == NULL || step->count >= BUS_SCSI_LUNS)
-    {
-        (void)bbc_snprintf(detail, detail_cap,
-                           "step %zu (insert hdd): needs profile scsi and a "
-                           "drive from 0 to 7",
-                           index + 1);
-        return BBC_SCENARIO_EXEC_UNSUPPORTED;
-    }
-    if (asset_path == NULL ||
-        asset_path(asset_user, step->name, path, sizeof(path)) != 0)
-    {
-        (void)bbc_snprintf(detail, detail_cap,
-                           "step %zu (insert hdd): cannot resolve %s",
-                           index + 1, step->name);
-        return BBC_SCENARIO_EXEC_FAIL;
-    }
-    f = (scsi_file_t *)calloc(1, sizeof(*f));
-    f->fp = f != NULL ? fopen(path, "rb") : NULL;
-    if (f == NULL || f->fp == NULL || fseek(f->fp, 0, SEEK_END) != 0 ||
-        (size = ftell(f->fp)) < (long)BUS_SCSI_SECTOR)
-    {
-        if (f != NULL && f->fp != NULL)
-        {
-            fclose(f->fp);
-        }
-        free(f);
-        (void)bbc_snprintf(detail, detail_cap,
-                           "step %zu (insert hdd): cannot read %s", index + 1,
-                           step->name);
-        return BBC_SCENARIO_EXEC_FAIL;
-    }
-    memset(&b, 0, sizeof(b));
-    b.ctx = f;
-    b.read = scsi_file_read;
-    b.close = scsi_file_close;
-    b.size = (uint64_t)size;
-    if (bus_scsi_attach(scenario_scsi, step->count, &b, NULL, 0, 0) != 0)
-    {
-        scsi_file_close(f);
-        (void)bbc_snprintf(detail, detail_cap,
-                           "step %zu (insert hdd): %s is not usable",
-                           index + 1, step->name);
-        return BBC_SCENARIO_EXEC_FAIL;
-    }
-    return BBC_SCENARIO_EXEC_PASS;
-}
-
 static void set_detail(char *detail, size_t cap, const char *text)
 {
     if (detail != NULL && cap > 0)
@@ -252,6 +168,63 @@ static int text_snapshot_contains(const acorn_machine_t *machine,
 static uint8_t *read_asset_file(const char *path, size_t *size_out)
 {
     return bbc_platform_read_file(path, size_out);
+}
+
+/* Fits a hard disc image read from a file, read-only so the asset stays as
+ * it was. The image is held in memory, as the floppy images are. */
+static bbc_scenario_exec_result_t insert_hdd(
+    const bbc_scenario_step_t *step, size_t index,
+    bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
+    size_t detail_cap)
+{
+    char path[768];
+    scsi_pattern_t *img;
+    uint8_t *file;
+    size_t size = 0;
+
+    if (scenario_scsi == NULL || step->count >= BUS_SCSI_LUNS)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): needs profile scsi and a "
+                           "drive from 0 to 7",
+                           index + 1);
+        return BBC_SCENARIO_EXEC_UNSUPPORTED;
+    }
+    if (asset_path == NULL ||
+        asset_path(asset_user, step->name, path, sizeof(path)) != 0)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): cannot resolve %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    file = read_asset_file(path, &size);
+    img = file != NULL ? (scsi_pattern_t *)calloc(1, sizeof(*img)) : NULL;
+    if (img == NULL || size < BUS_SCSI_SECTOR)
+    {
+        free(file);
+        free(img);
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): cannot read %s", index + 1,
+                           step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    img->data = file;
+    img->backing.ctx = img;
+    img->backing.read = pattern_read;
+    img->backing.write = pattern_write;
+    img->backing.close = pattern_close;
+    img->backing.size = size;
+    if (bus_scsi_attach(scenario_scsi, step->count, &img->backing, NULL, 0,
+                        0) != 0)
+    {
+        pattern_close(img);
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): %s is not usable",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    return BBC_SCENARIO_EXEC_PASS;
 }
 
 /* Disc images in the drives. The machine writes to these copies, so the
