@@ -191,14 +191,12 @@ struct bbc_machine
     uint8_t key_ghost[8][16];  /* keys that read down through a rectangle */
     uint8_t key_ghosting;      /* model the matrix ghost keys */
     keyq_t keyq;
-    keyq_event_t keyq_ev[BBC_KEY_EVENTS];
     uint64_t key_next_cycle;
     /* Live key presses: when each key went down, and the latest event. */
     uint64_t key_down_at[128];
     uint64_t key_live_due;
 
     uint8_t drive_control;
-    sn76489_t sound;
     uint64_t sound_cycles;
     int last_nmi;
 
@@ -244,6 +242,11 @@ struct bbc_machine
     uint8_t video_flags;       /* what happens at video_due */
     uint64_t vlog_start;
     acorn_debug_t *dbg; /* NULL until the debugger is enabled */
+
+    /* Bulk the run loop touches rarely, kept out of the span between the
+     * fields it reads every cycle. */
+    keyq_event_t keyq_ev[BBC_KEY_EVENTS];
+    sn76489_t sound;
 
     /* The MasterSD: after everything the machine runs on, so none of those
      * fields move. */
