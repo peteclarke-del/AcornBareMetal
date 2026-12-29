@@ -881,7 +881,8 @@ def wifi_card_files(args: argparse.Namespace) -> list[tuple[str, bytes]]:
     return [(f"firmware/{n}", d) for n, d in sorted(blobs.items())]
 
 
-BOOT_DISC_SUFFIXES = (".SSD", ".DSD", ".ADF", ".ADL", ".ADM")
+BOOT_DISC_SUFFIXES = (".SSD", ".DSD", ".ADF", ".ADL", ".ADM", ".HFE", ".FSD")
+DRIVE_DISC_SUFFIXES = (".SSD", ".DSD", ".HFE", ".FSD")
 
 
 def use_boot_disc(args: argparse.Namespace) -> None:
@@ -891,7 +892,7 @@ def use_boot_disc(args: argparse.Namespace) -> None:
         return
     if disc.suffix.upper() not in BOOT_DISC_SUFFIXES:
         raise CardError(f"{disc}: not a disc image the machines can boot "
-                        "(.ssd, .dsd, .adf, .adl or .adm)")
+                        "(.ssd, .dsd, .adf, .adl, .adm, .hfe or .fsd)")
     if args.drive0 and args.drive0 != disc:
         raise CardError("--boot-disc is drive 0; drop --drive0")
     if args.config:
@@ -903,8 +904,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     use_boot_disc(args)
     for disc in (args.drive0, args.drive1):
         if (disc and disc != args.boot_disc
-                and disc.suffix.upper() not in (".SSD", ".DSD")):
-            raise CardError(f"{disc}: not an .ssd or .dsd image")
+                and disc.suffix.upper() not in DRIVE_DISC_SUFFIXES):
+            raise CardError(f"{disc}: not an .ssd, .dsd, .hfe or .fsd image")
     emit("step", "firmware")
     firmware = firmware_files(args.firmware)
     roms = find_roms(args)
@@ -1349,7 +1350,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--drive0", type=pathlib.Path)
     p.add_argument("--drive1", type=pathlib.Path)
     p.add_argument("--boot-disc", type=pathlib.Path,
-                   help="disc image (.ssd, .dsd, .adf, .adl or .adm) to put "
+                   help="disc image (.ssd, .dsd, .adf, .adl, .adm, .hfe or .fsd) to put "
                         "on the card, in drive 0, and boot at power-on")
     p.add_argument("--list", action="store_true",
                    help="list devices that can be written")

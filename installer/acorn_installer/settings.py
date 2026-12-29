@@ -230,7 +230,7 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
             found["boot_disc"] = f"{s.boot_disc}: no such file"
         elif s.boot_disc.suffix.upper() not in make_card.BOOT_DISC_SUFFIXES:
             found["boot_disc"] = (f"{s.boot_disc.name}: not a disc image "
-                                  "(.ssd, .dsd, .adf, .adl or .adm)")
+                                  "(.ssd, .dsd, .adf, .adl, .adm, .hfe or .fsd)")
     if s.use_built:
         if not all(k.is_file() for k in make_card.KERNEL_BUILT.values()):
             found["built"] = "the kernels have not been built yet"

@@ -960,6 +960,17 @@ class Image(unittest.TestCase):
                 self.assertIn("autoboot = on", ini)
             finally:
                 volume.close()
+            for name in ("track.hfe", "track.fsd"):
+                track = tmp / name
+                track.write_bytes(b"\x07" * 3000)
+                make_card.build_image(parse("--drive1", str(track)))
+                volume = fat_image.FatVolume(tmp / "card.img")
+                try:
+                    ini = volume.read_file("config/acorn.ini").decode()
+                    self.assertIn("drive1 = software/discs/" + name.upper(),
+                                  ini)
+                finally:
+                    volume.close()
             bad = tmp / "game.uef"
             bad.write_bytes(b"x")
             for extra in (["--boot-disc", str(bad)],
