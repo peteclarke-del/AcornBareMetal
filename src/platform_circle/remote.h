@@ -65,6 +65,10 @@ void bbc_remote_frame(void);
  * down 0 means the viewer went away, so held keys should be released. */
 int bbc_remote_take_key(uint32_t *keysym, int *down);
 
+/* The viewer's mouse: the counts it has moved since the last call, and the
+ * button mask (bit 0 left, 1 middle, 2 right; 0 once the viewer has gone). */
+unsigned bbc_remote_take_pointer(int *dx, int *dy);
+
 /* Queue the viewer's clipboard, as it last sent it, to be typed. The
  * clipboard is forgotten when the viewer goes. Returns 0 if it is empty. */
 int bbc_remote_paste(void);

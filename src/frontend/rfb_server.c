@@ -33,6 +33,7 @@ struct rfb_server {
     unsigned auth_failures; /* since the client connected */
     rfb_key_fn key_fn;
     rfb_text_fn text_fn;
+    rfb_pointer_fn pointer_fn;
     void *context;
 
     uint8_t *out;
@@ -129,6 +130,11 @@ void rfb_server_set_handlers(rfb_server_t *s, rfb_key_fn key,
     s->key_fn = key;
     s->text_fn = text;
     s->context = context;
+}
+
+void rfb_server_set_pointer(rfb_server_t *s, rfb_pointer_fn pointer)
+{
+    s->pointer_fn = pointer;
 }
 
 /* Output */
@@ -526,6 +532,10 @@ static int dispatch(rfb_server_t *s)
         set_phase(s, PH_MSG);
         return 0;
     case PH_POINTER:
+        if (s->pointer_fn) {
+            s->pointer_fn(s->context, s->buf[0], get16(s->buf + 1),
+                          get16(s->buf + 3));
+        }
         set_phase(s, PH_MSG);
         return 0;
     case PH_FBREQ:

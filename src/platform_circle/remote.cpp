@@ -9,6 +9,7 @@
 
 extern "C" {
 #include "bbc_wifi.h"
+#include "bbc_pointer.h"
 #include "rfb_server.h"
 }
 
@@ -89,6 +90,7 @@ static char s_hostname[32];
 static const char *s_failure;
 static bool s_eth_failed; /* the Ethernet device did not start */
 static unsigned s_width;
+static bbc_pointer_t s_pointer;
 static unsigned s_height;
 
 static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
@@ -136,6 +138,13 @@ static void on_key(void *context, uint32_t keysym, int down)
     if (keysym != 0u) {
         push_key(keysym, down);
     }
+}
+
+static void on_pointer(void *context, unsigned buttons, unsigned x,
+                       unsigned y)
+{
+    (void)context;
+    bbc_pointer_event(&s_pointer, buttons, (int)x, (int)y);
 }
 
 static void on_text(void *context, const char *text, size_t len)
@@ -272,6 +281,7 @@ public:
             return;
         }
         rfb_server_set_handlers(rfb, on_key, on_text, nullptr);
+        rfb_server_set_pointer(rfb, on_pointer);
         rfb_server_set_random(rfb, fill_random, nullptr);
         rfb_server_set_handlers(gate, on_key, on_text, nullptr);
         rfb_server_set_random(gate, fill_random, nullptr);
@@ -468,6 +478,7 @@ private:
          * stay held. The loop runs on this core between task passes. */
         s_key_head = s_key_tail;
         s_release_all = 1;
+        bbc_pointer_reset(&s_pointer);
         s_clip_len = 0;
         delete waiting;
         if (taken != nullptr) {
@@ -752,6 +763,7 @@ void bbc_remote_enable(const bbc_remote_settings &settings, int on,
     s_canvas = canvas;
     s_width = width;
     s_height = height;
+    bbc_pointer_init(&s_pointer, (int)width, (int)height);
     s_palette = palette;
     bbc_snprintf(s_password, sizeof(s_password), "%s",
                  settings.password != nullptr ? settings.password : "");
@@ -786,6 +798,11 @@ int bbc_remote_take_key(uint32_t *keysym, int *down)
     *down = s_keys[s_key_head].down;
     s_key_head = (s_key_head + 1u) % KEY_RING;
     return 1;
+}
+
+unsigned bbc_remote_take_pointer(int *dx, int *dy)
+{
+    return bbc_pointer_take(&s_pointer, dx, dy);
 }
 
 int bbc_remote_paste(void)

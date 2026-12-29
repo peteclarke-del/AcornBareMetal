@@ -54,6 +54,8 @@ typedef struct {
     char text[2048];
     size_t text_len;
     int ntext;
+    int npointer;
+    unsigned pbuttons, px, py;
 } conn_t;
 
 static conn_t sess;
@@ -69,6 +71,17 @@ static void on_key(void *context, uint32_t keysym, int down)
     s->nkeys++;
 }
 
+static void on_pointer(void *context, unsigned buttons, unsigned x,
+                       unsigned y)
+{
+    conn_t *s = context;
+
+    s->npointer++;
+    s->pbuttons = buttons;
+    s->px = x;
+    s->py = y;
+}
+
 static void on_text(void *context, const char *text, size_t len)
 {
     conn_t *s = context;
@@ -81,12 +94,13 @@ static void on_text(void *context, const char *text, size_t len)
 static void conn_open(const char *password)
 {
     memset(&sess.keys, 0, sizeof sess.keys);
-    sess.nkeys = sess.ntext = 0;
+    sess.nkeys = sess.ntext = sess.npointer = 0;
     sess.text_len = 0;
     sess.out_len = 0;
     sess.server = rfb_server_create(W, H, "test");
     rfb_server_set_password(sess.server, password);
     rfb_server_set_handlers(sess.server, on_key, on_text, &sess);
+    rfb_server_set_pointer(sess.server, on_pointer);
     rfb_server_connect(sess.server);
 }
 
@@ -827,6 +841,8 @@ static void test_callbacks(void)
         uint8_t ptr[6] = { 5, 1, 0, 3, 0, 4 };
 
         CHECK(feed(ptr, 6) == 0);
+        CHECK(sess.npointer == 1 && sess.pbuttons == 1 && sess.px == 3 &&
+              sess.py == 4);
     }
     memcpy(small + 8, "hello", 5);
     CHECK(feed_slowly(small, sizeof small) == 0);

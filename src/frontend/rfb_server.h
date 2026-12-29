@@ -17,6 +17,10 @@
 #define RFB_PASSWORD_MAX 8
 
 typedef void (*rfb_key_fn)(void *context, uint32_t keysym, int down);
+/* Pointer events: the RFB button mask (bit 0 left, 1 middle, 2 right) and the
+ * position in picture pixels. */
+typedef void (*rfb_pointer_fn)(void *context, unsigned buttons, unsigned x,
+                               unsigned y);
 typedef void (*rfb_text_fn)(void *context, const char *text, size_t len);
 
 typedef struct rfb_server rfb_server_t;
@@ -41,6 +45,9 @@ void rfb_server_set_random(rfb_server_t *server, rfb_random_fn fill,
  * through the text handler, whole, each time the viewer sends it. */
 void rfb_server_set_handlers(rfb_server_t *server, rfb_key_fn key,
                              rfb_text_fn text, void *context);
+
+/* The handler for pointer events, called with the context set above. */
+void rfb_server_set_pointer(rfb_server_t *server, rfb_pointer_fn pointer);
 
 /* A new client has connected: drop any previous state and queue the
  * server's protocol version. */

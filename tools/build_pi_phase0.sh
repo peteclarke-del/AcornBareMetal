@@ -203,6 +203,7 @@ OBJS := \\
 	src/frontend/bbc_keymap.o \\
 	src/frontend/bbc_keychord.o \\
 	src/frontend/bbc_keyhold.o \\
+	src/frontend/bbc_pointer.o \\
 	src/frontend/bbc_config.o \\
 	src/frontend/bbc_joy.o \\
 	src/frontend/bbc_wifi.o \\

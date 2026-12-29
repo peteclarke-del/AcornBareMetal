@@ -3540,6 +3540,33 @@ static void toggle_menu(void)
 /* The viewer's keys go by character to the machine, or to the menu while
  * it is open; F11 opens and closes it as on a USB keyboard. Pasted text is
  * typed into the machine. */
+static unsigned s_mouse_buttons_sent;
+
+/* The viewer's pointer drives the AMX mouse while the machine has one and
+ * nothing is open over it. What it moved meanwhile is dropped. */
+static void apply_mouse(void)
+{
+    int dx = 0;
+    int dy = 0;
+    unsigned buttons = bbc_remote_take_pointer(&dx, &dy);
+
+    if (s_machine == nullptr || !acorn_machine_has_mouse(s_machine)) {
+        s_mouse_buttons_sent = 0u;
+        return;
+    }
+    if (s_menu_open || s_overlay_open || s_report_open) {
+        buttons = 0u;
+        dx = dy = 0;
+    }
+    if (dx != 0 || dy != 0) {
+        (void)acorn_machine_mouse_move(s_machine, dx, dy);
+    }
+    if (buttons != s_mouse_buttons_sent) {
+        s_mouse_buttons_sent = buttons;
+        (void)acorn_machine_mouse_buttons(s_machine, buttons);
+    }
+}
+
 static void drain_remote(void)
 {
     uint32_t keysym;
@@ -3620,6 +3647,7 @@ static void drain_remote(void)
         }
         s_remote_keysym = 0u;
     }
+    apply_mouse();
     if (s_menu_open || s_machine == nullptr ||
         acorn_machine_keys_pending(s_machine)) {
         return;

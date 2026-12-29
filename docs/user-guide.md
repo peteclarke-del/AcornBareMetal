@@ -728,6 +728,12 @@ MasterSD does not use it. The mouse reads as the AMX hardware does: each count
 is a low pulse on CB1 (X) or CB2 (Y), with the direction on PB0 or PB2 and the
 buttons on PB5 (left), PB6 (middle) and PB7 (right).
 
+A VNC viewer's pointer drives the mouse: each picture pixel it moves is two
+counts, and the first position after connecting only sets where it starts. The
+buttons follow the viewer's. While the menu, the keyboard overlay or a report
+is open the pointer is ignored. The control port's `mouse` commands drive it
+too.
+
 ### 1 MHz bus
 
 The 1 MHz bus group fits devices on the FRED and JIM pages. The Electron's
