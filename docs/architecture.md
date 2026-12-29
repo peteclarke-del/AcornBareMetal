@@ -1568,7 +1568,7 @@ Pi 3B).
 
 `src/frontend/bbc_addon.c` lists the second processors and 1 MHz
 bus devices with a cost per field and applies the same budget. The machine's
-base load (`bbc_cost_base_k`: 16300 for the BBC range, 12500 for the
+base load (`bbc_cost_base_k`: 16300 for the BBC range, 9800 for the
 Electron) plus the display options in force sit on core 0. An add-on whose
 cost, with the margin, fits what is left runs there. Otherwise a parasite
 runs on core 1 and a synth on core 2, where the whole budget is free, if the
@@ -1578,14 +1578,18 @@ names the rest in one line (`bbc_addon_left_out`).
 
 #### Overclock
 
-`overclock = 2x`, `4x`, `8x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.4 M instructions a field
-plus 4.5 M for each extra CPU tick per hardware cycle (a Model B loop measured
+`overclock = 2x`, `4x`, `8x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.5 M instructions a field
+plus 4.2 M for each extra CPU tick per hardware cycle (a Model B loop measured
 on 2026-12-29: 2x adds 5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and
 15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the
-ratio. On a stock Pi 4 the BBC models hold up to 4x and a Pi 5 is expected to
-hold 8x; a Pi 3B+ holds none (a 2x loop with stretch peaked at 18.7 ms, over the
+ratio. It is judged per machine: the Electron's loops cost 0.56 to 0.64 of a
+BBC's with the options off and its overclock 0.37 to 0.46 of a BBC's, so it
+is charged 9.8M and 45% of the BBC figure; the Model B, B+ and Master 128
+differ by under 2% and share a row. On a stock Pi 4 the BBC models hold up
+to 4x and the Electron 8x; a Pi 5 is expected to hold 8x for the BBCs; a
+Pi 3B+ holds the Electron to 4x and the BBC models none (a 2x loop with stretch peaked at 18.7 ms, over the
 17 ms line, though it dropped no field in 15 minutes) and the Zero 2 W is
-unmeasured. judged after the display options and added to them: a rate that fits alone but
+unmeasured. Overclock is judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;
 the live loop then picks the ratio itself, starting at 2x, which is the

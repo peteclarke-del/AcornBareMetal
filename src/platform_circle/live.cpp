@@ -2883,7 +2883,7 @@ static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
         if (s_config.host != BBC_HOST_UNKNOWN) {
             bbc_host_make(&host, s_config.host, 0);
         }
-        if (!bbc_cost_overclock_fits(&host, rate, s_picture, s_scan, s_bar)) {
+        if (!bbc_cost_overclock_fits(&host, s_config.machine, rate, s_picture, s_scan, s_bar)) {
             bbc_snprintf(why, cap, "board cannot hold %s", bbc_overclock_name(rate));
             return CTL_E_REFUSED;
         }
@@ -3101,14 +3101,15 @@ static void save_config(void)
 static void overclock_options(void)
 {
     bbc_overclock_t want = s_config.model[s_config.machine].overclock;
-    unsigned due = bbc_cost_resolve_overclock(&s_host, s_config.host, want,
+    unsigned due = bbc_cost_resolve_overclock(&s_host, s_config.host,
+                                              s_config.machine, want,
                                               s_picture, s_scan, s_bar,
                                               &s_latch, &s_overclock);
 
     if ((due & BBC_COST_DROPPED_OVERCLOCK) != 0u) {
         log_notice(BBC_NOTICE_MACHINE, "live: overclock %s needs %s, using %s",
                    bbc_overclock_name(want),
-                   bbc_cost_overclock_needs(want, s_picture, s_scan, s_bar),
+                   bbc_cost_overclock_needs(s_config.machine, want, s_picture, s_scan, s_bar),
                    bbc_overclock_name(s_overclock));
     }
     {
@@ -3117,7 +3118,7 @@ static void overclock_options(void)
         if (s_config.host != BBC_HOST_UNKNOWN) {
             bbc_host_make(&host, s_config.host, 0);
         }
-        s_gov_ceiling = bbc_cost_overclock_ceiling(&host, s_picture, s_scan, s_bar);
+        s_gov_ceiling = bbc_cost_overclock_ceiling(&host, s_config.machine, s_picture, s_scan, s_bar);
     }
     if (s_overclock != BBC_OVERCLOCK_MAX || s_gov.ratio < 2u) {
         bbc_governor_init(&s_gov);

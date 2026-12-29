@@ -2004,7 +2004,7 @@ static int overclock_ok(const bbc_menu_t *menu, bbc_overclock_t rate)
     bbc_host_t host = option_host(menu);
 
     return bbc_cost_overclock_fits(
-        &host, rate, picture_used(menu),
+        &host, menu->edit.machine, rate, picture_used(menu),
         scanlines_ok(menu, menu->edit.scanlines) ? menu->edit.scanlines
                                                  : BBC_SCANLINES_OFF,
         statusbar_ok(menu, menu->edit.statusbar) ? menu->edit.statusbar
@@ -2514,7 +2514,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             (void)bbc_snprintf(note, sizeof(note), "%s needs %s",
                                overclock_title((bbc_overclock_t)skipped),
                                bbc_cost_overclock_needs(
-                                   (bbc_overclock_t)skipped, picture_used(menu),
+                                   menu->edit.machine, (bbc_overclock_t)skipped, picture_used(menu),
                                    menu->edit.scanlines, menu->edit.statusbar));
             bbc_menu_set_status(menu, note);
         }
@@ -2913,7 +2913,8 @@ static void addon_set(const bbc_menu_t *menu, bbc_addon_set_t *set)
     set->ap5 = (menu->edit.model[BBC_MODEL_ELECTRON].expansions & ELK_EXP_AP5) !=
                0u;
     set->core0_extra_k = bbc_cost_options_k(picture_used(menu), scan, bar) +
-                         bbc_cost_overclock_k(overclock_used(menu));
+                         bbc_cost_overclock_k(menu->edit.machine,
+                                                overclock_used(menu));
     set->ram_mb = 1024u;
     set->own_core = option_host(menu).cores > 1u;
 }
@@ -3370,7 +3371,7 @@ static void speed_row(const bbc_menu_t *menu, int i, row_t *r)
 
             (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                bbc_cost_overclock_needs(
-                                   BBC_OVERCLOCK_2X, picture_used(menu),
+                                   menu->edit.machine, BBC_OVERCLOCK_2X, picture_used(menu),
                                    menu->edit.scanlines, menu->edit.statusbar));
             set_row(r, ROW_ITEM, "CPU overclock", need);
             r->enabled = 0;

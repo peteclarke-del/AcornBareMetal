@@ -3569,9 +3569,10 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
      * lower one; what it costs comes off the add-ons' budget. */
     if (io->host != NULL)
     {
-        rate = bbc_cost_overclock_effective_k(io->host, rate, io->core0_extra_k);
+        rate = bbc_cost_overclock_effective_k(io->host, config->machine, rate,
+                                              io->core0_extra_k);
     }
-    own.core0_extra_k += bbc_cost_overclock_k(rate);
+    own.core0_extra_k += bbc_cost_overclock_k(config->machine, rate);
     /* Max starts at the governor floor, not the host ceiling. */
     acorn_machine_set_overclock(machine, rate == BBC_OVERCLOCK_MAX
                                              ? 2u : bbc_overclock_ratio(rate));

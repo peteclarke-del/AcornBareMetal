@@ -10,6 +10,7 @@
  * nothing are never held back. */
 
 #include "bbc_host.h"
+#include "bbc_machine.h"
 #include "bbc_scale.h"
 #include "bbc_speed.h"
 #include "bbc_statusbar.h"
@@ -78,20 +79,25 @@ unsigned bbc_cost_resolve(const bbc_host_t *board, bbc_host_family_t override,
 const char *bbc_cost_needs(bbc_picture_t picture, bbc_scanlines_t scanlines,
                            bbc_statusbar_mode_t bar);
 
-/* CPU overclock. Each extra CPU tick per hardware cycle costs the same, so
+/* The base load of a machine on core 0: a BBC model or the Electron. */
+unsigned bbc_cost_base_k(bbc_model_t model);
+
+/* CPU overclock, judged per machine: the Electron costs less than a BBC. Each extra CPU tick per hardware cycle costs the same, so
  * the figure grows with the ratio. It adds to the display options, which are
  * judged first: a rate that fits alone but not beside them is lowered. */
-unsigned bbc_cost_overclock_k(bbc_overclock_t rate);
+unsigned bbc_cost_overclock_k(bbc_model_t model, bbc_overclock_t rate);
 
 /* Whether the host holds 50 Hz on the busiest machine at this rate with the
  * display options on. Off always fits; max fits when 2x does. */
-int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_overclock_t rate,
+int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_model_t model,
+                            bbc_overclock_t rate,
                             bbc_picture_t picture, bbc_scanlines_t scanlines,
                             bbc_statusbar_mode_t bar);
 
 /* The rate to use for what was asked: the asked rate if it fits, else the
  * next lower that does, else off. */
 bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
+                                             bbc_model_t model,
                                              bbc_overclock_t wanted,
                                              bbc_picture_t picture,
                                              bbc_scanlines_t scanlines,
@@ -99,6 +105,7 @@ bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
 
 /* The same, with the display options given as their cost in k. */
 bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
+                                               bbc_model_t model,
                                                bbc_overclock_t wanted,
                                                unsigned extra_k);
 
@@ -106,6 +113,7 @@ bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
  * the display options on; 1 when none does. The ceiling for "max". */
 #define BBC_OVERCLOCK_CEILING 64u
 unsigned bbc_cost_overclock_ceiling(const bbc_host_t *host,
+                                    bbc_model_t model,
                                     bbc_picture_t picture,
                                     bbc_scanlines_t scanlines,
                                     bbc_statusbar_mode_t bar);
@@ -115,6 +123,7 @@ unsigned bbc_cost_overclock_ceiling(const bbc_host_t *host,
  * when a drop has not been reported. */
 unsigned bbc_cost_resolve_overclock(const bbc_host_t *board,
                                     bbc_host_family_t override,
+                                    bbc_model_t model,
                                     bbc_overclock_t wanted,
                                     bbc_picture_t picture,
                                     bbc_scanlines_t scanlines,
@@ -124,7 +133,7 @@ unsigned bbc_cost_resolve_overclock(const bbc_host_t *board,
 
 /* The weakest family that holds the rate beside the display options, as "a
  * Pi 4 or later", or "any board" for off. */
-const char *bbc_cost_overclock_needs(bbc_overclock_t rate,
+const char *bbc_cost_overclock_needs(bbc_model_t model, bbc_overclock_t rate,
                                      bbc_picture_t picture,
                                      bbc_scanlines_t scanlines,
                                      bbc_statusbar_mode_t bar);

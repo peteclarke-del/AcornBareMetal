@@ -110,11 +110,6 @@ int bbc_addon_tube_known(const char *cpu)
     return 0;
 }
 
-unsigned bbc_cost_base_k(bbc_model_t model)
-{
-    return model == BBC_MODEL_ELECTRON ? 12500u : BBC_COST_BASE_K;
-}
-
 /* Add-on costs are instruction counts from QEMU, not measured on a board, so
  * they keep the wider margin the display options had before they were. */
 #define ADDON_MARGIN_X10 13u

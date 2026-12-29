@@ -996,9 +996,9 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Scanlines | no | yes | yes | yes |
 | Status bar | no | yes | yes | yes |
 | Stretch with scanlines | no | yes | yes | yes |
-| CPU overclock 2x | no | no | yes | yes |
-| CPU overclock 4x | no | no | yes | yes |
-| CPU overclock 8x | no | no | no | expected |
+| CPU overclock 2x | no | Electron | yes | yes |
+| CPU overclock 4x | no | Electron | yes | yes |
+| CPU overclock 8x | no | no | Electron | expected |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
 
@@ -1007,7 +1007,9 @@ The Pi 3B+ (1400 MHz, heatsink) and the Pi 4 (1500 MHz) were measured on
 display option and no overclock. A Model B or Master 128 at 2x
 with stretch peaked at 18.7 ms in 15 minutes of a game with no field lost, over the 17 ms (85% of a field) the
 limit allows, and a Pi 3B+ at 8x took 32 ms a field, so none of those is
-offered. The Pi 4 held 4x. A Pi 3B at 1.2 GHz is
+offered. The Pi 4 held 4x for the BBC models and 8x for the Electron, whose loops cost about
+half as much; the Pi 3B+ holds the Electron to 4x. In the table "Electron" means that machine only; the rows without a model are for
+the BBC models. A Pi 3B at 1.2 GHz is
 judged by its clock and is not offered stretch or scanlines. The Zero 2 W, Pi 5 and
 Pi 500 are not measured: their rows come from the Pi 4 figures scaled by
 clock. A board the firmware does not identify counts as a Zero 2 W.

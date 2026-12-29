@@ -204,61 +204,61 @@ static void test_overclock(void)
     bbc_overclock_t out;
 
     /* Off is free; the figure grows with the rate; max is judged as 2x. */
-    CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_OFF) == 0u);
-    CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_2X) > 0u);
-    CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_4X) > bbc_cost_overclock_k(BBC_OVERCLOCK_2X));
-    CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_8X) > bbc_cost_overclock_k(BBC_OVERCLOCK_4X));
-    CHECK(bbc_cost_overclock_k(BBC_OVERCLOCK_MAX) == bbc_cost_overclock_k(BBC_OVERCLOCK_2X));
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_OFF) == 0u);
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_2X) > 0u);
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_4X) > bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_2X));
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_8X) > bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_4X));
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_MAX) == bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_2X));
     bbc_host_make(&h, BBC_HOST_ZERO2W, 0);
     h.budget_k = 0u;
-    CHECK(bbc_cost_overclock_fits(&h, BBC_OVERCLOCK_OFF, BBC_PICTURE_4_3,
+    CHECK(bbc_cost_overclock_fits(&h, BBC_MODEL_B, BBC_OVERCLOCK_OFF, BBC_PICTURE_4_3,
                                   BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
-    CHECK(bbc_cost_overclock_effective(&h, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
+    CHECK(bbc_cost_overclock_effective(&h, BBC_MODEL_B, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
                                        BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF) ==
           BBC_OVERCLOCK_OFF);
 
     /* A budget that holds 4x and not 8x: 8x drops to 4x, max stays max. */
-    h.budget_k = BBC_COST_BASE_K + with_margin(bbc_cost_overclock_k(BBC_OVERCLOCK_4X));
-    CHECK(bbc_cost_overclock_fits(&h, BBC_OVERCLOCK_4X, BBC_PICTURE_4_3,
+    h.budget_k = bbc_cost_base_k(BBC_MODEL_B) + with_margin(bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_4X));
+    CHECK(bbc_cost_overclock_fits(&h, BBC_MODEL_B, BBC_OVERCLOCK_4X, BBC_PICTURE_4_3,
                                   BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
-    CHECK(!bbc_cost_overclock_fits(&h, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
+    CHECK(!bbc_cost_overclock_fits(&h, BBC_MODEL_B, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
                                    BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
-    CHECK(bbc_cost_overclock_effective(&h, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
+    CHECK(bbc_cost_overclock_effective(&h, BBC_MODEL_B, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
                                        BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF) ==
           BBC_OVERCLOCK_4X);
-    CHECK(bbc_cost_overclock_effective(&h, BBC_OVERCLOCK_MAX, BBC_PICTURE_4_3,
+    CHECK(bbc_cost_overclock_effective(&h, BBC_MODEL_B, BBC_OVERCLOCK_MAX, BBC_PICTURE_4_3,
                                        BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF) ==
           BBC_OVERCLOCK_MAX);
-    CHECK(bbc_cost_overclock_ceiling(&h, BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+    CHECK(bbc_cost_overclock_ceiling(&h, BBC_MODEL_B, BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
                                      BBC_STATUSBAR_OFF) >= 4u);
-    CHECK(bbc_cost_overclock_ceiling(&h, BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+    CHECK(bbc_cost_overclock_ceiling(&h, BBC_MODEL_B, BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
                                      BBC_STATUSBAR_OFF) < 8u);
 
     /* The display options come first: stretch takes the room 4x needed. */
-    CHECK(bbc_cost_overclock_effective(&h, BBC_OVERCLOCK_4X, BBC_PICTURE_STRETCH,
+    CHECK(bbc_cost_overclock_effective(&h, BBC_MODEL_B, BBC_OVERCLOCK_4X, BBC_PICTURE_STRETCH,
                                        BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF) <
           BBC_OVERCLOCK_4X);
 
     /* A drop is reported once and the latch clears when the rate fits. */
     bbc_cost_latch_init(&latch);
-    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_OVERCLOCK_8X,
+    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_MODEL_B, BBC_OVERCLOCK_8X,
                                      BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
                                      BBC_STATUSBAR_OFF, &latch, &out) ==
           BBC_COST_DROPPED_OVERCLOCK);
     CHECK(out == BBC_OVERCLOCK_4X);
-    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_OVERCLOCK_8X,
+    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_MODEL_B, BBC_OVERCLOCK_8X,
                                      BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
                                      BBC_STATUSBAR_OFF, &latch, &out) == 0u);
-    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_OVERCLOCK_4X,
+    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_MODEL_B, BBC_OVERCLOCK_4X,
                                      BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
                                      BBC_STATUSBAR_OFF, &latch, &out) == 0u);
-    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_OVERCLOCK_8X,
+    CHECK(bbc_cost_resolve_overclock(&h, BBC_HOST_UNKNOWN, BBC_MODEL_B, BBC_OVERCLOCK_8X,
                                      BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
                                      BBC_STATUSBAR_OFF, &latch, &out) ==
           BBC_COST_DROPPED_OVERCLOCK);
 
     /* On any board a rate that fails is followed only by failures. */
-    CHECK(strcmp(bbc_cost_overclock_needs(BBC_OVERCLOCK_OFF, BBC_PICTURE_4_3,
+    CHECK(strcmp(bbc_cost_overclock_needs(BBC_MODEL_B, BBC_OVERCLOCK_OFF, BBC_PICTURE_4_3,
                                           BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF),
                  "any board") == 0);
     for (unsigned f = BBC_HOST_ZERO2W; f < BBC_HOST_FAMILIES; f++) {
@@ -267,13 +267,44 @@ static void test_overclock(void)
 
         bbc_host_make(&b, (bbc_host_family_t)f, 0);
         for (unsigned r = BBC_OVERCLOCK_2X; r <= BBC_OVERCLOCK_8X; r++) {
-            int ok = bbc_cost_overclock_fits(&b, (bbc_overclock_t)r, BBC_PICTURE_4_3,
+            int ok = bbc_cost_overclock_fits(&b, BBC_MODEL_B, (bbc_overclock_t)r, BBC_PICTURE_4_3,
                                              BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF);
 
             CHECK(ok == 0 || failed == 0);
             failed |= !ok;
         }
     }
+}
+
+static void test_machines(void)
+{
+    bbc_host_t h;
+
+    /* The Electron's base and overclock cost less than a BBC's; the three
+     * BBC models share a row. */
+    CHECK(bbc_cost_base_k(BBC_MODEL_ELECTRON) < bbc_cost_base_k(BBC_MODEL_B));
+    CHECK(bbc_cost_base_k(BBC_MODEL_MASTER128) == bbc_cost_base_k(BBC_MODEL_BPLUS));
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_ELECTRON, BBC_OVERCLOCK_4X) <
+          bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_4X));
+    CHECK(bbc_cost_overclock_k(BBC_MODEL_MASTER128, BBC_OVERCLOCK_8X) ==
+          bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_8X));
+
+    /* A Pi 3B+ holds the Electron at 4x but not a BBC. */
+    bbc_host_make(&h, BBC_HOST_PI3, 0);
+    CHECK(bbc_cost_overclock_fits(&h, BBC_MODEL_ELECTRON, BBC_OVERCLOCK_4X,
+                                  BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                                  BBC_STATUSBAR_OFF));
+    CHECK(!bbc_cost_overclock_fits(&h, BBC_MODEL_B, BBC_OVERCLOCK_4X,
+                                   BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                                   BBC_STATUSBAR_OFF));
+    CHECK(strcmp(bbc_cost_overclock_needs(BBC_MODEL_ELECTRON, BBC_OVERCLOCK_4X,
+                                          BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                                          BBC_STATUSBAR_OFF),
+                 "a Pi 3 or later") == 0);
+    CHECK(strcmp(bbc_cost_overclock_needs(BBC_MODEL_B, BBC_OVERCLOCK_4X,
+                                          BBC_PICTURE_4_3, BBC_SCANLINES_OFF,
+                                          BBC_STATUSBAR_OFF),
+                 "a Pi 4 or later") == 0);
 }
 
 int main(void)
@@ -286,6 +317,7 @@ int main(void)
     test_resolve();
     test_needs();
     test_overclock();
+    test_machines();
     if (failures == 0) {
         printf("cost tests passed\n");
         return 0;

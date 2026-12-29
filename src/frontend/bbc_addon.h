@@ -73,10 +73,6 @@ int bbc_addon_tube_known(const char *cpu);
 void bbc_addon_tube_parts(const bbc_addon_t *addon, char *cpu, unsigned size,
                           unsigned *mhz);
 
-/* The base load of a machine on core 0: the busiest BBC model or the
- * Electron. */
-unsigned bbc_cost_base_k(bbc_model_t model);
-
 /* The titles of the add-ons that are for this model but not offered,
  * "ARM2, 65C02 8 MHz"; empty when nothing was left out. */
 void bbc_addon_left_out(const bbc_host_t *host, const bbc_addon_set_t *set,
