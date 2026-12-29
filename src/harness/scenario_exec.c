@@ -892,7 +892,8 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
                                "cannot read asset: %s", name);
             return -1;
         }
-        if (size == BBC_MACHINE_ROM_SIZE && slots == 1)
+        if ((size == BBC_MACHINE_ROM_SIZE || size == BBC_MACHINE_ROM_SIZE / 2u) &&
+            slots == 1)
         {
             if (acorn_machine_set_slot_rom(machine, start, data, size) != 0)
             {

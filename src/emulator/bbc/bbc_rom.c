@@ -109,11 +109,15 @@ int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
                              const uint8_t *data, size_t size)
 {
     if (machine == NULL || !valid_slot(slot) || data == NULL ||
-        size != BBC_MACHINE_ROM_SIZE)
+        (size != BBC_MACHINE_ROM_SIZE && size != BBC_MACHINE_ROM_SIZE / 2u))
     {
         return -1;
     }
-    memcpy(machine->slots[slot], data, BBC_MACHINE_ROM_SIZE);
+    memcpy(machine->slots[slot], data, size);
+    if (size != BBC_MACHINE_ROM_SIZE)
+    {
+        memcpy(machine->slots[slot] + size, data, size);
+    }
     machine->slot_kind[slot] = SLOT_ROM;
     return 0;
 }

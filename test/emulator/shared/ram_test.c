@@ -266,6 +266,27 @@ static void top_ram(void)
     acorn_machine_destroy(m);
 }
 
+/* An 8 KB ROM appears twice in its 16 KB slot. */
+static void half_rom(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    uint8_t rom[0x2000];
+    const uint8_t code[] = {0xA9, 0x05, 0x8D, 0x30, 0xFE,
+                            0xAD, 0x00, 0x80, 0x85, 0x70,
+                            0xAD, 0x00, 0xA0, 0x85, 0x71};
+
+    memset(rom, 0x5A, sizeof rom);
+    bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
+    CHECK(acorn_machine_set_slot_rom(m, 5, rom, sizeof rom) == 0);
+    CHECK(acorn_machine_set_slot_rom(m, 6, rom, 0x1000) == -1);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0x5A);
+    CHECK(acorn_machine_peek_memory(m, 0x71) == 0x5A);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
@@ -295,6 +316,7 @@ int main(void)
     we32k_whole();
     we32k_fffd();
 
+    half_rom();
     abr_locks();
     sd128_locks();
     top_ram();

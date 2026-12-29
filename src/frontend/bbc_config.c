@@ -2238,29 +2238,6 @@ static void note_system_refused(const bbc_config_io_t *io, const char *path,
               size);
 }
 
-/* An 8 KB ROM appears twice in its 16 KB slot, as on the real board. */
-static int load_slot(bbc_machine_t *machine, int slot, uint8_t *data,
-                     size_t size)
-{
-    if (size == BBC_MACHINE_ROM_SIZE / 2u)
-    {
-        uint8_t *full = malloc(BBC_MACHINE_ROM_SIZE);
-        int r;
-
-        if (full == NULL)
-        {
-            return -1;
-        }
-        memcpy(full, data, size);
-        memcpy(full + size, data, size);
-        r = bbc_machine_set_slot_rom(machine, slot, full,
-                                     BBC_MACHINE_ROM_SIZE);
-        free(full);
-        return r;
-    }
-    return bbc_machine_set_slot_rom(machine, slot, data, size);
-}
-
 /* The boards of the model that fit together, in the order listed; the rest
  * are noted and left out. Returns how many are kept. */
 static int fit_boards(const bbc_config_model_t *m, bbc_model_t model,
@@ -2818,8 +2795,8 @@ static uint16_t apply_master_carts(const bbc_config_model_t *m,
                      "cannot read ROM %s", m->cart[c].rom);
             }
             else if ((size != half && size != 2u * half) ||
-                     load_slot(machine, base, data, half) != 0 ||
-                     load_slot(machine, base + 1,
+                     bbc_machine_set_slot_rom(machine, base, data, half) != 0 ||
+                     bbc_machine_set_slot_rom(machine, base + 1,
                                size > half ? data + half : data, half) != 0)
             {
                 note(io, BBC_PROB_ROM_SIZE,
@@ -2955,7 +2932,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
             note(io, BBC_PROB_ROM_MISSING, "cannot read ROM %s", s->path);
             continue;
         }
-        if (load_slot(machine, slot, data, size) != 0)
+        if (bbc_machine_set_slot_rom(machine, slot, data, size) != 0)
         {
             note(io, BBC_PROB_ROM_SIZE, "%s is not an 8 or 16 KB ROM", s->path);
         }
