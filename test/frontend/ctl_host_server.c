@@ -2,7 +2,7 @@
  * protocol tests: the same ctl_proto.c as the firmware, with its operations
  * filled from an acorn_machine. The ROM is a small loop that counts into &70.
  * Usage: ctl_host_server PORT ROOT [--electron] [--password PW] [--os FILE]
- * [--rom SLOT:FILE] [--speed N]. --os and --rom load real ROM images in place of
+ * [--rom SLOT:FILE] [--speed N] [--mouse]. --os and --rom load real ROM images in place of
  * the loop and run N fields for each 20 ms. ROOT is the
  * directory standing in for the card. The server runs until it is killed. */
 #include "acorn_machine.h"
@@ -47,6 +47,7 @@ static const char *rom_args[16];
 static int rom_count;
 static int speed = 1;
 static int firmware;
+static int mouse;
 
 static size_t read_file(const char *path, uint8_t *buf, size_t cap)
 {
@@ -371,6 +372,10 @@ int main(int argc, char **argv)
         {
             speed = atoi(argv[++i]);
         }
+        else if (strcmp(argv[i], "--mouse") == 0)
+        {
+            mouse = 1;
+        }
         else if (strcmp(argv[i], "--firmware") == 0)
         {
             firmware = 1;
@@ -398,6 +403,11 @@ int main(int argc, char **argv)
     ops.card = &card_ops;
     ops.media = &ctl_host_media;
     ctl_session_set_machine(&session, machine, is_electron ? "electron" : "modelb");
+    if (mouse && acorn_machine_set_mouse(machine, 1) != 0)
+    {
+        fprintf(stderr, "no user port for a mouse\n");
+        return 2;
+    }
     if (os_path != NULL)
     {
         load_images();

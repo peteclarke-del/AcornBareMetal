@@ -443,6 +443,13 @@ class ControlTests(unittest.TestCase):
                     "mouse button 1 hold", "mouse jump 1 1"):
             self.assertTrue(c.ask(bad).startswith("err 2"), bad)
 
+    def test_mouse_fitted(self) -> None:
+        port, _ = self.start("--mouse")
+        c = self.client(port)
+        self.assertEqual(c.ask("mouse move 5 -3"), "ok")
+        self.assertEqual(c.ask("mouse button 3 down"), "ok")
+        self.assertEqual(c.ask("mouse button 3 up"), "ok")
+
     def test_pause_step_resume(self) -> None:
         for extra in ((), ("--electron",)):
             port, _ = self.start(*extra)
