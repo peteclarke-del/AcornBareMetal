@@ -1149,6 +1149,10 @@ static int insert_disc(int drive)
     if (s_machine == nullptr || d->data == nullptr) {
         return 0;
     }
+    /* A change drops the drive's dirty flag, so take any write first. */
+    if (disc_written(drive, d)) {
+        d->quiet = 1u;
+    }
     acorn_machine_eject_disc(s_machine, drive);
     acorn_machine_set_disc_spare(s_machine, drive, d->spare, d->spare_cap);
     return acorn_machine_insert_disc(s_machine, drive, d->data, d->size,

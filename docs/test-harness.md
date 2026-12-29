@@ -795,6 +795,7 @@ the CPU ticks per hardware cycle.
 | `storage.dfs.master_save_load` | `test/scenarios/floppy/master_dfs_save_load.scn` | `master128_system_rom`, `dfs_blank_80t_disc` | DFS 2.24 on the WD1770 does the same and shows `MASTER DISC`. |
 | `storage.dfs.bplus_save_load` | `test/scenarios/floppy/bplus_dfs_save_load.scn` | `bplus_system_rom`, `bplus_dfs_rom`, `dfs_blank_80t_disc` | 1770 DFS 2.23 on the B+ interface at `&FE80` does the same and shows `BPLUS DISC`. |
 | `storage.adfs.master_save_load` | `test/scenarios/floppy/master_adfs_save_load.scn` | `master128_system_rom`, `adfs_blank_l_disc` | ADFS 2.03 saves to the blank L disc in double density, `*FREE` shows `2,048 Bytes Used`, and after a cold reset `CHAIN` shows `ADFS ROUNDTRIP`. |
+| `storage.dfs.swap_8271_hfe_fsd`, `storage.dfs.swap_8271_ssd_fsd_drive1`, `storage.dfs.swap_bplus_ssd_hfe`, `storage.dfs.swap_master_hfe_fsd`, `storage.dfs.swap_master_hfe_fsd_drive1` | `test/scenarios/floppy/swap_*.scn` | the model's system and DFS ROMs, a blank disc, a protected style disc | A file is saved and loaded, the disc is swapped (`.ssd`, `.hfe` or `.fsd`, drive 0 or 1) and the first `*CAT` shows the new disc title. |
 
 #### MMC and MMFS
 

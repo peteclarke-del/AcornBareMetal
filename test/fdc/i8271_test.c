@@ -489,6 +489,14 @@ static void test_media_change(void)
     i8271_eject(&f, 0);
     CHECK(transfer(&f, buf, NULL, &n) == 0x10);
 
+    /* A change drops the old disc's dirty flag and leaves the new disc clean. */
+    f.drive[0].dirty = 1;
+    i8271_eject(&f, 0);
+    CHECK(!i8271_take_dirty(&f, 0));
+    f.drive[0].dirty = 1;
+    i8271_insert(&f, 0, b, sizeof b, 1, 1);
+    CHECK(!i8271_take_dirty(&f, 0));
+
     /* A disc present at start-up is ready at once. */
     i8271_init(&f);
     now = 0;
