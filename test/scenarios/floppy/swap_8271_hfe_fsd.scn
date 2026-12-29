@@ -12,18 +12,18 @@ steps:
   reset cold
   run_until_text "Acorn DFS"
   run_until_text ">"
-  type "10 PRINT \"SWAPTEST\""
+  type "10 PRINT \"SWAP\";\"TEST\""
   press RETURN
   type "SAVE \"HFETEST\""
   press RETURN
   type "*CAT"
   press RETURN
-  run_until_text "HFETEST"
+  run_until_text "(01)"
   type "NEW"
   press RETURN
   type "LOAD \"HFETEST\""
   press RETURN
-  type "LIST"
+  type "RUN"
   press RETURN
   run_until_text "SWAPTEST"
   insert floppy 0 protected_style_fsd

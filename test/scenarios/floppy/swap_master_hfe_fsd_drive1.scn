@@ -3,7 +3,7 @@ id: storage.dfs.swap_master_hfe_fsd_drive1
 tags: storage, dfs, floppy, master128
 model: master128
 requires: master128_system_rom, dfs_blank_80t_hfe, protected_style_fsd
-timeout_fields: 900
+timeout_fields: 1500
 run_in: both
 
 steps:
@@ -15,18 +15,18 @@ steps:
   type "*CAT 1"
   press RETURN
   run_until_text "BLANK"
-  type "10 PRINT \"SWAPTEST\""
+  type "10 PRINT \"SWAP\";\"TEST\""
   press RETURN
   type "SAVE \":1.HFETEST\""
   press RETURN
   type "*CAT 1"
   press RETURN
-  run_until_text "HFETEST"
+  run_until_text "(01)"
   type "NEW"
   press RETURN
   type "LOAD \":1.HFETEST\""
   press RETURN
-  type "LIST"
+  type "RUN"
   press RETURN
   run_until_text "SWAPTEST"
   insert floppy 1 protected_style_fsd

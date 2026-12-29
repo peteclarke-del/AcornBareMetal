@@ -18,20 +18,20 @@ steps:
   type "*DIR $"
   press RETURN
   run_fields 100
-  type "10 PRINT \"SWAPTEST\""
+  type "10 PRINT \"SWAP\";\"TEST\""
   press RETURN
   type "SAVE \"DEMO\""
   press RETURN
   run_fields 100
   type "*CAT"
   press RETURN
-  run_until_text "DEMO"
+  run_until_text "Option"
   type "NEW"
   press RETURN
   type "LOAD \"DEMO\""
   press RETURN
   run_fields 100
-  type "LIST"
+  type "RUN"
   press RETURN
   run_until_text "SWAPTEST"
   insert floppy 0 adfs_boot_opt0_l_disc
