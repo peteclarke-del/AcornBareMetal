@@ -42,6 +42,17 @@ typedef enum
 
 bbc_sntp_task_t bbc_sntp_task_action(int enabled, int net_ready, int task_alive, int hand_clock);
 
+/* Whether a task exists, for one platform task. try_start returns 1, and
+ * counts the task as alive, when one should be created now; the task calls
+ * finished as it returns. */
+typedef struct
+{
+    volatile int alive;
+} bbc_sntp_gate_t;
+
+int bbc_sntp_gate_try_start(bbc_sntp_gate_t *gate, int enabled, int net_ready, int hand_clock);
+void bbc_sntp_gate_finished(bbc_sntp_gate_t *gate);
+
 /* A short phrase for the log. */
 const char *bbc_sntp_result_text(bbc_sntp_result_t r);
 

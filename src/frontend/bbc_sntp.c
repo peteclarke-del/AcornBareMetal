@@ -83,3 +83,17 @@ bbc_sntp_task_t bbc_sntp_task_action(int enabled, int net_ready, int task_alive,
     }
     return BBC_SNTP_TASK_NONE;
 }
+
+int bbc_sntp_gate_try_start(bbc_sntp_gate_t *gate, int enabled, int net_ready, int hand_clock)
+{
+    if (bbc_sntp_task_action(enabled, net_ready, gate->alive, hand_clock) != BBC_SNTP_TASK_START) {
+        return 0;
+    }
+    gate->alive = 1;
+    return 1;
+}
+
+void bbc_sntp_gate_finished(bbc_sntp_gate_t *gate)
+{
+    gate->alive = 0;
+}

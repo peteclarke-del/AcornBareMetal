@@ -156,6 +156,24 @@ static void test_task_action(void)
     CHECK(bbc_sntp_task_action(1, 1, 0, 0) == BBC_SNTP_TASK_START);
 }
 
+static void test_gate(void)
+{
+    bbc_sntp_gate_t g = {0};
+
+    /* enabled, net_ready, hand_clock */
+    CHECK(bbc_sntp_gate_try_start(&g, 1, 0, 0) == 0); /* no network yet */
+    CHECK(bbc_sntp_gate_try_start(&g, 1, 1, 0) == 1);
+    CHECK(bbc_sntp_gate_try_start(&g, 1, 1, 0) == 0); /* one task at a time */
+    /* switched off: the task returns; switched on again: a new one starts */
+    CHECK(bbc_sntp_gate_try_start(&g, 0, 1, 0) == 0);
+    bbc_sntp_gate_finished(&g);
+    CHECK(bbc_sntp_gate_try_start(&g, 0, 1, 0) == 0);
+    CHECK(bbc_sntp_gate_try_start(&g, 1, 1, 0) == 1);
+    /* a clock set by hand ends the task for good */
+    bbc_sntp_gate_finished(&g);
+    CHECK(bbc_sntp_gate_try_start(&g, 1, 1, 1) == 0);
+}
+
 int main(void)
 {
     test_query();
@@ -164,6 +182,7 @@ int main(void)
     test_rejects();
     test_text();
     test_task_action();
+    test_gate();
     if (failures)
     {
         printf("%d failure(s)\n", failures);
