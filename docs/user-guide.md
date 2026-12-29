@@ -455,6 +455,29 @@ first when a machine change is waiting. F11 closes the menu from any page.
 waiting changes included, so a saved file can hold a machine that is not
 running yet.
 
+### Track images
+
+`.hfe` and `.fsd` files go in the drives like sector images and give their own
+size and sides. The floppy chips read them track by track, so discs with
+deleted data, bad CRCs, duplicate sector numbers, sectors whose length differs
+from their header and fuzzy bytes behave as the originals do, and a program
+can format a disc to any layout the chip can write (the 8271 and 1770
+format, read address, read track and write track commands all work).
+
+- `.hfe` (HxC floppy emulator, versions 1 and 3) is read and written. Only
+  250 kbit/s tracks are read; version 3 opcodes set the index point, skip bits
+  and mark weak bytes, and a bit rate change is ignored. A track a program
+  writes is stored back into the file.
+- `.fsd` is read only; the drive reads as write protected. Its error bytes
+  give deleted marks, bad CRCs, short sectors and unreadable tracks, and the
+  two discs that rely on fuzzy sectors read them as fuzzy.
+- A sector image (`.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`) stays a sector file
+  while what is written fits it. If a program writes a track the image cannot
+  hold (another sector count or size, a deleted mark, a bad CRC) the original
+  file is left as it was and the disc continues as an HFE file beside it, named
+  after it with `.hfe`.
+- SCP and KryoFlux flux files are not read.
+
 ### Booting a disc
 
 SHIFT+BREAK boots the disc in drive 0 on the real machines, and the emulator

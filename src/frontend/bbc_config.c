@@ -2137,6 +2137,8 @@ int bbc_config_disc_kind(const char *name, bbc_disc_layout_t *layout,
         {".ssd", BBC_DISC_DFS, 1},  {".dsd", BBC_DISC_DFS, 2},
         {".adf", BBC_DISC_ADFS, 1}, {".adm", BBC_DISC_ADFS, 1},
         {".adl", BBC_DISC_ADFS, 2},
+        /* Track images take their geometry from the file. */
+        {".hfe", BBC_DISC_DFS, 0},  {".fsd", BBC_DISC_DFS, 0},
     };
 
     for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)

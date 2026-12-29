@@ -260,6 +260,9 @@ static void test_disc_kind(void)
           layout == BBC_DISC_ADFS && sides == 2);
     CHECK(bbc_config_disc_kind("x.adm", &layout, &sides) == 0 &&
           layout == BBC_DISC_ADFS && sides == 1);
+    CHECK(bbc_config_disc_kind("x.HFE", &layout, &sides) == 0 && sides == 0);
+    CHECK(bbc_config_disc_kind("x.fsd", &layout, &sides) == 0 && sides == 0);
+    CHECK(bbc_config_disc_size(BBC_DISC_DFS, 0) == 0u);
     CHECK(bbc_config_disc_kind("x.uef", &layout, &sides) == -1);
     CHECK(bbc_config_disc_kind(".ssd", &layout, &sides) == -1);
     CHECK(bbc_config_disc_size(BBC_DISC_DFS, 2) == 409600u);

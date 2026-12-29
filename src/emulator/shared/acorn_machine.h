@@ -208,6 +208,9 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
  * become a track image in, when a write gives it a track it cannot hold. */
 void acorn_machine_set_disc_spare(acorn_machine_t *machine, int drive,
                                   uint8_t *buf, size_t cap);
+/* Bytes of spare buffer to give a sector image of that layout (an 80 track
+ * disc as an HFE file). */
+size_t acorn_machine_disc_spare_size(bbc_disc_layout_t layout, int sides);
 /* The image in a drive, or NULL, and its size. */
 const uint8_t *acorn_machine_disc_image(const acorn_machine_t *machine,
                                         int drive, size_t *size);

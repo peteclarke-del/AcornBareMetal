@@ -60,7 +60,7 @@ list shows the line number and the line.
 
 | Message | Cause and fix |
 | --- | --- |
-| Disc image not inserted | The file is missing, unreadable, or not a whole `.ssd`, `.dsd`, `.adf`, `.adm` or `.adl` image. |
+| Disc image not inserted | The file is missing, unreadable, or not a whole `.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`, `.hfe` or `.fsd` image. |
 | MMC image not attached | The file is missing, unreadable, or not a whole MMB image. |
 | Tape image not loaded | The file is missing, or not a `.uef`, `.csw` or `.wav` tape. |
 

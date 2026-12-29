@@ -591,6 +591,8 @@ static void test_track_discs(acorn_kind_t kind)
     acorn_machine_bbc(m)->fdc.drive[0].dirty = 1;
     CHECK(acorn_machine_take_disc_dirty(m, 0) == 2);
     CHECK(acorn_machine_take_disc_dirty(m, 0) == 0);
+    CHECK(acorn_machine_disc_spare_size(BBC_DISC_DFS, 1) ==
+          disc_hfe_size(80, 1, DISC_FM));
     CHECK(acorn_machine_disc_image(m, 0, &size) == spare &&
           size == disc_hfe_size(40, 1, DISC_FM));
     CHECK(disc_image_load(img, 5, 0, &t) == 0 && t.nsec == 1 &&

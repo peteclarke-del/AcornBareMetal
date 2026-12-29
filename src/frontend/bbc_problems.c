@@ -75,7 +75,7 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
         "Turn off add-ons or lower the RAM size in the menu, then apply."},
     [BBC_PROB_DISC_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
         "Disc image not inserted",
-        "Check the file is on the card and is a whole .ssd, .dsd, .adf, .adm or .adl image."},
+        "Check the file is on the card and is a whole .ssd, .dsd, .adf, .adm, .adl, .hfe or .fsd image."},
     [BBC_PROB_MMB_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
         "MMC image not attached",
         "Check the file is on the card and is a whole MMB image."},

@@ -1,6 +1,7 @@
 #include "acorn_machine.h"
 
 #include "elk_machine.h"
+#include "disc_hfe.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -837,6 +838,11 @@ void acorn_machine_set_disc_spare(acorn_machine_t *m, int drive, uint8_t *buf,
     {
         elk_machine_set_disc_spare(m->elk, drive, buf, cap);
     }
+}
+
+size_t acorn_machine_disc_spare_size(bbc_disc_layout_t layout, int sides)
+{
+    return disc_hfe_size(80, sides, layout == BBC_DISC_ADFS ? DISC_MFM : DISC_FM);
 }
 
 const uint8_t *acorn_machine_disc_image(const acorn_machine_t *m, int drive,

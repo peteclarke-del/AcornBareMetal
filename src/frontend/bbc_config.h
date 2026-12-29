@@ -460,12 +460,13 @@ bbc_slot_rule_t bbc_config_slot_check(const bbc_config_model_t *m,
  * or NULL. */
 const char *bbc_config_slot_label(bbc_model_t model, int slot);
 
-/* Sector image layout and sides from a file name: .ssd and .dsd are DFS,
- * .adf, .adm and .adl ADFS, and .dsd and .adl have two sides. Returns -1
- * for other names. */
+/* Disc layout and sides from a file name: .ssd and .dsd are DFS, .adf, .adm
+ * and .adl ADFS, and .dsd and .adl have two sides. .hfe and .fsd are track
+ * images, which give their own geometry: sides is 0 and the layout is not
+ * used. Returns -1 for other names. */
 int bbc_config_disc_kind(const char *name, bbc_disc_layout_t *layout,
                          int *sides);
-/* Bytes in a whole 80-track image of that kind. */
+/* Bytes in a whole 80-track sector image of that kind, 0 for a track image. */
 size_t bbc_config_disc_size(bbc_disc_layout_t layout, int sides);
 
 /* File access for bbc_config_build. read returns a malloc() buffer. */

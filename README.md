@@ -116,7 +116,9 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
 
 - Machines: choose the model under Machine, then Apply and reset. A new card
   starts as a Model B with DFS and 32 KB.
-- Discs: put `.ssd`, `.dsd`, `.adf`, `.adm` or `.adl` images under `software/discs/`.
+- Discs: put `.ssd`, `.dsd`, `.adf`, `.adm`, `.adl`, `.hfe` or `.fsd` images under
+  `software/discs/`. `.hfe` and `.fsd` are read track by track, so protected discs and
+  formatting work; `.fsd` is read only.
   The menu's Disc drives page attaches them to drive 0 or 1 and sets write
   protect. Changes reach the card about two seconds after the last write.
 - MMFS: a `BEEB.MMB` container under `software/mmc/` serves its discs

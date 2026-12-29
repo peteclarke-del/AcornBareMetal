@@ -1717,7 +1717,7 @@ system timer that the loop already reads, with no mailbox call.
 #### Disc images
 
 The menu browses the SD card and mounts images into the
-emulated drives: `.ssd` and `.dsd` (DFS), `.adf`, `.adl` and `.adm` (ADFS).
+emulated drives: `.ssd` and `.dsd` (DFS), `.adf`, `.adl` and `.adm` (ADFS), and the track images `.hfe` and `.fsd`.
 A double-sided image occupies both surfaces of one drive, so the DFS sees
 drives 0 and 2. An image can be in only one drive at a time. Writes go back
 to the image file two seconds after the last one, and before an eject or a

@@ -719,6 +719,8 @@ static void write_back_nvram(void)
 struct live_disc {
     uint8_t *data;
     size_t size;
+    uint8_t *spare; /* room for a sector image to become an HFE file */
+    size_t spare_cap;
     char path[BBC_CONFIG_PATH_MAX];
     int sides;
     bbc_disc_layout_t layout;
@@ -758,6 +760,58 @@ static void save_disc(live_disc *d)
     (void)card_queue_put(&s_cq, d->path, d->data, d->size, 0, disc_saved, d);
 }
 
+/* A sector image that was given a track it cannot hold is now a track image
+ * in the spare buffer. What it held before is saved to its own file, and the
+ * track image goes beside it with an .hfe name. */
+static void become_track_image(int drive, live_disc *d)
+{
+    char path[BBC_CONFIG_PATH_MAX];
+    size_t stem = strlen(d->path);
+
+    /* The name without its extension. */
+    for (size_t i = stem; i > 0 && d->path[i - 1] != '/'; i--) {
+        if (d->path[i - 1] == '.') {
+            stem = i - 1;
+            break;
+        }
+    }
+    size_t size = 0;
+    const uint8_t *img = acorn_machine_disc_image(s_machine, drive, &size);
+
+    if (img == nullptr || img != d->spare || stem + 5u > sizeof(path)) {
+        return;
+    }
+    memcpy(path, d->path, stem);
+    memcpy(path + stem, ".hfe", 5);
+    if (d->quiet != 0u) {
+        save_disc(d);
+    }
+    if (d->pending != 0u) {
+        (void)card_queue_drain(&s_cq, CARD_DRAIN_US);
+    }
+    if (d->pending == 0u) {
+        free(d->data);
+    }
+    d->data = d->spare;
+    d->size = size;
+    d->spare = nullptr;
+    d->spare_cap = 0;
+    log_notice(BBC_NOTICE_DISC, "live: %s changed shape, kept as %s", d->path,
+               path);
+    bbc_snprintf(d->path, sizeof(d->path), "%s", path);
+}
+
+/* Whether the machine wrote to the drive since the last call. */
+static int disc_written(int drive, live_disc *d)
+{
+    int dirty = acorn_machine_take_disc_dirty(s_machine, drive);
+
+    if (dirty == 2) {
+        become_track_image(drive, d);
+    }
+    return dirty != 0;
+}
+
 static void write_back_discs(void)
 {
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
@@ -766,7 +820,7 @@ static void write_back_discs(void)
         if (d->data == nullptr || s_machine == nullptr) {
             continue;
         }
-        if (acorn_machine_take_disc_dirty(s_machine, drive)) {
+        if (disc_written(drive, d)) {
             d->quiet = WRITE_BACK_FIELDS;
         } else if (d->quiet != 0u && --d->quiet == 0u) {
             (void)save_disc(d);
@@ -783,7 +837,7 @@ static int flush_disc(int drive)
     if (d->data == nullptr) {
         return 0;
     }
-    if (s_machine != nullptr && acorn_machine_take_disc_dirty(s_machine, drive)) {
+    if (s_machine != nullptr && disc_written(drive, d)) {
         d->quiet = 1u;
     }
     if (d->quiet != 0u) {
@@ -1043,6 +1097,7 @@ static int unload_disc(int drive)
         acorn_machine_eject_disc(s_machine, drive);
     }
     free(d->data);
+    free(d->spare);
     memset(d, 0, sizeof(*d));
     return 0;
 }
@@ -1055,6 +1110,7 @@ static int insert_disc(int drive)
         return 0;
     }
     acorn_machine_eject_disc(s_machine, drive);
+    acorn_machine_set_disc_spare(s_machine, drive, d->spare, d->spare_cap);
     return acorn_machine_insert_disc(s_machine, drive, d->data, d->size,
                                    d->sides, d->layout, !d->write_protect);
 }
@@ -1096,6 +1152,13 @@ static int read_disc(live_disc *d, const char *path, char *err, size_t cap)
     memcpy(d->data, file, size);
     free(file);
     d->size = full;
+    if (d->sides != 0) {
+        d->spare_cap = acorn_machine_disc_spare_size(d->layout, d->sides);
+        d->spare = (uint8_t *)calloc(1, d->spare_cap);
+        if (d->spare == nullptr) {
+            d->spare_cap = 0;
+        }
+    }
     bbc_snprintf(d->path, sizeof(d->path), "%s", path);
     return 0;
 }
@@ -1129,7 +1192,7 @@ static int load_disc(int drive, const bbc_config_drive_t *cfg, char *err,
     }
     d->write_protect = cfg->write_protect;
     if (insert_disc(drive) != 0) {
-        bbc_snprintf(err, cap, "The %s cannot read ADFS discs",
+        bbc_snprintf(err, cap, "The %s cannot read that disc",
                      bbc_config_model_title(s_config.machine));
         (void)unload_disc(drive);
         return -1;
