@@ -367,6 +367,7 @@ static void start_disc_command(i8271_t *fdc, uint64_t now)
     {
         fdc->sectors_left = fdc->params[2] & 0x1F;
         fdc->sector_bytes = 4u;
+        fdc->format_n = 0;
     }
     else if (op == OP_READ_ID)
     {
@@ -466,17 +467,53 @@ static void next_sector(i8271_t *fdc, uint64_t now)
     begin_sector(fdc, now);
 }
 
-static void format_sector(i8271_t *fdc)
+/* Lay the track out from the ID fields the CPU supplied: gap 1 after the
+ * index, then each sector with its data field filled with 0xE5. A track the
+ * image cannot hold (see disc_image_store) stays as the track under the head
+ * until the head moves. */
+static void format_track(i8271_t *fdc)
 {
     i8271_drive_t *d = &fdc->drive[fdc->unit];
-    uint8_t *p = disc_image_sector_ptr(&d->img, d->head, fdc->side,
-                                       fdc->format_id[2]);
+    disc_track_t *t = track_for(fdc);
+    uint8_t fill[1024];
+    unsigned gap1 = fdc->params[4] < 40u ? fdc->params[4] : 40u;
 
-    if (p != NULL)
+    if (t == NULL)
     {
-        memset(p, 0xE5, I8271_SECTOR_SIZE);
+        return;
+    }
+    memset(fill, 0xE5, sizeof fill);
+    disc_track_clear(t, DISC_FM);
+    t->cursor = gap1;
+    for (unsigned i = 0; i < fdc->format_n; i++)
+    {
+        const uint8_t *id = fdc->format_ids[i];
+        size_t size = (size_t)128 << (id[3] & 3u);
+
+        if (disc_track_add_sector(t, id[0], id[1], id[2], (uint8_t)(id[3] & 3u),
+                                  DISC_DAM, fill, size, 0u) != 0)
+        {
+            break;
+        }
+    }
+    disc_track_scan(t);
+    d->img.writable = d->writable;
+    if (disc_image_store(&d->img, d->head, fdc->side, t) == 0)
+    {
         d->dirty = 1;
-        fdc->trk_valid = 0;
+    }
+}
+
+/* An ID field has arrived; the last one completes the track. */
+static void format_sector(i8271_t *fdc)
+{
+    if (fdc->format_n < DISC_MAX_SECTORS)
+    {
+        fdc->format_n++;
+    }
+    if (fdc->sectors_left <= 1)
+    {
+        format_track(fdc);
     }
 }
 
@@ -691,7 +728,8 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
             }
             else if (op == OP_FORMAT)
             {
-                fdc->format_id[fdc->byte_index & 3u] = value;
+                fdc->format_ids[fdc->format_n % DISC_MAX_SECTORS]
+                               [fdc->byte_index & 3u] = value;
             }
             fdc->byte_index++;
         }

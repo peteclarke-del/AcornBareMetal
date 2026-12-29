@@ -459,13 +459,17 @@ and write through it.
 
 Both chips find a sector by its recorded header, not by position: a header
 with a bad CRC is never matched (the WD1770 reports CRC with record not found,
-and Read Address returns it with CRC set), the same ID twice is served in
-the order the copies pass, a deleted data mark ends a read with the data, and
-a bad data CRC ends it with the CRC error. The 8271 Read ID returns the real
+and Read Address returns it with CRC set), the same ID twice is served in the
+order the copies pass, a deleted data mark ends a read with the data, and a
+bad data CRC ends it with the CRC error. The 8271 Read ID returns the real
 headers from the first after the index. The 8271 reads the length the command
 names, whatever the header says, and a length that is not the field's ends the
 command with the CRC error after delivering the bytes. Verify reports what a
 read would without transferring, and Write deleted data lays the deleted mark.
+Format builds the whole track from the ID fields the CPU sends, gap 1 first
+and then each sector back to back with its data filled with 0xE5, and stores
+it: a standard 10-sector track lands in the sector image, any other shape is
+kept as the track under the head.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head

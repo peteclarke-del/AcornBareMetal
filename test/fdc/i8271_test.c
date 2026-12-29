@@ -329,6 +329,58 @@ static void test_protected_track(void)
     CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == 0x33);
 }
 
+static void test_format_track(void)
+{
+    static uint8_t img[SSD_SIZE];
+    static mem_disc_t m;
+    uint8_t buf[1024];
+    size_t n = 0;
+    i8271_t f;
+
+    fill(img, 1);
+    i8271_init(&f);
+    i8271_insert(&f, 0, img, sizeof img, 1, 1);
+    specify(&f);
+
+    /* A standard 10 sector track lands in the sector image. */
+    uint8_t ids[40];
+    for (int r = 0; r < 10; r++)
+    {
+        ids[r * 4] = 4;
+        ids[r * 4 + 1] = 0;
+        ids[r * 4 + 2] = (uint8_t)r;
+        ids[r * 4 + 3] = 1;
+    }
+    const uint8_t fp[5] = {4, 0x10, 0x2A, 0x10, 0x10};
+    command(&f, 0x63, fp, 5);
+    CHECK(transfer(&f, NULL, ids, &n) == 0x00 && n == 40);
+    CHECK(img[4 * 2560 + 3 * 256] == 0xE5 && img[4 * 2560 + 2559] == 0xE5);
+    CHECK(img[3 * 2560] == pattern(0, 3, 0, 0) && f.drive[0].dirty);
+    const uint8_t rd[3] = {4, 9, 0x21};
+    command(&f, 0x53, rd, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == 0xE5);
+
+    /* Five sectors of 512 with their own numbering are kept as recorded. */
+    mem_disc_init(&m, DISC_FM, 7);
+    mem_disc_ready(&m);
+    i8271_insert_image(&f, 1, &m.img, 1);
+    for (int r = 0; r < 5; r++)
+    {
+        ids[r * 4] = 7;
+        ids[r * 4 + 1] = 0;
+        ids[r * 4 + 2] = (uint8_t)(10 + r);
+        ids[r * 4 + 3] = 2;
+    }
+    const uint8_t fq[5] = {7, 0x10, 0x45, 0x10, 0x10};
+    command(&f, 0xA3, fq, 5);
+    CHECK(transfer(&f, NULL, ids, &n) == 0x00 && n == 20);
+    CHECK(m.stores == 1 && m.track.nsec == 5 && m.track.sec[3].r == 13 &&
+          m.track.sec[3].data_crc_ok && m.track.bytes[m.track.sec[3].dam_pos + 1] == 0xE5);
+    const uint8_t rq[3] = {7, 13, 0x41};
+    command(&f, 0x93, rq, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && n == 512 && buf[511] == 0xE5);
+}
+
 static void test_size_mismatch(void)
 {
     static mem_disc_t m;
@@ -364,6 +416,7 @@ int main(void)
     test_short_image();
     test_protected_track();
     test_size_mismatch();
+    test_format_track();
     if (failures == 0)
         printf("i8271: all tests passed\n");
     return failures == 0 ? 0 : 1;

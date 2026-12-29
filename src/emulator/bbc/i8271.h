@@ -60,7 +60,8 @@ typedef struct
     int sectors_left;
     unsigned sector_bytes;
     unsigned byte_index;
-    uint8_t format_id[4];
+    uint8_t format_ids[DISC_MAX_SECTORS][4];
+    unsigned format_n;
     unsigned sec_index; /* header of the sector being served */
     uint8_t sec_result; /* result the sector in progress ends the command with */
 
