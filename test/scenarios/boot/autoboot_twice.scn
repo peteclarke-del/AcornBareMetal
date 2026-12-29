@@ -1,4 +1,6 @@
-# A second boot request while the first still holds SHIFT boots as well.
+# A second boot request once the first has finished reading the disc boots as
+# well. A BREAK that lands while the first boot is still reading leaves the
+# Master DFS without its autoboot.
 id: boot.autoboot.twice
 tags: boot, autoboot, dfs, floppy, master128
 model: master128
