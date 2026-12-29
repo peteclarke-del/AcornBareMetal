@@ -307,6 +307,52 @@ static void test_protected_track(void)
     CHECK(transfer(&f, buf, NULL, &n) == 0x0E && n == 16);
     CHECK(buf[0] == 5 && buf[2] == 1 && buf[6] == 2 && buf[10] == 3 &&
           buf[14] == 4 && buf[15] == 1);
+
+    /* Verify reads nothing out but reports what a read would. */
+    command(&f, 0x5F, crc, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x0E && n == 0);
+    command(&f, 0x5F, one, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x20 && n == 0);
+
+    /* Write deleted data lays the deleted mark and a good CRC; a plain
+     * write over it puts the normal mark back. */
+    static uint8_t fill33[256];
+    memset(fill33, 0x33, sizeof fill33);
+    command(&f, 0x4F, crc, 3);
+    CHECK(transfer(&f, NULL, fill33, &n) == 0x00 && n == 256);
+    CHECK(m.stores == 1 && f.drive[0].dirty);
+    command(&f, 0x53, crc, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x20 && buf[0] == 0x33 && buf[255] == 0x33);
+    command(&f, 0x4B, crc, 3);
+    CHECK(transfer(&f, NULL, fill33, &n) == 0x00);
+    command(&f, 0x53, crc, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == 0x33);
+}
+
+static void test_size_mismatch(void)
+{
+    static mem_disc_t m;
+    static uint8_t data[512];
+    uint8_t buf[1024];
+    size_t n = 0;
+    i8271_t f;
+
+    for (int i = 0; i < 512; i++)
+        data[i] = (uint8_t)i;
+    mem_disc_init(&m, DISC_FM, 3);
+    disc_track_add_sector(&m.track, 3, 0, 0, 2, DISC_DAM, data, 512, 0);
+    mem_disc_ready(&m);
+    i8271_init(&f);
+    i8271_insert_image(&f, 0, &m.img, 1);
+    specify(&f);
+
+    /* The header says 512; a read of 256 delivers 256 and fails the CRC. */
+    const uint8_t half[3] = {3, 0, 0x21};
+    command(&f, 0x53, half, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x0E && n == 256 && buf[255] == 255);
+    const uint8_t full[3] = {3, 0, 0x41};
+    command(&f, 0x53, full, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x00 && n == 512 && buf[511] == 255);
 }
 
 int main(void)
@@ -317,6 +363,7 @@ int main(void)
     test_side_and_ids();
     test_short_image();
     test_protected_track();
+    test_size_mismatch();
     if (failures == 0)
         printf("i8271: all tests passed\n");
     return failures == 0 ? 0 : 1;

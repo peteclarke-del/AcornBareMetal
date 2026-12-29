@@ -245,6 +245,14 @@ static void commit_sector(i8271_t *fdc)
     {
         return;
     }
+    if (fdc->sec_index < (unsigned)t->nsec && t->sec[fdc->sec_index].dam_pos != 0u)
+    {
+        disc_idam_t *h = &t->sec[fdc->sec_index];
+
+        /* Write deleted data (0x0E, 0x0F) lays the deleted mark. */
+        h->deleted = (fdc->command & 0x3Eu) == 0x0Eu;
+        t->bytes[h->dam_pos] = h->deleted ? DISC_DDAM : DISC_DAM;
+    }
     disc_track_seal_data(t, (int)fdc->sec_index);
     d->img.writable = d->writable;
     if (disc_image_store(&d->img, d->head, fdc->side, t) == 0)
@@ -281,13 +289,22 @@ static void begin_sector(i8271_t *fdc, uint64_t now)
     }
     fdc->sec_index = (unsigned)slot;
     fdc->sec_result = RES_OK;
-    if (op == OP_READ)
+    if (op == OP_READ || op == OP_VERIFY || op == OP_WRITE)
     {
         const disc_idam_t *s = &fdc->trk.sec[slot];
 
-        fdc->sec_result = !s->data_crc_ok ? RES_CRC
-                          : s->deleted    ? RES_DELETED
-                                          : RES_OK;
+        /* The command's length is not the field's: the chip reads that many
+         * bytes and finds the CRC where it does not belong. */
+        if (fdc->sector_bytes != (128u << (s->n & 7u)))
+        {
+            fdc->sec_result = RES_CRC;
+        }
+        else if (op != OP_WRITE)
+        {
+            fdc->sec_result = !s->data_crc_ok ? RES_CRC
+                              : s->deleted    ? RES_DELETED
+                                              : RES_OK;
+        }
     }
     fdc->phase = PH_SECTOR;
     fdc->due = header_due(&fdc->trk, now, fdc->trk.sec[slot].id_pos);
@@ -357,9 +374,6 @@ static void start_disc_command(i8271_t *fdc, uint64_t now)
         fdc->sector = 0;
         fdc->sector_bytes = 4u;
     }
-    fdc->size_mismatch =
-        (op == OP_READ || op == OP_WRITE || op == OP_VERIFY) &&
-        fdc->sector_bytes != I8271_SECTOR_SIZE;
 
     delay = (uint64_t)steps * (fdc->step_rate != 0u ? fdc->step_rate : 1u) *
             MS_TIME;
@@ -429,9 +443,7 @@ static void next_sector(i8271_t *fdc, uint64_t now)
     if (fdc->sectors_left <= 0 || fdc->sec_result != RES_OK)
     {
         fdc->phase = PH_END;
-        fdc->result = fdc->sec_result != RES_OK ? fdc->sec_result
-                      : fdc->size_mismatch      ? RES_CRC
-                                                : RES_OK;
+        fdc->result = fdc->sec_result;
         fdc->due = now + 2u * BYTE_TIME;
         return;
     }
@@ -520,7 +532,7 @@ static void data_step(i8271_t *fdc, uint64_t now)
         disc_track_t *t;
         const disc_idam_t *sec = served(fdc, &t);
 
-        fdc->data = sec != NULL && fdc->byte_index < sec->data_len
+        fdc->data = sec != NULL && sec->dam_pos + 1u + fdc->byte_index < t->len
                         ? t->bytes[sec->dam_pos + 1u + fdc->byte_index]
                         : 0u;
     }
@@ -555,7 +567,7 @@ void i8271_run(i8271_t *fdc, uint64_t now)
             fdc->byte_index = 0;
             if (current_op(fdc) == OP_VERIFY)
             {
-                next_sector(fdc, at + (uint64_t)I8271_SECTOR_SIZE * BYTE_TIME);
+                next_sector(fdc, at + (uint64_t)fdc->sector_bytes * BYTE_TIME);
                 break;
             }
             fdc->phase = PH_DATA;
