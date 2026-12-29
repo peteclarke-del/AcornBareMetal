@@ -197,8 +197,6 @@ struct bbc_machine
     uint64_t key_down_at[128];
     uint64_t key_live_due;
 
-    i8271_t fdc;
-    wd1770_t wdc;
     uint8_t drive_control;
     sn76489_t sound;
     uint64_t sound_cycles;
@@ -232,6 +230,12 @@ struct bbc_machine
     int lynne_row;
     int lynne_col;
 
+    /* The controllers sit by cycles, which the run loop tests every cycle:
+     * their state is large, and farther off the compiler adds to the address
+     * on each use. */
+    i8271_t fdc;
+    wd1770_t wdc;
+
     /* Last, so the fields the run loop reads keep their offsets. */
     /* Video changes during the frame in progress and the frame before. */
     bbc_vidlog_t vlog[2];
@@ -248,6 +252,11 @@ struct bbc_machine
     uint8_t msd_image[BBC_MACHINE_ROM_SIZE]; /* MMFS, put back at power on */
     int msd_bank;                            /* its RAM bank, plus 1 */
 };
+
+/* The per-cycle controller tests must stay within one load window of cycles. */
+_Static_assert(offsetof(bbc_machine_t, wdc) + offsetof(wd1770_t, due) -
+                       offsetof(bbc_machine_t, cycles) < 32768u,
+               "fdc and wdc are too far from cycles");
 
 /* bbc_rtc.c */
 uint8_t bbc_rtc_read(bbc_machine_t *m);
