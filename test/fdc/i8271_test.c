@@ -471,7 +471,9 @@ static void test_media_change(void)
     command(&f, 0x53, rd, 3);
     CHECK(transfer(&f, buf, NULL, &n) == 0x10);
 
-    now += DISC_CHANGE_TIME;
+    /* However late the first look comes, it still reports the change. */
+    now += 10u * DISC_CHANGE_TIME;
+    CHECK((drive_status(&f, 0) & 0x04) == 0);
     CHECK((drive_status(&f, 0) & 0x04) != 0);
     command(&f, 0x53, rd, 3);
     CHECK(transfer(&f, buf, NULL, &n) == 0x00 && buf[0] == b[0]);
@@ -537,7 +539,9 @@ static void test_media_change_more(void)
     CHECK((drive_status(&f, 0) & 0x04) != 0);
     CHECK((drive_status(&f, 1) & 0x40) == 0);
     now += DISC_CHANGE_TIME;
+    CHECK((drive_status(&f, 1) & 0x40) == 0);
     CHECK((drive_status(&f, 1) & 0x40) != 0);
+    CHECK((drive_status(&f, 0) & 0x04) != 0);
 
     /* A reset inside the window does not end it. */
     i8271_eject(&f, 0);
@@ -545,6 +549,7 @@ static void test_media_change_more(void)
     i8271_reset(&f);
     CHECK((drive_status(&f, 0) & 0x04) == 0);
     now += DISC_CHANGE_TIME;
+    CHECK((drive_status(&f, 0) & 0x04) == 0);
     CHECK((drive_status(&f, 0) & 0x04) != 0);
 
     /* A restarted clock drops a window held in the old time base. */

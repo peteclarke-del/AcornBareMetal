@@ -83,9 +83,12 @@ typedef struct
     uint32_t commands;
 
     /* Time of the last call, and when each drive is ready again after its
-     * disc was changed. */
+     * disc was changed. A change also latches the drive not ready in the
+     * drive status until a Read Drive Status has reported it, as the chip
+     * does, so a program sees a change however long it waits to look. */
     uint64_t last_now;
     uint64_t ready_at[I8271_DRIVES];
+    uint8_t changed[I8271_DRIVES];
 } i8271_t;
 
 /* i8271_init clears everything, including the drives. i8271_reset is the

@@ -131,11 +131,11 @@ static uint8_t input_port(const i8271_t *fdc, int unit)
     const i8271_drive_t *d = &fdc->drive[unit];
     uint8_t v = 0x80u;
 
-    if (drive_ready(fdc, 0))
+    if (drive_ready(fdc, 0) && fdc->changed[0] == 0u)
     {
         v |= 0x04u;
     }
-    if (drive_ready(fdc, 1))
+    if (drive_ready(fdc, 1) && fdc->changed[1] == 0u)
     {
         v |= 0x40u;
     }
@@ -440,6 +440,13 @@ static void execute(i8271_t *fdc, uint64_t now)
         return;
     case 0x2Cu:
         fdc->result = input_port(fdc, select == 2u ? 1 : 0);
+        for (int u = 0; u < I8271_DRIVES; u++)
+        {
+            if (drive_ready(fdc, u))
+            {
+                fdc->changed[u] = 0u;
+            }
+        }
         fdc->status = ST_RESULT;
         fdc->phase = PH_IDLE;
         return;
@@ -779,8 +786,10 @@ void i8271_reset(i8271_t *fdc)
     int (*convert)(disc_image_t *img) = fdc->convert;
     uint64_t last_now = fdc->last_now;
     uint64_t ready_at[I8271_DRIVES];
+    uint8_t changed[I8271_DRIVES];
 
     memcpy(ready_at, fdc->ready_at, sizeof(ready_at));
+    memcpy(changed, fdc->changed, sizeof(changed));
     memcpy(spare, fdc->spare, sizeof(spare));
     memcpy(spare_cap, fdc->spare_cap, sizeof(spare_cap));
     memcpy(drives, fdc->drive, sizeof(drives));
@@ -793,6 +802,7 @@ void i8271_reset(i8271_t *fdc)
     fdc->convert = convert;
     fdc->last_now = last_now;
     memcpy(fdc->ready_at, ready_at, sizeof(ready_at));
+    memcpy(fdc->changed, changed, sizeof(changed));
     fdc->due = I8271_IDLE;
     fdc->step_rate = 12u;
     fdc->settle = 10u;
@@ -802,6 +812,7 @@ void i8271_clock_reset(i8271_t *fdc)
 {
     fdc->last_now = 0u;
     memset(fdc->ready_at, 0, sizeof(fdc->ready_at));
+    memset(fdc->changed, 0, sizeof(fdc->changed));
 }
 
 void i8271_init(i8271_t *fdc)
@@ -824,6 +835,7 @@ static void media_changed(i8271_t *fdc, int drive)
         finish(fdc, RES_NOT_READY);
     }
     fdc->ready_at[drive] = fdc->last_now != 0u ? fdc->last_now + DISC_CHANGE_TIME : 0u;
+    fdc->changed[drive] = fdc->last_now != 0u;
 }
 
 int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,

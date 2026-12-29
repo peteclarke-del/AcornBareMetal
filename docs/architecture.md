@@ -512,8 +512,11 @@ with no error flag, and writes nothing to the new disc), and holds the drive
 not ready for `DISC_CHANGE_TIME` (one second). The 8271 reports it in its drive
 status and fails a command with drive not ready; the 1770 gets no index
 pulses, so a command that waits for an index pulse waits until the window has
-passed. The window survives a chip reset and is cleared when the machine's
-clock restarts from zero (a cold reset).
+passed. The 8271 also latches the change: its drive status shows the drive not
+ready until a Read Drive Status has reported it once the window has passed, so
+DFS sees a swap however long it waits before its next command. The window and
+the latch survive a chip reset and are cleared when the machine's clock
+restarts from zero (a cold reset).
 DFS tells a swapped disc by the drive's ready line dropping, so a swap with no
 such gap leaves it serving its cached catalogue. A disc present when the
 machine starts is ready at once.

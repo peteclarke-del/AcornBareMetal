@@ -482,9 +482,9 @@ format, read address, read track and write track commands all work).
   for the track image, a write that needs one fails with a write fault, or
   with a write protect result on the 8271, and the disc keeps what it had.
 - Changing a disc (the menu, the control port, a write-protect change) leaves
-  the drive not ready for one second, as a real swap does. DFS only notices
-  a new disc by that, so a swap that took no time would leave it listing the
-  old catalogue. Nothing read from the old disc is kept, and a write in
+  the drive not ready for one second, as a real swap does, and the 8271
+  reports the change to the next program that asks. DFS only notices a new
+  disc by that, so it would otherwise go on listing the old catalogue. Nothing read from the old disc is kept, and a write in
   progress is dropped, never stored on the new disc.
 - Sync, gap 2, gap 3 and gap 5 lengths in a format command are not
   reproduced; only the gap after the index is, so a disc that depends on gap
