@@ -1,0 +1,44 @@
+# Load a file through the Plus 3, swap the disc in drive 0, mount and
+# catalogue: the first catalogue shows the new disc.
+id: storage.adfs.swap_electron_plus3
+tags: storage, adfs, floppy, electron, plus3
+model: electron
+requires: electron_os_basic_rom, electron_adfs_rom, adfs_blank_l_disc, adfs_boot_opt0_l_disc
+timeout_fields: 1200
+profile: slots=4:electron_adfs_rom expansions=plus3
+run_in: both
+
+steps:
+  insert floppy 0 adfs_blank_l_disc
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*DIR $"
+  press RETURN
+  run_fields 100
+  type "10 PRINT \"SWAPTEST\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  run_fields 100
+  type "*CAT"
+  press RETURN
+  run_until_text "DEMO"
+  type "NEW"
+  press RETURN
+  type "LOAD \"DEMO\""
+  press RETURN
+  run_fields 100
+  type "LIST"
+  press RETURN
+  run_until_text "SWAPTEST"
+  insert floppy 0 adfs_boot_opt0_l_disc
+  type "*MOUNT"
+  press RETURN
+  run_fields 100
+  type "*CAT"
+  press RETURN
+  run_until_text "BOOTDISC"
+  expect_text "BOOTDISC"
