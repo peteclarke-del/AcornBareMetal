@@ -1,30 +1,97 @@
-# The AMX mouse ROM in a Model B sees the mouse: with the pointer off, *UPDATE
-# moves the text cursor by the mouse movement, so the next prompt lands inside
-# the command line just typed.
+# The real AMX ROM draws its pointer and follows the mouse. The ROM keeps its
+# workspace flag across BREAK, so *POINTER ON takes effect after one. Region
+# hashes show the arrow (icon 80) at the start point and after moves right,
+# left, up and down; OSWORD 64 reports the coordinates and button bits (a
+# bit is clear while its button is down).
 id: mouse.amx_rom
 tags: user_via, mouse, rom
 model: modelb
 requires: modelb_mos_rom, basic2_rom, amx_mouse_rom
-timeout_fields: 2000
+timeout_fields: 4000
 profile: slots=15:basic2_rom,13:amx_mouse_rom user_port=amx_mouse
 run_in: host
 
 steps:
   reset cold
   run_until_text ">"
-  type "*MOUSE ON"
+  type "*POINTER ON"
   press RETURN
   run_fields 12
-  type "*MOVEPOINTER 640,512"
-  press RETURN
-  run_fields 12
-  type "*UPDATE"
-  press RETURN
-  run_fields 12
-  expect_text ">*UPDATE"
-  mouse_move 40,0
+  reset break
+  run_until_text ">"
   run_fields 20
-  type "*UPDATE"
+  type "MODE 4"
   press RETURN
-  run_fields 12
-  expect_text "*UPD>"
+  run_fields 20
+  type "OSCLI\"MCURSOR OFF\":OSCLI\"BUTTONS OFF\":OSCLI\"POINTER 80\""
+  press RETURN
+  run_fields 20
+  type "OSCLI\"MOVEPOINTER 640,512\":OSCLI\"SHOWPOINTER\""
+  press RETURN
+  run_fields 20
+  expect_frame region=320,126,18,18 hash=343088dc2775cf4f
+  expect_frame region=400,126,18,18 hash=13da871e43d178d5
+  mouse_move 40,0
+  run_fields 10
+  type "OSCLI\"MOVEPOINTER\":OSCLI\"SHOWPOINTER\""
+  press RETURN
+  run_fields 20
+  expect_frame region=400,126,18,18 hash=343088dc2775cf4f
+  expect_frame region=240,126,18,18 hash=13da871e43d178d5
+  mouse_move -80,0
+  run_fields 10
+  type "OSCLI\"MOVEPOINTER\":OSCLI\"SHOWPOINTER\""
+  press RETURN
+  run_fields 20
+  expect_frame region=240,126,18,18 hash=343088dc2775cf4f
+  expect_frame region=240,106,18,18 hash=13da871e43d178d5
+  mouse_move 0,-20
+  run_fields 10
+  type "OSCLI\"MOVEPOINTER\":OSCLI\"SHOWPOINTER\""
+  press RETURN
+  run_fields 20
+  expect_frame region=240,106,18,18 hash=343088dc2775cf4f
+  expect_frame region=240,146,18,18 hash=13da871e43d178d5
+  mouse_move 0,40
+  run_fields 10
+  type "OSCLI\"MOVEPOINTER\":OSCLI\"SHOWPOINTER\""
+  press RETURN
+  run_fields 20
+  expect_frame region=240,146,18,18 hash=343088dc2775cf4f
+  type "CLS"
+  press RETURN
+  run_fields 10
+  type "10DIM B% 8"
+  press RETURN
+  run_fields 10
+  type "20A%=64:X%=B% MOD 256:Y%=B% DIV 256:CALL &FFF1"
+  press RETURN
+  run_fields 10
+  type "30PRINT B%?0+256*B%?1;\",\";B%?2+256*B%?3;\",\";B%?6 AND &E0"
+  press RETURN
+  run_fields 10
+  type "RUN"
+  press RETURN
+  run_fields 20
+  expect_text "480,432,224"
+  mouse_button L down
+  run_fields 10
+  type "RUN"
+  press RETURN
+  run_fields 20
+  expect_text "480,432,192"
+  mouse_button L up
+  mouse_button M down
+  run_fields 10
+  type "RUN"
+  press RETURN
+  run_fields 20
+  expect_text "480,432,160"
+  mouse_button M up
+  mouse_button R down
+  run_fields 10
+  type "RUN"
+  press RETURN
+  run_fields 20
+  expect_text "480,432,96"
+  mouse_button R up
