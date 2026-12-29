@@ -1514,34 +1514,40 @@ overlay is up.
 board (family, cores, clock, instructions per clock) and `bbc_cost.c` judges
 whether it holds 50 Hz with an option on. Units are thousands of AArch64
 instructions per 20 ms field. A board's budget is 85% of one core
-(`clock x IPC x 20 ms`); an option fits when `16300 + 1.3 x cost` is within
-it, where 16300 is the busiest option-free machine (Master at the BASIC
-prompt, measured) and 1.3 is the margin on the option's own cost. Options
-that cost nothing are never held back.
+(`clock x IPC x 20 ms`); an option fits when `16300 + 1.1 x cost` is within
+it, where 16300 is the busiest option-free machine (a peak in a real game: the
+test loops measured 8.4M to 10.9M on a Pi 3B+) and 1.1 is the margin on the
+option's own cost. Options that cost nothing are never held back.
 
 | Board | Clock, IPC | Budget | Source |
 | --- | --- | --- | --- |
-| Zero 2 W, unknown | 1.0 GHz, 0.8 | 13.6M | scaled |
-| Pi 3A+, 3B, 3B+ | 1.4 GHz, 0.8 | 19.0M | scaled |
-| Pi 4, 400, CM4 | 1.5 GHz, 1.5 | 38.3M | measured 2026-12-29 (IPC checked against the Pi 3B+) |
-| Pi 5, 500, CM5 | 2.4 GHz, 2.0 | 81.6M | scaled |
+| Zero 2 W, unknown | 1.0 GHz, 0.8 | 13.6M | assumed, not measured |
+| Pi 3A+, 3B, 3B+ | 1.4 GHz, 0.8 | 19.0M | measured on a 3B+, 2026-12-29 |
+| Pi 4, 400, CM4 | 1.5 GHz, 1.5 | 38.3M | measured on a Pi 4, 2026-12-29 |
+| Pi 5, 500, CM5 | 2.4 GHz, 2.0 | 81.6M | assumed, not measured |
+
+Both boards ran the same three machines through the option sets on a MODE 2
+loop, 1280x720 on HDMI. Converted with the table's clock and IPC the two agree
+within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 
 | Option | Cost | Source |
 | --- | --- | --- |
-| Stretch | 10.8M | 4.8M measured at 720p (MODE 7), x2.25 for 1080p |
-| Whole number | 5.4M | 2.38M measured at 720p (MODE 7), x2.25 |
-| Scanlines, light or strong | 1.0M | 0.24M measured at 720p (MODE 2), x4 |
-| Stretch with scanlines | the sum | stretch dims no extra rows at 720p |
-| Status bar, on or on activity | 0.08M | 34k measured at 720p (disc loop, `disc-bar-on`), x2.25; idle it adds 1k (`mode7-bar-on`) |
+| Stretch | 1.2M | 1.7M with strong scanlines on the 3B+ (1.5 ms), 0.8M on the Pi 4 (0.4 ms) |
+| Whole number | 0.3M | 0.2 ms on both boards |
+| Scanlines, light or strong | 0.5M | the rest of stretch with scanlines |
+| Stretch with scanlines | the sum | |
+| Status bar, on or on activity | 0.04M | 34k measured under QEMU (disc loop, `disc-bar-on`); idle it adds 1k (`mode7-bar-on`) |
 
-`make qemu-perf` measures the options on a scrolling screen and finds less
+The frame buffer is 720p on every card (`cmdline.txt`), so the figures are not
+scaled for another size; one would scale them by pixel count.
+
+``make qemu-perf` measures the options on a scrolling screen and finds less
 than the table: stretch 3.5M, whole number 0.17M and scanlines 0.03M to 0.28M
-at 720p. The table keeps the higher figures as a margin.
+at 720p, less than the boards showed.
 
-The IPC figures are assumptions: only a Pi 4 and a Pi 500 are available to
-test. The 1080p scaling is not measured either, since QEMU draws at 720p.
-Stretch and whole numbers therefore need a Pi 4 or later, scanlines and the
-status bar a Pi 3 or later, and 4:3 any board. The bar is judged last, with the
+The Zero 2 W, Pi 5 and Pi 500 are unmeasured; their IPC is an assumption.
+Stretch, whole numbers, scanlines and the status bar need a Pi 3B+ or later
+(a 3B at 1.2 GHz holds none of them), and 4:3 any board. The bar is judged last, with the
 picture and scanlines that resulted; a board that cannot hold it runs with it
 off and logs one line.
 
@@ -1572,12 +1578,14 @@ names the rest in one line (`bbc_addon_left_out`).
 
 #### Overclock
 
-`overclock = 2x`, `4x`, `8x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.1 M instructions a field
-plus 4.6 M for each extra CPU tick per hardware cycle (measured at the MODE 7
-prompt: 5.7 M at 2x, 33 M at 8x; a Master at 4x takes 13 M), so
-`bbc_cost_overclock_k()` grows with the ratio. A Pi 4 holds up to 4x, a Pi 5
-holds 8x, and a Pi 3 and a Zero 2 W hold none. It is
-judged after the display options and added to them: a rate that fits alone but
+`overclock = 2x`, `4x`, `8x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.4 M instructions a field
+plus 4.5 M for each extra CPU tick per hardware cycle (a Model B loop measured
+on 2026-12-29: 2x adds 5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and
+15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the
+ratio. On a stock Pi 4 the BBC models hold up to 4x and a Pi 5 is expected to
+hold 8x; a Pi 3B+ holds none (a 2x loop with stretch peaked at 18.7 ms, over the
+17 ms line, though it dropped no field in 15 minutes) and the Zero 2 W is
+unmeasured. judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;
 the live loop then picks the ratio itself, starting at 2x, which is the

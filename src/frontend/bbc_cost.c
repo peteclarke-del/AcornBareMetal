@@ -2,30 +2,34 @@
 
 #include <stddef.h>
 
-/* Picture size, measured at 720p on the MODE 7 prompt (stretch +4800, whole
- * +2380), scaled by 2.25 for the pixels of a 1080p screen. */
+/* The figures below are measured on a Pi 3B+ (1400 MHz) and a Pi 4 (1500 MHz)
+ * on 2026-12-29, at the 1280x720 frame buffer every card uses, as the extra
+ * busiest field over the same loop with the option off. A frame buffer of
+ * another size would scale them by pixel count. */
+
+/* Picture size: stretch with strong scanlines added 1.5 ms on the Pi 3B+
+ * (1.7M) and 0.4 ms on the Pi 4; whole numbers 0.2 ms on either. */
 static const unsigned k_picture_k[BBC_PICTURE_COUNT] = {
-    0u,     /* 4:3 */
-    10800u, /* stretch */
-    5400u,  /* whole */
+    0u,    /* 4:3 */
+    1200u, /* stretch */
+    300u,  /* whole */
 };
 
-/* Scanlines: measured at 720p at 240 for a MODE 2 loop and 444 for the
- * MODE 7 prompt stretched, scaled by 2.25 for a 1080p screen. Light and
- * strong run the same code. */
+/* Scanlines: the rest of stretch with strong scanlines. Light and strong run
+ * the same code. */
 static const unsigned k_scanlines_k[BBC_SCANLINES_COUNT] = {
     0u,
-    1000u,
-    1000u,
+    500u,
+    500u,
 };
 
-/* Status bar: measured at 720p in a disc loop with the bar on, +34k a
- * field (only the items that changed are redrawn; idle it is +1k), scaled by
- * 2.25 for 1080p. The same for the bar on activity. */
+/* Status bar: +34k a field in a disc loop with the bar on (only the items
+ * that changed are redrawn; idle it is +1k), measured under QEMU. The same
+ * for the bar on activity. */
 static const unsigned k_statusbar_k[BBC_STATUSBAR_COUNT] = {
     0u,
-    80u, /* on */
-    80u, /* only on activity */
+    40u, /* on */
+    40u, /* only on activity */
 };
 
 unsigned bbc_cost_picture_k(bbc_picture_t picture)
@@ -175,11 +179,12 @@ const char *bbc_cost_needs(bbc_picture_t picture, bbc_scanlines_t scanlines,
     return "a faster board";
 }
 
-/* Measured instruction counts per field (k) of the overclocked loop on the
- * MODE 7 prompt: 5682 at 2x, 29408-16294 at 4x on the Master, 33088 at 8x.
- * A line through the 2x and 8x points, which sits above the 4x one. */
-#define OVERCLOCK_FIXED_K 1114u
-#define OVERCLOCK_TICK_K 4568u
+/* Extra busiest field of the overclocked loop over the unclocked one, as the
+ * two boards measured it (a MODE 2 PLOT loop on a Model B): 2x 5.5M on the Pi 3B+
+ * and 6.3M on the Pi 4, 4x 12.9M and 15.4M, 8x 32.9M on the Pi 4. A line through
+ * the 2x and 8x means, which runs 5% above the 4x one. */
+#define OVERCLOCK_FIXED_K 1400u
+#define OVERCLOCK_TICK_K 4500u
 
 static unsigned ratio_k(unsigned ratio)
 {

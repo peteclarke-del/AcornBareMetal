@@ -222,20 +222,20 @@ board it finds.
 | --- | --- | --- |
 | Pi 4 (2, 4, 8 GB) | `kernel8-rpi4.img` | tried on hardware |
 | Pi 400 | `kernel8-rpi4.img` | same kernel as the Pi 4; not tried |
-| Pi 3B+ | `kernel8.img` | runs the whole machine in QEMU's `raspi3b`; not tried on hardware |
+| Pi 3B+ | `kernel8.img` | runs on hardware (measured 2026-12-29) and in QEMU's `raspi3b` |
 | Pi 5 | `kernel_2712.img` | builds; not run |
 | Pi 500 | `kernel_2712.img` | not tried |
 
 Use HDMI0, the connector beside the USB-C power socket on a Pi 4. Options
 that cost emulation time (stretch, whole-number scaling, scanlines) are
-offered only on a board that holds 50 Hz with them on. The Pi 3 and Zero 2 W
-figures are estimates, not measurements, and the Pi 5's 50 Hz output is
-untested. The table of options and the reasons are in the
+offered only on a board that holds 50 Hz with them on. The limits come from
+a Pi 3B+ and a Pi 4 measured on 2026-12-29; the Zero 2 W, Pi 5 and Pi 500 are
+unmeasured, and the Pi 5's 50 Hz output is untested. The table of options and the reasons are in the
 [user guide](docs/user-guide.md#supported-boards).
 
 Not built, or not proven:
 
-- Only a Pi 4 has run it on hardware. The Pi 3B+ runs in QEMU only, and the
+- Only a Pi 4 and a Pi 3B+ have run it on hardware. The
   Pi 400, Pi 5, Pi 500 and Zero 2 W have not been tried.
 - The Pi 5 and 500 may not give 50 Hz: Circle cannot yet set the display mode
   there, so the picture can follow the display's own refresh rate.

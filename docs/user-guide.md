@@ -989,26 +989,31 @@ to 4:3, no scanlines and no status bar at boot and at Apply, logs one line, and 
 keys, so the same card works in a faster Pi. The figures behind this are in
 [docs/architecture.md](architecture.md), "Cost of the display options".
 
-| Option | Zero 2 W | Pi 3A+, 3B, 3B+ | Pi 4, 400, CM4 | Pi 5, 500, CM5 |
+| Option | Zero 2 W | Pi 3B+ | Pi 4 | Pi 5, 500 |
 | --- | --- | --- | --- | --- |
 | Picture 4:3 | yes | yes | yes | yes |
-| Picture whole numbers, stretch | no | no | yes | yes |
-| Scanlines | no | yes (not a 3B at 1.2 GHz) | yes | yes |
-| Status bar | no | yes (not a 3B at 1.2 GHz) | yes | yes |
-| Stretch with scanlines | no | no | yes | yes |
-| CPU overclock 2x, 4x | no | no | yes | yes |
-| CPU overclock 8x | no | no | no | yes |
+| Picture whole numbers, stretch | no | yes | yes | yes |
+| Scanlines | no | yes | yes | yes |
+| Status bar | no | yes | yes | yes |
+| Stretch with scanlines | no | yes | yes | yes |
+| CPU overclock 2x | no | no | yes | yes |
+| CPU overclock 4x | no | no | yes | yes |
+| CPU overclock 8x | no | no | no | expected |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
 
-The overclock rows come from measured instruction counts (the MODE 7 prompt costs
-5.8 M instructions a field more at 2x and 33 M more at 8x), and a stretched picture
-lowers the rate a board holds. The Pi 3 and Zero 2 W rows are scaled estimates, not measurements, and a Pi
-running below its usual clock counts for less. A board the firmware does not
-identify counts as a Zero 2 W. The remote display ignores both options. The
-FPS counter costs 2.8%, the keyboard overlay and notices draw only text while
-shown, and the armed control port costs 10% more than an idle one, so none
-of those is held back.
+The Pi 3B+ (1400 MHz, heatsink) and the Pi 4 (1500 MHz) were measured on
+2026-12-29 with the three machines on a 720p screen: the Pi 3B+ held every
+display option and no overclock. A Model B or Master 128 at 2x
+with stretch peaked at 18.7 ms in 15 minutes of a game with no field lost, over the 17 ms (85% of a field) the
+limit allows, and a Pi 3B+ at 8x took 32 ms a field, so none of those is
+offered. The Pi 4 held 4x. A Pi 3B at 1.2 GHz is
+judged by its clock and is not offered stretch or scanlines. The Zero 2 W, Pi 5 and
+Pi 500 are not measured: their rows come from the Pi 4 figures scaled by
+clock. A board the firmware does not identify counts as a Zero 2 W.
+The remote display ignores these options. The FPS counter costs 2.8%, the
+keyboard overlay and notices draw only text while shown, and the armed
+control port costs 10% more than an idle one, so none of those is held back.
 
 What the tests cover:
 
@@ -1020,8 +1025,8 @@ What the tests cover:
 - The Pi 3 kernel runs the whole machine, menu and remote display in QEMU's
   `raspi3b` (`make qemu-menu`, `make qemu-vnc`).
 
-The Pi 4 is the only board tried on hardware. Not tried on a board: the
-Pi 3B+, and the Pi 5 or 500 (picture, sound, USB keyboard, SD card, Ethernet
+The Pi 4 and the Pi 3B+ have run on hardware. Not tried on a board: the
+Zero 2 W, and the Pi 5 or 500 (picture, sound, USB keyboard, SD card, Ethernet
 and clock). The Pi 5's 50 Hz output is untested: Circle's Pi 5 frame buffer is
 limited and the firmware may choose its own display mode, which would leave the
 picture at the display's refresh rate. The `[pi500]` and `[pi5]` filters

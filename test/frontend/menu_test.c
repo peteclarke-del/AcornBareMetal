@@ -564,19 +564,24 @@ static void test_host_gate(void)
     bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
     bbc_menu_set_host(&menu, &host);
     choose("Display and remote");
-    CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 4 or later)"));
+    CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
     CHECK(go("Scanlines") && has_row("Scanlines", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
 
-    /* A Pi 3 holds scanlines but not a bigger picture. */
+    /* A Pi 3B at 1.2 GHz holds neither; a 3B+ at 1.4 GHz holds both. */
+    open_menu();
+    bbc_host_make(&host, BBC_HOST_PI3, 1200);
+    bbc_menu_set_host(&menu, &host);
+    choose("Display and remote");
+    CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 3 or later)"));
     open_menu();
     bbc_host_make(&host, BBC_HOST_PI3, 0);
     bbc_menu_set_host(&menu, &host);
     choose("Display and remote");
-    CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 4 or later)"));
+    CHECK(go("Picture size") && has_row("Picture size", "4:3"));
     CHECK(go("Scanlines") && has_row("Scanlines", "Off"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
     CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_LIGHT);
@@ -584,7 +589,7 @@ static void test_host_gate(void)
     /* A saved choice the board cannot hold shows as such, the stored value
      * stays until the user changes it, and the row cycles to what fits. */
     open_menu();
-    bbc_host_make(&host, BBC_HOST_PI3, 0);
+    bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
     bbc_menu_set_host(&menu, &host);
     menu.edit.picture = BBC_PICTURE_STRETCH;
     choose("Display and remote");

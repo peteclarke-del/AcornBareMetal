@@ -115,9 +115,13 @@ unsigned bbc_cost_base_k(bbc_model_t model)
     return model == BBC_MODEL_ELECTRON ? 12500u : BBC_COST_BASE_K;
 }
 
+/* Add-on costs are instruction counts from QEMU, not measured on a board, so
+ * they keep the wider margin the display options had before they were. */
+#define ADDON_MARGIN_X10 13u
+
 static int fits_core(const bbc_host_t *host, unsigned load_k, unsigned add_k)
 {
-    return load_k + add_k * BBC_COST_MARGIN_X10 / 10u <= host->budget_k;
+    return load_k + add_k * ADDON_MARGIN_X10 / 10u <= host->budget_k;
 }
 
 bbc_addon_fit_t bbc_addon_fits(const bbc_host_t *host,

@@ -6,7 +6,7 @@
  * Costs are thousands of AArch64 instructions per 20 ms field, the unit of
  * bbc_host_t.budget_k. An option is offered only when the busiest machine
  * with it on still fits the board's budget, with a margin on the option's
- * own cost because most figures are scaled, not measured. Options that cost
+ * own cost for the spread between boards. Options that cost
  * nothing are never held back. */
 
 #include "bbc_host.h"
@@ -14,11 +14,15 @@
 #include "bbc_speed.h"
 #include "bbc_statusbar.h"
 
-/* The busiest machine with every option off. */
+/* The busiest machine with every option off: a peak in a real game, not a
+ * BASIC loop. The loops measured 7.5 to 9.7 ms on a Pi 3B+ (8.4M to 10.9M); a
+ * Pi 3B+ held 15 minutes of Boulder Dash at 2x and stretch with fields up to
+ * 18.7 ms (21M), which this base plus the options and 2x predicts as 24M. */
 #define BBC_COST_BASE_K 16300u
 
-/* Extra cost on top of an option's figure, times ten. */
-#define BBC_COST_MARGIN_X10 13u
+/* Extra cost on top of an option's figure, times ten: the spread between
+ * boards of one family. */
+#define BBC_COST_MARGIN_X10 11u
 
 /* Extra cost of the picture size, of scanlines and of the status bar. */
 unsigned bbc_cost_picture_k(bbc_picture_t picture);

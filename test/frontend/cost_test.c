@@ -35,11 +35,11 @@ static void test_free_options(void)
 
 static void test_each_family(void)
 {
-    /* Stretch and whole numbers need a Pi 4. */
+    /* Stretch and whole numbers need a Pi 3 (measured on a 3B+ at 1.4 GHz). */
     for (unsigned p = BBC_PICTURE_STRETCH; p < BBC_PICTURE_COUNT; p++) {
         CHECK(!fits(BBC_HOST_UNKNOWN, (bbc_picture_t)p, BBC_SCANLINES_OFF));
         CHECK(!fits(BBC_HOST_ZERO2W, (bbc_picture_t)p, BBC_SCANLINES_OFF));
-        CHECK(!fits(BBC_HOST_PI3, (bbc_picture_t)p, BBC_SCANLINES_OFF));
+        CHECK(fits(BBC_HOST_PI3, (bbc_picture_t)p, BBC_SCANLINES_OFF));
         CHECK(fits(BBC_HOST_PI4, (bbc_picture_t)p, BBC_SCANLINES_OFF));
         CHECK(fits(BBC_HOST_PI5, (bbc_picture_t)p, BBC_SCANLINES_OFF));
     }
@@ -65,8 +65,8 @@ static void test_combinations(void)
             CHECK(fits(BBC_HOST_PI5, (bbc_picture_t)p, (bbc_scanlines_t)s));
         }
     }
-    /* On a Pi 3 whole and stretch drop first, and scanlines are then
-     * judged on their own. */
+    /* A Pi 3B+ holds stretch with strong scanlines and the bar; a Pi 3B at
+     * 1.2 GHz holds neither stretch nor scanlines. */
     {
         bbc_host_t h;
         bbc_picture_t p;
@@ -75,7 +75,10 @@ static void test_combinations(void)
 
         bbc_host_make(&h, BBC_HOST_PI3, 0);
         bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
-        CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_STRONG);
+        CHECK(p == BBC_PICTURE_STRETCH && s == BBC_SCANLINES_STRONG && b == BBC_STATUSBAR_ON);
+        bbc_host_make(&h, BBC_HOST_PI3, 1200);
+        bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
+        CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
     }
 }
 
@@ -95,7 +98,7 @@ static void test_effective(void)
     bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
     CHECK(p == BBC_PICTURE_STRETCH && s == BBC_SCANLINES_STRONG);
     /* A throttled Pi 4 can lose what it held at full clock. */
-    bbc_host_make(&h, BBC_HOST_PI4, 700);
+    bbc_host_make(&h, BBC_HOST_PI4, 500);
     bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF, BBC_STATUSBAR_ON, &p, &s, &b);
     CHECK(p == BBC_PICTURE_4_3);
 }
@@ -105,11 +108,11 @@ static void test_needs(void)
     CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF),
                  "any board") == 0);
     CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF),
-                 "a Pi 4 or later") == 0);
+                 "a Pi 3 or later") == 0);
     CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_4_3, BBC_SCANLINES_LIGHT, BBC_STATUSBAR_OFF),
                  "a Pi 3 or later") == 0);
     CHECK(strcmp(bbc_cost_needs(BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_OFF),
-                 "a Pi 4 or later") == 0);
+                 "a Pi 3 or later") == 0);
 }
 
 static void test_statusbar(void)
@@ -154,32 +157,32 @@ static void test_statusbar(void)
 
 static void test_resolve(void)
 {
-    bbc_host_t pi3, pi4;
+    bbc_host_t weak, pi4;
     bbc_cost_latch_t latch;
     bbc_picture_t p;
     bbc_scanlines_t s;
     bbc_statusbar_mode_t b;
 
-    bbc_host_make(&pi3, BBC_HOST_PI3, 0);
+    bbc_host_make(&weak, BBC_HOST_ZERO2W, 0);
     bbc_host_make(&pi4, BBC_HOST_PI4, 0);
     bbc_cost_latch_init(&latch);
 
-    /* Stretch on a Pi 3 drops to 4:3 and is reported once. */
-    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
+    /* Stretch on a Zero 2 W drops to 4:3 and is reported once. */
+    CHECK(bbc_cost_resolve(&weak, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
                            BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) ==
           BBC_COST_DROPPED_PICTURE);
     CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
-    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
+    CHECK(bbc_cost_resolve(&weak, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
                            BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) == 0u);
     /* A fitting choice resets the latch, so a later drop reports again. */
-    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
+    CHECK(bbc_cost_resolve(&weak, BBC_HOST_UNKNOWN, BBC_PICTURE_4_3,
                            BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) == 0u);
-    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
+    CHECK(bbc_cost_resolve(&weak, BBC_HOST_UNKNOWN, BBC_PICTURE_STRETCH,
                            BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) ==
           BBC_COST_DROPPED_PICTURE);
     /* The override acts as another board; a strong one keeps the choice. */
     bbc_cost_latch_init(&latch);
-    CHECK(bbc_cost_resolve(&pi3, BBC_HOST_PI4, BBC_PICTURE_STRETCH,
+    CHECK(bbc_cost_resolve(&weak, BBC_HOST_PI4, BBC_PICTURE_STRETCH,
                            BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF, &latch, &p, &s, &b) == 0u);
     CHECK(p == BBC_PICTURE_STRETCH);
     /* And a weak override on a strong board drops it. */
