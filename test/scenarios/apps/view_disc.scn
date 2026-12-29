@@ -1,0 +1,20 @@
+# The VIEW disc in drive 0 with the VIEW ROM in a slot: the catalogue reads and
+# *WORD starts.
+id: apps.view_disc
+tags: rom, apps, disc
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, view_rom, view_disc
+timeout_fields: 3000
+profile: slots=15:basic2_rom,14:dnfs120_rom,13:view_rom
+run_in: host
+
+steps:
+  insert floppy 0 view_disc
+  reset cold
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "Drive 0"
+  type "*WORD"
+  press RETURN
+  run_until_text "Editing No File"

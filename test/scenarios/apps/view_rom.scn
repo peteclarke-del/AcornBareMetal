@@ -1,0 +1,25 @@
+# The VIEW word processor ROM in a Model B starts with *WORD and takes typing.
+# On the Model B its command is *WORD; *VIEW is not in its table, so the
+# operating system hands it to the filing system, and with none fitted it
+# answers "Bad command".
+id: apps.view_rom
+tags: rom, apps
+model: modelb
+requires: modelb_mos_rom, basic2_rom, view_rom
+timeout_fields: 1500
+profile: slots=15:basic2_rom,14:view_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*VIEW"
+  press RETURN
+  run_fields 12
+  expect_text "Bad command"
+  type "*WORD"
+  press RETURN
+  run_until_text "Editing No File"
+  type "HELLO FROM VIEW"
+  run_fields 20
+  expect_text "HELLO FROM VIEW"
