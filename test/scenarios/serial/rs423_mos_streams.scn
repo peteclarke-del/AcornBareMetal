@@ -13,7 +13,7 @@ steps:
   press RETURN
   type "*FX 3,1"
   press RETURN
-  type "PRINT \"SERIAL-MOS-OK\""
+  type "PRINT \"SERIAL-MOS-\";\"OK\""
   press RETURN
   run_until_text "SERIAL-MOS-OK"
   expect_text "SERIAL-MOS-OK"

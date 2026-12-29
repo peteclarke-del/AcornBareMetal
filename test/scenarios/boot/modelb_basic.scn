@@ -14,7 +14,7 @@ steps:
   expect_text "BBC Computer"
   run_until_text "BASIC"
   run_until_text ">"
-  type "PRINT \"BOOT-OK\""
+  type "PRINT \"BOOT-\";\"OK\""
   press RETURN
   run_until_text "BOOT-OK"
   expect_text "BOOT-OK"

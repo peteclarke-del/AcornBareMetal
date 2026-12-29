@@ -12,9 +12,9 @@ run_in: host
 steps:
   reset cold
   run_until_text ">"
-  type "?&FCFE=0:?&FCFF=&30:FOR I=0 TO 127:?(&FD00+I)=&40-&80*(I>63):NEXT"
+  type "?&FCFE=0:?&FCFF=&30:FOR I=0 TO 127:?(&FD00+I)=&40-&80*(I>63):NEXT:PRINT \"LOADED\";1+1"
   press RETURN
-  run_until_text ">"
+  run_until_text "LOADED2"
   type "?&FCFF=&3E:?&FD20=&10:?&FD50=0:?&FD70=8:?&FD60=&7F"
   press RETURN
   run_fields 20

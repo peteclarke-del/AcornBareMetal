@@ -13,7 +13,7 @@ steps:
   expect_text "Acorn OS 64K"
   run_until_text "BASIC"
   run_until_text ">"
-  type "PRINT \"BOOT-OK\""
+  type "PRINT \"BOOT-\";\"OK\""
   press RETURN
   run_until_text "BOOT-OK"
   expect_text "BOOT-OK"

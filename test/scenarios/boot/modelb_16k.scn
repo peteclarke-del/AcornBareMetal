@@ -14,7 +14,7 @@ steps:
   expect_text "BBC Computer"
   run_until_text "16K"
   run_until_text ">"
-  type "?&900=77:PRINT ?&4900"
+  type "?&900=77:PRINT ?&4900+100"
   press RETURN
-  run_until_text "77"
-  expect_text "77"
+  run_until_text "177"
+  expect_text "177"

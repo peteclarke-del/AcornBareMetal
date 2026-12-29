@@ -10,11 +10,11 @@ run_in: both
 steps:
   reset cold
   run_until_text ">"
-  type "PRINT \"Ab:1;2,3.4/5\""
+  type "PRINT \"Ab:1;2,3.4/5\";1+1"
   press RETURN
-  run_until_text "Ab:1;2,3.4/5"
-  type "PRINT \"!#$%&'()=*+<>?@\""
+  run_until_text "Ab:1;2,3.4/52"
+  type "PRINT \"!#$%&'()=*+<>?@\";1+1"
   press RETURN
-  run_until_text "!#$%&'()=*+<>?@"
-  expect_text "Ab:1;2,3.4/5"
-  expect_text "!#$%&'()=*+<>?@"
+  run_until_text "!#$%&'()=*+<>?@2"
+  expect_text "Ab:1;2,3.4/52"
+  expect_text "!#$%&'()=*+<>?@2"

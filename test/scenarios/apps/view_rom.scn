@@ -22,4 +22,6 @@ steps:
   run_until_text "Editing No File"
   type "HELLO FROM VIEW"
   run_fields 20
+  # View draws the typed text itself, so the echo is what is checked.
+  # lint: allow echo
   expect_text "HELLO FROM VIEW"

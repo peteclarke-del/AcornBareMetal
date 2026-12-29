@@ -14,7 +14,7 @@ steps:
   type "MODE 7"
   press RETURN
   run_fields 1
-  type "PRINT \"MODE 7 TEXT OK\""
+  type "PRINT \"MODE 7 TEXT \";\"OK\""
   press RETURN
   run_until_text "MODE 7 TEXT OK"
   expect_text "MODE 7 TEXT OK"
