@@ -108,12 +108,15 @@ def scan_candidates(source: pathlib.Path,
         raise AssetError(f"cannot scan source folder {source}: {exc}")
 
     for root, dirs, files in os.walk(
-            source, followlinks=False, onerror=walk_error):
+            source, followlinks=True, onerror=walk_error):
         root_path = pathlib.Path(root)
         kept_dirs = []
         for name in sorted(dirs):
             path = root_path / name
-            if name.startswith(".") or name in SKIP_DIRS or path.is_symlink():
+            # Links are not followed, except the source's own folders, so a
+            # worktree that links roms/ and media/ to a shared checkout scans.
+            if (name.startswith(".") or name in SKIP_DIRS
+                    or (path.is_symlink() and root_path != source)):
                 continue
             kept_dirs.append(name)
         dirs[:] = kept_dirs
@@ -177,9 +180,31 @@ BUILTIN_BY_NAME = {
 }
 
 
+# Assets that sit under one file name wherever the pack keeps them.
+BUILTIN_NAMES = {
+    "view printer driver generator (1984)(acornsoft).ssd": "view_disc",
+    "dos plus v2.1 disc 1 boot (1986)(acorn).adl": "dosplus_disc1",
+    "beebscsi quickstart adfs scsi0.dat": "beebscsi_boot",
+}
+
+# The Master 512 client ROM is two 8 KB EPROM images; the Tube loader takes one
+# 16 KB image, so the halves are interleaved (low half on even bytes) into
+# DERIVED_DIR/master512.rom, which carries the logical name.
+M512_LOW = "m512_lo_ic31.rom"
+M512_HIGH = "m512_hi_ic32.rom"
+DERIVED_DIR = ("build", "derived")
+M512_NAME = "master512_rom"
+
+
 def builtin_alias(rel: pathlib.PurePosixPath) -> str | None:
     """Return the known logical name for a standard asset path, if any."""
     lower = [part.lower() for part in rel.parts]
+    if lower and lower[-1] in BUILTIN_NAMES:
+        return BUILTIN_NAMES[lower[-1]]
+    if tuple(lower[-3:]) == ("domesday", "beebvfs1", "scsi0.dat"):
+        return "domesday_volume"
+    if tuple(lower[-3:]) == (*DERIVED_DIR, "master512.rom"):
+        return M512_NAME
     if len(lower) >= 2 and tuple(lower[-2:]) in BUILTIN_ROMS:
         return BUILTIN_ROMS[tuple(lower[-2:])]
     if lower and lower[-1] in BUILTIN_BY_NAME:
@@ -253,6 +278,41 @@ def add_explicit_alias(value: str, source: pathlib.Path,
         ) from exc
     register_alias(logical, rel, logical_to_path, path_to_logical)
     explicit_names.add(logical)
+
+
+def interleave_halves(low: bytes, high: bytes) -> bytes:
+    """Merge two ROM halves into one image, low half on the even bytes."""
+    if len(low) != len(high):
+        raise AssetError("the two ROM halves differ in size")
+    out = bytearray(len(low) * 2)
+    out[0::2] = low
+    out[1::2] = high
+    return bytes(out)
+
+
+def derive_master512(source: pathlib.Path,
+                     candidates: list[pathlib.PurePosixPath]) -> str | None:
+    """Write the interleaved Master 512 ROM when both halves are present.
+
+    Returns the path relative to source, or None when a half is missing.
+    """
+    found = {}
+    for rel in candidates:
+        name = rel.name.lower()
+        if name in (M512_LOW, M512_HIGH):
+            found.setdefault(name, source / rel.as_posix())
+    if len(found) != 2:
+        return None
+    try:
+        image = interleave_halves(found[M512_LOW].read_bytes(),
+                                  found[M512_HIGH].read_bytes())
+        target = source.joinpath(*DERIVED_DIR, "master512.rom")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists() or target.read_bytes() != image:
+            target.write_bytes(image)
+    except OSError as exc:
+        raise AssetError(f"cannot write the Master 512 ROM: {exc}") from exc
+    return target.relative_to(source).as_posix()
 
 
 def split_names(text: str) -> list[str]:
@@ -442,6 +502,12 @@ def main(argv: list[str] | None = None) -> int:
             item.as_posix() for item in scan_candidates(source, output)
         }
         candidate_paths.update(path_to_logical)
+        derived = derive_master512(
+            source,
+            [pathlib.PurePosixPath(item) for item in sorted(candidate_paths)],
+        )
+        if derived is not None:
+            candidate_paths.add(derived)
         candidates = [
             pathlib.PurePosixPath(item)
             for item in sorted(candidate_paths,

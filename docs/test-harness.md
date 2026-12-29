@@ -539,6 +539,17 @@ Kinds are `rom`, `disc`, `tape`, `hdd`, `dosplus`, `mmc`, `golden` and `other`.
 Paths are relative to the source folder. The helper recognises
 `mmfs_rom` and `mmfs_master_rom` from `MMFS/U/MMFS.rom` and
 `MMFS/U/MAMMFS.rom` paths, and `mmc_beeb_mmb` from a `BEEB.MMB` file.
+
+The private images sit in `roms/`, `mmc/` and `media/` (`media/discs` for
+floppies, `media/harddiscs`, `media/mmc`, `media/tapes`). The helper scans all
+three, following a link only when it is a folder directly under the source, so
+a worktree can link them to a shared checkout. These files get their names from
+the file name alone: `view_disc` (View Printer Driver Generator, `.ssd`),
+`dosplus_disc1` (DOS Plus v2.1 Disc 1 Boot), `beebscsi_boot` (BeebSCSI
+Quickstart ADFS `scsi0.dat`) and `domesday_volume` (`Domesday/BeebVFS1/scsi0.dat`).
+`master512_rom` is built: the Tube loader takes one 16 KB image, so
+`m512_lo_ic31.rom` and `m512_hi_ic32.rom` are interleaved (low half on the even
+bytes) into `build/derived/master512.rom` under the source folder.
 Use `--alias NAME=REL_PATH` to map another logical name, for
 example `--alias master128_system_rom=roms/mos320.rom`. All other files get a
 lowercase logical name from their relative path; collisions get a numeric

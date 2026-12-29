@@ -4,6 +4,7 @@
 # Private ROMs, disc images and MMC containers. Copyrighted; never committed.
 /roms/
 /mmc/
+/media
 /mmfs_*/
 /pitubedirect/
 /pi1mhz/

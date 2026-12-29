@@ -98,6 +98,40 @@ class AssetIndexTest(unittest.TestCase):
         self.assertNotIn("hidden_rom", index["assets"])
         self.assertNotIn("roms_mos320_rom", index["assets"])
 
+    def test_media_pack_names_and_master512_rom(self) -> None:
+        files = {
+            "media/discs/BBC B/View Printer Driver Generator (1984)(Acornsoft).ssd": b"v",
+            "media/discs/BBC B/View Printer Driver Generator (1984)(Acornsoft)[a].ssd": b"w",
+            "media/discs/BBC Master/DOS Plus v2.1 Disc 1 Boot (1986)(Acorn).adl": b"d",
+            "media/harddiscs/BBC Master/BeebSCSI Quickstart ADFS scsi0.dat": b"s",
+            "media/harddiscs/BBC Master/Domesday/BeebVFS1/scsi0.dat": b"y",
+            "roms/BBC Master/m512_lo_ic31.rom": b"\x01\x02\x03",
+            "roms/BBC Master/m512_hi_ic32.rom": b"\xa1\xa2\xa3",
+        }
+        for rel, data in files.items():
+            path = self.source / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        proc = run_assets("--source", str(self.source),
+                          "--output", str(self.output), "--no-required")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        assets = self.read_index()["assets"]
+        self.assertEqual(
+            assets["view_disc"]["path"],
+            "media/discs/BBC B/View Printer Driver Generator (1984)(Acornsoft).ssd")
+        self.assertEqual(assets["dosplus_disc1"]["kind"], "disc")
+        self.assertEqual(assets["beebscsi_boot"]["kind"], "hdd")
+        self.assertEqual(
+            assets["domesday_volume"]["path"],
+            "media/harddiscs/BBC Master/Domesday/BeebVFS1/scsi0.dat")
+        rom = self.source / assets["master512_rom"]["path"]
+        self.assertEqual(rom.read_bytes(), b"\x01\xa1\x02\xa2\x03\xa3")
+        again = run_assets("--source", str(self.source),
+                           "--output", str(self.output), "--no-required")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(self.read_index()["assets"]["master512_rom"]["path"],
+                         assets["master512_rom"]["path"])
+
     def test_unknown_extension_alias_is_indexed(self) -> None:
         extra = self.source / "custom.xyz"
         extra.write_bytes(b"custom data")
