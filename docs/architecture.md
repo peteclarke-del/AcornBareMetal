@@ -457,6 +457,13 @@ mark, weak), and a scan of the sector headers and data fields with their CRC
 results. Both chips are being moved onto it from sector images; a bitcell or
 flux source fills the same structure.
 
+`disc_image.c` holds a whole disc and hands out one track at a time. A sector
+image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
+arrives, with sector n starting n slots of a turn along. A track written back
+goes into the sector buffer only if it still has the image's shape: the same
+sector numbers, size, no deleted marks and no bad CRCs. Anything else returns
+`DISC_SHAPE`.
+
 The WD1770 (`src/emulator/shared/wd1770.c`) sits at `&FE28-&FE2B`,
 mirrored at `&FE2C-&FE2F`, with the drive control latch at `&FE24`: bits 0
 and 1 select drive 0 or 1, bit 2 low holds the chip in reset, bit 4 picks

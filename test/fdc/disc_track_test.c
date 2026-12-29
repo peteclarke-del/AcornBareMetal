@@ -1,3 +1,4 @@
+#include "disc_image.h"
 #include "disc_track.h"
 
 #include <stdio.h>
@@ -124,6 +125,93 @@ static void overflow_refused(void)
     CHECK(disc_flux_decode(&track, DISC_FM, data, sizeof(data)) == -1);
 }
 
+static uint8_t disc[2 * 3 * 10 * 256];
+static disc_image_t image;
+
+static void sector_image_load(void)
+{
+    for (size_t i = 0; i < sizeof(disc); i++)
+    {
+        disc[i] = (uint8_t)(i * 7u);
+    }
+    disc_image_sector_init(&image, disc, sizeof(disc), DISC_FM, 2, 3, 10, 256);
+    CHECK(disc_image_load(&image, 1, 1, &track) == 0);
+    disc_track_scan(&track);
+    CHECK(track.nsec == 10);
+    for (int i = 0; i < 10; i++)
+    {
+        CHECK(track.sec[i].r == i && track.sec[i].c == 1 && track.sec[i].h == 0);
+        CHECK(track.sec[i].id_crc_ok && track.sec[i].data_crc_ok);
+        CHECK(track.sec[i].id_pos ==
+              6u + (uint32_t)i * track.len / 10u);
+    }
+    CHECK(memcmp(track.bytes + track.sec[4].dam_pos + 1u,
+                 disc + ((1u * 2u + 1u) * 10u + 4u) * 256u, 256) == 0);
+    CHECK(disc_image_load(&image, 3, 0, &track) == -1);
+}
+
+static void sector_image_store(void)
+{
+    uint8_t copy[sizeof(disc)];
+
+    memcpy(copy, disc, sizeof(disc));
+    disc_image_load(&image, 2, 0, &track);
+    disc_track_scan(&track);
+    CHECK(disc_image_store(&image, 2, 0, &track) == 0);
+    CHECK(image.dirty == 1 && memcmp(copy, disc, sizeof(disc)) == 0);
+    track.bytes[track.sec[2].dam_pos + 5u] ^= 0xFFu;
+    {
+        uint32_t m = track.sec[2].dam_pos;
+        uint16_t crc = disc_crc_step(0xFFFFu, track.bytes[m]);
+
+        for (uint32_t i = 1; i <= 256u; i++)
+        {
+            crc = disc_crc_step(crc, track.bytes[m + i]);
+        }
+        track.bytes[m + 257u] = (uint8_t)(crc >> 8);
+        track.bytes[m + 258u] = (uint8_t)crc;
+    }
+    disc_track_scan(&track);
+    CHECK(disc_image_store(&image, 2, 0, &track) == 0);
+    CHECK(disc[(2u * 2u * 10u + 2u) * 256u + 4u] ==
+          (uint8_t)(copy[(2u * 2u * 10u + 2u) * 256u + 4u] ^ 0xFFu));
+}
+
+static void sector_image_shape(void)
+{
+    disc_track_t t;
+
+    disc_image_load(&image, 0, 0, &track);
+    disc_track_scan(&track);
+    t = track;
+    t.sec[3].deleted = 1;
+    CHECK(disc_image_store(&image, 0, 0, &t) == DISC_SHAPE);
+    t = track;
+    t.sec[3].data_crc_ok = 0;
+    CHECK(disc_image_store(&image, 0, 0, &t) == DISC_SHAPE);
+    t = track;
+    t.sec[3].r = t.sec[4].r;
+    CHECK(disc_image_store(&image, 0, 0, &t) == DISC_SHAPE);
+    t = track;
+    t.nsec = 9;
+    CHECK(disc_image_store(&image, 0, 0, &t) == DISC_SHAPE);
+    image.writable = 0;
+    CHECK(disc_image_store(&image, 0, 0, &track) == -1);
+    image.writable = 1;
+}
+
+static void mfm_sector_image(void)
+{
+    static uint8_t adfs[2 * 2 * 16 * 256];
+
+    disc_image_sector_init(&image, adfs, sizeof(adfs), DISC_MFM, 2, 2, 16, 256);
+    CHECK(disc_image_load(&image, 1, 1, &track) == 0);
+    disc_track_scan(&track);
+    CHECK(track.nsec == 16 && track.sec[5].h == 1 && track.sec[5].n == 1);
+    CHECK(track.sec[15].data_crc_ok);
+    CHECK(disc_image_store(&image, 1, 1, &track) == 0);
+}
+
 int main(void)
 {
     crc_known_value();
@@ -132,6 +220,10 @@ int main(void)
     size_code_differs();
     next_idam_wraps();
     overflow_refused();
+    sector_image_load();
+    sector_image_store();
+    sector_image_shape();
+    mfm_sector_image();
     if (failures != 0)
     {
         printf("%d failures\n", failures);

@@ -987,9 +987,9 @@ $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emul
 disctrack: $(DISCTRACK_TEST_BIN)
 	$(DISCTRACK_TEST_BIN)
 
-$(DISCTRACK_TEST_BIN): test/fdc/disc_track_test.c src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h Makefile
+$(DISCTRACK_TEST_BIN): test/fdc/disc_track_test.c src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/disc_track_test.c src/emulator/shared/disc_track.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/disc_track_test.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
 
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json
