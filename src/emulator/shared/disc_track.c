@@ -289,3 +289,14 @@ int disc_flux_decode(disc_track_t *t, int enc, const uint8_t *flux,
     (void)size;
     return -1;
 }
+
+uint8_t disc_track_byte(const disc_track_t *t, uint32_t pos, unsigned pass)
+{
+    uint8_t v = t->bytes[pos];
+
+    if ((t->flags[pos] & DT_WEAK) != 0u)
+    {
+        v ^= (uint8_t)((pos * 37u + pass * 113u) | 1u);
+    }
+    return v;
+}

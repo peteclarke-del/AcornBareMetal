@@ -18,7 +18,20 @@
 #define H_INTERFACE 16u
 #define H_LIST 18u
 
+/* Version 3 files carry opcodes in the cell stream. */
+#define OP_NOP 0xF0u
+#define OP_INDEX 0xF1u
+#define OP_RATE 0xF2u
+#define OP_SKIP 0xF3u
+#define OP_RANDOM 0xF4u
+
 static const char k_signature[8] = {'H', 'X', 'C', 'P', 'I', 'C', 'F', 'E'};
+static const char k_signature3[8] = {'H', 'X', 'C', 'H', 'F', 'E', 'V', '3'};
+
+static int is_v3(const disc_image_t *img)
+{
+    return memcmp(img->data, k_signature3, 8) == 0;
+}
 
 static unsigned le16(const uint8_t *p)
 {
@@ -74,7 +87,9 @@ static uint32_t gather(const disc_image_t *img, int cyl, int side,
         return 0;
     }
     half = total / 2u;
-    if (half > out_bytes || offset + (size_t)track_blocks(img->enc) * HFE_BLOCK > img->size)
+    if (half > out_bytes ||
+        offset + (size_t)((total + HFE_BLOCK - 1u) / HFE_BLOCK) * HFE_BLOCK >
+            img->size)
     {
         return 0;
     }
@@ -97,10 +112,104 @@ static uint32_t gather(const disc_image_t *img, int cyl, int side,
     return half * 8u;
 }
 
+static void put_cells(uint8_t *bits, uint8_t *weak, uint32_t at,
+                      unsigned value, unsigned count, int is_weak)
+{
+    for (unsigned k = 0; k < count; k++, at++)
+    {
+        uint8_t m = (uint8_t)(1u << (at & 7u));
+
+        if (((value >> k) & 1u) != 0u)
+        {
+            bits[at >> 3] |= m;
+        }
+        if (is_weak)
+        {
+            weak[at >> 3] |= m;
+        }
+    }
+}
+
+/* Version 3 stream to cells: opcodes are dropped, a skip removes the low
+ * cells of the next byte, a random opcode makes the next byte weak. The
+ * result starts at the index opcode when there is one. Returns the cells. */
+static uint32_t expand_v3(const uint8_t *in, uint32_t n, uint8_t *bits,
+                          uint8_t *weak, uint32_t cap_bytes)
+{
+    uint32_t cells = 0;
+    uint32_t index = 0;
+    int have_index = 0;
+    unsigned skip = 0;
+    int rnd = 0;
+
+    memset(bits, 0, cap_bytes);
+    memset(weak, 0, cap_bytes);
+    for (uint32_t i = 0; i < n; i++)
+    {
+        unsigned b = in[i];
+
+        if (b >= OP_NOP && b <= OP_RANDOM)
+        {
+            if (b == OP_INDEX && !have_index)
+            {
+                index = cells;
+                have_index = 1;
+            }
+            else if (b == OP_RATE)
+            {
+                i++;
+            }
+            else if (b == OP_SKIP)
+            {
+                skip = i + 1u < n ? (unsigned)in[++i] & 7u : 0u;
+            }
+            else if (b == OP_RANDOM)
+            {
+                rnd = 1;
+            }
+            continue;
+        }
+        if (cells + 8u > cap_bytes * 8u)
+        {
+            break;
+        }
+        put_cells(bits, weak, cells, b >> skip, 8u - skip, rnd);
+        cells += 8u - skip;
+        skip = 0;
+        rnd = 0;
+    }
+    if (have_index && index != 0u && cells != 0u)
+    {
+        static uint8_t tmp[2u * DISC_TRACK_MAX];
+        static uint8_t tmpw[2u * DISC_TRACK_MAX];
+
+        memcpy(tmp, bits, cap_bytes);
+        memcpy(tmpw, weak, cap_bytes);
+        memset(bits, 0, cap_bytes);
+        memset(weak, 0, cap_bytes);
+        for (uint32_t i = 0; i < cells; i++)
+        {
+            uint32_t from = (i + index) % cells;
+            uint8_t m = (uint8_t)(1u << (i & 7u));
+
+            if ((tmp[from >> 3] >> (from & 7u) & 1u) != 0u)
+            {
+                bits[i >> 3] |= m;
+            }
+            if ((tmpw[from >> 3] >> (from & 7u) & 1u) != 0u)
+            {
+                weak[i >> 3] |= m;
+            }
+        }
+    }
+    return cells;
+}
+
 static int hfe_load(const disc_image_t *img, int cyl, int side,
                     disc_track_t *t)
 {
     static uint8_t bits[2u * DISC_TRACK_MAX];
+    static uint8_t weak[2u * DISC_TRACK_MAX];
     uint32_t cells;
 
     if (side < 0 || side >= img->sides)
@@ -112,7 +221,29 @@ static int hfe_load(const disc_image_t *img, int cyl, int side,
     {
         return -1;
     }
-    return disc_track_from_cells(t, bits, cells, img->enc);
+    if (!is_v3(img))
+    {
+        return disc_track_from_cells(t, bits, cells, img->enc);
+    }
+    {
+        static uint8_t raw[2u * DISC_TRACK_MAX];
+
+        memcpy(raw, bits, cells / 8u);
+        cells = expand_v3(raw, cells / 8u, bits, weak, sizeof bits);
+    }
+    if (cells == 0u || disc_track_from_cells(t, bits, cells, img->enc) != 0)
+    {
+        return -1;
+    }
+    for (uint32_t i = 0; i < t->len; i++)
+    {
+        if ((weak[2u * i] | weak[2u * i + 1u]) != 0u &&
+            (t->flags[i] & DT_MARK) == 0u)
+        {
+            t->flags[i] |= DT_WEAK;
+        }
+    }
+    return 0;
 }
 
 static int hfe_store(disc_image_t *img, int cyl, int side,
@@ -134,7 +265,16 @@ static int hfe_store(disc_image_t *img, int cyl, int side,
     {
         return -1;
     }
-    cells = disc_track_to_cells(t, bits, fit);
+    if ((uint64_t)t->len * 16u > fit)
+    {
+        return -1;
+    }
+    /* A version 3 track keeps its length and is padded with nops. */
+    cells = disc_track_to_cells(t, bits, is_v3(img) ? t->len * 16u : fit);
+    if (cells < fit)
+    {
+        memset(bits + cells / 8u, OP_NOP, (fit - cells) / 8u);
+    }
     if (cells == 0u || gather(img, cyl, side, NULL, sizeof bits, 1, bits) == 0u)
     {
         return -1;
@@ -150,7 +290,9 @@ int disc_hfe_open(disc_image_t *img, uint8_t *data, size_t size)
     int sides;
     size_t list;
 
-    if (size < HFE_HEADER + HFE_BLOCK || memcmp(data, k_signature, 8) != 0 ||
+    if (size < HFE_HEADER + HFE_BLOCK ||
+        (memcmp(data, k_signature, 8) != 0 &&
+         memcmp(data, k_signature3, 8) != 0) ||
         data[8] > 1u)
     {
         return -1;

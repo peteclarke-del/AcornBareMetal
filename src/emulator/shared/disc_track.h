@@ -84,6 +84,10 @@ void disc_track_scan(disc_track_t *t);
 /* Recompute the CRC after the data field of sector i and mark it good. */
 void disc_track_seal_data(disc_track_t *t, int i);
 
+/* The byte at pos as a read on the given pass sees it: a DT_WEAK byte comes
+ * back changed, differently on each pass. */
+uint8_t disc_track_byte(const disc_track_t *t, uint32_t pos, unsigned pass);
+
 /* The first header at or after a byte position, wrapping past the end of the
  * track; -1 if the track has none. */
 int disc_track_next_idam(const disc_track_t *t, uint32_t pos);

@@ -560,7 +560,8 @@ static void data_step(i8271_t *fdc, uint64_t now)
         {
             const disc_idam_t *h = &t->sec[fdc->sec_index];
 
-            fdc->data = t->bytes[h->id_pos + 1u + fdc->byte_index];
+            fdc->data = disc_track_byte(t, h->id_pos + 1u + fdc->byte_index,
+                                      fdc->pass);
             fdc->sec_result = h->id_crc_ok ? RES_OK : RES_CRC;
         }
     }
@@ -570,7 +571,8 @@ static void data_step(i8271_t *fdc, uint64_t now)
         const disc_idam_t *sec = served(fdc, &t);
 
         fdc->data = sec != NULL && sec->dam_pos + 1u + fdc->byte_index < t->len
-                        ? t->bytes[sec->dam_pos + 1u + fdc->byte_index]
+                        ? disc_track_byte(t, sec->dam_pos + 1u + fdc->byte_index,
+                                          fdc->pass)
                         : 0u;
     }
     fdc->byte_index++;
@@ -602,6 +604,7 @@ void i8271_run(i8271_t *fdc, uint64_t now)
             break;
         case PH_SECTOR:
             fdc->byte_index = 0;
+            fdc->pass++;
             if (current_op(fdc) == OP_VERIFY)
             {
                 next_sector(fdc, at + (uint64_t)fdc->sector_bytes * BYTE_TIME);

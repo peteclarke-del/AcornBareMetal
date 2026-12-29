@@ -131,6 +131,86 @@ static void test_file(int enc)
     CHECK(disc_hfe_open(&img, file, size) == -1);
 }
 
+/* Put a version 3 stream in side 0 of a track, making room for it. */
+static void put_stream(uint8_t *file, int cyl, const uint8_t *stream,
+                       unsigned n, unsigned room)
+{
+    uint8_t *e = file + 512 + 4u * (unsigned)cyl;
+    unsigned off = (unsigned)(e[0] | (e[1] << 8)) * 512u;
+
+    e[2] = (uint8_t)(2u * room);
+    e[3] = (uint8_t)((2u * room) >> 8);
+    for (unsigned b = 0; b * 256u < room; b++)
+    {
+        for (unsigned k = 0; k < 256u && b * 256u + k < room; k++)
+        {
+            file[off + b * 512u + k] = b * 256u + k < n ? stream[b * 256u + k]
+                                                        : 0xF0u;
+        }
+    }
+}
+
+static void test_v3(void)
+{
+    static uint8_t file[2200000];
+    static uint8_t stream[14000];
+    disc_image_t img;
+    size_t size = disc_hfe_create(file, sizeof file, 40, 2, DISC_MFM);
+    unsigned n = 0;
+    unsigned cb;
+    unsigned p = 20;
+    unsigned w = 100;
+
+    build(DISC_MFM);
+    cb = disc_track_to_cells(&track, bits, track.len * 16u) / 8u;
+    memcpy(file, "HXCHFEV3", 8);
+
+    /* Rotated to the index, with a weak byte, nop and rate opcodes. */
+    stream[n++] = 0xF0;
+    stream[n++] = 0xF2;
+    stream[n++] = 0x50;
+    for (unsigned i = 2u * p; i < cb; i++)
+    {
+        if (i == 2u * w)
+        {
+            stream[n++] = 0xF4;
+        }
+        stream[n++] = bits[i];
+    }
+    stream[n++] = 0xF1;
+    for (unsigned i = 0; i < 2u * p; i++)
+    {
+        stream[n++] = bits[i];
+    }
+    put_stream(file, 3, stream, n, 12520u);
+    CHECK(disc_hfe_open(&img, file, size) == 0);
+    CHECK(disc_image_load(&img, 3, 0, &back) == 0);
+    track.flags[w] |= DT_WEAK;
+    same(&track, &back);
+    track.flags[w] &= (uint8_t)~DT_WEAK;
+
+    /* A skip pair rebuilds the first byte from two nibbles. */
+    n = 0;
+    stream[n++] = 0xF3;
+    stream[n++] = 4;
+    stream[n++] = (uint8_t)((bits[0] & 0x0Fu) << 4 | 0x0A);
+    stream[n++] = 0xF3;
+    stream[n++] = 4;
+    stream[n++] = (uint8_t)((bits[0] & 0xF0u) | 0x05);
+    for (unsigned i = 1; i < cb; i++)
+    {
+        stream[n++] = bits[i];
+    }
+    put_stream(file, 4, stream, n, 12520u);
+    CHECK(disc_image_load(&img, 4, 0, &back) == 0);
+    same(&track, &back);
+
+    /* Writing a version 3 track stores plain cells that read back. */
+    CHECK(disc_image_store(&img, 3, 0, &track) == 0);
+    CHECK(disc_image_load(&img, 3, 0, &back) == 0);
+    same(&track, &back);
+}
+
 int main(void)
 {
     test_cells(DISC_MFM);
@@ -138,6 +218,7 @@ int main(void)
     test_known_words();
     test_file(DISC_MFM);
     test_file(DISC_FM);
+    test_v3();
     if (failures != 0)
     {
         printf("disc_hfe: %d failures\n", failures);

@@ -415,6 +415,7 @@ static void header_event(wd1770_t *f, uint64_t now)
         return;
     }
     f->byte_index = 0;
+    f->pass++;
     f->byte_count = 128u << (h->n & 7u);
     f->end_bits = (uint8_t)((h->deleted ? ST_SPUN : 0u) |
                             (h->data_crc_ok ? 0u : ST_CRC));
@@ -467,7 +468,8 @@ static void read_event(wd1770_t *f, uint64_t now)
             const disc_idam_t *s = &t->sec[f->sec_index];
 
             f->data = f->byte_index < s->data_len
-                          ? t->bytes[s->dam_pos + 1u + f->byte_index]
+                          ? disc_track_byte(t, s->dam_pos + 1u + f->byte_index,
+                                          f->pass)
                           : 0u;
         }
     }
@@ -641,7 +643,7 @@ static void track_event(wd1770_t *f, uint64_t now)
             const disc_track_t *t = track_for(f);
 
             f->data = t != NULL && f->byte_index < t->len
-                          ? t->bytes[f->byte_index]
+                          ? disc_track_byte(t, f->byte_index, f->pass)
                           : (f->mfm != 0 ? 0x4Eu : 0xFFu);
         }
         f->drq = 1;
@@ -689,6 +691,7 @@ static void index_wait_event(wd1770_t *f, uint64_t now)
         f->phase = PH_READ_TRACK;
     }
     f->byte_index = 0;
+    f->pass++;
     f->byte_count = REV_TIME / byte_time(f);
     if (track_for(f) != NULL)
     {

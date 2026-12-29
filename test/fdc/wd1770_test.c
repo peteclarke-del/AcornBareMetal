@@ -502,6 +502,31 @@ static void test_insert_layout_and_dirty(void)
     CHECK(wd1770_insert_layout(&f, 1, img, sizeof img, 1, 0, 0) == 0);
 }
 
+static void test_weak_byte(void)
+{
+    static mem_disc_t m;
+    static uint8_t data[256];
+    uint8_t a[256];
+    uint8_t b[256];
+    size_t n = 0;
+    wd1770_t f;
+
+    mem_disc_init(&m, DISC_FM, 3);
+    disc_track_add_sector(&m.track, 3, 0, 1, 1, DISC_DAM, data, 256, 0);
+    mem_disc_ready(&m);
+    m.track.flags[m.track.sec[0].dam_pos + 1u + 10u] |= DT_WEAK;
+    wd1770_init(&f);
+    CHECK(wd1770_insert_image(&f, 0, &m.img, 1) == 0);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 3);
+
+    /* A weak byte reads differently each time, and its neighbours do not. */
+    wd1770_write(&f, 2, 1, now);
+    CHECK((command(&f, 0x80, a, NULL, &n, sizeof a) & 0x7F) == 0 && n == 256);
+    CHECK((command(&f, 0x80, b, NULL, &n, sizeof b) & 0x7F) == 0 && n == 256);
+    CHECK(a[10] != b[10] && a[9] == b[9] && a[11] == b[11]);
+}
+
 static void test_protected_track(void)
 {
     static mem_disc_t m;
@@ -568,6 +593,7 @@ int main(void)
     test_write_track_mfm();
     test_read_track_fm();
     test_status_bits();
+    test_weak_byte();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);

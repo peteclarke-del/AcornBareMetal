@@ -60,6 +60,7 @@ typedef struct
     int sectors_left;
     unsigned sector_bytes;
     unsigned byte_index;
+    unsigned pass; /* reads started, for weak bytes */
     uint8_t format_ids[DISC_MAX_SECTORS][4];
     unsigned format_n;
     unsigned sec_index; /* header of the sector being served */

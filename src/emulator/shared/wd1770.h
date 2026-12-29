@@ -69,6 +69,7 @@ typedef struct
     int steps_left;
     int step_dir;
     unsigned byte_index;
+    unsigned pass; /* reads started, for weak bytes */
     unsigned byte_count;
     uint8_t id[6];
     unsigned sec_index; /* header of the track under the head being served */

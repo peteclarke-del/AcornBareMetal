@@ -481,6 +481,9 @@ reads and writes `.hfe` files over it: the header, the track list and the two
 sides of a track interleaved in 256-byte blocks. A track written back is
 re-encoded into the space it already has, so the file buffer never moves.
 Only double-density tracks of one turn at 300 rpm are read.
+Version 3 files are read too: their opcodes set the index point, skip cells
+and mark weak bytes, which the controllers read with a different value each
+pass. A bit rate change is ignored.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head

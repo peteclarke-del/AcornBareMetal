@@ -6,6 +6,12 @@
  * the other. Cells are stored first-in-time in the low bit. Only the 250 kbit/s
  * (double density) rate is read: FM and MFM tracks of a turn at 300 rpm.
  *
+ * Version 3 files (signature HXCHFEV3) add opcodes to the stream: F0 nop, F1
+ * index (the track starts here), F2 bit rate (the next byte, ignored), F3 skip
+ * (the low cells of the next byte, as many as the byte after F3 says), F4
+ * random (the next byte is a weak byte). Weak bytes are flagged DT_WEAK. A
+ * track written back is plain cells padded with nops.
+ *
  * The file buffer belongs to the caller; a written track is re-encoded into
  * the space the track already has, so the buffer never moves. */
 
