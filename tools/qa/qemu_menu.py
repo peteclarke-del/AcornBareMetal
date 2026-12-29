@@ -191,9 +191,15 @@ def check_log_column(machine: Machine, before: int, what: str) -> int:
     """Screen dump and check that the log column is drawn and has not
     collapsed since the first count. Returns the new count."""
     picture = BUILD / "qemu-menu-log.ppm"
-    machine.command(f'screendump "{picture}"')
-    time.sleep(1)
-    found = qemu_common.log_column_pixels(picture.read_bytes())
+    # The first count has nothing to compare with: on a loaded host the column
+    # can still be undrawn a few seconds after the keyboard is found.
+    for _ in range(10 if before == 0 else 1):
+        machine.command(f'screendump "{picture}"')
+        time.sleep(1)
+        found = qemu_common.log_column_pixels(picture.read_bytes())
+        if found > 0:
+            break
+        time.sleep(2)
     if not qemu_common.log_column_intact(before, found):
         raise RuntimeError(f"the log column is not intact {what}: "
                            f"{found} px, {before} px at the start")

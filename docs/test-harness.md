@@ -102,8 +102,8 @@ compile (`src/platform_circle`) are absent. At the last run the total was
 different length in another binary (the white-box tests that include a `.c`
 file, such as `bbc_machine.c`, expand its macros differently) is kept as a
 separate set, so the macro-heavy lines of `bbc_machine.c` and `elk_machine.c`
-count their branches several times over and most copies stay untaken; merged
-by line and index alone the same data gives 69.2%. `phase0.c` (the QEMU bring-up
+count their branches several times over and most copies stay untaken, so the
+branch total understates what is tested. `phase0.c` (the QEMU bring-up
 program), the scenario runner's own plumbing and the FastSID resampling and
 snapshot code are the least covered; the first needs the board emulator and
 the last is vendored. The target takes a few
