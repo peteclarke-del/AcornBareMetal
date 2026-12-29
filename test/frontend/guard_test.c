@@ -1,0 +1,76 @@
+/* Unit tests for the overrun guard. */
+#include "bbc_guard.h"
+
+#include <stdio.h>
+
+static int failures;
+
+#define CHECK(cond)                                                       \
+    do {                                                                  \
+        if (!(cond)) {                                                    \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);        \
+            failures++;                                                   \
+        }                                                                 \
+    } while (0)
+
+static void test_window(void)
+{
+    bbc_guard_t g;
+
+    bbc_guard_init(&g);
+    /* On-time windows and a lone stall never trigger. */
+    for (unsigned i = 0; i < 100; i++) {
+        CHECK(!bbc_guard_window(&g, i % 7 == 0 ? 1u : 0u));
+    }
+    /* Two bad windows in a row trigger; one does not. */
+    CHECK(!bbc_guard_window(&g, 28u));
+    CHECK(bbc_guard_window(&g, 28u));
+    /* A bad window between good ones does not add up. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_window(&g, 5u));
+    CHECK(!bbc_guard_window(&g, 0u));
+    CHECK(!bbc_guard_window(&g, 5u));
+    CHECK(!bbc_guard_window(&g, 2u));
+    CHECK(!bbc_guard_window(&g, 5u));
+}
+
+static void test_settle(void)
+{
+    bbc_guard_t g;
+
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_window(&g, 30u));
+    CHECK(bbc_guard_window(&g, 30u));
+    /* The windows after a step belong to the old rate and are ignored. */
+    for (unsigned i = 0; i < BBC_GUARD_SETTLE_WINDOWS; i++) {
+        CHECK(!bbc_guard_window(&g, 30u));
+    }
+    /* Then the new rate is judged afresh. */
+    CHECK(!bbc_guard_window(&g, 30u));
+    CHECK(bbc_guard_window(&g, 30u));
+}
+
+static void test_step(void)
+{
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_8X, 8u) == BBC_OVERCLOCK_4X);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_4X, 4u) == BBC_OVERCLOCK_2X);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_2X, 2u) == BBC_OVERCLOCK_OFF);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_OFF, 1u) == BBC_OVERCLOCK_OFF);
+    /* Max steps from the ratio the governor reached. */
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 64u) == BBC_OVERCLOCK_4X);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 8u) == BBC_OVERCLOCK_4X);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 4u) == BBC_OVERCLOCK_2X);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 2u) == BBC_OVERCLOCK_OFF);
+}
+
+int main(void)
+{
+    test_window();
+    test_settle();
+    test_step();
+    if (failures == 0) {
+        printf("guard tests passed\n");
+        return 0;
+    }
+    return 1;
+}
