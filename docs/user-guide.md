@@ -736,6 +736,12 @@ is open the pointer is ignored. A USB mouse works the same way, one count per
 count it reports, with its left, middle and right buttons. The control port's
 `mouse` commands drive it too.
 
+With a mouse fitted the machine runs each field in slices of 500 cycles, so
+the mouse can take a step in every slice: about 2000 counts a second on each
+axis, and the driver in the mouse ROM or program sets the pace below that.
+On the host the slicing costs under 5 per cent of the emulation time, within
+the noise of the measurement.
+
 ### 1 MHz bus
 
 The 1 MHz bus group fits devices on the FRED and JIM pages. The Electron's

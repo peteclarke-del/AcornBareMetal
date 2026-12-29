@@ -1,4 +1,5 @@
 #include "bbc_machine.h"
+#include "bbc_machine_internal.h"
 #include "acorn_machine.h"
 #include "elk_machine.h"
 
@@ -133,6 +134,22 @@ static void test_breakpoint(void)
     s = run_to_stop(m);
     CHECK(s.reason == ACORN_STOP_BP && s.id == id);
     CHECK(acorn_debug_bp_at(d, 0)->hits == 4);
+    bbc_machine_destroy(m);
+}
+
+/* The mouse keeps stepping while a breakpoint is armed. */
+static void test_amx_while_armed(void)
+{
+    bbc_machine_t *m = make();
+    acorn_debug_t *d = bbc_machine_debug_enable(m);
+    acorn_stop_t s;
+
+    CHECK(bbc_machine_attach_amx(m) == 0);
+    acorn_debug_bp_add(d, 0xD000, -1, NULL, 0, 0);
+    bbc_machine_amx_move(m, 3, 0);
+    s.reason = ACORN_STOP_NONE;
+    CHECK(bbc_machine_run_debug(m, 5000, &s) == 5000);
+    CHECK(m->amx.dx == 2);
     bbc_machine_destroy(m);
 }
 
@@ -742,6 +759,7 @@ int main(void)
     test_clear_stops_trace();
     test_disarmed_matches();
     test_breakpoint();
+    test_amx_while_armed();
     test_watch();
     test_step();
     test_watch_log();

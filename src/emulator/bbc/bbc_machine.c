@@ -1977,8 +1977,11 @@ static void debug_context(const bbc_machine_t *m, uint16_t pc,
 
 /* The ordinary loop with the debugger's tests around each bus cycle. A stop
  * leaves m->tick at the fetch of the instruction it stopped before. */
-uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
-                               acorn_stop_t *stop)
+/* A mouse needs its steps spread through the field, not one per call. */
+#define AMX_SLICE_CYCLES 500u
+
+static uint64_t debug_run(bbc_machine_t *m, uint64_t cycles,
+                          acorn_stop_t *stop)
 {
     acorn_debug_t *d = m != NULL ? m->dbg : NULL;
     acorn_debug_ctx_t ctx;
@@ -2058,6 +2061,31 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
     return i;
 }
 
+uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
+                               acorn_stop_t *stop)
+{
+    uint64_t done = 0;
+
+    if (m == NULL || m->amx_attached == 0)
+    {
+        return debug_run(m, cycles, stop);
+    }
+    while (done < cycles)
+    {
+        uint64_t want = cycles - done;
+        uint64_t n = want < AMX_SLICE_CYCLES ? want : AMX_SLICE_CYCLES;
+        uint64_t ran = debug_run(m, n, stop);
+
+        done += ran;
+        if (ran < n)
+        {
+            break;
+        }
+        bbc_amx_service(m);
+    }
+    return done;
+}
+
 /* The CPU runs ratio ticks per hardware cycle. A tick at &FC00 or above
  * (1 MHz bus, page &FE, vectors) ends the burst and is made on a hardware
  * cycle, so device registers and bus stretching stay at real time. */
@@ -2109,7 +2137,7 @@ static void run_cycles_slice(bbc_machine_t *machine, uint64_t cycles)
     }
     if (machine->dbg != NULL && acorn_debug_armed(machine->dbg))
     {
-        bbc_machine_run_debug(machine, cycles, NULL);
+        debug_run(machine, cycles, NULL);
         return;
     }
     if (machine->cpu_ratio > 1u)
@@ -2134,9 +2162,6 @@ static void run_cycles_slice(bbc_machine_t *machine, uint64_t cycles)
     }
     bbc_sound_catch_up(machine);
 }
-
-/* A mouse needs its steps spread through the field, not one per call. */
-#define AMX_SLICE_CYCLES 2000u
 
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
 {
@@ -2529,6 +2554,19 @@ int bbc_machine_poke(bbc_machine_t *m, acorn_space_t space, int bank,
 uint16_t bbc_machine_pc(const bbc_machine_t *machine)
 {
     return machine != NULL ? qe6502_get_pc(&machine->cpu) : 0;
+}
+
+unsigned bbc_machine_fdc_unhandled(const bbc_machine_t *machine, uint8_t *last)
+{
+    if (machine == NULL)
+    {
+        return 0;
+    }
+    if (last != NULL)
+    {
+        *last = machine->fdc.unhandled_cmd;
+    }
+    return machine->fdc.unhandled;
 }
 
 int bbc_machine_jammed(const bbc_machine_t *machine)
