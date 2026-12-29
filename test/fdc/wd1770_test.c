@@ -399,6 +399,59 @@ static void test_read_track_fm(void)
     CHECK(raw[m.track.sec[1].dam_pos] == 0xF8);
 }
 
+static void test_status_bits(void)
+{
+    static uint8_t img[DFS_SIZE];
+    static uint8_t stream[3125];
+    uint8_t buf[256] = {0};
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(img, 1, 10);
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 1, 10, 0, 0);
+    wd1770_select(&f, 0, 0, 0, now);
+
+    /* A read-only disc shows write protect after a type I command, and
+     * stops writes and Write Track before they start. */
+    st = command(&f, 0x08, NULL, NULL, NULL, 0);
+    CHECK((st & 0xE5) == 0xE4);
+    seek(&f, 2);
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0xA0, NULL, buf, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0x40 && n == 0);
+    st = command(&f, 0xF0, NULL, stream, &n, sizeof stream);
+    CHECK((st & 0x7F) == 0x40 && n == 0);
+
+    /* With the head loaded flag the spin-up wait is skipped once the motor
+     * runs. */
+    uint64_t t0 = now;
+    st = command(&f, 0x08, NULL, NULL, NULL, 0);
+    CHECK(now - t0 < 2 * REV);
+
+    /* A read nobody services loses data on every byte after the first. */
+    wd1770_write(&f, 2, 1, now);
+    wd1770_write(&f, 0, 0x80, now);
+    now += 3 * REV;
+    wd1770_run(&f, now);
+    CHECK((wd1770_peek(&f, 0) & 0x04) != 0);
+    CHECK(f.intrq);
+
+    /* A sector that is not on the track ends in record not found after five
+     * turns of the disc. */
+    (void)wd1770_read(&f, 0, now);
+    wd1770_write(&f, 2, 40, now);
+    t0 = now;
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0x10 && n == 0);
+    CHECK(now - t0 >= 4 * REV);
+
+    /* The motor stops after ten idle index pulses. */
+    now += 12 * REV;
+    CHECK((wd1770_read(&f, 0, now) & 0x80) == 0);
+}
+
 static void test_deselect_mid_search(void)
 {
     static uint8_t img[DFS_SIZE];
@@ -514,6 +567,7 @@ int main(void)
     test_protected_track();
     test_write_track_mfm();
     test_read_track_fm();
+    test_status_bits();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);
