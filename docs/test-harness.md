@@ -686,6 +686,16 @@ arrow's hash at the expected position and the blank hash where it is not. A
 pointer test needs a BREAK after `*POINTER ON`, because the ROM reserves its
 workspace at BREAK.
 
+Typed keys are echoed on the screen, so a `run_until_text` or `expect_text`
+whose literal is part of an earlier `type` line passes before the command has
+run. Wait on text only the machine prints: a computed value (`PRINT "AB";1+1`
+waits on `AB2`), a catalogue line, or a cleared screen first. A cold or warm
+`reset`, or a typed `CLS` or `MODE`, ends the earlier lines' effect. The
+keyboard buffer holds 32 characters, so do not type more than that between
+waits. `tools/qa/scenario_lint.py` (run by `make test-qa`) fails a wait on an
+earlier typed literal; a comment line `# lint: allow echo` before the step
+allows a case where the echo is what is being checked.
+
 The parser checks step names and arguments against this vocabulary during
 load. An unknown step or a malformed argument gives an `ERROR` result.
 
