@@ -43,7 +43,7 @@ static const char *get(const char *key)
 static void test_keys_not_offered(void)
 {
     static const char *const bad[] = {
-        "control_password", "wifi_ssid", "host", "cpu_clock", "nosuch", "",
+        "control_password", "wifi_ssid", "hostname", "cpu_clock", "nosuch", "",
         ".tube", "modelb.", "nosuch.tube", "notice.", "modelb",
         "averyveryverylongmodelname.tube"};
     char out[16];
@@ -69,6 +69,14 @@ static void test_globals(void)
     CHECK(strcmp(get("picture"), "whole") == 0);
     CHECK(set("picture", "4:3") == 0);
     CHECK(strcmp(get("picture"), "4:3") == 0);
+
+    /* The board override: empty while the board is detected. */
+    CHECK(strcmp(get("host"), "") == 0);
+    CHECK(set("host", "pi4") == 0 && action == BBC_MENU_PICTURE);
+    CHECK(cfg.host == BBC_HOST_PI4 && strcmp(get("host"), "pi4") == 0);
+    CHECK(set("host", "pi9") == -2 && cfg.host == BBC_HOST_PI4);
+    CHECK(set("host", "detected") == 0 && cfg.host == BBC_HOST_UNKNOWN);
+    CHECK(strcmp(get("host"), "") == 0);
 
     CHECK(set("scanlines", "strong") == 0 && action == BBC_MENU_SCANLINES);
     CHECK(strcmp(get("scanlines"), "strong") == 0);

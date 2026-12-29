@@ -962,6 +962,7 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.host == BBC_HOST_PI3);
     }
     CHECK(parse_text(&b, "host = pi9\n") == 1);
+    CHECK(parse_text(&b, "host = detected\n") == 0 && b.host == BBC_HOST_UNKNOWN);
     {
         /* A board that cannot hold stretch uses 4:3 and leaves what the card
          * asked for as it was. */

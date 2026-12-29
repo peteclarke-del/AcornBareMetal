@@ -900,7 +900,8 @@ added to the name; the real card's battery is unconfirmed.
   what.
 - `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
   emulator treat the board as that one when it decides which display options
-  it can offer. It is a test setting and is not on any menu page.
+  it can offer; `host = detected` drops it. It is a test setting and is not on
+  any menu page; the control port sets it with `config set host`.
 - The keyboard overlay ("Show keyboard" on the main menu, or Scroll Lock or
   Alt+K, on a USB keyboard or from a remote viewer; it needs no setting, and
   `keyboard =` in an older `acorn.ini` is ignored) draws the connected
@@ -1106,7 +1107,7 @@ ROMs and options. Switches take `on` or `off`.
 | `fan_on`, `fan_off` | 30 to 85 | 60, 50 | Degrees C; `fan_off` must be below `fan_on`. |
 | `fan_active` | `high`, `low` | `high` | Level that runs the fan. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
-| `host` | `zero2w`, `pi3`, `pi4`, `pi5` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
+| `host` | `zero2w`, `pi3`, `pi4`, `pi5`, `detected` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
 | `remote` | switch | on | VNC remote display. |
 | `remote_password` | 1 to 8 characters | none | VNC password; with none, anyone on the network can connect. |
 | `hostname` | name | `acorn` | mDNS name, as `<name>.local`. |

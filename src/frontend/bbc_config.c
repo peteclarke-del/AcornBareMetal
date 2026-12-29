@@ -974,6 +974,11 @@ static int global_setting(bbc_config_t *config, const char *key,
     }
     if (strcmp(key, "host") == 0)
     {
+        if (strcmp(value, "detected") == 0)
+        {
+            config->host = BBC_HOST_UNKNOWN;
+            return 0;
+        }
         return bbc_host_parse(value, &config->host);
     }
     if (strcmp(key, "fastfwd") == 0)

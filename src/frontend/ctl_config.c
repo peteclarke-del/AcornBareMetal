@@ -12,7 +12,7 @@ static const char *const k_global[] = {
     "machine",    "fps",       "picture",    "scanlines",   "statusbar",
     "tape",       "drive0",    "drive1",     "drive0_protect",
     "drive1_protect", "mmb",   "mmb_protect", "rom_folder", "autoboot",
-    "key_ghosting",
+    "key_ghosting", "host",
     NULL};
 
 static int equal(const char *a, const char *b)
@@ -227,7 +227,7 @@ static bbc_menu_action_t action_for(const char *name, int *drive)
         return BBC_MENU_FPS;
     if (equal(name, "key_ghosting"))
         return BBC_MENU_KEY_GHOSTING;
-    if (equal(name, "picture"))
+    if (equal(name, "picture") || equal(name, "host"))
         return BBC_MENU_PICTURE;
     if (equal(name, "scanlines"))
         return BBC_MENU_SCANLINES;

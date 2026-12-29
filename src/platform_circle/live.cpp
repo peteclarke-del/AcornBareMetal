@@ -3802,7 +3802,9 @@ static void menu_act(bbc_menu_action_t action)
         break;
     case BBC_MENU_PICTURE:
         s_config.picture = bbc_menu_config(&s_menu)->picture;
+        s_config.host = bbc_menu_config(&s_menu)->host;
         display_options();
+        overclock_options();
         log_notice(BBC_NOTICE_MENU, "live: picture size %s",
                  s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
                  : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
