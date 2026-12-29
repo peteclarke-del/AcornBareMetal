@@ -601,9 +601,9 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
 	$(WD1770_TEST_BIN)
 
-$(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/bbc/i8271.h Makefile
+$(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/bbc/i8271.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/bbc/i8271.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
 
 elkap5: $(ELK_AP5_TEST_BIN)
 	$(ELK_AP5_TEST_BIN)

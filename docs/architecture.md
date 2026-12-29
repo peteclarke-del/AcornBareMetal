@@ -454,8 +454,8 @@ are handled by MOS; the model does not interpret printer control languages.
 `src/emulator/shared/disc_track.c` holds a track as the controllers see it:
 the data bytes of one turn after clock removal, a flag byte for each (address
 mark, weak), and a scan of the sector headers and data fields with their CRC
-results. A bitcell or flux source fills the same structure. The WD1770 reads
-and writes through it.
+results. A bitcell or flux source fills the same structure. Both chips read
+and write through it.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head

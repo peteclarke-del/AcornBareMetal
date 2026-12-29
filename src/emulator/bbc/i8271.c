@@ -28,6 +28,9 @@
 #define MS_TIME 2000u
 #define SLOT_TIME (REV_TIME / I8271_SECTORS)
 
+/* Bytes of sync ahead of an FM address mark. */
+#define SYNC_LEAD 6u
+
 #define MAX_TRACK 83
 
 enum
@@ -148,49 +151,104 @@ static void finish(i8271_t *fdc, uint8_t code)
     fdc->due = I8271_IDLE;
 }
 
-/* Byte offset of the current sector, or -1 if the head is over a track the
- * image doesn't have or the sector number isn't on the track. */
-static long sector_offset(const i8271_t *fdc, int sector)
+/* The track under the head of the selected drive and side, loaded from the
+ * image when the head or side has changed since the last call. NULL if the
+ * image has no such track. */
+static disc_track_t *track_for(i8271_t *fdc)
 {
-    const i8271_drive_t *d = &fdc->drive[fdc->unit];
+    i8271_drive_t *d = &fdc->drive[fdc->unit];
 
-    if (d->head >= d->tracks || fdc->side >= d->sides || sector < 0 ||
-        sector >= I8271_SECTORS)
+    if (d->data == NULL || d->head >= d->tracks || fdc->side >= d->sides)
     {
-        return -1;
+        return NULL;
     }
-    return ((long)d->head * d->sides + fdc->side) * (long)I8271_TRACK_SIZE +
-           (long)sector * (long)I8271_SECTOR_SIZE;
-}
-
-static uint8_t image_get(const i8271_drive_t *d, long offset)
-{
-    return offset >= 0 && (size_t)offset < d->size ? d->data[offset] : 0u;
-}
-
-static void image_put(i8271_drive_t *d, long offset, uint8_t value)
-{
-    if (offset >= 0 && (size_t)offset < d->size)
+    if (fdc->trk_valid == 0 || fdc->trk_unit != fdc->unit ||
+        fdc->trk_cyl != d->head || fdc->trk_side != fdc->side)
     {
-        d->data[offset] = value;
-        d->dirty = 1;
+        fdc->trk_valid = 0;
+        if (disc_image_load(&d->img, d->head, fdc->side, &fdc->trk) != 0)
+        {
+            return NULL;
+        }
+        disc_track_scan(&fdc->trk);
+        fdc->trk_valid = 1;
+        fdc->trk_unit = fdc->unit;
+        fdc->trk_cyl = d->head;
+        fdc->trk_side = fdc->side;
     }
+    return &fdc->trk;
 }
 
-/* Time at which sector 'sector' next passes under the head. */
-static uint64_t sector_due(uint64_t now, int sector)
+/* The header of the wanted sector on the track, or -1. */
+static int find_header(i8271_t *fdc, int sector)
 {
-    uint64_t start = (uint64_t)sector * SLOT_TIME;
+    const disc_track_t *t = track_for(fdc);
+
+    for (int i = 0; t != NULL && i < t->nsec; i++)
+    {
+        const disc_idam_t *s = &t->sec[i];
+
+        if (s->id_crc_ok && s->c == fdc->track && s->r == sector)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The data field of the sector being served, or NULL. */
+static const disc_idam_t *served(i8271_t *fdc, disc_track_t **t)
+{
+    *t = track_for(fdc);
+    if (*t == NULL || fdc->sec_index >= (unsigned)(*t)->nsec ||
+        (*t)->sec[fdc->sec_index].dam_pos == 0u)
+    {
+        return NULL;
+    }
+    return &(*t)->sec[fdc->sec_index];
+}
+
+/* Time at which a header's sync next passes under the head. */
+static uint64_t header_due(const disc_track_t *t, uint64_t now, uint32_t mark)
+{
+    uint64_t start = (uint64_t)(mark - SYNC_LEAD) * REV_TIME / t->len;
     uint64_t pos = now % REV_TIME;
 
     return now + (start >= pos ? start - pos : REV_TIME - pos + start);
 }
 
+/* The next index pulse. */
+static uint64_t index_due(uint64_t now)
+{
+    uint64_t pos = now % REV_TIME;
+
+    return pos == 0u ? now : now + REV_TIME - pos;
+}
+
+/* Keep the sector just written: reseal its CRC and store the track. */
+static void commit_sector(i8271_t *fdc)
+{
+    i8271_drive_t *d = &fdc->drive[fdc->unit];
+    disc_track_t *t = track_for(fdc);
+
+    if (t == NULL)
+    {
+        return;
+    }
+    disc_track_seal_data(t, (int)fdc->sec_index);
+    d->img.writable = d->writable;
+    if (disc_image_store(&d->img, d->head, fdc->side, t) == 0)
+    {
+        d->dirty = 1;
+    }
+}
+
 static void begin_sector(i8271_t *fdc, uint64_t now)
 {
     int op = current_op(fdc);
+    int slot;
 
-    if (op == OP_READ_ID && sector_offset(fdc, 0) < 0)
+    if (op == OP_READ_ID && track_for(fdc) == NULL)
     {
         fdc->phase = PH_END;
         fdc->result = RES_NOT_FOUND;
@@ -200,19 +258,20 @@ static void begin_sector(i8271_t *fdc, uint64_t now)
     if (op == OP_READ_ID || op == OP_FORMAT)
     {
         fdc->phase = PH_SECTOR;
-        fdc->due = op == OP_FORMAT ? sector_due(now, 0) : now + SLOT_TIME / 8u;
+        fdc->due = op == OP_FORMAT ? index_due(now) : now + SLOT_TIME / 8u;
         return;
     }
-    if (fdc->track != fdc->drive[fdc->unit].head ||
-        sector_offset(fdc, fdc->sector) < 0)
+    slot = find_header(fdc, fdc->sector);
+    if (slot < 0)
     {
         fdc->phase = PH_END;
         fdc->result = RES_NOT_FOUND;
         fdc->due = now + 2u * REV_TIME;
         return;
     }
+    fdc->sec_index = (unsigned)slot;
     fdc->phase = PH_SECTOR;
-    fdc->due = sector_due(now, fdc->sector);
+    fdc->due = header_due(&fdc->trk, now, fdc->trk.sec[slot].id_pos);
 }
 
 static void start_disc_command(i8271_t *fdc, uint64_t now)
@@ -370,16 +429,14 @@ static void next_sector(i8271_t *fdc, uint64_t now)
 static void format_sector(i8271_t *fdc)
 {
     i8271_drive_t *d = &fdc->drive[fdc->unit];
-    long offset = sector_offset(fdc, fdc->format_id[2]);
-    unsigned i;
+    uint8_t *p = disc_image_sector_ptr(&d->img, d->head, fdc->side,
+                                       fdc->format_id[2]);
 
-    if (offset < 0)
+    if (p != NULL)
     {
-        return;
-    }
-    for (i = 0; i < I8271_SECTOR_SIZE; i++)
-    {
-        image_put(d, offset + (long)i, 0xE5u);
+        memset(p, 0xE5, I8271_SECTOR_SIZE);
+        d->dirty = 1;
+        fdc->trk_valid = 0;
     }
 }
 
@@ -387,7 +444,6 @@ static void format_sector(i8271_t *fdc)
 static void data_step(i8271_t *fdc, uint64_t now)
 {
     int op = current_op(fdc);
-    i8271_drive_t *d = &fdc->drive[fdc->unit];
 
     if ((fdc->status & ST_DATA) != 0u)
     {
@@ -402,6 +458,10 @@ static void data_step(i8271_t *fdc, uint64_t now)
             if (op == OP_FORMAT)
             {
                 format_sector(fdc);
+            }
+            else
+            {
+                commit_sector(fdc);
             }
             next_sector(fdc, now);
             return;
@@ -420,7 +480,7 @@ static void data_step(i8271_t *fdc, uint64_t now)
         static const uint8_t size_code = 1u;
         uint8_t id[4];
 
-        id[0] = (uint8_t)d->head;
+        id[0] = (uint8_t)fdc->drive[fdc->unit].head;
         id[1] = 0u;
         id[2] = (uint8_t)fdc->sector;
         id[3] = size_code;
@@ -428,9 +488,11 @@ static void data_step(i8271_t *fdc, uint64_t now)
     }
     else
     {
-        long offset = sector_offset(fdc, fdc->sector);
-        fdc->data = fdc->byte_index < I8271_SECTOR_SIZE
-                        ? image_get(d, offset + (long)fdc->byte_index)
+        disc_track_t *t;
+        const disc_idam_t *sec = served(fdc, &t);
+
+        fdc->data = sec != NULL && fdc->byte_index < sec->data_len
+                        ? t->bytes[sec->dam_pos + 1u + fdc->byte_index]
                         : 0u;
     }
     fdc->byte_index++;
@@ -576,12 +638,15 @@ void i8271_write(i8271_t *fdc, unsigned reg, uint8_t value, uint64_t now)
         {
             int op = current_op(fdc);
 
-            if (op == OP_WRITE && fdc->byte_index < I8271_SECTOR_SIZE)
+            if (op == OP_WRITE)
             {
-                image_put(&fdc->drive[fdc->unit],
-                          sector_offset(fdc, fdc->sector) +
-                              (long)fdc->byte_index,
-                          value);
+                disc_track_t *t;
+                const disc_idam_t *sec = served(fdc, &t);
+
+                if (sec != NULL && fdc->byte_index < sec->data_len)
+                {
+                    t->bytes[sec->dam_pos + 1u + fdc->byte_index] = value;
+                }
             }
             else if (op == OP_FORMAT)
             {
@@ -642,6 +707,9 @@ int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
     d->tracks = (int)((size + per_track - 1u) / per_track);
     d->writable = writable != 0;
     d->dirty = 0;
+    disc_image_sector_init(&d->img, data, size, DISC_FM, sides, d->tracks,
+                           I8271_SECTORS, (int)I8271_SECTOR_SIZE);
+    fdc->trk_valid = 0;
     return 0;
 }
 
@@ -653,5 +721,6 @@ void i8271_eject(i8271_t *fdc, int drive)
 
         memset(&fdc->drive[drive], 0, sizeof(fdc->drive[drive]));
         fdc->drive[drive].head = head;
+        fdc->trk_valid = 0;
     }
 }

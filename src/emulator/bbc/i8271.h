@@ -3,11 +3,14 @@
 
 /* Intel 8271 floppy disc controller of the Model B, run in non-DMA mode as
  * Acorn DFS uses it. Discs are sector images (.ssd, .dsd) of 10 sectors of
- * 256 bytes per track. The image buffers belong to the caller; writes land
- * in them and set the drive's dirty flag. Time is counted in 2 MHz cycles. */
+ * 256 bytes per track, turned into the track under the head (disc_image.h)
+ * and found by their ID fields. The image buffers belong to the caller;
+ * writes land in them and set the drive's dirty flag. Time is counted in 2 MHz cycles. */
 
 #include <stddef.h>
 #include <stdint.h>
+
+#include "disc_image.h"
 
 #define I8271_DRIVES 2
 #define I8271_SECTORS 10
@@ -24,6 +27,7 @@ typedef struct
     int writable;
     int dirty;
     int head;
+    disc_image_t img;
 } i8271_drive_t;
 
 typedef struct
@@ -58,6 +62,14 @@ typedef struct
     unsigned byte_index;
     int size_mismatch;
     uint8_t format_id[4];
+    unsigned sec_index; /* header of the sector being served */
+
+    /* The track under the head of the selected drive, decoded on demand. */
+    disc_track_t trk;
+    int trk_valid;
+    int trk_unit;
+    int trk_cyl;
+    int trk_side;
 
     /* Disc commands started since reset; read by the auto-boot logic. */
     uint32_t commands;
