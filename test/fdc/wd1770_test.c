@@ -624,6 +624,62 @@ static void test_protected_track(void)
     CHECK((st & 0x20) != 0 && f.sector == 2);
 }
 
+/* A changed disc is not turning for the change window, the track read from
+ * the old one is dropped, and a command running on it ends without writing
+ * anything to the new one. */
+static void test_media_change(void)
+{
+    static uint8_t a[DFS_SIZE], b[DFS_SIZE];
+    uint8_t buf[256];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(a, 1, 10);
+    fill(b, 1, 10);
+    b[5 * 10 * 256 + 256] ^= 0xFF;
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, a, sizeof a, 1, 10, 0, 1);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 5);
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && buf[0] == a[5 * 10 * 256 + 256]);
+    CHECK(f.trk_valid);
+
+    /* Swapped with no gap: the old track is gone, and nothing turns until
+     * the window has passed. */
+    wd1770_eject(&f, 0);
+    CHECK(!f.trk_valid);
+    wd1770_insert(&f, 0, b, sizeof b, 1, 10, 0, 1);
+    wd1770_write(&f, 2, 1, now);
+    wd1770_write(&f, 0, 0x80, now);
+    CHECK(transfer(&f, buf, NULL, &n, sizeof buf, 2) == -1);
+    st = transfer(&f, buf, NULL, &n, sizeof buf, 20);
+    CHECK(st == 0x80 && buf[0] == b[5 * 10 * 256 + 256]);
+
+    /* A write on its way when the disc goes is dropped, not stored on the
+     * next disc. */
+    wd1770_write(&f, 2, 1, now);
+    wd1770_write(&f, 0, 0xA8, now);
+    for (int i = 0; i < 100000 && !f.drq; i++)
+    {
+        now += 16;
+        wd1770_run(&f, now);
+    }
+    CHECK(f.drq);
+    wd1770_write(&f, 3, 0x55, now);
+    wd1770_eject(&f, 0);
+    CHECK(!f.drq && (f.status & 0x01) == 0 && (f.status & 0x10) != 0);
+    CHECK(!wd1770_take_dirty(&f, 0));
+    wd1770_insert(&f, 0, a, sizeof a, 1, 10, 0, 1);
+    now += DISC_CHANGE_TIME;
+    wd1770_run(&f, now);
+    CHECK(!wd1770_take_dirty(&f, 0));
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && buf[0] == a[5 * 10 * 256 + 256]);
+}
+
 int main(void)
 {
     test_spinup_and_seek();
@@ -640,6 +696,7 @@ int main(void)
     test_read_track_fm();
     test_status_bits();
     test_weak_byte();
+    test_media_change();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);

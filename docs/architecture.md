@@ -506,11 +506,14 @@ the first two sectors through `disc_image_head`, so it works on any image.
 
 Changing a disc (insert or eject, which the menu, the control port, autoboot
 and a write-protect change all go through) drops the controller's cached track
-for that drive, ends a command running on it with not ready, and holds the
-drive not ready for `DISC_CHANGE_TIME` (one second). DFS tells a swapped disc
-by the drive's ready line dropping, so a swap with no such gap leaves it
-serving its cached catalogue. A disc present when the machine starts is ready
-at once.
+for that drive, ends a command running on it with not ready (the 1770, which
+has no ready line, ends it with record not found and writes nothing to the new
+disc), and holds the drive not ready for `DISC_CHANGE_TIME` (one second). The
+8271 reports it in its drive status and fails a command with drive not ready;
+the 1770 gets no index pulses, so a command waits until the window has passed.
+DFS tells a swapped disc by the drive's ready line dropping, so a swap with no
+such gap leaves it serving its cached catalogue. A disc present when the
+machine starts is ready at once.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head

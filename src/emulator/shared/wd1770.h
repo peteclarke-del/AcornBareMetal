@@ -95,6 +95,11 @@ typedef struct
 
     /* Commands accepted since reset; read by the auto-boot logic. */
     uint32_t commands;
+
+    /* Time of the last call, and when each drive turns a disc again after
+     * the disc was changed. */
+    uint64_t last_now;
+    uint64_t ready_at[WD1770_DRIVES];
 } wd1770_t;
 
 /* wd1770_init clears everything, including the drives. wd1770_reset is the

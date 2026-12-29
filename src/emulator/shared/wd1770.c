@@ -104,10 +104,12 @@ static wd1770_drive_t *selected(wd1770_t *f)
     return f->unit >= 0 ? &f->drive[f->unit] : NULL;
 }
 
-/* Index pulses only come while a disc turns in the selected drive. */
+/* Index pulses only come while a disc turns in the selected drive, and not
+ * while a changed disc is being swapped. */
 static int spinning(const wd1770_t *f)
 {
-    return f->motor != 0 && f->unit >= 0 && f->drive[f->unit].data != NULL;
+    return f->motor != 0 && f->unit >= 0 && f->drive[f->unit].data != NULL &&
+           f->last_now >= f->ready_at[f->unit];
 }
 
 static uint64_t next_index(uint64_t now)
@@ -723,6 +725,7 @@ static void index_wait_event(wd1770_t *f, uint64_t now)
 
 void wd1770_run(wd1770_t *f, uint64_t now)
 {
+    f->last_now = now;
     while (f->due <= now)
     {
         uint64_t at = f->due;
@@ -976,7 +979,10 @@ void wd1770_reset(wd1770_t *f)
     uint8_t *spare[WD1770_DRIVES];
     size_t spare_cap[WD1770_DRIVES];
     int (*convert)(disc_image_t *img) = f->convert;
+    uint64_t last_now = f->last_now;
+    uint64_t ready_at[WD1770_DRIVES];
 
+    memcpy(ready_at, f->ready_at, sizeof(ready_at));
     memcpy(spare, f->spare, sizeof(spare));
     memcpy(spare_cap, f->spare_cap, sizeof(spare_cap));
     memcpy(drives, f->drive, sizeof(drives));
@@ -987,6 +993,8 @@ void wd1770_reset(wd1770_t *f)
     memcpy(f->spare, spare, sizeof(spare));
     memcpy(f->spare_cap, spare_cap, sizeof(spare_cap));
     f->convert = convert;
+    f->last_now = last_now;
+    memcpy(f->ready_at, ready_at, sizeof(ready_at));
     f->unit = unit;
     f->side = side;
     f->mfm = mfm;
@@ -1001,6 +1009,24 @@ void wd1770_init(wd1770_t *f)
     memset(f, 0, sizeof(*f));
     f->unit = -1;
     wd1770_reset(f);
+}
+
+/* The disc in a drive has gone or been replaced: the track read from the old
+ * one is dropped, a command using it ends without writing anything to the
+ * new disc, and the drive turns no disc until the swap is done. A machine
+ * that has not run yet starts ready. */
+static void media_changed(wd1770_t *f, int drive)
+{
+    if (f->trk_valid != 0 && f->trk_unit == drive)
+    {
+        f->trk_valid = 0;
+    }
+    if ((f->status & ST_BUSY) != 0u && f->unit == drive)
+    {
+        f->drq = 0;
+        finish(f, ST_RNF, f->last_now);
+    }
+    f->ready_at[drive] = f->last_now != 0u ? f->last_now + DISC_CHANGE_TIME : 0u;
 }
 
 int wd1770_insert_image(wd1770_t *f, int drive, const disc_image_t *img,
@@ -1029,7 +1055,7 @@ int wd1770_insert_image(wd1770_t *f, int drive, const disc_image_t *img,
     d->mfm = img->enc == DISC_MFM;
     d->writable = writable != 0 && img->writable != 0;
     d->dirty = 0;
-    f->trk_valid = 0;
+    media_changed(f, drive);
     return 0;
 }
 
@@ -1059,7 +1085,7 @@ void wd1770_eject(wd1770_t *f, int drive)
 
         memset(&f->drive[drive], 0, sizeof(f->drive[drive]));
         f->drive[drive].head = head;
-        f->trk_valid = 0;
+        media_changed(f, drive);
     }
 }
 
