@@ -55,7 +55,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/bbc_crtc.c \
-	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c \
+	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/bbc/bbc_amx.c \
 	src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/disc_cells.c src/emulator/shared/disc_hfe.c src/emulator/shared/disc_fsd.c src/emulator/shared/disc_open.c \
 	src/emulator/shared/sdcard.c \
 	src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c \
@@ -121,6 +121,7 @@ VIA_TEST_BIN := $(BUILD_DIR)/via-test
 BBC_CHIP_TEST_BIN := $(BUILD_DIR)/bbc-chip-test
 VIA6522_TEST_BIN := $(BUILD_DIR)/via6522-test
 ADC_TEST_BIN := $(BUILD_DIR)/adc-test
+AMX_TEST_BIN := $(BUILD_DIR)/amx-test
 TUBE_ULA_TEST_BIN := $(BUILD_DIR)/tube-ula-test
 TUBE_65C02_TEST_BIN := $(BUILD_DIR)/tube-65c02-test
 TUBE_Z80_TEST_BIN := $(BUILD_DIR)/tube-z80-test
@@ -198,14 +199,14 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
 	src/emulator/bbc/bbc_crtc.c \
-	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/disc_cells.c src/emulator/shared/disc_hfe.c src/emulator/shared/disc_fsd.c src/emulator/shared/disc_open.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c \
+	src/emulator/bbc/i8271.c src/emulator/bbc/bbc_adc.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/disc_cells.c src/emulator/shared/disc_hfe.c src/emulator/shared/disc_fsd.c src/emulator/shared/disc_open.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c src/emulator/bbc/bbc_amx.c \
 	src/emulator/shared/sdcard.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/mmc_volume.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_boot.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \
 	src/emulator/shared/tube_ula.c src/emulator/shared/tube_cpu.c $(EXPANSION_SRCS) src/emulator/shared/tube_run.c \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean
+.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx
 
 all: host
 
@@ -228,7 +229,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
@@ -826,6 +827,13 @@ adc: $(ADC_TEST_BIN)
 $(ADC_TEST_BIN): test/emulator/bbc/adc_test.c src/emulator/bbc/bbc_adc.c src/emulator/bbc/bbc_adc.h src/emulator/shared/joy.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/emulator/bbc -Isrc/emulator/shared $(CFLAGS) test/emulator/bbc/adc_test.c src/emulator/bbc/bbc_adc.c -o $@ $(LDFLAGS)
+
+amx: $(AMX_TEST_BIN)
+	$(AMX_TEST_BIN)
+
+$(AMX_TEST_BIN): test/emulator/bbc/amx_test.c src/emulator/bbc/bbc_amx.c src/emulator/bbc/bbc_amx.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/emulator/bbc $(CFLAGS) test/emulator/bbc/amx_test.c src/emulator/bbc/bbc_amx.c -o $@ $(LDFLAGS)
 
 tubeula: $(TUBE_ULA_TEST_BIN)
 	$(TUBE_ULA_TEST_BIN)
