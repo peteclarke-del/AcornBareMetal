@@ -50,12 +50,17 @@ void bbc_scale_xmap(uint16_t *map, unsigned out_w, unsigned src_w);
 unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
                           unsigned src_h);
 
+/* Whether scanlines can be drawn evenly at this size: every source scanline
+ * covers at least two output rows. When not, no row is dark. */
+int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
+
 /* Whether output row y (counted from the top of the picture) is one of the
- * dark rows between scanlines. The lower half of each source line's rows is
- * dark, so the bright part stays centred on the line. A frame taller than one
- * field (MODE 7) holds two rows for each scanline, and the second is the dark
- * one. A scanline with one row, or a stretched picture with fewer than two
- * rows per scanline, has none.
+ * dark rows between scanlines. Each source scanline (a frame taller than one
+ * field, MODE 7, holds two rows for each) owns the output rows it shows, and
+ * the last half of them, rounded down, are dark, so every scanline has the
+ * same number of dark rows give or take one row of stretch rounding and the
+ * bright part stays centred on the line. Dark rows have one brightness;
+ * nothing is blended.
  * The test is made per row, so nothing is built when scanlines are off. */
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h);

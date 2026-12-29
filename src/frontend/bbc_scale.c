@@ -65,22 +65,49 @@ unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
     return (unsigned)((uint64_t)y * src_h / plan->out_h);
 }
 
+/* Source scanlines in the frame, and source rows to each. A frame taller than
+ * one field holds two rows for each scanline. */
+static unsigned scan_rows(unsigned src_h)
+{
+    return src_h > BBC_VIDEO_MAX_HEIGHT / 2u ? 2u : 1u;
+}
+
+int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h)
+{
+    unsigned scan_h = src_h / scan_rows(src_h);
+
+    if (plan->out_h == 0u || scan_h == 0u) {
+        return 0;
+    }
+    if (plan->lines != 0u) {
+        return plan->lines * scan_rows(src_h) >= 2u;
+    }
+    return plan->out_h / scan_h >= 2u;
+}
+
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h)
 {
-    /* A frame taller than one field holds two rows for each scanline. */
-    unsigned per = src_h > BBC_VIDEO_MAX_HEIGHT / 2u ? 2u : 1u;
+    unsigned per = scan_rows(src_h);
     unsigned scan_h = src_h / per;
+    unsigned s;
+    unsigned end;
+    unsigned k;
 
+    if (!bbc_scale_scan_drawn(plan, src_h)) {
+        return 0;
+    }
     if (plan->lines != 0u) {
         unsigned n = plan->lines * per;
 
-        return n >= 2u && y % n >= n - n / 2u;
+        return y % n >= n - n / 2u;
     }
-    if (plan->out_h < 2u * scan_h) {
-        return 0;
-    }
-    return (uint64_t)y * scan_h % plan->out_h * 2u >= plan->out_h;
+    /* The scanline this row shows owns rows [start, end); its last k / 2 are
+     * dark. */
+    s = y * scan_h / plan->out_h;
+    end = ((s + 1u) * plan->out_h + scan_h - 1u) / scan_h;
+    k = end - (s * plan->out_h + scan_h - 1u) / scan_h;
+    return y >= end - k / 2u;
 }
 
 /* Light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. The masks keep
