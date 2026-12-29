@@ -39,6 +39,12 @@ Common to all four:
   keyboard has no F11, so Alt+M or holding BREAK for two seconds opens the
   menu.
 - Disc images are mounted from the SD card and written back after changes.
+  `.hfe` (versions 1 and 3) is read and written track by track; `.fsd` is
+  read only. Changing a disc leaves the drive not ready for a second and
+  reports the change to the next program that asks, as a real swap does.
+- BREAK resets the CPU and the peripherals but keeps RAM, shadow RAM and
+  sideways RAM, as the hardware does. The system VIA is left alone, so the
+  MOS sees a BREAK and not a power-on.
 - The F11 menu picks the machine, ROMs, RAM, drives, expansions and display
   options, and saves them to `config/acorn.ini`.
 - Key ghosting (three keys at the corners of a matrix rectangle make the
@@ -74,6 +80,8 @@ Common to all four:
   address, once the network is up (the remote display must be on). The note
   goes when a keyboard is plugged in. A remote display or control port with no
   password gets a notice too.
+- On the Electron the AP5 plugs into a cartridge slot, so it is offered only
+  once the Plus 1 is fitted, and the Plus 1 stays while the AP5 is on.
 - Inserting a disc or tape from the control port that fails raises a notice with
   the reason, and the failure is listed by `problems` until a later insert of
   that file works.
@@ -87,6 +95,15 @@ Common to all four:
 - Saving tapes to CSW or WAV.
 - The Model A, Master Compact and Atom.
 - Blank discs created from the menu, and named configurations.
+
+Known gaps:
+
+- The Master 512's DOS Plus does not boot.
+- AMX Design does not reach its first screen.
+- A second BREAK during the first seconds of a disc autoboot loses the
+  autoboot.
+- Scenarios that need a ROM or image the host does not have are not run; the
+  runner lists them.
 
 ## Quick start
 
@@ -129,6 +146,8 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
   take a directory, load and execute address from a `NAME.inf`, a name over 7
   characters or a title over 12 is refused, and a `!BOOT` file sets boot
   option 3 (`--boot` overrides).
+- MMC: the MMC card page under Storage browses the card for a `.MMB`
+  container to serve through the user port.
 - Tapes: the Cassette tape page under Storage inserts a UEF, CSW or WAV image from
   `software/tapes/`, rewinds or ejects it, or makes a blank UEF. `SAVE` and
   `*SPOOL` append to the inserted UEF.
@@ -159,7 +178,9 @@ the network is up. `ACORN.LOG` on the card records the link, the address and
 what the network did; it is the first place to look when a viewer cannot
 connect. [docs/network.md](docs/network.md) has the Wi-Fi setup and the steps
 to take when the network did not come up. The Master 128's clock is set by
-SNTP once the network is up (`ntp`, `ntp_server`, `timezone`).
+SNTP once the network is up (`ntp`, `ntp_server`, `timezone`). The clock holds
+local time: `timezone` is minutes east of UTC, or `uk` for GMT with British
+Summer Time. Switching `ntp` off and on again restarts the task.
 
 ## Developing for it
 
@@ -244,7 +265,7 @@ make test-qa         # Python tests for the runner and the card tools
 make tsan            # the threaded Tube and bus tests under ThreadSanitizer
 make warn            # the project's sources under the stricter warnings
 make asan            # the unit tests under ASan and UBSan
-make coverage        # line and branch coverage per source file
+make coverage        # line and branch coverage (88.8% of lines, 61.8% of branches)
 make fuzz            # a fixed-seed run of the parser fuzzer
 make pi-kernels      # kernels for the Pi 3B+, Pi 4 and Pi 5/500
 make qemu-menu       # drive the menu in the Pi image under QEMU
