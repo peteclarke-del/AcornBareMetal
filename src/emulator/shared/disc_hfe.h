@@ -13,7 +13,9 @@
  * track written back is plain cells padded with nops.
  *
  * The file buffer belongs to the caller; a written track is re-encoded into
- * the space the track already has, so the buffer never moves. */
+ * the space the track already has, so the buffer never moves. Loading and
+ * storing a track work in static buffers: one thread at a time may use
+ * them. */
 
 #include <stddef.h>
 #include <stdint.h>

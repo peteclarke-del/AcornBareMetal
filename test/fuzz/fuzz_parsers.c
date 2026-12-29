@@ -1,6 +1,7 @@
 /* Feeds random and mutated bytes to the parsers that read untrusted input:
  * the control line framing and the card commands behind it, the ini reader,
- * UEF tapes, gzip streams, the disc boot option and the ROM classifier. Run it built with ASan and UBSan (make fuzz). With
+ * UEF tapes, gzip streams, HFE and FSD disc images, the disc boot option and
+ * the ROM classifier. Run it built with ASan and UBSan (make fuzz). With
  * -DFUZZ_LIBFUZZER it is a libFuzzer target that exercises all of them on
  * each input. */
 
@@ -9,6 +10,8 @@
 #include "acorn_boot.h"
 #include "bbc_config.h"
 #include "bbc_romscan.h"
+#include "disc_hfe.h"
+#include "disc_open.h"
 #include "ctl_host_card.h"
 #include "ctl_proto.h"
 #include "inflate.h"
@@ -22,6 +25,7 @@
 #include <unistd.h>
 
 #define INPUT_MAX 4096
+#define HFE_BUF 65536u
 
 /* A scratch folder stands in for the card, so ls, put, mv and rm run too. */
 static char card_root[128] = "/tmp/acorn-fuzz-XXXXXX";
@@ -133,6 +137,60 @@ static void fuzz_catalogue(const uint8_t *data, size_t size)
     (void)acorn_boot_option(data, size, 1);
 }
 
+/* Open a track image, read every track and store each back. */
+static void disc_walk(uint8_t *file, size_t size)
+{
+    static disc_track_t t;
+    disc_image_t img;
+
+    if (disc_open_tracks(&img, file, size) != 0)
+        return;
+    for (int cyl = 0; cyl < img.tracks && cyl < 90; cyl++)
+        for (int side = 0; side < img.sides && side < 2; side++)
+            if (disc_image_load(&img, cyl, side, &t) == 0)
+                (void)disc_image_store(&img, cyl, side, &t);
+}
+
+/* base copied to dst, then the input over it from offset at. */
+static void overlay(uint8_t *dst, const uint8_t *base, size_t len,
+                    const uint8_t *data, size_t size, size_t at)
+{
+    memcpy(dst, base, len);
+    at %= len;
+    if (size > len - at)
+        size = len - at;
+    memcpy(dst + at, data, size);
+}
+
+/* The input is laid over a valid HFE file and a valid FSD file, near the start
+ * so that the header, track table and first track are mutated, and is tried as
+ * a file of its own. */
+static void fuzz_disc(const uint8_t *data, size_t size)
+{
+    static uint8_t hfe[HFE_BUF];
+    static uint8_t copy[HFE_BUF];
+    static size_t hfe_len;
+    static const uint8_t fsd[8 + 2 + 1 + 3 + 6 + 128] = {
+        'F', 'S', 'D', 0, 0, 0, 0, 0, 't', 0, 0,
+        0, 1, 0xFF, 0, 0, 0, 0, 0, 0};
+    uint8_t fsd_copy[sizeof fsd];
+
+    if (size > HFE_BUF)
+        size = HFE_BUF;
+    if (hfe_len == 0)
+        hfe_len = disc_hfe_create(hfe, sizeof hfe, 2, 2, DISC_MFM);
+    if (size == 0)
+        return;
+    overlay(copy, hfe, hfe_len, data, size, 4u * data[0]);
+    disc_walk(copy, hfe_len);
+
+    overlay(fsd_copy, fsd, sizeof fsd, data, size, data[0]);
+    disc_walk(fsd_copy, sizeof fsd);
+
+    memcpy(copy, data, size);
+    disc_walk(copy, size);
+}
+
 static void fuzz_all(const uint8_t *data, size_t size)
 {
     fuzz_lines(data, size);
@@ -140,6 +198,7 @@ static void fuzz_all(const uint8_t *data, size_t size)
     fuzz_ini(data, size);
     fuzz_uef(data, size);
     fuzz_gzip(data, size);
+    fuzz_disc(data, size);
     fuzz_catalogue(data, size);
 }
 
