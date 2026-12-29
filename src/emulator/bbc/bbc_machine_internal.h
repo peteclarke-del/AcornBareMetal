@@ -228,9 +228,8 @@ struct bbc_machine
     int lynne_row;
     int lynne_col;
 
-    /* The controllers sit by cycles, which the run loop tests every cycle:
-     * their state is large, and farther off the compiler adds to the address
-     * on each use. */
+    /* The controllers sit by cycles, which the run loop tests every cycle;
+     * their state is large, so it must not push other hot fields away. */
     i8271_t fdc;
     wd1770_t wdc;
 
@@ -256,10 +255,19 @@ struct bbc_machine
     int msd_bank;                            /* its RAM bank, plus 1 */
 };
 
-/* The per-cycle controller tests must stay within one load window of cycles. */
+/* The run loop reads the VIAs, the CPU, cycles and the controllers every
+ * cycle. If they spread over more than a few tens of KB the compiler spends
+ * a register and spills the bus address, costing about 1.5% per field. */
+_Static_assert(offsetof(bbc_machine_t, wdc) + offsetof(wd1770_t, due) -
+                       offsetof(bbc_machine_t, sysvia) < 65536u,
+               "the per-cycle fields are spread too far apart");
 _Static_assert(offsetof(bbc_machine_t, wdc) + offsetof(wd1770_t, due) -
                        offsetof(bbc_machine_t, cycles) < 32768u,
-               "fdc and wdc are too far from cycles");
+               "wdc is too far from cycles");
+_Static_assert(offsetof(bbc_machine_t, keyq_ev) > offsetof(bbc_machine_t, dbg) &&
+                       offsetof(bbc_machine_t, sound) >
+                               offsetof(bbc_machine_t, dbg),
+               "the key queue and sound state belong after the hot fields");
 
 /* bbc_rtc.c */
 uint8_t bbc_rtc_read(bbc_machine_t *m);
