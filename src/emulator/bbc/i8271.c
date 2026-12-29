@@ -11,6 +11,7 @@
 /* Result codes. */
 #define RES_OK 0x00u
 #define RES_CRC 0x0Eu
+#define RES_DELETED 0x20u
 #define RES_NOT_READY 0x10u
 #define RES_PROTECTED 0x12u
 #define RES_NOT_FOUND 0x18u
@@ -217,6 +218,15 @@ static uint64_t header_due(const disc_track_t *t, uint64_t now, uint32_t mark)
     return now + (start >= pos ? start - pos : REV_TIME - pos + start);
 }
 
+/* Read ID starts at the first header after the index pulse; -1 if the
+ * track has none. */
+static int first_header(i8271_t *fdc)
+{
+    const disc_track_t *t = track_for(fdc);
+
+    return t != NULL && t->nsec > 0 ? 0 : -1;
+}
+
 /* The next index pulse. */
 static uint64_t index_due(uint64_t now)
 {
@@ -248,20 +258,20 @@ static void begin_sector(i8271_t *fdc, uint64_t now)
     int op = current_op(fdc);
     int slot;
 
-    if (op == OP_READ_ID && track_for(fdc) == NULL)
+    if (op == OP_READ_ID)
     {
-        fdc->phase = PH_END;
-        fdc->result = RES_NOT_FOUND;
-        fdc->due = now + 2u * REV_TIME;
-        return;
+        slot = first_header(fdc);
     }
-    if (op == OP_READ_ID || op == OP_FORMAT)
+    else if (op == OP_FORMAT)
     {
         fdc->phase = PH_SECTOR;
-        fdc->due = op == OP_FORMAT ? index_due(now) : now + SLOT_TIME / 8u;
+        fdc->due = index_due(now);
         return;
     }
-    slot = find_header(fdc, fdc->sector);
+    else
+    {
+        slot = find_header(fdc, fdc->sector);
+    }
     if (slot < 0)
     {
         fdc->phase = PH_END;
@@ -270,6 +280,15 @@ static void begin_sector(i8271_t *fdc, uint64_t now)
         return;
     }
     fdc->sec_index = (unsigned)slot;
+    fdc->sec_result = RES_OK;
+    if (op == OP_READ)
+    {
+        const disc_idam_t *s = &fdc->trk.sec[slot];
+
+        fdc->sec_result = !s->data_crc_ok ? RES_CRC
+                          : s->deleted    ? RES_DELETED
+                                          : RES_OK;
+    }
     fdc->phase = PH_SECTOR;
     fdc->due = header_due(&fdc->trk, now, fdc->trk.sec[slot].id_pos);
 }
@@ -286,6 +305,7 @@ static void start_disc_command(i8271_t *fdc, uint64_t now)
     uint64_t delay;
 
     fdc->commands++;
+    fdc->sec_result = RES_OK;
     fdc->special[SR_OUTPUT] =
         (uint8_t)((fdc->special[SR_OUTPUT] & 0x3Fu) | (select << 6));
     fdc->unit = select == 2u ? 1 : 0;
@@ -406,21 +426,29 @@ static void next_sector(i8271_t *fdc, uint64_t now)
     fdc->sectors_left--;
     fdc->sector++;
     fdc->byte_index = 0;
-    if (fdc->sectors_left <= 0)
+    if (fdc->sectors_left <= 0 || fdc->sec_result != RES_OK)
     {
         fdc->phase = PH_END;
-        fdc->result = fdc->size_mismatch ? RES_CRC : RES_OK;
+        fdc->result = fdc->sec_result != RES_OK ? fdc->sec_result
+                      : fdc->size_mismatch      ? RES_CRC
+                                                : RES_OK;
         fdc->due = now + 2u * BYTE_TIME;
         return;
     }
-    if (op == OP_READ_ID || op == OP_FORMAT)
+    if (op == OP_READ_ID)
     {
-        fdc->due = now + (op == OP_FORMAT ? SLOT_TIME - 4u * BYTE_TIME
-                                          : SLOT_TIME);
-        if (op == OP_READ_ID)
-        {
-            fdc->sector %= I8271_SECTORS;
-        }
+        const disc_track_t *t = track_for(fdc);
+
+        fdc->sec_index = (fdc->sec_index + 1u) %
+                         (t != NULL && t->nsec > 0 ? (unsigned)t->nsec : 1u);
+        fdc->due = t != NULL
+                       ? header_due(t, now, t->sec[fdc->sec_index].id_pos)
+                       : now + SLOT_TIME;
+        return;
+    }
+    if (op == OP_FORMAT)
+    {
+        fdc->due = now + SLOT_TIME - 4u * BYTE_TIME;
         return;
     }
     begin_sector(fdc, now);
@@ -477,14 +505,15 @@ static void data_step(i8271_t *fdc, uint64_t now)
     }
     if (op == OP_READ_ID)
     {
-        static const uint8_t size_code = 1u;
-        uint8_t id[4];
+        const disc_track_t *t = track_for(fdc);
 
-        id[0] = (uint8_t)fdc->drive[fdc->unit].head;
-        id[1] = 0u;
-        id[2] = (uint8_t)fdc->sector;
-        id[3] = size_code;
-        fdc->data = id[fdc->byte_index];
+        if (t != NULL && fdc->sec_index < (unsigned)t->nsec)
+        {
+            const disc_idam_t *h = &t->sec[fdc->sec_index];
+
+            fdc->data = t->bytes[h->id_pos + 1u + fdc->byte_index];
+            fdc->sec_result = h->id_crc_ok ? RES_OK : RES_CRC;
+        }
     }
     else
     {
@@ -688,29 +717,44 @@ void i8271_init(i8271_t *fdc)
     i8271_reset(fdc);
 }
 
-int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
-                 int sides, int writable)
+int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,
+                       int writable)
 {
     i8271_drive_t *d;
-    size_t per_track;
 
-    if (drive < 0 || drive >= I8271_DRIVES || (sides != 1 && sides != 2) ||
-        data == NULL)
+    if (drive < 0 || drive >= I8271_DRIVES || img == NULL ||
+        img->data == NULL || (img->sides != 1 && img->sides != 2) ||
+        img->enc != DISC_FM)
     {
         return -1;
     }
     d = &fdc->drive[drive];
-    per_track = (size_t)sides * I8271_TRACK_SIZE;
-    d->data = data;
-    d->size = size;
-    d->sides = sides;
-    d->tracks = (int)((size + per_track - 1u) / per_track);
+    d->img = *img;
+    d->data = img->data;
+    d->size = img->size;
+    d->sides = img->sides;
+    d->tracks = img->tracks;
     d->writable = writable != 0;
     d->dirty = 0;
-    disc_image_sector_init(&d->img, data, size, DISC_FM, sides, d->tracks,
-                           I8271_SECTORS, (int)I8271_SECTOR_SIZE);
     fdc->trk_valid = 0;
     return 0;
+}
+
+int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
+                 int sides, int writable)
+{
+    disc_image_t img;
+    size_t per_track;
+
+    if ((sides != 1 && sides != 2) || data == NULL)
+    {
+        return -1;
+    }
+    per_track = (size_t)sides * I8271_TRACK_SIZE;
+    disc_image_sector_init(&img, data, size, DISC_FM, sides,
+                           (int)((size + per_track - 1u) / per_track),
+                           I8271_SECTORS, (int)I8271_SECTOR_SIZE);
+    return i8271_insert_image(fdc, drive, &img, writable);
 }
 
 void i8271_eject(i8271_t *fdc, int drive)

@@ -147,22 +147,19 @@ static disc_track_t *track_for(wd1770_t *f)
     return &f->trk;
 }
 
-/* Whether a header answers the search the current phase is making. Headers
- * with a bad CRC are never found. */
+/* Whether a header answers the search the current phase is making. Only
+ * Read Address takes a header with a bad CRC. */
 static int header_wanted(const wd1770_t *f, const disc_idam_t *s)
 {
-    if (!s->id_crc_ok)
-    {
-        return 0;
-    }
     switch (f->phase)
     {
     case PH_ADDRESS:
         return 1;
     case PH_VERIFY:
-        return s->c == f->track;
+        return s->c == f->track && s->id_crc_ok;
     default:
-        return s->c == f->track && s->r == f->sector;
+        return s->c == f->track && s->r == f->sector && s->id_crc_ok &&
+               s->dam_pos != 0u;
     }
 }
 
@@ -190,6 +187,11 @@ static int next_header(wd1770_t *f, uint64_t now, uint64_t *when)
 
         if (!header_wanted(f, &t->sec[i]))
         {
+            if (f->phase == PH_SEARCH && !t->sec[i].id_crc_ok &&
+                t->sec[i].c == f->track && t->sec[i].r == f->sector)
+            {
+                f->crc_seen = 1;
+            }
             continue;
         }
         at = header_due(t, now, t->sec[i].id_pos);
@@ -234,6 +236,7 @@ static void search(wd1770_t *f, uint64_t now)
 static void begin_search(wd1770_t *f, int phase, uint64_t now)
 {
     f->phase = phase;
+    f->crc_seen = 0;
     f->steps_left = SEARCH_PULSES;
     search(f, now);
 }
@@ -404,6 +407,7 @@ static void header_event(wd1770_t *f, uint64_t now)
     {
         memcpy(f->id, t->bytes + h->id_pos + 1u, sizeof(f->id));
         f->sector = f->id[0];
+        f->end_bits = h->id_crc_ok ? 0u : ST_CRC;
         f->phase = PH_READ;
         f->byte_index = 0;
         f->byte_count = 6;
@@ -412,8 +416,11 @@ static void header_event(wd1770_t *f, uint64_t now)
     }
     f->byte_index = 0;
     f->byte_count = 128u << (h->n & 7u);
+    f->end_bits = (uint8_t)((h->deleted ? ST_SPUN : 0u) |
+                            (h->data_crc_ok ? 0u : ST_CRC));
     if (kind(f->command) == CMD_WRITE)
     {
+        f->end_bits = 0u;
         f->phase = PH_WRITE;
         f->drq = 1;
         f->due = now + (f->mfm != 0 ? 22u : 11u) * bt;
@@ -425,13 +432,14 @@ static void header_event(wd1770_t *f, uint64_t now)
 
 static void sector_done(wd1770_t *f, uint64_t now)
 {
-    if ((f->command & 0x10u) != 0u && kind(f->command) != CMD_ADDRESS)
+    if ((f->command & 0x10u) != 0u && kind(f->command) != CMD_ADDRESS &&
+        f->end_bits == 0u)
     {
         f->sector++;
         begin_search(f, PH_SEARCH, now);
         return;
     }
-    finish(f, 0u, now);
+    finish(f, f->end_bits, now);
 }
 
 static void read_event(wd1770_t *f, uint64_t now)
@@ -494,6 +502,14 @@ static void commit_sector(wd1770_t *f)
     if (t == NULL || d == NULL)
     {
         return;
+    }
+    if (kind(f->command) == CMD_WRITE && f->sec_index < (unsigned)t->nsec &&
+        t->sec[f->sec_index].dam_pos != 0u)
+    {
+        disc_idam_t *h = &t->sec[f->sec_index];
+
+        h->deleted = (f->command & 0x01u) != 0u;
+        t->bytes[h->dam_pos] = h->deleted ? DISC_DDAM : DISC_DAM;
     }
     disc_track_seal_data(t, (int)f->sec_index);
     d->img.writable = d->writable;
@@ -683,7 +699,8 @@ void wd1770_run(wd1770_t *f, uint64_t now)
             {
                 if (spinning(f) && --f->steps_left == 0)
                 {
-                    finish(f, ST_RNF, at);
+                    finish(f, (uint8_t)(ST_RNF | (f->crc_seen ? ST_CRC : 0u)),
+                           at);
                     break;
                 }
                 search(f, at);
@@ -917,31 +934,46 @@ void wd1770_init(wd1770_t *f)
     wd1770_reset(f);
 }
 
-int wd1770_insert(wd1770_t *f, int drive, uint8_t *data, size_t size,
-                  int sides, int sectors, int mfm, int writable)
+int wd1770_insert_image(wd1770_t *f, int drive, const disc_image_t *img,
+                        int writable)
 {
     wd1770_drive_t *d;
-    size_t per_track;
 
-    if (drive < 0 || drive >= WD1770_DRIVES || (sides != 1 && sides != 2) ||
-        sectors < 1 || sectors > 18 || data == NULL)
+    if (drive < 0 || drive >= WD1770_DRIVES || img == NULL ||
+        img->data == NULL || (img->sides != 1 && img->sides != 2))
     {
         return -1;
     }
     d = &f->drive[drive];
-    per_track = (size_t)sides * (size_t)sectors * WD1770_SECTOR_SIZE;
-    d->data = data;
-    d->size = size;
-    d->sides = sides;
-    d->sectors = sectors;
-    d->mfm = mfm != 0;
-    d->tracks = (int)((size + per_track - 1u) / per_track);
+    d->img = *img;
+    d->data = img->data;
+    d->size = img->size;
+    d->sides = img->sides;
+    d->tracks = img->tracks;
+    d->sectors = img->sectors;
+    d->mfm = img->enc == DISC_MFM;
     d->writable = writable != 0;
     d->dirty = 0;
-    disc_image_sector_init(&d->img, data, size, d->mfm, sides, d->tracks,
-                           sectors, (int)WD1770_SECTOR_SIZE);
     f->trk_valid = 0;
     return 0;
+}
+
+int wd1770_insert(wd1770_t *f, int drive, uint8_t *data, size_t size,
+                  int sides, int sectors, int mfm, int writable)
+{
+    disc_image_t img;
+    size_t per_track;
+
+    if ((sides != 1 && sides != 2) || sectors < 1 || sectors > 18 ||
+        data == NULL)
+    {
+        return -1;
+    }
+    per_track = (size_t)sides * (size_t)sectors * WD1770_SECTOR_SIZE;
+    disc_image_sector_init(&img, data, size, mfm != 0 ? DISC_MFM : DISC_FM,
+                           sides, (int)((size + per_track - 1u) / per_track),
+                           sectors, (int)WD1770_SECTOR_SIZE);
+    return wd1770_insert_image(f, drive, &img, writable);
 }
 
 void wd1770_eject(wd1770_t *f, int drive)

@@ -601,7 +601,7 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
 	$(WD1770_TEST_BIN)
 
-$(FDC_TEST_BIN): test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/bbc/i8271.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
+$(FDC_TEST_BIN): test/fdc/i8271_test.c test/fdc/track_build.h src/emulator/bbc/i8271.c src/emulator/bbc/i8271.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
 
@@ -980,7 +980,7 @@ $(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emul
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emulator/shared/audio_ring.c -o $@ $(LDFLAGS) -lm
 
-$(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
+$(WD1770_TEST_BIN): test/fdc/wd1770_test.c test/fdc/track_build.h src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
 

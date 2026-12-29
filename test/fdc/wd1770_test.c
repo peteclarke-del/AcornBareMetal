@@ -1,5 +1,7 @@
 #include "wd1770.h"
 
+#include "track_build.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -359,6 +361,58 @@ static void test_insert_layout_and_dirty(void)
     CHECK(wd1770_insert_layout(&f, 1, img, sizeof img, 1, 0, 0) == 0);
 }
 
+static void test_protected_track(void)
+{
+    static mem_disc_t m;
+    uint8_t buf[256];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    mem_disc_odd(&m);
+    wd1770_init(&f);
+    CHECK(wd1770_insert_image(&f, 0, &m.img, 1) == 0);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 5);
+
+    wd1770_write(&f, 2, 2, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0x20 && n == 256 && buf[0] == 0xA5);
+
+    wd1770_write(&f, 2, 3, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0x08 && n == 256);
+
+    wd1770_write(&f, 2, 4, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0x18 && n == 0);
+
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0 && n == 256 && (buf[0] == 0xA5 || buf[0] == 0x5A));
+
+    /* Read Address walks the headers as they pass, the bad one included. */
+    int seen[5] = {0};
+    int bad = 0;
+
+    for (int i = 0; i < 12; i++)
+    {
+        uint8_t id[6];
+
+        st = command(&f, 0xC0, id, NULL, &n, sizeof id);
+        CHECK(n == 6 && id[0] == 5 && id[2] >= 1 && id[2] <= 4);
+        seen[id[2]]++;
+        bad += (st & 0x08) != 0;
+        CHECK(((st & 0x08) != 0) == (id[2] == 4));
+    }
+    CHECK(seen[1] > 0 && seen[2] > 0 && seen[3] > 0 && seen[4] > 0 && bad > 0);
+
+    /* A multi-sector read stops at the deleted sector. */
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x90, NULL, NULL, &n, 0);
+    CHECK((st & 0x20) != 0 && f.sector == 2);
+}
+
 int main(void)
 {
     test_spinup_and_seek();
@@ -369,6 +423,7 @@ int main(void)
     test_deselect_mid_search();
     test_no_disc();
     test_insert_layout_and_dirty();
+    test_protected_track();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);

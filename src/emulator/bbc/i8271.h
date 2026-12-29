@@ -63,6 +63,7 @@ typedef struct
     int size_mismatch;
     uint8_t format_id[4];
     unsigned sec_index; /* header of the sector being served */
+    uint8_t sec_result; /* result the sector in progress ends the command with */
 
     /* The track under the head of the selected drive, decoded on demand. */
     disc_track_t trk;
@@ -100,6 +101,9 @@ static inline int i8271_irq(const i8271_t *fdc)
  * inserting it writable. Returns 0, or -1 for a bad drive or side count. */
 int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
                  int sides, int writable);
+/* Insert any FM disc image: a sector image, or tracks from its hooks. */
+int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,
+                       int writable);
 void i8271_eject(i8271_t *fdc, int drive);
 
 #endif

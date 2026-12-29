@@ -9,6 +9,7 @@
 #include "disc_track.h"
 
 #define DISC_SECTOR 0
+#define DISC_CUSTOM 1 /* tracks supplied by the load and store hooks */
 
 /* disc_image_store: the track cannot be kept in this image. */
 #define DISC_SHAPE (-2)
@@ -16,7 +17,7 @@
 typedef struct disc_image
 {
     int format;
-    uint8_t *data; /* caller owned */
+    uint8_t *data; /* caller owned, never NULL for a disc in a drive */
     size_t size;
     int enc;
     int sides;
@@ -25,6 +26,15 @@ typedef struct disc_image
     int sector_size;
     int writable;
     int dirty;
+
+    /* Track formats: decode the track at cyl and side into t (0, or -1 if
+     * there is none), and keep t as that track (0, DISC_SHAPE or -1). A
+     * NULL store makes the disc read only. */
+    int (*load)(const struct disc_image *img, int cyl, int side,
+                disc_track_t *t);
+    int (*store)(struct disc_image *img, int cyl, int side,
+                 const disc_track_t *t);
+    void *priv;
 } disc_image_t;
 
 /* A sector image: sectors of sector_size bytes numbered from 0, tracks

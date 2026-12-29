@@ -71,6 +71,8 @@ typedef struct
     unsigned byte_count;
     uint8_t id[6];
     unsigned sec_index; /* header of the track under the head being served */
+    uint8_t end_bits;   /* status the sector in progress ends with */
+    int crc_seen;       /* a header with a bad CRC matched the search */
 
     /* The track under the head of the selected drive, decoded on demand. */
     disc_track_t trk;
@@ -114,6 +116,9 @@ static inline int wd1770_nmi(const wd1770_t *fdc)
  * drops writes there. Returns 0, or -1 for a bad drive or geometry. */
 int wd1770_insert(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
                   int sides, int sectors, int mfm, int writable);
+/* Insert any disc image: a sector image, or tracks from its hooks. */
+int wd1770_insert_image(wd1770_t *fdc, int drive, const disc_image_t *img,
+                        int writable);
 void wd1770_eject(wd1770_t *fdc, int drive);
 
 /* wd1770_insert with the two Acorn formats: DFS (10 sectors a track, FM) or

@@ -457,6 +457,13 @@ mark, weak), and a scan of the sector headers and data fields with their CRC
 results. A bitcell or flux source fills the same structure. Both chips read
 and write through it.
 
+Both chips find a sector by its recorded header, not by position: a header
+with a bad CRC is never matched (the WD1770 reports CRC with record not found,
+and Read Address returns it with CRC set), the same ID twice is served in
+the order the copies pass, a deleted data mark ends a read with the data, and
+a bad data CRC ends it with the CRC error. The 8271 Read ID returns the real
+headers from the first after the index.
+
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
 arrives, with sector n starting n slots of a turn along. A track written back

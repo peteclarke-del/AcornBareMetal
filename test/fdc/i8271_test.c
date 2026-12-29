@@ -1,5 +1,7 @@
 #include "i8271.h"
 
+#include "track_build.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -269,6 +271,44 @@ static void test_seek_and_status(void)
     CHECK(i8271_read(&f, 1, now) == 0x20);
 }
 
+static void test_protected_track(void)
+{
+    static mem_disc_t m;
+    uint8_t buf[1024];
+    size_t n = 0;
+    i8271_t f;
+
+    mem_disc_odd(&m);
+    i8271_init(&f);
+    CHECK(i8271_insert_image(&f, 0, &m.img, 1) == 0);
+    specify(&f);
+
+    /* A deleted sector ends the command with its data and result 0x20. */
+    const uint8_t one[3] = {5, 2, 0x21};
+    command(&f, 0x53, one, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x20 && n == 256 && buf[0] == 0xA5);
+
+    const uint8_t crc[3] = {5, 3, 0x21};
+    command(&f, 0x53, crc, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x0E && n == 256);
+
+    /* A header with a bad CRC is never found. */
+    const uint8_t bad[3] = {5, 4, 0x21};
+    command(&f, 0x53, bad, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x18);
+
+    const uint8_t run[3] = {5, 1, 0x24};
+    command(&f, 0x53, run, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x20 && n == 512);
+
+    /* Read ID returns the headers as recorded and stops at a bad one. */
+    const uint8_t ids[3] = {5, 0, 4};
+    command(&f, 0x5B, ids, 3);
+    CHECK(transfer(&f, buf, NULL, &n) == 0x0E && n == 16);
+    CHECK(buf[0] == 5 && buf[2] == 1 && buf[6] == 2 && buf[10] == 3 &&
+          buf[14] == 4 && buf[15] == 1);
+}
+
 int main(void)
 {
     test_seek_and_status();
@@ -276,6 +316,7 @@ int main(void)
     test_write_and_seek();
     test_side_and_ids();
     test_short_image();
+    test_protected_track();
     if (failures == 0)
         printf("i8271: all tests passed\n");
     return failures == 0 ? 0 : 1;

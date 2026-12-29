@@ -51,6 +51,10 @@ int disc_image_load(const disc_image_t *img, int cyl, int side,
 {
     size_t base = track_offset(img, cyl, side);
 
+    if (img->format != DISC_SECTOR)
+    {
+        return img->load != NULL ? img->load(img, cyl, side, t) : -1;
+    }
     if (!in_range(img, cyl, side) || img->sectors <= 0)
     {
         return -1;
@@ -86,6 +90,12 @@ int disc_image_store(disc_image_t *img, int cyl, int side,
     int n = size_code(img->sector_size);
     uint8_t seen[DISC_MAX_SECTORS] = {0};
 
+    if (img->format != DISC_SECTOR)
+    {
+        return img->store != NULL && img->writable
+                   ? img->store(img, cyl, side, t)
+                   : -1;
+    }
     if (!in_range(img, cyl, side) || !img->writable)
     {
         return -1;
