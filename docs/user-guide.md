@@ -738,7 +738,7 @@ count it reports, with its left, middle and right buttons. The control port's
 
 #### Using the AMX mouse ROM
 
-Fit the AMX Mouse Support ROM (v3.31 or v2.1) in a free sideways slot on the
+Fit the AMX Mouse Support ROM (v3.31) in a free sideways slot on the
 ROMs page, and set the user port to `amx_mouse`. The ROM reserves its
 workspace only after a BREAK, so type:
 
@@ -766,14 +766,18 @@ count in graphics coordinates (0 to 1279 across, 0 to 1023 up), which
 holds the buttons in bits 7 (right), 6 (middle) and 5 (left), each clear while
 its button is down. `*BUTTONS OFF` stops the buttons typing keys.
 
-AMX Pagemaker, Stop Press and Design come as ROMs in the same way: fit the
-mouse ROM, the application's support ROM and the application.
+AMX Pagemaker and Stop Press come as ROMs in the same way: fit the mouse ROM,
+the application's support ROM and the application. With them fitted the
+start-up banner lists the ROM and the pointer draws; the application itself
+loads from its disc. AMX Design does not reach its first screen yet.
 
 With a mouse fitted the machine runs each field in slices of 500 cycles, so
 the mouse can take a step in every slice: about 2000 counts a second on each
 axis, and the driver in the mouse ROM or program sets the pace below that.
-On the host the slicing costs under 5 per cent of the emulation time, within
-the noise of the measurement.
+The slicing costs about 2.6 per cent of a field, measured at the MODE 7
+prompt. A board that cannot hold that beside the picture options and other
+add-ons greys the row on the Expansions page ("board too slow"), and a saved
+`user_port = amx_mouse` there is left out with a note.
 
 ### 1 MHz bus
 

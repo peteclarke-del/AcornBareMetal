@@ -32,7 +32,7 @@ static bbc_addon_fit_t fit(bbc_host_family_t f, bbc_model_t model,
 
 static void test_catalogue(void)
 {
-    CHECK(bbc_addon_count() == 11);
+    CHECK(bbc_addon_count() == 12);
     CHECK(bbc_addon_find("tube.arm2") != NULL);
     CHECK(bbc_addon_find("tube.nothing") == NULL);
     for (int i = 0; i < bbc_addon_count(); i++) {
@@ -141,6 +141,30 @@ static void test_boards(void)
         s.render_core = 0;
         CHECK(bbc_addon_fits(&h, &s, bbc_addon_find("bus.beebsid"), &core) ==
               BBC_ADDON_NO_CORE);
+    }
+    /* The mouse slices the machine's own field, so a spare core does not
+     * take it, and the Electron has no user port for it. */
+    {
+        bbc_host_t h;
+        bbc_addon_set_t s;
+
+        bbc_host_make(&h, BBC_HOST_PI3, 0);
+        memset(&s, 0, sizeof s);
+        s.model = BBC_MODEL_MASTER128;
+        s.ram_mb = 512;
+        s.own_core = 1;
+        s.render_core = 1;
+        CHECK(bbc_addon_fits(&h, &s, bbc_addon_find("port.amx"), &core) ==
+              BBC_ADDON_FITS);
+        CHECK(core == 0);
+        s.core0_extra_k = 2500;
+        CHECK(bbc_addon_fits(&h, &s, bbc_addon_find("port.amx"), &core) ==
+              BBC_ADDON_NO_CORE);
+        s.model = BBC_MODEL_ELECTRON;
+        s.ap5 = 1;
+        s.core0_extra_k = 0;
+        CHECK(bbc_addon_fits(&h, &s, bbc_addon_find("port.amx"), &core) ==
+              BBC_ADDON_NOT_FOR_MODEL);
     }
     /* ARM2 and the 8 MHz 65C02 are not offered on the Pi 3 family. */
     CHECK(fit(BBC_HOST_PI3, BBC_MODEL_MASTER128, "tube.arm2", 1, &core) ==

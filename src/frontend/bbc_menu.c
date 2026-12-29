@@ -3048,8 +3048,8 @@ static int tube_core_rows(const bbc_menu_t *menu)
 static const unsigned k_jim_mb[] = {0, 1, 2, 4, 8, 16};
 #define JIM_SIZES ((int)(sizeof(k_jim_mb) / sizeof(k_jim_mb[0])))
 
-/* Whether the board holds the synth with this catalogue id. */
-static int synth_offered(const bbc_menu_t *menu, const char *id)
+/* Whether the board holds the add-on with this catalogue id. */
+static int addon_offered(const bbc_menu_t *menu, const char *id)
 {
     bbc_host_t host = option_host(menu);
     bbc_addon_set_t set;
@@ -3061,8 +3061,8 @@ static int synth_offered(const bbc_menu_t *menu, const char *id)
 
 static int bus_rows(const bbc_menu_t *menu)
 {
-    return 1 + JIM_SIZES + synth_offered(menu, "bus.music5000") +
-           synth_offered(menu, "bus.beebsid") +
+    return 1 + JIM_SIZES + addon_offered(menu, "bus.music5000") +
+           addon_offered(menu, "bus.beebsid") +
            (menu->edit.machine == BBC_MODEL_ELECTRON ? 1 : 0);
 }
 
@@ -3108,10 +3108,10 @@ static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
         r->arg = (int)mb;
         r->on = m->jim_ram_mb == mb;
     }
-    else if (i < JIM_SIZES + 1 + synth_offered(menu, "bus.music5000") +
-                     synth_offered(menu, "bus.beebsid"))
+    else if (i < JIM_SIZES + 1 + addon_offered(menu, "bus.music5000") +
+                     addon_offered(menu, "bus.beebsid"))
     {
-        int music = synth_offered(menu, "bus.music5000") &&
+        int music = addon_offered(menu, "bus.music5000") &&
                     i == JIM_SIZES + 1;
 
         set_row(r, ROW_TOGGLE, music ? "Music 5000" : "BeebSID", "");
@@ -3268,6 +3268,12 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
             r->id = I_AMX;
             compat_row(menu, r, BBC_ITEM_AMX,
                        menu->edit.model[menu->edit.machine].amx_mouse != 0);
+            if (r->enabled && !r->on && !addon_offered(menu, "port.amx"))
+            {
+                r->enabled = 0;
+                (void)bbc_snprintf(r->value, sizeof(r->value),
+                                   "(board too slow)");
+            }
             return;
         }
         ports_open_rows(menu, i, r);

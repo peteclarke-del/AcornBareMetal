@@ -3358,6 +3358,23 @@ static int fit_harddisc(const bbc_config_model_t *m, bus1m_t *bus,
     return fitted;
 }
 
+/* Whether the board keeps 50 Hz with the mouse's per-field slicing. */
+static int amx_fits(const bbc_config_t *config, const bbc_config_io_t *io)
+{
+    bbc_addon_set_t set;
+
+    if (io->host == NULL)
+    {
+        return 1;
+    }
+    memset(&set, 0, sizeof(set));
+    set.model = config->machine;
+    set.core0_extra_k = io->core0_extra_k;
+    set.ram_mb = 1024;
+    return bbc_addon_fits(io->host, &set, bbc_addon_find("port.amx"), NULL) ==
+           BBC_ADDON_FITS;
+}
+
 /* Fit the Music 5000. Returns 1 when it is on the bus. */
 static int fit_music5000(const bbc_config_t *config, bus1m_t *bus,
                          const bbc_config_io_t *io)
@@ -3559,7 +3576,13 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
 
         if (rc == 0)
         {
-            if (m->amx_mouse != 0 && acorn_machine_set_mouse(machine, 1) != 0)
+            if (m->amx_mouse != 0 && !amx_fits(config, io))
+            {
+                note(io, BBC_PROB_ADDON_NOT_FITTED,
+                     "%s not fitted: this board cannot hold it", "AMX mouse");
+            }
+            else if (m->amx_mouse != 0 &&
+                     acorn_machine_set_mouse(machine, 1) != 0)
             {
                 note(io, BBC_PROB_ADDON_NOT_FITTED,
                      "%s not fitted: the user port is in use", "AMX mouse");

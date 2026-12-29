@@ -17,7 +17,8 @@ typedef enum
 {
     BBC_ADDON_TUBE,  /* a second processor; one at a time */
     BBC_ADDON_SYNTH, /* renders audio on the 1 MHz bus */
-    BBC_ADDON_BUS    /* costs next to nothing */
+    BBC_ADDON_BUS,   /* costs next to nothing */
+    BBC_ADDON_PORT   /* on the user port; runs on core 0 with the machine */
 } bbc_addon_kind_t;
 
 typedef struct

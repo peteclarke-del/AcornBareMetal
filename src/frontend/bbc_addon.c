@@ -11,7 +11,8 @@
  * scenarios: each parasite's scenario over master-idle, and the synths over
  * mode7-idle (rounded up). The faster 65C02s scale the 3 MHz figure by clock.
  * A parasite's cost on core 0 when it runs on its own core, and the hard
- * disc's, are not measured. */
+ * disc's, are not measured. The AMX mouse is the extra work of running each
+ * field in slices, measured as amx-idle over mode7-idle (rounded up). */
 static const bbc_addon_t k_addons[] = {
     {"tube.65c02", "65C02 3 MHz", BBC_ADDON_TUBE, ANY, 10300, 1},
     {"tube.65c102", "65C102 4 MHz", BBC_ADDON_TUBE, MASTER, 13800, 1},
@@ -24,6 +25,7 @@ static const bbc_addon_t k_addons[] = {
     {"bus.harddisc", "Hard disc", BBC_ADDON_BUS, ANY, 0, 1},
     {"bus.music5000", "Music 5000", BBC_ADDON_SYNTH, ANY, 500, 1},
     {"bus.beebsid", "BeebSID", BBC_ADDON_SYNTH, ANY, 500, 1},
+    {"port.amx", "AMX mouse", BBC_ADDON_PORT, ALL_BBC, 270, 0},
 };
 
 #define COUNT ((int)(sizeof(k_addons) / sizeof(k_addons[0])))
@@ -123,7 +125,9 @@ bbc_addon_fit_t bbc_addon_fits(const bbc_host_t *host,
                                const bbc_addon_t *addon, int *core)
 {
     unsigned load = bbc_cost_base_k(set->model) + set->core0_extra_k;
-    int own = addon->kind == BBC_ADDON_TUBE ? set->own_core : set->render_core;
+    int own = addon->kind == BBC_ADDON_TUBE   ? set->own_core
+              : addon->kind == BBC_ADDON_PORT ? 0
+                                              : set->render_core;
 
     if (core != NULL)
     {
@@ -181,7 +185,8 @@ void bbc_addon_left_out(const bbc_host_t *host, const bbc_addon_set_t *set,
         const bbc_addon_t *a = &k_addons[i];
         bbc_addon_fit_t f = bbc_addon_fits(host, set, a, NULL);
 
-        if (f == BBC_ADDON_NO_CORE || f == BBC_ADDON_NO_RAM)
+        if (a->kind != BBC_ADDON_PORT &&
+            (f == BBC_ADDON_NO_CORE || f == BBC_ADDON_NO_RAM))
         {
             size_t len = strlen(a->title);
 

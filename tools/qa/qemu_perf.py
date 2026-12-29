@@ -238,6 +238,8 @@ PAIR_ALLOWANCE = {
     "mode7-scan-strong": ("mode7-scroll", 7_000_000),
     "mode7-whole": ("mode7-scroll", 300_000),
     "mode7-scan-light-43": ("mode7-scroll", 200_000),
+    # The mouse fitted: the field runs in 500 cycle slices.
+    "amx-idle": ("mode7-idle", 530_000),
     # The status bar, idle and while a disc loads.
     "mode7-bar-on": ("mode7-idle", 6_000),
     "disc-bar-on": ("disc-load", 300_000),
@@ -365,6 +367,9 @@ SCENARIOS = [
     Scenario("electron-turbo", "Electron with the Slogger board in turbo mode, "
              "at the BASIC prompt", machine="electron", warm=150, moving=False,
              settings="[electron]\nboard = mrb\nmrb_mode = turbo\n"),
+    Scenario("amx-idle", "Model B at the MODE 7 BASIC prompt with the AMX "
+             "mouse on the user port", warm=150, moving=False,
+             settings=HOST_PI4 + "[modelb]\nuser_port = amx_mouse\n"),
     Scenario("music5000-play", "Model B with the Music 5000 playing a note "
              "while BASIC counts", MUSIC5000_PROGRAM,
              settings=HOST_PI4 + "[modelb]\nslot15 = BASIC2.ROM\nslot14 = DNFS.ROM\nbus_music5000 = on\n"),

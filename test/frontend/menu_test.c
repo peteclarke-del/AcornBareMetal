@@ -1435,6 +1435,18 @@ static void test_amx_row(void)
     press(BBC_MENU_KEY_BACK, 1);
     choose("Expansions");
     CHECK(!has_row("AMX mouse on the user port", ""));
+
+    /* A board too slow for the sliced field does not offer it. */
+    open_menu();
+    {
+        bbc_host_t host;
+
+        bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
+        bbc_menu_set_host(&menu, &host);
+    }
+    choose("Expansions");
+    CHECK(has_row("AMX mouse", "(board too slow)"));
+    CHECK(!ticked("AMX mouse"));
 }
 
 static void test_electron_expansions(void)

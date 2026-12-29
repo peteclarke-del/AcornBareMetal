@@ -1353,6 +1353,33 @@ static void test_tube(void)
     CHECK(acorn_machine_overclock(m) < 4u);
     acorn_machine_destroy(m);
 
+    /* The mouse is held back where the board cannot hold the sliced field. */
+    mm->amx_mouse = 1;
+    m = acorn_machine_create(ACORN_BBC);
+    CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
+    CHECK(acorn_machine_has_mouse(m) == 1);
+    acorn_machine_destroy(m);
+    {
+        bbc_host_t zero;
+        bbc_config_model_t saved = *mm;
+
+        mm->tube[0] = '\0';
+        mm->beebsid = 0;
+        mm->music5000 = 0;
+        mm->jim_ram_mb = 0;
+        bbc_host_make(&zero, BBC_HOST_ZERO2W, 0);
+        io.host = &zero;
+        notes.notes = 0;
+        m = acorn_machine_create(ACORN_BBC);
+        CHECK(bbc_config_build_acorn(&a, m, &io) == 0);
+        CHECK(acorn_machine_has_mouse(m) == 0);
+        CHECK(notes.notes >= 1 && strstr(notes.last, "AMX mouse") != NULL);
+        acorn_machine_destroy(m);
+        io.host = &pi3;
+        *mm = saved;
+    }
+    mm->amx_mouse = 0;
+
     /* With a core to spare the 3 MHz part fits a Pi 3, in own mode; the 8 MHz
      * part still does not. */
     notes.notes = 0;
