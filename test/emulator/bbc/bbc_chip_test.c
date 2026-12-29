@@ -480,6 +480,23 @@ static void test_tube_select(void)
     bbc_machine_destroy(m);
 }
 
+/* BREAK leaves the system VIA as it is (the MOS reads its IER to tell a warm
+ * start from power-on) and clears the user VIA; power-on clears both. */
+static void test_break_vias(void)
+{
+    bbc_machine_t *m = bbc_machine_create();
+
+    bbc_machine_set_model(m, BBC_MODEL_B);
+    m->sysvia.ier = 0x7Fu;
+    m->uservia.ier = 0x18u;
+    bbc_machine_reset(m, BBC_MACHINE_RESET_BREAK);
+    CHECK(m->sysvia.ier == 0x7Fu);
+    CHECK(m->uservia.ier == 0u);
+    bbc_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    CHECK(m->sysvia.ier == 0u);
+    bbc_machine_destroy(m);
+}
+
 int main(void)
 {
     test_tube_select();
@@ -496,6 +513,7 @@ int main(void)
     test_rtc_unix();
     test_system_latching();
     test_user_pb6();
+    test_break_vias();
     if (failures != 0)
     {
         printf("bbc chip test: %d failure(s)\n", failures);

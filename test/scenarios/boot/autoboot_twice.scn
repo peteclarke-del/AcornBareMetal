@@ -11,7 +11,7 @@ steps:
   reset cold
   run_until_text ">"
   boot
-  run_fields 5
+  run_fields 95
   boot
   run_until_text "AUTOBOOT-OK"
   expect_text "AUTOBOOT-OK"

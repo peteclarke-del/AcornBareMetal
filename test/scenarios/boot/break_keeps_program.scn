@@ -1,0 +1,25 @@
+# BREAK does not clear RAM or the system VIA, so OLD brings a program back.
+id: boot.break.keeps_program
+tags: boot, break, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom
+timeout_fields: 900
+profile: slots=15:basic2_rom
+run_in: both
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "10 PRINT 6*7"
+  press RETURN
+  run_fields 10
+  reset break
+  run_until_text ">"
+  run_fields 20
+  type "OLD"
+  press RETURN
+  run_fields 10
+  type "RUN"
+  press RETURN
+  run_until_text "42"
+  expect_text "42"

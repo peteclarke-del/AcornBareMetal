@@ -13,6 +13,7 @@ steps:
   reset cold
   run_until_text ">"
   boot
+  run_fields 2
   press X
   run_fields 5
   run_until_text "AUTOBOOT-OK"

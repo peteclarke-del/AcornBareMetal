@@ -1928,7 +1928,9 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
     }
     else
     {
-        memset(&machine->sysvia, 0, sizeof(machine->sysvia));
+        /* BREAK leaves the system VIA alone: the MOS reads its IER to tell a
+           warm reset from power-on, and a power-on start wipes the RAM the
+           sideways ROMs keep their workspace flags in. */
         memset(&machine->uservia, 0, sizeof(machine->uservia));
         adc_sync_cb1(machine);
         if (machine->mmc_attached != 0)
