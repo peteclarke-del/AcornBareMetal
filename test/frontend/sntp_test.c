@@ -143,6 +143,19 @@ static void test_text(void)
         CHECK(strcmp(bbc_sntp_result_text((bbc_sntp_result_t)r), "unknown") != 0);
 }
 
+static void test_task_action(void)
+{
+    /* enabled, net_ready, task_alive, hand_clock */
+    CHECK(bbc_sntp_task_action(1, 1, 0, 0) == BBC_SNTP_TASK_START);
+    CHECK(bbc_sntp_task_action(0, 1, 0, 0) == BBC_SNTP_TASK_NONE);
+    CHECK(bbc_sntp_task_action(1, 0, 0, 0) == BBC_SNTP_TASK_NONE);
+    CHECK(bbc_sntp_task_action(1, 1, 1, 0) == BBC_SNTP_TASK_NONE);
+    CHECK(bbc_sntp_task_action(1, 1, 0, 1) == BBC_SNTP_TASK_NONE);
+    /* off, then on again after the task has ended */
+    CHECK(bbc_sntp_task_action(0, 1, 1, 0) == BBC_SNTP_TASK_NONE);
+    CHECK(bbc_sntp_task_action(1, 1, 0, 0) == BBC_SNTP_TASK_START);
+}
+
 int main(void)
 {
     test_query();
@@ -150,6 +163,7 @@ int main(void)
     test_era();
     test_rejects();
     test_text();
+    test_task_action();
     if (failures)
     {
         printf("%d failure(s)\n", failures);

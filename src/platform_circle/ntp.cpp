@@ -39,7 +39,7 @@ static bbc_ntp_t s_mode = BBC_NTP_AUTO;
 static char s_server[BBC_CONFIG_NTP_SERVER_MAX + 1];
 static volatile int s_enabled;
 static int s_registered;
-static int s_started;
+static int s_task_alive; /* a task exists and has not returned */
 
 static void log_line(const char *text)
 {
@@ -67,6 +67,13 @@ public:
 
     void Run(void) override
     {
+        run_loop();
+        s_task_alive = 0;
+    }
+
+private:
+    void run_loop(void)
+    {
         unsigned failures = 0;
 
         while (!bbc_netwatch_up()) {
@@ -93,14 +100,14 @@ public:
         }
     }
 
-private:
     /* Waits for the period by the monotonic clock, in one-second slices, so
      * an early wake-up never repeats the query. */
     static void pause_s(unsigned seconds)
     {
         const uint64_t end = bbc_circle_now_ns() + (uint64_t)seconds * 1000000000ull;
 
-        while (bbc_circle_now_ns() < end && bbc_clock_source(&s_clock) != BBC_CLOCK_HAND) {
+        while (bbc_circle_now_ns() < end && s_enabled &&
+               bbc_clock_source(&s_clock) != BBC_CLOCK_HAND) {
             CScheduler::Get()->MsSleep(1000);
         }
     }
@@ -226,12 +233,22 @@ private:
     CNetSubSystem *m_net;
 };
 
-static void network_ready(void)
+/* Starts the task when it is wanted and none is running. It ends when the
+ * setting goes off or the clock is set by hand, so every path that can make
+ * it wanted again asks here. */
+static void start_task(void)
 {
-    if (!s_started && bbc_net_subsystem() != nullptr) {
-        s_started = 1;
+    if (bbc_sntp_task_action(s_enabled, bbc_net_subsystem() != nullptr, s_task_alive,
+                             bbc_clock_source(&s_clock) == BBC_CLOCK_HAND) ==
+        BBC_SNTP_TASK_START) {
+        s_task_alive = 1;
         new ntp_task(bbc_net_subsystem());
     }
+}
+
+static void network_ready(void)
+{
+    start_task();
 }
 
 void bbc_ntp_configure(const bbc_config_net_t &net, int network_wanted,
@@ -241,7 +258,11 @@ void bbc_ntp_configure(const bbc_config_net_t &net, int network_wanted,
     s_mode = net.ntp;
     bbc_snprintf(s_server, sizeof(s_server), "%s", net.ntp_server);
     s_enabled = net.ntp != BBC_NTP_OFF;
-    if (!s_enabled || (net.ntp == BBC_NTP_AUTO && !network_wanted) || s_registered) {
+    if (!s_enabled || (net.ntp == BBC_NTP_AUTO && !network_wanted)) {
+        return;
+    }
+    if (s_registered) {
+        start_task();
         return;
     }
     s_registered = 1;

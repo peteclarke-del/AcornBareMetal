@@ -75,3 +75,11 @@ const char *bbc_sntp_result_text(bbc_sntp_result_t r)
     }
     return "unknown";
 }
+
+bbc_sntp_task_t bbc_sntp_task_action(int enabled, int net_ready, int task_alive, int hand_clock)
+{
+    if (enabled && net_ready && !task_alive && !hand_clock) {
+        return BBC_SNTP_TASK_START;
+    }
+    return BBC_SNTP_TASK_NONE;
+}

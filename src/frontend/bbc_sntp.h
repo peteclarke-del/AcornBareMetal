@@ -31,6 +31,17 @@ size_t bbc_sntp_query(uint8_t pkt[BBC_SNTP_PACKET], uint64_t tx_marker);
  * seconds field with the top bit clear is taken as era 1. */
 bbc_sntp_result_t bbc_sntp_parse(const uint8_t *pkt, size_t len, uint64_t tx_marker, uint64_t *unix_s);
 
+/* Whether the platform should start the SNTP task now. A task that ends when
+ * the setting is switched off or the clock is set by hand must be started
+ * again when it is wanted. */
+typedef enum
+{
+    BBC_SNTP_TASK_NONE = 0,
+    BBC_SNTP_TASK_START
+} bbc_sntp_task_t;
+
+bbc_sntp_task_t bbc_sntp_task_action(int enabled, int net_ready, int task_alive, int hand_clock);
+
 /* A short phrase for the log. */
 const char *bbc_sntp_result_text(bbc_sntp_result_t r);
 

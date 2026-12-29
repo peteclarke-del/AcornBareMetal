@@ -1112,7 +1112,7 @@ ROMs and options. Switches take `on` or `off`.
 | `hostname` | name | `acorn` | mDNS name, as `<name>.local`. |
 | `link` | `auto`, `ethernet`, `wifi` | `auto` | Network for the remote display. |
 | `ip`, `netmask`, `gateway`, `dns` | addresses | DHCP | Fixed addressing. |
-| `ntp` | switch | on with the network | Set the clock from the network at start-up. Written only when set; `on` reports a failure as a problem, `off` never asks. |
+| `ntp` | switch | on with the network | Set the clock from the network at start-up, and again when switched back on at run time. Written only when set; `on` reports a failure as a problem, `off` never asks. |
 | `ntp_server` | name or address, optional `:port` | `pool.ntp.org` | SNTP server. |
 | `timezone` | -720 to 840, or `uk` | 0 | Minutes east of UTC for the Master 128 clock, which holds local time; `uk` is GMT with British Summer Time. |
 | `net_wait` | switch | off | Hold the start until the network is up. |
