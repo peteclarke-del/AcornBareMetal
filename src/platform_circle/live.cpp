@@ -5,6 +5,7 @@
 #include "format.h"
 #include "netwatch.h"
 #include "ntp.h"
+#include "mouse.h"
 #include "pads.h"
 #include "remote.h"
 #include "boot_screen.h"
@@ -3542,13 +3543,19 @@ static void toggle_menu(void)
  * typed into the machine. */
 static unsigned s_mouse_buttons_sent;
 
-/* The viewer's pointer drives the AMX mouse while the machine has one and
+/* The viewer's pointer and the USB mouse drive the AMX mouse while the machine has one and
  * nothing is open over it. What it moved meanwhile is dropped. */
 static void apply_mouse(void)
 {
     int dx = 0;
     int dy = 0;
+    int ux = 0;
+    int uy = 0;
     unsigned buttons = bbc_remote_take_pointer(&dx, &dy);
+
+    buttons |= mouse_take(&ux, &uy);
+    dx += ux;
+    dy += uy;
 
     if (s_machine == nullptr || !acorn_machine_has_mouse(s_machine)) {
         s_mouse_buttons_sent = 0u;
@@ -5020,6 +5027,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
         attach_keyboard(dev);
         pads_attach(dev.devices);
+        mouse_attach(dev.devices);
         if (bbc_control_reboot_due() && ++reboot_fields >= REBOOT_FIELDS) {
             restart_board();
         }

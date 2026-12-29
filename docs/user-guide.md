@@ -732,8 +732,9 @@ right) or PB2 (high is up) and the buttons on PB5 (left), PB6 (middle) and PB7
 A VNC viewer's pointer drives the mouse: each picture pixel it moves is two
 counts, and the first position after connecting only sets where it starts. The
 buttons follow the viewer's. While the menu, the keyboard overlay or a report
-is open the pointer is ignored. The control port's `mouse` commands drive it
-too.
+is open the pointer is ignored. A USB mouse works the same way, one count per
+count it reports, with its left, middle and right buttons. The control port's
+`mouse` commands drive it too.
 
 ### 1 MHz bus
 
