@@ -1,0 +1,17 @@
+# A Master 512: the 512 client ROM on the 80186 board and the DOS Plus system
+# disc in drive 0. *DOS boots DOS Plus to its A> prompt.
+id: tube.master512.dosplus_boot
+tags: tube, boot, master, 80186, dosplus
+model: master128
+requires: master128_system_rom, master512_rom, dosplus_disc1
+profile: tube=80186:master512_rom:internal
+timeout_fields: 6000
+run_in: host
+
+steps:
+  insert floppy 0 dosplus_disc1
+  reset cold
+  run_until_text ">"
+  type "*DOS"
+  press RETURN
+  run_until_text "A>"

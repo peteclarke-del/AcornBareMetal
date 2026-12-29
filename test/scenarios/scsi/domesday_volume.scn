@@ -1,0 +1,18 @@
+# A Domesday volume read as a hard disc image: the first sector is
+# readable through the SCSI adapter. The services port that plays
+# the disc is not built.
+id: scsi.domesday_volume
+tags: bus, scsi, master
+model: master128
+requires: master128_system_rom, domesday_volume
+profile: scsi=16
+timeout_fields: 3000
+run_in: host
+
+steps:
+  insert hdd 0 domesday_volume
+  reset cold
+  run_until_text ">"
+  type "?&FC40=1:?&FC42=1:?&FC40=8:?&FC40=0:?&FC40=0:?&FC40=0:?&FC40=1:?&FC40=0:PRINT (?&FC40<256)"
+  press RETURN
+  run_until_text "-1"

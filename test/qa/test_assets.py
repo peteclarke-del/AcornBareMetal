@@ -157,6 +157,21 @@ class AssetIndexTest(unittest.TestCase):
         )
         self.assertIn("status: INCOMPLETE", proc.stdout)
 
+    def test_every_required_asset_has_a_scenario(self) -> None:
+        proc = run_assets("--report-unused")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("status: OK", proc.stdout)
+
+    def test_report_unused_lists_a_name_no_scenario_uses(self) -> None:
+        folder = self.source / "scenarios"
+        folder.mkdir()
+        (folder / "a.scn").write_text("requires: master128_system_rom, mmfs_rom\n")
+        proc = run_assets("--report-unused", str(folder),
+                          "--required", "mmfs_rom,lonely_rom")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("unused: lonely_rom", proc.stdout)
+        self.assertNotIn("unused: mmfs_rom", proc.stdout)
+
     def test_empty_source_has_no_assets(self) -> None:
         empty = self.source / "empty"
         empty.mkdir()

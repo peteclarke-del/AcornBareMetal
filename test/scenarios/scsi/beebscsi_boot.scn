@@ -1,0 +1,17 @@
+# A BeebSCSI hard disc image on the SCSI adapter: the host boots ADFS from it
+# and the catalogue reads.
+id: scsi.beebscsi_boot
+tags: bus, scsi, master, adfs
+model: master128
+requires: master128_system_rom, beebscsi_boot
+profile: scsi=16
+timeout_fields: 3000
+run_in: host
+
+steps:
+  insert hdd 0 beebscsi_boot
+  reset cold
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "Drive"
