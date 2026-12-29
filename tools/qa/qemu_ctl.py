@@ -73,7 +73,7 @@ def make_card(scratch: pathlib.Path) -> None:
         CARD, scratch, args=("--drive0", disc[0]),
         config="machine = modelb\nremote = off\ncontrol = on\nfan_pin = 4\n"
                f"control_password = {PASSWORD}\n"
-               "statusbar = off\n"
+               "statusbar = off\npicture = stretch\n"
                "drive0 = DRIVE0.SSD\nautoboot = on\n")
 
 
@@ -293,7 +293,12 @@ def media(port: int, scratch: pathlib.Path) -> None:
     cli(port, "disc", "insert", "0", "T.SSD")
     info = cli(port, "machine", "info")
     expect("the disc is mounted", "disc0=T.SSD" in info)
-    expect("the options are listed", all(k in info for k in ("picture=", "scanlines=", "slots=")))
+    expect("the options are listed", all(k in info for k in ("picture=", "scanlines=", "statusbar=", "slots=")))
+    # QEMU's board is a Pi 3B at 1200 MHz, which cannot hold a stretched
+    # picture: the report says what runs and what was asked, and the log says
+    # why.
+    expect("a refused picture reports what runs and what was asked",
+           "picture=4:3" in info and "picture_wanted=stretch" in info)
     expect("the clock and temperature are listed",
            all(k in info for k in ("clock_mhz=", "temp_c=", "throttled=0"))
            and ("fan=on" in info or "fan=off" in info))

@@ -2703,6 +2703,27 @@ static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+static const char *picture_text(bbc_picture_t picture)
+{
+    return picture == BBC_PICTURE_STRETCH ? "stretch"
+           : picture == BBC_PICTURE_WHOLE ? "whole"
+                                          : "4:3";
+}
+
+static const char *scanlines_text(bbc_scanlines_t scanlines)
+{
+    return scanlines == BBC_SCANLINES_STRONG  ? "strong"
+           : scanlines == BBC_SCANLINES_LIGHT ? "light"
+                                              : "off";
+}
+
+static const char *statusbar_text(bbc_statusbar_mode_t bar)
+{
+    return bar == BBC_STATUSBAR_ON         ? "on"
+           : bar == BBC_STATUSBAR_ACTIVITY ? "activity"
+                                           : "off";
+}
+
 static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
 {
     char key[16];
@@ -2744,14 +2765,28 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     emit(ctx, "autoboot",
          bbc_config_autoboot(&s_config, s_config.machine) ? "on" : "off");
     emit(ctx, "menu", s_menu_open ? "open" : "closed");
-    emit(ctx, "picture", s_config.picture == BBC_PICTURE_STRETCH ? "stretch"
-                         : s_config.picture == BBC_PICTURE_WHOLE ? "whole"
-                                                                  : "4:3");
+    /* What is in force; the setting asked for too when the board holds less. */
+    emit(ctx, "picture", picture_text(s_picture));
+    if (s_config.picture != s_picture) {
+        emit(ctx, "picture_wanted", picture_text(s_config.picture));
+    }
     emit(ctx, "overclock", bbc_overclock_name(s_overclock));
+    {
+        bbc_overclock_t wanted = s_config.model[s_config.machine].overclock;
+
+        if (wanted != s_overclock) {
+            emit(ctx, "overclock_wanted", bbc_overclock_name(wanted));
+        }
+    }
     emit(ctx, "fastfwd", bbc_fastfwd_name(bbc_live_fastfwd_mode()));
-    emit(ctx, "scanlines", s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
-                           : s_config.scanlines == BBC_SCANLINES_LIGHT ? "light"
-                                                                       : "off");
+    emit(ctx, "scanlines", scanlines_text(s_scan));
+    if (s_config.scanlines != s_scan) {
+        emit(ctx, "scanlines_wanted", scanlines_text(s_config.scanlines));
+    }
+    emit(ctx, "statusbar", statusbar_text(s_bar));
+    if (s_config.statusbar != s_bar) {
+        emit(ctx, "statusbar_wanted", statusbar_text(s_config.statusbar));
+    }
     {
         const bbc_config_model_t *m = &s_config.model[s_config.machine];
         char slots[BBC_MACHINE_SLOT_COUNT + 1];
