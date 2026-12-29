@@ -34,20 +34,22 @@ typedef struct {
 #define W BBC_PICTURE_WHOLE
 
 static const row_t k_rows[] = {
-    /* Pi 3B+, 1400 MHz. A 2x soak at stretch peaked at 18.74 ms (a BBC at 2x
-     * is refused on that peak); the 8x run took 32.5 ms and lost fields. */
+    /* Pi 3B+, 1400 MHz. 2x is offered at 4:3 (12.4 ms). A 2x soak at stretch
+     * peaked at 18.74 ms, so a BBC at 2x is refused at stretch and whole; the
+     * 8x run took 32.5 ms and lost fields. */
     {P3, B, Q, NS, BBC_OVERCLOCK_OFF, 7.51, 1, 0},
     {P3, B, ST, S, BBC_OVERCLOCK_OFF, 9.02, 1, 0},
     {P3, B, W, S, BBC_OVERCLOCK_OFF, 7.67, 1, 0},
-    {P3, B, Q, S, BBC_OVERCLOCK_2X, 12.36, 0, 1},
+    {P3, B, Q, S, BBC_OVERCLOCK_2X, 12.36, 1, 0},
     {P3, B, ST, S, BBC_OVERCLOCK_2X, 14.14, 0, 1},
+    {P3, B, W, S, BBC_OVERCLOCK_2X, 0.0, 0, 0},
     {P3, B, Q, S, BBC_OVERCLOCK_4X, 18.96, 0, 0},
     {P3, B, ST, S, BBC_OVERCLOCK_4X, 23.51, 0, 0},
     {P3, B, Q, S, BBC_OVERCLOCK_8X, 32.50, 0, 0},
     {P3, M, Q, NS, BBC_OVERCLOCK_OFF, 7.61, 1, 0},
     {P3, M, ST, S, BBC_OVERCLOCK_OFF, 8.56, 1, 0},
     {P3, M, W, S, BBC_OVERCLOCK_OFF, 7.77, 1, 0},
-    {P3, M, Q, S, BBC_OVERCLOCK_2X, 12.37, 0, 1},
+    {P3, M, Q, S, BBC_OVERCLOCK_2X, 12.37, 1, 0},
     {P3, M, ST, S, BBC_OVERCLOCK_2X, 13.93, 0, 1},
     {P3, M, Q, S, BBC_OVERCLOCK_4X, 19.23, 0, 0},
     {P3, E, Q, NS, BBC_OVERCLOCK_OFF, 4.82, 1, 0},

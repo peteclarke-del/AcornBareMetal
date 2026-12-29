@@ -3570,7 +3570,8 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
     if (io->host != NULL)
     {
         rate = bbc_cost_overclock_effective_k(io->host, config->machine, rate,
-                                              io->core0_extra_k);
+                                              io->core0_extra_k,
+                                              io->core0_scaled);
     }
     own.core0_extra_k += bbc_cost_overclock_k(config->machine, rate);
     /* Max starts at the governor floor, not the host ceiling. */

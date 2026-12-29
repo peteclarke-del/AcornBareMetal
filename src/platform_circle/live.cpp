@@ -2273,7 +2273,7 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
     bbc_config_io_t io = {nullptr, card_read, card_note, &board,
                           bbc_cost_options_k(s_picture, s_scan, s_bar),
                           bbc_circle_workers_available(), card_open_image,
-                          card_report};
+                          card_report, s_picture != BBC_PICTURE_4_3};
     acorn_machine_t *machine =
         acorn_machine_create(bbc_config_model_kind(config->machine));
 

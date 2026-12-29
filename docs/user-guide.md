@@ -1005,7 +1005,7 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Scanlines | no | yes | yes | yes |
 | Status bar | no | yes | yes | yes |
 | Stretch with scanlines | no | yes | yes | yes |
-| CPU overclock 2x | Electron, expected | Electron | yes | yes |
+| CPU overclock 2x | Electron, expected | Electron; BBCs at 4:3 | yes | yes |
 | CPU overclock 4x | no | Electron | yes | yes |
 | CPU overclock 8x | no | no | Electron | expected |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
@@ -1013,10 +1013,10 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 
 The Pi 3B+ (1400 MHz, heatsink) and the Pi 4 (1500 MHz) were measured on
 2026-12-29 with the three machines on a 720p screen: the Pi 3B+ held every
-display option and no overclock. A Model B or Master 128 at 2x
-with stretch peaked at 18.7 ms in 15 minutes of a game with no field lost, over the 17 ms (85% of a field) the
-limit allows, and a Pi 3B+ at 8x took 32 ms a field, so none of those is
-offered. The Pi 4 held 4x for the BBC models and 8x for the Electron, whose loops cost about
+display option. A Model B or Master 128 at 2x ran 12.4 ms a field at 4:3, so that is offered;
+at stretch it peaked at 18.7 ms in 15 minutes of a game with no field lost, over the 17 ms (85% of a field) the
+limit allows, so 2x is refused at stretch and whole numbers (a picture change drops it to off). A Pi 3B+ at 4x took 19 to 23 ms
+and at 8x 32 ms a field, so those are not offered. The Pi 4 held 4x for the BBC models and 8x for the Electron, whose loops cost about
 half as much; the Pi 3B+ holds the Electron to 4x. In the table "Electron" means that machine only; the rows without a model are for
 the BBC models. The Pi 4 column also covers the Pi 400 and
 CM4, the Pi 3B+ column the Pi 3A+ and 3B, and the Pi 5 column the Pi 500 and CM5. The B+ is
@@ -1024,8 +1024,8 @@ not measured and is judged as a Model B. A Pi 3B at 1.2 GHz is
 judged by its clock and is not offered stretch or scanlines. The Zero 2 W, Pi 5 and
 Pi 500 are not measured: their rows come from the Pi 4 figures scaled by
 clock. A board the firmware does not identify counts as a Zero 2 W.
-Refusing 2x with scanlines at 4:3 on a Pi 3B+ is a judgement from the busiest game
-peak, not a measured failure: that row ran at 12.4 ms.
+The 2x row at 4:3 is judged on its measured field, not on the busiest game peak
+plus the 2x cost, which no margin separates from the stretch row.
 An overclock is stepped down when the loop falls five fields behind in two
 statistics windows running, or when the busiest field of two windows running
 takes over 20 ms, which catches a rate such as 4x on a Pi 3B+ (19 to 23 ms)

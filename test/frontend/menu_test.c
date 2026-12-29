@@ -642,12 +642,12 @@ static void test_speed_page(void)
     CHECK(has_row("Fast forward", "Unlimited"));
     CHECK(menu.running.fastfwd == BBC_FASTFWD_UNLIMITED);
 
-    /* A Zero 2 W and a Pi 3 hold none: the row is grey with the reason. */
+    /* A Zero 2 W holds none: the row is grey with the reason (a Pi 3 holds 2x at 4:3). */
     open_menu();
     bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
     bbc_menu_set_host(&menu, &host);
     choose("Speed");
-    CHECK(go("CPU overclock") && has_row("CPU overclock", "(needs a Pi 4 or later)"));
+    CHECK(go("CPU overclock") && has_row("CPU overclock", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(bbc_menu_config(&menu)->model[bbc_menu_config(&menu)->machine].overclock ==
           BBC_OVERCLOCK_OFF);

@@ -225,9 +225,23 @@ unsigned bbc_cost_overclock_k(bbc_model_t model, bbc_overclock_t rate)
                : ratio_k(model, bbc_overclock_ratio(rate));
 }
 
+/* A BBC at 2x on the 4:3 picture is judged on its measured field, not on the
+ * base peak plus the 2x term. The base peak (a game's worst field) puts 2x
+ * out of reach of a Pi 3B+, but 4:3 at 2x with strong scanlines ran 12.36 ms
+ * (Model B) and 12.37 ms (Master), 13.9M, in the same loops that ran 14.14 ms
+ * at stretch and 18.74 ms in a 15 minute stretch soak. No base separates the
+ * two within the margin the other rows keep, so this row stands on its own
+ * figures. Stretch and whole use the general rule. */
+#define MEASURED_2X_K 14000u
+
 static int ratio_fits_k(const bbc_host_t *host, bbc_model_t model,
-                        unsigned ratio, unsigned extra_k)
+                        unsigned ratio, unsigned extra_k, int scaled)
 {
+    if (ratio == 2u && !scaled && machine_row(model) == 0u &&
+        (MEASURED_2X_K + extra_k) * BBC_COST_MARGIN_X10 / 10u <= host->budget_k)
+    {
+        return 1;
+    }
     return ratio <= 1u ||
            bbc_cost_base_k(model) +
                    (extra_k + ratio_k(model, ratio)) * BBC_COST_MARGIN_X10 / 10u <=
@@ -239,7 +253,8 @@ static int ratio_fits(const bbc_host_t *host, bbc_model_t model, unsigned ratio,
                       bbc_statusbar_mode_t bar)
 {
     return ratio_fits_k(host, model, ratio,
-                        bbc_cost_options_k(picture, scanlines, bar));
+                        bbc_cost_options_k(picture, scanlines, bar),
+                        picture != BBC_PICTURE_4_3);
 }
 
 int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_model_t model,
@@ -254,7 +269,7 @@ int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_model_t model,
 bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
                                                bbc_model_t model,
                                                bbc_overclock_t wanted,
-                                               unsigned extra_k)
+                                               unsigned extra_k, int scaled)
 {
     if ((unsigned)wanted >= BBC_OVERCLOCK_COUNT)
     {
@@ -262,11 +277,12 @@ bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
     }
     if (wanted == BBC_OVERCLOCK_MAX)
     {
-        return ratio_fits_k(host, model, 2u, extra_k) ? BBC_OVERCLOCK_MAX
+        return ratio_fits_k(host, model, 2u, extra_k, scaled) ? BBC_OVERCLOCK_MAX
                                                       : BBC_OVERCLOCK_OFF;
     }
     while (wanted != BBC_OVERCLOCK_OFF &&
-           !ratio_fits_k(host, model, bbc_overclock_ratio(wanted), extra_k))
+           !ratio_fits_k(host, model, bbc_overclock_ratio(wanted), extra_k,
+                      scaled))
     {
         wanted = (bbc_overclock_t)(wanted - 1);
     }
@@ -281,7 +297,8 @@ bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
                                              bbc_statusbar_mode_t bar)
 {
     return bbc_cost_overclock_effective_k(
-        host, model, wanted, bbc_cost_options_k(picture, scanlines, bar));
+        host, model, wanted, bbc_cost_options_k(picture, scanlines, bar),
+        picture != BBC_PICTURE_4_3);
 }
 
 unsigned bbc_cost_overclock_ceiling(const bbc_host_t *host, bbc_model_t model,

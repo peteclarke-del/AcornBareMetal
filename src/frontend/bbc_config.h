@@ -494,6 +494,8 @@ typedef struct
      * may be NULL. Optional. */
     void (*report)(void *context, bbc_prob_code_t code, const char *file,
                    const char *detail);
+    /* The picture is scaled (stretch or whole), not 4:3. */
+    int core0_scaled;
 } bbc_config_io_t;
 
 /* Set up a newly created machine from the selected model's ROMs, noting

@@ -1594,8 +1594,10 @@ BBC's with the options off and its overclock 0.37 to 0.46 of a BBC's, so it
 is charged 9.8M and 45% of the BBC figure; the Model B, B+ and Master 128
 differ by under 2% and share a row. On a stock Pi 4 the BBC models hold up
 to 4x and the Electron 8x; a Pi 5 is expected to hold 8x for the BBCs; a
-Pi 3B+ holds the Electron to 4x and the BBC models none (a 2x loop with stretch peaked at 18.7 ms, over the
-17 ms line, though it dropped no field in 15 minutes) and the Zero 2 W is
+Pi 3B+ holds the Electron to 4x and the BBC models to 2x at 4:3 only. The 4:3 row
+(12.4 ms) is judged on its measured field, `MEASURED_2X_K` plus the display options with
+the margin, because no base separates it from stretch (a 2x loop with stretch peaked at 18.7 ms, over the
+17 ms line, though it dropped no field in 15 minutes); stretch and whole take the general rule and the Zero 2 W is
 unmeasured. Overclock is judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;

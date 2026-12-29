@@ -299,6 +299,23 @@ static void test_machines(void)
         CHECK(!bbc_cost_overclock_fits(&z, BBC_MODEL_B, BBC_OVERCLOCK_2X, BBC_PICTURE_4_3,
                                        BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
     }
+    /* A Pi 3B+ holds a BBC at 2x at 4:3 (measured 12.4 ms) but not at stretch
+     * or whole, and not at 4x or 8x. */
+    bbc_host_make(&h, BBC_HOST_PI3, 0);
+    for (unsigned m = BBC_MODEL_MASTER128; m <= BBC_MODEL_BPLUS; m++) {
+        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X, BBC_PICTURE_4_3,
+                                           BBC_SCANLINES_STRONG, BBC_STATUSBAR_OFF) ==
+              BBC_OVERCLOCK_2X);
+        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X,
+                                           BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG,
+                                           BBC_STATUSBAR_OFF) == BBC_OVERCLOCK_OFF);
+        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X, BBC_PICTURE_WHOLE,
+                                           BBC_SCANLINES_STRONG, BBC_STATUSBAR_OFF) ==
+              BBC_OVERCLOCK_OFF);
+        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
+                                           BBC_SCANLINES_STRONG, BBC_STATUSBAR_OFF) ==
+              BBC_OVERCLOCK_2X);
+    }
     /* A Pi 3B+ holds the Electron at 4x but not a BBC. */
     bbc_host_make(&h, BBC_HOST_PI3, 0);
     CHECK(bbc_cost_overclock_fits(&h, BBC_MODEL_ELECTRON, BBC_OVERCLOCK_4X,
