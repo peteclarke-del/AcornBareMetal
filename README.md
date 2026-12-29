@@ -62,7 +62,7 @@ Common to all four:
 - A password-protected control port for debugging, a command line client and a
   VS Code extension with debugger, live screen, BBC BASIC
   support, trace and hardware views.
-- Picture size (4:3, whole numbers, stretch), scanlines, a status bar in the
+- Picture size (4:3, whole numbers, stretch), scanlines (even at every size), a status bar in the
   manner of VICE (power, lock, drive, tape, card and joystick lights, each with
   a legend), a speed and frame rate readout at the top right and a log of
   notices in the left margin, held back on boards too slow to keep 50 Hz with

@@ -2162,6 +2162,8 @@ static void card_report(void *context, bbc_prob_code_t code, const char *file,
 static bbc_host_t s_host;
 static bbc_picture_t s_picture = BBC_PICTURE_4_3;
 static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
+/* Whether the last frame drawn had room for scanlines at its size. */
+static int s_scan_drawn = 1;
 static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
 static bbc_cost_latch_t s_latch = {-1, -1, -1, -1};
 
@@ -2782,6 +2784,9 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     emit(ctx, "scanlines", scanlines_text(s_scan));
     if (s_config.scanlines != s_scan) {
         emit(ctx, "scanlines_wanted", scanlines_text(s_config.scanlines));
+    }
+    if (s_scan != BBC_SCANLINES_OFF && !s_scan_drawn) {
+        emit(ctx, "scanlines_size", "none");
     }
     emit(ctx, "statusbar", statusbar_text(s_bar));
     if (s_config.statusbar != s_bar) {
@@ -4302,6 +4307,7 @@ public:
         bbc_scale_plan(picture, frame->width, frame->height,
                        frame->line_repeat, width, height, MAX_LINE_PIXELS,
                        &plan);
+        s_scan_drawn = bbc_scale_scan_drawn(&plan, frame->height);
         if (bar != nullptr &&
             !bbc_statusbar_layout(width, height, m_font.GetCharHeight(), &plan,
                                   &bl)) {
