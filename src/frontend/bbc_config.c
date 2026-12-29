@@ -1324,6 +1324,21 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
         m->music5000 = on;
         return 0;
     }
+    if (strcmp(key, "user_port") == 0)
+    {
+        int on = equal_nocase(value, "amx_mouse");
+
+        if (!on && !equal_nocase(value, "none"))
+        {
+            return -1;
+        }
+        if (on != 0 && guard_change(g, model, m, BBC_ITEM_AMX, 1) != 0)
+        {
+            return -1;
+        }
+        m->amx_mouse = on;
+        return 0;
+    }
     if (strcmp(key, "bus_beebsid") == 0)
     {
         int on = 0;
@@ -1479,6 +1494,9 @@ static void item_clear(bbc_config_model_t *m, bbc_item_t item)
         break;
     case BBC_ITEM_BEEBSID:
         m->beebsid = 0;
+        break;
+    case BBC_ITEM_AMX:
+        m->amx_mouse = 0;
         break;
     case BBC_ITEM_HDISC:
         memset(m->hd_image, 0, sizeof(m->hd_image));
@@ -2019,6 +2037,10 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         {
             put(&t, "bus_beebsid = %s%s\n", "on", "");
         }
+        if (m->amx_mouse != 0)
+        {
+            put(&t, "user_port = %s%s\n", "amx_mouse", "");
+        }
         if (order[i] == BBC_MODEL_ELECTRON && m->ap5_narrow != 0)
         {
             put(&t, "ap5_bus = %s%s\n", "narrow", "");
@@ -2342,7 +2364,8 @@ bbc_compat_set_t bbc_config_compat_set(const bbc_config_model_t *m,
     set.items |= (m->tube[0] != '\0' ? BBC_ITEM_BIT(BBC_ITEM_TUBE) : 0u) |
                  (m->jim_ram_mb != 0u ? BBC_ITEM_BIT(BBC_ITEM_JIM) : 0u) |
                  (m->music5000 != 0 ? BBC_ITEM_BIT(BBC_ITEM_MUSIC5000) : 0u) |
-                 (m->beebsid != 0 ? BBC_ITEM_BIT(BBC_ITEM_BEEBSID) : 0u);
+                 (m->beebsid != 0 ? BBC_ITEM_BIT(BBC_ITEM_BEEBSID) : 0u) |
+                 (m->amx_mouse != 0 ? BBC_ITEM_BIT(BBC_ITEM_AMX) : 0u);
     for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
     {
         if (m->hd_image[u][0] != '\0')
@@ -3559,6 +3582,11 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
 
         if (rc == 0)
         {
+            if (m->amx_mouse != 0 && acorn_machine_set_mouse(machine, 1) != 0)
+            {
+                note(io, BBC_PROB_ADDON_NOT_FITTED,
+                     "%s not fitted: the user port is in use", "AMX mouse");
+            }
             apply_tube(config, machine, io);
             apply_bus(config, machine, io);
         }

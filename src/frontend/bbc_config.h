@@ -56,6 +56,7 @@
  *   bus_music5000 = on   (the Music 5000 synth in JIM pages &30 to &3F)
  *   music5000_gain = 5   (output gain, 1 to 256; 5 if left out)
  *   bus_beebsid = on     (a SID chip at &FC20 to &FC3F)
+ *   user_port = amx_mouse (an AMX mouse on the BBC user port; none)
  *   ap5_bus = narrow     (Electron only: the AP5 passes wide, the default, or
  *                         narrow, a few ranges of the 1 MHz bus)
  *
@@ -162,6 +163,8 @@ typedef struct
     unsigned music5000_gain;
     /* BeebSID, a SID chip on the 1 MHz bus. */
     int beebsid;
+    /* An AMX mouse on the BBC user port. */
+    int amx_mouse;
     /* Boot the disc in drive 0 at power-on: 0 follows the global setting,
      * 1 on, 2 off. */
     int autoboot;

@@ -216,6 +216,21 @@ static void test_ap5_ports(void)
     }
 }
 
+static void test_user_port(void)
+{
+    bbc_compat_set_t none = {0u, 0};
+
+    CHECK(bbc_compat_check(BBC_MODEL_B, &none, BBC_ITEM_AMX, NULL) ==
+          BBC_COMPAT_OK);
+    CHECK(bbc_compat_check(BBC_MODEL_BPLUS, &none, BBC_ITEM_AMX, NULL) ==
+          BBC_COMPAT_OK);
+    CHECK(bbc_compat_check(BBC_MODEL_MASTER128, &none, BBC_ITEM_AMX, NULL) ==
+          BBC_COMPAT_OK);
+    CHECK(bbc_compat_check(BBC_MODEL_ELECTRON, &none, BBC_ITEM_AMX, NULL) ==
+          BBC_COMPAT_NOT_FOR_MODEL);
+    CHECK(bbc_item_conn(BBC_ITEM_AMX) == BBC_CONN_USERPORT);
+}
+
 static void test_remove(void)
 {
     bbc_compat_set_t s = {BBC_ITEM_BIT(BBC_ITEM_PLUS1) |
@@ -251,6 +266,7 @@ int main(void)
     test_internal();
     test_ap5_slot();
     test_ap5_ports();
+    test_user_port();
     test_remove();
     if (failures == 0) {
         printf("compat: all passed\n");

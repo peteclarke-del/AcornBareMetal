@@ -1296,6 +1296,7 @@ static void test_tube(void)
     mm->music5000 = 1;
     mm->music5000_gain = 9;
     mm->beebsid = 1;
+    mm->amx_mouse = 1;
     mm->overclock = BBC_OVERCLOCK_4X;
     a.model[BBC_MODEL_ELECTRON].overclock = BBC_OVERCLOCK_MAX;
     a.fastfwd = BBC_FASTFWD_UNLIMITED;
@@ -1312,6 +1313,11 @@ static void test_tube(void)
     CHECK(b.model[BBC_MODEL_MASTER128].music5000 == 1 &&
           b.model[BBC_MODEL_MASTER128].music5000_gain == 9u);
     CHECK(b.model[BBC_MODEL_MASTER128].beebsid == 1);
+    CHECK(b.model[BBC_MODEL_MASTER128].amx_mouse == 1);
+    CHECK(b.model[BBC_MODEL_B].amx_mouse == 0);
+    CHECK(bbc_config_parse(&b, "[master128]\nuser_port = none\n", 29) == 0);
+    CHECK(b.model[BBC_MODEL_MASTER128].amx_mouse == 0);
+    CHECK(bbc_config_parse(&b, "[master128]\nuser_port = paddle\n", 31) == 1);
     CHECK(b.model[BBC_MODEL_MASTER128].overclock == BBC_OVERCLOCK_4X);
     CHECK(b.model[BBC_MODEL_ELECTRON].overclock == BBC_OVERCLOCK_MAX);
     CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_OFF);

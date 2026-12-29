@@ -1092,6 +1092,7 @@ notices show by default; the rest are logged only. Errors always show.
 | `bus_music5000` | switch | Music 5000 synthesiser. Default off. |
 | `music5000_gain` | 1 to 256 | Music 5000 output gain. Default 5. |
 | `bus_beebsid` | switch | BeebSID. Default off. |
+| `user_port` | `none`, `amx_mouse` | A device on the BBC user port: an AMX mouse. Default `none`. The SD card of MMFS uses the same port, so only one fits. |
 | `ap5_bus` | `wide`, `narrow` | Which part of the 1 MHz bus the Electron's AP5 passes. Default `wide`. |
 
 ## Hotkeys

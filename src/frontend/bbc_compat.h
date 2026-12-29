@@ -34,6 +34,7 @@ typedef enum
     BBC_ITEM_MUSIC5000,
     BBC_ITEM_BEEBSID,
     BBC_ITEM_HDISC,
+    BBC_ITEM_AMX,
     BBC_ITEM_COUNT
 } bbc_item_t;
 
@@ -44,7 +45,8 @@ typedef enum
     BBC_CONN_EDGE,     /* the Electron's rear expansion edge */
     BBC_CONN_CART,     /* a cartridge socket: the Plus 1's, or the Master's */
     BBC_CONN_AP5,      /* a port the AP5 provides */
-    BBC_CONN_BUS       /* the BBC's 1 MHz bus and Tube connectors */
+    BBC_CONN_BUS,      /* the BBC's 1 MHz bus and Tube connectors */
+    BBC_CONN_USERPORT  /* the BBC's user port */
 } bbc_conn_t;
 
 typedef enum

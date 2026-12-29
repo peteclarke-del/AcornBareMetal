@@ -75,7 +75,9 @@ static const item_t k_items[BBC_ITEM_COUNT] = {
     [BBC_ITEM_BEEBSID] = {"beebsid", "BeebSID", ALL, BBC_CONN_AP5,
                           BIT(BBC_ITEM_AP5), EL, 0},
     [BBC_ITEM_HDISC] = {"hdisc", "Hard disc adapter", ALL, BBC_CONN_AP5,
-                        BIT(BBC_ITEM_AP5), EL, 0}};
+                        BIT(BBC_ITEM_AP5), EL, 0},
+    [BBC_ITEM_AMX] = {"amx", "AMX mouse", B | BP | MA, BBC_CONN_USERPORT, 0, 0,
+                      0}};
 
 /* How a reason names an item, where the title is too long for a menu row. */
 static const char *const k_names[BBC_ITEM_COUNT] = {
