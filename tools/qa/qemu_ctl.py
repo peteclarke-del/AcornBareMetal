@@ -299,6 +299,17 @@ def media(port: int, scratch: pathlib.Path) -> None:
     # why.
     expect("a refused picture reports what runs and what was asked",
            "picture=4:3" in info and "picture_wanted=stretch" in info)
+    saved = scratch / "acorn.log"
+    deadline = time.monotonic() + 90
+    text = ""
+    while time.monotonic() < deadline and "picture stretch needs" not in text:
+        time.sleep(5)
+        try:
+            cli(port, "get", "ACORN.LOG", str(saved))
+            text = saved.read_text(errors="replace")
+        except (RuntimeError, OSError):
+            pass
+    expect("the dropped picture is in ACORN.LOG", "picture stretch needs" in text, text[-300:])
     expect("the clock and temperature are listed",
            all(k in info for k in ("clock_mhz=", "temp_c=", "throttled=0"))
            and ("fan=on" in info or "fan=off" in info))

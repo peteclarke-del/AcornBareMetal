@@ -898,8 +898,10 @@ added to the name; the real card's battery is unconfirmed.
 - A board too slow to hold 50 Hz with an option on does not use it: the
   picture falls back to 4:3, scanlines to off and the status bar to off, and one line says so in
   `ACORN.LOG` (nothing is said for the status bar on its default, on). `acorn.ini` keeps what it asked for, so the same card works in
-  a faster Pi. See "Display options and boards" below for which board needs
-  what.
+  a faster Pi. A `host` setting judges as the board it names, so naming a
+  faster one drops nothing and logs nothing. `machine info` on the control port
+  gives the option in force and, when it differs, the one asked for. See
+  "Display options and boards" below for which board needs what.
 - `host = zero2w`, `pi3`, `pi4` or `pi5` in `config/acorn.ini` makes the
   emulator treat the board as that one when it decides which display options
   it can offer; `host = detected` drops it. It is a test setting and is not on
