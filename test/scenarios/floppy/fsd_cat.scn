@@ -1,0 +1,19 @@
+# Catalogue a disc held as an FSD image whose track 3 carries a duplicate
+# sector, a deleted data mark, a bad CRC and a 512-byte data field.
+id: storage.dfs.fsd_cat
+tags: storage, dfs, floppy, modelb
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, protected_style_fsd
+timeout_fields: 600
+profile: slots=15:basic2_rom,14:dnfs120_rom
+run_in: both
+
+steps:
+  insert floppy 0 protected_style_fsd
+  reset cold
+  run_until_text "Acorn DFS"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "PROTECTED"
+  expect_text "PROTECTED"

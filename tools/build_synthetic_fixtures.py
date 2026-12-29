@@ -2920,6 +2920,142 @@ def build_blank_dfs_disc(title: str, tracks: int = 80) -> bytes:
     return bytes(image)
 
 
+def crc16(data: bytes, crc: int = 0xFFFF) -> int:
+    """CCITT CRC as the floppy chips compute it."""
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else \
+                (crc << 1) & 0xFFFF
+    return crc
+
+
+FM_TRACK_BYTES = 3125
+
+
+def fm_sector(c: int, h: int, r: int, n: int, data: bytes, mark: int = 0xFB,
+              bad_crc: bool = False) -> list[tuple[int, bool]]:
+    """The bytes of one FM sector, each with its missing-clock flag."""
+    header = bytes([0xFE, c, h, r, n])
+    out = [(0, False)] * 6 + [(b, i == 0) for i, b in enumerate(header)]
+    out += [(b, False) for b in crc16(header).to_bytes(2, "big")]
+    out += [(0xFF, False)] * 11 + [(0, False)] * 6
+    field = bytes([mark]) + data
+    crc = crc16(field) ^ (1 if bad_crc else 0)
+    out += [(b, i == 0) for i, b in enumerate(field)]
+    out += [(b, False) for b in crc.to_bytes(2, "big")]
+    return out + [(0xFF, False)] * 10
+
+
+def fm_track(sectors: list[list[tuple[int, bool]]]) -> bytes:
+    """An FM track as the cells HFE stores: a clock and a data cell for each
+    bit, the earliest in the low bit of each byte."""
+    stream = [(0xFF, False)] * 20
+    for sector in sectors:
+        stream += sector
+    stream += [(0xFF, False)] * (FM_TRACK_BYTES - len(stream))
+    if len(stream) != FM_TRACK_BYTES:
+        raise AsmError("FM track does not fit")
+    cells = []
+    for value, mark in stream:
+        clock = 0xFF
+        if mark:
+            clock = 0xD7 if value == 0xFC else 0xC7
+        for k in range(7, -1, -1):
+            cells += [(clock >> k) & 1, (value >> k) & 1]
+    out = bytearray(len(cells) // 8)
+    for i, cell in enumerate(cells):
+        out[i >> 3] |= cell << (i & 7)
+    return bytes(out)
+
+
+def dfs_sector_track(image: bytes, cyl: int) -> list[list[tuple[int, bool]]]:
+    """The ten sectors of one cylinder of a DFS image."""
+    return [fm_sector(cyl, 0, r, 1, image[(cyl * 10 + r) * 256:][:256])
+            for r in range(10)]
+
+
+def build_hfe(tracks: list[bytes]) -> bytes:
+    """A single-sided FM HFE version 1 file of the given track cells."""
+    side_len = len(tracks[0])
+    blocks = (2 * side_len + 511) // 512
+    header = bytearray(b"\xFF" * 512)
+    header[0:8] = b"HXCPICFE"
+    header[8:12] = bytes([0, len(tracks), 1, 2])
+    header[12:14] = (250).to_bytes(2, "little")
+    header[14:16] = (300).to_bytes(2, "little")
+    header[16:20] = bytes([7, 1, 1, 0])
+    header[20] = 0xFF
+    table = bytearray(512)
+    body = bytearray()
+    for cyl, cells in enumerate(tracks):
+        at = 2 + cyl * blocks
+        table[4 * cyl:4 * cyl + 4] = (at.to_bytes(2, "little")
+                                      + (2 * side_len).to_bytes(2, "little"))
+        data = bytearray()
+        for b in range(0, side_len, 256):
+            data += cells[b:b + 256].ljust(256, b"\xFF") + b"\xFF" * 256
+        body += data.ljust(blocks * 512, b"\xFF")
+    return bytes(header + table + body)
+
+
+def build_fsd(tracks: list[list[tuple[int, int, int, int, int, bytes]]],
+              title: str) -> bytes:
+    """An FSD file: each track a list of (c, h, r, n, error, data)."""
+    out = bytearray(b"FSD\x01\x02\x03\x04\x05" + title.encode() + b"\0")
+    out.append(len(tracks) - 1)
+    for cyl, sectors in enumerate(tracks):
+        out += bytes([cyl, len(sectors)])
+        if not sectors:
+            continue
+        out.append(0xFF)
+        for c, h, r, n, err, data in sectors:
+            code = (len(data) // 128).bit_length() - 1
+            out += bytes([c, h, r, n, code, err]) + data
+    return bytes(out)
+
+
+# The protected-style track: a duplicate sector number, a deleted data mark,
+# a bad data CRC and a 512 byte sector.
+PROTECTED_CYL = 3
+
+
+def protected_sectors() -> list[tuple[int, int, int, int, int, bytes]]:
+    def fill(seed: int, n: int) -> bytes:
+        return bytes((seed * 37 + i) & 0xFF for i in range(n))
+
+    return [(PROTECTED_CYL, 0, 0, 1, 0x00, fill(1, 256)),
+            (PROTECTED_CYL, 0, 1, 1, 0x00, fill(2, 256)),
+            (PROTECTED_CYL, 0, 1, 1, 0x00, fill(3, 256)),
+            (PROTECTED_CYL, 0, 2, 1, 0x20, fill(4, 256)),
+            (PROTECTED_CYL, 0, 3, 1, 0x0E, fill(5, 256)),
+            (PROTECTED_CYL, 0, 4, 2, 0x00, fill(6, 512))]
+
+
+def build_protected_hfe(blank: bytes, tracks: int = 80) -> bytes:
+    cells = []
+    for cyl in range(tracks):
+        if cyl == PROTECTED_CYL:
+            sectors = [fm_sector(c, h, r, n, d, 0xF8 if e & 0x20 else 0xFB,
+                                 bool(e & 0x0E))
+                       for c, h, r, n, e, d in protected_sectors()]
+            cells.append(fm_track(sectors))
+        else:
+            cells.append(fm_track(dfs_sector_track(blank, cyl)))
+    return build_hfe(cells)
+
+
+def build_protected_fsd(blank: bytes, tracks: int = 80) -> bytes:
+    out = []
+    for cyl in range(tracks):
+        if cyl == PROTECTED_CYL:
+            out.append(protected_sectors())
+        else:
+            out.append([(cyl, 0, r, 1, 0, blank[(cyl * 10 + r) * 256:][:256])
+                        for r in range(10)])
+    return build_fsd(out, "PROTECTED")
+
+
 def adfs_map_check(sector: bytes) -> int:
     """ADFS old-map check byte: bytes 254 down to 0 added with end-around
     carry, starting from 255."""
@@ -3772,6 +3908,23 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
+    blank = build_blank_dfs_disc("BLANK")
+    protected = build_blank_dfs_disc("PROTECTED")
+    for name, rel, data in (
+            ("dfs_blank_80t_hfe", "media/floppy/dfs_blank_80t.hfe",
+             build_hfe([fm_track(dfs_sector_track(blank, c))
+                        for c in range(80)])),
+            ("protected_style_hfe", "media/floppy/protected_style.hfe",
+             build_protected_hfe(protected)),
+            ("protected_style_fsd", "media/floppy/protected_style.fsd",
+             build_protected_fsd(protected))):
+        (output / rel).write_bytes(data)
+        assets[name] = {
+            "path": rel,
+            "kind": "floppy",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
     data = build_blank_adfs_disc("BLANK")
     rel = "media/floppy/adfs_blank_l.adl"
     path = output / rel

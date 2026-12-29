@@ -32,7 +32,7 @@ images or screenshots are committed.
 | Embedding library and scenario engine | C17 | Host and Pi | Create and reset a machine, inject input, run scenario steps, capture results |
 | Host runner | Python 3 standard library | Development PC | Select tests, resolve assets, launch headless runs, write reports |
 | CPU test runners | C17 | Host | Run functional vectors and bus-cycle traces without a full machine |
-| Synthetic test ROMs | Python (`tools/build_synthetic_fixtures.py`) | Host and Pi | Open fixtures for memory paging, VIAs, video, Tube and simple boot |
+| Synthetic test ROMs | Python (`tools/build_synthetic_fixtures.py`) | Host and Pi | Open fixtures for memory paging, VIAs, video, Tube, simple boot and track-level discs (HFE and FSD, including a protection-style track) |
 | Pi test runner | C17, bare metal | Pi | Run scenarios and platform checks from SD, write logs |
 | Asset index helper | Python 3 | Host | Map logical asset names to files and check SHA-256 |
 
@@ -622,7 +622,7 @@ Step types:
 | `run_fields_drawn N [ROWS]` | Advance N fields, drawing each into a frame kept from the field before, as the display does, and into a fresh frame. Fails on the first row that differs between them, or that changed and is not stamped as changed. With ROWS, the picture is also split into that many text rows and each, but the last eight, must be a row of the picture before or one scrolled up from up to eight lines below it; a row part typed or part cleared when the picture was drawn fails. A start address read between its two bytes shows one field a few columns out, as the 6845 does, so one field in a hundred may fail |
 | `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout |
 | `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |
-| `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into drive 0 or 1; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides |
+| `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into drive 0 or 1; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides; `.hfe` and `.fsd` load as tracks |
 | `insert tape asset` | Attach a cassette input capture asset |
 | `capture_tape NAME` | Save cassette output to a named test capture |
 | `capture_uef NAME` | Keep what the program saved to cassette as a UEF image; fails if nothing was saved |

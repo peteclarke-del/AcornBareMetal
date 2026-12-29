@@ -56,3 +56,6 @@ dfs_boot_opt2_80t_disc
 dfs_boot_opt3_80t_disc
 adfs_boot_opt0_l_disc
 adfs_boot_opt3_l_disc
+dfs_blank_80t_hfe
+protected_style_hfe
+protected_style_fsd

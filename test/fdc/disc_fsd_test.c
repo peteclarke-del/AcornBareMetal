@@ -108,6 +108,29 @@ static void test_tracks(void)
     CHECK(disc_image_store(&img, 0, 0, &t) == -1);
 }
 
+static void test_packed(void)
+{
+    static disc_track_t t;
+    disc_image_t img;
+
+    memcpy(file, "FSD\x01\x02\x03\x04\x05", 8);
+    len = 8;
+    put('D');
+    put(0);
+    put(0); /* last track */
+    put(0); /* track 0, nine sectors */
+    put(9);
+    put(0xFF);
+    for (unsigned r = 0; r < 9; r++)
+    {
+        sector(0, 0, r, r == 4 ? 2 : 1, r == 4 ? 2 : 1, 0x00, r);
+    }
+    CHECK(disc_fsd_open(&img, file, len) == 0);
+    CHECK(disc_image_load(&img, 0, 0, &t) == 0 && t.nsec == 9);
+    CHECK(t.sec[4].n == 2 && t.sec[4].data_crc_ok);
+    CHECK(t.bytes[t.sec[8].dam_pos + 1u] == 8);
+}
+
 static void test_bad_files(void)
 {
     disc_image_t img;
@@ -131,6 +154,7 @@ static void test_bad_files(void)
 int main(void)
 {
     test_tracks();
+    test_packed();
     test_bad_files();
     if (failures != 0)
     {

@@ -138,8 +138,10 @@ static unsigned sector_data(const uint8_t *s, int readable, int count,
     return have;
 }
 
-static void add_sector(disc_track_t *t, int i, int count, const uint8_t *s,
-                       int readable)
+/* Lay sector i of count on the track: at its slot of the turn when slotted,
+ * else straight after the one before. Returns 0, or -1 if it does not fit. */
+static int add_sector(disc_track_t *t, int i, int count, const uint8_t *s,
+                      int readable, int slotted)
 {
     uint8_t data[2048];
     unsigned err;
@@ -147,10 +149,13 @@ static void add_sector(disc_track_t *t, int i, int count, const uint8_t *s,
 
     if (have == 0u)
     {
-        return;
+        return 0;
     }
-    t->cursor = (uint32_t)((uint64_t)i * t->len / (uint64_t)count);
-    (void)disc_track_add_sector(
+    if (slotted)
+    {
+        t->cursor = (uint32_t)((uint64_t)i * t->len / (uint64_t)count);
+    }
+    return disc_track_add_sector(
         t, s[0], s[1], s[2], s[3] & 7u,
         (err & ERR_DELETED) != 0u ? DISC_DDAM : DISC_DAM, data, have,
         ((err & 0x0Eu) == 0x0Eu || err >= 0xE0u) ? DS_BAD_DATA_CRC : 0u);
@@ -207,11 +212,27 @@ static int fsd_load(const disc_image_t *img, int cyl, int side,
             return -1;
         }
     }
-    s = first;
-    for (int i = 0; i < count; i++)
+    /* Sectors keep their slots of the turn unless that leaves one too little
+     * room, when they are packed from the index. */
+    for (int slotted = 1; slotted >= 0; slotted--)
     {
-        add_sector(t, i, count, s, readable);
-        s += readable ? 6u + (1u << (7u + s[4])) : 4u;
+        int fits = 1;
+
+        disc_track_clear(t, DISC_FM);
+        s = first;
+        for (int i = 0; i < count; i++)
+        {
+            fits &= add_sector(t, i, count, s, readable, slotted) == 0;
+            if (slotted && t->cursor > (uint64_t)(i + 1) * t->len / count)
+            {
+                fits = 0; /* ran into the next slot */
+            }
+            s += readable ? 6u + (1u << (7u + s[4])) : 4u;
+        }
+        if (fits)
+        {
+            break;
+        }
     }
     disc_track_scan(t);
     if (readable && t->nsec == count)

@@ -36,6 +36,9 @@ committed. This file describes what each one does. Paths are relative to
 | `cassette_bad_crc_capture` | `media/tape/cassette_bad_crc_capture.cass` | text | tape |
 | `dfs_blank_80t_disc` | `media/floppy/dfs_blank_80t.ssd` | 204800 | floppy |
 | `adfs_blank_l_disc` | `media/floppy/adfs_blank_l.adl` | 655360 | floppy |
+| `dfs_blank_80t_hfe` | `media/floppy/dfs_blank_80t.hfe` | 1025024 | floppy |
+| `protected_style_hfe` | `media/floppy/protected_style.hfe` | 1025024 | floppy |
+| `protected_style_fsd` | `media/floppy/protected_style.fsd` | 209067 | floppy |
 | `synthetic_mmb` | `media/mmc/synthetic.mmb` | 827392 | mmc |
 | `synthetic_boot_mmb` | `media/mmc/synthetic_boot.mmb` | 827392 | mmc |
 | `dfs_boot_opt0_80t_disc` | `media/floppy/dfs_boot_opt0_80t.ssd` | 204800 | floppy |
@@ -689,6 +692,18 @@ the boot option in byte `&FD` of the second map sector.
 
 `synthetic_boot_mmb` is laid out as section 19 with the option 3 DFS boot disc
 as disc 0.
+
+### 20.1 Track images
+
+`dfs_blank_80t_hfe` is the content of `dfs_blank_80t_disc` as an HFE version 1
+file: 80 tracks, one side, FM at 250 kbit/s.
+
+`protected_style_hfe` and `protected_style_fsd` hold the same disc with
+`PROTECTED` as the title and a different track 3, as a protection check
+reads it. Track 3 has six sectors: numbers 0, 1, 1 (a duplicate), 2 with a
+deleted data mark, 3 with a bad data CRC, and 4 with a 512-byte data field
+under its ID. Every other track is an ordinary ten-sector track. The FSD file
+describes the same sectors with its own error bytes.
 
 ## 21. Overclock and contention images
 

@@ -1,0 +1,41 @@
+# Format an 80-track disc from the Master's DFS, save a program to it and
+# load it back after a cold reset. Disc: dfs_blank_80t_disc.
+id: storage.dfs.master_format
+tags: storage, dfs, floppy, master128, format
+model: master128
+requires: master128_system_rom, dfs_blank_80t_disc
+timeout_fields: 4000
+run_in: both
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "*FORM80"
+  press RETURN
+  run_until_text "which drive"
+  type "0"
+  run_until_text "(Y/N)"
+  type "Y"
+  run_until_text "track 4F"
+  run_fields 150
+  type "*CAT"
+  press RETURN
+  run_until_text "Option"
+  type "NEW"
+  press RETURN
+  type "10 PRINT \"FORMATTED\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "FORMATTED"
+  expect_text "FORMATTED"
