@@ -5362,7 +5362,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (s_overclock == BBC_OVERCLOCK_OFF) {
                 bbc_guard_init(&s_guard);
             } else if (machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF &&
-                       bbc_guard_window(&s_guard, late)) {
+                       bbc_guard_window(&s_guard, late, (unsigned)worst_busy)) {
                 guard_step_down();
             } else {
                 bbc_guard_skip(&s_guard);

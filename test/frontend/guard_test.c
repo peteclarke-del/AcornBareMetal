@@ -20,23 +20,61 @@ static void test_window(void)
     bbc_guard_init(&g);
     /* On-time windows and a lone stall never trigger. */
     for (unsigned i = 0; i < 100; i++) {
-        CHECK(!bbc_guard_window(&g, i % 7 == 0 ? 1u : 0u));
+        CHECK(!bbc_guard_window(&g, i % 7 == 0 ? 1u : 0u, 0u));
     }
     /* Two bad windows in a row trigger; one does not. */
-    CHECK(!bbc_guard_window(&g, 28u));
-    CHECK(bbc_guard_window(&g, 28u));
+    CHECK(!bbc_guard_window(&g, 28u, 0u));
+    CHECK(bbc_guard_window(&g, 28u, 0u));
     /* A bad window between good ones does not add up. */
     bbc_guard_init(&g);
-    CHECK(!bbc_guard_window(&g, 5u));
-    CHECK(!bbc_guard_window(&g, 0u));
-    CHECK(!bbc_guard_window(&g, 5u));
-    CHECK(!bbc_guard_window(&g, 2u));
-    CHECK(!bbc_guard_window(&g, 5u));
+    CHECK(!bbc_guard_window(&g, 5u, 0u));
+    CHECK(!bbc_guard_window(&g, 0u, 0u));
+    CHECK(!bbc_guard_window(&g, 5u, 0u));
+    CHECK(!bbc_guard_window(&g, 2u, 0u));
+    CHECK(!bbc_guard_window(&g, 5u, 0u));
     /* An unjudged window between two bad ones breaks the run. */
     bbc_guard_init(&g);
-    CHECK(!bbc_guard_window(&g, 5u));
+    CHECK(!bbc_guard_window(&g, 5u, 0u));
     bbc_guard_skip(&g);
-    CHECK(!bbc_guard_window(&g, 5u));
+    CHECK(!bbc_guard_window(&g, 5u, 0u));
+}
+
+static void test_slow(void)
+{
+    bbc_guard_t g;
+
+    /* Slow fields with no resync trigger on the second window. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_window(&g, 0u, 23500u));
+    CHECK(bbc_guard_window(&g, 0u, 23500u));
+    /* The field itself, 20000 us, is not slow. */
+    bbc_guard_init(&g);
+    for (unsigned i = 0; i < 10; i++) {
+        CHECK(!bbc_guard_window(&g, 0u, BBC_GUARD_SLOW_US));
+    }
+    /* A fast window between slow ones resets the run. */
+    CHECK(!bbc_guard_window(&g, 0u, 25000u));
+    CHECK(!bbc_guard_window(&g, 0u, 19000u));
+    CHECK(!bbc_guard_window(&g, 0u, 25000u));
+    /* A skipped window does too. */
+    bbc_guard_skip(&g);
+    CHECK(!bbc_guard_window(&g, 0u, 25000u));
+    /* One bad and one slow window do not add together. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_window(&g, 5u, 1000u));
+    CHECK(!bbc_guard_window(&g, 0u, 25000u));
+    CHECK(!bbc_guard_window(&g, 5u, 1000u));
+    CHECK(!bbc_guard_window(&g, 0u, 25000u));
+    /* The settle windows ignore slow input, and the new rate is then judged
+     * afresh. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_window(&g, 0u, 32000u));
+    CHECK(bbc_guard_window(&g, 0u, 32000u));
+    for (unsigned i = 0; i < BBC_GUARD_SETTLE_WINDOWS; i++) {
+        CHECK(!bbc_guard_window(&g, 0u, 32000u));
+    }
+    CHECK(!bbc_guard_window(&g, 0u, 32000u));
+    CHECK(bbc_guard_window(&g, 0u, 32000u));
 }
 
 static void test_settle(void)
@@ -44,15 +82,15 @@ static void test_settle(void)
     bbc_guard_t g;
 
     bbc_guard_init(&g);
-    CHECK(!bbc_guard_window(&g, 30u));
-    CHECK(bbc_guard_window(&g, 30u));
+    CHECK(!bbc_guard_window(&g, 30u, 0u));
+    CHECK(bbc_guard_window(&g, 30u, 0u));
     /* The windows after a step belong to the old rate and are ignored. */
     for (unsigned i = 0; i < BBC_GUARD_SETTLE_WINDOWS; i++) {
-        CHECK(!bbc_guard_window(&g, 30u));
+        CHECK(!bbc_guard_window(&g, 30u, 0u));
     }
     /* Then the new rate is judged afresh. */
-    CHECK(!bbc_guard_window(&g, 30u));
-    CHECK(bbc_guard_window(&g, 30u));
+    CHECK(!bbc_guard_window(&g, 30u, 0u));
+    CHECK(bbc_guard_window(&g, 30u, 0u));
 }
 
 static void test_step(void)
@@ -71,6 +109,7 @@ static void test_step(void)
 int main(void)
 {
     test_window();
+    test_slow();
     test_settle();
     test_step();
     if (failures == 0) {

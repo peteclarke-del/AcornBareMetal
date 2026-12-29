@@ -12,23 +12,31 @@
 #define BBC_GUARD_BAD_RESYNCS 3u
 /* Bad windows in a row that trigger a step down. */
 #define BBC_GUARD_BAD_WINDOWS 2u
+/* A window whose busiest field took longer than this (the 20 ms field) is
+ * slow, even with no resync: a Pi 3B+ at 4x ran 19 to 23.5 ms fields and
+ * never resynced, because the loop resyncs only when 100 ms behind. */
+#define BBC_GUARD_SLOW_US 20000u
+/* Slow windows in a row that trigger a step down. */
+#define BBC_GUARD_SLOW_WINDOWS 2u
 /* Windows ignored after a step so the new rate is judged on its own. */
 #define BBC_GUARD_SETTLE_WINDOWS 2u
 
 typedef struct {
     unsigned bad_windows;
+    unsigned slow_windows;
     unsigned quiet_windows;
 } bbc_guard_t;
 
 void bbc_guard_init(bbc_guard_t *guard);
 
-/* A window that was not judged (menu open, fast-forward): bad windows on
- * either side of it are not consecutive. */
+/* A window that was not judged (menu open, fast-forward): bad or slow windows
+ * on either side of it are not consecutive. */
 void bbc_guard_skip(bbc_guard_t *guard);
 
-/* Feed one statistics window: the resyncs it counted. Returns 1 when the
- * overclock should step down now. */
-int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs);
+/* Feed one statistics window: the resyncs it counted and its busiest field in
+ * microseconds. Resync windows and slow windows are counted apart, each
+ * needing its own run. Returns 1 when the overclock should step down now. */
+int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs, unsigned busiest_us);
 
 /* The rate to hold once it has stepped down: one ratio lower than the one in
  * force (8x to 4x, 4x to 2x, 2x to off). "ratio_now" is the ratio the machine

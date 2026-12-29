@@ -3,32 +3,36 @@
 void bbc_guard_init(bbc_guard_t *guard)
 {
     guard->bad_windows = 0u;
+    guard->slow_windows = 0u;
     guard->quiet_windows = 0u;
 }
 
 void bbc_guard_skip(bbc_guard_t *guard)
 {
     guard->bad_windows = 0u;
+    guard->slow_windows = 0u;
 }
 
-int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs)
+int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs, unsigned busiest_us)
 {
+    int bad = resyncs >= BBC_GUARD_BAD_RESYNCS;
+    int slow = busiest_us > BBC_GUARD_SLOW_US;
+
     if (guard->quiet_windows != 0u)
     {
         guard->quiet_windows--;
-        guard->bad_windows = 0u;
-        return 0;
+        bad = 0;
+        slow = 0;
     }
-    if (resyncs < BBC_GUARD_BAD_RESYNCS)
-    {
-        guard->bad_windows = 0u;
-        return 0;
-    }
-    if (++guard->bad_windows < BBC_GUARD_BAD_WINDOWS)
+    guard->bad_windows = bad ? guard->bad_windows + 1u : 0u;
+    guard->slow_windows = slow ? guard->slow_windows + 1u : 0u;
+    if (guard->bad_windows < BBC_GUARD_BAD_WINDOWS &&
+        guard->slow_windows < BBC_GUARD_SLOW_WINDOWS)
     {
         return 0;
     }
     guard->bad_windows = 0u;
+    guard->slow_windows = 0u;
     guard->quiet_windows = BBC_GUARD_SETTLE_WINDOWS;
     return 1;
 }
