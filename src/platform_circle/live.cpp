@@ -2930,9 +2930,11 @@ static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
             bbc_snprintf(why, cap, "board cannot hold %s", bbc_overclock_name(rate));
             return CTL_E_REFUSED;
         }
+        if (s_config.model[s_config.machine].overclock != rate) {
+            s_guarded = 0;
+        }
         s_config.model[s_config.machine].overclock = rate;
         bbc_menu_set_overclock(&s_menu, s_config.machine, rate);
-        s_guarded = 0;
         overclock_options();
         log_notice(BBC_NOTICE_MENU, "live: overclock %s", bbc_overclock_name(s_overclock));
     }
@@ -5356,6 +5358,8 @@ void bbc_live_run(const bbc_live_devices &dev)
             } else if (machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF &&
                        bbc_guard_window(&s_guard, late)) {
                 guard_step_down();
+            } else {
+                bbc_guard_skip(&s_guard);
             }
             const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
             s_health.underruns = underruns;

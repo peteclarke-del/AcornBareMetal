@@ -22,6 +22,10 @@ typedef struct {
 
 void bbc_guard_init(bbc_guard_t *guard);
 
+/* A window that was not judged (menu open, fast-forward): bad windows on
+ * either side of it are not consecutive. */
+void bbc_guard_skip(bbc_guard_t *guard);
+
 /* Feed one statistics window: the resyncs it counted. Returns 1 when the
  * overclock should step down now. */
 int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs);

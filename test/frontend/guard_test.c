@@ -32,6 +32,11 @@ static void test_window(void)
     CHECK(!bbc_guard_window(&g, 5u));
     CHECK(!bbc_guard_window(&g, 2u));
     CHECK(!bbc_guard_window(&g, 5u));
+    /* An unjudged window between two bad ones breaks the run. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_window(&g, 5u));
+    bbc_guard_skip(&g);
+    CHECK(!bbc_guard_window(&g, 5u));
 }
 
 static void test_settle(void)

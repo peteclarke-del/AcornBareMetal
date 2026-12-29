@@ -6,6 +6,11 @@ void bbc_guard_init(bbc_guard_t *guard)
     guard->quiet_windows = 0u;
 }
 
+void bbc_guard_skip(bbc_guard_t *guard)
+{
+    guard->bad_windows = 0u;
+}
+
 int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs)
 {
     if (guard->quiet_windows != 0u)
