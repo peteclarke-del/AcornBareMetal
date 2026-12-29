@@ -1,5 +1,5 @@
-# A BeebSCSI hard disc image on the SCSI adapter: the host boots ADFS from it
-# and the catalogue reads.
+# A BeebSCSI hard disc image on the SCSI adapter: ADFS selected from the
+# default DFS reads the catalogue of the volume.
 id: scsi.beebscsi_boot
 tags: bus, scsi, master, adfs
 model: master128
@@ -12,6 +12,8 @@ steps:
   insert hdd 0 beebscsi_boot
   reset cold
   run_until_text ">"
+  type "*ADFS"
+  press RETURN
   type "*CAT"
   press RETURN
-  run_until_text "Drive"
+  run_until_text "Drive:0"
