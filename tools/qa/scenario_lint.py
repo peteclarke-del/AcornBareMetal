@@ -42,6 +42,7 @@ def lint_text(text: str) -> list[tuple[int, str, str]]:
     """Return (line number, literal, typed line) for each void wait."""
     problems = []
     typed: list[str] = []
+    pending: list[str] = []
     allowed = False
     in_steps = False
     for number, raw in enumerate(text.splitlines(), 1):
@@ -61,9 +62,19 @@ def lint_text(text: str) -> list[tuple[int, str, str]]:
         elif command == "type":
             value = unquote(rest)
             if value is not None:
+                parts = [part for part in value.split("\r") if part]
                 if CLEARS.search(value):
-                    typed = []
-                typed.extend(part for part in value.split("\r") if part)
+                    # The screen clears when the line runs, at its return:
+                    # a line still waiting for press RETURN has cleared
+                    # nothing yet. The clearing line's own echo stays.
+                    if value.endswith("\r"):
+                        typed = []
+                    else:
+                        pending = parts[-1:]
+                typed.extend(parts)
+        elif command == "press" and rest.strip() == "RETURN" and pending:
+            typed = pending
+            pending = []
         elif command in WAITS:
             value = unquote(rest)
             if value and not allowed:

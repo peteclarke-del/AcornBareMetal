@@ -58,7 +58,24 @@ class ScenarioLintTest(unittest.TestCase):
     def test_clear_screen_drops_earlier_lines(self) -> None:
         text = steps(
             '  type "PRINT \\"HI\\""\n'
+            '  type "MODE 7\\r"\n'
+            '  run_until_text "HI"\n'
+        )
+        self.assertEqual([], scenario_lint.lint_text(text))
+
+    def test_clear_waits_for_the_return_that_runs_it(self) -> None:
+        text = steps(
+            '  type "PRINT \\"HI\\""\n'
             '  type "MODE 7"\n'
+            '  run_until_text "HI"\n'
+        )
+        self.assertEqual(1, len(scenario_lint.lint_text(text)))
+
+    def test_clear_runs_at_return(self) -> None:
+        text = steps(
+            '  type "PRINT \\"HI\\""\n'
+            '  type "MODE 7"\n'
+            "  press RETURN\n"
             '  run_until_text "HI"\n'
         )
         self.assertEqual([], scenario_lint.lint_text(text))
