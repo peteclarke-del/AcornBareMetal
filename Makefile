@@ -92,6 +92,7 @@ LOGPANE_TEST_BIN := $(BUILD_DIR)/logpane-test
 LOGQ_TEST_BIN := $(BUILD_DIR)/logq-test
 HOST_TEST_BIN := $(BUILD_DIR)/host-test
 COST_TEST_BIN := $(BUILD_DIR)/cost-test
+COST_MATRIX_BIN := $(BUILD_DIR)/cost-matrix-test
 STATUS_TEST_BIN := $(BUILD_DIR)/status-test
 STATUSBAR_TEST_BIN := $(BUILD_DIR)/statusbar-test
 ADDON_TEST_BIN := $(BUILD_DIR)/addon-test
@@ -339,8 +340,9 @@ $(HOST_TEST_BIN): test/frontend/host_test.c src/frontend/bbc_host.c src/frontend
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/host_test.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
 
-cost: $(COST_TEST_BIN)
+cost: $(COST_TEST_BIN) $(COST_MATRIX_BIN)
 	$(COST_TEST_BIN)
+	$(COST_MATRIX_BIN)
 
 status: $(STATUS_TEST_BIN)
 	$(STATUS_TEST_BIN)
@@ -359,6 +361,10 @@ $(STATUSBAR_TEST_BIN): test/frontend/statusbar_test.c src/frontend/bbc_statusbar
 $(COST_TEST_BIN): test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_host.c src/frontend/bbc_host.h src/frontend/bbc_scale.h Makefile
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/cost_test.c src/frontend/bbc_cost.c src/frontend/bbc_speed.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
+
+$(COST_MATRIX_BIN): test/frontend/cost_matrix_test.c src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_host.c src/frontend/bbc_host.h src/frontend/bbc_scale.h Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/cost_matrix_test.c src/frontend/bbc_cost.c src/frontend/bbc_speed.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
 
 addon: $(ADDON_TEST_BIN)
 	$(ADDON_TEST_BIN)

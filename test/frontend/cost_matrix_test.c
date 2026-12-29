@@ -1,0 +1,122 @@
+/* The rows measured on a Pi 3B+ and a Pi 4 (2026-12-29, 1280x720) against
+ * what the cost rule offers. A row is offered when the busiest field measured
+ * with the option on is within 17 ms (85% of a field). */
+#include "bbc_cost.h"
+
+#include <stdio.h>
+
+static int failures;
+
+#define LIMIT_MS 17.0
+
+typedef struct {
+    bbc_host_family_t board;
+    bbc_model_t model;
+    bbc_picture_t picture;
+    bbc_scanlines_t scanlines;
+    bbc_overclock_t rate;
+    double ms;  /* busiest field measured; 0 when the row was never run */
+    int offered;
+    int peak;   /* refused for a longer peak than the row measured */
+} row_t;
+
+#define P3 BBC_HOST_PI3
+#define P4 BBC_HOST_PI4
+#define B BBC_MODEL_B
+#define M BBC_MODEL_MASTER128
+#define E BBC_MODEL_ELECTRON
+#define S BBC_SCANLINES_STRONG
+#define NS BBC_SCANLINES_OFF
+#define Q BBC_PICTURE_4_3
+#define ST BBC_PICTURE_STRETCH
+#define W BBC_PICTURE_WHOLE
+
+static const row_t k_rows[] = {
+    /* Pi 3B+, 1400 MHz. A 2x soak at stretch peaked at 18.74 ms (a BBC at 2x
+     * is refused on that peak); the 8x run took 32.5 ms and lost fields. */
+    {P3, B, Q, NS, BBC_OVERCLOCK_OFF, 7.51, 1, 0},
+    {P3, B, ST, S, BBC_OVERCLOCK_OFF, 9.02, 1, 0},
+    {P3, B, W, S, BBC_OVERCLOCK_OFF, 7.67, 1, 0},
+    {P3, B, Q, S, BBC_OVERCLOCK_2X, 12.36, 0, 1},
+    {P3, B, ST, S, BBC_OVERCLOCK_2X, 14.14, 0, 1},
+    {P3, B, Q, S, BBC_OVERCLOCK_4X, 18.96, 0, 0},
+    {P3, B, ST, S, BBC_OVERCLOCK_4X, 23.51, 0, 0},
+    {P3, B, Q, S, BBC_OVERCLOCK_8X, 32.50, 0, 0},
+    {P3, M, Q, NS, BBC_OVERCLOCK_OFF, 7.61, 1, 0},
+    {P3, M, ST, S, BBC_OVERCLOCK_OFF, 8.56, 1, 0},
+    {P3, M, W, S, BBC_OVERCLOCK_OFF, 7.77, 1, 0},
+    {P3, M, Q, S, BBC_OVERCLOCK_2X, 12.37, 0, 1},
+    {P3, M, ST, S, BBC_OVERCLOCK_2X, 13.93, 0, 1},
+    {P3, M, Q, S, BBC_OVERCLOCK_4X, 19.23, 0, 0},
+    {P3, E, Q, NS, BBC_OVERCLOCK_OFF, 4.82, 1, 0},
+    {P3, E, ST, S, BBC_OVERCLOCK_OFF, 5.00, 1, 0},
+    {P3, E, W, S, BBC_OVERCLOCK_OFF, 4.85, 1, 0},
+    {P3, E, Q, S, BBC_OVERCLOCK_2X, 6.55, 1, 0},
+    {P3, E, ST, S, BBC_OVERCLOCK_2X, 7.05, 1, 0},
+    {P3, E, Q, S, BBC_OVERCLOCK_4X, 9.85, 1, 0},
+    {P3, E, Q, S, BBC_OVERCLOCK_8X, 0.0, 0, 0},
+    /* Pi 4, 1500 MHz. */
+    {P4, B, Q, NS, BBC_OVERCLOCK_OFF, 3.96, 1, 0},
+    {P4, B, ST, S, BBC_OVERCLOCK_OFF, 4.35, 1, 0},
+    {P4, B, W, S, BBC_OVERCLOCK_OFF, 4.13, 1, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_2X, 6.77, 1, 0},
+    {P4, B, ST, S, BBC_OVERCLOCK_2X, 7.48, 1, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_4X, 10.81, 1, 0},
+    {P4, B, ST, S, BBC_OVERCLOCK_4X, 12.04, 1, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_8X, 18.58, 0, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_MAX, 10.80, 1, 0},
+    {P4, M, Q, NS, BBC_OVERCLOCK_OFF, 3.99, 1, 0},
+    {P4, M, ST, S, BBC_OVERCLOCK_OFF, 4.33, 1, 0},
+    {P4, M, W, S, BBC_OVERCLOCK_OFF, 4.17, 1, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_2X, 6.89, 1, 0},
+    {P4, M, ST, S, BBC_OVERCLOCK_2X, 7.51, 1, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_4X, 10.86, 1, 0},
+    {P4, M, ST, S, BBC_OVERCLOCK_4X, 11.82, 1, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_8X, 18.48, 0, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_MAX, 10.77, 1, 0},
+    {P4, E, Q, NS, BBC_OVERCLOCK_OFF, 2.21, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_OFF, 2.36, 1, 0},
+    {P4, E, W, S, BBC_OVERCLOCK_OFF, 2.29, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_2X, 3.29, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_2X, 3.55, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_4X, 5.23, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_4X, 5.79, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_8X, 8.87, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_MAX, 8.87, 1, 0},
+};
+
+static int model_offers(const row_t *r)
+{
+    bbc_host_t h;
+
+    bbc_host_make(&h, r->board, 0);
+    return bbc_cost_fits(&h, r->picture, r->scanlines, BBC_STATUSBAR_OFF) &&
+           bbc_cost_overclock_fits(&h, r->model, r->rate, r->picture,
+                                   r->scanlines, BBC_STATUSBAR_OFF);
+}
+
+int main(void)
+{
+    for (unsigned i = 0; i < sizeof(k_rows) / sizeof(k_rows[0]); i++) {
+        const row_t *r = &k_rows[i];
+        int rule = r->ms != 0.0 ? r->ms <= LIMIT_MS : r->offered;
+
+        if (model_offers(r) != r->offered) {
+            printf("FAIL row %u: board %d model %d picture %d rate %d: offered %d, expected %d\n",
+                   i, (int)r->board, (int)r->model, (int)r->picture,
+                   (int)r->rate, model_offers(r), r->offered);
+            failures++;
+        }
+        /* The expectation is the rule as written, apart from the rows marked
+         * as refused on a longer peak. */
+        if (r->peak ? (rule != 1 || r->offered) : rule != r->offered) {
+            printf("FAIL row %u: expectation disagrees with the measurement\n", i);
+            failures++;
+        }
+    }
+    if (failures == 0) {
+        printf("cost matrix tests passed\n");
+        return 0;
+    }
+    return 1;
+}
