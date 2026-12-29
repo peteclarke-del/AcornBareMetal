@@ -1,0 +1,27 @@
+# AMX Stop Press 1.9 and its support ROM fitted beside the mouse ROM: the
+# application is listed at BREAK and the mouse ROM still draws its pointer.
+id: mouse.amx_stop_press
+tags: user_via, mouse, rom, application
+model: modelb
+requires: modelb_mos_rom, basic2_rom, amx_mouse_rom, amx_stop_press_rom, amx_stop_press_support_rom
+timeout_fields: 2000
+profile: slots=15:basic2_rom,13:amx_mouse_rom,12:amx_stop_press_support_rom,11:amx_stop_press_rom user_port=amx_mouse
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*POINTER ON"
+  press RETURN
+  run_fields 12
+  reset break
+  run_fields 60
+  expect_text "AMX Super Rom on"
+  run_fields 20
+  type "MODE 4"
+  press RETURN
+  run_fields 20
+  type "OSCLI\"POINTER 80\":OSCLI\"MOVEPOINTER 640,512\":OSCLI\"SHOWPOINTER\""
+  press RETURN
+  run_fields 20
+  expect_frame region=320,126,18,18 hash=343088dc2775cf4f

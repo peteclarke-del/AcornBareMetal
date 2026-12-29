@@ -167,6 +167,13 @@ BUILTIN_ROMS = {
 BUILTIN_BY_NAME = {
     "amx mouse support v3.31 (1985)(elliot).rom": "amx_mouse_rom",
     "view (1982)(acornsoft).rom": "view_rom",
+    "amx pagemaker v1.0 (1985)(tecnation).rom": "amx_pagemaker_rom",
+    "amx pagemaker support rom v1.2 (1985)(tecnation).rom":
+        "amx_pagemaker_support_rom",
+    "amx stop press v1.9 (1987)(tecnation).rom": "amx_stop_press_rom",
+    "amx stop press support v1.9 (1987)(tecnation).rom":
+        "amx_stop_press_support_rom",
+    "amx design v1.00 (1987)(stylus).rom": "amx_design_rom",
 }
 
 
