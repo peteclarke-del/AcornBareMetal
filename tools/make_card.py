@@ -117,11 +117,15 @@ KERNEL_BUILT = {b: ROOT / "build" / f"pi-phase0-{b}" / n
                 for b, n in KERNELS.items()}
 TOOLCHAIN = pathlib.Path.home() / "aarch64-toolchain" / "bin"
 
-# Modelled on Circle's boot/config64.txt, with the picture mode added. The
+# Modelled on Circle's boot/config64.txt, with the picture mode added. HDMI is
+# driven whether or not a display answers: the kernel stops without a frame
+# buffer, and a board behind an HDMI switch or with no display must still boot
+# for the remote viewer and the control port. The
 # firmware reads the section for the board it runs on; a Pi 500 matches [pi5].
 CONFIG_HEAD = """arm_64bit=1
 kernel_address=0x80000
 initial_turbo=0
+hdmi_force_hotplug=1
 hdmi_group=1
 hdmi_mode=19
 disable_overscan=1

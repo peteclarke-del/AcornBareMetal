@@ -1208,6 +1208,8 @@ No picture. Use HDMI0, the connector beside the USB-C power socket on a Pi 4.
 `config.txt` forces 720p50 (`hdmi_group=1`, `hdmi_mode=19`) for every board; a
 TV takes that, some PC monitors show nothing, and those two lines can go. The
 remote display shows the same screen over the network if the Pi is reachable.
+`hdmi_force_hotplug=1` drives HDMI whether or not a display answers, so a Pi
+with no display, or one an HDMI switch has turned away from, still starts.
 
 No network. Read `ACORN.LOG`. [network.md](network.md#the-network-did-not-come-up)
 lists the `net:` lines and what each means.

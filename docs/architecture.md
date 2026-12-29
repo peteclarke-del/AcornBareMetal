@@ -1171,7 +1171,8 @@ clock divided by total pixels times total lines gives exactly 50.000 Hz, as
 presentation filter only; the default is a clean, sharp 4:3 image.
 
 On the Pi 3B+ and Pi 4 the HDMI mode is selected by firmware in `config.txt`
-(`hdmi_group=1`, `hdmi_mode=19` for 720p50, written by `tools/make_card.py`).
+(`hdmi_group=1`, `hdmi_mode=19` for 720p50, with `hdmi_force_hotplug=1` so
+the frame buffer exists without a display; written by `tools/make_card.py`).
 On Pi 5 the mode cannot be set; see Pi 5 display limit. The live presenter does
 not depend on the mode: it takes the frame buffer's size, depth and pitch as
 granted, scales by whole numbers and centres, and is paced by the 50 Hz
