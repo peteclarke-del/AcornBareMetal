@@ -638,6 +638,7 @@ Step types:
 | `insert mmc asset`, `replace mmc asset`, `eject mmc` | Attach, swap or remove the MMC backing file |
 | `expect_text "pattern"` | Check the current Mode 7 text snapshot |
 | `expect_frame region=x,y,w,h hash=...` | Hash the rendered frame, or a region of it, and compare. The hash is 64 bit FNV-1a over the width and height as whole numbers, then the region's pixel bytes (physical colours, 0 to 7) row by row. A step without `hash=` fails and reports the hash it got |
+| `probe` | Print one line of output: `probe fields=N hash=H pc=PPPP jam=J text=...`, the fields run so far, the picture hash, the program counter, 1 if the CPU has jammed, and the screen text. Always passes; the compatibility sweep reads it |
 | `expect_mem addr=... bytes=...` or `ascii="..."` | Compare guest memory bytes or an ASCII string |
 | `expect_serial_tx "pattern"` | Check captured RS423 transmit bytes |
 | `expect_cassette_motor on/off` | Check the cassette motor relay state |
@@ -827,6 +828,29 @@ tested on the host only.
 | --- | --- | --- | --- |
 | `audio.modelb.tone` | `test/scenarios/sound/modelb_tone.scn` | `modelb_mos_rom`, `basic2_rom` | The start-up bell measures 518-528 Hz and then falls silent; `SOUND 1,-15,89,40` gives 445-455 Hz at rms 3500-4500 and `SOUND 1,-7,89,40` the same pitch at rms 550-750. |
 | `audio.master128.tone_noise` | `test/scenarios/sound/master128_tone_noise.scn` | `master128_system_rom` | The start-up bell, then `SOUND 1,-15,89,40` at 445-455 Hz and `SOUND 0,-15,4,40` noise at rms 3000-5000, each followed by silence. |
+
+### 6.2 Compatibility sweep
+
+`tools/qa/compat_sweep.py` boots every disc, tape and ROM image in a folder
+outside the repository on the host runner and classifies the result from the
+`probe` lines of the run:
+
+```
+tools/qa/compat_sweep.py --images DIR --out OUT [--roms DIR] [--fields N] [--machines modelb,bplus,master128]
+```
+
+A disc with a `!BOOT` file and a boot option starts with SHIFT+BREAK, any
+other DFS disc runs its first file, an ADFS disc boots on the Master 128 and a
+tape loads with `*TAPE` and `CHAIN ""`. Tapes run four times as many fields
+(`--fields` defaults to 1500). The classes are `picture_changing`,
+`error_text` (the message is recorded), `trap` (the CPU jammed; the program
+counter is recorded), `prompt`, `waiting_for_key` (a constant picture with the
+CPU in the operating system ROM), `hang` and `harness_error`. A ROM from
+`--roms` goes in slot 13 of a Model B and must be listed by `*HELP` under its
+header title: `ok` or `no_help_entry`; a file with no valid header is
+`no_header`. `OUT/sweep.csv` and `OUT/sweep.md` hold one row per run. Every
+run is one scenario, so a defect found is reproduced by saving it as a `.scn`
+with the same profile.
 
 ## 7. Determinism
 
