@@ -19,8 +19,8 @@ static void test_capacity(void)
     bbc_host_t h;
 
     bbc_host_make(&h, BBC_HOST_PI4, 0);
-    CHECK(bbc_host_capacity_k(&h) == 54000u);
-    CHECK(h.budget_k == 45900u);
+    CHECK(bbc_host_capacity_k(&h) == 45000u);
+    CHECK(h.budget_k == 38250u);
     bbc_host_make(&h, BBC_HOST_PI5, 0);
     CHECK(bbc_host_capacity_k(&h) == 96000u);
     bbc_host_make(&h, BBC_HOST_PI3, 0);
@@ -37,10 +37,10 @@ static void test_clock(void)
 
     /* A throttled Pi 4 counts for less; a clock above the family's does not
      * count for more. */
-    bbc_host_make(&h, BBC_HOST_PI4, 1500);
-    CHECK(h.mhz == 1500u && bbc_host_capacity_k(&h) == 45000u);
-    bbc_host_make(&h, BBC_HOST_PI4, 2000);
-    CHECK(h.mhz == 1800u);
+    bbc_host_make(&h, BBC_HOST_PI4, 1000);
+    CHECK(h.mhz == 1000u && bbc_host_capacity_k(&h) == 30000u);
+    bbc_host_make(&h, BBC_HOST_PI4, 1800);
+    CHECK(h.mhz == 1500u);
 }
 
 static void test_unknown(void)

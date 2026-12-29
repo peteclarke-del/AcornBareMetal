@@ -1523,7 +1523,7 @@ that cost nothing are never held back.
 | --- | --- | --- | --- |
 | Zero 2 W, unknown | 1.0 GHz, 0.8 | 13.6M | scaled |
 | Pi 3A+, 3B, 3B+ | 1.4 GHz, 0.8 | 19.0M | scaled |
-| Pi 4, 400, CM4 | 1.8 GHz, 1.5 | 45.9M | scaled |
+| Pi 4, 400, CM4 | 1.5 GHz, 1.5 | 38.3M | measured 2026-12-29 (IPC checked against the Pi 3B+) |
 | Pi 5, 500, CM5 | 2.4 GHz, 2.0 | 81.6M | scaled |
 
 | Option | Cost | Source |
@@ -1553,7 +1553,7 @@ by a user who is debugging, as are `profile` and `trace`, which run the debug lo
 already short without it. The remote display encodes on another core and
 draws a fixed 640x532 canvas (the 640x512 picture and a 20-row status bar under it) whatever the picture options say.
 
-On a Pi 4 the firmware may report less than the table's 1.8 GHz; the lower
+On a Pi 4 the firmware may report less than the table's 1.5 GHz; the lower
 clock is used, so the budget follows it. A scenario that needs an option the
 board would refuse sets `host = pi4` in `acorn.ini` (QEMU's board reports a
 Pi 3B).

@@ -11,12 +11,16 @@ typedef struct
 } family_t;
 
 /* Clock and instructions per clock for the cores of each family: A53, A53,
- * A72 and A76. The Pi 4 and 5 clocks are the stock ones. */
+ * A72 and A76. The clocks are the stock ones (a Pi 4 at 1500 MHz). The Pi 3
+ * and Pi 4 figures were checked against a Pi 3B+ and a Pi 4 measured on
+ * 2026-12-29: the same loops, converted to instructions with these figures,
+ * agree between the boards within 15%. The Zero 2 W and Pi 5 figures are
+ * assumptions. */
 static const family_t k_family[BBC_HOST_FAMILIES] = {
     {"unknown board", "unknown", 1000u, 8u},
     {"Zero 2 W", "zero2w", 1000u, 8u},
     {"Pi 3", "pi3", 1400u, 8u},
-    {"Pi 4", "pi4", 1800u, 15u},
+    {"Pi 4", "pi4", 1500u, 15u},
     {"Pi 5", "pi5", 2400u, 20u},
 };
 
