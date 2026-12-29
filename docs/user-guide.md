@@ -1027,8 +1027,9 @@ clock. A board the firmware does not identify counts as a Zero 2 W.
 Refusing 2x with scanlines at 4:3 on a Pi 3B+ is a judgement from the busiest game
 peak, not a measured failure: that row ran at 12.4 ms.
 An overclock is stepped down when the loop falls five fields behind in two
-statistics windows running; a rate that runs long without losing fields, such as 4x on a
-Pi 3B+ (19 to 23 ms), is not caught, so `host` overrides should not ask a Pi 3 for it.
+statistics windows running, or when the busiest field of two windows running
+takes over 20 ms, which catches a rate such as 4x on a Pi 3B+ (19 to 23 ms)
+that runs long without losing fields.
 The remote display ignores these options. The FPS counter costs 2.8%, the
 keyboard overlay and notices draw only text while shown, and the armed
 control port costs 10% more than an idle one, so none of those is held back.

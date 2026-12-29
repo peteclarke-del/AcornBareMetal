@@ -1609,16 +1609,20 @@ forwarding.
 The cost table decides what is offered; `src/frontend/bbc_guard.c` covers
 what it got wrong (a `host` override, a hot board, a heavier title than the
 base). The live loop counts a resync when it is five fields behind. A
-statistics window (250 fields) with three or more resyncs is bad, and two bad
-windows in a row (10 s) step the overclock down one ratio (8x to 4x, 4x to 2x,
+statistics window (250 fields) with three or more resyncs is bad, and so is
+one whose busiest field ran over 20 ms with no resync at all, since the loop
+resyncs only when 100 ms behind. Two bad windows of the same kind in a row
+(10 s) step the overclock down one ratio (8x to 4x, 4x to 2x,
 2x to off; `max` steps from the ratio the governor had reached and its
 ceiling follows). The next two windows are not judged, so the new rate is
 measured on its own. The cap lasts until the configured rate or the machine
 changes; one log line says what happened and the status bar shows `OVR`. A
-lone SD stall gives one resync; a Pi 3B+ at 8x gave 28 a window. The guard
-runs once per window, not per field, needs no control port, and is idle while
-the overclock is off or fast forward runs. A slow overrun that never resyncs
-is left to the cost table.
+lone SD stall gives one resync; a Pi 3B+ at 8x gave 28 a window and at 4x
+ran 19 to 23.5 ms fields with none. A resync window and a slow window do not
+add together, and a window that is not judged breaks either run. The guard
+runs once per window, not per field (the busiest field is kept for `health`
+anyway), needs no control port, and is idle while the overclock is off or
+fast forward runs.
 
 #### Keyboard overlay
 
