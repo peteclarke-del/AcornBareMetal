@@ -25,7 +25,7 @@ on real hardware; see [Supported boards](#supported-boards).
 | MMFS (`BEEB.MMB`) | yes | yes | yes | with the Plus 1 and AP5 |
 | Cassette | UEF, CSW, WAV and text capture, 1200 and 300 baud; saves to UEF | the same | the same | the same at 1200 baud |
 | RAM options | 16 or 32 KB, sideways RAM boards | 64 KB or B+128, boards | built in, cartridges | RAM boards, Plus 1, cartridges |
-| Printer, user port, RS423 | yes | yes | yes | printer through the Plus 1 |
+| Printer, user port, RS423 | yes; AMX mouse on the user port | yes; AMX mouse | yes; AMX mouse | printer through the Plus 1 |
 | Tube second processor | 65C02, Z80, 6809, ARM2; needs a DFS ROM with the host code | the same | the same and 65C102, 80186; internal or external | 65C02, Z80, 6809, ARM2, with the AP5 and a Plus 1 ROM that has the host code |
 | Analogue port | uPD7002 ADC at &FEC0, two sticks, fire on PB4 and PB5 | the same | ADC at &FE18 | Plus 1 ADC; First Byte interface at &FCC0 |
 | Clock and CMOS | none | none | MC146818 clock running from machine time (set with `rtc set` on the control port), CMOS RAM | none |
@@ -44,6 +44,8 @@ Common to all four:
 - Key ghosting (three keys at the corners of a matrix rectangle make the
   fourth read as pressed) on all four machines, off by default; see the
   [user guide](docs/user-guide.md#joysticks).
+- An AMX mouse on the user port of the BBC machines, driven by a USB mouse, a
+  VNC viewer's pointer or the control port.
 - USB gamepads and keyboard keys as joysticks, set on the Joysticks page of
   the menu and in the `[joystick]` section; see the
   [user guide](docs/user-guide.md#joysticks).
@@ -78,7 +80,7 @@ Common to all four:
 
 ## Not built
 
-- The AMX mouse and VideoNuLA.
+- VideoNuLA.
 - The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors.
 - The BeebSCSI services port (VFS, LV-DOS volumes), and real floppies through
   a USB Greaseweazle.

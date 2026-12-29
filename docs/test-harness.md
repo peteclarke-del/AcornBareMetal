@@ -647,7 +647,7 @@ Step types:
 
 These steps parse but report `NOT RUN` because the runner does not execute
 them: `insert hdd`, `replace hdd`, `insert cartridge`, `eject cartridge`,
-`cartridge_mode`, `eject tape`, `mouse_move`, `mouse_button`, `expect_metric`,
+`cartridge_mode`, `eject tape`, `expect_metric`,
 `capture` and `asset_hash`.
 
 Text and byte pattern checks (`expect_text`, `expect_serial_tx` and
