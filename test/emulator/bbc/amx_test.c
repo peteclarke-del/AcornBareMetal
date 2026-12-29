@@ -52,11 +52,11 @@ static void test_y_pulses(void)
     bbc_amx_init(&a);
     bbc_amx_move(&a, 0, 1);
     CHECK(bbc_amx_poll(&a, 0, 0) == BBC_AMX_STEP_Y);
-    CHECK(a.cb2 == 0 && (a.portb & BBC_AMX_PB_Y) != 0);
+    CHECK(a.cb2 == 0 && (a.portb & BBC_AMX_PB_Y) == 0);
     CHECK(bbc_amx_poll(&a, 0, 0) == BBC_AMX_STEP_Y);
     bbc_amx_move(&a, 0, -1);
     CHECK(bbc_amx_poll(&a, 0, 0) == BBC_AMX_STEP_Y);
-    CHECK(a.cb2 == 0 && (a.portb & BBC_AMX_PB_Y) == 0);
+    CHECK(a.cb2 == 0 && (a.portb & BBC_AMX_PB_Y) != 0);
 }
 
 static void test_both_axes_and_pending(void)

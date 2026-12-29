@@ -5,8 +5,9 @@
 
 /* AMX mouse on the user port. Each count is a low pulse on the axis clock
  * (CB1 for X, CB2 for Y) with the direction on a Port B pin (PB0 for X, PB2
- * for Y): high for right and down, low for left and up, valid while the
- * clock is low. The buttons read low on PB5 (left), PB6 (middle) and PB7
+ * for Y): high for right and for up, low for left and for down, valid while
+ * the clock is low. Counts are taken as on a screen, positive right and
+ * down. The buttons read low on PB5 (left), PB6 (middle) and PB7
  * (right).
  *
  * The device is a plain state machine. The caller polls it with the pending

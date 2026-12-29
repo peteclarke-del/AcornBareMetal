@@ -759,6 +759,6 @@ file is a logical name `tape_<name>_<ext>`, kind `tape`, under `media/tape/`:
 `synthetic_amx_rom` (title `SYNTH AMX`, type `&C2`) is a language ROM that
 reads an AMX mouse on the user port. It prints `AMX READY`, sets DDRB to input
 and PCR so CB1 and CB2 latch on falling edges, then polls IFR. Each CB1 flag
-reads PB0 and prints `R` (high) or `L`; each CB2 flag reads PB2 and prints `D`
-(high) or `U`. When PB5 to PB7 change it prints `B` and a digit, 1 for the left
+reads PB0 and prints `R` (high) or `L`; each CB2 flag reads PB2 and prints `U`
+(high) or `D`. When PB5 to PB7 change it prints `B` and a digit, 1 for the left
 button, 2 for the middle and 4 for the right, summed while held.
