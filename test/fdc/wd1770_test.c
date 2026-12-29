@@ -311,6 +311,94 @@ static void test_format(void)
 }
 
 /* Deselecting the drive while Read Address waits must not complete it. */
+/* An MFM Write Track stream of sectors of 512 bytes: ids 1 to 3, the second
+ * with a deleted mark and the third with no CRC written after its data. */
+static size_t mfm_stream(uint8_t *s)
+{
+    size_t at = put(s, 0, 0x4E, 24);
+
+    for (int r = 1; r <= 3; r++)
+    {
+        at = put(s, at, 0x00, 12);
+        at = put(s, at, 0xF5, 3);
+        s[at++] = 0xFE;
+        s[at++] = 6;
+        s[at++] = 0;
+        s[at++] = (uint8_t)r;
+        s[at++] = 2;
+        s[at++] = 0xF7;
+        at = put(s, at, 0x4E, 22);
+        at = put(s, at, 0x00, 12);
+        at = put(s, at, 0xF5, 3);
+        s[at++] = r == 2 ? 0xF8 : 0xFB;
+        at = put(s, at, (uint8_t)(0x10 * r), 512);
+        if (r == 3)
+            at = put(s, at, 0x00, 2);
+        else
+            s[at++] = 0xF7;
+        at = put(s, at, 0x4E, 24);
+    }
+    return at;
+}
+
+static void test_write_track_mfm(void)
+{
+    static mem_disc_t m;
+    static uint8_t stream[6250];
+    static uint8_t raw[6250];
+    uint8_t buf[512];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    mem_disc_init(&m, DISC_MFM, 6);
+    mem_disc_ready(&m);
+    wd1770_init(&f);
+    wd1770_insert_image(&f, 0, &m.img, 1);
+    wd1770_select(&f, 0, 0, 1, now);
+    seek(&f, 6);
+
+    size_t at = mfm_stream(stream);
+    memset(stream + at, 0x4E, sizeof stream - at);
+    st = command(&f, 0xF0, NULL, stream, &n, sizeof stream);
+    CHECK(st == 0x80 && m.stores == 1);
+    CHECK(m.track.nsec == 3);
+    CHECK(m.track.sec[0].id_crc_ok && m.track.sec[0].data_crc_ok);
+    CHECK(m.track.sec[0].n == 2 && m.track.sec[0].data_len == 512);
+    CHECK(m.track.sec[1].deleted && m.track.sec[1].data_crc_ok);
+    CHECK(!m.track.sec[2].data_crc_ok);
+    CHECK(m.track.flags[m.track.sec[0].id_pos - 1] == DT_MARK);
+
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && n == 512 && buf[0] == 0x10 && buf[511] == 0x10);
+    wd1770_write(&f, 2, 3, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK((st & 0x7F) == 0x08 && buf[0] == 0x30);
+
+    /* Read Track gives the bytes as they lie from the index. */
+    st = command(&f, 0xE0, raw, NULL, &n, sizeof raw);
+    CHECK(st == 0x80 && n == 6250);
+    CHECK(memcmp(raw, m.track.bytes, 6250) == 0);
+}
+
+static void test_read_track_fm(void)
+{
+    static mem_disc_t m;
+    static uint8_t raw[3125];
+    size_t n = 0;
+    wd1770_t f;
+
+    mem_disc_odd(&m);
+    wd1770_init(&f);
+    wd1770_insert_image(&f, 0, &m.img, 1);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 5);
+    CHECK(command(&f, 0xE0, raw, NULL, &n, sizeof raw) == 0x80);
+    CHECK(n == 3125 && memcmp(raw, m.track.bytes, 3125) == 0);
+    CHECK(raw[m.track.sec[1].dam_pos] == 0xF8);
+}
+
 static void test_deselect_mid_search(void)
 {
     static uint8_t img[DFS_SIZE];
@@ -424,6 +512,8 @@ int main(void)
     test_no_disc();
     test_insert_layout_and_dirty();
     test_protected_track();
+    test_write_track_mfm();
+    test_read_track_fm();
     if (failures != 0)
     {
         printf("wd1770: %d failures\n", failures);

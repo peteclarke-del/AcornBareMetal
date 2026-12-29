@@ -469,7 +469,10 @@ read would without transferring, and Write deleted data lays the deleted mark.
 Format builds the whole track from the ID fields the CPU sends, gap 1 first
 and then each sector back to back with its data filled with 0xE5, and stores
 it: a standard 10-sector track lands in the sector image, any other shape is
-kept as the track under the head.
+kept as the track under the head. Read Track on the WD1770 returns the track's
+bytes from the index. Write Track interprets the stream the way the chip does
+(F5 and F6 are A1 and C2 with a missing clock, F7 writes the CRC, F8 to FE are
+FM marks), builds the track it describes and stores it the same way.
 
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head

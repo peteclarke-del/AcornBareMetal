@@ -546,53 +546,74 @@ static void write_event(wd1770_t *f, uint64_t now)
     f->due = now + (f->drq != 0 ? 1u : 2u) * byte_time(f);
 }
 
-/* Write Track: pick ID and data fields out of the raw stream and store
- * each data field in the image sector its ID names. */
+/* Write one byte of the track being laid down. */
+static void track_put(disc_track_t *t, uint32_t *pos, uint8_t value,
+                      unsigned flags)
+{
+    if (*pos < t->len)
+    {
+        t->bytes[*pos] = value;
+        t->flags[*pos] = (uint8_t)flags;
+        (*pos)++;
+    }
+}
+
+/* Write Track: the controller's stream interpreter. In MFM F5 and F6 write
+ * A1 and C2 with a missing clock and F7 writes the CRC; in FM F8 to FE write
+ * a mark and F7 writes the CRC. Every other byte is written as sent. */
 static void format_byte(wd1770_t *f, uint8_t value)
 {
+    disc_track_t *t = track_for(f);
+    int was_f5 = f->fmt_f5;
+
+    f->fmt_f5 = 0;
+    if (t == NULL)
+    {
+        return;
+    }
+    if (value == 0xF7u)
+    {
+        track_put(t, &f->fmt_pos, (uint8_t)(f->fmt_crc >> 8), 0u);
+        track_put(t, &f->fmt_pos, (uint8_t)f->fmt_crc, 0u);
+        return;
+    }
+    if (f->mfm != 0 && value == 0xF5u)
+    {
+        f->fmt_crc = disc_crc_step(was_f5 ? f->fmt_crc : 0xFFFFu, 0xA1u);
+        f->fmt_f5 = 1;
+        track_put(t, &f->fmt_pos, 0xA1u, DT_MARK);
+        return;
+    }
+    if (f->mfm != 0 && value == 0xF6u)
+    {
+        track_put(t, &f->fmt_pos, 0xC2u, DT_MARK);
+        return;
+    }
+    if (f->mfm == 0 && value >= 0xF8u && value <= 0xFEu)
+    {
+        f->fmt_crc = disc_crc_step(0xFFFFu, value);
+        track_put(t, &f->fmt_pos, value, DT_MARK);
+        return;
+    }
+    f->fmt_crc = disc_crc_step(f->fmt_crc, value);
+    track_put(t, &f->fmt_pos, value, 0u);
+}
+
+/* The stream is over: find the sectors in what was written and store it. */
+static void commit_track(wd1770_t *f)
+{
+    disc_track_t *t = track_for(f);
     wd1770_drive_t *d = selected(f);
 
-    if (f->fmt_state == 1)
+    if (t == NULL || d == NULL)
     {
-        f->fmt_id[f->fmt_count++] = value;
-        if (f->fmt_count == 4u)
-        {
-            f->fmt_state = 0;
-            f->fmt_have_id = 1;
-        }
         return;
     }
-    if (f->fmt_state == 2)
+    disc_track_scan(t);
+    d->img.writable = d->writable;
+    if (disc_image_store(&d->img, d->head, f->side, t) == 0)
     {
-        if (f->fmt_id[3] == 1u && d != NULL && d->data != NULL &&
-            f->fmt_count < WD1770_SECTOR_SIZE)
-        {
-            uint8_t *p = disc_image_sector_ptr(&d->img, d->head, f->side,
-                                               f->fmt_id[2]);
-
-            if (p != NULL && track_for(f) != NULL)
-            {
-                p[f->fmt_count] = value;
-                d->dirty = 1;
-                f->trk_valid = 0;
-            }
-        }
-        if (++f->fmt_count == (128u << (f->fmt_id[3] & 3u)))
-        {
-            f->fmt_state = 0;
-            f->fmt_have_id = 0;
-        }
-        return;
-    }
-    if (value == 0xFEu)
-    {
-        f->fmt_state = 1;
-        f->fmt_count = 0;
-    }
-    else if ((value == 0xFBu || value == 0xF8u) && f->fmt_have_id != 0)
-    {
-        f->fmt_state = 2;
-        f->fmt_count = 0;
+        d->dirty = 1;
     }
 }
 
@@ -605,6 +626,7 @@ static void track_event(wd1770_t *f, uint64_t now)
         if (f->phase == PH_WRITE_TRACK)
         {
             f->drq = 0;
+            commit_track(f);
         }
         finish(f, 0u, now);
         return;
@@ -615,7 +637,13 @@ static void track_event(wd1770_t *f, uint64_t now)
         {
             f->status |= ST_LOST;
         }
-        f->data = f->mfm != 0 ? 0x4Eu : 0xFFu;
+        {
+            const disc_track_t *t = track_for(f);
+
+            f->data = t != NULL && f->byte_index < t->len
+                          ? t->bytes[f->byte_index]
+                          : (f->mfm != 0 ? 0x4Eu : 0xFFu);
+        }
         f->drq = 1;
     }
     else
@@ -648,8 +676,13 @@ static void index_wait_event(wd1770_t *f, uint64_t now)
             return;
         }
         f->phase = PH_WRITE_TRACK;
-        f->fmt_state = 0;
-        f->fmt_have_id = 0;
+        f->fmt_pos = 0;
+        f->fmt_f5 = 0;
+        f->fmt_crc = 0xFFFFu;
+        if (track_for(f) != NULL)
+        {
+            disc_track_clear(&f->trk, f->mfm);
+        }
     }
     else
     {
@@ -657,6 +690,10 @@ static void index_wait_event(wd1770_t *f, uint64_t now)
     }
     f->byte_index = 0;
     f->byte_count = REV_TIME / byte_time(f);
+    if (track_for(f) != NULL)
+    {
+        f->byte_count = f->trk.len;
+    }
     track_event(f, now);
 }
 

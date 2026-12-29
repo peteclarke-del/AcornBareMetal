@@ -12,7 +12,8 @@
  *
  * The image buffers belong to the caller; writes land in them and set the
  * drive's dirty flag. Time is counted in 2 MHz cycles. Read Track returns
- * gap filler only. */
+ * the track's bytes from the index; Write Track lays a new track down from
+ * the stream. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -81,10 +82,10 @@ typedef struct
     int trk_cyl;
     int trk_side;
 
-    int fmt_state;
-    unsigned fmt_count;
-    uint8_t fmt_id[4];
-    int fmt_have_id;
+    /* Write Track: where the next byte lands, and the running CRC. */
+    uint32_t fmt_pos;
+    uint16_t fmt_crc;
+    int fmt_f5;
 
     /* Commands accepted since reset; read by the auto-boot logic. */
     uint32_t commands;
