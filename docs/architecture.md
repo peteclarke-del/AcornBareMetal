@@ -1528,7 +1528,8 @@ option's own cost. Options that cost nothing are never held back.
 | Pi 5, 500, CM5 | 2.4 GHz, 2.0 | 81.6M | assumed, not measured |
 
 Both boards ran the same three machines through the option sets on a MODE 2
-loop, 1280x720 on HDMI. Converted with the table's clock and IPC the two agree
+loop, 1280x720 on HDMI. The matrix test converts each measured row to instructions with the board's
+own clock and IPC and requires the rule to predict at least that. Converted with the table's clock and IPC the two agree
 within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 
 | Option | Cost | Source |
@@ -1546,7 +1547,7 @@ scaled for another size; one would scale them by pixel count.
 than the table: stretch 3.5M, whole number 0.17M and scanlines 0.03M to 0.28M
 at 720p, less than the boards showed.
 
-The Zero 2 W, Pi 5 and Pi 500 are unmeasured; their IPC is an assumption.
+The Zero 2 W, Pi 5 and Pi 500 are unmeasured; their IPC is an assumption. The Electron's 2x, extrapolated from the Pi 3B+, fits the Zero 2 W budget on that basis (12.6M of 13.6M).
 Stretch, whole numbers, scanlines and the status bar need a Pi 3B+ or later
 (a 3B at 1.2 GHz holds none of them), and 4:3 any board. The bar is judged last, with the
 picture and scanlines that resulted; a board that cannot hold it runs with it

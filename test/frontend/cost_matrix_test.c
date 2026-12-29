@@ -8,6 +8,7 @@
 static int failures;
 
 #define LIMIT_MS 17.0
+#define FIELD_MS 20.0
 
 typedef struct {
     bbc_host_family_t board;
@@ -17,7 +18,8 @@ typedef struct {
     bbc_overclock_t rate;
     double ms;  /* busiest field measured; 0 when the row was never run */
     int offered;
-    int peak;   /* refused for a longer peak than the row measured */
+    int peak;   /* refused on the base peak of a real game (16300 k), not on
+                   this row's own measurement */
 } row_t;
 
 #define P3 BBC_HOST_PI3
@@ -85,6 +87,15 @@ static const row_t k_rows[] = {
     {P4, E, Q, S, BBC_OVERCLOCK_MAX, 8.87, 1, 0},
 };
 
+/* The load the rule predicts for a row, in thousands of instructions a field. */
+static unsigned predicted_k(const row_t *r)
+{
+    return bbc_cost_base_k(r->model) +
+           (bbc_cost_options_k(r->picture, r->scanlines, BBC_STATUSBAR_OFF) +
+            bbc_cost_overclock_k(r->model, r->rate)) *
+               BBC_COST_MARGIN_X10 / 10u;
+}
+
 static int model_offers(const row_t *r)
 {
     bbc_host_t h;
@@ -106,6 +117,19 @@ int main(void)
                    i, (int)r->board, (int)r->model, (int)r->picture,
                    (int)r->rate, model_offers(r), r->offered);
             failures++;
+        }
+        /* The model never predicts less than the row measured, converting
+         * milliseconds with the board's own clock and IPC. */
+        /* Max starts at 2x and climbs, so its row is the governor's, not a rate. */
+        if (r->ms != 0.0 && r->rate != BBC_OVERCLOCK_MAX) {
+            bbc_host_t h;
+
+            bbc_host_make(&h, r->board, 0);
+            if (r->ms * bbc_host_capacity_k(&h) / FIELD_MS > predicted_k(r)) {
+                printf("FAIL row %u: measured %.2f ms is %.0f k, model says %u k\n", i,
+                       r->ms, r->ms * bbc_host_capacity_k(&h) / FIELD_MS, predicted_k(r));
+                failures++;
+            }
         }
         /* The expectation is the rule as written, apart from the rows marked
          * as refused on a longer peak. */

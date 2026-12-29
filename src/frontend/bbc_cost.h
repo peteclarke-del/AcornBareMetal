@@ -6,8 +6,8 @@
  * Costs are thousands of AArch64 instructions per 20 ms field, the unit of
  * bbc_host_t.budget_k. An option is offered only when the busiest machine
  * with it on still fits the board's budget, with a margin on the option's
- * own cost for the spread between boards. Options that cost
- * nothing are never held back. */
+ * own cost for the spread between boards. Options that cost nothing are never
+ * held back. */
 
 #include "bbc_host.h"
 #include "bbc_machine.h"
@@ -82,9 +82,10 @@ const char *bbc_cost_needs(bbc_picture_t picture, bbc_scanlines_t scanlines,
 /* The base load of a machine on core 0: a BBC model or the Electron. */
 unsigned bbc_cost_base_k(bbc_model_t model);
 
-/* CPU overclock, judged per machine: the Electron costs less than a BBC. Each extra CPU tick per hardware cycle costs the same, so
- * the figure grows with the ratio. It adds to the display options, which are
- * judged first: a rate that fits alone but not beside them is lowered. */
+/* CPU overclock, judged per machine: the Electron costs less than a BBC.
+ * Each extra CPU tick per hardware cycle costs the same, so the figure grows
+ * with the ratio. It adds to the display options, which are judged first: a
+ * rate that fits alone but not beside them is lowered. */
 unsigned bbc_cost_overclock_k(bbc_model_t model, bbc_overclock_t rate);
 
 /* Whether the host holds 50 Hz on the busiest machine at this rate with the

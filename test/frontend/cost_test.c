@@ -289,6 +289,16 @@ static void test_machines(void)
     CHECK(bbc_cost_overclock_k(BBC_MODEL_MASTER128, BBC_OVERCLOCK_8X) ==
           bbc_cost_overclock_k(BBC_MODEL_B, BBC_OVERCLOCK_8X));
 
+    /* The Zero 2 W figure is extrapolated: the Electron fits 2x there, a BBC does not. */
+    {
+        bbc_host_t z;
+
+        bbc_host_make(&z, BBC_HOST_ZERO2W, 0);
+        CHECK(bbc_cost_overclock_fits(&z, BBC_MODEL_ELECTRON, BBC_OVERCLOCK_2X, BBC_PICTURE_4_3,
+                                      BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
+        CHECK(!bbc_cost_overclock_fits(&z, BBC_MODEL_B, BBC_OVERCLOCK_2X, BBC_PICTURE_4_3,
+                                       BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
+    }
     /* A Pi 3B+ holds the Electron at 4x but not a BBC. */
     bbc_host_make(&h, BBC_HOST_PI3, 0);
     CHECK(bbc_cost_overclock_fits(&h, BBC_MODEL_ELECTRON, BBC_OVERCLOCK_4X,
