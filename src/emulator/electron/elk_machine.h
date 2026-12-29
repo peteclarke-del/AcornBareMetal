@@ -206,6 +206,8 @@ uint64_t elk_machine_run_debug(elk_machine_t *machine, uint64_t cycles,
  * when the debugger stopped it, with stop filled; the next call carries on. */
 int elk_machine_run_field_debug(elk_machine_t *machine, acorn_stop_t *stop);
 uint16_t elk_machine_pc(const elk_machine_t *machine);
+/* 1 once the CPU has executed a jam opcode and stopped for good. */
+int elk_machine_jammed(const elk_machine_t *machine);
 uint8_t elk_machine_s(const elk_machine_t *machine);
 
 #endif

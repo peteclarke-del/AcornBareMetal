@@ -13,6 +13,7 @@
 #include "platform.h"
 
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -398,6 +399,26 @@ static size_t take_mono(acorn_machine_t *machine)
     return total;
 }
 
+/* 64 bit FNV-1a over the region size and its pixel bytes. */
+static uint64_t frame_fnv(const bbc_frame_t *frame, unsigned long x,
+                          unsigned long y, unsigned long w, unsigned long h)
+{
+    uint64_t hash = 14695981039346656037ull;
+
+    hash = (hash ^ w) * 1099511628211ull;
+    hash = (hash ^ h) * 1099511628211ull;
+    for (unsigned long row = y; row < y + h; row++)
+    {
+        const uint8_t *px = frame->pixels + row * frame->width + x;
+
+        for (unsigned long col = 0; col < w; col++)
+        {
+            hash = (hash ^ px[col]) * 1099511628211ull;
+        }
+    }
+    return hash;
+}
+
 /* A 64 bit FNV-1a hash of the frame size and pixels, over the whole frame or
  * a region given as x,y,w,h. The hash is the 16 hex digits in the step, and a
  * mismatch reports the actual one. */
@@ -413,7 +434,7 @@ static bbc_scenario_exec_result_t step_expect_frame(
     unsigned long y = 0;
     unsigned long w;
     unsigned long h;
-    uint64_t hash = 14695981039346656037ull;
+    uint64_t hash;
     char actual[17];
 
     acorn_machine_render(machine, &frame);
@@ -439,17 +460,7 @@ static bbc_scenario_exec_result_t step_expect_frame(
             return BBC_SCENARIO_EXEC_FAIL;
         }
     }
-    hash = (hash ^ w) * 1099511628211ull;
-    hash = (hash ^ h) * 1099511628211ull;
-    for (unsigned long row = y; row < y + h; row++)
-    {
-        const uint8_t *px = frame.pixels + row * frame.width + x;
-
-        for (unsigned long col = 0; col < w; col++)
-        {
-            hash = (hash ^ px[col]) * 1099511628211ull;
-        }
-    }
+    hash = frame_fnv(&frame, x, y, w, h);
     for (int i = 0; i < 16; i++)
     {
         actual[i] = digits[(hash >> (60 - 4 * i)) & 15u];
@@ -1559,6 +1570,32 @@ static void screen_summary(const acorn_machine_t *machine, char *visible,
     visible[out] = '\0';
 }
 
+/* One line of output for the compatibility sweep: where the run is, a hash of
+ * the picture, the program counter, whether the CPU has jammed and the screen
+ * text. */
+static void step_probe(acorn_machine_t *machine, uint64_t cycles_used)
+{
+    static bbc_frame_t frame;
+    char visible[SNAPSHOT_SIZE];
+    char line[SNAPSHOT_SIZE + 96];
+    int len;
+
+    acorn_machine_render(machine, &frame);
+    screen_summary(machine, visible, sizeof(visible));
+    len = bbc_snprintf(line, sizeof(line),
+                       "probe fields=%llu hash=%016llx pc=%04x jam=%d text=%s\n",
+                       (unsigned long long)(cycles_used /
+                                            acorn_machine_field_cycles(machine)),
+                       (unsigned long long)frame_fnv(&frame, 0, 0, frame.width,
+                                                     frame.height),
+                       (unsigned)acorn_machine_pc(machine),
+                       acorn_machine_jammed(machine), visible);
+    if (len > 0)
+    {
+        bbc_platform_current()->write(line, (size_t)len);
+    }
+}
+
 static bbc_scenario_exec_result_t run_step(
     acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     const bbc_scenario_t *scenario, uint64_t *cycles_used,
@@ -1903,6 +1940,10 @@ static bbc_scenario_exec_result_t run_step(
                                index + 1, step->option);
             return BBC_SCENARIO_EXEC_FAIL;
         }
+        return BBC_SCENARIO_EXEC_PASS;
+
+    case BBC_SCENARIO_STEP_PROBE:
+        step_probe(machine, *cycles_used);
         return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_EXPECT_FRAME:

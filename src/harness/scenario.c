@@ -795,6 +795,10 @@ static int parse_step_args(bbc_scenario_step_t *step, unsigned line,
         step->kind = BBC_SCENARIO_STEP_BOOT;
         return require_end(cursor, line, err, errcap);
     }
+    if (strcmp(command, "probe") == 0) {
+        step->kind = BBC_SCENARIO_STEP_PROBE;
+        return require_end(cursor, line, err, errcap);
+    }
     if (strcmp(command, "boot_refused") == 0) {
         step->kind = BBC_SCENARIO_STEP_BOOT_REFUSED;
         return require_end(cursor, line, err, errcap);

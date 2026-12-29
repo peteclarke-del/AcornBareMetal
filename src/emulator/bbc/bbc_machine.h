@@ -297,6 +297,8 @@ acorn_debug_t *bbc_machine_debug(const bbc_machine_t *machine);
 uint64_t bbc_machine_run_debug(bbc_machine_t *machine, uint64_t cycles,
                                acorn_stop_t *stop);
 uint16_t bbc_machine_pc(const bbc_machine_t *machine);
+/* 1 once the CPU has executed a jam opcode and stopped for good. */
+int bbc_machine_jammed(const bbc_machine_t *machine);
 uint8_t bbc_machine_s(const bbc_machine_t *machine);
 
 #endif

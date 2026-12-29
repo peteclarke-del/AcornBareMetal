@@ -2531,6 +2531,11 @@ uint16_t bbc_machine_pc(const bbc_machine_t *machine)
     return machine != NULL ? qe6502_get_pc(&machine->cpu) : 0;
 }
 
+int bbc_machine_jammed(const bbc_machine_t *machine)
+{
+    return machine != NULL && qe6502_is_jammed(machine->tick) != 0u;
+}
+
 uint8_t bbc_machine_s(const bbc_machine_t *machine)
 {
     return machine != NULL ? qe6502_get_s(&machine->cpu) : 0;

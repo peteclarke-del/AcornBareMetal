@@ -971,6 +971,11 @@ uint16_t acorn_machine_pc(const acorn_machine_t *m)
     return EITHER(m, bbc_machine_pc(m->bbc), elk_machine_pc(m->elk));
 }
 
+int acorn_machine_jammed(const acorn_machine_t *m)
+{
+    return EITHER(m, bbc_machine_jammed(m->bbc), elk_machine_jammed(m->elk));
+}
+
 uint8_t acorn_machine_s(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_s(m->bbc), elk_machine_s(m->elk));

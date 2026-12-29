@@ -1777,6 +1777,11 @@ uint16_t elk_machine_pc(const elk_machine_t *m)
     return m != NULL ? qe6502_get_pc(&m->cpu) : 0;
 }
 
+int elk_machine_jammed(const elk_machine_t *m)
+{
+    return m != NULL && qe6502_is_jammed(m->tick) != 0u;
+}
+
 uint8_t elk_machine_s(const elk_machine_t *m)
 {
     return m != NULL ? qe6502_get_s(&m->cpu) : 0;
