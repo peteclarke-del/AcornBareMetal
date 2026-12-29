@@ -1,0 +1,30 @@
+# The AMX mouse ROM in a Model B sees the mouse: with the pointer off, *UPDATE
+# moves the text cursor by the mouse movement, so the next prompt lands inside
+# the command line just typed.
+id: mouse.amx_rom
+tags: user_via, mouse, rom
+model: modelb
+requires: modelb_mos_rom, basic2_rom, amx_mouse_rom
+timeout_fields: 2000
+profile: slots=15:basic2_rom,13:amx_mouse_rom user_port=amx_mouse
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*MOUSE ON"
+  press RETURN
+  run_fields 12
+  type "*MOVEPOINTER 640,512"
+  press RETURN
+  run_fields 12
+  type "*UPDATE"
+  press RETURN
+  run_fields 12
+  expect_text ">*UPDATE"
+  mouse_move 40,0
+  run_fields 20
+  type "*UPDATE"
+  press RETURN
+  run_fields 12
+  expect_text "*UPD>"

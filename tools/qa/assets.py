@@ -163,11 +163,20 @@ BUILTIN_ROMS = {
 }
 
 
+# Standard images by file name, wherever they sit in the folder.
+BUILTIN_BY_NAME = {
+    "amx mouse support v3.31 (1985)(elliot).rom": "amx_mouse_rom",
+    "view (1982)(acornsoft).rom": "view_rom",
+}
+
+
 def builtin_alias(rel: pathlib.PurePosixPath) -> str | None:
     """Return the known logical name for a standard asset path, if any."""
     lower = [part.lower() for part in rel.parts]
     if len(lower) >= 2 and tuple(lower[-2:]) in BUILTIN_ROMS:
         return BUILTIN_ROMS[tuple(lower[-2:])]
+    if lower and lower[-1] in BUILTIN_BY_NAME:
+        return BUILTIN_BY_NAME[lower[-1]]
     if lower and lower[-1] == "mastersd.rom":
         return "mastersd_mmfs_rom"
     if lower and lower[-1] == "beeb.mmb":
@@ -321,6 +330,27 @@ def collect_required(args: argparse.Namespace) -> list[str]:
     return sorted(set(names))
 
 
+def scenario_requirements(folder: pathlib.Path) -> set[str]:
+    """Logical names listed in the requires: lines of every scenario."""
+    names: set[str] = set()
+    for path in folder.rglob("*.scn"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("requires:"):
+                names.update(split_names(line.split(":", 1)[1]))
+    return names
+
+
+def report_unused(args: argparse.Namespace) -> int:
+    folder = pathlib.Path(args.report_unused).expanduser()
+    if not folder.is_dir():
+        raise AssetError(f"scenario folder not found: {folder}")
+    unused = sorted(set(collect_required(args)) - scenario_requirements(folder))
+    for name in unused:
+        print(f"unused: {name}")
+    print(f"status: {'UNUSED' if unused else 'OK'}")
+    return 1 if unused else 0
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -361,6 +391,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              "the default requirements file; repeatable",
     )
     parser.add_argument(
+        "--report-unused",
+        nargs="?",
+        const=str(REPO_ROOT / "test" / "scenarios"),
+        default=None,
+        metavar="SCENARIO_DIR",
+        help="list required logical assets that no scenario names in "
+             "requires: and exit 1 if there are any; no scan is made",
+    )
+    parser.add_argument(
         "--no-required",
         action="store_true",
         help="write the index without checking required assets",
@@ -371,6 +410,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        if args.report_unused is not None:
+            return report_unused(args)
         source = pathlib.Path(args.source).expanduser().resolve()
         if not source.is_dir():
             raise AssetError(f"source folder not found: {args.source}")
