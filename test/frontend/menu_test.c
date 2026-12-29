@@ -1408,6 +1408,35 @@ static void test_usb_keys(void)
     CHECK(bbc_menu_usb_key(BBC_MENU_USB_HOTKEY, 0) == 0);
 }
 
+/* The AMX mouse toggles on the BBC machines and is not offered on the
+ * Electron. */
+static void test_amx_row(void)
+{
+    const bbc_config_model_t *m;
+
+    open_menu();
+    choose("Expansions");
+    m = &menu.edit.model[BBC_MODEL_B];
+    CHECK(has_row("AMX mouse on the user port", ""));
+    CHECK(!ticked("AMX mouse on the user port"));
+    choose("AMX mouse on the user port");
+    CHECK(m->amx_mouse == 1 && ticked("AMX mouse on the user port"));
+    choose("AMX mouse on the user port");
+    CHECK(m->amx_mouse == 0);
+    open_menu();
+    pick_master();
+    choose("Expansions");
+    choose("AMX mouse on the user port");
+    CHECK(menu.edit.model[BBC_MODEL_MASTER128].amx_mouse == 1);
+    open_menu();
+    choose("Machine");
+    go("Acorn Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    CHECK(!has_row("AMX mouse on the user port", ""));
+}
+
 static void test_electron_expansions(void)
 {
     const bbc_config_model_t *m;
@@ -2591,6 +2620,7 @@ int main(void)
     test_rom_pickers();
     test_mmb();
     test_mmb_fault();
+    test_amx_row();
     test_electron_expansions();
     test_electron_slots();
     test_insert_rom();

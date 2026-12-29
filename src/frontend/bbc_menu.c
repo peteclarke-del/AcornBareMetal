@@ -105,6 +105,7 @@ enum
     I_HD_ATTACH,     /* arg is the unit */
     I_MUSIC5000,
     I_BEEBSID,
+    I_AMX,
     I_JOY_PORT,   /* arg is the port */
     I_JOY_SOURCE,
     I_JOY_DEADZONE,
@@ -276,6 +277,10 @@ static int row_change_ok(bbc_menu_t *menu, const row_t *r)
     case I_BEEBSID:
         item = BBC_ITEM_BEEBSID;
         on = m->beebsid == 0;
+        break;
+    case I_AMX:
+        item = BBC_ITEM_AMX;
+        on = m->amx_mouse == 0;
         break;
     default:
         return 1;
@@ -2221,6 +2226,9 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_BEEBSID:
         m->beebsid = !m->beebsid;
         return BBC_MENU_NONE;
+    case I_AMX:
+        m->amx_mouse = !m->amx_mouse;
+        return BBC_MENU_NONE;
     case I_AP5_NARROW:
         m->ap5_narrow = !m->ap5_narrow;
         return BBC_MENU_NONE;
@@ -3070,8 +3078,8 @@ static int tube_rows(const bbc_menu_t *menu)
 static int expansion_rows(const bbc_menu_t *menu)
 {
     return menu->edit.machine == BBC_MODEL_ELECTRON     ? ELK_EXPANSION_ROWS + 2
-           : menu->edit.machine == BBC_MODEL_MASTER128 ? 3
-                                                        : 2;
+           : menu->edit.machine == BBC_MODEL_MASTER128 ? 4
+                                                        : 3;
 }
 
 static void bus_row(const bbc_menu_t *menu, int i, row_t *r)
@@ -3253,6 +3261,14 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
                 return;
             }
             i--;
+        }
+        if (i == 2)
+        {
+            set_row(r, ROW_TOGGLE, "AMX mouse on the user port", "");
+            r->id = I_AMX;
+            compat_row(menu, r, BBC_ITEM_AMX,
+                       menu->edit.model[menu->edit.machine].amx_mouse != 0);
+            return;
         }
         ports_open_rows(menu, i, r);
         return;

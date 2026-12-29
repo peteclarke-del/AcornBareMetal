@@ -719,6 +719,15 @@ The figures are estimates for the Pi 3 and Zero 2 W (see
 The 32016, 65816, PDP-11, OPC, F100 and RISC-V second processors are not
 built.
 
+### User port
+
+The Model B, B+ and Master 128 list "AMX mouse on the user port" on the
+Expansions page (`user_port = amx_mouse`). The mouse takes the port, so an
+`.mmb` card on the user port is not attached while it is fitted; the Master's
+MasterSD does not use it. The mouse reads as the AMX hardware does: each count
+is a low pulse on CB1 (X) or CB2 (Y), with the direction on PB0 or PB2 and the
+buttons on PB5 (left), PB6 (middle) and PB7 (right).
+
 ### 1 MHz bus
 
 The 1 MHz bus group fits devices on the FRED and JIM pages. The Electron's
