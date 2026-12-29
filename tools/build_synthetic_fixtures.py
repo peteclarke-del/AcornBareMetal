@@ -4013,6 +4013,17 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
+    data = bytes((sector * 5 + i) & 0xFF for sector in range(16)
+                 for i in range(256))
+    rel = "media/hdd/scsi_pattern.dat"
+    (output / "media/hdd").mkdir(parents=True, exist_ok=True)
+    (output / rel).write_bytes(data)
+    assets["scsi_pattern_hdd"] = {
+        "path": rel,
+        "kind": "hdd",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
     boot_discs = {
         "dfs_boot_opt3_80t_disc": ("dfs_boot_opt3_80t.ssd",
                                    build_boot_dfs_disc(3)),

@@ -1,0 +1,17 @@
+# A hard disc image from a file on the SCSI adapter: sector 2 reads back
+# from the file (bytes 10 and 11), not from the profile's pattern disc.
+id: scsi.insert_hdd
+tags: bus, scsi, master
+model: master128
+requires: master128_system_rom, scsi_pattern_hdd
+profile: scsi=16
+timeout_fields: 1500
+run_in: host
+
+steps:
+  insert hdd 0 scsi_pattern_hdd
+  reset cold
+  run_until_text ">"
+  type "?&FC40=1:?&FC42=1:?&FC40=8:?&FC40=0:?&FC40=0:?&FC40=2:?&FC40=1:?&FC40=0:PRINT ?&FC40*1000+?&FC40"
+  press RETURN
+  run_until_text "10011"

@@ -91,6 +91,94 @@ static scsi_pattern_t *scsi_pattern_create(unsigned sectors)
     return p;
 }
 
+/* The SCSI adapter built by the scsi profile, for insert hdd. It belongs to
+ * the machine and is dropped with it. */
+static bus_scsi_t *scenario_scsi;
+
+typedef struct
+{
+    FILE *fp;
+} scsi_file_t;
+
+static int scsi_file_read(void *ctx, uint64_t off, uint8_t *buf, size_t len)
+{
+    scsi_file_t *f = (scsi_file_t *)ctx;
+
+    if (fseek(f->fp, (long)off, SEEK_SET) != 0 ||
+        fread(buf, 1, len, f->fp) != len)
+    {
+        return -1;
+    }
+    return 0;
+}
+
+static void scsi_file_close(void *ctx)
+{
+    scsi_file_t *f = (scsi_file_t *)ctx;
+
+    fclose(f->fp);
+    free(f);
+}
+
+/* Fits a hard disc image read from a file, read-only so the asset stays as
+ * it was. */
+static bbc_scenario_exec_result_t insert_hdd(
+    const bbc_scenario_step_t *step, size_t index,
+    bbc_scenario_asset_path_fn asset_path, void *asset_user, char *detail,
+    size_t detail_cap)
+{
+    char path[768];
+    scsi_file_t *f;
+    bus_scsi_backing_t b;
+    long size;
+
+    if (scenario_scsi == NULL || step->count >= BUS_SCSI_LUNS)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): needs profile scsi and a "
+                           "drive from 0 to 7",
+                           index + 1);
+        return BBC_SCENARIO_EXEC_UNSUPPORTED;
+    }
+    if (asset_path == NULL ||
+        asset_path(asset_user, step->name, path, sizeof(path)) != 0)
+    {
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): cannot resolve %s",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    f = (scsi_file_t *)calloc(1, sizeof(*f));
+    f->fp = f != NULL ? fopen(path, "rb") : NULL;
+    if (f == NULL || f->fp == NULL || fseek(f->fp, 0, SEEK_END) != 0 ||
+        (size = ftell(f->fp)) < (long)BUS_SCSI_SECTOR)
+    {
+        if (f != NULL && f->fp != NULL)
+        {
+            fclose(f->fp);
+        }
+        free(f);
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): cannot read %s", index + 1,
+                           step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    memset(&b, 0, sizeof(b));
+    b.ctx = f;
+    b.read = scsi_file_read;
+    b.close = scsi_file_close;
+    b.size = (uint64_t)size;
+    if (bus_scsi_attach(scenario_scsi, step->count, &b, NULL, 0, 0) != 0)
+    {
+        scsi_file_close(f);
+        (void)bbc_snprintf(detail, detail_cap,
+                           "step %zu (insert hdd): %s is not usable",
+                           index + 1, step->name);
+        return BBC_SCENARIO_EXEC_FAIL;
+    }
+    return BBC_SCENARIO_EXEC_PASS;
+}
+
 static void set_detail(char *detail, size_t cap, const char *text)
 {
     if (detail != NULL && cap > 0)
@@ -208,6 +296,7 @@ static void destroy_machine(acorn_machine_t *machine)
     }
     free(scenario_mmb);
     scenario_mmb = NULL;
+    scenario_scsi = NULL;
     for (size_t i = 0; i < TAPE_CAPTURE_MAX; i++)
     {
         free(scenario_tapes[i].text);
@@ -1237,10 +1326,12 @@ static bbc_scenario_exec_result_t configure_profile(
             bus_scsi_device(scsi, &dev);
             if (bus1m_add(bus, &dev) < 0 || acorn_machine_set_bus(machine, bus) != 0)
             {
+                scenario_scsi = NULL;
                 bus1m_destroy(bus);
                 set_detail(detail, detail_cap, "profile scsi: cannot fit the bus");
                 return BBC_SCENARIO_EXEC_FAIL;
             }
+            scenario_scsi = scsi;
         }
         else if (strcmp(token, "music5000") == 0)
         {
@@ -1760,6 +1851,11 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_REPLACE_FLOPPY:
         return insert_floppy(machine, step, index, asset_path, asset_user,
                              detail, detail_cap);
+
+    case BBC_SCENARIO_STEP_INSERT_HDD:
+    case BBC_SCENARIO_STEP_REPLACE_HDD:
+        return insert_hdd(step, index, asset_path, asset_user, detail,
+                          detail_cap);
 
     case BBC_SCENARIO_STEP_INSERT_MMC:
     case BBC_SCENARIO_STEP_REPLACE_MMC:

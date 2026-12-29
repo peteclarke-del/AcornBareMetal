@@ -70,6 +70,7 @@ EXPECTED_SIZES = {
     "dfs_blank_80t_hfe": (1025024, "floppy"),
     "protected_style_hfe": (1025024, "floppy"),
     "protected_style_fsd": (209067, "floppy"),
+    "scsi_pattern_hdd": (4096, "hdd"),
     "synthetic_mmb": (8192 + 4 * 204800, "mmc"),
     "synthetic_boot_mmb": (8192 + 4 * 204800, "mmc"),
     "dfs_boot_opt0_80t_disc": (204800, "floppy"),

@@ -623,6 +623,7 @@ Step types:
 | `run_fields_drawn N [ROWS]` | Advance N fields, drawing each into a frame kept from the field before, as the display does, and into a fresh frame. Fails on the first row that differs between them, or that changed and is not stamped as changed. With ROWS, the picture is also split into that many text rows and each, but the last eight, must be a row of the picture before or one scrolled up from up to eight lines below it; a row part typed or part cleared when the picture was drawn fails. A start address read between its two bytes shows one field a few columns out, as the 6845 does, so one field in a hundred may fail |
 | `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout. Typed keys are queued and their echo counts as text, so wait on something only the machine prints before a step that must follow a command |
 | `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |
+| `insert hdd N asset`, `replace hdd N asset` | Fit a raw hard disc image as SCSI unit N (0 to 7), read-only, on the adapter a `scsi=` profile built; without that profile the step is unsupported |
 | `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into drive 0 or 1; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides; `.hfe` and `.fsd` load as tracks |
 | `insert tape asset` | Attach a cassette input capture asset |
 | `capture_tape NAME` | Save cassette output to a named test capture |
@@ -647,7 +648,7 @@ Step types:
 | `expect_audio rms=LO..HI freq=LO..HI min=LO..HI max=LO..HI` | Check the newest 4096 samples (about 85 ms) of 48 kHz output, which the step consumes: `rms` and `freq` (rising zero crossings) about the mean, `min` and `max` raw. Any subset of keys; `hash=` is reserved and reports `NOT RUN` |
 
 These steps parse but report `NOT RUN` because the runner does not execute
-them: `insert hdd`, `replace hdd`, `insert cartridge`, `eject cartridge`,
+them: `insert cartridge`, `eject cartridge`,
 `cartridge_mode`, `eject tape`, `expect_metric`,
 `capture` and `asset_hash`.
 
