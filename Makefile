@@ -111,6 +111,7 @@ JOY_TEST_BIN := $(BUILD_DIR)/joy-test
 PCKBD_TEST_BIN := $(BUILD_DIR)/pckbd-test
 FDC_TEST_BIN := $(BUILD_DIR)/fdc-test
 WD1770_TEST_BIN := $(BUILD_DIR)/wd1770-test
+DISCTRACK_TEST_BIN := $(BUILD_DIR)/disctrack-test
 SOUND_TEST_BIN := $(BUILD_DIR)/sound-test
 SDCARD_TEST_BIN := $(BUILD_DIR)/sdcard-test
 SDCARD_SCRATCH ?= $(BUILD_DIR)/sdcard-scratch
@@ -225,7 +226,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
@@ -982,6 +983,13 @@ $(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emul
 $(WD1770_TEST_BIN): test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c -o $@ $(LDFLAGS)
+
+disctrack: $(DISCTRACK_TEST_BIN)
+	$(DISCTRACK_TEST_BIN)
+
+$(DISCTRACK_TEST_BIN): test/fdc/disc_track_test.c src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/disc_track_test.c src/emulator/shared/disc_track.c -o $@ $(LDFLAGS)
 
 fixtures:
 	python3 tools/build_synthetic_fixtures.py --output build/fixtures --index build/fixtures/index.json --merge-index build/asset-index.json
