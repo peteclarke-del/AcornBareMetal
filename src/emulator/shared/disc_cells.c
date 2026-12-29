@@ -151,7 +151,10 @@ static uint16_t encode_byte(int enc, uint8_t value, unsigned flags, int prev)
     }
     if ((flags & DT_MARK) != 0u)
     {
-        w = (uint16_t)(w & (value == 0xA1u ? ~0x0020u : ~0x0100u));
+        /* A1 and C2 each omit one clock, in different cells. */
+        w = (uint16_t)(w & (value == 0xA1u   ? ~0x0020u
+                            : value == 0xC2u ? ~0x0080u
+                                             : ~0x0100u));
     }
     return w;
 }

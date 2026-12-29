@@ -99,6 +99,26 @@ static void test_known_words(void)
     CHECK(w0 == 0xF57E);
 }
 
+static void test_c2_mark(void)
+{
+    disc_track_t t, r;
+    uint8_t out[16];
+
+    disc_track_clear(&t, DISC_MFM);
+    for (int i = 0; i < 3; i++)
+    {
+        t.bytes[i] = 0xC2;
+        t.flags[i] = DT_MARK;
+    }
+    t.bytes[3] = 0xFC;
+    t.len = 4;
+    memset(out, 0, sizeof out);
+    CHECK(disc_track_to_cells(&t, out, 64) == 64);
+    CHECK(disc_track_from_cells(&r, out, 64, DISC_MFM) == 0);
+    CHECK(r.bytes[0] == 0xC2 && (r.flags[0] & DT_MARK) != 0u);
+    CHECK((r.flags[2] & DT_MARK) != 0u);
+}
+
 static void test_file(int enc)
 {
     static uint8_t file[2200000];
@@ -107,6 +127,12 @@ static void test_file(int enc)
     size_t size = disc_hfe_create(file, sizeof file, 40, 2, enc);
 
     CHECK(size == disc_hfe_size(40, 2, enc));
+    CHECK(disc_hfe_open(&img, file, size) == 0);
+    file[12] = 0xF4u; /* 500 kbit/s */
+    file[13] = 0x01u;
+    CHECK(disc_hfe_open(&img, file, size) != 0);
+    file[12] = 250u;
+    file[13] = 0u;
     CHECK(disc_hfe_open(&img, file, size) == 0);
     CHECK(img.tracks == 40 && img.sides == 2 && img.enc == enc);
     CHECK(disc_image_load(&img, 5, 1, &t) == 0);
@@ -213,6 +239,7 @@ static void test_v3(void)
 
 int main(void)
 {
+    test_c2_mark();
     test_cells(DISC_MFM);
     test_cells(DISC_FM);
     test_known_words();

@@ -302,8 +302,10 @@ int disc_hfe_open(disc_image_t *img, uint8_t *data, size_t size)
     tracks = data[H_TRACKS];
     sides = data[H_SIDES];
     list = (size_t)le16(data + H_LIST) * HFE_BLOCK;
+    /* Only double density cells (250 kbit/s) are decoded; a high density
+     * file is refused rather than read as garbage. */
     if (enc < 0 || tracks < 1 || sides < 1 || sides > 2 ||
-        list + 4u * (size_t)tracks > size)
+        le16(data + H_RATE) > 300u || list + 4u * (size_t)tracks > size)
     {
         return -1;
     }
