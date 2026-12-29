@@ -1522,6 +1522,42 @@ static bbc_scenario_exec_result_t finish_keys(
     return BBC_SCENARIO_EXEC_PASS;
 }
 
+/* The screen text on one line: a space for each run of blanks, " | "
+ * between rows. */
+static void screen_summary(const acorn_machine_t *machine, char *visible,
+                           size_t cap)
+{
+    char snapshot[SNAPSHOT_SIZE];
+    size_t out = 0;
+
+    acorn_machine_text_snapshot(machine, snapshot, sizeof(snapshot));
+    for (size_t i = 0; snapshot[i] != '\0'; i++)
+    {
+        char c = snapshot[i];
+
+        if (c == '\n' || c == '\r')
+        {
+            while (out > 0 && visible[out - 1] == ' ')
+            {
+                out--;
+            }
+            if (out > 0 && visible[out - 1] != '|' && out + 3 < cap)
+            {
+                memcpy(&visible[out], " | ", 3);
+                out += 3;
+            }
+        }
+        else if (c != ' ' || (out > 0 && visible[out - 1] != ' '))
+        {
+            if (out + 1 < cap)
+            {
+                visible[out++] = c;
+            }
+        }
+    }
+    visible[out] = '\0';
+}
+
 static bbc_scenario_exec_result_t run_step(
     acorn_machine_t *machine, const bbc_scenario_step_t *step, size_t index,
     const bbc_scenario_t *scenario, uint64_t *cycles_used,
@@ -1646,37 +1682,9 @@ static bbc_scenario_exec_result_t run_step(
             uint64_t chunk;
             if (*cycles_used >= timeout_cycles)
             {
-                char snapshot[SNAPSHOT_SIZE];
                 char visible[SNAPSHOT_SIZE];
-                size_t out = 0;
-                acorn_machine_text_snapshot(machine, snapshot,
-                                          sizeof(snapshot));
-                /* One space for each run of blanks, " | " between rows. */
-                for (size_t i = 0; snapshot[i] != '\0'; i++)
-                {
-                    char c = snapshot[i];
-                    if (c == '\n' || c == '\r')
-                    {
-                        while (out > 0 && visible[out - 1] == ' ')
-                        {
-                            out--;
-                        }
-                        if (out > 0 && visible[out - 1] != '|' &&
-                            out + 3 < sizeof(visible))
-                        {
-                            memcpy(&visible[out], " | ", 3);
-                            out += 3;
-                        }
-                    }
-                    else if (c != ' ' || (out > 0 && visible[out - 1] != ' '))
-                    {
-                        if (out + 1 < sizeof(visible))
-                        {
-                            visible[out++] = c;
-                        }
-                    }
-                }
-                visible[out] = '\0';
+
+                screen_summary(machine, visible, sizeof(visible));
                 (void)bbc_snprintf(detail, detail_cap,
                                    "step %zu (run_until_text): timeout after "
                                    "%llu fields waiting for \"%s\" (text: %s)",
@@ -1699,9 +1707,13 @@ static bbc_scenario_exec_result_t run_step(
     case BBC_SCENARIO_STEP_EXPECT_TEXT:
         if (text_snapshot_contains(machine, step->text) == 0)
         {
+            char visible[SNAPSHOT_SIZE];
+
+            screen_summary(machine, visible, sizeof(visible));
             (void)bbc_snprintf(detail, detail_cap,
-                               "step %zu (expect_text): \"%s\" not in Mode 7 "
-                               "snapshot", index + 1, step->text);
+                               "step %zu (expect_text): \"%s\" not in the "
+                               "screen text (text: %s)", index + 1, step->text,
+                               visible);
             return BBC_SCENARIO_EXEC_FAIL;
         }
         return BBC_SCENARIO_EXEC_PASS;
