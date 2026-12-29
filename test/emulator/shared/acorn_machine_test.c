@@ -1,6 +1,9 @@
 #include "acorn_machine.h"
 #include "bbc_machine_internal.h"
 #include "bytes_equal.h"
+#include "disc_hfe.h"
+#include "disc_image.h"
+#include "elk_machine.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -518,10 +521,90 @@ static void test_bytes_equal(void)
     CHECK(acorn_bytes_equal(a + 1, b + 1, 33));
 }
 
+/* HFE files are told from sector images by their contents, a sector image
+ * that is given a track it cannot hold moves into the spare buffer, and the
+ * boot check reads the catalogue through the tracks. */
+static void test_track_discs(acorn_kind_t kind)
+{
+    static uint8_t hfe[2200000];
+    static uint8_t spare[2200000];
+    static uint8_t ssd[40 * 2560];
+    static disc_track_t t;
+    acorn_machine_t *m = acorn_machine_create(kind);
+    uint8_t head[512];
+    size_t size = 0;
+    size_t hsize = disc_hfe_create(hfe, sizeof hfe, 40, 1, DISC_FM);
+    disc_image_t *img;
+    int adfs = 0;
+
+    CHECK(m != NULL && hsize != 0);
+    if (kind == ACORN_ELECTRON)
+    {
+        acorn_machine_set_expansions(m, ELK_EXP_PLUS3);
+    }
+    else
+    {
+        bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
+    }
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    img = kind == ACORN_BBC ? &acorn_machine_bbc(m)->fdc.drive[0].img : NULL;
+
+    CHECK(acorn_machine_insert_disc(m, 0, hfe, hsize, 1, BBC_DISC_DFS, 1) == 0);
+    CHECK(acorn_machine_disc_image(m, 0, &size) == hfe && size == hsize);
+    CHECK(img == NULL || img->format == DISC_HFE);
+    acorn_machine_eject_disc(m, 0);
+
+    /* A DFS title that starts like a signature is still a sector image. */
+    memcpy(ssd, "FSD title", 9);
+    memcpy(ssd + 256, "\0\0\0\0\0\0\x20", 7);
+    CHECK(acorn_machine_insert_disc(m, 0, ssd, sizeof ssd, 1, BBC_DISC_DFS,
+                                    1) == 0);
+    CHECK(img == NULL || img->format == DISC_SECTOR);
+    if (kind == ACORN_BBC)
+    {
+        CHECK(bbc_machine_disc_head(acorn_machine_bbc(m), 0, head, &adfs) == 1 &&
+              head[256 + 6] == 0x20 && head[0] == 'F' && !adfs);
+    }
+    else
+    {
+        CHECK(elk_machine_disc_head(acorn_machine_elk(m), 0, head, &adfs) == 1 &&
+              head[256 + 6] == 0x20 && head[0] == 'F' && !adfs);
+    }
+
+    if (img == NULL)
+    {
+        acorn_machine_destroy(m);
+        return;
+    }
+    /* Without room, a track of another shape is refused; with it the disc
+     * becomes an HFE file and dirty reports 2. */
+    disc_track_clear(&t, DISC_FM);
+    disc_track_add_sector(&t, 5, 0, 0, 1, DISC_DDAM, NULL, 0, 0);
+    disc_track_scan(&t);
+    CHECK(disc_image_store(img, 5, 0, &t) == DISC_SHAPE);
+    acorn_machine_set_disc_spare(m, 0, spare, sizeof spare);
+    acorn_machine_eject_disc(m, 0);
+    CHECK(acorn_machine_insert_disc(m, 0, ssd, sizeof ssd, 1, BBC_DISC_DFS,
+                                    1) == 0);
+    CHECK(disc_image_store(img, 5, 0, &t) == 0 && img->format == DISC_HFE);
+    img->dirty = 0;
+    acorn_machine_bbc(m)->fdc.drive[0].dirty = 1;
+    CHECK(acorn_machine_take_disc_dirty(m, 0) == 2);
+    CHECK(acorn_machine_take_disc_dirty(m, 0) == 0);
+    CHECK(acorn_machine_disc_image(m, 0, &size) == spare &&
+          size == disc_hfe_size(40, 1, DISC_FM));
+    CHECK(disc_image_load(img, 5, 0, &t) == 0 && t.nsec == 1 &&
+          t.sec[0].deleted);
+    CHECK(disc_image_load(img, 6, 0, &t) == 0 && t.nsec == 10);
+    acorn_machine_destroy(m);
+}
+
 int main(void)
 {
     test_bytes_equal();
     test_bbc();
+    test_track_discs(ACORN_BBC);
+    test_track_discs(ACORN_ELECTRON);
     test_bbc_text();
     test_bbc_tape();
     test_electron();

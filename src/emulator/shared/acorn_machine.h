@@ -200,7 +200,17 @@ int acorn_machine_insert_disc(acorn_machine_t *machine, int drive,
                               uint8_t *data, size_t size, int sides,
                               bbc_disc_layout_t layout, int writable);
 void acorn_machine_eject_disc(acorn_machine_t *machine, int drive);
+/* 0 if the disc was not written since the last call, 1 if it was, 2 if it
+ * was after becoming a track image (see acorn_machine_set_disc_spare): save
+ * acorn_machine_disc_image as a new .hfe file. */
 int acorn_machine_take_disc_dirty(acorn_machine_t *machine, int drive);
+/* Room (disc_hfe_size bytes of the disc) for a sector image in the drive to
+ * become a track image in, when a write gives it a track it cannot hold. */
+void acorn_machine_set_disc_spare(acorn_machine_t *machine, int drive,
+                                  uint8_t *buf, size_t cap);
+/* The image in a drive, or NULL, and its size. */
+const uint8_t *acorn_machine_disc_image(const acorn_machine_t *machine,
+                                        int drive, size_t *size);
 
 /* Fit Electron expansion boards (ELK_EXP_* flags); ignored on the BBC. */
 void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);

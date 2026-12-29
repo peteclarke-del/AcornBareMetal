@@ -69,6 +69,12 @@ typedef struct
     /* The track under the head of the selected drive, decoded on demand. */
     disc_track_t trk;
     int trk_valid;
+
+    /* Room per drive for a sector image to become a track image in, and
+     * the conversion to use (see i8271_set_spare). */
+    uint8_t *spare[I8271_DRIVES];
+    size_t spare_cap[I8271_DRIVES];
+    int (*convert)(disc_image_t *img);
     int trk_unit;
     int trk_cyl;
     int trk_side;
@@ -106,5 +112,17 @@ int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
 int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,
                        int writable);
 void i8271_eject(i8271_t *fdc, int drive);
+
+/* Let a sector image in the drive become a track image in buf when a write
+ * gives it a track it cannot hold (a format to another shape, a deleted
+ * mark, a bad CRC). The conversion is convert(img), which builds the track
+ * image in img->spare. Applies to discs inserted after the call. */
+void i8271_set_spare(i8271_t *fdc, int drive, uint8_t *buf, size_t cap,
+                     int (*convert)(disc_image_t *img));
+
+/* Return whether the drive's image was written since the last call, and
+ * clear the flag: 0 if not, 1 if so, 2 if so and the image is now a track
+ * image in the spare buffer, to be saved as a new file. */
+int i8271_take_dirty(i8271_t *fdc, int drive);
 
 #endif

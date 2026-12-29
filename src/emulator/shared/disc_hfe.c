@@ -394,3 +394,36 @@ size_t disc_hfe_create(uint8_t *buf, size_t cap, int tracks, int sides,
     }
     return size;
 }
+
+int disc_hfe_convert(disc_image_t *img)
+{
+    static disc_track_t t;
+    disc_image_t sector = *img;
+    disc_image_t hfe;
+    size_t size = disc_hfe_size(img->tracks, img->sides, img->enc);
+
+    if (img->format != DISC_SECTOR || size == 0u || img->spare == NULL ||
+        img->spare_cap < size ||
+        disc_hfe_create(img->spare, img->spare_cap, img->tracks, img->sides,
+                        img->enc) == 0u ||
+        disc_hfe_open(&hfe, img->spare, size) != 0)
+    {
+        return -1;
+    }
+    for (int c = 0; c < img->tracks; c++)
+    {
+        for (int s = 0; s < img->sides; s++)
+        {
+            if (disc_image_load(&sector, c, s, &t) == 0 &&
+                disc_image_store(&hfe, c, s, &t) != 0)
+            {
+                return -1;
+            }
+        }
+    }
+    hfe.spare = img->spare;
+    hfe.spare_cap = img->spare_cap;
+    hfe.dirty = 1;
+    *img = hfe;
+    return 0;
+}

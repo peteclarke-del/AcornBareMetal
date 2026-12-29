@@ -254,6 +254,10 @@ int disc_fsd_open(disc_image_t *img, uint8_t *data, size_t size)
             return -1;
         }
     }
+    if (c.p != c.end)
+    {
+        return -1; /* the last track ends the file */
+    }
     memset(img, 0, sizeof(*img));
     img->format = DISC_FSD;
     img->data = data;

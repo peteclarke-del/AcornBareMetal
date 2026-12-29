@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "disc_hfe.h"
+#include "disc_open.h"
+
 /* Tick within the last line with pixels at which the display end interrupt
  * is raised: the end of the fetch plus the ULA's horizontal sync delay. The
  * Electron User vertical split code puts it 24 to 40 ticks after the end of
@@ -1844,6 +1847,17 @@ int elk_machine_insert_disc(elk_machine_t *m, int drive, uint8_t *data,
     {
         return -1;
     }
+    disc_image_t img;
+    int tracks = disc_open_tracks(&img, data, size);
+
+    if (tracks < 0)
+    {
+        return -1;
+    }
+    if (tracks == 0)
+    {
+        return wd1770_insert_image(&m->exp.wdc, drive, &img, writable);
+    }
     return wd1770_insert_layout(&m->exp.wdc, drive, data, size, sides,
                                 layout != BBC_DISC_DFS, writable);
 }
@@ -1856,8 +1870,35 @@ const uint8_t *elk_machine_disc_image(const elk_machine_t *m, int drive,
         return NULL;
     }
     *adfs = m->exp.wdc.drive[drive].mfm != 0;
-    *size = m->exp.wdc.drive[drive].size;
-    return m->exp.wdc.drive[drive].data;
+    *size = m->exp.wdc.drive[drive].img.size;
+    return m->exp.wdc.drive[drive].img.data;
+}
+
+int elk_machine_disc_head(const elk_machine_t *m, int drive, uint8_t head[512],
+                          int *adfs)
+{
+    const disc_image_t *img;
+
+    if (m == NULL || drive < 0 || drive >= 2)
+    {
+        return 0;
+    }
+    img = &m->exp.wdc.drive[drive].img;
+    *adfs = img->enc == DISC_MFM;
+    if (img->data == NULL)
+    {
+        return 0;
+    }
+    return disc_image_head(img, head) == 0 ? 1 : -1;
+}
+
+void elk_machine_set_disc_spare(elk_machine_t *m, int drive, uint8_t *buf,
+                                size_t cap)
+{
+    if (m != NULL)
+    {
+        wd1770_set_spare(&m->exp.wdc, drive, buf, cap, disc_hfe_convert);
+    }
 }
 
 void elk_machine_eject_disc(elk_machine_t *m, int drive)

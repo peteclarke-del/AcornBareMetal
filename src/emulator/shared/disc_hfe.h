@@ -37,4 +37,9 @@ size_t disc_hfe_size(int tracks, int sides, int enc);
 size_t disc_hfe_create(uint8_t *buf, size_t cap, int tracks, int sides,
                        int enc);
 
+/* A convert hook for a sector image (see disc_image_t): rebuild it as an HFE
+ * file in img->spare, one track per track, and turn img into that. Returns 0,
+ * or -1 if there is no spare buffer of disc_hfe_size bytes. */
+int disc_hfe_convert(disc_image_t *img);
+
 #endif

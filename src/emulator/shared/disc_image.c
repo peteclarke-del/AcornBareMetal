@@ -83,6 +83,18 @@ int disc_image_load(const disc_image_t *img, int cyl, int side,
     return 0;
 }
 
+/* The track does not fit the sector image: become a track image if there is
+ * room to, and keep the track there. */
+static int reshape(disc_image_t *img, int cyl, int side, const disc_track_t *t)
+{
+    if (img->convert == NULL || img->convert(img) != 0)
+    {
+        return DISC_SHAPE;
+    }
+    img->converted = 1;
+    return disc_image_store(img, cyl, side, t);
+}
+
 int disc_image_store(disc_image_t *img, int cyl, int side,
                      const disc_track_t *t)
 {
@@ -103,7 +115,7 @@ int disc_image_store(disc_image_t *img, int cyl, int side,
     if (t->enc != img->enc || t->nsec != img->sectors ||
         img->sectors > DISC_MAX_SECTORS)
     {
-        return DISC_SHAPE;
+        return reshape(img, cyl, side, t);
     }
     for (int i = 0; i < t->nsec; i++)
     {
@@ -114,7 +126,7 @@ int disc_image_store(disc_image_t *img, int cyl, int side,
             s->dam_pos == 0u || s->deleted || !s->data_crc_ok ||
             s->data_len != (uint32_t)img->sector_size)
         {
-            return DISC_SHAPE;
+            return reshape(img, cyl, side, t);
         }
         seen[s->r] = 1u;
     }
@@ -131,6 +143,30 @@ int disc_image_store(disc_image_t *img, int cyl, int side,
     }
     img->dirty = 1;
     return 0;
+}
+
+int disc_image_head(const disc_image_t *img, uint8_t out[512])
+{
+    static disc_track_t t;
+    int found = 0;
+
+    if (disc_image_load(img, 0, 0, &t) != 0)
+    {
+        return -1;
+    }
+    disc_track_scan(&t);
+    for (int i = 0; i < t.nsec; i++)
+    {
+        const disc_idam_t *s = &t.sec[i];
+
+        if (s->r < 2u && s->dam_pos != 0u && s->data_len >= 256u &&
+            s->dam_pos + 257u <= t.len && (found & (1 << s->r)) == 0)
+        {
+            memcpy(out + 256u * s->r, t.bytes + s->dam_pos + 1u, 256u);
+            found |= 1 << s->r;
+        }
+    }
+    return found == 3 ? 0 : -1;
 }
 
 uint8_t *disc_image_sector_ptr(disc_image_t *img, int cyl, int side, int r)

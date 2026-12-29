@@ -35,6 +35,13 @@ typedef struct disc_image
     int (*store)(struct disc_image *img, int cyl, int side,
                  const disc_track_t *t);
     void *priv;
+
+    /* A sector image that is asked to hold a track it cannot (DISC_SHAPE)
+     * calls convert, which turns it into a track image over spare. */
+    int (*convert)(struct disc_image *img);
+    uint8_t *spare;
+    size_t spare_cap;
+    int converted;
 } disc_image_t;
 
 /* A sector image: sectors of sector_size bytes numbered from 0, tracks
@@ -53,6 +60,11 @@ int disc_image_load(const disc_image_t *img, int cyl, int side,
  * it. */
 int disc_image_store(disc_image_t *img, int cyl, int side,
                      const disc_track_t *t);
+
+/* The first 512 bytes of the disc (sectors 0 and 1 of track 0, side 0), as the
+ * boot option checks read them. Returns 0, or -1 if the disc has no such
+ * sectors. */
+int disc_image_head(const disc_image_t *img, uint8_t out[512]);
 
 /* The bytes of sector r on a sector image, or NULL if the image has no such
  * whole sector. Writes through it bypass the track model: the caller drops

@@ -79,6 +79,11 @@ typedef struct
     /* The track under the head of the selected drive, decoded on demand. */
     disc_track_t trk;
     int trk_valid;
+
+    /* As i8271_t: room for a sector image to become a track image. */
+    uint8_t *spare[WD1770_DRIVES];
+    size_t spare_cap[WD1770_DRIVES];
+    int (*convert)(disc_image_t *img);
     int trk_unit;
     int trk_cyl;
     int trk_side;
@@ -128,8 +133,14 @@ void wd1770_eject(wd1770_t *fdc, int drive);
 int wd1770_insert_layout(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
                          int sides, int adfs, int writable);
 
+/* See i8271_set_spare. */
+void wd1770_set_spare(wd1770_t *fdc, int drive, uint8_t *buf, size_t cap,
+                      int (*convert)(disc_image_t *img));
+
 /* Return whether the drive's image was written since the last call, and
- * clear the flag. A bad drive number reads as clean. */
+ * clear the flag: 0 if not, 1 if so, 2 if so and the image is now a track
+ * image in the spare buffer, to be saved as a new file. A bad drive number
+ * reads as clean. */
 int wd1770_take_dirty(wd1770_t *fdc, int drive);
 
 #endif

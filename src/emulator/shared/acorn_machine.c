@@ -243,11 +243,17 @@ void acorn_machine_shift_break(acorn_machine_t *m)
 
 int acorn_machine_boot(acorn_machine_t *m)
 {
-    size_t size = 0;
+    uint8_t head[512] = {0};
+    size_t size = 512;
     int adfs = 0;
-    const uint8_t *image =
-        EITHER(m, bbc_machine_disc_image(m->bbc, 0, &size, &adfs),
-               elk_machine_disc_image(m->elk, 0, &size, &adfs));
+    int have = EITHER(m, bbc_machine_disc_head(m->bbc, 0, head, &adfs),
+                      elk_machine_disc_head(m->elk, 0, head, &adfs));
+    const uint8_t *image = have != 0 ? head : NULL;
+
+    if (have < 0)
+    {
+        size = 0; /* a disc with no readable catalogue */
+    }
 
     if (image == NULL && !m->mmb_attached)
     {
@@ -818,6 +824,28 @@ int acorn_machine_take_disc_dirty(acorn_machine_t *m, int drive)
 {
     return EITHER(m, bbc_machine_take_disc_dirty(m->bbc, drive),
                   elk_machine_take_disc_dirty(m->elk, drive));
+}
+
+void acorn_machine_set_disc_spare(acorn_machine_t *m, int drive, uint8_t *buf,
+                                  size_t cap)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_set_disc_spare(m->bbc, drive, buf, cap);
+    }
+    else
+    {
+        elk_machine_set_disc_spare(m->elk, drive, buf, cap);
+    }
+}
+
+const uint8_t *acorn_machine_disc_image(const acorn_machine_t *m, int drive,
+                                        size_t *size)
+{
+    int adfs = 0;
+
+    return EITHER(m, bbc_machine_disc_image(m->bbc, drive, size, &adfs),
+                  elk_machine_disc_image(m->elk, drive, size, &adfs));
 }
 
 int acorn_machine_attach_mmb(acorn_machine_t *m, const mmc_backing_t *backing,

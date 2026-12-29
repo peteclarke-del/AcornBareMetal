@@ -952,12 +952,20 @@ void wd1770_reset(wd1770_t *f)
     int side = f->side;
     int mfm = f->mfm;
     uint32_t io_count[WD1770_DRIVES];
+    uint8_t *spare[WD1770_DRIVES];
+    size_t spare_cap[WD1770_DRIVES];
+    int (*convert)(disc_image_t *img) = f->convert;
 
+    memcpy(spare, f->spare, sizeof(spare));
+    memcpy(spare_cap, f->spare_cap, sizeof(spare_cap));
     memcpy(drives, f->drive, sizeof(drives));
     memcpy(io_count, f->io_count, sizeof(io_count));
     memset(f, 0, sizeof(*f));
     memcpy(f->drive, drives, sizeof(drives));
     memcpy(f->io_count, io_count, sizeof(io_count));
+    memcpy(f->spare, spare, sizeof(spare));
+    memcpy(f->spare_cap, spare_cap, sizeof(spare_cap));
+    f->convert = convert;
     f->unit = unit;
     f->side = side;
     f->mfm = mfm;
@@ -986,13 +994,19 @@ int wd1770_insert_image(wd1770_t *f, int drive, const disc_image_t *img,
     }
     d = &f->drive[drive];
     d->img = *img;
+    if (d->img.convert == NULL)
+    {
+        d->img.convert = f->convert;
+        d->img.spare = f->spare[drive];
+        d->img.spare_cap = f->spare_cap[drive];
+    }
     d->data = img->data;
     d->size = img->size;
     d->sides = img->sides;
     d->tracks = img->tracks;
     d->sectors = img->sectors;
     d->mfm = img->enc == DISC_MFM;
-    d->writable = writable != 0;
+    d->writable = writable != 0 && img->writable != 0;
     d->dirty = 0;
     f->trk_valid = 0;
     return 0;
@@ -1036,6 +1050,17 @@ int wd1770_insert_layout(wd1770_t *fdc, int drive, uint8_t *data, size_t size,
                : wd1770_insert(fdc, drive, data, size, sides, 10, 0, writable);
 }
 
+void wd1770_set_spare(wd1770_t *fdc, int drive, uint8_t *buf, size_t cap,
+                      int (*convert)(disc_image_t *img))
+{
+    if (drive >= 0 && drive < WD1770_DRIVES)
+    {
+        fdc->spare[drive] = buf;
+        fdc->spare_cap[drive] = cap;
+        fdc->convert = convert;
+    }
+}
+
 int wd1770_take_dirty(wd1770_t *fdc, int drive)
 {
     int dirty;
@@ -1044,7 +1069,9 @@ int wd1770_take_dirty(wd1770_t *fdc, int drive)
     {
         return 0;
     }
-    dirty = fdc->drive[drive].dirty;
+    dirty = fdc->drive[drive].dirty != 0
+                ? 1 + (fdc->drive[drive].img.converted != 0)
+                : 0;
     fdc->drive[drive].dirty = 0;
     return dirty;
 }

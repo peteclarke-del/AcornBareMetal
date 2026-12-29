@@ -121,6 +121,9 @@ static void test_bad_files(void)
     file[10] = 9; /* last track beyond what the file holds */
     CHECK(disc_fsd_open(&img, file, len) == 0);
     build();
+    put(0); /* bytes after the last track */
+    CHECK(disc_fsd_open(&img, file, len) == -1);
+    build();
     file[11] = 7; /* track number out of order */
     CHECK(disc_fsd_open(&img, file, len) == -1);
 }

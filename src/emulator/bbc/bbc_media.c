@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "disc_hfe.h"
+#include "disc_open.h"
+
 
 void bbc_machine_set_printer_ack(bbc_machine_t *machine, int enabled)
 {
@@ -102,9 +105,23 @@ int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
                             size_t size, int sides, bbc_disc_layout_t layout,
                             int writable)
 {
+    disc_image_t img;
+
     if (machine == NULL)
     {
         return -1;
+    }
+    int tracks = disc_open_tracks(&img, data, size);
+
+    if (tracks < 0)
+    {
+        return -1;
+    }
+    if (tracks == 0)
+    {
+        return machine->model == BBC_MODEL_B
+                   ? i8271_insert_image(&machine->fdc, drive, &img, writable)
+                   : wd1770_insert_image(&machine->wdc, drive, &img, writable);
     }
     if (machine->model == BBC_MODEL_B)
     {
@@ -127,11 +144,40 @@ const uint8_t *bbc_machine_disc_image(const bbc_machine_t *machine, int drive,
     *adfs = machine->model != BBC_MODEL_B && machine->wdc.drive[drive].mfm != 0;
     if (machine->model == BBC_MODEL_B)
     {
-        *size = machine->fdc.drive[drive].size;
-        return machine->fdc.drive[drive].data;
+        *size = machine->fdc.drive[drive].img.size;
+        return machine->fdc.drive[drive].img.data;
     }
-    *size = machine->wdc.drive[drive].size;
-    return machine->wdc.drive[drive].data;
+    *size = machine->wdc.drive[drive].img.size;
+    return machine->wdc.drive[drive].img.data;
+}
+
+int bbc_machine_disc_head(const bbc_machine_t *machine, int drive,
+                          uint8_t head[512], int *adfs)
+{
+    const disc_image_t *img;
+
+    if (machine == NULL || drive < 0 || drive >= I8271_DRIVES)
+    {
+        return 0;
+    }
+    img = machine->model == BBC_MODEL_B ? &machine->fdc.drive[drive].img
+                                        : &machine->wdc.drive[drive].img;
+    *adfs = machine->model != BBC_MODEL_B && img->enc == DISC_MFM;
+    if (img->data == NULL)
+    {
+        return 0;
+    }
+    return disc_image_head(img, head) == 0 ? 1 : -1;
+}
+
+void bbc_machine_set_disc_spare(bbc_machine_t *machine, int drive,
+                                uint8_t *buf, size_t cap)
+{
+    if (machine != NULL)
+    {
+        i8271_set_spare(&machine->fdc, drive, buf, cap, disc_hfe_convert);
+        wd1770_set_spare(&machine->wdc, drive, buf, cap, disc_hfe_convert);
+    }
 }
 
 void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
@@ -145,8 +191,6 @@ void bbc_machine_eject_disc(bbc_machine_t *machine, int drive)
 
 int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
 {
-    int dirty;
-
     if (machine == NULL || drive < 0 || drive >= I8271_DRIVES)
     {
         return 0;
@@ -157,7 +201,5 @@ int bbc_machine_take_disc_dirty(bbc_machine_t *machine, int drive)
     }
     /* The 8271 keeps its flag in its own drive state, not behind the shared
      * WD1770 helper. */
-    dirty = machine->fdc.drive[drive].dirty;
-    machine->fdc.drive[drive].dirty = 0;
-    return dirty;
+    return i8271_take_dirty(&machine->fdc, drive);
 }

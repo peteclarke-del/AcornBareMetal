@@ -492,6 +492,16 @@ data cut short and unreadable tracks (filled with 0xE5) come through, and the
 fuzzy sectors of the two discs that need them are flagged weak. The image is
 single sided, FM and read only.
 
+`disc_open.c` tells an HFE or FSD file from a sector image by its contents, so
+`acorn_machine_insert_disc` takes either. A sector image that is given a track
+it cannot hold (a format to another shape, a deleted mark, a bad CRC) becomes
+an HFE file in a spare buffer the platform supplies per drive
+(`acorn_machine_set_disc_spare`, `disc_hfe_size` bytes); `take_disc_dirty` then
+returns 2 and the platform saves `acorn_machine_disc_image` as a new file,
+leaving the original as it was. Without a spare buffer the write is dropped
+from the image and only the loaded track keeps it. The boot option check reads
+the first two sectors through `disc_image_head`, so it works on any image.
+
 `disc_image.c` holds a whole disc and hands out one track at a time. A sector
 image (`.ssd`, `.dsd`, `.adf`, `.adl`) becomes a standard track when the head
 arrives, with sector n starting n slots of a turn along. A track written back

@@ -152,6 +152,10 @@ int elk_machine_key_down(const elk_machine_t *machine, int key);
 uint32_t elk_machine_disc_commands(const elk_machine_t *machine);
 const uint8_t *elk_machine_disc_image(const elk_machine_t *machine, int drive,
                                       size_t *size, int *adfs);
+int elk_machine_disc_head(const elk_machine_t *machine, int drive,
+                          uint8_t head[512], int *adfs);
+void elk_machine_set_disc_spare(elk_machine_t *machine, int drive, uint8_t *buf,
+                                size_t cap);
 
 /* Cassette: a tape image (tape_src.h), the motor relay
  * and the output recorded since the last motor-on edge (16 MHz units). */

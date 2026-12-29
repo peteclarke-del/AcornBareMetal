@@ -287,6 +287,7 @@ OBJS := \\
 	src/emulator/shared/disc_cells.o \\
 	src/emulator/shared/disc_hfe.o \\
 	src/emulator/shared/disc_fsd.o \\
+	src/emulator/shared/disc_open.o \\
 	src/emulator/shared/sdcard.o \\
 	src/emulator/shared/mmc_volume.o \\
 	src/emulator/bbc/sn76489.o \\

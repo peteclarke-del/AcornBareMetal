@@ -163,9 +163,10 @@ typedef enum
 } bbc_disc_layout_t;
 
 /* Floppy drives 0 and 1, for images of one side or two (two-sided images
- * interleave the sides track by track). The buffer stays the caller's and
- * takes the machine's writes; bbc_machine_take_disc_dirty reports and
- * clears whether it changed. */
+ * interleave the sides track by track), or an HFE or FSD file, which sets its
+ * own geometry. The buffer stays the caller's and takes the machine's writes;
+ * bbc_machine_take_disc_dirty reports and clears whether it changed (1), or
+ * changed after becoming a track image (2). */
 int bbc_machine_insert_disc(bbc_machine_t *machine, int drive, uint8_t *data,
                             size_t size, int sides, bbc_disc_layout_t layout,
                             int writable);
@@ -192,6 +193,16 @@ uint32_t bbc_machine_disc_commands(const bbc_machine_t *machine);
  * double density (ADFS) image. */
 const uint8_t *bbc_machine_disc_image(const bbc_machine_t *machine, int drive,
                                       size_t *size, int *adfs);
+/* The first two sectors of the disc in a drive, whatever its format: 1 and
+ * head filled, 0 for an empty drive, -1 if the disc has no such sectors. */
+int bbc_machine_disc_head(const bbc_machine_t *machine, int drive,
+                          uint8_t head[512], int *adfs);
+/* Room for a sector image in the drive to become a track image in when a
+ * write gives it a track it cannot hold: disc_hfe_size bytes of the track
+ * count of the image. bbc_machine_take_disc_dirty then returns 2, and
+ * bbc_machine_disc_image is the new file to save. */
+void bbc_machine_set_disc_spare(bbc_machine_t *machine, int drive,
+                                uint8_t *buf, size_t cap);
 
 void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind);
 void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles);

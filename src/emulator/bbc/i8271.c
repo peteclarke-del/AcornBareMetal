@@ -753,12 +753,20 @@ void i8271_reset(i8271_t *fdc)
 {
     i8271_drive_t drives[I8271_DRIVES];
     uint32_t io_count[I8271_DRIVES];
+    uint8_t *spare[I8271_DRIVES];
+    size_t spare_cap[I8271_DRIVES];
+    int (*convert)(disc_image_t *img) = fdc->convert;
 
+    memcpy(spare, fdc->spare, sizeof(spare));
+    memcpy(spare_cap, fdc->spare_cap, sizeof(spare_cap));
     memcpy(drives, fdc->drive, sizeof(drives));
     memcpy(io_count, fdc->io_count, sizeof(io_count));
     memset(fdc, 0, sizeof(*fdc));
     memcpy(fdc->drive, drives, sizeof(drives));
     memcpy(fdc->io_count, io_count, sizeof(io_count));
+    memcpy(fdc->spare, spare, sizeof(spare));
+    memcpy(fdc->spare_cap, spare_cap, sizeof(spare_cap));
+    fdc->convert = convert;
     fdc->due = I8271_IDLE;
     fdc->step_rate = 12u;
     fdc->settle = 10u;
@@ -783,11 +791,17 @@ int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,
     }
     d = &fdc->drive[drive];
     d->img = *img;
+    if (d->img.convert == NULL && drive >= 0)
+    {
+        d->img.convert = fdc->convert;
+        d->img.spare = fdc->spare[drive];
+        d->img.spare_cap = fdc->spare_cap[drive];
+    }
     d->data = img->data;
     d->size = img->size;
     d->sides = img->sides;
     d->tracks = img->tracks;
-    d->writable = writable != 0;
+    d->writable = writable != 0 && img->writable != 0;
     d->dirty = 0;
     fdc->trk_valid = 0;
     return 0;
@@ -808,6 +822,32 @@ int i8271_insert(i8271_t *fdc, int drive, uint8_t *data, size_t size,
                            (int)((size + per_track - 1u) / per_track),
                            I8271_SECTORS, (int)I8271_SECTOR_SIZE);
     return i8271_insert_image(fdc, drive, &img, writable);
+}
+
+void i8271_set_spare(i8271_t *fdc, int drive, uint8_t *buf, size_t cap,
+                     int (*convert)(disc_image_t *img))
+{
+    if (drive >= 0 && drive < I8271_DRIVES)
+    {
+        fdc->spare[drive] = buf;
+        fdc->spare_cap[drive] = cap;
+        fdc->convert = convert;
+    }
+}
+
+int i8271_take_dirty(i8271_t *fdc, int drive)
+{
+    i8271_drive_t *d;
+    int dirty;
+
+    if (drive < 0 || drive >= I8271_DRIVES)
+    {
+        return 0;
+    }
+    d = &fdc->drive[drive];
+    dirty = d->dirty != 0 ? 1 + (d->img.converted != 0) : 0;
+    d->dirty = 0;
+    return dirty;
 }
 
 void i8271_eject(i8271_t *fdc, int drive)
