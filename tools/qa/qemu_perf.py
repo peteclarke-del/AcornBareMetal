@@ -190,7 +190,8 @@ class Scenario:
                  machine: str | None = None, warm: int = 250,
                  moving: bool = True, settings: str = "", client: str = "",
                  assets: list | None = None,
-                 min_change: int = MOVING_PIXELS, counts: bool = False):
+                 min_change: int = MOVING_PIXELS, counts: bool = False,
+                 window_scale: int = 1):
         self.name = name
         self.text = text
         self.program = program
@@ -200,6 +201,9 @@ class Scenario:
         self.min_change = min_change
         # The program prints nothing: it is alive if A% keeps rising.
         self.counts = counts
+        # A transfer arrives in bursts timed by the host, so its window must
+        # span many of them to give a steady average.
+        self.window_scale = window_scale
         self.settings = settings
         self.client = client
         self.assets = assets or []
@@ -304,7 +308,8 @@ SCENARIOS = [
              client="basicstep", moving=False, counts=True),
     Scenario("control-transfer", "Model B at the MODE 7 BASIC prompt while a "
              "client reads a 256 KB card file over and over", warm=150,
-             moving=False, settings=CONTROL_SETTINGS, client="get"),
+             moving=False, settings=CONTROL_SETTINGS, client="get",
+             window_scale=6),
     Scenario("mode7-stretch", "Model B, MODE 7 scrolling text loop in BASIC, picture "
              "stretched to fill the screen",
              program=SCROLL_PROGRAM,
@@ -678,6 +683,7 @@ def percentile(values: list[int], pct: int) -> float:
 
 def run_scenario(scenario: Scenario, window: int, mark: str,
                  scratch: pathlib.Path, lines: int = 0) -> dict:
+    window *= scenario.window_scale
     card = make_card(scenario, scratch)
     out = scratch / "perf.txt"
     progress = scratch / "progress.txt"

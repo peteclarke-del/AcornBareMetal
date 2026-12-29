@@ -335,7 +335,7 @@ warm-up and then 100 fields counted:
 | `basic4-step` | the same with a step over armed whose condition never holds, as the extension builds it for a line that calls a PROC |
 | `basic4-dense` | a REPEAT loop of arithmetic statements with no PRINT, so nearly every instruction is the statement loop; client idle. The screen does not change, so the client reads `A%` at the two screendumps and it must have risen |
 | `basic4-dense-bp`, `basic4-dense-step` | that loop with a line breakpoint, and with a step over |
-| `control-transfer` | the same with a client reading a 256 KB card file in a loop |
+| `control-transfer` | the same with a client reading a 256 KB card file in a loop; the window is six times longer, because the reads arrive in bursts and a short window catches a varying number of them |
 | `mode7-scroll` | Model B running a MODE 7 BASIC loop that prints a line each pass, so the text screen scrolls and every row is drawn |
 | `mode7-stretch` | the scrolling loop with the picture stretched to fill the screen |
 | `mode7-scan-light` | the scrolling loop, stretched, with light scanlines (at 720p no line has two rows, so none is dimmed) |
