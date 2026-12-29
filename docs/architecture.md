@@ -1485,7 +1485,8 @@ lamp each for a viewer (`VNC`) and a control client (`CTL`), lit while one
 is connected. These items are centred and keep their places whatever their
 state; the tape item is as wide as its longest legend. After them, only
 while they apply and without moving the rest: `MUTE`, `OC` with the clock
-ratio, `THR` when the SoC holds the clock down, `WARP` above real time and
+ratio, `THR` when the SoC holds the clock down, `OVR` while the overrun guard
+holds the overclock lower, `WARP` above real time and
 `PAUSE` while a debugger holds the machine. Speed and frame
 rate are not on the bar; the frame rate counter shows them. Nothing on the
 bar is a message. When the bar is too narrow the least useful item goes
@@ -1598,6 +1599,20 @@ the host time of each field over windows of 50: above 85% of 20 ms it halves
 the ratio (never under 2x) and waits ten windows, under 40% it doubles it, up
 to `bbc_cost_overclock_ceiling()` (at most 64x). It is idle while fast
 forwarding.
+
+The cost table decides what is offered; `src/frontend/bbc_guard.c` covers
+what it got wrong (a `host` override, a hot board, a heavier title than the
+base). The live loop counts a resync when it is five fields behind. A
+statistics window (250 fields) with three or more resyncs is bad, and two bad
+windows in a row (10 s) step the overclock down one ratio (8x to 4x, 4x to 2x,
+2x to off; `max` steps from the ratio the governor had reached and its
+ceiling follows). The next two windows are not judged, so the new rate is
+measured on its own. The cap lasts until the configured rate or the machine
+changes; one log line says what happened and the status bar shows `OVR`. A
+lone SD stall gives one resync; a Pi 3B+ at 8x gave 28 a window. The guard
+runs once per window, not per field, needs no control port, and is idle while
+the overclock is off or fast forward runs. A slow overrun that never resyncs
+is left to the cost table.
 
 #### Keyboard overlay
 

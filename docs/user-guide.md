@@ -882,7 +882,9 @@ added to the name; the real card's battery is unconfirmed.
   with the stick. Then the host: `VNC` and `CTL` lamps, lit while a viewer or
   control client is connected. These keep their places whatever their state.
   After them, only while they apply: `MUTE`, `OC 2x` while overclocked, `THR`
-  while the ARM is held below its top clock because the SoC is hot, `WARP`
+  while the ARM is held below its top clock because the SoC is hot, `OVR`
+  while the overclock is held below the rate set because the fields ran
+  late (see below), `WARP`
   while the machine runs above real time and `PAUSE` while a debugger holds it.
   Speed and frame rate are on the FPS counter, not the bar. A
   machine shows only what it has: the Electron has no shift lamp, drives

@@ -38,6 +38,7 @@ typedef struct
     uint8_t overclock;  /* the CPU clock ratio, 1 when none */
     uint8_t tube;       /* a second processor is fitted */
     uint8_t stick[2];   /* BBC_STATUS_JOY_* of each port */
+    uint8_t guarded;    /* the overclock is held below the rate set: fields ran late */
 } bbc_status_live_t;
 
 /* Stick state bits as the bar shows them. */

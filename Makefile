@@ -33,7 +33,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_notice.c \
 	src/frontend/bbc_problems.c \
 	src/frontend/bbc_report.c \
-	src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c \
+	src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c src/frontend/bbc_guard.c \
 	src/frontend/bbc_host.c \
 	src/frontend/bbc_addon.c \
 	src/emulator/shared/acorn_machine.c src/emulator/shared/acorn_boot.c src/emulator/shared/acorn_debug.c src/emulator/shared/via6522.c src/emulator/shared/keyq.c \

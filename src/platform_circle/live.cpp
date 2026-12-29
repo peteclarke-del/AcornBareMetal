@@ -16,6 +16,7 @@ extern "C" {
 #include "bbc_config.h"
 #include "bbc_report.h"
 #include "bbc_cost.h"
+#include "bbc_guard.h"
 #include "bbc_speed.h"
 #include "bbc_fps.h"
 #include "bbc_layout.h"
@@ -190,6 +191,13 @@ static bbc_overclock_t s_overclock; /* the overclock in force */
 static void overclock_options(void);
 static bbc_governor_t s_gov;      /* the ratio chosen for "max" */
 static unsigned s_gov_ceiling = 2u; /* the most the board holds */
+/* The overrun guard: after it steps the overclock down, the most the loop
+ * may use, until the configured rate or the machine changes. */
+static bbc_guard_t s_guard;
+static int s_guarded;
+static bbc_overclock_t s_guard_cap;
+static bbc_overclock_t s_guard_want;
+static bbc_model_t s_guard_machine;
 #define USB_PAGE_UP 0x4Bu
 #define USB_PAGE_DOWN 0x4Eu
 static bbc_fastfwd_t bbc_live_fastfwd_mode(void);
@@ -2889,6 +2897,7 @@ static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
         }
         s_config.model[s_config.machine].overclock = rate;
         bbc_menu_set_overclock(&s_menu, s_config.machine, rate);
+        s_guarded = 0;
         overclock_options();
         log_notice(BBC_NOTICE_MENU, "live: overclock %s", bbc_overclock_name(s_overclock));
     }
@@ -3120,6 +3129,25 @@ static void overclock_options(void)
         }
         s_gov_ceiling = bbc_cost_overclock_ceiling(&host, s_config.machine, s_picture, s_scan, s_bar);
     }
+    if (s_guarded && (want != s_guard_want || s_config.machine != s_guard_machine)) {
+        s_guarded = 0;
+    }
+    if (s_guarded) {
+        unsigned cap = bbc_overclock_ratio(s_guard_cap);
+
+        if (s_overclock == BBC_OVERCLOCK_MAX) {
+            if (cap < 2u) {
+                s_overclock = BBC_OVERCLOCK_OFF;
+            } else if (s_gov_ceiling > cap) {
+                s_gov_ceiling = cap;
+            }
+        } else if (bbc_overclock_ratio(s_overclock) > cap) {
+            s_overclock = s_guard_cap;
+        }
+        if (s_gov.ratio > s_gov_ceiling && s_gov_ceiling >= 2u) {
+            s_gov.ratio = s_gov_ceiling;
+        }
+    }
     if (s_overclock != BBC_OVERCLOCK_MAX || s_gov.ratio < 2u) {
         bbc_governor_init(&s_gov);
     }
@@ -3128,6 +3156,22 @@ static void overclock_options(void)
                                                    ? s_gov.ratio
                                                    : bbc_overclock_ratio(s_overclock));
     }
+}
+
+/* The loop kept falling behind: hold the overclock one step lower until the
+ * configured rate or the machine changes. */
+static void guard_step_down(void)
+{
+    unsigned ratio = s_machine != nullptr ? acorn_machine_overclock(s_machine)
+                                          : bbc_overclock_ratio(s_overclock);
+
+    s_guard_cap = bbc_guard_step(s_overclock, ratio);
+    s_guard_want = s_config.model[s_config.machine].overclock;
+    s_guard_machine = s_config.machine;
+    s_guarded = 1;
+    overclock_options();
+    log_notice(BBC_NOTICE_MACHINE, "live: fields over time, overclock %ux -> %s",
+               ratio, bbc_overclock_name(s_guard_cap));
 }
 
 /* "max": time the field the machine just ran and move the ratio. */
@@ -4688,6 +4732,7 @@ static const bbc_status_view_t *status_bar(int *changed)
     s_status_live.fps_x10 = s_rate.fps_x10;
     s_status_live.late = s_rate.late_last;
     s_status_live.throttled = s_thermal.throttled != 0;
+    s_status_live.guarded = s_guarded != 0;
     s_status_live.muted = s_no_sound != 0;
     s_status_live.viewer = bbc_remote_serving() != 0;
     s_status_live.control = bbc_control_clients() != 0u;
@@ -5271,6 +5316,12 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.busiest_us = (uint32_t)worst_busy;
             s_health.late_us = (uint32_t)worst_start;
             s_health.resyncs = late;
+            if (s_overclock == BBC_OVERCLOCK_OFF) {
+                bbc_guard_init(&s_guard);
+            } else if (machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF &&
+                       bbc_guard_window(&s_guard, late)) {
+                guard_step_down();
+            }
             const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
             s_health.underruns = underruns;
             s_health.clock_mhz = mhz;

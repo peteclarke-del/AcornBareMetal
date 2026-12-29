@@ -170,6 +170,7 @@ enum
     RANK_DRIVE0, /* drives take four ranks, drive 0 the highest */
     RANK_WARP = RANK_DRIVE0 + ACORN_STATUS_DRIVES,
     RANK_THR,
+    RANK_OVR,
     RANK_POWER,
     RANK_PAUSE
 };
@@ -327,6 +328,14 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
     if (l->throttled != 0)
     {
         c = add(cs, BBC_ITEM_TEXT, RANK_THR, "THR");
+        if (c != NULL)
+        {
+            c->item.attr = BBC_STATUS_ATTR_WARN;
+        }
+    }
+    if (l->guarded != 0)
+    {
+        c = add(cs, BBC_ITEM_TEXT, RANK_OVR, "OVR");
         if (c != NULL)
         {
             c->item.attr = BBC_STATUS_ATTR_WARN;

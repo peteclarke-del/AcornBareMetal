@@ -337,7 +337,7 @@ static void test_items_host(void)
     bbc_view(&s, &live, &m);
     live.late = 1;
     live.muted = live.viewer = live.control = live.debugger = 1;
-    live.throttled = live.warp = 1;
+    live.throttled = live.warp = live.guarded = 1;
     live.overclock = 2;
     live.speed_pct = 187;
     live.fps_x10 = 431;
@@ -347,11 +347,13 @@ static void test_items_host(void)
     CHECK(strcmp(it.item[it.count - 1].text, "PAUSE") == 0);
     CHECK(it.item[it.count - 1].attr == BBC_STATUS_ATTR_WARN);
     CHECK(strcmp(it.item[it.count - 2].text, "WARP") == 0);
-    CHECK(strcmp(it.item[it.count - 3].text, "THR") == 0);
+    CHECK(strcmp(it.item[it.count - 3].text, "OVR") == 0);
     CHECK(it.item[it.count - 3].attr == BBC_STATUS_ATTR_WARN);
-    CHECK(strcmp(it.item[it.count - 4].text, "OC 2x") == 0);
-    CHECK(strcmp(it.item[it.count - 5].text, "MUTE") == 0);
-    CHECK(it.item[it.count - 5].attr == BBC_STATUS_ATTR_DIM);
+    CHECK(strcmp(it.item[it.count - 4].text, "THR") == 0);
+    CHECK(it.item[it.count - 4].attr == BBC_STATUS_ATTR_WARN);
+    CHECK(strcmp(it.item[it.count - 5].text, "OC 2x") == 0);
+    CHECK(strcmp(it.item[it.count - 6].text, "MUTE") == 0);
+    CHECK(it.item[it.count - 6].attr == BBC_STATUS_ATTR_DIM);
     CHECK(find(&it, "VNC")->led == BBC_LED_GREEN);
     CHECK(find(&it, "CTL")->led == BBC_LED_GREEN);
 }
