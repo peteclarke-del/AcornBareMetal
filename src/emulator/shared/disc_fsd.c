@@ -223,7 +223,8 @@ static int fsd_load(const disc_image_t *img, int cyl, int side,
         for (int i = 0; i < count; i++)
         {
             fits &= add_sector(t, i, count, s, readable, slotted) == 0;
-            if (slotted && t->cursor > (uint64_t)(i + 1) * t->len / count)
+            if (slotted &&
+                t->cursor > (uint64_t)(i + 1) * t->len / (uint64_t)count)
             {
                 fits = 0; /* ran into the next slot */
             }
