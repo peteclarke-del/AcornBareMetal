@@ -37,6 +37,16 @@ int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs, unsigned busiest_us)
     return 1;
 }
 
+int bbc_guard_judge(bbc_guard_t *guard, int judged, unsigned resyncs, unsigned busiest_us)
+{
+    if (!judged)
+    {
+        bbc_guard_skip(guard);
+        return 0;
+    }
+    return bbc_guard_window(guard, resyncs, busiest_us);
+}
+
 bbc_overclock_t bbc_guard_step(bbc_overclock_t rate, unsigned ratio_now)
 {
     unsigned ratio = rate == BBC_OVERCLOCK_MAX ? ratio_now

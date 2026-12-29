@@ -4996,6 +4996,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     }
     log_notice(BBC_NOTICE_MACHINE, "live: card access on core %s", s_mmb_async ? "3" : "0");
     log_notice(BBC_NOTICE_NETWORK, "%s", bbc_wifi_driver_line());
+    /* Busiest field in which the machine ran: what the overrun guard judges. */
+    uint64_t worst_run = 0;
     bbc_canvas_palette(s_canvas_palette);
     bbc_boot_status("Reading settings");
     bbc_control_recover();
@@ -5324,6 +5326,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             CScheduler::Get()->Yield();
             now = now_us();
         }
+            if (now - field_start > worst_run) {
+                worst_run = now - field_start;
+            }
         if (now - next > worst_start) {
             worst_start = now - next;
         }
@@ -5361,11 +5366,10 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.resyncs = late;
             if (s_overclock == BBC_OVERCLOCK_OFF) {
                 bbc_guard_init(&s_guard);
-            } else if (machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF &&
-                       bbc_guard_window(&s_guard, late, (unsigned)worst_busy)) {
+            } else if (bbc_guard_judge(&s_guard,
+                                       machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF,
+                                       late, (unsigned)worst_run)) {
                 guard_step_down();
-            } else {
-                bbc_guard_skip(&s_guard);
             }
             const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
             s_health.underruns = underruns;
@@ -5456,3 +5460,4 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
     }
 }
+            worst_run = 0;

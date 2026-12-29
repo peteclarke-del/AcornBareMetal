@@ -1621,8 +1621,13 @@ measured on its own. The cap lasts until the configured rate or the machine
 changes; one log line says what happened and the status bar shows `OVR`. A
 lone SD stall gives one resync; a Pi 3B+ at 8x gave 28 a window and at 4x
 ran 19 to 23.5 ms fields with none. A resync window and a slow window do not
-add together, and a window that is not judged breaks either run. The guard
-runs once per window, not per field (the busiest field is kept for `health`
+add together. A window that is not judged (menu open, fast forward) breaks
+either run; a judged window under the limits does too. The busiest field
+judged is the busiest one in which the machine ran, so menu fields and
+write-back stalls outside a run do not count. Between fields the loop yields
+once to the network and control tasks when it is behind, and sleeps in
+yields only when it is not: a board far over budget gives them one pass per
+field, which is why the guard has to act. The guard runs once per window, not per field (the busiest field is kept for `health`
 anyway), needs no control port, and is idle while the overclock is off or
 fast forward runs.
 

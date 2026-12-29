@@ -106,9 +106,34 @@ static void test_step(void)
     CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 2u) == BBC_OVERCLOCK_OFF);
 }
 
+static void test_judge(void)
+{
+    bbc_guard_t g;
+
+    /* The call site's sequence: a first bad window must not clear itself. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_judge(&g, 1, 0u, 25000u));
+    CHECK(bbc_guard_judge(&g, 1, 0u, 25000u));
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_judge(&g, 1, 30u, 0u));
+    CHECK(bbc_guard_judge(&g, 1, 30u, 0u));
+    /* A judged window under the limits ends the run. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_judge(&g, 1, 0u, 25000u));
+    CHECK(!bbc_guard_judge(&g, 1, 0u, 15000u));
+    CHECK(!bbc_guard_judge(&g, 1, 0u, 25000u));
+    /* An unjudged window (menu, fast-forward) breaks the run and never fires. */
+    bbc_guard_init(&g);
+    CHECK(!bbc_guard_judge(&g, 1, 0u, 25000u));
+    CHECK(!bbc_guard_judge(&g, 0, 30u, 90000u));
+    CHECK(!bbc_guard_judge(&g, 1, 0u, 25000u));
+    CHECK(bbc_guard_judge(&g, 1, 0u, 25000u));
+}
+
 int main(void)
 {
     test_window();
+    test_judge();
     test_slow();
     test_settle();
     test_step();

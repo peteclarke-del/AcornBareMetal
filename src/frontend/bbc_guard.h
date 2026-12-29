@@ -38,6 +38,12 @@ void bbc_guard_skip(bbc_guard_t *guard);
  * needing its own run. Returns 1 when the overclock should step down now. */
 int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs, unsigned busiest_us);
 
+/* One window as the live loop sees it. "judged" is 0 for a window the machine
+ * did not run through (menu open, fast-forward): it only breaks the runs, and
+ * 0 is returned. "busiest_us" must cover only fields in which the machine
+ * ran. */
+int bbc_guard_judge(bbc_guard_t *guard, int judged, unsigned resyncs, unsigned busiest_us);
+
 /* The rate to hold once it has stepped down: one ratio lower than the one in
  * force (8x to 4x, 4x to 2x, 2x to off). "ratio_now" is the ratio the machine
  * runs, which for max is the governor's. */
