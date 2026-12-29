@@ -359,7 +359,7 @@ COMMANDS = {
     "resume": run_raw, "step": run_raw, "stepover": run_raw,
     "stepout": run_raw, "finish": run_raw, "run": run_raw,
     "wait": run_wait_any, "bp": run_raw, "watch": run_raw, "watched": run_raw,
-    "key": run_raw, "joy": run_raw, "reset": _with(lambda c, a: run_media(c, "reset", a)),
+    "key": run_raw, "joy": run_raw, "mouse": run_raw, "reset": _with(lambda c, a: run_media(c, "reset", a)),
     "boot": _with(lambda c, a: run_media(c, "boot", a)),
     "disc": _with(lambda c, a: run_media(c, "disc", a)),
     "tape": _with(lambda c, a: run_media(c, "tape", a)),

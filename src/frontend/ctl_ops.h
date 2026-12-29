@@ -257,6 +257,11 @@ typedef struct ctl_ops
     /* Drive joystick port 0 or 1 with a stick, or with release set give the
      * port back to its configured source. */
     int (*joy)(void *user, int port, int release, const joy_stick_t *stick);
+    /* The AMX mouse: move it by dx and dy counts, or press (down) or release
+     * button 1 (left), 2 (middle) or 3 (right). CTL_E_UNSUPPORTED when no
+     * mouse is fitted. */
+    int (*mouse_move)(void *user, int dx, int dy);
+    int (*mouse_button)(void *user, int button, int down);
     /* The clock: f is year, month, day, hour, minute, second. Fails on a
      * machine without one. */
     int (*rtc_get)(void *user, unsigned f[6]);

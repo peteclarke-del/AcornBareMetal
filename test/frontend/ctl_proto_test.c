@@ -157,6 +157,24 @@ static int m_joy(void *user, int port, int release, const joy_stick_t *stick)
     return 0;
 }
 
+static int mouse_dx, mouse_dy, mouse_btn = -1, mouse_down, mouse_fitted = 1;
+
+static int m_mouse_move(void *user, int dx, int dy)
+{
+    (void)user;
+    mouse_dx += dx;
+    mouse_dy += dy;
+    return mouse_fitted ? 0 : CTL_E_UNSUPPORTED;
+}
+
+static int m_mouse_button(void *user, int button, int down)
+{
+    (void)user;
+    mouse_btn = button;
+    mouse_down = down;
+    return mouse_fitted ? 0 : CTL_E_UNSUPPORTED;
+}
+
 static int m_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
 {
     (void)user;
@@ -387,6 +405,8 @@ static const ctl_ops_t ops = {.media = &media_ops,
                               .poke = m_poke,
                               .key = m_key,
                               .joy = m_joy,
+                              .mouse_move = m_mouse_move,
+                              .mouse_button = m_mouse_button,
                               .rtc_get = m_rtc_get,
                               .rtc_set = m_rtc_set,
                               .clock_source = m_clock_source,
@@ -929,6 +949,19 @@ static void test_elkulator(void)
     CHECK(strncmp(talk(&p, "joy 1 32768 0 0\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "joy 1 0 0 4\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "joy 1 0 0\n"), "err 2", 5) == 0);
+    CHECK(strcmp(talk(&p, "mouse move 5 -3\n"), "ok\n") == 0 &&
+          mouse_dx == 5 && mouse_dy == -3);
+    CHECK(strcmp(talk(&p, "mouse button 3 down\n"), "ok\n") == 0 &&
+          mouse_btn == 3 && mouse_down == 1);
+    CHECK(strcmp(talk(&p, "mouse button 1 up\n"), "ok\n") == 0 &&
+          mouse_btn == 1 && mouse_down == 0);
+    CHECK(strncmp(talk(&p, "mouse button 4 down\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "mouse button 1 hold\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "mouse move 5\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "mouse move 40000 0\n"), "err 2", 5) == 0);
+    mouse_fitted = 0;
+    CHECK(strncmp(talk(&p, "mouse move 1 1\n"), "err 13", 6) == 0);
+    mouse_fitted = 1;
     CHECK(strcmp(talk(&p, "rtc\n"),
                  "ok date=2000-01-01 time=00:00:00 source=default\n") == 0);
     CHECK(strcmp(talk(&p, "rtc set 2024-12-31 23:59:58\n"), "ok\n") == 0);

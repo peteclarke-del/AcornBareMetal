@@ -445,6 +445,49 @@ static int cmd_joy(ctl_proto_t *p, int argc, char **argv)
                      : ctl_reply_ok(p);
 }
 
+/* mouse move DX DY, or mouse button N down|up. */
+static int cmd_mouse(ctl_proto_t *p, int argc, char **argv)
+{
+    int err;
+
+    if (argc == 4 && strcmp(argv[1], "move") == 0)
+    {
+        int16_t dx;
+        int16_t dy;
+
+        if (parse_axis(argv[2], &dx) != 0 || parse_axis(argv[3], &dy) != 0)
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "mouse move DX DY");
+        }
+        err = p->ops->mouse_move == NULL
+                  ? CTL_E_NO_MACHINE
+                  : p->ops->mouse_move(p->user, dx, dy);
+    }
+    else if (argc == 4 && strcmp(argv[1], "button") == 0)
+    {
+        uint32_t n;
+        int down = strcmp(argv[3], "down") == 0;
+
+        if (ctl_parse_dec(argv[2], &n) != 0 || n < 1u || n > 3u ||
+            (!down && strcmp(argv[3], "up") != 0))
+        {
+            return ctl_reply_err(p, CTL_E_ARG, "mouse button N down|up");
+        }
+        err = p->ops->mouse_button == NULL
+                  ? CTL_E_NO_MACHINE
+                  : p->ops->mouse_button(p->user, (int)n, down);
+    }
+    else
+    {
+        return ctl_reply_err(p, CTL_E_ARG,
+                             "mouse move DX DY | mouse button N down|up");
+    }
+    return err != 0 ? ctl_reply_err(p, err, err == CTL_E_UNSUPPORTED
+                                                ? "no mouse fitted"
+                                                : NULL)
+                    : ctl_reply_ok(p);
+}
+
 /* Split text at sep into n decimal fields. */
 static int parse_fields(const char *text, char sep, unsigned *out, int n)
 {
@@ -644,5 +687,6 @@ const ctl_command_t ctl_machine_commands[] = {
     {"watch", cmd_watch, 0},   {"watched", cmd_watched, 0},
     {"key", cmd_key, 0},       {"shot", cmd_shot, 0},
     {"joy", cmd_joy, 0},
+    {"mouse", cmd_mouse, 0},
     {"rtc", cmd_rtc, 0},
     {NULL, NULL, 0}};

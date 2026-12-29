@@ -433,6 +433,16 @@ class ControlTests(unittest.TestCase):
         for bad in ("joy 0 0 0 0", "joy 1 40000 0 0", "joy 1 0 0 4", "joy 1", "joy 1 a b c"):
             self.assertTrue(c.ask(bad).startswith("err 2"), bad)
 
+    def test_mouse(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        # No mouse is fitted on the default machine.
+        self.assertTrue(c.ask("mouse move 1 1").startswith("err 13"))
+        self.assertTrue(c.ask("mouse button 1 down").startswith("err 13"))
+        for bad in ("mouse", "mouse move 1", "mouse move 40000 0", "mouse button 0 down",
+                    "mouse button 1 hold", "mouse jump 1 1"):
+            self.assertTrue(c.ask(bad).startswith("err 2"), bad)
+
     def test_pause_step_resume(self) -> None:
         for extra in ((), ("--electron",)):
             port, _ = self.start(*extra)

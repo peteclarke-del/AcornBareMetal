@@ -192,6 +192,41 @@ static int op_joy(void *user, int port, int release, const joy_stick_t *stick)
     return 0;
 }
 
+static int op_mouse_move(void *user, int dx, int dy)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    return acorn_machine_has_mouse(s->machine) &&
+                   acorn_machine_mouse_move(s->machine, dx, dy) == 0
+               ? 0
+               : CTL_E_UNSUPPORTED;
+}
+
+static int op_mouse_button(void *user, int button, int down)
+{
+    ctl_session_t *s = user;
+    unsigned held;
+    unsigned bit = 1u << (unsigned)(button - 1);
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    if (!acorn_machine_has_mouse(s->machine))
+    {
+        return CTL_E_UNSUPPORTED;
+    }
+    held = acorn_machine_mouse_held(s->machine);
+    held = down != 0 ? (held | bit) : (held & ~bit);
+    return acorn_machine_mouse_buttons(s->machine, held) == 0
+               ? 0
+               : CTL_E_UNSUPPORTED;
+}
+
 int ctl_session_joy(const ctl_session_t *s, int port, joy_stick_t *out)
 {
     if (!s->joy_driven[port])
@@ -355,6 +390,8 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->poke = op_poke;
     ops->key = op_key;
     ops->joy = op_joy;
+    ops->mouse_move = op_mouse_move;
+    ops->mouse_button = op_mouse_button;
     ops->rtc_get = op_rtc_get;
     ops->rtc_set = op_rtc_set;
     ops->clock_source = op_clock_source;
