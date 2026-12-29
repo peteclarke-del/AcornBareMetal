@@ -98,7 +98,12 @@ unit test links the sources it needs into its own binary, so the report merges
 them: a line or branch counts if any binary reached it. Scenarios that need
 ROMs count only when the asset index has them. Files the host build does not
 compile (`src/platform_circle`) are absent. At the last run the total was
-88.6% of lines and 61.2% of branches. `phase0.c` (the QEMU bring-up
+88.8% of lines and 61.8% of branches. A line whose branch list has a
+different length in another binary (the white-box tests that include a `.c`
+file, such as `bbc_machine.c`, expand its macros differently) is kept as a
+separate set, so the macro-heavy lines of `bbc_machine.c` and `elk_machine.c`
+count their branches several times over and most copies stay untaken; merged
+by line and index alone the same data gives 69.2%. `phase0.c` (the QEMU bring-up
 program), the scenario runner's own plumbing and the FastSID resampling and
 snapshot code are the least covered; the first needs the board emulator and
 the last is vendored. The target takes a few
