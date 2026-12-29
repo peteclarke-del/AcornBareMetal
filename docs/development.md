@@ -178,6 +178,11 @@ python3 tools/qa/assets.py --source /path/to/assets --output build/asset-index.j
 BBC_TEST_ASSETS=/path/to/assets make scenarios
 ```
 
+The repository's own `roms/`, `mmc/` and `media/` folders (`media/discs`,
+`harddiscs`, `mmc`, `tapes`) are private and ignored by git; the indexer reads
+them when the source is the repository root. [docs/test-harness.md](test-harness.md)
+lists the names they get.
+
 [test/manifests/required-private-assets.txt](../test/manifests/required-private-assets.txt)
 lists the assets the full suite needs. Open test programs and synthetic
 fixtures keep the public tests usable without them.

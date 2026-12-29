@@ -105,6 +105,7 @@ class AssetIndexTest(unittest.TestCase):
             "media/discs/BBC Master/DOS Plus v2.1 Disc 1 Boot (1986)(Acorn).adl": b"d",
             "media/harddiscs/BBC Master/BeebSCSI Quickstart ADFS scsi0.dat": b"s",
             "media/harddiscs/BBC Master/Domesday/BeebVFS1/scsi0.dat": b"y",
+            "pitubedirect/Client86_v1_01.rom": b"c",
             "roms/BBC Master/m512_lo_ic31.rom": b"\x01\x02\x03",
             "roms/BBC Master/m512_hi_ic32.rom": b"\xa1\xa2\xa3",
         }
@@ -120,6 +121,8 @@ class AssetIndexTest(unittest.TestCase):
             assets["view_disc"]["path"],
             "media/discs/BBC B/View Printer Driver Generator (1984)(Acornsoft).ssd")
         self.assertEqual(assets["dosplus_disc1"]["kind"], "disc")
+        self.assertEqual(assets["pitubedirect_acorn_80186_1_01_rom"]["path"],
+                         "pitubedirect/Client86_v1_01.rom")
         self.assertEqual(assets["beebscsi_boot"]["kind"], "hdd")
         self.assertEqual(
             assets["domesday_volume"]["path"],
@@ -131,6 +134,16 @@ class AssetIndexTest(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(self.read_index()["assets"]["master512_rom"]["path"],
                          assets["master512_rom"]["path"])
+
+    def test_mismatched_master512_halves_do_not_stop_the_scan(self) -> None:
+        rom = self.source / "roms" / "BBC Master"
+        rom.mkdir(parents=True)
+        (rom / "m512_lo_ic31.rom").write_bytes(b"\x01\x02")
+        (rom / "m512_hi_ic32.rom").write_bytes(b"\xa1")
+        proc = run_assets("--source", str(self.source),
+                          "--output", str(self.output), "--no-required")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("master512_rom", self.read_index()["assets"])
 
     def test_unknown_extension_alias_is_indexed(self) -> None:
         extra = self.source / "custom.xyz"

@@ -123,7 +123,8 @@ the CPU instruction suites, under AddressSanitizer and UBSan in `build/asan`
 (leak reports are off). `make fuzz` builds `test/fuzz/fuzz_parsers.c` with the
 sanitizers and runs a fixed-seed mutation of random and near-valid input
 through the control line parser and the card commands behind it (on a scratch
-folder), the ini reader, UEF and gzip decoders, the disc boot option reader and
+folder), the ini reader, UEF and gzip decoders, HFE and FSD images (valid files with the input laid
+over their headers and first tracks), the disc boot option reader and
 the ROM classifier (`FUZZ_RUNS=N` for a longer run). Built with
 `-DFUZZ_LIBFUZZER` under clang the same file is a libFuzzer target.
 
@@ -551,10 +552,12 @@ three, following a link only when it is a folder directly under the source, so
 a worktree can link them to a shared checkout. These files get their names from
 the file name alone: `view_disc` (View Printer Driver Generator, `.ssd`),
 `dosplus_disc1` (DOS Plus v2.1 Disc 1 Boot), `beebscsi_boot` (BeebSCSI
-Quickstart ADFS `scsi0.dat`) and `domesday_volume` (`Domesday/BeebVFS1/scsi0.dat`).
+Quickstart ADFS `scsi0.dat`) and `domesday_volume` (`Domesday/BeebVFS1/scsi0.dat`) and
+`pitubedirect_acorn_80186_1_01_rom` (PiTubeDirect `Client86_v1_01.rom`).
 `master512_rom` is built: the Tube loader takes one 16 KB image, so
 `m512_lo_ic31.rom` and `m512_hi_ic32.rom` are interleaved (low half on the even
-bytes) into `build/derived/master512.rom` under the source folder.
+bytes) into `build/derived/master512.rom` under the source folder; halves of
+different sizes leave it unbuilt.
 Use `--alias NAME=REL_PATH` to map another logical name, for
 example `--alias master128_system_rom=roms/mos320.rom`. All other files get a
 lowercase logical name from their relative path; collisions get a numeric

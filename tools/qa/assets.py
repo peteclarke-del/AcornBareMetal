@@ -177,6 +177,7 @@ BUILTIN_BY_NAME = {
     "amx stop press support v1.9 (1987)(tecnation).rom":
         "amx_stop_press_support_rom",
     "amx design v1.00 (1987)(stylus).rom": "amx_design_rom",
+    "client86_v1_01.rom": "pitubedirect_acorn_80186_1_01_rom",
 }
 
 
@@ -294,7 +295,8 @@ def derive_master512(source: pathlib.Path,
                      candidates: list[pathlib.PurePosixPath]) -> str | None:
     """Write the interleaved Master 512 ROM when both halves are present.
 
-    Returns the path relative to source, or None when a half is missing.
+    Returns the path relative to source, or None when a half is missing or the
+    halves differ in size.
     """
     found = {}
     for rel in candidates:
@@ -304,8 +306,11 @@ def derive_master512(source: pathlib.Path,
     if len(found) != 2:
         return None
     try:
-        image = interleave_halves(found[M512_LOW].read_bytes(),
-                                  found[M512_HIGH].read_bytes())
+        low = found[M512_LOW].read_bytes()
+        high = found[M512_HIGH].read_bytes()
+        if len(low) != len(high):
+            return None  # not a pair: the Master 512 scenario stays unrun
+        image = interleave_halves(low, high)
         target = source.joinpath(*DERIVED_DIR, "master512.rom")
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists() or target.read_bytes() != image:
