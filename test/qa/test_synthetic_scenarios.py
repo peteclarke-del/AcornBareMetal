@@ -30,6 +30,31 @@ EXPECTED_IDS = {
 
 
 class SyntheticScenariosTest(unittest.TestCase):
+    def run_known_gap_variants(self, tempdir, base):
+        """Run the paging scenario with a known_gap header, passing and failing."""
+        source = (SCENARIO_ROOT / "synthetic" / "memory_paging.scn").read_text(
+            encoding="utf-8"
+        )
+        out = {}
+        for name, steps in (
+            ("closed", source),
+            ("open", source.replace("MEMORY PAGING PASS", "NO SUCH TEXT")),
+        ):
+            text = source if name == "closed" else steps
+            text = text.replace(
+                "id: synthetic.memory_paging",
+                f"id: synthetic.gap_{name}\nknown_gap: why",
+            )
+            path = tempdir / f"gap_{name}.scn"
+            path.write_text(text, encoding="utf-8")
+            report = tempdir / f"gap_{name}.jsonl"
+            command = list(base)
+            command[command.index("--report") + 1] = str(report)
+            command += ["--scenario", str(path)]
+            subprocess.run(command, cwd=REPO_ROOT, capture_output=True, check=False)
+            out[name] = json.loads(report.read_text(encoding="utf-8").splitlines()[0])
+        return out
+
     def test_synthetic_profile_scenarios_pass(self):
         subprocess.run(["make", "-s", "host"], cwd=REPO_ROOT, check=True)
         with tempfile.TemporaryDirectory() as temp:
@@ -104,6 +129,11 @@ class SyntheticScenariosTest(unittest.TestCase):
                 for line in results_path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
+            gap = self.run_known_gap_variants(tempdir, command[:7])
+        self.assertEqual(gap["closed"]["status"], "FAIL")
+        self.assertIn("known gap closed", gap["closed"]["detail"])
+        self.assertEqual(gap["open"]["status"], "NOT RUN")
+        self.assertIn("known gap: why", gap["open"]["detail"])
         # Scenarios on a private system ROM are not run without it.
         by_id = {
             result["id"]: result
