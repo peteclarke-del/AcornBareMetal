@@ -4013,6 +4013,16 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
+    data = make_mmb.dfs_disc("VIEWDOC", [("$.VIEW", 0x1900, 0x8023,
+                                          b"A text document, not BASIC.\r" * 8)])
+    rel = "media/floppy/dfs_view_doc.ssd"
+    (output / rel).write_bytes(data)
+    assets["dfs_view_doc_disc"] = {
+        "path": rel,
+        "kind": "floppy",
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
     data = bytes((sector * 5 + i) & 0xFF for sector in range(16)
                  for i in range(256))
     rel = "media/hdd/scsi_pattern.dat"

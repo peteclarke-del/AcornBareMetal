@@ -51,6 +51,7 @@ tape_hello_300_wav
 dfs_blank_80t_disc
 adfs_blank_l_disc
 scsi_pattern_hdd
+dfs_view_doc_disc
 synthetic_mmb
 synthetic_boot_mmb
 dfs_boot_opt0_80t_disc

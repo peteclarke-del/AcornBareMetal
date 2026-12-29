@@ -1,0 +1,23 @@
+# *VIEW is not a command of the VIEW ROM on a Model B, so the operating system
+# offers it to the filing system as *RUN VIEW. A disc that holds a file called
+# VIEW (a document, say) with a BASIC entry address starts BASIC on it, and
+# BASIC answers "Bad program" because the file is not a tokenised program.
+id: apps.view_bad_program
+tags: rom, apps, disc
+model: modelb
+requires: modelb_mos_rom, basic2_rom, dnfs120_rom, dfs_view_doc_disc
+timeout_fields: 1500
+profile: slots=15:basic2_rom,14:dnfs120_rom
+run_in: host
+
+steps:
+  insert floppy 0 dfs_view_doc_disc
+  reset cold
+  run_until_text ">"
+  type "*VIEW"
+  press RETURN
+  run_fields 40
+  type "LIST"
+  press RETURN
+  run_fields 20
+  expect_text "Bad program"
