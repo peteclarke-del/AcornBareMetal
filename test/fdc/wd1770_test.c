@@ -310,6 +310,51 @@ static void test_format(void)
     CHECK(img[(4 * 10) * 256] == pattern(0, 4, 0, 0));
 }
 
+/* A track of another shape on a sector image with no room to reshape ends the
+ * command with a write fault and leaves the image and the cached track alone. */
+static void test_format_no_room(void)
+{
+    static uint8_t img[DFS_SIZE];
+    static uint8_t ref[DFS_SIZE];
+    static uint8_t stream[3125];
+    uint8_t in[256];
+    size_t at = 0;
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(img, 1, 10);
+    memcpy(ref, img, sizeof img);
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 1, 10, 0, 1);
+    wd1770_select(&f, 0, 0, 0, now);
+    seek(&f, 3);
+    at = put(stream, at, 0xFF, 16);
+    for (int r = 0; r < 5; r++)
+    {
+        at = put(stream, at, 0x00, 6);
+        stream[at++] = 0xFE;
+        stream[at++] = 3;
+        stream[at++] = 0;
+        stream[at++] = (uint8_t)r;
+        stream[at++] = 1;
+        stream[at++] = 0xF7;
+        at = put(stream, at, 0xFF, 11);
+        at = put(stream, at, 0x00, 6);
+        stream[at++] = 0xFB;
+        at = put(stream, at, 0xE0, 256);
+        stream[at++] = 0xF7;
+        at = put(stream, at, 0xFF, 16);
+    }
+    put(stream, at, 0xFF, (int)(sizeof stream - at));
+    st = command(&f, 0xF0, NULL, stream, &n, sizeof stream);
+    CHECK((st & 0x20) != 0);
+    CHECK(memcmp(img, ref, sizeof img) == 0);
+    wd1770_write(&f, 2, 1, now);
+    st = command(&f, 0x88, in, NULL, &n, 256);
+    CHECK(st == 0x80 && in[0] == pattern(0, 3, 1, 0));
+}
+
 /* Deselecting the drive while Read Address waits must not complete it. */
 /* An MFM Write Track stream of sectors of 512 bytes: ids 1 to 3, the second
  * with a deleted mark and the third with no CRC written after its data. */
@@ -586,6 +631,7 @@ int main(void)
     test_write_mfm_side1();
     test_read_address();
     test_format();
+    test_format_no_room();
     test_deselect_mid_search();
     test_no_disc();
     test_insert_layout_and_dirty();

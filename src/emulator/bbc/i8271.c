@@ -235,15 +235,35 @@ static uint64_t index_due(uint64_t now)
     return pos == 0u ? now : now + REV_TIME - pos;
 }
 
+/* Store the written track. A track the image cannot hold and has no room to
+ * reshape for is dropped from the cache and the command fails as on a
+ * protected disc. */
+static int keep_track(i8271_t *fdc, i8271_drive_t *d, const disc_track_t *t)
+{
+    int rc = disc_image_store(&d->img, d->head, fdc->side, t);
+
+    if (rc == 0)
+    {
+        d->dirty = 1;
+        return 0;
+    }
+    if (rc == DISC_SHAPE)
+    {
+        fdc->trk_valid = 0;
+        fdc->sec_result = RES_PROTECTED;
+    }
+    return rc;
+}
+
 /* Keep the sector just written: reseal its CRC and store the track. */
-static void commit_sector(i8271_t *fdc)
+static int commit_sector(i8271_t *fdc)
 {
     i8271_drive_t *d = &fdc->drive[fdc->unit];
     disc_track_t *t = track_for(fdc);
 
     if (t == NULL)
     {
-        return;
+        return 0;
     }
     if (fdc->sec_index < (unsigned)t->nsec && t->sec[fdc->sec_index].dam_pos != 0u)
     {
@@ -255,10 +275,7 @@ static void commit_sector(i8271_t *fdc)
     }
     disc_track_seal_data(t, (int)fdc->sec_index);
     d->img.writable = d->writable;
-    if (disc_image_store(&d->img, d->head, fdc->side, t) == 0)
-    {
-        d->dirty = 1;
-    }
+    return keep_track(fdc, d, t);
 }
 
 static void begin_sector(i8271_t *fdc, uint64_t now)
@@ -498,10 +515,7 @@ static void format_track(i8271_t *fdc)
     }
     disc_track_scan(t);
     d->img.writable = d->writable;
-    if (disc_image_store(&d->img, d->head, fdc->side, t) == 0)
-    {
-        d->dirty = 1;
-    }
+    (void)keep_track(fdc, d, t);
 }
 
 /* An ID field has arrived; the last one completes the track. */

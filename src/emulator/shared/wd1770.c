@@ -8,6 +8,7 @@
 #define ST_MOTOR 0x80u
 #define ST_PROTECT 0x40u
 #define ST_SPUN 0x20u
+#define ST_WRFAULT 0x20u
 #define ST_RNF 0x10u
 #define ST_CRC 0x08u
 #define ST_TRACK0 0x04u
@@ -495,15 +496,33 @@ static void put_data(wd1770_t *f, uint8_t value)
     }
 }
 
+/* Store the written track. A track the image cannot hold and has no room to
+ * reshape for is dropped from the cache and the command ends with a write
+ * fault. */
+static int keep_track(wd1770_t *f, wd1770_drive_t *d, const disc_track_t *t)
+{
+    int rc = disc_image_store(&d->img, d->head, f->side, t);
+
+    if (rc == 0)
+    {
+        d->dirty = 1;
+    }
+    else if (rc == DISC_SHAPE)
+    {
+        f->trk_valid = 0;
+    }
+    return rc;
+}
+
 /* Keep the sector just written: reseal its CRC and store the track. */
-static void commit_sector(wd1770_t *f)
+static int commit_sector(wd1770_t *f)
 {
     disc_track_t *t = track_for(f);
     wd1770_drive_t *d = selected(f);
 
     if (t == NULL || d == NULL)
     {
-        return;
+        return 0;
     }
     if (kind(f->command) == CMD_WRITE && f->sec_index < (unsigned)t->nsec &&
         t->sec[f->sec_index].dam_pos != 0u)
@@ -515,10 +534,7 @@ static void commit_sector(wd1770_t *f)
     }
     disc_track_seal_data(t, (int)f->sec_index);
     d->img.writable = d->writable;
-    if (disc_image_store(&d->img, d->head, f->side, t) == 0)
-    {
-        d->dirty = 1;
-    }
+    return keep_track(f, d, t);
 }
 
 static void write_event(wd1770_t *f, uint64_t now)
@@ -527,7 +543,11 @@ static void write_event(wd1770_t *f, uint64_t now)
 
     if (f->byte_index == f->byte_count)
     {
-        commit_sector(f);
+        if (commit_sector(f) == DISC_SHAPE)
+        {
+            finish(f, ST_WRFAULT, now);
+            return;
+        }
         sector_done(f, now);
         return;
     }
@@ -602,21 +622,18 @@ static void format_byte(wd1770_t *f, uint8_t value)
 }
 
 /* The stream is over: find the sectors in what was written and store it. */
-static void commit_track(wd1770_t *f)
+static int commit_track(wd1770_t *f)
 {
     disc_track_t *t = track_for(f);
     wd1770_drive_t *d = selected(f);
 
     if (t == NULL || d == NULL)
     {
-        return;
+        return 0;
     }
     disc_track_scan(t);
     d->img.writable = d->writable;
-    if (disc_image_store(&d->img, d->head, f->side, t) == 0)
-    {
-        d->dirty = 1;
-    }
+    return keep_track(f, d, t);
 }
 
 static void track_event(wd1770_t *f, uint64_t now)
@@ -628,7 +645,11 @@ static void track_event(wd1770_t *f, uint64_t now)
         if (f->phase == PH_WRITE_TRACK)
         {
             f->drq = 0;
-            commit_track(f);
+            if (commit_track(f) == DISC_SHAPE)
+            {
+                finish(f, ST_WRFAULT, now);
+                return;
+            }
         }
         finish(f, 0u, now);
         return;
