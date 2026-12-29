@@ -419,11 +419,17 @@ static void user_port_reset(bbc_machine_t *m)
     m->uservia.pins = user_port_pins;
     m->uservia.pins_ctx = m;
     m->user_in_notify = 0;
-    m->user_cb1_pinned = m->mmc_attached != 0;
+    m->user_cb1_pinned = m->mmc_attached != 0 || m->amx_attached != 0;
     m->uservia.cb1_ext = (uint8_t)(m->mmc_attached != 0);
     if (m->mmc_attached != 0)
     {
         m->uservia.cb2_ext = (uint8_t)sdcard_miso(&m->mmc_card);
+    }
+    if (m->amx_attached != 0)
+    {
+        bbc_amx_reset(&m->amx);
+        m->uservia.cb1_ext = m->amx.cb1;
+        m->uservia.cb2_ext = m->amx.cb2;
     }
     bbc_user_port_sync(m);
 }
@@ -2093,7 +2099,7 @@ unsigned bbc_machine_overclock(const bbc_machine_t *machine)
     return machine != NULL && machine->cpu_ratio > 1u ? machine->cpu_ratio : 1u;
 }
 
-void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
+static void run_cycles_slice(bbc_machine_t *machine, uint64_t cycles)
 {
     uint64_t i;
 
@@ -2127,6 +2133,26 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
         }
     }
     bbc_sound_catch_up(machine);
+}
+
+/* A mouse needs its steps spread through the field, not one per call. */
+#define AMX_SLICE_CYCLES 2000u
+
+void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
+{
+    if (machine != NULL && machine->amx_attached != 0)
+    {
+        while (cycles > 0)
+        {
+            uint64_t n = cycles < AMX_SLICE_CYCLES ? cycles : AMX_SLICE_CYCLES;
+
+            run_cycles_slice(machine, n);
+            bbc_amx_service(machine);
+            cycles -= n;
+        }
+        return;
+    }
+    run_cycles_slice(machine, cycles);
 }
 
 static int hw_via(acorn_hw_reg_t *out, int n, const char *g, const via6522_t *v)

@@ -48,29 +48,32 @@ void bbc_amx_buttons(bbc_amx_t *a, uint8_t mask)
     set_pin(a, 0x80u, (a->buttons & BBC_AMX_BTN_RIGHT) == 0u);
 }
 
+/* One count is one low pulse on the axis clock: the direction pin is set as
+ * the clock falls and held until it has risen again. */
+static unsigned step_axis(int *pending, uint8_t *clock, int irq_pending,
+                          uint8_t *portb, uint8_t bit, unsigned flag)
+{
+    if (*clock == 0u)
+    {
+        *clock = 1u;
+        return flag;
+    }
+    if (*pending == 0 || irq_pending != 0)
+    {
+        return 0;
+    }
+    *clock = 0u;
+    *portb = (uint8_t)(*pending > 0 ? (*portb | bit) : (*portb & ~bit));
+    *pending += *pending > 0 ? -1 : 1;
+    return flag;
+}
+
 unsigned bbc_amx_poll(bbc_amx_t *a, int cb1_pending, int cb2_pending)
 {
-    unsigned stepped = 0;
-
-    if (a->dx != 0 && cb1_pending == 0)
-    {
-        int positive = a->dx > 0;
-
-        a->dx += positive ? -1 : 1;
-        a->cb1 ^= 1u;
-        set_pin(a, BBC_AMX_PB_X, positive ? a->cb1 : !a->cb1);
-        stepped |= BBC_AMX_STEP_X;
-    }
-    if (a->dy != 0 && cb2_pending == 0)
-    {
-        int positive = a->dy > 0;
-
-        a->dy += positive ? -1 : 1;
-        a->cb2 ^= 1u;
-        set_pin(a, BBC_AMX_PB_Y, positive ? !a->cb2 : a->cb2);
-        stepped |= BBC_AMX_STEP_Y;
-    }
-    return stepped;
+    return step_axis(&a->dx, &a->cb1, cb1_pending, &a->portb, BBC_AMX_PB_X,
+                     BBC_AMX_STEP_X) |
+           step_axis(&a->dy, &a->cb2, cb2_pending, &a->portb, BBC_AMX_PB_Y,
+                     BBC_AMX_STEP_Y);
 }
 
 uint8_t bbc_amx_port_b(const bbc_amx_t *a)

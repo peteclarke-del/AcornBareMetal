@@ -1252,6 +1252,23 @@ static bbc_scenario_exec_result_t configure_profile(
                 return BBC_SCENARIO_EXEC_FAIL;
             }
         }
+        else if (strcmp(token, "user_port") == 0)
+        {
+            int fit = strcmp(equals, "amx_mouse") == 0;
+
+            if (!fit && strcmp(equals, "none") != 0)
+            {
+                set_detail(detail, detail_cap,
+                           "profile user_port: none or amx_mouse");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+            if (acorn_machine_set_mouse(machine, fit) != 0)
+            {
+                set_detail(detail, detail_cap,
+                           "profile user_port: no free user port");
+                return BBC_SCENARIO_EXEC_FAIL;
+            }
+        }
         else if (strcmp(token, "beebsid") == 0)
         {
             bus1m_t *bus = bus1m_create(BUS1M_WIDE);
@@ -1544,6 +1561,33 @@ static bbc_scenario_exec_result_t run_step(
         acorn_machine_set_stick(machine, (int)step->count, &stick);
         return BBC_SCENARIO_EXEC_PASS;
     }
+
+    case BBC_SCENARIO_STEP_MOUSE_MOVE:
+    case BBC_SCENARIO_STEP_MOUSE_BUTTON:
+        if (!acorn_machine_has_mouse(machine))
+        {
+            (void)bbc_snprintf(detail, detail_cap,
+                               "step %zu (%s): no mouse on the user port",
+                               index + 1, step->command);
+            return BBC_SCENARIO_EXEC_UNSUPPORTED;
+        }
+        if (step->kind == BBC_SCENARIO_STEP_MOUSE_MOVE)
+        {
+            (void)acorn_machine_mouse_move(machine, (int)step->value1,
+                                           (int)step->value2);
+        }
+        else
+        {
+            unsigned held = acorn_machine_mouse_held(machine);
+            unsigned bit = step->name[0] == 'L'   ? 1u
+                           : step->name[0] == 'M' ? 2u
+                                                  : 4u;
+
+            held = strcmp(step->option, "down") == 0 ? (held | bit)
+                                                      : (held & ~bit);
+            (void)acorn_machine_mouse_buttons(machine, held);
+        }
+        return BBC_SCENARIO_EXEC_PASS;
 
     case BBC_SCENARIO_STEP_RESET:
         if (strcmp(step->option, "cold") == 0)

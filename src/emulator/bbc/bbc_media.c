@@ -49,6 +49,10 @@ int bbc_machine_attach_mmb(bbc_machine_t *machine,
     {
         return sd_spi_attach_card(&machine->msd, backing, writable);
     }
+    if (machine->amx_attached != 0)
+    {
+        return -1;
+    }
     if (mmc_volume_init(&machine->mmc_vol, backing) != 0)
     {
         return -1;

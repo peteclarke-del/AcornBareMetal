@@ -1,0 +1,37 @@
+# An AMX mouse on the user port: movement in both directions and the buttons.
+id: mouse.amx_synthetic
+tags: user_via, mouse, unit
+model: master128
+requires: synthetic_amx_rom
+timeout_fields: 300
+profile: slots=8:synthetic_amx_rom language=8 user_port=amx_mouse
+run_in: host
+
+steps:
+  reset cold
+  run_until_text "AMX READY"
+  mouse_move 3,0
+  run_fields 4
+  expect_text "RRR"
+  mouse_move -2,0
+  run_fields 4
+  expect_text "RRRLL"
+  mouse_move 0,2
+  run_fields 4
+  expect_text "DD"
+  mouse_move 0,-1
+  run_fields 4
+  expect_text "DDU"
+  mouse_button L down
+  mouse_move 1,0
+  run_fields 4
+  expect_text "RRRLLDDURB1"
+  mouse_button R down
+  mouse_move 1,0
+  run_fields 4
+  expect_text "B5"
+  mouse_button L up
+  mouse_button R up
+  mouse_move 1,0
+  run_fields 4
+  expect_text "B0"

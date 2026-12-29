@@ -3,11 +3,11 @@
 
 #include <stdint.h>
 
-/* AMX mouse on the user port. Movement is a quadrature pair per axis: each
- * step toggles the axis clock (CB1 for X, CB2 for Y) and puts the direction
- * on a Port B pin (PB0 for X, PB2 for Y). A positive X step leaves the data
- * pin equal to the new clock level, a negative step the inverse; Y is the
- * mirror. The buttons read low on PB5 (left), PB6 (middle) and PB7 (right).
+/* AMX mouse on the user port. Each count is a low pulse on the axis clock
+ * (CB1 for X, CB2 for Y) with the direction on a Port B pin (PB0 for X, PB2
+ * for Y): high for right and down, low for left and up, valid while the
+ * clock is low. The buttons read low on PB5 (left), PB6 (middle) and PB7
+ * (right).
  *
  * The device is a plain state machine. The caller polls it with the pending
  * CB1/CB2 interrupt flags and applies the clock levels it reports. */
@@ -34,9 +34,10 @@ void bbc_amx_init(bbc_amx_t *a);
 void bbc_amx_reset(bbc_amx_t *a);
 void bbc_amx_move(bbc_amx_t *a, int dx, int dy);
 void bbc_amx_buttons(bbc_amx_t *a, uint8_t mask);
-/* Issues one step per axis whose interrupt flag is clear and that has counts
- * waiting. Returns BBC_AMX_STEP_X and BBC_AMX_STEP_Y for the clocks that
- * changed; cb1, cb2 and portb hold the new levels. */
+/* Moves each axis clock on one phase: a new pulse starts only when the
+ * interrupt flag is clear and counts wait. Returns BBC_AMX_STEP_X and
+ * BBC_AMX_STEP_Y for the clocks that changed; cb1, cb2 and portb hold the
+ * new levels. */
 unsigned bbc_amx_poll(bbc_amx_t *a, int cb1_pending, int cb2_pending);
 uint8_t bbc_amx_port_b(const bbc_amx_t *a);
 

@@ -118,6 +118,16 @@ tube_t *acorn_machine_tube(const acorn_machine_t *machine);
 void acorn_machine_set_stick(acorn_machine_t *machine, int port,
                              const joy_stick_t *stick);
 
+/* A mouse on the user port (BBC machines). Attaching returns -1 where the
+ * machine has no free user port. Movement is in mouse counts, positive right
+ * and down; buttons is a mask of left 1, middle 2, right 4. Both are no-ops
+ * without a mouse, and report -1 on the Electron. */
+int acorn_machine_set_mouse(acorn_machine_t *machine, int fitted);
+int acorn_machine_has_mouse(const acorn_machine_t *machine);
+int acorn_machine_mouse_move(acorn_machine_t *machine, int dx, int dy);
+int acorn_machine_mouse_buttons(acorn_machine_t *machine, unsigned mask);
+unsigned acorn_machine_mouse_held(const acorn_machine_t *machine);
+
 /* The real time clock of a machine that has one (the Master 128): f is year
  * (2000 to 2099), month, day, hour, minute, second. -1 if there is none, or
  * for out of range fields when setting. */

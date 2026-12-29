@@ -549,6 +549,50 @@ void acorn_machine_set_stick(acorn_machine_t *m, int port,
     }
 }
 
+int acorn_machine_set_mouse(acorn_machine_t *m, int fitted)
+{
+    if (m->kind != ACORN_BBC)
+    {
+        return -1;
+    }
+    if (fitted == 0)
+    {
+        bbc_machine_detach_amx(m->bbc);
+        return 0;
+    }
+    return bbc_machine_attach_amx(m->bbc);
+}
+
+int acorn_machine_has_mouse(const acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC && bbc_machine_amx_attached(m->bbc);
+}
+
+unsigned acorn_machine_mouse_held(const acorn_machine_t *m)
+{
+    return m->kind == ACORN_BBC ? bbc_machine_amx_held(m->bbc) : 0u;
+}
+
+int acorn_machine_mouse_move(acorn_machine_t *m, int dx, int dy)
+{
+    if (m->kind != ACORN_BBC)
+    {
+        return -1;
+    }
+    bbc_machine_amx_move(m->bbc, dx, dy);
+    return 0;
+}
+
+int acorn_machine_mouse_buttons(acorn_machine_t *m, unsigned mask)
+{
+    if (m->kind != ACORN_BBC)
+    {
+        return -1;
+    }
+    bbc_machine_amx_buttons(m->bbc, mask);
+    return 0;
+}
+
 int acorn_machine_rtc_get(acorn_machine_t *m, unsigned f[6])
 {
     return m->kind == ACORN_BBC ? bbc_machine_rtc_get(m->bbc, f) : -1;

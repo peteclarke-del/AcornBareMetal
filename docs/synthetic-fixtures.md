@@ -18,6 +18,7 @@ committed. This file describes what each one does. Paths are relative to
 | `synthetic_tape_rom` | `roms/synthetic_tape_rom.rom` | 16384 | ROM |
 | `synthetic_printer_rom` | `roms/synthetic_printer_rom.rom` | 16384 | ROM |
 | `synthetic_user_via_rom` | `roms/synthetic_user_via_rom.rom` | 16384 | ROM |
+| `synthetic_amx_rom` | `roms/synthetic_amx_rom.rom` | 16384 | ROM |
 | `synthetic_cart_ram_rom` | `roms/synthetic_cart_ram_rom.rom` | 16384 | ROM |
 | `synthetic_cart_ifj_rom` | `roms/synthetic_cart_ifj_rom.rom` | 16384 | ROM |
 | `synthetic_elk_ram_rom` | `roms/synthetic_elk_ram_rom.rom` | 16384 | ROM |
@@ -752,3 +753,12 @@ file is a logical name `tape_<name>_<ext>`, kind `tape`, under `media/tape/`:
 | `hello.uef`, `hello_gz.uef`, `hello_300.uef` | UEF, gzipped UEF and 300 baud UEF |
 | `hello_v1.csw`, `hello_v2z.csw`, `hello_300.csw` | CSW version 1, version 2 compressed and 300 baud |
 | `hello_22k.wav`, `hello_44k.wav`, `hello_8bit.wav`, `hello_inverted.wav`, `hello_quiet.wav`, `hello_dc.wav`, `hello_stereo.wav`, `hello_300.wav` | WAV at 22 and 44 kHz, 8-bit, inverted, quiet, with a DC offset, stereo and 300 baud |
+
+## AMX mouse ROM
+
+`synthetic_amx_rom` (title `SYNTH AMX`, type `&C2`) is a language ROM that
+reads an AMX mouse on the user port. It prints `AMX READY`, sets DDRB to input
+and PCR so CB1 and CB2 latch on falling edges, then polls IFR. Each CB1 flag
+reads PB0 and prints `R` (high) or `L`; each CB2 flag reads PB2 and prints `D`
+(high) or `U`. When PB5 to PB7 change it prints `B` and a digit, 1 for the left
+button, 2 for the middle and 4 for the right, summed while held.

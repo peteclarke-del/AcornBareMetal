@@ -1411,6 +1411,83 @@ wa_yes:
 
 
 # ---------------------------------------------------------------------------
+# synthetic_amx_rom: reads an AMX mouse on the user port
+
+
+def build_amx_rom() -> bytes:
+    # Port B is only read when a clock flag is set: a read clears the CB1
+    # flag, so a poll in between would lose a pulse.
+    source = (
+        "main:\n"
+        + puts_call("msg_ready")
+        + "    LDA #0\n"
+        "    STA $FE62\n"
+        "    LDA #$20\n"
+        "    STA $FE6C\n"
+        "    LDA #$E0\n"
+        "    STA $70\n"
+        "loop:\n"
+        "    LDA $FE6D\n"
+        "    AND #$10\n"
+        "    BEQ check_y\n"
+        "    LDA $FE60\n"
+        "    STA $72\n"
+        "    AND #$01\n"
+        "    BEQ x_left\n"
+        "    LDA #$52\n"
+        "    JMP x_print\n"
+        "x_left:\n"
+        "    LDA #$4C\n"
+        "x_print:\n"
+        "    JSR OSWRCH\n"
+        "    JSR buttons\n"
+        "check_y:\n"
+        "    LDA $FE6D\n"
+        "    AND #$08\n"
+        "    BEQ loop\n"
+        "    LDA $FE60\n"
+        "    STA $72\n"
+        "    LDA #$08\n"
+        "    STA $FE6D\n"
+        "    LDA $72\n"
+        "    AND #$04\n"
+        "    BEQ y_up\n"
+        "    LDA #$44\n"
+        "    JMP y_print\n"
+        "y_up:\n"
+        "    LDA #$55\n"
+        "y_print:\n"
+        "    JSR OSWRCH\n"
+        "    JSR buttons\n"
+        "    JMP loop\n"
+        "buttons:\n"
+        "    LDA $72\n"
+        "    AND #$E0\n"
+        "    CMP $70\n"
+        "    BEQ buttons_done\n"
+        "    STA $70\n"
+        "    EOR #$E0\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    LSR A\n"
+        "    ORA #$30\n"
+        "    PHA\n"
+        "    LDA #$42\n"
+        "    JSR OSWRCH\n"
+        "    PLA\n"
+        "    JSR OSWRCH\n"
+        "buttons_done:\n"
+        "    RTS\n"
+        + PRINT_ROUTINE
+        + "msg_ready:\n    .ascii \"AMX READY\"\n    .byte 10,13,0\n"
+    )
+    return rom_from_source("SYNTH AMX", 0xC2, source,
+                           constants={"OSWRCH": int(OSWRCH[1:], 16)})
+
+
+# ---------------------------------------------------------------------------
 # ROM 5: synthetic_user_via_rom
 
 
@@ -3841,6 +3918,7 @@ def build_all(output: pathlib.Path) -> dict[str, dict[str, object]]:
         "synthetic_tape_rom": build_tape_rom,
         "synthetic_printer_rom": build_printer_rom,
         "synthetic_user_via_rom": build_user_via_rom,
+        "synthetic_amx_rom": build_amx_rom,
         "synthetic_cart_ram_rom": build_cart_ram_rom,
         "synthetic_cart_ifj_rom": build_cart_ifj_rom,
         "synthetic_elk_ram_rom": build_elk_ram_rom,

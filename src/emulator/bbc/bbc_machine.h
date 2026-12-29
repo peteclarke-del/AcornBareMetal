@@ -259,6 +259,15 @@ void bbc_machine_set_user_port(bbc_machine_t *machine,
 int bbc_machine_attach_mmb(bbc_machine_t *machine,
                            const mmc_backing_t *backing, int writable);
 void bbc_machine_detach_mmb(bbc_machine_t *machine);
+/* An AMX mouse on the user port. Attaching fails (-1) while a card is on
+ * the port. Movement is in mouse counts, positive right and down; buttons
+ * are the BBC_AMX_BTN_* mask. */
+int bbc_machine_attach_amx(bbc_machine_t *machine);
+void bbc_machine_detach_amx(bbc_machine_t *machine);
+int bbc_machine_amx_attached(const bbc_machine_t *machine);
+void bbc_machine_amx_move(bbc_machine_t *machine, int dx, int dy);
+unsigned bbc_machine_amx_held(const bbc_machine_t *machine);
+void bbc_machine_amx_buttons(bbc_machine_t *machine, unsigned mask);
 uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr);
 /* Memory access by space (acorn_space.h). Return 0, or -1 when the space,
  * bank or range does not exist. Writes to a ROM slot succeed only for RAM

@@ -4,6 +4,7 @@
 /* The BBC machine's private state, shared by the .c files that implement it.
  * Nothing outside src/emulator/bbc includes this header. */
 
+#include "bbc_amx.h"
 #include "bbc_rtc_clock.h"
 #include "../shared/aqr.h"
 #include "sd_spi.h"
@@ -114,6 +115,8 @@ struct bbc_machine
     uint8_t fire_pb;
     bbc_user_port_t user_dev;
     int mmc_attached;
+    int amx_attached;
+    bbc_amx_t amx;
     mmc_volume_t mmc_vol;
     sdcard_t mmc_card;
     uint8_t user_seen_pb;
@@ -377,6 +380,7 @@ void bbc_adc_finish(bbc_machine_t *m);
 
 /* bbc_machine.c: user port edge trackers. */
 void bbc_user_port_sync(bbc_machine_t *m);
+void bbc_amx_service(bbc_machine_t *m);
 
 /* bbc_machine.c: register paths shared with bbc_memmap.c. */
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,

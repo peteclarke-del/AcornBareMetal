@@ -14,6 +14,7 @@ synthetic_elk_overclock_os_rom
 synthetic_tape_rom
 synthetic_printer_rom
 synthetic_user_via_rom
+synthetic_amx_rom
 synthetic_cart_ram_rom
 synthetic_cart_ifj_rom
 synthetic_elk_ram_rom

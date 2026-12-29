@@ -608,6 +608,7 @@ Profile keys; any other key fails the scenario:
 | `jim=MB` | JIM RAM, 1 to 16, on the BBC range |
 | `scsi=SECTORS` | A SCSI disc of 1 to 4096 sectors on the 1 MHz bus |
 | `music5000`, `beebsid` | The Music 5000 or BeebSID on the 1 MHz bus |
+| `user_port=amx_mouse\|none` | An AMX mouse on the BBC user port |
 | `abr=0` or `abr=2` | ABR cartridge in the rear or front sockets |
 | `boards=id[:wp],...` | Catalogue boards; an id that does not fit fails the scenario |
 | `cart1=id[:wp][:asset]`, `cart2=` | Cartridges: the Electron's front socket or the Master's slot 1, and the other |
@@ -632,6 +633,8 @@ Step types:
 | `printer_ack on/off` | Enable or disable printer acknowledge pulses |
 | `via_pin user cb1/cb2/ca1/ca2 high/low` | Drive a User VIA external pin for a test |
 | `stick PORT X Y BUTTONS` | Set joystick 0 or 1 to X and Y (-32768 to 32767, 0 centre, right and down positive) and BUTTONS (bit 0 fire 1, bit 1 fire 2); the BBC analogue port and the Electron's joystick interface |
+| `mouse_move DX,DY` | Move the AMX mouse on the user port by DX and DY counts (right and down positive); needs `user_port=amx_mouse` in the profile |
+| `mouse_button L\|M\|R down\|up` | Press or release a button of the AMX mouse |
 | `insert mmc asset`, `replace mmc asset`, `eject mmc` | Attach, swap or remove the MMC backing file |
 | `expect_text "pattern"` | Check the current Mode 7 text snapshot |
 | `expect_frame region=x,y,w,h hash=...` | Hash the rendered frame, or a region of it, and compare. The hash is 64 bit FNV-1a over the width and height as whole numbers, then the region's pixel bytes (physical colours, 0 to 7) row by row. A step without `hash=` fails and reports the hash it got |
