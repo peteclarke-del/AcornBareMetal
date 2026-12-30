@@ -269,6 +269,32 @@ static void test_check(void)
     CHECK(strcmp(c.why[BBC_CASE_USER_HOLD], "GPIO 17: case power hold and DPI video") == 0);
 }
 
+static void test_sim(void)
+{
+    bbc_case_settings_t s;
+    bbc_case_sim_t sim;
+    bbc_case_action_t acts[4];
+
+    bbc_case_preset_fill(BBC_CASE_RETROFLAG, &s);
+    bbc_case_sim_init(&sim, &s);
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_RESET, 1, 0, acts, 4) == 1 &&
+          acts[0] == BBC_CASE_ACT_BREAK_DOWN);
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_RESET, 0, 0, acts, 4) == 1 &&
+          acts[0] == BBC_CASE_ACT_BREAK_UP);
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_RESET, 1, 1200, acts, 4) == 2 &&
+          acts[0] == BBC_CASE_ACT_BREAK_DOWN && acts[1] == BBC_CASE_ACT_POWER_ON_RESET);
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_RESET, 0, 0, acts, 4) == 0);
+    /* The slide switch moves. */
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_POWER, 1, 0, acts, 4) == 1 &&
+          acts[0] == BBC_CASE_ACT_SHUTDOWN);
+    /* A button held. */
+    bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
+    bbc_case_sim_init(&sim, &s);
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_POWER, 1, 300, acts, 4) == 0);
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_POWER, 1, 300, acts, 4) == 1 &&
+          acts[0] == BBC_CASE_ACT_SHUTDOWN);
+}
+
 int main(void)
 {
     test_names();
@@ -280,6 +306,7 @@ int main(void)
     test_power_momentary();
     test_led();
     test_check();
+    test_sim();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

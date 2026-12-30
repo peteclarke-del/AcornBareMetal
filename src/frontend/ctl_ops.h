@@ -182,6 +182,10 @@ typedef struct ctl_media_ops
     /* Reset with SHIFT held, as SHIFT+BREAK does, so the disc in drive 0
      * boots. Refused with CTL_E_REFUSED and a reason in why when it cannot. */
     int (*boot)(void *user, char *why, size_t cap);
+    /* Press or release a case input (BBC_CASE_IN_POWER or BBC_CASE_IN_RESET)
+     * as if its pin changed. On the Pi time passes in real time; the host
+     * test server simulates ms milliseconds. Optional. */
+    int (*case_input)(void *user, unsigned input, int down, unsigned ms);
 } ctl_media_ops_t;
 
 /* A held copy of the screen for a capture. begin takes the copy and gives

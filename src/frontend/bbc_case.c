@@ -329,3 +329,55 @@ int bbc_case_check(const bbc_case_settings_t *s, const bbc_fan_settings_t *fan,
     }
     return count;
 }
+
+#define SIM_STEP_MS 5u
+
+static unsigned sim_levels(const bbc_case_sim_t *sim,
+                           const bbc_case_settings_t *s)
+{
+    unsigned levels = 0;
+
+    if (((sim->pressed & BBC_CASE_IN_POWER) != 0u) == (s->power.active_high != 0))
+    {
+        levels |= BBC_CASE_IN_POWER;
+    }
+    if (((sim->pressed & BBC_CASE_IN_RESET) != 0u) == (s->reset.active_high != 0))
+    {
+        levels |= BBC_CASE_IN_RESET;
+    }
+    return levels;
+}
+
+void bbc_case_sim_init(bbc_case_sim_t *sim, const bbc_case_settings_t *s)
+{
+    memset(sim, 0, sizeof(*sim));
+    bbc_case_init(&sim->st);
+    for (unsigned t = 0; t <= 2u * BBC_CASE_SETTLE_MS; t += SIM_STEP_MS)
+    {
+        (void)bbc_case_step(&sim->st, s, sim->now_ms, sim_levels(sim, s));
+        sim->now_ms += SIM_STEP_MS;
+    }
+}
+
+int bbc_case_sim_input(bbc_case_sim_t *sim, const bbc_case_settings_t *s,
+                       unsigned input, int down, unsigned ms,
+                       bbc_case_action_t *acts, int cap)
+{
+    int count = 0;
+    unsigned end;
+
+    sim->pressed = down ? (sim->pressed | input) : (sim->pressed & ~input);
+    end = sim->now_ms + (ms > SIM_STEP_MS ? ms : SIM_STEP_MS);
+    while (sim->now_ms < end)
+    {
+        bbc_case_action_t a =
+            bbc_case_step(&sim->st, s, sim->now_ms, sim_levels(sim, s));
+
+        if (a != BBC_CASE_ACT_NONE && count < cap)
+        {
+            acts[count++] = a;
+        }
+        sim->now_ms += SIM_STEP_MS;
+    }
+    return count;
+}

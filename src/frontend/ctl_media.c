@@ -1,3 +1,4 @@
+#include "bbc_case.h"
 #include "bbc_speed.h"
 #include "format.h"
 #include <string.h>
@@ -141,6 +142,31 @@ static int cmd_boot(ctl_proto_t *p, int argc, char **argv)
         return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
     }
     return media_done(p, media(p)->boot(p->user, why, WHY_MAX), why);
+}
+
+static int cmd_case(ctl_proto_t *p, int argc, char **argv)
+{
+    uint32_t ms = 0;
+    unsigned input;
+    int down;
+    int err;
+
+    if (argc < 3 || argc > 4 ||
+        (!ctl_streq(argv[1], "press") && !ctl_streq(argv[1], "release")) ||
+        (!ctl_streq(argv[2], "power") && !ctl_streq(argv[2], "reset")) ||
+        (argc == 4 && (ctl_parse_dec(argv[3], &ms) != 0 || ms > 60000u)))
+    {
+        return ctl_reply_err(p, CTL_E_ARG,
+                             "case press|release power|reset [MS]");
+    }
+    if (media(p) == NULL || media(p)->case_input == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    down = ctl_streq(argv[1], "press");
+    input = ctl_streq(argv[2], "power") ? BBC_CASE_IN_POWER : BBC_CASE_IN_RESET;
+    err = media(p)->case_input(p->user, input, down, (unsigned)ms);
+    return err != 0 ? ctl_reply_err(p, err, NULL) : ctl_reply_ok(p);
 }
 
 static int cmd_tape(ctl_proto_t *p, int argc, char **argv)
@@ -442,6 +468,7 @@ const ctl_command_t ctl_media_commands[] = {{"config", cmd_config, 0},
                                             {"reset", cmd_reset, 0},
                                             {"disc", cmd_disc, 0},
                                             {"boot", cmd_boot, 0},
+                                            {"case", cmd_case, 0},
                                             {"tape", cmd_tape, 0},
                                             {"machine", cmd_machine, 0},
                                             {"speed", cmd_speed, 0},

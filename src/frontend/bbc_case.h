@@ -168,6 +168,25 @@ int bbc_case_check(const bbc_case_settings_t *s, const bbc_fan_settings_t *fan,
 /* Display name of a user: "fan", "case power button", ... */
 const char *bbc_case_user_name(bbc_case_user_t u);
 
+/* A case with no pins, for the host test server: a press is simulated by
+ * running the decisions on a clock that only moves when told to. */
+typedef struct
+{
+    bbc_case_state_t st;
+    unsigned now_ms;
+    unsigned pressed; /* BBC_CASE_IN_ bits held down */
+} bbc_case_sim_t;
+
+/* Start the simulation at rest and let a latching switch settle. */
+void bbc_case_sim_init(bbc_case_sim_t *sim, const bbc_case_settings_t *s);
+
+/* Press or release an input (BBC_CASE_IN_POWER or BBC_CASE_IN_RESET), then
+ * let ms milliseconds pass (at least one step). Returns how many actions
+ * were produced, up to cap, written to acts. */
+int bbc_case_sim_input(bbc_case_sim_t *sim, const bbc_case_settings_t *s,
+                       unsigned input, int down, unsigned ms,
+                       bbc_case_action_t *acts, int cap);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2743,6 +2743,7 @@ static const char *statusbar_text(bbc_statusbar_mode_t bar)
 }
 
 static void case_describe(ctl_describe_emit_t emit, void *ctx);
+static int case_input(void *, unsigned input, int down, unsigned ms);
 
 static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
 {
@@ -3022,7 +3023,7 @@ static const ctl_media_ops_t s_media_ops = {media_reset,      media_disc_insert,
                                             media_disc_eject, media_disc_protect,
                                             media_tape,       media_describe,
                                             media_speed_get,  media_speed_set,  media_health, media_problems,
-                                            media_boot};
+                                            media_boot, case_input};
 
 static void display_options(void);
 
@@ -3402,6 +3403,8 @@ static unsigned s_case_stable;
 static unsigned s_case_last;
 static unsigned s_case_same;
 static uint64_t s_case_poll_us;
+/* Inputs a control client holds down: each inverts its pin. */
+static unsigned s_case_virtual;
 
 static const char *case_claim(bbc_case_pin_t *pin, int is_output, int on)
 {
@@ -3502,7 +3505,7 @@ static unsigned case_read(void)
         bbc_circle_pin_read(s_case.reset.pin)) {
         levels |= BBC_CASE_IN_RESET;
     }
-    return levels;
+    return levels ^ s_case_virtual;
 }
 
 /* A held reset button: the machine starts again as at power-on. */
@@ -3580,6 +3583,20 @@ static void case_pin_emit(ctl_describe_emit_t emit, void *ctx, const char *key,
     }
     bbc_snprintf(value, sizeof(value), "%d:%d", pin->pin, level != 0);
     emit(ctx, key, value);
+}
+
+/* The control port presses an input as if its pin changed; the press lasts
+ * until released, in real time. */
+static int case_input(void *, unsigned input, int down, unsigned)
+{
+    const bbc_case_pin_t *pin =
+        input == BBC_CASE_IN_POWER ? &s_case.power : &s_case.reset;
+
+    if (!s_case_on || pin->pin == BBC_CASE_NO_PIN) {
+        return CTL_E_UNSUPPORTED;
+    }
+    s_case_virtual = down ? (s_case_virtual | input) : (s_case_virtual & ~input);
+    return 0;
 }
 
 static void case_describe(ctl_describe_emit_t emit, void *ctx)

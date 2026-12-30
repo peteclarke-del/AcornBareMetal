@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bbc_case.h"
 #include "bbc_config.h"
 #include "ctl_host_card.h"
 #include "ctl_proto.h"
@@ -197,6 +198,8 @@ static int op_tape(void *user, ctl_tape_t what, const char *path, char *why,
     return err;
 }
 
+static int case_shutdown;
+
 static int op_describe(void *user, ctl_describe_emit_t emit, void *ctx)
 {
     ctl_session_t *s = user;
@@ -216,6 +219,8 @@ static int op_describe(void *user, ctl_describe_emit_t emit, void *ctx)
         emit(ctx, key, drives[i].data != NULL && drives[i].protect ? "1" : "0");
     }
     emit(ctx, "tape", tape_path);
+    emit(ctx, "case", "retroflag");
+    emit(ctx, "case_shutdown", case_shutdown ? "1" : "0");
     emit(ctx, "clock_source", bbc_clock_source_name(bbc_clock_source(s->clock)));
     return 0;
 }
@@ -268,6 +273,42 @@ static int op_boot(void *user, char *why, size_t cap)
     return 0;
 }
 
+/* The host has no pins: a RetroFlag case is simulated, with the clock moving
+ * only as the command says. */
+static bbc_case_settings_t case_settings;
+static bbc_case_sim_t case_sim;
+static int case_ready;
+
+static int op_case_input(void *user, unsigned input, int down, unsigned ms)
+{
+    bbc_case_action_t acts[4];
+    int n;
+
+    if (!case_ready)
+    {
+        bbc_case_preset_fill(BBC_CASE_RETROFLAG, &case_settings);
+        bbc_case_sim_init(&case_sim, &case_settings);
+        case_ready = 1;
+    }
+    n = bbc_case_sim_input(&case_sim, &case_settings, input, down, ms, acts, 4);
+    for (int i = 0; i < n; i++)
+    {
+        if (acts[i] == BBC_CASE_ACT_BREAK_UP)
+        {
+            (void)ctl_session_reset(user, CTL_RESET_BREAK);
+        }
+        else if (acts[i] == BBC_CASE_ACT_POWER_ON_RESET)
+        {
+            (void)ctl_session_reset(user, CTL_RESET_POWER);
+        }
+        else if (acts[i] == BBC_CASE_ACT_SHUTDOWN)
+        {
+            case_shutdown = 1;
+        }
+    }
+    return 0;
+}
+
 const ctl_media_ops_t ctl_host_media = {.reset = op_reset,
                                         .disc_insert = op_insert,
                                         .disc_eject = op_eject,
@@ -275,4 +316,5 @@ const ctl_media_ops_t ctl_host_media = {.reset = op_reset,
                                         .tape = op_tape,
                                         .describe = op_describe,
                                         .health = op_health,
-                                        .boot = op_boot};
+                                        .boot = op_boot,
+                                        .case_input = op_case_input};

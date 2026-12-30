@@ -156,6 +156,34 @@ class ControlTests(unittest.TestCase):
         self.assertTrue(c.ask("boot").startswith("err 10"))
         self.assertTrue(c.ask("reset warm").startswith("err 2"))
 
+    def test_case_buttons(self) -> None:
+        port, _ = self.start()
+        c = self.client(port)
+        self.assertEqual(c.ask("pause"), "ok")
+        for _ in range(100):
+            if c.ask("status").split()[2] == "state=paused":
+                break
+            time.sleep(0.02)
+        # A short press of reset is BREAK: RAM stays.
+        self.assertEqual(c.ask("poke 70 5A"), "ok")
+        self.assertEqual(c.ask("case press reset"), "ok")
+        self.assertEqual(c.ask("case release reset"), "ok")
+        self.assertEqual(c.ask("peek 70 1"), "5A")
+        # Held for over a second it is a power-on reset: RAM clears.
+        self.assertEqual(c.ask("case press reset 1200"), "ok")
+        self.assertEqual(c.ask("peek 70 1"), "00")
+        self.assertEqual(c.ask("case release reset"), "ok")
+        self.assertTrue(c.ask("case press reset x").startswith("err 2"))
+        self.assertTrue(c.ask("case press fire").startswith("err 2"))
+        c.sock.sendall(b"machine info\n")
+        info = dict(line.split("=", 1) for line in c.data())
+        self.assertEqual(info["case_shutdown"], "0")
+        # The slide switch moving is a shutdown.
+        self.assertEqual(c.ask("case press power"), "ok")
+        c.sock.sendall(b"machine info\n")
+        info = dict(line.split("=", 1) for line in c.data())
+        self.assertEqual(info["case_shutdown"], "1")
+
     def test_disc_commands(self) -> None:
         port, root = self.start()
         c = self.client(port)
