@@ -35,6 +35,9 @@ Usage:
       [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--status-bar off|on|activity] [--fan-pin GPIO [--fan-on C --fan-off C]]
       [--pi-clock standard|mild|medium|high [--pi-clock-risk-accepted]]
+
+
+      [--case NAME]
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
@@ -77,6 +80,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "qa"))
 
+import case_presets  # noqa: E402
 import fat_image  # noqa: E402
 import gen_romcat  # noqa: E402
 import make_sd  # noqa: E402
@@ -682,6 +686,9 @@ def check_settings(args: argparse.Namespace) -> None:
         raise CardError("--net-wait must be 1 to 120 seconds")
     check_fan(args)
     check_pi_clock(args)
+
+
+    check_case(args)
     if args.hostname is not None and not re.fullmatch(
             r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,30})", args.hostname):
         raise CardError("--hostname must be letters, digits and hyphens, "
@@ -779,6 +786,18 @@ def pi_clock_cooling_warning(args: argparse.Namespace) -> str | None:
     if (PI_CLOCK_STEPS.index(args.pi_clock) > 1 and args.fan_pin is None):
         return PI_CLOCK_COOLING.format(step=args.pi_clock)
     return None
+
+
+def check_case(args: argparse.Namespace) -> None:
+    """Refuse a case name the firmware does not know; store its preset name."""
+    if args.case is None:
+        return
+    try:
+        args.case = case_presets.canonical(args.case)
+    except ValueError as err:
+        raise CardError(f"--case: {err}") from None
+    if args.case == "fan" and args.fan_pin is None:
+        raise CardError("--case fan needs --fan-pin")
 
 
 def check_wifi(args: argparse.Namespace) -> None:
@@ -942,6 +961,8 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
         lines.append(f"remote_password = {args.remote_password}")
     if args.status_bar:
         lines.append(f"statusbar = {args.status_bar}")
+    if args.case and args.case != "none":
+        lines.append(f"case = {args.case}")
     if args.fan_pin is not None:
         lines.append(f"fan_pin = {args.fan_pin}")
         if args.fan_on is not None:
@@ -982,7 +1003,7 @@ def generate_config(args: argparse.Namespace, drives: dict[int, str],
 
 def wants_config(args: argparse.Namespace, drives: dict[int, str]) -> bool:
     return bool(drives or args.mmb or args.machine or args.remote or args.remote_password
-                or args.status_bar or args.fan_pin is not None or args.hostname or args.link or args.ip or args.netmask or args.gateway
+                or args.status_bar or args.fan_pin is not None or (args.case not in (None, "none")) or args.hostname or args.link or args.ip or args.netmask or args.gateway
                 or args.dns or args.net_wait is not None
                 or args.ntp or args.ntp_server or args.timezone is not None
                 or args.control_password_file is not None)
@@ -1441,6 +1462,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="switch a cooling fan with this GPIO pin (BCM "
                    "number; 14 is the official Pi 4 case fan and turns the "
                    "serial log off; 45 on a Pi 5)")
+    p.add_argument("--case", metavar="NAME",
+                   help="a case with its own buttons, LED or fan: "
+                   + ", ".join(case_presets.CARD_PRESETS)
+                   + " (also megapi, nespi, superpi, gpi, naspi, argon)")
     p.add_argument("--fan-on", type=int, metavar="C",
                    help="fan starts at this SoC temperature (default 60)")
     p.add_argument("--fan-off", type=int, metavar="C",

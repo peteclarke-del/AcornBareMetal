@@ -19,6 +19,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "qa"))
 
+import case_presets  # noqa: E402
 import fat_image  # noqa: E402
 import make_card  # noqa: E402
 import make_sd  # noqa: E402
@@ -333,6 +334,31 @@ class Config(unittest.TestCase):
                     ["--ntp-server=-x.org"], ["--ntp-server=a b"]):
             with self.assertRaises(make_card.CardError, msg=bad):
                 make_card.check_settings(self.args(*bad))
+
+    def test_case(self):
+        args = self.args("--case", "NESPi4")
+        make_card.check_case(args)
+        text = make_card.generate_config(args, {})
+        self.assertIn("case = retroflag", text.splitlines())
+        self.assertTrue(make_card.wants_config(self.args("--case", "gpi"), {}))
+        text = make_card.generate_config(self.args("--case", "none"), {})
+        self.assertNotIn("case", text)
+        text = make_card.generate_config(
+            self.args("--case", "fan", "--fan-pin", "14"), {})
+        self.assertIn("case = fan", text.splitlines())
+        for bad in (["--case", "custom"], ["--case", "toaster"],
+                    ["--case", "fan"]):
+            with self.assertRaises(make_card.CardError, msg=bad):
+                make_card.check_settings(self.args(*bad))
+
+    def test_case_names_match_firmware(self):
+        src = (REPO_ROOT / "src/frontend/bbc_case.c").read_text()
+        rows = re.findall(r'\[BBC_CASE_\w+\] = \{"([\w-]+)"', src)
+        self.assertEqual(tuple(rows), case_presets.PRESETS)
+        found = dict(re.findall(r'\{"([\w+-]+)", (BBC_CASE_\w+)\}', src))
+        by_enum = dict(zip(re.findall(r'\[(BBC_CASE_\w+)\] = \{"', src), rows))
+        self.assertEqual({a: by_enum[e] for a, e in found.items()},
+                         case_presets.ALIASES)
 
     def test_fan(self):
         text = make_card.generate_config(self.args("--fan-pin", "14"), {})
