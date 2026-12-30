@@ -1020,7 +1020,7 @@ and at 8x 32 ms a field, so those are not offered. The Pi 4 held 4x for the BBC 
 half as much; the Pi 3B+ holds the Electron to 4x. In the table "Electron" means that machine only; the rows without a model are for
 the BBC models. The Pi 4 column also covers the Pi 400 and
 CM4, the Pi 3B+ column the Pi 3A+ and 3B, and the Pi 5 column the Pi 500 and CM5. The B+ is
-not measured and is judged as a Model B. A Pi 3B at 1.2 GHz is
+not measured and is judged as a Model B. The BBC 2x at 4:3 on the Pi 3 column was measured on a 3B+ only; other boards in the column get it when their clock gives the same budget. A Pi 3B at 1.2 GHz is
 judged by its clock and is not offered stretch or scanlines. The Zero 2 W, Pi 5 and
 Pi 500 are not measured: their rows come from the Pi 4 figures scaled by
 clock. A board the firmware does not identify counts as a Zero 2 W.

@@ -231,7 +231,9 @@ unsigned bbc_cost_overclock_k(bbc_model_t model, bbc_overclock_t rate)
  * (Model B) and 12.37 ms (Master), 13.9M, in the same loops that ran 14.14 ms
  * at stretch and 18.74 ms in a 15 minute stretch soak. No base separates the
  * two within the margin the other rows keep, so this row stands on its own
- * figures. Stretch and whole use the general rule. */
+ * figures, all from a Pi 3B+; the budget stands in for the board, so another
+ * Pi 3 gets the row only at the same budget. Stretch and whole use the
+ * general rule. */
 #define MEASURED_2X_K 14000u
 
 static int ratio_fits_k(const bbc_host_t *host, bbc_model_t model,

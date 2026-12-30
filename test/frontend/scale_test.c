@@ -214,6 +214,32 @@ static void check_even(bbc_picture_t mode, unsigned w, unsigned h,
     }
 }
 
+/* Literal patterns of the first rows of a 256 line picture, pinned so the
+ * rule cannot drift with the code that derives it. */
+static void test_pinned(void)
+{
+    static const struct {
+        bbc_picture_t mode;
+        unsigned dst_w, dst_h, out_h;
+        const char *rows;
+    } c[] = {
+        {BBC_PICTURE_4_3, 1280, 720, 512, "bdbdbdbdbdbdbdbdbdbdbdbd"},
+        {BBC_PICTURE_WHOLE, 1280, 720, 512, "bdbdbdbdbdbdbdbdbdbdbdbd"},
+        {BBC_PICTURE_STRETCH, 1280, 720, 720, "bbdbbdbbdbbdbbdbdbbdbbdb"},
+        {BBC_PICTURE_STRETCH, 1920, 1080, 1080, "bbbddbbddbbddbbddbbbddbb"},
+    };
+
+    for (unsigned i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        bbc_scale_plan_t p;
+        char r[1200];
+
+        bbc_scale_plan(c[i].mode, 640, 256, 2, c[i].dst_w, c[i].dst_h, MAXW, &p);
+        CHECK(p.out_h == c[i].out_h);
+        rows(&p, 256, r);
+        CHECK(strncmp(r, c[i].rows, strlen(c[i].rows)) == 0);
+    }
+}
+
 static void test_even(void)
 {
     static const unsigned sizes[][2] = {{1280, 720}, {1920, 1080}};
@@ -265,6 +291,7 @@ int main(void)
     test_stretch();
     test_dim();
     test_rows();
+    test_pinned();
     test_even();
     test_empty();
     if (failures != 0) {

@@ -2162,8 +2162,23 @@ static void card_report(void *context, bbc_prob_code_t code, const char *file,
 static bbc_host_t s_host;
 static bbc_picture_t s_picture = BBC_PICTURE_4_3;
 static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
-/* Whether the last frame drawn had room for scanlines at its size. */
-static int s_scan_drawn = 1;
+/* Size of the last frame drawn and of the screen, so `machine info` can say
+ * whether the current picture has room for scanlines. */
+static struct {
+    unsigned src_w, src_h, repeat, out_w, out_h;
+} s_scan_in;
+
+static int scan_drawn_now(void)
+{
+    bbc_scale_plan_t plan;
+
+    if (s_scan_in.src_w == 0u) {
+        return 1;
+    }
+    bbc_scale_plan(s_picture, s_scan_in.src_w, s_scan_in.src_h, s_scan_in.repeat,
+                   s_scan_in.out_w, s_scan_in.out_h, MAX_LINE_PIXELS, &plan);
+    return bbc_scale_scan_drawn(&plan, s_scan_in.src_h);
+}
 static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
 static bbc_cost_latch_t s_latch = {-1, -1, -1, -1};
 
@@ -2785,7 +2800,7 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     if (s_config.scanlines != s_scan) {
         emit(ctx, "scanlines_wanted", scanlines_text(s_config.scanlines));
     }
-    if (s_scan != BBC_SCANLINES_OFF && !s_scan_drawn) {
+    if (s_scan != BBC_SCANLINES_OFF && !scan_drawn_now()) {
         emit(ctx, "scanlines_size", "none");
     }
     emit(ctx, "statusbar", statusbar_text(s_bar));
@@ -4307,7 +4322,11 @@ public:
         bbc_scale_plan(picture, frame->width, frame->height,
                        frame->line_repeat, width, height, MAX_LINE_PIXELS,
                        &plan);
-        s_scan_drawn = bbc_scale_scan_drawn(&plan, frame->height);
+        s_scan_in.src_w = frame->width;
+        s_scan_in.src_h = frame->height;
+        s_scan_in.repeat = frame->line_repeat;
+        s_scan_in.out_w = width;
+        s_scan_in.out_h = height;
         if (bar != nullptr &&
             !bbc_statusbar_layout(width, height, m_font.GetCharHeight(), &plan,
                                   &bl)) {
@@ -4977,6 +4996,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     unsigned late = 0;
     uint64_t field_start;
     uint64_t worst_busy = 0;
+    /* Busiest field in which the machine ran: what the overrun guard judges. */
+    uint64_t worst_run = 0;
     uint64_t worst_start = 0;
     int presented;
     int resynced;
@@ -4996,8 +5017,6 @@ void bbc_live_run(const bbc_live_devices &dev)
     }
     log_notice(BBC_NOTICE_MACHINE, "live: card access on core %s", s_mmb_async ? "3" : "0");
     log_notice(BBC_NOTICE_NETWORK, "%s", bbc_wifi_driver_line());
-    /* Busiest field in which the machine ran: what the overrun guard judges. */
-    uint64_t worst_run = 0;
     bbc_canvas_palette(s_canvas_palette);
     bbc_boot_status("Reading settings");
     bbc_control_recover();
@@ -5307,6 +5326,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             }
         }
         if (machine_ran > 0) {
+            if (now - field_start > worst_run) {
+                worst_run = now - field_start;
+            }
             governor_field((unsigned)(now - field_start));
         }
         if (now > next + 5u * FIELD_US) {
@@ -5326,9 +5348,6 @@ void bbc_live_run(const bbc_live_devices &dev)
             CScheduler::Get()->Yield();
             now = now_us();
         }
-            if (now - field_start > worst_run) {
-                worst_run = now - field_start;
-            }
         if (now - next > worst_start) {
             worst_start = now - next;
         }
@@ -5455,9 +5474,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             fields = 0;
             late = 0;
             worst_busy = 0;
+            worst_run = 0;
             worst_start = 0;
             stats_start = now;
         }
     }
 }
-            worst_run = 0;
