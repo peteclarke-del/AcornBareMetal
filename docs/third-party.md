@@ -200,9 +200,11 @@ copied.
   https://github.com/RetroFlag/retroflag-picase (`README.md`,
   `SafeShutdown.py`, `SafeShutdown_gpi.py`, `install.sh`).
 - Geekworm X-C1 and NASPi V2.0: https://github.com/geekworm-com/x-c1
-  (`install.sh`, `fan.py`).
+  (`install.sh`, `fan.py`; the 4 s shutdown line and the 200 and 600 ms press
+  lengths).
 - Argon ONE: https://download.argon40.com/scripts/argononed.py (the button
-  pulse widths; the shutdown line and the I2C fan are not used).
+  pulse widths, 20 to 50 ms, which the preset does not read; the shutdown line
+  and the I2C fan are not used).
 - Raspberry Pi 5 fan header: the Raspberry Pi 5 datasheet.
 
 ## Music 5000

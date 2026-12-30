@@ -41,7 +41,7 @@ configuration value, defaulting to 10 MHz.
 | Display rate | 50 Hz is a real 50.000 Hz HDMI mode, paced by a 20 ms field deadline. | A 50 fps timer on a 60 Hz display does not reproduce the machine. |
 | Cores | Core 0: machine, video presenter and network task. Core 1: Tube parasite, when it does not fit beside the host. Core 2: 1 MHz bus synths. Core 3: hard disc, MMC card, card write queue and VNC encoding. Only core 0 changes machine state. | A single writer, with the spare cores taking work that would otherwise lengthen a field. |
 | Tube and 1 MHz bus | PiTubeDirect-lineage coprocessors and Pi1MHz-lineage 1 MHz bus devices run on the same Pi as the machine, connected in memory. There is no external Tube or 1 MHz bus. | No GPIO bus timing; works on every supported Pi. |
-| GPIO header | Not used by the emulated buses. The firmware drives one pin, an optional fan. | The buses never leave the Pi. |
+| GPIO header | Not used by the emulated buses. The firmware drives the pins of an optional fan and of a case's buttons, LED and power latch, checked against one pin table. | The buses never leave the Pi. |
 | Coprocessors | The 65C02 and 65C102 run on qe6502; the 80186, Z80, 6809 and ARM2 come from PiTubeDirect. | Existing cores that boot the target software. |
 | Host CPU | The 6502-family cores run on qe6502 and are accepted only after functional and cycle-timing tests. There is no JIT. | CPU accuracy underpins video, Tube and timing-sensitive software. |
 | Display targets | Pi 4 at 1280x720p50; the Pi 3B+ runs in QEMU only. The Pi 5 kernel builds but has not been run, and the Pi 500 is untried; neither has 50 Hz HDMI until bare-metal mode setting works. | Circle cannot set the HDMI mode on a Pi 5. |
@@ -2017,6 +2017,11 @@ fan pin is checked against it (`bbc_fan_pin_refusal` calls
 | 4 to 6, 12, 13, 16 to 27 | Free for a user-assigned pin |
 | 45 | Pi 5 fan header: the only pin a Pi 5 fan may use |
 
+The 1 MHz bus and the Tube are emulated in memory and use no pin. The firmware
+has no DPI video output, so `case_start` passes format 0 to `bbc_case_check`;
+the DPI claims are in the table for the day a 15 kHz RGB output exists and are
+covered by the host tests only.
+
 `bbc_pins_case_refusal` is the same rule for a case pin with GPIO 2 and 3
 allowed (the RetroFlag boards wire their buttons there); a Pi 5 takes no case
 pins. `bbc_pins_plan_t` records one user per pin, and `bbc_case_check` claims
@@ -2042,8 +2047,11 @@ file round-trips. The menu's `bbc_config_case_select` drops the user's keys.
 a millisecond time and returns at most one action. A short reset press is
 BREAK down and up, a press held for 1 s is a power-on reset (BREAK is
 released first). A momentary power button held for 500 ms is a shutdown. A
-latching switch is read once, 50 ms after start: that level means run, and a
-later change is the shutdown. After a shutdown action nothing more is
+pulse-width board (the X-C1) is read by the length of the press: 200 to 600 ms
+is a reboot request, which is a power-on reset of the machine, and reaching
+600 ms is a shutdown. A latching switch is read once, 50 ms after start: that
+level means run, and a later change is the shutdown. The Argon ONE preset sets
+no pins: its button pulses last 20 to 50 ms, below the debounce. After a shutdown action nothing more is
 returned. `bbc_case_led` gives the LED level: on while running, a 4 Hz flash
 while the card is busy, off after a shutdown. The module has no clock and no
 Circle types.
@@ -2051,21 +2059,30 @@ Circle types.
 `case_start` in live.cpp runs `bbc_case_check`, names each refused pin in an
 error notice, leaves both hold pins undriven if either is refused, releases
 the serial log for a pin on GPIO 14, then claims the pins through
-`bbc_circle_pin_input`, `bbc_circle_pin_output` (kernel.cpp): the hold pins
-first, driven active, then the inputs (pull-up for an active-low pin, else
-pull-down) and the LED. `case_poll` reads the inputs from the field loop and
+`bbc_circle_pin_input`, `bbc_circle_pin_output` (kernel.cpp): the hold pin
+first, driven active (`bbc_case_hold_active`), then the second hold pin, idle,
+the inputs (pull-up for an active-low pin, else pull-down) and the LED. Each
+pin is claimed on its own: one that will not start is dropped from the case
+and never read as a held button. The card builder also writes `gpio=N=op,dh`
+to config.txt for a preset's hold pin, so the firmware holds it from the first
+moment; a pin set in acorn.ini is driven only once the kernel runs. `case_poll` reads the inputs from the field loop and
 its wait, at most every 5 ms; a level must hold for 3 samples before
-`bbc_case_step` sees it. BREAK actions go through `break_key` as source
+`bbc_case_step` sees it, the first reading included. A press from the control
+port that is never released ends after 30 s. BREAK actions go through `break_key` as source
 `BBC_BREAK_SRC_CASE`, so a press resets on release and the BREAK hold chord
 is unchanged; a power-on reset drops that source and resets cold. Nothing
 here touches the control port. `machine info` lists `case`, `case_power`,
-`case_reset`, `case_hold` and `case_led` as `off` or `pin:level`. Real pins
+`case_reset`, `case_hold`, `case_hold2` and `case_led` as `off` or `pin:level`;
+the hold levels are the pins' present state. Real pins
 cannot be tested in QEMU; the host tests cover the decisions.
 
 A shutdown (`case_shutdown`) flushes every disc, the MMB and the CMOS, saves
-the log, waits up to 10 s for the card queue, unmounts the card
+the log, closes the card queue to new writes, waits up to 10 s for it to
+empty, unmounts the card
 (`bbc_circle_sd_unmount`), shows "Safe to power off", waits 1.5 s so the
-screen is read, then drops the hold pins (the case cuts power) and idles. A
+screen is read, then drops the hold pin (the case cuts power) and idles. A case with a
+second hold pin, the X-C1, keeps the first up and pulses the second active for
+4 s instead. A
 queue that will not empty keeps the hold pins up and shows "Card busy", so
 power is never cut under a write. With no hold pin the board idles on the
 message.

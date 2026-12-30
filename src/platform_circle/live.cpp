@@ -3403,21 +3403,41 @@ static int s_case_on;
 static unsigned s_case_stable;
 static unsigned s_case_last;
 static unsigned s_case_same;
+static int s_case_ready; /* the first debounced reading has been taken */
 static uint64_t s_case_poll_us;
-/* Inputs a control client holds down: each inverts its pin. */
+/* Inputs a control client holds down: each inverts its pin. A press a client
+ * never releases ends after CASE_VIRTUAL_MAX_US. */
+#define CASE_VIRTUAL_MAX_US 30000000u
 static unsigned s_case_virtual;
+static uint64_t s_case_virtual_at[2];
+/* Whether each hold output is driven active, for machine info. */
+static int s_case_hold_on[2];
 
-static const char *case_claim(bbc_case_pin_t *pin, int is_output, int on)
+/* Takes one pin. A pin that will not start is dropped from the case, so it
+ * is never read as a button held down. Returns 0 when it failed. */
+static int case_claim(bbc_case_pin_t *pin, int is_output, int on)
 {
     if (pin->pin == BBC_CASE_NO_PIN) {
-        return nullptr;
+        return 1;
     }
-    if (is_output) {
-        return bbc_circle_pin_output(pin->pin, (on != 0) == (pin->active_high != 0))
-                   ? "would not start" : nullptr;
+    if (is_output ? bbc_circle_pin_output(pin->pin, (on != 0) == (pin->active_high != 0))
+                  : bbc_circle_pin_input(pin->pin, pin->active_high ? 2 : 1)) {
+        log_notice(BBC_NOTICE_ERROR, "case: GPIO %d would not start", pin->pin);
+        pin->pin = BBC_CASE_NO_PIN;
+        return 0;
     }
-    return bbc_circle_pin_input(pin->pin, pin->active_high ? 2 : 1)
-               ? "would not start" : nullptr;
+    return 1;
+}
+
+/* Drive a power-hold output active or idle. */
+static void case_hold_set(int second, int active)
+{
+    const bbc_case_pin_t *pin = second ? &s_case.hold2 : &s_case.hold;
+
+    s_case_hold_on[second] = active != 0;
+    if (pin->pin != BBC_CASE_NO_PIN) {
+        bbc_circle_pin_write(pin->pin, (active != 0) == (pin->active_high != 0));
+    }
 }
 
 /* Takes the pins of the case in the settings. A pin the table forbids, or
@@ -3428,7 +3448,6 @@ static void case_start(void)
 {
     bbc_case_check_t chk;
     bbc_case_pin_t *pins[BBC_CASE_USERS];
-    const char *why;
 
     s_case_on = 0;
     s_case = s_config.case_;
@@ -3467,28 +3486,24 @@ static void case_start(void)
         }
     }
     /* The latch first: the case keeps power only while it is held. */
-    why = case_claim(&s_case.hold, 1, 1);
-    if (why == nullptr) {
-        why = case_claim(&s_case.hold2, 1, 1);
+    s_case_hold_on[0] = s_case_hold_on[1] = 0;
+    if (case_claim(&s_case.hold, 1, bbc_case_hold_active(&s_case, 0, BBC_CASE_PHASE_RUN))) {
+        s_case_hold_on[0] = s_case.hold.pin != BBC_CASE_NO_PIN;
+        (void)case_claim(&s_case.hold2, 1, bbc_case_hold_active(&s_case, 1, BBC_CASE_PHASE_RUN));
+    } else {
+        s_case.hold2.pin = BBC_CASE_NO_PIN;
+        log_notice(BBC_NOTICE_ERROR, "case: power hold not driven");
     }
-    if (why == nullptr) {
-        why = case_claim(&s_case.power, 0, 0);
-    }
-    if (why == nullptr) {
-        why = case_claim(&s_case.reset, 0, 0);
-    }
-    if (why == nullptr) {
-        why = case_claim(&s_case.led, 1, 1);
-    }
-    if (why != nullptr) {
-        log_notice(BBC_NOTICE_ERROR, "case: a pin %s", why);
-    }
+    (void)case_claim(&s_case.power, 0, 0);
+    (void)case_claim(&s_case.reset, 0, 0);
+    (void)case_claim(&s_case.led, 1, 1);
     s_case_on = s_case.power.pin != BBC_CASE_NO_PIN ||
                 s_case.reset.pin != BBC_CASE_NO_PIN ||
                 s_case.hold.pin != BBC_CASE_NO_PIN ||
                 s_case.led.pin != BBC_CASE_NO_PIN;
     s_case_poll_us = 0;
     s_case_same = 0;
+    s_case_ready = 0;
     log_notice(BBC_NOTICE_MACHINE, "case: %s", bbc_case_preset_name(s_case.preset));
 }
 
@@ -3505,6 +3520,12 @@ static unsigned case_read(void)
     if (s_case.reset.pin != BBC_CASE_NO_PIN &&
         bbc_circle_pin_read(s_case.reset.pin)) {
         levels |= BBC_CASE_IN_RESET;
+    }
+    for (unsigned i = 0; i < 2u; i++) {
+        if ((s_case_virtual & (1u << i)) != 0u &&
+            now_us() - s_case_virtual_at[i] >= CASE_VIRTUAL_MAX_US) {
+            s_case_virtual &= ~(1u << i);
+        }
     }
     return levels ^ s_case_virtual;
 }
@@ -3531,22 +3552,19 @@ static void case_poll(uint64_t now)
     }
     s_case_poll_us = now;
     raw = case_read();
-    if (s_case_same == 0u) {
-        s_case_stable = s_case_last = raw;
-        s_case_same = CASE_DEBOUNCE_SAMPLES;
-    } else if (raw == s_case_last) {
-        if (s_case_same < CASE_DEBOUNCE_SAMPLES) {
-            s_case_same++;
-        }
-    } else {
+    if (s_case_same == 0u || raw != s_case_last) {
         s_case_last = raw;
         s_case_same = 1u;
+    } else if (s_case_same < CASE_DEBOUNCE_SAMPLES) {
+        s_case_same++;
     }
     if (s_case_same >= CASE_DEBOUNCE_SAMPLES) {
         s_case_stable = raw;
+        s_case_ready = 1;
     }
-    act = bbc_case_step(&s_case_st, &s_case, (unsigned)(now / 1000u),
-                        s_case_stable);
+    act = s_case_ready ? bbc_case_step(&s_case_st, &s_case,
+                                       (unsigned)(now / 1000u), s_case_stable)
+                       : BBC_CASE_ACT_NONE;
     switch (act) {
     case BBC_CASE_ACT_BREAK_DOWN:
         break_key(BBC_BREAK_SRC_CASE, 1);
@@ -3597,6 +3615,7 @@ static int case_input(void *, unsigned input, int down, unsigned)
         return CTL_E_UNSUPPORTED;
     }
     s_case_virtual = down ? (s_case_virtual | input) : (s_case_virtual & ~input);
+    s_case_virtual_at[input == BBC_CASE_IN_POWER ? 0 : 1] = now_us();
     return 0;
 }
 
@@ -3609,7 +3628,10 @@ static void case_describe(ctl_describe_emit_t emit, void *ctx)
                   (raw & BBC_CASE_IN_POWER) != 0u);
     case_pin_emit(emit, ctx, "case_reset", &s_case.reset,
                   (raw & BBC_CASE_IN_RESET) != 0u);
-    case_pin_emit(emit, ctx, "case_hold", &s_case.hold, s_case.hold.active_high);
+    case_pin_emit(emit, ctx, "case_hold", &s_case.hold,
+                  s_case_hold_on[0] == (s_case.hold.active_high != 0));
+    case_pin_emit(emit, ctx, "case_hold2", &s_case.hold2,
+                  s_case_hold_on[1] == (s_case.hold2.active_high != 0));
     case_pin_emit(emit, ctx, "case_led", &s_case.led,
                   bbc_case_led(&s_case_st, (unsigned)(now_us() / 1000u),
                                card_queue_busy(&s_cq, nullptr) != 0) ==
@@ -5149,6 +5171,7 @@ static void case_shutdown(void)
     (void)flush_nvram();
     bbc_circle_log_note("case: shutdown");
     save_log();
+    card_queue_close(&s_cq);
     stuck = card_queue_drain(&s_cq, CASE_CARD_WAIT_US) != 0;
     if (stuck) {
         log_notice(BBC_NOTICE_ERROR, "case: card writes did not finish");
@@ -5167,11 +5190,15 @@ static void case_shutdown(void)
         CScheduler::Get()->Yield();
     }
     if (!stuck) {
-        if (s_case.hold.pin != BBC_CASE_NO_PIN) {
-            bbc_circle_pin_write(s_case.hold.pin, s_case.hold.active_high == 0);
-        }
+        case_hold_set(0, bbc_case_hold_active(&s_case, 0, BBC_CASE_PHASE_CUT));
         if (s_case.hold2.pin != BBC_CASE_NO_PIN) {
-            bbc_circle_pin_write(s_case.hold2.pin, s_case.hold2.active_high == 0);
+            /* The board cuts power on a long pulse, then the line goes idle. */
+            case_hold_set(1, bbc_case_hold_active(&s_case, 1, BBC_CASE_PHASE_CUT));
+            for (uint64_t until = now_us() + BBC_CASE_CUT_PULSE_MS * 1000u + 500000u;
+                 now_us() < until;) {
+                CScheduler::Get()->Yield();
+            }
+            case_hold_set(1, 0);
         }
     }
     for (;;) {

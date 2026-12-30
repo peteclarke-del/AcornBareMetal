@@ -56,7 +56,7 @@ Common to all four:
 - USB gamepads and keyboard keys as joysticks, set on the Joysticks page of
   the menu and in the `[joystick]` section; see the
   [user guide](docs/user-guide.md#joysticks).
-- Case presets for RetroFlag, GPi Case, Geekworm X-C1 and Argon ONE: the
+- Case presets for RetroFlag, GPi Case and Geekworm X-C1: the
   power switch shuts the card down safely, the reset button is BREAK, and the
   case LED and fan pins are set from the preset; see the
   [user guide](docs/user-guide.md#cases).

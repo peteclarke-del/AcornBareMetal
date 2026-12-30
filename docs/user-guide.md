@@ -122,7 +122,7 @@ the clock, temperature and fan. Pins accepted on a Pi 3 or Pi 4: 4, 5, 6, 12,
 13, 14 and 16 to 27. Refused: 0 and 1 (HAT ID), 2 and 3 (I2C), 7 to 11
 (SPI) and 15 (serial receive). The official Pi 4 case fan is on GPIO 14, and
 the Geekworm NASPi (X-C1 board) fan on GPIO 18; the X-C1's power button is
-not supported. Only 20 to 27
+read by the case settings below. Only 20 to 27
 are free of DPI video; 4 to 6, 12, 13 and 16 to 19 carry its data, so a build
 that drives a DPI display and a fan needs a pin from 20 to 27
 (`docs/hardware-design-notes.md`, section 7). On a Pi 5 or Pi 500 only pin 45,
@@ -195,26 +195,31 @@ the case itself.
 | --- | --- | --- | --- | --- | --- | --- |
 | `retroflag` | NESPi+, NESPi 4, SUPERPi, MEGAPi | GPIO 3, slide switch | GPIO 2 | GPIO 14 | none | safe shutdown on |
 | `retroflag-gpi` | GPi Case | GPIO 26 | none | none | none | none |
-| `geekworm-xc1` | X-C1, NASPi V2.0 | GPIO 4 | none | none | GPIO 18 | none |
-| `argon-one` | Argon ONE | GPIO 4 | none | none | not driven (I2C) | none |
+| `geekworm-xc1` | X-C1, NASPi V2.0 | GPIO 4, by pulse width | none | none | GPIO 18 | none |
+| `argon-one` | Argon ONE | not read | none | none | not driven (I2C) | none |
 | `pi5` | Pi 5 fan header | firmware | none | none | pin 45 | none |
 | `fan` | any fan on `fan_pin` | none | none | none | `fan_pin` | none |
 
 On the RetroFlag cases turn the case's safe-shutdown switch on: off, the
 power switch cuts power directly and no signal reaches the Pi. The presets
-drive the power-hold pin (GPIO 4 on RetroFlag, 27 on the GPi Case, 17 and 27
-on the X-C1) from the start, so the case keeps power on until the emulator
-has finished writing. The power switch moving, or a power button held for
+drive the power-hold pin (GPIO 4 on RetroFlag, 27 on the GPi Case, 17 on the
+X-C1) high from the start, so the case keeps power on until the emulator has
+finished writing; a card built with `--case` also has the firmware drive it
+from the first moment of boot, but a pin set in `acorn.ini` is driven only
+once the emulator starts. The power switch moving, or a power button held for
 half a second, flushes the discs, the MMB and the CMOS, unmounts the card,
 shows "Safe to power off" and then releases the hold pin so the case cuts
-power. If the card is still busy after 10 s the hold pin stays up and the
+power. The X-C1 is different: its GPIO 17 stays high, and the case cuts power
+when GPIO 27 is held high for 4 s, which the emulator does after the card is
+unmounted. The X-C1 button is read by pulse width: 200 to 600 ms is a power-on
+reset of the emulated machine and over 600 ms is the shutdown. If the card is still busy after 10 s the hold pin stays up and the
 screen says "Card busy". A short press of the reset button is BREAK and one
 held for a second is a power-on reset; `case_reset_short` and
 `case_reset_long` change that. The LED is on while running and flashes while
 the card is busy. The RetroFlag LED is on GPIO 14, the serial transmit pin, so
 the serial log is switched off. The Pi 5 and Pi 500 power buttons are handled
-by the firmware and need no setting. Not driven: the Argon ONE's I2C fan and
-its shutdown signal. The control port's `case press` and `case release`
+by the firmware and need no setting. Not supported: the Argon ONE's button (its pulses are 20 to 50 ms), its I2C fan
+and its shutdown signal. The control port's `case press` and `case release`
 (`docs/control.md`) test the settings without the case.
 
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
@@ -1223,7 +1228,7 @@ ROMs and options. Switches take `on` or `off`.
 | `case` | `none`, `retroflag`, `retroflag-gpi`, `geekworm-xc1`, `argon-one`, `pi5`, `fan`, `custom` | `none` | The case the board sits in; a preset fills in the button, LED, power-hold and fan pins. `megapi`, `nespi4`, `superpi`, `gpi`, `naspi` and `argon` are accepted as names. `none` reads and drives no pins. |
 | `case_power_pin`, `case_reset_pin`, `case_hold_pin`, `case_hold2_pin`, `case_led_pin` | `off` or a BCM number 0 to 27 | from the preset | Override one pin of the preset. A pin key with no `case` makes the case `custom`. |
 | `case_power_active`, `case_reset_active`, `case_hold_active`, `case_hold2_active`, `case_led_active` | `high`, `low` | from the preset | The level of a press, or the level that turns the output on. |
-| `case_power_mode` | `auto`, `momentary`, `latching` | `auto` | A button, or a slide switch whose change of position shuts down. `auto` is latching for RetroFlag cases. |
+| `case_power_mode` | `auto`, `momentary`, `latching`, `pulse` | `auto` | A button, or a slide switch whose change of position shuts down. `pulse` is for a board that signals by press length (the X-C1). `auto` is latching for RetroFlag cases, pulse for the X-C1. |
 | `case_reset_short`, `case_reset_long` | `break`, `none`; `reset`, `none` | `break`, `reset` | What a short press and a held press of the reset button do. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
 | `host` | `zero2w`, `pi3`, `pi4`, `pi5`, `detected` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
