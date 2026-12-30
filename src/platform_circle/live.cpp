@@ -47,6 +47,7 @@ extern "C" {
 #include "bbc_video.h"
 #include "ctl_bmp.h"
 #include "ctl_config.h"
+#include "ctl_path.h"
 #include "mmc_volume.h"
 #include "tape_file.h"
 }
@@ -2343,7 +2344,7 @@ static int read_config(bbc_config_t *config)
         int bad = bbc_config_parse_ex(config, text, size, config_bad, nullptr);
 
         free(text);
-        if (ctl_config_scrub(config) != 0) {
+        if (bbc_config_scrub_protected(config, ctl_path_protected) != 0) {
             (void)bbc_problems_add(BBC_PROB_INI_VALUE_BAD, BBC_CONFIG_FILE, 0,
                                    "protected path");
             bad++;

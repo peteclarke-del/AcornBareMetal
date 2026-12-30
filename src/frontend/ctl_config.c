@@ -59,44 +59,6 @@ static int split(const char *key, char *section, size_t section_cap,
     return -1;
 }
 
-/* Every path field of a configuration, so no key that names a file can
- * escape the checks. Returns the count stored in list. */
-#define PATH_FIELDS_MAX (8 + BBC_CONFIG_MODELS * (3 + BBC_MACHINE_SLOT_COUNT + \
-                         BBC_CONFIG_HD_UNITS + BBC_CONFIG_CARTS))
-
-static int path_fields(bbc_config_t *c, char *list[PATH_FIELDS_MAX])
-{
-    int n = 0;
-
-    for (int d = 0; d < BBC_CONFIG_DRIVES; d++)
-    {
-        list[n++] = c->drive[d].path;
-    }
-    list[n++] = c->mmb.path;
-    list[n++] = c->tape;
-    list[n++] = c->rom_folder;
-    for (int i = 0; i < BBC_CONFIG_MODELS; i++)
-    {
-        bbc_config_model_t *m = &c->model[i];
-
-        list[n++] = m->system_rom;
-        list[n++] = m->font_rom;
-        list[n++] = m->tube_rom;
-        for (int s = 0; s < BBC_MACHINE_SLOT_COUNT; s++)
-        {
-            list[n++] = m->slot[s].path;
-        }
-        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
-        {
-            list[n++] = m->hd_image[u];
-        }
-        for (int k = 0; k < BBC_CONFIG_CARTS; k++)
-        {
-            list[n++] = m->cart[k].rom;
-        }
-    }
-    return n;
-}
 
 /* A path value takes the checks a disc insert takes: no ".." or absolute
  * path, and never the Wi-Fi key or the settings file. */
@@ -106,31 +68,14 @@ static int path_value_ok(const char *value)
            (ctl_path_check(value, 0) == 0 && !ctl_path_protected(value));
 }
 
-int ctl_config_scrub(bbc_config_t *config)
-{
-    char *list[PATH_FIELDS_MAX];
-    int n = path_fields(config, list);
-    int cleared = 0;
-
-    for (int i = 0; i < n; i++)
-    {
-        if (list[i][0] != '\0' && ctl_path_protected(list[i]))
-        {
-            list[i][0] = '\0';
-            cleared++;
-        }
-    }
-    return cleared;
-}
-
 /* 0 when every path that differs from base passes the insert checks. */
 static int paths_changed_ok(bbc_config_t *trial, bbc_config_t *base)
 {
-    char *a[PATH_FIELDS_MAX];
-    char *b[PATH_FIELDS_MAX];
-    int n = path_fields(trial, a);
+    char *a[BBC_CONFIG_PATH_FIELDS_MAX];
+    char *b[BBC_CONFIG_PATH_FIELDS_MAX];
+    int n = bbc_config_path_fields(trial, a);
 
-    (void)path_fields(base, b);
+    (void)bbc_config_path_fields(base, b);
     for (int i = 0; i < n; i++)
     {
         if (strcmp(a[i], b[i]) != 0 && !path_value_ok(a[i]))

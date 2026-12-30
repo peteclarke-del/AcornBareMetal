@@ -11,6 +11,7 @@
 
 #include "bbc_config.h"
 #include "bbc_menu.h"
+#include "ctl_path.h"
 
 /* Writes the value of key as text (empty when the file would not hold it).
  * Returns 0, or -1 for a key that is not offered. */
@@ -27,11 +28,6 @@ int ctl_config_set(bbc_config_t *config, const char *key, const char *value,
                    bbc_menu_action_t *action, int *drive, char *why,
                    size_t size);
 
-/* Empties every path in config that names a protected file or folder (the
- * settings, the Wi-Fi key), as a file edited by a put may. Returns how many
- * it cleared. */
-int ctl_config_scrub(bbc_config_t *config);
-
 /* Calls emit for every key offered that the file holds, with its value. */
 typedef void (*ctl_config_emit_fn)(void *context, const char *key,
                                    const char *value);
@@ -41,7 +37,7 @@ void ctl_config_list(const bbc_config_t *config, ctl_config_emit_fn emit,
 /* The control port's config set and config apply keep their change in the
  * menu's edit copy, staged, so the menu's Save writes what config list
  * reports until Apply or Discard. scratch is room for a copy of the settings.
- * Return values are as for ctl_config_set and ctl_config_scrub; the copy is
+ * Return values are as for ctl_config_set and bbc_config_scrub_protected; the copy is
  * staged only when set succeeded or scrub cleared something. */
 static inline int ctl_config_stage_set(bbc_menu_t *menu, bbc_config_t *scratch,
                                        const char *key, const char *value,
@@ -64,7 +60,7 @@ static inline int ctl_config_stage_scrub(bbc_menu_t *menu, bbc_config_t *scratch
     int cleared;
 
     *scratch = *bbc_menu_config(menu);
-    cleared = ctl_config_scrub(scratch);
+    cleared = bbc_config_scrub_protected(scratch, ctl_path_protected);
     if (cleared != 0)
     {
         bbc_menu_stage(menu, scratch);

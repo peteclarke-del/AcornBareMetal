@@ -4059,3 +4059,54 @@ void bbc_config_build_hardware(const bbc_config_t *config,
                io);
 }
 
+
+int bbc_config_path_fields(bbc_config_t *c, char *list[BBC_CONFIG_PATH_FIELDS_MAX])
+{
+    int n = 0;
+
+    for (int d = 0; d < BBC_CONFIG_DRIVES; d++)
+    {
+        list[n++] = c->drive[d].path;
+    }
+    list[n++] = c->mmb.path;
+    list[n++] = c->tape;
+    list[n++] = c->rom_folder;
+    for (int i = 0; i < BBC_CONFIG_MODELS; i++)
+    {
+        bbc_config_model_t *m = &c->model[i];
+
+        list[n++] = m->system_rom;
+        list[n++] = m->font_rom;
+        list[n++] = m->tube_rom;
+        for (int s = 0; s < BBC_MACHINE_SLOT_COUNT; s++)
+        {
+            list[n++] = m->slot[s].path;
+        }
+        for (int u = 0; u < BBC_CONFIG_HD_UNITS; u++)
+        {
+            list[n++] = m->hd_image[u];
+        }
+        for (int k = 0; k < BBC_CONFIG_CARTS; k++)
+        {
+            list[n++] = m->cart[k].rom;
+        }
+    }
+    return n;
+}
+
+int bbc_config_scrub_protected(bbc_config_t *config, int (*is_protected)(const char *path))
+{
+    char *list[BBC_CONFIG_PATH_FIELDS_MAX];
+    int n = bbc_config_path_fields(config, list);
+    int cleared = 0;
+
+    for (int i = 0; i < n; i++)
+    {
+        if (list[i][0] != '\0' && is_protected(list[i]))
+        {
+            list[i][0] = '\0';
+            cleared++;
+        }
+    }
+    return cleared;
+}

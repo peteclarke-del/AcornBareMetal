@@ -232,7 +232,7 @@ static void test_scrub(void)
     bbc_config_defaults(&cfg);
     snprintf(cfg.tape, sizeof cfg.tape, "config/acorn.ini");
     snprintf(cfg.drive[1].path, sizeof cfg.drive[1].path, "discs/ok.ssd");
-    CHECK(ctl_config_scrub(&cfg) == 1);
+    CHECK(bbc_config_scrub_protected(&cfg, ctl_path_protected) == 1);
     CHECK(cfg.tape[0] == '\0');
     CHECK(strcmp(cfg.drive[1].path, "discs/ok.ssd") == 0);
 }

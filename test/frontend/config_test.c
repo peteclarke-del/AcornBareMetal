@@ -2072,12 +2072,12 @@ static void test_ctl_config_paths(void)
 }
 
 /* A file edited by a put can name protected paths: scrub clears them. */
-static void test_ctl_config_scrub(void)
+static void test_config_scrub_protected(void)
 {
     bbc_config_t c;
 
     bbc_config_defaults(&c);
-    CHECK(ctl_config_scrub(&c) == 0);
+    CHECK(bbc_config_scrub_protected(&c, ctl_path_protected) == 0);
     {
         static const char ini[] =
             "drive1 = Config/acorn.ini\n"
@@ -2089,10 +2089,10 @@ static void test_ctl_config_scrub(void)
 
         (void)bbc_config_parse(&c, ini, sizeof ini - 1u);
     }
-    CHECK(ctl_config_scrub(&c) == 5);
+    CHECK(bbc_config_scrub_protected(&c, ctl_path_protected) == 5);
     CHECK(c.drive[1].path[0] == '\0' && c.mmb.path[0] == '\0');
     CHECK(strcmp(c.tape, "discs/a.uef") == 0);
-    CHECK(ctl_config_scrub(&c) == 0);
+    CHECK(bbc_config_scrub_protected(&c, ctl_path_protected) == 0);
 }
 
 static void test_ntp(void)
@@ -2158,7 +2158,7 @@ static void test_ntp(void)
 int main(void)
 {
     test_ctl_config_paths();
-    test_ctl_config_scrub();
+    test_config_scrub_protected();
     test_harddisc();
     test_net();
     test_ntp();

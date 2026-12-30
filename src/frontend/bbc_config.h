@@ -341,6 +341,18 @@ int bbc_config_autoboot(const bbc_config_t *config, bbc_model_t model);
  * of the card. The Model B is selected. */
 void bbc_config_defaults(bbc_config_t *config);
 
+/* Every path field of a configuration, so no key that names a file escapes a
+ * check. list has BBC_CONFIG_PATH_FIELDS_MAX entries; returns how many are
+ * set. */
+#define BBC_CONFIG_PATH_FIELDS_MAX (8 + BBC_CONFIG_MODELS * (3 + BBC_MACHINE_SLOT_COUNT + \
+                                    BBC_CONFIG_HD_UNITS + BBC_CONFIG_CARTS))
+int bbc_config_path_fields(bbc_config_t *config, char *list[BBC_CONFIG_PATH_FIELDS_MAX]);
+
+/* Empties every path field for which is_protected is true, as a file edited
+ * by hand may name the settings or the Wi-Fi key. Returns how many it
+ * cleared. */
+int bbc_config_scrub_protected(bbc_config_t *config, int (*is_protected)(const char *path));
+
 /* Read settings over the current ones. Returns the number of lines not
  * understood. */
 int bbc_config_parse(bbc_config_t *config, const char *text, size_t len);
