@@ -9,6 +9,7 @@ from unittest import mock
 
 from acorn_installer.card import make_card
 from acorn_installer.settings import (
+    CASE_NAMES,
     Settings,
     control_password_file,
     passphrase_file,
@@ -152,6 +153,23 @@ class Argv(unittest.TestCase):
     def test_pi_clock_names_match_the_card_builder(self) -> None:
         from acorn_installer.settings import PI_CLOCK_NAMES
         self.assertEqual(tuple(PI_CLOCK_NAMES), make_card.PI_CLOCK_STEPS)
+
+
+    def test_case_reaches_make_card(self) -> None:
+        self.assertNotIn("--case", to_argv(good()))
+        for name in CASE_NAMES:
+            if name == "fan":
+                continue
+            argv = to_argv(good(case=name))
+            self.assertEqual(make_card.parse_args(argv).case,
+                             None if name == "none" else name)
+            self.assertEqual(problems(good(case=name), MACHINES), {})
+        self.assertIn("fan", problems(good(case="fan"), MACHINES))
+        self.assertEqual(problems(good(case="fan", fan_pin="14"), MACHINES), {})
+
+    def test_case_names_are_card_presets(self) -> None:
+        import case_presets
+        self.assertEqual(set(CASE_NAMES), set(case_presets.CARD_PRESETS))
 
     def test_fan_pin_reaches_make_card(self) -> None:
         self.assertNotIn("--fan-pin", to_argv(good()))

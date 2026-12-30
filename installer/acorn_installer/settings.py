@@ -55,6 +55,16 @@ CONTROL_EVICT_DEFAULT = 30
 CONTROL_EVICT_RANGE = (5, 3600)
 CONTROL_PASSWORD = re.compile(r"[!-~]{8,32}")
 
+CASE_NAMES = {
+    "none": "No case",
+    "retroflag": "RetroFlag NESPi+, NESPi 4, SUPERPi, MEGAPi",
+    "retroflag-gpi": "RetroFlag GPi Case",
+    "geekworm-xc1": "Geekworm X-C1, NASPi",
+    "argon-one": "Argon ONE (button only)",
+    "pi5": "Raspberry Pi 5 fan header",
+    "fan": "Plain fan on a header pin",
+}
+
 
 @dataclasses.dataclass
 class Settings:
@@ -63,6 +73,9 @@ class Settings:
     fan_pin: str = ""
     pi_clock: str = "standard"
     pi_clock_risk: bool = False
+
+
+    case: str = "none"
     remote: bool = True
     password: str = ""
     hostname: str = "acorn"
@@ -110,6 +123,10 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
         argv += ["--pi-clock", s.pi_clock]
         if s.pi_clock_risk:
             argv += ["--pi-clock-risk-accepted"]
+
+
+    if s.case != "none":
+        argv += ["--case", s.case]
     argv += ["--remote", "on" if s.remote else "off"]
     if s.remote:
         if s.password and password_file is not None:
@@ -212,6 +229,10 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     elif s.pi_clock != "standard" and not s.pi_clock_risk:
         found["pi_clock"] = ("tick the box to accept the risk of a raised "
                              "Pi clock")
+
+
+    if s.case == "fan" and not pin:
+        found["fan"] = "a plain fan needs its GPIO pin"
     if s.remote:
         probe = make_card.parse_args([])
         probe.remote_password = s.password or None

@@ -40,6 +40,13 @@ HELP_TOPICS = (
                 "are present are listed. The others stay on the card and can "
                 "be chosen from the emulator's menu.",
             )),
+            HelpSection("Case", (
+                "Pick the case the Pi is in, if it has a power switch, a "
+                "reset button, an LED or a fan the emulator can use. The "
+                "RetroFlag cases need their safe-shutdown switch on. Pi "
+                "pins are fixed by the case; a plain fan uses the fan pin "
+                "below.",
+            )),
             HelpSection("Cooling fan", (
                 "Optional. Leave the pin blank unless a fan is wired to a "
                 "GPIO pin; the pins accepted are 4, 5, 6, 12 to 14, 16 to 27 "

@@ -9,6 +9,9 @@ from . import devices
 from .card import make_card
 from .settings import MACHINE_NAMES, PI_CLOCK_NAMES, STATUS_BAR_NAMES, Settings, problems
 
+
+from .settings import CASE_NAMES, MACHINE_NAMES, STATUS_BAR_NAMES, Settings, problems
+
 # Pages the user fills in, in order. The summary, the working page and the
 # done page follow them.
 SETUP = ("machine", "remote", "control", "pi_clock", "parts", "network", "contents", "card")
@@ -85,6 +88,8 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
     shown."""
     rows = [("Machine", MACHINE_NAMES.get(s.machine or "", s.machine or ""))]
     rows.append(("Status bar", STATUS_BAR_NAMES.get(s.status_bar, s.status_bar)))
+    if s.case != "none":
+        rows.append(("Case", CASE_NAMES.get(s.case, s.case)))
     if s.fan_pin.strip():
         rows.append(("Cooling fan", f"GPIO {s.fan_pin.strip()}"))
     if s.pi_clock != "standard":

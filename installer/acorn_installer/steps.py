@@ -25,6 +25,10 @@ from .settings import (CONTROL_EVICT_DEFAULT, CONTROL_EVICT_RANGE, MACHINE_NAMES
                        PI_CLOCK_NAMES, STATUS_BAR_NAMES, Settings,
                        pi_clock_text)  # noqa: E402
 
+
+from .settings import (CASE_NAMES, CONTROL_EVICT_DEFAULT, CONTROL_EVICT_RANGE, MACHINE_NAMES,
+                       STATUS_BAR_NAMES, Settings)  # noqa: E402
+
 NO_MACHINE = (
     "No machine has its ROMs. Put the ROM files in the roms folder of the "
     "repository, or choose another ROM folder on the ROMs and discs page."
@@ -151,7 +155,15 @@ class MachinePage(StepPage):
         self.status_row.connect("notify::selected", self.changed)
         screen.add(self.status_row)
         self.add(screen)
-        cooling = Adw.PreferencesGroup(title="Cooling")
+        cooling = Adw.PreferencesGroup(title="Case and cooling")
+        self.case_choices = list(CASE_NAMES)
+        self.case_row = Adw.ComboRow(
+            title="Case",
+            subtitle="Its power button, reset button and LED are used, and "
+                     "the Pi shuts down cleanly from its power switch.",
+            model=Gtk.StringList.new(list(CASE_NAMES.values())))
+        self.case_row.connect("notify::selected", self.changed)
+        cooling.add(self.case_row)
         self.fan_row = Adw.EntryRow(title="Fan GPIO pin, blank for none")
         self.fan_row.connect("changed", self.changed)
         cooling.add(self.fan_row)
@@ -166,6 +178,9 @@ class MachinePage(StepPage):
             self.status_row.set_selected(
                 self.status_choices.index(self.settings.status_bar))
         self.fan_row.set_text(self.settings.fan_pin)
+        if self.settings.case in self.case_choices:
+            self.case_row.set_selected(
+                self.case_choices.index(self.settings.case))
         self._loading = was
 
     def read_widgets(self) -> None:
@@ -175,6 +190,7 @@ class MachinePage(StepPage):
         self.settings.status_bar = self.status_choices[
             self.status_row.get_selected()]
         self.settings.fan_pin = self.fan_row.get_text().strip()
+        self.settings.case = self.case_choices[self.case_row.get_selected()]
 
 
 class RemotePage(StepPage):
