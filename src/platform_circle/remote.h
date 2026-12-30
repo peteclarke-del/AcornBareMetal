@@ -61,6 +61,10 @@ int bbc_remote_serving(void);
 /* The canvas has changed. */
 void bbc_remote_frame(void);
 
+/* Non-zero when the viewer has taken the last frame and could use another.
+ * Building the canvas while it is zero only burns the emulation core. */
+int bbc_remote_wants_frame(void);
+
 /* Events from the viewer, oldest first. A key event with keysym 0 and
  * down 0 means the viewer went away, so held keys should be released. */
 int bbc_remote_take_key(uint32_t *keysym, int *down);

@@ -3963,28 +3963,33 @@ static void canvas_overlays(void)
 static void remote_canvas(void)
 {
     int serving = bbc_remote_serving();
+    int want = serving && bbc_remote_wants_frame();
 
     if (s_report_open) {
-        if (serving && (s_report_dirty || !s_was_serving)) {
+        if (want && (s_report_dirty || !s_was_serving)) {
             bbc_canvas_panel(s_canvas, s_report_text, s_report_cell,
                              canvas_glyph, &s_canvas_font);
             bbc_remote_frame();
             s_report_dirty = 0;
         }
-        s_was_serving = serving;
+        if (!serving || want) {
+            s_was_serving = serving;
+        }
         return;
     }
     if (s_overlay_open) {
-        if (serving && (s_overlay_remote_dirty || !s_was_serving)) {
+        if (want && (s_overlay_remote_dirty || !s_was_serving)) {
             bbc_canvas_panel(s_canvas, s_overlay_text, s_overlay_cell,
                              canvas_glyph, &s_canvas_font);
             bbc_remote_frame();
             s_overlay_remote_dirty = 0;
         }
-        s_was_serving = serving;
+        if (!serving || want) {
+            s_was_serving = serving;
+        }
         return;
     }
-    if (serving && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
+    if (want && (!s_menu_open || s_menu_dirty || !s_was_serving)) {
         bbc_canvas_frame(s_canvas, &s_frame);
         if (!s_menu_open && s_machine != nullptr && s_bar_shown) {
             canvas_statusbar();
@@ -3998,7 +4003,9 @@ static void remote_canvas(void)
         }
         bbc_remote_frame();
     }
-    s_was_serving = serving;
+    if (!serving || want) {
+        s_was_serving = serving;
+    }
 }
 
 static void menu_key(int key);

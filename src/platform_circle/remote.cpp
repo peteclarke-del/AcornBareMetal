@@ -83,6 +83,7 @@ static bbc_net_state_t s_fail = BBC_NET_STARTING; /* why there is no network */
 static int s_on;
 static int s_serving;
 static unsigned s_frame_seq;
+static volatile int s_want;
 static const uint8_t *s_canvas;
 static const uint32_t *s_palette;
 static char s_password[RFB_PASSWORD_MAX + 1];
@@ -392,6 +393,7 @@ private:
             rfb_server_connect(rfb);
         }
         s_serving = 1;
+        s_want = 1;
         while (s_on) {
             const uint8_t *data;
             size_t pending;
@@ -468,8 +470,11 @@ private:
                 break;
             } else if (rfb_server_ready(rfb) && s_canvas != nullptr &&
                        (n > 0 || seen != s_frame_seq)) {
+                s_want = seen == s_frame_seq;
                 seen = s_frame_seq;
                 start_job(rfb);
+            } else if (rfb_server_ready(rfb)) {
+                s_want = 1;
             }
         }
         while (job_busy()) {
@@ -782,7 +787,13 @@ int bbc_remote_serving(void)
 
 void bbc_remote_frame(void)
 {
+    s_want = 0;
     s_frame_seq++;
+}
+
+int bbc_remote_wants_frame(void)
+{
+    return s_want;
 }
 
 int bbc_remote_take_key(uint32_t *keysym, int *down)

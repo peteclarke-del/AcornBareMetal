@@ -1836,9 +1836,11 @@ three paper colours for the menu, which the remote viewer sees too.
 
 On the Pi (`src/platform_circle/remote.cpp`) Circle's network stack runs as a
 cooperative task on core 0, which the emulation loop yields to once a field.
-The loop draws the canvas and bumps a frame counter; the network task copies
-the canvas and hands it to core 3, which encodes the update while core 0
-emulates the next field. If core 3 is still busy the update waits and the
+The loop draws the canvas only when the viewer has taken the last frame and
+has asked for another (`bbc_remote_wants_frame`), so a viewer that is slow or
+has nothing outstanding costs the emulation core no canvas work. The loop bumps
+a frame counter; the network task copies the canvas and hands it to core 3,
+which encodes the update while core 0 emulates the next field. If core 3 is still busy the update waits and the
 next one carries the later frame, so a slow viewer drops frames rather than
 slowing the machine. Received keys go through a ring that the loop drains
 once a field, at most one key change every other field so the MOS keyboard
