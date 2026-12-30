@@ -86,6 +86,56 @@ int bbc_case_preset_fan_pin(bbc_case_preset_t p);
 /* power_mode with `auto` resolved: latching for RetroFlag, else momentary. */
 bbc_case_power_mode_t bbc_case_power_mode(const bbc_case_settings_t *s);
 
+/* Timings, in milliseconds. The platform debounces the raw levels first. */
+#define BBC_CASE_SETTLE_MS 50u        /* a latching switch is read after this */
+#define BBC_CASE_POWER_HOLD_MS 500u   /* a button held this long shuts down */
+#define BBC_CASE_RESET_LONG_MS 1000u  /* reset held this long is a power-on reset */
+#define BBC_CASE_LED_HALF_MS 125u     /* 4 Hz flash */
+
+/* Raw input levels, one bit per input. */
+#define BBC_CASE_IN_POWER 1u
+#define BBC_CASE_IN_RESET 2u
+
+typedef enum
+{
+    BBC_CASE_ACT_NONE,
+    BBC_CASE_ACT_BREAK_DOWN,    /* press the BREAK key */
+    BBC_CASE_ACT_BREAK_UP,      /* release it */
+    BBC_CASE_ACT_POWER_ON_RESET, /* release BREAK and reset as at power-on */
+    BBC_CASE_ACT_SHUTDOWN       /* flush, unmount, drop the power latch */
+} bbc_case_action_t;
+
+typedef struct
+{
+    int started;
+    unsigned start_ms;
+    int power_known; /* the latching rest level has been read */
+    int power_rest;  /* the level that means run */
+    int power_down;
+    unsigned power_since;
+    int reset_down;
+    unsigned reset_since;
+    int break_held;
+    int reset_fired;
+    int done; /* a shutdown has been signalled: nothing more happens */
+} bbc_case_state_t;
+
+void bbc_case_init(bbc_case_state_t *st);
+
+/* One step with the debounced raw levels and the time. Returns the action
+ * to take, at most one per call; call again on the next tick. A latching
+ * switch is read once after BBC_CASE_SETTLE_MS, and that level means run: a
+ * later change shuts down. A button shuts down when held for
+ * BBC_CASE_POWER_HOLD_MS. A short reset press is BREAK, held for
+ * BBC_CASE_RESET_LONG_MS it is a power-on reset; each can be set to none. */
+bbc_case_action_t bbc_case_step(bbc_case_state_t *st,
+                                const bbc_case_settings_t *s, unsigned now_ms,
+                                unsigned levels);
+
+/* The LED: on while running, flashing while the card is busy, off once a
+ * shutdown has been signalled. */
+int bbc_case_led(const bbc_case_state_t *st, unsigned now_ms, int card_busy);
+
 #ifdef __cplusplus
 }
 #endif

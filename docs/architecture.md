@@ -2018,6 +2018,16 @@ order. A preset also supplies the fan pin unless `fan_pin` is given. The
 writer emits `case` and only the keys that differ from the preset, so a
 file round-trips. The menu's `bbc_config_case_select` drops the user's keys.
 
+`bbc_case_step` is the decision logic: it takes debounced raw input levels and
+a millisecond time and returns at most one action. A short reset press is
+BREAK down and up, a press held for 1 s is a power-on reset (BREAK is
+released first). A momentary power button held for 500 ms is a shutdown. A
+latching switch is read once, 50 ms after start: that level means run, and a
+later change is the shutdown. After a shutdown action nothing more is
+returned. `bbc_case_led` gives the LED level: on while running, a 4 Hz flash
+while the card is busy, off after a shutdown. The module has no clock and no
+Circle types.
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest

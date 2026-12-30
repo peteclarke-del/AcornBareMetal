@@ -81,12 +81,150 @@ static void test_others(void)
     CHECK(s.preset == BBC_CASE_NONE);
 }
 
+/* Run the steps at 5 ms from t0 for ms, returning the first action seen. */
+static bbc_case_action_t run(bbc_case_state_t *st, const bbc_case_settings_t *s,
+                             unsigned *now, unsigned ms, unsigned levels)
+{
+    bbc_case_action_t first = BBC_CASE_ACT_NONE;
+
+    for (unsigned end = *now + ms; *now < end; *now += 5) {
+        bbc_case_action_t a = bbc_case_step(st, s, *now, levels);
+
+        if (a != BBC_CASE_ACT_NONE && first == BBC_CASE_ACT_NONE) {
+            first = a;
+        }
+    }
+    return first;
+}
+
+static void test_reset(void)
+{
+    bbc_case_settings_t s;
+    bbc_case_state_t st;
+    unsigned t = 1000;
+
+    bbc_case_preset_fill(BBC_CASE_RETROFLAG, &s); /* reset pin 2, active low */
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 100, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    /* A short press: BREAK down on press, up on release. */
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_POWER) == BBC_CASE_ACT_BREAK_DOWN);
+    CHECK(run(&st, &s, &t, 300, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_BREAK_UP);
+    /* Held: BREAK down, then a power-on reset once, nothing on release. */
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_POWER) == BBC_CASE_ACT_BREAK_DOWN);
+    CHECK(run(&st, &s, &t, 1100, BBC_CASE_IN_POWER) == BBC_CASE_ACT_POWER_ON_RESET);
+    CHECK(run(&st, &s, &t, 3000, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 50, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+
+    /* Short press set to none; long press still resets. */
+    s.reset_short = BBC_CASE_SHORT_NONE;
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 300, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 1100, BBC_CASE_IN_POWER) == BBC_CASE_ACT_POWER_ON_RESET);
+
+    /* Long press set to none: BREAK stays down until release. */
+    s.reset_short = BBC_CASE_SHORT_BREAK;
+    s.reset_long = BBC_CASE_LONG_NONE;
+    bbc_case_init(&st);
+    run(&st, &s, &t, 20, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER);
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_POWER) == BBC_CASE_ACT_BREAK_DOWN);
+    CHECK(run(&st, &s, &t, 2500, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 5, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_BREAK_UP);
+
+    /* No reset pin: nothing. */
+    bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 3000, 0) == BBC_CASE_ACT_NONE);
+}
+
+static void test_power_latching(void)
+{
+    bbc_case_settings_t s;
+    bbc_case_state_t st;
+    unsigned t = 0;
+
+    bbc_case_preset_fill(BBC_CASE_RETROFLAG, &s);
+    /* Switch on (high) at boot: no action until it changes. */
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 5000, BBC_CASE_IN_POWER | BBC_CASE_IN_RESET) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 20, BBC_CASE_IN_RESET) == BBC_CASE_ACT_SHUTDOWN);
+    CHECK(run(&st, &s, &t, 1000, 0) == BBC_CASE_ACT_NONE); /* once only */
+    CHECK(!bbc_case_led(&st, t, 0));
+
+    /* A switch already in the other position at boot is its rest level. */
+    bbc_case_init(&st);
+    t = 0;
+    CHECK(run(&st, &s, &t, 5000, BBC_CASE_IN_RESET) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 20, BBC_CASE_IN_RESET | BBC_CASE_IN_POWER) == BBC_CASE_ACT_SHUTDOWN);
+
+    /* A change inside the settle time is not seen. */
+    bbc_case_init(&st);
+    t = 0;
+    /* The level moves from low to high inside the settle time: rest is high. */
+    CHECK(run(&st, &s, &t, 30, BBC_CASE_IN_RESET) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 1000, BBC_CASE_IN_POWER | BBC_CASE_IN_RESET) == BBC_CASE_ACT_NONE);
+}
+
+static void test_power_momentary(void)
+{
+    bbc_case_settings_t s;
+    bbc_case_state_t st;
+    unsigned t = 0;
+
+    bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s); /* pin 4, active high */
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 2000, 0) == BBC_CASE_ACT_NONE);
+    /* A glitch and a short pulse do nothing. */
+    CHECK(run(&st, &s, &t, 200, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 1000, 0) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 495, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 100, 0) == BBC_CASE_ACT_NONE);
+    /* Held long enough. */
+    CHECK(run(&st, &s, &t, 700, BBC_CASE_IN_POWER) == BBC_CASE_ACT_SHUTDOWN);
+    CHECK(run(&st, &s, &t, 1000, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+
+    /* Active low button. */
+    s.power.active_high = 0;
+    bbc_case_init(&st);
+    t = 0;
+    CHECK(run(&st, &s, &t, 1000, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 700, 0) == BBC_CASE_ACT_SHUTDOWN);
+
+    /* No power pin: never. */
+    s.power.pin = BBC_CASE_NO_PIN;
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 3000, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+}
+
+static void test_led(void)
+{
+    bbc_case_state_t st;
+    int on = 0, off = 0;
+
+    bbc_case_init(&st);
+    CHECK(bbc_case_led(&st, 0, 0) && bbc_case_led(&st, 130, 0));
+    for (unsigned t = 0; t < 1000; t += 5) {
+        if (bbc_case_led(&st, t, 1)) {
+            on++;
+        } else {
+            off++;
+        }
+    }
+    CHECK(on == off);
+}
+
 int main(void)
 {
     test_names();
     test_none();
     test_retroflag();
     test_others();
+    test_reset();
+    test_power_latching();
+    test_power_momentary();
+    test_led();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

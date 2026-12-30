@@ -126,3 +126,128 @@ bbc_case_power_mode_t bbc_case_power_mode(const bbc_case_settings_t *s)
                ? BBC_CASE_POWER_LATCHING
                : BBC_CASE_POWER_MOMENTARY;
 }
+
+void bbc_case_init(bbc_case_state_t *st)
+{
+    memset(st, 0, sizeof(*st));
+}
+
+static int asserted(const bbc_case_pin_t *pin, unsigned levels, unsigned bit)
+{
+    return ((levels & bit) != 0u) == (pin->active_high != 0);
+}
+
+static bbc_case_action_t step_reset(bbc_case_state_t *st,
+                                    const bbc_case_settings_t *s,
+                                    unsigned now_ms, unsigned levels)
+{
+    int down = asserted(&s->reset, levels, BBC_CASE_IN_RESET);
+
+    if (down && !st->reset_down)
+    {
+        st->reset_down = 1;
+        st->reset_since = now_ms;
+        st->reset_fired = 0;
+        if (s->reset_short == BBC_CASE_SHORT_BREAK)
+        {
+            st->break_held = 1;
+            return BBC_CASE_ACT_BREAK_DOWN;
+        }
+    }
+    else if (down)
+    {
+        if (!st->reset_fired && s->reset_long == BBC_CASE_LONG_RESET &&
+            now_ms - st->reset_since >= BBC_CASE_RESET_LONG_MS)
+        {
+            st->reset_fired = 1;
+            st->break_held = 0;
+            return BBC_CASE_ACT_POWER_ON_RESET;
+        }
+    }
+    else if (st->reset_down)
+    {
+        st->reset_down = 0;
+        if (st->break_held)
+        {
+            st->break_held = 0;
+            return BBC_CASE_ACT_BREAK_UP;
+        }
+    }
+    return BBC_CASE_ACT_NONE;
+}
+
+static bbc_case_action_t step_power(bbc_case_state_t *st,
+                                    const bbc_case_settings_t *s,
+                                    unsigned now_ms, unsigned levels)
+{
+    int level = (levels & BBC_CASE_IN_POWER) != 0u;
+
+    if (bbc_case_power_mode(s) == BBC_CASE_POWER_LATCHING)
+    {
+        if (now_ms - st->start_ms < BBC_CASE_SETTLE_MS)
+        {
+            return BBC_CASE_ACT_NONE;
+        }
+        if (!st->power_known)
+        {
+            st->power_known = 1;
+            st->power_rest = level;
+            return BBC_CASE_ACT_NONE;
+        }
+        return level != st->power_rest ? BBC_CASE_ACT_SHUTDOWN
+                                       : BBC_CASE_ACT_NONE;
+    }
+    if (!asserted(&s->power, levels, BBC_CASE_IN_POWER))
+    {
+        st->power_down = 0;
+        return BBC_CASE_ACT_NONE;
+    }
+    if (!st->power_down)
+    {
+        st->power_down = 1;
+        st->power_since = now_ms;
+    }
+    return now_ms - st->power_since >= BBC_CASE_POWER_HOLD_MS
+               ? BBC_CASE_ACT_SHUTDOWN
+               : BBC_CASE_ACT_NONE;
+}
+
+bbc_case_action_t bbc_case_step(bbc_case_state_t *st,
+                                const bbc_case_settings_t *s, unsigned now_ms,
+                                unsigned levels)
+{
+    bbc_case_action_t act;
+
+    if (!st->started)
+    {
+        st->started = 1;
+        st->start_ms = now_ms;
+    }
+    if (st->done)
+    {
+        return BBC_CASE_ACT_NONE;
+    }
+    if (s->power.pin != BBC_CASE_NO_PIN)
+    {
+        act = step_power(st, s, now_ms, levels);
+        if (act == BBC_CASE_ACT_SHUTDOWN)
+        {
+            st->done = 1;
+            return act;
+        }
+    }
+    if (s->reset.pin != BBC_CASE_NO_PIN)
+    {
+        return step_reset(st, s, now_ms, levels);
+    }
+    return BBC_CASE_ACT_NONE;
+}
+
+int bbc_case_led(const bbc_case_state_t *st, unsigned now_ms, int card_busy)
+{
+    if (st->done)
+    {
+        return 0;
+    }
+    return card_busy ? (now_ms / BBC_CASE_LED_HALF_MS) % 2u == 0u : 1;
+}
