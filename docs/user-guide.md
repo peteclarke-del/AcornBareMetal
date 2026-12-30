@@ -1035,8 +1035,8 @@ added to the name; the real card's battery is unconfirmed.
   coming up, and the like. Each belongs to a kind, and the Notices page under
   Display and remote sets each kind to Show (the line goes to ACORN.LOG and the log column on the display),
   Log (ACORN.LOG only) or Quiet (neither), as `notice.<kind> = show`, `log` or `quiet` in
-  `config/acorn.ini`. Viewer, control, disc and network notices show by
-  default; card, menu, timing, keyboard and machine notices are logged only.
+  `config/acorn.ini`. Viewer, disc and network notices show by
+  default; control notices are logged only; card, menu, timing, keyboard and machine notices are logged only.
   Errors are always shown. The serial console still prints every line.
 - The log column is the left margin of the HDMI screen beside the picture.
   While the machine runs it lists the newest notices, wrapped to the margin,
@@ -1271,8 +1271,9 @@ ROMs and options. Switches take `on` or `off`.
 | `control_evict_seconds` | 5 to 3600 | 30 | How long a connection must be quiet before a new client may make it leave when all four slots are held. Read at start-up. |
 
 Notice kinds are `viewer`, `control`, `disc`, `card`, `network`, `menu`,
-`timing`, `input`, `machine` and `error`. Viewer, control, disc and network
-notices show by default; the rest are logged only. Errors always show.
+`timing`, `input`, `machine` and `error`. Viewer, disc and network
+notices show by default; the rest, control included, are logged only. Errors
+always show, a failed control login among them.
 
 ### Keys in a machine section
 

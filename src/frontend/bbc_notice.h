@@ -37,7 +37,7 @@ typedef struct
     uint8_t level[BBC_NOTICE_KINDS];
 } bbc_notice_levels_t;
 
-/* Viewer, control, disc and network notices show; the rest go to the log
+/* Viewer, disc and network notices show; the rest go to the log
  * only. */
 void bbc_notice_defaults(bbc_notice_levels_t *levels);
 

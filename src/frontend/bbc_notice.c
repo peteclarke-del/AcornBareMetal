@@ -16,7 +16,6 @@ void bbc_notice_defaults(bbc_notice_levels_t *levels)
         levels->level[k] = BBC_NOTICE_LOG;
     }
     levels->level[BBC_NOTICE_VIEWER] = BBC_NOTICE_SHOW;
-    levels->level[BBC_NOTICE_CONTROL] = BBC_NOTICE_SHOW;
     levels->level[BBC_NOTICE_DISC] = BBC_NOTICE_SHOW;
     levels->level[BBC_NOTICE_NETWORK] = BBC_NOTICE_SHOW;
     levels->level[BBC_NOTICE_ERROR] = BBC_NOTICE_SHOW;

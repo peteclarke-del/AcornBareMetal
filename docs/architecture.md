@@ -1720,7 +1720,7 @@ doing has a kind (`src/frontend/bbc_notice.c`): `viewer`, `control`, `disc`,
 `card`, `network`, `menu`, `timing`, `input`, `machine` and `error`. Each
 kind has a level in `config/acorn.ini` as `notice.<kind> = show`, `log` or
 `quiet`. Show and log both write the line to ACORN.LOG and the on-screen log; quiet
-does neither. The defaults show `viewer`, `control`, `disc` and `network` and
+does neither. The defaults show `viewer`, `disc` and `network` and
 log the rest. `error` is always shown and the parser refuses any other level
 for it. Only the levels that differ from the default are written. Nothing is
 drawn over the picture or on the status bar. `bbc_layout_make()`

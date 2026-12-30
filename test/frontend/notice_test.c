@@ -20,7 +20,7 @@ static void test_levels(void)
 
     bbc_notice_defaults(&l);
     CHECK(bbc_notice_level(&l, BBC_NOTICE_VIEWER) == BBC_NOTICE_SHOW);
-    CHECK(bbc_notice_level(&l, BBC_NOTICE_CONTROL) == BBC_NOTICE_SHOW);
+    CHECK(bbc_notice_level(&l, BBC_NOTICE_CONTROL) == BBC_NOTICE_LOG);
     CHECK(bbc_notice_level(&l, BBC_NOTICE_DISC) == BBC_NOTICE_SHOW);
     CHECK(bbc_notice_level(&l, BBC_NOTICE_NETWORK) == BBC_NOTICE_SHOW);
     CHECK(bbc_notice_level(&l, BBC_NOTICE_CARD) == BBC_NOTICE_LOG);
