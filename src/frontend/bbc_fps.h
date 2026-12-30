@@ -28,6 +28,9 @@ typedef struct
     /* The last reading, such as "SPD 100%  50.0 fps"; empty until the
      * first second is over. */
     char text[BBC_FPS_TEXT_MAX];
+    /* An optional second line under the reading, set by the caller each
+     * time a reading closes; empty for a single line. */
+    char text2[BBC_FPS_TEXT_MAX];
     int red;
 } bbc_fps_t;
 
@@ -43,6 +46,10 @@ void bbc_fps_reset(bbc_fps_t *fps);
  * the speed as a percentage of the real machine and the frames presented. */
 int bbc_fps_field(bbc_fps_t *fps, uint64_t now_us, int ran, int presented,
                   int late);
+
+/* The lines and the widest line, in characters, that the panel will show. */
+unsigned bbc_fps_lines(const bbc_fps_t *fps);
+unsigned bbc_fps_chars(const bbc_fps_t *fps);
 
 /* Whether pixel (x, y) of the cell for character c is ink. */
 typedef int (*bbc_fps_glyph_fn)(void *context, char c, unsigned x,

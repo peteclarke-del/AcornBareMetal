@@ -19,6 +19,7 @@ extern "C" {
 #include "bbc_guard.h"
 #include "bbc_speed.h"
 #include "bbc_fps.h"
+#include "bbc_hudclk.h"
 #include "bbc_layout.h"
 #include "bbc_logpane.h"
 #include "bbc_notice.h"
@@ -3792,6 +3793,27 @@ static void canvas_statusbar(void)
 }
 
 /* Keep the canvas current while a viewer is connected. */
+/* The counter's second line: the emulated clock in force and the ARM clock.
+ * Set after each field so a change shows in the next reading. */
+static void hud_clock(void)
+{
+    bbc_hudclk_in_t in;
+    unsigned celsius;
+    unsigned ratio = s_machine != nullptr ? acorn_machine_overclock(s_machine) : 1u;
+    char line[BBC_FPS_TEXT_MAX];
+
+    if (s_fps.text[0] == '\0') {
+        s_fps.text2[0] = '\0';
+        return;
+    }
+    bbc_circle_cpu_status(&in.host_mhz, &celsius);
+    in.emulated_khz = 2000u * (ratio > 1u ? ratio : 1u);
+    bbc_hudclk_format(line, sizeof(line), &in);
+    if (strcmp(line, s_fps.text2) != 0) {
+        memcpy(s_fps.text2, line, sizeof(line));
+    }
+}
+
 /* The counter on the remote canvas, placed by the same layout as the
  * screen's. The picture area has no margin, so it falls back onto the
  * picture's top right. */
@@ -3811,10 +3833,14 @@ static void canvas_overlays(void)
     bbc_layout_make(BBC_CANVAS_WIDTH, BBC_CANVAS_PICTURE_HEIGHT, &plan,
                     nullptr,
                     s_config.show_fps
-                        ? ((unsigned)strlen(s_fps.text) *
+                        ? (bbc_fps_chars(&s_fps) *
                                BBC_CANVAS_GLYPH_WIDTH + 4u) + 4u
                         : 0u,
-                    s_config.show_fps ? slot : 0u, &lay);
+                    s_config.show_fps
+                        ? slot + (bbc_fps_lines(&s_fps) > 1u
+                                      ? BBC_CANVAS_GLYPH_HEIGHT : 0u)
+                        : 0u,
+                    &lay);
     if (s_config.show_fps && lay.counter.h != 0u) {
         bbc_fps_draw(&surface, &style, &s_fps, lay.counter.x + lay.counter.w,
                      lay.counter.y);
@@ -4585,8 +4611,9 @@ public:
 
         /* Slots are the drawn panel plus the margin the drawing leaves. */
         if (fps != nullptr) {
-            bbc_layout_counter_slot((unsigned)strlen(fps->text), style.cell_w,
-                                    style.cell_h, sc, &counter_w, &counter_h);
+            bbc_layout_counter_slot(bbc_fps_chars(fps), style.cell_w,
+                                    style.cell_h * (bbc_fps_lines(fps) > 1u ? 2u : 1u),
+                                    sc, &counter_w, &counter_h);
         }
         bbc_layout_make(width, height, &plan, bar != nullptr ? &bl : nullptr,
                         counter_w, counter_h, &lay);
@@ -5675,6 +5702,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             (void)bbc_fps_field(&s_fps, now, machine_ran, presented,
                                 resynced || !presented ||
                                     now - next > FIELD_LATE_US);
+            hud_clock();
         }
         /* Counted with the bar off too: the control port reports it. */
         if (s_menu_open) {

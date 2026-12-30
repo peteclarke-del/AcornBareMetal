@@ -178,6 +178,7 @@ OBJS := \\
 	src/frontend/bbc_keysym.o \\
 	src/frontend/bbc_canvas.o \\
 	src/frontend/bbc_fps.o \\
+	src/frontend/bbc_hudclk.o \\
 	src/frontend/bbc_scale.o \\
 	src/frontend/bbc_present.o \\
 	src/frontend/bbc_notice.o \\

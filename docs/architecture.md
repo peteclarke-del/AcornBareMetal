@@ -1771,6 +1771,16 @@ any of these holds:
   resync, counted in the statistics line);
 - it was not presented.
 
+Under the reading a second line gives the clocks, from `bbc_hudclk_format`:
+the emulated 6502 clock (2 MHz times the overclock ratio in force, which is
+the governor's ratio under Max and the guard's step-down when it has acted)
+and the ARM clock from `bbc_circle_cpu_status`, as `2.00 MHz  Pi 1400`, or
+the first part alone when the ARM clock is unreadable. `hud_clock` in live.cpp
+refreshes `bbc_fps_t.text2` after each field; `bbc_fps_lines` and
+`bbc_fps_chars` size the panel and the layout slot (two cells high, the width
+of the longer line), so the margin slot grows and the picture is not touched.
+Electron turbo boards are not folded into the figure.
+
 The counter (`src/frontend/bbc_fps.c`) is plain C, tested on the host: it
 turns each field's presented and late flags into a reading, and draws it with
 the menu's font into a surface of 1, 2 or 4 bytes per pixel, the 16 or 32 bit

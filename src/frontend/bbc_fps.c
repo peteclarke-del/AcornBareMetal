@@ -130,16 +130,34 @@ static void put(uint8_t *dst, unsigned bytes, uint32_t value)
     }
 }
 
+unsigned bbc_fps_chars(const bbc_fps_t *fps)
+{
+    unsigned a = (unsigned)strlen(fps->text);
+    unsigned b = (unsigned)strlen(fps->text2);
+
+    return a > b ? a : b;
+}
+
+unsigned bbc_fps_lines(const bbc_fps_t *fps)
+{
+    if (fps->text[0] == '\0')
+    {
+        return 0u;
+    }
+    return fps->text2[0] != '\0' ? 2u : 1u;
+}
+
 int bbc_fps_panel(const bbc_fps_surface_t *surface,
                   const bbc_fps_style_t *style, const bbc_fps_t *fps,
                   unsigned right, unsigned top, bbc_fps_rect_t *rect)
 {
-    unsigned len = (unsigned)strlen(fps->text);
+    unsigned len = bbc_fps_chars(fps);
+    unsigned lines = bbc_fps_lines(fps);
     unsigned scale = style->scale != 0u ? style->scale : 1u;
     unsigned panel_w = (len * style->cell_w + 2u * PAD) * scale;
-    unsigned panel_h = (style->cell_h + 2u * PAD) * scale;
+    unsigned panel_h = (lines * style->cell_h + 2u * PAD) * scale;
 
-    if (len == 0u || style->glyph == NULL ||
+    if (lines == 0u || style->glyph == NULL ||
         (surface->bytes != 1u && surface->bytes != 2u &&
          surface->bytes != 4u))
     {
@@ -163,7 +181,6 @@ void bbc_fps_draw(const bbc_fps_surface_t *surface,
                   unsigned right, unsigned top)
 {
     static uint8_t line[MAX_PANEL_W * 4u];
-    unsigned len = (unsigned)strlen(fps->text);
     unsigned scale = style->scale != 0u ? style->scale : 1u;
     bbc_fps_rect_t rect;
     unsigned panel_w;
@@ -186,13 +203,16 @@ void bbc_fps_draw(const bbc_fps_surface_t *surface,
         {
             uint32_t value = style->paper;
 
-            if (px >= PAD && py >= PAD && py < PAD + style->cell_h &&
-                px < PAD + len * style->cell_w)
+            if (px >= PAD && py >= PAD)
             {
+                unsigned row = (py - PAD) / style->cell_h;
                 unsigned col = (px - PAD) / style->cell_w;
+                const char *text = row == 0u ? fps->text : fps->text2;
 
-                if (style->glyph(style->context, fps->text[col],
-                                 (px - PAD) % style->cell_w, py - PAD))
+                if (row < 2u && col < strlen(text) &&
+                    style->glyph(style->context, text[col],
+                                 (px - PAD) % style->cell_w,
+                                 (py - PAD) % style->cell_h))
                 {
                     value = ink;
                 }

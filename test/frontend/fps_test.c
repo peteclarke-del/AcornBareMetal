@@ -80,7 +80,7 @@ static void test_rate(void)
 #define CELL_W 8
 #define CELL_H 16
 
-static char seen[32];
+static char seen[48];
 static unsigned seen_n;
 
 /* Every pixel is ink except the cell's first column. */
@@ -179,9 +179,41 @@ static void test_draw(unsigned bytes, unsigned scale)
     }
 }
 
+static void test_two_lines(void)
+{
+    enum { W = 640, H = 512 };
+    static uint8_t px[W * H];
+    bbc_fps_surface_t s = {px, W, 1, W, H};
+    bbc_fps_style_t st = {INK, LATE, PAPER, CELL_W, CELL_H, 1, glyph, NULL};
+    bbc_fps_t fps;
+    bbc_fps_rect_t r;
+    uint64_t t = 0;
+
+    bbc_fps_reset(&fps);
+    CHECK(bbc_fps_lines(&fps) == 0 && bbc_fps_chars(&fps) == 0);
+    (void)bbc_fps_field(&fps, t, 1, 1, 0);
+    run(&fps, &t, 50, 1, 0);
+    CHECK(bbc_fps_lines(&fps) == 1 && bbc_fps_chars(&fps) == 18);
+    CHECK(bbc_fps_panel(&s, &st, &fps, W, 0, &r) && r.h == CELL_H + 4);
+    strcpy(fps.text2, "2.00 MHz  Pi 1400");
+    CHECK(bbc_fps_lines(&fps) == 2 && bbc_fps_chars(&fps) == 18);
+    CHECK(bbc_fps_panel(&s, &st, &fps, W, 0, &r) && r.h == 2 * CELL_H + 4);
+    seen_n = 0;
+    memset(seen, 0, sizeof(seen));
+    bbc_fps_draw(&s, &st, &fps, W, 0);
+    CHECK(strcmp(seen, "SPD 100%  50.0 fps2.00 MHz  Pi 1400") == 0);
+    /* A line longer than the first widens the panel. */
+    strcpy(fps.text2, "16.00 MHz  Pi 2400 x");
+    CHECK(bbc_fps_chars(&fps) == 20);
+    /* A reset drops both lines. */
+    bbc_fps_reset(&fps);
+    CHECK(bbc_fps_lines(&fps) == 0 && fps.text2[0] == '\0');
+}
+
 int main(void)
 {
     test_rate();
+    test_two_lines();
     for (unsigned bytes = 1; bytes <= 4; bytes *= 2) {
         test_draw(bytes, 1);
         test_draw(bytes, 2);

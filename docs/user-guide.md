@@ -1035,7 +1035,11 @@ added to the name; the real card's battery is unconfirmed.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the machine's speed and the frames presented in the
   last second at the top right of the screen, as `SPD 100%  50.0 fps`, on HDMI and on the remote
-  display. It turns red for a second in which a field was late. It is drawn
+  display. A second line gives the emulated CPU clock in force and the Pi's
+  own clock, as `2.00 MHz  Pi 1400`; the emulated clock follows the overclock
+  (2x, 4x, a governor's choice under Max) and is the CPU's tick rate, so the
+  Electron's rate in RAM-contended modes is lower in effect. The Pi part is
+  left out when the board cannot report its clock. It turns red for a second in which a field was late. It is drawn
   over the output after the machine has run, so the emulated machine and the
   scenarios never see it.
 - The Pi can run headless as a remote machine: a VNC server over Ethernet
