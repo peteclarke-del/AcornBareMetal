@@ -328,7 +328,7 @@ warm-up and then 100 fields counted:
 | `control-idle` | Model B at the BASIC prompt with the control port on and no client connected |
 | `control-client` | the same with a client logged in and idle |
 | `control-churn` | the same with a client connecting, logging in, pinging and leaving five times a second |
-| `vnc-attached` | Model B at the BASIC prompt with a VNC viewer attached and receiving the picture |
+| `vnc-attached` | Model B at the BASIC prompt with a VNC viewer attached and receiving the picture. The profile shows the tile compare (`memcmp`) on core 0, so QEMU encodes the update there; a Pi hands that to core 3 and keeps only the canvas copies |
 | `control-devtrace` | the same idle prompt with a client logged in and `trace dev all on` |
 | `electron-control-client` | an Electron at the BASIC prompt with a client logged in and idle |
 | `control-armed` | the same with a client logged in and a breakpoint and a watchpoint armed, so the checked run loop runs |
@@ -417,7 +417,7 @@ spread, so those get 6k):
 | `control-idle` | `mode7-idle` | 0.2k | 6k |
 | `control-client` | `mode7-idle` | 5k to 11k | 20k |
 | `control-churn` | `mode7-idle` | 70k | 120k |
-| `vnc-attached` | `mode7-idle` | 3.36M | 6.0M |
+| `vnc-attached` | `mode7-idle` | 1.81M | 3.4M |
 | `control-devtrace` | `control-client` | 0.5k | 6k |
 | `electron-control-client` | `electron-idle` | 6.7k | 14k |
 | `control-armed` | `mode7-idle` | 2.70M | 4.8M |

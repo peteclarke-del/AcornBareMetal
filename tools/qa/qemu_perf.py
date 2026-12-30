@@ -235,7 +235,7 @@ PAIR_ALLOWANCE = {
     # A client connecting, pinging and leaving five times a second; a VNC
     # viewer attached and receiving the picture.
     "control-churn": ("mode7-idle", 120_000),
-    "vnc-attached": ("mode7-idle", 6_000_000),
+    "vnc-attached": ("mode7-idle", 3_400_000),
     # A breakpoint and a watchpoint armed: the checked run loop.
     "control-armed": ("mode7-idle", 4_800_000),
     # An Electron with a client logged in and idle.
