@@ -161,7 +161,9 @@ board with no entry for a step uses its highest one.
 | Pi 400 | 1900 MHz, `over_voltage_delta=25000` | 2000 MHz, `over_voltage_delta=50000` | 2100 MHz, `over_voltage_delta=75000` |
 | Pi 5, Pi 500 | 2600 MHz, `over_voltage_delta=30000` | 2800 MHz, `over_voltage_delta=50000` | as medium |
 
-The Zero 2 W has no step and always runs at stock. The Pi 3B+ steps also apply
+The Pi 3B+ and Pi 4B steps were each run for fifteen minutes under load on
+2026-12-30 with no throttling ([board capabilities](boards.md)); the Pi 400 and
+Pi 5 steps are untested. The Zero 2 W has no step and always runs at stock. The Pi 3B+ steps also apply
 to a Pi 3A+, which shares its section. No step sets `force_turbo` or changes the firmware's temperature limit. Mild
 needs a heatsink and some airflow. Medium needs a fan. High needs a fan with
 real airflow and a 5 V 3 A supply (the official 27 W supply on a Pi 5). A step

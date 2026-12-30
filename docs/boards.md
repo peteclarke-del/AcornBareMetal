@@ -1,0 +1,101 @@
+# Board capabilities
+
+What each Raspberry Pi board has been measured to do, at its standard clock and
+at each [Pi clock](user-guide.md#pi-clock) step. The limits the emulator
+enforces ([Display options and boards](user-guide.md#display-options-and-boards))
+come from these figures. A row with no figure has not been measured.
+
+A field is 20 ms. "Busiest" is the longest time the emulator took to produce
+one field; the limit for offering an option is 17 ms (85%). A resync is the
+loop giving up catching up, which shows as a dropped picture; an underrun is a
+gap in the sound.
+
+## Boards measured
+
+| Board | Case and cooling | Standard clock | Display | Measured |
+| --- | --- | --- | --- | --- |
+| Pi 3B+ | RetroFlag MEGAPi, heatsink | 1400 MHz | 1280x720, 50 Hz | 2026-12-29, 2026-12-30 |
+| Pi 4B | Geekworm NASPi V2.0, fan on GPIO 18 | 1500 MHz | 1280x720, 50 Hz | 2026-12-29, 2026-12-30 |
+| Pi 400 | | | | not measured |
+| Pi 5, Pi 500 | | | | not measured; kernel builds, not run |
+| Pi 3A+ | | | | not measured |
+| Zero 2 W | | | | not measured |
+
+## Host clock steps
+
+Fifteen minutes of a game (Boulder Dash) on the Model B at 4:3 with strong
+scanlines, a key pressed now and then, 170 samples. The emulated CPU ran at 2x
+on the Pi 3B+ and 4x on the Pi 4B, the most each board offers at 4:3.
+
+| Board | Step | Clock reported | `config.txt` | Busiest worst | Busiest median | Temperature | Throttled | Resyncs | Underruns |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pi 3B+ | standard | 1400 MHz | none | 15.7 ms | 11.8 ms | 47 to 48 C | never | 0 | 0 |
+| Pi 3B+ | mild | 1450 MHz | `arm_freq=1450`, `over_voltage=2` | 14.6 ms | 10.9 ms | 47 to 50 C | never | 0 | 0 |
+| Pi 3B+ | medium | 1500 MHz | `arm_freq=1500`, `over_voltage=4` | 14.1 ms | 10.5 ms | 48 to 50 C | never | 0 | 0 |
+| Pi 4B | standard | 1500 MHz | none | 13.8 ms | 10.0 ms | 53 to 57 C | never | 0 | 0 |
+| Pi 4B | mild | 1800 MHz | `arm_boost=1` | 12.5 ms | 8.4 ms | 50 to 60 C | never | 0 | 0 |
+| Pi 4B | medium | 1900 MHz | `arm_freq=1900`, `over_voltage_delta=25000` | 12.1 ms | 7.9 ms | 48 to 60 C | never | 0 | 0 |
+| Pi 4B | high | 2000 MHz | `arm_freq=2000`, `over_voltage_delta=50000` | 11.8 ms | 7.6 ms | 49 to 60 C | never | 0 | 0 |
+
+Every step booted first time and the firmware reported the clock asked for.
+The Pi 400, Pi 5 and Pi 500 steps are from the Raspberry Pi documentation and
+are not tested. The cost limits below are judged at the standard clock at every
+step: a raised clock buys margin, not more options.
+
+## What each machine is offered
+
+As the running kernel answers on each board at its standard clock.
+
+| Board | Machine | 4:3 | Whole numbers | Stretch | Scanlines | Status bar | 2x | 4x | 8x | max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pi 3B+ | Model B, B+, Master 128 | yes | yes | yes | yes | yes | at 4:3 only | no | no | at 4:3 only |
+| Pi 3B+ | Electron | yes | yes | yes | yes | yes | yes | yes | no | yes |
+| Pi 4B | Model B, B+, Master 128 | yes | yes | yes | yes | yes | yes | yes | no | yes |
+| Pi 4B | Electron | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+
+The B+ is judged as a Model B and was not measured on its own. At 720p a
+stretched picture gives each source line 2.8 rows, so its scanlines fall 2 or 3
+rows apart; 4:3 and whole numbers are even.
+
+## Field times behind the limits
+
+The busiest field in ms with a BASIC program filling MODE 2 with triangles,
+strong scanlines on every row but the first. Measured 2026-12-29 at the
+standard clocks.
+
+| Picture, CPU overclock | Pi 3B+ Model B | Pi 3B+ Master 128 | Pi 3B+ Electron | Pi 4B Model B | Pi 4B Master 128 | Pi 4B Electron |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4:3, no scanlines, off | 7.5 | 7.6 | 4.8 | 4.0 | 4.0 | 2.2 |
+| stretch, off | 9.0 | 8.6 | 5.0 | 4.4 | 4.3 | 2.4 |
+| whole numbers, off | 7.7 | 7.8 | 4.9 | 4.1 | 4.2 | 2.3 |
+| 4:3, 2x | 12.4 | 12.4 | 6.6 | 6.8 | 6.9 | 3.3 |
+| stretch, 2x | 14.1 | 13.9 | 7.1 | 7.5 | 7.5 | 3.6 |
+| 4:3, 4x | 19.0 | 19.2 | 9.9 | 10.8 | 10.9 | 5.2 |
+| stretch, 4x | 23.5 | | | 12.0 | 11.8 | 5.8 |
+| 4:3, 8x | 32.5 | | | 18.6 | 18.5 | 8.9 |
+| 4:3, max | | | | 10.8 | 10.8 | 8.9 |
+
+The rows a board is refused were run with the `host` override. A Pi 3B+ forced
+to 8x fell behind and stopped answering on the network; forced to 4x at stretch
+the overrun guard now steps it down to 2x within ten seconds.
+
+## Games and loaders
+
+| Board | Machine | Load | Clock | Busiest | Resyncs | Underruns |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pi 3B+ | Model B | Boulder Dash, stretch, strong scanlines, 2x, 15 minutes (forced) | standard | 18.7 ms worst, 12.7 ms median | 0 | 0 |
+| Pi 4B | Model B | Boulder Dash, stretch, strong scanlines, 4x, 15 minutes | standard | 13.3 ms worst, 10.2 ms median | 0 | 0 |
+| Pi 3B+ | Model B | raster-bar loader with a tune, from disc | standard | 14.3 ms | 0 | 0 |
+| Pi 3B+ | Electron | the same, from an ADFS disc | standard | 5.9 ms | 0 | 0 |
+| Pi 4B | Model B | the same, from disc | standard | 4.5 ms | 0 | 0 |
+| Pi 4B | Electron | the same, from an ADFS disc | standard | 3.2 ms | 0 | 0 |
+| Pi 3B+ | Model B | loading from tape (ROM filing system) | standard | 12.1 ms, loop 5 to 9 ms late | 0 | 0 |
+| Pi 3B+ | Electron | loading from tape | standard | 8.3 ms | 0 | 0 |
+| Pi 4B | Model B | loading from tape | standard | 5.6 ms | 0 | 0 |
+
+## Not yet measured
+
+- Second processors and 1 MHz bus devices on any board: their costs are
+  estimated from instruction counts in QEMU.
+- 1080p output.
+- The Pi 400, Pi 5, Pi 500, Pi 3A+ and Zero 2 W.

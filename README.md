@@ -12,8 +12,9 @@ Acorn and third-party ROMs are copyrighted, so you supply your own.
 
 ## What works today
 
-Tested here on a PC and in QEMU's Pi 3 model. The Pi 4 is the only board tried
-on real hardware; see [Supported boards](#supported-boards).
+Tested here on a PC, in QEMU's Pi 3 model and on a Pi 3B+ and a Pi 4; see
+[Supported boards](#supported-boards). What each board was measured to do, at
+its standard clock and at each Pi clock step, is in [docs/boards.md](docs/boards.md).
 
 | Area | Model B | B+ 64K | Master 128 | Electron |
 | --- | --- | --- | --- | --- |
