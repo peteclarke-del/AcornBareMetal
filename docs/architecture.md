@@ -2038,6 +2038,20 @@ returned. `bbc_case_led` gives the LED level: on while running, a 4 Hz flash
 while the card is busy, off after a shutdown. The module has no clock and no
 Circle types.
 
+`case_start` in live.cpp runs `bbc_case_check`, names each refused pin in an
+error notice, leaves both hold pins undriven if either is refused, releases
+the serial log for a pin on GPIO 14, then claims the pins through
+`bbc_circle_pin_input`, `bbc_circle_pin_output` (kernel.cpp): the hold pins
+first, driven active, then the inputs (pull-up for an active-low pin, else
+pull-down) and the LED. `case_poll` reads the inputs from the field loop and
+its wait, at most every 5 ms; a level must hold for 3 samples before
+`bbc_case_step` sees it. BREAK actions go through `break_key` as source
+`BBC_BREAK_SRC_CASE`, so a press resets on release and the BREAK hold chord
+is unchanged; a power-on reset drops that source and resets cold. Nothing
+here touches the control port. `machine info` lists `case`, `case_power`,
+`case_reset`, `case_hold` and `case_led` as `off` or `pin:level`. Real pins
+cannot be tested in QEMU; the host tests cover the decisions.
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest

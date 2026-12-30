@@ -2742,6 +2742,8 @@ static const char *statusbar_text(bbc_statusbar_mode_t bar)
                                            : "off";
 }
 
+static void case_describe(ctl_describe_emit_t emit, void *ctx);
+
 static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
 {
     char key[16];
@@ -2779,6 +2781,7 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
              bbc_thermal_is_throttled(mhz, s_board.arm_max_mhz) ? "1" : "0");
         emit(ctx, "fan", !s_fan_driven ? "none" : s_fan.on ? "on" : "off");
     }
+    case_describe(emit, ctx);
     emit(ctx, "tape", s_config.tape);
     emit(ctx, "autoboot",
          bbc_config_autoboot(&s_config, s_config.machine) ? "on" : "off");
@@ -3384,6 +3387,210 @@ static void fan_reading(unsigned celsius)
         bbc_circle_fan_set(s_fan.on);
         fan_log(s_fan.on ? "on" : "off", celsius);
     }
+}
+
+/* The case: buttons, LED and power latch on GPIO pins. Reading runs from the
+ * field loop and its wait, at most every 5 ms, so it costs the machine
+ * nothing. */
+#define CASE_POLL_US 5000u
+#define CASE_DEBOUNCE_SAMPLES 3u
+
+static bbc_case_settings_t s_case; /* the pins that were accepted */
+static bbc_case_state_t s_case_st;
+static int s_case_on;
+static unsigned s_case_stable;
+static unsigned s_case_last;
+static unsigned s_case_same;
+static uint64_t s_case_poll_us;
+
+static const char *case_claim(bbc_case_pin_t *pin, int is_output, int on)
+{
+    if (pin->pin == BBC_CASE_NO_PIN) {
+        return nullptr;
+    }
+    if (is_output) {
+        return bbc_circle_pin_output(pin->pin, (on != 0) == (pin->active_high != 0))
+                   ? "would not start" : nullptr;
+    }
+    return bbc_circle_pin_input(pin->pin, pin->active_high ? 2 : 1)
+               ? "would not start" : nullptr;
+}
+
+/* Takes the pins of the case in the settings. A pin the table forbids, or
+ * that the fan or another case pin already holds, is left alone and named. A
+ * refused power-hold pin leaves both hold pins undriven, so the latch is
+ * never half set. */
+static void case_start(void)
+{
+    bbc_case_check_t chk;
+    bbc_case_pin_t *pins[BBC_CASE_USERS];
+    const char *why;
+
+    s_case_on = 0;
+    s_case = s_config.case_;
+    bbc_case_init(&s_case_st);
+    if (s_case.preset == BBC_CASE_NONE) {
+        return;
+    }
+    pins[BBC_CASE_USER_FAN] = nullptr;
+    pins[BBC_CASE_USER_POWER] = &s_case.power;
+    pins[BBC_CASE_USER_RESET] = &s_case.reset;
+    pins[BBC_CASE_USER_HOLD] = &s_case.hold;
+    pins[BBC_CASE_USER_HOLD2] = &s_case.hold2;
+    pins[BBC_CASE_USER_LED] = &s_case.led;
+    (void)bbc_case_check(&s_config.case_, &s_config.fan,
+                         s_host.family == BBC_HOST_PI5, 0, &chk);
+    for (int u = 0; u < BBC_CASE_USERS; u++) {
+        if (pins[u] != nullptr && (chk.refused & (1u << u)) != 0u) {
+            log_notice(BBC_NOTICE_ERROR, "case: %s refused", chk.why[u]);
+            pins[u]->pin = BBC_CASE_NO_PIN;
+        }
+    }
+    if ((chk.refused & ((1u << BBC_CASE_USER_HOLD) |
+                        (1u << BBC_CASE_USER_HOLD2))) != 0u) {
+        s_case.hold.pin = BBC_CASE_NO_PIN;
+        s_case.hold2.pin = BBC_CASE_NO_PIN;
+        log_notice(BBC_NOTICE_ERROR, "case: power hold not driven");
+    }
+    for (int u = 0; u < BBC_CASE_USERS; u++) {
+        if (pins[u] != nullptr && pins[u]->pin != BBC_CASE_NO_PIN &&
+            bbc_fan_takes_serial(pins[u]->pin)) {
+            log_notice(BBC_NOTICE_MACHINE,
+                       "case: GPIO %d is the serial transmit pin; serial log off",
+                       pins[u]->pin);
+            s_serial = nullptr;
+            bbc_circle_serial_release();
+        }
+    }
+    /* The latch first: the case keeps power only while it is held. */
+    why = case_claim(&s_case.hold, 1, 1);
+    if (why == nullptr) {
+        why = case_claim(&s_case.hold2, 1, 1);
+    }
+    if (why == nullptr) {
+        why = case_claim(&s_case.power, 0, 0);
+    }
+    if (why == nullptr) {
+        why = case_claim(&s_case.reset, 0, 0);
+    }
+    if (why == nullptr) {
+        why = case_claim(&s_case.led, 1, 1);
+    }
+    if (why != nullptr) {
+        log_notice(BBC_NOTICE_ERROR, "case: a pin %s", why);
+    }
+    s_case_on = s_case.power.pin != BBC_CASE_NO_PIN ||
+                s_case.reset.pin != BBC_CASE_NO_PIN ||
+                s_case.hold.pin != BBC_CASE_NO_PIN ||
+                s_case.led.pin != BBC_CASE_NO_PIN;
+    s_case_poll_us = 0;
+    s_case_same = 0;
+    log_notice(BBC_NOTICE_MACHINE, "case: %s", bbc_case_preset_name(s_case.preset));
+}
+
+static unsigned case_read(void)
+{
+    unsigned levels = 0;
+
+    if (s_case.power.pin != BBC_CASE_NO_PIN &&
+        bbc_circle_pin_read(s_case.power.pin)) {
+        levels |= BBC_CASE_IN_POWER;
+    }
+    if (s_case.reset.pin != BBC_CASE_NO_PIN &&
+        bbc_circle_pin_read(s_case.reset.pin)) {
+        levels |= BBC_CASE_IN_RESET;
+    }
+    return levels;
+}
+
+/* A held reset button: the machine starts again as at power-on. */
+static void case_power_on_reset(void)
+{
+    bbc_break_drop(&s_chord, BBC_BREAK_SRC_CASE);
+    if (s_machine != nullptr && !s_menu_open) {
+        (void)flush_nvram();
+        acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
+        flush_mmb();
+        log_notice(BBC_NOTICE_INPUT, "case: power-on reset");
+    }
+}
+
+static void case_poll(uint64_t now)
+{
+    unsigned raw;
+    bbc_case_action_t act;
+
+    if (!s_case_on || now - s_case_poll_us < CASE_POLL_US) {
+        return;
+    }
+    s_case_poll_us = now;
+    raw = case_read();
+    if (s_case_same == 0u) {
+        s_case_stable = s_case_last = raw;
+        s_case_same = CASE_DEBOUNCE_SAMPLES;
+    } else if (raw == s_case_last) {
+        if (s_case_same < CASE_DEBOUNCE_SAMPLES) {
+            s_case_same++;
+        }
+    } else {
+        s_case_last = raw;
+        s_case_same = 1u;
+    }
+    if (s_case_same >= CASE_DEBOUNCE_SAMPLES) {
+        s_case_stable = raw;
+    }
+    act = bbc_case_step(&s_case_st, &s_case, (unsigned)(now / 1000u),
+                        s_case_stable);
+    switch (act) {
+    case BBC_CASE_ACT_BREAK_DOWN:
+        break_key(BBC_BREAK_SRC_CASE, 1);
+        break;
+    case BBC_CASE_ACT_BREAK_UP:
+        break_key(BBC_BREAK_SRC_CASE, 0);
+        break;
+    case BBC_CASE_ACT_POWER_ON_RESET:
+        case_power_on_reset();
+        break;
+    default:
+        break;
+    }
+    if (s_case.led.pin != BBC_CASE_NO_PIN) {
+        bbc_circle_pin_write(
+            s_case.led.pin,
+            bbc_case_led(&s_case_st, (unsigned)(now / 1000u),
+                         card_queue_busy(&s_cq, nullptr) != 0) ==
+                (s_case.led.active_high != 0));
+    }
+}
+
+/* One case pin for machine info: "off", or the pin and its level. */
+static void case_pin_emit(ctl_describe_emit_t emit, void *ctx, const char *key,
+                          const bbc_case_pin_t *pin, int level)
+{
+    char value[16];
+
+    if (pin->pin == BBC_CASE_NO_PIN) {
+        emit(ctx, key, "off");
+        return;
+    }
+    bbc_snprintf(value, sizeof(value), "%d:%d", pin->pin, level != 0);
+    emit(ctx, key, value);
+}
+
+static void case_describe(ctl_describe_emit_t emit, void *ctx)
+{
+    const unsigned raw = case_read();
+
+    emit(ctx, "case", bbc_case_preset_name(s_config.case_.preset));
+    case_pin_emit(emit, ctx, "case_power", &s_case.power,
+                  (raw & BBC_CASE_IN_POWER) != 0u);
+    case_pin_emit(emit, ctx, "case_reset", &s_case.reset,
+                  (raw & BBC_CASE_IN_RESET) != 0u);
+    case_pin_emit(emit, ctx, "case_hold", &s_case.hold, s_case.hold.active_high);
+    case_pin_emit(emit, ctx, "case_led", &s_case.led,
+                  bbc_case_led(&s_case_st, (unsigned)(now_us() / 1000u),
+                               card_queue_busy(&s_cq, nullptr) != 0) ==
+                      (s_case.led.active_high != 0));
 }
 
 static void control_info(void)
@@ -5027,6 +5234,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     s_levels_set = 1;
     bbc_circle_host(&s_host);
     fan_start();
+    case_start();
     bbc_menu_init(&s_menu, &s_config, card_list, nullptr);
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
@@ -5155,6 +5363,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         drain_keys(now_us());
         drain_pads();
         drain_remote();
+        case_poll(now_us());
         if (bbc_break_tick(&s_chord) == BBC_BREAK_MENU) {
             toggle_menu();
         }
@@ -5349,6 +5558,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             bbc_circle_sleep_until(next);
             CScheduler::Get()->Yield();
             now = now_us();
+            case_poll(now);
         }
         if (now - next > worst_start) {
             worst_start = now - next;

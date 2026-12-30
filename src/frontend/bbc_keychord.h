@@ -17,6 +17,7 @@
 #define BBC_BREAK_SRC_USB 1u
 #define BBC_BREAK_SRC_REMOTE 2u
 #define BBC_BREAK_SRC_BRIDGE 4u
+#define BBC_BREAK_SRC_CASE 8u
 
 typedef enum {
     BBC_BREAK_NONE,
