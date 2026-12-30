@@ -31,6 +31,26 @@ STATUS_BAR_NAMES = {
 }
 
 
+PI_CLOCK_NAMES = {
+    "standard": "Standard",
+    "mild": "Mild",
+    "medium": "Medium",
+    "high": "High",
+}
+PI_CLOCK_NEEDS = {
+    "standard": "The board's own speed. Nothing is changed.",
+    "mild": "A heatsink and some airflow.",
+    "medium": "A fan.",
+    "high": "A fan with real airflow and a 5 V 3 A supply (the official 27 W "
+            "supply on a Pi 5).",
+}
+
+
+def pi_clock_text(step: str) -> str:
+    """What a step asks of the board, for the page and the summary."""
+    return PI_CLOCK_NEEDS.get(step, "")
+
+
 CONTROL_EVICT_DEFAULT = 30
 CONTROL_EVICT_RANGE = (5, 3600)
 CONTROL_PASSWORD = re.compile(r"[!-~]{8,32}")
@@ -41,6 +61,8 @@ class Settings:
     machine: str | None = None
     status_bar: str = "on"
     fan_pin: str = ""
+    pi_clock: str = "standard"
+    pi_clock_risk: bool = False
     remote: bool = True
     password: str = ""
     hostname: str = "acorn"
@@ -84,6 +106,10 @@ def to_argv(s: Settings, passphrase_file: pathlib.Path | None = None,
         argv += ["--status-bar", s.status_bar]
     if s.fan_pin.strip():
         argv += ["--fan-pin", s.fan_pin.strip()]
+    if s.pi_clock != "standard":
+        argv += ["--pi-clock", s.pi_clock]
+        if s.pi_clock_risk:
+            argv += ["--pi-clock-risk-accepted"]
     argv += ["--remote", "on" if s.remote else "off"]
     if s.remote:
         if s.password and password_file is not None:
@@ -171,7 +197,7 @@ def _plain(message: str) -> str:
 
 def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     """Field name -> what is wrong with it. Empty when the settings can be
-    built. The keys are machine, fan, password, hostname, ntp_server, timezone, control_password, control_evict, wifi, rom_tree, mmb,
+    built. The keys are machine, fan, pi_clock, password, hostname, ntp_server, timezone, control_password, control_evict, wifi, rom_tree, mmb,
     target."""
     found: dict[str, str] = {}
     if s.machine not in machines:
@@ -181,6 +207,11 @@ def problems(s: Settings, machines: list[str]) -> dict[str, str]:
     if pin and not (pin.isdigit() and int(pin) in make_card.FAN_PINS):
         found["fan"] = ("the fan pin is a GPIO number: "
                         + ", ".join(str(p) for p in make_card.FAN_PINS))
+    if s.pi_clock not in make_card.PI_CLOCK_STEPS:
+        found["pi_clock"] = "choose one of the Pi clock steps"
+    elif s.pi_clock != "standard" and not s.pi_clock_risk:
+        found["pi_clock"] = ("tick the box to accept the risk of a raised "
+                             "Pi clock")
     if s.remote:
         probe = make_card.parse_args([])
         probe.remote_password = s.password or None

@@ -123,6 +123,36 @@ class Argv(unittest.TestCase):
             self.assertEqual(flag(argv, "--status-bar"), choice)
             self.assertEqual(make_card.parse_args(argv).status_bar, choice)
 
+    def test_standard_pi_clock_adds_nothing(self) -> None:
+        argv = to_argv(good())
+        self.assertNotIn("--pi-clock", argv)
+        self.assertNotIn("--pi-clock-risk-accepted", argv)
+        self.assertNotIn("pi_clock", problems(good(), MACHINES))
+
+    def test_each_step_reaches_make_card_with_the_acceptance(self) -> None:
+        for step in ("mild", "medium", "high"):
+            s = good(pi_clock=step, pi_clock_risk=True)
+            self.assertNotIn("pi_clock", problems(s, MACHINES))
+            args = make_card.parse_args(to_argv(s))
+            self.assertEqual(args.pi_clock, step)
+            self.assertTrue(args.pi_clock_risk_accepted)
+            make_card.check_settings(args)
+
+    def test_a_raised_step_needs_the_box_ticked(self) -> None:
+        for step in ("mild", "medium", "high"):
+            s = good(pi_clock=step)
+            self.assertIn("pi_clock", problems(s, MACHINES))
+            argv = to_argv(s)
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(make_card.parse_args(argv))
+
+    def test_an_unknown_step_is_a_problem(self) -> None:
+        self.assertIn("pi_clock", problems(good(pi_clock="max"), MACHINES))
+
+    def test_pi_clock_names_match_the_card_builder(self) -> None:
+        from acorn_installer.settings import PI_CLOCK_NAMES
+        self.assertEqual(tuple(PI_CLOCK_NAMES), make_card.PI_CLOCK_STEPS)
+
     def test_fan_pin_reaches_make_card(self) -> None:
         self.assertNotIn("--fan-pin", to_argv(good()))
         argv = to_argv(good(fan_pin=" 14 "))
