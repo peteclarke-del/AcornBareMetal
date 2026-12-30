@@ -1196,9 +1196,9 @@ whenever the Electron is there, from the ROM folder or a file named
 `ADFS v1.00 (1983)(Acorn).rom`. `plus3_dfs = on` (the "Plus 3 DFS ROM" row, which needs the Plus 3) adds
 the 1770 DFS ROM, so `.ssd` and `.dsd` discs run on the Electron: `ELKDFS.ROM`
 from the card goes in bank 0 as sideways RAM that keeps its image across a
-reset, because the ACP/PRES DFS 2.20 pages itself back in bank 0 and writes inside its own bank. Bank 0
+reset (every build rewrites bank 0 from the file, replacing anything saved there before), because the ACP/PRES DFS 2.20 pages itself back in bank 0 and writes inside its own bank. Bank 0
 must be free (no cartridge in the rear socket, no `slot0`); otherwise, or with
-the file missing, the Plus 3 is listed under problems. `*DFS` selects it and
+the file missing, "Plus 3 has no DFS ROM" is listed under problems (the menu row greys out while bank 0 is in use). `*DFS` selects it and
 `*ADFS` goes back. The card builder puts `ELKDFS.ROM` on the card from
 `DFS v2.20 (1986)(ACP).rom`. Cartridge ROMs go in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`

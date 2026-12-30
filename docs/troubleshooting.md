@@ -46,6 +46,7 @@ list shows the line number and the line.
 | Hard disc image not found; the drive is not fitted | Copy the image to that name on the card, or choose another in the menu. |
 | Hard disc image cannot be used; the drive is not fitted | The image must be a whole SCSI or IDE disc image with a size the controller accepts. |
 | Tube not fitted: a ROM it needs is missing | The Tube needs a host ROM in the filing system or Plus 1, or a client ROM. The reason names which. |
+| Plus 3 has no DFS ROM | The Plus 3 DFS ROM row is on and `ELKDFS.ROM` is not on the card, is not a 16 KB ROM, or bank 0 holds a cartridge or `slot0`. Copy the Electron DFS ROM to the card as ELKDFS.ROM, empty bank 0, or turn the row off. |
 | Plus 3 has no ADFS ROM | The Plus 3 is on and no ADFS ROM is fitted or on the card. Copy the Electron ADFS ROM to the card as ELKADFS.ROM, fit one in the menu under ROMs, or turn the Plus 3 off. |
 | Add-on not fitted | The board or machine cannot hold it, or the bus is full. The reason follows. |
 | Not enough memory for an add-on | Turn off other add-ons or lower the RAM or JIM RAM size. |

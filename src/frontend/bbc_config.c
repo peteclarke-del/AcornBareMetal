@@ -3856,7 +3856,7 @@ void bbc_config_fit_plus3_dfs(const bbc_config_model_t *m,
 
     if (m->slot[0].kind != BBC_SLOT_EMPTY || (taken & 1u) != 0u)
     {
-        note(io, BBC_PROB_PLUS3_NO_ROM,
+        note(io, BBC_PROB_PLUS3_NO_DFS,
              "Plus 3 has no DFS ROM: %s",
              "bank 0, where it must sit, is in use");
         return;
@@ -3864,7 +3864,7 @@ void bbc_config_fit_plus3_dfs(const bbc_config_model_t *m,
     data = io->read(io->context, BBC_CONFIG_ELK_DFS_ROM, &size);
     if (data == NULL)
     {
-        note(io, BBC_PROB_PLUS3_NO_ROM,
+        note(io, BBC_PROB_PLUS3_NO_DFS,
              "Plus 3 has no DFS ROM: wanted %s, looked in the card's boot folder",
              BBC_CONFIG_ELK_DFS_ROM);
         return;
@@ -3872,7 +3872,7 @@ void bbc_config_fit_plus3_dfs(const bbc_config_model_t *m,
     if (size == 0 || size > sizeof(bank))
     {
         free(data);
-        note(io, BBC_PROB_PLUS3_NO_ROM,
+        note(io, BBC_PROB_PLUS3_NO_DFS,
              "Plus 3 has no DFS ROM: %s is not a 16 KB ROM",
              BBC_CONFIG_ELK_DFS_ROM);
         return;

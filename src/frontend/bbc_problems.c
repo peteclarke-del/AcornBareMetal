@@ -106,6 +106,9 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
     [BBC_PROB_PLUS3_NO_ROM] = {BBC_PROB_WARN, BBC_PROB_SRC_BUILD,
         "Plus 3 has no ADFS ROM; its discs cannot be read",
         "Copy the Electron ADFS ROM to the card as ELKADFS.ROM, fit one in the menu under ROMs, or turn the Plus 3 off."},
+    [BBC_PROB_PLUS3_NO_DFS] = {BBC_PROB_WARN, BBC_PROB_SRC_BUILD,
+        "Plus 3 has no DFS ROM; DFS discs cannot be read",
+        "Copy the Electron DFS ROM to the card as ELKDFS.ROM and keep bank 0 free of cartridges and slot0, or turn the Plus 3 DFS ROM off."},
 };
 
 static const char *const k_ids[BBC_PROB_CODES] = {
@@ -139,7 +142,8 @@ static const char *const k_ids[BBC_PROB_CODES] = {
     "remote_failed",
     "control_failed",
     "ntp_failed",
-    "plus3_no_rom"
+    "plus3_no_rom",
+    "plus3_no_dfs"
 };
 
 static const char *const k_sources[BBC_PROB_SRCS] = {

@@ -1685,6 +1685,21 @@ static void test_plus3_dfs(void)
     acorn_machine_destroy(m);
     e->slot[0].kind = BBC_SLOT_EMPTY;
 
+    /* DFS failures have their own problem, not the ADFS one. */
+    {
+        reports_t rep;
+        bbc_config_io_t rio = {&rep, fake_read, NULL, NULL, 0, 0, NULL,
+                               fake_report, 0};
+
+        memset(&rep, 0, sizeof(rep));
+        e->slot[0].kind = BBC_SLOT_RAM;
+        m = acorn_machine_create(ACORN_ELECTRON);
+        CHECK(bbc_config_build_acorn(&c, m, &rio) == 0 && rep.n == 1 &&
+              rep.code[0] == (int)BBC_PROB_PLUS3_NO_DFS);
+        acorn_machine_destroy(m);
+        e->slot[0].kind = BBC_SLOT_EMPTY;
+    }
+
     /* Missing from the card: a problem naming the file. */
     {
         bbc_config_io_t none = io;

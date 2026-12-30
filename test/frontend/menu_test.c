@@ -2042,6 +2042,13 @@ static void test_plus3_dfs_row(void)
     CHECK(m->plus3_dfs == 1);
     press(BBC_MENU_KEY_ENTER, 1);
     CHECK(m->plus3_dfs == 0);
+
+    /* Bank 0 in use: the row cannot be switched on. */
+    m->slot[0].kind = BBC_SLOT_RAM;
+    go("Plus 3 DFS ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->plus3_dfs == 0);
+    m->slot[0].kind = BBC_SLOT_EMPTY;
 }
 
 static void test_busy(void)

@@ -3349,12 +3349,13 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
     else if (i == 6)
     {
         int plus3 = (m->expansions & ELK_EXP_PLUS3) != 0u;
+        int bank0 = m->slot[0].kind == BBC_SLOT_EMPTY;
 
         set_row(r, ROW_TOGGLE, "Plus 3 DFS ROM",
-                plus3 ? "" : "(needs Plus 3)");
+                !plus3 ? "(needs Plus 3)" : !bank0 ? "(bank 0 in use)" : "");
         r->id = I_PLUS3_DFS;
         r->on = m->plus3_dfs != 0;
-        r->enabled = plus3;
+        r->enabled = plus3 && (bank0 || r->on);
     }
     else
     {
