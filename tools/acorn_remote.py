@@ -230,7 +230,16 @@ def run_screen(ctl: acorn_ctl.Client, args: list[str]) -> None:
         sys.stdout.write(ctl.screen_text() + "\n")
         return
     if args[:1] != ["shot"]:
-        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|text")
+        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|burst N [ppm|png] PREFIX|text")
+    if args[:1] == ["burst"]:
+        if len(args) not in (3, 4) or not args[1].isdigit():
+            raise acorn_ctl.CtlError(2, "screen burst N [ppm|png] PREFIX")
+        fmt = args[2] if len(args) == 4 else "ppm"
+        for i, (field, image) in enumerate(ctl.screen_burst(int(args[1]), fmt)):
+            name = f"{args[-1]}{i:02}.{fmt}"
+            pathlib.Path(name).write_bytes(image)
+            print(f"{name} field={field}")
+        return
     words = [a for a in args[1:] if a in ("frame", "display", "ppm", "png")]
     files = [a for a in args[1:] if a not in words]
     which = next((w for w in words if w in ("frame", "display")), "frame")

@@ -39,6 +39,7 @@ typedef struct
     uint32_t throttled;
     uint32_t free_kb;
     uint32_t uptime_s;
+    uint32_t changed_fields; /* fields of the window whose picture changed */
     uint32_t window; /* counts the 5-second windows, so a reader can tell new figures */
 } ctl_health_t;
 
@@ -190,7 +191,7 @@ typedef struct ctl_media_ops
 
 /* A held copy of the screen for a capture. begin takes the copy and gives
  * its size, or returns a CTL_E_* number (CTL_E_BUSY when one is held); row
- * writes the RGB bytes of row y; end releases it. */
+ * writes the RGB bytes of row y; end releases it. field tags a burst. */
 typedef enum
 {
     CTL_SCREEN_FRAME,  /* the emulated picture */
@@ -203,6 +204,7 @@ typedef struct ctl_screen_ops
                  unsigned *height);
     void (*row)(void *user, unsigned y, uint8_t *rgb);
     void (*end)(void *user);
+    unsigned (*field)(void *user); /* fields run so far; NULL if unknown */
 } ctl_screen_ops_t;
 
 /* The menu as text. state describes the page on show: fills info, then calls

@@ -179,6 +179,13 @@ def observe(ctl: acorn_ctl.Client) -> None:
         b"P6\n%s %s\n255\n" % (words["w"].encode(), words["h"].encode())) +
         int(words["w"]) * int(words["h"]) * 3)
     expect("a capture leaves the port working", ctl.ask("ping") == "ok")
+    burst = ctl.screen_burst(3)
+    stamps = [f for f, _ in burst]
+    expect("a burst of three frames", len(burst) == 3 and
+           all(b.startswith(b"P6\n") for _, b in burst), str(stamps))
+    expect("a burst steps through fields", stamps == sorted(set(stamps)), str(stamps))
+    expect("hello offers screen-burst", "screen-burst" in ctl.ask("hello"))
+    expect("health counts changed fields", "changed_fields=" in ctl.ask("health"))
 
 
 def data(ctl: acorn_ctl.Client, command: str) -> tuple[str, str]:

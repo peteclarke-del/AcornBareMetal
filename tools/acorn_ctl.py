@@ -177,6 +177,20 @@ class Client:
         """The emulated frame or the composed display as PPM or PNG bytes."""
         return self.payload("screen", "shot", which, fmt)
 
+    def screen_burst(self, count: int, fmt: str = "ppm") -> list[tuple[int, bytes]]:
+        """`count` frame copies, each from a later field: (field, image) pairs."""
+        images = []
+        head = self.command("screen", "burst", str(count), fmt)
+        for i in range(count):
+            if not head.startswith("data "):
+                raise CtlError(0, f"expected data, got {head}")
+            body = self.exact(int(head.split()[1]))
+            self.exact(1)
+            images.append((int(fields(head)["field"]), body))
+            if i + 1 < count:
+                head = self.line()
+        return images
+
     def screen_text(self) -> str:
         """The characters on the emulated screen, one line per row."""
         return self.payload("screen", "text").decode("latin-1")

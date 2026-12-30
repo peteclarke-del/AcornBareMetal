@@ -523,7 +523,7 @@ static void s_end(void *user)
     screen_ended++;
 }
 
-static const ctl_screen_ops_t screen_ops = {s_begin, s_row, s_end};
+static const ctl_screen_ops_t screen_ops = {s_begin, s_row, s_end, NULL};
 
 /* Everything the pump writes until the capture is done. */
 static size_t drain_capture(ctl_proto_t *p, uint8_t *out, size_t cap)
@@ -754,7 +754,7 @@ static void test_session(void)
     CHECK(strcmp(talk(&p, "health\n"),
                  "ok fields=250 busiest_ms=12.34 late_ms=0.25 resyncs=1 "
                  "underruns=2 clock_mhz=1800 temp_c=51 throttled=0x50000 "
-                 "free_kb=9000 uptime_s=77 window=9 build=b1 "
+                 "free_kb=9000 uptime_s=77 window=9 changed_fields=0 build=b1 "
                  "core_idle=0,99,98,97 temp_history=70,71\n") == 0);
     CHECK(strncmp(talk(&p, "health now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "hello\n"),

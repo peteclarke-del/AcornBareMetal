@@ -42,8 +42,8 @@ static void s_row(void *u, unsigned y, uint8_t *rgb)
     (void)u;
     for (unsigned x = 0; x < 4; x++)
     {
-        rgb[x * 3] = (uint8_t)(y * 100);
-        rgb[x * 3 + 1] = (uint8_t)x;
+        rgb[x * 3] = (uint8_t)(y * 100 + 1);
+        rgb[x * 3 + 1] = (uint8_t)(x + 1);
         rgb[x * 3 + 2] = 7;
     }
 }
@@ -54,7 +54,15 @@ static void s_end(void *u)
     ended++;
 }
 
-static const ctl_screen_ops_t screen = {s_begin, s_row, s_end};
+static unsigned field_clock;
+
+static unsigned s_field(void *u)
+{
+    (void)u;
+    return ++field_clock;
+}
+
+static const ctl_screen_ops_t screen = {s_begin, s_row, s_end, s_field};
 
 static int mn_state(void *u, ctl_menu_info_t *info, int first, int max,
                     ctl_menu_row_fn emit, void *ctx)
@@ -119,11 +127,47 @@ static void test_text(void)
     text_err = CTL_E_BUSY;
     CHECK(PREFIX(&p, "screen text\n", "err 6"));
     text_err = 0;
-    CHECK(PREFIX(&p, "screen\n", "err 2 screen shot|text"));
+    CHECK(PREFIX(&p, "screen\n", "err 2 screen shot|burst|text"));
     CHECK(PREFIX(&p, "screen text now\n", "err 2"));
     ctl_proto_init(&p, &bare, NULL, 0, NULL);
     CHECK(PREFIX(&p, "screen text\n", "err 13"));
     CHECK(PREFIX(&p, "screen shot\n", "err 13"));
+}
+
+/* A burst takes one copy per field and names the field of each. */
+static void test_burst(void)
+{
+    ctl_proto_t p;
+    const char *all;
+    const char *at;
+    int headers = 0;
+
+    ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    CHECK(PREFIX(&p, "screen burst 0\n", "err 2"));
+    CHECK(PREFIX(&p, "screen burst 17\n", "err 2"));
+    CHECK(PREFIX(&p, "screen burst x\n", "err 2"));
+    CHECK(PREFIX(&p, "screen burst 2 bmp\n", "err 2"));
+    begun = ended = 0;
+    CHECK(PREFIX(&p, "screen burst 3 ppm\n", "data 35 w=4 h=2 fmt=ppm field="));
+    all = ctl_pump_all(&p);
+    for (at = all; (at = strstr(at, "field=")) != NULL; at++)
+    {
+        headers++;
+    }
+    CHECK(headers == 2);
+    CHECK(begun == 3 && ended == 3 && p.xfer.kind == CTL_XFER_NONE);
+
+    /* A refusal part way ends the burst and frees the screen. */
+    begun = ended = 0;
+    CHECK(PREFIX(&p, "screen burst 4\n", "data "));
+    begin_err = CTL_E_BUSY;
+    all = ctl_pump_all(&p);
+    CHECK(strstr(all, "err 6") != NULL);
+    begin_err = 0;
+    CHECK(begun == 1 && ended == 1 && p.xfer.kind == CTL_XFER_NONE);
+    CHECK(PREFIX(&p, "screen shot\n", "data "));
+    ctl_screen_abort(&p);
+    CHECK(ended == 2);
 }
 
 static void test_shot(void)
@@ -138,8 +182,8 @@ static void test_shot(void)
     CHECK(PREFIX(&q, "screen shot\n", "err 6"));
     all = ctl_pump_all(&p);
     CHECK(strncmp(all, "P6\n4 2\n255\n", 11) == 0);
-    CHECK((uint8_t)all[13] == 7 && (uint8_t)all[11 + 12] == 100 &&
-          (uint8_t)all[11 + 12 + 3 + 1] == 1);
+    CHECK((uint8_t)all[13] == 7 && (uint8_t)all[11 + 12] == 101 &&
+          (uint8_t)all[11 + 12 + 3 + 1] == 2);
     CHECK(begun == 1 && ended == 1);
 
     /* The screen is free again; a dropped connection gives it back. */
@@ -192,6 +236,7 @@ int main(void)
 {
     test_text();
     test_shot();
+    test_burst();
     test_menu();
     if (failures != 0)
     {

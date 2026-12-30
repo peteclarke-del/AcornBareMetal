@@ -2710,6 +2710,10 @@ static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
         ni += (size_t)bbc_snprintf(idle + ni, sizeof(idle) - ni, c != 0 ? ",%u" : "%u",
                                    s_history.core_idle[c]);
         nw += (size_t)bbc_snprintf(wakes + nw, sizeof(wakes) - nw, c != 0 ? ",%u" : "%u",
+static unsigned s_display_w; /* the frame buffer, 0 when headless */
+static unsigned s_display_h;
+static unsigned s_refresh_x10; /* fields per second over the last window, x10 */
+
                                    s_history.core_wakes[c]);
     }
     emit(ctx, "core_idle", idle);
@@ -2724,6 +2728,17 @@ static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
 }
 
 static const char *picture_text(bbc_picture_t picture)
+    char display[24];
+    char refresh[16];
+
+    if (s_display_w != 0u) {
+        bbc_snprintf(display, sizeof(display), "%ux%u", s_display_w, s_display_h);
+    } else {
+        bbc_snprintf(display, sizeof(display), "none");
+    }
+    bbc_snprintf(refresh, sizeof(refresh), "%u.%u", s_refresh_x10 / 10u, s_refresh_x10 % 10u);
+    emit(ctx, "display", display);
+    emit(ctx, "refresh_hz", refresh);
 {
     return picture == BBC_PICTURE_STRETCH ? "stretch"
            : picture == BBC_PICTURE_WHOLE ? "whole"
@@ -2920,7 +2935,20 @@ static void shot_end(void *)
     s_shot_display = 0;
 }
 
-static const ctl_screen_ops_t s_screen_ops = {shot_begin, shot_row, shot_end};
+static unsigned s_field_serial; /* fields run since the loop began */
+
+extern "C" unsigned bbc_circle_fields_run(void)
+{
+    return s_field_serial;
+}
+
+static unsigned shot_field(void *)
+{
+    return s_field_serial;
+}
+
+static const ctl_screen_ops_t s_screen_ops = {shot_begin, shot_row, shot_end,
+                                              shot_field};
 
 static int media_speed_get(void *, ctl_speed_info_t *out)
 {
@@ -5500,9 +5528,16 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t worst_run = 0;
     uint64_t worst_start = 0;
     int presented;
+    if (fb != nullptr) {
+        s_display_w = fb->GetWidth();
+        s_display_h = fb->GetHeight();
+    }
     int resynced;
     int machine_ran;
     int fps_shown = 0;
+    unsigned changed_fields = 0; /* fields in the window that drew a new picture */
+    uint32_t last_changed = 0;
+    uint64_t window_start_us = now_us();
     live_sound *sound = nullptr;
     size_t audio;
     int have_file;
@@ -5897,13 +5932,24 @@ void bbc_live_run(const bbc_live_devices &dev)
             s_health.late_us = (uint32_t)worst_start;
             s_health.resyncs = late;
             if (s_overclock == BBC_OVERCLOCK_OFF) {
+        s_field_serial++;
+        if (s_frame.changed_serial != last_changed) {
+            last_changed = s_frame.changed_serial;
+            changed_fields++;
+        }
                 bbc_guard_init(&s_guard);
             } else if (bbc_guard_judge(&s_guard,
                                        machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF,
                                        late, (unsigned)worst_run)) {
                 guard_step_down();
             }
+            if (now > window_start_us) {
+                s_refresh_x10 = (unsigned)((uint64_t)fields * 10000000u / (now - window_start_us));
+            }
+            window_start_us = now;
             const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
+            s_health.changed_fields = changed_fields;
+            changed_fields = 0;
             s_health.underruns = underruns;
             s_health.clock_mhz = mhz;
             s_health.temp_c = celsius;

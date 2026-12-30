@@ -216,7 +216,7 @@ static void op_screen_end(void *user)
 }
 
 static const ctl_screen_ops_t screen_ops = {op_screen_begin, op_screen_row,
-                                            op_screen_end};
+                                            op_screen_end, NULL};
 
 static int op_shot(void *user, const char *path)
 {
