@@ -46,6 +46,16 @@ mid-transfer) leave. A peer that stops reading its replies is dropped after
 clears the address's failure count only when a password was checked; the
 remote display shares the count.
 
+## Logging
+
+A client arriving, leaving or timing out is written to `ACORN.LOG` and the
+serial console and never drawn on the display, whatever `notice.control` is
+set to. A script that opens a connection per command would otherwise
+redraw the log column in every field. An address is logged once when it first
+arrives; later sessions from it are counted, and a line with the count
+follows once it has been quiet for ten seconds. A failed login is an error
+and always shows.
+
 ## Command line client
 
 `tools/acorn_remote.py` speaks the protocol from a shell, and `tools/acorn_ctl.py`

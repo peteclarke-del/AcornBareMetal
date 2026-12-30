@@ -11,6 +11,7 @@
 
 extern "C" {
 #include "ctl_auth.h"
+#include "ctl_chatter.h"
 #include "ctl_proto.h"
 #include "ctl_session.h"
 }
@@ -36,6 +37,7 @@ static char s_password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
 static ctl_session_t s_session;
 static ctl_ops_t s_ops;
 static ctl_authfail_t s_fails;
+static ctl_chatter_t s_chatter;
 static const char *s_state = "off";
 static int s_ready_registered;
 static int s_listening;
@@ -191,7 +193,11 @@ static uint32_t op_now_ms(void *user)
     return now_ms();
 }
 
-static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
+/* quiet: the line goes to the log and the serial port, never the screen.
+ * Connection traffic comes at script rate and must not redraw the log column
+ * in the emulator's fields. */
+static void log_line(bbc_notice_kind_t kind, const char *fmt, const char *arg,
+                     int quiet)
 {
     char line[120];
     int n = bbc_snprintf(line, sizeof(line) - 2u, fmt, arg);
@@ -206,10 +212,45 @@ static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
     int level = bbc_circle_notice((int)kind, line);
     line[n++] = '\r';
     line[n++] = '\n';
-    if (level == BBC_NOTICE_SHOW) {
+    if (level == BBC_NOTICE_SHOW && !quiet) {
         bbc_circle_write(line, (size_t)n);
     } else {
         bbc_circle_serial_write(line, (size_t)n);
+    }
+}
+
+static void log_text(bbc_notice_kind_t kind, const char *fmt, const char *arg)
+{
+    log_line(kind, fmt, arg, 0);
+}
+
+static void log_quiet(const char *fmt, const char *arg)
+{
+    log_line(BBC_NOTICE_CONTROL, fmt, arg, 1);
+}
+
+static const char *format_address(uint32_t addr, char *out, size_t cap)
+{
+    bbc_snprintf(out, cap, "%u.%u.%u.%u", (addr >> 24) & 255u,
+                 (addr >> 16) & 255u, (addr >> 8) & 255u, addr & 255u);
+    return out;
+}
+
+/* The folded connection lines: one when an address first arrives, one
+ * summary when it has gone quiet. */
+static void report_chatter(void)
+{
+    uint32_t addr, sessions;
+    char text[16], line[48];
+
+    while (ctl_chatter_poll(&s_chatter, now_ms(), &addr, &sessions)) {
+        format_address(addr, text, sizeof(text));
+        if (sessions > 1u) {
+            bbc_snprintf(line, sizeof(line), "%s: %u sessions", text, sessions);
+            log_quiet("control: client %s", line);
+        } else {
+            log_quiet("control: client %s gone", text);
+        }
     }
 }
 
@@ -267,6 +308,7 @@ public:
         uint32_t born = now_ms();
         uint32_t line_since = born;
         int was_authed = 0;
+        int counted = 0;
         uint32_t rx_acc = 0;
 
         m_last_rx = born;
@@ -328,7 +370,10 @@ public:
                 if (m_proto.password_required != 0) {
                     ctl_authfail_clear(&s_fails, m_address);
                 }
-                log_text(BBC_NOTICE_CONTROL, "control: client %s logged in", address_text());
+                if (ctl_chatter_in(&s_chatter, m_address, now)) {
+                    log_quiet("control: client %s logged in", address_text());
+                }
+                counted = 1;
             }
             out = ctl_proto_pending(&m_proto, &out_len);
             if (out_len > 0) {
@@ -349,8 +394,7 @@ public:
             }
             if (ctl_proto_stalled(&m_proto, now - born, now - line_since,
                                   now - m_last_rx)) {
-                log_text(BBC_NOTICE_CONTROL, "control: client %s timed out",
-                         address_text());
+                log_quiet("control: client %s timed out", address_text());
                 break;
             }
             if (!s_enabled || m_evict ||
@@ -365,17 +409,18 @@ public:
                 s_conns[i] = nullptr;
             }
         }
-        log_text(BBC_NOTICE_CONTROL, "control: client %s gone", address_text());
+        if (counted) {
+            ctl_chatter_out(&s_chatter, m_address, now_ms());
+        } else {
+            log_quiet("control: client %s gone", address_text());
+        }
         delete m_socket;
     }
 
 private:
     const char *address_text(void)
     {
-        bbc_snprintf(m_text, sizeof(m_text), "%u.%u.%u.%u",
-                     (m_address >> 24) & 255u, (m_address >> 16) & 255u,
-                     (m_address >> 8) & 255u, m_address & 255u);
-        return m_text;
+        return format_address(m_address, m_text, sizeof(m_text));
     }
 
     CSocket *m_socket;
@@ -488,6 +533,7 @@ public:
             uint32_t key;
 
             if (client == nullptr) {
+                report_chatter();
                 sched->MsSleep(100);
                 continue;
             }
