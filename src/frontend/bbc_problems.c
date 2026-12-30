@@ -100,6 +100,9 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
     [BBC_PROB_NTP_FAILED] = {BBC_PROB_WARN, BBC_PROB_SRC_NETWORK,
         "The clock could not be set from the network",
         "Check ntp_server and that the network can reach it; the clock keeps its default or the time set by hand."},
+    [BBC_PROB_CRASH_RECORD] = {BBC_PROB_WARN, BBC_PROB_SRC_CARD,
+        "The last run ended in a crash",
+        "Read it with `log last` on the control port, or from CRASH.TXT on the card; `log last clear` deletes it."},
     [BBC_PROB_TAPE_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
         "Tape image not loaded",
         "Check the file is on the card and is a .uef, .csw or .wav tape."},
@@ -143,7 +146,8 @@ static const char *const k_ids[BBC_PROB_CODES] = {
     "control_failed",
     "ntp_failed",
     "plus3_no_rom",
-    "plus3_no_dfs"
+    "plus3_no_dfs",
+    "crash_record"
 };
 
 static const char *const k_sources[BBC_PROB_SRCS] = {

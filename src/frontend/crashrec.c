@@ -33,9 +33,14 @@ size_t crashrec_format(char *out, size_t cap, const crashrec_t *rec)
     {
         /* Keep the end, from the start of a line. */
         const char *from = rec->tail + (tail - room);
-        const char *nl = memchr(from, '\n', room);
+        const char *nl = from;
 
-        if (nl != NULL && nl + 1 < rec->tail + tail)
+        while (nl < rec->tail + tail && *nl != '\n')
+        {
+            nl++;
+        }
+
+        if (nl + 1 < rec->tail + tail)
         {
             from = nl + 1;
         }

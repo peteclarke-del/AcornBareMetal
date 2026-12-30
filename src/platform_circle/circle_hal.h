@@ -153,6 +153,13 @@ uint8_t *bbc_circle_read_file(const char *path, size_t *size_out);
  * out is too small. */
 #define BBC_CIRCLE_LOG_MAX 0x10100u
 size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *status);
+
+/* The last `lines` lines of the log that fit in cap, as a string. Returns its
+ * length. */
+size_t bbc_circle_log_tail(char *out, size_t cap, unsigned lines);
+
+/* Fields run since the live loop began. */
+unsigned bbc_circle_fields_run(void);
 /* Add a line to the log text, after what Circle has logged so far. */
 void bbc_circle_log_note(const char *line);
 

@@ -680,7 +680,57 @@ static int cmd_hw(ctl_proto_t *p, int argc, char **argv)
     return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
 }
 
+/* log get [N] | log last [clear]
+ * get answers the last N lines (default 40, at most 200) of what the kernel
+ * logged, as much as fits. last answers the record a panic left on the card
+ * and `clear` deletes it, so it is listed as a problem only until read. */
+#define LOG_REPLY 3600
+#define LOG_LINES_DEFAULT 40u
+#define LOG_LINES_MAX 200u
+
+static int cmd_log(ctl_proto_t *p, int argc, char **argv)
+{
+    const ctl_log_ops_t *l = p->ops->log;
+    char text[LOG_REPLY];
+    uint32_t n = LOG_LINES_DEFAULT;
+    int len;
+
+    if (l == NULL)
+    {
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    if (argc >= 2 && ctl_streq(argv[1], "get") && argc <= 3 &&
+        (argc == 2 || (ctl_parse_dec(argv[2], &n) == 0 && n >= 1 &&
+                       n <= LOG_LINES_MAX)))
+    {
+        len = l->tail(p->user, n, text, sizeof text);
+    }
+    else if (argc >= 2 && ctl_streq(argv[1], "last") &&
+             (argc == 2 || (argc == 3 && ctl_streq(argv[2], "clear"))))
+    {
+        len = l->crash(p->user, text, sizeof text, argc == 3);
+        if (len == 0)
+        {
+            return ctl_reply_err(p, CTL_E_NOT_FOUND, "no crash record");
+        }
+    }
+    else
+    {
+        return ctl_reply_err(p, CTL_E_ARG, "log get [N(1-200)] | last [clear]");
+    }
+    if (len < 0)
+    {
+        return ctl_reply_err(p, -len, NULL);
+    }
+    while (len > 0 && text[len - 1] == '\n')
+    {
+        len--;
+    }
+    return ctl_reply_data(p, text, (size_t)len);
+}
+
 const ctl_command_t ctl_machine_commands[] = {
+    {"log", cmd_log, 0},
     {"hw", cmd_hw, 0},
     {"status", cmd_status, 0}, {"regs", cmd_regs, 0},
     {"health", cmd_health, 0},

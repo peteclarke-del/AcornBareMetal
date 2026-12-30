@@ -29,7 +29,9 @@ print <label+N> after addresses.
   basic get [FILE] [--lines A-B] [--raw] | basic new | basic run
   type TEXT                 type a line, then Return
   health                    the 5-second figures and the build id
-  screen shot [frame|display] [ppm|png] [FILE] | screen text
+  log get [N] | log last [clear]
+  screen shot [frame|display] [ppm|png] [FILE] | screen burst N [ppm|png] PREFIX
+  | screen text
   wait text STRING MS | wait pc ADDR MS | wait fields N [MS] | wait idle [MS]
   menu state | menu open | menu close | menu key NAME...
   config get KEY | config set KEY VALUE | config list [PREFIX] | config apply
@@ -229,8 +231,6 @@ def run_screen(ctl: acorn_ctl.Client, args: list[str]) -> None:
     if args[:1] == ["text"]:
         sys.stdout.write(ctl.screen_text() + "\n")
         return
-    if args[:1] != ["shot"]:
-        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|burst N [ppm|png] PREFIX|text")
     if args[:1] == ["burst"]:
         if len(args) not in (3, 4) or not args[1].isdigit():
             raise acorn_ctl.CtlError(2, "screen burst N [ppm|png] PREFIX")
@@ -240,6 +240,8 @@ def run_screen(ctl: acorn_ctl.Client, args: list[str]) -> None:
             pathlib.Path(name).write_bytes(image)
             print(f"{name} field={field}")
         return
+    if args[:1] != ["shot"]:
+        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|burst N [ppm|png] PREFIX|text")
     words = [a for a in args[1:] if a in ("frame", "display", "ppm", "png")]
     files = [a for a in args[1:] if a not in words]
     which = next((w for w in words if w in ("frame", "display")), "frame")
@@ -348,6 +350,13 @@ def run_profile(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
         print(ctl.command("profile", *args))
 
 
+def run_log(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
+    if args[:1] in (["get"], ["last"]):
+        sys.stdout.write(ctl.payload("log", *args).decode("latin-1") + "\n")
+    else:
+        raise acorn_ctl.CtlError(2, "log get [N] | log last [clear]")
+
+
 def run_wait_any(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
     if args[:1] in (["text"], ["pc"], ["fields"], ["idle"]):
         run_wait(ctl, args)
@@ -366,7 +375,7 @@ COMMANDS = {
     "case": run_raw,
     "hello": run_raw, "version": run_raw, "ping": run_raw,
     "quit": run_raw, "events": run_raw, "status": run_raw, "health": run_health,
-    "screen": _with(run_screen), "shot": run_raw, "menu": _with(run_menu),
+    "log": run_log, "screen": _with(run_screen), "shot": run_raw, "menu": _with(run_menu),
     "config": _with(run_config), "regs": run_raw, "reg": run_raw,
     "eval": run_raw, "peek": _with(run_peek), "poke": run_raw,
     "find": _with(run_find), "mem": _with(run_mem), "hw": run_raw,

@@ -1,6 +1,9 @@
 #include "live.h"
 
 #include "circle_hal.h"
+extern "C" {
+#include "crashrec.h"
+}
 #include "control.h"
 #include "format.h"
 #include "netwatch.h"
@@ -2339,6 +2342,17 @@ static int read_config(bbc_config_t *config)
     bbc_problems_clear_source(BBC_PROB_SRC_CARD);
     if (!bbc_circle_sd_mount()) {
         bbc_circle_problem(BBC_PROB_CARD_NOT_MOUNTED, nullptr);
+    } else {
+        size_t crash_size = 0;
+        char *crash = (char *)bbc_circle_read_file(CRASHREC_FILE, &crash_size);
+
+        if (crash != nullptr) {
+            char cause[BBC_PROB_DETAIL_MAX];
+
+            (void)crashrec_get(crash, "cause", cause, sizeof(cause));
+            bbc_circle_problem(BBC_PROB_CRASH_RECORD, cause);
+            free(crash);
+        }
     }
     if (text != nullptr) {
         int bad = bbc_config_parse_ex(config, text, size, config_bad, nullptr);
@@ -2698,6 +2712,10 @@ static int media_tape(void *, ctl_tape_t what, const char *path, char *why,
     return 0;
 }
 
+static unsigned s_display_w; /* the frame buffer, 0 when headless */
+static unsigned s_display_h;
+static unsigned s_refresh_x10; /* fields per second over the last window, x10 */
+
 static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
 {
     char text[BBC_HISTORY_SLOTS * 6];
@@ -2710,12 +2728,19 @@ static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
         ni += (size_t)bbc_snprintf(idle + ni, sizeof(idle) - ni, c != 0 ? ",%u" : "%u",
                                    s_history.core_idle[c]);
         nw += (size_t)bbc_snprintf(wakes + nw, sizeof(wakes) - nw, c != 0 ? ",%u" : "%u",
-static unsigned s_display_w; /* the frame buffer, 0 when headless */
-static unsigned s_display_h;
-static unsigned s_refresh_x10; /* fields per second over the last window, x10 */
-
                                    s_history.core_wakes[c]);
     }
+    char display[24];
+    char refresh[16];
+
+    if (s_display_w != 0u) {
+        bbc_snprintf(display, sizeof(display), "%ux%u", s_display_w, s_display_h);
+    } else {
+        bbc_snprintf(display, sizeof(display), "none");
+    }
+    bbc_snprintf(refresh, sizeof(refresh), "%u.%u", s_refresh_x10 / 10u, s_refresh_x10 % 10u);
+    emit(ctx, "display", display);
+    emit(ctx, "refresh_hz", refresh);
     emit(ctx, "core_idle", idle);
     emit(ctx, "core_wakes", wakes);
     bbc_history_format(&s_history.temp, text, sizeof(text));
@@ -2728,17 +2753,6 @@ static unsigned s_refresh_x10; /* fields per second over the last window, x10 */
 }
 
 static const char *picture_text(bbc_picture_t picture)
-    char display[24];
-    char refresh[16];
-
-    if (s_display_w != 0u) {
-        bbc_snprintf(display, sizeof(display), "%ux%u", s_display_w, s_display_h);
-    } else {
-        bbc_snprintf(display, sizeof(display), "none");
-    }
-    bbc_snprintf(refresh, sizeof(refresh), "%u.%u", s_refresh_x10 / 10u, s_refresh_x10 % 10u);
-    emit(ctx, "display", display);
-    emit(ctx, "refresh_hz", refresh);
 {
     return picture == BBC_PICTURE_STRETCH ? "stretch"
            : picture == BBC_PICTURE_WHOLE ? "whole"
@@ -5516,9 +5530,16 @@ void bbc_live_run(const bbc_live_devices &dev)
     CBcmFrameBuffer *fb =
         dev.screen != nullptr ? dev.screen->GetFrameBuffer() : nullptr;
     s_shot_fb = fb;
+    if (fb != nullptr) {
+        s_display_w = fb->GetWidth();
+        s_display_h = fb->GetHeight();
+    }
     uint64_t next;
     uint64_t stats_start;
     unsigned fields = 0;
+    unsigned changed_fields = 0; /* fields in the window that drew a new picture */
+    uint32_t last_changed = 0;
+    uint64_t window_start_us = now_us();
     unsigned log_fields = 0; /* fields since boot, for the timed log saves */
     unsigned reboot_fields = 0;
     unsigned late = 0;
@@ -5528,16 +5549,9 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t worst_run = 0;
     uint64_t worst_start = 0;
     int presented;
-    if (fb != nullptr) {
-        s_display_w = fb->GetWidth();
-        s_display_h = fb->GetHeight();
-    }
     int resynced;
     int machine_ran;
     int fps_shown = 0;
-    unsigned changed_fields = 0; /* fields in the window that drew a new picture */
-    uint32_t last_changed = 0;
-    uint64_t window_start_us = now_us();
     live_sound *sound = nullptr;
     size_t audio;
     int have_file;
@@ -5920,36 +5934,36 @@ void bbc_live_run(const bbc_live_devices &dev)
                                             now - next > FIELD_LATE_US);
         }
         bbc_circle_cpu_update();
+        s_field_serial++;
+        if (s_frame.changed_serial != last_changed) {
+            last_changed = s_frame.changed_serial;
+            changed_fields++;
+        }
         if (++fields == STATS_FIELDS) {
             unsigned mhz;
             unsigned celsius;
             bbc_thermal_reading_t thermal;
 
             bbc_circle_cpu_status(&mhz, &celsius);
+            if (now > window_start_us) {
+                s_refresh_x10 = (unsigned)((uint64_t)fields * 10000000u / (now - window_start_us));
+            }
+            window_start_us = now;
             s_health.fields = fields;
+            s_health.changed_fields = changed_fields;
+            changed_fields = 0;
             s_health.window++;
             s_health.busiest_us = (uint32_t)worst_busy;
             s_health.late_us = (uint32_t)worst_start;
             s_health.resyncs = late;
             if (s_overclock == BBC_OVERCLOCK_OFF) {
-        s_field_serial++;
-        if (s_frame.changed_serial != last_changed) {
-            last_changed = s_frame.changed_serial;
-            changed_fields++;
-        }
                 bbc_guard_init(&s_guard);
             } else if (bbc_guard_judge(&s_guard,
                                        machine_ran > 0 && bbc_live_fastfwd_mode() == BBC_FASTFWD_OFF,
                                        late, (unsigned)worst_run)) {
                 guard_step_down();
             }
-            if (now > window_start_us) {
-                s_refresh_x10 = (unsigned)((uint64_t)fields * 10000000u / (now - window_start_us));
-            }
-            window_start_us = now;
             const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
-            s_health.changed_fields = changed_fields;
-            changed_fields = 0;
             s_health.underruns = underruns;
             s_health.clock_mhz = mhz;
             s_health.temp_c = celsius;

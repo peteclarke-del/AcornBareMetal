@@ -13,6 +13,11 @@ display and in `ACORN.LOG` on the card. A clean start shows nothing.
 - The control port lists the same problems with the `problems` command (see
   [control.md](control.md)), also while the menu is open or no machine is
   running.
+- After a panic the kernel tries to leave `CRASH.TXT` on the card: the cause,
+  the build, the uptime and the end of the log. The next start lists it as a
+  warning. `log last` on the control port reads it and `log last clear`
+  deletes it. The board does not restart by itself; a panic that cannot reach
+  the card leaves only the end of the log on the serial port.
 
 Each entry names what is wrong, the file and line when there is one, and the
 fix. The tables give the same texts.

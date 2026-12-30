@@ -62,6 +62,7 @@ typedef enum
     BBC_PROB_NTP_FAILED,
     BBC_PROB_PLUS3_NO_ROM,
     BBC_PROB_PLUS3_NO_DFS,
+    BBC_PROB_CRASH_RECORD,
     BBC_PROB_CODES
 } bbc_prob_code_t;
 

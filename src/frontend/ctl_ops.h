@@ -207,6 +207,17 @@ typedef struct ctl_screen_ops
     unsigned (*field)(void *user); /* fields run so far; NULL if unknown */
 } ctl_screen_ops_t;
 
+/* The kernel's log and the crash record. tail writes the last `lines` lines
+ * that fit in cap and returns their length (never more than cap - 1), or a
+ * negative CTL_E_* number. crash writes the record left by the last panic and
+ * returns its length, 0 when there is none; with clear set it deletes the
+ * record afterwards. */
+typedef struct ctl_log_ops
+{
+    int (*tail)(void *user, unsigned lines, char *out, size_t cap);
+    int (*crash)(void *user, char *out, size_t cap, int clear);
+} ctl_log_ops_t;
+
 /* The menu as text. state describes the page on show: fills info, then calls
  * emit for up to max rows from row first (-1: a window round the cursor,
  * and info->first says where it began). Flags are letters: s cursor, o on,
@@ -311,6 +322,8 @@ typedef struct ctl_ops
     const ctl_menu_ops_t *menu;
     /* The settings, or NULL. */
     const ctl_config_ops_t *config;
+    /* The log and the crash record, or NULL. */
+    const ctl_log_ops_t *log;
     /* The characters on the screen as lines with trailing spaces trimmed. */
     int (*screen_text)(void *user, char *out, size_t cap);
     /* Hardware registers of one group ("via", "crtc", "ula", "paging"), or

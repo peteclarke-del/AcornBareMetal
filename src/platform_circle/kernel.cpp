@@ -2,10 +2,14 @@
 
 #include "boot_screen.h"
 #include "circle_hal.h"
+extern "C" {
+#include "crashrec.h"
+}
 #include "bbc_idle.h"
 #include "bbc_logq.h"
 #include "format.h"
 #include "live.h"
+#include "version.h"
 
 #include <circle/alloc.h>
 #include <circle/atomic.h>
@@ -576,6 +580,30 @@ static void log_drain(void)
     }
 }
 
+/* Leave the cause and the end of the log on the card, for the next boot to
+ * report. Best effort: the card driver may not be usable from here. */
+static void crash_record(void)
+{
+    static char text[CRASHREC_MAX];
+    char cause[CRASHREC_CAUSE_MAX];
+    crashrec_t rec;
+    static char tail_text[1501];
+    size_t tail = s_log_used > sizeof(tail_text) - 1u ? sizeof(tail_text) - 1u : s_log_used;
+
+    crashrec_cause(s_log_text, s_log_used, cause, sizeof(cause));
+    rec.cause = cause;
+    rec.build = bbc_build_id + BBC_BUILD_MARKER_LEN;
+    rec.uptime_s = CTimer::Get() != nullptr ? CTimer::Get()->GetUptime() : 0u;
+    rec.fields = bbc_circle_fields_run();
+    memcpy(tail_text, s_log_text + s_log_used - tail, tail);
+    tail_text[tail] = '\0';
+    rec.tail = tail_text;
+    size_t len = crashrec_format(text, sizeof(text), &rec);
+
+    (void)bbc_circle_write_file(CRASHREC_FILE, text, len, 0);
+    bbc_circle_report_finish();
+}
+
 static void log_panic(void)
 {
     size_t from;
@@ -585,6 +613,7 @@ static void log_panic(void)
     if (s_pSerial != nullptr) {
         (void)s_pSerial->Write(s_log_text + from, s_log_used - from);
     }
+    crash_record();
 }
 
 extern "C" void bbc_circle_log_note(const char *line)
@@ -592,6 +621,31 @@ extern "C" void bbc_circle_log_note(const char *line)
     log_drain();
     log_append(line, strlen(line));
     log_append("\n", 1u);
+}
+
+extern "C" size_t bbc_circle_log_tail(char *out, size_t cap, unsigned lines)
+{
+    size_t from;
+    unsigned seen = 0;
+
+    if (cap == 0) {
+        return 0;
+    }
+    log_drain();
+    /* Back up over `lines` lines or as far as fits, to a line start. */
+    for (from = s_log_used; from > 0 && s_log_used - from < cap - 1u; from--) {
+        if (s_log_text[from - 1u] == '\n' && from != s_log_used && ++seen == lines) {
+            break;
+        }
+    }
+    if (from > 0 && s_log_text[from - 1u] != '\n') {
+        while (from < s_log_used && s_log_text[from - 1u] != '\n') {
+            from++;
+        }
+    }
+    memcpy(out, s_log_text + from, s_log_used - from);
+    out[s_log_used - from] = '\0';
+    return s_log_used - from;
 }
 
 extern "C" size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *status)

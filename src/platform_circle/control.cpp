@@ -12,6 +12,7 @@
 
 extern "C" {
 #include "ctl_auth.h"
+#include "crashrec.h"
 #include "ctl_chatter.h"
 #include "ctl_proto.h"
 #include "ctl_session.h"
@@ -26,6 +27,7 @@ extern "C" {
 #include <circle/sched/scheduler.h>
 #include <circle/sched/task.h>
 
+#include <stdlib.h>
 #include <string.h>
 
 #define MAX_CONNECTIONS CTL_MAX_CLIENTS
@@ -120,6 +122,32 @@ static int card_write_close(void *, int commit)
 {
     return bbc_circle_wclose(commit) == 0 ? 0 : CTL_E_CARD;
 }
+
+static int log_tail(void *, unsigned lines, char *out, size_t cap)
+{
+    return (int)bbc_circle_log_tail(out, cap, lines);
+}
+
+static int log_crash(void *, char *out, size_t cap, int clear)
+{
+    size_t size = 0;
+    char *text = (char *)bbc_circle_read_file(CRASHREC_FILE, &size);
+    int len;
+
+    if (text == nullptr) {
+        return 0;
+    }
+    len = (int)(size < cap - 1u ? size : cap - 1u);
+    memcpy(out, text, (size_t)len);
+    out[len] = '\0';
+    free(text);
+    if (clear && bbc_circle_delete_file(CRASHREC_FILE) == 0) {
+        bbc_problems_clear_source(BBC_PROB_SRC_CARD);
+    }
+    return len;
+}
+
+static const ctl_log_ops_t s_log_ops = {log_tail, log_crash};
 
 static int card_remove(void *, const char *path)
 {
@@ -582,7 +610,7 @@ static void init_once(void)
 
     if (!initialised) {
         initialised = 1;
-        ctl_session_init(&s_session, "1", "debug,basic,media,screen,menu,config,hw,wcond,profile,config-save,trace-dev,screen-burst");
+        ctl_session_init(&s_session, "1", "debug,basic,media,screen,menu,config,hw,wcond,profile,config-save,trace-dev,screen-burst,log-crash");
         s_session.build = bbc_build_id + BBC_BUILD_MARKER_LEN;
         s_session.clock = bbc_ntp_clock();
         s_session.board_clock = bbc_ntp_set_board_clock;
@@ -591,6 +619,7 @@ static void init_once(void)
         s_ops.health = op_health;
         card_init();
         s_ops.card = &s_card;
+        s_ops.log = &s_log_ops;
     }
 }
 

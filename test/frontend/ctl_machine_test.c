@@ -407,6 +407,56 @@ static void test_hw(void)
     hw_n = 3;
 }
 
+static unsigned log_lines_asked;
+static int crash_cleared;
+static int crash_present = 1;
+
+static int l_tail(void *user, unsigned lines, char *out, size_t cap)
+{
+    (void)user;
+    log_lines_asked = lines;
+    snprintf(out, cap, "one\ntwo\n");
+    return 8;
+}
+
+static int l_crash(void *user, char *out, size_t cap, int clear)
+{
+    (void)user;
+    if (!crash_present)
+    {
+        return 0;
+    }
+    crash_cleared = clear;
+    snprintf(out, cap, "crash record 1\ncause: boom\n");
+    return 27;
+}
+
+static const ctl_log_ops_t log_ops = {l_tail, l_crash};
+
+static void test_log(void)
+{
+    ctl_proto_t p;
+    ctl_ops_t with = ops;
+
+    ctl_proto_init(&p, &ops, NULL, 0, NULL);
+    CHECK(PREFIX(&p, "log get\n", "err 13"));
+    with.log = &log_ops;
+    ctl_proto_init(&p, &with, NULL, 0, NULL);
+    CHECK(EXACT(&p, "log get\n", "data 7\none\ntwo\n"));
+    CHECK(log_lines_asked == 40);
+    CHECK(PREFIX(&p, "log get 5\n", "data 7\n") && log_lines_asked == 5);
+    CHECK(PREFIX(&p, "log get 0\n", "err 2"));
+    CHECK(PREFIX(&p, "log get 201\n", "err 2"));
+    CHECK(PREFIX(&p, "log get x\n", "err 2"));
+    CHECK(PREFIX(&p, "log last\n", "data 26\ncrash record 1\ncause: boom\n") &&
+          crash_cleared == 0);
+    CHECK(PREFIX(&p, "log last clear\n", "data 26\n") && crash_cleared == 1);
+    CHECK(PREFIX(&p, "log last now\n", "err 2"));
+    crash_present = 0;
+    CHECK(PREFIX(&p, "log last\n", "err 7 no crash record"));
+    CHECK(PREFIX(&p, "log\n", "err 2 log get"));
+}
+
 int main(void)
 {
     test_status_regs_health();
@@ -415,6 +465,7 @@ int main(void)
     test_keys();
     test_joy_rtc_watch_shot();
     test_hw();
+    test_log();
     if (failures != 0)
     {
         printf("%d failures\n", failures);
