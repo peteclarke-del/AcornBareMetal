@@ -444,6 +444,118 @@ static void test_read_track_fm(void)
     CHECK(raw[m.track.sec[1].dam_pos] == 0xF8);
 }
 
+/* The Plus 3's single density: both sides of a .dsd, a multi-sector write,
+ * a format of side 1, and a 40-track .ssd. Sides interleave track by track. */
+#define SSD40_SIZE (40 * 10 * 256)
+
+static void test_fm_double_sided(void)
+{
+    static uint8_t img[DFS_SIZE * 2];
+    static uint8_t stream[3125];
+    uint8_t buf[2560], out[512];
+    size_t at = 0, n = 0;
+    wd1770_t f;
+    int st;
+
+    fill(img, 2, 10);
+    wd1770_init(&f);
+    CHECK(wd1770_insert_layout(&f, 0, img, sizeof img, 2, 0, 1) == 0);
+
+    /* Side 1 reads its own sectors, side 0 the other's. */
+    wd1770_select(&f, 0, 1, 0, now);
+    seek(&f, 20);
+    wd1770_write(&f, 2, 4, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && n == 256);
+    CHECK(buf[0] == pattern(1, 20, 4, 0) && buf[255] == pattern(1, 20, 4, 255));
+    wd1770_select(&f, 0, 0, 0, now);
+    wd1770_write(&f, 2, 4, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && buf[0] == pattern(0, 20, 4, 0));
+
+    /* A multi-sector write on side 1 lands on sectors 2 and 3 only. */
+    for (int i = 0; i < 512; i++)
+        out[i] = (uint8_t)(i * 5 + 1);
+    wd1770_select(&f, 0, 1, 0, now);
+    wd1770_write(&f, 2, 2, now);
+    wd1770_write(&f, 0, 0xB0, now);
+    for (size_t sent = 0; sent < 512;)
+    {
+        now += 16;
+        wd1770_run(&f, now);
+        if (f.drq)
+            wd1770_write(&f, 3, out[sent++], now);
+    }
+    /* Let the second sector reach the disc, then stop the command. */
+    for (int i = 0; i < 4000 && !f.drq; i++)
+    {
+        now += 16;
+        wd1770_run(&f, now);
+    }
+    wd1770_write(&f, 0, 0xD0, now);
+    CHECK(memcmp(img + ((20 * 2 + 1) * 10 + 2) * 256, out, 512) == 0);
+    CHECK(img[((20 * 2 + 1) * 10 + 1) * 256 + 255] == pattern(1, 20, 1, 255));
+    CHECK(img[((20 * 2) * 10 + 2) * 256] == pattern(0, 20, 2, 0));
+
+    /* Format side 1 of track 6. */
+    seek(&f, 6);
+    at = put(stream, at, 0xFF, 16);
+    for (int r = 0; r < 10; r++)
+    {
+        at = put(stream, at, 0x00, 6);
+        stream[at++] = 0xFE;
+        stream[at++] = 6;
+        stream[at++] = 0; /* DFS numbers both sides 0 in the ID */
+        stream[at++] = (uint8_t)r;
+        stream[at++] = 1;
+        stream[at++] = 0xF7;
+        at = put(stream, at, 0xFF, 11);
+        at = put(stream, at, 0x00, 6);
+        stream[at++] = 0xFB;
+        at = put(stream, at, (uint8_t)(0xA0 + r), 256);
+        stream[at++] = 0xF7;
+        at = put(stream, at, 0xFF, 16);
+    }
+    put(stream, at, 0xFF, (int)(sizeof stream - at));
+    st = command(&f, 0xF0, NULL, stream, &n, sizeof stream);
+    CHECK(st == 0x80);
+    CHECK(img[((6 * 2 + 1) * 10 + 5) * 256 + 9] == 0xA5);
+    CHECK(img[((6 * 2) * 10 + 5) * 256] == pattern(0, 6, 5, 0));
+    wd1770_write(&f, 2, 8, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && buf[0] == 0xA8);
+}
+
+static void test_fm_40_track(void)
+{
+    static uint8_t img[SSD40_SIZE];
+    uint8_t buf[256], out[256];
+    size_t n = 0;
+    wd1770_t f;
+    int st;
+
+    for (int t = 0; t < 40; t++)
+        for (int r = 0; r < 10; r++)
+            for (int i = 0; i < 256; i++)
+                img[(t * 10 + r) * 256 + i] = pattern(0, t, r, i);
+    wd1770_init(&f);
+    CHECK(wd1770_insert_layout(&f, 0, img, sizeof img, 1, 0, 1) == 0);
+    wd1770_select(&f, 0, 0, 0, now);
+
+    seek(&f, 39);
+    wd1770_write(&f, 2, 9, now);
+    st = command(&f, 0x80, buf, NULL, &n, sizeof buf);
+    CHECK(st == 0x80 && buf[255] == pattern(0, 39, 9, 255));
+
+    for (int i = 0; i < 256; i++)
+        out[i] = (uint8_t)(i ^ 0x5A);
+    st = command(&f, 0xA0, NULL, out, &n, 256);
+    CHECK(st == 0x80);
+    CHECK(memcmp(img + (39 * 10 + 9) * 256, out, 256) == 0);
+    CHECK(img[(39 * 10 + 8) * 256 + 255] == pattern(0, 39, 8, 255));
+    CHECK(f.drive[0].dirty);
+}
+
 static void test_status_bits(void)
 {
     static uint8_t img[DFS_SIZE];
@@ -757,6 +869,8 @@ int main(void)
     test_protected_track();
     test_write_track_mfm();
     test_read_track_fm();
+    test_fm_double_sided();
+    test_fm_40_track();
     test_status_bits();
     test_weak_byte();
     test_media_change();
