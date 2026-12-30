@@ -3801,8 +3801,9 @@ static int rom_is_adfs(const uint8_t *data, size_t size)
 
 /* The Plus 3 has its ADFS ROM inside it. When the slots hold none, fit the
  * boot set's in 13, else 12, else the first free bank. */
-static void fit_plus3_rom(const bbc_config_model_t *m, acorn_machine_t *machine,
-                          const bbc_config_io_t *io, uint16_t taken)
+void bbc_config_fit_plus3_rom(const bbc_config_model_t *m,
+                              acorn_machine_t *machine,
+                              const bbc_config_io_t *io, uint16_t taken)
 {
     static const int order[] = {13, 12, 15, 14, 7, 6, 5, 4};
     uint8_t *data;
@@ -3968,7 +3969,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
     }
     if ((bbc_config_expansions(m) & ELK_EXP_PLUS3) != 0u && !have_adfs)
     {
-        fit_plus3_rom(m, machine, io, (uint16_t)(held | edge));
+        bbc_config_fit_plus3_rom(m, machine, io, (uint16_t)(held | edge));
     }
     load_nvram(config, acorn_machine_nv_banks(machine),
                acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,

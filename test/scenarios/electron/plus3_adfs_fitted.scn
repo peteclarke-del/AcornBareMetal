@@ -1,0 +1,21 @@
+# The Plus 3 brings its own ADFS ROM: with no sideways slot chosen, *ADFS and
+# *CAT work on a blank ADFS L disc.
+id: electron.plus3.adfs_fitted
+tags: electron, plus3, adfs, floppy
+model: electron
+requires: electron_os_basic_rom, electron_adfs_rom, adfs_blank_l_disc
+timeout_fields: 900
+profile: expansions=plus3 plus3_rom=boot
+run_in: both
+
+steps:
+  insert floppy 0 adfs_blank_l_disc
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*CAT"
+  press RETURN
+  run_until_text "BLANK"
+  expect_text "BLANK"

@@ -545,6 +545,13 @@ typedef struct
     int core0_scaled;
 } bbc_config_io_t;
 
+/* Fit the boot set's ADFS ROM in the first free bank of 13, 12, 15, 14 and 7
+ * to 4 that the model's slots and the taken mask (banks held by cartridges
+ * and board RAM) leave open. A missing or unusable ROM is a problem. */
+void bbc_config_fit_plus3_rom(const bbc_config_model_t *m,
+                              acorn_machine_t *machine,
+                              const bbc_config_io_t *io, uint16_t taken);
+
 /* Set up a newly created machine from the selected model's ROMs, noting
  * each ROM that will not load. Discs are left to the caller. Returns -1 if
  * the system ROM is missing or unusable, so the machine cannot start. */

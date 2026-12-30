@@ -623,6 +623,7 @@ Profile keys; any other key fails the scenario:
 | `mode=NAME` | Mode of the synthetic selector block (docs/synthetic-fixtures.md) |
 | `overclock=N` | CPU ticks per hardware cycle: 1, 2, 4, 8 or `max` (8 here) |
 | `expansions=` | Electron expansions: `plus1`, `plus3`, `ap5`, `firstbyte` |
+| `plus3_rom=boot` | Electron: fit the Plus 3's ADFS ROM as the config build does when no slot holds one |
 | `board=` | Electron turbo board: `mrb-normal`, `mrb-turbo`, `mrb-64k` or `ostc` |
 | `tube=ID:ASSET[:internal]` | A parasite CPU id from `tube_cpu.c` and the asset name of its boot ROM; `internal` makes it a Master's internal Tube |
 | `jim=MB` | JIM RAM, 1 to 16, on the BBC range |

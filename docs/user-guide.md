@@ -1187,8 +1187,12 @@ defaults to `ELECTRON.ROM`, OS 1.00 and BASIC 2 in one 32 KB image; the
 is refused while the Plus 3 or an ElkSD128 is fitted), with their ROMs in slots as `slotN = file` (the menu fits the Plus 1 ROM in slot 12
 and the Plus 3's ADFS ROM in slot 13 when you switch them on and the slot is empty): the Plus 1
 ROM in slot 12, the ADFS ROM of the Plus 3 in any other free slot (slots 4 and
-13 are tested; 13 is the menu's choice, not a bank the board fixes), and
-cartridge ROMs in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
+13 are tested; 13 is the menu's choice, not a bank the board fixes). The Plus 3 carries its ADFS
+ROM, so `plus3 = on` with no ADFS in any slot fits `ELKADFS.ROM` from the card in slot 13, or in
+the first free one of 12, 15, 14 and 7 to 4; with the file missing or not a ROM, the Plus 3 is
+listed under problems with the file wanted. The card builder puts `ELKADFS.ROM` on the card
+whenever the Electron is there, from the ROM folder or a file named
+`ADFS v1.00 (1983)(Acorn).rom`. Cartridge ROMs go in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
 choose the turbo hardware. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the

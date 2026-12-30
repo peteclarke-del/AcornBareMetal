@@ -1020,6 +1020,10 @@ static uint8_t *hw_read(void *context, const char *name, size_t *size)
     profile_hw_t *hw = context;
     char path[768];
 
+    if (strcmp(name, BBC_CONFIG_ELK_ADFS_ROM) == 0)
+    {
+        name = "electron_adfs_rom";
+    }
     if (hw->asset_path == NULL ||
         hw->asset_path(hw->asset_user, name, path, sizeof(path)) != 0)
     {
@@ -1116,6 +1120,7 @@ static bbc_scenario_exec_result_t configure_profile(
     char mode[64];
     int have_language = 0;
     int language = 0;
+    int fit_plus3 = 0;
     static profile_hw_t hw;
 
     memset(&hw, 0, sizeof(hw));
@@ -1471,6 +1476,11 @@ static bbc_scenario_exec_result_t configure_profile(
                 return BBC_SCENARIO_EXEC_FAIL;
             }
         }
+        else if (strcmp(token, "plus3_rom") == 0)
+        {
+            /* The ROM the Plus 3 brings when no slot holds an ADFS. */
+            fit_plus3 = 1;
+        }
         else if (strcmp(token, "mode") == 0)
         {
             (void)bbc_snprintf(mode, sizeof(mode), "%s", equals);
@@ -1493,6 +1503,17 @@ static bbc_scenario_exec_result_t configure_profile(
         bbc_config_io_t io = {&hw, hw_read, hw_note, NULL, 0, 0, NULL, NULL, 0};
 
         bbc_config_build_hardware(&hw.config, machine, &io);
+        if (hw.failed != 0)
+        {
+            return BBC_SCENARIO_EXEC_FAIL;
+        }
+    }
+    if (fit_plus3 != 0)
+    {
+        bbc_config_io_t io = {&hw, hw_read, hw_note, NULL, 0, 0, NULL, NULL, 0};
+
+        bbc_config_fit_plus3_rom(&hw.config.model[hw.config.machine], machine,
+                                 &io, 0);
         if (hw.failed != 0)
         {
             return BBC_SCENARIO_EXEC_FAIL;

@@ -780,8 +780,11 @@ Expansion boards sit on the 1 MHz bus at `&FC00` to `&FDFF`
 (`elk_exp.c`). The Plus 3 has a WD1770 at `&FCC4` and a drive control latch at
 `&FCC0` with the B+ bit layout: bits 0 and 1 select the drive, bit 2 the
 side, bit 3 single density and bit 5 low resets the chip. INTRQ and DRQ drive
-NMI. Its ADFS ROM goes in a sideways slot; the model reuses `wd1770.c` and the
-disc image paths of the BBC.
+NMI. Its ADFS ROM goes in a sideways slot. The config build fits the boot set's
+`ELKADFS.ROM` when the Plus 3 is on and no loaded slot is titled ADFS
+(`bbc_config_fit_plus3_rom`), so the menu, acorn.ini and the control port share
+one rule; a missing ROM is the `plus3_no_rom` problem. The model reuses
+`wd1770.c` and the disc image paths of the BBC.
 
 The Plus 1 has an ADC at `&FC70` (four channels, two joysticks, a conversion
 takes 160 ticks), a Centronics port at `&FC71` and a status register at
