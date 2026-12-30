@@ -47,6 +47,17 @@ unsigned bbc_circle_throttled(void);
 /* Free heap in KiB. */
 unsigned bbc_circle_free_kb(void);
 
+/* GPIO pins, by BCM number. A pin is claimed by the first call that names it
+ * and keeps its mode. Each returns nonzero if the pin cannot be used.
+ * pull: 0 none, 1 up, 2 down. */
+int bbc_circle_pin_input(int pin, int pull);
+/* Claims the pin as an output, driven to level (0 or 1). */
+int bbc_circle_pin_output(int pin, int level);
+/* The level of a pin claimed as an input, or 0 if it is not one. */
+int bbc_circle_pin_read(int pin);
+/* Drives a pin claimed as an output. A no-op on any other pin. */
+void bbc_circle_pin_write(int pin, int level);
+
 /* Takes a GPIO pin as the fan output with the fan running. active_high says
  * which level runs it. Returns nonzero if the pin cannot be used. */
 int bbc_circle_fan_start(int pin, int active_high);

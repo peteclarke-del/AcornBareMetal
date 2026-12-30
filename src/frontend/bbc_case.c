@@ -2,7 +2,6 @@
 
 #include "format.h"
 
-#include <ctype.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -62,11 +61,16 @@ const char *bbc_case_preset_name(bbc_case_preset_t p)
     return (unsigned)p < BBC_CASE_PRESETS ? k_rows[p].name : "none";
 }
 
+static char lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+}
+
 static int same_name(const char *a, const char *b)
 {
     for (; *a && *b; a++, b++)
     {
-        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+        if (lower(*a) != lower(*b))
         {
             return 0;
         }

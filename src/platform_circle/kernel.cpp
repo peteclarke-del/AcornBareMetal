@@ -295,27 +295,69 @@ extern "C" unsigned bbc_circle_free_kb(void)
     return (unsigned)(CMemorySystem::Get()->GetHeapFreeSpace(HEAP_ANY) / 1024u);
 }
 
-static CGPIOPin s_fan_pin;
-static int s_fan_started;
+#define PIN_COUNT 64
+static CGPIOPin s_pins[PIN_COUNT];
+static unsigned char s_pin_mode[PIN_COUNT]; /* 0 free, 1 input, 2 output */
+
+extern "C" int bbc_circle_pin_input(int pin, int pull)
+{
+    if (pin < 0 || pin >= PIN_COUNT || s_pin_mode[pin] != 0) {
+        return -1;
+    }
+    s_pins[pin].AssignPin((unsigned)pin);
+    s_pins[pin].SetMode(pull == 1 ? GPIOModeInputPullUp
+                        : pull == 2 ? GPIOModeInputPullDown
+                                    : GPIOModeInput,
+                        FALSE);
+    s_pin_mode[pin] = 1;
+    return 0;
+}
+
+extern "C" int bbc_circle_pin_output(int pin, int level)
+{
+    if (pin < 0 || pin >= PIN_COUNT || s_pin_mode[pin] != 0) {
+        return -1;
+    }
+    s_pins[pin].AssignPin((unsigned)pin);
+    s_pins[pin].SetMode(GPIOModeOutput, FALSE);
+    s_pin_mode[pin] = 2;
+    s_pins[pin].Write(level != 0 ? HIGH : LOW);
+    return 0;
+}
+
+extern "C" int bbc_circle_pin_read(int pin)
+{
+    if (pin < 0 || pin >= PIN_COUNT || s_pin_mode[pin] != 1) {
+        return 0;
+    }
+    return s_pins[pin].Read() == HIGH ? 1 : 0;
+}
+
+extern "C" void bbc_circle_pin_write(int pin, int level)
+{
+    if (pin >= 0 && pin < PIN_COUNT && s_pin_mode[pin] == 2) {
+        s_pins[pin].Write(level != 0 ? HIGH : LOW);
+    }
+}
+
+static int s_fan_pin = -1;
 static int s_fan_active_high = 1;
 
 extern "C" int bbc_circle_fan_start(int pin, int active_high)
 {
-    if (pin < 0 || s_fan_started) {
+    if (s_fan_pin >= 0 ||
+        bbc_circle_pin_output(pin, active_high != 0) != 0) {
         return -1;
     }
-    s_fan_pin.AssignPin((unsigned)pin);
-    s_fan_pin.SetMode(GPIOModeOutput, FALSE);
+    s_fan_pin = pin;
     s_fan_active_high = active_high;
-    s_fan_started = 1;
-    bbc_circle_fan_set(1);
     return 0;
 }
 
 extern "C" void bbc_circle_fan_set(int on)
 {
-    if (s_fan_started) {
-        s_fan_pin.Write((on != 0) == (s_fan_active_high != 0) ? HIGH : LOW);
+    if (s_fan_pin >= 0) {
+        bbc_circle_pin_write(s_fan_pin, (on != 0) == (s_fan_active_high != 0));
     }
 }
 
