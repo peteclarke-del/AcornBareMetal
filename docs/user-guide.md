@@ -200,8 +200,10 @@ the case itself.
 | `pi5` | Pi 5 fan header | firmware | none | none | pin 45 | none |
 | `fan` | any fan on `fan_pin` | none | none | none | `fan_pin` | none |
 
-On the RetroFlag cases turn the case's safe-shutdown switch on: off, the
-power switch cuts power directly and no signal reaches the Pi. The presets
+On the RetroFlag cases turn the SAFE SHUTDOWN switch on the case's own board
+on (they ship with it off). With it off the power switch cuts power directly
+and the reset button restarts the whole Pi: no signal reaches the emulator,
+and nothing is flushed first. The presets
 drive the power-hold pin (GPIO 4 on RetroFlag, 27 on the GPi Case, 17 on the
 X-C1) high from the start, so the case keeps power on until the emulator has
 finished writing; a card built with `--case` also has the firmware drive it
@@ -209,10 +211,16 @@ from the first moment of boot, but a pin set in `acorn.ini` is driven only
 once the emulator starts. The power switch moving, or a power button held for
 half a second, flushes the discs, the MMB and the CMOS, unmounts the card,
 shows "Safe to power off" and then releases the hold pin so the case cuts
-power. The X-C1 is different: its GPIO 17 stays high, and the case cuts power
-when GPIO 27 is held high for 4 s, which the emulator does after the card is
-unmounted. The X-C1 button is read by pulse width: 200 to 600 ms is a power-on
-reset of the emulated machine and over 600 ms is the shutdown. If the card is still busy after 10 s the hold pin stays up and the
+power. The X-C1 cuts power when GPIO 17 falls after its button asked for a shutdown,
+which the emulator does about 5 s after the card is unmounted, as a halting
+board would. Its button is read by pulse width. A press of a second or two
+sends a 200 to 600 ms pulse: a power-on reset of the emulated machine, which
+the emulator answers by dropping GPIO 17 for a second so the board reads its
+button again. A press of three seconds or more is the shutdown. A tap sends
+nothing. GPIO 27 is the board's software button: it is held high for 4 s only
+when the shutdown was asked for over the control port. The X-C1 button was
+checked on a NASPi V2.0; the RetroFlag preset follows the vendor's script and
+has not been run with the switch on. If the card is still busy after 10 s the hold pin stays up and the
 screen says "Card busy". A short press of the reset button is BREAK and one
 held for a second is a power-on reset; `case_reset_short` and
 `case_reset_long` change that. The LED is on while running and flashes while

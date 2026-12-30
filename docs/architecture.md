@@ -2080,9 +2080,13 @@ A shutdown (`case_shutdown`) flushes every disc, the MMB and the CMOS, saves
 the log, closes the card queue to new writes, waits up to 10 s for it to
 empty, unmounts the card
 (`bbc_circle_sd_unmount`), shows "Safe to power off", waits 1.5 s so the
-screen is read, then drops the hold pin (the case cuts power) and idles. A case with a
-second hold pin, the X-C1, keeps the first up and pulses the second active for
-4 s instead. A
+screen is read, then drops the hold pin (the case cuts power) and idles. The
+LED stays lit until then: on a RetroFlag board it is the serial transmit pin.
+A case with a second hold pin, the X-C1, waits a further 3 s (4.5 s in all) before the drop,
+as a halting board would, and first holds the second pin active for 4 s when
+the shutdown came from the control port and not the board's own button. In
+pulse mode a power-on reset drops the hold pin for 1 s, which the board waits
+for before it reads its button again. A
 queue that will not empty keeps the hold pins up and shows "Card busy", so
 power is never cut under a write. With no hold pin the board idles on the
 message.

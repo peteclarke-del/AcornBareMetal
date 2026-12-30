@@ -3542,6 +3542,31 @@ static void case_power_on_reset(void)
     }
 }
 
+/* The last few presses of the power input, as raw lengths in ms, for
+ * `machine info`: a board that signals by pulse width can be read off. */
+#define CASE_PULSES 6u
+static unsigned s_case_pulse_ms[CASE_PULSES];
+static unsigned s_case_pulse_n;
+static uint64_t s_case_pulse_at;
+static int s_case_pulse_down;
+
+static void case_pulse_note(uint64_t now, int level)
+{
+    int down = s_case.power.pin != BBC_CASE_NO_PIN &&
+               level == (s_case.power.active_high != 0);
+
+    if (down && !s_case_pulse_down) {
+        s_case_pulse_at = now;
+    } else if (!down && s_case_pulse_down) {
+        s_case_pulse_ms[s_case_pulse_n++ % CASE_PULSES] =
+            (unsigned)((now - s_case_pulse_at) / 1000u);
+    }
+    s_case_pulse_down = down;
+}
+
+#define CASE_ACK_US 1000000u
+static uint64_t s_case_ack_us; /* when the hold line goes back up; 0 for not waiting */
+
 static void case_poll(uint64_t now)
 {
     unsigned raw;
@@ -3551,7 +3576,12 @@ static void case_poll(uint64_t now)
         return;
     }
     s_case_poll_us = now;
+    if (s_case_ack_us != 0u && now >= s_case_ack_us) {
+        s_case_ack_us = 0;
+        case_hold_set(0, 1);
+    }
     raw = case_read();
+    case_pulse_note(now, (raw & BBC_CASE_IN_POWER) != 0u);
     if (s_case_same == 0u || raw != s_case_last) {
         s_case_last = raw;
         s_case_same = 1u;
@@ -3574,6 +3604,12 @@ static void case_poll(uint64_t now)
         break;
     case BBC_CASE_ACT_POWER_ON_RESET:
         case_power_on_reset();
+        if (bbc_case_power_mode(&s_case) == BBC_CASE_POWER_PULSE) {
+            /* The board waits to see the Pi go down and come back before it
+             * reads its button again: show it that on the hold line. */
+            case_hold_set(0, 0);
+            s_case_ack_us = now + CASE_ACK_US;
+        }
         break;
     case BBC_CASE_ACT_SHUTDOWN:
         case_shutdown();
@@ -3624,6 +3660,18 @@ static void case_describe(ctl_describe_emit_t emit, void *ctx)
     const unsigned raw = case_read();
 
     emit(ctx, "case", bbc_case_preset_name(s_config.case_.preset));
+    {
+        char list[CASE_PULSES * 8u + 1u] = "";
+        unsigned have = s_case_pulse_n < CASE_PULSES ? s_case_pulse_n : CASE_PULSES;
+        size_t at = 0;
+
+        for (unsigned i = 0; i < have; i++) {
+            at += (size_t)bbc_snprintf(list + at, sizeof(list) - at, "%s%u",
+                                       i != 0u ? "," : "",
+                                       s_case_pulse_ms[(s_case_pulse_n - have + i) % CASE_PULSES]);
+        }
+        emit(ctx, "case_pulses_ms", have != 0u ? list : "none");
+    }
     case_pin_emit(emit, ctx, "case_power", &s_case.power,
                   (raw & BBC_CASE_IN_POWER) != 0u);
     case_pin_emit(emit, ctx, "case_reset", &s_case.reset,
@@ -5159,10 +5207,28 @@ static void case_panel(const char *title, const char *line)
  * power; with no latch the board stays here, idle, for the user to switch
  * off. A card write that will not finish keeps the latch held: power is
  * never cut under a write. */
+#define CASE_HALT_US 3000000u /* as long as a halt takes */
+
+static void case_wait(uint64_t us)
+{
+    for (uint64_t until = now_us() + us; now_us() < until;) {
+        CScheduler::Get()->Yield();
+    }
+}
+
 static void case_shutdown(void)
 {
     int stuck;
+    /* Asked for over the control port, not by the case's own button. */
+    const int by_request = (s_case_virtual & 1u) != 0u;
 
+    /* Nothing returns to the poll from here: the hold line goes back up if
+     * an acknowledgement had it down, and the LED is lit, not mid-flash. */
+    s_case_ack_us = 0;
+    case_hold_set(0, bbc_case_hold_active(&s_case, 0, BBC_CASE_PHASE_RUN));
+    if (s_case.led.pin != BBC_CASE_NO_PIN) {
+        bbc_circle_pin_write(s_case.led.pin, s_case.led.active_high != 0);
+    }
     log_notice(BBC_NOTICE_MACHINE, "case: shutting down");
     for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
         (void)flush_disc(drive);
@@ -5183,22 +5249,28 @@ static void case_shutdown(void)
                        ? "The case cuts power now"
                        : "Switch the power off");
     }
-    if (s_case.led.pin != BBC_CASE_NO_PIN) {
-        bbc_circle_pin_write(s_case.led.pin, s_case.led.active_high == 0);
-    }
+    /* The LED stays lit while the message is read: on a RetroFlag board it
+     * is the serial transmit pin, and the case takes that line going low as
+     * the board having stopped. */
     for (uint64_t until = now_us() + CASE_CUT_DELAY_US; now_us() < until;) {
         CScheduler::Get()->Yield();
     }
     if (!stuck) {
-        case_hold_set(0, bbc_case_hold_active(&s_case, 0, BBC_CASE_PHASE_CUT));
         if (s_case.hold2.pin != BBC_CASE_NO_PIN) {
-            /* The board cuts power on a long pulse, then the line goes idle. */
-            case_hold_set(1, bbc_case_hold_active(&s_case, 1, BBC_CASE_PHASE_CUT));
-            for (uint64_t until = now_us() + BBC_CASE_CUT_PULSE_MS * 1000u + 500000u;
-                 now_us() < until;) {
-                CScheduler::Get()->Yield();
+            if (by_request) {
+                /* The board was not told by its own button: hold its
+                 * software button line for a long press. */
+                case_hold_set(1, bbc_case_hold_active(&s_case, 1, BBC_CASE_PHASE_CUT));
+                case_wait(BBC_CASE_CUT_PULSE_MS * 1000u);
+                case_hold_set(1, 0);
             }
-            case_hold_set(1, 0);
+            /* The board cuts power when the hold line falls, and expects
+             * that as late as a halting board would show it. */
+            case_wait(CASE_HALT_US);
+        }
+        case_hold_set(0, bbc_case_hold_active(&s_case, 0, BBC_CASE_PHASE_CUT));
+        if (s_case.led.pin != BBC_CASE_NO_PIN) {
+            bbc_circle_pin_write(s_case.led.pin, s_case.led.active_high == 0);
         }
     }
     for (;;) {

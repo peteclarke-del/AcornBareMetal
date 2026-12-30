@@ -63,7 +63,7 @@ typedef struct
     bbc_case_pin_t power; /* input */
     bbc_case_pin_t reset; /* input */
     bbc_case_pin_t hold;  /* output, driven active at start */
-    bbc_case_pin_t hold2; /* output idle off, pulsed on to cut power */
+    bbc_case_pin_t hold2; /* output idle off: the board's software button */
     bbc_case_pin_t led;   /* output */
     bbc_case_power_mode_t power_mode;
     bbc_case_short_t reset_short;
@@ -95,7 +95,7 @@ bbc_case_power_mode_t bbc_case_power_mode(const bbc_case_settings_t *s);
 #define BBC_CASE_POWER_HOLD_MS 500u   /* a button held this long shuts down */
 #define BBC_CASE_PULSE_REBOOT_MS 200u  /* a pulse mode press this long reboots */
 #define BBC_CASE_PULSE_HALT_MS 600u    /* and this long shuts down */
-#define BBC_CASE_CUT_PULSE_MS 4000u    /* the power-cut pulse on hold2 */
+#define BBC_CASE_CUT_PULSE_MS 4000u    /* a shutdown request on hold2 */
 #define BBC_CASE_RESET_LONG_MS 1000u  /* reset held this long is a power-on reset */
 #define BBC_CASE_LED_HALF_MS 125u     /* 4 Hz flash */
 
@@ -148,8 +148,9 @@ typedef enum
 
 /* Whether hold output `second` (0 hold, 1 hold2) is driven active in a
  * phase. hold is active while running and drops to cut power. hold2 is a
- * pulse line: idle while running, active for BBC_CASE_CUT_PULSE_MS to cut
- * power, and hold then stays up. Returns 0 for a pin that is not set. */
+ * pulse line: idle while running, then active for BBC_CASE_CUT_PULSE_MS to
+ * ask a board that was not told by its own button. Returns 0 for a pin that
+ * is not set. */
 int bbc_case_hold_active(const bbc_case_settings_t *s, int second,
                          bbc_case_phase_t phase);
 

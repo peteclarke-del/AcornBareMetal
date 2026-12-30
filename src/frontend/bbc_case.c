@@ -150,7 +150,7 @@ int bbc_case_hold_active(const bbc_case_settings_t *s, int second,
     {
         return phase == BBC_CASE_PHASE_CUT;
     }
-    return phase == BBC_CASE_PHASE_RUN || s->hold2.pin != BBC_CASE_NO_PIN;
+    return phase == BBC_CASE_PHASE_RUN;
 }
 
 void bbc_case_init(bbc_case_state_t *st)

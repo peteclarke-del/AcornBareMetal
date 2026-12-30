@@ -231,11 +231,12 @@ static void test_hold_outputs(void)
     CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_RUN) == 1);
     CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_CUT) == 0);
     CHECK(bbc_case_hold_active(&s, 1, BBC_CASE_PHASE_CUT) == 0);
-    /* X-C1: 17 stays high; 27 is low until the cut, then pulses high. */
+    /* X-C1: 17 drops to say the board has stopped; 27 is low until the cut,
+     * then pulses high. */
     bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
     CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_RUN) == 1);
     CHECK(bbc_case_hold_active(&s, 1, BBC_CASE_PHASE_RUN) == 0);
-    CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_CUT) == 1);
+    CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_CUT) == 0);
     CHECK(bbc_case_hold_active(&s, 1, BBC_CASE_PHASE_CUT) == 1);
 }
 
