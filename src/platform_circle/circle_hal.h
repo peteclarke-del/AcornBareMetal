@@ -122,6 +122,9 @@ void bbc_circle_board_summary(char *out, size_t cap);
 void bbc_circle_sd_ready(int emmc_ok);
 /* Mount the card. Returns 1 on success. */
 int bbc_circle_sd_mount(void);
+/* Close what is open and unmount the card. Nothing may touch the card
+ * afterwards: the card can be powered off. */
+void bbc_circle_sd_unmount(void);
 
 /* Create or replace a file and write to it, or with append set, write more
  * to the file the last call opened. The file stays open until

@@ -87,6 +87,24 @@ extern "C" int bbc_circle_sd_mount(void)
     return 1;
 }
 
+static void rd_close(void);
+
+extern "C" void bbc_circle_sd_unmount(void)
+{
+    CardGuard guard;
+
+    if (!s_mounted) {
+        return;
+    }
+    rd_close();
+    if (s_out_open) {
+        f_close(&s_out);
+        s_out_open = 0;
+    }
+    f_mount(nullptr, "SD:", 0);
+    s_mounted = 0;
+}
+
 /* "SD:/" and the path without leading slashes. */
 static int volume_path(const char *path, char *out, size_t cap)
 {

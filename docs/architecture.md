@@ -2052,6 +2052,14 @@ here touches the control port. `machine info` lists `case`, `case_power`,
 `case_reset`, `case_hold` and `case_led` as `off` or `pin:level`. Real pins
 cannot be tested in QEMU; the host tests cover the decisions.
 
+A shutdown (`case_shutdown`) flushes every disc, the MMB and the CMOS, saves
+the log, waits up to 10 s for the card queue, unmounts the card
+(`bbc_circle_sd_unmount`), shows "Safe to power off", waits 1.5 s so the
+screen is read, then drops the hold pins (the case cuts power) and idles. A
+queue that will not empty keeps the hold pins up and shows "Card busy", so
+power is never cut under a write. With no hold pin the board idles on the
+message.
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest

@@ -3488,6 +3488,8 @@ static void case_start(void)
     log_notice(BBC_NOTICE_MACHINE, "case: %s", bbc_case_preset_name(s_case.preset));
 }
 
+static void case_shutdown(void);
+
 static unsigned case_read(void)
 {
     unsigned levels = 0;
@@ -3550,6 +3552,9 @@ static void case_poll(uint64_t now)
         break;
     case BBC_CASE_ACT_POWER_ON_RESET:
         case_power_on_reset();
+        break;
+    case BBC_CASE_ACT_SHUTDOWN:
+        case_shutdown();
         break;
     default:
         break;
@@ -5050,6 +5055,85 @@ static void present_overlay_now(void)
     }
     s_overlay_remote_dirty = 1;
     remote_canvas();
+}
+
+#define CASE_CARD_WAIT_US 10000000u
+#define CASE_CUT_DELAY_US 1500000u
+
+/* Fills the panel with a title and a line of text, centred. */
+static void case_panel(const char *title, const char *line)
+{
+    const int row = BBC_MENU_ROWS / 2 - 1;
+
+    for (int r = 0; r < BBC_MENU_ROWS; r++) {
+        memset(s_overlay_text[r], ' ', BBC_MENU_COLS);
+        s_overlay_text[r][BBC_MENU_COLS] = '\0';
+    }
+    memset(s_overlay_cell, BBC_MENU_CELL_TEXT, sizeof(s_overlay_cell));
+    memset(s_overlay_cell[row], BBC_MENU_CELL_TITLE, BBC_MENU_COLS);
+    const char *rows[2] = {title, line};
+    for (int i = 0; i < 2; i++) {
+        size_t n = strlen(rows[i]);
+
+        if (n > (size_t)BBC_MENU_COLS) {
+            n = BBC_MENU_COLS;
+        }
+        memcpy(s_overlay_text[row + i * 2] + (BBC_MENU_COLS - n) / 2, rows[i], n);
+    }
+    if (s_screen != nullptr) {
+        s_presenter.draw_panel(s_screen, s_overlay_text, s_overlay_cell, 1);
+    }
+    s_overlay_open = 1;
+    s_overlay_remote_dirty = 1;
+    remote_canvas();
+}
+
+/* The power switch or button asked for a shutdown. Everything reaches the
+ * card, the card is unmounted, and the power latch drops so the case cuts
+ * power; with no latch the board stays here, idle, for the user to switch
+ * off. A card write that will not finish keeps the latch held: power is
+ * never cut under a write. */
+static void case_shutdown(void)
+{
+    int stuck;
+
+    log_notice(BBC_NOTICE_MACHINE, "case: shutting down");
+    for (int drive = 0; drive < BBC_CONFIG_DRIVES; drive++) {
+        (void)flush_disc(drive);
+    }
+    (void)flush_mmb();
+    (void)flush_nvram();
+    bbc_circle_log_note("case: shutdown");
+    save_log();
+    stuck = card_queue_drain(&s_cq, CASE_CARD_WAIT_US) != 0;
+    if (stuck) {
+        log_notice(BBC_NOTICE_ERROR, "case: card writes did not finish");
+        case_panel("Card busy", "A write did not finish: do not cut power");
+    } else {
+        bbc_circle_sd_unmount();
+        case_panel("Safe to power off",
+                   s_case.hold.pin != BBC_CASE_NO_PIN
+                       ? "The case cuts power now"
+                       : "Switch the power off");
+    }
+    if (s_case.led.pin != BBC_CASE_NO_PIN) {
+        bbc_circle_pin_write(s_case.led.pin, s_case.led.active_high == 0);
+    }
+    for (uint64_t until = now_us() + CASE_CUT_DELAY_US; now_us() < until;) {
+        CScheduler::Get()->Yield();
+    }
+    if (!stuck) {
+        if (s_case.hold.pin != BBC_CASE_NO_PIN) {
+            bbc_circle_pin_write(s_case.hold.pin, s_case.hold.active_high == 0);
+        }
+        if (s_case.hold2.pin != BBC_CASE_NO_PIN) {
+            bbc_circle_pin_write(s_case.hold2.pin, s_case.hold2.active_high == 0);
+        }
+    }
+    for (;;) {
+        CScheduler::Get()->Yield();
+        bbc_circle_sleep_until(now_us() + FIELD_US);
+    }
 }
 
 /* The Acorn keyboard with the PC key for each key, over the picture. The
