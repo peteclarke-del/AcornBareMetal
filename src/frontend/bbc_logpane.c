@@ -5,6 +5,7 @@
 void bbc_logpane_init(bbc_logpane_t *p)
 {
     memset(p, 0, sizeof(*p));
+    p->since = BBC_LOGPANE_MIN_FIELDS;
 }
 
 static void end_line(bbc_logpane_t *p)
@@ -43,6 +44,19 @@ int bbc_logpane_take_changed(bbc_logpane_t *p)
 
     p->changed = 0;
     return was;
+}
+
+int bbc_logpane_take_due(bbc_logpane_t *p)
+{
+    if (p->since < BBC_LOGPANE_MIN_FIELDS) {
+        p->since++;
+    }
+    if (!p->changed || p->since < BBC_LOGPANE_MIN_FIELDS) {
+        return 0;
+    }
+    p->changed = 0;
+    p->since = 0;
+    return 1;
 }
 
 void bbc_logpane_touch(bbc_logpane_t *p)

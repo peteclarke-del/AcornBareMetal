@@ -4797,43 +4797,63 @@ public:
         }
     }
 
-    /* The log pane in the left margin of the last draw(): redrawn whole
-     * from the ring when it changed or the screen was cleared since it was
-     * last drawn. Nothing is drawn where there is no margin. */
+    /* The log pane in the left margin of the last draw(): repainted from
+     * the ring when a line was added (at most every few fields) or the
+     * screen was cleared since it was last drawn. A repaint is spread over
+     * the fields that follow, a band of scanlines each, so no field carries
+     * the whole column. Nothing is drawn where there is no margin. */
     void draw_log(CBcmFrameBuffer *fb, bbc_logpane_t *pane)
     {
         unsigned bytes = fb->GetDepth() / 8u;
         unsigned cw = m_font.GetCharWidth();
         unsigned ch = m_font.GetCharHeight();
-        bbc_fps_rect_t area;
-        unsigned cols;
-        unsigned rows;
-        unsigned n;
-        int changed = bbc_logpane_take_changed(pane);
+        int due = bbc_logpane_take_due(pane);
 
-        if (m_lay.picture.w == 0u || (bytes != 2u && bytes != 4u) ||
-            (!changed && m_log_epoch == m_epoch)) {
-            if (changed) {
+        if (m_log_y >= m_log_area.h) {
+            unsigned cols;
+            unsigned rows;
+
+            if (m_lay.picture.w == 0u || (bytes != 2u && bytes != 4u) ||
+                (!due && m_log_epoch == m_epoch)) {
+                if (due) {
+                    bbc_logpane_touch(pane);
+                }
+                return;
+            }
+            m_log_epoch = m_epoch;
+            if (!bbc_logpane_fit(&m_lay, cw, ch, &m_log_area, &cols,
+                                 &rows) ||
+                m_log_area.w > MAX_LINE_PIXELS) {
+                m_log_area.h = 0;
+                return;
+            }
+            m_log_n = bbc_logpane_view(pane, cols, rows, s_log_rows);
+            m_log_y = 0;
+        } else if (m_log_epoch != m_epoch) {
+            m_log_y = m_log_area.h; /* the screen changed: start again */
+            if (due) {
                 bbc_logpane_touch(pane);
             }
             return;
         }
-        m_log_epoch = m_epoch;
-        if (!bbc_logpane_fit(&m_lay, cw, ch, &area, &cols, &rows) ||
-            area.w > MAX_LINE_PIXELS) {
-            return;
+        if (due && m_log_y != 0u) {
+            bbc_logpane_touch(pane);
         }
-        n = bbc_logpane_view(pane, cols, rows, s_log_rows);
+        const bbc_fps_rect_t &area = m_log_area;
         uint32_t ink = pack(0xFFFFFFu, bytes);
         uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
         unsigned pitch = fb->GetPitch();
+        unsigned end = m_log_y + BBC_LOGPANE_BAND_ROWS;
 
-        for (unsigned y = 0; y < area.h; y++) {
+        if (end > area.h) {
+            end = area.h;
+        }
+        for (unsigned y = m_log_y; y < end; y++) {
             unsigned text_y = y >= BBC_LOGPANE_PAD ? y - BBC_LOGPANE_PAD : 0u;
             unsigned row = text_y / ch;
 
             memset(s_line, 0, area.w * bytes);
-            if (y >= BBC_LOGPANE_PAD && row < n) {
+            if (y >= BBC_LOGPANE_PAD && row < m_log_n) {
                 const char *text = s_log_rows[row];
 
                 for (unsigned c = 0; text[c] != '\0'; c++) {
@@ -4853,6 +4873,7 @@ public:
             }
             memcpy(base + (area.y + y) * pitch, s_line, area.w * bytes);
         }
+        m_log_y = end;
     }
 
     /* Clear the screen and redraw the frame in full on the next draw. */
@@ -5100,6 +5121,9 @@ private:
     unsigned m_scale = 1;
     unsigned m_epoch = 0;     /* counts clears of the whole screen */
     unsigned m_log_epoch = ~0u; /* m_epoch when the log pane was drawn */
+    bbc_fps_rect_t m_log_area = {0, 0, 0, 0}; /* the repaint in progress */
+    unsigned m_log_y = 0;       /* its next scanline; the height when done */
+    unsigned m_log_n = 0;       /* the rows of text it paints */
 };
 
 static presenter s_presenter;

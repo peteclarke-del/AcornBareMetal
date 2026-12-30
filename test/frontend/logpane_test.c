@@ -35,6 +35,33 @@ static void test_basic(void)
     CHECK(strcmp(rows[1], "two") == 0);
 }
 
+static void test_redraw_limit(void)
+{
+    bbc_logpane_t p;
+    unsigned redraws = 0;
+
+    bbc_logpane_init(&p);
+    CHECK(!bbc_logpane_take_due(&p));
+    /* The first line after a quiet spell draws at once. */
+    add(&p, "one\n");
+    CHECK(bbc_logpane_take_due(&p));
+    CHECK(!bbc_logpane_take_due(&p));
+    /* A line a field draws once per BBC_LOGPANE_MIN_FIELDS fields. */
+    for (unsigned field = 0; field < 100u; field++) {
+        add(&p, "chatter\n");
+        redraws += (unsigned)bbc_logpane_take_due(&p);
+    }
+    CHECK(redraws == 100u / BBC_LOGPANE_MIN_FIELDS);
+    /* A line held back is not lost. */
+    add(&p, "last\n");
+    unsigned waited = 0;
+    while (!bbc_logpane_take_due(&p) && waited < 100u) {
+        waited++;
+    }
+    CHECK(waited < BBC_LOGPANE_MIN_FIELDS);
+    CHECK(!bbc_logpane_take_due(&p));
+}
+
 static void test_partial_and_changed(void)
 {
     bbc_logpane_t p;
@@ -184,6 +211,7 @@ static void test_fit(void)
 int main(void)
 {
     test_basic();
+    test_redraw_limit();
     test_partial_and_changed();
     test_controls();
     test_empty_and_long();

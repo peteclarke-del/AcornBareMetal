@@ -54,7 +54,8 @@ set to. A script that opens a connection per command would otherwise
 redraw the log column in every field. An address is logged once when it first
 arrives; later sessions from it are counted, and a line with the count
 follows once it has been quiet for ten seconds. A failed login is an error
-and always shows.
+and always shows. The log column redraws at most every ten fields, a band of
+scanlines at a time, whatever the source.
 
 ## Command line client
 
