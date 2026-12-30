@@ -1517,6 +1517,11 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
     {
         return parse_remote(value, &m->unrestricted);
     }
+    if (strcmp(key, "plus3_dfs") == 0)
+    {
+        return model == BBC_MODEL_ELECTRON ? parse_remote(value, &m->plus3_dfs)
+                                           : -2;
+    }
     for (size_t i = 0; i < sizeof(k_boards) / sizeof(k_boards[0]); i++)
     {
         if (strcmp(key, k_boards[i].key) == 0)
@@ -2205,6 +2210,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
         }
         if (order[i] == BBC_MODEL_ELECTRON)
         {
+            put(&t, "plus3_dfs = %s%s\n", m->plus3_dfs != 0 ? "on" : "off", "");
             put(&t, "board = %s%s\n",
                 m->board == ELK_BOARD_MRB    ? "mrb"
                 : m->board == ELK_BOARD_OSTC ? "ostc"
@@ -3840,6 +3846,46 @@ void bbc_config_fit_plus3_rom(const bbc_config_model_t *m,
          BBC_CONFIG_ELK_ADFS_ROM);
 }
 
+void bbc_config_fit_plus3_dfs(const bbc_config_model_t *m,
+                              acorn_machine_t *machine,
+                              const bbc_config_io_t *io, uint16_t taken)
+{
+    uint8_t bank[BBC_MACHINE_ROM_SIZE];
+    uint8_t *data;
+    size_t size = 0;
+
+    if (m->slot[0].kind != BBC_SLOT_EMPTY || (taken & 1u) != 0u)
+    {
+        note(io, BBC_PROB_PLUS3_NO_ROM,
+             "Plus 3 has no DFS ROM: %s",
+             "bank 0, where it must sit, is in use");
+        return;
+    }
+    data = io->read(io->context, BBC_CONFIG_ELK_DFS_ROM, &size);
+    if (data == NULL)
+    {
+        note(io, BBC_PROB_PLUS3_NO_ROM,
+             "Plus 3 has no DFS ROM: wanted %s, looked in the card's boot folder",
+             BBC_CONFIG_ELK_DFS_ROM);
+        return;
+    }
+    if (size == 0 || size > sizeof(bank))
+    {
+        free(data);
+        note(io, BBC_PROB_PLUS3_NO_ROM,
+             "Plus 3 has no DFS ROM: %s is not a 16 KB ROM",
+             BBC_CONFIG_ELK_DFS_ROM);
+        return;
+    }
+    memset(bank, 0xFF, sizeof(bank));
+    memcpy(bank, data, size);
+    free(data);
+    acorn_machine_set_slot_ram(machine, 0);
+    acorn_machine_set_slot_nv(machine, 0, 1);
+    (void)acorn_machine_poke(machine, ACORN_SPACE_ROM, 0, 0, bank,
+                             sizeof(bank));
+}
+
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *caller_io)
 {
@@ -3974,6 +4020,11 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
     load_nvram(config, acorn_machine_nv_banks(machine),
                acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,
                io);
+    if ((bbc_config_expansions(m) & ELK_EXP_PLUS3) != 0u && m->plus3_dfs != 0)
+    {
+        /* After the saved banks, so the image is always the ROM's own. */
+        bbc_config_fit_plus3_dfs(m, machine, io, (uint16_t)(held | edge));
+    }
     apply_tube(config, machine, io);
     apply_bus(config, machine, io);
     return 0;

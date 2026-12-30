@@ -783,7 +783,12 @@ side, bit 3 single density and bit 5 low resets the chip. INTRQ and DRQ drive
 NMI. Its ADFS ROM goes in a sideways slot. The config build fits the boot set's
 `ELKADFS.ROM` when the Plus 3 is on and no loaded slot is titled ADFS
 (`bbc_config_fit_plus3_rom`), so the menu, acorn.ini and the control port share
-one rule; a missing ROM is the `plus3_no_rom` problem. The model reuses
+one rule; a missing ROM is the `plus3_no_rom` problem. With `plus3_dfs` on,
+`bbc_config_fit_plus3_dfs` also fits `ELKDFS.ROM` as non-volatile sideways RAM
+in bank 0 (the 1770 DFS ROM pages itself back in bank 0 and writes inside its
+own bank, so a ROM slot does not work); the saved RAM banks are loaded first so
+the image is always the ROM's. The model is the Plus 3 latch and 1770 only:
+the DFS touches `&FCC0`, `&FCC4` and `&FCC7`, so no AP4 latch is modelled. The model reuses
 `wd1770.c` and the disc image paths of the BBC.
 
 The Plus 1 has an ADC at `&FC70` (four channels, two joysticks, a conversion

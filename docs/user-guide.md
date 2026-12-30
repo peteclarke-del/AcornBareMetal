@@ -632,8 +632,9 @@ disc") when no sideways ROM that reads the image is fitted, judged by the ROM
 titles: a DFS, DNFS or MMFS title for an `.ssd`, ADFS for an `.adf`, MMFS for
 an MMB. The scenarios cover the Model B, B+ and Master 128 with DFS, the Master
 128 and the Electron Plus 3 with ADFS, and the MMB. The Electron with a DFS
-image and the B+ with an ADFS image use the same held keys but are not tested,
-as the ROMs they need are not in the test set.
+image and the B+ with an ADFS image use the same held keys. The Electron's DFS
+runs from the Plus 3's DFS ROM (see the Electron paragraph under the
+configuration file) and is tested with the private ROM only.
 
 ### Cassette tapes
 
@@ -1192,7 +1193,14 @@ ROM, so `plus3 = on` with no ADFS in any slot fits `ELKADFS.ROM` from the card i
 the first free one of 12, 15, 14 and 7 to 4; with the file missing or not a ROM, the Plus 3 is
 listed under problems with the file wanted. The card builder puts `ELKADFS.ROM` on the card
 whenever the Electron is there, from the ROM folder or a file named
-`ADFS v1.00 (1983)(Acorn).rom`. Cartridge ROMs go in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
+`ADFS v1.00 (1983)(Acorn).rom`. `plus3_dfs = on` (the "Plus 3 DFS ROM" row, which needs the Plus 3) adds
+the 1770 DFS ROM, so `.ssd` and `.dsd` discs run on the Electron: `ELKDFS.ROM`
+from the card goes in bank 0 as sideways RAM that keeps its image across a
+reset, because the ACP/PRES DFS 2.20 pages itself back in bank 0 and writes inside its own bank. Bank 0
+must be free (no cartridge in the rear socket, no `slot0`); otherwise, or with
+the file missing, the Plus 3 is listed under problems. `*DFS` selects it and
+`*ADFS` goes back. The card builder puts `ELKDFS.ROM` on the card from
+`DFS v2.20 (1986)(ACP).rom`. Cartridge ROMs go in slots 0 to 3. `board = none|mrb|ostc`, `mrb_mode =
 normal|turbo|64k`, `ostc_switch = on|off` and `unrestricted_2mhz = on|off`
 choose the turbo hardware. Disc images
 in the root named `DRIVE0.SSD` or `DRIVE0.DSD` (and `DRIVE1`) go in the
@@ -1274,6 +1282,7 @@ notices show by default; the rest are logged only. Errors always show.
 | `board1` to `board4` | board name, optional `,wp` | Sideways RAM boards on the Model B and B+. |
 | `cart1`, `cart2`, `cart1_rom`, `cart2_rom` | board name, file | Cartridges on the Electron's Plus 1 and the Master 128. |
 | `plus1`, `plus3`, `ap5` | switch | Electron expansions. |
+| `plus3_dfs` | switch | Electron: fit the DFS ROM in bank 0 beside the Plus 3's ADFS. |
 | `board` | `none`, `mrb`, `ostc` | Electron turbo board. |
 | `mrb_mode` | `normal`, `turbo`, `64k` | Mode of the Slogger board. |
 | `ostc_switch` | switch | The OSTC's switch. |

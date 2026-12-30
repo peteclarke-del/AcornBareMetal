@@ -140,6 +140,8 @@ typedef struct
     bbc_config_slot_t slot[BBC_MACHINE_SLOT_COUNT];
     /* Electron expansion boards fitted (ELK_EXP_* flags). */
     unsigned expansions;
+    /* The Plus 3 also carries the DFS ROM (Electron only). */
+    int plus3_dfs;
     /* Main RAM in KB: 16 or 32 on the Model B, 64 or 128 on the B+; 0 is the
      * model's usual size. */
     int ram_kb;
@@ -457,6 +459,8 @@ int bbc_config_resolve(bbc_config_model_t *m, bbc_model_t model,
 /* The expansion flags the machine is built with. */
 /* The Plus 3's ADFS ROM as the boot set names it on the card. */
 #define BBC_CONFIG_ELK_ADFS_ROM "ELKADFS.ROM"
+/* The 1770 DFS ROM, which runs from sideways RAM in bank 0. */
+#define BBC_CONFIG_ELK_DFS_ROM "ELKDFS.ROM"
 
 unsigned bbc_config_expansions(const bbc_config_model_t *m);
 /* Fit a board in the first free place, or take one out and close the gap.
@@ -549,6 +553,14 @@ typedef struct
  * to 4 that the model's slots and the taken mask (banks held by cartridges
  * and board RAM) leave open. A missing or unusable ROM is a problem. */
 void bbc_config_fit_plus3_rom(const bbc_config_model_t *m,
+                              acorn_machine_t *machine,
+                              const bbc_config_io_t *io, uint16_t taken);
+
+/* Put the boot set's DFS ROM in bank 0 as sideways RAM that keeps its image
+ * across a reset: the ROM pages itself back in bank 0 and writes inside its
+ * own bank, so it cannot be a ROM. A bank 0 held by a ROM, RAM or a
+ * cartridge, or a missing ROM, is a problem. */
+void bbc_config_fit_plus3_dfs(const bbc_config_model_t *m,
                               acorn_machine_t *machine,
                               const bbc_config_io_t *io, uint16_t taken);
 

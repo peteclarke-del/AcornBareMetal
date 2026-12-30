@@ -2020,6 +2020,30 @@ static void test_expansion_rom(void)
           BBC_SLOT_ROM);
 }
 
+/* The DFS ROM row needs the Plus 3 and toggles the setting. */
+static void test_plus3_dfs_row(void)
+{
+    bbc_config_model_t *m;
+
+    open_menu();
+    choose("Machine");
+    go("Electron");
+    press(BBC_MENU_KEY_ENTER, 1);
+    press(BBC_MENU_KEY_BACK, 1);
+    choose("Expansions");
+    m = &menu.edit.model[BBC_MODEL_ELECTRON];
+    m->expansions &= ~(unsigned)ELK_EXP_PLUS3;
+    go("Plus 3 DFS ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->plus3_dfs == 0);
+    m->expansions |= ELK_EXP_PLUS3;
+    go("Plus 3 DFS ROM");
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->plus3_dfs == 1);
+    press(BBC_MENU_KEY_ENTER, 1);
+    CHECK(m->plus3_dfs == 0);
+}
+
 static void test_busy(void)
 {
     open_menu();
@@ -2212,7 +2236,7 @@ static int cursor_to(int row)
 
 /* Controls that must be on one page only, and how often a walk met each. */
 static const char *const k_once[] = {
-    "Electron Plus 1", "Electron Plus 3", "Electron AP5", "First Byte joystick",
+    "Electron Plus 1", "Electron Plus 3", "Plus 3 DFS ROM", "Electron AP5", "First Byte joystick",
     "Ramtop ElkSD64", "Ramtop ElkSD128", "Music 5000", "BeebSID",
     "External connector", "Unrestricted 2 MHz", "Hard disc images",
     "Disc drives", "Tube coprocessor", "1 MHz bus", "Plus 1 cartridges",
@@ -2678,6 +2702,7 @@ int main(void)
     test_staged_set();
     test_expansion_rom();
     test_settings_management();
+    test_plus3_dfs_row();
     test_busy();
     test_rom_index();
     test_incompatible_configured();

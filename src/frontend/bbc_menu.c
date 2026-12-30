@@ -60,6 +60,7 @@ enum
     I_ELKSD64,
     I_ELKSD128,
     I_PLUS3,
+    I_PLUS3_DFS,
     I_AP5,
     I_FIRSTBYTE,
     I_BOARD,
@@ -413,7 +414,7 @@ enum
     MMC_ROWS = 4,
     TAPE_ROWS = 5,
     /* The Electron's boards, before the second processor rows. */
-    ELK_EXPANSION_ROWS = 7,
+    ELK_EXPANSION_ROWS = 8,
     STORAGE_ROWS = 4,
     RESET_ROWS = 3,
     DISPLAY_ROWS = 15,
@@ -2215,6 +2216,9 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             }
         }
         return BBC_MENU_NONE;
+    case I_PLUS3_DFS:
+        m->plus3_dfs = m->plus3_dfs == 0;
+        return BBC_MENU_NONE;
     case I_ELKSD64:
         edge_toggle(m, "elksd64");
         return BBC_MENU_NONE;
@@ -3341,6 +3345,16 @@ static void expansions_row(const bbc_menu_t *menu, int i, row_t *r)
         r->id = i == 4 ? I_ELKSD64 : I_ELKSD128;
         compat_row(menu, r, i == 4 ? BBC_ITEM_ELKSD64 : BBC_ITEM_ELKSD128,
                    edge_index(m, i == 4 ? "elksd64" : "elksd128") >= 0);
+    }
+    else if (i == 6)
+    {
+        int plus3 = (m->expansions & ELK_EXP_PLUS3) != 0u;
+
+        set_row(r, ROW_TOGGLE, "Plus 3 DFS ROM",
+                plus3 ? "" : "(needs Plus 3)");
+        r->id = I_PLUS3_DFS;
+        r->on = m->plus3_dfs != 0;
+        r->enabled = plus3;
     }
     else
     {

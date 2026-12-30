@@ -288,6 +288,7 @@ static const fake_file_t k_files[] = {
     {"roms/host.rom", 16384, 0x99},
     {"roms/dfs.rom", 16384, 0x00},
     {"ELKADFS.ROM", 16384, 0x00},
+    {"ELKDFS.ROM", 16384, 0x3D},
     {"roms/adfs130.rom", 16384, 0x00},
     {"nvram/modelb-8000.bin", 16384, 0x5A},
     {"scsi/hd0.dat", 64 * 256, 0x77},
@@ -1628,6 +1629,75 @@ static void test_plus3_rom(void)
     }
 }
 
+static int bank0_is_dfs(acorn_machine_t *m)
+{
+    uint8_t b[2] = {0, 0};
+
+    return acorn_machine_peek(m, ACORN_SPACE_ROM, 0, 100, b, 2) == 0 &&
+           b[0] == 0x3D && b[1] == 0x3D &&
+           (acorn_machine_nv_banks(m) & 1u) != 0u;
+}
+
+static uint8_t *no_dfs_read(void *context, const char *path, size_t *size)
+{
+    return strcmp(path, "ELKDFS.ROM") == 0 ? NULL
+                                           : fake_read(context, path, size);
+}
+
+/* The DFS ROM goes in bank 0 as sideways RAM, only with the Plus 3 on. */
+static void test_plus3_dfs(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL, 0};
+    bbc_config_model_t *e;
+    acorn_machine_t *m;
+
+    bbc_config_defaults(&c);
+    c.machine = BBC_MODEL_ELECTRON;
+    e = &c.model[BBC_MODEL_ELECTRON];
+    strcpy(e->system_rom, "roms/OS12.ROM");
+    e->expansions = ELK_EXP_PLUS3;
+    e->plus3_dfs = 1;
+    for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        e->slot[i].kind = BBC_SLOT_EMPTY;
+    }
+
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(bank0_is_dfs(m) && slot_is_adfs(m, 13));
+    acorn_machine_destroy(m);
+
+    /* Without the Plus 3 the setting is kept and nothing is fitted. */
+    e->expansions = 0;
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(!bank0_is_dfs(m));
+    acorn_machine_destroy(m);
+    e->expansions = ELK_EXP_PLUS3;
+
+    /* Bank 0 already chosen as RAM: a problem, nothing replaced. */
+    e->slot[0].kind = BBC_SLOT_RAM;
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 1);
+    CHECK(strstr(notes.last, "bank 0") != NULL && !bank0_is_dfs(m));
+    acorn_machine_destroy(m);
+    e->slot[0].kind = BBC_SLOT_EMPTY;
+
+    /* Missing from the card: a problem naming the file. */
+    {
+        bbc_config_io_t none = io;
+
+        none.read = no_dfs_read;
+        m = acorn_machine_create(ACORN_ELECTRON);
+        CHECK(bbc_config_build_acorn(&c, m, &none) == 0 && notes.notes == 2);
+        CHECK(strstr(notes.last, "no DFS ROM") != NULL &&
+              strstr(notes.last, "ELKDFS.ROM") != NULL);
+        acorn_machine_destroy(m);
+    }
+}
+
 /* The B and B+ reach the Tube through a filing system ROM that carries the
  * host code; without one the Tube is left out and the setting kept. */
 static void test_modelb_tube(void)
@@ -2087,6 +2157,7 @@ int main(void)
     test_tube();
     test_electron_tube();
     test_plus3_rom();
+    test_plus3_dfs();
     test_modelb_tube();
     test_board_build();
     test_defaults();
