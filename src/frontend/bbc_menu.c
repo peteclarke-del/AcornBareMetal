@@ -80,6 +80,7 @@ enum
     I_KEY_GHOSTING,
     I_STATUSBAR,
     I_FAN_PIN,
+    I_CASE,
     I_FAN_ON,
     I_NOTICE, /* arg is the notice kind */
     I_SAVE,
@@ -415,7 +416,7 @@ enum
     ELK_EXPANSION_ROWS = 7,
     STORAGE_ROWS = 4,
     RESET_ROWS = 3,
-    DISPLAY_ROWS = 14,
+    DISPLAY_ROWS = 15,
     SETTINGS_ROWS = 3,
     /* Sources, source type, dead zone, 4 inversions, 2 fire buttons, 6 keys,
      * the pad key list, then one live line per pad. */
@@ -2458,6 +2459,15 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
                                           : BBC_FAN_NO_PIN;
         return BBC_MENU_FAN;
     }
+    case I_CASE:
+    {
+        /* Next preset; the pins come with it and apply at the next start. */
+        bbc_case_preset_t next =
+            (bbc_case_preset_t)((menu->edit.case_.preset + 1) % BBC_CASE_PRESETS);
+
+        bbc_config_case_select(&menu->edit, next);
+        return BBC_MENU_FAN;
+    }
     case I_FAN_ON:
         /* The off point keeps its gap below the on point. */
         {
@@ -3469,6 +3479,20 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             }
             set_row(r, ROW_ITEM, "Fan pin", value);
             r->id = I_FAN_PIN;
+            return;
+        }
+        if (i == 14)
+        {
+            char value[BBC_MENU_COLS + 1];
+
+            (void)bbc_snprintf(value, sizeof(value), "%s%s",
+                               bbc_case_preset_name(menu->edit.case_.preset),
+                               menu->edit.case_.preset !=
+                                       menu->running.case_.preset
+                                   ? " (next start)"
+                                   : "");
+            set_row(r, ROW_ITEM, "Case", value);
+            r->id = I_CASE;
             return;
         }
         if (i == 13)

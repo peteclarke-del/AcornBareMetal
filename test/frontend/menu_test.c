@@ -741,6 +741,24 @@ static void test_fan_rows(void)
     CHECK(bbc_menu_config(&menu)->fan.pin == 45);
 }
 
+static void test_case_row(void)
+{
+    open_menu();
+    choose("Display and remote");
+    CHECK(go("Case") && has_row("Case", "none"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    CHECK(bbc_menu_config(&menu)->case_.preset == BBC_CASE_RETROFLAG);
+    CHECK(menu.running.case_.preset == BBC_CASE_NONE);
+    CHECK(has_row("Case", "retroflag (next start)"));
+    CHECK(bbc_menu_config(&menu)->case_.power.pin == 3);
+    /* Round the list back to none. */
+    for (int i = 1; i < BBC_CASE_PRESETS; i++) {
+        CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);
+    }
+    CHECK(bbc_menu_config(&menu)->case_.preset == BBC_CASE_NONE);
+    CHECK(has_row("Case", "none"));
+}
+
 static void test_statusbar_held_back(void)
 {
     bbc_host_t host;
@@ -2626,6 +2644,7 @@ int main(void)
     test_statusbar_row();
     test_statusbar_held_back();
     test_fan_rows();
+    test_case_row();
     test_notices();
     test_board_info();
     test_remote();
