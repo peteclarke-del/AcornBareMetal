@@ -92,6 +92,9 @@ int bbc_problems_add(bbc_prob_code_t code, const char *file, uint32_t line,
 void bbc_problems_clear(void);
 void bbc_problems_clear_source(bbc_prob_src_t source);
 
+/* Drop the problems of one code and no others. */
+void bbc_problems_clear_code(bbc_prob_code_t code);
+
 /* Drop the problems that name this file: it has since been used or replaced. */
 void bbc_problems_clear_file(const char *file);
 

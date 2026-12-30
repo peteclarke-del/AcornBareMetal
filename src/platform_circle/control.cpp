@@ -142,7 +142,7 @@ static int log_crash(void *, char *out, size_t cap, int clear)
     out[len] = '\0';
     free(text);
     if (clear && bbc_circle_delete_file(CRASHREC_FILE) == 0) {
-        bbc_problems_clear_source(BBC_PROB_SRC_CARD);
+        bbc_problems_clear_code(BBC_PROB_CRASH_RECORD);
     }
     return len;
 }

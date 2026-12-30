@@ -48,6 +48,14 @@ static void test_add_and_clear(void)
     CHECK(strcmp(bbc_problems_get(0)->file, "roms/OS12.ROM") == 0);
     bbc_problems_clear();
     CHECK(bbc_problems_count() == 0);
+
+    /* One code goes; another from the same source stays. */
+    CHECK(bbc_problems_add(BBC_PROB_CRASH_RECORD, NULL, 0, "panic") == 0);
+    CHECK(bbc_problems_add(BBC_PROB_CARD_NOT_MOUNTED, NULL, 0, NULL) == 0);
+    bbc_problems_clear_code(BBC_PROB_CRASH_RECORD);
+    CHECK(bbc_problems_count() == 1 &&
+          bbc_problems_get(0)->code == BBC_PROB_CARD_NOT_MOUNTED);
+    bbc_problems_clear();
 }
 
 static void test_full(void)

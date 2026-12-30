@@ -240,6 +240,20 @@ void bbc_problems_clear_source(bbc_prob_src_t source)
     s_dropped[source] = 0;
 }
 
+void bbc_problems_clear_code(bbc_prob_code_t code)
+{
+    size_t keep = 0;
+
+    for (size_t i = 0; i < s_count; i++)
+    {
+        if (s_list[i].code != (uint8_t)code)
+        {
+            s_list[keep++] = s_list[i];
+        }
+    }
+    s_count = keep;
+}
+
 void bbc_problems_clear_file(const char *file)
 {
     size_t keep = 0;
