@@ -47,6 +47,7 @@ import make_mmb  # noqa: E402
 import qemu_common  # noqa: E402
 import qemu_ctl  # noqa: E402
 import qemu_vnc  # noqa: E402
+import rfb_client  # noqa: E402
 
 BUILD = ROOT / "build"
 KERNEL = BUILD / "pi-phase0-qemu" / "kernel8.img"
@@ -214,6 +215,8 @@ class Scenario:
 HOST_PI4 = "host = pi4\n"
 CONTROL_PASSWORD = "perf-password"
 CONTROL_SETTINGS = f"control = on\ncontrol_password = {CONTROL_PASSWORD}\n"
+VNC_SETTINGS = f"remote = on\nremote_password = {qemu_vnc.PASSWORD}\n"
+CHURN_INTERVAL = 0.2
 BLOB_SIZE = 256 * 1024
 BASIC_IV_LOOP = "A40AE60AB10BC920F0F6C9CF900C0AAA"
 # What a run may cost over its reference run, in instructions per field. The
@@ -224,6 +227,10 @@ PAIR_ALLOWANCE = {
     # The control port open, and a client logged in and idle.
     "control-idle": ("mode7-idle", 6_000),
     "control-client": ("mode7-idle", 20_000),
+    # A client connecting, pinging and leaving five times a second; a VNC
+    # viewer attached and receiving the picture.
+    "control-churn": ("mode7-idle", 20_000),
+    "vnc-attached": ("mode7-idle", 6_000_000),
     # A breakpoint and a watchpoint armed: the checked run loop.
     "control-armed": ("mode7-idle", 4_800_000),
     # The profile counting, and the trace recording, on top of a client.
@@ -267,6 +274,13 @@ SCENARIOS = [
     Scenario("control-client", "Model B at the MODE 7 BASIC prompt with a "
              "client logged in and idle", warm=150, moving=False,
              settings=CONTROL_SETTINGS, client="idle"),
+    Scenario("control-churn", "Model B at the MODE 7 BASIC prompt with a "
+             "client connecting, pinging and leaving five times a second",
+             warm=150, moving=False, settings=CONTROL_SETTINGS,
+             client="churn"),
+    Scenario("vnc-attached", "Model B at the MODE 7 BASIC prompt with a VNC "
+             "viewer attached and receiving the picture", warm=150,
+             moving=False, settings=VNC_SETTINGS, client="vnc"),
     Scenario("control-armed", "Model B at the MODE 7 BASIC prompt with a "
              "client logged in, a breakpoint and a watchpoint armed",
              warm=150, moving=False, settings=CONTROL_SETTINGS,
@@ -607,8 +621,13 @@ class Client:
         self.stop = threading.Event()
         self.thread = None
         self.error = ""
+        self.vnc_port = 0
+        self.marker = b"remote: listening on" if mode == "vnc" \
+            else b"control: listening"
 
     def try_connect(self) -> bool:
+        if self.mode == "vnc":
+            return self.attach_viewer()
         try:
             ctl = acorn_ctl.Client("127.0.0.1", self.port, timeout=5.0)
             if qemu_ctl.login(ctl, CONTROL_PASSWORD) != "ok":
@@ -629,10 +648,50 @@ class Client:
         if self.mode == "basicstep":
             self.arm_basic_line(ctl, STEP_CONDITION)
         self.ctl = ctl
-        if self.mode == "get":
-            self.thread = threading.Thread(target=self.read_loop, daemon=True)
+        if self.mode in ("get", "churn"):
+            loop = self.read_loop if self.mode == "get" else self.churn_loop
+            self.thread = threading.Thread(target=loop, daemon=True)
             self.thread.start()
         return True
+
+    def attach_viewer(self) -> bool:
+        """A VNC viewer that asks for every update and reads it."""
+        viewer = rfb_client.RFBClient("127.0.0.1", self.vnc_port,
+                                      password=qemu_vnc.PASSWORD, timeout=30)
+        try:
+            viewer.connect()
+        except (rfb_client.RFBError, OSError):
+            viewer.close()
+            return False
+        self.ctl = viewer
+        self.thread = threading.Thread(target=self.view_loop, daemon=True)
+        self.thread.start()
+        return True
+
+    def view_loop(self) -> None:
+        try:
+            first = True
+            while not self.stop.is_set():
+                self.ctl.request(incremental=not first)
+                first = False
+                self.ctl.read_update()
+        except (rfb_client.RFBError, OSError, EOFError):
+            pass  # the run ended and QEMU went away
+
+    def churn_loop(self) -> None:
+        """Log in, ping and leave, over and over, as a script that opens a
+        connection per command does."""
+        self.ctl.close()
+        try:
+            while not self.stop.wait(CHURN_INTERVAL):
+                ctl = acorn_ctl.Client("127.0.0.1", self.port, timeout=30.0)
+                try:
+                    if qemu_ctl.login(ctl, CONTROL_PASSWORD) == "ok":
+                        ctl.ask("ping")
+                finally:
+                    ctl.close()
+        except (OSError, EOFError):
+            pass  # the run ended and QEMU went away
 
     def counter(self) -> int:
         """A% of the running program: the resident integer variable at &0404."""
@@ -702,6 +761,9 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
         port = qemu_vnc.free_port()
         env["QEMU_CTL_PORT"] = str(port)
         client = Client(port, scenario.client)
+        if scenario.client == "vnc":
+            client.vnc_port = qemu_vnc.free_port()
+            env["QEMU_VNC_PORT"] = str(client.vnc_port)
     trigger.unlink(missing_ok=True)
     serial.unlink(missing_ok=True)
     shots = []
@@ -733,7 +795,7 @@ def run_scenario(scenario: Scenario, window: int, mark: str,
             seen, reached = read_progress(progress)
             if client is not None and client.ctl is None and \
                     serial.exists() and \
-                    b"control: listening" in serial.read_bytes():
+                    client.marker in serial.read_bytes():
                 if client.try_connect() and scenario.program is None:
                     trigger.touch()
                 else:
