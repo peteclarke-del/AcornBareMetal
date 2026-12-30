@@ -455,6 +455,9 @@ bbc_compat_result_t bbc_config_change_check(const bbc_config_model_t *m,
 int bbc_config_resolve(bbc_config_model_t *m, bbc_model_t model,
                        bbc_config_bad_fn bad_fn, void *ctx);
 /* The expansion flags the machine is built with. */
+/* The Plus 3's ADFS ROM as the boot set names it on the card. */
+#define BBC_CONFIG_ELK_ADFS_ROM "ELKADFS.ROM"
+
 unsigned bbc_config_expansions(const bbc_config_model_t *m);
 /* Fit a board in the first free place, or take one out and close the gap.
  * Add returns -1 when there is no place. */

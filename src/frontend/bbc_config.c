@@ -3789,6 +3789,56 @@ static void apply_bus(const bbc_config_t *config, acorn_machine_t *machine,
     (void)acorn_machine_set_bus(machine, bus);
 }
 
+/* Whether a sideways ROM image is an ADFS. */
+static int rom_is_adfs(const uint8_t *data, size_t size)
+{
+    bbc_romscan_info_t info;
+
+    bbc_romscan_identify(data, size < BBC_ROMSCAN_READ ? size : BBC_ROMSCAN_READ,
+                         size, &info);
+    return info.kind == BBC_ROMSCAN_SIDEWAYS && strstr(info.title, "ADFS") != NULL;
+}
+
+/* The Plus 3 has its ADFS ROM inside it. When the slots hold none, fit the
+ * boot set's in 13, else 12, else the first free bank. */
+static void fit_plus3_rom(const bbc_config_model_t *m, acorn_machine_t *machine,
+                          const bbc_config_io_t *io, uint16_t taken)
+{
+    static const int order[] = {13, 12, 15, 14, 7, 6, 5, 4};
+    uint8_t *data;
+    size_t size = 0;
+
+    data = io->read(io->context, BBC_CONFIG_ELK_ADFS_ROM, &size);
+    if (data == NULL)
+    {
+        note(io, BBC_PROB_PLUS3_NO_ROM,
+             "Plus 3 has no ADFS ROM: wanted %s, looked in the card's boot folder",
+             BBC_CONFIG_ELK_ADFS_ROM);
+        return;
+    }
+    for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); i++)
+    {
+        int slot = order[i];
+
+        if (m->slot[slot].kind != BBC_SLOT_EMPTY ||
+            (taken & (1u << slot)) != 0u ||
+            slot_blocked(m, BBC_MODEL_ELECTRON, slot) != NULL)
+        {
+            continue;
+        }
+        if (acorn_machine_set_slot_rom(machine, slot, data, size) == 0)
+        {
+            free(data);
+            return;
+        }
+        break;
+    }
+    free(data);
+    note(io, BBC_PROB_PLUS3_NO_ROM,
+         "Plus 3 has no ADFS ROM: %s is not a ROM for a free slot",
+         BBC_CONFIG_ELK_ADFS_ROM);
+}
+
 int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                            const bbc_config_io_t *caller_io)
 {
@@ -3799,6 +3849,7 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
     size_t size = 0;
     uint16_t held;
     uint16_t edge;
+    int have_adfs = 0;
     int ok;
     bbc_overclock_t rate = m->overclock;
 
@@ -3908,8 +3959,16 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
                 note(io, BBC_PROB_ROM_SIZE,
                      "%s is not a ROM for its slot", s->path);
             }
+            else if (rom_is_adfs(data, size))
+            {
+                have_adfs = 1;
+            }
             free(data);
         }
+    }
+    if ((bbc_config_expansions(m) & ELK_EXP_PLUS3) != 0u && !have_adfs)
+    {
+        fit_plus3_rom(m, machine, io, (uint16_t)(held | edge));
     }
     load_nvram(config, acorn_machine_nv_banks(machine),
                acorn_machine_nv_read(machine, NULL, 0), nv_put_acorn, machine,

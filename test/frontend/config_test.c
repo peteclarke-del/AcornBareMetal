@@ -287,6 +287,8 @@ static const fake_file_t k_files[] = {
     {"roms/Tube.rom", 4096, 0x22},
     {"roms/host.rom", 16384, 0x99},
     {"roms/dfs.rom", 16384, 0x00},
+    {"ELKADFS.ROM", 16384, 0x00},
+    {"roms/adfs130.rom", 16384, 0x00},
     {"nvram/modelb-8000.bin", 16384, 0x5A},
     {"scsi/hd0.dat", 64 * 256, 0x77},
     {"scsi/hd0.dsc", 33, 0x00},
@@ -313,6 +315,17 @@ static uint8_t *fake_read(void *context, const char *path, size_t *size)
             }
             if (strcmp(path, "roms/host.rom") == 0) {
                 memcpy(data + 0x18C7, "ELECTRON TUBE HOST 1.10", 23);
+            }
+            if (strcmp(path, "ELKADFS.ROM") == 0 ||
+                strcmp(path, "roms/adfs130.rom") == 0) {
+                /* A service ROM titled ADFS with a copyright string. */
+                data[6] = 0xC2;
+                data[7] = 0x0E;
+                memcpy(data + 9, "ADFS", 5);
+                memcpy(data + 0x0E, "\0(C)1983", 9);
+                if (path[0] == 'r') {
+                    data[0x7FF] = 0x77;
+                }
             }
             if (strcmp(path, "roms/dfs.rom") == 0) {
                 /* The one filing system ROM the scan knows as a Tube host. */
@@ -1537,6 +1550,84 @@ static void test_electron_tube(void)
     acorn_machine_destroy(m);
 }
 
+static int slot_is_adfs(acorn_machine_t *m, int slot)
+{
+    uint8_t b[4];
+
+    return acorn_machine_peek(m, ACORN_SPACE_ROM, slot, 9, b, 4) == 0 &&
+           memcmp(b, "ADFS", 4) == 0;
+}
+
+static uint8_t *no_adfs_read(void *context, const char *path, size_t *size)
+{
+    return strcmp(path, "ELKADFS.ROM") == 0 ? NULL
+                                            : fake_read(context, path, size);
+}
+
+/* The Plus 3 brings its own ADFS ROM unless a slot already holds one. */
+static void test_plus3_rom(void)
+{
+    bbc_config_t c;
+    notes_t notes = {0, ""};
+    bbc_config_io_t io = {&notes, fake_read, fake_note, NULL, 0, 0, NULL, NULL, 0};
+    bbc_config_model_t *e;
+    acorn_machine_t *m;
+
+    bbc_config_defaults(&c);
+    c.machine = BBC_MODEL_ELECTRON;
+    e = &c.model[BBC_MODEL_ELECTRON];
+    strcpy(e->system_rom, "roms/OS12.ROM");
+    e->expansions = ELK_EXP_PLUS3;
+    for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+    {
+        e->slot[i].kind = BBC_SLOT_EMPTY;
+    }
+
+    /* On with no ROM chosen: slot 13 holds the boot set's. */
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(slot_is_adfs(m, 13) && !slot_is_adfs(m, 12));
+    acorn_machine_destroy(m);
+
+    /* Off: nothing is fitted. */
+    e->expansions = 0;
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(!slot_is_adfs(m, 13));
+    acorn_machine_destroy(m);
+
+    /* An ADFS the user chose stays, and nothing is added. */
+    e->expansions = ELK_EXP_PLUS3;
+    e->slot[7].kind = BBC_SLOT_ROM;
+    strcpy(e->slot[7].path, "roms/adfs130.rom");
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(!slot_is_adfs(m, 13) && slot_is_adfs(m, 7));
+    acorn_machine_destroy(m);
+    e->slot[7].kind = BBC_SLOT_EMPTY;
+
+    /* Slot 13 taken by another ROM: the next free bank below it. */
+    e->slot[13].kind = BBC_SLOT_ROM;
+    strcpy(e->slot[13].path, "roms/BASIC2.ROM");
+    m = acorn_machine_create(ACORN_ELECTRON);
+    CHECK(bbc_config_build_acorn(&c, m, &io) == 0 && notes.notes == 0);
+    CHECK(slot_is_adfs(m, 12));
+    acorn_machine_destroy(m);
+    e->slot[13].kind = BBC_SLOT_EMPTY;
+
+    /* Not on the card: a problem naming the file wanted. */
+    {
+        bbc_config_io_t none = io;
+
+        none.read = no_adfs_read;
+        m = acorn_machine_create(ACORN_ELECTRON);
+        CHECK(bbc_config_build_acorn(&c, m, &none) == 0 && notes.notes == 1);
+        CHECK(strstr(notes.last, "no ADFS ROM") != NULL &&
+              strstr(notes.last, "ELKADFS.ROM") != NULL);
+        acorn_machine_destroy(m);
+    }
+}
+
 /* The B and B+ reach the Tube through a filing system ROM that carries the
  * host code; without one the Tube is left out and the setting kept. */
 static void test_modelb_tube(void)
@@ -1995,6 +2086,7 @@ int main(void)
     test_boards();
     test_tube();
     test_electron_tube();
+    test_plus3_rom();
     test_modelb_tube();
     test_board_build();
     test_defaults();
