@@ -14,6 +14,12 @@ ALIASES = {
     "argon": "argon-one",
 }
 
+# The power-hold pins a case needs high before the kernel starts, as
+# `gpio=N=op,dh` lines in config.txt. The firmware drives them from the
+# first moment, so a case that cuts power without a latch does not do so while
+# the kernel loads. Must match the hold pin in src/frontend/bbc_case.c.
+BOOT_HOLD = {"retroflag": 4, "retroflag-gpi": 27, "geekworm-xc1": 17}
+
 # `custom` takes its pins from acorn.ini keys, which a card build cannot set.
 CARD_PRESETS = tuple(p for p in PRESETS if p != "custom")
 

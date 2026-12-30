@@ -1376,6 +1376,22 @@ class Image(unittest.TestCase):
         text = make_card.config_txt(["pi4"], "mild")
         self.assertLess(text.index("[pi4]"), text.index("[pi400]"))
 
+
+    def test_case_holds_power_pin_from_boot(self):
+        self.assertTrue(make_card.config_txt(["pi4"]).endswith("[all]\n"))
+        self.assertTrue(make_card.config_txt(["pi4"], case="fan").endswith("[all]\n"))
+        self.assertTrue(make_card.config_txt(["pi4"], case="retroflag")
+                        .endswith("[all]\ngpio=4=op,dh\n"))
+        self.assertTrue(make_card.config_txt(["pi4"], case="geekworm-xc1")
+                        .endswith("[all]\ngpio=17=op,dh\n"))
+
+    def test_boot_hold_matches_firmware(self):
+        src = (REPO_ROOT / "src/frontend/bbc_case.c").read_text()
+        rows = re.findall(r'\[BBC_CASE_\w+\] = \{"([\w-]+)", \{\w+, \d\}, '
+                          r'\{\w+, \d\}, \{(\w+), \d\}', src)
+        held = {n: int(p) for n, p in rows if p.isdigit()}
+        self.assertEqual(held, case_presets.BOOT_HOLD)
+
     def test_no_config_without_options(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

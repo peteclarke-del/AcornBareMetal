@@ -225,12 +225,15 @@ def with_pi_clock(block: str, board: str, step: str) -> str:
     return "\n" + "\n\n".join(chunks) + "\n"
 
 
-def config_txt(boards: list[str], step: str = "standard") -> str:
+def config_txt(boards: list[str], step: str = "standard",
+               case: str | None = None) -> str:
     if step not in PI_CLOCK_STEPS:
         raise ValueError(f"unknown Pi clock step {step!r}")
+    hold = case_presets.BOOT_HOLD.get(case or "")
+    held = f"gpio={hold}=op,dh\n" if hold is not None else ""
     return (CONFIG_HEAD + "".join(with_pi_clock(CONFIG_SECTIONS[b], b, step)
                                   for b in KERNELS if b in boards)
-            + "\n[all]\n")
+            + "\n[all]\n" + held)
 
 
 # socmaxtemp is the SoC temperature above which Circle drops the ARM to its
@@ -1083,7 +1086,8 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     files: list[tuple[str, bytes]] = [(n, p.read_bytes()) for n, p in firmware]
     for board, kernel in kernels.items():
         files.append((KERNELS[board], kernel.read_bytes()))
-    files.append(("config.txt", config_txt(list(kernels), args.pi_clock).encode()))
+    files.append(("config.txt", config_txt(list(kernels), args.pi_clock,
+                                           args.case).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     on_card = [(f"roms/{n}", p) for n, p in sorted(roms.items())]
     parts_dir = pathlib.Path(tempfile.mkdtemp(prefix="card-parts-"))
