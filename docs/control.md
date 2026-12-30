@@ -7,6 +7,8 @@ the same link rules (see `network.md`). It is off by default.
 
 ## Switching it on
 
+The control port is a development aid and never a dependency. With `control = off`, the default, every machine, expansion, menu page, save and load, disc, tape, sound, VNC and network feature works with no client attached, and the port's hooks cost one untaken branch: they allocate nothing until a client arms them and give everything back when the last client leaves.
+
 In `config/acorn.ini`:
 
 ```ini
