@@ -1878,6 +1878,19 @@ AArch64. The host build uses `-std=c17 -O3 -flto`.
 Cycle accuracy comes from counting every bus cycle, slow-bus wait state and
 CRTC slot, not from the language.
 
+### Pi clock
+
+The Pi clock is the host's ARM clock, raised by lines in `config.txt` that
+`tools/make_card.py` writes from its `PI_CLOCK` table, one section per board
+(a Pi 400 matches `[pi4]` as well, so `[pi400]` follows it). The kernel takes
+whatever maximum the firmware reports: Circle's `CCPUThrottle` asks for it, the
+board record keeps it as `arm_max_mhz`, and `bbc_host_make()` uses it as the
+clock of the cost budget, up to one and a half times the family's stock clock.
+It is not the CPU overclock, which speeds up the emulated 6502.
+`bbc_thermal_power_new()` turns the firmware's throttle flags into once-only
+log lines and the `LOW V` status item. The firmware ends an overclock on its
+own under a weak supply or above its temperature limit.
+
 ### Fast forward
 
 `fastfwd = 2x`, `4x` or `unlimited` (default `off`) turns on fast forward, which runs the whole machine faster than real time: the CPU, video,

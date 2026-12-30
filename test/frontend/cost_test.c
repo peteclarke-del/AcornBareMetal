@@ -79,6 +79,10 @@ static void test_combinations(void)
         bbc_host_make(&h, BBC_HOST_PI3, 1200);
         bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
         CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
+        /* A raised Pi clock holds what the stock one holds. */
+        bbc_host_make(&h, BBC_HOST_PI3, 1500);
+        bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
+        CHECK(p == BBC_PICTURE_STRETCH && s == BBC_SCANLINES_STRONG && b == BBC_STATUSBAR_ON);
     }
 }
 

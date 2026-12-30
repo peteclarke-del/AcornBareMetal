@@ -11,7 +11,8 @@ typedef struct
 } family_t;
 
 /* Clock and instructions per clock for the cores of each family: A53, A53,
- * A72 and A76. The clocks are the stock ones (a Pi 4 at 1500 MHz). The Pi 3
+ * A72 and A76. The clocks are the stock ones (a Pi 4 at 1500 MHz); the firmware's own
+ * figure replaces them when it is given. The Pi 3
  * and Pi 4 figures were checked against a Pi 3B+ and a Pi 4 measured on
  * 2026-12-29: the same loops, converted to instructions with these figures,
  * agree between the boards within 15%. The Zero 2 W and Pi 5 figures are
@@ -39,7 +40,14 @@ void bbc_host_make(bbc_host_t *host, bbc_host_family_t family,
     f = &k_family[family];
     host->family = family;
     host->cores = 4u;
-    host->mhz = arm_mhz != 0u && arm_mhz < f->mhz ? arm_mhz : f->mhz;
+    host->mhz = f->mhz;
+    if (arm_mhz != 0u)
+    {
+        /* The clock the firmware holds: a throttled board counts for less, a
+         * raised Pi clock for more. A figure far above the family's is a bad
+         * answer, not an overclock. */
+        host->mhz = arm_mhz < f->mhz * 3u / 2u ? arm_mhz : f->mhz * 3u / 2u;
+    }
     host->ipc_x10 = f->ipc_x10;
     host->budget_k = bbc_host_capacity_k(host) * LIMIT_PERCENT / 100u;
 }
