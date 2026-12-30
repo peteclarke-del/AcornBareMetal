@@ -216,14 +216,15 @@ static int op_poke(void *user, acorn_space_t space, int bank, uint32_t addr,
                : CTL_E_ADDR;
 }
 
-/* Remember the keys a client holds down, to let them go with it. */
-static void note_key(ctl_session_t *s, const char *name, int down)
+/* Remember the keys a client holds down, to let them go with it. Returns -1
+ * when a key going down cannot be remembered, and it is then not pressed. */
+static int note_key(ctl_session_t *s, const char *name, int down)
 {
     int free_slot = -1;
 
     if (strlen(name) >= sizeof s->client_keys[0])
     {
-        return;
+        return down ? -1 : 0;
     }
     for (int i = 0; i < CTL_CLIENT_KEYS; i++)
     {
@@ -233,17 +234,22 @@ static void note_key(ctl_session_t *s, const char *name, int down)
             {
                 s->client_keys[i][0] = '\0';
             }
-            return;
+            return 0;
         }
         if (free_slot < 0 && s->client_keys[i][0] == '\0')
         {
             free_slot = i;
         }
     }
-    if (down && free_slot >= 0)
+    if (down && free_slot < 0)
+    {
+        return -1;
+    }
+    if (down)
     {
         strcpy(s->client_keys[free_slot], name);
     }
+    return 0;
 }
 
 static int op_key(void *user, const char *name, int down)
@@ -254,11 +260,15 @@ static int op_key(void *user, const char *name, int down)
     {
         return CTL_E_NO_MACHINE;
     }
+    if (note_key(s, name, down) != 0)
+    {
+        return CTL_E_BUSY;
+    }
     if (acorn_machine_key_named(s->machine, name, down) != 0)
     {
+        note_key(s, name, 0);
         return CTL_E_ARG;
     }
-    note_key(s, name, down);
     return 0;
 }
 

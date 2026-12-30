@@ -24,8 +24,8 @@ typedef struct
     char held_key[8]; /* a key a reset holds down, and for how long */
     int held_fields;
     /* Keys and mouse buttons clients hold down, let go on release. */
-#define CTL_CLIENT_KEYS 8
-    char client_keys[CTL_CLIENT_KEYS][12];
+#define CTL_CLIENT_KEYS 16
+    char client_keys[CTL_CLIENT_KEYS][24];
     unsigned mouse_mask;
     /* Sticks a client drives, by port, and whether it does. */
     joy_stick_t joy[2];

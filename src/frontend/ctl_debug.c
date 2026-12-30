@@ -1,4 +1,5 @@
 #include "format.h"
+#include <stdlib.h>
 #include <string.h>
 
 #include "ctl_proto.h"
@@ -480,7 +481,8 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
 #define DEVTRACE_GET_MAX 256
 
 /* trace dev fdc|via|tape|acia|all on|off, trace dev get [N] */
-static int trace_dev(ctl_proto_t *p, int argc, char **argv)
+static int trace_dev_run(ctl_proto_t *p, int argc, char **argv,
+                         devtrace_entry_t *e, char *out, size_t out_cap)
 {
     static const struct
     {
@@ -489,8 +491,6 @@ static int trace_dev(ctl_proto_t *p, int argc, char **argv)
     } names[] = {{"fdc", DEVTRACE_FDC},   {"via", DEVTRACE_VIA},
                  {"tape", DEVTRACE_TAPE}, {"acia", DEVTRACE_ACIA},
                  {"all", DEVTRACE_ALL}};
-    static devtrace_entry_t e[DEVTRACE_GET_MAX];
-    static char out[DEVTRACE_GET_MAX * 40];
     uint32_t count = 64;
 
     if (argc == 4 && (ctl_streq(argv[3], "on") || ctl_streq(argv[3], "off")))
@@ -518,7 +518,7 @@ static int trace_dev(ctl_proto_t *p, int argc, char **argv)
         for (size_t i = 0; i < n; i++)
         {
             used += (size_t)bbc_snprintf(
-                out + used, sizeof out - used, "%llu %s %s %04X %04X\n",
+                out + used, out_cap - used, "%llu %s %s %04X %04X\n",
                 (unsigned long long)e[i].cycle, devtrace_source_name(e[i].source),
                 devtrace_code_name(e[i].code), e[i].a, e[i].b);
         }
@@ -528,20 +528,34 @@ static int trace_dev(ctl_proto_t *p, int argc, char **argv)
                          "trace dev fdc|via|tape|acia|all on|off|get [N]");
 }
 
-static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
+/* The reply buffers are made for the command and given back, so a card with
+ * the control port off, or a client that never reads a trace, holds none. */
+static int trace_dev(ctl_proto_t *p, int argc, char **argv)
 {
-    acorn_debug_t *d;
+    devtrace_entry_t *e = malloc(sizeof *e * DEVTRACE_GET_MAX);
+    char *out = calloc(1, DEVTRACE_GET_MAX * 40);
+    int rc = CTL_E_BUSY;
 
-    if (argc >= 2 && ctl_streq(argv[1], "dev"))
+    if (e != NULL && out != NULL)
     {
-        return trace_dev(p, argc, argv);
+        rc = trace_dev_run(p, argc, argv, e, out, DEVTRACE_GET_MAX * 40);
     }
-    d = table(p);
+    else
+    {
+        rc = ctl_reply_err(p, CTL_E_BUSY, NULL);
+    }
+    free(e);
+    free(out);
+    return rc;
+}
+
+static int trace_run(ctl_proto_t *p, int argc, char **argv,
+                     acorn_trace_entry_t *t, char *out, size_t out_cap)
+{
+    acorn_debug_t *d = table(p);
     uint32_t count = 64;
     uint32_t lo;
     uint32_t hi;
-    static acorn_trace_entry_t t[TRACE_GET_MAX];
-    static char out[TRACE_GET_MAX * 24];
     size_t used = 0;
     size_t n;
     int rc;
@@ -586,12 +600,37 @@ static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
     n = d->trace != NULL ? acorn_debug_trace_get(d, t, count) : 0;
     for (size_t i = 0; i < n; i++)
     {
-        used += (size_t)bbc_snprintf(out + used, sizeof out - used,
+        used += (size_t)bbc_snprintf(out + used, out_cap - used,
                                      "%04X %02X %02X %02X %02X %02X %02X\n",
                                      t[i].pc, t[i].a, t[i].x, t[i].y, t[i].s,
                                      t[i].p, t[i].rom);
     }
     return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+}
+
+static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
+{
+    acorn_trace_entry_t *t;
+    char *out;
+    int rc;
+
+    if (argc >= 2 && ctl_streq(argv[1], "dev"))
+    {
+        return trace_dev(p, argc, argv);
+    }
+    t = malloc(sizeof *t * TRACE_GET_MAX);
+    out = calloc(1, TRACE_GET_MAX * 24);
+    if (t == NULL || out == NULL)
+    {
+        rc = ctl_reply_err(p, CTL_E_BUSY, NULL);
+    }
+    else
+    {
+        rc = trace_run(p, argc, argv, t, out, TRACE_GET_MAX * 24);
+    }
+    free(t);
+    free(out);
+    return rc;
 }
 
 #define PROFILE_GET_MAX 256
@@ -602,14 +641,13 @@ static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
  * and the slot number for &8000..&BFFF. While on the machine runs the debug
  * loop; off, it costs nothing. get scans every counter once; free releases
  * them. */
-static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
+static int profile_run(ctl_proto_t *p, int argc, char **argv,
+                       acorn_profile_entry_t *top, char *out, size_t out_cap)
 {
     acorn_debug_t *d = table(p);
     uint32_t count = 32;
     uint32_t bank = 0;
     int slot = -1;
-    static acorn_profile_entry_t top[PROFILE_GET_MAX];
-    static char out[PROFILE_GET_MAX * 24 + 32];
     size_t used = 0;
     size_t n;
     uint64_t total;
@@ -653,9 +691,9 @@ static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
     n = acorn_debug_profile_top(d, top, count, slot);
     total = acorn_debug_profile_total(d);
     used = (size_t)(total < 1000000000u
-                        ? bbc_snprintf(out, sizeof out, "total=%u%s\n", (unsigned)total,
+                        ? bbc_snprintf(out, out_cap, "total=%u%s\n", (unsigned)total,
                                        acorn_debug_profile_saturated(d) ? " saturated" : "")
-                        : bbc_snprintf(out, sizeof out, "total=%u%09u%s\n",
+                        : bbc_snprintf(out, out_cap, "total=%u%09u%s\n",
                                        (unsigned)(total / 1000000000u),
                                        (unsigned)(total % 1000000000u),
                                        acorn_debug_profile_saturated(d) ? " saturated" : ""));
@@ -663,17 +701,37 @@ static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
     {
         if (top[i].bank < 0)
         {
-            used += (size_t)bbc_snprintf(out + used, sizeof out - used,
+            used += (size_t)bbc_snprintf(out + used, out_cap - used,
                                          "%04X - %u\n", top[i].addr, top[i].count);
         }
         else
         {
-            used += (size_t)bbc_snprintf(out + used, sizeof out - used,
+            used += (size_t)bbc_snprintf(out + used, out_cap - used,
                                          "%04X %d %u\n", top[i].addr, top[i].bank,
                                          top[i].count);
         }
     }
     return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+}
+
+static int cmd_profile(ctl_proto_t *p, int argc, char **argv)
+{
+    const size_t cap = PROFILE_GET_MAX * 24 + 32;
+    acorn_profile_entry_t *top = malloc(sizeof *top * PROFILE_GET_MAX);
+    char *out = calloc(1, cap);
+    int rc;
+
+    if (top == NULL || out == NULL)
+    {
+        rc = ctl_reply_err(p, CTL_E_BUSY, NULL);
+    }
+    else
+    {
+        rc = profile_run(p, argc, argv, top, out, cap);
+    }
+    free(top);
+    free(out);
+    return rc;
 }
 
 const ctl_command_t ctl_debug_commands[] = {

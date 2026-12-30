@@ -1,3 +1,5 @@
+#include <malloc.h>
+
 #include "ctl_session.h"
 #include "ctl_talk.h"
 
@@ -76,6 +78,41 @@ int main(void)
     CHECK(session.client_keys[0][0] == '\0');
     run_fields(2);
     CHECK(ctl_session_paused(&session) == 0);
+
+    /* Every key a client holds is let go with it; one that cannot be
+     * remembered is not pressed. */
+    connect();
+    for (char k = 'a'; k < 'a' + CTL_CLIENT_KEYS; k++)
+    {
+        char cmd[16];
+
+        snprintf(cmd, sizeof cmd, "key %c 1\n", k);
+        CHECK(strcmp(ctl_talk(&proto, cmd), "ok\n") == 0);
+    }
+    CHECK(strncmp(ctl_talk(&proto, "key z 1\n"), "err 6", 5) == 0);
+    CHECK(strcmp(ctl_talk(&proto, "key a 0\n"), "ok\n") == 0);
+    CHECK(strcmp(ctl_talk(&proto, "key z 1\n"), "ok\n") == 0);
+    ctl_hub_remove(&session.hub, &proto);
+    ctl_session_release(&session);
+    for (int i = 0; i < CTL_CLIENT_KEYS; i++)
+    {
+        CHECK(session.client_keys[i][0] == '\0');
+    }
+
+    /* Trace and profile replies are built in memory that goes back at once. */
+    {
+        struct mallinfo2 before = mallinfo2();
+
+        connect();
+        CHECK(strcmp(ctl_talk(&proto, "trace on\n"), "ok\n") == 0);
+        CHECK(strcmp(ctl_talk(&proto, "profile on\n"), "ok\n") == 0);
+        run_fields(2);
+        CHECK(strncmp(ctl_talk(&proto, "trace get 8\n"), "data", 4) == 0);
+        CHECK(strncmp(ctl_talk(&proto, "profile get 8\n"), "data", 4) == 0);
+        ctl_hub_remove(&session.hub, &proto);
+        ctl_session_release(&session);
+        CHECK(mallinfo2().uordblks == before.uordblks);
+    }
 
     /* A new client starts clean. */
     connect();
