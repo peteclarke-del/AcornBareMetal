@@ -1358,6 +1358,11 @@ TV takes that, some PC monitors show nothing, and those two lines can go. The
 remote display shows the same screen over the network if the Pi is reachable.
 `hdmi_force_hotplug=1` drives HDMI whether or not a display answers, so a Pi
 with no display, or one an HDMI switch has turned away from, still starts.
+If the firmware gives no frame buffer anyway, the kernel says `screen: no
+frame buffer; running headless` on the serial port and carries on: the
+machine, the network, the control port and the remote display all work, and
+the remote display shows the screen. `ACORN.LOG` records `headless: no
+display`.
 
 No network. Read `ACORN.LOG`. [network.md](network.md#the-network-did-not-come-up)
 lists the `net:` lines and what each means.

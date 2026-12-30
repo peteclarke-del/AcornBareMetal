@@ -84,7 +84,9 @@ Common to all four:
 - A board with no keyboard says so in a short notice, with the remote display
   address, once the network is up (the remote display must be on). The note
   goes when a keyboard is plugged in. A remote display or control port with no
-  password gets a notice too. Control connections are written to ACORN.LOG
+  password gets a notice too. A Pi that gets no frame buffer from the firmware
+  runs headless, with the network, control port and remote display working.
+  Control connections are written to ACORN.LOG
   only, one line for each address, and never drawn, so a script that
   connects per command does not slow the emulation.
 - On the Electron the AP5 plugs into a cartridge slot, so it is offered only

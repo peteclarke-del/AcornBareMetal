@@ -1848,7 +1848,6 @@ CKernel::CKernel(void)
       m_USBHCI(&m_Interrupt, &m_Timer, TRUE),
       m_EMMC(&m_Interrupt, &m_Timer, &m_ActLED)
 {
-    s_pScreen = &m_Screen;
     s_pSerial = &m_Serial;
     s_pInterrupt = &m_Interrupt;
     s_pTimer = &m_Timer;
@@ -1878,13 +1877,25 @@ boolean CKernel::Initialize(void)
         }
     }
     if (bOK) {
-        bOK = m_Screen.Initialize();
-        if (bOK) {
-            bbc_boot_show(&m_Screen);
+        /* No frame buffer is not a failure: the machine, the network, the
+         * control port and the remote display all run without one. */
+        boolean screen_ok = FALSE;
+#ifdef BBC_QEMU
+        /* nofb=1 in cmdline.txt stands in for a Pi with no display. */
+        boolean forced = m_Options.GetAppOptionDecimal("nofb", 0) != 0;
+
+        if (!forced) {
+            screen_ok = m_Screen.Initialize();
         }
-        if (!bOK) {
-            static const char msg[] = "screen: no frame buffer; is a display "
-                                      "connected?\r\n";
+#else
+        screen_ok = m_Screen.Initialize();
+#endif
+        if (screen_ok) {
+            s_pScreen = &m_Screen;
+            bbc_boot_show(&m_Screen);
+        } else {
+            static const char msg[] = "screen: no frame buffer; running "
+                                      "headless\r\n";
 
             (void)m_Serial.Write(msg, sizeof(msg) - 1u);
         }
@@ -2006,7 +2017,7 @@ TShutdownMode CKernel::Run(void)
     log_board();
 
     if (sd_argc == 0) {
-        bbc_live_devices devices = {&m_Screen, &m_Serial, &m_DeviceNameService,
+        bbc_live_devices devices = {s_pScreen, &m_Serial, &m_DeviceNameService,
                                     s_usb_ok ? &m_USBHCI : nullptr,
                                     &m_Interrupt};
         bbc_live_run(devices);

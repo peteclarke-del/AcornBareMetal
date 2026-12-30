@@ -5446,7 +5446,8 @@ static void take_console(void)
 
 void bbc_live_run(const bbc_live_devices &dev)
 {
-    CBcmFrameBuffer *fb = dev.screen->GetFrameBuffer();
+    CBcmFrameBuffer *fb =
+        dev.screen != nullptr ? dev.screen->GetFrameBuffer() : nullptr;
     s_shot_fb = fb;
     uint64_t next;
     uint64_t stats_start;
@@ -5523,9 +5524,14 @@ void bbc_live_run(const bbc_live_devices &dev)
     if (s_machine != nullptr) {
         acorn_machine_reset(s_machine, BBC_MACHINE_RESET_COLD);
         autoboot_start();
-        log_notice(BBC_NOTICE_MACHINE, "live: %s running, screen %ux%u depth %u",
-                 bbc_config_model_title(s_config.machine), fb->GetWidth(),
-                 fb->GetHeight(), fb->GetDepth());
+        if (fb != nullptr) {
+            log_notice(BBC_NOTICE_MACHINE, "live: %s running, screen %ux%u depth %u",
+                       bbc_config_model_title(s_config.machine), fb->GetWidth(),
+                       fb->GetHeight(), fb->GetDepth());
+        } else {
+            log_notice(BBC_NOTICE_MACHINE, "live: %s running, headless: no display",
+                       bbc_config_model_title(s_config.machine));
+        }
     } else {
         open_menu();
     }
@@ -5670,7 +5676,9 @@ void bbc_live_run(const bbc_live_devices &dev)
             remote_canvas();
             if (s_menu_dirty) {
                 bbc_menu_render(&s_menu);
-                s_presenter.draw_menu(fb, &s_menu);
+                if (fb != nullptr) {
+                    s_presenter.draw_menu(fb, &s_menu);
+                }
                 s_menu_dirty = 0;
             }
         } else if (bbc_break_holding(&s_chord)) {
@@ -5763,15 +5771,15 @@ void bbc_live_run(const bbc_live_devices &dev)
                 stop_drawn = !ran;
                 acorn_machine_render(s_machine, &s_frame);
 
-                presented = s_presenter.draw(
+                presented = fb == nullptr ? 1 : s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
                     s_picture, s_scan, bar, bar_changed);
-                if (presented && s_config.show_fps) {
+                if (fb != nullptr && presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }
                 remote_canvas();
             }
-            if (!s_overlay_open) {
+            if (fb != nullptr && !s_overlay_open) {
                 s_presenter.draw_log(fb, &s_logpane);
             }
         }

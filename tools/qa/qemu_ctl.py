@@ -456,6 +456,56 @@ def drive(machine: qemu_vnc.Machine, port: int,
     machine.wait_for("gone")
 
 
+def headless(args: argparse.Namespace) -> None:
+    """A Pi with no display: the kernel runs on, says so, and the control
+    port and the remote display work. QEMU's board always has a frame buffer,
+    so `nofb=1` on the kernel command line stands in for the missing one."""
+    port = qemu_vnc.free_port()
+    vnc_port = qemu_vnc.free_port()
+    os.environ["QEMU_CTL_PORT"] = str(port)
+    os.environ["QEMU_EXTRA"] = "-append nofb=1"
+    qemu_vnc.CARD = CARD
+    qemu_vnc.SERIAL = BUILD / "ctl-serial.log"
+    with tempfile.TemporaryDirectory() as scratch:
+        qemu_common.make_card(
+            CARD, pathlib.Path(scratch),
+            config="machine = modelb\nremote = on\ncontrol = on\n"
+                   f"remote_password = {qemu_vnc.PASSWORD}\n"
+                   f"control_password = {PASSWORD}\nstatusbar = off\n")
+        machine = qemu_vnc.Machine(args.headless, vnc_port,
+                                   pathlib.Path(scratch) / "monitor")
+        try:
+            machine.wait_for("screen: no frame buffer; running headless",
+                             timeout=600)
+            machine.wait_for("live: BBC Model B running, headless", timeout=600)
+            machine.wait_for("control: listening", timeout=120)
+            ctl = connect(port)
+            try:
+                expect("login", login(ctl, PASSWORD) == "ok")
+                expect("ping", ctl.ask("ping") == "ok")
+                fields = int(dict(w.split("=", 1) for w in
+                                  ctl.ask("health").split()[1:])["fields"])
+                time.sleep(3)
+                again = int(dict(w.split("=", 1) for w in
+                                 ctl.ask("health").split()[1:])["fields"])
+                expect("the machine runs with no screen", again != fields,
+                       f"{fields} then {again}")
+                expect("a frame is still captured",
+                       image(ctl, "frame png")[1][:4] == b"\x89PNG")
+            finally:
+                ctl.close()
+            viewer = qemu_vnc.login(vnc_port, qemu_vnc.PASSWORD)
+            try:
+                qemu_vnc.wait_screen(viewer, "the MOS banner",
+                                     lambda c: qemu_vnc.share(c, 0xFFFFFF) > 0.002)
+            finally:
+                viewer.close()
+        finally:
+            machine.stop()
+            os.environ.pop("QEMU_EXTRA", None)
+    print("ctl headless: PASS")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--headless", action="store_true",
@@ -478,6 +528,11 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             machine.stop()
     print("ctl: PASS")
+    try:
+        headless(args)
+    except (RuntimeError, OSError, EOFError) as error:
+        print(f"FAIL: {error}")
+        return 1
     return 0
 
 
