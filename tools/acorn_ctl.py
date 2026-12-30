@@ -217,6 +217,15 @@ class Client:
     def config_apply(self) -> None:
         self.command("config", "apply")
 
+    def config_save(self) -> None:
+        self.command("config", "save")
+
+    def config_load(self) -> None:
+        self.command("config", "load")
+
+    def config_defaults(self) -> None:
+        self.command("config", "defaults")
+
     def config_list(self, prefix: str = "") -> dict[str, str]:
         args = ("config", "list", prefix) if prefix else ("config", "list")
         out = {}

@@ -256,6 +256,10 @@ char *bbc_menu_take_index(bbc_menu_t *menu, size_t *len, const char **path);
 /* Make config the settings being edited, as when the saved ones are loaded.
  * They take effect on Apply. */
 void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config);
+
+/* The Restore defaults row once confirmed: the edit copy becomes the
+ * defaults, the network settings kept. */
+void bbc_menu_restore_defaults(bbc_menu_t *menu);
 /* Make config the settings being edited without a status line, and keep them
  * across a close and reopen until Apply or Discard. */
 void bbc_menu_stage(bbc_menu_t *menu, const bbc_config_t *config);

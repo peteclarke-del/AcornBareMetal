@@ -32,6 +32,7 @@ print <label+N> after addresses.
   wait text STRING MS | wait pc ADDR MS | wait fields N [MS] | wait idle [MS]
   menu state | menu open | menu close | menu key NAME...
   config get KEY | config set KEY VALUE | config list [PREFIX] | config apply
+  config save | config load | config defaults
 """
 
 from __future__ import annotations
@@ -268,8 +269,11 @@ def run_config(ctl: acorn_ctl.Client, args: list[str]) -> None:
     elif sub == "apply" and len(args) == 1:
         ctl.config_apply()
         print("ok")
+    elif sub in ("save", "load", "defaults") and len(args) == 1:
+        getattr(ctl, "config_" + sub)()
+        print("ok")
     else:
-        raise acorn_ctl.CtlError(2, "config get KEY|set KEY VALUE|list [PREFIX]|apply")
+        raise acorn_ctl.CtlError(2, "config get KEY|set KEY VALUE|list [PREFIX]|apply|save|load|defaults")
 
 
 def run_raw(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:

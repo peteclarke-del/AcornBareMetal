@@ -725,6 +725,17 @@ static void keep_for_later(bbc_menu_t *menu)
     menu->later_case = menu->edit.case_;
 }
 
+void bbc_menu_restore_defaults(bbc_menu_t *menu)
+{
+    bbc_config_net_t net = menu->edit.net;
+
+    menu->later = 0;
+    bbc_config_defaults(&menu->edit);
+    menu->edit.net = net;
+    menu->staged = 0;
+    bbc_menu_set_status(menu, "Defaults restored; network settings kept. Apply to use them, Save to keep them.");
+}
+
 void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config)
 {
     menu->edit = *config;
@@ -2366,15 +2377,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             menu->defaults_pending = 1;
             return BBC_MENU_NONE;
         }
-        {
-            bbc_config_net_t net = menu->edit.net;
-
-            menu->later = 0;
-            bbc_config_defaults(&menu->edit);
-            menu->edit.net = net;
-            menu->staged = 0;
-        }
-        bbc_menu_set_status(menu, "Defaults restored; network settings kept. Apply to use them, Save to keep them.");
+        bbc_menu_restore_defaults(menu);
         return BBC_MENU_NONE;
     case I_REMOTE:
         menu->edit.net.remote = !menu->edit.net.remote;

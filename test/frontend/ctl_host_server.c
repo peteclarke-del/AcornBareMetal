@@ -176,8 +176,10 @@ static int op_config_list(void *user, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
-static const ctl_config_ops_t config_ops = {op_config_get, op_config_set,
-                                            op_config_apply, op_config_list};
+static const ctl_config_ops_t config_ops = {.get = op_config_get,
+                                            .set = op_config_set,
+                                            .apply = op_config_apply,
+                                            .list = op_config_list};
 
 static bbc_frame_t screen_frame;
 static int screen_held;

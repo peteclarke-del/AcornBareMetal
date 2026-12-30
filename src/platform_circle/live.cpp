@@ -4462,8 +4462,46 @@ static int ctl_cfg_list(void *, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
+/* The menu's Save, Load and Restore defaults rows, run through the same
+ * code. The save is queued; its result lands in the menu's status line. */
+static int ctl_cfg_save(void *, char *, size_t)
+{
+    menu_act(BBC_MENU_SAVE);
+    return 0;
+}
+
+static int ctl_cfg_load(void *, char *why, size_t cap)
+{
+    bbc_config_t *saved = static_cast<bbc_config_t *>(malloc(sizeof(*saved)));
+    int found;
+
+    if (saved == nullptr) {
+        return CTL_E_BUSY;
+    }
+    found = read_config(saved);
+    if (found) {
+        bbc_menu_replace_edit(&s_menu, saved);
+        s_menu_dirty = 1;
+    }
+    free(saved);
+    if (!found) {
+        bbc_snprintf(why, cap, "no saved settings on the card");
+        return CTL_E_REFUSED;
+    }
+    return 0;
+}
+
+static int ctl_cfg_defaults(void *, char *, size_t)
+{
+    bbc_menu_restore_defaults(&s_menu);
+    s_menu_dirty = 1;
+    return 0;
+}
+
 static const ctl_config_ops_t s_ctl_config_ops = {ctl_cfg_get, ctl_cfg_set,
-                                                  ctl_cfg_apply, ctl_cfg_list};
+                                                  ctl_cfg_apply, ctl_cfg_list,
+                                                  ctl_cfg_save, ctl_cfg_load,
+                                                  ctl_cfg_defaults};
 
 
 static int repeats(int key)

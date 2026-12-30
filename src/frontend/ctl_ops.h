@@ -242,6 +242,12 @@ typedef struct ctl_config_ops
                size_t cap);
     int (*apply)(void *user, char *why, size_t cap);
     int (*list)(void *user, ctl_describe_emit_t emit, void *ctx);
+    /* The menu's Save, Load saved settings and Restore defaults rows. Each
+     * may be NULL. save queues the write; the card finishes it a moment
+     * later. */
+    int (*save)(void *user, char *why, size_t cap);
+    int (*load)(void *user, char *why, size_t cap);
+    int (*defaults)(void *user, char *why, size_t cap);
 } ctl_config_ops_t;
 
 typedef struct ctl_ops

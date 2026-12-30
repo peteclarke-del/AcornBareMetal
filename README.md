@@ -210,7 +210,8 @@ stops, steps and inspects the running machine, searches and saves memory,
 traces instructions, moves files on the card, loads or reads back BBC BASIC as
 text, and resets the machine and changes its discs and tape. It also captures
 the frame or the composed display as PPM or PNG, reads the characters on the
-screen, waits for text, drives the menu and changes settings, and reports a
+screen, waits for text, drives the menu, changes settings and saves, loads or
+restores them as the menu does, and reports a
 health summary and the kernel's build id.
 
 The control port is a development aid and never a dependency. With `control = off`, the default, every machine, expansion, menu page, save and load, disc, tape, sound, VNC and network feature works with no client attached, and the port's hooks cost one untaken branch: they allocate nothing until a client arms them and give everything back when the last client leaves.

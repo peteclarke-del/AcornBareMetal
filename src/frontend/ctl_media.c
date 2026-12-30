@@ -294,7 +294,7 @@ static int cmd_config(ctl_proto_t *p, int argc, char **argv)
 
     if (argc < 2)
     {
-        return ctl_reply_err(p, CTL_E_ARG, "config get|set|list|apply");
+        return ctl_reply_err(p, CTL_E_ARG, "config get|set|list|apply|save|load|defaults");
     }
     if (c == NULL)
     {
@@ -323,6 +323,22 @@ static int cmd_config(ctl_proto_t *p, int argc, char **argv)
         return err == 0 ? ctl_reply_ok(p)
                         : ctl_reply_err(p, err, why[0] != '\0' ? why : NULL);
     }
+    if (argc == 2 && (ctl_streq(argv[1], "save") || ctl_streq(argv[1], "load") ||
+                      ctl_streq(argv[1], "defaults")))
+    {
+        int (*act)(void *, char *, size_t) =
+            ctl_streq(argv[1], "save")   ? c->save
+            : ctl_streq(argv[1], "load") ? c->load
+                                         : c->defaults;
+
+        if (act == NULL)
+        {
+            return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+        }
+        err = act(p->user, why, sizeof why);
+        return err == 0 ? ctl_reply_ok(p)
+                        : ctl_reply_err(p, err, why[0] != '\0' ? why : NULL);
+    }
     if (ctl_streq(argv[1], "list") && argc <= 3)
     {
         static config_list_t l;
@@ -341,7 +357,7 @@ static int cmd_config(ctl_proto_t *p, int argc, char **argv)
         }
         return ctl_reply_data(p, l.text, l.len);
     }
-    return ctl_reply_err(p, CTL_E_ARG, "config get KEY|set KEY VALUE|list [PREFIX]|apply");
+    return ctl_reply_err(p, CTL_E_ARG, "config get KEY|set KEY VALUE|list [PREFIX]|apply|save|load|defaults");
 }
 
 /* speed: the rates in force, or set the overclock or fast forward. */

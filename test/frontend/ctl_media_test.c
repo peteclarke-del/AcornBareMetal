@@ -185,7 +185,42 @@ static int c_list(void *u, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
-static const ctl_config_ops_t cfg = {c_get, c_set, c_apply, c_list};
+static int cfg_saves, cfg_loads, cfg_defaults;
+
+static int c_save(void *u, char *why, size_t cap)
+{
+    (void)u;
+    (void)why;
+    (void)cap;
+    cfg_saves++;
+    return 0;
+}
+
+static int c_load(void *u, char *why, size_t cap)
+{
+    (void)u;
+    cfg_loads++;
+    if (cfg_loads > 1)
+    {
+        why_text(why, cap, "no saved settings on the card");
+        return CTL_E_REFUSED;
+    }
+    return 0;
+}
+
+static int c_defaults(void *u, char *why, size_t cap)
+{
+    (void)u;
+    (void)why;
+    (void)cap;
+    cfg_defaults++;
+    return 0;
+}
+
+static const ctl_config_ops_t cfg = {c_get, c_set, c_apply, c_list,
+                                     c_save, c_load, c_defaults};
+static const ctl_config_ops_t cfg_old = {.get = c_get, .set = c_set,
+                                         .apply = c_apply, .list = c_list};
 
 static ctl_ops_t ops = {.media = &media, .config = &cfg};
 static ctl_ops_t bare;
@@ -318,6 +353,19 @@ static void test_config_machine_problems(void)
     CHECK(EXACT(&p, "config list drive.\n",
                 "data 27\ndrive.0=x.ssd\ndrive.1=y.ssd\n"));
     CHECK(EXACT(&p, "config list zzz\n", "data 0\n\n"));
+    CHECK(EXACT(&p, "config save\n", "ok\n") && cfg_saves == 1);
+    CHECK(EXACT(&p, "config load\n", "ok\n") && cfg_loads == 1);
+    CHECK(PREFIX(&p, "config load\n", "err 10 no saved settings"));
+    CHECK(EXACT(&p, "config defaults\n", "ok\n") && cfg_defaults == 1);
+    CHECK(PREFIX(&p, "config save now\n", "err 2 config"));
+    {
+        ctl_ops_t old = {.media = &media, .config = &cfg_old};
+        ctl_proto_t q;
+
+        ctl_proto_init(&q, &old, NULL, 0, NULL);
+        CHECK(PREFIX(&q, "config save\n", "err "));
+        CHECK(cfg_saves == 1);
+    }
     CHECK(PREFIX(&p, "config\n", "err 2 config"));
     CHECK(PREFIX(&p, "config get\n", "err 2 config"));
     CHECK(PREFIX(&p, "config set a\n", "err 2 config"));
