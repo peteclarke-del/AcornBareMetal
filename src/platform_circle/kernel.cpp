@@ -546,6 +546,23 @@ static CLogSink s_log_sink;
 static char s_log_text[0x10000];
 static size_t s_log_used;
 
+/* Taken by every reader and writer outside the panic path, which may run
+ * with the lock held and so does not take it. Tasks share core 0 and never
+ * contend; this keeps a caller on another core from reading a half-moved
+ * ring. */
+static volatile char s_log_lock;
+
+static void log_lock(void)
+{
+    while (__atomic_test_and_set(&s_log_lock, __ATOMIC_ACQUIRE)) {
+    }
+}
+
+static void log_unlock(void)
+{
+    __atomic_clear(&s_log_lock, __ATOMIC_RELEASE);
+}
+
 /* Append text to the saved log, making room by dropping the oldest half. */
 static void log_append(const char *text, size_t got)
 {
@@ -618,9 +635,11 @@ static void log_panic(void)
 
 extern "C" void bbc_circle_log_note(const char *line)
 {
+    log_lock();
     log_drain();
     log_append(line, strlen(line));
     log_append("\n", 1u);
+    log_unlock();
 }
 
 extern "C" size_t bbc_circle_log_tail(char *out, size_t cap, unsigned lines)
@@ -631,6 +650,7 @@ extern "C" size_t bbc_circle_log_tail(char *out, size_t cap, unsigned lines)
     if (cap == 0) {
         return 0;
     }
+    log_lock();
     log_drain();
     /* Back up over `lines` lines or as far as fits, to a line start. */
     for (from = s_log_used; from > 0 && s_log_used - from < cap - 1u; from--) {
@@ -645,15 +665,19 @@ extern "C" size_t bbc_circle_log_tail(char *out, size_t cap, unsigned lines)
     }
     memcpy(out, s_log_text + from, s_log_used - from);
     out[s_log_used - from] = '\0';
-    return s_log_used - from;
+    from = s_log_used - from;
+    log_unlock();
+    return from;
 }
 
 extern "C" size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *status)
 {
     int tail;
 
+    log_lock();
     log_drain();
     if (cap < sizeof(s_log_text)) {
+        log_unlock();
         return 0;
     }
     memcpy(out, s_log_text, s_log_used);
@@ -662,7 +686,9 @@ extern "C" size_t bbc_circle_log_snapshot(char *out, size_t cap, const char *sta
     if (tail < 0) {
         tail = 0;
     }
-    return s_log_used + (size_t)tail;
+    tail = (int)(s_log_used + (size_t)tail);
+    log_unlock();
+    return (size_t)tail;
 }
 
 extern "C" void bbc_circle_write(const char *text, size_t len)
