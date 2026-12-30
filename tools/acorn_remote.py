@@ -14,6 +14,7 @@ print <label+N> after addresses.
   reg NAME VALUE | eval EXPR | dis ADDR [N] | key NAME 0|1
   peek ADDR LEN [--bin FILE] | poke ADDR HEX | find ADDR LEN HEX|"text"
   trace on|off|get [N] | trace size N | trace range LO HI|off
+  trace dev fdc|via|tape|acia|all on|off | trace dev get [N]
   profile on|off|clear|free|get [N] [bank=B]
   mem save ADDR LEN FILE | mem load ADDR FILE
   bp add|del|list ... | watch add|del|list|clear ...
@@ -308,7 +309,7 @@ def run_problems(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
 
 
 def run_trace(ctl: acorn_ctl.Client, command: str, args: list[str]) -> None:
-    if args[:1] == ["get"]:
+    if args[:1] == ["get"] or args[:2] == ["dev", "get"]:
         sys.stdout.write(ctl.payload("trace", *args).decode("latin-1"))
     else:
         print(ctl.command("trace", *args))

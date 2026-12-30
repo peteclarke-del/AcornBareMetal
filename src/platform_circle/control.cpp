@@ -582,7 +582,7 @@ static void init_once(void)
 
     if (!initialised) {
         initialised = 1;
-        ctl_session_init(&s_session, "1", "debug,basic,media,screen,menu,config,hw,wcond,profile,config-save");
+        ctl_session_init(&s_session, "1", "debug,basic,media,screen,menu,config,hw,wcond,profile,config-save,trace-dev");
         s_session.build = bbc_build_id + BBC_BUILD_MARKER_LEN;
         s_session.clock = bbc_ntp_clock();
         s_session.board_clock = bbc_ntp_set_board_clock;

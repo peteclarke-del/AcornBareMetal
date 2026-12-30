@@ -1,4 +1,5 @@
 #include "wd1770.h"
+#include "acorn_debug.h"
 
 #include <string.h>
 
@@ -210,6 +211,7 @@ static int next_header(wd1770_t *f, uint64_t now, uint64_t *when)
 static void finish(wd1770_t *f, uint8_t bits, uint64_t now)
 {
     f->status = (uint8_t)((f->status & ~ST_BUSY) | bits);
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_DONE, bits, f->status);
     f->intrq = 1;
     f->phase = PH_IDLE;
     f->due = WD1770_IDLE;
@@ -941,6 +943,7 @@ void wd1770_write(wd1770_t *f, unsigned reg, uint8_t value, uint64_t now)
     switch (reg & 3u)
     {
     case 0:
+        DEVTRACE(DEVTRACE_FDC, DEVTRACE_CMD, value, f->track);
         start(f, value, now);
         return;
     case 1:
@@ -1027,6 +1030,7 @@ static void media_changed(wd1770_t *f, int drive)
         finish(f, (f->command & 0x80u) != 0u ? ST_RNF : 0u, f->last_now);
     }
     f->ready_at[drive] = f->last_now != 0u ? f->last_now + DISC_CHANGE_TIME : 0u;
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_CHANGE, drive, f->drive[drive].data != NULL);
 }
 
 void wd1770_clock_reset(wd1770_t *f)

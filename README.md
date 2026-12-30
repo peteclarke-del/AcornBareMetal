@@ -207,7 +207,7 @@ Summer Time. Switching `ntp` off and on again restarts the task.
 
 A control port on 6500 (off by default, password of at least 8 characters)
 stops, steps and inspects the running machine, searches and saves memory,
-traces instructions, moves files on the card, loads or reads back BBC BASIC as
+traces instructions and device events (disc controllers, VIAs, tape, serial), moves files on the card, loads or reads back BBC BASIC as
 text, and resets the machine and changes its discs and tape. It also captures
 the frame or the composed display as PPM or PNG, reads the characters on the
 screen, waits for text, drives the menu, changes settings and saves, loads or

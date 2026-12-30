@@ -15,6 +15,7 @@ void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps)
 void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
                              const char *name)
 {
+    devtrace_disarm(DEVTRACE_ALL);
     s->machine = machine;
     s->machine_name = machine != NULL && name != NULL ? name : "none";
     s->debug = machine != NULL ? acorn_machine_debug(machine) : NULL;
@@ -42,6 +43,7 @@ static acorn_debug_t *debug_of(ctl_session_t *s)
 void ctl_session_release(ctl_session_t *s)
 {
     ctl_basic_free();
+    devtrace_disarm(DEVTRACE_ALL);
     if (s->debug != NULL)
     {
         acorn_debug_clear(s->debug);
@@ -463,6 +465,27 @@ static acorn_debug_t *op_debug(void *user)
     return debug_of(user);
 }
 
+static uint64_t devtrace_now(void *machine)
+{
+    return acorn_machine_cycles(machine);
+}
+
+static int op_devtrace(void *user, unsigned sources, int on)
+{
+    ctl_session_t *s = user;
+
+    if (s->machine == NULL)
+    {
+        return CTL_E_NO_MACHINE;
+    }
+    if (on == 0)
+    {
+        devtrace_disarm(sources);
+        return 0;
+    }
+    return devtrace_arm(sources, devtrace_now, s->machine) == 0 ? 0 : CTL_E_BUSY;
+}
+
 void ctl_session_fill_ops(ctl_ops_t *ops)
 {
     ops->info = op_info;
@@ -488,6 +511,7 @@ void ctl_session_fill_ops(ctl_ops_t *ops)
     ops->run = op_run;
     ops->stop_info = op_stop_info;
     ops->debug = op_debug;
+    ops->devtrace = op_devtrace;
 }
 
 #define RESET_HOLD_FIELDS 100

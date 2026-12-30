@@ -660,7 +660,7 @@ fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 
 $(FDC_TEST_BIN): test/fdc/i8271_test.c test/fdc/track_build.h src/emulator/bbc/i8271.c src/emulator/bbc/i8271.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/i8271_test.c src/emulator/bbc/i8271.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 elkap5: $(ELK_AP5_TEST_BIN)
 	$(ELK_AP5_TEST_BIN)
@@ -702,7 +702,7 @@ elktape: $(ELK_TAPE_TEST_BIN)
 
 $(ELK_TAPE_TEST_BIN): test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_tape.h src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.h src/emulator/shared/tape_src.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/electron/elk_tape_test.c src/emulator/electron/elk_tape.c src/emulator/shared/tape.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 inflate: $(INFLATE_TEST_BIN)
 	$(INFLATE_TEST_BIN)
@@ -718,18 +718,18 @@ tapesrc-asan: $(TAPE_SRC_ASAN_BIN)
 
 $(TAPE_SRC_ASAN_BIN): $(TAPE_SRC_TEST_BIN)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) -std=c17 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined -fno-sanitize-recover=undefined test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ -lm
+	$(CC) $(CPPFLAGS) -std=c17 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined -fno-sanitize-recover=undefined test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/acorn_debug.c -o $@ -lm
 
 $(TAPE_SRC_TEST_BIN): test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_uef.h src/emulator/shared/tape_csw.h src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/tape.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_src_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 tapewav: $(TAPE_WAV_TEST_BIN)
 	$(TAPE_WAV_TEST_BIN)
 
 $(TAPE_WAV_TEST_BIN): test/emulator/shared/tape_wav_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_src.h src/emulator/shared/tape_wav.c src/emulator/shared/tape_wav.h src/emulator/shared/tape_pcm.c src/emulator/shared/tape_pcm.h src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/inflate.c src/emulator/shared/tape.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_wav_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_wav_test.c src/emulator/shared/tape_src.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS) -lm
 
 tapepcm: $(TAPE_PCM_TEST_BIN)
 	$(TAPE_PCM_TEST_BIN)
@@ -743,7 +743,7 @@ tapewrite: $(TAPE_WRITE_TEST_BIN)
 
 $(TAPE_WRITE_TEST_BIN): test/emulator/shared/tape_write_test.c src/emulator/shared/tape_write.c src/emulator/shared/tape_write.h src/emulator/shared/tape_file.c src/emulator/shared/tape_file.h src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/inflate.c src/emulator/shared/tape.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_write_test.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/inflate.c src/emulator/shared/tape.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_write_test.c src/emulator/shared/tape_write.c src/emulator/shared/tape_file.c src/emulator/shared/tape_src.c src/emulator/shared/tape_uef.c src/emulator/shared/tape_csw.c src/emulator/shared/tape_wav.c src/emulator/shared/tape_pcm.c src/emulator/shared/inflate.c src/emulator/shared/tape.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 $(INFLATE_TEST_BIN): test/emulator/shared/inflate_test.c src/emulator/shared/inflate.c src/emulator/shared/inflate.h Makefile
 	mkdir -p $(BUILD_DIR)
@@ -1046,7 +1046,7 @@ $(SOUND_TEST_BIN): test/sound/sn76489_test.c src/emulator/bbc/sn76489.c src/emul
 
 $(WD1770_TEST_BIN): test/fdc/wd1770_test.c test/fdc/track_build.h src/emulator/shared/wd1770.c src/emulator/shared/wd1770.h src/emulator/shared/disc_track.c src/emulator/shared/disc_track.h src/emulator/shared/disc_image.c src/emulator/shared/disc_image.h Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/fdc/wd1770_test.c src/emulator/shared/wd1770.c src/emulator/shared/disc_track.c src/emulator/shared/disc_image.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 disctrack: $(DISCTRACK_TEST_BIN)
 	$(DISCTRACK_TEST_BIN)
@@ -1254,7 +1254,7 @@ $(I86_SUITE_BIN): test/cpu/i86_suite.c src/cpu/cpu80186/cpu80186.c src/cpu/cpu80
 
 $(CPU_SUITE_BIN): test/cpu/cpu_suite.c test/cpu/json_mini.h test/cpu/vectors.h src/cpu/qe6502/src/qe6502.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/cpu/cpu_suite.c src/cpu/qe6502/src/qe6502.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 
 # The project's own sources, checked with the stricter warnings. Vendored code
 # (src/cpu, src/audio) is left out.
@@ -1318,7 +1318,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c src/emulator/shared/acorn_debug.c -o $@ $(LDFLAGS)
 .PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctlsession ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test

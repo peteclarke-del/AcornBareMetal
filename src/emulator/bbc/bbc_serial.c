@@ -21,6 +21,7 @@ uint8_t bbc_acia_read(bbc_machine_t *m, uint16_t addr)
         m->acia_dcd_latched = 0;
         m->acia_status_read = 0;
     }
+    DEVTRACE(DEVTRACE_ACIA, DEVTRACE_RX, m->acia_rx_data, m->acia_status);
     m->acia_status &= (uint8_t)~(0x01u | 0x20u | 0x10u | 0x40u);
     if ((m->acia_status & 0x21u) == 0u && m->acia_dcd_latched == 0)
     {
@@ -39,6 +40,7 @@ void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     if ((addr & 1u) == 0u)
     {
         m->acia_control = value;
+        DEVTRACE(DEVTRACE_ACIA, DEVTRACE_CONTROL, value, 0);
         if ((value & 0x03u) == 0x03u)
         {
             m->acia_dcd_latched = 0;
@@ -63,6 +65,7 @@ void bbc_acia_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
         return;
     }
 
+    DEVTRACE(DEVTRACE_ACIA, DEVTRACE_TX, value, 0);
     if (m->serial_cts != 0 && (m->ula & 0x40u) != 0u)
     {
         if (m->serial_tx_len < sizeof(m->serial_tx))

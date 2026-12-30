@@ -1,4 +1,5 @@
 #include "i8271.h"
+#include "acorn_debug.h"
 
 #include <string.h>
 
@@ -154,6 +155,7 @@ static void finish(i8271_t *fdc, uint8_t code)
 {
     fdc->result = code;
     fdc->status = ST_RESULT | ST_INT;
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_DONE, code, fdc->status);
     fdc->phase = PH_IDLE;
     fdc->due = I8271_IDLE;
 }
@@ -415,6 +417,7 @@ static void execute(i8271_t *fdc, uint64_t now)
     uint8_t cmd = (uint8_t)(fdc->command & 0x3Fu);
     unsigned select = (unsigned)(fdc->command >> 6) & 3u;
 
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_CMD, fdc->command, fdc->params[0]);
     switch (cmd)
     {
     case 0x35u:
@@ -842,6 +845,7 @@ static void media_changed(i8271_t *fdc, int drive)
     }
     fdc->ready_at[drive] = fdc->last_now != 0u ? fdc->last_now + DISC_CHANGE_TIME : 0u;
     fdc->changed[drive] = fdc->last_now != 0u;
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_CHANGE, drive, fdc->drive[drive].data != NULL);
 }
 
 int i8271_insert_image(i8271_t *fdc, int drive, const disc_image_t *img,

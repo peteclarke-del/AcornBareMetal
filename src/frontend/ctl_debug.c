@@ -477,9 +477,66 @@ int ctl_watch_extended(ctl_proto_t *p, int argc, char **argv)
 /* trace on|off|get [N]|size N|range LO HI|range off: the last N executed
  * instructions, oldest first, one `PC A X Y S P ROM` line each, in hex. The
  * ring holds 1024 unless sized; a range keeps only fetches inside it. */
+#define DEVTRACE_GET_MAX 256
+
+/* trace dev fdc|via|tape|acia|all on|off, trace dev get [N] */
+static int trace_dev(ctl_proto_t *p, int argc, char **argv)
+{
+    static const struct
+    {
+        const char *name;
+        unsigned sources;
+    } names[] = {{"fdc", DEVTRACE_FDC},   {"via", DEVTRACE_VIA},
+                 {"tape", DEVTRACE_TAPE}, {"acia", DEVTRACE_ACIA},
+                 {"all", DEVTRACE_ALL}};
+    static devtrace_entry_t e[DEVTRACE_GET_MAX];
+    static char out[DEVTRACE_GET_MAX * 40];
+    uint32_t count = 64;
+
+    if (argc == 4 && (ctl_streq(argv[3], "on") || ctl_streq(argv[3], "off")))
+    {
+        for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        {
+            if (ctl_streq(argv[2], names[i].name))
+            {
+                int rc = p->ops->devtrace == NULL
+                             ? CTL_E_UNSUPPORTED
+                             : p->ops->devtrace(p->user, names[i].sources,
+                                                ctl_streq(argv[3], "on"));
+
+                return rc == 0 ? ctl_reply_ok(p) : ctl_reply_err(p, rc, NULL);
+            }
+        }
+    }
+    else if (argc >= 3 && argc <= 4 && ctl_streq(argv[2], "get") &&
+             (argc == 3 || (ctl_parse_dec(argv[3], &count) == 0 && count > 0 &&
+                            count <= DEVTRACE_GET_MAX)))
+    {
+        size_t n = devtrace_get(e, count);
+        size_t used = 0;
+
+        for (size_t i = 0; i < n; i++)
+        {
+            used += (size_t)bbc_snprintf(
+                out + used, sizeof out - used, "%llu %s %s %04X %04X\n",
+                (unsigned long long)e[i].cycle, devtrace_source_name(e[i].source),
+                devtrace_code_name(e[i].code), e[i].a, e[i].b);
+        }
+        return ctl_reply_data(p, out, used > 0 ? used - 1 : 0);
+    }
+    return ctl_reply_err(p, CTL_E_ARG,
+                         "trace dev fdc|via|tape|acia|all on|off|get [N]");
+}
+
 static int cmd_trace(ctl_proto_t *p, int argc, char **argv)
 {
-    acorn_debug_t *d = table(p);
+    acorn_debug_t *d;
+
+    if (argc >= 2 && ctl_streq(argv[1], "dev"))
+    {
+        return trace_dev(p, argc, argv);
+    }
+    d = table(p);
     uint32_t count = 64;
     uint32_t lo;
     uint32_t hi;

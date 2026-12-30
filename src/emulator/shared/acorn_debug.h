@@ -360,4 +360,82 @@ void acorn_debug_on_reset(acorn_debug_t *d);
 int acorn_debug_watch_recent(const acorn_debug_t *d, acorn_watch_hit_t *out,
                              int cap);
 
+/* Device event trace: a ring of timestamped events from the disc
+ * controllers, the VIAs, the tape and the serial chip. Off until a client
+ * asks: the hooks test one pointer and the ring is made on the first arm and
+ * freed when the last source goes off. */
+enum
+{
+    DEVTRACE_FDC = 1,
+    DEVTRACE_VIA = 2,
+    DEVTRACE_TAPE = 4,
+    DEVTRACE_ACIA = 8,
+    DEVTRACE_ALL = 15
+};
+
+/* Event codes, by source. a and b hold what the event names:
+ * FDC  CMD (command, first parameter), DONE (result, status),
+ *      CHANGE (drive, 1 inserted or 0 ejected)
+ * VIA  WRITE (via 0 system or 1 user in the high byte, register, value),
+ *      IRQ (line level)
+ * TAPE MOTOR (on), BLOCK (UEF chunk id, length)
+ * ACIA CONTROL (value), TX (value), RX (value) */
+enum
+{
+    DEVTRACE_CMD = 1,
+    DEVTRACE_DONE,
+    DEVTRACE_CHANGE,
+    DEVTRACE_WRITE,
+    DEVTRACE_IRQ,
+    DEVTRACE_MOTOR,
+    DEVTRACE_BLOCK,
+    DEVTRACE_CONTROL,
+    DEVTRACE_TX,
+    DEVTRACE_RX
+};
+
+typedef struct
+{
+    uint64_t cycle;
+    uint8_t source; /* one DEVTRACE_ bit */
+    uint8_t code;
+    uint16_t a, b;
+} devtrace_entry_t;
+
+typedef struct
+{
+    uint32_t mask;
+    uint32_t cap;   /* a power of two */
+    uint32_t count; /* events recorded, not capped */
+    devtrace_entry_t *ring;
+    uint64_t (*now)(void *ctx);
+    void *ctx;
+} devtrace_t;
+
+extern devtrace_t *g_devtrace;
+
+void devtrace_add(devtrace_t *t, unsigned source, unsigned code, unsigned a,
+                  unsigned b);
+
+/* The hook: one untaken branch while nothing is armed. */
+#define DEVTRACE(source, code, a, b)                                       \
+    do                                                                     \
+    {                                                                      \
+        devtrace_t *dt_ = g_devtrace;                                      \
+        if (dt_ != NULL && (dt_->mask & (source)) != 0u)                   \
+        {                                                                  \
+            devtrace_add(dt_, (source), (code), (unsigned)(a), (unsigned)(b)); \
+        }                                                                  \
+    } while (0)
+
+/* Adds sources to the trace, making the ring on the first. now(ctx) gives
+ * the machine's cycle count. Returns 0, or -1 when memory is short. */
+int devtrace_arm(unsigned sources, uint64_t (*now)(void *ctx), void *ctx);
+/* Removes sources; the ring is freed when none is left. */
+void devtrace_disarm(unsigned sources);
+/* The newest max events, oldest first. */
+size_t devtrace_get(devtrace_entry_t *out, size_t max);
+const char *devtrace_source_name(unsigned source);
+const char *devtrace_code_name(unsigned code);
+
 #endif

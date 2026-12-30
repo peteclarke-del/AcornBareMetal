@@ -623,6 +623,7 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int is_user)
 {
+    DEVTRACE(DEVTRACE_VIA, DEVTRACE_WRITE, (is_user << 8) | offset, value);
     switch (offset)
     {
     case 0x0:
@@ -689,6 +690,10 @@ void bbc_ula_write(bbc_machine_t *m, uint8_t value)
     int motor_was = m->cassette_motor;
 
     m->cassette_motor = (value & 0x80u) != 0u ? 1 : 0;
+    if (m->cassette_motor != motor_was)
+    {
+        DEVTRACE(DEVTRACE_TAPE, DEVTRACE_MOTOR, m->cassette_motor, 0);
+    }
     if (m->cassette_motor != 0 && motor_was == 0)
     {
         /* Recording restarts at each motor-on edge. */

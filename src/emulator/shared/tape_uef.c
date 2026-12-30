@@ -1,4 +1,5 @@
 #include "tape_uef.h"
+#include "acorn_debug.h"
 
 #include <string.h>
 
@@ -223,6 +224,7 @@ static int load_chunk(tape_uef_t *g)
     g->cpos = 0;
     g->id = (uint16_t)id;
     g->pos = g->body + len;
+    DEVTRACE(DEVTRACE_TAPE, DEVTRACE_BLOCK, id, len);
     b = g->data + g->body;
 
     switch (id)

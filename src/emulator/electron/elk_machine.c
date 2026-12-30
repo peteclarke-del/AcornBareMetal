@@ -601,6 +601,10 @@ mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
         if (reg == 7u)
         {
             elk_tape_motor(&m->tape, m->ula.motor);
+            if (m->ula.motor != motor)
+            {
+                DEVTRACE(DEVTRACE_TAPE, DEVTRACE_MOTOR, m->ula.motor, 0);
+            }
             if (m->ula.comms != comms || m->ula.motor != motor)
             {
                 elk_tape_idle(&m->tape);

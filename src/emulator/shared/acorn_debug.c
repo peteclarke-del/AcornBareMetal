@@ -1193,3 +1193,94 @@ int acorn_debug_profile_saturated(const acorn_debug_t *d)
 {
     return d->prof_saturated != 0;
 }
+
+/* ---- Device event trace ---- */
+
+#define DEVTRACE_RING 1024u
+
+devtrace_t *g_devtrace;
+static devtrace_t s_devtrace;
+
+void devtrace_add(devtrace_t *t, unsigned source, unsigned code, unsigned a,
+                  unsigned b)
+{
+    devtrace_entry_t *e = &t->ring[t->count & (t->cap - 1u)];
+
+    e->cycle = t->now != NULL ? t->now(t->ctx) : 0u;
+    e->source = (uint8_t)source;
+    e->code = (uint8_t)code;
+    e->a = (uint16_t)a;
+    e->b = (uint16_t)b;
+    t->count++;
+}
+
+int devtrace_arm(unsigned sources, uint64_t (*now)(void *ctx), void *ctx)
+{
+    if (s_devtrace.ring == NULL)
+    {
+        s_devtrace.ring = malloc(DEVTRACE_RING * sizeof *s_devtrace.ring);
+        if (s_devtrace.ring == NULL)
+        {
+            return -1;
+        }
+        s_devtrace.cap = DEVTRACE_RING;
+        s_devtrace.count = 0;
+    }
+    s_devtrace.now = now;
+    s_devtrace.ctx = ctx;
+    s_devtrace.mask |= sources & DEVTRACE_ALL;
+    g_devtrace = &s_devtrace;
+    return 0;
+}
+
+void devtrace_disarm(unsigned sources)
+{
+    s_devtrace.mask &= ~sources;
+    if (s_devtrace.mask == 0u)
+    {
+        g_devtrace = NULL;
+        free(s_devtrace.ring);
+        memset(&s_devtrace, 0, sizeof s_devtrace);
+    }
+}
+
+size_t devtrace_get(devtrace_entry_t *out, size_t max)
+{
+    size_t have;
+
+    if (s_devtrace.ring == NULL)
+    {
+        return 0;
+    }
+    have = s_devtrace.count < s_devtrace.cap ? s_devtrace.count : s_devtrace.cap;
+    if (max > have)
+    {
+        max = have;
+    }
+    for (size_t i = 0; i < max; i++)
+    {
+        out[i] = s_devtrace.ring[(s_devtrace.count - max + i) & (s_devtrace.cap - 1u)];
+    }
+    return max;
+}
+
+const char *devtrace_source_name(unsigned source)
+{
+    switch (source)
+    {
+    case DEVTRACE_FDC: return "fdc";
+    case DEVTRACE_VIA: return "via";
+    case DEVTRACE_TAPE: return "tape";
+    case DEVTRACE_ACIA: return "acia";
+    default: return "?";
+    }
+}
+
+const char *devtrace_code_name(unsigned code)
+{
+    static const char *const names[] = {"?",     "cmd",   "done",  "change", "write",
+                                        "irq",   "motor", "block", "control", "tx",
+                                        "rx"};
+
+    return code < sizeof names / sizeof names[0] ? names[code] : "?";
+}

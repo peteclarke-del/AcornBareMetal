@@ -85,6 +85,29 @@ int main(void)
     ctl_session_release(&session);
     CHECK(acorn_machine_debug(machine) == NULL);
 
+    /* The device trace: nothing runs until armed, events are stamped, and
+     * the last client leaving frees the ring. */
+    CHECK(g_devtrace == NULL);
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_CMD, 0x53, 1);
+    CHECK(g_devtrace == NULL);
+    connect();
+    CHECK(strcmp(ctl_talk(&proto, "trace dev fdc on\n"), "ok\n") == 0);
+    CHECK(g_devtrace != NULL);
+    DEVTRACE(DEVTRACE_FDC, DEVTRACE_CMD, 0x53, 1);
+    DEVTRACE(DEVTRACE_VIA, DEVTRACE_WRITE, 0x10E, 0xC0);
+    CHECK(strstr(ctl_talk(&proto, "trace dev get\n"), " fdc cmd 0053 0001") != NULL);
+    CHECK(strstr(ctl_talk(&proto, "trace dev get 8\n"), "via") == NULL);
+    CHECK(strcmp(ctl_talk(&proto, "trace dev all on\n"), "ok\n") == 0);
+    DEVTRACE(DEVTRACE_VIA, DEVTRACE_WRITE, 0x10E, 0xC0);
+    CHECK(strstr(ctl_talk(&proto, "trace dev get\n"), " via write 010E 00C0") != NULL);
+    CHECK(strncmp(ctl_talk(&proto, "trace dev disc on\n"), "err 2", 5) == 0);
+    CHECK(strcmp(ctl_talk(&proto, "trace dev all off\n"), "ok\n") == 0);
+    CHECK(g_devtrace == NULL);
+    CHECK(strcmp(ctl_talk(&proto, "trace dev tape on\n"), "ok\n") == 0);
+    ctl_hub_remove(&session.hub, &proto);
+    ctl_session_release(&session);
+    CHECK(g_devtrace == NULL);
+
     acorn_machine_destroy(machine);
     if (failures != 0)
     {

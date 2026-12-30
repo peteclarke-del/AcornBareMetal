@@ -294,6 +294,8 @@ typedef struct ctl_ops
     int (*stop_info)(void *user, acorn_stop_t *stop, ctl_regs_t *regs);
     /* The breakpoint and watchpoint tables, or NULL without a machine. */
     acorn_debug_t *(*debug)(void *user);
+    /* Arm (on) or disarm the device event trace for DEVTRACE_ sources. */
+    int (*devtrace)(void *user, unsigned sources, int on);
     uint32_t (*now_ms)(void *user);
     /* Type text as key presses: CR is Return. Queues; does not wait. */
     int (*type_text)(void *user, const char *text);
