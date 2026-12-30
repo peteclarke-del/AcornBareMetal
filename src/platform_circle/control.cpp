@@ -19,6 +19,7 @@ extern "C" {
 }
 
 #include <circle/logger.h>
+#include <circle/timer.h>
 #include <circle/net/in.h>
 #include <circle/net/ipaddress.h>
 #include <circle/net/mdnspublisher.h>
@@ -630,7 +631,15 @@ void bbc_control_recover(void)
     if (!recovered) {
         recovered = 1;
         init_once();
+        const unsigned start = CTimer::GetClockTicks();
+
         ctl_recover_old(&s_card, nullptr, bbc_circle_log_note);
+
+        char line[48];
+
+        bbc_snprintf(line, sizeof line, "card: leftover walk %u ms",
+                     (CTimer::GetClockTicks() - start) / 1000u);
+        bbc_circle_log_note(line);
     }
 }
 
