@@ -179,6 +179,44 @@ idle level, high, which runs an active-high fan and leaves an active-low one
 off until then. To keep the serial log, move
 the wire to another allowed pin.
 
+### Cases
+
+Set `case = NAME` in `acorn.ini`, give `--case NAME` to `make_card.py`, pick
+the case in the installer, or use the "Case" row on the menu's Display and
+remote page (used from the next start). A case preset supplies the pins of
+its power button or switch, reset button, LED, power-hold output and fan, as
+listed in the [Settings](#settings) table; any pin can be overridden with the
+`case_*_pin` keys. The pins are read from the vendors' published scripts
+(`docs/third-party.md`); real pins cannot be tested in QEMU, so every row
+below is "from vendor docs, not tested on hardware" until it has been tried on
+the case itself.
+
+| Preset | Case | Power | Reset | LED | Fan | Switch |
+| --- | --- | --- | --- | --- | --- | --- |
+| `retroflag` | NESPi+, NESPi 4, SUPERPi, MEGAPi | GPIO 3, slide switch | GPIO 2 | GPIO 14 | none | safe shutdown on |
+| `retroflag-gpi` | GPi Case | GPIO 26 | none | none | none | none |
+| `geekworm-xc1` | X-C1, NASPi V2.0 | GPIO 4 | none | none | GPIO 18 | none |
+| `argon-one` | Argon ONE | GPIO 4 | none | none | not driven (I2C) | none |
+| `pi5` | Pi 5 fan header | firmware | none | none | pin 45 | none |
+| `fan` | any fan on `fan_pin` | none | none | none | `fan_pin` | none |
+
+On the RetroFlag cases turn the case's safe-shutdown switch on: off, the
+power switch cuts power directly and no signal reaches the Pi. The presets
+drive the power-hold pin (GPIO 4 on RetroFlag, 27 on the GPi Case, 17 and 27
+on the X-C1) from the start, so the case keeps power on until the emulator
+has finished writing. The power switch moving, or a power button held for
+half a second, flushes the discs, the MMB and the CMOS, unmounts the card,
+shows "Safe to power off" and then releases the hold pin so the case cuts
+power. If the card is still busy after 10 s the hold pin stays up and the
+screen says "Card busy". A short press of the reset button is BREAK and one
+held for a second is a power-on reset; `case_reset_short` and
+`case_reset_long` change that. The LED is on while running and flashes while
+the card is busy. The RetroFlag LED is on GPIO 14, the serial transmit pin, so
+the serial log is switched off. The Pi 5 and Pi 500 power buttons are handled
+by the firmware and need no setting. Not driven: the Argon ONE's I2C fan and
+its shutdown signal. The control port's `case press` and `case release`
+(`docs/control.md`) test the settings without the case.
+
 At a terminal, with none of `--machine`, `--remote`, `--config`, the network
 options (`--remote-password`, `--remote-password-file`, `--hostname`, `--ip`, `--ntp`, `--ntp-server`, `--timezone` and so on) or the Wi-Fi
 options (`--wifi-ssid`, `--wifi-pass`, `--wifi-pass-file`, `--wifi-country`)

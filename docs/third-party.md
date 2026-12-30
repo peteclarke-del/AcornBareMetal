@@ -190,6 +190,21 @@ with a BeebSCSI-style target. The register and phase behaviour follows the
 adapter models in BeebEm (Jon Welch, Y. Tanaka) and b-em, both GPL version 2
 or later; the code is written afresh and shares none of theirs.
 
+## Case pins
+
+The case presets (`src/frontend/bbc_case.c`) use pin numbers and timings read
+from the manufacturers' published scripts, fetched 2026-12-29. No code was
+copied.
+
+- RetroFlag NESPi+, SUPERPi, MEGAPi, NESPi 4 and GPi Case:
+  https://github.com/RetroFlag/retroflag-picase (`README.md`,
+  `SafeShutdown.py`, `SafeShutdown_gpi.py`, `install.sh`).
+- Geekworm X-C1 and NASPi V2.0: https://github.com/geekworm-com/x-c1
+  (`install.sh`, `fan.py`).
+- Argon ONE: https://download.argon40.com/scripts/argononed.py (the button
+  pulse widths; the shutdown line and the I2C fan are not used).
+- Raspberry Pi 5 fan header: the Raspberry Pi 5 datasheet.
+
 ## Music 5000
 
 `src/emulator/shared/bus_music5000.c` takes the channel update, the antilog
