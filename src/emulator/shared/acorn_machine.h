@@ -72,6 +72,8 @@ void acorn_machine_run_field(acorn_machine_t *machine);
 /* The debugger tables of whichever machine is behind the handle. Enabling
  * allocates them; nothing runs differently until something is armed. */
 acorn_debug_t *acorn_machine_debug_enable(acorn_machine_t *machine);
+/* Free the debug table; the machine runs its plain loop again. */
+void acorn_machine_debug_disable(acorn_machine_t *machine);
 acorn_debug_t *acorn_machine_debug(const acorn_machine_t *machine);
 /* Step over a JSR or out of the current routine from where the machine is
  * stopped; see acorn_debug.h. */

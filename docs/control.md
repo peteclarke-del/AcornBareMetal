@@ -186,6 +186,8 @@ decimal), `== != < > <= >=`, `& | ^ + -`, `&& ||` and parentheses. A condition m
 
 The menu shows what was mounted. The commands answer `err 6 busy` while the on-screen menu is open.
 
+When the last client leaves, or control is switched off, the machine gets back what clients held: a paused or stepping machine runs again, breakpoints, watchpoints, trace and profile are cleared and freed, keys and mouse buttons clients held are released, a joystick driven with `joy` returns to its configured source, and the debug table is freed. The table is made by the first command that needs it.
+
 ## Card files
 
 `ls`, `stat`, `get`, `crc`, `put`, `rm`, `rmdir`, `mv`, `mkdir`, `df` and `sync`

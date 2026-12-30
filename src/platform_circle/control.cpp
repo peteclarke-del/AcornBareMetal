@@ -396,6 +396,9 @@ public:
                                   now - m_last_rx)) {
                 log_quiet("control: client %s timed out", address_text());
                 break;
+        if (ctl_hub_count(&s_session.hub) == 0) {
+            ctl_session_release(&s_session);
+        }
             }
             if (!s_enabled || m_evict ||
                 ctl_authfail_blocked(&s_fails, m_address, now)) {

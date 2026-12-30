@@ -23,6 +23,10 @@ typedef struct
     const char *caps;
     char held_key[8]; /* a key a reset holds down, and for how long */
     int held_fields;
+    /* Keys and mouse buttons clients hold down, let go on release. */
+#define CTL_CLIENT_KEYS 8
+    char client_keys[CTL_CLIENT_KEYS][12];
+    unsigned mouse_mask;
     /* Sticks a client drives, by port, and whether it does. */
     joy_stick_t joy[2];
     int joy_driven[2];
@@ -45,8 +49,10 @@ void ctl_session_init(ctl_session_t *s, const char *fw, const char *caps);
 void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
                              const char *name);
 
-/* Clear every breakpoint and watchpoint and release a stopped machine, as
- * when the control port is switched off. */
+/* Give back everything clients held: resume a stopped machine, clear
+ * breakpoints, watchpoints, trace and profile, let go of keys, mouse buttons
+ * and driven joysticks, and free the debug table. Run when the last client
+ * leaves and when the control port is switched off. */
 void ctl_session_release(ctl_session_t *s);
 
 /* Fill every operation but now_ms and shot; user is the session. */

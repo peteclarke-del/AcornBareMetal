@@ -337,6 +337,18 @@ acorn_debug_t *acorn_machine_debug_enable(acorn_machine_t *m)
                   elk_machine_debug_enable(m->elk));
 }
 
+void acorn_machine_debug_disable(acorn_machine_t *m)
+{
+    if (m->kind == ACORN_BBC)
+    {
+        bbc_machine_debug_disable(m->bbc);
+    }
+    else
+    {
+        elk_machine_debug_disable(m->elk);
+    }
+}
+
 acorn_debug_t *acorn_machine_debug(const acorn_machine_t *m)
 {
     return EITHER(m, bbc_machine_debug(m->bbc), elk_machine_debug(m->elk));

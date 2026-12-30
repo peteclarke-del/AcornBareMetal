@@ -508,6 +508,17 @@ void ctl_hub_remove(ctl_hub_t *hub, ctl_proto_t *p)
     p->hub = NULL;
 }
 
+int ctl_hub_count(const ctl_hub_t *hub)
+{
+    int n = 0;
+
+    for (int i = 0; i < CTL_MAX_CLIENTS; i++)
+    {
+        n += hub->client[i] != NULL;
+    }
+    return n;
+}
+
 /* Write a line now, or queue it. The queue keeps order; when it is full the
  * oldest event goes, never a wait reply. */
 static void emit_line(ctl_proto_t *p, const char *line)

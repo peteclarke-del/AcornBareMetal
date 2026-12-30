@@ -1301,7 +1301,7 @@ fuzz:
 	timeout 600 $(FUZZ_BIN) $(FUZZ_RUNS)
 
 # Coverage tests. Each name is a test/<dir>/<file>_test.c built from the listed sources.
-COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
+COVER_TESTS := audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctlsession ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
 UNIT_TESTS += $(COVER_TESTS)
 unit: $(COVER_TESTS)
 AUDIO_RING_TEST_BIN := $(BUILD_DIR)/audio-ring-test
@@ -1319,7 +1319,7 @@ tapefile: $(TAPE_FILE_TEST_BIN)
 $(TAPE_FILE_TEST_BIN): test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/tape_file_test.c src/emulator/shared/tape_file.c src/emulator/shared/tape_uef.c src/emulator/shared/inflate.c -o $@ $(LDFLAGS)
-.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
+.PHONY: audioring tapefile bbcmedia ctlbasic ctlfiles ctlconfig ctlimg mem80186 arm2 tubecpu ctlmachine ctlsession ctldebug ctlmedia ctlscreen compattext ctlrun cpu6809modes tubez80map
 
 BBC_MEDIA_TEST_BIN := $(BUILD_DIR)/bbc-media-test
 bbcmedia: $(BBC_MEDIA_TEST_BIN)
@@ -1397,6 +1397,14 @@ ctlmachine: $(CTL_MACHINE_TEST_BIN)
 $(CTL_MACHINE_TEST_BIN): test/frontend/ctl_machine_test.c test/support/ctl_talk.h $(CTL_CMD_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_machine_test.c $(CTL_CMD_SOURCES) -o $@ $(LDFLAGS)
+
+CTL_SESSION_TEST_BIN := $(BUILD_DIR)/ctl-session-test
+ctlsession: $(CTL_SESSION_TEST_BIN)
+	$(CTL_SESSION_TEST_BIN)
+
+$(CTL_SESSION_TEST_BIN): test/frontend/ctl_session_test.c test/support/ctl_talk.h src/frontend/ctl_session.c src/frontend/ctl_session.h $(CTL_CMD_SOURCES) $(MACHINE_SOURCES) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_session_test.c src/frontend/ctl_session.c src/frontend/bbc_addon.c src/frontend/bbc_idle.c $(sort $(CTL_CMD_SOURCES) $(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 CTL_DEBUG_TEST_BIN := $(BUILD_DIR)/ctl-debug-test
 ctldebug: $(CTL_DEBUG_TEST_BIN)

@@ -17,13 +17,26 @@ void ctl_session_set_machine(ctl_session_t *s, acorn_machine_t *machine,
 {
     s->machine = machine;
     s->machine_name = machine != NULL && name != NULL ? name : "none";
-    s->debug = machine != NULL ? acorn_machine_debug_enable(machine) : NULL;
+    s->debug = machine != NULL ? acorn_machine_debug(machine) : NULL;
+    memset(s->client_keys, 0, sizeof s->client_keys);
+    s->mouse_mask = 0;
+    memset(s->joy_driven, 0, sizeof s->joy_driven);
     memset(&s->last_stop, 0, sizeof s->last_stop);
     if (s->paused != 0)
     {
         s->paused = 0;
         ctl_hub_resumed(&s->hub);
     }
+}
+
+/* The debug table, made when a client first needs it. */
+static acorn_debug_t *debug_of(ctl_session_t *s)
+{
+    if (s->debug == NULL && s->machine != NULL)
+    {
+        s->debug = acorn_machine_debug_enable(s->machine);
+    }
+    return s->debug;
 }
 
 void ctl_session_release(ctl_session_t *s)
@@ -38,6 +51,40 @@ void ctl_session_release(ctl_session_t *s)
         s->paused = 0;
         ctl_hub_resumed(&s->hub);
     }
+    if (s->machine != NULL)
+    {
+        joy_stick_t none;
+
+        memset(&none, 0, sizeof none);
+        for (int port = 0; port < 2; port++)
+        {
+            if (s->joy_driven[port])
+            {
+                acorn_machine_set_stick(s->machine, port, &none);
+            }
+        }
+        for (int i = 0; i < CTL_CLIENT_KEYS; i++)
+        {
+            if (s->client_keys[i][0] != '\0')
+            {
+                acorn_machine_key_named(s->machine, s->client_keys[i], 0);
+            }
+        }
+        if (s->mouse_mask != 0)
+        {
+            acorn_machine_mouse_buttons(s->machine,
+                                        acorn_machine_mouse_held(s->machine) &
+                                            ~s->mouse_mask);
+        }
+        if (s->debug != NULL)
+        {
+            acorn_machine_debug_disable(s->machine);
+        }
+    }
+    s->debug = NULL;
+    s->mouse_mask = 0;
+    memset(s->joy_driven, 0, sizeof s->joy_driven);
+    memset(s->client_keys, 0, sizeof s->client_keys);
 }
 
 int ctl_session_paused(const ctl_session_t *s)
@@ -166,6 +213,36 @@ static int op_poke(void *user, acorn_space_t space, int bank, uint32_t addr,
                : CTL_E_ADDR;
 }
 
+/* Remember the keys a client holds down, to let them go with it. */
+static void note_key(ctl_session_t *s, const char *name, int down)
+{
+    int free_slot = -1;
+
+    if (strlen(name) >= sizeof s->client_keys[0])
+    {
+        return;
+    }
+    for (int i = 0; i < CTL_CLIENT_KEYS; i++)
+    {
+        if (strcmp(s->client_keys[i], name) == 0)
+        {
+            if (!down)
+            {
+                s->client_keys[i][0] = '\0';
+            }
+            return;
+        }
+        if (free_slot < 0 && s->client_keys[i][0] == '\0')
+        {
+            free_slot = i;
+        }
+    }
+    if (down && free_slot >= 0)
+    {
+        strcpy(s->client_keys[free_slot], name);
+    }
+}
+
 static int op_key(void *user, const char *name, int down)
 {
     ctl_session_t *s = user;
@@ -174,7 +251,12 @@ static int op_key(void *user, const char *name, int down)
     {
         return CTL_E_NO_MACHINE;
     }
-    return acorn_machine_key_named(s->machine, name, down) == 0 ? 0 : CTL_E_ARG;
+    if (acorn_machine_key_named(s->machine, name, down) != 0)
+    {
+        return CTL_E_ARG;
+    }
+    note_key(s, name, down);
+    return 0;
 }
 
 static int op_joy(void *user, int port, int release, const joy_stick_t *stick)
@@ -222,6 +304,7 @@ static int op_mouse_button(void *user, int button, int down)
     }
     held = acorn_machine_mouse_held(s->machine);
     held = down != 0 ? (held | bit) : (held & ~bit);
+    s->mouse_mask = down != 0 ? (s->mouse_mask | bit) : (s->mouse_mask & ~bit);
     return acorn_machine_mouse_buttons(s->machine, held) == 0
                ? 0
                : CTL_E_UNSUPPORTED;
@@ -270,7 +353,7 @@ static int op_watch_set(void *user, uint16_t addr, uint16_t len, int rom)
 {
     ctl_session_t *s = user;
 
-    if (s->debug == NULL)
+    if (debug_of(s) == NULL)
     {
         return CTL_E_NO_MACHINE;
     }
@@ -303,7 +386,7 @@ static int op_pause(void *user)
 {
     ctl_session_t *s = user;
 
-    if (s->debug == NULL)
+    if (debug_of(s) == NULL)
     {
         return CTL_E_NO_MACHINE;
     }
@@ -376,7 +459,7 @@ static const char *op_clock_source(void *user)
 
 static acorn_debug_t *op_debug(void *user)
 {
-    return ((ctl_session_t *)user)->debug;
+    return debug_of(user);
 }
 
 void ctl_session_fill_ops(ctl_ops_t *ops)

@@ -182,6 +182,8 @@ int ctl_stop_text(const acorn_stop_t *stop, char *out, size_t cap);
  * when the hub is full. */
 int ctl_hub_add(ctl_hub_t *hub, ctl_proto_t *p);
 void ctl_hub_remove(ctl_hub_t *hub, ctl_proto_t *p);
+/* How many connections are in the hub. */
+int ctl_hub_count(const ctl_hub_t *hub);
 /* The machine stopped: send "! stopped" to event clients and answer every
  * parked wait. */
 void ctl_hub_stopped(ctl_hub_t *hub, const acorn_stop_t *stop,
