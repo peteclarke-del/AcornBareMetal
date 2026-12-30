@@ -1,5 +1,5 @@
 #include "remote.h"
-#include "control.h"
+#include "netauth.h"
 
 #include "bbc_notice.h"
 #include "bbc_problems.h"
@@ -253,7 +253,7 @@ public:
                 log_text(BBC_NOTICE_VIEWER, "remote: viewer %s connected", (const char *)who);
             }
             delete s_pending;
-            (void)client->SetOptionSendTimeout(CTL_SEND_TIMEOUT_US);
+            (void)client->SetOptionSendTimeout(BBC_NET_SEND_TIMEOUT_US);
             s_pending = client;
             s_pending_key = key;
         }

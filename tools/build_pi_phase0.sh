@@ -153,6 +153,7 @@ OBJS := \\
 	src/platform_circle/sdcard.o \\
 	src/platform_circle/remote.o \\
 	src/platform_circle/control.o \\
+	src/platform_circle/netauth.o \\
 	src/platform_circle/version.o \\
 	src/platform_circle/netwatch.o \\
 	src/platform_circle/ntp.o \\

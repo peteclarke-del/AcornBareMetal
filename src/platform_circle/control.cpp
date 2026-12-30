@@ -1,4 +1,5 @@
 #include "control.h"
+#include "netauth.h"
 
 #include "live.h"
 #include "ntp.h"
@@ -36,7 +37,6 @@ static bbc_remote_settings s_net_settings;
 static char s_password[BBC_CONFIG_CONTROL_PASSWORD_MAX + 1];
 static ctl_session_t s_session;
 static ctl_ops_t s_ops;
-static ctl_authfail_t s_fails;
 static ctl_chatter_t s_chatter;
 static const char *s_state = "off";
 static int s_ready_registered;
@@ -254,14 +254,6 @@ static void report_chatter(void)
     }
 }
 
-uint32_t bbc_net_address_key(const CIPAddress &ip)
-{
-    const u8 *b = ip.Get();
-
-    return ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
-           ((uint32_t)b[2] << 8) | b[3];
-}
-
 static void hex_nonce(char out[CTL_NONCE_HEX + 1])
 {
     uint8_t raw[CTL_NONCE_HEX / 2];
@@ -362,13 +354,13 @@ public:
             }
             ctl_proto_pump(&m_proto);
             if (m_proto.auth_failures != failures) {
-                ctl_authfail_record(&s_fails, m_address, now);
+                bbc_net_login_failed(m_address);
                 log_text(BBC_NOTICE_ERROR, "control: login failed from %s", address_text());
             }
             if (!was_authed && !unauthenticated()) {
                 was_authed = 1;
                 if (m_proto.password_required != 0) {
-                    ctl_authfail_clear(&s_fails, m_address);
+                    bbc_net_login_ok(m_address);
                 }
                 if (ctl_chatter_in(&s_chatter, m_address, now)) {
                     log_quiet("control: client %s logged in", address_text());
@@ -396,17 +388,17 @@ public:
                                   now - m_last_rx)) {
                 log_quiet("control: client %s timed out", address_text());
                 break;
-        if (ctl_hub_count(&s_session.hub) == 0) {
-            ctl_session_release(&s_session);
-        }
             }
             if (!s_enabled || m_evict ||
-                ctl_authfail_blocked(&s_fails, m_address, now)) {
+                bbc_net_blocked(m_address)) {
                 break;
             }
         }
         ctl_files_abort(&m_proto);
         ctl_hub_remove(&s_session.hub, &m_proto);
+        if (ctl_hub_count(&s_session.hub) == 0) {
+            ctl_session_release(&s_session);
+        }
         for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
             if (s_conns[i] == this) {
                 s_conns[i] = nullptr;
@@ -434,26 +426,11 @@ private:
     ctl_proto_t m_proto;
 };
 
-bool bbc_net_blocked(uint32_t key)
-{
-    return ctl_authfail_blocked(&s_fails, key, now_ms()) != 0;
-}
-
-void bbc_net_login_failed(uint32_t key)
-{
-    ctl_authfail_record(&s_fails, key, now_ms());
-}
-
-void bbc_net_login_ok(uint32_t key)
-{
-    ctl_authfail_clear(&s_fails, key);
-}
-
 static bool may_accept(uint32_t address)
 {
     unsigned used = 0;
 
-    if (ctl_authfail_blocked(&s_fails, address, now_ms())) {
+    if (bbc_net_blocked(address)) {
         return false;
     }
     for (unsigned i = 0; i < MAX_CONNECTIONS; i++) {
