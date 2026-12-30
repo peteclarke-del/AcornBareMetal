@@ -34,6 +34,7 @@ Usage:
       [--asset-index FILE]
       [--machine modelb|bplus|master128|electron] [--remote on|off]
       [--status-bar off|on|activity] [--fan-pin GPIO [--fan-on C --fan-off C]]
+      [--pi-clock standard|mild|medium|high [--pi-clock-risk-accepted]]
       [--remote-password PW | --remote-password-file FILE] [--hostname NAME] [--no-prompt]
       [--ip A.B.C.D --netmask A.B.C.D --gateway A.B.C.D --dns A.B.C.D]
       [--link auto|ethernet|wifi] [--net-wait [SECONDS]]
@@ -680,6 +681,7 @@ def check_settings(args: argparse.Namespace) -> None:
     if args.net_wait is not None and not 1 <= args.net_wait <= 120:
         raise CardError("--net-wait must be 1 to 120 seconds")
     check_fan(args)
+    check_pi_clock(args)
     if args.hostname is not None and not re.fullmatch(
             r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,30})", args.hostname):
         raise CardError("--hostname must be letters, digits and hyphens, "
@@ -724,6 +726,59 @@ def check_fan(args: argparse.Namespace) -> None:
     off = 50 if args.fan_off is None else args.fan_off
     if not 30 <= off < on <= 85:
         raise CardError("--fan-off must be below --fan-on, both 30 to 85 C")
+
+
+PI_CLOCK_WORD = "OVERCLOCK"
+PI_CLOCK_WARNING = f"""\
+WARNING: RAISING THE PI CLOCK IS AT YOUR OWN RISK
+
+This runs the board faster than its rated speed. It can make the board crash,
+corrupt the card, shorten the life of the board or damage it. It needs
+adequate cooling and a good power supply. Any damage or loss is your own
+responsibility; this project accepts none. Raspberry Pi may treat a raised
+clock as a change that affects the warranty."""
+PI_CLOCK_COOLING = (
+    "warning: Pi clock step {step} needs a fan with real airflow, and the "
+    "card has no fan pin set (--fan-pin). Without active cooling the board "
+    "will throttle, and may be damaged.")
+
+
+def pi_clock_banner() -> str:
+    rule = "#" * 72
+    return f"{rule}\n{PI_CLOCK_WARNING}\n{rule}"
+
+
+def check_pi_clock(args: argparse.Namespace) -> None:
+    """Refuse an unknown step, or a raised one nobody has accepted."""
+    if args.pi_clock not in PI_CLOCK_STEPS:
+        raise CardError("--pi-clock must be one of "
+                        + ", ".join(PI_CLOCK_STEPS))
+    if (args.pi_clock != "standard" and args.no_prompt
+            and not args.pi_clock_risk_accepted):
+        raise CardError(
+            "--pi-clock above standard needs --pi-clock-risk-accepted: "
+            "you accept that any damage is your own responsibility")
+
+
+def confirm_pi_clock(args: argparse.Namespace, ask_input=input) -> None:
+    """Show the warning and require the word typed, unless the risk was
+    accepted on the command line. --yes is about the device, not this."""
+    if args.pi_clock == "standard" or args.pi_clock_risk_accepted:
+        return
+    print(pi_clock_banner(), file=sys.stderr)
+    try:
+        answer = ask_input(f"Type {PI_CLOCK_WORD} to accept: ")
+    except EOFError:
+        answer = ""
+    if answer.strip() != PI_CLOCK_WORD:
+        raise CardError("Pi clock not accepted; nothing was built")
+    args.pi_clock_risk_accepted = True
+
+
+def pi_clock_cooling_warning(args: argparse.Namespace) -> str | None:
+    if (PI_CLOCK_STEPS.index(args.pi_clock) > 1 and args.fan_pin is None):
+        return PI_CLOCK_COOLING.format(step=args.pi_clock)
+    return None
 
 
 def check_wifi(args: argparse.Namespace) -> None:
@@ -982,11 +1037,15 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     roms = find_roms(args)
     if should_prompt(args):
         prompt_settings(args, bootable_machines(roms))
+    confirm_pi_clock(args)
     if args.device and not args.yes:
         node = find_device(args.device, args.force_large)[1]
         confirm_device(node)
         args.yes = True
     kernels = choose_kernels(args)
+    cooling = pi_clock_cooling_warning(args)
+    if cooling:
+        print(cooling, file=sys.stderr)
     if open_remote(args):
         print("warning: the remote display is on without a password; "
               "anyone on the network can connect (--remote-password sets "
@@ -1003,7 +1062,7 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     files: list[tuple[str, bytes]] = [(n, p.read_bytes()) for n, p in firmware]
     for board, kernel in kernels.items():
         files.append((KERNELS[board], kernel.read_bytes()))
-    files.append(("config.txt", config_txt(list(kernels)).encode()))
+    files.append(("config.txt", config_txt(list(kernels), args.pi_clock).encode()))
     files.append(("cmdline.txt", CMDLINE_TXT.encode()))
     on_card = [(f"roms/{n}", p) for n, p in sorted(roms.items())]
     parts_dir = pathlib.Path(tempfile.mkdtemp(prefix="card-parts-"))
@@ -1386,6 +1445,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="fan starts at this SoC temperature (default 60)")
     p.add_argument("--fan-off", type=int, metavar="C",
                    help="fan stops at this temperature (default 50)")
+    p.add_argument("--pi-clock", default="standard", metavar="STEP",
+                   help="raise the board's own clock: standard (default), "
+                   "mild, medium or high. Each board gets its own step, "
+                   "and the risk is yours (see the warning)")
+    p.add_argument("--pi-clock-risk-accepted", action="store_true",
+                   help="accept that any damage from a raised Pi clock is "
+                   "your own responsibility, without being asked")
     p.add_argument("--net-wait", nargs="?", const=20, type=int,
                    metavar="SECONDS", help="hold the machine's start until "
                    "the network is up, or give up after SECONDS (1 to 120, "

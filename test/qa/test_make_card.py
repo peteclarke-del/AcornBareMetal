@@ -352,6 +352,53 @@ class Config(unittest.TestCase):
             with self.assertRaises(make_card.CardError):
                 make_card.check_settings(self.args(*argv))
 
+    def test_pi_clock_option(self):
+        self.assertEqual(self.args().pi_clock, "standard")
+        make_card.check_settings(self.args("--pi-clock", "mild"))
+        with self.assertRaises(make_card.CardError):
+            make_card.check_settings(self.args("--pi-clock", "ludicrous"))
+
+    def test_pi_clock_refused_without_acknowledgement(self):
+        for step in ("mild", "medium", "high"):
+            with self.assertRaises(make_card.CardError):
+                make_card.check_settings(
+                    self.args("--pi-clock", step, "--no-prompt", "--yes"))
+            make_card.check_settings(self.args(
+                "--pi-clock", step, "--no-prompt",
+                "--pi-clock-risk-accepted"))
+        make_card.check_settings(self.args("--no-prompt"))
+
+    def test_pi_clock_typed_word(self):
+        args = self.args("--pi-clock", "mild")
+        make_card.confirm_pi_clock(args, lambda _: "OVERCLOCK")
+        self.assertTrue(args.pi_clock_risk_accepted)
+        for answer in ("", "yes", "overclock"):
+            args = self.args("--pi-clock", "mild", "--yes")
+            with self.assertRaises(make_card.CardError):
+                make_card.confirm_pi_clock(args, lambda _: answer)
+
+    def test_pi_clock_prompt_shows_the_warning(self):
+        args = self.args("--pi-clock", "high")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            make_card.confirm_pi_clock(args, lambda _: "OVERCLOCK")
+        self.assertIn("AT YOUR OWN RISK", err.getvalue())
+        self.assertIn("accepts none", err.getvalue())
+
+    def test_pi_clock_standard_asks_nothing(self):
+        def fail(_):
+            raise AssertionError("asked")
+        make_card.confirm_pi_clock(self.args(), fail)
+
+    def test_pi_clock_cooling_warning(self):
+        warn = make_card.pi_clock_cooling_warning
+        self.assertIsNone(warn(self.args()))
+        self.assertIsNone(warn(self.args("--pi-clock", "mild")))
+        self.assertIn("fan", warn(self.args("--pi-clock", "medium")))
+        self.assertIn("high", warn(self.args("--pi-clock", "high")))
+        self.assertIsNone(warn(self.args("--pi-clock", "high",
+                                         "--fan-pin", "14")))
+
     def test_net_wait(self):
         text = make_card.generate_config(self.args("--net-wait"), {})
         self.assertIn("net_wait = on", text.splitlines())
@@ -1184,6 +1231,30 @@ class Image(unittest.TestCase):
                     self.assertEqual(found is not None, wanted)
                 finally:
                     volume.close()
+
+    def test_pi_clock_reaches_the_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            fw = tmp / "fw"
+            write_firmware(fw, lambda name: name.encode())
+            kernel = tmp / "k.img"
+            kernel.write_bytes(b"k")
+            image = tmp / "card.img"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                make_card.build_image(make_card.parse_args([
+                    "--image", str(image), "--size-mb", "64",
+                    "--firmware", str(fw), "--roms", str(tmp),
+                    "--kernel-pi4", str(kernel), "--pi-clock", "high",
+                    "--pi-clock-risk-accepted", "--no-prompt"]))
+            self.assertIn("needs a fan", err.getvalue())
+            volume = fat_image.FatVolume(image)
+            try:
+                config = volume.read_file("config.txt").decode()
+            finally:
+                volume.close()
+            self.assertEqual(
+                config, make_card.config_txt(["pi4"], "high"))
 
     def test_every_board_boots(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -123,6 +123,40 @@ the start-up test finds it dead, core 0 sleeps only on waits over 10 ms and
 `idle` falls. The fan runs on or off only; there is no PWM. This is separate
 from the clock protection, which stays in force at `socmaxtemp`.
 
+### Pi clock
+
+The Pi clock is the board's own ARM clock, set in `config.txt` when the card is
+made. It is separate from the CPU overclock, which speeds up the emulated 6502.
+The default is `standard`, which writes nothing.
+
+> **WARNING: RAISING THE PI CLOCK IS AT YOUR OWN RISK.**
+> It runs the board faster than its rated speed. It can make the board crash,
+> corrupt the card, shorten the life of the board or damage it. It needs
+> adequate cooling and a good power supply. Any damage or loss is your own
+> responsibility; this project accepts none. Raspberry Pi may treat a raised
+> clock as a change that affects the warranty.
+
+`make_card.py --pi-clock mild|medium|high` writes the lines below into the
+section of each board the card carries, so one card still boots every board at
+that board's own step. Without `--pi-clock-risk-accepted` the builder prints the
+warning and asks for the word `OVERCLOCK` to be typed; with `--no-prompt` it
+refuses. `--yes` confirms the device write only and is not an acceptance. A
+board with no entry for a step uses its highest one.
+
+| Board | mild | medium | high |
+| --- | --- | --- | --- |
+| Pi 3B+ | 1450 MHz, `over_voltage=2` | 1500 MHz, `over_voltage=4` | as medium |
+| Pi 4B | `arm_boost=1` (1800 MHz; no effect before board revision 1.4) | 1900 MHz, `over_voltage_delta=25000` | 2000 MHz, `over_voltage_delta=50000` |
+| Pi 400 | 1900 MHz, `over_voltage_delta=25000` | 2000 MHz, `over_voltage_delta=50000` | 2100 MHz, `over_voltage_delta=75000` |
+| Pi 5, Pi 500 | 2600 MHz, `over_voltage_delta=30000` | 2800 MHz, `over_voltage_delta=50000` | as medium |
+
+No step sets `force_turbo` or changes the firmware's temperature limit. Mild
+needs a heatsink and some airflow. Medium needs a fan. High needs a fan with
+real airflow and a 5 V 3 A supply (the official 27 W supply on a Pi 5). A step
+above mild with no `--fan-pin` prints a second warning. The firmware cuts the
+clock when the board is too hot or the supply sags; to undo a step, delete the
+Pi clock lines from `config.txt` on the card.
+
 The official Pi 4 case fan's control wire is on GPIO 14, the serial transmit
 pin. With `fan_pin = 14` the fan wins: the serial log is switched off once the
 settings are read and the pin becomes the fan output (the log stays on the card
