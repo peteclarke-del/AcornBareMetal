@@ -36,6 +36,7 @@ CARD_ROMS = [
     ("electron_os_basic_rom", "ELECTRON.ROM", False),
     ("electron_plus1_rom", "PLUS1.ROM", False),
     ("electron_adfs_rom", "ELKADFS.ROM", False),
+    ("electron_dfs_rom", "ELKDFS.ROM", False),
     ("mmfs_rom", "MMFS.ROM", False),
     ("mmfs_master_rom", "MAMMFS.ROM", False),
     ("emmfs_rom", "EMMFS.ROM", False),

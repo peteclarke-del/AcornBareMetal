@@ -236,6 +236,22 @@ class Plus3Rom(unittest.TestCase):
         self.assertEqual(assets.builtin_alias(name), "electron_adfs_rom")
 
 
+class ElectronDfsRom(unittest.TestCase):
+    def test_users_dfs_file_is_a_card_rom(self):
+        name = pathlib.PurePosixPath("Electron/DFS v2.20 (1986)(ACP).rom")
+        self.assertEqual(assets.builtin_alias(name), "electron_dfs_rom")
+        self.assertIn(("electron_dfs_rom", "ELKDFS.ROM", False),
+                      make_sd.CARD_ROMS)
+
+    def test_dfs_rom_reaches_the_card_from_a_rom_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "ELKDFS.ROM").write_bytes(b"x")
+            roms = make_card.find_roms(make_card.parse_args(
+                ["--roms", str(tmp)]))
+            self.assertIn("ELKDFS.ROM", roms)
+
+
 class DeviceFlow(unittest.TestCase):
     """The command line around --device: what is refused before a build, and
     which process does the write."""
