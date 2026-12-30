@@ -28,7 +28,7 @@ HARNESS_SOURCES := \
 	src/frontend/bbc_config.c \
 	src/frontend/bbc_joy.c \
 	src/frontend/bbc_speed.c \
-	src/frontend/bbc_fan.c \
+	src/frontend/bbc_fan.c src/frontend/bbc_pins.c \
 	src/frontend/bbc_romscan.c \
 	src/frontend/bbc_notice.c \
 	src/frontend/bbc_problems.c \
@@ -108,6 +108,7 @@ STATS_TEST_BIN := $(BUILD_DIR)/stats-test
 ECO_TEST_BIN := $(BUILD_DIR)/eco-test
 THERMAL_TEST_BIN := $(BUILD_DIR)/thermal-test
 FAN_TEST_BIN := $(BUILD_DIR)/fan-test
+PINS_TEST_BIN := $(BUILD_DIR)/pins-test
 OWL_TEST_BIN := $(BUILD_DIR)/owl-test
 KBDLAY_TEST_BIN := $(BUILD_DIR)/kbdlay-test
 JOY_TEST_BIN := $(BUILD_DIR)/joy-test
@@ -209,7 +210,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx pointer
+.PHONY: warn asan fuzz speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx pointer
 
 all: host
 
@@ -232,7 +233,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx pointer
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps speed present scale layout logpane logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx pointer
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
@@ -433,9 +434,16 @@ $(THERMAL_TEST_BIN): test/frontend/thermal_test.c src/frontend/bbc_thermal.c src
 fan: $(FAN_TEST_BIN)
 	$(FAN_TEST_BIN)
 
-$(FAN_TEST_BIN): test/frontend/fan_test.c src/frontend/bbc_fan.c src/frontend/bbc_fan.h Makefile
+$(FAN_TEST_BIN): test/frontend/fan_test.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_fan.h Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/fan_test.c src/frontend/bbc_fan.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/fan_test.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c -o $@ $(LDFLAGS)
+
+pins: $(PINS_TEST_BIN)
+	$(PINS_TEST_BIN)
+
+$(PINS_TEST_BIN): test/frontend/pins_test.c src/frontend/bbc_pins.c src/frontend/bbc_pins.h Makefile
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/pins_test.c src/frontend/bbc_pins.c -o $@ $(LDFLAGS)
 
 idle: $(IDLE_TEST_BIN)
 	$(IDLE_TEST_BIN)
@@ -521,9 +529,9 @@ $(COMPAT_TEST_BIN): test/frontend/compat_test.c src/frontend/bbc_compat.c src/fr
 config: $(CONFIG_TEST_BIN)
 	$(CONFIG_TEST_BIN)
 
-$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_board.h src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_addon.c src/frontend/bbc_addon.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(CONFIG_TEST_BIN): test/frontend/config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_notice.c src/frontend/bbc_notice.h src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_board.h src/frontend/bbc_cost.c src/frontend/bbc_cost.h src/frontend/bbc_addon.c src/frontend/bbc_addon.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 wifi: $(WIFI_TEST_BIN)
 	$(WIFI_TEST_BIN)
@@ -596,9 +604,9 @@ $(DEBUG_TEST_BIN): test/emulator/shared/acorn_debug_test.c $(MACHINE_SOURCES) $(
 menu: $(MENU_TEST_BIN)
 	$(MENU_TEST_BIN)
 
-$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_cost.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(MENU_TEST_BIN): test/frontend/menu_test.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h src/frontend/bbc_joy.c src/frontend/bbc_joy.h src/frontend/bbc_cost.c src/frontend/bbc_menu.c src/frontend/bbc_menu.h src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_config.h src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_board.h $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/ctl_config.c src/frontend/ctl_path.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/menu_test.c src/frontend/bbc_menu.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/sha256.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/ctl_config.c src/frontend/ctl_path.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 des: $(DES_TEST_BIN)
 	$(DES_TEST_BIN)
@@ -620,7 +628,7 @@ $(RFB_HOST_SERVER): test/frontend/rfb_host_server.c $(RFB_SOURCES) $(RFB_HEADERS
 
 $(CTL_HOST_SERVER): test/frontend/ctl_host_server.c src/frontend/bbc_speed.c src/frontend/bbc_speed.h test/frontend/ctl_host_media.c test/frontend/ctl_host_card.c test/frontend/ctl_host_card.h test/frontend/ctl_host_media.h src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_proto.h src/frontend/ctl_ops.h src/frontend/ctl_bmp.h src/frontend/ctl_session.h $(MACHINE_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c test/frontend/ctl_host_card.c test/frontend/ctl_host_media.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/bbc_idle.c src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_session.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_host_server.c test/frontend/ctl_host_card.c test/frontend/ctl_host_media.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/bbc_idle.c src/frontend/ctl_screen.c src/frontend/ctl_img.c src/frontend/basic_tok.c src/frontend/basic_tokens.c src/frontend/ctl_machine.c src/frontend/ctl_run.c src/frontend/ctl_debug.c src/frontend/dis6502.c src/frontend/ctl_bmp.c src/frontend/ctl_config.c src/frontend/bbc_addon.c src/frontend/ctl_session.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 fdc: $(FDC_TEST_BIN) $(WD1770_TEST_BIN)
 	$(FDC_TEST_BIN)
@@ -1253,7 +1261,7 @@ coverage:
 # A fixed-seed run of the parser fuzzer; pass FUZZ_RUNS=N for a longer one.
 FUZZ_RUNS ?= 20000
 FUZZ_BIN := $(BUILD_DIR)/fuzz-parsers
-FUZZ_SRCS := src/frontend/bbc_config.c src/frontend/bbc_romscan.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c \
+FUZZ_SRCS := src/frontend/bbc_config.c src/frontend/bbc_romscan.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c \
 	src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c \
 	src/frontend/ctl_proto.c src/frontend/ctl_auth.c src/harness/sha256.c src/frontend/ctl_path.c \
 	src/frontend/ctl_files.c src/frontend/ctl_basic.c src/frontend/ctl_media.c src/frontend/bbc_idle.c \
@@ -1322,9 +1330,9 @@ CTL_CONFIG_TEST_BIN := $(BUILD_DIR)/ctl-config-test
 ctlconfig: $(CTL_CONFIG_TEST_BIN)
 	$(CTL_CONFIG_TEST_BIN)
 
-$(CTL_CONFIG_TEST_BIN): test/frontend/ctl_config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+$(CTL_CONFIG_TEST_BIN): test/frontend/ctl_config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/ctl_config_test.c src/frontend/ctl_config.c src/frontend/ctl_path.c src/frontend/bbc_config.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/frontend/bbc_speed.c src/frontend/bbc_joy.c src/frontend/bbc_notice.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_host.c src/frontend/bbc_cost.c src/frontend/bbc_addon.c src/frontend/bbc_romscan.c src/harness/sha256.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 CTL_IMG_TEST_BIN := $(BUILD_DIR)/ctl-img-test
 ctlimg: $(CTL_IMG_TEST_BIN)

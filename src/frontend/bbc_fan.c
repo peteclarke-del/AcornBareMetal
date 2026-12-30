@@ -1,4 +1,5 @@
 #include "bbc_fan.h"
+#include "bbc_pins.h"
 
 #include <stddef.h>
 
@@ -16,42 +17,7 @@ void bbc_fan_defaults(bbc_fan_settings_t *s)
 
 const char *bbc_fan_pin_refusal(int pin, int pi5)
 {
-    if (pi5)
-    {
-        return pin == BBC_FAN_PI5_PIN ? NULL : "the Pi 5 fan header is pin 45";
-    }
-    if (pin == BBC_FAN_PI5_PIN)
-    {
-        return "pin 45 is the Pi 5 fan header";
-    }
-    if (pin < 0 || pin > 27)
-    {
-        return "not a header pin";
-    }
-    if (pin <= 1)
-    {
-        return "the HAT ID pins";
-    }
-    if (pin <= 3)
-    {
-        return "the I2C pins";
-    }
-    if (pin == 15)
-    {
-        return "the serial receive pin";
-    }
-    if (pin >= 7 && pin <= 11)
-    {
-        return "the SPI pins";
-    }
-    for (size_t i = 0; i < sizeof(k_pins) / sizeof(k_pins[0]); i++)
-    {
-        if (k_pins[i] == pin)
-        {
-            return NULL;
-        }
-    }
-    return "not a header pin";
+    return bbc_pins_refusal(pin, pi5);
 }
 
 int bbc_fan_temps_ok(unsigned on_c, unsigned off_c)

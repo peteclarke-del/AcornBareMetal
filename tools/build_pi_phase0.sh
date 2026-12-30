@@ -194,7 +194,7 @@ OBJS := \\
 	src/frontend/bbc_idle.o \\
 	src/frontend/bbc_stats.o \\
 	src/frontend/bbc_eco.o \\
-	src/frontend/bbc_fan.o \\
+	src/frontend/bbc_fan.o src/frontend/bbc_pins.o \\
 	src/frontend/bbc_thermal.o \\
 	src/frontend/bbc_status.o \\
 	src/frontend/bbc_statusbar.o \\

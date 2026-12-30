@@ -1991,6 +1991,22 @@ port (`bbc_circle_serial_release`) because the UART owns that pin. Pi 5: Circle
 names pin 45 for the fan header and treats it active low; nothing else in its
 sources drives the fan, so the same is done here.
 
+### Pin plan
+
+`bbc_pins.c` is the one table of header GPIO lines and who may use them. A
+fan pin is checked against it (`bbc_fan_pin_refusal` calls
+`bbc_pins_refusal`), so every user of the header shares one set of rules.
+
+| GPIO | Use |
+|---|---|
+| 0, 1 | HAT ID EEPROM: refused |
+| 2, 3 | I2C: refused |
+| 7 to 11 | SPI: refused |
+| 14 | Serial log transmit: a fan or case takes it and the log is released |
+| 15 | Serial log receive: refused |
+| 4 to 6, 12, 13, 16 to 27 | Free for a user-assigned pin |
+| 45 | Pi 5 fan header: the only pin a Pi 5 fan may use |
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest
