@@ -142,7 +142,7 @@ static void emit_summary(const bbc_platform_t *platform, const char *suite_name,
     runner_puts(platform, line);
 }
 
-#define MAX_SCENARIO_FILES 256
+#define MAX_SCENARIO_FILES 512
 #define ASSET_PATH_MAX 768
 
 typedef struct {
