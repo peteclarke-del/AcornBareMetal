@@ -169,6 +169,7 @@ enum
     RANK_CAPS,
     RANK_DRIVE0, /* drives take four ranks, drive 0 the highest */
     RANK_WARP = RANK_DRIVE0 + ACORN_STATUS_DRIVES,
+    RANK_UV,
     RANK_THR,
     RANK_OVR,
     RANK_POWER,
@@ -324,6 +325,14 @@ static void build_items(const bbc_status_view_t *v, cands_t *cs)
     {
         bbc_snprintf(text, sizeof text, "OC %ux", (unsigned)l->overclock);
         add(cs, BBC_ITEM_TEXT, RANK_OC, text);
+    }
+    if (l->undervolt != 0)
+    {
+        c = add(cs, BBC_ITEM_TEXT, RANK_UV, "LOW V");
+        if (c != NULL)
+        {
+            c->item.attr = BBC_STATUS_ATTR_WARN;
+        }
     }
     if (l->throttled != 0)
     {

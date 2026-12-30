@@ -248,6 +248,18 @@ the checksum.
   file, chosen and converted by `tools/cpu/mk8088.py`; `cpu-full` fetches and
   converts the whole set (about 730 MB compressed).
 
+## Pi clock settings
+
+The Pi clock steps in `tools/make_card.py` follow the firmware options
+documented by Raspberry Pi in the `config.txt` page,
+https://www.raspberrypi.com/documentation/computers/config_txt.html
+(read 2026-12-29): `arm_freq`, `arm_boost`, `over_voltage`,
+`over_voltage_delta`, `force_turbo`, `temp_limit` and `temp_soft_limit`. The
+stock clocks, the 85 C limit at which the firmware resets clocks and voltage,
+the end of an overclock under a weak supply, and the warranty-bit conditions
+come from that page. No step uses `force_turbo`. The values chosen are this
+project's own and have not been tried on every board.
+
 ## VS Code extension build tools
 
 `tools/vscode-debug` depends at run time on `@vscode/debugadapter` and

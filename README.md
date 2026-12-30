@@ -157,6 +157,18 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
   cannot be fitted with what is already fitted is greyed with the reason.
 - Display: Picture size, Scanlines and Status bar on the Display and remote
   page. Rows the board cannot hold are greyed with the reason.
+- Pi clock: `tools/make_card.py --pi-clock mild|medium|high`, or the installer's
+  Pi clock page, writes a raised ARM clock for each board into `config.txt`.
+  The default, standard, changes nothing. It is the board's own clock, not the
+  emulated CPU's overclock. Under-voltage and firmware throttling show on the
+  status bar and in the log. See the [user guide](docs/user-guide.md#pi-clock).
+
+> **Warning: raising the Pi clock is at your own risk.** It runs the board
+> beyond its rated speed and can cause crashes, corrupt the card, shorten the
+> life of the board or damage it. It needs adequate cooling and a good power
+> supply. Any damage or loss is your own responsibility; this project accepts
+> none.
+
 - Keyboard: F1 to F9 are f1 to f9, F10 is f0, F12 and Pause are BREAK, End is
   COPY, F11 or Alt+M opens the menu.
 

@@ -168,6 +168,7 @@ static bbc_logpane_row_t s_log_rows[BBC_LOGPANE_ROWS_MAX];
 static bbc_status_t s_status;
 static bbc_status_live_t s_status_live;
 static bbc_thermal_t s_thermal;
+static unsigned s_power_flags;
 
 /* The last statistics windows, reported by the health command. */
 static struct {
@@ -4794,6 +4795,7 @@ static const bbc_status_view_t *status_bar(int *changed)
     s_status_live.fps_x10 = s_rate.fps_x10;
     s_status_live.late = s_rate.late_last;
     s_status_live.throttled = s_thermal.throttled != 0;
+    s_status_live.undervolt = (s_power_flags & BBC_THROTTLE_UNDERVOLT) != 0u;
     s_status_live.guarded = s_guarded != 0;
     s_status_live.muted = s_no_sound != 0;
     s_status_live.viewer = bbc_remote_serving() != 0;
@@ -5456,6 +5458,13 @@ void bbc_live_run(const bbc_live_devices &dev)
             log_notice(BBC_NOTICE_TIMING, "%s", line);
             if (thermal.notice) {
                 log_notice(BBC_NOTICE_MACHINE, "CPU throttled at %u C", celsius);
+            }
+            s_power_flags = bbc_circle_throttled();
+            const unsigned fresh = bbc_thermal_power_new(&s_thermal, s_power_flags);
+            for (unsigned bit = 1u; bit <= BBC_THROTTLE_SOFT; bit <<= 1) {
+                if ((fresh & bit) != 0u) {
+                    log_notice(BBC_NOTICE_MACHINE, "%s", bbc_thermal_flag_text(bit));
+                }
             }
             if (s_tube_run != nullptr) {
                 static uint64_t last_cycles;

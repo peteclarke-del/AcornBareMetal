@@ -77,6 +77,14 @@ list shows the line number and the line.
 Network start-up messages (no link, waiting for an address, Wi-Fi without
 firmware) are on screen as notices and in the log; see [network.md](network.md).
 
+## Pi clock
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Crashes, a card that corrupts, or a board that will not boot after a card was made with `--pi-clock` | The raised clock is too much for this board or its cooling or supply. Put the card in a PC and delete the lines after `# Pi clock step` from `config.txt`, or rebuild the card with `--pi-clock standard`. |
+| `LOW V` on the status bar, "Under-voltage" in the log | The supply cannot deliver the current. Use a 5 V 3 A supply (the official 27 W on a Pi 5), a shorter cable, or a lower step. |
+| `THR`, "Throttled by the firmware" | The board is too hot. Add cooling, set `--fan-pin`, or use a lower step. |
+
 ## Failures while running
 
 A save that fails is reported as an error notice with the reason after a

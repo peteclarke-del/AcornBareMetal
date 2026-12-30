@@ -16,7 +16,17 @@ typedef struct
 {
     int throttled;
     int announced;
+    unsigned power_seen; /* firmware flags already announced */
 } bbc_thermal_t;
+
+/* The firmware's throttle flags, current conditions in the low bits. A raised
+ * Pi clock makes these matter: the firmware drops the overclock under a weak
+ * supply and caps it when hot. */
+#define BBC_THROTTLE_UNDERVOLT 0x1u
+#define BBC_THROTTLE_CAPPED 0x2u
+#define BBC_THROTTLE_HOT 0x4u
+#define BBC_THROTTLE_SOFT 0x8u
+#define BBC_THROTTLE_NOW 0xfu
 
 typedef struct
 {
@@ -26,6 +36,13 @@ typedef struct
 
 /* The clock is below the maximum. Zero where either is unknown. */
 int bbc_thermal_is_throttled(unsigned mhz, unsigned max_mhz);
+
+/* The words for one flag (a single BBC_THROTTLE_* bit), or NULL. */
+const char *bbc_thermal_flag_text(unsigned flag);
+
+/* The conditions in the flags that were not there at the last call. A
+ * condition that clears is announced again if it returns. */
+unsigned bbc_thermal_power_new(bbc_thermal_t *t, unsigned flags);
 
 void bbc_thermal_init(bbc_thermal_t *t);
 /* A clock of zero, or an unknown maximum, is no reading: the state is kept. */

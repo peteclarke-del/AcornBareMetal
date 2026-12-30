@@ -39,6 +39,7 @@ typedef struct
     uint8_t tube;       /* a second processor is fitted */
     uint8_t stick[2];   /* BBC_STATUS_JOY_* of each port */
     uint8_t guarded;    /* the overclock is held below the rate set: fields ran late */
+    uint8_t undervolt;  /* the firmware reports a weak supply */
 } bbc_status_live_t;
 
 /* Stick state bits as the bar shows them. */

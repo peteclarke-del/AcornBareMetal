@@ -99,6 +99,14 @@ fan, or open the case; the clock returns to maximum 3 C below the limit. `socmax
 only to newly built cards; an existing card keeps the value in its
 `cmdline.txt` until the file is edited or the card rebuilt.
 
+The firmware's own flags are also read once a window. Under-voltage shows
+`LOW V` on the status bar; under-voltage, a capped clock, firmware throttling
+and the soft temperature limit are each logged once when they start, and again
+if they clear and return. `health` reports the raw flags as `throttled=0xN`
+and the clock as `clock_mhz`. The cost table judges the options against the
+clock the firmware reports, so a raised Pi clock is offered what it then holds
+and a throttled board is not offered more than it can.
+
 A fan can be switched by a GPIO pin. Set `fan_pin = N` in `acorn.ini` (BCM
 number, not header position; `fan_pin = off` is the default), or give
 `--fan-pin N` to `make_card.py`; the menu's Display and remote page has "Fan pin" (used

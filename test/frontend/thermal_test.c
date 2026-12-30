@@ -61,8 +61,41 @@ static void test_is_throttled(void)
     CHECK(!bbc_thermal_is_throttled(600, 0));
 }
 
+static void test_power_flags(void)
+{
+    bbc_thermal_t t;
+
+    bbc_thermal_init(&t);
+    CHECK(bbc_thermal_power_new(&t, 0) == 0);
+    CHECK(bbc_thermal_power_new(&t, BBC_THROTTLE_UNDERVOLT) == BBC_THROTTLE_UNDERVOLT);
+    /* Held: announced once. */
+    CHECK(bbc_thermal_power_new(&t, BBC_THROTTLE_UNDERVOLT) == 0);
+    /* A second condition is new on its own. */
+    CHECK(bbc_thermal_power_new(&t, BBC_THROTTLE_UNDERVOLT | BBC_THROTTLE_HOT) ==
+          BBC_THROTTLE_HOT);
+    /* Cleared, then back: announced again. */
+    CHECK(bbc_thermal_power_new(&t, 0) == 0);
+    CHECK(bbc_thermal_power_new(&t, BBC_THROTTLE_UNDERVOLT) == BBC_THROTTLE_UNDERVOLT);
+    /* The "has occurred" bits (16 and up) are history, not a condition. */
+    bbc_thermal_init(&t);
+    CHECK(bbc_thermal_power_new(&t, 0x50000u) == 0);
+}
+
+static void test_flag_text(void)
+{
+    CHECK(bbc_thermal_flag_text(BBC_THROTTLE_UNDERVOLT) != 0);
+    CHECK(bbc_thermal_flag_text(BBC_THROTTLE_CAPPED) != 0);
+    CHECK(bbc_thermal_flag_text(BBC_THROTTLE_HOT) != 0);
+    CHECK(bbc_thermal_flag_text(BBC_THROTTLE_SOFT) != 0);
+    CHECK(bbc_thermal_flag_text(0) == 0);
+    CHECK(bbc_thermal_flag_text(0x10) == 0);
+    CHECK(bbc_thermal_flag_text(BBC_THROTTLE_UNDERVOLT)[0] == 'U');
+}
+
 int main(void)
 {
+    test_power_flags();
+    test_flag_text();
     test_episode();
     test_unknown();
     test_is_throttled();

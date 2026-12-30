@@ -40,6 +40,12 @@ machine's own image files, and USB input handling.
   hourly, and uses the time in the reply. The only variable field is a
   scrambled counter that matches the reply to the query; nothing about the
   machine or its settings is sent. `ntp = off` stops it.
+- A card built with `--pi-clock` above standard (or the installer's Pi clock
+  page) runs the board faster than its rated speed. That can cause crashes,
+  corrupt the card, shorten the life of the board or damage it, and it needs
+  adequate cooling and a good power supply. The builder asks for explicit
+  acceptance, and any damage or loss is the user's own responsibility; this
+  project accepts none.
 - The control port on 6500 is off by default. When on, it needs a password of
   8 to 32 characters, and a client that has logged in can read and write files
   on the card. A card built with `--control-firmware` also lets it replace

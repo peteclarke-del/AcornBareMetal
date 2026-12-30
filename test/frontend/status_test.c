@@ -350,6 +350,16 @@ static void test_items_host(void)
     CHECK(strcmp(it.item[it.count - 3].text, "OVR") == 0);
     CHECK(it.item[it.count - 3].attr == BBC_STATUS_ATTR_WARN);
     CHECK(strcmp(it.item[it.count - 4].text, "THR") == 0);
+    live.undervolt = 1;
+    (void)bbc_status_update(&s, &m, &live, 101);
+    bbc_status_items(&s.view, 240, &it);
+    CHECK(strcmp(it.item[it.count - 5].text, "LOW V") == 0);
+    CHECK(it.item[it.count - 5].attr == BBC_STATUS_ATTR_WARN);
+    CHECK(strcmp(it.item[it.count - 4].text, "THR") == 0);
+    live.undervolt = 0;
+    (void)bbc_status_update(&s, &m, &live, 102);
+    bbc_status_items(&s.view, 240, &it);
+    CHECK(strcmp(it.item[it.count - 4].text, "THR") == 0);
     CHECK(it.item[it.count - 4].attr == BBC_STATUS_ATTR_WARN);
     CHECK(strcmp(it.item[it.count - 5].text, "OC 2x") == 0);
     CHECK(strcmp(it.item[it.count - 6].text, "MUTE") == 0);
