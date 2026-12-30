@@ -184,6 +184,10 @@ def observe(ctl: acorn_ctl.Client) -> None:
     expect("a burst of three frames", len(burst) == 3 and
            all(b.startswith(b"P6\n") for _, b in burst), str(stamps))
     expect("a burst steps through fields", stamps == sorted(set(stamps)), str(stamps))
+    expect("a burst takes consecutive fields", stamps[-1] - stamps[0] <= 6, str(stamps))
+    shots = ctl.screen_burst(2, "ppm", "display")
+    expect("a display burst", len(shots) == 2 and
+           all(b.startswith(b"P6\n") for _, b in shots), str([f for f, _ in shots]))
     head, text = data(ctl, "log get 5")
     expect("log get answers lines", head.startswith("data ") and
            0 < len(text.splitlines()) <= 5, head)
@@ -204,7 +208,10 @@ def data(ctl: acorn_ctl.Client, command: str) -> tuple[str, str]:
 
 
 def log_column(ctl: acorn_ctl.Client, what: str, before: int = 0) -> int:
-    """The log column is drawn, and still is after the earlier count."""
+    """The log column is drawn, and still is after the earlier count. The
+    picture is a copy of one field, so it waits for the column to be redrawn
+    after the menu has closed: a band every field, a pass every ten."""
+    expect("fields run before the picture", ctl.ask("wait fields 25 8000") == "ok")
     _, body = image(ctl, "display ppm")
     found = qemu_common.log_column_pixels(body)
     expect(f"the log column is drawn {what}",
