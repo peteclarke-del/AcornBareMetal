@@ -16,7 +16,7 @@ Start it with `installer/acorn-pi-installer` or `make installer`;
 | Pi clock | Standard, or a raised step (mild, medium, high) for the board's own clock, with the warning in full and a box to tick before Next is enabled (`--pi-clock`, `--pi-clock-risk-accepted`); see the user guide |
 | Optional parts | Which optional parts to add (the MasterSD ROM), each with its licence and source; see below |
 | Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on); and the clock: whether to set it from the network, the time server and the time zone (minutes from UTC, or `uk`) |
-| ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels |
+| ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels | With the Electron among the machines the card builder looks for the Plus 3's ADFS ROM (`ELKADFS.ROM`, from the ROM folder or the user's `ADFS v1.00 (1983)(Acorn).rom`) and the log warns when it is missing.
 | Card | A disk from the list, or an image file |
 | Summary | Nothing; shows the choices and starts the run |
 | Working, Done | Nothing; progress, log, the result and what to do next |

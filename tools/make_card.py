@@ -607,6 +607,15 @@ def bootable_machines(roms: dict[str, pathlib.Path]) -> list[str]:
     return [m for m, rom in MACHINE_ROM.items() if rom in roms]
 
 
+def plus3_warning(roms: dict[str, pathlib.Path]) -> str | None:
+    """The Plus 3 brings its ADFS ROM: say so when the Electron goes on the
+    card without it."""
+    if MACHINE_ROM["electron"] in roms and "ELKADFS.ROM" not in roms:
+        return ("warning: the Electron's Plus 3 ADFS ROM was not found "
+                "(ELKADFS.ROM); the Plus 3 will report it missing")
+    return None
+
+
 def available_machines(args: argparse.Namespace) -> list[str]:
     """Machines whose boot ROM is present, as the prompt offers them."""
     return bootable_machines(find_roms(args))
@@ -1059,6 +1068,9 @@ def build_image(args: argparse.Namespace) -> pathlib.Path:
     emit("step", "firmware")
     firmware = firmware_files(args.firmware)
     roms = find_roms(args)
+    note = plus3_warning(roms)
+    if note:
+        print(note, file=sys.stderr)
     if should_prompt(args):
         prompt_settings(args, bootable_machines(roms))
     confirm_pi_clock(args)

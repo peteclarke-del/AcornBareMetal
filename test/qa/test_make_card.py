@@ -19,6 +19,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "qa"))
 
+import assets  # noqa: E402
 import case_presets  # noqa: E402
 import fat_image  # noqa: E402
 import make_card  # noqa: E402
@@ -211,6 +212,28 @@ class DiskList(unittest.TestCase):
                                  make_card.find_roms(args)))
             self.assertIn("modelb", make_card.available_machines(args))
             self.assertNotIn("master", make_card.available_machines(args))
+
+
+class Plus3Rom(unittest.TestCase):
+    def test_electron_without_adfs_is_warned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "ELECTRON.ROM").write_bytes(b"x")
+            roms = make_card.find_roms(make_card.parse_args(
+                ["--roms", str(tmp)]))
+            self.assertIn("ELKADFS.ROM", make_card.plus3_warning(roms))
+            (tmp / "ELKADFS.ROM").write_bytes(b"x")
+            roms = make_card.find_roms(make_card.parse_args(
+                ["--roms", str(tmp)]))
+            self.assertIsNone(make_card.plus3_warning(roms))
+
+    def test_no_electron_no_warning(self):
+        self.assertIsNone(make_card.plus3_warning({"OS12.ROM": None}))
+
+    def test_users_adfs_file_is_the_boot_rom(self):
+        name = pathlib.PurePosixPath(
+            "Electron/ADFS v1.00 (1983)(Acorn).rom")
+        self.assertEqual(assets.builtin_alias(name), "electron_adfs_rom")
 
 
 class DeviceFlow(unittest.TestCase):
