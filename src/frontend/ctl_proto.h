@@ -254,6 +254,8 @@ int ctl_swap_in(const ctl_swap_ops_t *ops, void *user, const char *temp,
                 const char *final);
 size_t ctl_basic_put_data(ctl_proto_t *p, const uint8_t *data, size_t len);
 void ctl_basic_abort(ctl_proto_t *p);
+/* Free the listing and program buffers unless a connection holds them. */
+void ctl_basic_free(void);
 
 uint32_t ctl_crc32_update(uint32_t crc, const void *data, size_t len);
 void ctl_files_finish_put(ctl_proto_t *p);

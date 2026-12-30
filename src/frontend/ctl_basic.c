@@ -6,6 +6,7 @@
  *   &00 LOMEM   &02 VARTOP   &04 stack   &06 HIMEM   &12 TOP   &18 PAGE high
  * Variable list heads sit at &0480-&04F1. */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "basic_tok.h"
@@ -25,10 +26,23 @@
 #define VARS_FIRST 0x0480
 #define VARS_LAST 0x04F1
 
-/* One listing and one program at a time, whichever connection holds them. */
-static uint8_t s_listing[LISTING_MAX + 1];
-static uint8_t s_program[PROGRAM_MAX];
+/* One listing and one program at a time, whichever connection holds them.
+ * The buffers are made when a command first claims them and freed by
+ * ctl_basic_free. */
+static uint8_t *s_listing;
+static uint8_t *s_program;
 static const ctl_proto_t *s_owner;
+
+void ctl_basic_free(void)
+{
+    if (s_owner == NULL)
+    {
+        free(s_listing);
+        free(s_program);
+        s_listing = NULL;
+        s_program = NULL;
+    }
+}
 
 typedef struct
 {
@@ -167,6 +181,19 @@ static int claim(ctl_proto_t *p)
     {
         ctl_reply_err(p, CTL_E_BUSY, "BASIC buffers in use");
         return -1;
+    }
+    if (s_listing == NULL)
+    {
+        s_listing = malloc(LISTING_MAX + 1);
+        s_program = malloc(PROGRAM_MAX);
+        if (s_listing == NULL || s_program == NULL)
+        {
+            free(s_listing);
+            free(s_program);
+            s_listing = s_program = NULL;
+            ctl_reply_err(p, CTL_E_BUSY, "no memory for BASIC buffers");
+            return -1;
+        }
     }
     s_owner = p;
     return 0;

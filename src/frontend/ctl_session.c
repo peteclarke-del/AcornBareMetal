@@ -41,6 +41,7 @@ static acorn_debug_t *debug_of(ctl_session_t *s)
 
 void ctl_session_release(ctl_session_t *s)
 {
+    ctl_basic_free();
     if (s->debug != NULL)
     {
         acorn_debug_clear(s->debug);

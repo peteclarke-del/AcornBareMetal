@@ -80,6 +80,7 @@ int main(void)
     /* A new client starts clean. */
     connect();
     CHECK(strstr(ctl_talk(&proto, "bp list\n"), "c003") == NULL);
+    CHECK(strncmp(ctl_talk(&proto, "basic put 0 force\n"), "err 6", 5) != 0);
     ctl_hub_remove(&session.hub, &proto);
     ctl_session_release(&session);
     CHECK(acorn_machine_debug(machine) == NULL);
