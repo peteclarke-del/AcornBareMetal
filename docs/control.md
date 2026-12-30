@@ -406,6 +406,13 @@ fewest fields, the worst busiest and late times, and the resyncs and underruns
 summed over the windows. It measures; the instruction counts of `make qemu-perf` remain the
 gate.
 
+`pi_test.py --soak MINUTES` (15 is usual) runs the MODE 7 scrolling program for
+that long and reads every 5-second window. It fails on a firmware throttle or
+under-voltage flag in force, fewer than 245 fields in a window, a field more
+than 5 ms late or any resync, and prints the windows, the peak temperature and
+each fault. Every case of a normal run also reports the board's temperature
+and throttle flags after it.
+
 ## Cost
 
 With nothing armed the machine runs the same loop as without the port. The

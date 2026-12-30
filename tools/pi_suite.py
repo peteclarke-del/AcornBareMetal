@@ -141,8 +141,20 @@ def run_cases(run: Run, cases: list[tuple[str, Case]]) -> list[Result]:
             status, detail = "FAIL", str(failure)
         except (acorn_ctl.CtlError, OSError, EOFError) as error:
             status, detail = "FAIL", f"{type(error).__name__}: {error}"
+        host = host_figures(run)
+        if host:
+            detail = f"{detail} [{host}]" if detail else f"[{host}]"
         results.append(Result(name, status, time.monotonic() - started, detail))
     return results
+
+
+def host_figures(run: Run) -> str:
+    """The board's temperature and firmware throttle flags after a case."""
+    try:
+        h = run.ctl.health()
+    except (acorn_ctl.CtlError, OSError, EOFError, ValueError):
+        return ""
+    return f"{h.get('temp_c', '?')} C throttled={h.get('throttled', '?')}"
 
 
 def table(results: list[Result]) -> str:

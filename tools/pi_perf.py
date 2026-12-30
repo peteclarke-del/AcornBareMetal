@@ -98,3 +98,48 @@ def run_perf(client: acorn_ctl.Client, only: list[str], board: str) -> str:
             run.sent.clear()
             run.saved.clear()
     return table(rows, board)
+
+
+# Firmware throttle flags: bits 0 to 3 are in force now, 16 to 19 happened
+# since boot. A soak fails on any of the first four seen in a window.
+THROTTLE_NOW = 0xF
+FIELDS_PER_WINDOW = 250
+LATE_FIELD_MS = 5.0
+
+
+def judge_window(h: dict[str, str]) -> list[str]:
+    """What is wrong with one 5-second health window, in words."""
+    faults = []
+    throttled = int(h.get("throttled", "0"), 0)
+    if throttled & THROTTLE_NOW:
+        faults.append(f"firmware throttle 0x{throttled:X}")
+    if int(h["fields"]) < FIELDS_PER_WINDOW - 5:
+        faults.append(f"{h['fields']} fields in 5 s, 50 Hz missed")
+    if float(h["late_ms"]) > LATE_FIELD_MS:
+        faults.append(f"a field {h['late_ms']} ms late")
+    if int(h.get("resyncs", "0")) > 0:
+        faults.append(f"{h['resyncs']} resyncs")
+    return faults
+
+
+def soak(client: acorn_ctl.Client, minutes: float) -> tuple[bool, str]:
+    """MODE 7 scrolling for the given time; fails on throttling, a late
+    field or a missed 50 Hz. Returns (passed, report)."""
+    run = pi_suite.Run(client, [], False)
+    scenario = next(s for s in scenarios() if s.name == "mode7-scroll")
+    try:
+        measure(run, scenario, seconds=5)
+        windows = 0
+        peak = 0
+        faults: list[str] = []
+        for h in client.health_windows(minutes * 60):
+            windows += 1
+            peak = max(peak, int(h.get("temp_c", "0")))
+            faults += [f"window {windows}: {f}" for f in judge_window(h)]
+    finally:
+        for problem in run.clean():
+            print(f"clean-up: {problem}", file=sys.stderr)
+    report = f"soak {minutes:g} min: {windows} windows, peak {peak} C"
+    if faults:
+        report += "\n" + "\n".join(faults[:20])
+    return not faults, report

@@ -159,6 +159,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", help="run just these cases, comma separated")
     parser.add_argument("--perf", action="store_true",
                         help="record field times for the qemu-perf programs")
+    parser.add_argument("--soak", type=float, metavar="MINUTES",
+                        help="run MODE 7 scrolling for this long (15 is usual); "
+                        "fails on throttling, a late field or a missed 50 Hz")
     parser.add_argument("--out", help="write the --perf table to this file")
     parser.add_argument("--logs", default="pi_test_logs")
     ns = parser.parse_args(argv)
@@ -183,6 +186,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise Refused(f"the board runs build {running}, not {expected}")
             hello = require_development_card(client)
         print(f"board build {hello.get('build')}")
+        if ns.soak is not None:
+            passed, report = pi_perf.soak(client, ns.soak)
+            print(report)
+            return 0 if passed else 1
         if ns.perf:
             names = ns.only.split(",") if ns.only else []
             text = pi_perf.run_perf(client, names, info.get("board", "board"))

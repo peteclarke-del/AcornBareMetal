@@ -14,6 +14,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOOL = REPO_ROOT / "tools" / "pi_test.py"
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
+import pi_perf  # noqa: E402
 import pi_suite  # noqa: E402
 import pi_test  # noqa: E402
 
@@ -116,6 +117,23 @@ class PiTestTests(HostServerCase):
                          "v1 2026")
         with self.assertRaises(pi_test.Refused):
             pi_test.kernel_build_id(b"no marker here")
+
+
+class SoakJudgeTests(unittest.TestCase):
+    GOOD = {"fields": "250", "late_ms": "0.40", "resyncs": "0", "throttled": "0x0"}
+
+    def test_a_clean_window_passes(self) -> None:
+        self.assertEqual(pi_perf.judge_window(self.GOOD), [])
+        # Flags from before the window are history, not a fault now.
+        self.assertEqual(pi_perf.judge_window({**self.GOOD, "throttled": "0x50000"}), [])
+
+    def test_each_fault_is_named(self) -> None:
+        self.assertIn("firmware throttle 0x5",
+                      pi_perf.judge_window({**self.GOOD, "throttled": "0x5"})[0])
+        self.assertIn("50 Hz missed",
+                      pi_perf.judge_window({**self.GOOD, "fields": "200"})[0])
+        self.assertIn("late", pi_perf.judge_window({**self.GOOD, "late_ms": "9.00"})[0])
+        self.assertIn("resyncs", pi_perf.judge_window({**self.GOOD, "resyncs": "2"})[0])
 
 
 if __name__ == "__main__":
