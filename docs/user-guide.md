@@ -1362,8 +1362,9 @@ If the firmware gives no frame buffer anyway, the kernel says `screen: no
 frame buffer; running headless` on the serial port and carries on: the
 machine, the network, the control port and the remote display all work, and
 the remote display shows the screen. `ACORN.LOG` records `headless: no
-display`. The firmware reads the display once, at power on, so a display
-connected or switched back later is not picked up: reboot the Pi.
+display`. The emulator does not retry; whether the firmware picks up a display
+connected or switched back later has not been tried. Reboot the Pi with the
+display attached.
 
 No network. Read `ACORN.LOG`. [network.md](network.md#the-network-did-not-come-up)
 lists the `net:` lines and what each means.

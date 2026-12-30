@@ -97,8 +97,9 @@ firmware) are on screen as notices and in the log; see [network.md](network.md).
 A Pi that was off, or switched away on an HDMI switch, when it started may get
 no frame buffer. The serial port says `screen: no frame buffer; running
 headless`. The emulator, the network, the control port and the remote display
-keep working, so connect with a VNC viewer. The firmware reads the display only
-at power on, so for a picture on the display switch it to the Pi and reboot.
+keep working, so connect with a VNC viewer. Whether the firmware picks up a display
+attached later has not been tried; the emulator does not retry. To get a picture
+on the display, switch it to the Pi and reboot.
 
 ## Failures while running
 
