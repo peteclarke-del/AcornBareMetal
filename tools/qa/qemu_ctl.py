@@ -483,13 +483,16 @@ def headless(args: argparse.Namespace) -> None:
             try:
                 expect("login", login(ctl, PASSWORD) == "ok")
                 expect("ping", ctl.ask("ping") == "ok")
-                fields = int(dict(w.split("=", 1) for w in
-                                  ctl.ask("health").split()[1:])["fields"])
-                time.sleep(3)
-                again = int(dict(w.split("=", 1) for w in
-                                 ctl.ask("health").split()[1:])["fields"])
-                expect("the machine runs with no screen", again != fields,
-                       f"{fields} then {again}")
+                def window() -> int:
+                    return int(dict(w.split("=", 1) for w in
+                                    ctl.ask("health").split()[1:])["window"])
+
+                first = window()
+                deadline = time.monotonic() + 300
+                while window() == first and time.monotonic() < deadline:
+                    time.sleep(2)
+                expect("the machine runs with no screen", window() > first,
+                       f"window stays at {first}")
                 expect("a frame is still captured",
                        image(ctl, "frame png")[1][:4] == b"\x89PNG")
             finally:

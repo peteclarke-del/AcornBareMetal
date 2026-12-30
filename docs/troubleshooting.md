@@ -87,6 +87,14 @@ firmware) are on screen as notices and in the log; see [network.md](network.md).
 | `LOW V` on the status bar, "Under-voltage" in the log | The supply cannot deliver the current. Use a 5 V 3 A supply (the official 27 W on a Pi 5), a shorter cable, or a lower step. |
 | `THR`, "Throttled by the firmware" | The board is too hot. Add cooling, set `--fan-pin`, or use a lower step. |
 
+## No picture
+
+A Pi that was off, or switched away on an HDMI switch, when it started may get
+no frame buffer. The serial port says `screen: no frame buffer; running
+headless`. The emulator, the network, the control port and the remote display
+keep working, so connect with a VNC viewer. The firmware reads the display only
+at power on, so for a picture on the display switch it to the Pi and reboot.
+
 ## Failures while running
 
 A save that fails is reported as an error notice with the reason after a
