@@ -787,8 +787,12 @@ one rule; a missing ROM is the `plus3_no_rom` problem. With `plus3_dfs` on,
 `bbc_config_fit_plus3_dfs` also fits `ELKDFS.ROM` as non-volatile sideways RAM
 in bank 0 (the 1770 DFS ROM pages itself back in bank 0 and writes inside its
 own bank, so a ROM slot does not work); the saved RAM banks are loaded first so
-the image is always the ROM's. The model is the Plus 3 latch and 1770 only:
-the DFS touches `&FCC0`, `&FCC4` and `&FCC7`, so no AP4 latch is modelled. Single density bytes arrive at half the double density rate, so a DFS disc costs the 1770 no more per field than an ADFS one and `overclock_disc_electron_*` covers both. The model reuses
+the image is always the ROM's. The model is the Plus 3 latch and 1770 only: the ACP DFS 2.20 touches
+`&FCC0`, `&FCC4` and `&FCC7` and nothing else, and the Elkulator reference
+decodes the same `&FCC0` block for any Plus 3, so no separate AP4 control latch
+is modelled. Both ROMs may be fitted at once, as with the AP4. The cost of a
+DFS disc on the 1770 has not been measured separately from an ADFS one; no
+Electron disc scenario exists in `tools/qa/qemu_perf.py`. The model reuses
 `wd1770.c` and the disc image paths of the BBC.
 
 The Plus 1 has an ADC at `&FC70` (four channels, two joysticks, a conversion
