@@ -88,6 +88,15 @@ class PiClockTests(Base):
         page.risk_row.set_active(True)
         self.assertTrue(self.settings.pi_clock_risk)
 
+    def test_changing_the_step_clears_the_acceptance(self) -> None:
+        page = steps.PiClockPage(self.settings, self.changed)
+        page.step_row.set_selected(1)
+        page.risk_row.set_active(True)
+        page.step_row.set_selected(3)
+        self.assertEqual(self.settings.pi_clock, "high")
+        self.assertFalse(self.settings.pi_clock_risk)
+        self.assertFalse(page.risk_row.get_active())
+
     def test_standard_clears_the_acceptance(self) -> None:
         page = steps.PiClockPage(self.settings, self.changed)
         page.step_row.set_selected(3)
@@ -267,3 +276,4 @@ class CardTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -306,9 +306,13 @@ class PiClockPage(StepPage):
 
     def read_widgets(self) -> None:
         s = self.settings
-        s.pi_clock = list(PI_CLOCK_NAMES)[self.step_row.get_selected()]
-        s.pi_clock_risk = self.risk_row.get_active()
-        if s.pi_clock == "standard":
+        step = list(PI_CLOCK_NAMES)[self.step_row.get_selected()]
+        if step != s.pi_clock:
+            s.pi_clock_risk = False
+        else:
+            s.pi_clock_risk = self.risk_row.get_active()
+        s.pi_clock = step
+        if step == "standard":
             s.pi_clock_risk = False
 
     def refresh(self) -> None:
@@ -316,9 +320,9 @@ class PiClockPage(StepPage):
         self.needs_row.set_subtitle(pi_clock_text(step))
         raised = step != "standard"
         self.warning_group.set_visible(raised)
-        if not raised and self.risk_row.get_active():
+        if self.risk_row.get_active() != self.settings.pi_clock_risk:
             was, self._loading = self._loading, True
-            self.risk_row.set_active(False)
+            self.risk_row.set_active(self.settings.pi_clock_risk)
             self._loading = was
 
 
