@@ -188,6 +188,7 @@ void bbc_fps_draw(const bbc_fps_surface_t *surface,
     unsigned x0;
     unsigned y0;
     uint32_t ink = fps->red ? style->ink_late : style->ink;
+    size_t len[2] = {strlen(fps->text), strlen(fps->text2)};
 
     if (!bbc_fps_panel(surface, style, fps, right, top, &rect))
     {
@@ -209,7 +210,7 @@ void bbc_fps_draw(const bbc_fps_surface_t *surface,
                 unsigned col = (px - PAD) / style->cell_w;
                 const char *text = row == 0u ? fps->text : fps->text2;
 
-                if (row < 2u && col < strlen(text) &&
+                if (row < 2u && col < len[row] &&
                     style->glyph(style->context, text[col],
                                  (px - PAD) % style->cell_w,
                                  (py - PAD) % style->cell_h))
