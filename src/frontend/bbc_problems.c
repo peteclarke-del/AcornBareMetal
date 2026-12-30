@@ -103,6 +103,9 @@ static const prob_text_t k_text[BBC_PROB_CODES] = {
     [BBC_PROB_TAPE_FAIL] = {BBC_PROB_WARN, BBC_PROB_SRC_MEDIA,
         "Tape image not loaded",
         "Check the file is on the card and is a .uef, .csw or .wav tape."},
+    [BBC_PROB_PLUS3_NO_ROM] = {BBC_PROB_WARN, BBC_PROB_SRC_BUILD,
+        "Plus 3 has no ADFS ROM; its discs cannot be read",
+        "Copy the Electron ADFS ROM to the card as ELKADFS.ROM, fit one in the menu under ROMs, or turn the Plus 3 off."},
 };
 
 static const char *const k_ids[BBC_PROB_CODES] = {
@@ -135,7 +138,8 @@ static const char *const k_ids[BBC_PROB_CODES] = {
     "card_not_mounted",
     "remote_failed",
     "control_failed",
-    "ntp_failed"
+    "ntp_failed",
+    "plus3_no_rom"
 };
 
 static const char *const k_sources[BBC_PROB_SRCS] = {
