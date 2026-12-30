@@ -235,6 +235,11 @@ def tooling(ctl: acorn_ctl.Client) -> None:
     expect("config set", ctl.ask("config set picture whole") == "ok")
     expect("it reads back", data(ctl, "config get picture")[1] == "whole")
     expect("config restore", ctl.ask(f"config set picture {picture}") == "ok")
+    expect("config save", ctl.ask("config save") == "ok")
+    time.sleep(2)
+    expect("config defaults", ctl.ask("config defaults") == "ok")
+    expect("config load brings the saved file back", ctl.ask("config load") == "ok")
+    expect("the saved picture is back", data(ctl, "config get picture")[1] == picture)
     expect("a password is not offered",
            ctl.ask("config set control_password x").startswith("err 2"))
     expect("a bad value is refused",
@@ -365,6 +370,15 @@ def debug_tools(port: int) -> None:
         time.sleep(0.25)
     expect("a watch whose condition is true stops", "state=paused" in cli(port, "status"))
     cli(port, "watch", "clear")
+    expect("trace dev on", cli(port, "trace", "dev", "via", "on").strip() == "ok")
+    cli(port, "resume")
+    time.sleep(1)
+    cli(port, "pause")
+    events = [r.split() for r in cli(port, "trace", "dev", "get", "32").split("\n") if r]
+    expect("device trace sees VIA writes",
+           events and all(e[1] == "via" for e in events), str(events[:3]))
+    expect("device trace stamps rise", [int(e[0]) for e in events] == sorted(int(e[0]) for e in events))
+    expect("trace dev off", cli(port, "trace", "dev", "all", "off").strip() == "ok")
     cli(port, "resume")
 
 
@@ -449,9 +463,16 @@ def drive(machine: qemu_vnc.Machine, port: int,
         expect("quit", ctl.ask("quit") == "ok")
     finally:
         ctl.close()
-    autoboot(port)
-    command_line(port, scratch)
-    media(port, scratch)
+    # A paused machine runs again when the last client leaves, so one stays
+    # attached while these commands pause it between command line calls.
+    keep = connect(port)
+    try:
+        expect("keepalive login", login(keep, PASSWORD) == "ok")
+        autoboot(port)
+        command_line(port, scratch)
+        media(port, scratch)
+    finally:
+        keep.close()
     adapter(port)
     machine.wait_for("gone")
 
