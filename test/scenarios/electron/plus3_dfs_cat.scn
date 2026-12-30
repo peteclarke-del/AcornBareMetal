@@ -1,0 +1,18 @@
+# The Plus 3's DFS ROM (sideways RAM in bank 0) catalogues a blank DFS disc.
+id: electron.plus3.dfs_cat
+tags: electron, plus3, dfs, floppy
+model: electron
+requires: electron_os_basic_rom, electron_dfs_rom, dfs_blank_80t_disc
+timeout_fields: 4000
+profile: slots=0:ram:electron_dfs_rom expansions=plus3
+run_in: host
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*CAT"
+  press RETURN
+  run_until_text "Option"
+  expect_text "BLANK"

@@ -1,0 +1,30 @@
+# Save a BASIC program to a DFS disc through the Plus 3, cold reset and run it
+# back from the disc.
+id: electron.plus3.dfs_save_load
+tags: electron, plus3, dfs, floppy
+model: electron
+requires: electron_os_basic_rom, electron_dfs_rom, dfs_blank_80t_disc
+timeout_fields: 4000
+profile: slots=0:ram:electron_dfs_rom expansions=plus3
+run_in: host
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "10 PRINT \"DFS ROUNDTRIP\""
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  run_fields 600
+  type "*INFO DEMO"
+  press RETURN
+  run_until_text "$.DEMO"
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "CHAIN \"DEMO\""
+  press RETURN
+  run_until_text "DFS ROUNDTRIP"
+  expect_text "DFS ROUNDTRIP"

@@ -1,0 +1,17 @@
+# SHIFT+BREAK on an Electron with the Plus 3 and its DFS ROM runs the !BOOT of
+# a bootable DFS disc.
+id: boot.autoboot.elk_plus3_dfs
+tags: boot, autoboot, dfs, floppy, electron, plus3
+model: electron
+requires: electron_os_basic_rom, electron_dfs_rom, dfs_boot_opt3_80t_disc
+timeout_fields: 4000
+profile: slots=0:ram:electron_dfs_rom expansions=plus3
+run_in: host
+
+steps:
+  insert floppy 0 dfs_boot_opt3_80t_disc
+  reset cold
+  run_until_text ">"
+  boot
+  run_until_text "AUTOBOOT-OK"
+  expect_text "AUTOBOOT-OK"
