@@ -1,0 +1,27 @@
+refdes,qty,description,candidate_part,package,notes,status
+U1-U2,2,8-bit serial-in parallel-out shift register,SN74HC595DR,SOIC-16,3.3V supply; 2 chained,Provisional
+U3-U5,3,Hex non-inverting open-drain buffer,SN74LVC07ADR,SOIC-14,3.3V supply; 16 channels used,Provisional
+U6-U7,2,Hex Schmitt-trigger inverter,SN74HC14DR,SOIC-14,5V supply; sense threshold conditioner,Provisional
+U8,1,Octal bus transceiver 5V tolerant at 3.3V,SN74LVC245ADR,SOIC-20,Fixed A-to-B; verify DIR and OE wiring,Provisional
+U9,1,8-bit parallel-in serial-out shift register,SN74HC165DR,SOIC-16,3.3V supply,Provisional
+Q1-Q4,4,N-channel MOSFET low-side sink,BSS138, SOT-23,LED current only,Provisional
+J1,1,2x20 shrouded keyed header,Samtec/Harwin equivalent,2x20 2.54mm,40-way adapter connector; exact series TBD,Mechanical TBD
+J2,1,2x20 Pico socket header,40-pin female socket,2x20 2.54mm,Carrier footprint to Pico mechanical drawing,Mechanical TBD
+F1,1,Resettable fuse,MF-R050 or equivalent,Radial/SMD per layout,0.5A hold candidate only; measure current first,Provisional
+RSCAN,16,Scan input pull-ups,10k 1%,0603,595-to-LVC07 inputs; 3V3,Provisional
+RS,16,Scan line series resistors,220R 1%,0603,Place near 40-way connector,Provisional
+RR,8,Sense input pull-ups,47k 1%,0603,To +5V; defines unused rows,Provisional
+RR_SER,8,Sense input series resistors,220R 1%,0603,Connector to HC14 inputs,Provisional
+RLED_GATE,4,LED FET gate series resistors,100R,0603,One per gate,Provisional
+RLED_PD,4,LED FET gate pulldowns,100k,0603,One per gate,Provisional
+RBRK,1,BREAK pull-up,10k,0603,To +3V3,Provisional
+RBRK_SER,1,BREAK series resistor,1k,0603,GP13 protection,Provisional
+RI2C,2,I2C pull-ups,4.7k,0603,SDA/SCL to +3V3,Provisional
+RAUX,2,AUX series resistors,100R,0603,One per AUX line,Provisional
+RPAIR,1,Pair button pull-up,10k,0603,To +3V3,Provisional
+RSTAT,1,Status LED resistor,1k candidate,0603,Set for selected LED and GPIO current,Provisional
+CDEC,9,Local decoupling,100nF X7R,0603,One per logic IC plus Pico rail as required,Provisional
+CBULK,2,Bulk capacitors,10uF X7R,0805,One per +5V and +3V3 branch,Provisional
+SW1,1,Tactile pushbutton,Generic 4-pin tact,6x6mm or chosen footprint,PAIR,Mechanical TBD
+D1,1,Status LED,Generic green LED,0603/0805,Board status,Provisional
+HDBG,1,Debug header,1x3 2.54mm,Through-hole,UART TX/RX/GND,Provisional

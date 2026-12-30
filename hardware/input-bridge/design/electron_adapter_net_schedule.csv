@@ -1,0 +1,34 @@
+refdes,component_pin,net,notes
+J1,1,BREAK,22-way original keyboard connector
+J1,2,CAPS_LOCK_LED,22-way original keyboard connector
+J1,3,GND,22-way original keyboard connector
+J1,4,+5V_FUSED,22-way original keyboard connector
+J1,5,D0,22-way pin 5 to standard R0
+J1,6,D1,22-way pin 6 to standard R1
+J1,7,D2,22-way pin 7 to standard R2
+J1,8,D3,22-way pin 8 to standard R3
+J1,9,A13,22-way pin 9 to standard S13
+J1,10,A12,22-way pin 10 to standard S12
+J1,11,A11,22-way pin 11 to standard S11
+J1,12,A10,22-way pin 12 to standard S10
+J1,13,A9,22-way pin 13 to standard S9
+J1,14,A8,22-way pin 14 to standard S8
+J1,15,A7,22-way pin 15 to standard S7
+J1,16,A6,22-way pin 16 to standard S6
+J1,17,A5,22-way pin 17 to standard S5
+J1,18,A0,22-way pin 18 to standard S0; cable order unverified
+J1,19,A1,22-way pin 19 to standard S1; cable order unverified
+J1,20,A2,22-way pin 20 to standard S2; cable order unverified
+J1,21,A3,22-way pin 21 to standard S3; cable order unverified
+J1,22,A4,22-way pin 22 to standard S4; cable order unverified
+J2,1,+5V_FUSED,40-way header pin 1
+J2,2,+3V3,40-way header pin 2
+J2,3;12;21;30;38,GND,40-way grounds
+J2,4-11,S0-S7,40-way scan lines
+J2,13-20,S8-S15,40-way scan lines
+J2,22-29,R0-R7,40-way sense lines
+J2,31-34,LED0-LED3,40-way LED sinks
+J2,35,BRK,40-way BREAK
+J2,36-37,AUX0-AUX1,40-way auxiliary
+J2,39-40,ID_SDA/ID_SCL,EEPROM I2C
+U1,1-2;3-4,EEPROM,I2C adapter ID; exact pinout per 24LC02B datasheet

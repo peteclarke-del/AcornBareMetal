@@ -1,0 +1,7 @@
+refdes,qty,description,candidate_part,package,notes,status
+J1,1,22-way keyboard cable connector,Exact part not selected,TBD,Must measure actual loose-end cable connector before footprint,Blocked
+J2,1,2x20 keyed connector,Matching J1 Board A connector,2x20 2.54mm,Use exact same connector family and orientation,Provisional
+U1,1,2kbit I2C EEPROM,24LC02B-I/SN,SOIC-8,Address 0x50; 3V3 supply,Provisional
+R1,1,EEPROM WP pull-up,10k,0603,WP defaults high; program pad pulls low,Provisional
+C1,1,EEPROM decoupling,100nF X7R,0603,Place adjacent to U1,Provisional
+JP1,1,EEPROM WP programming pad,Test pad or solder jumper,2-pad,Ground to permit programming,Provisional

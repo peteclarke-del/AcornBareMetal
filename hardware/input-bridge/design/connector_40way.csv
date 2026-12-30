@@ -1,0 +1,41 @@
+pin,signal,direction_board_a,level,notes
+1,+5V_FUSED,OUT,5V,USB VBUS through resettable fuse; keyboard supply only
+2,+3V3,OUT,3.3V,Adapter EEPROM and low-current adapter logic; target under 50mA
+3,GND,PWR,0V,Ground
+4,S0,OUT,open-drain,Active-low scan
+5,S1,OUT,open-drain,Active-low scan
+6,S2,OUT,open-drain,Active-low scan
+7,S3,OUT,open-drain,Active-low scan
+8,S4,OUT,open-drain,Active-low scan
+9,S5,OUT,open-drain,Active-low scan
+10,S6,OUT,open-drain,Active-low scan
+11,S7,OUT,open-drain,Active-low scan
+12,GND,PWR,0V,Ground
+13,S8,OUT,open-drain,Active-low scan
+14,S9,OUT,open-drain,Active-low scan
+15,S10,OUT,open-drain,Active-low scan
+16,S11,OUT,open-drain,Active-low scan
+17,S12,OUT,open-drain,Active-low scan
+18,S13,OUT,open-drain,Active-low scan
+19,S14,OUT,open-drain,Active-low scan
+20,S15,OUT,open-drain,Active-low scan
+21,GND,PWR,0V,Ground
+22,R0,IN,5V tolerant conditioned,Keyboard sense row 0
+23,R1,IN,5V tolerant conditioned,Keyboard sense row 1
+24,R2,IN,5V tolerant conditioned,Keyboard sense row 2
+25,R3,IN,5V tolerant conditioned,Keyboard sense row 3
+26,R4,IN,5V tolerant conditioned,Keyboard sense row 4
+27,R5,IN,5V tolerant conditioned,Keyboard sense row 5
+28,R6,IN,5V tolerant conditioned,Keyboard sense row 6
+29,R7,IN,5V tolerant conditioned,Keyboard sense row 7
+30,GND,PWR,0V,Ground
+31,LED0,OUT,open-drain sink,Active-low LED cathode sink
+32,LED1,OUT,open-drain sink,Active-low LED cathode sink
+33,LED2,OUT,open-drain sink,Active-low LED cathode sink
+34,LED3,OUT,open-drain sink,Active-low LED cathode sink
+35,BRK,IN,3.3V,Board A pull-up; adapter switch pulls low
+36,AUX0,BIDIR,3.3V,100 ohm series; no 5V tolerance
+37,AUX1,BIDIR,3.3V,100 ohm series; no 5V tolerance
+38,GND,PWR,0V,Ground
+39,ID_SDA,BIDIR,3.3V,I2C EEPROM data; Board A pull-up
+40,ID_SCL,OUT,3.3V,I2C EEPROM clock; Board A pull-up

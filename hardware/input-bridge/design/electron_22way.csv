@@ -1,0 +1,23 @@
+pin,signal,board_a_net,electron_notes,confidence
+1,BREAK,BRK,Switch to 0V; Board A supplies 10k pull-up,Verified from service manual schematic
+2,CAPS_LOCK_LED,LED0,Active-low cathode sink; 470 ohm resistor already on keyboard,Verified from service manual schematic
+3,0V,GND,Keyboard ground,Verified from service manual schematic
+4,+5V,+5V_FUSED,Keyboard supply,Verified from service manual schematic
+5,D0,R0,Keyboard row 0; existing 15k pull-up,Verified from service manual schematic
+6,D1,R1,Keyboard row 1; existing 15k pull-up,Verified from service manual schematic
+7,D2,R2,Keyboard row 2; existing 15k pull-up,Verified from service manual schematic
+8,D3,R3,Keyboard row 3; existing 15k pull-up,Verified from service manual schematic
+9,A13,S13,Scan column,Verified from service manual schematic
+10,A12,S12,Scan column,Verified from service manual schematic
+11,A11,S11,Scan column,Verified from service manual schematic
+12,A10,S10,Scan column,Verified from service manual schematic
+13,A9,S9,Scan column,Verified from service manual schematic
+14,A8,S8,Scan column,Verified from service manual schematic
+15,A7,S7,Scan column,Verified from service manual schematic
+16,A6,S6,Scan column,Verified from service manual schematic
+17,A5,S5,Scan column,Verified from service manual schematic
+18,A0,S0,Scan column; order relative to adjacent pins must be checked on cable,Unverified order from schematic image
+19,A1,S1,Scan column; order relative to adjacent pins must be checked on cable,Unverified order from schematic image
+20,A2,S2,Scan column; order relative to adjacent pins must be checked on cable,Unverified order from schematic image
+21,A3,S3,Scan column; order relative to adjacent pins must be checked on cable,Unverified order from schematic image
+22,A4,S4,Scan column; order relative to adjacent pins must be checked on cable,Unverified order from schematic image

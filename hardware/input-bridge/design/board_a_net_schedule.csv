@@ -1,0 +1,20 @@
+refdes,component_pin,net,notes
+J1,1,+5V_FUSED,40-way adapter pin 1
+J1,2,+3V3,40-way adapter pin 2
+J1,3;12;21;30;38,GND,40-way grounds
+J1,4-11,S0-S7,Scan outputs through 220R series resistors
+J1,13-20,S8-S15,Scan outputs through 220R series resistors
+J1,22-29,R0-R7,Keyboard row inputs through 220R to HC14
+J1,31-34,LED0-LED3,Low-side FET sinks
+J1,35,BRK,BREAK input to GP13 through 1k
+J1,36-37,AUX0-AUX1,GP16/17 through 100R
+J1,39-40,ID_SDA/ID_SCL,I2C EEPROM bus
+U1,U2,595 chain,74HC595 scan shift registers
+U3-U5,74LVC07A,SCAN_BUFFER,Open-drain non-inverting scan buffer; 10k pull-up per input
+U6-U7,74HC14,SENSE_SCHMITT,5V-powered Schmitt inputs; inverted outputs
+U8,74LVC245A,SENSE_LEVEL_SHIFT,A-to-B; 3V3 supply; A inputs 5V tolerant
+U9,74HC165,SENSE_SERIAL,3V3 parallel-in serial-out register
+Q1-Q4,BSS138,LED_SINKS,One low-side sink per LED net
+F1,PTC,+5V_FUSED,Provisional 0.5A hold; select after measurement
+SW1,PAIR,PAIR,Pushbutton to GND; 10k pull-up
+D1,STATUS,STATUS,Status LED from GP19 via resistor
