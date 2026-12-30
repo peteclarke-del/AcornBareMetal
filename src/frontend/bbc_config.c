@@ -877,6 +877,8 @@ static int case_setting(bbc_config_t *config, const char *key,
             c->power_mode = BBC_CASE_POWER_MOMENTARY;
         else if (equal_nocase(value, "latching"))
             c->power_mode = BBC_CASE_POWER_LATCHING;
+        else if (equal_nocase(value, "pulse"))
+            c->power_mode = BBC_CASE_POWER_PULSE;
         else
             return -1;
         config->case_set |= BBC_CASE_SET_POWER_MODE;
@@ -1979,8 +1981,10 @@ static void put_case(text_out_t *t, const bbc_config_t *config)
         put(t, "case_power_mode = %s%s\n",
             c->power_mode == BBC_CASE_POWER_MOMENTARY
                 ? "momentary"
-                : (c->power_mode == BBC_CASE_POWER_LATCHING ? "latching"
-                                                            : "auto"),
+                : (c->power_mode == BBC_CASE_POWER_LATCHING
+                       ? "latching"
+                       : (c->power_mode == BBC_CASE_POWER_PULSE ? "pulse"
+                                                                : "auto")),
             "");
     }
     if (c->reset_short != base.reset_short)

@@ -67,10 +67,10 @@ static void test_others(void)
     bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
     CHECK(s.power.pin == 4 && s.power.active_high);
     CHECK(s.hold.pin == 17 && s.hold2.pin == 27);
-    CHECK(bbc_case_power_mode(&s) == BBC_CASE_POWER_MOMENTARY);
+    CHECK(bbc_case_power_mode(&s) == BBC_CASE_POWER_PULSE);
     CHECK(bbc_case_preset_fan_pin(BBC_CASE_GEEKWORM_XC1) == 18);
     bbc_case_preset_fill(BBC_CASE_ARGON_ONE, &s);
-    CHECK(s.power.pin == 4 && s.hold.pin == BBC_CASE_NO_PIN);
+    CHECK(s.power.pin == BBC_CASE_NO_PIN && s.hold.pin == BBC_CASE_NO_PIN);
     CHECK(bbc_case_preset_fan_pin(BBC_CASE_PI5) == BBC_FAN_PI5_PIN);
     bbc_case_preset_fill(BBC_CASE_CUSTOM, &s);
     CHECK(s.preset == BBC_CASE_CUSTOM && s.power.pin == BBC_CASE_NO_PIN);
@@ -174,6 +174,7 @@ static void test_power_momentary(void)
     unsigned t = 0;
 
     bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s); /* pin 4, active high */
+    s.power_mode = BBC_CASE_POWER_MOMENTARY;
     bbc_case_init(&st);
     CHECK(run(&st, &s, &t, 2000, 0) == BBC_CASE_ACT_NONE);
     /* A glitch and a short pulse do nothing. */
@@ -196,6 +197,46 @@ static void test_power_momentary(void)
     s.power.pin = BBC_CASE_NO_PIN;
     bbc_case_init(&st);
     CHECK(run(&st, &s, &t, 3000, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+}
+
+static void test_power_pulse(void)
+{
+    bbc_case_settings_t s;
+    bbc_case_state_t st;
+    unsigned t = 0;
+
+    bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
+    bbc_case_init(&st);
+    CHECK(run(&st, &s, &t, 1000, 0) == BBC_CASE_ACT_NONE);
+    /* Under 200 ms is noise. */
+    CHECK(run(&st, &s, &t, 100, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 100, 0) == BBC_CASE_ACT_NONE);
+    /* 200 to 600 ms is a reboot request, acted on at release. */
+    CHECK(run(&st, &s, &t, 400, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 100, 0) == BBC_CASE_ACT_POWER_ON_RESET);
+    /* A 500 ms press is not a shutdown. */
+    CHECK(run(&st, &s, &t, 500, BBC_CASE_IN_POWER) == BBC_CASE_ACT_NONE);
+    CHECK(run(&st, &s, &t, 100, 0) == BBC_CASE_ACT_POWER_ON_RESET);
+    /* Past 600 ms shuts down while still held, and once. */
+    CHECK(run(&st, &s, &t, 700, BBC_CASE_IN_POWER) == BBC_CASE_ACT_SHUTDOWN);
+    CHECK(run(&st, &s, &t, 700, 0) == BBC_CASE_ACT_NONE);
+}
+
+static void test_hold_outputs(void)
+{
+    bbc_case_settings_t s;
+
+    /* RetroFlag: the latch is held while running and dropped to cut power. */
+    bbc_case_preset_fill(BBC_CASE_RETROFLAG, &s);
+    CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_RUN) == 1);
+    CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_CUT) == 0);
+    CHECK(bbc_case_hold_active(&s, 1, BBC_CASE_PHASE_CUT) == 0);
+    /* X-C1: 17 stays high; 27 is low until the cut, then pulses high. */
+    bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
+    CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_RUN) == 1);
+    CHECK(bbc_case_hold_active(&s, 1, BBC_CASE_PHASE_RUN) == 0);
+    CHECK(bbc_case_hold_active(&s, 0, BBC_CASE_PHASE_CUT) == 1);
+    CHECK(bbc_case_hold_active(&s, 1, BBC_CASE_PHASE_CUT) == 1);
 }
 
 static void test_led(void)
@@ -291,7 +332,7 @@ static void test_sim(void)
     bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
     bbc_case_sim_init(&sim, &s);
     CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_POWER, 1, 300, acts, 4) == 0);
-    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_POWER, 1, 300, acts, 4) == 1 &&
+    CHECK(bbc_case_sim_input(&sim, &s, BBC_CASE_IN_POWER, 1, 400, acts, 4) == 1 &&
           acts[0] == BBC_CASE_ACT_SHUTDOWN);
 }
 
@@ -304,6 +345,8 @@ int main(void)
     test_reset();
     test_power_latching();
     test_power_momentary();
+    test_power_pulse();
+    test_hold_outputs();
     test_led();
     test_check();
     test_sim();

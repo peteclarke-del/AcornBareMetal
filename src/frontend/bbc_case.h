@@ -33,7 +33,10 @@ typedef enum
 {
     BBC_CASE_POWER_AUTO,      /* the preset decides, momentary for custom */
     BBC_CASE_POWER_MOMENTARY, /* a button: held long enough shuts down */
-    BBC_CASE_POWER_LATCHING   /* a slide switch: a change shuts down */
+    BBC_CASE_POWER_LATCHING,  /* a slide switch: a change shuts down */
+    BBC_CASE_POWER_PULSE      /* a board that signals by pulse width: a short
+                                 pulse is a reboot request, a long one a
+                                 shutdown */
 } bbc_case_power_mode_t;
 
 typedef enum
@@ -60,7 +63,7 @@ typedef struct
     bbc_case_pin_t power; /* input */
     bbc_case_pin_t reset; /* input */
     bbc_case_pin_t hold;  /* output, driven active at start */
-    bbc_case_pin_t hold2; /* second output; only the X-C1 preset uses it */
+    bbc_case_pin_t hold2; /* output idle off, pulsed on to cut power */
     bbc_case_pin_t led;   /* output */
     bbc_case_power_mode_t power_mode;
     bbc_case_short_t reset_short;
@@ -90,6 +93,9 @@ bbc_case_power_mode_t bbc_case_power_mode(const bbc_case_settings_t *s);
 /* Timings, in milliseconds. The platform debounces the raw levels first. */
 #define BBC_CASE_SETTLE_MS 50u        /* a latching switch is read after this */
 #define BBC_CASE_POWER_HOLD_MS 500u   /* a button held this long shuts down */
+#define BBC_CASE_PULSE_REBOOT_MS 200u  /* a pulse mode press this long reboots */
+#define BBC_CASE_PULSE_HALT_MS 600u    /* and this long shuts down */
+#define BBC_CASE_CUT_PULSE_MS 4000u    /* the power-cut pulse on hold2 */
 #define BBC_CASE_RESET_LONG_MS 1000u  /* reset held this long is a power-on reset */
 #define BBC_CASE_LED_HALF_MS 125u     /* 4 Hz flash */
 
@@ -132,6 +138,20 @@ void bbc_case_init(bbc_case_state_t *st);
 bbc_case_action_t bbc_case_step(bbc_case_state_t *st,
                                 const bbc_case_settings_t *s, unsigned now_ms,
                                 unsigned levels);
+
+/* Where the case is, for the power-hold outputs. */
+typedef enum
+{
+    BBC_CASE_PHASE_RUN, /* the emulator is running */
+    BBC_CASE_PHASE_CUT  /* unmounted: the case may cut power */
+} bbc_case_phase_t;
+
+/* Whether hold output `second` (0 hold, 1 hold2) is driven active in a
+ * phase. hold is active while running and drops to cut power. hold2 is a
+ * pulse line: idle while running, active for BBC_CASE_CUT_PULSE_MS to cut
+ * power, and hold then stays up. Returns 0 for a pin that is not set. */
+int bbc_case_hold_active(const bbc_case_settings_t *s, int second,
+                         bbc_case_phase_t phase);
 
 /* The LED: on while running, flashing while the card is busy, off once a
  * shutdown has been signalled. */

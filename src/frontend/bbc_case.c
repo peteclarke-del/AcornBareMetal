@@ -26,11 +26,11 @@ static const preset_row_t k_rows[BBC_CASE_PRESETS] = {
                                 {NP, 1}, {NP, 1}, BBC_CASE_POWER_LATCHING,
                                 BBC_FAN_NO_PIN},
     [BBC_CASE_GEEKWORM_XC1] = {"geekworm-xc1", {4, 1}, {NP, 1}, {17, 1},
-                               {27, 1}, {NP, 1}, BBC_CASE_POWER_MOMENTARY,
-                               18},
-    [BBC_CASE_ARGON_ONE] = {"argon-one", {4, 1}, {NP, 1}, {NP, 1}, {NP, 1},
-                            {NP, 1}, BBC_CASE_POWER_MOMENTARY,
-                            BBC_FAN_NO_PIN},
+                               {27, 1}, {NP, 1}, BBC_CASE_POWER_PULSE, 18},
+    /* Its button signals with 20 to 50 ms pulses, shorter than the
+     * debounce: nothing is read. */
+    [BBC_CASE_ARGON_ONE] = {"argon-one", {NP, 1}, {NP, 1}, {NP, 1}, {NP, 1},
+                            {NP, 1}, BBC_CASE_POWER_AUTO, BBC_FAN_NO_PIN},
     [BBC_CASE_PI5] = {"pi5", {NP, 1}, {NP, 1}, {NP, 1}, {NP, 1}, {NP, 1},
                       BBC_CASE_POWER_AUTO, BBC_FAN_PI5_PIN},
     [BBC_CASE_FAN] = {"fan", {NP, 1}, {NP, 1}, {NP, 1}, {NP, 1}, {NP, 1},
@@ -127,10 +127,30 @@ bbc_case_power_mode_t bbc_case_power_mode(const bbc_case_settings_t *s)
     {
         return s->power_mode;
     }
+    if (s->preset == BBC_CASE_GEEKWORM_XC1)
+    {
+        return BBC_CASE_POWER_PULSE;
+    }
     return s->preset == BBC_CASE_RETROFLAG ||
                    s->preset == BBC_CASE_RETROFLAG_GPI
                ? BBC_CASE_POWER_LATCHING
                : BBC_CASE_POWER_MOMENTARY;
+}
+
+int bbc_case_hold_active(const bbc_case_settings_t *s, int second,
+                         bbc_case_phase_t phase)
+{
+    const bbc_case_pin_t *pin = second ? &s->hold2 : &s->hold;
+
+    if (pin->pin == BBC_CASE_NO_PIN)
+    {
+        return 0;
+    }
+    if (second)
+    {
+        return phase == BBC_CASE_PHASE_CUT;
+    }
+    return phase == BBC_CASE_PHASE_RUN || s->hold2.pin != BBC_CASE_NO_PIN;
 }
 
 void bbc_case_init(bbc_case_state_t *st)
@@ -182,6 +202,35 @@ static bbc_case_action_t step_reset(bbc_case_state_t *st,
     return BBC_CASE_ACT_NONE;
 }
 
+/* A pulse width board: a press of at least BBC_CASE_PULSE_REBOOT_MS that
+ * ends before BBC_CASE_PULSE_HALT_MS is a reboot, one that reaches the
+ * longer time shuts down at once. */
+static bbc_case_action_t step_pulse(bbc_case_state_t *st,
+                                    const bbc_case_settings_t *s,
+                                    unsigned now_ms, unsigned levels)
+{
+    if (asserted(&s->power, levels, BBC_CASE_IN_POWER))
+    {
+        if (!st->power_down)
+        {
+            st->power_down = 1;
+            st->power_since = now_ms;
+        }
+        return now_ms - st->power_since >= BBC_CASE_PULSE_HALT_MS
+                   ? BBC_CASE_ACT_SHUTDOWN
+                   : BBC_CASE_ACT_NONE;
+    }
+    if (st->power_down)
+    {
+        st->power_down = 0;
+        if (now_ms - st->power_since >= BBC_CASE_PULSE_REBOOT_MS)
+        {
+            return BBC_CASE_ACT_POWER_ON_RESET;
+        }
+    }
+    return BBC_CASE_ACT_NONE;
+}
+
 static bbc_case_action_t step_power(bbc_case_state_t *st,
                                     const bbc_case_settings_t *s,
                                     unsigned now_ms, unsigned levels)
@@ -202,6 +251,10 @@ static bbc_case_action_t step_power(bbc_case_state_t *st,
         }
         return level != st->power_rest ? BBC_CASE_ACT_SHUTDOWN
                                        : BBC_CASE_ACT_NONE;
+    }
+    if (bbc_case_power_mode(s) == BBC_CASE_POWER_PULSE)
+    {
+        return step_pulse(st, s, now_ms, levels);
     }
     if (!asserted(&s->power, levels, BBC_CASE_IN_POWER))
     {
@@ -236,9 +289,9 @@ bbc_case_action_t bbc_case_step(bbc_case_state_t *st,
     if (s->power.pin != BBC_CASE_NO_PIN)
     {
         act = step_power(st, s, now_ms, levels);
-        if (act == BBC_CASE_ACT_SHUTDOWN)
+        if (act != BBC_CASE_ACT_NONE)
         {
-            st->done = 1;
+            st->done = act == BBC_CASE_ACT_SHUTDOWN;
             return act;
         }
     }
