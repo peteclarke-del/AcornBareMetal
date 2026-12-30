@@ -53,6 +53,36 @@ and 7). There is no serial lead, so diagnostics go to a file on the SD card and
 to the screen. HDMI is the standard output; 15 kHz RGB is an addition (section
 8).
 
+### Order of work and cost
+
+The emulator is the computer. Each board is an adapter between it and one real
+interface, and is built only when it is needed:
+
+1. The keyboard bridge: Board A with the Electron adapter, in an original
+   Electron case. Its design data is in
+   [hardware/input-bridge](../hardware/input-bridge/README.md). Bluetooth is
+   not part of this first milestone, and Board A does not grow joystick, mouse
+   or expansion duties to reach it.
+2. The 15 kHz RGB adapter (section 8).
+3. A cassette interface: a protected, AC-coupled input, an output stage for a
+   recorder's input, and motor switching that is off by default. The emulator
+   does the tape encoding and decoding; the board is only the electrical
+   interface. Not designed yet.
+4. Expansion hardware (section 6), later and one device at a time.
+
+Small boards and wiring come first. They are combined on a carrier only when
+that is shown to be cheaper or mechanically better. One Pico-class controller
+is the default; a second controller, a CPLD or an FPGA is added only when a
+repeatable test shows the one cannot do a job that is needed. The keyboard
+bridge and its adapter aim at 12 to 18 pounds in parts, with 25 pounds as the
+point where the design is reviewed. The RGB and cassette boards have their own
+budgets, set once their circuits exist.
+
+Power follows the same rule. The Pi is powered as Raspberry Pi specifies and
+the bridge from the Pi's USB port. Two 5 V supplies are never paralleled, the
+Pi's supply never feeds an Acorn expansion rail or the reverse, and a Plus 3
+keeps its own supply untouched.
+
 ## 2. Architecture and terms
 
 ```text
@@ -308,8 +338,9 @@ The pin order is design intent and is fixed when the first PCB is laid out.
 | 39, 40 | ID_SDA, ID_SCL | In/out | 3.3 V | Adapter identification EEPROM (a 24-series I2C part); Board A pulls both up |
 
 The adapter identification lets the firmware choose the profile without a
-setting and refuse a profile that does not match the adapter. EEPROM contents
-and I2C address are specified before the first adapter is built.
+setting and refuse a profile that does not match the adapter. The EEPROM's
+address and contents are in the
+[adapter identification descriptor](../hardware/input-bridge/adapter-id.md).
 
 ### Circuits
 
@@ -335,9 +366,11 @@ The Electron sense margin is thin (D). A pressed key pulls the row low through
 the series diode: the driver's low level plus one diode drop is about 0.1 V
 plus 0.6 V at 0.33 mA of pull-up current, against a 0.8 V VIL for both a 3.3 V
 74LVC and a 5 V 74AHCT input (V: TI datasheets). Diode orientation and drop are
-U. If the margin proves too small on a real keyboard, the option is a
-comparator or Schmitt-trigger input on the sense lines. This is item 3 of
-section 11.
+U. Revision B of the board therefore puts a 74HC14 Schmitt trigger at 5 V
+ahead of the 74LVC245 on each sense line, with the firmware inverting the
+result ([electrical design](../hardware/input-bridge/electrical-design.md)).
+The margin to that part's guaranteed threshold is still to be measured: item 3
+of section 11.
 
 LED sink. Each LED line is a BSS138 or similar logic-level N-channel FET
 (U: part not chosen) with its gate on a GPIO and its drain on the connector
@@ -363,10 +396,11 @@ tolerant (V: Microchip DS20001952).
 | Controller | Pico 2 W (RP2350 plus CYW43439) | One footprint covers Pico, Pico 2 and Pico 2 W; Bluetooth on one module | V |
 | Scan register | 74HC595, two | 16 outputs from 3 GPIO, 2 V to 6 V supply (V: TI SN74HC595) | V |
 | Scan driver | 74LVC07 or 74AHC07, three | Open-drain outputs for diode-free matrices | U |
+| Sense conditioner | 74HC14 at 5 V, two | Schmitt-trigger threshold and hysteresis for the diode-dropped Electron rows | U |
 | Sense buffer | 74LVC245, one | 5.5 V tolerant inputs at 3.3 V (V: TI SN74LVC245A) | V |
 | Sense register | 74HC165, one | Parallel in, serial out, 2 V to 6 V (V: TI SN74HC165) | V |
 | LED sink | BSS138 or 2N7002, four | Logic-level FET | U |
-| Adapter ID | 24-series I2C EEPROM | Holds profile and revision | U |
+| Adapter ID | 24LC02B-class I2C EEPROM at 0x50 | Holds profile and revision | U |
 | Fuse | 0.5 A hold resettable fuse | Keyboard supply | D |
 | Protection | Low-capacitance TVS array, one per connector | ESD from the cable | U |
 | Connector | 2 by 20 shrouded keyed header, 0.1 inch | Reversal proof ribbon | D |
@@ -645,7 +679,13 @@ designed last.
 
 ## 6. Board B: the universal expansion bridge
 
-A separate and later project, in outline only. Intended scope:
+A separate and later project, in outline only, and not needed for the
+keyboard, RGB or cassette boards. Real expansion hardware is approached one
+device at a time, by the cheapest of the three modes below that makes it
+useful. Where live bus work is needed, the first test is one Pico 2 with
+ordinary logic on a single device, measuring address and control capture, data
+setup and hold, read latency, write capture and bus release. The CPLD or FPGA
+described here is the fallback if that test fails. Intended scope:
 
 - Electron: the 50-way expansion connector, Plus 1, Plus 3, ROM cartridges,
   sideways RAM and ROM boards, the AP5, the Slogger Master RAM Board, the OSTC
@@ -809,6 +849,11 @@ The original machines drove a 15 kHz monitor or television. The emulator can
 do the same from the Pi, for the whole Acorn 8-bit range. HDMI stays the
 default and the standard test output; this is an additional provider for the
 `video.out` choice in AHAL.
+
+A VGA monitor is served by an active HDMI to VGA adapter on the Pi's own
+socket. No VGA DAC, HDMI transmitter or scaler goes on any board here, and the
+Acorn TTL RGB output is never wired to a VGA input. Composite and RF are not
+outputs of this hardware beyond the test in "Composite as a first test".
 
 ### Source: the Pi's DPI
 
@@ -1056,8 +1101,8 @@ only (V).
 9. Pi2SCART and RGB-Pi pins and levels, the SCART levels for fast blanking and
    function select, and the Pi 4 AV jack pin order.
 10. The AMX, Plus 1 and AP5 hardware facts marked U in the AHAL specification.
-11. The 74LVC07 class open-drain buffer, the FET and the TVS part against their
-    datasheets.
+11. The 74LVC07 class open-drain buffer, the 74HC14's guaranteed thresholds at
+    5 V, the FET and the TVS part against their datasheets.
 
 ## 12. Cautions
 

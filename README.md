@@ -321,7 +321,8 @@ Every target is described in
   [debugger label files](docs/labels.md) and the
   [VS Code extension](tools/vscode-debug/README.md).
 - Designs, not built: [hardware design notes](docs/hardware-design-notes.md),
-  [AHAL](docs/ahal.md) and the [input bridge protocol](docs/input-bridge-protocol.md).
+  [AHAL](docs/ahal.md), the [input bridge protocol](docs/input-bridge-protocol.md)
+  and the keyboard bridge's [board design data](hardware/input-bridge/README.md).
 - [Third-party notices](docs/third-party.md).
 
 ## Licence
