@@ -349,6 +349,7 @@ def _with(handler):  # type: ignore[no-untyped-def]
 # port does not know, or a port command missing here, fails
 # test/qa/test_cli_coverage.py.
 COMMANDS = {
+    "case": run_raw,
     "hello": run_raw, "version": run_raw, "ping": run_raw,
     "quit": run_raw, "events": run_raw, "status": run_raw, "health": run_health,
     "screen": _with(run_screen), "shot": run_raw, "menu": _with(run_menu),

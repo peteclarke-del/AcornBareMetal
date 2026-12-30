@@ -18,7 +18,7 @@ PORT = 6500
 # Port commands with no method of their own: send them with Client.command
 # (one-line reply) or Client.request (a reply that may carry a payload).
 RAW_COMMANDS = frozenset({
-    "auth", "bp", "df", "dis", "eval", "events", "finish", "hello", "hw",
+    "auth", "bp", "case", "df", "dis", "eval", "events", "finish", "hello", "hw",
     "joy", "key", "mkdir", "mouse", "mv", "pause", "ping", "profile", "quit", "reboot", "reg",
     "resume", "rm", "rmdir", "rtc", "run", "shot", "speed", "stat", "status", "step",
     "stepout", "stepover", "sync", "trace", "version", "watch", "watched",
