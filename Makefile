@@ -398,7 +398,7 @@ addon: $(ADDON_TEST_BIN)
 
 $(ADDON_TEST_BIN): test/frontend/addon_test.c src/frontend/bbc_addon.c src/frontend/bbc_addon.h src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_board.h src/frontend/bbc_cost.h src/frontend/bbc_host.c Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/emulator/bbc -Isrc/emulator/shared $(CFLAGS) test/frontend/addon_test.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/harness/format.c src/frontend/bbc_cost.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Isrc/emulator/bbc -Isrc/emulator/shared $(CFLAGS) test/frontend/addon_test.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/harness/format.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c src/frontend/bbc_host.c -o $@ $(LDFLAGS)
 
 notice: $(NOTICE_TEST_BIN)
 	$(NOTICE_TEST_BIN)
@@ -1412,7 +1412,7 @@ ctlsession: $(CTL_SESSION_TEST_BIN)
 
 $(CTL_SESSION_TEST_BIN): test/frontend/ctl_session_test.c test/support/ctl_talk.h src/frontend/ctl_session.c src/frontend/ctl_session.h $(CTL_CMD_SOURCES) $(MACHINE_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_session_test.c src/frontend/ctl_session.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_cost.c src/frontend/bbc_idle.c $(sort $(CTL_CMD_SOURCES) $(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_session_test.c src/frontend/ctl_session.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c src/frontend/bbc_host.c src/frontend/bbc_idle.c $(sort $(CTL_CMD_SOURCES) $(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 CTL_OFF_TEST_BIN := $(BUILD_DIR)/ctl-off-test
 ctloff: $(CTL_OFF_TEST_BIN)
@@ -1420,7 +1420,7 @@ ctloff: $(CTL_OFF_TEST_BIN)
 
 $(CTL_OFF_TEST_BIN): test/frontend/ctl_off_test.c test/support/ctl_talk.h src/frontend/ctl_session.c src/frontend/ctl_session.h $(CTL_CMD_SOURCES) $(MACHINE_SOURCES) Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_off_test.c src/frontend/ctl_session.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_cost.c src/frontend/bbc_idle.c $(sort $(CTL_CMD_SOURCES) $(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CPPFLAGS) -Isrc/frontend -Itest/support $(CFLAGS) test/frontend/ctl_off_test.c src/frontend/ctl_session.c src/frontend/bbc_addon.c src/frontend/bbc_board.c src/frontend/bbc_compat.c src/frontend/bbc_cost.c src/frontend/bbc_host.c src/frontend/bbc_idle.c $(sort $(CTL_CMD_SOURCES) $(MACHINE_SOURCES)) -o $@ $(LDFLAGS) -lm
 
 CTL_DEBUG_TEST_BIN := $(BUILD_DIR)/ctl-debug-test
 ctldebug: $(CTL_DEBUG_TEST_BIN)
