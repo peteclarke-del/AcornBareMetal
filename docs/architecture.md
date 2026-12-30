@@ -2007,6 +2007,17 @@ fan pin is checked against it (`bbc_fan_pin_refusal` calls
 | 4 to 6, 12, 13, 16 to 27 | Free for a user-assigned pin |
 | 45 | Pi 5 fan header: the only pin a Pi 5 fan may use |
 
+### Case
+
+`bbc_case.c` holds the case presets (RetroFlag, GPi, Geekworm X-C1, Argon ONE,
+Pi 5, plain fan, custom) and the pins each fills in. In `bbc_config`, the
+parser stores each `case_*` value as given and records which keys the user
+set in `case_set`; `bbc_config_case_fix` then fills `case_` from the preset
+and lays the user's keys over it, so a key wins over the preset in either
+order. A preset also supplies the fan pin unless `fan_pin` is given. The
+writer emits `case` and only the keys that differ from the preset, so a
+file round-trips. The menu's `bbc_config_case_select` drops the user's keys.
+
 ### Idle
 
 A field needs about 6 ms of its 20 ms, so the live loop sleeps for the rest

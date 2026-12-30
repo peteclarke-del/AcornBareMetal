@@ -1178,6 +1178,11 @@ ROMs and options. Switches take `on` or `off`.
 | `fan_pin` | `off` or a BCM number | `off` | GPIO pin that switches the fan. |
 | `fan_on`, `fan_off` | 30 to 85 | 60, 50 | Degrees C; `fan_off` must be below `fan_on`. |
 | `fan_active` | `high`, `low` | `high` | Level that runs the fan. |
+| `case` | `none`, `retroflag`, `retroflag-gpi`, `geekworm-xc1`, `argon-one`, `pi5`, `fan`, `custom` | `none` | The case the board sits in; a preset fills in the button, LED, power-hold and fan pins. `megapi`, `nespi4`, `superpi`, `gpi`, `naspi` and `argon` are accepted as names. `none` reads and drives no pins. |
+| `case_power_pin`, `case_reset_pin`, `case_hold_pin`, `case_hold2_pin`, `case_led_pin` | `off` or a BCM number 0 to 27 | from the preset | Override one pin of the preset. A pin key with no `case` makes the case `custom`. |
+| `case_power_active`, `case_reset_active`, `case_hold_active`, `case_hold2_active`, `case_led_active` | `high`, `low` | from the preset | The level of a press, or the level that turns the output on. |
+| `case_power_mode` | `auto`, `momentary`, `latching` | `auto` | A button, or a slide switch whose change of position shuts down. `auto` is latching for RetroFlag cases. |
+| `case_reset_short`, `case_reset_long` | `break`, `none`; `reset`, `none` | `break`, `reset` | What a short press and a held press of the reset button do. |
 | `notice.<kind>` | `show`, `log`, `quiet` | see below | What happens to a kind of notice. |
 | `host` | `zero2w`, `pi3`, `pi4`, `pi5`, `detected` | detected | Treat the board as this one when deciding which display options to offer. A test setting. |
 | `remote` | switch | on | VNC remote display. |

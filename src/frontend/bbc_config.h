@@ -24,6 +24,16 @@
  *   fan_on = 60         (degrees C, the fan starts at or above)
  *   fan_off = 50        (degrees C, the fan stops at or below; under fan_on)
  *   fan_active = high   (or low: the level that runs the fan)
+ *   case = none        (or retroflag, retroflag-gpi, geekworm-xc1,
+ *                        argon-one, pi5, fan, custom; aliases megapi, nespi4,
+ *                        superpi, gpi, naspi, argon)
+ *   case_power_pin = off  (a BCM GPIO number 0 to 27)
+ *   case_power_active = low  (or high: the level of a press)
+ *   case_power_mode = auto   (or momentary, latching)
+ *   case_reset_pin, case_reset_active, case_hold_pin, case_hold_active,
+ *   case_hold2_pin, case_hold2_active, case_led_pin, case_led_active
+ *   case_reset_short = break (or none)
+ *   case_reset_long = reset  (or none)
  *   hostname = acorn
  *   link = auto        (or ethernet, wifi)
  *   ip = 192.168.0.7
@@ -72,6 +82,7 @@
 #include "bbc_clock.h"
 #include "bbc_joy.h"
 #include "bbc_fan.h"
+#include "bbc_case.h"
 #include "bbc_problems.h"
 #include "bbc_host.h"
 #include "bbc_notice.h"
@@ -305,6 +316,11 @@ typedef struct
     bbc_config_joy_t joy;
     /* The cooling fan. */
     bbc_fan_settings_t fan;
+    /* The case: its preset, and the pins as the preset and the user's own
+     * keys leave them. case_set holds a BBC_CASE_SET_ bit for each key the
+     * user gave, which wins over the preset. */
+    bbc_case_settings_t case_;
+    unsigned case_set;
     /* Where the menu looks for ROM images first. */
     char rom_folder[BBC_CONFIG_PATH_MAX];
     bbc_config_model_t model[BBC_CONFIG_MODELS];
@@ -326,6 +342,34 @@ void bbc_config_defaults(bbc_config_t *config);
 /* Read settings over the current ones. Returns the number of lines not
  * understood. */
 int bbc_config_parse(bbc_config_t *config, const char *text, size_t len);
+
+/* The bits of case_set. */
+enum
+{
+    BBC_CASE_SET_PRESET = 1u << 0,
+    BBC_CASE_SET_POWER_PIN = 1u << 1,
+    BBC_CASE_SET_POWER_ACTIVE = 1u << 2,
+    BBC_CASE_SET_POWER_MODE = 1u << 3,
+    BBC_CASE_SET_RESET_PIN = 1u << 4,
+    BBC_CASE_SET_RESET_ACTIVE = 1u << 5,
+    BBC_CASE_SET_HOLD_PIN = 1u << 6,
+    BBC_CASE_SET_HOLD_ACTIVE = 1u << 7,
+    BBC_CASE_SET_HOLD2_PIN = 1u << 8,
+    BBC_CASE_SET_HOLD2_ACTIVE = 1u << 9,
+    BBC_CASE_SET_LED_PIN = 1u << 10,
+    BBC_CASE_SET_LED_ACTIVE = 1u << 11,
+    BBC_CASE_SET_RESET_SHORT = 1u << 12,
+    BBC_CASE_SET_RESET_LONG = 1u << 13,
+    BBC_CASE_SET_FAN_PIN = 1u << 14
+};
+
+/* Rebuild case_ and the fan pin from the preset, then lay the user's own
+ * keys over it. A pin key with no preset makes the case `custom`. */
+void bbc_config_case_fix(bbc_config_t *config);
+
+/* Choose a preset from the menu: the user's pin keys are dropped so the
+ * preset's own pins apply. */
+void bbc_config_case_select(bbc_config_t *config, bbc_case_preset_t preset);
 
 /* Set one key of a machine's section, named by its id, leaving the rest of
  * the section as it is. Returns 0, -1 for a bad value, or -2 for an unknown

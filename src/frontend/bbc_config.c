@@ -1,6 +1,7 @@
 #include "bbc_config.h"
 #include "bbc_addon.h"
 #include "bbc_cost.h"
+#include "bbc_pins.h"
 #include "elk_sd.h"
 #include "bus_jim.h"
 #include "bus_music5000.h"
@@ -11,6 +12,7 @@
 
 #include "format.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -60,6 +62,8 @@ void bbc_config_defaults(bbc_config_t *config)
     config->statusbar = BBC_STATUSBAR_ON;
     config->net.remote = 1;
     bbc_fan_defaults(&config->fan);
+    bbc_case_defaults(&config->case_);
+    config->case_set = 0;
     config->net.wait_timeout = BBC_CONFIG_NET_WAIT_DEFAULT;
     config->control.evict_seconds = BBC_CONFIG_CONTROL_EVICT_DEFAULT;
     bbc_notice_defaults(&config->notice);
@@ -788,6 +792,117 @@ static int fan_setting(bbc_fan_settings_t *f, const char *key,
     return 1;
 }
 
+/* One case key. Returns 1 when the key is not a case key, 0 on success,
+ * -1 on a bad value. The value lands in the settings; bbc_config_case_fix
+ * decides afterwards whether it or the preset wins. */
+static int case_pin_value(const char *value, bbc_case_pin_t *pin)
+{
+    unsigned n;
+
+    if (equal_nocase(value, "off"))
+    {
+        pin->pin = BBC_CASE_NO_PIN;
+        return 0;
+    }
+    if (parse_number(value, BBC_PINS_HEADER_MAX, &n) != 0)
+    {
+        return -1;
+    }
+    pin->pin = (int)n;
+    return 0;
+}
+
+static int case_active_value(const char *value, bbc_case_pin_t *pin)
+{
+    if (!equal_nocase(value, "high") && !equal_nocase(value, "low"))
+    {
+        return -1;
+    }
+    pin->active_high = equal_nocase(value, "high");
+    return 0;
+}
+
+static int case_setting(bbc_config_t *config, const char *key,
+                        const char *value)
+{
+    bbc_case_settings_t *c = &config->case_;
+    static const struct
+    {
+        const char *key;
+        unsigned bit;
+        size_t pin;
+        int is_active;
+    } k_pins[] = {
+        {"case_power_pin", BBC_CASE_SET_POWER_PIN, offsetof(bbc_case_settings_t, power), 0},
+        {"case_power_active", BBC_CASE_SET_POWER_ACTIVE, offsetof(bbc_case_settings_t, power), 1},
+        {"case_reset_pin", BBC_CASE_SET_RESET_PIN, offsetof(bbc_case_settings_t, reset), 0},
+        {"case_reset_active", BBC_CASE_SET_RESET_ACTIVE, offsetof(bbc_case_settings_t, reset), 1},
+        {"case_hold_pin", BBC_CASE_SET_HOLD_PIN, offsetof(bbc_case_settings_t, hold), 0},
+        {"case_hold_active", BBC_CASE_SET_HOLD_ACTIVE, offsetof(bbc_case_settings_t, hold), 1},
+        {"case_hold2_pin", BBC_CASE_SET_HOLD2_PIN, offsetof(bbc_case_settings_t, hold2), 0},
+        {"case_hold2_active", BBC_CASE_SET_HOLD2_ACTIVE, offsetof(bbc_case_settings_t, hold2), 1},
+        {"case_led_pin", BBC_CASE_SET_LED_PIN, offsetof(bbc_case_settings_t, led), 0},
+        {"case_led_active", BBC_CASE_SET_LED_ACTIVE, offsetof(bbc_case_settings_t, led), 1},
+    };
+
+    if (strcmp(key, "case") == 0)
+    {
+        if (!bbc_case_preset_from_name(value, &c->preset))
+        {
+            return -1;
+        }
+        config->case_set |= BBC_CASE_SET_PRESET;
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof(k_pins) / sizeof(k_pins[0]); i++)
+    {
+        if (strcmp(key, k_pins[i].key) == 0)
+        {
+            bbc_case_pin_t *pin = (bbc_case_pin_t *)((char *)c + k_pins[i].pin);
+            int r = k_pins[i].is_active ? case_active_value(value, pin)
+                                        : case_pin_value(value, pin);
+
+            if (r == 0)
+            {
+                config->case_set |= k_pins[i].bit;
+            }
+            return r;
+        }
+    }
+    if (strcmp(key, "case_power_mode") == 0)
+    {
+        if (equal_nocase(value, "auto"))
+            c->power_mode = BBC_CASE_POWER_AUTO;
+        else if (equal_nocase(value, "momentary"))
+            c->power_mode = BBC_CASE_POWER_MOMENTARY;
+        else if (equal_nocase(value, "latching"))
+            c->power_mode = BBC_CASE_POWER_LATCHING;
+        else
+            return -1;
+        config->case_set |= BBC_CASE_SET_POWER_MODE;
+        return 0;
+    }
+    if (strcmp(key, "case_reset_short") == 0)
+    {
+        if (!equal_nocase(value, "break") && !equal_nocase(value, "none"))
+            return -1;
+        c->reset_short = equal_nocase(value, "break") ? BBC_CASE_SHORT_BREAK
+                                                      : BBC_CASE_SHORT_NONE;
+        config->case_set |= BBC_CASE_SET_RESET_SHORT;
+        return 0;
+    }
+    if (strcmp(key, "case_reset_long") == 0)
+    {
+        if (!equal_nocase(value, "reset") && !equal_nocase(value, "none"))
+            return -1;
+        c->reset_long = equal_nocase(value, "reset") ? BBC_CASE_LONG_RESET
+                                                     : BBC_CASE_LONG_NONE;
+        config->case_set |= BBC_CASE_SET_RESET_LONG;
+        return 0;
+    }
+    return 1;
+}
+
 static int net_setting(bbc_config_net_t *net, const char *key,
                        const char *value)
 {
@@ -1048,6 +1163,15 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         int r = fan_setting(&config->fan, key, value);
 
+        if (r == 0 && strcmp(key, "fan_pin") == 0)
+        {
+            config->case_set |= BBC_CASE_SET_FAN_PIN;
+        }
+        if (r <= 0)
+        {
+            return r;
+        }
+        r = case_setting(config, key, value);
         if (r <= 0)
         {
             return r;
@@ -1582,6 +1706,60 @@ int bbc_config_resolve(bbc_config_model_t *m, bbc_model_t model,
     return dropped;
 }
 
+void bbc_config_case_fix(bbc_config_t *config)
+{
+    bbc_case_settings_t user = config->case_;
+    bbc_case_settings_t *c = &config->case_;
+    const unsigned set = config->case_set;
+    const unsigned pins = BBC_CASE_SET_POWER_PIN | BBC_CASE_SET_RESET_PIN |
+                          BBC_CASE_SET_HOLD_PIN | BBC_CASE_SET_HOLD2_PIN |
+                          BBC_CASE_SET_LED_PIN;
+    bbc_case_preset_t preset = user.preset;
+
+    if ((set & pins) != 0u && preset == BBC_CASE_NONE)
+    {
+        preset = BBC_CASE_CUSTOM;
+    }
+    bbc_case_preset_fill(preset, c);
+    if ((set & BBC_CASE_SET_POWER_PIN) != 0u)
+        c->power.pin = user.power.pin;
+    if ((set & BBC_CASE_SET_POWER_ACTIVE) != 0u)
+        c->power.active_high = user.power.active_high;
+    if ((set & BBC_CASE_SET_POWER_MODE) != 0u)
+        c->power_mode = user.power_mode;
+    if ((set & BBC_CASE_SET_RESET_PIN) != 0u)
+        c->reset.pin = user.reset.pin;
+    if ((set & BBC_CASE_SET_RESET_ACTIVE) != 0u)
+        c->reset.active_high = user.reset.active_high;
+    if ((set & BBC_CASE_SET_HOLD_PIN) != 0u)
+        c->hold.pin = user.hold.pin;
+    if ((set & BBC_CASE_SET_HOLD_ACTIVE) != 0u)
+        c->hold.active_high = user.hold.active_high;
+    if ((set & BBC_CASE_SET_HOLD2_PIN) != 0u)
+        c->hold2.pin = user.hold2.pin;
+    if ((set & BBC_CASE_SET_HOLD2_ACTIVE) != 0u)
+        c->hold2.active_high = user.hold2.active_high;
+    if ((set & BBC_CASE_SET_LED_PIN) != 0u)
+        c->led.pin = user.led.pin;
+    if ((set & BBC_CASE_SET_LED_ACTIVE) != 0u)
+        c->led.active_high = user.led.active_high;
+    if ((set & BBC_CASE_SET_RESET_SHORT) != 0u)
+        c->reset_short = user.reset_short;
+    if ((set & BBC_CASE_SET_RESET_LONG) != 0u)
+        c->reset_long = user.reset_long;
+    if ((set & BBC_CASE_SET_FAN_PIN) == 0u)
+    {
+        config->fan.pin = bbc_case_preset_fan_pin(preset);
+    }
+}
+
+void bbc_config_case_select(bbc_config_t *config, bbc_case_preset_t preset)
+{
+    config->case_set = 0;
+    config->case_.preset = preset;
+    bbc_config_case_fix(config);
+}
+
 int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
                         bbc_config_bad_fn bad_fn, void *ctx)
 {
@@ -1709,6 +1887,7 @@ int bbc_config_parse_ex(bbc_config_t *config, const char *text, size_t len,
         config->fan.off_c = BBC_FAN_OFF_DEFAULT;
         bad++;
     }
+    bbc_config_case_fix(config);
     return bad;
 }
 
@@ -1760,6 +1939,58 @@ static void put(text_out_t *t, const char *fmt, const char *a, const char *b)
         return;
     }
     t->len += (size_t)n;
+}
+
+/* The preset, then each key that differs from what the preset fills in. */
+static void put_pin(text_out_t *t, const char *pin_fmt,
+                    const char *active_fmt, const bbc_case_pin_t *have,
+                    const bbc_case_pin_t *base)
+{
+    char num[8];
+
+    if (have->pin != base->pin)
+    {
+        (void)bbc_snprintf(num, sizeof(num), "%d", have->pin);
+        put(t, pin_fmt, have->pin == BBC_CASE_NO_PIN ? "off" : num, "");
+    }
+    if (have->active_high != base->active_high)
+    {
+        put(t, active_fmt, have->active_high ? "high" : "low", "");
+    }
+}
+
+static void put_case(text_out_t *t, const bbc_config_t *config)
+{
+    const bbc_case_settings_t *c = &config->case_;
+    bbc_case_settings_t base;
+
+    bbc_case_preset_fill(c->preset, &base);
+    if (c->preset != BBC_CASE_NONE)
+    {
+        put(t, "case = %s%s\n", bbc_case_preset_name(c->preset), "");
+    }
+    put_pin(t, "case_power_pin = %s%s\n", "case_power_active = %s%s\n", &c->power, &base.power);
+    put_pin(t, "case_reset_pin = %s%s\n", "case_reset_active = %s%s\n", &c->reset, &base.reset);
+    put_pin(t, "case_hold_pin = %s%s\n", "case_hold_active = %s%s\n", &c->hold, &base.hold);
+    put_pin(t, "case_hold2_pin = %s%s\n", "case_hold2_active = %s%s\n", &c->hold2, &base.hold2);
+    put_pin(t, "case_led_pin = %s%s\n", "case_led_active = %s%s\n", &c->led, &base.led);
+    if (c->power_mode != base.power_mode)
+    {
+        put(t, "case_power_mode = %s%s\n",
+            c->power_mode == BBC_CASE_POWER_MOMENTARY
+                ? "momentary"
+                : (c->power_mode == BBC_CASE_POWER_LATCHING ? "latching"
+                                                            : "auto"),
+            "");
+    }
+    if (c->reset_short != base.reset_short)
+    {
+        put(t, "case_reset_short = %s%s\n", "none", "");
+    }
+    if (c->reset_long != base.reset_long)
+    {
+        put(t, "case_reset_long = %s%s\n", "none", "");
+    }
 }
 
 int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
@@ -1881,12 +2112,13 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "remote_password = %s%s\n", config->net.password, "");
     }
-    if (config->fan.pin != BBC_FAN_NO_PIN)
+    if (config->fan.pin != bbc_case_preset_fan_pin(config->case_.preset))
     {
         char num[8];
 
         (void)bbc_snprintf(num, sizeof(num), "%d", config->fan.pin);
-        put(&t, "fan_pin = %s%s\n", num, "");
+        put(&t, "fan_pin = %s%s\n",
+            config->fan.pin == BBC_FAN_NO_PIN ? "off" : num, "");
     }
     /* The thresholds and level are kept while the pin is off. */
     if (config->fan.pin != BBC_FAN_NO_PIN ||
@@ -1904,6 +2136,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
             put(&t, "fan_active = low%s%s\n", "", "");
         }
     }
+    put_case(&t, config);
     if (config->control.on || config->control.password[0] != '\0')
     {
         put(&t, "control = %s%s\n", config->control.on ? "on" : "off", "");

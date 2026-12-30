@@ -459,6 +459,90 @@ static int parse_text(bbc_config_t *c, const char *ini)
     return bbc_config_parse(c, ini, strlen(ini));
 }
 
+static void test_case(void)
+{
+    bbc_config_t a, b;
+    char text[8192];
+
+    bbc_config_defaults(&a);
+    CHECK(a.case_.preset == BBC_CASE_NONE && a.case_.power.pin == BBC_CASE_NO_PIN);
+    (void)bbc_config_format(&a, text, sizeof(text));
+    CHECK(strstr(text, "case") == NULL);
+
+    /* A preset fills the pins, and its fan. */
+    b = a;
+    CHECK(parse_text(&b, "case = geekworm-xc1\n") == 0);
+    CHECK(b.case_.preset == BBC_CASE_GEEKWORM_XC1 && b.case_.power.pin == 4 &&
+          b.case_.hold.pin == 17 && b.case_.hold2.pin == 27 && b.fan.pin == 18);
+    (void)bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "case = geekworm-xc1") != NULL &&
+          strstr(text, "case_power_pin") == NULL && strstr(text, "fan_pin") == NULL);
+
+    /* Aliases, and a key overrides the preset in either order. */
+    b = a;
+    CHECK(parse_text(&b, "case_led_pin = 21\ncase = MegaPi\ncase_power_active = high\n") == 0);
+    CHECK(b.case_.preset == BBC_CASE_RETROFLAG && b.case_.led.pin == 21 &&
+          b.case_.power.pin == 3 && b.case_.power.active_high);
+    (void)bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "case = retroflag") != NULL && strstr(text, "case_led_pin = 21") != NULL &&
+          strstr(text, "case_power_active = high") != NULL && strstr(text, "case_reset") == NULL);
+    {
+        bbc_config_t c = a;
+
+        CHECK(parse_text(&c, text) == 0 && c.case_.led.pin == 21 &&
+              c.case_.power.active_high && c.case_.reset.pin == 2);
+    }
+
+    /* The fan key wins over the preset's fan, including off. */
+    b = a;
+    CHECK(parse_text(&b, "case = geekworm-xc1\nfan_pin = off\n") == 0 &&
+          b.fan.pin == BBC_FAN_NO_PIN);
+    (void)bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "fan_pin = off") != NULL);
+    b = a;
+    CHECK(parse_text(&b, "fan_pin = 20\ncase = geekworm-xc1\n") == 0 && b.fan.pin == 20);
+
+    /* A pin with no preset is a custom case. */
+    b = a;
+    CHECK(parse_text(&b, "case_power_pin = 5\ncase_power_mode = latching\n"
+                         "case_reset_short = none\ncase_reset_long = none\n") == 0);
+    CHECK(b.case_.preset == BBC_CASE_CUSTOM && b.case_.power.pin == 5 &&
+          b.case_.reset.pin == BBC_CASE_NO_PIN &&
+          b.case_.power_mode == BBC_CASE_POWER_LATCHING &&
+          b.case_.reset_short == BBC_CASE_SHORT_NONE &&
+          b.case_.reset_long == BBC_CASE_LONG_NONE);
+    (void)bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "case = custom") != NULL && strstr(text, "case_power_pin = 5") != NULL &&
+          strstr(text, "case_power_mode = latching") != NULL &&
+          strstr(text, "case_reset_short = none") != NULL &&
+          strstr(text, "case_reset_long = none") != NULL);
+
+    /* A pin switched off in a preset. */
+    b = a;
+    CHECK(parse_text(&b, "case = retroflag\ncase_led_pin = off\n") == 0 &&
+          b.case_.led.pin == BBC_CASE_NO_PIN);
+    (void)bbc_config_format(&b, text, sizeof(text));
+    CHECK(strstr(text, "case_led_pin = off") != NULL);
+
+    /* The menu's choice drops the user's keys. */
+    bbc_config_case_select(&b, BBC_CASE_RETROFLAG_GPI);
+    CHECK(b.case_.preset == BBC_CASE_RETROFLAG_GPI && b.case_.power.pin == 26 &&
+          b.case_.led.pin == BBC_CASE_NO_PIN && b.fan.pin == BBC_FAN_NO_PIN);
+    bbc_config_case_select(&b, BBC_CASE_NONE);
+    CHECK(b.case_.power.pin == BBC_CASE_NO_PIN);
+
+    /* Bad values are refused and change nothing. */
+    b = a;
+    CHECK(parse_text(&b, "case = nonsense\n") == 1 && b.case_.preset == BBC_CASE_NONE);
+    CHECK(parse_text(&b, "case_power_pin = 28\n") == 1);
+    CHECK(parse_text(&b, "case_power_pin = x\n") == 1);
+    CHECK(parse_text(&b, "case_led_active = up\n") == 1);
+    CHECK(parse_text(&b, "case_power_mode = sticky\n") == 1);
+    CHECK(parse_text(&b, "case_reset_short = reset\n") == 1);
+    CHECK(parse_text(&b, "case_reset_long = break\n") == 1);
+    CHECK(b.case_.preset == BBC_CASE_NONE && b.case_.power.pin == BBC_CASE_NO_PIN);
+}
+
 static void test_fan(void)
 {
     bbc_config_t a, b;
@@ -1904,6 +1988,7 @@ int main(void)
     test_ntp();
     test_ram();
     test_fan();
+    test_case();
     test_nvram_build();
     test_cart_build();
     test_master_cart_build();
