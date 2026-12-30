@@ -1,0 +1,477 @@
+<?xml version='1.0' encoding='utf-8'?>
+<export version="E">
+  <design>
+    <source>Acorn Universal Input Bridge Board A Rev B</source>
+    <date>2026-12-28</date>
+    <tool>Acorn Input Bridge Rev B connectivity specification</tool>
+  </design>
+  <components>
+    <comp ref="J1">
+      <value>Conn_02x20_Odd_Even</value>
+      <footprint>Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic:Conn_02x20_Odd_Even" part="Conn_02x20_Odd_Even" />
+    </comp>
+    <comp ref="J2">
+      <value>Pico_2x20_socket</value>
+      <footprint>Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic:Conn_02x20_Odd_Even" part="Pico_2x20_socket" />
+    </comp>
+    <comp ref="U1">
+      <value>SN74HC595</value>
+      <footprint>Package_SO:SOIC-16_3.9x9.9mm_P1.27mm</footprint>
+      <libsource lib="74xx:74HC595" part="SN74HC595" />
+    </comp>
+    <comp ref="U2">
+      <value>SN74HC595</value>
+      <footprint>Package_SO:SOIC-16_3.9x9.9mm_P1.27mm</footprint>
+      <libsource lib="74xx:74HC595" part="SN74HC595" />
+    </comp>
+    <comp ref="U3">
+      <value>SN74LVC07A</value>
+      <footprint>Package_SO:SOIC-14_3.9x8.7mm_P1.27mm</footprint>
+      <libsource lib="74xx:74LVC07" part="SN74LVC07A" />
+    </comp>
+    <comp ref="U4">
+      <value>SN74LVC07A</value>
+      <footprint>Package_SO:SOIC-14_3.9x8.7mm_P1.27mm</footprint>
+      <libsource lib="74xx:74LVC07" part="SN74LVC07A" />
+    </comp>
+    <comp ref="U5">
+      <value>SN74LVC07A</value>
+      <footprint>Package_SO:SOIC-14_3.9x8.7mm_P1.27mm</footprint>
+      <libsource lib="74xx:74LVC07" part="SN74LVC07A" />
+    </comp>
+    <comp ref="U6">
+      <value>SN74HC14</value>
+      <footprint>Package_SO:SOIC-14_3.9x8.7mm_P1.27mm</footprint>
+      <libsource lib="74xx:74HC14" part="SN74HC14" />
+    </comp>
+    <comp ref="U7">
+      <value>SN74HC14</value>
+      <footprint>Package_SO:SOIC-14_3.9x8.7mm_P1.27mm</footprint>
+      <libsource lib="74xx:74HC14" part="SN74HC14" />
+    </comp>
+    <comp ref="U8">
+      <value>SN74LVC245A</value>
+      <footprint>Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm</footprint>
+      <libsource lib="74xx:74LVC245" part="SN74LVC245A" />
+    </comp>
+    <comp ref="U9">
+      <value>SN74HC165</value>
+      <footprint>Package_SO:SOIC-16_3.9x9.9mm_P1.27mm</footprint>
+      <libsource lib="74xx:74HC165" part="SN74HC165" />
+    </comp>
+    <comp ref="F1">
+      <value>PTC_0.5A_hold</value>
+      <footprint>Fuse:Fuse_1812_4532Metric</footprint>
+      <libsource lib="Device:Polyfuse" part="PTC_0.5A_hold" />
+    </comp>
+    <comp ref="SW1">
+      <value>PAIR_TACT</value>
+      <footprint>Button_Switch_THT:SW_PUSH_6mm</footprint>
+      <libsource lib="Switch:SW_Push" part="PAIR_TACT" />
+    </comp>
+    <comp ref="D1">
+      <value>STATUS_LED</value>
+      <footprint>LED_SMD:LED_0603_1608Metric</footprint>
+      <libsource lib="Device:LED" part="STATUS_LED" />
+    </comp>
+    <comp ref="Q1">
+      <value>BSS138</value>
+      <footprint>Package_TO_SOT_SMD:SOT-23</footprint>
+      <libsource lib="Transistor_FET:2N7002" part="BSS138" />
+    </comp>
+    <comp ref="Q2">
+      <value>BSS138</value>
+      <footprint>Package_TO_SOT_SMD:SOT-23</footprint>
+      <libsource lib="Transistor_FET:2N7002" part="BSS138" />
+    </comp>
+    <comp ref="Q3">
+      <value>BSS138</value>
+      <footprint>Package_TO_SOT_SMD:SOT-23</footprint>
+      <libsource lib="Transistor_FET:2N7002" part="BSS138" />
+    </comp>
+    <comp ref="Q4">
+      <value>BSS138</value>
+      <footprint>Package_TO_SOT_SMD:SOT-23</footprint>
+      <libsource lib="Transistor_FET:2N7002" part="BSS138" />
+    </comp>
+  </components>
+  <nets>
+    <net code="1" name="+5V_USB">
+      <node ref="J2" pin="40" />
+      <node ref="F1" pin="1" />
+    </net>
+    <net code="2" name="+5V_FUSED">
+      <node ref="F1" pin="2" />
+      <node ref="J1" pin="1" />
+      <node ref="U6" pin="14" />
+      <node ref="U7" pin="14" />
+    </net>
+    <net code="3" name="+3V3">
+      <node ref="J2" pin="36" />
+      <node ref="J1" pin="2" />
+      <node ref="U1" pin="16" />
+      <node ref="U2" pin="16" />
+      <node ref="U3" pin="14" />
+      <node ref="U4" pin="14" />
+      <node ref="U5" pin="14" />
+      <node ref="U8" pin="20" />
+      <node ref="U8" pin="1" />
+      <node ref="U9" pin="16" />
+      <node ref="U1" pin="10" />
+      <node ref="U2" pin="10" />
+    </net>
+    <net code="4" name="GND">
+      <node ref="J1" pin="3" />
+      <node ref="J1" pin="12" />
+      <node ref="J1" pin="21" />
+      <node ref="J1" pin="30" />
+      <node ref="J1" pin="38" />
+      <node ref="J2" pin="3" />
+      <node ref="J2" pin="8" />
+      <node ref="J2" pin="13" />
+      <node ref="J2" pin="18" />
+      <node ref="J2" pin="23" />
+      <node ref="J2" pin="28" />
+      <node ref="J2" pin="33" />
+      <node ref="J2" pin="38" />
+      <node ref="U1" pin="8" />
+      <node ref="U2" pin="8" />
+      <node ref="U3" pin="7" />
+      <node ref="U4" pin="7" />
+      <node ref="U5" pin="7" />
+      <node ref="U6" pin="7" />
+      <node ref="U7" pin="7" />
+      <node ref="U8" pin="10" />
+      <node ref="U8" pin="19" />
+      <node ref="U9" pin="8" />
+      <node ref="U9" pin="15" />
+      <node ref="U9" pin="10" />
+      <node ref="Q1" pin="2" />
+      <node ref="Q2" pin="2" />
+      <node ref="Q3" pin="2" />
+      <node ref="Q4" pin="2" />
+      <node ref="SW1" pin="2" />
+    </net>
+    <net code="5" name="SCAN_SER">
+      <node ref="J2" pin="4" />
+      <node ref="U1" pin="14" />
+    </net>
+    <net code="6" name="SCAN_SRCLK">
+      <node ref="J2" pin="5" />
+      <node ref="U1" pin="11" />
+      <node ref="U2" pin="11" />
+    </net>
+    <net code="7" name="SCAN_RCLK">
+      <node ref="J2" pin="6" />
+      <node ref="U1" pin="12" />
+      <node ref="U2" pin="12" />
+    </net>
+    <net code="8" name="SCAN_OE_N">
+      <node ref="J2" pin="7" />
+      <node ref="U1" pin="13" />
+      <node ref="U2" pin="13" />
+    </net>
+    <net code="9" name="SENSE_DATA">
+      <node ref="J2" pin="9" />
+      <node ref="U9" pin="9" />
+    </net>
+    <net code="10" name="SENSE_CLK">
+      <node ref="J2" pin="10" />
+      <node ref="U9" pin="2" />
+    </net>
+    <net code="11" name="SENSE_LOAD_N">
+      <node ref="J2" pin="11" />
+      <node ref="U9" pin="1" />
+    </net>
+    <net code="12" name="SCAN_CASCADE">
+      <node ref="U1" pin="9" />
+      <node ref="U2" pin="14" />
+    </net>
+    <net code="13" name="SCAN_RAW_0">
+      <node ref="U1" pin="15" />
+      <node ref="U3" pin="1" />
+    </net>
+    <net code="14" name="S0">
+      <node ref="U3" pin="2" />
+      <node ref="J1" pin="4" />
+    </net>
+    <net code="15" name="SCAN_RAW_1">
+      <node ref="U1" pin="1" />
+      <node ref="U3" pin="3" />
+    </net>
+    <net code="16" name="S1">
+      <node ref="U3" pin="4" />
+      <node ref="J1" pin="5" />
+    </net>
+    <net code="17" name="SCAN_RAW_2">
+      <node ref="U1" pin="2" />
+      <node ref="U3" pin="5" />
+    </net>
+    <net code="18" name="S2">
+      <node ref="U3" pin="6" />
+      <node ref="J1" pin="6" />
+    </net>
+    <net code="19" name="SCAN_RAW_3">
+      <node ref="U1" pin="3" />
+      <node ref="U3" pin="9" />
+    </net>
+    <net code="20" name="S3">
+      <node ref="U3" pin="8" />
+      <node ref="J1" pin="7" />
+    </net>
+    <net code="21" name="SCAN_RAW_4">
+      <node ref="U1" pin="4" />
+      <node ref="U3" pin="11" />
+    </net>
+    <net code="22" name="S4">
+      <node ref="U3" pin="10" />
+      <node ref="J1" pin="8" />
+    </net>
+    <net code="23" name="SCAN_RAW_5">
+      <node ref="U1" pin="5" />
+      <node ref="U3" pin="13" />
+    </net>
+    <net code="24" name="S5">
+      <node ref="U3" pin="12" />
+      <node ref="J1" pin="9" />
+    </net>
+    <net code="25" name="SCAN_RAW_6">
+      <node ref="U1" pin="6" />
+      <node ref="U4" pin="1" />
+    </net>
+    <net code="26" name="S6">
+      <node ref="U4" pin="2" />
+      <node ref="J1" pin="10" />
+    </net>
+    <net code="27" name="SCAN_RAW_7">
+      <node ref="U1" pin="7" />
+      <node ref="U4" pin="3" />
+    </net>
+    <net code="28" name="S7">
+      <node ref="U4" pin="4" />
+      <node ref="J1" pin="11" />
+    </net>
+    <net code="29" name="SCAN_RAW_8">
+      <node ref="U2" pin="15" />
+      <node ref="U4" pin="5" />
+    </net>
+    <net code="30" name="S8">
+      <node ref="U4" pin="6" />
+      <node ref="J1" pin="13" />
+    </net>
+    <net code="31" name="SCAN_RAW_9">
+      <node ref="U2" pin="1" />
+      <node ref="U4" pin="9" />
+    </net>
+    <net code="32" name="S9">
+      <node ref="U4" pin="8" />
+      <node ref="J1" pin="14" />
+    </net>
+    <net code="33" name="SCAN_RAW_10">
+      <node ref="U2" pin="2" />
+      <node ref="U4" pin="11" />
+    </net>
+    <net code="34" name="S10">
+      <node ref="U4" pin="10" />
+      <node ref="J1" pin="15" />
+    </net>
+    <net code="35" name="SCAN_RAW_11">
+      <node ref="U2" pin="3" />
+      <node ref="U4" pin="13" />
+    </net>
+    <net code="36" name="S11">
+      <node ref="U4" pin="12" />
+      <node ref="J1" pin="16" />
+    </net>
+    <net code="37" name="SCAN_RAW_12">
+      <node ref="U2" pin="4" />
+      <node ref="U5" pin="1" />
+    </net>
+    <net code="38" name="S12">
+      <node ref="U5" pin="2" />
+      <node ref="J1" pin="17" />
+    </net>
+    <net code="39" name="SCAN_RAW_13">
+      <node ref="U2" pin="5" />
+      <node ref="U5" pin="3" />
+    </net>
+    <net code="40" name="S13">
+      <node ref="U5" pin="4" />
+      <node ref="J1" pin="18" />
+    </net>
+    <net code="41" name="SCAN_RAW_14">
+      <node ref="U2" pin="6" />
+      <node ref="U5" pin="5" />
+    </net>
+    <net code="42" name="S14">
+      <node ref="U5" pin="6" />
+      <node ref="J1" pin="19" />
+    </net>
+    <net code="43" name="SCAN_RAW_15">
+      <node ref="U2" pin="7" />
+      <node ref="U5" pin="9" />
+    </net>
+    <net code="44" name="S15">
+      <node ref="U5" pin="8" />
+      <node ref="J1" pin="20" />
+    </net>
+    <net code="45" name="R0">
+      <node ref="J1" pin="22" />
+      <node ref="U6" pin="1" />
+    </net>
+    <net code="46" name="SENSE_HC14_0">
+      <node ref="U6" pin="2" />
+      <node ref="U8" pin="2" />
+    </net>
+    <net code="47" name="SENSE_3V3_0">
+      <node ref="U8" pin="18" />
+      <node ref="U9" pin="11" />
+    </net>
+    <net code="48" name="R1">
+      <node ref="J1" pin="23" />
+      <node ref="U6" pin="3" />
+    </net>
+    <net code="49" name="SENSE_HC14_1">
+      <node ref="U6" pin="4" />
+      <node ref="U8" pin="3" />
+    </net>
+    <net code="50" name="SENSE_3V3_1">
+      <node ref="U8" pin="17" />
+      <node ref="U9" pin="12" />
+    </net>
+    <net code="51" name="R2">
+      <node ref="J1" pin="24" />
+      <node ref="U6" pin="5" />
+    </net>
+    <net code="52" name="SENSE_HC14_2">
+      <node ref="U6" pin="6" />
+      <node ref="U8" pin="4" />
+    </net>
+    <net code="53" name="SENSE_3V3_2">
+      <node ref="U8" pin="16" />
+      <node ref="U9" pin="13" />
+    </net>
+    <net code="54" name="R3">
+      <node ref="J1" pin="25" />
+      <node ref="U6" pin="9" />
+    </net>
+    <net code="55" name="SENSE_HC14_3">
+      <node ref="U6" pin="8" />
+      <node ref="U8" pin="5" />
+    </net>
+    <net code="56" name="SENSE_3V3_3">
+      <node ref="U8" pin="15" />
+      <node ref="U9" pin="14" />
+    </net>
+    <net code="57" name="R4">
+      <node ref="J1" pin="26" />
+      <node ref="U6" pin="11" />
+    </net>
+    <net code="58" name="SENSE_HC14_4">
+      <node ref="U6" pin="10" />
+      <node ref="U8" pin="6" />
+    </net>
+    <net code="59" name="SENSE_3V3_4">
+      <node ref="U8" pin="14" />
+      <node ref="U9" pin="3" />
+    </net>
+    <net code="60" name="R5">
+      <node ref="J1" pin="27" />
+      <node ref="U6" pin="13" />
+    </net>
+    <net code="61" name="SENSE_HC14_5">
+      <node ref="U6" pin="12" />
+      <node ref="U8" pin="7" />
+    </net>
+    <net code="62" name="SENSE_3V3_5">
+      <node ref="U8" pin="13" />
+      <node ref="U9" pin="4" />
+    </net>
+    <net code="63" name="R6">
+      <node ref="J1" pin="28" />
+      <node ref="U7" pin="1" />
+    </net>
+    <net code="64" name="SENSE_HC14_6">
+      <node ref="U7" pin="2" />
+      <node ref="U8" pin="8" />
+    </net>
+    <net code="65" name="SENSE_3V3_6">
+      <node ref="U8" pin="12" />
+      <node ref="U9" pin="5" />
+    </net>
+    <net code="66" name="R7">
+      <node ref="J1" pin="29" />
+      <node ref="U7" pin="3" />
+    </net>
+    <net code="67" name="SENSE_HC14_7">
+      <node ref="U7" pin="4" />
+      <node ref="U8" pin="9" />
+    </net>
+    <net code="68" name="SENSE_3V3_7">
+      <node ref="U8" pin="11" />
+      <node ref="U9" pin="6" />
+    </net>
+    <net code="69" name="LED0">
+      <node ref="J1" pin="31" />
+      <node ref="Q1" pin="3" />
+    </net>
+    <net code="70" name="LED_GATE0">
+      <node ref="J2" pin="12" />
+      <node ref="Q1" pin="1" />
+    </net>
+    <net code="71" name="LED1">
+      <node ref="J1" pin="32" />
+      <node ref="Q2" pin="3" />
+    </net>
+    <net code="72" name="LED_GATE1">
+      <node ref="J2" pin="14" />
+      <node ref="Q2" pin="1" />
+    </net>
+    <net code="73" name="LED2">
+      <node ref="J1" pin="33" />
+      <node ref="Q3" pin="3" />
+    </net>
+    <net code="74" name="LED_GATE2">
+      <node ref="J2" pin="15" />
+      <node ref="Q3" pin="1" />
+    </net>
+    <net code="75" name="LED3">
+      <node ref="J1" pin="34" />
+      <node ref="Q4" pin="3" />
+    </net>
+    <net code="76" name="LED_GATE3">
+      <node ref="J2" pin="16" />
+      <node ref="Q4" pin="1" />
+    </net>
+    <net code="77" name="BRK">
+      <node ref="J2" pin="17" />
+      <node ref="J1" pin="35" />
+    </net>
+    <net code="78" name="AUX0">
+      <node ref="J2" pin="21" />
+      <node ref="J1" pin="36" />
+    </net>
+    <net code="79" name="AUX1">
+      <node ref="J2" pin="22" />
+      <node ref="J1" pin="37" />
+    </net>
+    <net code="80" name="ID_SDA">
+      <node ref="J2" pin="19" />
+      <node ref="J1" pin="39" />
+    </net>
+    <net code="81" name="ID_SCL">
+      <node ref="J2" pin="20" />
+      <node ref="J1" pin="40" />
+    </net>
+    <net code="82" name="PAIR">
+      <node ref="J2" pin="24" />
+      <node ref="SW1" pin="1" />
+    </net>
+    <net code="83" name="STATUS">
+      <node ref="J2" pin="25" />
+      <node ref="D1" pin="1" />
+    </net>
+  </nets>
+</export>

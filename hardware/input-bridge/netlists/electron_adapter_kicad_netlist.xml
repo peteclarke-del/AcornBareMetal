@@ -1,0 +1,138 @@
+<?xml version='1.0' encoding='utf-8'?>
+<export version="E">
+  <design>
+    <source>Acorn Electron Keyboard Adapter Rev B</source>
+    <date>2026-12-28</date>
+    <tool>Acorn Input Bridge Rev B connectivity specification</tool>
+  </design>
+  <components>
+    <comp ref="J1">
+      <value>Electron_22way_placeholder</value>
+      <footprint>Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic:Conn_01x22" part="Electron_22way_placeholder" />
+    </comp>
+    <comp ref="J2">
+      <value>2x20_keyed_adapter</value>
+      <footprint>Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical</footprint>
+      <libsource lib="Connector_Generic:Conn_02x20_Odd_Even" part="2x20_keyed_adapter" />
+    </comp>
+    <comp ref="U1">
+      <value>24LC02B</value>
+      <footprint>Package_SO:SOIC-8_3.9x4.9mm_P1.27mm</footprint>
+      <libsource lib="Memory_EEPROM:24LC02" part="24LC02B" />
+    </comp>
+  </components>
+  <nets>
+    <net code="1" name="BRK">
+      <node ref="J1" pin="1" />
+      <node ref="J2" pin="35" />
+    </net>
+    <net code="2" name="LED0">
+      <node ref="J1" pin="2" />
+      <node ref="J2" pin="31" />
+    </net>
+    <net code="3" name="GND">
+      <node ref="J1" pin="3" />
+      <node ref="J2" pin="3" />
+      <node ref="J2" pin="12" />
+      <node ref="J2" pin="21" />
+      <node ref="J2" pin="30" />
+      <node ref="J2" pin="38" />
+      <node ref="U1" pin="1" />
+      <node ref="U1" pin="2" />
+      <node ref="U1" pin="3" />
+      <node ref="U1" pin="4" />
+    </net>
+    <net code="4" name="+5V_FUSED">
+      <node ref="J1" pin="4" />
+      <node ref="J2" pin="1" />
+    </net>
+    <net code="5" name="R0">
+      <node ref="J1" pin="5" />
+      <node ref="J2" pin="22" />
+    </net>
+    <net code="6" name="R1">
+      <node ref="J1" pin="6" />
+      <node ref="J2" pin="23" />
+    </net>
+    <net code="7" name="R2">
+      <node ref="J1" pin="7" />
+      <node ref="J2" pin="24" />
+    </net>
+    <net code="8" name="R3">
+      <node ref="J1" pin="8" />
+      <node ref="J2" pin="25" />
+    </net>
+    <net code="9" name="S13">
+      <node ref="J1" pin="9" />
+      <node ref="J2" pin="18" />
+    </net>
+    <net code="10" name="S12">
+      <node ref="J1" pin="10" />
+      <node ref="J2" pin="17" />
+    </net>
+    <net code="11" name="S11">
+      <node ref="J1" pin="11" />
+      <node ref="J2" pin="16" />
+    </net>
+    <net code="12" name="S10">
+      <node ref="J1" pin="12" />
+      <node ref="J2" pin="15" />
+    </net>
+    <net code="13" name="S9">
+      <node ref="J1" pin="13" />
+      <node ref="J2" pin="14" />
+    </net>
+    <net code="14" name="S8">
+      <node ref="J1" pin="14" />
+      <node ref="J2" pin="13" />
+    </net>
+    <net code="15" name="S7">
+      <node ref="J1" pin="15" />
+      <node ref="J2" pin="11" />
+    </net>
+    <net code="16" name="S6">
+      <node ref="J1" pin="16" />
+      <node ref="J2" pin="10" />
+    </net>
+    <net code="17" name="S5">
+      <node ref="J1" pin="17" />
+      <node ref="J2" pin="9" />
+    </net>
+    <net code="18" name="S0">
+      <node ref="J1" pin="18" />
+      <node ref="J2" pin="4" />
+    </net>
+    <net code="19" name="S1">
+      <node ref="J1" pin="19" />
+      <node ref="J2" pin="5" />
+    </net>
+    <net code="20" name="S2">
+      <node ref="J1" pin="20" />
+      <node ref="J2" pin="6" />
+    </net>
+    <net code="21" name="S3">
+      <node ref="J1" pin="21" />
+      <node ref="J2" pin="7" />
+    </net>
+    <net code="22" name="S4">
+      <node ref="J1" pin="22" />
+      <node ref="J2" pin="8" />
+    </net>
+    <net code="23" name="ID_SDA">
+      <node ref="U1" pin="5" />
+      <node ref="J2" pin="39" />
+    </net>
+    <net code="24" name="ID_SCL">
+      <node ref="U1" pin="6" />
+      <node ref="J2" pin="40" />
+    </net>
+    <net code="25" name="EEPROM_WP">
+      <node ref="U1" pin="7" />
+    </net>
+    <net code="26" name="+3V3">
+      <node ref="U1" pin="8" />
+      <node ref="J2" pin="2" />
+    </net>
+  </nets>
+</export>
