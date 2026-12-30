@@ -7,11 +7,11 @@ import dataclasses
 
 from . import devices
 from .card import make_card
-from .settings import MACHINE_NAMES, STATUS_BAR_NAMES, Settings, problems
+from .settings import MACHINE_NAMES, PI_CLOCK_NAMES, STATUS_BAR_NAMES, Settings, problems
 
 # Pages the user fills in, in order. The summary, the working page and the
 # done page follow them.
-SETUP = ("machine", "remote", "control", "parts", "network", "contents", "card")
+SETUP = ("machine", "remote", "control", "pi_clock", "parts", "network", "contents", "card")
 SUMMARY = "summary"
 WORKING = "working"
 DONE = "done"
@@ -21,6 +21,7 @@ TITLES = {
     "machine": "Machine",
     "remote": "Remote display",
     "control": "Control port",
+    "pi_clock": "Pi clock",
     "parts": "Optional parts",
     "network": "Network",
     "contents": "ROMs and discs",
@@ -35,6 +36,7 @@ OWNS = {
     "machine": ("machine", "fan"),
     "remote": ("password", "hostname"),
     "control": ("control_password", "control_evict"),
+    "pi_clock": ("pi_clock",),
     "parts": (),
     "network": ("wifi", "ntp_server", "timezone"),
     "contents": ("rom_tree", "mmb", "boot_disc", "built"),
@@ -85,6 +87,10 @@ def summary(s: Settings, disk: devices.Disk | None) -> list[tuple[str, str]]:
     rows.append(("Status bar", STATUS_BAR_NAMES.get(s.status_bar, s.status_bar)))
     if s.fan_pin.strip():
         rows.append(("Cooling fan", f"GPIO {s.fan_pin.strip()}"))
+    if s.pi_clock != "standard":
+        name = PI_CLOCK_NAMES.get(s.pi_clock, s.pi_clock)
+        rows.append(("Pi clock", name + (", risk accepted"
+                                         if s.pi_clock_risk else "")))
     if s.remote:
         rows.append(("Remote display",
                      f"on, host {s.hostname or 'acorn'}, "

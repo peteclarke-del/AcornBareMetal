@@ -72,6 +72,32 @@ class RemoteTests(Base):
                          ("pw", "beeb"))
 
 
+class PiClockTests(Base):
+    def test_warning_and_box_show_only_for_a_raised_step(self) -> None:
+        page = steps.PiClockPage(self.settings, self.changed)
+        self.assertFalse(page.warning_group.get_visible())
+        page.step_row.set_selected(2)
+        self.assertEqual(self.settings.pi_clock, "medium")
+        self.assertTrue(page.warning_group.get_visible())
+        self.assertIn("own responsibility", page.warning_label.get_label())
+        self.assertFalse(self.settings.pi_clock_risk)
+
+    def test_ticking_the_box_accepts_the_risk(self) -> None:
+        page = steps.PiClockPage(self.settings, self.changed)
+        page.step_row.set_selected(1)
+        page.risk_row.set_active(True)
+        self.assertTrue(self.settings.pi_clock_risk)
+
+    def test_standard_clears_the_acceptance(self) -> None:
+        page = steps.PiClockPage(self.settings, self.changed)
+        page.step_row.set_selected(3)
+        page.risk_row.set_active(True)
+        page.step_row.set_selected(0)
+        self.assertEqual(self.settings.pi_clock, "standard")
+        self.assertFalse(self.settings.pi_clock_risk)
+        self.assertFalse(page.risk_row.get_active())
+
+
 class ControlTests(Base):
     def test_rows_show_only_when_on(self) -> None:
         page = steps.ControlPage(self.settings, self.changed)

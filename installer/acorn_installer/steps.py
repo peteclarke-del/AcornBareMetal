@@ -20,8 +20,10 @@ from gi.repository import Adw, Gtk  # noqa: E402
 from . import parts  # noqa: E402
 from .devices import Disk, offered, refused  # noqa: E402
 from .parts import PartRow  # noqa: E402
+from .card import make_card  # noqa: E402
 from .settings import (CONTROL_EVICT_DEFAULT, CONTROL_EVICT_RANGE, MACHINE_NAMES,
-                       STATUS_BAR_NAMES, Settings)  # noqa: E402
+                       PI_CLOCK_NAMES, STATUS_BAR_NAMES, Settings,
+                       pi_clock_text)  # noqa: E402
 
 NO_MACHINE = (
     "No machine has its ROMs. Put the ROM files in the roms folder of the "
@@ -261,6 +263,63 @@ class ControlPage(StepPage):
         on = self.settings.control
         for row in (self.password_row, self.firmware_row, self.evict_row):
             row.set_visible(on)
+
+
+class PiClockPage(StepPage):
+    title_text = "Pi clock"
+    intro = ("Run the Pi itself faster than its rating. This is the board's "
+             "own clock, not the emulated machine's CPU overclock. Standard "
+             "changes nothing.")
+
+    def build(self) -> None:
+        group = Adw.PreferencesGroup()
+        self.step_row = Adw.ComboRow(
+            title="Pi clock",
+            model=Gtk.StringList.new(list(PI_CLOCK_NAMES.values())))
+        self.step_row.connect("notify::selected", self.changed)
+        group.add(self.step_row)
+        self.needs_row = Adw.ActionRow(title="Needs")
+        group.add(self.needs_row)
+        self.add(group)
+        self.warning_group = Adw.PreferencesGroup()
+        self.warning_label = Gtk.Label(
+            label="\n\n".join(" ".join(p.split()) for p in
+                             make_card.PI_CLOCK_WARNING.split("\n\n")),
+            wrap=True, xalign=0,
+            css_classes=["error", "title-3"])
+        self.warning_group.add(self.warning_label)
+        self.risk_row = Adw.SwitchRow(
+            title="I accept the risk and the cost of any damage")
+        self.risk_row.connect("notify::active", self.changed)
+        self.warning_group.add(self.risk_row)
+        self.add(self.warning_group)
+
+    def sync_from_settings(self) -> None:
+        was, self._loading = self._loading, True
+        s = self.settings
+        steps = list(PI_CLOCK_NAMES)
+        self.step_row.set_selected(steps.index(s.pi_clock)
+                                   if s.pi_clock in steps else 0)
+        self.risk_row.set_active(s.pi_clock_risk)
+        self._loading = was
+        self.refresh()
+
+    def read_widgets(self) -> None:
+        s = self.settings
+        s.pi_clock = list(PI_CLOCK_NAMES)[self.step_row.get_selected()]
+        s.pi_clock_risk = self.risk_row.get_active()
+        if s.pi_clock == "standard":
+            s.pi_clock_risk = False
+
+    def refresh(self) -> None:
+        step = self.settings.pi_clock
+        self.needs_row.set_subtitle(pi_clock_text(step))
+        raised = step != "standard"
+        self.warning_group.set_visible(raised)
+        if not raised and self.risk_row.get_active():
+            was, self._loading = self._loading, True
+            self.risk_row.set_active(False)
+            self._loading = was
 
 
 class PartsPage(StepPage):

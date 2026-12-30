@@ -72,7 +72,7 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(win.back_button.get_sensitive())
         self.assertTrue(win.next_button.get_sensitive())
         self.assertEqual(win.nav.get_visible_page_tag(), "machine")
-        self.assertIn("Step 1 of 8", win.title.get_subtitle())
+        self.assertIn("Step 1 of 9", win.title.get_subtitle())
 
     def test_one_topic_per_page(self) -> None:
         win = self.make()
@@ -112,7 +112,7 @@ class WindowTests(unittest.TestCase):
     def test_card_page_needs_a_card_unless_saving_an_image(self) -> None:
         self.disks = [SYSTEM]
         win = self.make()
-        for _ in range(6):
+        for _ in range(7):
             win.next()
         self.assertEqual(win.step, "card")
         self.assertFalse(win.next_button.get_sensitive())
@@ -158,7 +158,7 @@ class WindowTests(unittest.TestCase):
 
     def test_image_mode_has_no_erase_confirmation(self) -> None:
         win = self.make()
-        for _ in range(6):
+        for _ in range(7):
             win.next()
         win.pages["card"].image_switch.set_active(True)
         win.next()

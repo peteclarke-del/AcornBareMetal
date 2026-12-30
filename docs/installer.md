@@ -13,6 +13,7 @@ Start it with `installer/acorn-pi-installer` or `make installer`;
 | Machine | The machine that starts at boot, only those with their boot ROM; the status bar (On, Off, Only on activity), passed as `--status-bar` only when it is not On; and the cooling fan's GPIO pin, blank for none (`--fan-pin`) |
 | Remote display | VNC on or off, then the password (1 to 8 characters) and the host name (letters, digits and hyphens, up to 31) |
 | Control port | Off, or the control password (8 to 32 characters), whether firmware commands are allowed (`--control-firmware`) and the eviction time in seconds, 5 to 3600 (`--control-evict-seconds`, passed only when not 30) |
+| Pi clock | Standard, or a raised step (mild, medium, high) for the board's own clock, with the warning in full and a box to tick before Next is enabled (`--pi-clock`, `--pi-clock-risk-accepted`); see the user guide |
 | Optional parts | Which optional parts to add (the MasterSD ROM), each with its licence and source; see below |
 | Network | Ethernet or Wi-Fi, then network name, passphrase and country (Wi-Fi only with the remote display on); and the clock: whether to set it from the network, the time server and the time zone (minutes from UTC, or `uk`) |
 | ROMs and discs | The ROM folder, the MMB file, an optional boot disc (`--boot-disc`) and whether to reuse built kernels |

@@ -30,6 +30,20 @@ class FlowTests(unittest.TestCase):
         self.assertNotEqual(f.problem(flow.SUMMARY), "")
         self.assertEqual(f.first_invalid(), "remote")
 
+    def test_raised_pi_clock_stops_only_its_page_until_ticked(self) -> None:
+        f = make(pi_clock="high")
+        self.assertNotEqual(f.problem("pi_clock"), "")
+        self.assertEqual(f.problem("machine"), "")
+        self.assertEqual(f.first_invalid(), "pi_clock")
+        self.assertEqual(make(pi_clock="high",
+                              pi_clock_risk=True).problem("pi_clock"), "")
+
+    def test_summary_names_a_raised_pi_clock(self) -> None:
+        rows = dict(flow.summary(Settings(pi_clock="mild",
+                                          pi_clock_risk=True), None))
+        self.assertIn("Mild", rows["Pi clock"])
+        self.assertNotIn("Pi clock", dict(flow.summary(Settings(), None)))
+
     def test_machine_must_have_its_roms(self) -> None:
         f = make(machine="electron")
         self.assertNotEqual(f.problem("machine"), "")
@@ -49,8 +63,8 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(make(device="", to_image=True).problem("card"), "")
 
     def test_positions(self) -> None:
-        self.assertEqual(flow.Flow.position("machine"), "Step 1 of 8")
-        self.assertEqual(flow.Flow.position(flow.SUMMARY), "Step 8 of 8")
+        self.assertEqual(flow.Flow.position("machine"), "Step 1 of 9")
+        self.assertEqual(flow.Flow.position(flow.SUMMARY), "Step 9 of 9")
         self.assertEqual(flow.Flow.position(flow.WORKING), "")
 
     def test_summary_hides_secrets_and_names_the_disk(self) -> None:

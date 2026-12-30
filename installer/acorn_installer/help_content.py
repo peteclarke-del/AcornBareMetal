@@ -99,6 +99,30 @@ HELP_TOPICS = (
         ),
     ),
     HelpTopic(
+        "pi_clock",
+        "Pi clock",
+        "Run the Pi faster than its rating, at your own risk.",
+        "installer-network.png",
+        (
+            HelpSection("Warning", (
+                "Raising the Pi clock runs the board beyond its rated speed. "
+                "It can cause crashes, corrupt the card, shorten the life of "
+                "the board or damage it. It needs adequate cooling and a good "
+                "power supply. Any damage or loss is your own responsibility; "
+                "this project accepts none.",
+            )),
+            HelpSection("Steps", (
+                "Standard changes nothing. Mild, medium and high write a "
+                "higher clock for each board the card carries; each board has "
+                "its own values, listed in the user guide. This is the "
+                "board's own clock, not the emulated CPU overclock. Next is "
+                "available for a raised step only once the box is ticked. "
+                "To undo it, delete the Pi clock lines from config.txt on "
+                "the card.",
+            )),
+        ),
+    ),
+    HelpTopic(
         "parts",
         "Optional parts",
         "Things that cannot be shipped with the emulator.",
