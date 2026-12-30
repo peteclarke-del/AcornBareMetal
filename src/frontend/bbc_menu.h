@@ -190,6 +190,11 @@ typedef struct
     /* Settings set from outside the menu, waiting for Apply: kept when the
      * menu reopens. */
     int staged;
+    /* The fan pin and case chosen for the next start: kept when the menu
+     * reopens, so a later Save still writes them. */
+    int later;
+    int later_fan_pin;
+    bbc_case_settings_t later_case;
     /* The ROM the Plus 1 and Plus 3 switches last fitted, so switching off
      * takes out that one and no other. */
     char fitted[2][BBC_CONFIG_PATH_MAX];

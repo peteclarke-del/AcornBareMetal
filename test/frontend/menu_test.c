@@ -751,6 +751,11 @@ static void test_case_row(void)
     CHECK(menu.running.case_.preset == BBC_CASE_NONE);
     CHECK(has_row("Case", "retroflag (next start)"));
     CHECK(bbc_menu_config(&menu)->case_.power.pin == 3);
+    /* The choice is still there when the menu is opened again. */
+    bbc_menu_open(&menu, &menu.running);
+    CHECK(bbc_menu_config(&menu)->case_.preset == BBC_CASE_RETROFLAG);
+    choose("Display and remote");
+    CHECK(go("Case") && has_row("Case", "retroflag (next start)"));
     /* Round the list back to none. */
     for (int i = 1; i < BBC_CASE_PRESETS; i++) {
         CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_FAN);

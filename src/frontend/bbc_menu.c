@@ -716,10 +716,19 @@ void bbc_menu_set_reader(bbc_menu_t *menu, bbc_menu_read_fn read,
     menu->read_context = context;
 }
 
+/* Remember the pins chosen for the next start. */
+static void keep_for_later(bbc_menu_t *menu)
+{
+    menu->later = 1;
+    menu->later_fan_pin = menu->edit.fan.pin;
+    menu->later_case = menu->edit.case_;
+}
+
 void bbc_menu_replace_edit(bbc_menu_t *menu, const bbc_config_t *config)
 {
     menu->edit = *config;
     menu->staged = 0;
+    menu->later = 0;
     bbc_menu_set_status(menu, "Saved settings loaded. Apply to use them.");
 }
 
@@ -819,6 +828,11 @@ void bbc_menu_open(bbc_menu_t *menu, const bbc_config_t *running)
     menu->keep = 0;
     menu->running = *running;
     menu->edit = menu->staged ? waiting : *running;
+    if (menu->later && !menu->staged)
+    {
+        menu->edit.fan.pin = menu->later_fan_pin;
+        menu->edit.case_ = menu->later_case;
+    }
     if (keep && !menu->staged)
     {
         /* What was kept for later: the changes that need a reset. */
@@ -2159,6 +2173,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
     case I_DISCARD:
         menu->edit = menu->running;
         menu->staged = 0;
+        menu->later = 0;
         return BBC_MENU_RESUME;
     case I_MACHINE:
         menu->edit.machine = machine_order(r->arg);
@@ -2350,6 +2365,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         {
             bbc_config_net_t net = menu->edit.net;
 
+            menu->later = 0;
             bbc_config_defaults(&menu->edit);
             menu->edit.net = net;
             menu->staged = 0;
@@ -2457,6 +2473,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         }
         menu->edit.fan.pin = next < count ? bbc_fan_menu_pin(next, pi5)
                                           : BBC_FAN_NO_PIN;
+        keep_for_later(menu);
         return BBC_MENU_FAN;
     }
     case I_CASE:
@@ -2466,6 +2483,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             (bbc_case_preset_t)((menu->edit.case_.preset + 1) % BBC_CASE_PRESETS);
 
         bbc_config_case_select(&menu->edit, next);
+        keep_for_later(menu);
         return BBC_MENU_FAN;
     }
     case I_FAN_ON:
