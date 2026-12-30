@@ -20,6 +20,32 @@ extern "C" {
  * board, else a reason in plain words. */
 const char *bbc_pins_refusal(int pin, int pi5);
 
+/* The same, for a case pin: the I2C pins 2 and 3 are allowed, as the
+ * RetroFlag boards wire their buttons there. The header pins are not driven
+ * on a Pi 5. */
+const char *bbc_pins_case_refusal(int pin, int pi5);
+
+/* Who holds each header pin. A claim names its user so that a clash can say
+ * both. */
+typedef struct
+{
+    const char *owner[BBC_PINS_HEADER_MAX + 1];
+} bbc_pins_plan_t;
+
+void bbc_pins_plan_init(bbc_pins_plan_t *plan);
+
+/* Record a claim. Returns NULL when the pin was free, else the name of the
+ * user that already holds it (the claim is not recorded). Pins outside the
+ * header are not tracked. */
+const char *bbc_pins_claim(bbc_pins_plan_t *plan, int pin, const char *user);
+
+/* The last GPIO a DPI video mode takes (it takes 0 up to that one), or -1
+ * for no DPI. `format` is the Circle DPI format, 2 to 7. */
+int bbc_pins_dpi_last(int format);
+
+/* Claim the pins of a DPI video mode for the user "DPI video". */
+void bbc_pins_claim_dpi(bbc_pins_plan_t *plan, int format);
+
 #ifdef __cplusplus
 }
 #endif

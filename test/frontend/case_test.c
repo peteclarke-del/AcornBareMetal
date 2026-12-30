@@ -215,6 +215,60 @@ static void test_led(void)
     CHECK(on == off);
 }
 
+static void test_check(void)
+{
+    bbc_case_settings_t s;
+    bbc_fan_settings_t fan;
+    bbc_case_check_t c;
+
+    bbc_fan_defaults(&fan);
+    bbc_case_defaults(&s);
+    CHECK(bbc_case_check(&s, &fan, 0, 0, &c) == 0 && c.refused == 0);
+
+    /* Every preset is clean on a Pi 3 or Pi 4, except the Pi 5 one. */
+    for (int p = 0; p < BBC_CASE_PRESETS; p++) {
+        bbc_case_preset_fill((bbc_case_preset_t)p, &s);
+        fan.pin = bbc_case_preset_fan_pin((bbc_case_preset_t)p);
+        CHECK(bbc_case_check(&s, &fan, 0, 0, &c) == (p == BBC_CASE_PI5 ? 1 : 0));
+    }
+    fan.pin = BBC_FAN_PI5_PIN;
+    bbc_case_preset_fill(BBC_CASE_PI5, &s);
+    CHECK(bbc_case_check(&s, &fan, 1, 0, &c) == 0);
+    bbc_case_preset_fill(BBC_CASE_RETROFLAG, &s);
+    fan.pin = BBC_FAN_NO_PIN;
+    CHECK(bbc_case_check(&s, &fan, 1, 0, &c) == 4); /* power, reset, hold, LED */
+
+    /* The fan keeps a pin the case also asks for; the case user is refused. */
+    fan.pin = 14;
+    CHECK(bbc_case_check(&s, &fan, 0, 0, &c) == 1);
+    CHECK(c.refused == (1u << BBC_CASE_USER_LED));
+    CHECK(strcmp(c.why[BBC_CASE_USER_LED], "GPIO 14: case LED and fan") == 0);
+
+    /* Two case users on one pin: the later one is refused. */
+    fan.pin = BBC_FAN_NO_PIN;
+    bbc_case_preset_fill(BBC_CASE_CUSTOM, &s);
+    s.power.pin = 5;
+    s.reset.pin = 5;
+    s.hold.pin = 6;
+    CHECK(bbc_case_check(&s, &fan, 0, 0, &c) == 1);
+    CHECK(c.refused == (1u << BBC_CASE_USER_RESET));
+    CHECK(strcmp(c.why[BBC_CASE_USER_RESET], "GPIO 5: case reset button and case power button") == 0);
+
+    /* Pins the table forbids. */
+    s.power.pin = 0;
+    s.reset.pin = 15;
+    s.hold.pin = 9;
+    CHECK(bbc_case_check(&s, &fan, 0, 0, &c) == 3);
+    CHECK(strncmp(c.why[BBC_CASE_USER_POWER], "GPIO 0 (case power button): ", 28) == 0);
+
+    /* DPI video takes pins from the case. */
+    bbc_case_preset_fill(BBC_CASE_GEEKWORM_XC1, &s);
+    fan.pin = 18;
+    CHECK(bbc_case_check(&s, &fan, 0, 0, &c) == 0);
+    CHECK(bbc_case_check(&s, &fan, 0, 5, &c) == 3); /* 4, 17 and 18 are DPI pins */
+    CHECK(strcmp(c.why[BBC_CASE_USER_HOLD], "GPIO 17: case power hold and DPI video") == 0);
+}
+
 int main(void)
 {
     test_names();
@@ -225,6 +279,7 @@ int main(void)
     test_power_latching();
     test_power_momentary();
     test_led();
+    test_check();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

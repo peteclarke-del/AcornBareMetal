@@ -2007,6 +2007,16 @@ fan pin is checked against it (`bbc_fan_pin_refusal` calls
 | 4 to 6, 12, 13, 16 to 27 | Free for a user-assigned pin |
 | 45 | Pi 5 fan header: the only pin a Pi 5 fan may use |
 
+`bbc_pins_case_refusal` is the same rule for a case pin with GPIO 2 and 3
+allowed (the RetroFlag boards wire their buttons there); a Pi 5 takes no case
+pins. `bbc_pins_plan_t` records one user per pin, and `bbc_case_check` claims
+the fan, then the case power, reset, hold, second hold and LED pins in that
+order, after the pins of a DPI video mode (`bbc_pins_claim_dpi`: format 2 takes
+GPIO 0 to 19, 5 takes 0 to 21, 3 0 to 24, 4 and 6 0 to 25, 7 0 to 27). A pin
+the table forbids, or one already claimed, refuses its later user and the
+reason names both: "GPIO 14: case LED and fan". A refused hold pin is not
+half-driven: the platform leaves the case off its power latch.
+
 ### Case
 
 `bbc_case.c` holds the case presets (RetroFlag, GPi, Geekworm X-C1, Argon ONE,

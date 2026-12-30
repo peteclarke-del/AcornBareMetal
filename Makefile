@@ -449,9 +449,9 @@ $(PINS_TEST_BIN): test/frontend/pins_test.c src/frontend/bbc_pins.c src/frontend
 case: $(CASE_TEST_BIN)
 	$(CASE_TEST_BIN)
 
-$(CASE_TEST_BIN): test/frontend/case_test.c src/frontend/bbc_case.c src/frontend/bbc_case.h src/frontend/bbc_fan.c src/frontend/bbc_case.c src/frontend/bbc_pins.c Makefile
+$(CASE_TEST_BIN): test/frontend/case_test.c src/frontend/bbc_case.c src/frontend/bbc_case.h src/frontend/bbc_fan.c src/frontend/bbc_case.c src/frontend/bbc_pins.c src/harness/format.c Makefile
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/case_test.c src/frontend/bbc_case.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) test/frontend/case_test.c src/frontend/bbc_case.c src/frontend/bbc_fan.c src/frontend/bbc_pins.c src/harness/format.c -o $@ $(LDFLAGS)
 
 idle: $(IDLE_TEST_BIN)
 	$(IDLE_TEST_BIN)

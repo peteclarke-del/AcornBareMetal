@@ -1,5 +1,7 @@
 #include "bbc_case.h"
 
+#include "format.h"
+
 #include <ctype.h>
 #include <stddef.h>
 #include <string.h>
@@ -250,4 +252,76 @@ int bbc_case_led(const bbc_case_state_t *st, unsigned now_ms, int card_busy)
         return 0;
     }
     return card_busy ? (now_ms / BBC_CASE_LED_HALF_MS) % 2u == 0u : 1;
+}
+
+static const char *const k_user_names[BBC_CASE_USERS] = {
+    "fan", "case power button", "case reset button", "case power hold",
+    "case second power hold", "case LED"};
+
+const char *bbc_case_user_name(bbc_case_user_t u)
+{
+    return (unsigned)u < BBC_CASE_USERS ? k_user_names[u] : "case";
+}
+
+/* "GPIO 0 (case LED): the HAT ID pins" or "GPIO 14: case LED and fan". */
+static void refuse(bbc_case_check_t *out, bbc_case_user_t u, int pin,
+                   const char *why, const char *other)
+{
+    out->refused |= 1u << (unsigned)u;
+    if (other != NULL)
+    {
+        (void)bbc_snprintf(out->why[u], BBC_CASE_WHY_MAX, "GPIO %d: %s and %s",
+                           pin, bbc_case_user_name(u), other);
+        return;
+    }
+    (void)bbc_snprintf(out->why[u], BBC_CASE_WHY_MAX, "GPIO %d (%s): %s", pin,
+                       bbc_case_user_name(u), why);
+}
+
+int bbc_case_check(const bbc_case_settings_t *s, const bbc_fan_settings_t *fan,
+                   int pi5, int dpi_format, bbc_case_check_t *out)
+{
+    bbc_pins_plan_t plan;
+    const struct
+    {
+        bbc_case_user_t user;
+        int pin;
+    } list[] = {{BBC_CASE_USER_FAN, fan->pin},
+                {BBC_CASE_USER_POWER, s->power.pin},
+                {BBC_CASE_USER_RESET, s->reset.pin},
+                {BBC_CASE_USER_HOLD, s->hold.pin},
+                {BBC_CASE_USER_HOLD2, s->hold2.pin},
+                {BBC_CASE_USER_LED, s->led.pin}};
+    int count = 0;
+
+    memset(out, 0, sizeof(*out));
+    bbc_pins_plan_init(&plan);
+    bbc_pins_claim_dpi(&plan, dpi_format);
+    for (size_t i = 0; i < sizeof(list) / sizeof(list[0]); i++)
+    {
+        const bbc_case_user_t u = list[i].user;
+        const int pin = list[i].pin;
+        const char *why;
+        const char *other;
+
+        if (pin == BBC_CASE_NO_PIN)
+        {
+            continue;
+        }
+        why = u == BBC_CASE_USER_FAN ? bbc_pins_refusal(pin, pi5)
+                                     : bbc_pins_case_refusal(pin, pi5);
+        if (why != NULL)
+        {
+            refuse(out, u, pin, why, NULL);
+            count++;
+            continue;
+        }
+        other = bbc_pins_claim(&plan, pin, bbc_case_user_name(u));
+        if (other != NULL)
+        {
+            refuse(out, u, pin, NULL, other);
+            count++;
+        }
+    }
+    return count;
 }

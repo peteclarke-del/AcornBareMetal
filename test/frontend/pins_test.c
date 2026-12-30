@@ -2,6 +2,7 @@
 #include "bbc_pins.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -12,6 +13,37 @@ static int failures;
             failures++;                                                   \
         }                                                                 \
     } while (0)
+
+static void test_plan(void)
+{
+    bbc_pins_plan_t plan;
+
+    bbc_pins_plan_init(&plan);
+    CHECK(bbc_pins_claim(&plan, 5, "fan") == NULL);
+    CHECK(strcmp(bbc_pins_claim(&plan, 5, "led"), "fan") == 0);
+    CHECK(bbc_pins_claim(&plan, 6, "led") == NULL);
+    CHECK(bbc_pins_claim(&plan, 45, "fan") == NULL);
+    CHECK(bbc_pins_claim(&plan, 45, "led") == NULL);
+    CHECK(bbc_pins_claim(&plan, -1, "led") == NULL);
+    CHECK(bbc_pins_dpi_last(1) == -1 && bbc_pins_dpi_last(0) == -1);
+    CHECK(bbc_pins_dpi_last(2) == 19 && bbc_pins_dpi_last(5) == 21);
+    CHECK(bbc_pins_dpi_last(7) == 27);
+    bbc_pins_plan_init(&plan);
+    bbc_pins_claim_dpi(&plan, 5);
+    CHECK(strcmp(bbc_pins_claim(&plan, 21, "led"), "DPI video") == 0);
+    CHECK(bbc_pins_claim(&plan, 22, "led") == NULL);
+    bbc_pins_plan_init(&plan);
+    bbc_pins_claim_dpi(&plan, 0);
+    CHECK(bbc_pins_claim(&plan, 0, "led") == NULL);
+}
+
+static void test_case_pins(void)
+{
+    CHECK(bbc_pins_case_refusal(2, 0) == NULL && bbc_pins_case_refusal(3, 0) == NULL);
+    CHECK(bbc_pins_case_refusal(0, 0) != NULL && bbc_pins_case_refusal(15, 0) != NULL);
+    CHECK(bbc_pins_case_refusal(14, 0) == NULL);
+    CHECK(bbc_pins_case_refusal(4, 1) != NULL);
+}
 
 int main(void)
 {
@@ -33,6 +65,8 @@ int main(void)
     CHECK(bbc_pins_refusal(45, 0) != NULL);
     CHECK(bbc_pins_refusal(45, 1) == NULL);
     CHECK(bbc_pins_refusal(4, 1) != NULL);
+    test_plan();
+    test_case_pins();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

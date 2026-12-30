@@ -8,6 +8,7 @@
  * clock of its own. */
 
 #include "bbc_fan.h"
+#include "bbc_pins.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -135,6 +136,37 @@ bbc_case_action_t bbc_case_step(bbc_case_state_t *st,
 /* The LED: on while running, flashing while the card is busy, off once a
  * shutdown has been signalled. */
 int bbc_case_led(const bbc_case_state_t *st, unsigned now_ms, int card_busy);
+
+/* The outputs and inputs the case and fan take, checked as a set. */
+typedef enum
+{
+    BBC_CASE_USER_FAN,
+    BBC_CASE_USER_POWER,
+    BBC_CASE_USER_RESET,
+    BBC_CASE_USER_HOLD,
+    BBC_CASE_USER_HOLD2,
+    BBC_CASE_USER_LED,
+    BBC_CASE_USERS
+} bbc_case_user_t;
+
+#define BBC_CASE_WHY_MAX 96
+
+typedef struct
+{
+    unsigned refused; /* bit n set when user n may not take its pin */
+    char why[BBC_CASE_USERS][BBC_CASE_WHY_MAX];
+} bbc_case_check_t;
+
+/* Check every pin against the pin table and against each other, in the
+ * order fan, power, reset, hold, hold2, LED: a clash leaves the later user
+ * off and names both, as "GPIO 14: case LED and the fan". A refused hold pin
+ * is never half-driven. dpi_format is 0 for no DPI video. Returns the number
+ * of refused users. */
+int bbc_case_check(const bbc_case_settings_t *s, const bbc_fan_settings_t *fan,
+                   int pi5, int dpi_format, bbc_case_check_t *out);
+
+/* Display name of a user: "fan", "case power button", ... */
+const char *bbc_case_user_name(bbc_case_user_t u);
 
 #ifdef __cplusplus
 }
