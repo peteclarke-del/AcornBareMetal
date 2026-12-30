@@ -906,6 +906,7 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
     char name[BBC_SCENARIO_ASSET_NAME_MAX];
     int start = 0;
     int end = 0;
+    int sideways_ram = 0;
     const char *dash;
 
     if (range_len >= sizeof(range))
@@ -938,6 +939,11 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
             acorn_machine_set_slot_ram(machine, slot);
         }
         return 0;
+    }
+    if (strncmp(spec, "ram:", 4) == 0)
+    {
+        sideways_ram = 1;
+        spec += 4;
     }
     if (strlen(spec) >= sizeof(name))
     {
@@ -996,6 +1002,25 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
             (void)bbc_snprintf(detail, detail_cap,
                                "asset size does not fit slot range: %s", name);
             return -1;
+        }
+        if (sideways_ram != 0)
+        {
+            /* The image goes in as the contents of sideways RAM. */
+            for (int i = 0; i < slots; i++)
+            {
+                uint8_t bank[BBC_MACHINE_ROM_SIZE];
+
+                memset(bank, 0xFF, sizeof(bank));
+                memcpy(bank, size == BBC_MACHINE_ROM_SIZE / 2u ? data
+                                 : data + (size_t)i * BBC_MACHINE_ROM_SIZE,
+                       size == BBC_MACHINE_ROM_SIZE / 2u
+                           ? size
+                           : BBC_MACHINE_ROM_SIZE);
+                acorn_machine_set_slot_ram(machine, start + i);
+                acorn_machine_set_slot_nv(machine, start + i, 1);
+                (void)acorn_machine_poke(machine, ACORN_SPACE_ROM, start + i,
+                                         0, bank, sizeof(bank));
+            }
         }
         free(data);
     }
