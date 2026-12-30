@@ -56,6 +56,7 @@ typedef struct card_queue {
     uint32_t put_idx;  /* core 0: next entry to fill */
     uint32_t run_idx;  /* worker: next entry to run */
     uint32_t done_idx; /* core 0: next entry to complete */
+    int closed;        /* no new work is taken */
 } card_queue_t;
 
 /* async 0 runs every write inline.  Returns 0, or -1 on bad arguments. */
@@ -76,6 +77,11 @@ int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t l
  * inline when there is none or the ring is full. Never coalesced. */
 int card_queue_put_job(card_queue_t *q, const char *name, card_job_fn job, void *ctx,
                        card_done_fn done, void *user);
+
+/* Refuse all later writes and jobs: their callbacks get "card closed" and
+ * nothing is queued. Call before the final drain and unmount, so no write
+ * can start after the card has gone. */
+void card_queue_close(card_queue_t *q);
 
 /* Writes of path not yet completed (path NULL: any). */
 int card_queue_busy(const card_queue_t *q, const char *path);

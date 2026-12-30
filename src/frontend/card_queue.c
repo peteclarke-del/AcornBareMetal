@@ -102,6 +102,16 @@ static int settle(card_queue_t *q, const char *path)
     return card_queue_busy(q, path) ? -1 : 0;
 }
 
+void card_queue_close(card_queue_t *q)
+{
+    __atomic_store_n(&q->closed, 1, __ATOMIC_RELEASE);
+}
+
+static int is_closed(const card_queue_t *q)
+{
+    return __atomic_load_n(&q->closed, __ATOMIC_ACQUIRE);
+}
+
 static void refuse(card_done_fn done, void *user)
 {
     if (done) {
@@ -133,6 +143,12 @@ int card_queue_put(card_queue_t *q, const char *path, const void *data, size_t l
 
     if (!q || !path || !*path || strlen(path) >= CARD_PATH_MAX || (len && !data)) {
         return -1;
+    }
+    if (is_closed(q)) {
+        if (done) {
+            done(user, 0, "card closed");
+        }
+        return 0;
     }
     if (!q->async) {
         write_inline(q, path, data, len, mkdir_first, done, user);
@@ -288,6 +304,12 @@ int card_queue_put_job(card_queue_t *q, const char *name, card_job_fn job, void 
 
     if (!q || !name || !*name || strlen(name) >= CARD_PATH_MAX || !job) {
         return -1;
+    }
+    if (is_closed(q)) {
+        if (done) {
+            done(user, 0, "card closed");
+        }
+        return 0;
     }
     if (q->async) {
         card_queue_poll(q);

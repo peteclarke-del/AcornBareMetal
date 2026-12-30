@@ -172,6 +172,24 @@ static void test_inline(void)
     CHECK(card_queue_put(&q, "", "1", 1, 0, NULL, NULL) == -1);
 }
 
+static void test_closed(void)
+{
+    static card_queue_t q;
+    fake_t f = {0};
+    card_io_t io = io_for(&f);
+    result_t a = {0}, b = {0};
+
+    card_queue_init(&q, &io, 1);
+    card_queue_put(&q, "A", "1", 1, 0, done, &a);
+    card_queue_close(&q);
+    CHECK(card_queue_put(&q, "B", "2", 1, 0, done, &b) == 0);
+    CHECK(b.calls == 1 && b.ok == 0 && strcmp(b.why, "card closed") == 0);
+    CHECK(card_queue_put_job(&q, "C", NULL, NULL, done, &b) == -1);
+    CHECK(card_queue_worker(&q) == 1 && card_queue_worker(&q) == 0);
+    CHECK(card_queue_drain(&q, 0) == 0 && a.calls == 1 && a.ok == 1);
+    CHECK(f.n == 1 && strcmp(f.log[0], "A=1") == 0);
+}
+
 static void test_full_and_drain(void)
 {
     static card_queue_t q;
@@ -334,6 +352,7 @@ int main(void)
     test_failure();
     test_mkdir();
     test_inline();
+    test_closed();
     test_full_and_drain();
     test_stalled_worker();
     test_job();
