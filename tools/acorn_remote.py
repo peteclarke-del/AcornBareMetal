@@ -30,7 +30,7 @@ print <label+N> after addresses.
   type TEXT                 type a line, then Return
   health                    the 5-second figures and the build id
   log get [N] | log last [clear]
-  screen shot [frame|display] [ppm|png] [FILE] | screen burst N [ppm|png] PREFIX
+  screen shot [frame|display] [ppm|png] [FILE] | screen burst N [frame|display] [ppm|png] PREFIX
   | screen text
   wait text STRING MS | wait pc ADDR MS | wait fields N [MS] | wait idle [MS]
   menu state | menu open | menu close | menu key NAME...
@@ -232,16 +232,19 @@ def run_screen(ctl: acorn_ctl.Client, args: list[str]) -> None:
         sys.stdout.write(ctl.screen_text() + "\n")
         return
     if args[:1] == ["burst"]:
-        if len(args) not in (3, 4) or not args[1].isdigit():
-            raise acorn_ctl.CtlError(2, "screen burst N [ppm|png] PREFIX")
-        fmt = args[2] if len(args) == 4 else "ppm"
-        for i, (field, image) in enumerate(ctl.screen_burst(int(args[1]), fmt)):
+        words = args[2:-1]
+        if len(args) < 3 or not args[1].isdigit() or \
+                any(w not in ("frame", "display", "ppm", "png") for w in words):
+            raise acorn_ctl.CtlError(2, "screen burst N [frame|display] [ppm|png] PREFIX")
+        fmt = "png" if "png" in words else "ppm"
+        which = "display" if "display" in words else "frame"
+        for i, (field, image) in enumerate(ctl.screen_burst(int(args[1]), fmt, which)):
             name = f"{args[-1]}{i:02}.{fmt}"
             pathlib.Path(name).write_bytes(image)
             print(f"{name} field={field}")
         return
     if args[:1] != ["shot"]:
-        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|burst N [ppm|png] PREFIX|text")
+        raise acorn_ctl.CtlError(2, "screen shot [frame|display] [ppm|png] [FILE]|burst N [frame|display] [ppm|png] PREFIX|text")
     words = [a for a in args[1:] if a in ("frame", "display", "ppm", "png")]
     files = [a for a in args[1:] if a not in words]
     which = next((w for w in words if w in ("frame", "display")), "frame")

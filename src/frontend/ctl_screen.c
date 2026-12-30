@@ -4,112 +4,155 @@
 #include "ctl_proto.h"
 #include "format.h"
 
-/* Screen capture: `screen shot [frame|display] [ppm|png]`. The reply is
- * `data N w=W h=H fmt=F` and the image follows a slice per pump, so the
- * output buffer never holds more than a few KB and the machine is never
- * waited for. One capture is held at a time. */
+/* Screen capture: `screen shot [frame|display] [ppm|png]` and
+ * `screen burst N [frame|display] [ppm|png]`. A burst takes its N copies at N
+ * consecutive fields first and only then streams them, so the fields in the
+ * images are the fields the machine ran. The reply is `data N w=W h=H fmt=F`
+ * and the image follows a slice per pump, so the output buffer never holds
+ * more than a few KB and the machine is never waited for. One capture is held
+ * at a time. */
 
 #define SLICE 4096
-#define BURST_MAX 16
+#define BURST_MAX CTL_SCREEN_SLOTS
 
 static ctl_img_t s_img;
 static const ctl_proto_t *s_owner;
 static const ctl_screen_ops_t *s_ops;
 static void *s_user;
-static int s_active; /* a copy is held */
-static unsigned s_burst_left; /* images still to take after the one in hand */
-static unsigned s_burst_last; /* field of the last image taken */
-static ctl_img_fmt_t s_burst_fmt;
+static ctl_screen_t s_which;
+static ctl_img_fmt_t s_fmt;
+static int s_burst;               /* headers name the field */
+static unsigned s_total;          /* copies asked for */
+static unsigned s_taken;          /* copies held or already sent */
+static unsigned s_next;           /* first copy not yet released */
+static int s_active;              /* the copy at s_next is streaming */
+static unsigned s_width[BURST_MAX];
+static unsigned s_height[BURST_MAX];
+static unsigned s_stamp[BURST_MAX];
 
 static void source_row(void *ctx, unsigned y, uint8_t *rgb)
 {
     (void)ctx;
-    s_ops->row(s_user, y, rgb);
+    s_ops->row(s_user, s_next, y, rgb);
 }
 
 static void release(void)
 {
-    if (s_owner != NULL && s_active)
+    if (s_owner != NULL)
     {
-        s_ops->end(s_user);
+        for (unsigned i = s_next; i < s_taken; i++)
+        {
+            s_ops->end(s_user, i);
+        }
     }
     s_active = 0;
     s_owner = NULL;
-    s_burst_left = 0;
+    s_total = s_taken = s_next = 0;
 }
 
-/* Takes a copy and replies with its header. A burst header also names the
- * field the copy was taken at. */
-static int take(ctl_proto_t *p, ctl_screen_t which, ctl_img_fmt_t fmt,
-                int burst)
+static int capture(ctl_proto_t *p, unsigned slot)
 {
-    unsigned w;
-    unsigned h;
+    int err = s_ops->begin(s_user, s_which, slot, &s_width[slot],
+                           &s_height[slot]);
+
+    s_stamp[slot] = s_ops->field != NULL ? s_ops->field(s_user) : 0;
+    (void)p;
+    return err;
+}
+
+/* Header of the copy at s_next, and the start of its image. */
+static int stream_start(ctl_proto_t *p)
+{
+    unsigned i = s_next;
+
+    if (ctl_img_start(&s_img, s_fmt, s_width[i], s_height[i], source_row,
+                      NULL) != 0)
+    {
+        release();
+        p->xfer.kind = CTL_XFER_NONE;
+        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
+    }
+    s_active = 1;
+    if (s_burst)
+    {
+        return ctl_reply(p, "data %zu w=%u h=%u fmt=%s field=%u",
+                         ctl_img_size(&s_img), s_width[i], s_height[i],
+                         ctl_img_name(s_fmt), s_stamp[i]);
+    }
+    return ctl_reply(p, "data %zu w=%u h=%u fmt=%s", ctl_img_size(&s_img),
+                     s_width[i], s_height[i], ctl_img_name(s_fmt));
+}
+
+/* Takes the first copy at once, so a refusal is the reply. A burst goes on
+ * taking one copy per field from the pump and replies when it has them all. */
+static int start(ctl_proto_t *p, ctl_screen_t which, ctl_img_fmt_t fmt,
+                 unsigned count, int burst)
+{
     int err;
 
     if (p->ops->screen == NULL || p->ops->screen->begin == NULL)
     {
         return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
     }
-    if (s_owner != NULL && !burst)
-    {
-        return ctl_reply_err(p, CTL_E_BUSY, NULL);
-    }
-    err = p->ops->screen->begin(p->user, which, &w, &h);
-    if (err != 0)
-    {
-        return ctl_reply_err(p, err, NULL);
-    }
-    s_ops = p->ops->screen;
-    s_user = p->user;
-    if (ctl_img_start(&s_img, fmt, w, h, source_row, NULL) != 0)
-    {
-        s_ops->end(s_user);
-        return ctl_reply_err(p, CTL_E_UNSUPPORTED, NULL);
-    }
-    s_owner = p;
-    s_active = 1;
-    memset(&p->xfer, 0, sizeof p->xfer);
-    p->xfer.kind = CTL_XFER_SHOT;
-    if (burst)
-    {
-        s_burst_last = s_ops->field != NULL ? s_ops->field(s_user) : 0;
-        return ctl_reply(p, "data %zu w=%u h=%u fmt=%s field=%u",
-                         ctl_img_size(&s_img), w, h, ctl_img_name(fmt),
-                         s_burst_last);
-    }
-    return ctl_reply(p, "data %zu w=%u h=%u fmt=%s", ctl_img_size(&s_img), w, h,
-                     ctl_img_name(fmt));
-}
-
-/* screen burst N [ppm|png]: N frame copies, each from a later field. */
-static int cmd_burst(ctl_proto_t *p, int argc, char **argv)
-{
-    ctl_img_fmt_t fmt = CTL_IMG_PPM;
-    uint32_t n = 0;
-    int err;
-
-    if (argc < 3 || ctl_parse_dec(argv[2], &n) != 0 || n < 1 || n > BURST_MAX ||
-        argc > 4 ||
-        (argc == 4 && !ctl_streq(argv[3], "ppm") && !ctl_streq(argv[3], "png")))
-    {
-        return ctl_reply_err(p, CTL_E_ARG, "screen burst N(1-16) [ppm|png]");
-    }
-    if (argc == 4)
-    {
-        fmt = argv[3][1] == 'p' ? CTL_IMG_PPM : CTL_IMG_PNG;
-    }
     if (s_owner != NULL)
     {
         return ctl_reply_err(p, CTL_E_BUSY, NULL);
     }
-    err = take(p, CTL_SCREEN_FRAME, fmt, 1);
-    if (s_active)
+    s_ops = p->ops->screen;
+    s_user = p->user;
+    s_which = which;
+    s_fmt = fmt;
+    s_burst = burst;
+    s_total = count;
+    s_taken = s_next = 0;
+    err = capture(p, 0);
+    if (err != 0)
     {
-        s_burst_left = n - 1u;
-        s_burst_fmt = fmt;
+        s_total = 0;
+        return ctl_reply_err(p, err, NULL);
     }
-    return err;
+    s_taken = 1;
+    s_owner = p;
+    memset(&p->xfer, 0, sizeof p->xfer);
+    p->xfer.kind = CTL_XFER_SHOT;
+    return count == 1 ? stream_start(p) : 0;
+}
+
+/* The format and source words of a shot or burst, in any order. */
+static int parse_options(int argc, char **argv, int first, ctl_screen_t *which,
+                         ctl_img_fmt_t *fmt)
+{
+    for (int i = first; i < argc; i++)
+    {
+        if (ctl_streq(argv[i], "frame") || ctl_streq(argv[i], "display"))
+        {
+            *which = argv[i][0] == 'f' ? CTL_SCREEN_FRAME : CTL_SCREEN_DISPLAY;
+        }
+        else if (ctl_streq(argv[i], "ppm") || ctl_streq(argv[i], "png"))
+        {
+            *fmt = argv[i][1] == 'p' ? CTL_IMG_PPM : CTL_IMG_PNG;
+        }
+        else
+        {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int cmd_burst(ctl_proto_t *p, int argc, char **argv)
+{
+    ctl_screen_t which = CTL_SCREEN_FRAME;
+    ctl_img_fmt_t fmt = CTL_IMG_PPM;
+    uint32_t n = 0;
+
+    if (argc < 3 || ctl_parse_dec(argv[2], &n) != 0 || n < 1 || n > BURST_MAX ||
+        parse_options(argc, argv, 3, &which, &fmt) != 0)
+    {
+        return ctl_reply_err(p, CTL_E_ARG,
+                             "screen burst N(1-16) [frame|display] [ppm|png]");
+    }
+    return start(p, which, fmt, n, 1);
 }
 
 static int cmd_shot(ctl_proto_t *p, int argc, char **argv)
@@ -117,23 +160,12 @@ static int cmd_shot(ctl_proto_t *p, int argc, char **argv)
     ctl_screen_t which = CTL_SCREEN_FRAME;
     ctl_img_fmt_t fmt = CTL_IMG_PPM;
 
-    for (int i = 2; i < argc; i++)
+    if (parse_options(argc, argv, 2, &which, &fmt) != 0)
     {
-        if (ctl_streq(argv[i], "frame") || ctl_streq(argv[i], "display"))
-        {
-            which = argv[i][0] == 'f' ? CTL_SCREEN_FRAME : CTL_SCREEN_DISPLAY;
-        }
-        else if (ctl_streq(argv[i], "ppm") || ctl_streq(argv[i], "png"))
-        {
-            fmt = argv[i][1] == 'p' ? CTL_IMG_PPM : CTL_IMG_PNG;
-        }
-        else
-        {
-            return ctl_reply_err(p, CTL_E_ARG,
-                                 "screen shot [frame|display] [ppm|png]");
-        }
+        return ctl_reply_err(p, CTL_E_ARG,
+                             "screen shot [frame|display] [ppm|png]");
     }
-    return take(p, which, fmt, 0);
+    return start(p, which, fmt, 1, 0);
 }
 
 /* A screen of text: 80 columns by 32 rows at most. */
@@ -324,24 +356,32 @@ void ctl_screen_pump(ctl_proto_t *p)
     {
         return;
     }
+    if (s_taken < s_total)
+    {
+        /* One copy per field: wait out the field the last one came from. */
+        if (s_ops->field != NULL && s_ops->field(s_user) == s_stamp[s_taken - 1])
+        {
+            return;
+        }
+        int err = capture(p, s_taken);
+
+        if (err != 0)
+        {
+            release();
+            p->xfer.kind = CTL_XFER_NONE;
+            ctl_reply_err(p, err, NULL);
+            return;
+        }
+        s_taken++;
+        return;
+    }
     if (room < SLICE + 8)
     {
         return;
     }
     if (!s_active)
     {
-        /* Between burst images: the next copy waits for a later field. */
-        if (s_ops->field != NULL && s_ops->field(s_user) == s_burst_last)
-        {
-            return;
-        }
-        s_burst_left--;
-        take(p, CTL_SCREEN_FRAME, s_burst_fmt, 1);
-        if (!s_active)
-        {
-            p->xfer.kind = CTL_XFER_NONE;
-            release();
-        }
+        stream_start(p);
         return;
     }
     n = ctl_img_next(&s_img, buf, SLICE);
@@ -351,9 +391,9 @@ void ctl_screen_pump(ctl_proto_t *p)
         return;
     }
     ctl_out_put(&p->out, "\n", 1);
-    s_ops->end(s_user);
+    s_ops->end(s_user, s_next++);
     s_active = 0;
-    if (s_burst_left == 0)
+    if (s_next == s_total)
     {
         p->xfer.kind = CTL_XFER_NONE;
         release();

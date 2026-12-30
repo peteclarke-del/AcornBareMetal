@@ -9,6 +9,7 @@
 static char shown[200];
 static int text_err;
 static int begun, ended;
+static ctl_screen_t last_which;
 static int begin_err;
 static int menu_open = 1;
 static int menu_err;
@@ -23,10 +24,12 @@ static int s_text(void *u, char *out, size_t cap)
     return text_err;
 }
 
-static int s_begin(void *u, ctl_screen_t which, unsigned *w, unsigned *h)
+static int s_begin(void *u, ctl_screen_t which, unsigned slot, unsigned *w,
+                   unsigned *h)
 {
     (void)u;
-    (void)which;
+    (void)slot;
+    last_which = which;
     if (begin_err != 0)
     {
         return begin_err;
@@ -37,9 +40,10 @@ static int s_begin(void *u, ctl_screen_t which, unsigned *w, unsigned *h)
     return 0;
 }
 
-static void s_row(void *u, unsigned y, uint8_t *rgb)
+static void s_row(void *u, unsigned slot, unsigned y, uint8_t *rgb)
 {
     (void)u;
+    (void)slot;
     for (unsigned x = 0; x < 4; x++)
     {
         rgb[x * 3] = (uint8_t)(y * 100 + 1);
@@ -48,18 +52,20 @@ static void s_row(void *u, unsigned y, uint8_t *rgb)
     }
 }
 
-static void s_end(void *u)
+static void s_end(void *u, unsigned slot)
 {
     (void)u;
+    (void)slot;
     ended++;
 }
 
 static unsigned field_clock;
+static int frozen;
 
 static unsigned s_field(void *u)
 {
     (void)u;
-    return ++field_clock;
+    return frozen ? field_clock : ++field_clock;
 }
 
 static const ctl_screen_ops_t screen = {s_begin, s_row, s_end, s_field};
@@ -148,18 +154,30 @@ static void test_burst(void)
     CHECK(PREFIX(&p, "screen burst x\n", "err 2"));
     CHECK(PREFIX(&p, "screen burst 2 bmp\n", "err 2"));
     begun = ended = 0;
-    CHECK(PREFIX(&p, "screen burst 3 ppm\n", "data 35 w=4 h=2 fmt=ppm field="));
+    CHECK(strcmp(ctl_talk(&p, "screen burst 3 display png x\n"), "err 2 screen burst N(1-16) [frame|display] [ppm|png]\n") == 0);
+    /* The reply waits until every copy is held. */
+    CHECK(strcmp(ctl_talk(&p, "screen burst 3 display ppm\n"), "") == 0);
+    CHECK(last_which == CTL_SCREEN_DISPLAY && begun == 1);
+    /* No copy is taken while the field has not moved on. */
+    frozen = 1;
+    for (int i = 0; i < 5; i++)
+    {
+        ctl_proto_pump(&p);
+    }
+    CHECK(begun == 1);
+    frozen = 0;
     all = ctl_pump_all(&p);
+    CHECK(strncmp(all, "data 35 w=4 h=2 fmt=ppm field=", 30) == 0);
     for (at = all; (at = strstr(at, "field=")) != NULL; at++)
     {
         headers++;
     }
-    CHECK(headers == 2);
+    CHECK(headers == 3);
     CHECK(begun == 3 && ended == 3 && p.xfer.kind == CTL_XFER_NONE);
 
     /* A refusal part way ends the burst and frees the screen. */
     begun = ended = 0;
-    CHECK(PREFIX(&p, "screen burst 4\n", "data "));
+    CHECK(PREFIX(&p, "screen burst 4\n", ""));
     begin_err = CTL_E_BUSY;
     all = ctl_pump_all(&p);
     CHECK(strstr(all, "err 6") != NULL);

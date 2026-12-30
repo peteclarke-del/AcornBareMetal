@@ -177,10 +177,11 @@ class Client:
         """The emulated frame or the composed display as PPM or PNG bytes."""
         return self.payload("screen", "shot", which, fmt)
 
-    def screen_burst(self, count: int, fmt: str = "ppm") -> list[tuple[int, bytes]]:
-        """`count` frame copies, each from a later field: (field, image) pairs."""
+    def screen_burst(self, count: int, fmt: str = "ppm",
+                     which: str = "frame") -> list[tuple[int, bytes]]:
+        """`count` copies from consecutive fields: (field, image) pairs."""
         images = []
-        head = self.command("screen", "burst", str(count), fmt)
+        head = self.command("screen", "burst", str(count), which, fmt)
         for i in range(count):
             if not head.startswith("data "):
                 raise CtlError(0, f"expected data, got {head}")

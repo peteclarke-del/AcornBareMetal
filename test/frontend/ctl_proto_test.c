@@ -492,9 +492,11 @@ static void test_framing(void)
 static int screen_held;
 static int screen_ended;
 
-static int s_begin(void *user, ctl_screen_t which, unsigned *w, unsigned *h)
+static int s_begin(void *user, ctl_screen_t which, unsigned slot, unsigned *w,
+                   unsigned *h)
 {
     (void)user;
+    (void)slot;
     if (which == CTL_SCREEN_DISPLAY)
         return CTL_E_UNSUPPORTED;
     if (screen_held != 0)
@@ -505,9 +507,10 @@ static int s_begin(void *user, ctl_screen_t which, unsigned *w, unsigned *h)
     return 0;
 }
 
-static void s_row(void *user, unsigned y, uint8_t *rgb)
+static void s_row(void *user, unsigned slot, unsigned y, uint8_t *rgb)
 {
     (void)user;
+    (void)slot;
     for (unsigned x = 0; x < 4; x++)
     {
         rgb[3 * x] = (uint8_t)(y * 16 + x);
@@ -516,9 +519,10 @@ static void s_row(void *user, unsigned y, uint8_t *rgb)
     }
 }
 
-static void s_end(void *user)
+static void s_end(void *user, unsigned slot)
 {
     (void)user;
+    (void)slot;
     screen_held = 0;
     screen_ended++;
 }

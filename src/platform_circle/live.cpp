@@ -2862,19 +2862,26 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
     return 0;
 }
 
-/* Screen capture. The frame form holds a copy of the last emulated frame,
- * taken between fields, so the picture never changes under the client. The
- * display form reads the live framebuffer a row at a time: each row is whole
- * (the loop only runs between control task passes) but rows from different
- * fields can mix unless the machine is paused first. */
-static bbc_frame_t *s_shot_frame;
-static CBcmFrameBuffer *s_shot_fb;
-static int s_shot_display;
+/* Screen capture. Copies are taken between fields, so the picture never
+ * changes under the client. The frame form copies the last emulated frame;
+ * the display form copies the live framebuffer, so its rows cannot mix
+ * fields either. A burst holds one copy per slot. */
+struct shot_t {
+    bbc_frame_t *frame;
+    uint8_t *pixels; /* display copy, rows of pitch bytes */
+    unsigned width, height, pitch, depth;
+};
 
-static int shot_begin(void *, ctl_screen_t which, unsigned *width,
-                      unsigned *height)
+static shot_t s_shots[CTL_SCREEN_SLOTS];
+static CBcmFrameBuffer *s_shot_fb;
+
+static int shot_begin(void *, ctl_screen_t which, unsigned slot,
+                      unsigned *width, unsigned *height)
 {
-    if (s_shot_frame != nullptr || s_shot_display) {
+    shot_t *shot = &s_shots[slot];
+
+    if (slot >= CTL_SCREEN_SLOTS || shot->frame != nullptr ||
+        shot->pixels != nullptr) {
         return CTL_E_BUSY;
     }
     if (which == CTL_SCREEN_DISPLAY) {
@@ -2882,9 +2889,21 @@ static int shot_begin(void *, ctl_screen_t which, unsigned *width,
                                      s_shot_fb->GetDepth() != 32u)) {
             return CTL_E_UNSUPPORTED;
         }
-        s_shot_display = 1;
-        *width = s_shot_fb->GetWidth();
-        *height = s_shot_fb->GetHeight();
+        shot->width = s_shot_fb->GetWidth();
+        shot->height = s_shot_fb->GetHeight();
+        shot->pitch = s_shot_fb->GetPitch();
+        shot->depth = s_shot_fb->GetDepth();
+        shot->pixels = static_cast<uint8_t *>(
+            malloc((size_t)shot->pitch * shot->height));
+        if (shot->pixels == nullptr) {
+            return CTL_E_BUSY;
+        }
+        memcpy(shot->pixels,
+               reinterpret_cast<const void *>(
+                   static_cast<uintptr_t>(s_shot_fb->GetBuffer())),
+               (size_t)shot->pitch * shot->height);
+        *width = shot->width;
+        *height = shot->height;
         return 0;
     }
     if (s_machine == nullptr || s_frame.width == 0 || s_frame.height == 0) {
@@ -2895,24 +2914,22 @@ static int shot_begin(void *, ctl_screen_t which, unsigned *width,
     const size_t shot_size = offsetof(bbc_frame_t, pixels) +
                              (size_t)s_frame.width * s_frame.height;
 
-    s_shot_frame = static_cast<bbc_frame_t *>(malloc(shot_size));
-    if (s_shot_frame == nullptr) {
+    shot->frame = static_cast<bbc_frame_t *>(malloc(shot_size));
+    if (shot->frame == nullptr) {
         return CTL_E_BUSY;
     }
-    memcpy(s_shot_frame, &s_frame, shot_size);
-    *width = s_shot_frame->width;
-    *height = ctl_bmp_height(s_shot_frame);
+    memcpy(shot->frame, &s_frame, shot_size);
+    *width = shot->frame->width;
+    *height = ctl_bmp_height(shot->frame);
     return 0;
 }
 
-static void shot_display_row(unsigned y, uint8_t *rgb)
+static void shot_display_row(const shot_t *shot, unsigned y, uint8_t *rgb)
 {
-    const uint8_t *row = reinterpret_cast<const uint8_t *>(
-                             static_cast<uintptr_t>(s_shot_fb->GetBuffer())) +
-                         (size_t)y * s_shot_fb->GetPitch();
-    unsigned width = s_shot_fb->GetWidth();
+    const uint8_t *row = shot->pixels + (size_t)y * shot->pitch;
+    unsigned width = shot->width;
 
-    if (s_shot_fb->GetDepth() == 16u) {
+    if (shot->depth == 16u) {
         const uint16_t *src = reinterpret_cast<const uint16_t *>(row);
 
         for (unsigned x = 0; x < width; x++) {
@@ -2933,20 +2950,25 @@ static void shot_display_row(unsigned y, uint8_t *rgb)
     }
 }
 
-static void shot_row(void *, unsigned y, uint8_t *rgb)
+static void shot_row(void *, unsigned slot, unsigned y, uint8_t *rgb)
 {
-    if (s_shot_display) {
-        shot_display_row(y, rgb);
+    const shot_t *shot = &s_shots[slot];
+
+    if (shot->pixels != nullptr) {
+        shot_display_row(shot, y, rgb);
     } else {
-        ctl_bmp_rgb_row(s_shot_frame, y, rgb);
+        ctl_bmp_rgb_row(shot->frame, y, rgb);
     }
 }
 
-static void shot_end(void *)
+static void shot_end(void *, unsigned slot)
 {
-    free(s_shot_frame);
-    s_shot_frame = nullptr;
-    s_shot_display = 0;
+    shot_t *shot = &s_shots[slot];
+
+    free(shot->frame);
+    free(shot->pixels);
+    shot->frame = nullptr;
+    shot->pixels = nullptr;
 }
 
 static unsigned s_field_serial; /* fields run since the loop began */

@@ -189,9 +189,12 @@ typedef struct ctl_media_ops
     int (*case_input)(void *user, unsigned input, int down, unsigned ms);
 } ctl_media_ops_t;
 
-/* A held copy of the screen for a capture. begin takes the copy and gives
- * its size, or returns a CTL_E_* number (CTL_E_BUSY when one is held); row
- * writes the RGB bytes of row y; end releases it. field tags a burst. */
+/* Held copies of the screen for a capture, up to CTL_SCREEN_SLOTS at once.
+ * begin takes the copy into a slot and gives its size, or returns a CTL_E_*
+ * number (CTL_E_BUSY when the slot is in use or there is no room); row writes
+ * the RGB bytes of row y of a slot; end releases it. field tags a burst. */
+#define CTL_SCREEN_SLOTS 16u
+
 typedef enum
 {
     CTL_SCREEN_FRAME,  /* the emulated picture */
@@ -200,10 +203,10 @@ typedef enum
 
 typedef struct ctl_screen_ops
 {
-    int (*begin)(void *user, ctl_screen_t which, unsigned *width,
-                 unsigned *height);
-    void (*row)(void *user, unsigned y, uint8_t *rgb);
-    void (*end)(void *user);
+    int (*begin)(void *user, ctl_screen_t which, unsigned slot,
+                 unsigned *width, unsigned *height);
+    void (*row)(void *user, unsigned slot, unsigned y, uint8_t *rgb);
+    void (*end)(void *user, unsigned slot);
     unsigned (*field)(void *user); /* fields run so far; NULL if unknown */
 } ctl_screen_ops_t;
 

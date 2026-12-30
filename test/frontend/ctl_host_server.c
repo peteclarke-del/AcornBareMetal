@@ -184,10 +184,14 @@ static const ctl_config_ops_t config_ops = {.get = op_config_get,
 static bbc_frame_t screen_frame;
 static int screen_held;
 
-static int op_screen_begin(void *user, ctl_screen_t which, unsigned *w,
-                           unsigned *h)
+static int op_screen_begin(void *user, ctl_screen_t which, unsigned slot,
+                           unsigned *w, unsigned *h)
 {
     (void)user;
+    if (slot != 0)
+    {
+        return CTL_E_UNSUPPORTED;
+    }
     if (which != CTL_SCREEN_FRAME)
     {
         return CTL_E_UNSUPPORTED;
@@ -203,15 +207,17 @@ static int op_screen_begin(void *user, ctl_screen_t which, unsigned *w,
     return 0;
 }
 
-static void op_screen_row(void *user, unsigned y, uint8_t *rgb)
+static void op_screen_row(void *user, unsigned slot, unsigned y, uint8_t *rgb)
 {
     (void)user;
+    (void)slot;
     ctl_bmp_rgb_row(&screen_frame, y, rgb);
 }
 
-static void op_screen_end(void *user)
+static void op_screen_end(void *user, unsigned slot)
 {
     (void)user;
+    (void)slot;
     screen_held = 0;
 }
 
