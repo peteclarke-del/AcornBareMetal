@@ -1201,11 +1201,16 @@ int acorn_debug_profile_saturated(const acorn_debug_t *d)
 devtrace_t *g_devtrace;
 static devtrace_t s_devtrace;
 
-void devtrace_add(devtrace_t *t, unsigned source, unsigned code, unsigned a,
+__attribute__((noinline)) void devtrace_add(devtrace_t *t, unsigned source, unsigned code, unsigned a,
                   unsigned b)
 {
-    devtrace_entry_t *e = &t->ring[t->count & (t->cap - 1u)];
+    devtrace_entry_t *e;
 
+    if ((t->mask & source) == 0u)
+    {
+        return;
+    }
+    e = &t->ring[t->count & (t->cap - 1u)];
     e->cycle = t->now != NULL ? t->now(t->ctx) : 0u;
     e->source = (uint8_t)source;
     e->code = (uint8_t)code;

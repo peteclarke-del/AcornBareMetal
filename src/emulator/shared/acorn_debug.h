@@ -376,8 +376,8 @@ enum
 /* Event codes, by source. a and b hold what the event names:
  * FDC  CMD (command, first parameter), DONE (result, status),
  *      CHANGE (drive, 1 inserted or 0 ejected)
- * VIA  WRITE (via 0 system or 1 user in the high byte, register, value),
- *      IRQ (line level)
+ * VIA  WRITE (via 0 system or 1 user in the high byte, register, value);
+ *      only the control registers, ACR to IER, as the others are too busy
  * TAPE MOTOR (on), BLOCK (UEF chunk id, length)
  * ACIA CONTROL (value), TX (value), RX (value) */
 enum
@@ -386,7 +386,6 @@ enum
     DEVTRACE_DONE,
     DEVTRACE_CHANGE,
     DEVTRACE_WRITE,
-    DEVTRACE_IRQ,
     DEVTRACE_MOTOR,
     DEVTRACE_BLOCK,
     DEVTRACE_CONTROL,
@@ -414,6 +413,7 @@ typedef struct
 
 extern devtrace_t *g_devtrace;
 
+/* Records the event when its source is armed. */
 void devtrace_add(devtrace_t *t, unsigned source, unsigned code, unsigned a,
                   unsigned b);
 
@@ -422,7 +422,7 @@ void devtrace_add(devtrace_t *t, unsigned source, unsigned code, unsigned a,
     do                                                                     \
     {                                                                      \
         devtrace_t *dt_ = g_devtrace;                                      \
-        if (dt_ != NULL && (dt_->mask & (source)) != 0u)                   \
+        if (__builtin_expect(dt_ != NULL, 0))                              \
         {                                                                  \
             devtrace_add(dt_, (source), (code), (unsigned)(a), (unsigned)(b)); \
         }                                                                  \

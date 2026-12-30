@@ -623,7 +623,6 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int is_user)
 {
-    DEVTRACE(DEVTRACE_VIA, DEVTRACE_WRITE, (is_user << 8) | offset, value);
     switch (offset)
     {
     case 0x0:
@@ -679,6 +678,13 @@ void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         break;
     }
     default:
+        if (offset >= 0xBu && offset <= 0xEu)
+        {
+            /* The control registers; the data and timer writes are too
+             * frequent to be worth a branch. */
+            DEVTRACE(DEVTRACE_VIA, DEVTRACE_WRITE, (is_user << 8) | offset,
+                     value);
+        }
         via6522_write(v, offset, value);
         break;
     }
