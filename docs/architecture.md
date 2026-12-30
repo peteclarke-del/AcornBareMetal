@@ -1771,7 +1771,7 @@ any of these holds:
   resync, counted in the statistics line);
 - it was not presented.
 
-Under the reading a second line gives the clocks, from `bbc_hudclk_format`:
+Above the reading a line gives the clocks, from `bbc_hudclk_format`:
 the emulated 6502 clock (2 MHz times the overclock ratio in force, which is
 the governor's ratio under Max and the guard's step-down when it has acted)
 and the ARM clock from `bbc_circle_cpu_status`, as `2.00 MHz  Pi 1400`, or

@@ -1035,7 +1035,7 @@ added to the name; the real card's battery is unconfirmed.
 - The frame rate counter ("FPS counter" in the menu, `fps = on` in
   `config/acorn.ini`) shows the machine's speed and the frames presented in the
   last second at the top right of the screen, as `SPD 100%  50.0 fps`, on HDMI and on the remote
-  display. A second line gives the emulated CPU clock in force and the Pi's
+  display. The line above it gives the emulated CPU clock in force and the Pi's
   own clock, as `2.00 MHz  Pi 1400`; the emulated clock follows the overclock
   (2x, 4x, a governor's choice under Max) and is the CPU's tick rate, so the
   Electron's rate in RAM-contended modes is lower in effect. The Pi part is

@@ -28,7 +28,7 @@ typedef struct
     /* The last reading, such as "SPD 100%  50.0 fps"; empty until the
      * first second is over. */
     char text[BBC_FPS_TEXT_MAX];
-    /* An optional second line under the reading, set by the caller each
+    /* An optional line above the reading, set by the caller each
      * time a reading closes; empty for a single line. */
     char text2[BBC_FPS_TEXT_MAX];
     int red;

@@ -201,7 +201,7 @@ static void test_two_lines(void)
     seen_n = 0;
     memset(seen, 0, sizeof(seen));
     bbc_fps_draw(&s, &st, &fps, W, 0);
-    CHECK(strcmp(seen, "SPD 100%  50.0 fps2.00 MHz  Pi 1400") == 0);
+    CHECK(strcmp(seen, "2.00 MHz  Pi 1400SPD 100%  50.0 fps") == 0);
     /* A line longer than the first widens the panel. */
     strcpy(fps.text2, "16.00 MHz  Pi 2400 x");
     CHECK(bbc_fps_chars(&fps) == 20);
