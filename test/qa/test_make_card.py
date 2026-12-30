@@ -1230,6 +1230,55 @@ class Image(unittest.TestCase):
         self.assertLess(full.index("[pi3]"), full.index("[pi4]"))
         self.assertLess(full.index("[pi4]"), full.index("[pi5]"))
 
+    def test_pi_clock_golden_files(self):
+        golden = pathlib.Path(__file__).parent / "golden"
+        for step in make_card.PI_CLOCK_STEPS:
+            with self.subTest(step=step):
+                want = (golden / f"config_{step}.txt").read_text()
+                self.assertEqual(
+                    make_card.config_txt(list(make_card.KERNELS), step), want)
+
+    def test_pi_clock_standard_is_unchanged(self):
+        self.assertNotIn("Pi clock", make_card.config_txt(
+            list(make_card.KERNELS), "standard"))
+        self.assertEqual(make_card.config_txt(["pi4"]),
+                         make_card.config_txt(["pi4"], "standard"))
+
+    def test_pi_clock_lines_per_board_and_step(self):
+        for board, sections in make_card.PI_CLOCK_SECTIONS.items():
+            for step in make_card.PI_CLOCK_STEPS[1:]:
+                text = make_card.config_txt([board], step)
+                for section in sections:
+                    want = make_card.pi_clock_lines(section, step)
+                    self.assertTrue(want, (section, step))
+                    body = text.split(f"[{section}]\n")[1].split("\n\n")[0]
+                    for line in want:
+                        self.assertIn(line, body.splitlines())
+
+    def test_pi_clock_clamps_to_highest_step(self):
+        self.assertEqual(make_card.pi_clock_lines("pi3+", "high"),
+                         make_card.pi_clock_lines("pi3+", "medium"))
+        self.assertEqual(make_card.pi_clock_lines("pi5", "high"),
+                         make_card.pi_clock_lines("pi5", "medium"))
+        self.assertEqual(make_card.pi_clock_lines("pi4", "standard"), [])
+
+    def test_pi_clock_never_forces_turbo_or_raises_the_limit(self):
+        for sections in make_card.PI_CLOCK.values():
+            for lines in sections.values():
+                for line in lines:
+                    self.assertNotIn("force_turbo", line)
+                    self.assertNotIn("temp_limit", line)
+                    if line.startswith("over_voltage="):
+                        self.assertLessEqual(int(line.split("=")[1]), 6)
+
+    def test_pi_clock_rejects_an_unknown_step(self):
+        with self.assertRaises(ValueError):
+            make_card.config_txt(["pi4"], "extreme")
+
+    def test_pi400_section_follows_pi4(self):
+        text = make_card.config_txt(["pi4"], "mild")
+        self.assertLess(text.index("[pi4]"), text.index("[pi400]"))
+
     def test_no_config_without_options(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

@@ -156,9 +156,76 @@ kernel=kernel_2712.img
 }
 
 
-def config_txt(boards: list[str]) -> str:
-    return (CONFIG_HEAD + "".join(CONFIG_SECTIONS[b] for b in KERNELS
-                                  if b in boards) + "\n[all]\n")
+# Pi clock: the board's ARM clock, raised in config.txt. Each step lists the
+# lines for one firmware section; a board with no entry for a step uses its
+# highest defined one. No step sets force_turbo or touches the thermal limit.
+# A Pi 400 also matches [pi4], so its section comes after and overrides it.
+PI_CLOCK_STEPS = ("standard", "mild", "medium", "high")
+PI_CLOCK = {
+    "pi3+": {
+        "mild": ["arm_freq=1450", "over_voltage=2"],
+        "medium": ["arm_freq=1500", "over_voltage=4"],
+    },
+    "pi4": {
+        "mild": ["arm_boost=1"],
+        "medium": ["arm_freq=1900", "over_voltage_delta=25000"],
+        "high": ["arm_freq=2000", "over_voltage_delta=50000"],
+    },
+    "pi400": {
+        "mild": ["arm_freq=1900", "over_voltage_delta=25000"],
+        "medium": ["arm_freq=2000", "over_voltage_delta=50000"],
+        "high": ["arm_freq=2100", "over_voltage_delta=75000"],
+    },
+    "pi5": {
+        "mild": ["arm_freq=2600", "over_voltage_delta=30000"],
+        "medium": ["arm_freq=2800", "over_voltage_delta=50000"],
+    },
+}
+PI_CLOCK["pi500"] = PI_CLOCK["pi5"]
+# Firmware sections written for each kernel board.
+PI_CLOCK_SECTIONS = {
+    "pi3": ("pi3+",), "pi4": ("pi4", "pi400"), "pi5": ("pi5", "pi500"),
+}
+
+
+def pi_clock_lines(section: str, step: str) -> list[str]:
+    """Lines for a section at a step, clamped to its highest defined step."""
+    steps = PI_CLOCK.get(section, {})
+    for name in reversed(PI_CLOCK_STEPS[:PI_CLOCK_STEPS.index(step) + 1]):
+        if name in steps:
+            return steps[name]
+    return []
+
+
+def clock_block(section: str, step: str) -> list[str]:
+    lines = pi_clock_lines(section, step)
+    return [f"# Pi clock step: {step}"] + lines if lines else []
+
+
+def with_pi_clock(block: str, board: str, step: str) -> str:
+    """Add the step's lines to the end of each of the board's sections."""
+    if step == "standard":
+        return block
+    chunks = [c.strip("\n") for c in block.split("\n\n") if c.strip()]
+    done = set()
+    for i, chunk in enumerate(chunks):
+        section = chunk.splitlines()[0].strip("[]")
+        if section in PI_CLOCK_SECTIONS[board]:
+            done.add(section)
+            chunks[i] = "\n".join([chunk] + clock_block(section, step))
+    for section in PI_CLOCK_SECTIONS[board]:
+        extra = clock_block(section, step)
+        if section not in done and extra:
+            chunks.append("\n".join([f"[{section}]"] + extra))
+    return "\n" + "\n\n".join(chunks) + "\n"
+
+
+def config_txt(boards: list[str], step: str = "standard") -> str:
+    if step not in PI_CLOCK_STEPS:
+        raise ValueError(f"unknown Pi clock step {step!r}")
+    return (CONFIG_HEAD + "".join(with_pi_clock(CONFIG_SECTIONS[b], b, step)
+                                  for b in KERNELS if b in boards)
+            + "\n[all]\n")
 
 
 # socmaxtemp is the SoC temperature above which Circle drops the ARM to its
