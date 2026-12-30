@@ -89,6 +89,9 @@ the overrun guard now steps it down to 2x within ten seconds.
 | Pi 3B+ | Electron | the same, from an ADFS disc | standard | 5.9 ms | 0 | 0 |
 | Pi 4B | Model B | the same, from disc | standard | 4.5 ms | 0 | 0 |
 | Pi 4B | Electron | the same, from an ADFS disc | standard | 3.2 ms | 0 | 0 |
+| Pi 3B+ | Electron | repeated 8K `*LOAD` from a DFS disc (Plus 3, DFS 2.20) | standard | 11.5 ms | 0 | 0 |
+| Pi 3B+ | Electron | repeated 8K `*LOAD` from an ADFS disc | standard | 18.9 ms, 24.1 ms worst | 0 | 1 in the worst window |
+| Pi 4B | Electron | repeated 8K `*LOAD` from a DFS disc | standard | 5.1 ms | 0 | 0 |
 | Pi 3B+ | Model B | loading from tape (ROM filing system) | standard | 12.1 ms, loop 5 to 9 ms late | 0 | 0 |
 | Pi 3B+ | Electron | loading from tape | standard | 8.3 ms | 0 | 0 |
 | Pi 4B | Model B | loading from tape | standard | 5.6 ms | 0 | 0 |
