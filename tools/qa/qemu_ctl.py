@@ -184,6 +184,11 @@ def observe(ctl: acorn_ctl.Client) -> None:
     expect("a burst of three frames", len(burst) == 3 and
            all(b.startswith(b"P6\n") for _, b in burst), str(stamps))
     expect("a burst steps through fields", stamps == sorted(set(stamps)), str(stamps))
+    head, text = data(ctl, "log get 5")
+    expect("log get answers lines", head.startswith("data ") and
+           0 < len(text.splitlines()) <= 5, head)
+    expect("log last has no record", ctl.ask("log last").startswith("err 7"))
+    expect("hello offers log-crash", "log-crash" in ctl.ask("hello"))
     expect("hello offers screen-burst", "screen-burst" in ctl.ask("hello"))
     expect("health counts changed fields", "changed_fields=" in ctl.ask("health"))
 

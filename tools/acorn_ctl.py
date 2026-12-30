@@ -191,6 +191,14 @@ class Client:
                 head = self.line()
         return images
 
+    def log_get(self, lines: int = 40) -> str:
+        """The last lines of the kernel's log."""
+        return self.payload("log", "get", str(lines)).decode("latin-1")
+
+    def log_last(self, clear: bool = False) -> str:
+        """The crash record on the card; CtlError 7 when there is none."""
+        return self.payload("log", "last", *(["clear"] if clear else [])).decode("latin-1")
+
     def screen_text(self) -> str:
         """The characters on the emulated screen, one line per row."""
         return self.payload("screen", "text").decode("latin-1")
