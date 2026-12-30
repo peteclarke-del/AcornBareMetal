@@ -2740,7 +2740,7 @@ static int media_health(void *, ctl_describe_emit_t emit, void *ctx)
     }
     bbc_snprintf(refresh, sizeof(refresh), "%u.%u", s_refresh_x10 / 10u, s_refresh_x10 % 10u);
     emit(ctx, "display", display);
-    emit(ctx, "refresh_hz", refresh);
+    emit(ctx, "field_hz", refresh);
     emit(ctx, "core_idle", idle);
     emit(ctx, "core_wakes", wakes);
     bbc_history_format(&s_history.temp, text, sizeof(text));
