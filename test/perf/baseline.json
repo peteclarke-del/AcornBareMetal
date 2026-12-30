@@ -46,6 +46,10 @@
     "control-profile": 10642871,
     "control-trace": 10781686,
     "mode7-scroll": 13524173,
-    "amx-idle": 8268612
+    "amx-idle": 8268612,
+    "control-churn": 8062911,
+    "vnc-attached": 11353156,
+    "control-devtrace": 7998805,
+    "electron-control-client": 6945318
   }
 }

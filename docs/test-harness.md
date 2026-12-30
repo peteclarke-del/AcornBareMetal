@@ -327,6 +327,10 @@ warm-up and then 100 fields counted:
 | `disc-load` | a BASIC loop doing `*LOAD` of a 4 KB file from DFS |
 | `control-idle` | Model B at the BASIC prompt with the control port on and no client connected |
 | `control-client` | the same with a client logged in and idle |
+| `control-churn` | the same with a client connecting, logging in, pinging and leaving five times a second |
+| `vnc-attached` | Model B at the BASIC prompt with a VNC viewer attached and receiving the picture |
+| `control-devtrace` | the same idle prompt with a client logged in and `trace dev all on` |
+| `electron-control-client` | an Electron at the BASIC prompt with a client logged in and idle |
 | `control-armed` | the same with a client logged in and a breakpoint and a watchpoint armed, so the checked run loop runs |
 | `control-profile` | the same idle prompt with a client logged in and `profile on`, so the debug loop counts every instruction |
 | `control-trace` | the same with `trace on` |
@@ -396,6 +400,11 @@ real board's.
 The run fails when a scenario's average is more than 2% above the baseline;
 `PERF_MARGIN=5` changes the margin. Two runs of the same scenario agree to
 within about 0.03%, so the margin leaves room for a real regression to show.
+The runs with the control port off (`mode7-idle`, `mode7-scroll`,
+`mode2-graphics`, `master-idle`, `electron-idle`) are held to 0.2% over their
+baseline, as the hooks must cost nothing there. `qemu-menu` and `qemu-vnc`
+run with the port off; `qemu-firstrun` drives the first-run setup through the
+port, so it has no off variant.
 Pairs are also judged against a reference run of the same build, so a stale
 baseline cannot hide a cost, and by an allowance in instructions per field
 rather than a percentage, so the limit does not move when the picture gets
@@ -407,6 +416,10 @@ spread, so those get 6k):
 |---|---|---|---|
 | `control-idle` | `mode7-idle` | 0.2k | 6k |
 | `control-client` | `mode7-idle` | 5k to 11k | 20k |
+| `control-churn` | `mode7-idle` | 70k | 120k |
+| `vnc-attached` | `mode7-idle` | 3.36M | 6.0M |
+| `control-devtrace` | `control-client` | 0.5k | 6k |
+| `electron-control-client` | `electron-idle` | 6.7k | 14k |
 | `control-armed` | `mode7-idle` | 2.70M | 4.8M |
 | `control-profile` | `control-client` | 2.98M | 5.3M |
 | `control-trace` | `control-client` | 3.11M | 5.6M |

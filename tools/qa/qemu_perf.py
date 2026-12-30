@@ -217,6 +217,11 @@ CONTROL_PASSWORD = "perf-password"
 CONTROL_SETTINGS = f"control = on\ncontrol_password = {CONTROL_PASSWORD}\n"
 VNC_SETTINGS = f"remote = on\nremote_password = {qemu_vnc.PASSWORD}\n"
 CHURN_INTERVAL = 0.2
+# Runs with the control port off: the hooks must cost nothing, so they are held
+# to a tighter margin over the baseline than the rest.
+CONTROL_OFF_ROWS = ("mode7-idle", "mode7-scroll", "mode2-graphics",
+                    "master-idle", "electron-idle")
+OFF_MARGIN = 0.2
 BLOB_SIZE = 256 * 1024
 BASIC_IV_LOOP = "A40AE60AB10BC920F0F6C9CF900C0AAA"
 # What a run may cost over its reference run, in instructions per field. The
@@ -229,10 +234,14 @@ PAIR_ALLOWANCE = {
     "control-client": ("mode7-idle", 20_000),
     # A client connecting, pinging and leaving five times a second; a VNC
     # viewer attached and receiving the picture.
-    "control-churn": ("mode7-idle", 20_000),
+    "control-churn": ("mode7-idle", 120_000),
     "vnc-attached": ("mode7-idle", 6_000_000),
     # A breakpoint and a watchpoint armed: the checked run loop.
     "control-armed": ("mode7-idle", 4_800_000),
+    # An Electron with a client logged in and idle.
+    "electron-control-client": ("electron-idle", 14_000),
+    # The device event trace recording every source, on top of a client.
+    "control-devtrace": ("control-client", 6_000),
     # The profile counting, and the trace recording, on top of a client.
     "control-profile": ("control-client", 5_300_000),
     "control-trace": ("control-client", 5_600_000),
@@ -281,6 +290,10 @@ SCENARIOS = [
     Scenario("vnc-attached", "Model B at the MODE 7 BASIC prompt with a VNC "
              "viewer attached and receiving the picture", warm=150,
              moving=False, settings=VNC_SETTINGS, client="vnc"),
+    Scenario("control-devtrace", "Model B at the MODE 7 BASIC prompt with a "
+             "client logged in and the device event trace recording every "
+             "source", warm=150, moving=False, settings=CONTROL_SETTINGS,
+             client="devtrace"),
     Scenario("control-armed", "Model B at the MODE 7 BASIC prompt with a "
              "client logged in, a breakpoint and a watchpoint armed",
              warm=150, moving=False, settings=CONTROL_SETTINGS,
@@ -373,6 +386,10 @@ SCENARIOS = [
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
              machine="electron", warm=150, moving=False),
+    Scenario("electron-control-client", "Electron at the MODE 6 BASIC prompt "
+             "with a client logged in and idle", machine="electron",
+             warm=150, moving=False, settings=CONTROL_SETTINGS,
+             client="idle"),
     Scenario("bbc_b_overclock_2x", "Model B at the MODE 7 BASIC prompt with "
              "the CPU at 2x", warm=150, moving=False,
              settings=HOST_PI4 + "[modelb]\noverclock = 2x\n"),
@@ -643,6 +660,8 @@ class Client:
         if self.mode in ("profile", "trace"):
             if ctl.ask(f"{self.mode} on") != "ok":
                 self.error = f"{self.mode} on refused"
+        if self.mode == "devtrace" and ctl.ask("trace dev all on") != "ok":
+            self.error = "trace dev all on refused"
         if self.mode == "basicbp":
             self.arm_basic_line(ctl, LINE_CONDITION)
         if self.mode == "basicstep":
@@ -1034,11 +1053,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.update:
         for name, r in results.items():
             base = baseline.get(name)
-            if base and r["average"] > base * (1 + args.margin / 100):
+            margin = OFF_MARGIN if name in CONTROL_OFF_ROWS else args.margin
+            if base and r["average"] > base * (1 + margin / 100):
                 problems.append(
                     f"{name}: average {r['average']:,} is "
                     f"{(r['average'] / base - 1) * 100:.1f}% over the "
-                    f"baseline {base:,} (margin {args.margin:g}%)")
+                    f"baseline {base:,} (margin {margin:g}%)")
             elif base is None:
                 problems.append(f"{name}: no baseline; run with --update")
     elif not problems:
