@@ -79,10 +79,10 @@ static void test_combinations(void)
         bbc_host_make(&h, BBC_HOST_PI3, 1200);
         bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
         CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
-        /* A raised Pi clock holds what the stock one holds. */
-        bbc_host_make(&h, BBC_HOST_PI3, 1500);
-        bbc_cost_effective(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_STRONG, BBC_STATUSBAR_ON, &p, &s, &b);
-        CHECK(p == BBC_PICTURE_STRETCH && s == BBC_SCANLINES_STRONG && b == BBC_STATUSBAR_ON);
+        /* A raised Pi clock is not counted above the stock one: a Zero 2 W
+         * told 1500 MHz still refuses what it refuses at 1000. */
+        bbc_host_make(&h, BBC_HOST_ZERO2W, 1500);
+        CHECK(!bbc_cost_fits(&h, BBC_PICTURE_STRETCH, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF));
     }
 }
 

@@ -35,17 +35,17 @@ static void test_clock(void)
 {
     bbc_host_t h;
 
-    /* A throttled Pi 4 counts for less and a raised Pi clock for more; a
-     * figure far above the family's is taken as a bad answer. */
+    /* A Pi 4 whose firmware ceiling is lower counts for less; a higher
+     * figure is held at the stock clock the costs were measured at. */
     bbc_host_make(&h, BBC_HOST_PI4, 1000);
     CHECK(h.mhz == 1000u && bbc_host_capacity_k(&h) == 30000u);
     bbc_host_make(&h, BBC_HOST_PI4, 1800);
-    CHECK(h.mhz == 1800u && bbc_host_capacity_k(&h) == 54000u);
+    CHECK(h.mhz == 1500u && bbc_host_capacity_k(&h) == 45000u);
     CHECK(h.budget_k == bbc_host_capacity_k(&h) * 85u / 100u);
     bbc_host_make(&h, BBC_HOST_PI3, 1500);
-    CHECK(h.mhz == 1500u);
+    CHECK(h.mhz == 1400u);
     bbc_host_make(&h, BBC_HOST_PI4, 9000);
-    CHECK(h.mhz == 2250u);
+    CHECK(h.mhz == 1500u);
 }
 
 static void test_unknown(void)

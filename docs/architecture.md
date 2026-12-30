@@ -1566,8 +1566,8 @@ by a user who is debugging, as are `profile` and `trace`, which run the debug lo
 already short without it. The remote display encodes on another core and
 draws a fixed 640x532 canvas (the 640x512 picture and a 20-row status bar under it) whatever the picture options say.
 
-On a Pi 4 the firmware may report less than the table's 1.5 GHz; the lower
-clock is used, so the budget follows it. A scenario that needs an option the
+On a Pi 4 the firmware may allow less than the table's 1.5 GHz; the lower
+clock is used, so the budget follows it. A higher one is not counted. A scenario that needs an option the
 board would refuse sets `host = pi4` in `acorn.ini` (QEMU's board reports a
 Pi 3B).
 
@@ -1885,7 +1885,7 @@ The Pi clock is the host's ARM clock, raised by lines in `config.txt` that
 (a Pi 400 matches `[pi4]` as well, so `[pi400]` follows it). The kernel takes
 whatever maximum the firmware reports: Circle's `CCPUThrottle` asks for it, the
 board record keeps it as `arm_max_mhz`, and `bbc_host_make()` uses it as the
-clock of the cost budget, up to one and a half times the family's stock clock.
+clock of the cost budget, capped at the family's stock clock because the option costs are measured there.
 It is not the CPU overclock, which speeds up the emulated 6502.
 `bbc_thermal_power_new()` turns the firmware's throttle flags into once-only
 log lines and the `LOW V` status item. The firmware ends an overclock on its

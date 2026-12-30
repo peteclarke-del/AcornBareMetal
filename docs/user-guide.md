@@ -104,8 +104,10 @@ The firmware's own flags are also read once a window. Under-voltage shows
 and the soft temperature limit are each logged once when they start, and again
 if they clear and return. `health` reports the raw flags as `throttled=0xN`
 and the clock as `clock_mhz`. The cost table judges the options against the
-clock the firmware reports, so a raised Pi clock is offered what it then holds
-and a throttled board is not offered more than it can.
+highest clock the firmware allows, capped at the board family's stock clock,
+which is what the option costs were measured at. A raised Pi clock gives
+headroom, not more options; a firmware ceiling below stock counts for less.
+Thermal throttling does not lower the budget.
 
 A fan can be switched by a GPIO pin. Set `fan_pin = N` in `acorn.ini` (BCM
 number, not header position; `fan_pin = off` is the default), or give
@@ -137,11 +139,12 @@ The Pi clock is the board's own ARM clock, set in `config.txt` when the card is
 made. It is separate from the CPU overclock, which speeds up the emulated 6502.
 The default is `standard`, which writes nothing.
 
-> **WARNING: RAISING THE PI CLOCK IS AT YOUR OWN RISK.**
-> It runs the board faster than its rated speed. It can make the board crash,
+> ## WARNING: RAISING THE PI CLOCK IS AT YOUR OWN RISK
+>
+> **It runs the board faster than its rated speed. It can make the board crash,
 > corrupt the card, shorten the life of the board or damage it. It needs
 > adequate cooling and a good power supply. Any damage or loss is your own
-> responsibility; this project accepts none. Raspberry Pi may treat a raised
+> responsibility; this project accepts none.** Raspberry Pi may treat a raised
 > clock as a change that affects the warranty.
 
 `make_card.py --pi-clock mild|medium|high` writes the lines below into the
@@ -158,7 +161,8 @@ board with no entry for a step uses its highest one.
 | Pi 400 | 1900 MHz, `over_voltage_delta=25000` | 2000 MHz, `over_voltage_delta=50000` | 2100 MHz, `over_voltage_delta=75000` |
 | Pi 5, Pi 500 | 2600 MHz, `over_voltage_delta=30000` | 2800 MHz, `over_voltage_delta=50000` | as medium |
 
-No step sets `force_turbo` or changes the firmware's temperature limit. Mild
+The Zero 2 W has no step and always runs at stock. The Pi 3B+ steps also apply
+to a Pi 3A+, which shares its section. No step sets `force_turbo` or changes the firmware's temperature limit. Mild
 needs a heatsink and some airflow. Medium needs a fan. High needs a fan with
 real airflow and a 5 V 3 A supply (the official 27 W supply on a Pi 5). A step
 above mild with no `--fan-pin` prints a second warning. The firmware cuts the

@@ -43,10 +43,10 @@ void bbc_host_make(bbc_host_t *host, bbc_host_family_t family,
     host->mhz = f->mhz;
     if (arm_mhz != 0u)
     {
-        /* The clock the firmware holds: a throttled board counts for less, a
-         * raised Pi clock for more. A figure far above the family's is a bad
-         * answer, not an overclock. */
-        host->mhz = arm_mhz < f->mhz * 3u / 2u ? arm_mhz : f->mhz * 3u / 2u;
+        /* The clock the firmware allows. The option costs are measured at
+         * the family's stock clock, so a higher figure is not counted: a
+         * raised Pi clock gives headroom, not more options. */
+        host->mhz = arm_mhz < f->mhz ? arm_mhz : f->mhz;
     }
     host->ipc_x10 = f->ipc_x10;
     host->budget_k = bbc_host_capacity_k(host) * LIMIT_PERCENT / 100u;
