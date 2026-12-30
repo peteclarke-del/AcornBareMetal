@@ -160,6 +160,7 @@ OBJS := \\
 	src/frontend/ctl_proto.o \\
 	src/frontend/ctl_auth.o \\
 	src/frontend/ctl_chatter.o \\
+	src/frontend/crashrec.o \\
 	src/frontend/ctl_machine.o \\
 	src/frontend/ctl_run.o \\
 	src/frontend/ctl_debug.o \\
