@@ -105,6 +105,15 @@ void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot)
     }
 }
 
+uint8_t bbc_slot_read_cold(const bbc_machine_t *m, int slot, uint16_t off,
+                           uint8_t floating)
+{
+    (void)m;
+    (void)slot;
+    (void)off;
+    return floating;
+}
+
 int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
                              const uint8_t *data, size_t size)
 {

@@ -438,4 +438,22 @@ static inline int bbc_tube_visible(const bbc_machine_t *m)
             ((m->acccon & 0x10u) != 0u) == (m->tube_internal != 0u));
 }
 
+/* A read of the paged-in sideways slot. Fitted ROM and RAM banks cost a range
+ * test and a load; any other slot takes the out-of-line path, which answers
+ * with the floating bus value its caller passes. */
+uint8_t bbc_slot_read_cold(const bbc_machine_t *m, int slot, uint16_t off,
+                           uint8_t floating);
+
+static inline uint8_t bbc_slot_read(const bbc_machine_t *m, int slot,
+                                    uint16_t off, uint8_t floating)
+{
+    uint8_t kind = m->slot_kind[slot];
+    if (__builtin_expect((uint8_t)(kind - SLOT_ROM) <=
+                             (uint8_t)(SLOT_RAM_AQR - SLOT_ROM), 1))
+    {
+        return m->slots[slot][off];
+    }
+    return bbc_slot_read_cold(m, slot, off, floating);
+}
+
 #endif
