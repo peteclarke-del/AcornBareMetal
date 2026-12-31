@@ -1,0 +1,23 @@
+# SpellMaster sits on a Computer Concepts carrier: *SPELL reaches its first screen, and BREAK
+# restarts it with the bank left as it was.
+id: apps.spellmaster
+tags: rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, spellmaster_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:carrier:ccispell:spellmaster_carrier_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*SPELL"
+  press RETURN
+  run_fields 300
+  expect_text "Check a file"
+  reset break
+  run_fields 100
+  type "*SPELL"
+  press RETURN
+  run_fields 300
+  expect_text "Check a file"

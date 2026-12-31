@@ -1,0 +1,23 @@
+# TED sits on a Watford Electronics carrier: *TED reaches its first screen, and BREAK
+# restarts it with the bank left as it was.
+id: apps.ted
+tags: rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, ted_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:carrier:palted:ted_carrier_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*TED"
+  press RETURN
+  run_fields 300
+  expect_text "Pos:00"
+  reset break
+  run_fields 100
+  type "*TED"
+  press RETURN
+  run_fields 300
+  expect_text "Pos:00"
