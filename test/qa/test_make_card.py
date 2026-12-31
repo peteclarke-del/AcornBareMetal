@@ -1154,6 +1154,24 @@ class Image(unittest.TestCase):
                 "roms/BBC Shared/BASIC2 (1982).rom",
                 "roms/Electron/Plus 1 v1.0.rom"])
 
+    def test_rom_tree_keeps_carrier_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            boot = tmp / "boot.rom"
+            boot.write_bytes(b"\x01" * 16384)
+            (tmp / "tree" / "BBC Shared").mkdir(parents=True)
+            for name, size in (("Carrier32.rom", 0x8000),
+                               ("Carrier64.rom", 0x10000),
+                               ("Carrier128.rom", 0x20000),
+                               ("Odd.rom", 0x18000)):
+                (tmp / "tree" / "BBC Shared" / name).write_bytes(
+                    bytes([size >> 12]) * size)
+            found = make_card.tree_roms(tmp / "tree", {"OS12.ROM": boot})
+            self.assertEqual(sorted(n for n, _ in found), [
+                "roms/BBC Shared/Carrier128.rom",
+                "roms/BBC Shared/Carrier32.rom",
+                "roms/BBC Shared/Carrier64.rom"])
+
     def test_rom_tree_unpacks_tube_sets(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = pathlib.Path(tmp)

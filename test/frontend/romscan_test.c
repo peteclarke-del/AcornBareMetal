@@ -1,6 +1,7 @@
 /* Unit tests for telling ROM images apart. */
 #include "bbc_romindex.h"
 #include "bbc_romscan.h"
+#include "../support/forge_crc.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -188,6 +189,37 @@ static void test_system(void)
     memset(image, 0, sizeof(image));
     identify(0x20000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_SYSTEM && strcmp(info.title, "Master 128 ROM image") == 0);
+}
+
+/* Whole images of carrier ROMs are one ROM each, found from the first 32K
+ * when the file is larger than the 32K the scan reads. */
+static void test_carrier_images(void)
+{
+    uint8_t *big = image;
+    bbc_romscan_info_t info;
+
+    memset(image, 0, sizeof(image));
+    header(0, 0x82, "Carrier", "1.0");
+    forge_crc(big, 0x8000u, 0xA72E2E59u);
+    bbc_romscan_identify(big, 0x8000u, 0x8000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SIDEWAYS && info.carrier != NULL);
+
+    /* Inter-Base 1.0A, 64K: the first 32K is read. */
+    forge_crc(big, 0x8000u, 0x62D98590u);
+    bbc_romscan_identify(big, 0x8000u, 0x10000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SIDEWAYS && info.carrier != NULL);
+    CHECK(info.carrier != NULL && strcmp(info.carrier, "ccibase") == 0);
+
+    /* SpellMaster 1.69, 128K, is not a Master 128 system image. */
+    forge_crc(big, 0x8000u, 0xE2BE50A6u);
+    bbc_romscan_identify(big, 0x8000u, 0x20000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SIDEWAYS && info.carrier != NULL);
+    CHECK(info.carrier != NULL && strcmp(info.carrier, "ccispell") == 0);
+
+    /* An unlisted 128K image is still a system image. */
+    forge_crc(big, 0x8000u, 0x12345678u);
+    bbc_romscan_identify(big, 0x8000u, 0x20000u, &info);
+    CHECK(info.kind == BBC_ROMSCAN_SYSTEM);
 }
 
 static void test_char_and_cartridge(void)
@@ -543,6 +575,7 @@ int main(void)
     test_not_sideways();
     test_system();
     test_char_and_cartridge();
+    test_carrier_images();
     test_scan();
     test_progress();
     test_index();

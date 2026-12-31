@@ -260,14 +260,24 @@ static int teletext_font(const uint8_t *d, size_t len)
 }
 
 /* A whole image of a known carrier board: it is one ROM, not a cartridge pair. */
-static int carrier_image(const uint8_t *data, size_t size,
+static int carrier_image(const uint8_t *data, size_t len, size_t size,
                          bbc_romscan_info_t *out)
 {
     bbc_carrier_match_t match;
+    int known;
 
-    if (!bbc_carrier_identify(data, size, &match) ||
+    if (len == size)
+    {
+        known = bbc_carrier_identify(data, size, &match);
+    }
+    else
+    {
+        /* Only the first 32K of a larger file is read. */
+        known = len == 0x8000u && bbc_carrier_identify_head(data, size, &match);
+    }
+    if (!known ||
         match.carrier_id == NULL || match.type == BBC_CARRIER_NONE ||
-        !sideways_header(data, size, 0u))
+        !sideways_header(data, len, 0u))
     {
         return 0;
     }
@@ -319,13 +329,13 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
         (void)bbc_snprintf(out->title, sizeof(out->title), "Tube ARM client");
         (void)bbc_snprintf(out->version, sizeof(out->version), "arm2");
     }
+    else if (size >= 0x8000u && carrier_image(data, len, size, out))
+    {
+        sideways_info(data, len, 0u, out);
+    }
     else if (size == 0x20000u)
     {
         system_info(data, len, out);
-    }
-    else if (size >= 0x8000u && len == size && carrier_image(data, size, out))
-    {
-        sideways_info(data, len, 0u, out);
     }
     else if (size == 0x8000u && sideways_header(data, len, 0u) &&
              sideways_header(data, len, 0x4000u))
@@ -433,7 +443,8 @@ static int rom_name(const char *name)
 static int rom_size(size_t size)
 {
     return size == 960u || size == 0x800u || size == 0x1000u || size == 0x2000u ||
-           size == 0x4000u || size == 0x8000u || size == 0x20000u;
+           size == 0x4000u || size == 0x8000u || size == 0x10000u ||
+           size == 0x20000u;
 }
 
 static int compare_nocase(const char *a, const char *b);
