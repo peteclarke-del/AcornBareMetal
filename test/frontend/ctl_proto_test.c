@@ -758,7 +758,9 @@ static void test_session(void)
     CHECK(strcmp(talk(&p, "health\n"),
                  "ok fields=250 busiest_ms=12.34 late_ms=0.25 resyncs=1 "
                  "underruns=2 clock_mhz=1800 temp_c=51 throttled=0x50000 "
-                 "free_kb=9000 uptime_s=77 window=9 changed_fields=0 build=b1 "
+                 "free_kb=9000 uptime_s=77 window=9 changed_fields=0 pages=0 "
+                 "sync=timer swaps=0 shown_twice=0 dropped=0 "
+                 "vsync_period_us=0 swap_latency_max_us=0 build=b1 "
                  "core_idle=0,99,98,97 temp_history=70,71\n") == 0);
     CHECK(strncmp(talk(&p, "health now\n"), "err 2", 5) == 0);
     CHECK(strcmp(talk(&p, "hello\n"),

@@ -38,12 +38,17 @@ static bbc_stats_t longest(void)
     }
     s.eco_mhz = UINT_MAX;
     s.counter_mhz = UINT_MAX;
+    s.pages = 2;
+    s.swaps = UINT_MAX;
+    s.shown_twice = UINT_MAX;
+    s.dropped = UINT_MAX;
+    s.vsync_us = UINT_MAX;
     return s;
 }
 
 static void test_typical(void)
 {
-    bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}, {0, 0, 0}, 0, 0};
+    bbc_stats_t s = {250, 5000, 5530, 0, 0, 0, 4, 1500, 74, 0, 70, {50, 50, 50}, {0, 0, 0}, 0, 0, 0, 0, 0, 0, 0};
     char line[BBC_STATS_LINE_MAX];
     size_t n = bbc_stats_line(line, sizeof(line), &s);
 
@@ -58,6 +63,15 @@ static void test_typical(void)
     s.eco_mhz = 900;
     bbc_stats_line(line, sizeof(line), &s);
     CHECK(strstr(line, "idle 70%, eco 900 MHz, cores idle") != NULL);
+    CHECK(strstr(line, "display") == NULL);
+    s.pages = 2;
+    s.swaps = 250;
+    s.shown_twice = 0;
+    s.dropped = 1;
+    s.vsync_us = 20000;
+    bbc_stats_line(line, sizeof(line), &s);
+    CHECK(strstr(line, "counter 27 MHz, display 250 swaps, 0 shown twice, "
+                       "1 dropped, sync 20000 us") != NULL);
 }
 
 static void test_longest_fits(void)

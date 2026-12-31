@@ -6217,6 +6217,13 @@ void bbc_live_run(const bbc_live_devices &dev)
             }
             const unsigned underruns = sound != nullptr ? sound->take_underruns() : 0u;
             s_health.underruns = underruns;
+            s_health.pages = s_display.paged() ? 2u : 1u;
+            s_health.vsync = s_vsync != 0;
+            s_health.swaps = (uint32_t)s_display.swaps();
+            s_health.shown_twice = (uint32_t)s_shown_twice;
+            s_health.dropped = (uint32_t)s_dropped;
+            s_health.vsync_period_us = s_pace.measured != 0u ? s_pace.period_us : 0u;
+            s_health.swap_latency_max_us = s_display.max_latency_us();
             s_health.clock_mhz = mhz;
             s_health.temp_c = celsius;
             s_health.free_kb = bbc_circle_free_kb();
@@ -6249,6 +6256,11 @@ void bbc_live_run(const bbc_live_devices &dev)
                 last_wakes[c] = wakes;
             }
             stats.counter_mhz = bbc_circle_counter_mhz();
+            stats.pages = s_display.paged() ? 2u : 0u;
+            stats.swaps = (unsigned)s_display.swaps();
+            stats.shown_twice = (unsigned)s_shown_twice;
+            stats.dropped = (unsigned)s_dropped;
+            stats.vsync_us = s_vsync ? s_pace.period_us : 0u;
             s_history.core_idle[0] = stats.idle_percent;
             s_history.core_wakes[0] = 0;
             for (unsigned c = 0; c < 3u; c++) {

@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /* A buffer that holds the longest line, with every value at its largest. */
-#define BBC_STATS_LINE_MAX 320u
+#define BBC_STATS_LINE_MAX 420u
 
 typedef struct
 {
@@ -29,6 +29,11 @@ typedef struct
     unsigned core_wakes[3];   /* cores 1 to 3, wakes from sleep this window */
     unsigned eco_mhz;         /* clock the automatic mode asks for, 0 when off */
     unsigned counter_mhz;     /* sleep counter rate when off nominal, else 0 */
+    unsigned pages;           /* 2 when the display is swapped, else 0 */
+    unsigned swaps;
+    unsigned shown_twice;
+    unsigned dropped;
+    unsigned vsync_us;        /* measured sync period, 0 when not paced by it */
 } bbc_stats_t;
 
 /* Formats the line into out (NUL-terminated, at most cap - 1 characters)

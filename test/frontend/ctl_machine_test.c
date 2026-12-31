@@ -51,6 +51,13 @@ static int m_health(void *user, ctl_health_t *h)
     h->busiest_us = 12345;
     h->late_us = 7;
     h->throttled = 0x50000;
+    h->pages = 2;
+    h->vsync = 1;
+    h->swaps = 1234;
+    h->shown_twice = 5;
+    h->dropped = 2;
+    h->vsync_period_us = 19999;
+    h->swap_latency_max_us = 17500;
     return 0;
 }
 
@@ -195,7 +202,10 @@ static void test_status_regs_health(void)
     CHECK(strstr(ctl_talk(&p, "health\n"),
                  "busiest_ms=12.34 late_ms=0.00 ") != NULL);
     CHECK(strstr(ctl_talk(&p, "health\n"), "throttled=0x50000") != NULL);
-    CHECK(strstr(ctl_talk(&p, "health\n"), " build=b7 tape=ok\n") != NULL);
+    CHECK(strstr(ctl_talk(&p, "health\n"),
+                 " pages=2 sync=vsync swaps=1234 shown_twice=5 dropped=2 "
+                 "vsync_period_us=19999 swap_latency_max_us=17500 build=b7 "
+                 "tape=ok\n") != NULL);
     CHECK(PREFIX(&p, "health x\n", "err 2 health"));
 
     ctl_proto_init(&p, &bare, NULL, 0, NULL);

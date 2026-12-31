@@ -41,6 +41,14 @@ typedef struct
     uint32_t uptime_s;
     uint32_t changed_fields; /* fields of the window whose picture changed */
     uint32_t window; /* counts the 5-second windows, so a reader can tell new figures */
+    /* Display pages, since the live loop started. */
+    uint32_t pages;       /* 2 when swapped in blanking, 1 otherwise */
+    uint32_t vsync;       /* 1 when the display's sync paces the loop */
+    uint32_t swaps;
+    uint32_t shown_twice; /* syncs that repeated the last field on purpose */
+    uint32_t dropped;     /* fields not ready for their sync */
+    uint32_t vsync_period_us;
+    uint32_t swap_latency_max_us; /* swap request to the sync that took it */
 } ctl_health_t;
 
 typedef struct

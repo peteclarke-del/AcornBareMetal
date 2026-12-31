@@ -45,6 +45,9 @@ size_t bbc_stats_line(char *out, size_t cap, const bbc_stats_t *s)
            (s->eco_mhz == 0 || put(out, cap, &len, ", eco %u MHz", s->eco_mhz)) &&
            put(out, cap, &len, ", cores idle %u/%u/%u%%", s->core_idle[0], s->core_idle[1], s->core_idle[2]) &&
            put(out, cap, &len, ", wakes %u/%u/%u", s->core_wakes[0], s->core_wakes[1], s->core_wakes[2]) &&
-           (s->counter_mhz == 0 || put(out, cap, &len, ", counter %u MHz", s->counter_mhz)));
+           (s->counter_mhz == 0 || put(out, cap, &len, ", counter %u MHz", s->counter_mhz)) &&
+           (s->pages == 0 ||
+            put(out, cap, &len, ", display %u swaps, %u shown twice, %u dropped, sync %u us",
+                s->swaps, s->shown_twice, s->dropped, s->vsync_us)));
     return len;
 }

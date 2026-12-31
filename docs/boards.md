@@ -79,6 +79,28 @@ The rows a board is refused were run with the `host` override. A Pi 3B+ forced
 to 8x fell behind and stopped answering on the network; forced to 4x at stretch
 the overrun guard now steps it down to 2x within ten seconds.
 
+## Reading the display figures
+
+`health` (and the 5-second serial line) reports how the picture reached the
+display: `pages=2` when fields are swapped in blanking, `sync=vsync` when the
+display's sync paces the loop, and `vsync_period_us`, the measured time between
+syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
+
+- `swaps` is the pages put on show, `shown_twice` the syncs that repeated the
+  last field on purpose (a display faster than 50 Hz), `dropped` the fields
+  that were not drawn in time for their sync, so the previous one was shown
+  again. Over ten minutes on a 50 Hz display `shown_twice` and `dropped` should
+  both be 0 and `swaps` about 30000.
+- `swap_latency_max_us` is the longest time from asking for a swap to the sync
+  that took it. It should stay below the pacer's guard (600 us or three
+  jitters); a larger figure means the swap was asked for too late or the
+  firmware took it a sync later.
+- `late_ms` and `resyncs` measure the timer-paced passes and mean little while
+  the display paces the loop; `dropped` replaces them there. `underruns` must
+  not rise against a build without pages.
+- The busiest-field figures include the draw into the back page but not the
+  wait for the sync.
+
 ## Games and loaders
 
 | Board | Machine | Load | Clock | Busiest | Resyncs | Underruns |
