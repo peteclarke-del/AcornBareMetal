@@ -178,8 +178,65 @@ static void test_relock(void)
     CHECK(bbc_pace_locked(&p), "short interval unlocked");
 }
 
+static void test_start_up(void)
+{
+    static const double hz[] = {30.0, 120.0, 144.0, 200.0};
+
+    for (unsigned i = 0; i < sizeof hz / sizeof hz[0]; i++) {
+        bbc_pace_t p;
+        uint64_t clk = 0;
+        result_t r;
+        double want = hz[i] < 50.0 ? hz[i] : 50.0;
+
+        bbc_pace_init(&p);
+        drive(&p, 24, 1e6 / hz[i], 0, &clk);
+        CHECK(bbc_pace_usable(&p), "%.0f Hz not usable", hz[i]);
+        CHECK(p.period_us > 1e6 / hz[i] - 5 && p.period_us < 1e6 / hz[i] + 5,
+              "%.0f Hz: period %u", hz[i], p.period_us);
+        r = drive(&p, 6000, 1e6 / hz[i], 0, &clk);
+        double rate = (double)r.runs / (6000.0 / hz[i]);
+
+        CHECK(rate > want * 0.98 && rate < want * 1.02,
+              "%.0f Hz: %.2f runs/s", hz[i], rate);
+    }
+}
+
+static void test_usable(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+
+    bbc_pace_init(&p);
+    CHECK(!bbc_pace_usable(&p), "usable before any sync");
+    drive(&p, 24, 1e6 / 500.0, 0, &clk);
+    CHECK(!bbc_pace_usable(&p), "500 Hz usable");
+    bbc_pace_init(&p);
+    clk = 0;
+    drive(&p, 24, 1e6 / 10.0, 0, &clk);
+    CHECK(!bbc_pace_usable(&p), "10 Hz usable");
+}
+
+static void test_fresh_late(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+
+    bbc_pace_init(&p);
+    drive(&p, 24, 20000, 0, &clk);
+    CHECK(bbc_pace_fresh(&p, clk + 5000), "recent sync not fresh");
+    CHECK(!bbc_pace_late(&p, clk + 5000), "early field late");
+    CHECK(!bbc_pace_late(&p, clk + 19999), "field just in time late");
+    CHECK(bbc_pace_late(&p, clk + 20000), "missed sync not late");
+    CHECK(bbc_pace_late(&p, clk + 59999), "field two periods on not late");
+    CHECK(!bbc_pace_fresh(&p, clk + 60000), "stale sync fresh");
+    CHECK(!bbc_pace_late(&p, clk + 60000), "stale sync counts as late");
+}
+
 int main(void)
 {
+    test_start_up();
+    test_usable();
+    test_fresh_late();
     test_exact();
     test_drift();
     test_jitter();

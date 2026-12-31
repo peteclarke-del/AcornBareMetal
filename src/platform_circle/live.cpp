@@ -5357,13 +5357,6 @@ static void screen_bind(void)
     }
 }
 
-/* Whether the last sync the pacer saw is recent enough to plan from: not
- * after passes that were paced by the timer. */
-static int vsync_fresh(uint64_t t)
-{
-    return t < s_pace.last_sync_us + 3u * (uint64_t)s_pace.period_us;
-}
-
 /* End a pass paced by the display: swap in what was drawn, or only wait for
  * the sync when nothing was, and feed the sync's time to the pacer. A field
  * not ready by the sync it was meant for is counted as dropped; the swap
@@ -5374,7 +5367,7 @@ static void vsync_finish(int *late)
     int dirty = s_presenter.take_dirty();
     int ok;
 
-    *late = dirty && vsync_fresh(t) && t >= s_pace.last_sync_us + s_pace.period_us;
+    *late = dirty && bbc_pace_late(&s_pace, t);
     if (*late) {
         s_dropped++;
     }
@@ -5866,8 +5859,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             (void)bbc_pace_sync(&s_pace, s_display.last_sync_us());
             syncs++;
         }
-        s_vsync = syncs == 24u && s_pace.period_us >= 8000u &&
-                  s_pace.period_us <= 40000u;
+        s_vsync = syncs == 24u && bbc_pace_usable(&s_pace);
         log_notice(BBC_NOTICE_MENU, "live: vertical sync %s, period %u us%s",
                    s_vsync ? "paces the loop" : "not used", s_pace.period_us,
                    bbc_pace_locked(&s_pace) ? " (50 Hz)" : "");
@@ -6115,7 +6107,7 @@ void bbc_live_run(const bbc_live_devices &dev)
 
         if (vsync_pass && s_vsync) {
             /* The swap is asked for just before the sync it should take. */
-            next = vsync_fresh(now_us()) ? bbc_pace_request_at(&s_pace)
+            next = bbc_pace_fresh(&s_pace, now_us()) ? bbc_pace_request_at(&s_pace)
                                          : now_us();
         } else {
             next += FIELD_US;

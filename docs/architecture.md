@@ -1283,7 +1283,8 @@ the card, and refuse if it cannot.
 #### Vertical sync pacing
 
 `bbc_pace` (`src/frontend/bbc_pace.c`) is fed the time of every vertical sync
-the loop waits for and keeps the measured sync period. Within 0.5% of 20 ms
+the loop waits for and keeps the measured sync period; the first interval sets
+it, so any display from 25 Hz to 250 Hz is measured. Within 0.5% of 20 ms
 for 16 syncs in a row the display is locked: every sync runs one emulated
 field, so the display's clock is the machine's and the two cannot drift apart.
 On any other rate the pacer keeps a credit of display time and runs a field
@@ -1303,13 +1304,17 @@ A pass of the loop in this mode:
 A field not drawn by its sync is counted as dropped: the swap takes the next
 sync and the previous field is shown twice. Sound is pushed once per run, 960
 frames, so it advances at 50 fields a second of display time whatever the
-display rate; the ring's own one-sample trim absorbs the small difference
-between the HDMI audio clock and the sync. Passes that are not paced by the
+display rate. On the Pi's own 50.000 Hz mode the HDMI audio clock and the
+sync share a source, and the ring's one-sample trim absorbs what is left. A
+display locked a little off 50 Hz (50.2 Hz is inside the 0.5%) runs the
+machine that much fast, and the trim, one sample a field, is smaller than the
+drift at 48 kHz: the ring's lateness and underrun counters show it. Passes that are not paced by the
 display (menu, pause, keyboard overlay, fast forward) use the timer and swap
 only when a page needs drawing. The overclock steps change only how long a
 field takes. The loop does not use the sync if it could not read a steady
 period at start (QEMU, and a Pi 5 until its sync is tried), and falls back to
-the timer if a sync wait fails.
+the timer if a sync wait fails. The loop also stays on the timer for a period
+outside 4 to 40 ms.
 
 Audio output path:
 

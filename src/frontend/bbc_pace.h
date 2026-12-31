@@ -18,6 +18,10 @@
 #define BBC_PACE_LOCK_SYNCS 16u
 #define BBC_PACE_UNLOCK_SYNCS 4u
 #define BBC_PACE_GUARD_MIN_US 600u
+/* Sync periods the pacer works with: 25 Hz to 250 Hz. A display outside
+ * them is not used for pacing. */
+#define BBC_PACE_MIN_US 4000u
+#define BBC_PACE_MAX_US 40000u
 
 typedef struct
 {
@@ -44,9 +48,10 @@ typedef enum
 
 void bbc_pace_init(bbc_pace_t *p);
 
-/* Feed the time of a vertical sync. An interval over 1.5 periods (a missed
- * sync) or under half a period is not used for the measurement. Returns the
- * period now in use. */
+/* Feed the time of a vertical sync. The first interval sets the period when
+ * it is within BBC_PACE_MIN_US..MAX_US; after that an interval over 1.5
+ * periods (a missed sync) or under half a period is not used for the
+ * measurement. Returns the period now in use. */
 unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us);
 
 int bbc_pace_locked(const bbc_pace_t *p);
@@ -57,5 +62,16 @@ bbc_pace_action_t bbc_pace_decide(bbc_pace_t *p);
 /* The time at which to ask for the page swap so that it lands on the next
  * sync: the predicted sync minus a guard of three jitters, at least 600 us. */
 uint64_t bbc_pace_request_at(const bbc_pace_t *p);
+
+/* Whether a period has been measured and is in the supported range. */
+int bbc_pace_usable(const bbc_pace_t *p);
+
+/* Whether the last sync is recent enough to plan from: not after passes
+ * that were paced by a timer. */
+int bbc_pace_fresh(const bbc_pace_t *p, uint64_t t_us);
+
+/* Whether a field finished at t_us missed the sync it was meant for: a
+ * fresh sync is more than a period old. */
+int bbc_pace_late(const bbc_pace_t *p, uint64_t t_us);
 
 #endif

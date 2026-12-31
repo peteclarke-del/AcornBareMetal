@@ -43,15 +43,21 @@ unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us)
     if (p->have_last && t_us > p->last_sync_us) {
         uint64_t dt = t_us - p->last_sync_us;
 
-        if (dt * 2u < p->period_us || dt * 2u > (uint64_t)p->period_us * 3u) {
+        if (p->measured == 0 && dt >= BBC_PACE_MIN_US && dt <= BBC_PACE_MAX_US) {
+            /* The first interval sets the scale whatever the rate. */
+            p->period_us = (unsigned)dt;
+            p->measured = 1;
+            note_range(p);
+        } else if (dt * 2u < p->period_us ||
+                   dt * 2u > (uint64_t)p->period_us * 3u) {
             p->ignored++;
         } else {
             unsigned d = (unsigned)dt;
 
             p->jitter_us = (p->jitter_us * 7u + absdiff(d, p->period_us)) / 8u;
-            /* The first interval is taken whole; later ones move the
-             * estimate an eighth of the way. */
-            p->period_us = p->measured++ == 0 ? d : (p->period_us * 7u + d) / 8u;
+            /* Each interval moves the estimate an eighth of the way. */
+            p->period_us = (p->period_us * 7u + d) / 8u;
+            p->measured++;
             note_range(p);
         }
     }
@@ -91,4 +97,20 @@ uint64_t bbc_pace_request_at(const bbc_pace_t *p)
         guard = BBC_PACE_GUARD_MIN_US;
     }
     return p->last_sync_us + p->period_us - guard;
+}
+
+int bbc_pace_usable(const bbc_pace_t *p)
+{
+    return p->measured != 0 && p->period_us >= BBC_PACE_MIN_US &&
+           p->period_us <= BBC_PACE_MAX_US;
+}
+
+int bbc_pace_fresh(const bbc_pace_t *p, uint64_t t_us)
+{
+    return t_us < p->last_sync_us + 3u * (uint64_t)p->period_us;
+}
+
+int bbc_pace_late(const bbc_pace_t *p, uint64_t t_us)
+{
+    return bbc_pace_fresh(p, t_us) && t_us >= p->last_sync_us + p->period_us;
 }
