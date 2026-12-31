@@ -49,3 +49,10 @@ void bbc_track_overlay_done(bbc_track_t *t, const bbc_overlays_t *o,
 {
     t->applied[kind] = o->gen[kind];
 }
+
+void bbc_track_forget_overlays(bbc_track_t *t)
+{
+    for (unsigned i = 0; i < BBC_OVERLAY_COUNT; i++) {
+        t->applied[i] = 0;
+    }
+}

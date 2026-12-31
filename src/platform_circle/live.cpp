@@ -5,6 +5,7 @@ extern "C" {
 #include "crashrec.h"
 }
 #include "control.h"
+#include "display.h"
 #include "format.h"
 #include "netwatch.h"
 #include "ntp.h"
@@ -2875,6 +2876,7 @@ struct shot_t {
 
 static shot_t s_shots[CTL_SCREEN_SLOTS];
 static CBcmFrameBuffer *s_shot_fb;
+static bbc_display s_display;
 
 static int shot_begin(void *, ctl_screen_t which, unsigned slot,
                       unsigned *width, unsigned *height)
@@ -2900,8 +2902,10 @@ static int shot_begin(void *, ctl_screen_t which, unsigned slot,
             return CTL_E_BUSY;
         }
         memcpy(shot->pixels,
-               reinterpret_cast<const void *>(
-                   static_cast<uintptr_t>(s_shot_fb->GetBuffer())),
+               s_display.paged()
+                   ? static_cast<const void *>(s_display.front())
+                   : reinterpret_cast<const void *>(
+                         static_cast<uintptr_t>(s_shot_fb->GetBuffer())),
                (size_t)shot->pitch * shot->height);
         *width = shot->width;
         *height = shot->height;
@@ -4740,18 +4744,19 @@ class presenter {
         int bar_drawn;
         bbc_status_items_t bar_items;
         unsigned bar_cells;
-        unsigned epoch;     /* counts clears of the whole page */
-        unsigned log_epoch; /* epoch when the log pane was drawn */
+        unsigned log_y; /* the log repaint's next scanline on this page */
 
         page_state() : sig(), track(), x0(0), y0(0), out_w(0), out_h(0),
                        bar_y(0), counter_slot(), bar_drawn(0), bar_items(),
-                       bar_cells(0), epoch(0), log_epoch(~0u)
+                       bar_cells(0), log_y(0)
         {
             bbc_track_init(&track);
         }
     };
 
 public:
+    presenter(void) { bbc_overlays_init(&m_ov); }
+
     /* Returns 1 if the frame was copied to the screen. With fps set, the
      * area the reading will cover is left alone, so it does not flicker
      * while the frame is drawn. */
@@ -4860,7 +4865,8 @@ public:
             pg.y0 = y0;
             pg.bar_y = bar_y;
             pg.bar_drawn = 0;
-            pg.epoch++;
+            /* The page was cleared: its overlays are gone. */
+            bbc_track_forget_overlays(&pg.track);
         }
         if (plan.scale_x == 0u && (m_map_out != out_w || m_map_src != frame->width)) {
             bbc_scale_xmap(s_xmap, out_w, frame->width);
@@ -4913,9 +4919,13 @@ public:
         job.line = s_line;
         job.dim = s_dim;
         bbc_present_rows(&job);
-        if (bar != nullptr) {
-            paint_bar(pg, base, pitch, bytes, width, height, bar, bar_changed, bl);
+        if (bar_changed) {
+            bbc_overlays_bump(&m_ov, BBC_OVERLAY_BAR);
         }
+        if (bar != nullptr) {
+            paint_bar(pg, base, pitch, bytes, width, height, bar, bl);
+        }
+        m_dirty = true;
         return 1;
     }
 
@@ -4934,11 +4944,24 @@ public:
         }
     }
 
+    /* Whether a page holds part of the current log pane repaint. */
+    bool log_busy(void) const
+    {
+        for (const page_state &pg : m_page) {
+            if (!bbc_track_overlay_stale(&pg.track, &m_ov, BBC_OVERLAY_LOG) &&
+                pg.log_y < m_log_area.h) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /* The log pane in the left margin of the last draw(): repainted from
      * the ring when a line was added (at most every few fields) or the
      * screen was cleared since it was last drawn. A repaint is spread over
      * the fields that follow, a band of scanlines each, so no field carries
-     * the whole column. Nothing is drawn where there is no margin. */
+     * the whole column; each page takes the same text. Nothing is drawn
+     * where there is no margin. */
     void draw_log(CBcmFrameBuffer *fb, bbc_logpane_t *pane)
     {
         unsigned bytes = fb->GetDepth() / 8u;
@@ -4947,46 +4970,47 @@ public:
         int due = bbc_logpane_take_due(pane);
         page_state &pg = m_page[m_cur];
 
-        if (m_log_y >= m_log_area.h) {
-            unsigned cols;
-            unsigned rows;
-
-            if (m_lay.picture.w == 0u || (bytes != 2u && bytes != 4u) ||
-                (!due && pg.log_epoch == pg.epoch)) {
-                if (due) {
-                    bbc_logpane_touch(pane);
-                }
-                return;
-            }
-            pg.log_epoch = pg.epoch;
-            if (!bbc_logpane_fit(&m_lay, cw, ch, &m_log_area, &cols,
-                                 &rows) ||
-                m_log_area.w > MAX_LINE_PIXELS) {
-                m_log_area.h = 0;
-                return;
-            }
-            m_log_n = bbc_logpane_view(pane, cols, rows, s_log_rows);
-            m_log_y = 0;
-        } else if (pg.log_epoch != pg.epoch) {
-            m_log_y = m_log_area.h; /* the screen changed: start again */
-            if (due) {
+        if (due) {
+            /* A change that arrives while a page is part drawn waits for
+             * it, so both pages end on the same text. */
+            if (log_busy()) {
                 bbc_logpane_touch(pane);
+            } else {
+                bbc_overlays_bump(&m_ov, BBC_OVERLAY_LOG);
             }
+        }
+        if (m_lay.picture.w == 0u || (bytes != 2u && bytes != 4u)) {
             return;
         }
-        if (due && m_log_y != 0u) {
-            bbc_logpane_touch(pane);
+        if (bbc_track_overlay_stale(&pg.track, &m_ov, BBC_OVERLAY_LOG)) {
+            if (!log_busy()) {
+                unsigned cols;
+                unsigned rows;
+
+                if (!bbc_logpane_fit(&m_lay, cw, ch, &m_log_area, &cols,
+                                     &rows) ||
+                    m_log_area.w > MAX_LINE_PIXELS) {
+                    m_log_area.h = 0;
+                } else {
+                    m_log_n = bbc_logpane_view(pane, cols, rows, s_log_rows);
+                }
+            }
+            bbc_track_overlay_done(&pg.track, &m_ov, BBC_OVERLAY_LOG);
+            pg.log_y = 0;
+        }
+        if (pg.log_y >= m_log_area.h) {
+            return;
         }
         const bbc_fps_rect_t &area = m_log_area;
         uint32_t ink = pack(0xFFFFFFu, bytes);
         uint8_t *base = m_base;
         unsigned pitch = fb->GetPitch();
-        unsigned end = m_log_y + BBC_LOGPANE_BAND_ROWS;
+        unsigned end = pg.log_y + BBC_LOGPANE_BAND_ROWS;
 
         if (end > area.h) {
             end = area.h;
         }
-        for (unsigned y = m_log_y; y < end; y++) {
+        for (unsigned y = pg.log_y; y < end; y++) {
             unsigned text_y = y >= BBC_LOGPANE_PAD ? y - BBC_LOGPANE_PAD : 0u;
             unsigned row = text_y / ch;
 
@@ -5011,12 +5035,14 @@ public:
             }
             memcpy(base + (area.y + y) * pitch, s_line, area.w * bytes);
         }
-        m_log_y = end;
+        pg.log_y = end;
+        m_dirty = true;
     }
 
     /* Clear the screen and redraw the frame in full on the next draw. */
     void invalidate(void)
     {
+        m_panel_on = false;
         invalidate_pages();
     }
 
@@ -5042,6 +5068,47 @@ public:
                     const uint8_t cells[BBC_MENU_ROWS][BBC_MENU_COLS],
                     int clear)
     {
+        m_panel_text = text;
+        m_panel_cells = cells;
+        m_panel_clear = clear;
+        m_panel_on = true;
+        bbc_overlays_bump(&m_ov, BBC_OVERLAY_PANEL);
+        paint_panel(fb);
+    }
+
+    /* Bring the page being drawn up to date with the panel on show, if it
+     * is behind. */
+    void refresh(CBcmFrameBuffer *fb)
+    {
+        if (m_panel_on && bbc_track_overlay_stale(&m_page[m_cur].track, &m_ov,
+                                                  BBC_OVERLAY_PANEL)) {
+            paint_panel(fb);
+        }
+    }
+
+    /* Whether anything was drawn since the last swap; clears the flag. */
+    bool take_dirty(void)
+    {
+        bool d = m_dirty;
+
+        m_dirty = false;
+        return d;
+    }
+
+    /* Whether the page being drawn lacks the panel on show. */
+    bool panel_stale(void) const
+    {
+        return m_panel_on &&
+               bbc_track_overlay_stale(&m_page[m_cur].track, &m_ov,
+                                       BBC_OVERLAY_PANEL);
+    }
+
+private:
+    void paint_panel(CBcmFrameBuffer *fb)
+    {
+        const char (*text)[BBC_MENU_COLS + 1] = m_panel_text;
+        const uint8_t (*cells)[BBC_MENU_COLS] = m_panel_cells;
+        int clear = m_panel_clear;
         uint32_t palette[BBC_CANVAS_COLOURS];
         unsigned width = fb->GetWidth();
         unsigned height = fb->GetHeight();
@@ -5124,9 +5191,11 @@ public:
             memcpy(base + (y0 + y) * pitch + x0 * bytes, s_line,
                    panel_w * bytes);
         }
+        bbc_track_overlay_done(&m_page[m_cur].track, &m_ov,
+                               BBC_OVERLAY_PANEL);
+        m_dirty = true;
     }
 
-private:
     static int same_rect(const bbc_fps_rect_t &a, const bbc_fps_rect_t &b)
     {
         return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
@@ -5147,7 +5216,7 @@ private:
      * changed or the bar's width in cells did. */
     void paint_bar(page_state &pg, uint8_t *base, unsigned pitch, unsigned bytes,
                    unsigned width, unsigned height,
-                   const bbc_status_view_t *view, int changed,
+                   const bbc_status_view_t *view,
                    const bbc_statusbar_layout_t &bl)
     {
         bbc_fps_surface_t surface = {base, pitch, bytes, width, height};
@@ -5157,10 +5226,13 @@ private:
         bbc_statusbar_inks_t inks;
         uint32_t palette[BBC_CANVAS_COLOURS];
 
-        if (pg.bar_drawn && !changed && cells == pg.bar_cells) {
+        int stale = bbc_track_overlay_stale(&pg.track, &m_ov, BBC_OVERLAY_BAR);
+
+        if (pg.bar_drawn && !stale && cells == pg.bar_cells) {
             return;
         }
         bbc_status_items(view, cells, &items);
+        bbc_track_overlay_done(&pg.track, &m_ov, BBC_OVERLAY_BAR);
         if (pg.bar_drawn && cells == pg.bar_cells &&
             bbc_status_items_equal(&items, &pg.bar_items)) {
             return;
@@ -5181,6 +5253,7 @@ private:
         pg.bar_items = items;
         pg.bar_cells = cells;
         pg.bar_drawn = 1;
+        m_dirty = true;
     }
 
     bbc_fps_style_t fps_style(unsigned bytes)
@@ -5246,6 +5319,12 @@ private:
 
     CCharGenerator m_font;
     page_state m_page[2];
+    bbc_overlays_t m_ov = {};
+    bool m_dirty = false;
+    bool m_panel_on = false;
+    int m_panel_clear = 0;
+    const char (*m_panel_text)[BBC_MENU_COLS + 1] = nullptr;
+    const uint8_t (*m_panel_cells)[BBC_MENU_COLS] = nullptr;
     unsigned m_cur = 0;
     uint8_t *m_base = nullptr;
     uint32_t m_colour[8] = {};
@@ -5255,12 +5334,28 @@ private:
     bbc_layout_t m_lay = {};
     unsigned m_scale = 1;
     bbc_fps_rect_t m_log_area = {0, 0, 0, 0}; /* the repaint in progress */
-    unsigned m_log_y = 0;       /* its next scanline; the height when done */
     unsigned m_log_n = 0;       /* the rows of text it paints */
 };
 
 static presenter s_presenter;
 static CBcmFrameBuffer *s_screen;
+
+/* Point the presenter at the page to draw into. */
+static void screen_bind(void)
+{
+    if (s_display.paged()) {
+        s_presenter.bind(s_display.back_index(), s_display.back());
+    }
+}
+
+/* Show what was drawn since the last call, in the next vertical blank. */
+static void screen_flush(void)
+{
+    if (s_display.paged() && s_presenter.take_dirty()) {
+        s_display.swap();
+        screen_bind();
+    }
+}
 
 /* Read the machine's front panel and return the bar's row, or nullptr while
  * the Activity setting keeps the bar hidden. *changed is set when what is
@@ -5309,6 +5404,7 @@ static void present_menu_now(void)
     bbc_menu_render(&s_menu);
     if (s_screen != nullptr) {
         s_presenter.draw_menu(s_screen, &s_menu);
+        screen_flush();
     }
     remote_canvas();
     s_menu_dirty = 1;
@@ -5323,6 +5419,7 @@ static void present_overlay_now(void)
 {
     if (s_screen != nullptr) {
         s_presenter.draw_panel(s_screen, s_overlay_text, s_overlay_cell, 0);
+        screen_flush();
     }
     s_overlay_remote_dirty = 1;
     remote_canvas();
@@ -5353,6 +5450,7 @@ static void case_panel(const char *title, const char *line)
     }
     if (s_screen != nullptr) {
         s_presenter.draw_panel(s_screen, s_overlay_text, s_overlay_cell, 1);
+        screen_flush();
     }
     s_overlay_open = 1;
     s_overlay_remote_dirty = 1;
@@ -5709,6 +5807,13 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_boot_end();
     bbc_logpane_init(&s_logpane);
     bbc_circle_console_pane(1);
+    if (s_display.open(fb)) {
+        s_shot_fb = s_display.fb();
+        log_notice(BBC_NOTICE_MENU, "live: display has two pages");
+    } else {
+        log_notice(BBC_NOTICE_MENU, "live: display has one page");
+    }
+    screen_bind();
     if (s_report_open) {
         /* The owl and the network wait came first: time the report from here
          * and draw it on the cleared screen. */
@@ -5806,6 +5911,8 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (s_report_screen_dirty && s_screen != nullptr) {
                 s_presenter.draw_panel(s_screen, s_report_text, s_report_cell, 1);
                 s_report_screen_dirty = 0;
+            } else {
+                s_presenter.refresh(fb);
             }
         } else if (s_menu_open) {
             /* The machine stands still and the sound is silent. */
@@ -5821,6 +5928,8 @@ void bbc_live_run(const bbc_live_devices &dev)
                     s_presenter.draw_menu(fb, &s_menu);
                 }
                 s_menu_dirty = 0;
+            } else {
+                s_presenter.refresh(fb);
             }
         } else if (bbc_break_holding(&s_chord)) {
             /* BREAK held: the machine stands still, as in reset. */
@@ -5908,8 +6017,10 @@ void bbc_live_run(const bbc_live_devices &dev)
             if (s_overlay_open) {
                 /* The picture below the overlay stays as it was. */
                 remote_canvas();
-            } else if (ran || !stop_drawn || bar_changed) {
-                stop_drawn = !ran;
+                s_presenter.refresh(fb);
+            } else if (ran || stop_drawn < 2 || bar_changed) {
+                /* A held machine is drawn twice, once into each page. */
+                stop_drawn = ran ? 0 : (bar_changed ? 1 : stop_drawn + 1);
                 acorn_machine_render(s_machine, &s_frame);
 
                 presented = fb == nullptr ? 1 : s_presenter.draw(
@@ -5948,6 +6059,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             resynced = 1;
             next = now;
         }
+        screen_flush();
         /* The remote display's network tasks run while the loop waits,
          * and get one pass each field even when it is behind. Each pass is
          * short; how late the next field starts shows whether they keep it

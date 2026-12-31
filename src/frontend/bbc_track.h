@@ -45,6 +45,9 @@ void bbc_track_init(bbc_track_t *t);
 /* Forget everything the page holds, as after a mode change or a clear. */
 void bbc_track_invalidate(bbc_track_t *t);
 
+/* The page was cleared: it holds no overlay. */
+void bbc_track_forget_overlays(bbc_track_t *t);
+
 /* How to bring the page up to date. Returns nonzero when every picture row
  * must be redrawn, as for a page never drawn or invalidated; otherwise *seen
  * is the serial to ask bbc_frame_row_changed_since with. A change of layout

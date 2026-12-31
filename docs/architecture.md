@@ -1187,8 +1187,36 @@ On the Pi 3B+ and Pi 4 the HDMI mode is selected by firmware in `config.txt`
 the frame buffer exists without a display; written by `tools/make_card.py`).
 On Pi 5 the mode cannot be set; see Pi 5 display limit. The live presenter does
 not depend on the mode: it takes the frame buffer's size, depth and pitch as
-granted, scales by whole numbers and centres, and is paced by the 50 Hz
-emulation clock rather than by vertical sync.
+granted, scales by whole numbers and centres.
+
+#### Pages
+
+Drawing into the page being scanned shows half an old row and half a new one,
+and because the emulation clock and the display clock differ slightly the tear
+drifts up or down the picture. So when the live loop starts it replaces the
+console's frame buffer with one of twice the height (`bbc_display`,
+`src/platform_circle/display.cpp`): two pages the size of the screen, the
+virtual offset selecting the one on show. A field, with the frame rate
+counter, log pane, status bar, menu and keyboard overlay, is drawn into the
+page that is not on show. `swap()` sets the virtual offset and waits for the
+vertical sync that the firmware takes it at, so the picture changes only in
+blanking; the page that was on show is then free to draw into.
+
+A page is drawn every other field at best, so a row that did not change this
+field can still be out of date in the page being drawn. `bbc_track_t` records,
+for each page, the picture serial it last drew (rows are redrawn when they
+changed since that serial, not since the last field), and a generation for
+each overlay (menu or panel, status bar, log pane); an overlay that changed is
+drawn into each page in turn, over two swaps. A held machine and a menu left
+open are drawn once into each page and then not swapped again. A layout
+change invalidates both pages.
+
+If the firmware will not give two pages the loop keeps the console's single
+buffer and draws into it as before (the log line `live: display has one
+page`).
+
+The picture is one display period (20 ms) older than the emulated field when
+it appears, which is what swapping in blanking costs.
 
 ### Core 3: card, hard disc and VNC encoding
 
