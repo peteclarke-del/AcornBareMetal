@@ -33,6 +33,16 @@ public:
      * wait failed, so the caller paces by its timer. */
     bool swap();
 
+    /* The two halves of swap() for a caller that has other work to do while
+     * the sync comes: request() asks for the back page to be shown at the
+     * next sync and returns at once; settle() makes sure that sync has
+     * passed and the old front page is free. A page must not be drawn into
+     * between the two. period_us is the time between syncs: a settle that
+     * comes that long after the request needs no wait. */
+    bool request();
+    bool settle(unsigned period_us);
+    bool pending() const { return m_pending; }
+
     /* Wait for the next vertical sync without swapping. */
     bool wait_sync();
 
@@ -48,6 +58,8 @@ private:
     CBcmFrameBuffer *m_fb = nullptr;
     bool m_paged = false;
     bool m_sync_ok = false;
+    bool m_pending = false;
+    uint64_t m_asked_us = 0;
     unsigned m_back = 0;
     unsigned m_pitch = 0;
     unsigned m_height = 0;

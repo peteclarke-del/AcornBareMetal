@@ -1310,7 +1310,10 @@ display locked a little off 50 Hz (50.2 Hz is inside the 0.5%) runs the
 machine that much fast, and the trim, one sample a field, is smaller than the
 drift at 48 kHz: the ring's lateness and underrun counters show it. Passes that are not paced by the
 display (menu, pause, keyboard overlay, fast forward) use the timer and swap
-only when a page needs drawing. The overclock steps change only how long a
+only when a page needs drawing: the swap is asked for before the pass yields
+and waits out its field, and the wait for the sync happens only if less than
+a period has gone by when the next pass is about to draw, so the network and
+USB tasks are not held for a field. The overclock steps change only how long a
 field takes. The loop does not use the sync if it could not read a steady
 period at start (QEMU, and a Pi 5 until its sync is tried), and falls back to
 the timer if a sync wait fails. The loop also stays on the timer for a period

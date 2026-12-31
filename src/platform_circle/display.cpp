@@ -77,23 +77,39 @@ bool bbc_display::wait_sync()
     return true;
 }
 
-bool bbc_display::swap()
+bool bbc_display::request()
 {
-    uint64_t asked;
-    bool ok;
-
-    if (!m_paged) {
+    if (!m_paged || m_pending) {
         return false;
     }
-    asked = now_us();
+    m_asked_us = now_us();
     if (!m_fb->SetVirtualOffset(0, m_back * m_height)) {
         return false;
     }
-    ok = wait_sync();
-    if (ok && m_last_sync_us - asked > m_max_latency_us) {
-        m_max_latency_us = (unsigned)(m_last_sync_us - asked);
+    m_pending = true;
+    return true;
+}
+
+bool bbc_display::settle(unsigned period_us)
+{
+    bool ok = true;
+
+    if (!m_pending) {
+        return true;
     }
+    if (now_us() - m_asked_us < period_us) {
+        ok = wait_sync();
+        if (ok && m_last_sync_us - m_asked_us > m_max_latency_us) {
+            m_max_latency_us = (unsigned)(m_last_sync_us - m_asked_us);
+        }
+    }
+    m_pending = false;
     m_back = 1u - m_back;
     m_swaps++;
     return ok;
+}
+
+bool bbc_display::swap()
+{
+    return request() && settle(~0u);
 }

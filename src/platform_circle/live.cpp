@@ -5361,13 +5361,14 @@ static void screen_bind(void)
  * the sync when nothing was, and feed the sync's time to the pacer. A field
  * not ready by the sync it was meant for is counted as dropped; the swap
  * then takes the next one. */
-static void vsync_finish(int *late)
+static void vsync_finish(int *late, uint64_t *over_us)
 {
     uint64_t t = now_us();
     int dirty = s_presenter.take_dirty();
     int ok;
 
     *late = dirty && bbc_pace_late(&s_pace, t);
+    *over_us = *late ? t - (s_pace.last_sync_us + s_pace.period_us) : 0u;
     if (*late) {
         s_dropped++;
     }
@@ -5382,13 +5383,29 @@ static void vsync_finish(int *late)
     }
 }
 
-/* Show what was drawn since the last call, in the next vertical blank. */
-static void screen_flush(void)
+/* Show what was drawn since the last call, in the next vertical blank. With
+ * defer set the swap is only asked for and the caller goes on to wait for
+ * its next field; screen_settle() must run before anything is drawn. */
+static void screen_flush(int defer = 0)
 {
     if (s_display.paged() && s_presenter.take_dirty()) {
-        if (s_display.swap()) {
+        if (defer) {
+            if (s_display.request()) {
+                return;
+            }
+        } else if (s_display.swap()) {
             (void)bbc_pace_sync(&s_pace, s_display.last_sync_us());
         }
+        screen_bind();
+    }
+}
+
+/* Finish a deferred swap: free the old page and draw into it from here on. */
+static void screen_settle(void)
+{
+    if (s_display.pending()) {
+        CScheduler::Get()->Yield();
+        (void)s_display.settle(s_pace.period_us);
         screen_bind();
     }
 }
@@ -5439,6 +5456,7 @@ static void present_menu_now(void)
     s_menu_dirty = 1;
     bbc_menu_render(&s_menu);
     if (s_screen != nullptr) {
+        screen_settle();
         s_presenter.draw_menu(s_screen, &s_menu);
         screen_flush();
     }
@@ -5454,6 +5472,7 @@ static int overlay_has(int ikn)
 static void present_overlay_now(void)
 {
     if (s_screen != nullptr) {
+        screen_settle();
         s_presenter.draw_panel(s_screen, s_overlay_text, s_overlay_cell, 0);
         screen_flush();
     }
@@ -5485,6 +5504,7 @@ static void case_panel(const char *title, const char *line)
         memcpy(s_overlay_text[row + i * 2] + (BBC_MENU_COLS - n) / 2, rows[i], n);
     }
     if (s_screen != nullptr) {
+        screen_settle();
         s_presenter.draw_panel(s_screen, s_overlay_text, s_overlay_cell, 1);
         screen_flush();
     }
@@ -6136,7 +6156,7 @@ void bbc_live_run(const bbc_live_devices &dev)
             next = now;
         }
         if (!(vsync_pass && s_vsync)) {
-            screen_flush();
+            screen_flush(1);
         }
         /* The remote display's network tasks run while the loop waits,
          * and get one pass each field even when it is behind. Each pass is
@@ -6150,10 +6170,16 @@ void bbc_live_run(const bbc_live_devices &dev)
             now = now_us();
             case_poll(now);
         }
+        screen_settle();
         if (vsync_pass && s_vsync) {
-            vsync_finish(&resynced);
+            uint64_t over;
+
+            vsync_finish(&resynced, &over);
             now = now_us();
             next = now;
+            if (over > worst_start) {
+                worst_start = over;
+            }
         }
         if (now - next > worst_start) {
             worst_start = now - next;
