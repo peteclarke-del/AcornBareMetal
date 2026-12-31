@@ -106,6 +106,9 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
   field 4.7 to 6.5 ms and core 0 asleep 81% of the time, also through fifty
   logins and a viewer. Before serial text was queued the 5-second statistics
   line held the loop for 17.8 ms and dropped one field in every 250.
+- Tearing is judged by eye: vertical lines scrolled sideways by a character
+  a field (MODE 0, screen start moved after `*FX19`) stay whole on both
+  boards, and do not stutter while a control client logs in and out.
 - While the display paces the loop `dropped` counts fields that missed their
   sync and `late_ms` is the most any of them was past it; `resyncs` counts
   only timer-paced passes that fell five fields behind. `underruns` must
