@@ -1,0 +1,23 @@
+# Wordwise Plus II (a 32K image) is on a Computer Concepts carrier: *WORDWISE reaches its menu, and BREAK
+# restarts it with the bank left as it was.
+id: apps.wordwise_plus2
+tags: rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, wordwise_plus2_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:carrier:ccibase:wordwise_plus2_carrier_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*WORDWISE"
+  press RETURN
+  run_fields 150
+  expect_text "Save entire text"
+  reset break
+  run_fields 100
+  type "*WORDWISE"
+  press RETURN
+  run_fields 150
+  expect_text "Save entire text"

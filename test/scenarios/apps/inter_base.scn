@@ -1,0 +1,23 @@
+# Inter-Base is on a Computer Concepts carrier: *IBASE reaches its menu, and BREAK
+# restarts it with the bank left as it was.
+id: apps.inter_base
+tags: rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, inter_base_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:carrier:ccibase:inter_base_carrier_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*IBASE"
+  press RETURN
+  run_fields 150
+  expect_text "Open database"
+  reset break
+  run_fields 100
+  type "*IBASE"
+  press RETURN
+  run_fields 150
+  expect_text "Open database"

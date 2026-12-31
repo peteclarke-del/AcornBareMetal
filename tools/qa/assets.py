@@ -179,6 +179,8 @@ BUILTIN_BY_NAME = {
     "amx design v1.00 (1987)(stylus).rom": "amx_design_half_rom",
     "amxdesign-1.00.rom": "amx_design_carrier_rom",
     "interword-1.02.rom": "inter_word_carrier_rom",
+    "interbase-2.0a.rom": "inter_base_carrier_rom",
+    "wordwiseplus-2.04.rom": "wordwise_plus2_carrier_rom",
     "client86_v1_01.rom": "pitubedirect_acorn_80186_1_01_rom",
     "adfs v1.00 (1983)(acorn).rom": "electron_adfs_rom",
     "dfs v2.20 (1986)(acp).rom": "electron_dfs_rom",
