@@ -4080,8 +4080,19 @@ int bbc_config_build_acorn(const bbc_config_t *config, acorn_machine_t *machine,
             }
             if (acorn_machine_set_slot_rom(machine, slot, data, size) != 0)
             {
-                note(io, BBC_PROB_ROM_SIZE,
-                     "%s is not a ROM for its slot", s->path);
+                bbc_carrier_match_t match;
+
+                if (size > 0x4000u && bbc_carrier_identify(data, size, &match))
+                {
+                    note(io, BBC_PROB_ROM_CARRIER,
+                         "%s needs a carrier board, which the Electron does not take",
+                         s->path);
+                }
+                else
+                {
+                    note(io, BBC_PROB_ROM_SIZE,
+                         "%s is not a ROM for its slot", s->path);
+                }
             }
             else if (rom_is_adfs(data, size))
             {
