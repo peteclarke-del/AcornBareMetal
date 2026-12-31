@@ -5844,12 +5844,16 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_logpane_init(&s_logpane);
     bbc_circle_console_pane(1);
     if (s_display.open(fb)) {
-        s_shot_fb = s_display.fb();
         log_notice(BBC_NOTICE_MENU, "live: display has two pages");
     } else {
         log_notice(BBC_NOTICE_MENU, "live: display has one page");
     }
-    screen_bind();
+    /* open() may have replaced the buffer or, after a failed attempt, moved
+     * it: draw by what the display now holds. */
+    fb = s_display.fb();
+    s_screen = fb;
+    s_shot_fb = fb;
+    s_presenter.bind(s_display.back_index(), s_display.back());
     s_vsync = 0;
     bbc_pace_init(&s_pace);
     if (s_display.paged()) {
