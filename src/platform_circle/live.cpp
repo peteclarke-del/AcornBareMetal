@@ -4992,17 +4992,25 @@ public:
             return;
         }
         if (bbc_track_overlay_stale(&pg.track, &m_ov, BBC_OVERLAY_LOG)) {
-            if (!log_busy()) {
-                unsigned cols;
-                unsigned rows;
+            bbc_fps_rect_t fit = {0, 0, 0, 0};
+            unsigned cols = 0;
+            unsigned rows = 0;
 
-                if (!bbc_logpane_fit(&m_lay, cw, ch, &m_log_area, &cols,
-                                     &rows) ||
-                    m_log_area.w > MAX_LINE_PIXELS) {
-                    m_log_area.h = 0;
-                } else {
-                    m_log_n = bbc_logpane_view(pane, cols, rows, s_log_rows);
+            if (!bbc_logpane_fit(&m_lay, cw, ch, &fit, &cols, &rows) ||
+                fit.w > MAX_LINE_PIXELS) {
+                fit.h = 0;
+            }
+            /* The text is taken once for both pages, and again only if the
+             * margin moved while the other page was part drawn. */
+            if (!log_busy() || fit.x != m_log_area.x || fit.y != m_log_area.y ||
+                fit.w != m_log_area.w || fit.h != m_log_area.h) {
+                if (log_busy()) {
+                    bbc_overlays_bump(&m_ov, BBC_OVERLAY_LOG);
                 }
+                m_log_area = fit;
+                m_log_n = fit.h != 0u
+                              ? bbc_logpane_view(pane, cols, rows, s_log_rows)
+                              : 0u;
             }
             bbc_track_overlay_done(&pg.track, &m_ov, BBC_OVERLAY_LOG);
             pg.log_y = 0;
