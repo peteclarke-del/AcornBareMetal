@@ -11,6 +11,7 @@ typedef enum
 {
     BBC_CARRIER_NONE = 0,
     BBC_CARRIER_CCIWORD, /* Computer Concepts, 32K: Inter-Word, AMX Design */
+    BBC_CARRIER_CCIBASE, /* Computer Concepts, 64K or 32K: Inter-Base, Wordwise Plus II */
     BBC_CARRIER_COUNT
 } bbc_carrier_type_t;
 

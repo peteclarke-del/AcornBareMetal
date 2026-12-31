@@ -882,6 +882,10 @@ a known image by its size and CRC-32 and fits the carrier itself, and the
 ROM list shows it once, marked `(carrier)`. Moving a slot to another ROM in
 the menu drops any carrier set for it.
 
+- The carrier types are `cciword` (32 KB: Inter-Word, AMX Design) and
+  `ccibase` (64 KB: Inter-Base; the 32 KB Wordwise Plus II image also uses
+  it). The ROM list reads only the first 32 KB of a file, so a 64 KB image is
+  fitted from `slotN` but is not named in the list.
 - `slotN_carrier = cciword` names the carrier for an image the emulator does
   not know. Without it, an unknown image larger than 16 KB leaves the slot
   empty and the problem list says why.

@@ -83,6 +83,38 @@ static void zones(bbc_model_t model)
     acorn_machine_destroy(m);
 }
 
+/* Four banks, each filled with its own number, chosen by the top four zones. */
+static void ccibase(void)
+{
+    static uint8_t big[0x10000];
+    bbc_carrier_t *c;
+    static const uint16_t zone[4] = {0x3F80, 0x3FA0, 0x3FC0, 0x3FE0};
+
+    for (unsigned b = 0; b < 4; b++)
+    {
+        memset(big + b * 0x4000u, (int)(0x10u + b), 0x4000u);
+    }
+    c = bbc_carrier_create(BBC_CARRIER_CCIBASE, big, sizeof big);
+    CHECK(c != NULL);
+    CHECK(bbc_carrier_read(c, 0x0000) == 0x10);
+    for (unsigned b = 0; b < 4; b++)
+    {
+        CHECK(bbc_carrier_read(c, zone[3u - b]) == 0x10u + (3u - b));
+        CHECK(bbc_carrier_read(c, 0x0100) == 0x10u + (3u - b));
+        CHECK(bbc_carrier_read(c, (uint16_t)(zone[3u - b] + 0x1F)) == 0x10u + (3u - b));
+    }
+    CHECK(bbc_carrier_read(c, 0x3F00) == 0x10);
+    CHECK(bbc_carrier_read(c, 0x3F7F) == 0x10);
+    bbc_carrier_destroy(c);
+    /* The 32K Wordwise Plus II image repeats in the upper banks. */
+    c = bbc_carrier_create(BBC_CARRIER_CCIBASE, big, 0x8000u);
+    CHECK(c != NULL);
+    CHECK(bbc_carrier_read(c, 0x3FC0) == 0x10);
+    CHECK(bbc_carrier_read(c, 0x3FA0) == 0x11);
+    CHECK(bbc_carrier_create(BBC_CARRIER_CCIBASE, big, 0x4000u) == NULL);
+    bbc_carrier_destroy(c);
+}
+
 /* Power-on selects bank 0; BREAK keeps the bank. */
 static void resets(void)
 {
@@ -209,6 +241,7 @@ int main(void)
     resets();
     refusals();
     ids();
+    ccibase();
     peek_is_quiet();
     if (failures != 0)
     {
