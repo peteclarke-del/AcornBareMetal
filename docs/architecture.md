@@ -849,7 +849,10 @@ Sideways support is a memory-controller feature, not a file-loader feature.
   of the slot goes through it, so the dispatcher's own reads of the switching
   zone take effect. The Inter-Word type (`cciword`) swaps the two halves of a
   32 KB image; `ccibase` has four banks of a 64 KB image, picked by reads of
-  &BF80, &BFA0, &BFC0 and &BFE0, and repeats a 32 KB image. A power-on clears the bank and a BREAK leaves it: both AMX
+  &BF80, &BFA0, &BFC0 and &BFE0, and repeats a 32 KB image; `ccispell` has eight banks, left bank 0 only by
+  a zone and returned to it by a read of exactly &BFE0; the `pal*` boards keep
+  the low 8 KB fixed and bank the high 8 KB (Quest Paint, Wapping Editor, TED)
+  or switch two 16 KB banks (the BASIC Editors). A power-on clears the bank and a BREAK leaves it: both AMX
   Design and Inter-Word restart from either bank, and the PAL has no reset
   line. Slot reads go through `slot_read`, which tests one range of kinds for
   RAM and ROM; absent and carrier slots take the out-of-line path, so a

@@ -882,9 +882,14 @@ a known image by its size and CRC-32 and fits the carrier itself, and the
 ROM list shows it once, marked `(carrier)`. Moving a slot to another ROM in
 the menu drops any carrier set for it.
 
-- The carrier types are `cciword` (32 KB: Inter-Word, AMX Design) and
-  `ccibase` (64 KB: Inter-Base; the 32 KB Wordwise Plus II image also uses
-  it). The ROM list reads only the first 32 KB of a file, so a 64 KB image is
+- The carrier types are `cciword` (32 KB: Inter-Word, AMX Design), `ccibase`
+  (64 KB: Inter-Base; the 32 KB Wordwise Plus II image also uses it),
+  `ccispell` (128 KB: SpellMaster, Mega3), `palqst` (32 KB: Quest Paint,
+  ConQuest, PCB Designer), `palwap` (64 KB: Wapping Editor), `palted` (TED)
+  and `palabep` and `palabe` (the two BASIC Editors, 32 KB each). Instant
+  Mini Office II (128 KB, sold as four 32 KB files) and the parts that hold
+  more than ROM (Trilogy, Genie, Datagem, RAMagic, DFS E00, the clock
+  carriers) are not supported. The ROM list reads only the first 32 KB of a file, so a 64 KB image is
   fitted from `slotN` but is not named in the list.
 - `slotN_carrier = cciword` names the carrier for an image the emulator does
   not know. Without it, an unknown image larger than 16 KB leaves the slot

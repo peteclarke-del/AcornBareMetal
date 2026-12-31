@@ -115,6 +115,96 @@ static void ccibase(void)
     bbc_carrier_destroy(c);
 }
 
+/* Fill a unit-sized piece n of the image with 0x40 + n. */
+static void tag(uint8_t *img, size_t size, size_t unit)
+{
+    for (size_t i = 0; i < size / unit; i++)
+    {
+        memset(img + i * unit, (int)(0x40u + i), unit);
+    }
+}
+
+static uint8_t at(bbc_carrier_t *c, unsigned off)
+{
+    return bbc_carrier_read(c, (uint16_t)off);
+}
+
+/* SpellMaster: bank 0 is left only by a zone, and only exactly &BFE0 returns. */
+static void ccispell(void)
+{
+    static uint8_t big[0x20000];
+    bbc_carrier_t *c;
+
+    tag(big, sizeof big, 0x4000u);
+    c = bbc_carrier_create(BBC_CARRIER_CCISPELL, big, sizeof big);
+    CHECK(c != NULL);
+    CHECK(at(c, 0x0000) == 0x40);
+    CHECK(at(c, 0x3FC0) == 0x41);
+    CHECK(at(c, 0x3F00) == 0x41); /* not from bank 0: stays */
+    CHECK(at(c, 0x3FE1) == 0x41);
+    CHECK(at(c, 0x3FE0) == 0x40);
+    CHECK(at(c, 0x3FE1) == 0x40);
+    CHECK(at(c, 0x3F00) == 0x47);
+    CHECK(at(c, 0x3FE0) == 0x40);
+    CHECK(at(c, 0x3FA0) == 0x42);
+    CHECK(at(c, 0x3FE0) == 0x40);
+    CHECK(at(c, 0x3F20) == 0x46);
+    bbc_carrier_destroy(c);
+}
+
+/* The 8K scheme: the low 8K never moves, the high 8K follows the bank. */
+static void eight_k(bbc_carrier_type_t type, size_t size, const uint16_t *zone,
+                    unsigned banks)
+{
+    static uint8_t img[0x10000];
+    bbc_carrier_t *c;
+
+    tag(img, size, 0x2000u);
+    c = bbc_carrier_create(type, img, size);
+    CHECK(c != NULL);
+    CHECK(at(c, 0x0000) == 0x40 && at(c, 0x2000) == 0x40);
+    for (unsigned b = banks; b-- > 0;)
+    {
+        CHECK(at(c, zone[b]) == 0x40); /* zones in the low half read fixed ROM */
+        CHECK(at(c, 0x2100) == 0x40 + b);
+        CHECK(at(c, 0x0100) == 0x40);
+    }
+    bbc_carrier_destroy(c);
+}
+
+static void two_bank(bbc_carrier_type_t type, unsigned low, unsigned high)
+{
+    static uint8_t img[0x8000];
+    bbc_carrier_t *c;
+
+    tag(img, sizeof img, 0x4000u);
+    c = bbc_carrier_create(type, img, sizeof img);
+    CHECK(c != NULL);
+    CHECK(at(c, 0x0000) == 0x40);
+    CHECK(at(c, high) == 0x41);
+    CHECK(at(c, 0x0000) == 0x41);
+    CHECK(at(c, low) == 0x40);
+    CHECK(at(c, 0x0000) == 0x40);
+    CHECK(at(c, high + 3u) == 0x41); /* the zone is four bytes wide */
+    CHECK(at(c, 0x3FF4) == 0x41);
+    bbc_carrier_destroy(c);
+}
+
+static void pal_types(void)
+{
+    static const uint16_t qst[4] = {0x1340, 0x11E0, 0x0820, 0x12C0};
+    static const uint16_t wap[8] = {0x1F00, 0x1F20, 0x1F40, 0x1F60,
+                                    0x1F80, 0x1FA0, 0x1FC0, 0x1FE0};
+
+    ccispell();
+    eight_k(BBC_CARRIER_PALQST, 0x8000u, qst, 4);
+    eight_k(BBC_CARRIER_PALWAP, 0x10000u, wap, 8);
+    eight_k(BBC_CARRIER_PALWAP, 0x4000u, wap, 2);
+    eight_k(BBC_CARRIER_PALTED, 0x8000u, wap + 4, 4);
+    two_bank(BBC_CARRIER_PALABEP, 0x3FF8u, 0x3FFCu);
+    two_bank(BBC_CARRIER_PALABE, 0x3FFCu, 0x3FF8u);
+}
+
 /* Power-on selects bank 0; BREAK keeps the bank. */
 static void resets(void)
 {
@@ -242,6 +332,7 @@ int main(void)
     refusals();
     ids();
     ccibase();
+    pal_types();
     peek_is_quiet();
     if (failures != 0)
     {

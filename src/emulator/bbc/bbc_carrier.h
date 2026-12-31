@@ -12,6 +12,12 @@ typedef enum
     BBC_CARRIER_NONE = 0,
     BBC_CARRIER_CCIWORD, /* Computer Concepts, 32K: Inter-Word, AMX Design */
     BBC_CARRIER_CCIBASE, /* Computer Concepts, 64K or 32K: Inter-Base, Wordwise Plus II */
+    BBC_CARRIER_CCISPELL, /* Computer Concepts, 128K: SpellMaster, Mega3 */
+    BBC_CARRIER_PALQST,   /* 32K, 8K banks: Quest Paint, ConQuest, PCB Designer */
+    BBC_CARRIER_PALWAP,   /* 64K or 16K, 8K banks: Wapping Editor */
+    BBC_CARRIER_PALTED,   /* 32K, 8K banks: TED */
+    BBC_CARRIER_PALABEP,  /* 32K: Advanced BASIC Editor Plus */
+    BBC_CARRIER_PALABE,   /* 32K: Advanced BASIC Editor, BASIC Editor and Toolkit */
     BBC_CARRIER_COUNT
 } bbc_carrier_type_t;
 

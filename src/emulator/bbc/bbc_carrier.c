@@ -13,6 +13,7 @@ struct bbc_carrier
     bbc_carrier_type_t type;
     unsigned bank;
     size_t size;
+    uint8_t view[BANK_SIZE];
     uint8_t image[];
 };
 
@@ -22,14 +23,29 @@ typedef struct
     size_t size;
     /* A smaller size the board is also sold with (0 for none): its banks repeat. */
     size_t small;
-    /* The bank a read of this 32-byte zone selects, or -1 to keep the bank. */
-    int (*zone)(unsigned zone);
+    /* The bank after a read at off (0 to &3FFF) with the given bank selected. */
+    unsigned (*select)(unsigned off, unsigned bank);
+    /* Where in the image a read at off finds its byte. */
+    size_t (*map)(unsigned off, unsigned bank);
 } carrier_def_t;
 
-/* Computer Concepts Inter-Word: two 16K banks. */
-static int zone_cciword(unsigned zone)
+/* Sixteen K banks, or the 8K scheme: the low 8K is fixed and the high 8K is
+ * banked. */
+static size_t map16(unsigned off, unsigned bank)
 {
-    switch (zone)
+    return ((size_t)bank << 14) | (off & 0x3FFFu);
+}
+
+static size_t map8(unsigned off, unsigned bank)
+{
+    return (off & 0x2000u) != 0u ? ((size_t)bank << 13) | (off & 0x1FFFu)
+                                 : off & 0x1FFFu;
+}
+
+/* Computer Concepts Inter-Word: two 16K banks. */
+static unsigned select_cciword(unsigned off, unsigned bank)
+{
+    switch (off & ZONE_MASK)
     {
     case 0x0060u:
     case 0x3FC0u:
@@ -39,20 +55,103 @@ static int zone_cciword(unsigned zone)
     case 0x3FE0u:
         return 1;
     default:
-        return -1;
+        return bank;
     }
 }
 
 /* Computer Concepts Inter-Base and Wordwise Plus II: four 16K banks. */
-static int zone_ccibase(unsigned zone)
+static unsigned select_ccibase(unsigned off, unsigned bank)
 {
-    return zone >= 0x3F80u ? (int)((zone - 0x3F80u) >> 5) : -1;
+    unsigned zone = off & ZONE_MASK;
+
+    return zone >= 0x3F80u ? (zone - 0x3F80u) >> 5 : bank;
+}
+
+/* Computer Concepts SpellMaster: eight 16K banks. Reading exactly &BFE0
+ * returns to bank 0, and only from bank 0 does a zone choose another. */
+static unsigned select_ccispell(unsigned off, unsigned bank)
+{
+    unsigned zone = off & ZONE_MASK;
+
+    if (off == 0x3FE0u)
+    {
+        return 0;
+    }
+    if (bank == 0u && zone >= 0x3F00u && zone < 0x3FE0u)
+    {
+        return (0x3FE0u - zone) >> 5;
+    }
+    return bank;
+}
+
+/* The 8K scheme boards: Quest Paint and ConQuest (four banks), the Wapping
+ * Editor (eight) and TED (four). */
+static unsigned select_palqst(unsigned off, unsigned bank)
+{
+    switch (off & ZONE_MASK)
+    {
+    case 0x0820u:
+        return 2;
+    case 0x11E0u:
+        return 1;
+    case 0x12C0u:
+        return 3;
+    case 0x1340u:
+        return 0;
+    default:
+        return bank;
+    }
+}
+
+static unsigned select_palwap(unsigned off, unsigned bank)
+{
+    unsigned zone = off & ZONE_MASK;
+
+    return zone >= 0x1F00u && zone <= 0x1FE0u ? (zone - 0x1F00u) >> 5 : bank;
+}
+
+static unsigned select_palted(unsigned off, unsigned bank)
+{
+    unsigned zone = off & ZONE_MASK;
+
+    return zone >= 0x1F80u && zone <= 0x1FE0u ? (zone - 0x1F80u) >> 5 : bank;
+}
+
+/* P.R.E.S. Advanced BASIC Editor (and Plus): two 16K banks, chosen by reads
+ * of &BFF8 to &BFFB and &BFFC to &BFFF. The two parts are wired opposite. */
+static unsigned select_palabep(unsigned off, unsigned bank)
+{
+    switch (off & 0x3FFCu)
+    {
+    case 0x3FF8u:
+        return 0;
+    case 0x3FFCu:
+        return 1;
+    default:
+        return bank;
+    }
+}
+
+static unsigned select_palabe(unsigned off, unsigned bank)
+{
+    unsigned next = select_palabep(off, 2u);
+
+    return next == 2u ? bank : 1u - next;
 }
 
 static const carrier_def_t defs[BBC_CARRIER_COUNT] = {
-    [BBC_CARRIER_CCIWORD] = {"cciword", 2u * BANK_SIZE, 0u, zone_cciword},
+    [BBC_CARRIER_CCIWORD] = {"cciword", 2u * BANK_SIZE, 0u, select_cciword, map16},
     [BBC_CARRIER_CCIBASE] = {"ccibase", 4u * BANK_SIZE, 2u * BANK_SIZE,
-                             zone_ccibase},
+                             select_ccibase, map16},
+    [BBC_CARRIER_CCISPELL] = {"ccispell", 8u * BANK_SIZE, 0u, select_ccispell,
+                              map16},
+    [BBC_CARRIER_PALQST] = {"palqst", 4u * 0x2000u, 0u, select_palqst, map8},
+    [BBC_CARRIER_PALWAP] = {"palwap", 8u * 0x2000u, 2u * 0x2000u, select_palwap,
+                            map8},
+    [BBC_CARRIER_PALTED] = {"palted", 4u * 0x2000u, 0u, select_palted, map8},
+    [BBC_CARRIER_PALABEP] = {"palabep", 2u * BANK_SIZE, 0u, select_palabep,
+                             map16},
+    [BBC_CARRIER_PALABE] = {"palabe", 2u * BANK_SIZE, 0u, select_palabe, map16},
 };
 
 static const carrier_def_t *def_of(bbc_carrier_type_t type)
@@ -125,18 +224,17 @@ void bbc_carrier_reset(bbc_carrier_t *carrier)
 
 uint8_t bbc_carrier_read(bbc_carrier_t *carrier, uint16_t off)
 {
-    int bank = defs[carrier->type].zone(off & ZONE_MASK);
+    const carrier_def_t *d = &defs[carrier->type];
 
-    if (bank >= 0)
-    {
-        carrier->bank = (unsigned)bank;
-    }
-    return carrier->image[((size_t)carrier->bank * BANK_SIZE + (off & 0x3FFFu)) & (carrier->size - 1u)];
+    carrier->bank = d->select(off, carrier->bank);
+    return carrier->image[d->map(off, carrier->bank) & (carrier->size - 1u)];
 }
 
 uint8_t bbc_carrier_peek(const bbc_carrier_t *carrier, uint16_t off)
 {
-    return carrier->image[((size_t)carrier->bank * BANK_SIZE + (off & 0x3FFFu)) & (carrier->size - 1u)];
+    const carrier_def_t *d = &defs[carrier->type];
+
+    return carrier->image[d->map(off, carrier->bank) & (carrier->size - 1u)];
 }
 
 bbc_carrier_type_t bbc_carrier_type(const bbc_carrier_t *carrier)
@@ -151,7 +249,13 @@ unsigned bbc_carrier_bank(const bbc_carrier_t *carrier)
 
 const uint8_t *bbc_carrier_view(const bbc_carrier_t *carrier)
 {
-    return carrier->image + (((size_t)carrier->bank * BANK_SIZE) & (carrier->size - 1u));
+    bbc_carrier_t *c = (bbc_carrier_t *)carrier;
+
+    for (unsigned off = 0; off < BANK_SIZE; off++)
+    {
+        c->view[off] = bbc_carrier_peek(carrier, (uint16_t)off);
+    }
+    return c->view;
 }
 
 typedef struct
