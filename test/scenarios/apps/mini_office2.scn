@@ -1,0 +1,23 @@
+# Instant Mini Office II sits on a 128K carrier: *MINI reaches its menu, and BREAK
+# restarts it with the bank left as it was.
+id: apps.mini_office2
+tags: rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, mini_office2_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:carrier:palmo2:mini_office2_carrier_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*MINI"
+  press RETURN
+  run_fields 300
+  expect_text "Label Printer"
+  reset break
+  run_fields 100
+  type "*MINI"
+  press RETURN
+  run_fields 300
+  expect_text "Label Printer"

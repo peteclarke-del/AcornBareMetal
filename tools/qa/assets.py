@@ -185,6 +185,7 @@ BUILTIN_BY_NAME = {
     "advancedbasiceditorplus-1.00.rom": "abe_plus_carrier_rom",
     "advancedbasiceditor-1.00.rom": "abe_carrier_rom",
     "spellmaster-1.69.rom": "spellmaster_carrier_rom",
+    "instantminioffice2-128k.rom": "mini_office2_carrier_rom",
     "interbase-2.0a.rom": "inter_base_carrier_rom",
     "wordwiseplus-2.04.rom": "wordwise_plus2_carrier_rom",
     "client86_v1_01.rom": "pitubedirect_acorn_80186_1_01_rom",
