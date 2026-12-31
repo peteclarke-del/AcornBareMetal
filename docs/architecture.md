@@ -1305,8 +1305,11 @@ A pass of the loop in this mode:
    halved the field rate). A field that ends with under 3 ms in hand is
    never waited for, so a busy field costs no extra period.
 
-A field not drawn by its sync is counted as dropped: the swap takes the next
-sync and the previous field is shown twice. Sound is pushed once per run, 960
+A field not drawn by its sync is counted as dropped. It is not shown: the
+next field runs at once and is drawn over it, so the display keeps the
+previous picture for one more sync and the machine loses no time. A second
+late field in a row is shown, a sync late, so a machine too slow for the
+board still shows a picture. Sound is pushed once per run, 960
 frames, so it advances at 50 fields a second of display time whatever the
 display rate. On the Pi's own 50.000 Hz mode the HDMI audio clock and the
 sync share a source, and the ring's one-sample trim absorbs what is left. A

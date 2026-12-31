@@ -2887,6 +2887,7 @@ static int s_vsync;
 static unsigned long s_shown_twice;
 static unsigned long s_dropped;
 
+static int s_vsync_skipped; /* the last field was dropped, not shown */
 static int shot_begin(void *, ctl_screen_t which, unsigned slot,
                       unsigned *width, unsigned *height)
 {
@@ -5368,20 +5369,16 @@ static void screen_bind(void)
 /* A field paced by the display has been drawn: ask for its page at once, so
  * the request has all the time there is before the sync, and return when the
  * loop should wake for that sync. A field that missed the sync it was meant
- * for is counted as dropped and takes the next one. */
+ * for is counted as dropped and is not shown: the next field is run at once
+ * and drawn over it, so the machine keeps time and the display loses one
+ * picture. Two fields in a row are never dropped. */
 static uint64_t vsync_begin(int *late, uint64_t *over_us)
 {
     uint64_t t = now_us();
 
     *late = 0;
     *over_us = 0;
-    if (s_presenter.take_dirty() && !s_display.request()) {
-        screen_bind();
-    }
-    if (!bbc_pace_fresh(&s_pace, t)) {
-        return t;
-    }
-    if (t >= bbc_pace_next_sync(&s_pace)) {
+    if (bbc_pace_fresh(&s_pace, t) && t >= bbc_pace_next_sync(&s_pace)) {
         *late = 1;
         *over_us = t - bbc_pace_next_sync(&s_pace);
         s_dropped++;
@@ -5389,7 +5386,15 @@ static uint64_t vsync_begin(int *late, uint64_t *over_us)
             bbc_pace_coast(&s_pace);
         }
     }
-    return bbc_pace_wake_at(&s_pace, t);
+        if (!s_vsync_skipped) {
+            s_vsync_skipped = 1;
+            return t;
+        }
+    s_vsync_skipped = 0;
+    if (s_presenter.take_dirty() && !s_display.request()) {
+        screen_bind();
+    }
+    return bbc_pace_fresh(&s_pace, t) ? bbc_pace_wake_at(&s_pace, t) : t;
 }
 
 /* End that pass once the loop has slept: wait for the sync when one is due
@@ -5401,6 +5406,9 @@ static void vsync_finish(void)
     int ok = 1;
 
     if (!bbc_pace_fresh(&s_pace, t) || bbc_pace_wait_due(&s_pace, t)) {
+    if (s_vsync_skipped) {
+        return;
+    }
         ok = s_display.pending() ? s_display.settle(~0u)
                                  : s_display.wait_sync();
         if (ok) {

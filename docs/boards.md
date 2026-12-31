@@ -88,8 +88,8 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
 
 - `swaps` is the pages put on show, `shown_twice` the syncs that repeated the
   last field on purpose (a display faster than 50 Hz), `dropped` the fields
-  that were not drawn in time for their sync, so the previous one was shown
-  again. Over ten minutes on a 50 Hz display `shown_twice` and `dropped` should
+  that were not drawn in time for their sync, so the previous one stayed on
+  show and the late one was drawn over by the next. Over ten minutes on a 50 Hz display `shown_twice` and `dropped` should
   both be 0 and `swaps` about 30000.
 - `swap_latency_max_us` is the longest time from asking for a swap to a sync
   the loop waited for. The swap is asked for when the field is drawn, so the
