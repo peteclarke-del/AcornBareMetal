@@ -1901,7 +1901,11 @@ The loop draws the canvas only when the viewer has taken the last frame and
 has asked for another (`bbc_remote_wants_frame`), so a viewer that is slow or
 has nothing outstanding costs the emulation core no canvas work. The loop bumps
 a frame counter; the network task copies the canvas and hands it to core 3,
-which encodes the update while core 0 emulates the next field. If core 3 is still busy the update waits and the
+which encodes the update while core 0 emulates the next field. The copy runs
+on core 0 between passes of the loop, never while the loop is drawing the
+canvas, so every update is one whole field; the control port's `screen shot
+frame` is such a copy too, and `screen shot display` copies the page on show.
+If core 3 is still busy the update waits and the
 next one carries the later frame, so a slow viewer drops frames rather than
 slowing the machine. Received keys go through a ring that the loop drains
 once a field, at most one key change every other field so the MOS keyboard
