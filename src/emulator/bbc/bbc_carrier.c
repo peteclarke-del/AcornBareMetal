@@ -1,5 +1,7 @@
 #include "bbc_carrier.h"
 
+#include "inflate.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -140,4 +142,41 @@ unsigned bbc_carrier_bank(const bbc_carrier_t *carrier)
 const uint8_t *bbc_carrier_view(const bbc_carrier_t *carrier)
 {
     return carrier->image + (size_t)carrier->bank * BANK_SIZE;
+}
+
+typedef struct
+{
+    const char *name;
+    uint32_t size;
+    uint32_t crc;
+    const char *carrier;
+    const char *whole;
+} known_image_t;
+
+static const known_image_t known[] = {
+#include "bbc_carriers.inc"
+};
+
+int bbc_carrier_identify(const uint8_t *data, size_t size,
+                         bbc_carrier_match_t *match)
+{
+    uint32_t crc;
+
+    if (data == NULL || match == NULL || size == 0u || size > 0x20000u)
+    {
+        return 0;
+    }
+    crc = inflate_crc32(0, data, size);
+    for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++)
+    {
+        if (known[i].crc == crc && known[i].size == size)
+        {
+            match->name = known[i].name;
+            match->carrier_id = known[i].carrier;
+            match->type = bbc_carrier_from_id(known[i].carrier);
+            match->whole = known[i].whole;
+            return 1;
+        }
+    }
+    return 0;
 }

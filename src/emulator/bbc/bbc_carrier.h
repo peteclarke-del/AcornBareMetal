@@ -16,6 +16,21 @@ typedef enum
 
 typedef struct bbc_carrier bbc_carrier_t;
 
+/* What a known image is. A whole image names its carrier; a partial dump
+ * (half of an image, or one 16K piece) names the whole image wanted. */
+typedef struct
+{
+    const char *name;
+    const char *carrier_id; /* NULL for a partial dump */
+    bbc_carrier_type_t type; /* BBC_CARRIER_NONE when no emulated carrier fits */
+    const char *whole;      /* for a partial dump: the title of the whole image */
+} bbc_carrier_match_t;
+
+/* Look an image up by size and CRC-32. Returns 1 and fills match when it is
+ * one that needs a carrier or is part of one, 0 otherwise. */
+int bbc_carrier_identify(const uint8_t *data, size_t size,
+                         bbc_carrier_match_t *match);
+
 /* The short name used in acorn.ini, or NULL for an unknown type. */
 const char *bbc_carrier_id(bbc_carrier_type_t type);
 bbc_carrier_type_t bbc_carrier_from_id(const char *id);

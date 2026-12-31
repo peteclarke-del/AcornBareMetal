@@ -1,4 +1,5 @@
 #include "acorn_machine.h"
+#include "inflate.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -153,8 +154,55 @@ static void peek_is_quiet(void)
     bbc_carrier_destroy(c);
 }
 
+/* Fill buf so that its last four bytes make its CRC-32 equal target. */
+static void forge_crc(uint8_t *buf, size_t n, uint32_t target)
+{
+    uint32_t reg = ~inflate_crc32(0, buf, n - 4u);
+    uint32_t want = ~target;
+
+    for (int i = 0; i < 32; i++)
+    {
+        want = (want & 0x80000000u) != 0u ? ((want ^ 0xEDB88320u) << 1) | 1u
+                                          : want << 1;
+    }
+    want ^= reg;
+    for (int i = 0; i < 4; i++)
+    {
+        buf[n - 4u + (size_t)i] = (uint8_t)(want >> (8 * i));
+    }
+    CHECK(inflate_crc32(0, buf, n) == target);
+}
+
+static void identify(void)
+{
+    static uint8_t buf[0x8000];
+    bbc_carrier_match_t m;
+
+    memset(buf, 0x55, sizeof buf);
+    CHECK(bbc_carrier_identify(buf, sizeof buf, &m) == 0);
+    CHECK(bbc_carrier_identify(NULL, sizeof buf, &m) == 0);
+
+    /* AMX Design 1.00: the 32K image sits on an Inter-Word carrier. */
+    forge_crc(buf, 0x8000u, 0xA72E2E59u);
+    CHECK(bbc_carrier_identify(buf, 0x8000u, &m) == 1);
+    CHECK(strcmp(m.name, "AMX Design") == 0);
+    CHECK(strcmp(m.carrier_id, "cciword") == 0);
+    CHECK(m.type == BBC_CARRIER_CCIWORD && m.whole == NULL);
+
+    /* A flat 16K dump of half of it. */
+    forge_crc(buf, 0x4000u, 0xB8AB60BDu);
+    CHECK(bbc_carrier_identify(buf, 0x4000u, &m) == 1);
+    CHECK(m.carrier_id == NULL && m.type == BBC_CARRIER_NONE);
+    CHECK(strcmp(m.whole, "AMX Design") == 0);
+
+    /* The size must match as well as the CRC. */
+    forge_crc(buf, 0x2000u, 0xA72E2E59u);
+    CHECK(bbc_carrier_identify(buf, 0x2000u, &m) == 0);
+}
+
 int main(void)
 {
+    identify();
     zones(BBC_MODEL_B);
     zones(BBC_MODEL_BPLUS);
     zones(BBC_MODEL_MASTER128);
