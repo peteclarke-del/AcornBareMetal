@@ -47,6 +47,8 @@ list shows the line number and the line.
 | System ROM is not an operating system image | A 16 KB, 32 KB or 128 KB file has no reset vector in its top 16 KB, so it is a language or filing system ROM, or damaged. |
 | ROM not found; its slot is empty | A sideways ROM or cartridge named in the settings is missing. Copy it, or take it out of the ROM list. |
 | ROM is the wrong size; its slot is empty | A sideways ROM is 8 KB or 16 KB, a cartridge ROM 16 KB or 32 KB. |
+| ROM needs a carrier board; its slot is empty | A ROM larger than 16 KB sits on a carrier board that switches banks, and the image is not one the emulator knows, or its carrier is not emulated yet. Set `slotN_carrier` in `acorn.ini` (for example `cciword`) when you know the board, or use a whole image from the MAME BBC ROM list. |
+| ROM file is only part of an image; its slot is empty | The file is half, or one 16 KB piece, of a carrier ROM (AMX Design and Inter-Word are 32 KB, and dumps of 16 KB are common). The detail names the whole image wanted. |
 | ROM not loaded | The slot holds a cartridge, its bank is RAM on the fitted board, or there is nowhere to fit it; the reason follows. Move the ROM to a free ROM slot in the menu. |
 | Hard disc image not found; the drive is not fitted | Copy the image to that name on the card, or choose another in the menu. |
 | Hard disc image cannot be used; the drive is not fitted | The image must be a whole SCSI or IDE disc image with a size the controller accepts. |

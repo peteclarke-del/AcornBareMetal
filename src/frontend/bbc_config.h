@@ -114,10 +114,15 @@ typedef enum
     BBC_SLOT_RAM
 } bbc_slot_kind_t;
 
+#define BBC_CONFIG_CARRIER_MAX 12
+
 typedef struct
 {
     bbc_slot_kind_t kind;
     char path[BBC_CONFIG_PATH_MAX];
+    /* The ROM carrier board the image sits on (an id from bbc_carrier.h), or
+     * empty to find it from the image. */
+    char carrier[BBC_CONFIG_CARRIER_MAX];
 } bbc_config_slot_t;
 
 #define BBC_CONFIG_BOARD_ID_MAX 16

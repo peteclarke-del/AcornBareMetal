@@ -300,6 +300,22 @@ static int slot_key(const char *key)
     return n < BBC_MACHINE_SLOT_COUNT ? n : -1;
 }
 
+/* slot5_carrier: the slot number, or -1. */
+static int carrier_key(const char *key)
+{
+    char base[16];
+    size_t n = strlen(key);
+
+    if (n < 13u || n > 14u ||
+        strcmp(key + n - 8, "_carrier") != 0)
+    {
+        return -1;
+    }
+    memcpy(base, key, n - 8);
+    base[n - 8] = '\0';
+    return slot_key(base);
+}
+
 int bbc_config_parse_ip(const char *text, uint8_t out[4])
 {
     uint8_t quad[4];
@@ -1543,6 +1559,17 @@ static int model_setting(bbc_model_t model, bbc_config_model_t *m,
             return 0;
         }
     }
+    if ((slot = carrier_key(key)) >= 0)
+    {
+        if (!equal_nocase(value, "auto") && value[0] != '\0' &&
+            bbc_carrier_from_id(value) == BBC_CARRIER_NONE)
+        {
+            return -1;
+        }
+        (void)bbc_snprintf(m->slot[slot].carrier, sizeof(m->slot[slot].carrier),
+                           "%s", equal_nocase(value, "auto") ? "" : value);
+        return 0;
+    }
     if ((slot = slot_key(key)) < 0)
     {
         return -2;
@@ -2333,6 +2360,11 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
             put(&t, "%s = %s\n", key,
                 m->slot[slot].kind == BBC_SLOT_RAM ? "ram"
                                                    : m->slot[slot].path);
+            if (m->slot[slot].carrier[0] != '\0')
+            {
+                (void)bbc_snprintf(key, sizeof(key), "slot%d_carrier", slot);
+                put(&t, "%s = %s\n", key, m->slot[slot].carrier);
+            }
         }
     }
     {
@@ -2469,6 +2501,54 @@ static void note_size(const bbc_config_io_t *io, bbc_prob_code_t code,
     (void)bbc_snprintf(found, sizeof(found), "found %u bytes",
                        (unsigned)size);
     note_detail(io, code, fmt, path, found);
+}
+
+/* Fit an image in a BBC slot: a plain ROM, or the image of a carrier board,
+ * found from the image or named by the slot. Says why when it cannot. */
+static void fit_slot_rom(bbc_machine_t *machine, int slot,
+                         const bbc_config_slot_t *s, const uint8_t *data,
+                         size_t size, const bbc_config_io_t *io)
+{
+    bbc_carrier_match_t match = {NULL, NULL, BBC_CARRIER_NONE, NULL};
+    bbc_carrier_type_t type = bbc_carrier_from_id(s->carrier);
+    int known = bbc_carrier_identify(data, size, &match);
+    char text[BBC_CONFIG_PATH_MAX];
+
+    if (type == BBC_CARRIER_NONE && known != 0 && match.whole != NULL)
+    {
+        (void)bbc_snprintf(text, sizeof(text), "wanted the whole image of %s",
+                           match.whole);
+        note_detail(io, BBC_PROB_ROM_HALF, "%s is part of a carrier ROM",
+                    s->path, text);
+        return;
+    }
+    if (type == BBC_CARRIER_NONE && known != 0)
+    {
+        type = match.type;
+    }
+    if (type != BBC_CARRIER_NONE)
+    {
+        if (bbc_machine_set_slot_carrier(machine, slot, type, data, size) != 0)
+        {
+            note_size(io, BBC_PROB_ROM_SIZE,
+                      "%s is the wrong size for its carrier", s->path, size);
+        }
+        return;
+    }
+    if (size > BBC_MACHINE_ROM_SIZE)
+    {
+        (void)bbc_snprintf(text, sizeof(text), "%u KB%s%s",
+                           (unsigned)(size / 1024u),
+                           known != 0 ? ", a carrier not yet supported: " : "",
+                           known != 0 ? match.carrier_id : "");
+        note_detail(io, BBC_PROB_ROM_CARRIER, "%s needs a carrier board",
+                    s->path, text);
+        return;
+    }
+    if (bbc_machine_set_slot_rom(machine, slot, data, size) != 0)
+    {
+        note(io, BBC_PROB_ROM_SIZE, "%s is not an 8 or 16 KB ROM", s->path);
+    }
 }
 
 /* A system ROM the machine refused: a size it cannot take, or a whole image
@@ -3180,10 +3260,7 @@ int bbc_config_build(const bbc_config_t *config, bbc_machine_t *machine,
             note(io, BBC_PROB_ROM_MISSING, "cannot read ROM %s", s->path);
             continue;
         }
-        if (bbc_machine_set_slot_rom(machine, slot, data, size) != 0)
-        {
-            note(io, BBC_PROB_ROM_SIZE, "%s is not an 8 or 16 KB ROM", s->path);
-        }
+        fit_slot_rom(machine, slot, s, data, size, io);
         free(data);
     }
     apply_banks(machine, m, kept, nboards);

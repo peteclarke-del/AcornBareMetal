@@ -2,6 +2,7 @@
 #include "bbc_config.h"
 #include "bbc_cost.h"
 #include "ctl_config.h"
+#include "inflate.h"
 
 #include <stdio.h>
 #include <unistd.h>
@@ -281,6 +282,8 @@ static const fake_file_t k_files[] = {
     {"roms/BASIC2.ROM", 16384, 0x42},
     {"half.rom", 8192, 0x88},
     {"bad32.rom", 32768, 0x42},
+    {"carrier32.rom", 32768, 0x43},
+    {"amxhalf.rom", 16384, 0x44},
     {"roms/BPOS2.ROM", 32768, 0xB0},
     {"roms/DFS223.ROM", 16384, 0x23},
     {"odd.rom", 1000, 0x11},
@@ -302,6 +305,22 @@ typedef struct {
 
 static const char k_dnfs[] = "roms/BBC B/MAME/bbcb/dnfs120-201666.rom";
 
+/* Set the last four bytes so the CRC-32 of the buffer is target. */
+static void forge_crc(uint8_t *buf, size_t n, uint32_t target)
+{
+    uint32_t reg = ~inflate_crc32(0, buf, n - 4u);
+    uint32_t want = ~target;
+
+    for (int i = 0; i < 32; i++) {
+        want = (want & 0x80000000u) != 0u ? ((want ^ 0xEDB88320u) << 1) | 1u
+                                          : want << 1;
+    }
+    want ^= reg;
+    for (int i = 0; i < 4; i++) {
+        buf[n - 4u + (size_t)i] = (uint8_t)(want >> (8 * i));
+    }
+}
+
 static uint8_t *fake_read(void *context, const char *path, size_t *size)
 {
     (void)context;
@@ -313,6 +332,9 @@ static uint8_t *fake_read(void *context, const char *path, size_t *size)
             if (k_files[i].fill == 0xC0 || k_files[i].fill == 0xB0) {
                 data[k_files[i].size - 4] = 0x00;
                 data[k_files[i].size - 3] = 0xD9;
+            }
+            if (strcmp(path, "amxhalf.rom") == 0) {
+                forge_crc(data, k_files[i].size, 0xB8AB60BDu);
             }
             if (strcmp(path, "roms/host.rom") == 0) {
                 memcpy(data + 0x18C7, "ELECTRON TUBE HOST 1.10", 23);
@@ -375,6 +397,56 @@ static void fake_report(void *context, bbc_prob_code_t code, const char *file,
                  detail ? detail : "");
         r->n++;
     }
+}
+
+/* A ROM that sits on a carrier board: named by the slot, refused when it is
+ * unknown or only part of an image. */
+static void test_carrier_slots(void)
+{
+    bbc_config_t c;
+    reports_t r;
+    bbc_config_io_t io = {&r, fake_read, NULL, NULL, 0, 0, NULL, fake_report, 0};
+    bbc_machine_t *m = bbc_machine_create();
+    bbc_config_model_t *b = &c.model[BBC_MODEL_B];
+
+    memset(&r, 0, sizeof(r));
+    bbc_config_defaults(&c);
+    b->font_rom[0] = '\0';
+    b->slot[14].kind = BBC_SLOT_EMPTY;
+    strcpy(b->slot[2].path, "carrier32.rom");
+    b->slot[2].kind = BBC_SLOT_ROM;
+    strcpy(b->slot[3].path, "carrier32.rom");
+    b->slot[3].kind = BBC_SLOT_ROM;
+    strcpy(b->slot[3].carrier, "cciword");
+    strcpy(b->slot[4].path, "amxhalf.rom");
+    b->slot[4].kind = BBC_SLOT_ROM;
+    CHECK(bbc_config_build(&c, m, &io) == 0);
+    CHECK(r.n == 2);
+    CHECK(r.code[0] == BBC_PROB_ROM_CARRIER &&
+          strcmp(r.file[0], "carrier32.rom") == 0 &&
+          strstr(r.detail[0], "32 KB") != NULL);
+    CHECK(r.code[1] == BBC_PROB_ROM_HALF &&
+          strstr(r.detail[1], "AMX Design") != NULL);
+    CHECK(bbc_machine_carrier_bank(m, 3) == 0);
+    CHECK(bbc_machine_carrier_bank(m, 2) == -1);
+    bbc_machine_destroy(m);
+}
+
+static void test_carrier_key(void)
+{
+    bbc_config_t c;
+    char out[8192];
+    const char *ini = "[modelb]\nslot5 = roms/big.rom\nslot5_carrier = cciword\n"
+                      "slot6_carrier = auto\nslot7_carrier = nonesuch\n";
+
+    bbc_config_defaults(&c);
+    CHECK(bbc_config_parse(&c, ini, strlen(ini)) == 1);
+    CHECK(strcmp(c.model[BBC_MODEL_B].slot[5].carrier, "cciword") == 0);
+    CHECK(c.model[BBC_MODEL_B].slot[6].carrier[0] == '\0');
+    CHECK(c.model[BBC_MODEL_B].slot[7].carrier[0] == '\0');
+    CHECK(bbc_config_format(&c, out, sizeof out) > 0);
+    CHECK(strstr(out, "slot5_carrier = cciword") != NULL);
+    CHECK(strstr(out, "slot6_carrier") == NULL);
 }
 
 static void test_build_reports(void)
@@ -2193,6 +2265,8 @@ int main(void)
     test_model_b_keys();
     test_joystick();
     test_build_reports();
+    test_carrier_slots();
+    test_carrier_key();
     if (failures != 0) {
         printf("config: %d failures\n", failures);
         return 1;
