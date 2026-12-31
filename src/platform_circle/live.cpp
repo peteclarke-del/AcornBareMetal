@@ -5817,7 +5817,8 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
     s_screen = fb;
-    s_presenter.bind(0, (uint8_t *)(uintptr_t)fb->GetBuffer());
+    s_presenter.bind(0, fb != nullptr ? (uint8_t *)(uintptr_t)fb->GetBuffer()
+                                      : nullptr);
     board_info();
     cpu_clock_apply();
     bbc_boot_status("Building the machine");

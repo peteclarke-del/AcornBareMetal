@@ -16,16 +16,24 @@ uint8_t *bbc_display::page(unsigned index) const
 
 bool bbc_display::open(CBcmFrameBuffer *single)
 {
+    m_fb = single;
+    m_paged = false;
+    m_back = 0;
+    if (single == nullptr) {
+        /* Headless: no page to draw on. */
+        m_height = 0;
+        m_pitch = 0;
+        m_base = nullptr;
+        return false;
+    }
+
     unsigned width = single->GetWidth();
     unsigned height = single->GetHeight();
     unsigned depth = single->GetDepth();
 
-    m_fb = single;
     m_height = height;
     m_pitch = single->GetPitch();
     m_base = (uint8_t *)(uintptr_t)single->GetBuffer();
-    m_paged = false;
-    m_back = 0;
 
     CBcmFrameBuffer *two =
         new CBcmFrameBuffer(width, height, depth, 0, 0, 0, TRUE);
