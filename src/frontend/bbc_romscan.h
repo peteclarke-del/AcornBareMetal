@@ -46,6 +46,8 @@ typedef struct
     uint8_t service;
     /* Carries a filing system's Tube host code (see below). */
     uint8_t tube_host;
+    /* The id of the carrier board a known image sits on, or NULL. */
+    const char *carrier;
     /* The machines it works on (BBC_ROMSCAN_*, 0 if unknown) and why. */
     uint8_t machines;
     bbc_romscan_basis_t basis;

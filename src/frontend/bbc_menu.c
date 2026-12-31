@@ -1259,7 +1259,10 @@ static bbc_menu_action_t choose_entry(bbc_menu_t *menu)
     }
     if (target_is_slot(menu->target))
     {
-        edit_model(menu)->slot[menu->target - T_SLOT0].kind = BBC_SLOT_ROM;
+        bbc_config_slot_t *s = &edit_model(menu)->slot[menu->target - T_SLOT0];
+
+        s->kind = BBC_SLOT_ROM;
+        s->carrier[0] = '\0';
     }
     return BBC_MENU_NONE;
 }
@@ -1769,8 +1772,10 @@ static void choose_rom(bbc_menu_t *menu, const char *path)
     set_text(target_path(menu, menu->target), BBC_CONFIG_PATH_MAX, path);
     if (target_is_slot(menu->target))
     {
-        edit_model(menu)->slot[menu->target - T_SLOT0].kind =
-            path[0] != '\0' ? BBC_SLOT_ROM : BBC_SLOT_EMPTY;
+        bbc_config_slot_t *s = &edit_model(menu)->slot[menu->target - T_SLOT0];
+
+        s->kind = path[0] != '\0' ? BBC_SLOT_ROM : BBC_SLOT_EMPTY;
+        s->carrier[0] = '\0';
     }
     pop_page(menu);
 }
@@ -1962,6 +1967,7 @@ static void insert_rom(bbc_menu_t *menu, int slot)
 
     set_text(s->path, sizeof(s->path), menu->scan->entry[menu->insert_rom].path);
     s->kind = BBC_SLOT_ROM;
+    s->carrier[0] = '\0';
     pop_page(menu);
     pop_page(menu);
     go_page(menu, PAGE_SLOTS, BBC_MACHINE_SLOT_COUNT - slot);
@@ -3694,9 +3700,10 @@ static void rom_text(char *out, size_t cap, const bbc_romscan_entry_t *e,
     }
     else
     {
-        (void)bbc_snprintf(out, cap, "%s%s%s  %s", e->info.title,
+        (void)bbc_snprintf(out, cap, "%s%s%s  %s%s", e->info.title,
                            e->info.version[0] != '\0' ? " " : "",
-                           e->info.version, base_name(path));
+                           e->info.version, base_name(path),
+                           e->info.carrier != NULL ? "  (carrier)" : "");
     }
 }
 

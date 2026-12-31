@@ -2,6 +2,7 @@
 
 #include <stdlib.h>
 
+#include "bbc_carrier.h"
 #include "format.h"
 #include "sha256.h"
 
@@ -258,6 +259,22 @@ static int teletext_font(const uint8_t *d, size_t len)
     return blank && drawn;
 }
 
+/* A whole image of a known carrier board: it is one ROM, not a cartridge pair. */
+static int carrier_image(const uint8_t *data, size_t size,
+                         bbc_romscan_info_t *out)
+{
+    bbc_carrier_match_t match;
+
+    if (!bbc_carrier_identify(data, size, &match) ||
+        match.carrier_id == NULL || match.type == BBC_CARRIER_NONE ||
+        !sideways_header(data, size, 0u))
+    {
+        return 0;
+    }
+    out->carrier = match.carrier_id;
+    return 1;
+}
+
 void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
                           bbc_romscan_info_t *out)
 {
@@ -305,6 +322,10 @@ void bbc_romscan_identify(const uint8_t *data, size_t len, size_t size,
     else if (size == 0x20000u)
     {
         system_info(data, len, out);
+    }
+    else if (size >= 0x8000u && len == size && carrier_image(data, size, out))
+    {
+        sideways_info(data, len, 0u, out);
     }
     else if (size == 0x8000u && sideways_header(data, len, 0u) &&
              sideways_header(data, len, 0x4000u))

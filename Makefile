@@ -596,7 +596,7 @@ romscan: $(ROMSCAN_TEST_BIN)
 
 $(ROMSCAN_TEST_BIN): test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romindex.c src/frontend/bbc_romindex.h src/frontend/bbc_romcat.inc src/harness/format.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/frontend/bbc_romindex.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/frontend/romscan_test.c src/frontend/bbc_romscan.c src/emulator/bbc/bbc_carrier.c src/emulator/shared/inflate.c src/frontend/bbc_romindex.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
 
 ROMINDEX_BIN := $(BUILD_DIR)/romindex
 
@@ -604,7 +604,7 @@ romindex: $(ROMINDEX_BIN)
 
 $(ROMINDEX_BIN): tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_romindex.h src/frontend/bbc_romscan.c src/frontend/bbc_romscan.h src/frontend/bbc_romcat.inc src/harness/format.c Makefile
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_romscan.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
+	$(CC) $(CPPFLAGS) -Isrc/frontend $(CFLAGS) tools/romindex.c src/frontend/bbc_romindex.c src/frontend/bbc_romscan.c src/emulator/bbc/bbc_carrier.c src/emulator/shared/inflate.c src/harness/format.c src/harness/sha256.c -o $@ $(LDFLAGS)
 
 basictok: $(BASIC_TOK_TEST_BIN) $(BASICTOOL_BIN)
 	$(BASIC_TOK_TEST_BIN)

@@ -212,6 +212,7 @@ static void test_char_and_cartridge(void)
     header(0x4000u, 0x82, "Game", "1.0");
     bbc_romscan_identify(image, 0x8000u, 0x8000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_CARTRIDGE32);
+    CHECK(info.carrier == NULL);
     memset(&image[0x4000], 0, 0x4000);
     bbc_romscan_identify(image, 0x8000u, 0x8000u, &info);
     CHECK(info.kind == BBC_ROMSCAN_UNKNOWN);
