@@ -1093,6 +1093,18 @@ straight into the 16-bit frame buffer the firmware gives, at whatever size
 it grants, and timed by the emulator's own 50 Hz clock, so it needs neither
 the frame buffer's palette, page flipping nor vertical sync.
 
+### Vertical sync
+
+The picture is drawn into a page the display is not showing and swapped in
+during vertical blanking, so it does not tear or flicker. On a 50 Hz HDMI
+mode every display refresh shows one new emulated field and the machine runs
+in step with the display. On any other rate the machine still runs at its own
+50 fields a second and whole fields are repeated: on a 60 Hz monitor the
+picture steps once in every six refreshes (five new fields, one repeat), a
+regular slight hitch in scrolling. The frame rate readout counts what the
+display showed, so it reads 50.0 at 50 Hz and 60.0 at 60 Hz, and the speed
+beside it stays at 100%. The picture is one display refresh behind the machine.
+
 ### Display options and boards
 
 Options that cost emulation time are offered only on a board that can still

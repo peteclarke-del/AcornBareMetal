@@ -63,10 +63,24 @@ bool bbc_display::open(CBcmFrameBuffer *single)
     return true;
 }
 
+bool bbc_display::wait_sync()
+{
+    uint64_t t;
+
+    if (!m_paged || !m_fb->WaitForVerticalSync()) {
+        m_sync_ok = false;
+        return false;
+    }
+    t = now_us();
+    m_sync_ok = true;
+    m_last_sync_us = t;
+    return true;
+}
+
 bool bbc_display::swap()
 {
     uint64_t asked;
-    uint64_t t;
+    bool ok;
 
     if (!m_paged) {
         return false;
@@ -75,19 +89,11 @@ bool bbc_display::swap()
     if (!m_fb->SetVirtualOffset(0, m_back * m_height)) {
         return false;
     }
-    if (!m_fb->WaitForVerticalSync()) {
-        m_sync_ok = false;
-        m_back = 1u - m_back;
-        m_swaps++;
-        return false;
-    }
-    t = now_us();
-    m_sync_ok = true;
-    m_last_sync_us = t;
-    if (t - asked > m_max_latency_us) {
-        m_max_latency_us = (unsigned)(t - asked);
+    ok = wait_sync();
+    if (ok && m_last_sync_us - asked > m_max_latency_us) {
+        m_max_latency_us = (unsigned)(m_last_sync_us - asked);
     }
     m_back = 1u - m_back;
     m_swaps++;
-    return true;
+    return ok;
 }

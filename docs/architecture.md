@@ -38,7 +38,7 @@ configuration value, defaulting to 10 MHz.
 | Models | Master 128 is the base machine; Turbo and 512 are configurations of it. | Matches the real product range with one host implementation. |
 | Memory | The 128 KB DRAM is one physical pool behind a memory controller. Shadow, HAZEL, ANDY and sideways RAM are views of it. | Mid-frame ACCCON effects depend on the shared pool. |
 | Sideways slots | All 16 slots take ROM or RAM, including 32 KB pairs. | View, ViewSheet and other support ROMs must run with unmodified MOS paging. |
-| Display rate | 50 Hz is a real 50.000 Hz HDMI mode, paced by a 20 ms field deadline. | A 50 fps timer on a 60 Hz display does not reproduce the machine. |
+| Display rate | 50 Hz is a real 50.000 Hz HDMI mode, and its vertical sync paces the emulation. | A 50 fps timer on a 60 Hz display does not reproduce the machine, and a timer beside a display clock drifts and tears. |
 | Cores | Core 0: machine, video presenter and network task. Core 1: Tube parasite, when it does not fit beside the host. Core 2: 1 MHz bus synths. Core 3: hard disc, MMC card, card write queue and VNC encoding. Only core 0 changes machine state. | A single writer, with the spare cores taking work that would otherwise lengthen a field. |
 | Tube and 1 MHz bus | PiTubeDirect-lineage coprocessors and Pi1MHz-lineage 1 MHz bus devices run on the same Pi as the machine, connected in memory. There is no external Tube or 1 MHz bus. | No GPIO bus timing; works on every supported Pi. |
 | GPIO header | Not used by the emulated buses. The firmware drives the pins of an optional fan and of a case's buttons, LED and power latch, checked against one pin table. | The buses never leave the Pi. |
@@ -1266,17 +1266,50 @@ the card, and refuse if it cannot.
 
 ### Frame and audio pacing
 
-- The tick source is a free-running Pi system timer. Frame starts are scheduled
-  on absolute 20 ms boundaries, not "20 ms after the last frame finished", so
-  error does not accumulate.
+- Where the display gives vertical syncs at a plausible rate, the sync is the
+  tick: one pass of the loop per sync (see Vertical sync pacing below). When it
+  does not (the menu or a paused machine, fast forward, QEMU, a board whose
+  firmware gives no second page), the tick source is a free-running Pi system
+  timer. Frame starts are then scheduled on absolute 20 ms boundaries, not
+  "20 ms after the last frame finished", so error does not accumulate.
 - Each frame gets one new field and one new audio block of 960 samples at
   48 kHz. Audio and video share the same 50 Hz frame boundary.
 - The normal target is to finish frame work before the next boundary with
   margin. If a frame overruns, the emulator still completes the next frame;
   it does not drop emulated time and does not silently skip video. Missed
   deadlines, worst frame time and audio ring low water are counted and logged.
-- The display must accept 50 Hz. A 60 Hz-only monitor cannot show true 50 fps
-  without judder or frame repetition.
+- A 60 Hz-only monitor cannot show true 50 fps: it repeats fields (below).
+
+#### Vertical sync pacing
+
+`bbc_pace` (`src/frontend/bbc_pace.c`) is fed the time of every vertical sync
+the loop waits for and keeps the measured sync period. Within 0.5% of 20 ms
+for 16 syncs in a row the display is locked: every sync runs one emulated
+field, so the display's clock is the machine's and the two cannot drift apart.
+On any other rate the pacer keeps a credit of display time and runs a field
+whenever it has 20 ms of it, so whole fields are repeated (60 Hz: five fields
+in every six, 75 Hz: three in four) or, below 50 Hz, every sync runs one.
+
+A pass of the loop in this mode:
+
+1. The pacer says run or repeat. A repeat emulates nothing, draws nothing and
+   pushes no sound; the display keeps showing the page it has.
+2. A run emulates, renders and draws into the page not on show, as in
+   Display output.
+3. The loop yields until `request_at`, the predicted next sync less a guard
+   (three times the measured jitter, at least 600 us), asks for the swap and
+   waits for the sync that takes it.
+
+A field not drawn by its sync is counted as dropped: the swap takes the next
+sync and the previous field is shown twice. Sound is pushed once per run, 960
+frames, so it advances at 50 fields a second of display time whatever the
+display rate; the ring's own one-sample trim absorbs the small difference
+between the HDMI audio clock and the sync. Passes that are not paced by the
+display (menu, pause, keyboard overlay, fast forward) use the timer and swap
+only when a page needs drawing. The overclock steps change only how long a
+field takes. The loop does not use the sync if it could not read a steady
+period at start (QEMU, and a Pi 5 until its sync is tried), and falls back to
+the timer if a sync wait fails.
 
 Audio output path:
 
@@ -2199,8 +2232,9 @@ option is offered only where the board's budget holds the busiest machine
 
 The Pi 5 and 500 are not 50 Hz HDMI hosts: Circle has no bare-metal HDMI
 mode-setting path for them, so the picture can follow the display's own
-refresh rate. Emulation is still paced by the system timer at 50 fields a
-second.
+refresh rate. If its frame buffer gives two pages and vertical syncs the loop
+paces by them like any other display; otherwise emulation is paced by the
+system timer at 50 fields a second and the single page can tear.
 
 ### GPIO header
 

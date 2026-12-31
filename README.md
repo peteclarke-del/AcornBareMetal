@@ -67,6 +67,9 @@ Common to all four:
 - A password-protected control port for debugging, a command line client and a
   VS Code extension with debugger, live screen, BBC BASIC
   support, trace and hardware views.
+- The HDMI picture is drawn off-screen and swapped in at vertical sync, and on
+  a 50 Hz display the sync paces the machine, so there is no tearing or drift;
+  other refresh rates repeat whole fields.
 - Picture size (4:3, whole numbers, stretch), scanlines (one dark row for each source line at every size), a status bar in the
   manner of VICE (power, lock, drive, tape, card and joystick lights, each with
   a legend), a speed and frame rate readout at the top right and a log of

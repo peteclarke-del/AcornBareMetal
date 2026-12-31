@@ -33,6 +33,9 @@ public:
      * wait failed, so the caller paces by its timer. */
     bool swap();
 
+    /* Wait for the next vertical sync without swapping. */
+    bool wait_sync();
+
     /* Counters for the health report. */
     unsigned long swaps() const { return m_swaps; }
     unsigned max_latency_us() const { return m_max_latency_us; }
