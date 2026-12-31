@@ -17,7 +17,15 @@
 #define BBC_PACE_TOLERANCE_US 100u
 #define BBC_PACE_LOCK_SYNCS 16u
 #define BBC_PACE_UNLOCK_SYNCS 4u
-#define BBC_PACE_GUARD_MIN_US 600u
+/* The firmware's wait for a sync must be entered this long before the sync:
+ * entered later it can return a period late (2 ms of lead still lost one
+ * wait in fifty on a Pi 3B+; 4 ms lost none). The loop wakes WAIT_LEAD before
+ * the sync and enters the wait only with WAIT_MIN in hand. */
+#define BBC_PACE_WAIT_LEAD_US 4000u
+#define BBC_PACE_WAIT_MIN_US 3000u
+/* The sync is waited for once in this many; the others are timed from the
+ * measured period, which costs no busy wait. */
+#define BBC_PACE_RESYNC_SYNCS 16u
 /* Sync periods the pacer works with: 25 Hz to 250 Hz. A display outside
  * them is not used for pacing. */
 #define BBC_PACE_MIN_US 4000u
@@ -38,6 +46,8 @@ typedef struct
     int locked;
     unsigned ignored;
     unsigned measured;
+    /* Syncs taken on the timer since one was waited for. */
+    unsigned coasted;
 } bbc_pace_t;
 
 typedef enum
@@ -51,7 +61,8 @@ void bbc_pace_init(bbc_pace_t *p);
 /* Feed the time of a vertical sync. The first interval sets the period when
  * it is within BBC_PACE_MIN_US..MAX_US; after that an interval over 1.5
  * periods (a missed sync) or under half a period is not used for the
- * measurement. Returns the period now in use. */
+ * measurement. An interval that spans timed syncs is divided among them.
+ * Returns the period now in use. */
 unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us);
 
 int bbc_pace_locked(const bbc_pace_t *p);
@@ -59,9 +70,19 @@ int bbc_pace_locked(const bbc_pace_t *p);
 /* What to do for the sync about to be shown: run a new field or repeat. */
 bbc_pace_action_t bbc_pace_decide(bbc_pace_t *p);
 
-/* The time at which to ask for the page swap so that it lands on the next
- * sync: the predicted sync minus a guard of three jitters, at least 600 us. */
-uint64_t bbc_pace_request_at(const bbc_pace_t *p);
+/* The predicted time of the next sync. */
+uint64_t bbc_pace_next_sync(const bbc_pace_t *p);
+
+/* Whether the next sync should be waited for and not timed: one is due and
+ * at t_us there is still the lead the wait needs. */
+int bbc_pace_wait_due(const bbc_pace_t *p, uint64_t t_us);
+
+/* When the loop should stop sleeping for the next sync: early by the lead
+ * and three jitters when the sync is to be waited for, else at the sync. */
+uint64_t bbc_pace_wake_at(const bbc_pace_t *p, uint64_t t_us);
+
+/* Take the next sync as having come at its predicted time. */
+void bbc_pace_coast(bbc_pace_t *p);
 
 /* Whether a period has been measured and is in the supported range. */
 int bbc_pace_usable(const bbc_pace_t *p);

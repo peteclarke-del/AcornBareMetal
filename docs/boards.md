@@ -91,10 +91,14 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
   that were not drawn in time for their sync, so the previous one was shown
   again. Over ten minutes on a 50 Hz display `shown_twice` and `dropped` should
   both be 0 and `swaps` about 30000.
-- `swap_latency_max_us` is the longest time from asking for a swap to the sync
-  that took it. It should stay below the pacer's guard (600 us or three
-  jitters); a larger figure means the swap was asked for too late or the
-  firmware took it a sync later.
+- `swap_latency_max_us` is the longest time from asking for a swap to a sync
+  the loop waited for. The swap is asked for when the field is drawn, so the
+  figure is under one period (20000); a larger one means the firmware's wait
+  returned a sync late.
+- On a Pi 3B+ (1400 MHz, 1280x720 at 50 Hz, Model B) the loop holds 50.0
+  fields a second with `dropped` and `underruns` not rising, idle and under
+  a MODE 2 drawing loop; the busiest field is 8.95 ms idle against 8.86 ms
+  without pages, and core 0 sleeps 30% of the time against 31%.
 - While the display paces the loop `dropped` counts fields that missed their
   sync and `late_ms` is the most any of them was past it; `resyncs` counts
   only timer-paced passes that fell five fields behind. `underruns` must

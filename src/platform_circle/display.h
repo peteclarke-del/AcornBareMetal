@@ -38,7 +38,8 @@ public:
      * next sync and returns at once; settle() makes sure that sync has
      * passed and the old front page is free. A page must not be drawn into
      * between the two. period_us is the time between syncs: a settle that
-     * comes that long after the request needs no wait. */
+     * comes that long after the request needs no wait. settle(0) never
+     * waits: the caller has timed the sync itself. */
     bool request();
     bool settle(unsigned period_us);
     bool pending() const { return m_pending; }

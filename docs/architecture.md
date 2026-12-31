@@ -1297,9 +1297,13 @@ A pass of the loop in this mode:
    pushes no sound; the display keeps showing the page it has.
 2. A run emulates, renders and draws into the page not on show, as in
    Display output.
-3. The loop yields until `request_at`, the predicted next sync less a guard
-   (three times the measured jitter, at least 600 us), asks for the swap and
-   waits for the sync that takes it.
+3. The loop asks for the swap as soon as the field is drawn, then sleeps
+   until the predicted sync. One sync in sixteen is waited for through the
+   firmware to correct the prediction; the loop wakes 4 ms early for it,
+   because the firmware's wait entered later than about 2 ms before a sync
+   can return a whole period late (measured on a Pi 3B+: 0.6 ms of lead
+   halved the field rate). A field that ends with under 3 ms in hand is
+   never waited for, so a busy field costs no extra period.
 
 A field not drawn by its sync is counted as dropped: the swap takes the next
 sync and the previous field is shown twice. Sound is pushed once per run, 960

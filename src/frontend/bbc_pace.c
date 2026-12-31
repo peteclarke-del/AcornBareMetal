@@ -13,6 +13,7 @@ void bbc_pace_init(bbc_pace_t *p)
     p->locked = 0;
     p->ignored = 0;
     p->measured = 0;
+    p->coasted = 0;
 }
 
 static unsigned absdiff(unsigned a, unsigned b)
@@ -41,7 +42,9 @@ static void note_range(bbc_pace_t *p)
 unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us)
 {
     if (p->have_last && t_us > p->last_sync_us) {
-        uint64_t dt = t_us - p->last_sync_us;
+        /* Syncs timed since the last one waited for share the interval. */
+        uint64_t n = (uint64_t)p->coasted + 1u;
+        uint64_t dt = (t_us - p->last_sync_us + n / 2u) / n;
 
         if (p->measured == 0 && dt >= BBC_PACE_MIN_US && dt <= BBC_PACE_MAX_US) {
             /* The first interval sets the scale whatever the rate. */
@@ -63,6 +66,7 @@ unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us)
     }
     p->have_last = 1;
     p->last_sync_us = t_us;
+    p->coasted = 0;
     return p->period_us;
 }
 
@@ -89,14 +93,32 @@ bbc_pace_action_t bbc_pace_decide(bbc_pace_t *p)
     return BBC_PACE_REPEAT;
 }
 
-uint64_t bbc_pace_request_at(const bbc_pace_t *p)
+uint64_t bbc_pace_next_sync(const bbc_pace_t *p)
 {
-    unsigned guard = p->jitter_us * 3u;
+    return p->last_sync_us + p->period_us;
+}
 
-    if (guard < BBC_PACE_GUARD_MIN_US) {
-        guard = BBC_PACE_GUARD_MIN_US;
+int bbc_pace_wait_due(const bbc_pace_t *p, uint64_t t_us)
+{
+    return p->coasted + 1u >= BBC_PACE_RESYNC_SYNCS &&
+           t_us + BBC_PACE_WAIT_MIN_US <= bbc_pace_next_sync(p);
+}
+
+uint64_t bbc_pace_wake_at(const bbc_pace_t *p, uint64_t t_us)
+{
+    uint64_t sync = bbc_pace_next_sync(p);
+    uint64_t lead = BBC_PACE_WAIT_LEAD_US + 3u * (uint64_t)p->jitter_us;
+
+    if (p->coasted + 1u < BBC_PACE_RESYNC_SYNCS || t_us + lead > sync) {
+        return sync;
     }
-    return p->last_sync_us + p->period_us - guard;
+    return sync - lead;
+}
+
+void bbc_pace_coast(bbc_pace_t *p)
+{
+    p->last_sync_us += p->period_us;
+    p->coasted++;
 }
 
 int bbc_pace_usable(const bbc_pace_t *p)

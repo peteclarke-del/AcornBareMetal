@@ -5365,30 +5365,54 @@ static void screen_bind(void)
     }
 }
 
-/* End a pass paced by the display: swap in what was drawn, or only wait for
- * the sync when nothing was, and feed the sync's time to the pacer. A field
- * not ready by the sync it was meant for is counted as dropped; the swap
- * then takes the next one. */
-static void vsync_finish(int *late, uint64_t *over_us)
+/* A field paced by the display has been drawn: ask for its page at once, so
+ * the request has all the time there is before the sync, and return when the
+ * loop should wake for that sync. A field that missed the sync it was meant
+ * for is counted as dropped and takes the next one. */
+static uint64_t vsync_begin(int *late, uint64_t *over_us)
 {
     uint64_t t = now_us();
-    int dirty = s_presenter.take_dirty();
-    int ok;
 
-    *late = dirty && bbc_pace_late(&s_pace, t);
-    *over_us = *late ? t - (s_pace.last_sync_us + s_pace.period_us) : 0u;
-    if (*late) {
-        s_dropped++;
-    }
-    ok = dirty ? s_display.swap() : s_display.wait_sync();
-    if (dirty) {
+    *late = 0;
+    *over_us = 0;
+    if (s_presenter.take_dirty() && !s_display.request()) {
         screen_bind();
     }
-    if (ok) {
-        (void)bbc_pace_sync(&s_pace, s_display.last_sync_us());
-    } else {
-        s_vsync = 0;
+    if (!bbc_pace_fresh(&s_pace, t)) {
+        return t;
     }
+    if (t >= bbc_pace_next_sync(&s_pace)) {
+        *late = 1;
+        *over_us = t - bbc_pace_next_sync(&s_pace);
+        s_dropped++;
+        while (t >= bbc_pace_next_sync(&s_pace)) {
+            bbc_pace_coast(&s_pace);
+        }
+    }
+    return bbc_pace_wake_at(&s_pace, t);
+}
+
+/* End that pass once the loop has slept: wait for the sync when one is due
+ * and there is the lead for it, else take it as having come on time. Either
+ * way the page asked for is then the one on show. */
+static void vsync_finish(void)
+{
+    uint64_t t = now_us();
+    int ok = 1;
+
+    if (!bbc_pace_fresh(&s_pace, t) || bbc_pace_wait_due(&s_pace, t)) {
+        ok = s_display.pending() ? s_display.settle(~0u)
+                                 : s_display.wait_sync();
+        if (ok) {
+            (void)bbc_pace_sync(&s_pace, s_display.last_sync_us());
+        } else {
+            s_vsync = 0;
+        }
+    } else {
+        (void)s_display.settle(0);
+        bbc_pace_coast(&s_pace);
+    }
+    screen_bind();
 }
 
 /* Show what was drawn since the last call, in the next vertical blank. With
@@ -5763,6 +5787,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t worst_start = 0;
     int presented;
     int resynced;
+    uint64_t vsync_over;
     int machine_ran;
     int fps_shown = 0;
     live_sound *sound = nullptr;
@@ -5918,6 +5943,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         field_start = now_us();
         presented = 0;
         resynced = 0;
+        vsync_over = 0;
         machine_ran = 0;
 
         card_queue_poll(&s_cq);
@@ -6137,9 +6163,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         }
 
         if (vsync_pass && s_vsync) {
-            /* The swap is asked for just before the sync it should take. */
-            next = bbc_pace_fresh(&s_pace, now_us()) ? bbc_pace_request_at(&s_pace)
-                                         : now_us();
+            next = vsync_begin(&resynced, &vsync_over);
         } else {
             next += FIELD_US;
         }
@@ -6177,16 +6201,15 @@ void bbc_live_run(const bbc_live_devices &dev)
             now = now_us();
             case_poll(now);
         }
-        screen_settle();
         if (vsync_pass && s_vsync) {
-            uint64_t over;
-
-            vsync_finish(&resynced, &over);
+            vsync_finish();
             now = now_us();
             next = now;
-            if (over > worst_start) {
-                worst_start = over;
+            if (vsync_over > worst_start) {
+                worst_start = vsync_over;
             }
+        } else {
+            screen_settle();
         }
         if (now - next > worst_start) {
             worst_start = now - next;

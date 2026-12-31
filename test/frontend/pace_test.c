@@ -100,11 +100,39 @@ static void test_jitter(void)
     r = drive(&p, 3000, 20000, 200, &clk);
     CHECK(bbc_pace_locked(&p), "jitter: unlocked");
     CHECK(r.repeats == 0, "jitter: %u repeats", r.repeats);
-    CHECK(bbc_pace_request_at(&p) > p.last_sync_us + 15000u &&
-              bbc_pace_request_at(&p) < p.last_sync_us + 20000u - 590u,
-          "request time %llu after sync %llu",
-          (unsigned long long)bbc_pace_request_at(&p),
-          (unsigned long long)p.last_sync_us);
+}
+
+/* Most syncs are timed; one in BBC_PACE_RESYNC_SYNCS is waited for, and only
+ * with the lead the wait needs. */
+static void test_coast(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    uint64_t sync;
+    unsigned i;
+
+    bbc_pace_init(&p);
+    drive(&p, 30, 20000, 0, &clk);
+    sync = bbc_pace_next_sync(&p);
+    CHECK(sync == p.last_sync_us + 20000u, "next sync %llu",
+          (unsigned long long)sync);
+    CHECK(!bbc_pace_wait_due(&p, p.last_sync_us + 9000u), "wait due at once");
+    CHECK(bbc_pace_wake_at(&p, p.last_sync_us + 9000u) == sync,
+          "timed sync wakes early");
+    for (i = 0; i + 1u < BBC_PACE_RESYNC_SYNCS; i++) {
+        bbc_pace_coast(&p);
+    }
+    sync = bbc_pace_next_sync(&p);
+    CHECK(sync == clk + 20000u * BBC_PACE_RESYNC_SYNCS, "coast drifted");
+    CHECK(bbc_pace_wait_due(&p, sync - 9000u), "wait not due");
+    CHECK(bbc_pace_wake_at(&p, sync - 9000u) == sync - BBC_PACE_WAIT_LEAD_US,
+          "waited sync wakes at %llu",
+          (unsigned long long)bbc_pace_wake_at(&p, sync - 9000u));
+    CHECK(!bbc_pace_wait_due(&p, sync - BBC_PACE_WAIT_MIN_US + 1u),
+          "wait entered without its lead");
+    CHECK(bbc_pace_wake_at(&p, sync - 1000u) == sync, "late field wakes early");
+    CHECK(bbc_pace_sync(&p, sync) == 20000u && p.coasted == 0u,
+          "a waited sync did not end the coast");
 }
 
 static void test_late(void)
@@ -240,6 +268,7 @@ int main(void)
     test_exact();
     test_drift();
     test_jitter();
+    test_coast();
     test_late();
     test_60hz_exact();
     test_rate(60.0, 2);
