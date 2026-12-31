@@ -105,8 +105,9 @@ void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot)
     }
 }
 
+__attribute__((noinline))
 uint8_t bbc_slot_read_cold(const bbc_machine_t *m, int slot, uint16_t off,
-                           uint8_t floating, int zones)
+                           uint8_t floating)
 {
     bbc_carrier_t *c = m->carrier[slot];
 
@@ -114,7 +115,19 @@ uint8_t bbc_slot_read_cold(const bbc_machine_t *m, int slot, uint16_t off,
     {
         return floating;
     }
-    return zones != 0 ? bbc_carrier_read(c, off) : bbc_carrier_peek(c, off);
+    return bbc_carrier_read(c, off);
+}
+
+__attribute__((noinline))
+uint8_t bbc_slot_peek_cold(const bbc_machine_t *m, int slot, uint16_t off)
+{
+    bbc_carrier_t *c = m->carrier[slot];
+
+    if (m->slot_kind[slot] != SLOT_CARRIER || c == NULL)
+    {
+        return 0;
+    }
+    return bbc_carrier_peek(c, off);
 }
 
 int bbc_machine_set_slot_carrier(bbc_machine_t *machine, int slot,

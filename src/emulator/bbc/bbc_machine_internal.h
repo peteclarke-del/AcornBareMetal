@@ -71,7 +71,6 @@ struct bbc_machine
     uint8_t hazel[HAZEL_SIZE];
     uint8_t slots[BBC_MACHINE_SLOT_COUNT][BBC_MACHINE_ROM_SIZE];
     uint8_t slot_kind[BBC_MACHINE_SLOT_COUNT];
-    struct bbc_carrier *carrier[BBC_MACHINE_SLOT_COUNT]; /* SLOT_CARRIER only */
     int ram16; /* Model B with 16K: &4000 to &7FFF mirrors &0000 to &3FFF */
     /* A main-RAM board on the Model B replaces &3000 to &7FFF (or all of
      * &0000 to &7FFF) while xmode is set. bx is non-zero when either that or
@@ -261,6 +260,9 @@ struct bbc_machine
     int msd_fitted;
     uint8_t msd_image[BBC_MACHINE_ROM_SIZE]; /* MMFS, put back at power on */
     int msd_bank;                            /* its RAM bank, plus 1 */
+
+    /* Last, for the same reason. */
+    struct bbc_carrier *carrier[BBC_MACHINE_SLOT_COUNT]; /* SLOT_CARRIER only */
 };
 
 /* The run loop reads the VIAs, the CPU, cycles and the controllers every
@@ -447,13 +449,14 @@ static inline int bbc_tube_visible(const bbc_machine_t *m)
 }
 
 /* A read of the paged-in sideways slot. Fitted ROM and RAM banks cost a range
- * test and a load; any other slot takes the out-of-line path, which answers
+ * test and a load; any other slot takes an out-of-line path, which answers
  * with the floating bus value its caller passes. */
 uint8_t bbc_slot_read_cold(const bbc_machine_t *m, int slot, uint16_t off,
-                           uint8_t floating, int zones);
+                           uint8_t floating);
+uint8_t bbc_slot_peek_cold(const bbc_machine_t *m, int slot, uint16_t off);
 
-static inline uint8_t bbc_slot_access(const bbc_machine_t *m, int slot,
-                                      uint16_t off, uint8_t floating, int zones)
+static inline uint8_t bbc_slot_read(const bbc_machine_t *m, int slot,
+                                    uint16_t off, uint8_t floating)
 {
     uint8_t kind = m->slot_kind[slot];
     if (__builtin_expect((uint8_t)(kind - SLOT_ROM) <=
@@ -461,20 +464,20 @@ static inline uint8_t bbc_slot_access(const bbc_machine_t *m, int slot,
     {
         return m->slots[slot][off];
     }
-    return bbc_slot_read_cold(m, slot, off, floating, zones);
-}
-
-static inline uint8_t bbc_slot_read(const bbc_machine_t *m, int slot,
-                                    uint16_t off, uint8_t floating)
-{
-    return bbc_slot_access(m, slot, off, floating, 1);
+    return bbc_slot_read_cold(m, slot, off, floating);
 }
 
 /* The byte a read would give, leaving a carrier's bank alone. */
 static inline uint8_t bbc_slot_peek(const bbc_machine_t *m, int slot,
                                     uint16_t off)
 {
-    return bbc_slot_access(m, slot, off, 0, 0);
+    uint8_t kind = m->slot_kind[slot];
+    if (__builtin_expect((uint8_t)(kind - SLOT_ROM) <=
+                             (uint8_t)(SLOT_RAM_AQR - SLOT_ROM), 1))
+    {
+        return m->slots[slot][off];
+    }
+    return bbc_slot_peek_cold(m, slot, off);
 }
 
 #endif
