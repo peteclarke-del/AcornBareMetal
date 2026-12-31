@@ -5502,6 +5502,11 @@ static void present_menu_now(void)
     }
     remote_canvas();
     s_menu_dirty = 1;
+    if (!s_menu_open) {
+        /* A note over the running machine, as the control port's apply
+         * puts up: every page is cleared of it when the machine draws. */
+        s_menu_closed = 1;
+    }
 }
 
 static int overlay_has(int ikn)
