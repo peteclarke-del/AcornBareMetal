@@ -1101,9 +1101,11 @@ mode every display refresh shows one new emulated field and the machine runs
 in step with the display. On any other rate the machine still runs at its own
 50 fields a second and whole fields are repeated: on a 60 Hz monitor the
 picture steps once in every six refreshes (five new fields, one repeat), a
-regular slight hitch in scrolling. The frame rate readout counts what the
-display showed, so it reads 50.0 at 50 Hz and 60.0 at 60 Hz, and the speed
-beside it stays at 100%. The picture is one display refresh behind the machine.
+regular slight hitch in scrolling. The frame rate readout counts display refreshes,
+repeats included, so it reads 50.0 at 50 Hz and 60.0 at 60 Hz; the fields the
+machine actually ran are the speed beside it, which stays at 100%. The readout
+and the log pane change only when a new field is drawn, so at 60 Hz they
+update five times in six refreshes. The picture is one display refresh behind the machine.
 
 ### Display options and boards
 

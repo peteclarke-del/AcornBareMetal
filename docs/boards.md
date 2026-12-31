@@ -95,16 +95,23 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
   that took it. It should stay below the pacer's guard (600 us or three
   jitters); a larger figure means the swap was asked for too late or the
   firmware took it a sync later.
-- `late_ms` and `resyncs` measure the timer-paced passes and mean little while
-  the display paces the loop; `dropped` replaces them there. `underruns` must
+- While the display paces the loop `dropped` counts fields that missed their
+  sync and `late_ms` is the most any of them was past it; `resyncs` counts
+  only timer-paced passes that fell five fields behind. `underruns` must
   not rise against a build without pages.
 - The busiest-field figures include the draw into the back page but not the
   wait for the sync.
 - Each page is two fields stale, so a present redraws the rows that changed in
   either of the last two fields. Under `make qemu-perf` the cost is +0.0 to
   +0.4% instructions per field for unscaled scenarios and +1.8 to +2.0% where
-  the picture is stretched; MODE 2 stretch is +4.0% (about 0.3 ms per field on
-  a Pi 3B+ by the estimate in the same report), and its baseline moved to match.
+  the picture is stretched; MODE 2 stretch is +4.0%. At the report's assumed
+  0.8 instructions per cycle on a Pi 3B+ at 1.4 GHz the largest rises are
+  0.315 ms (MODE 2 stretch, from 7.88 ms) and 0.311 ms (MODE 7 with scanlines,
+  from 15.87 ms), against a budget of 0.3 ms: over it by about 0.015 ms, which
+  is inside the estimate's error and unmeasured on a board. The Model B's
+  busiest field in the 8.7 ms class (MODE 2 graphics) rises by under 0.04 ms.
+  Baselines for the stretch scenarios moved because the count is
+  deterministic; the move is the cost, not an allowance for it.
 - QEMU has no vertical sync: its wait fails, the start-up probe finds no
   period and the loop stays on its timer (`sync=timer`). `make qemu-menu`
   checks that the second page was given and that the swap counter rises, which
