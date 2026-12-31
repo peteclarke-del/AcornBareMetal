@@ -220,6 +220,41 @@ def log_column(ctl: acorn_ctl.Client, what: str, before: int = 0) -> int:
     return found
 
 
+def pages_after_apply(ctl: acorn_ctl.Client) -> None:
+    """An apply that rebuilds the machine puts a note up over it, on one
+    page of the display. A program that prints every field makes each field
+    swap pages, so a burst sees both: neither may keep the note's last line,
+    which sits under the picture and clear of the margins."""
+    machine = data(ctl, "config get machine")[1].strip()
+    was = data(ctl, f"config get {machine}.user_port")[1].strip() or "none"
+    key = f"config set {machine}.user_port "
+    expect("a staged change", ctl.ask(
+        key + ("none" if was == "amx_mouse" else "amx_mouse")) == "ok")
+    expect("apply rebuilds the machine", ctl.ask("config apply") == "ok")
+    expect("the rebuilt machine reaches its prompt",
+           ctl.ask("wait text BASIC 20000") == "ok")
+    # Keys typed while the reset still runs are lost.
+    expect("the prompt settles", ctl.ask("wait fields 100 20000") == "ok")
+    ctl.type_text('REPEAT PRINT"A";:UNTIL 0')
+    got = ctl.ask("wait text AAAAAAAA 20000")
+    expect("the program fills the screen", got == "ok", got)
+    bands = []
+    for _, shot in ctl.screen_burst(4, "ppm", "display"):
+        _, size, _, pixels = shot.split(b"\n", 3)
+        w, h = (int(n) for n in size.split())
+        bands.append(b"".join(
+            pixels[3 * (y * w + w // 4):3 * (y * w + 3 * w // 4)]
+            for y in range(h * 86 // 100, h * 92 // 100)))
+    expect("no page keeps the apply note", all(b == bands[0] for b in bands),
+           str([sum(1 for x in b if x) for b in bands]))
+    ctl.ask("key ESCAPE 1")
+    ctl.ask("key ESCAPE 0")
+    expect("the change is taken back", ctl.ask(key + was) == "ok")
+    expect("apply restores the machine", ctl.ask("config apply") == "ok")
+    expect("the machine is back at its prompt again",
+           ctl.ask("wait text BASIC 20000") == "ok")
+
+
 def tooling(ctl: acorn_ctl.Client) -> None:
     """Screen text, waits, the menu and settings of the running kernel."""
     expect("hello says whether firmware files are allowed",
@@ -266,6 +301,7 @@ def tooling(ctl: acorn_ctl.Client) -> None:
     expect("apply with nothing changed", ctl.ask("config apply") == "ok")
     expect("the machine is back at its prompt",
            ctl.ask("wait text BASIC 20000") == "ok")
+    pages_after_apply(ctl)
     head, body = data(ctl, "hw via")
     expect("hw reads both VIAs", "sysvia.ier=" in body and "uservia.acr=" in body, head)
     head, body = data(ctl, "hw paging")
