@@ -17,9 +17,42 @@ gap in the sound.
 | Pi 3B+ | RetroFlag MEGAPi, heatsink | 1400 MHz | 1280x720, 50 Hz | 2026-12-29, 2026-12-30 |
 | Pi 4B | Geekworm NASPi V2.0, fan on GPIO 18 | 1500 MHz | 1280x720, 50 Hz | 2026-12-29, 2026-12-30 |
 | Pi 400 | | | | not measured |
-| Pi 5, Pi 500 | | | | not measured; kernel builds, not run |
+| Pi 500 (8 GB) | built in, passive | 2400 MHz | 1280x720 frame buffer on a 1920x1080 screen, one page, timer paced | 2026-12-31, trial kernel: see Pi 500 below |
+| Pi 5 | | | | not measured |
 | Pi 3A+ | | | | not measured |
 | Zero 2 W | | | | not measured |
+
+## Pi 500
+
+Measured on 2026-12-31 with a trial kernel that keeps to one display page.
+The kernel on `main` asks for two pages, and the Pi 500's firmware halts the
+board on that request at the hand-over from the boot screen, so `main` does
+not reach a prompt on this board yet.
+
+- Working: all four cores, the SD card, the built-in keyboard, a USB mouse,
+  Ethernet, the network clock and HDMI sound.
+- Display faults: the firmware sometimes gives no frame buffer at start
+  (`hdmi_force_hotplug` is not honoured), the 1280x720 buffer is shown unscaled
+  in the top-left of a 1080p screen, two pages cannot be had, and the loop runs
+  on its timer.
+- Every case below held 50.0 fields a second with no field dropped and no
+  sound underrun, at 24 to 31 C.
+
+| Case | Busiest field |
+| --- | --- |
+| Model B idle | 1.81 ms |
+| B+ idle | 1.88 ms |
+| Master 128 idle | 1.76 ms |
+| Electron idle | 4.72 ms (first window after the machine was built) |
+| Model B, MODE 2 `PLOT 85` loop, 4:3 | 1.65 ms |
+| the same, stretch | 1.94 ms |
+| the same, whole | 1.81 ms |
+| the same, overclock 2x | 2.76 ms |
+| the same, overclock 4x | 4.40 ms |
+| the same, overclock 8x | 7.29 ms |
+| the same, overclock max | 7.25 ms |
+
+Core 0 sleeps 92% of the time with the Model B idle.
 
 ## Host clock steps
 
@@ -133,6 +166,14 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
   lands in blanking, that nothing tears, or the sync pacing; those need a
   board.
 
+## ROM carriers
+
+Measured on 2026-12-31. With no carrier fitted the Model B's busiest field is
+unchanged: 8.95 ms on the Pi 3B+ and 4.8 to 4.9 ms on the Pi 4B. With
+Inter-Word and AMX Design on carriers it is 10.6 ms while typing in
+Inter-Word's MODE 0 editor and 9.3 ms on AMX Design's drawing screen on the
+Pi 3B+, and both boards show the same picture.
+
 ## Games and loaders
 
 | Board | Machine | Load | Clock | Busiest | Resyncs | Underruns |
@@ -160,4 +201,4 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
 - Second processors and 1 MHz bus devices on any board: their costs are
   estimated from instruction counts in QEMU.
 - 1080p output.
-- The Pi 400, Pi 5, Pi 500, Pi 3A+ and Zero 2 W.
+- The Pi 400, Pi 5, Pi 3A+ and Zero 2 W, and the Pi 500 beyond the cases above.
