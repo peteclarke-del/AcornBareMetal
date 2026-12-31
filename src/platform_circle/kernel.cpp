@@ -71,9 +71,7 @@ static void write_all_console(const char *text, size_t len)
     if (text == nullptr || len == 0) {
         return;
     }
-    if (s_pSerial != nullptr) {
-        (void)s_pSerial->Write(text, len);
-    }
+    bbc_circle_serial_write(text, len);
     if (bbc_boot_active()) {
         /* The owl is up: the text becomes its status line. */
         bbc_boot_status(text);
@@ -626,6 +624,7 @@ static void log_panic(void)
     size_t from;
 
     log_drain();
+    bbc_circle_serial_queue(0);
     from = s_log_used > 400u ? s_log_used - 400u : 0u;
     if (s_pSerial != nullptr) {
         (void)s_pSerial->Write(s_log_text + from, s_log_used - from);
@@ -696,11 +695,96 @@ extern "C" void bbc_circle_write(const char *text, size_t len)
     write_all_console(text, len);
 }
 
+/* Serial text while the machine runs. A write to the UART waits 87 us for
+ * each character once its 16-character buffer is full, so a line of 200 would
+ * hold the live loop for most of a field. While queueing is on the text goes
+ * to a ring, and the pump sends from it no faster than the UART empties. */
+#define SERIAL_RING 4096u
+#define SERIAL_FIFO 16u
+#define SERIAL_BYTES_PER_S 11000u /* 115200 baud, a little under */
+
+static char s_tx_ring[SERIAL_RING];
+static unsigned s_tx_head;
+static unsigned s_tx_used;
+static int s_tx_queued;
+static uint64_t s_tx_credit_us; /* time not yet spent on characters */
+static uint64_t s_tx_last_us;
+static unsigned long s_tx_lost;
+static CSpinLock s_tx_lock(IRQ_LEVEL); /* any core, task or interrupt writes */
+
+static void serial_send(unsigned count)
+{
+    while (count != 0u) {
+        unsigned run = SERIAL_RING - s_tx_head;
+
+        if (run > count) {
+            run = count;
+        }
+        (void)s_pSerial->Write(s_tx_ring + s_tx_head, run);
+        s_tx_head = (s_tx_head + run) % SERIAL_RING;
+        s_tx_used -= run;
+        count -= run;
+    }
+}
+
+extern "C" void bbc_circle_serial_pump(void)
+{
+    uint64_t now = bbc_circle_now_ns() / 1000u;
+    const uint64_t full = (uint64_t)SERIAL_FIFO * 1000000u / SERIAL_BYTES_PER_S;
+    unsigned count;
+
+    s_tx_lock.Acquire();
+    s_tx_credit_us += now - s_tx_last_us;
+    s_tx_last_us = now;
+    if (s_tx_credit_us > full) {
+        s_tx_credit_us = full;
+    }
+    if (s_tx_used == 0u || s_pSerial == nullptr) {
+        s_tx_lock.Release();
+        return;
+    }
+    count = (unsigned)(s_tx_credit_us * SERIAL_BYTES_PER_S / 1000000u);
+    if (count > s_tx_used) {
+        count = s_tx_used;
+    }
+    s_tx_credit_us -= (uint64_t)count * 1000000u / SERIAL_BYTES_PER_S;
+    serial_send(count);
+    s_tx_lock.Release();
+}
+
+extern "C" void bbc_circle_serial_queue(int on)
+{
+    s_tx_lock.Acquire();
+    if (!on && s_pSerial != nullptr) {
+        serial_send(s_tx_used);
+    }
+    s_tx_queued = on;
+    s_tx_credit_us = 0;
+    s_tx_last_us = bbc_circle_now_ns() / 1000u;
+    s_tx_lock.Release();
+}
+
 extern "C" void bbc_circle_serial_write(const char *text, size_t len)
 {
-    if (s_pSerial != nullptr && text != nullptr && len != 0) {
-        (void)s_pSerial->Write(text, len);
+    if (s_pSerial == nullptr || text == nullptr || len == 0) {
+        return;
     }
+    s_tx_lock.Acquire();
+    if (!s_tx_queued) {
+        s_tx_lock.Release();
+        (void)s_pSerial->Write(text, len);
+        return;
+    }
+    if (len > SERIAL_RING - s_tx_used) {
+        /* Whole lines are kept or lost, never part of one. */
+        s_tx_lost++;
+    } else {
+        for (size_t i = 0; i < len; i++) {
+            s_tx_ring[(s_tx_head + s_tx_used + i) % SERIAL_RING] = text[i];
+        }
+        s_tx_used += (unsigned)len;
+    }
+    s_tx_lock.Release();
 }
 
 /* HDMI audio proof source. 1920 words = 960 stereo frames = 20 ms at 48 kHz. */

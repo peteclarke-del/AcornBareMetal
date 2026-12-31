@@ -98,7 +98,14 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
 - On a Pi 3B+ (1400 MHz, 1280x720 at 50 Hz, Model B) the loop holds 50.0
   fields a second with `dropped` and `underruns` not rising, idle and under
   a MODE 2 drawing loop; the busiest field is 8.95 ms idle against 8.86 ms
-  without pages, and core 0 sleeps 30% of the time against 31%.
+  without pages, and core 0 sleeps 30% of the time against 31%. Fifty
+  control logins in a row and a VNC viewer drop no field; with the viewer and
+  the MODE 2 loop the busiest field is 9.28 ms.
+- On a Pi 4 (1500 MHz, same mode and machine) the loop holds 50 fields a
+  second with `dropped` at 0 and `late_ms` at 0.00 from start-up, the busiest
+  field 4.7 to 6.5 ms and core 0 asleep 81% of the time, also through fifty
+  logins and a viewer. Before serial text was queued the 5-second statistics
+  line held the loop for 17.8 ms and dropped one field in every 250.
 - While the display paces the loop `dropped` counts fields that missed their
   sync and `late_ms` is the most any of them was past it; `resyncs` counts
   only timer-paced passes that fell five fields behind. `underruns` must

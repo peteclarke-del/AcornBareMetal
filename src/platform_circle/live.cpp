@@ -368,7 +368,7 @@ static void log_notice(bbc_notice_kind_t kind, const char *fmt, ...)
     text[n++] = '\r';
     text[n++] = '\n';
     if (s_serial != nullptr) {
-        (void)s_serial->Write(text, (size_t)n);
+        bbc_circle_serial_write(text, (size_t)n);
     }
 }
 
@@ -2525,6 +2525,7 @@ static void restart_board(void)
     if (card_queue_drain(&s_cq, CARD_DRAIN_US) != 0) {
         log_notice(BBC_NOTICE_MACHINE, "restart: card writes did not finish");
     }
+    bbc_circle_serial_queue(0);
     reboot();
 }
 
@@ -2886,8 +2887,8 @@ static bbc_pace_t s_pace;
 static int s_vsync;
 static unsigned long s_shown_twice;
 static unsigned long s_dropped;
-
 static int s_vsync_skipped; /* the last field was dropped, not shown */
+
 static int shot_begin(void *, ctl_screen_t which, unsigned slot,
                       unsigned *width, unsigned *height)
 {
@@ -5385,11 +5386,11 @@ static uint64_t vsync_begin(int *late, uint64_t *over_us)
         while (t >= bbc_pace_next_sync(&s_pace)) {
             bbc_pace_coast(&s_pace);
         }
-    }
         if (!s_vsync_skipped) {
             s_vsync_skipped = 1;
             return t;
         }
+    }
     s_vsync_skipped = 0;
     if (s_presenter.take_dirty() && !s_display.request()) {
         screen_bind();
@@ -5405,10 +5406,10 @@ static void vsync_finish(void)
     uint64_t t = now_us();
     int ok = 1;
 
-    if (!bbc_pace_fresh(&s_pace, t) || bbc_pace_wait_due(&s_pace, t)) {
     if (s_vsync_skipped) {
         return;
     }
+    if (!bbc_pace_fresh(&s_pace, t) || bbc_pace_wait_due(&s_pace, t)) {
         ok = s_display.pending() ? s_display.settle(~0u)
                                  : s_display.wait_sync();
         if (ok) {
@@ -5572,8 +5573,10 @@ static void case_shutdown(void)
     /* Asked for over the control port, not by the case's own button. */
     const int by_request = (s_case_virtual & 1u) != 0u;
 
-    /* Nothing returns to the poll from here: the hold line goes back up if
-     * an acknowledgement had it down, and the LED is lit, not mid-flash. */
+    /* Nothing returns to the poll from here: serial text is sent as it is
+     * written, the hold line goes back up if an acknowledgement had it down,
+     * and the LED is lit, not mid-flash. */
+    bbc_circle_serial_queue(0);
     s_case_ack_us = 0;
     case_hold_set(0, bbc_case_hold_active(&s_case, 0, BBC_CASE_PHASE_RUN));
     if (s_case.led.pin != BBC_CASE_NO_PIN) {
@@ -5941,8 +5944,11 @@ void bbc_live_run(const bbc_live_devices &dev)
     stats_start = next;
     int stop_drawn = 0;
     bbc_statusbar_mode_t bar_mode = s_bar;
+    bbc_circle_serial_queue(1);
     for (;;) {
         uint64_t now;
+
+        bbc_circle_serial_pump();
         int was_open = s_menu_open;
         int was_overlay = s_overlay_open;
         int vsync_pass = 0;
@@ -6207,6 +6213,7 @@ void bbc_live_run(const bbc_live_devices &dev)
         while (now < next) {
             bbc_circle_sleep_until(next);
             CScheduler::Get()->Yield();
+            bbc_circle_serial_pump();
             now = now_us();
             case_poll(now);
         }

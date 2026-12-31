@@ -1819,6 +1819,12 @@ nothing when the margin holds fewer than eight cells. Once the boot screen
 ends, `bbc_circle_console_pane()` makes `write_all_console()` put text on the
 serial port and into a queue (`src/frontend/bbc_logq.c`, a flag-guarded byte
 ring, entered with interrupts masked, so any core, task or interrupt may write) instead of `CScreenDevice::Write()`;
+while the live loop runs the serial text is queued too (a 4096-byte ring in
+`kernel.cpp`, under a spin lock) and the loop sends from it at the UART's own
+rate, at most its 16-character buffer a pass, because a direct write waits
+87 us a character once that buffer is full: the 5-second statistics line held
+the loop for 17.8 ms on a Pi 4. A line the ring has no room for is lost whole.
+A panic or a restart sends what is queued before it goes on;
 Circle's own logger writes only to its in-memory sink. The live loop empties the queue into the
 ring at the start of each field. `presenter::draw_log()` repaints the margin
 from the ring, from the top, only when a line arrived or the presenter

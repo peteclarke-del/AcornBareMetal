@@ -22,6 +22,11 @@ void bbc_circle_console_pane(int on);
 size_t bbc_circle_console_take(char *out, size_t cap);
 /* The same to the serial port only: not the screen or the boot status line. */
 void bbc_circle_serial_write(const char *text, size_t len);
+/* With queueing on, serial text is kept and bbc_circle_serial_pump() sends
+ * it without waiting on the UART; the live loop pumps every pass. Turning
+ * it off sends what is left at once. A line that does not fit is lost. */
+void bbc_circle_serial_queue(int on);
+void bbc_circle_serial_pump(void);
 
 /* Keeps the ARM clock at its maximum unless the SoC is too hot. It checks
  * the temperature only every 4 s, so calling it every field is cheap. */
