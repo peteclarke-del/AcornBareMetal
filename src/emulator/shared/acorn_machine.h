@@ -109,6 +109,11 @@ int acorn_machine_load_system_rom(acorn_machine_t *machine, const uint8_t *data,
 int acorn_machine_has_system_rom(const acorn_machine_t *machine);
 int acorn_machine_set_slot_rom(acorn_machine_t *machine, int slot,
                                const uint8_t *data, size_t size);
+/* Fit a ROM carrier board in a sideways slot (BBC machines only; -1 on the
+ * Electron or a size the type does not take). */
+int acorn_machine_set_slot_carrier(acorn_machine_t *machine, int slot,
+                                   bbc_carrier_type_t type, const uint8_t *data,
+                                   size_t size);
 void acorn_machine_set_slot_ram(acorn_machine_t *machine, int slot);
 void acorn_machine_set_ram_kb(acorn_machine_t *machine, int kb);
 /* Fit a Tube (the machine owns it; NULL removes it). On a Master, internal

@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "bbc_carrier.h"
 #include "bus1m.h"
 #include "joy.h"
 
@@ -114,6 +115,12 @@ bbc_model_t bbc_machine_model(const bbc_machine_t *machine);
 void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot);
 int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
                              const uint8_t *data, size_t size);
+/* A carrier board holding an image of the type's size. */
+int bbc_machine_set_slot_carrier(bbc_machine_t *machine, int slot,
+                                 bbc_carrier_type_t type, const uint8_t *data,
+                                 size_t size);
+/* The bank a carrier slot shows, or -1 when the slot holds no carrier. */
+int bbc_machine_carrier_bank(const bbc_machine_t *machine, int slot);
 void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot);
 /* A locked RAM bank reads as RAM and ignores writes. */
 void bbc_machine_set_slot_lock(bbc_machine_t *machine, int slot, int locked);

@@ -1,0 +1,41 @@
+#ifndef BBC_CARRIER_H
+#define BBC_CARRIER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* A sideways ROM carrier: a board that holds more than one 16K image (or
+ * 8K pieces of it) behind a single slot and switches banks when the CPU reads
+ * particular addresses in &8000-&BFFF. */
+typedef enum
+{
+    BBC_CARRIER_NONE = 0,
+    BBC_CARRIER_CCIWORD, /* Computer Concepts, 32K: Inter-Word, AMX Design */
+    BBC_CARRIER_COUNT
+} bbc_carrier_type_t;
+
+typedef struct bbc_carrier bbc_carrier_t;
+
+/* The short name used in acorn.ini, or NULL for an unknown type. */
+const char *bbc_carrier_id(bbc_carrier_type_t type);
+bbc_carrier_type_t bbc_carrier_from_id(const char *id);
+/* The image size the type needs, 0 for none. */
+size_t bbc_carrier_size(bbc_carrier_type_t type);
+
+/* A carrier holding a copy of the image; NULL when the size does not match. */
+bbc_carrier_t *bbc_carrier_create(bbc_carrier_type_t type, const uint8_t *data,
+                                  size_t size);
+void bbc_carrier_destroy(bbc_carrier_t *carrier);
+/* Power-on state. A BREAK leaves the bank as it is. */
+void bbc_carrier_reset(bbc_carrier_t *carrier);
+/* A CPU read at offset off (0 to &3FFF) of the slot: applies the switching
+ * zone, then returns the byte from the bank now selected. */
+uint8_t bbc_carrier_read(bbc_carrier_t *carrier, uint16_t off);
+/* The byte a read would return, with no bank change. */
+uint8_t bbc_carrier_peek(const bbc_carrier_t *carrier, uint16_t off);
+bbc_carrier_type_t bbc_carrier_type(const bbc_carrier_t *carrier);
+unsigned bbc_carrier_bank(const bbc_carrier_t *carrier);
+/* The 16K the CPU sees now, for a memory view. */
+const uint8_t *bbc_carrier_view(const bbc_carrier_t *carrier);
+
+#endif

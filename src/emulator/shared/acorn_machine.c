@@ -516,6 +516,15 @@ int acorn_machine_set_slot_rom(acorn_machine_t *m, int slot,
                   elk_machine_set_slot_rom(m->elk, slot, data, size));
 }
 
+int acorn_machine_set_slot_carrier(acorn_machine_t *m, int slot,
+                                   bbc_carrier_type_t type, const uint8_t *data,
+                                   size_t size)
+{
+    return m->kind == ACORN_BBC
+               ? bbc_machine_set_slot_carrier(m->bbc, slot, type, data, size)
+               : -1;
+}
+
 void acorn_machine_set_slot_ram(acorn_machine_t *m, int slot)
 {
     if (m->kind == ACORN_BBC)

@@ -1569,6 +1569,10 @@ void bbc_machine_destroy(bbc_machine_t *machine)
         tube_destroy(machine->tube);
         bus1m_destroy(machine->bus);
         acorn_debug_free(machine->dbg);
+        for (int i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+        {
+            bbc_carrier_destroy(machine->carrier[i]);
+        }
         free(machine->aqr[0].store);
         free(machine->aqr[1].store);
         tape_src_close(machine->tape_src);
@@ -1824,7 +1828,11 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         memset(machine->hazel, 0, sizeof(machine->hazel));
         for (i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
         {
-            if (machine->slot_kind[i] >= SLOT_RAM &&
+            bbc_carrier_reset(machine->carrier[i]);
+        }
+        for (i = 0; i < BBC_MACHINE_SLOT_COUNT; i++)
+        {
+            if (bbc_slot_is_ram(machine->slot_kind[i]) &&
                 (machine->slot_nv & (1u << i)) == 0u)
             {
                 memset(machine->slots[i], 0, BBC_MACHINE_ROM_SIZE);
@@ -2237,6 +2245,11 @@ int bbc_machine_hw_state(const bbc_machine_t *m, acorn_hw_reg_t *out)
         char name[4];
 
         n = acorn_hw_add(out, n, "paging", acorn_hw_index(name, 's', i), m->slot_kind[i]);
+        if (m->slot_kind[i] == SLOT_CARRIER)
+        {
+            n = acorn_hw_add(out, n, "paging", acorn_hw_index(name, 'c', i),
+                             bbc_carrier_bank(m->carrier[i]));
+        }
     }
     return n;
 }
@@ -2470,8 +2483,11 @@ static uint8_t *bbc_space_array(const bbc_machine_t *m, acorn_space_t space,
         {
             return NULL;
         }
-        *rom = m->slot_kind[bank] == SLOT_ROM;
-        return (uint8_t *)m->slots[bank];
+        *rom = m->slot_kind[bank] == SLOT_ROM ||
+               m->slot_kind[bank] == SLOT_CARRIER;
+        return m->slot_kind[bank] == SLOT_CARRIER
+                   ? (uint8_t *)bbc_carrier_view(m->carrier[bank])
+                   : (uint8_t *)m->slots[bank];
     case ACORN_SPACE_MOS:
         *size = BBC_MACHINE_ROM_SIZE;
         *rom = 1;
@@ -2669,7 +2685,7 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
         }
         {
             int slot = machine->romsel & 0x0Fu;
-            return bbc_slot_read(machine, slot, addr - 0x8000u, 0);
+            return bbc_slot_peek(machine, slot, addr - 0x8000u);
         }
     }
     if (addr >= 0x3000u && addr <= 0x7FFFu)

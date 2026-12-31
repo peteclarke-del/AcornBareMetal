@@ -51,6 +51,7 @@ HARNESS_SOURCES := \
 	src/emulator/bbc/bbc_serial.c \
 	src/emulator/bbc/bbc_keyboard.c \
 	src/emulator/bbc/bbc_rom.c \
+	src/emulator/bbc/bbc_carrier.c \
 	src/emulator/bbc/bbc_media.c \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
@@ -154,6 +155,7 @@ VIA_TRACE_AP5_BIN := $(BUILD_DIR)/via-trace-ap5-test
 ACORN_TEST_BIN := $(BUILD_DIR)/acorn-test
 ACORN_STATUS_TEST_BIN := $(BUILD_DIR)/acorn-status-test
 RAM_TEST_BIN := $(BUILD_DIR)/ram-test
+CARRIER_TEST_BIN := $(BUILD_DIR)/carrier-test
 ELK_ULA_TEST_BIN := $(BUILD_DIR)/elk-ula-test
 ELK_TIMING_TEST_BIN := $(BUILD_DIR)/elk-timing-test
 BBC_TIMING_TEST_BIN := $(BUILD_DIR)/bbc-timing-test
@@ -205,6 +207,7 @@ MACHINE_SOURCES := \
 	src/emulator/bbc/bbc_serial.c \
 	src/emulator/bbc/bbc_keyboard.c \
 	src/emulator/bbc/bbc_rom.c \
+	src/emulator/bbc/bbc_carrier.c \
 	src/emulator/bbc/bbc_media.c \
 	src/emulator/bbc/bbc_memmap.c \
 	src/emulator/bbc/bbc_video.c \
@@ -216,7 +219,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: warn asan fuzz hudclk speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx pointer
+.PHONY: carrier warn asan fuzz hudclk speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx pointer
 
 all: host
 
@@ -239,7 +242,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps pace track hudclk speed present scale layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx pointer
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps pace track hudclk speed present scale layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx pointer carrier
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
@@ -863,6 +866,13 @@ ram: $(RAM_TEST_BIN)
 $(RAM_TEST_BIN): test/emulator/shared/ram_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/ram_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
+
+carrier: $(CARRIER_TEST_BIN)
+	$(CARRIER_TEST_BIN)
+
+$(CARRIER_TEST_BIN): test/emulator/bbc/carrier_test.c $(MACHINE_SOURCES) $(HARNESS_HEADERS) Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/bbc/carrier_test.c $(MACHINE_SOURCES) -o $@ $(LDFLAGS) -lm
 
 acorn: $(ACORN_TEST_BIN)
 	$(ACORN_TEST_BIN)

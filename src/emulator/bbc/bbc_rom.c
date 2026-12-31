@@ -106,12 +106,36 @@ void bbc_machine_set_language_slot(bbc_machine_t *machine, int slot)
 }
 
 uint8_t bbc_slot_read_cold(const bbc_machine_t *m, int slot, uint16_t off,
-                           uint8_t floating)
+                           uint8_t floating, int zones)
 {
-    (void)m;
-    (void)slot;
-    (void)off;
-    return floating;
+    bbc_carrier_t *c = m->carrier[slot];
+
+    if (m->slot_kind[slot] != SLOT_CARRIER || c == NULL)
+    {
+        return floating;
+    }
+    return zones != 0 ? bbc_carrier_read(c, off) : bbc_carrier_peek(c, off);
+}
+
+int bbc_machine_set_slot_carrier(bbc_machine_t *machine, int slot,
+                                 bbc_carrier_type_t type, const uint8_t *data,
+                                 size_t size)
+{
+    bbc_carrier_t *c;
+
+    if (machine == NULL || !valid_slot(slot))
+    {
+        return -1;
+    }
+    c = bbc_carrier_create(type, data, size);
+    if (c == NULL)
+    {
+        return -1;
+    }
+    bbc_carrier_destroy(machine->carrier[slot]);
+    machine->carrier[slot] = c;
+    machine->slot_kind[slot] = SLOT_CARRIER;
+    return 0;
 }
 
 int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
@@ -129,6 +153,16 @@ int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
     }
     machine->slot_kind[slot] = SLOT_ROM;
     return 0;
+}
+
+int bbc_machine_carrier_bank(const bbc_machine_t *machine, int slot)
+{
+    if (machine == NULL || !valid_slot(slot) ||
+        machine->slot_kind[slot] != SLOT_CARRIER)
+    {
+        return -1;
+    }
+    return (int)bbc_carrier_bank(machine->carrier[slot]);
 }
 
 void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot)
@@ -206,7 +240,7 @@ int bbc_machine_set_mastersd_image(bbc_machine_t *machine, int slot,
 {
     if (machine == NULL || machine->msd_fitted == 0 || !valid_slot(slot) ||
         data == NULL || size != BBC_MACHINE_ROM_SIZE ||
-        machine->slot_kind[slot] < SLOT_RAM)
+        !bbc_slot_is_ram(machine->slot_kind[slot]))
     {
         return -1;
     }
@@ -258,7 +292,7 @@ uint16_t bbc_machine_nv_banks(const bbc_machine_t *machine)
     for (int slot = 0; machine != NULL && slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         if ((machine->slot_nv & (1u << slot)) != 0u &&
-            machine->slot_kind[slot] >= SLOT_RAM)
+            bbc_slot_is_ram(machine->slot_kind[slot]))
         {
             banks |= (uint16_t)(1u << slot);
         }
@@ -278,7 +312,7 @@ size_t bbc_machine_nv_read(const bbc_machine_t *machine, uint8_t *out,
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         if ((machine->slot_nv & (1u << slot)) != 0u &&
-            machine->slot_kind[slot] >= SLOT_RAM)
+            bbc_slot_is_ram(machine->slot_kind[slot]))
         {
             if (out != NULL && n + BBC_MACHINE_ROM_SIZE <= cap)
             {
@@ -314,7 +348,7 @@ int bbc_machine_nv_write(bbc_machine_t *machine, const uint8_t *data,
     for (int slot = 0; slot < BBC_MACHINE_SLOT_COUNT; slot++)
     {
         if ((machine->slot_nv & (1u << slot)) != 0u &&
-            machine->slot_kind[slot] >= SLOT_RAM)
+            bbc_slot_is_ram(machine->slot_kind[slot]))
         {
             memcpy(machine->slots[slot], data + n, BBC_MACHINE_ROM_SIZE);
             n += BBC_MACHINE_ROM_SIZE;

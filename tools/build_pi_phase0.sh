@@ -263,6 +263,7 @@ OBJS := \\
 	src/emulator/bbc/bbc_serial.o \\
 	src/emulator/bbc/bbc_keyboard.o \\
 	src/emulator/bbc/bbc_rom.o \\
+	src/emulator/bbc/bbc_carrier.o \\
 	src/emulator/bbc/bbc_media.o \\
 	src/emulator/bbc/bbc_memmap.o \\
 	src/emulator/bbc/bbc_video.o \\
