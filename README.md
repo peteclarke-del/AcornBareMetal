@@ -111,7 +111,6 @@ Common to all four:
 Known gaps:
 
 - The Master 512's DOS Plus does not boot.
-- AMX Design does not reach its first screen.
 - A second BREAK during the first seconds of a disc autoboot loses the
   autoboot.
 - Scenarios that need a ROM or image the host does not have are not run; the

@@ -35,6 +35,15 @@ are licensed BSD-3-Clause:
 > OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 > ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## ROM carrier boards
+
+The bank-switching zones of the PAL carriers (`src/emulator/bbc/bbc_carrier.c`)
+were read from MAME's `src/devices/bus/bbc/rom/pal.cpp` (BSD-3-Clause,
+https://github.com/mamedev/mame) and checked against each ROM's own dispatcher.
+The code is this project's own. The table of known images
+(`src/emulator/bbc/bbc_carriers.inc`) holds names, sizes and CRC-32 values from
+the MAME `bbc_rom` software list, and no ROM data.
+
 ## Inflate
 
 `src/emulator/shared/inflate.c` decodes DEFLATE and gzip for compressed UEF

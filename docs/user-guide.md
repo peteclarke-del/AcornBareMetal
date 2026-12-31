@@ -869,7 +869,28 @@ its button is down. `*BUTTONS OFF` stops the buttons typing keys.
 AMX Pagemaker and Stop Press come as ROMs in the same way: fit the mouse ROM,
 the application's support ROM and the application. With them fitted the
 start-up banner lists the ROM and the pointer draws; the application itself
-loads from its disc. AMX Design does not reach its first screen yet.
+loads from its disc. AMX Design is a 32 KB carrier ROM (see ROM carrier
+boards below) and reaches its first screen with the mouse ROM and a mouse.
+
+### ROM carrier boards
+
+Some ROMs larger than 16 KB sit on a small carrier board with a PAL that
+switches which 16 KB the machine sees. AMX Design and Inter-Word are 32 KB
+images of this kind (the Inter-Word type). Fit the whole image in a sideways
+slot with `slotN = file` or the ROM page of the menu; the emulator recognises
+a known image by its size and CRC-32 and fits the carrier itself, and the
+ROM list shows it once, marked `(carrier)`. Moving a slot to another ROM in
+the menu drops any carrier set for it.
+
+- `slotN_carrier = cciword` names the carrier for an image the emulator does
+  not know. Without it, an unknown image larger than 16 KB leaves the slot
+  empty and the problem list says why.
+- A 16 KB file that is half of a carrier ROM (the common AMX Design dump)
+  is refused with the name of the whole image wanted.
+- A BREAK keeps the carrier's bank, as the real board does; switching the
+  machine off and on clears it.
+- Carrier ROMs run on the Model B, B+ and Master 128. The Electron refuses them.
+- Nothing is spent on this when no carrier ROM is fitted.
 
 With a mouse fitted the machine runs each field in slices of 500 cycles, so
 the mouse can take a step in every slice: about 2000 counts a second on each
