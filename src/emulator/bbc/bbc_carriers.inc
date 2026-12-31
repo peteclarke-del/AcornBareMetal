@@ -52,6 +52,7 @@
 {"Wordwise Plus II 2.04, 16K piece 1", 16384u, 0x872f49b6u, NULL, "Wordwise Plus II 2.04"},
 {"View Trilogy, 16K piece 1", 16384u, 0x87f0a187u, NULL, "View Trilogy"},
 {"Mega3, 16K piece 6", 16384u, 0x8bf2bcb9u, NULL, "Mega3"},
+{"Instant Mini Office II", 131072u, 0x8fafc1fdu, "palmo2", NULL},
 {"The Publisher 1.10", 65536u, 0x8ff2e069u, "ccibase", NULL},
 {"MRM E00 DFS 1.20", 8192u, 0x944958b6u, "dfse00", NULL},
 {"RAMagic! 2.0B", 16384u, 0x9653777du, "ramagic", NULL},

@@ -37,9 +37,8 @@ Common to all four:
 - Every sideways slot takes a ROM or RAM, chosen from the ROMs found on the
   card. On the BBC machines a ROM on a bank-switching carrier board (AMX
   Design, Inter-Word, Inter-Base, SpellMaster and others, up to 128 KB) is
-  recognised by its CRC-32 and fitted whole. The Quest Paint, Wapping Editor,
-  Instant Mini Office II, Trilogy, Genie, Datagem, RAMagic, DFS E00, PMS and
-  STL clock carriers are not supported yet: they have no switching code, and
+  recognised by its CRC-32 and fitted whole. The Trilogy, Genie, Datagem,
+  RAMagic, DFS E00, PMS and STL clock carriers are not supported yet: they have no switching code, and
   the Quest Paint and Wapping types are unit tested but not run on a real ROM.
 - USB keyboard, mapped by position on a UK layout. A real BBC or Electron
   keyboard has no F11, so Alt+M or holding BREAK for two seconds opens the

@@ -31,8 +31,10 @@ FLAT_HALVES = {
 
 def images(root, base):
     """(set, title, file name, size, crc, carrier) of each carrier image that is
-    one file, and the sets skipped because they are several files."""
-    kept, skipped = [], []
+    one file, the images that are several files laid out by offset in one data
+    area (set, title, size, carrier, [(file name, offset)]), and the sets skipped
+    for any other layout."""
+    kept, joined, skipped = [], [], []
     for sw in root.iter("software"):
         for part in sw.findall("part"):
             carrier = None
@@ -42,13 +44,21 @@ def images(root, base):
             if carrier in (None, "ram"):
                 continue
             roms = [r for da in part.findall("dataarea") for r in da.findall("rom")]
+            areas = part.findall("dataarea")
+            if len(roms) > 1 and len(areas) == 1 and carrier == "palmo2":
+                joined.append((sw.get("name"), sw.findtext("description"),
+                               int(areas[0].get("size")), carrier,
+                               [(r.get("name"), int(r.get("offset"), 16),
+                                 int(r.get("size")), int(r.get("crc"), 16))
+                                for r in roms]))
+                continue
             if len(roms) != 1:
                 skipped.append(sw.get("name"))
                 continue
             r = roms[0]
             kept.append((sw.get("name"), sw.findtext("description"), r.get("name"),
                          int(r.get("size")), int(r.get("crc"), 16), carrier))
-    return kept, skipped
+    return kept, joined, skipped
 
 
 def read_image(base, setname, fname):
@@ -69,11 +79,24 @@ def main():
     base = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else "src/emulator/bbc/bbc_carriers.inc"
     root = ET.parse(os.path.join(base, "bbc_rom.xml")).getroot()
-    kept, skipped = images(root, base)
+    kept, joined, skipped = images(root, base)
     titles = {s: t for s, t, *_ in kept}
     rows = {}
     for s, title, fname, size, crc, carrier in kept:
         rows[crc] = (title, size, carrier, None)
+    # Images assembled from several files: the whole data area, as the board
+    # holds it, which is what a user's single 128K file is.
+    for s, title, size, carrier, files in joined:
+        whole = bytearray(size)
+        for fname, offset, fsize, fcrc in files:
+            data = read_image(base, s, fname)
+            if data is None or len(data) != fsize or zlib.crc32(data) != fcrc:
+                whole = None
+                print("not in the folder, no image: " + fname, file=sys.stderr)
+                break
+            whole[offset:offset + fsize] = data
+        if whole is not None:
+            rows[zlib.crc32(bytes(whole))] = (title, size, carrier, None)
     # Pieces of each larger image, and the list's own partial dumps.
     pieces = {}
     for s, title, fname, size, crc, carrier in kept:

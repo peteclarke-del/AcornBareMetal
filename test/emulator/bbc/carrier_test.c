@@ -190,6 +190,26 @@ static void two_bank(bbc_carrier_type_t type, unsigned low, unsigned high)
     bbc_carrier_destroy(c);
 }
 
+/* Instant Mini Office II: a read in &A000-&A00F sets the bank to its low
+ * four bits, and the bank number is ORed into the image address above bit 12. */
+static void palmo2(void)
+{
+    static uint8_t img[0x20000];
+    bbc_carrier_t *c;
+
+    tag(img, sizeof img, 0x2000u);
+    c = bbc_carrier_create(BBC_CARRIER_PALMO2, img, sizeof img);
+    CHECK(c != NULL);
+    CHECK(at(c, 0x0000) == 0x40);
+    CHECK(at(c, 0x2005) == 0x45); /* the select read itself sees bank 5 */
+    CHECK(at(c, 0x0000) == 0x45);
+    CHECK(at(c, 0x2100) == 0x45); /* bank bits are ORed into the address */
+    CHECK(at(c, 0x2000) == 0x41); /* bank 0 again */
+    CHECK(at(c, 0x2010) == 0x41); /* outside the zone: no change */
+    CHECK(at(c, 0x200E) == 0x4F);
+    bbc_carrier_destroy(c);
+}
+
 static void pal_types(void)
 {
     static const uint16_t qst[4] = {0x1340, 0x11E0, 0x0820, 0x12C0};
@@ -203,6 +223,7 @@ static void pal_types(void)
     eight_k(BBC_CARRIER_PALTED, 0x8000u, wap + 4, 4);
     two_bank(BBC_CARRIER_PALABEP, 0x3FF8u, 0x3FFCu);
     two_bank(BBC_CARRIER_PALABE, 0x3FFCu, 0x3FF8u);
+    palmo2();
 }
 
 /* Power-on selects bank 0; BREAK keeps the bank. */

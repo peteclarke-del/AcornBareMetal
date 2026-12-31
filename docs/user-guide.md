@@ -886,9 +886,10 @@ the menu drops any carrier set for it.
   (64 KB: Inter-Base; the 32 KB Wordwise Plus II image also uses it),
   `ccispell` (128 KB: SpellMaster, Mega3), `palqst` (32 KB: Quest Paint,
   ConQuest, PCB Designer), `palwap` (64 KB: Wapping Editor), `palted` (TED)
-  and `palabep` and `palabe` (the two BASIC Editors, 32 KB each). Instant
-  Mini Office II (128 KB, sold as four 32 KB files) and the parts that hold
-  more than ROM (Trilogy, Genie, Datagem, RAMagic, DFS E00, the clock
+  `palabep` and `palabe` (the two BASIC Editors, 32 KB each) and `palmo2`
+  (128 KB: Instant Mini Office II, which was sold as four 32 KB files; join
+  them at offsets &18000, &10000, &8000 and &0, in file order 1 to 4, into one
+  128 KB file). The parts that hold more than ROM (Trilogy, Genie, Datagem, RAMagic, DFS E00, the clock
   carriers) are not supported. The ROM list reads only the first 32 KB of a file, so a 64 KB image is
   fitted from `slotN` but is not named in the list.
 - `slotN_carrier = cciword` names the carrier for an image the emulator does

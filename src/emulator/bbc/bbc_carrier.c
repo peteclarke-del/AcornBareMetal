@@ -139,6 +139,19 @@ static unsigned select_palabe(unsigned off, unsigned bank)
     return next == 2u ? bank : 1u - next;
 }
 
+/* Instant Mini Office II: sixteen 8K steps through a 128K image, chosen by
+ * the low four bits of a read in &A000 to &A00F. The bank number is ORed into
+ * the image address above bit 12, as the board's address lines are. */
+static unsigned select_palmo2(unsigned off, unsigned bank)
+{
+    return (off & 0x3FF0u) == 0x2000u ? off & 0x0Fu : bank;
+}
+
+static size_t map_palmo2(unsigned off, unsigned bank)
+{
+    return ((size_t)bank << 13) | (off & 0x3FFFu);
+}
+
 static const carrier_def_t defs[BBC_CARRIER_COUNT] = {
     [BBC_CARRIER_CCIWORD] = {"cciword", 2u * BANK_SIZE, 0u, select_cciword, map16},
     [BBC_CARRIER_CCIBASE] = {"ccibase", 4u * BANK_SIZE, 2u * BANK_SIZE,
@@ -152,6 +165,8 @@ static const carrier_def_t defs[BBC_CARRIER_COUNT] = {
     [BBC_CARRIER_PALABEP] = {"palabep", 2u * BANK_SIZE, 0u, select_palabep,
                              map16},
     [BBC_CARRIER_PALABE] = {"palabe", 2u * BANK_SIZE, 0u, select_palabe, map16},
+    [BBC_CARRIER_PALMO2] = {"palmo2", 8u * BANK_SIZE, 0u, select_palmo2,
+                            map_palmo2},
 };
 
 static const carrier_def_t *def_of(bbc_carrier_type_t type)

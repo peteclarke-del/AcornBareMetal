@@ -852,7 +852,9 @@ Sideways support is a memory-controller feature, not a file-loader feature.
   &BF80, &BFA0, &BFC0 and &BFE0, and repeats a 32 KB image; `ccispell` has eight banks, left bank 0 only by
   a zone and returned to it by a read of exactly &BFE0; the `pal*` boards keep
   the low 8 KB fixed and bank the high 8 KB (Quest Paint, Wapping Editor, TED)
-  or switch two 16 KB banks (the BASIC Editors). A power-on clears the bank and a BREAK leaves it: both AMX
+  or switch two 16 KB banks (the BASIC Editors); `palmo2` takes a bank
+  number 0 to 15 from a read in &A000-&A00F and ORs it into the image address
+  above bit 12. A power-on clears the bank and a BREAK leaves it: both AMX
   Design and Inter-Word restart from either bank, and the PAL has no reset
   line. Slot reads go through `slot_read`, which tests one range of kinds for
   RAM and ROM; absent and carrier slots take the out-of-line path, so a

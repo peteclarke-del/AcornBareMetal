@@ -18,6 +18,7 @@ typedef enum
     BBC_CARRIER_PALTED,   /* 32K, 8K banks: TED */
     BBC_CARRIER_PALABEP,  /* 32K: Advanced BASIC Editor Plus */
     BBC_CARRIER_PALABE,   /* 32K: Advanced BASIC Editor, BASIC Editor and Toolkit */
+    BBC_CARRIER_PALMO2,   /* 128K: Instant Mini Office II */
     BBC_CARRIER_COUNT
 } bbc_carrier_type_t;
 
