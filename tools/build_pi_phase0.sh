@@ -184,6 +184,8 @@ OBJS := \\
 	src/frontend/bbc_hudclk.o \\
 	src/frontend/bbc_scale.o \\
 	src/frontend/bbc_present.o \\
+	src/frontend/bbc_track.o \\
+	src/frontend/bbc_pace.o \\
 	src/frontend/bbc_notice.o \\
 	src/frontend/card_queue.o \\
 	src/frontend/bbc_problems.o \\

@@ -15,7 +15,6 @@ void bbc_overlays_bump(bbc_overlays_t *o, bbc_overlay_t kind)
 void bbc_track_init(bbc_track_t *t)
 {
     t->seen = 0;
-    t->sig = 0;
     t->valid = 0;
     for (unsigned i = 0; i < BBC_OVERLAY_COUNT; i++) {
         t->applied[i] = 0;
@@ -27,16 +26,15 @@ void bbc_track_invalidate(bbc_track_t *t)
     bbc_track_init(t);
 }
 
-int bbc_track_plan(const bbc_track_t *t, uint32_t sig, uint32_t *seen)
+int bbc_track_plan(const bbc_track_t *t, uint32_t *seen)
 {
     *seen = t->seen;
-    return !t->valid || t->sig != sig;
+    return !t->valid;
 }
 
-void bbc_track_done(bbc_track_t *t, uint32_t serial, uint32_t sig)
+void bbc_track_done(bbc_track_t *t, uint32_t serial)
 {
     t->seen = serial;
-    t->sig = sig;
     t->valid = 1;
 }
 

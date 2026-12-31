@@ -121,7 +121,7 @@ int main(void)
 
     for (unsigned field = 0; field < 3000; field++) {
         unsigned back = 1u - front;
-        uint32_t sig, seen;
+        uint32_t seen;
         int full;
 
         if (rng() % 97u == 0u) {
@@ -135,7 +135,6 @@ int main(void)
         fb_h = sizes[layout][1];
         bbc_scale_plan(BBC_PICTURE_4_3, 320, 256, 2, fb_w, fb_h - BAR_H, 2048,
                        &plan);
-        sig = (fb_w << 12) ^ fb_h;
         if (rng() % 3u == 0u) {
             mutate(&frame, rng() % 12u);
         }
@@ -147,7 +146,7 @@ int main(void)
             continue;
         }
 
-        full = bbc_track_plan(&track[back], sig, &seen);
+        full = bbc_track_plan(&track[back], &seen);
         if (full) {
             memset(page[back], 0x11, (size_t)fb_w * fb_h * BYTES);
             for (unsigned k = 0; k < BBC_OVERLAY_COUNT; k++) {
@@ -155,7 +154,7 @@ int main(void)
             }
         }
         picture(page[back], &plan, full, seen);
-        bbc_track_done(&track[back], frame.serial, sig);
+        bbc_track_done(&track[back], frame.serial);
         for (unsigned k = 0; k < BBC_OVERLAY_COUNT; k++) {
             if (bbc_track_overlay_stale(&track[back], &ov, (bbc_overlay_t)k)) {
                 stripe(page[back], (bbc_overlay_t)k, ov.gen[k]);
@@ -183,17 +182,18 @@ int main(void)
         uint32_t seen;
 
         bbc_track_init(&t);
-        if (!bbc_track_plan(&t, 1, &seen)) {
+        if (!bbc_track_plan(&t, &seen)) {
             printf("FAIL fresh page not full\n");
             failures++;
         }
-        bbc_track_done(&t, 5, 1);
-        if (bbc_track_plan(&t, 1, &seen) || seen != 5u) {
+        bbc_track_done(&t, 5);
+        if (bbc_track_plan(&t, &seen) || seen != 5u) {
             printf("FAIL drawn page not incremental\n");
             failures++;
         }
-        if (!bbc_track_plan(&t, 2, &seen)) {
-            printf("FAIL layout change not full\n");
+        bbc_track_invalidate(&t);
+        if (!bbc_track_plan(&t, &seen)) {
+            printf("FAIL invalidated page not full\n");
             failures++;
         }
     }

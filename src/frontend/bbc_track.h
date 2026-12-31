@@ -8,7 +8,7 @@
  * that page: it changed while the other page was the one drawn into. Each
  * page therefore keeps its own record. A picture row is redrawn when it
  * changed since the page's own serial, all rows when the page was never
- * drawn or the layout changed. Overlays (menu, panel, status bar, log pane,
+ * drawn or invalidated. Overlays (menu, panel, status bar, log pane,
  * counter) carry a generation counter; a page redraws an overlay whose
  * generation it has not yet drawn, so a change reaches both pages over two
  * swaps. */
@@ -33,7 +33,6 @@ typedef struct
 typedef struct
 {
     uint32_t seen;
-    uint32_t sig;
     int valid;
     uint32_t applied[BBC_OVERLAY_COUNT];
 } bbc_track_t;
@@ -46,12 +45,13 @@ void bbc_track_init(bbc_track_t *t);
 /* Forget everything the page holds, as after a mode change or a clear. */
 void bbc_track_invalidate(bbc_track_t *t);
 
-/* How to bring the page up to date for a layout with signature sig. Returns
- * nonzero when every picture row must be redrawn; otherwise *seen is the
- * serial to ask bbc_frame_row_changed_since with. */
-int bbc_track_plan(const bbc_track_t *t, uint32_t sig, uint32_t *seen);
-/* The page now shows the frame of serial, drawn with layout sig. */
-void bbc_track_done(bbc_track_t *t, uint32_t serial, uint32_t sig);
+/* How to bring the page up to date. Returns nonzero when every picture row
+ * must be redrawn, as for a page never drawn or invalidated; otherwise *seen
+ * is the serial to ask bbc_frame_row_changed_since with. A change of layout
+ * is the caller's to see: it invalidates the page. */
+int bbc_track_plan(const bbc_track_t *t, uint32_t *seen);
+/* The page now shows the frame of serial. */
+void bbc_track_done(bbc_track_t *t, uint32_t serial);
 
 /* Whether the page lacks the current state of overlay kind. */
 int bbc_track_overlay_stale(const bbc_track_t *t, const bbc_overlays_t *o,

@@ -27,6 +27,7 @@ extern "C" {
 #include "bbc_logpane.h"
 #include "bbc_notice.h"
 #include "bbc_present.h"
+#include "bbc_track.h"
 #include "bbc_scale.h"
 #include "bbc_statusbar.h"
 #include "bbc_fan.h"
@@ -4724,6 +4725,32 @@ static void drain_keys(uint64_t now)
 /* Draw the frame as bbc_scale_plan() lays it out. Lines are built in
  * cached memory, then copied to the screen. */
 class presenter {
+    struct draw_sig {
+        unsigned out_w, out_h, x0, y0, scale_x, lines, depth, bar_y;
+        unsigned picture, scanlines, width, height, repeat, teletext;
+        bbc_fps_rect_t hole;
+    };
+
+    /* What one page of the display last held. */
+    struct page_state {
+        draw_sig sig;
+        bbc_track_t track;
+        unsigned x0, y0, out_w, out_h, bar_y;
+        bbc_fps_rect_t counter_slot;
+        int bar_drawn;
+        bbc_status_items_t bar_items;
+        unsigned bar_cells;
+        unsigned epoch;     /* counts clears of the whole page */
+        unsigned log_epoch; /* epoch when the log pane was drawn */
+
+        page_state() : sig(), track(), x0(0), y0(0), out_w(0), out_h(0),
+                       bar_y(0), counter_slot(), bar_drawn(0), bar_items(),
+                       bar_cells(0), epoch(0), log_epoch(~0u)
+        {
+            bbc_track_init(&track);
+        }
+    };
+
 public:
     /* Returns 1 if the frame was copied to the screen. With fps set, the
      * area the reading will cover is left alone, so it does not flicker
@@ -4738,7 +4765,7 @@ public:
         unsigned pitch = fb->GetPitch();
         unsigned depth = fb->GetDepth();
         unsigned bytes = depth / 8u;
-        uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
+        uint8_t *base = m_base;
         bbc_scale_plan_t plan;
         unsigned out_w;
         unsigned out_h;
@@ -4812,25 +4839,28 @@ public:
         if (lay.counter.h != 0u && !lay.counter_over_picture) {
             counter_slot = lay.counter;
         }
-        if (!same_rect(counter_slot, m_counter_slot)) {
-            clear_rect(&surface, m_counter_slot);
-        }
-        m_counter_slot = counter_slot;
-        bool full = !m_seen_valid;
+        page_state &pg = m_page[m_cur];
 
-        if (out_w != m_out_w || out_h != m_out_h || x0 != m_x0 ||
-            y0 != m_y0 || bar_y != m_bar_y) {
+        if (!same_rect(counter_slot, pg.counter_slot)) {
+            clear_rect(&surface, pg.counter_slot);
+        }
+        pg.counter_slot = counter_slot;
+        uint32_t seen;
+        bool full = bbc_track_plan(&pg.track, &seen) != 0;
+
+        if (out_w != pg.out_w || out_h != pg.out_h || x0 != pg.x0 ||
+            y0 != pg.y0 || bar_y != pg.bar_y) {
             full = true;
             for (unsigned y = 0; y < height; y++) {
                 memset(base + y * pitch, 0, width * bytes);
             }
-            m_out_w = out_w;
-            m_out_h = out_h;
-            m_x0 = x0;
-            m_y0 = y0;
-            m_bar_y = bar_y;
-            m_bar_drawn = 0;
-            m_epoch++;
+            pg.out_w = out_w;
+            pg.out_h = out_h;
+            pg.x0 = x0;
+            pg.y0 = y0;
+            pg.bar_y = bar_y;
+            pg.bar_drawn = 0;
+            pg.epoch++;
         }
         if (plan.scale_x == 0u && (m_map_out != out_w || m_map_src != frame->width)) {
             bbc_scale_xmap(s_xmap, out_w, frame->width);
@@ -4857,14 +4887,11 @@ public:
         sig.height = frame->height;
         sig.repeat = frame->line_repeat;
         sig.teletext = frame->teletext;
-        if (memcmp(&sig, &m_sig, sizeof sig) != 0) {
+        if (memcmp(&sig, &pg.sig, sizeof sig) != 0) {
             full = true;
-            m_sig = sig;
+            pg.sig = sig;
         }
-        uint32_t seen = m_seen;
-
-        m_seen = frame->serial;
-        m_seen_valid = true;
+        bbc_track_done(&pg.track, frame->serial);
         bbc_present_job_t job = {};
 
         job.frame = frame;
@@ -4887,7 +4914,7 @@ public:
         job.dim = s_dim;
         bbc_present_rows(&job);
         if (bar != nullptr) {
-            paint_bar(base, pitch, bytes, width, height, bar, bar_changed, bl);
+            paint_bar(pg, base, pitch, bytes, width, height, bar, bar_changed, bl);
         }
         return 1;
     }
@@ -4896,7 +4923,7 @@ public:
     void draw_fps(CBcmFrameBuffer *fb, const bbc_fps_t *fps)
     {
         unsigned bytes = fb->GetDepth() / 8u;
-        bbc_fps_surface_t surface = {(uint8_t *)(uintptr_t)fb->GetBuffer(),
+        bbc_fps_surface_t surface = {m_base,
                                      fb->GetPitch(), bytes, fb->GetWidth(),
                                      fb->GetHeight()};
         bbc_fps_style_t style = fps_style(bytes);
@@ -4918,19 +4945,20 @@ public:
         unsigned cw = m_font.GetCharWidth();
         unsigned ch = m_font.GetCharHeight();
         int due = bbc_logpane_take_due(pane);
+        page_state &pg = m_page[m_cur];
 
         if (m_log_y >= m_log_area.h) {
             unsigned cols;
             unsigned rows;
 
             if (m_lay.picture.w == 0u || (bytes != 2u && bytes != 4u) ||
-                (!due && m_log_epoch == m_epoch)) {
+                (!due && pg.log_epoch == pg.epoch)) {
                 if (due) {
                     bbc_logpane_touch(pane);
                 }
                 return;
             }
-            m_log_epoch = m_epoch;
+            pg.log_epoch = pg.epoch;
             if (!bbc_logpane_fit(&m_lay, cw, ch, &m_log_area, &cols,
                                  &rows) ||
                 m_log_area.w > MAX_LINE_PIXELS) {
@@ -4939,7 +4967,7 @@ public:
             }
             m_log_n = bbc_logpane_view(pane, cols, rows, s_log_rows);
             m_log_y = 0;
-        } else if (m_log_epoch != m_epoch) {
+        } else if (pg.log_epoch != pg.epoch) {
             m_log_y = m_log_area.h; /* the screen changed: start again */
             if (due) {
                 bbc_logpane_touch(pane);
@@ -4951,7 +4979,7 @@ public:
         }
         const bbc_fps_rect_t &area = m_log_area;
         uint32_t ink = pack(0xFFFFFFu, bytes);
-        uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
+        uint8_t *base = m_base;
         unsigned pitch = fb->GetPitch();
         unsigned end = m_log_y + BBC_LOGPANE_BAND_ROWS;
 
@@ -4989,9 +5017,14 @@ public:
     /* Clear the screen and redraw the frame in full on the next draw. */
     void invalidate(void)
     {
-        m_out_w = 0;
-        m_out_h = 0;
-        m_seen_valid = false;
+        invalidate_pages();
+    }
+
+    /* Draw into the page at base, whose state is page number index. */
+    void bind(unsigned index, uint8_t *base)
+    {
+        m_cur = index;
+        m_base = base;
     }
 
     /* The menu as a panel in the middle of the screen, in the largest
@@ -5014,7 +5047,7 @@ public:
         unsigned height = fb->GetHeight();
         unsigned pitch = fb->GetPitch();
         unsigned bytes = fb->GetDepth() / 8u;
-        uint8_t *base = (uint8_t *)(uintptr_t)fb->GetBuffer();
+        uint8_t *base = m_base;
         unsigned cw = m_font.GetCharWidth();
         unsigned ch = m_font.GetCharHeight();
         unsigned border = 8u;
@@ -5112,7 +5145,7 @@ private:
     /* Draw the bar from the status view, repainting only the items that
      * differ from what is on the screen. The items are rebuilt when the view
      * changed or the bar's width in cells did. */
-    void paint_bar(uint8_t *base, unsigned pitch, unsigned bytes,
+    void paint_bar(page_state &pg, uint8_t *base, unsigned pitch, unsigned bytes,
                    unsigned width, unsigned height,
                    const bbc_status_view_t *view, int changed,
                    const bbc_statusbar_layout_t &bl)
@@ -5124,12 +5157,12 @@ private:
         bbc_statusbar_inks_t inks;
         uint32_t palette[BBC_CANVAS_COLOURS];
 
-        if (m_bar_drawn && !changed && cells == m_bar_cells) {
+        if (pg.bar_drawn && !changed && cells == pg.bar_cells) {
             return;
         }
         bbc_status_items(view, cells, &items);
-        if (m_bar_drawn && cells == m_bar_cells &&
-            bbc_status_items_equal(&items, &m_bar_items)) {
+        if (pg.bar_drawn && cells == pg.bar_cells &&
+            bbc_status_items_equal(&items, &pg.bar_items)) {
             return;
         }
         bbc_canvas_palette(palette);
@@ -5142,12 +5175,12 @@ private:
         inks.led[BBC_LED_RED] = pack(palette[1], bytes);
         inks.led[BBC_LED_AMBER] = pack(palette[3], bytes);
         bbc_statusbar_paint(&surface, &style, &inks, &items,
-                            m_bar_drawn && cells == m_bar_cells ? &m_bar_items
+                            pg.bar_drawn && cells == pg.bar_cells ? &pg.bar_items
                                                                 : nullptr,
                             &bl);
-        m_bar_items = items;
-        m_bar_cells = cells;
-        m_bar_drawn = 1;
+        pg.bar_items = items;
+        pg.bar_cells = cells;
+        pg.bar_drawn = 1;
     }
 
     bbc_fps_style_t fps_style(unsigned bytes)
@@ -5199,38 +5232,28 @@ private:
                               : 0xFF000000u | (r << 16) | (g << 8) | b;
         }
         m_depth = depth;
-        m_out_w = 0;
-        m_out_h = 0;
-        m_seen_valid = false;
+        invalidate_pages();
     }
 
-    struct draw_sig {
-        unsigned out_w, out_h, x0, y0, scale_x, lines, depth, bar_y;
-        unsigned picture, scanlines, width, height, repeat, teletext;
-        bbc_fps_rect_t hole;
-    };
+    void invalidate_pages(void)
+    {
+        for (page_state &pg : m_page) {
+            pg.out_w = 0;
+            pg.out_h = 0;
+            bbc_track_invalidate(&pg.track);
+        }
+    }
 
     CCharGenerator m_font;
-    draw_sig m_sig = {};
-    uint32_t m_seen = 0;
-    bool m_seen_valid = false;
+    page_state m_page[2];
+    unsigned m_cur = 0;
+    uint8_t *m_base = nullptr;
     uint32_t m_colour[8] = {};
     unsigned m_depth = 0;
-    unsigned m_x0 = 0;
-    unsigned m_y0 = 0;
     unsigned m_map_out = 0;
     unsigned m_map_src = 0;
-    unsigned m_out_w = 0;
-    unsigned m_out_h = 0;
     bbc_layout_t m_lay = {};
-    bbc_fps_rect_t m_counter_slot = {};
-    unsigned m_bar_y = 0;
-    int m_bar_drawn = 0;
-    bbc_status_items_t m_bar_items = {};
-    unsigned m_bar_cells = 0;
     unsigned m_scale = 1;
-    unsigned m_epoch = 0;     /* counts clears of the whole screen */
-    unsigned m_log_epoch = ~0u; /* m_epoch when the log pane was drawn */
     bbc_fps_rect_t m_log_area = {0, 0, 0, 0}; /* the repaint in progress */
     unsigned m_log_y = 0;       /* its next scanline; the height when done */
     unsigned m_log_n = 0;       /* the rows of text it paints */
@@ -5608,6 +5631,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     bbc_menu_set_reader(&s_menu, card_read, nullptr);
     bbc_menu_set_busy(&s_menu, busy_note, nullptr);
     s_screen = fb;
+    s_presenter.bind(0, (uint8_t *)(uintptr_t)fb->GetBuffer());
     board_info();
     cpu_clock_apply();
     bbc_boot_status("Building the machine");
