@@ -1,0 +1,25 @@
+# Inter-Word is a 32K ROM on a Computer Concepts carrier: *IWORD starts it and
+# typed text reaches its editor screen. BREAK restarts it with the bank left as it was.
+id: apps.inter_word
+tags: rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, inter_word_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:carrier:cciword:inter_word_carrier_rom
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*IWORD"
+  press RETURN
+  run_fields 100
+  expect_text "Please enter choice"
+  press ESCAPE
+  run_fields 60
+  type "HELLO CARRIER"
+  run_fields 60
+  expect_frame hash=2e68121aa91d7be4
+  reset break
+  run_fields 200
+  expect_text "Please enter choice"

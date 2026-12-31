@@ -1,0 +1,28 @@
+# AMX Design is a 32K ROM on a Computer Concepts carrier. It needs the AMX
+# mouse ROM and a mouse: *DESIGN reaches its first screen, and BREAK, which
+# leaves the carrier's bank alone, restarts it.
+id: apps.amx_design
+tags: user_via, mouse, rom, application, carrier
+model: modelb
+requires: modelb_mos_rom, basic2_rom, amx_mouse_rom, amx_design_carrier_rom
+timeout_fields: 4000
+profile: slots=15:basic2_rom,13:amx_mouse_rom,11:carrier:cciword:amx_design_carrier_rom user_port=amx_mouse
+run_in: host
+
+steps:
+  reset cold
+  run_until_text ">"
+  type "*POINTER ON"
+  press RETURN
+  run_fields 12
+  reset break
+  run_until_text ">"
+  expect_text "AMX Design"
+  run_fields 20
+  type "*DESIGN"
+  press RETURN
+  run_fields 200
+  expect_frame hash=bcb0b9a640c38be1
+  reset break
+  run_fields 300
+  expect_frame hash=e8260d1d5c6b9619

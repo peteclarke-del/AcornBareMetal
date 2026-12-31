@@ -907,6 +907,7 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
     int start = 0;
     int end = 0;
     int sideways_ram = 0;
+    bbc_carrier_type_t carrier = BBC_CARRIER_NONE;
     const char *dash;
 
     if (range_len >= sizeof(range))
@@ -945,6 +946,27 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
         sideways_ram = 1;
         spec += 4;
     }
+    else if (strncmp(spec, "carrier:", 8) == 0)
+    {
+        /* carrier:<type>:<asset> */
+        const char *colon = strchr(spec + 8, ':');
+        char id[16];
+
+        if (colon == NULL || (size_t)(colon - (spec + 8)) >= sizeof(id))
+        {
+            set_detail(detail, detail_cap, "profile carrier needs type:asset");
+            return -1;
+        }
+        memcpy(id, spec + 8, (size_t)(colon - (spec + 8)));
+        id[colon - (spec + 8)] = '\0';
+        carrier = bbc_carrier_from_id(id);
+        if (carrier == BBC_CARRIER_NONE || start != end)
+        {
+            set_detail(detail, detail_cap, "profile carrier type or slot is invalid");
+            return -1;
+        }
+        spec = colon + 1;
+    }
     if (strlen(spec) >= sizeof(name))
     {
         set_detail(detail, detail_cap, "profile asset name is too long");
@@ -971,7 +993,17 @@ static int load_slots_entry(acorn_machine_t *machine, const char *range_text,
                                "cannot read asset: %s", name);
             return -1;
         }
-        if ((size == BBC_MACHINE_ROM_SIZE || size == BBC_MACHINE_ROM_SIZE / 2u) &&
+        if (carrier != BBC_CARRIER_NONE)
+        {
+            if (acorn_machine_set_slot_carrier(machine, start, carrier, data,
+                                               size) != 0)
+            {
+                free(data);
+                set_detail(detail, detail_cap, "cannot fit carrier image");
+                return -1;
+            }
+        }
+        else if ((size == BBC_MACHINE_ROM_SIZE || size == BBC_MACHINE_ROM_SIZE / 2u) &&
             slots == 1)
         {
             if (acorn_machine_set_slot_rom(machine, start, data, size) != 0)

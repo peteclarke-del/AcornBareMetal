@@ -176,7 +176,9 @@ BUILTIN_BY_NAME = {
     "amx stop press v1.9 (1987)(tecnation).rom": "amx_stop_press_rom",
     "amx stop press support v1.9 (1987)(tecnation).rom":
         "amx_stop_press_support_rom",
-    "amx design v1.00 (1987)(stylus).rom": "amx_design_rom",
+    "amx design v1.00 (1987)(stylus).rom": "amx_design_half_rom",
+    "amxdesign-1.00.rom": "amx_design_carrier_rom",
+    "interword-1.02.rom": "inter_word_carrier_rom",
     "client86_v1_01.rom": "pitubedirect_acorn_80186_1_01_rom",
     "adfs v1.00 (1983)(acorn).rom": "electron_adfs_rom",
     "dfs v2.20 (1986)(acp).rom": "electron_dfs_rom",

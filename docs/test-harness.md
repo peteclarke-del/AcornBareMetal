@@ -638,6 +638,7 @@ Profile keys; any other key fails the scenario:
 | `expansions=` | Electron expansions: `plus1`, `plus3`, `ap5`, `firstbyte` |
 | `plus3_rom=boot` | Electron: fit the Plus 3's ADFS ROM as the config build does when no slot holds one |
 | `slots=N:ram:ASSET` | A slot filled as sideways RAM holding the asset, kept across a cold reset (the Electron DFS ROM runs only this way) |
+| `slots=N:carrier:TYPE:ASSET` | A slot holding a ROM carrier board of that type (`cciword`) loaded from the asset, a whole 32K image |
 | `board=` | Electron turbo board: `mrb-normal`, `mrb-turbo`, `mrb-64k` or `ostc` |
 | `tube=ID:ASSET[:internal]` | A parasite CPU id from `tube_cpu.c` and the asset name of its boot ROM; `internal` makes it a Master's internal Tube |
 | `jim=MB` | JIM RAM, 1 to 16, on the BBC range |
