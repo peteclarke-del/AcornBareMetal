@@ -1,0 +1,94 @@
+#include "bbc_pace.h"
+
+void bbc_pace_init(bbc_pace_t *p)
+{
+    p->field_us = BBC_PACE_FIELD_US;
+    p->period_us = BBC_PACE_FIELD_US;
+    p->jitter_us = 0;
+    p->credit = 0;
+    p->have_last = 0;
+    p->last_sync_us = 0;
+    p->in_range = 0;
+    p->out_range = 0;
+    p->locked = 0;
+    p->ignored = 0;
+    p->measured = 0;
+}
+
+static unsigned absdiff(unsigned a, unsigned b)
+{
+    return a > b ? a - b : b - a;
+}
+
+static void note_range(bbc_pace_t *p)
+{
+    if (absdiff(p->period_us, p->field_us) <= BBC_PACE_TOLERANCE_US) {
+        p->out_range = 0;
+        if (p->in_range < BBC_PACE_LOCK_SYNCS) {
+            p->in_range++;
+        }
+        if (p->in_range >= BBC_PACE_LOCK_SYNCS) {
+            p->locked = 1;
+        }
+    } else {
+        p->in_range = 0;
+        if (++p->out_range >= BBC_PACE_UNLOCK_SYNCS) {
+            p->locked = 0;
+        }
+    }
+}
+
+unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us)
+{
+    if (p->have_last && t_us > p->last_sync_us) {
+        uint64_t dt = t_us - p->last_sync_us;
+
+        if (dt * 2u < p->period_us || dt * 2u > (uint64_t)p->period_us * 3u) {
+            p->ignored++;
+        } else {
+            unsigned d = (unsigned)dt;
+
+            p->jitter_us = (p->jitter_us * 7u + absdiff(d, p->period_us)) / 8u;
+            /* The first interval is taken whole; later ones move the
+             * estimate an eighth of the way. */
+            p->period_us = p->measured++ == 0 ? d : (p->period_us * 7u + d) / 8u;
+            note_range(p);
+        }
+    }
+    p->have_last = 1;
+    p->last_sync_us = t_us;
+    return p->period_us;
+}
+
+int bbc_pace_locked(const bbc_pace_t *p)
+{
+    return p->locked;
+}
+
+bbc_pace_action_t bbc_pace_decide(bbc_pace_t *p)
+{
+    if (p->locked) {
+        return BBC_PACE_RUN;
+    }
+    p->credit += (int)p->period_us;
+    if (p->credit >= (int)p->field_us) {
+        p->credit -= (int)p->field_us;
+        /* A display slower than the field rate cannot run two fields in
+         * one sync, so the surplus is not kept. */
+        if (p->credit > (int)p->field_us) {
+            p->credit = (int)p->field_us;
+        }
+        return BBC_PACE_RUN;
+    }
+    return BBC_PACE_REPEAT;
+}
+
+uint64_t bbc_pace_request_at(const bbc_pace_t *p)
+{
+    unsigned guard = p->jitter_us * 3u;
+
+    if (guard < BBC_PACE_GUARD_MIN_US) {
+        guard = BBC_PACE_GUARD_MIN_US;
+    }
+    return p->last_sync_us + p->period_us - guard;
+}

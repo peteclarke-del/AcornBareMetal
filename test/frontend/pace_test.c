@@ -1,0 +1,200 @@
+/* The pacer against a model display clock: exact and drifting 50 Hz, a late
+ * field, 60 Hz and other rates, unlock and relock, jitter. */
+
+#include "bbc_pace.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static int failures;
+
+#define CHECK(c, ...)                                                          \
+    do {                                                                       \
+        if (!(c)) {                                                            \
+            printf("FAIL line %d: ", __LINE__);                                \
+            printf(__VA_ARGS__);                                               \
+            printf("\n");                                                      \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
+typedef struct
+{
+    unsigned runs;
+    unsigned repeats;
+    unsigned max_gap; /* most syncs between two runs */
+} result_t;
+
+/* Syncs arrive every period_us (scaled by ppm) with optional jitter. */
+static result_t drive(bbc_pace_t *p, unsigned syncs, double period_us,
+                      unsigned jitter, uint64_t *clock)
+{
+    result_t r = {0, 0, 0};
+    unsigned gap = 0;
+
+    for (unsigned i = 0; i < syncs; i++) {
+        *clock += (uint64_t)period_us;
+        uint64_t t = *clock;
+
+        if (jitter != 0) {
+            t += (unsigned)(rand() % (2 * jitter + 1)) - jitter;
+        }
+        bbc_pace_sync(p, t);
+        gap++;
+        if (bbc_pace_decide(p) == BBC_PACE_RUN) {
+            r.runs++;
+            if (gap > r.max_gap) {
+                r.max_gap = gap;
+            }
+            gap = 0;
+        } else {
+            r.repeats++;
+        }
+    }
+    return r;
+}
+
+static void test_exact(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 1000;
+    result_t r;
+
+    bbc_pace_init(&p);
+    CHECK(!bbc_pace_locked(&p), "locked before any sync");
+    r = drive(&p, 17, 20000, 0, &clk);
+    CHECK(bbc_pace_locked(&p), "not locked after 17 syncs at 50 Hz");
+    r = drive(&p, 1000, 20000, 0, &clk);
+    CHECK(r.runs == 1000 && r.repeats == 0, "exact: %u runs %u repeats",
+          r.runs, r.repeats);
+}
+
+static void test_drift(void)
+{
+    double ppm[2] = {1.0005, 0.9995};
+
+    for (int i = 0; i < 2; i++) {
+        bbc_pace_t p;
+        uint64_t clk = 0;
+        result_t r;
+
+        bbc_pace_init(&p);
+        drive(&p, 20, 20000.0 * ppm[i], 0, &clk);
+        r = drive(&p, 5000, 20000.0 * ppm[i], 0, &clk);
+        CHECK(bbc_pace_locked(&p), "drift %d unlocked", i);
+        CHECK(r.repeats == 0 && r.runs == 5000, "drift %d: %u repeats", i,
+              r.repeats);
+    }
+}
+
+static void test_jitter(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    result_t r;
+
+    srand(7);
+    bbc_pace_init(&p);
+    drive(&p, 30, 20000, 200, &clk);
+    r = drive(&p, 3000, 20000, 200, &clk);
+    CHECK(bbc_pace_locked(&p), "jitter: unlocked");
+    CHECK(r.repeats == 0, "jitter: %u repeats", r.repeats);
+    CHECK(bbc_pace_request_at(&p) > p.last_sync_us + 15000u &&
+              bbc_pace_request_at(&p) < p.last_sync_us + 20000u - 590u,
+          "request time %llu after sync %llu",
+          (unsigned long long)bbc_pace_request_at(&p),
+          (unsigned long long)p.last_sync_us);
+}
+
+static void test_late(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    unsigned period;
+
+    bbc_pace_init(&p);
+    drive(&p, 40, 20000, 0, &clk);
+    /* A sync arrives after two periods: the interval is not measured and
+     * the lock holds. */
+    clk += 40000;
+    period = bbc_pace_sync(&p, clk);
+    CHECK(period == 20000, "late sync moved period to %u", period);
+    CHECK(bbc_pace_locked(&p), "late sync broke the lock");
+    CHECK(bbc_pace_decide(&p) == BBC_PACE_RUN, "late sync did not run");
+    CHECK(p.ignored == 1, "ignored %u", p.ignored);
+}
+
+static void test_rate(double hz, unsigned want_gap)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    result_t r;
+
+    bbc_pace_init(&p);
+    drive(&p, 40, 1e6 / hz, 0, &clk);
+    CHECK(!bbc_pace_locked(&p), "%.2f Hz locked", hz);
+    r = drive(&p, 6000, 1e6 / hz, 0, &clk);
+    /* Fields per second of display time: 50, or the display rate if lower. */
+    double rate = (double)r.runs / (6000.0 / hz);
+    double want = hz < 50.0 ? hz : 50.0;
+
+    CHECK(rate > want * 0.98 && rate < want * 1.02,
+          "%.2f Hz: %u runs in 6000 (%.2f/s)", hz, r.runs, rate);
+    CHECK(r.max_gap <= want_gap, "%.2f Hz: gap %u > %u", hz, r.max_gap,
+          want_gap);
+}
+
+static void test_60hz_exact(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    result_t r;
+
+    bbc_pace_init(&p);
+    drive(&p, 40, 16667, 0, &clk);
+    r = drive(&p, 600, 16667, 0, &clk);
+    CHECK(r.runs >= 498 && r.runs <= 502, "60 Hz: %u runs in 600", r.runs);
+    CHECK(r.max_gap == 2, "60 Hz: gap %u", r.max_gap);
+}
+
+static void test_relock(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    result_t r;
+
+    bbc_pace_init(&p);
+    drive(&p, 40, 20000, 0, &clk);
+    CHECK(bbc_pace_locked(&p), "relock: first lock");
+    drive(&p, 60, 16667, 0, &clk);
+    CHECK(!bbc_pace_locked(&p), "relock: still locked at 60 Hz");
+    r = drive(&p, 60, 20000, 0, &clk);
+    CHECK(bbc_pace_locked(&p), "relock: not locked after return to 50 Hz");
+    CHECK(r.runs >= 40, "relock: %u runs", r.runs);
+    /* A single outlier at the right interval does not unlock. */
+    clk += 9000;
+    bbc_pace_sync(&p, clk);
+    CHECK(bbc_pace_locked(&p), "short interval unlocked");
+}
+
+int main(void)
+{
+    test_exact();
+    test_drift();
+    test_jitter();
+    test_late();
+    test_60hz_exact();
+    test_rate(60.0, 2);
+    test_rate(59.94, 2);
+    test_rate(75.0, 2);
+    test_rate(100.0, 2);
+    test_rate(40.0, 1);
+    test_relock();
+    if (failures != 0) {
+        printf("pace: %d failures\n", failures);
+        return 1;
+    }
+    printf("pace: ok\n");
+    return 0;
+}
