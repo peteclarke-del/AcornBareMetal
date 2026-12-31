@@ -1,5 +1,6 @@
 #include "acorn_machine.h"
 #include "inflate.h"
+#include "../../support/forge_crc.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -251,6 +252,31 @@ static void resets(void)
     acorn_machine_destroy(m);
 }
 
+/* A slot that held a carrier and is then given a plain ROM reads the ROM. */
+static void refit(void)
+{
+    acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
+    static uint8_t plain[0x4000];
+    const uint8_t code[] = {0xA9, 0x05, 0x8D, 0x30, 0xFE,
+                            LDA_ABS(0x8040), STA_ZP(0x70)};
+
+    make_image();
+    memset(plain, 0x77, sizeof plain);
+    bbc_machine_set_model(acorn_machine_bbc(m), BBC_MODEL_B);
+    CHECK(acorn_machine_set_slot_carrier(m, 5, BBC_CARRIER_CCIWORD, image,
+                                         sizeof image) == 0);
+    CHECK(acorn_machine_set_slot_rom(m, 5, plain, sizeof plain) == 0);
+    install(m, code, sizeof code);
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    acorn_machine_run_field(m);
+    CHECK(acorn_machine_peek_memory(m, 0x70) == 0x77);
+    acorn_machine_set_slot_ram(m, 5);
+    CHECK(acorn_machine_set_slot_carrier(m, 5, BBC_CARRIER_CCIWORD, image,
+                                         sizeof image) == 0);
+    acorn_machine_set_slot_ram(m, 5);
+    acorn_machine_destroy(m);
+}
+
 static void refusals(void)
 {
     acorn_machine_t *m = acorn_machine_create(ACORN_BBC);
@@ -297,25 +323,6 @@ static void peek_is_quiet(void)
     bbc_carrier_destroy(c);
 }
 
-/* Fill buf so that its last four bytes make its CRC-32 equal target. */
-static void forge_crc(uint8_t *buf, size_t n, uint32_t target)
-{
-    uint32_t reg = ~inflate_crc32(0, buf, n - 4u);
-    uint32_t want = ~target;
-
-    for (int i = 0; i < 32; i++)
-    {
-        want = (want & 0x80000000u) != 0u ? ((want ^ 0xEDB88320u) << 1) | 1u
-                                          : want << 1;
-    }
-    want ^= reg;
-    for (int i = 0; i < 4; i++)
-    {
-        buf[n - 4u + (size_t)i] = (uint8_t)(want >> (8 * i));
-    }
-    CHECK(inflate_crc32(0, buf, n) == target);
-}
-
 static void identify(void)
 {
     static uint8_t buf[0x8000];
@@ -341,6 +348,13 @@ static void identify(void)
     /* The size must match as well as the CRC. */
     forge_crc(buf, 0x2000u, 0xA72E2E59u);
     CHECK(bbc_carrier_identify(buf, 0x2000u, &m) == 0);
+
+    /* Larger images by their first 32K: Inter-Base 1.0A, 64K. */
+    forge_crc(buf, 0x8000u, 0x62D98590u);
+    CHECK(bbc_carrier_identify_head(buf, 0x10000u, &m) == 1);
+    CHECK(strcmp(m.carrier_id, "ccibase") == 0);
+    CHECK(bbc_carrier_identify_head(buf, 0x20000u, &m) == 0);
+    CHECK(bbc_carrier_identify_head(buf, 0x8000u, &m) == 0);
 }
 
 int main(void)
@@ -350,6 +364,7 @@ int main(void)
     zones(BBC_MODEL_BPLUS);
     zones(BBC_MODEL_MASTER128);
     resets();
+    refit();
     refusals();
     ids();
     ccibase();

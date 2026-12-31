@@ -130,6 +130,13 @@ uint8_t bbc_slot_peek_cold(const bbc_machine_t *m, int slot, uint16_t off)
     return bbc_carrier_peek(c, off);
 }
 
+/* Free the carrier a slot held, when it held one. */
+static void drop_carrier(bbc_machine_t *machine, int slot)
+{
+    bbc_carrier_destroy(machine->carrier[slot]);
+    machine->carrier[slot] = NULL;
+}
+
 int bbc_machine_set_slot_carrier(bbc_machine_t *machine, int slot,
                                  bbc_carrier_type_t type, const uint8_t *data,
                                  size_t size)
@@ -145,7 +152,7 @@ int bbc_machine_set_slot_carrier(bbc_machine_t *machine, int slot,
     {
         return -1;
     }
-    bbc_carrier_destroy(machine->carrier[slot]);
+    drop_carrier(machine, slot);
     machine->carrier[slot] = c;
     machine->slot_kind[slot] = SLOT_CARRIER;
     return 0;
@@ -159,6 +166,7 @@ int bbc_machine_set_slot_rom(bbc_machine_t *machine, int slot,
     {
         return -1;
     }
+    drop_carrier(machine, slot);
     memcpy(machine->slots[slot], data, size);
     if (size != BBC_MACHINE_ROM_SIZE)
     {
@@ -184,6 +192,7 @@ void bbc_machine_set_slot_ram(bbc_machine_t *machine, int slot)
     {
         return;
     }
+    drop_carrier(machine, slot);
     memset(machine->slots[slot], 0, BBC_MACHINE_ROM_SIZE);
     machine->slot_kind[slot] = SLOT_RAM;
 }

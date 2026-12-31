@@ -1778,8 +1778,14 @@ static void start_cpu(bbc_machine_t *m)
         entry = (uint16_t)m->system_rom[0x3FFCu] |
                 ((uint16_t)m->system_rom[0x3FFDu] << 8);
     }
+    else if (valid_slot(slot) && m->slot_kind[slot] == SLOT_CARRIER &&
+             bbc_carrier_peek(m->carrier[slot], 0u) == 0x4Cu)
+    {
+        entry = (uint16_t)bbc_carrier_peek(m->carrier[slot], 1u) |
+                ((uint16_t)bbc_carrier_peek(m->carrier[slot], 2u) << 8);
+    }
     else if (valid_slot(slot) && m->slot_kind[slot] != SLOT_ABSENT &&
-             m->slots[slot][0] == 0x4Cu)
+             m->slot_kind[slot] != SLOT_CARRIER && m->slots[slot][0] == 0x4Cu)
     {
         entry = (uint16_t)m->slots[slot][1] |
                 ((uint16_t)m->slots[slot][2] << 8);

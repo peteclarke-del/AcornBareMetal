@@ -11,7 +11,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 TABLE = REPO_ROOT / "src" / "emulator" / "bbc" / "bbc_carriers.inc"
 ROW = re.compile(
     r'^\{"(?P<name>[^"]+)", (?P<size>\d+)u, 0x(?P<crc>[0-9a-f]{8})u, '
-    r'(?P<carrier>NULL|"[a-z0-9]+"), (?P<whole>NULL|"[^"]+")\},$')
+    r'(?P<carrier>NULL|"[a-z0-9]+"), (?P<whole>NULL|"[^"]+"), 0x(?P<head>[0-9a-f]{8})u\},$')
 CARRIERS = {"cciword", "ccibase", "ccispell", "palqst", "palwap", "palted",
             "palabep", "palabe", "palmo2", "trilogy", "genie", "datagem",
             "ramagic", "dfse00", "pmsrtc", "stlrtc"}
@@ -40,6 +40,13 @@ class CarrierTable(unittest.TestCase):
                 self.assertEqual(r["whole"], "NULL")
             else:
                 self.assertEqual(r["size"], "16384")
+
+    def test_head_crc_only_above_32k(self):
+        for r in self.rows():
+            if int(r["size"]) > 0x8000:
+                self.assertNotEqual(r["head"], "00000000", r["name"])
+            else:
+                self.assertEqual(r["head"], "00000000", r["name"])
 
     def test_wholes_exist(self):
         rows = self.rows()

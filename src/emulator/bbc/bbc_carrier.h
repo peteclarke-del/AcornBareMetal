@@ -39,6 +39,11 @@ typedef struct
 int bbc_carrier_identify(const uint8_t *data, size_t size,
                          bbc_carrier_match_t *match);
 
+/* The same for an image above 32K when only its first 32K is at hand (the ROM
+ * list reads that much): matches on size and the CRC-32 of those 32K. */
+int bbc_carrier_identify_head(const uint8_t *head, size_t size,
+                              bbc_carrier_match_t *match);
+
 /* The short name used in acorn.ini, or NULL for an unknown type. */
 const char *bbc_carrier_id(bbc_carrier_type_t type);
 bbc_carrier_type_t bbc_carrier_from_id(const char *id);
@@ -58,7 +63,9 @@ uint8_t bbc_carrier_read(bbc_carrier_t *carrier, uint16_t off);
 uint8_t bbc_carrier_peek(const bbc_carrier_t *carrier, uint16_t off);
 bbc_carrier_type_t bbc_carrier_type(const bbc_carrier_t *carrier);
 unsigned bbc_carrier_bank(const bbc_carrier_t *carrier);
-/* The 16K the CPU sees now, for a memory view. */
+/* The 16K the CPU sees now, for a memory view. The carrier owns the buffer,
+ * which the next call overwrites: call it only from the thread that runs the
+ * machine. */
 const uint8_t *bbc_carrier_view(const bbc_carrier_t *carrier);
 
 #endif

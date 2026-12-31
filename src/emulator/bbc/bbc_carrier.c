@@ -280,6 +280,7 @@ typedef struct
     uint32_t crc;
     const char *carrier;
     const char *whole;
+    uint32_t head; /* CRC-32 of the first 32K, for images above 32K */
 } known_image_t;
 
 static const known_image_t known[] = {
@@ -299,6 +300,30 @@ int bbc_carrier_identify(const uint8_t *data, size_t size,
     for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++)
     {
         if (known[i].crc == crc && known[i].size == size)
+        {
+            match->name = known[i].name;
+            match->carrier_id = known[i].carrier;
+            match->type = bbc_carrier_from_id(known[i].carrier);
+            match->whole = known[i].whole;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int bbc_carrier_identify_head(const uint8_t *head, size_t size,
+                              bbc_carrier_match_t *match)
+{
+    uint32_t crc;
+
+    if (head == NULL || match == NULL || size <= 0x8000u || size > 0x20000u)
+    {
+        return 0;
+    }
+    crc = inflate_crc32(0, head, 0x8000u);
+    for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++)
+    {
+        if (known[i].size == size && known[i].head == crc)
         {
             match->name = known[i].name;
             match->carrier_id = known[i].carrier;
