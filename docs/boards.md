@@ -100,6 +100,11 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
   not rise against a build without pages.
 - The busiest-field figures include the draw into the back page but not the
   wait for the sync.
+- Each page is two fields stale, so a present redraws the rows that changed in
+  either of the last two fields. Under `make qemu-perf` the cost is +0.0 to
+  +0.4% instructions per field for unscaled scenarios and +1.8 to +2.0% where
+  the picture is stretched; MODE 2 stretch is +4.0% (about 0.3 ms per field on
+  a Pi 3B+ by the estimate in the same report), and its baseline moved to match.
 - QEMU has no vertical sync: its wait fails, the start-up probe finds no
   period and the loop stays on its timer (`sync=timer`). `make qemu-menu`
   checks that the second page was given and that the swap counter rises, which
