@@ -37,7 +37,9 @@ Common to all four:
 - Every sideways slot takes a ROM or RAM, chosen from the ROMs found on the
   card. On the BBC machines a ROM on a bank-switching carrier board (AMX
   Design, Inter-Word, Inter-Base, SpellMaster and others, up to 128 KB) is
-  recognised by its CRC-32 and fitted whole. The Trilogy, Genie, Datagem,
+  recognised by its size and CRC-32 and fitted whole; the ROM list names
+  64 KB and 128 KB images too. The `slotN_carrier` override for an unlisted image is
+  an `acorn.ini` key only, with no menu control yet. The Trilogy, Genie, Datagem,
   RAMagic, DFS E00, PMS and STL clock carriers are not supported yet: they have no switching code, and
   the Quest Paint and Wapping types are unit tested but not run on a real ROM.
 - USB keyboard, mapped by position on a UK layout. A real BBC or Electron

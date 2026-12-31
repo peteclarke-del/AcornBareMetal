@@ -890,15 +890,17 @@ the menu drops any carrier set for it.
   (128 KB: Instant Mini Office II, which was sold as four 32 KB files; join
   them at offsets &18000, &10000, &8000 and &0, in file order 1 to 4, into one
   128 KB file). The parts that hold more than ROM (Trilogy, Genie, Datagem, RAMagic, DFS E00, the clock
-  carriers) are not supported. The ROM list reads only the first 32 KB of a file, so a 64 KB image is
-  fitted from `slotN` but is not named in the list.
+  carriers) are not supported. The ROM list reads the first 32 KB of a file and
+  names a known 64 KB or 128 KB image from that.
 - `slotN_carrier = cciword` names the carrier for an image the emulator does
-  not know. Without it, an unknown image larger than 16 KB leaves the slot
+  not know. It is an `acorn.ini` key only: the menu has no control for it,
+  and choosing another ROM in the menu drops it. Without it, an unknown image larger than 16 KB leaves the slot
   empty and the problem list says why.
 - A 16 KB file that is half of a carrier ROM (the common AMX Design dump)
   is refused with the name of the whole image wanted.
-- A BREAK keeps the carrier's bank, as the real board does; switching the
-  machine off and on clears it.
+- A BREAK keeps the carrier's bank, as MAME models the boards (the emulator
+  restarts these ROMs from either bank); switching the machine off and on
+  clears it.
 - Carrier ROMs run on the Model B, B+ and Master 128. The Electron refuses them.
 - Nothing is spent on this when no carrier ROM is fitted.
 
