@@ -793,7 +793,7 @@ static uint8_t mem_read_b(bbc_machine_t *m, uint16_t addr)
     if (addr < 0xC000u)
     {
         int slot = m->romsel & 0x0Fu;
-        return bbc_slot_read(m, slot, addr - 0x8000u, (uint8_t)(addr >> 8));
+        return bbc_slot_read(m, slot, (uint16_t)(addr - 0x8000u), (uint8_t)(addr >> 8));
     }
     if (addr < 0xFC00u || addr >= 0xFF00u)
     {
@@ -1132,7 +1132,7 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
         }
         {
             int slot = m->romsel & 0x0Fu;
-            return bbc_slot_read(m, slot, addr - 0x8000u, 0);
+            return bbc_slot_read(m, slot, (uint16_t)(addr - 0x8000u), 0);
         }
     }
     if (addr >= 0x3000u && addr <= 0x7FFFu)
@@ -2685,7 +2685,7 @@ uint8_t bbc_machine_peek_memory(const bbc_machine_t *machine, uint16_t addr)
         }
         {
             int slot = machine->romsel & 0x0Fu;
-            return bbc_slot_peek(machine, slot, addr - 0x8000u);
+            return bbc_slot_peek(machine, slot, (uint16_t)(addr - 0x8000u));
         }
     }
     if (addr >= 0x3000u && addr <= 0x7FFFu)
