@@ -5404,7 +5404,6 @@ static void screen_flush(int defer = 0)
 static void screen_settle(void)
 {
     if (s_display.pending()) {
-        CScheduler::Get()->Yield();
         (void)s_display.settle(s_pace.period_us);
         screen_bind();
     }
