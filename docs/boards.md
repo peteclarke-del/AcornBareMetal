@@ -100,6 +100,12 @@ syncs (20000 on a 50 Hz mode). The counts run from the start of the live loop.
   not rise against a build without pages.
 - The busiest-field figures include the draw into the back page but not the
   wait for the sync.
+- QEMU has no vertical sync: its wait fails, the start-up probe finds no
+  period and the loop stays on its timer (`sync=timer`). `make qemu-menu`
+  checks that the second page was given and that the swap counter rises, which
+  proves the page tracking and the swap calls run. It cannot show that a swap
+  lands in blanking, that nothing tears, or the sync pacing; those need a
+  board.
 
 ## Games and loaders
 

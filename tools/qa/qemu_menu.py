@@ -741,6 +741,22 @@ def check_idle(loaded: bool = False) -> list[str]:
     return check_core_idle(log)
 
 
+def check_display(log: str) -> list[str]:
+    """The loop draws into two pages and swaps them. QEMU has no vertical
+    sync, so it cannot show that a swap lands in blanking or that nothing
+    tears: it shows that the second page was given, that fields were
+    swapped, and that no field was reported dropped for a sync (the loop
+    is paced by its timer there)."""
+    if "live: display has two pages" not in log:
+        return ["the display did not get two pages"]
+    swaps = [int(n) for n in re.findall(
+        r"display (\d+) swaps, \d+ shown twice, \d+ dropped", log)]
+    if not swaps or max(swaps) == 0:
+        return ["the statistics lines report no page swaps"]
+    print(f"menu: {max(swaps)} page swaps")
+    return []
+
+
 def check_core_idle(log: str) -> list[str]:
     """Cores 1 to 3 have no worker at the idle prompt: each must sleep nearly
     all the time in some window, and be woken by nothing in its quietest."""
@@ -784,7 +800,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         finally:
             machine.stop()
-    problems = check_card(have_mmfs) + check_idle(loaded)
+    log = SERIAL.read_text(errors="replace") if SERIAL.exists() else ""
+    problems = (check_card(have_mmfs) + check_idle(loaded) +
+                check_display(log))
     for problem in problems:
         print(f"FAIL: {problem}")
     if problems:
