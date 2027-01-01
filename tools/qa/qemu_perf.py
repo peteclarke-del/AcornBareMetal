@@ -350,20 +350,20 @@ SCENARIOS = [
     Scenario("mode7-scan-light", "Model B, MODE 7 scrolling text loop in BASIC, light "
              "scanlines",
              program=SCROLL_PROGRAM,
-             settings=HOST_PI4 + "picture = stretch\nscanlines = light\n"),
+             settings=HOST_PI4 + "picture = stretch\ndisplay_type = rgb_light\n"),
     Scenario("mode7-scan-strong", "Model B, MODE 7 scrolling text loop in BASIC, strong "
              "scanlines",
              program=SCROLL_PROGRAM,
-             settings=HOST_PI4 + "picture = stretch\nscanlines = strong\n"),
+             settings=HOST_PI4 + "picture = stretch\ndisplay_type = rgb_strong\n"),
     Scenario("mode2-stretch", "Model B, MODE 2 triangle fill loop in BASIC, "
              "picture stretched to fill the screen", MODE2_PROGRAM,
              settings=HOST_PI4 + "picture = stretch\n"),
     Scenario("mode2-scan-light", "Model B, MODE 2 triangle fill loop in BASIC, "
              "light scanlines at the default picture (two rows to a line "
-             "at 720p)", MODE2_PROGRAM, settings=HOST_PI4 + "scanlines = light\n"),
+             "at 720p)", MODE2_PROGRAM, settings=HOST_PI4 + "display_type = rgb_light\n"),
     Scenario("mode2-scan-strong", "Model B, MODE 2 triangle fill loop in "
              "BASIC, strong scanlines at the default picture", MODE2_PROGRAM,
-             settings=HOST_PI4 + "scanlines = strong\n"),
+             settings=HOST_PI4 + "display_type = rgb_strong\n"),
     Scenario("mode7-whole", "Model B, MODE 7 scrolling text loop in BASIC, picture at "
              "a whole-number scale",
              program=SCROLL_PROGRAM,
@@ -371,7 +371,7 @@ SCENARIOS = [
     Scenario("mode7-scan-light-43", "Model B, MODE 7 scrolling text loop in BASIC, "
              "light scanlines at the default picture",
              program=SCROLL_PROGRAM,
-             settings=HOST_PI4 + "scanlines = light\n"),
+             settings=HOST_PI4 + "display_type = rgb_light\n"),
     Scenario("master-stretch", "Master 128, MODE 7 scrolling text loop in BASIC, "
              "picture stretched to fill the screen", machine="master128",
              program=SCROLL_PROGRAM,

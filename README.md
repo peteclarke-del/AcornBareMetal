@@ -76,7 +76,7 @@ Common to all four:
 - The HDMI picture is drawn off-screen and swapped in at vertical sync, and on
   a 50 Hz display the sync paces the machine, so there is no tearing or drift;
   other refresh rates repeat whole fields.
-- Picture size (4:3, whole numbers, stretch), scanlines (the same dark rows to every source line; stretch takes the whole-number height), a status bar in the
+- Picture size (4:3, whole numbers, stretch), a display type (generic RGB, or an RGB monitor with light or strong scanlines: the same dark rows to every source line, stretch taking the whole-number height), a status bar in the
   manner of VICE (power, lock, drive, tape, card and joystick lights, each with
   a legend), a speed and frame rate readout at the top right and a log of
   notices in the left margin, held back on boards too slow to keep 50 Hz with
@@ -175,7 +175,7 @@ With no HDMI display, point a VNC viewer at `acorn.local:5900`. See
   bus page, and on the Electron lists the Plus 1, Plus 3, AP5 and the other
   edge devices. Internal upgrades holds the RAM and turbo boards. A row that
   cannot be fitted with what is already fitted is greyed with the reason.
-- Display: Picture size, Scanlines and Status bar on the Display and remote
+- Display: Picture size, Display type and Status bar on the Display and remote
   page. Rows the board cannot hold are greyed with the reason.
 - Pi clock: `tools/make_card.py --pi-clock mild|medium|high`, or the installer's
   Pi clock page, writes a raised ARM clock for each board into `config.txt`.
@@ -265,7 +265,7 @@ board it finds.
 | Pi 500 | `kernel_2712.img` | not tried |
 
 Use HDMI0, the connector beside the USB-C power socket on a Pi 4. Options
-that cost emulation time (stretch, whole-number scaling, scanlines, the CPU overclock) are
+that cost emulation time (stretch, whole-number scaling, display types with scanlines, the CPU overclock) are
 offered only on a board that holds 50 Hz with them on. The limits come from
 a Pi 3B+ and a Pi 4 measured on 2026-12-29; the Zero 2 W, Pi 5 and Pi 500 are
 unmeasured (a Pi 3B+ holds the BBC models at 2x at 4:3 only), and the Pi 5's 50 Hz output is untested. The table of options and the reasons are in the

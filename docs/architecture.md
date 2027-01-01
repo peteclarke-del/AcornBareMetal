@@ -1543,7 +1543,7 @@ ways:
 
 | Applies | Options |
 | --- | --- |
-| Immediately | Disc and tape insert/eject, tape rewind, write protect, picture size, scanlines, status bar, FPS counter, joystick mapping, notices |
+| Immediately | Disc and tape insert/eject, tape rewind, write protect, picture size, display type, status bar, FPS counter, joystick mapping, notices |
 | Apply and reset | Machine, sideways ROM and RAM slots, RAM size, expansions, the Tube processor, clock and fit, 1 MHz bus devices |
 
 #### Tape
@@ -1585,10 +1585,13 @@ picture mode, scanline setting and depth, with a panel hole and a
 status bar. The line buffer caps the width at 4096 pixels. The remote display is
 not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 
-#### Scanlines
+#### Display type and scanlines
 
-"Scanlines" on the Display page (`scanlines = off`, `light` or
-`strong`, default off) applies at once on HDMI only. A source line is shown
+"Display type" on the Display page (`display_type = generic`, `rgb_light` or
+`rgb_strong`, default `generic`) names the end display the picture is made
+for; `bbc_display.c` holds the presets (name, scanline level, cost in k, and
+where each figure comes from). Generic is pure RGB output and adds no work.
+The RGB monitor types add scanlines, and apply at once on HDMI only. A source line is shown
 in `lines` output rows (its line repeat times the scale); the lower half of
 those rows is dark, so the bright part stays centred on the line, and a
 doubled-line picture at scale 1 alternates bright and dark rows. Every
@@ -1686,7 +1689,7 @@ within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 | --- | --- | --- |
 | Stretch | 1.2M | 1.7M with strong scanlines on the 3B+ (1.5 ms), 0.8M on the Pi 4 (0.4 ms) |
 | Whole number | 0.3M | 0.2 ms on both boards |
-| Scanlines, light or strong | 0.5M | the rest of stretch with scanlines |
+| Display type, RGB light or strong | 0.5M | the rest of stretch with scanlines |
 | Stretch with scanlines | the sum | |
 | Status bar, on or on activity | 0.04M | 34k measured under QEMU (disc loop, `disc-bar-on`); idle it adds 1k (`mode7-bar-on`) |
 

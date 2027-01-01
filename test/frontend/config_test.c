@@ -1081,17 +1081,17 @@ static void test_net(void)
     CHECK(parse_text(&b, "picture = STRETCH\n") == 0 &&
           b.picture == BBC_PICTURE_STRETCH);
     CHECK(parse_text(&b, "picture = wide\n") == 1);
-    CHECK(a.scanlines == BBC_SCANLINES_OFF && strstr(text, "scanlines = off"));
-    for (int m = 0; m < BBC_SCANLINES_COUNT; m++) {
+    CHECK(a.display == BBC_DISPLAY_GENERIC && strstr(text, "display_type = generic"));
+    for (int m = 0; m < BBC_DISPLAY_COUNT; m++) {
         bbc_config_t c;
         char t2[4096];
 
         bbc_config_defaults(&c);
-        c.scanlines = (bbc_scanlines_t)m;
+        c.display = (bbc_display_t)m;
         CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
-        CHECK(parse_text(&b, t2) == 0 && b.scanlines == c.scanlines);
+        CHECK(parse_text(&b, t2) == 0 && b.display == c.display);
     }
-    CHECK(parse_text(&b, "scanlines = heavy\n") == 1);
+    CHECK(parse_text(&b, "display_type = heavy\n") == 1);
     /* On by default. */
     CHECK(a.statusbar == BBC_STATUSBAR_ON && strstr(text, "statusbar = on"));
     for (int m = 0; m < BBC_STATUSBAR_COUNT; m++) {
@@ -1139,20 +1139,20 @@ static void test_net(void)
         bbc_config_t c;
         bbc_host_t weak;
         bbc_picture_t p;
-        bbc_scanlines_t s;
+        bbc_display_t s;
         bbc_statusbar_mode_t b;
         char t2[4096];
 
         bbc_config_defaults(&c);
-        CHECK(parse_text(&c, "picture = stretch\nscanlines = strong\n") == 0);
+        CHECK(parse_text(&c, "picture = stretch\ndisplay_type = rgb_strong\n") == 0);
         bbc_host_make(&weak, BBC_HOST_ZERO2W, 0);
-        bbc_cost_effective(&weak, c.picture, c.scanlines, c.statusbar, &p, &s,
+        bbc_cost_effective(&weak, c.picture, c.display, c.statusbar, &p, &s,
                            &b);
-        CHECK(p == BBC_PICTURE_4_3 && s == BBC_SCANLINES_OFF);
+        CHECK(p == BBC_PICTURE_4_3 && s == BBC_DISPLAY_GENERIC);
         CHECK(c.picture == BBC_PICTURE_STRETCH &&
-              c.scanlines == BBC_SCANLINES_STRONG);
+              c.display == BBC_DISPLAY_RGB_STRONG);
         CHECK(bbc_config_format(&c, t2, sizeof(t2)) > 0);
-        CHECK(strstr(t2, "picture = stretch") && strstr(t2, "scanlines = strong"));
+        CHECK(strstr(t2, "picture = stretch") && strstr(t2, "display_type = rgb_strong"));
     }
     /* The old overlay switch is read and dropped. */
     CHECK(strstr(text, "keyboard") == NULL);

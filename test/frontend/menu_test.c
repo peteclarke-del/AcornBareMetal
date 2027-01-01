@@ -540,19 +540,19 @@ static void test_picture(void)
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
 }
 
-static void test_scanlines(void)
+static void test_display_type(void)
 {
     open_menu();
     choose("Display and remote");
-    CHECK(go("Scanlines") && has_row("Scanlines", "Off"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
-    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_LIGHT);
-    CHECK(has_row("Scanlines", "Light"));
-    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_SCANLINES);
-    CHECK(menu.running.scanlines == BBC_SCANLINES_STRONG);
-    CHECK(has_row("Scanlines", "Strong"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
-    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
+    CHECK(go("Display type") && has_row("Display type", "Generic RGB"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_RGB_LIGHT);
+    CHECK(has_row("Display type", "RGB monitor, light scanlines"));
+    CHECK(press(BBC_MENU_KEY_RIGHT, 1) == BBC_MENU_DISPLAY);
+    CHECK(menu.running.display == BBC_DISPLAY_RGB_STRONG);
+    CHECK(has_row("Display type", "RGB monitor, strong scanlines"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_GENERIC);
 }
 
 static void test_host_gate(void)
@@ -567,9 +567,9 @@ static void test_host_gate(void)
     CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
-    CHECK(go("Scanlines") && has_row("Scanlines", "(needs a Pi 3 or later)"));
+    CHECK(go("Display type") && has_row("Display type", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_OFF);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_GENERIC);
 
     /* A Pi 3B at 1.2 GHz holds neither; a 3B+ at 1.4 GHz holds both. */
     open_menu();
@@ -582,9 +582,9 @@ static void test_host_gate(void)
     bbc_menu_set_host(&menu, &host);
     choose("Display and remote");
     CHECK(go("Picture size") && has_row("Picture size", "4:3"));
-    CHECK(go("Scanlines") && has_row("Scanlines", "Off"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_SCANLINES);
-    CHECK(bbc_menu_config(&menu)->scanlines == BBC_SCANLINES_LIGHT);
+    CHECK(go("Display type") && has_row("Display type", "Generic RGB"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_RGB_LIGHT);
 
     /* A saved choice the board cannot hold shows as such, the stored value
      * stays until the user changes it, and the row cycles to what fits. */
@@ -2670,7 +2670,7 @@ int main(void)
     test_fps();
     test_cpu_clock();
     test_picture();
-    test_scanlines();
+    test_display_type();
     test_host_gate();
     test_keyboard_row();
     test_close_prompt();

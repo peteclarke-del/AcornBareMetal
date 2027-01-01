@@ -81,9 +81,9 @@ typedef enum
     /* The picture size changed: bbc_menu_config()->picture. It applies at
      * once, so the running configuration follows. */
     BBC_MENU_PICTURE,
-    /* The scanline level changed: bbc_menu_config()->scanlines. It applies
+    /* The display type changed: bbc_menu_config()->display. It applies
      * at once. */
-    BBC_MENU_SCANLINES,
+    BBC_MENU_DISPLAY,
     /* A notice level changed: bbc_menu_config()->notice. It applies at
      * once. */
     BBC_MENU_NOTICES,

@@ -1118,25 +1118,17 @@ static int global_setting(bbc_config_t *config, const char *key,
     {
         return bbc_fastfwd_parse(value, &config->fastfwd);
     }
-    if (strcmp(key, "scanlines") == 0)
+    if (strcmp(key, "display_type") == 0)
     {
-        if (equal_nocase(value, "off"))
+        for (int i = 0; i < BBC_DISPLAY_COUNT; i++)
         {
-            config->scanlines = BBC_SCANLINES_OFF;
+            if (equal_nocase(value, bbc_display_info((bbc_display_t)i)->ini))
+            {
+                config->display = (bbc_display_t)i;
+                return 0;
+            }
         }
-        else if (equal_nocase(value, "light"))
-        {
-            config->scanlines = BBC_SCANLINES_LIGHT;
-        }
-        else if (equal_nocase(value, "strong"))
-        {
-            config->scanlines = BBC_SCANLINES_STRONG;
-        }
-        else
-        {
-            return -1;
-        }
-        return 0;
+        return -1;
     }
     if (strcmp(key, "statusbar") == 0)
     {
@@ -2087,10 +2079,7 @@ int bbc_config_format(const bbc_config_t *config, char *out, size_t cap)
     {
         put(&t, "fastfwd = %s%s\n", bbc_fastfwd_name(config->fastfwd), "");
     }
-    put(&t, "scanlines = %s%s\n",
-        config->scanlines == BBC_SCANLINES_LIGHT    ? "light"
-        : config->scanlines == BBC_SCANLINES_STRONG ? "strong"
-                                                    : "off",
+    put(&t, "display_type = %s%s\n", bbc_display_info(config->display)->ini,
         "");
     {
         bbc_notice_levels_t standard;

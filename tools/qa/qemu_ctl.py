@@ -353,7 +353,7 @@ def media(port: int, scratch: pathlib.Path) -> None:
     cli(port, "disc", "insert", "0", "T.SSD")
     info = cli(port, "machine", "info")
     expect("the disc is mounted", "disc0=T.SSD" in info)
-    expect("the options are listed", all(k in info for k in ("picture=", "scanlines=", "statusbar=", "slots=")))
+    expect("the options are listed", all(k in info for k in ("picture=", "display_type=", "statusbar=", "slots=")))
     # QEMU's board is a Pi 3B at 1200 MHz, which cannot hold a stretched
     # picture: the report says what runs and what was asked, and the log says
     # why.

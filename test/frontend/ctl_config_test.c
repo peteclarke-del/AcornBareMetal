@@ -78,8 +78,8 @@ static void test_globals(void)
     CHECK(set("host", "detected") == 0 && cfg.host == BBC_HOST_UNKNOWN);
     CHECK(strcmp(get("host"), "") == 0);
 
-    CHECK(set("scanlines", "strong") == 0 && action == BBC_MENU_SCANLINES);
-    CHECK(strcmp(get("scanlines"), "strong") == 0);
+    CHECK(set("display_type", "rgb_strong") == 0 && action == BBC_MENU_DISPLAY);
+    CHECK(strcmp(get("display_type"), "rgb_strong") == 0);
     CHECK(set("statusbar", "activity") == 0 && action == BBC_MENU_STATUSBAR);
     CHECK(strcmp(get("statusbar"), "activity") == 0);
 

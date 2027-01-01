@@ -219,6 +219,7 @@ OBJS := \\
 	src/frontend/bbc_compat.o \\
 	src/frontend/bbc_host.o \\
 	src/frontend/bbc_cost.o \\
+	src/frontend/bbc_display.o \\
 	src/frontend/bbc_guard.o \\
 	src/frontend/bbc_addon.o \\
 	src/frontend/bbc_menu.o \\

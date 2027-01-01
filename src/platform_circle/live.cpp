@@ -2170,7 +2170,7 @@ static void card_report(void *context, bbc_prob_code_t code, const char *file,
  * around. */
 static bbc_host_t s_host;
 static bbc_picture_t s_picture = BBC_PICTURE_4_3;
-static bbc_scanlines_t s_scan = BBC_SCANLINES_OFF;
+static bbc_display_t s_display_type = BBC_DISPLAY_GENERIC;
 /* Size of the last frame drawn and of the screen, so `machine info` can say
  * whether the current picture has room for scanlines. */
 static struct {
@@ -2296,7 +2296,7 @@ static acorn_machine_t *build_machine(const bbc_config_t *config)
 {
     bbc_host_t board = s_host;
     bbc_config_io_t io = {nullptr, card_read, card_note, &board,
-                          bbc_cost_options_k(s_picture, s_scan, s_bar),
+                          bbc_cost_options_k(s_picture, s_display_type, s_bar),
                           bbc_circle_workers_available(), card_open_image,
                           card_report, s_picture != BBC_PICTURE_4_3};
     acorn_machine_t *machine =
@@ -2764,13 +2764,6 @@ static const char *picture_text(bbc_picture_t picture)
                                           : "4:3";
 }
 
-static const char *scanlines_text(bbc_scanlines_t scanlines)
-{
-    return scanlines == BBC_SCANLINES_STRONG  ? "strong"
-           : scanlines == BBC_SCANLINES_LIGHT ? "light"
-                                              : "off";
-}
-
 static const char *statusbar_text(bbc_statusbar_mode_t bar)
 {
     return bar == BBC_STATUSBAR_ON         ? "on"
@@ -2837,11 +2830,13 @@ static int media_describe(void *, ctl_describe_emit_t emit, void *ctx)
         }
     }
     emit(ctx, "fastfwd", bbc_fastfwd_name(bbc_live_fastfwd_mode()));
-    emit(ctx, "scanlines", scanlines_text(s_scan));
-    if (s_config.scanlines != s_scan) {
-        emit(ctx, "scanlines_wanted", scanlines_text(s_config.scanlines));
+    emit(ctx, "display_type", bbc_display_info(s_display_type)->ini);
+    if (s_config.display != s_display_type) {
+        emit(ctx, "display_type_wanted",
+             bbc_display_info(s_config.display)->ini);
     }
-    if (s_scan != BBC_SCANLINES_OFF && !scan_drawn_now()) {
+    if (bbc_display_info(s_display_type)->level != BBC_SCANLINES_OFF &&
+        !scan_drawn_now()) {
         emit(ctx, "scanlines_size", "none");
     }
     emit(ctx, "statusbar", statusbar_text(s_bar));
@@ -3034,7 +3029,7 @@ static int media_speed_set(void *, ctl_speed_t what, int value, char *why,
         if (s_config.host != BBC_HOST_UNKNOWN) {
             bbc_host_make(&host, s_config.host, 0);
         }
-        if (!bbc_cost_overclock_fits(&host, s_config.machine, rate, s_picture, s_scan, s_bar)) {
+        if (!bbc_cost_overclock_fits(&host, s_config.machine, rate, s_picture, s_display_type, s_bar)) {
             bbc_snprintf(why, cap, "board cannot hold %s", bbc_overclock_name(rate));
             return CTL_E_REFUSED;
         }
@@ -3257,13 +3252,13 @@ static void overclock_options(void)
     bbc_overclock_t want = s_config.model[s_config.machine].overclock;
     unsigned due = bbc_cost_resolve_overclock(&s_host, s_config.host,
                                               s_config.machine, want,
-                                              s_picture, s_scan, s_bar,
+                                              s_picture, s_display_type, s_bar,
                                               &s_latch, &s_overclock);
 
     if ((due & BBC_COST_DROPPED_OVERCLOCK) != 0u) {
         log_notice(BBC_NOTICE_MACHINE, "live: overclock %s needs %s, using %s",
                    bbc_overclock_name(want),
-                   bbc_cost_overclock_needs(s_config.machine, want, s_picture, s_scan, s_bar),
+                   bbc_cost_overclock_needs(s_config.machine, want, s_picture, s_display_type, s_bar),
                    bbc_overclock_name(s_overclock));
     }
     {
@@ -3272,7 +3267,7 @@ static void overclock_options(void)
         if (s_config.host != BBC_HOST_UNKNOWN) {
             bbc_host_make(&host, s_config.host, 0);
         }
-        s_gov_ceiling = bbc_cost_overclock_ceiling(&host, s_config.machine, s_picture, s_scan, s_bar);
+        s_gov_ceiling = bbc_cost_overclock_ceiling(&host, s_config.machine, s_picture, s_display_type, s_bar);
     }
     if (s_guarded && (want != s_guard_want || s_config.machine != s_guard_machine)) {
         s_guarded = 0;
@@ -3338,27 +3333,28 @@ static void governor_field(unsigned busy_us)
 static void display_options(void)
 {
     bbc_picture_t want_picture = s_config.picture;
-    bbc_scanlines_t want_scan = s_config.scanlines;
+    bbc_display_t want_display = s_config.display;
     bbc_statusbar_mode_t want_bar = s_config.statusbar;
     unsigned due = bbc_cost_resolve(&s_host, s_config.host, want_picture,
-                                    want_scan, want_bar, &s_latch, &s_picture,
-                                    &s_scan, &s_bar);
+                                    want_display, want_bar, &s_latch, &s_picture,
+                                    &s_display_type, &s_bar);
 
     if ((due & BBC_COST_DROPPED_PICTURE) != 0u) {
         log_notice(BBC_NOTICE_MACHINE, "live: picture %s needs %s, using 4:3",
                    want_picture == BBC_PICTURE_STRETCH ? "stretch" : "whole",
-                   bbc_cost_needs(want_picture, BBC_SCANLINES_OFF,
+                   bbc_cost_needs(want_picture, BBC_DISPLAY_GENERIC,
                               BBC_STATUSBAR_OFF));
     }
-    if ((due & BBC_COST_DROPPED_SCANLINES) != 0u) {
-        log_notice(BBC_NOTICE_MACHINE, "live: scanlines %s need %s, using none",
-                   want_scan == BBC_SCANLINES_LIGHT ? "light" : "strong",
-                   bbc_cost_needs(s_picture, want_scan, BBC_STATUSBAR_OFF));
+    if ((due & BBC_COST_DROPPED_DISPLAY) != 0u) {
+        log_notice(BBC_NOTICE_MACHINE,
+                   "live: display type %s needs %s, using generic",
+                   bbc_display_info(want_display)->ini,
+                   bbc_cost_needs(s_picture, want_display, BBC_STATUSBAR_OFF));
     }
     if ((due & BBC_COST_DROPPED_BAR) != 0u &&
         want_bar != BBC_STATUSBAR_ON) {
         log_notice(BBC_NOTICE_MACHINE, "live: status bar needs %s, using none",
-                   bbc_cost_needs(s_picture, s_scan, want_bar));
+                   bbc_cost_needs(s_picture, s_display_type, want_bar));
     }
     overclock_options();
 }
@@ -4384,13 +4380,11 @@ static void menu_act(bbc_menu_action_t action)
         s_levels_set = 1;
         log_notice(BBC_NOTICE_MENU, "live: notice levels changed");
         break;
-    case BBC_MENU_SCANLINES:
-        s_config.scanlines = bbc_menu_config(&s_menu)->scanlines;
+    case BBC_MENU_DISPLAY:
+        s_config.display = bbc_menu_config(&s_menu)->display;
         display_options();
-        log_notice(BBC_NOTICE_MENU, "live: scanlines %s",
-                 s_config.scanlines == BBC_SCANLINES_LIGHT    ? "light"
-                 : s_config.scanlines == BBC_SCANLINES_STRONG ? "strong"
-                                                              : "off");
+        log_notice(BBC_NOTICE_MENU, "live: display type %s",
+                   bbc_display_info(s_config.display)->ini);
         break;
     case BBC_MENU_REMOTE:
         s_config.net = bbc_menu_config(&s_menu)->net;
@@ -6185,7 +6179,8 @@ void bbc_live_run(const bbc_live_devices &dev)
 
                 presented = fb == nullptr ? 1 : s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
-                    s_picture, s_scan, bar, bar_changed);
+                    s_picture,
+                    bbc_display_info(s_display_type)->level, bar, bar_changed);
                 if (fb != nullptr && presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }

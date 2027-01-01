@@ -86,6 +86,7 @@
 #include "bbc_problems.h"
 #include "bbc_host.h"
 #include "bbc_notice.h"
+#include "bbc_display.h"
 #include "bbc_scale.h"
 #include "bbc_speed.h"
 #include "bbc_statusbar.h"
@@ -303,8 +304,8 @@ typedef struct
     int cpu_auto;
     /* How the picture fills the HDMI screen. */
     bbc_picture_t picture;
-    /* A CRT look for the HDMI picture. */
-    bbc_scanlines_t scanlines;
+    /* The end display the HDMI picture is made for. */
+    bbc_display_t display;
     /* Run this many fields for each one shown. */
     bbc_fastfwd_t fastfwd;
     /* A row of lights along the bottom of the screen. On by default; it is

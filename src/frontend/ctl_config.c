@@ -9,7 +9,7 @@
 #define TEXT_MAX 16384
 
 static const char *const k_global[] = {
-    "machine",    "fps",       "picture",    "scanlines",   "statusbar",
+    "machine",    "fps",       "picture",    "display_type", "statusbar",
     "tape",       "drive0",    "drive1",     "drive0_protect",
     "drive1_protect", "mmb",   "mmb_protect", "rom_folder", "autoboot",
     "key_ghosting", "host",
@@ -174,8 +174,8 @@ static bbc_menu_action_t action_for(const char *name, int *drive)
         return BBC_MENU_KEY_GHOSTING;
     if (equal(name, "picture") || equal(name, "host"))
         return BBC_MENU_PICTURE;
-    if (equal(name, "scanlines"))
-        return BBC_MENU_SCANLINES;
+    if (equal(name, "display_type"))
+        return BBC_MENU_DISPLAY;
     if (equal(name, "statusbar"))
         return BBC_MENU_STATUSBAR;
     if (equal(name, "tape"))

@@ -76,7 +76,7 @@ enum
     I_FPS,
     I_CPU_CLOCK,
     I_PICTURE,
-    I_SCANLINES,
+    I_DISPLAY,
     I_SHOW_KEYBOARD,
     I_KEY_GHOSTING,
     I_STATUSBAR,
@@ -2001,7 +2001,7 @@ static int picture_ok(const bbc_menu_t *menu, bbc_picture_t picture)
 {
     bbc_host_t host = option_host(menu);
 
-    return bbc_cost_fits(&host, picture, BBC_SCANLINES_OFF, BBC_STATUSBAR_OFF);
+    return bbc_cost_fits(&host, picture, BBC_DISPLAY_GENERIC, BBC_STATUSBAR_OFF);
 }
 
 /* The picture in use: what is set, or 4:3 when the board cannot hold it. */
@@ -2011,11 +2011,11 @@ static bbc_picture_t picture_used(const bbc_menu_t *menu)
                                                 : BBC_PICTURE_4_3;
 }
 
-static int scanlines_ok(const bbc_menu_t *menu, bbc_scanlines_t scanlines)
+static int display_ok(const bbc_menu_t *menu, bbc_display_t display)
 {
     bbc_host_t host = option_host(menu);
 
-    return bbc_cost_fits(&host, picture_used(menu), scanlines,
+    return bbc_cost_fits(&host, picture_used(menu), display,
                          BBC_STATUSBAR_OFF);
 }
 
@@ -2024,9 +2024,9 @@ static int statusbar_ok(const bbc_menu_t *menu, bbc_statusbar_mode_t bar)
     bbc_host_t host = option_host(menu);
 
     return bbc_cost_fits(&host, picture_used(menu),
-                         scanlines_ok(menu, menu->edit.scanlines)
-                             ? menu->edit.scanlines
-                             : BBC_SCANLINES_OFF,
+                         display_ok(menu, menu->edit.display)
+                             ? menu->edit.display
+                             : BBC_DISPLAY_GENERIC,
                          bar);
 }
 
@@ -2038,8 +2038,8 @@ static int overclock_ok(const bbc_menu_t *menu, bbc_overclock_t rate)
 
     return bbc_cost_overclock_fits(
         &host, menu->edit.machine, rate, picture_used(menu),
-        scanlines_ok(menu, menu->edit.scanlines) ? menu->edit.scanlines
-                                                 : BBC_SCANLINES_OFF,
+        display_ok(menu, menu->edit.display) ? menu->edit.display
+                                                 : BBC_DISPLAY_GENERIC,
         statusbar_ok(menu, menu->edit.statusbar) ? menu->edit.statusbar
                                                  : BBC_STATUSBAR_OFF);
 }
@@ -2075,11 +2075,9 @@ static const char *picture_name(bbc_picture_t picture)
                                           : "4:3";
 }
 
-static const char *scanlines_name(bbc_scanlines_t scanlines)
+static const char *display_name(bbc_display_t display)
 {
-    return scanlines == BBC_SCANLINES_LIGHT    ? "Light"
-           : scanlines == BBC_SCANLINES_STRONG ? "Strong"
-                                               : "Off";
+    return bbc_display_info(display)->menu;
 }
 
 static const char *statusbar_name(bbc_statusbar_mode_t bar)
@@ -2102,12 +2100,12 @@ static int picture_has_choice(const bbc_menu_t *menu)
     return 0;
 }
 
-static int scanlines_has_choice(const bbc_menu_t *menu)
+static int display_has_choice(const bbc_menu_t *menu)
 {
-    for (int s = 0; s < BBC_SCANLINES_COUNT; s++)
+    for (int s = 0; s < BBC_DISPLAY_COUNT; s++)
     {
-        if (s != (int)menu->edit.scanlines &&
-            scanlines_ok(menu, (bbc_scanlines_t)s))
+        if (s != (int)menu->edit.display &&
+            display_ok(menu, (bbc_display_t)s))
         {
             return 1;
         }
@@ -2437,7 +2435,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             (void)bbc_snprintf(note, sizeof(note), "%s needs %s",
                                picture_name((bbc_picture_t)skipped),
                                bbc_cost_needs((bbc_picture_t)skipped,
-                                              BBC_SCANLINES_OFF,
+                                              BBC_DISPLAY_GENERIC,
                                               BBC_STATUSBAR_OFF));
             bbc_menu_set_status(menu, note);
         }
@@ -2556,7 +2554,7 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
                                overclock_title((bbc_overclock_t)skipped),
                                bbc_cost_overclock_needs(
                                    menu->edit.machine, (bbc_overclock_t)skipped, picture_used(menu),
-                                   menu->edit.scanlines, menu->edit.statusbar));
+                                   menu->edit.display, menu->edit.statusbar));
             bbc_menu_set_status(menu, note);
         }
         menu->running.model[menu->edit.machine].overclock = *rate;
@@ -2567,19 +2565,19 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
             (bbc_fastfwd_t)((menu->edit.fastfwd + 1) % BBC_FASTFWD_COUNT);
         menu->running.fastfwd = menu->edit.fastfwd;
         return BBC_MENU_FASTFWD;
-    case I_SCANLINES:
+    case I_DISPLAY:
     {
         int skipped = -1;
 
-        for (int n = 1; n < BBC_SCANLINES_COUNT; n++)
+        for (int n = 1; n < BBC_DISPLAY_COUNT; n++)
         {
-            bbc_scanlines_t next =
-                (bbc_scanlines_t)(((int)menu->edit.scanlines + n) %
-                                  (int)BBC_SCANLINES_COUNT);
+            bbc_display_t next =
+                (bbc_display_t)(((int)menu->edit.display + n) %
+                                  (int)BBC_DISPLAY_COUNT);
 
-            if (scanlines_ok(menu, next))
+            if (display_ok(menu, next))
             {
-                menu->edit.scanlines = next;
+                menu->edit.display = next;
                 break;
             }
             skipped = skipped < 0 ? (int)next : skipped;
@@ -2588,14 +2586,14 @@ static bbc_menu_action_t activate(bbc_menu_t *menu, const row_t *r, int key,
         {
             char note[BBC_MENU_COLS + 1];
 
-            (void)bbc_snprintf(note, sizeof(note), "Scanlines need %s",
+            (void)bbc_snprintf(note, sizeof(note), "Display type needs %s",
                                bbc_cost_needs(picture_used(menu),
-                                              (bbc_scanlines_t)skipped,
+                                              (bbc_display_t)skipped,
                                               BBC_STATUSBAR_OFF));
             bbc_menu_set_status(menu, note);
         }
-        menu->running.scanlines = menu->edit.scanlines;
-        return BBC_MENU_SCANLINES;
+        menu->running.display = menu->edit.display;
+        return BBC_MENU_DISPLAY;
     }
     default:
         return BBC_MENU_NONE;
@@ -2942,9 +2940,9 @@ static void edge_toggle(bbc_config_model_t *m, const char *id)
 /* What the fit rule needs to know of the machine being edited. */
 static void addon_set(const bbc_menu_t *menu, bbc_addon_set_t *set)
 {
-    bbc_scanlines_t scan = scanlines_ok(menu, menu->edit.scanlines)
-                               ? menu->edit.scanlines
-                               : BBC_SCANLINES_OFF;
+    bbc_display_t scan = display_ok(menu, menu->edit.display)
+                               ? menu->edit.display
+                               : BBC_DISPLAY_GENERIC;
     bbc_statusbar_mode_t bar = statusbar_ok(menu, menu->edit.statusbar)
                                    ? menu->edit.statusbar
                                    : BBC_STATUSBAR_OFF;
@@ -3424,7 +3422,7 @@ static void speed_row(const bbc_menu_t *menu, int i, row_t *r)
             (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                bbc_cost_overclock_needs(
                                    menu->edit.machine, BBC_OVERCLOCK_2X, picture_used(menu),
-                                   menu->edit.scanlines, menu->edit.statusbar));
+                                   menu->edit.display, menu->edit.statusbar));
             set_row(r, ROW_ITEM, "CPU overclock", need);
             r->enabled = 0;
         }
@@ -3484,7 +3482,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
             {
                 (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                    bbc_cost_needs(BBC_PICTURE_STRETCH,
-                                                  BBC_SCANLINES_OFF,
+                                                  BBC_DISPLAY_GENERIC,
                                                   BBC_STATUSBAR_OFF));
                 set_row(r, ROW_ITEM, "Picture size", need);
                 r->enabled = 0;
@@ -3585,7 +3583,7 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
 
                 (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                    bbc_cost_needs(picture_used(menu),
-                                                  menu->edit.scanlines,
+                                                  menu->edit.display,
                                                   BBC_STATUSBAR_ON));
                 set_row(r, ROW_ITEM, "Status bar", need);
                 r->enabled = 0;
@@ -3606,26 +3604,26 @@ static void small_row(const bbc_menu_t *menu, int i, row_t *r)
         {
             char value[BBC_MENU_COLS + 1];
             char need[BBC_MENU_COLS + 1];
-            int held = scanlines_ok(menu, menu->edit.scanlines);
+            int held = display_ok(menu, menu->edit.display);
 
             option_value(value, sizeof(value),
-                         scanlines_name(held ? menu->edit.scanlines
-                                             : BBC_SCANLINES_OFF),
-                         scanlines_name(menu->edit.scanlines), held);
-            if (!scanlines_has_choice(menu))
+                         display_name(held ? menu->edit.display
+                                             : BBC_DISPLAY_GENERIC),
+                         display_name(menu->edit.display), held);
+            if (!display_has_choice(menu))
             {
                 (void)bbc_snprintf(need, sizeof(need), "(needs %s)",
                                    bbc_cost_needs(picture_used(menu),
-                                                  BBC_SCANLINES_LIGHT,
+                                                  BBC_DISPLAY_RGB_LIGHT,
                                                   BBC_STATUSBAR_OFF));
-                set_row(r, ROW_ITEM, "Scanlines", need);
+                set_row(r, ROW_ITEM, "Display type", need);
                 r->enabled = 0;
             }
             else
             {
-                set_row(r, ROW_ITEM, "Scanlines", value);
+                set_row(r, ROW_ITEM, "Display type", value);
             }
-            r->id = I_SCANLINES;
+            r->id = I_DISPLAY;
             return;
         }
         set_row(r, ROW_TOGGLE,
