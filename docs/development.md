@@ -158,10 +158,12 @@ costs nothing extra. The frame rate counter costs 0.28 million (2.8%,
 `fps-on` over `mode7-idle`). Scanlines cost 46 thousand instructions a field
 in the MODE 2 loop at the default picture, which has two rows to a source
 line at 720p (`mode2-scan-light`, `mode2-scan-strong`; light and strong cost
-the same), and 0.86 million (light) to 1.14 million (strong) on the stretched MODE 7
+the same), and 1.00 million (light) to 1.14 million (strong) on the stretched MODE 7
 picture (`mode7-scan-light`, `mode7-scan-strong` over `mode7-stretch`), whose
 500 rows are stretched to 720 and graded, with two dimmed copies of a line
-where a scanline straddles two shades.
+where a scanline straddles two shades. At a whole number of rows the
+four-term dim costs 113 thousand more than the old two-term one
+(`mode7-scan-light-43`).
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](test-harness.md), "Pi in QEMU".

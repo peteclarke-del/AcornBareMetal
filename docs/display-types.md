@@ -24,7 +24,8 @@ The dark half of each scanline is darker by the level's depth. A stretched
 picture keeps the whole screen: a row that straddles the bright and dark halves
 is dimmed in proportion, so every scanline carries the same light. Where the
 rows to a scanline are a whole number, as at 4:3 and whole numbers, the dark
-rows are whole rows. See the Scanlines section of the architecture notes.
+rows are whole rows; with three rows to a scanline (1024x768) one is dark,
+so a whole-number picture carries a little more light than a graded one. See the Scanlines section of the architecture notes.
 
 ## Monochrome
 

@@ -390,6 +390,19 @@ static void test_shade_whole(void)
             }
         }
     }
+    /* A 500-row frame is 250 scanlines of two rows: 1000 rows is four to a
+     * scanline, two bright then two dark. */
+    for (unsigned lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG; lv++) {
+        static const char rows[] = "bbddbbddbbdd";
+        bbc_scale_plan_t p;
+        unsigned m = 16u - bbc_scale_level_keep((bbc_scanlines_t)lv);
+
+        bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 500, 1, 1280, 1000, MAXW, &p);
+        for (unsigned y = 0; y < strlen(rows); y++) {
+            CHECK(bbc_scale_row_shade(&p, y, 500, (bbc_scanlines_t)lv) ==
+                  (rows[y] == 'd' ? m : 0u));
+        }
+    }
     {
         bbc_scale_plan_t p;
 
