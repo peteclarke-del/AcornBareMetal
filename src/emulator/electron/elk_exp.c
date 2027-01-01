@@ -271,8 +271,20 @@ static __attribute__((noinline, cold)) void exp_irq_refresh(elk_exp_t *e,
     e->irq_due = due;
 }
 
+/* The Tube's level moves with the parasite, not with the host's clock, so it
+ * is looked at every tick; it is kept until the ULA says an input has moved. */
+static __attribute__((noinline, cold)) void exp_tube_refresh(elk_exp_t *e,
+                                                             unsigned gen)
+{
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    e->tube_irq = (uint8_t)(tube_ula_host_irq(&e->tube->ula) != 0);
+    e->tube_irq_gen = gen;
+}
+
 int elk_exp_irq(elk_exp_t *e, uint64_t now)
 {
+    unsigned gen;
+
     if (e->irq_live == 0u)
     {
         return 0;
@@ -285,10 +297,16 @@ int elk_exp_irq(elk_exp_t *e, uint64_t now)
     {
         return 1;
     }
-    /* The second processor's line moves with the parasite, not with the
-     * host's clock, so it is read every cycle. */
-    return (e->flags & ELK_EXP_AP5) != 0u && e->tube != NULL &&
-           tube_ula_host_irq(&e->tube->ula) != 0;
+    if ((e->flags & ELK_EXP_AP5) == 0u || e->tube == NULL)
+    {
+        return 0;
+    }
+    gen = tube_ula_line_gen(&e->tube->ula);
+    if (gen != e->tube_irq_gen)
+    {
+        exp_tube_refresh(e, gen);
+    }
+    return e->tube_irq;
 }
 
 void elk_exp_refresh(elk_exp_t *e)

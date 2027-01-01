@@ -812,6 +812,7 @@ void elk_machine_set_tube(elk_machine_t *m, tube_t *tube)
     }
     m->tube = tube;
     m->exp.tube = tube;
+    m->exp.tube_irq_gen = tube != NULL ? tube_ula_line_gen(&tube->ula) - 1u : 0u;
     m->tube_due = TUBE_STEP;
     if (tube != NULL)
     {
