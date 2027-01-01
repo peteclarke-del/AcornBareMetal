@@ -7,8 +7,8 @@ plain colour.
 | Value | Menu text | Cost | Source |
 |-------|-----------|------|--------|
 | `generic` | Generic RGB | none | Pure RGB, no processing. The default. |
-| `rgb_light` | RGB monitor, light scanlines | 1.0M a field | Dark rows at 3/4 brightness. Counted in QEMU, not timed on a board. |
-| `rgb_strong` | RGB monitor, strong scanlines | 1.2M a field | Dark rows at 3/8 brightness. Counted in QEMU, not timed on a board. |
+| `rgb_light` | RGB monitor, light scanlines | 1.0M a field | Dark rows at 3/4 brightness. |
+| `rgb_strong` | RGB monitor, strong scanlines | 1.2M a field | Dark rows at 3/8 brightness. |
 | `mono_green` | Monochrome, green (P1) | none | P1 phosphor, peak 525 nm. |
 | `mono_amber` | Monochrome, amber (P3) | none | P3 phosphor, peak 602 nm. |
 | `mono_white` | Monochrome, white (P4) | none | P4 phosphor, white. |
@@ -16,7 +16,8 @@ plain colour.
 The cost is the extra busiest field over the same loop with the type off, and is
 what `bbc_cost` judges against the board; a board that cannot hold 50 Hz with a
 type uses `generic` and the menu greys the row with what it needs. The figures
-live in `src/frontend/bbc_display.c`.
+live in `src/frontend/bbc_display.c`. They are counted in QEMU; the field times
+measured on each board are in [boards.md](boards.md).
 
 ## Scanlines
 

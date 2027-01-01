@@ -1697,7 +1697,7 @@ within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 | --- | --- | --- |
 | Stretch | 1.2M | 1.5 ms on the Pi 3B+ and 0.4 ms on the Pi 4, timed with strong scanlines on |
 | Whole number | 0.3M | 0.2 ms on both boards |
-| Display type, RGB light | 1.0M | counted in QEMU, not timed on a board: 1.00M over `mode7-stretch` on average |
+| Display type, RGB light | 1.0M | counted in QEMU: 1.00M over `mode7-stretch` on average; board times are in `boards.md` |
 | Display type, RGB strong | 1.2M | counted in QEMU: 1.14M over `mode7-stretch` on average |
 | Stretch with scanlines | the sum | |
 | Status bar, on or on activity | 0.04M | 34k measured under QEMU (disc loop, `disc-bar-on`); idle it adds 1k (`mode7-bar-on`) |

@@ -122,6 +122,9 @@ Known gaps:
 - A save to a write-protected Electron ADFS disc that has already met an
   error reports "Disc error 50", not "Disc protected". Whether a real Plus 3
   does the same is not confirmed.
+- A stretched picture costs 4 to 5 ms a field on a Pi 3B+ and about 2 ms on
+  a Pi 4 while the screen is changing, several times what 4:3 and whole
+  numbers cost.
 - Scenarios that need a ROM or image the host does not have are not run; the
   runner lists them.
 

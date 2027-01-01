@@ -136,6 +136,30 @@ The rows a board is refused were run with the `host` override. A Pi 3B+ forced
 to 8x fell behind and stopped answering on the network; forced to 4x at stretch
 the overrun guard now steps it down to 2x within ten seconds.
 
+## Display types by picture size
+
+The busiest field in ms on a Model B at 1280x720 with the status bar shown, for
+the MODE 2 triangle loop and a MODE 7 loop printing text as fast as the screen
+scrolls. Measured 2027-01-01 at the standard clocks; no window had a late field
+or an underrun. The Pi 4B's MODE 2 figures are the median of five windows, and
+single windows read up to 9.4 ms.
+
+| Loop, picture | Pi 3B+ generic | Pi 3B+ light | Pi 3B+ strong | Pi 4B generic | Pi 4B light | Pi 4B strong |
+| --- | --- | --- | --- | --- | --- | --- |
+| MODE 2, 4:3 | 8.4 | 8.7 | 8.7 | 5.3 | 5.1 | 5.4 |
+| MODE 2, whole numbers | 8.9 | 9.5 | 9.5 | 5.8 | 6.2 | 6.2 |
+| MODE 2, stretch | 12.3 | 13.5 | 13.6 | 7.4 | 7.8 | 7.9 |
+| MODE 7, 4:3 | 10.7 | 10.9 | 10.9 | 6.9 | 6.9 | 7.2 |
+| MODE 7, whole numbers | 11.1 | 11.3 | 11.4 | 7.4 | 7.9 | 7.8 |
+| MODE 7, stretch | 15.7 | 16.5 | 16.7 | 9.2 | 9.8 | 9.8 |
+
+Scanlines on a stretched picture cost 0.8 to 1.3 ms a field on the Pi 3B+ and
+0.4 to 0.6 ms on the Pi 4B. The stretch itself costs 3.9 to 5.0 ms over 4:3 on
+the Pi 3B+ and 2.1 to 2.3 ms on the Pi 4B, more than the 1.5 ms and 0.4 ms the
+cost rule was drawn from: every changed line of a stretched picture is scaled
+through the column map a pixel at a time, where 4:3 and whole numbers repeat
+pixels sixteen at a time. An idle stretched screen costs nothing extra.
+
 ## Reading the display figures
 
 `health` (and the 5-second serial line) reports how the picture reached the

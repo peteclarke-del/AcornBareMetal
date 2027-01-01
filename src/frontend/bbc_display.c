@@ -1,12 +1,13 @@
 #include "bbc_display.h"
 
-/* Cost in thousands of instructions a field, counted in QEMU and not timed on
- * a board: the extra of the stretched MODE 7 scrolling loop with the type on
- * over the same loop with it off (mode7-scan-light and mode7-scan-strong over
- * mode7-stretch in test/perf/baseline.json). That is the busiest of the perf
- * loops: 1.00M and 1.14M on average, rounded up. The dim runs once for each
- * shade a source line shows, at most two on a stretched picture. A million
- * counted costs about 0.9 ms on a Pi 3B+ and 0.5 ms on a Pi 4. */
+/* Cost in thousands of instructions a field, counted in QEMU (docs/boards.md
+ * has the times on each board): the extra of the stretched MODE 7 scrolling
+ * loop with the type on over the same loop with it off (mode7-scan-light and
+ * mode7-scan-strong over mode7-stretch in test/perf/baseline.json). That is
+ * the busiest of the perf loops: 1.00M and 1.14M on average, rounded up. The
+ * dim runs once for each shade a source line shows, at most two on a stretched
+ * picture. A million counted costs about 0.9 ms on a Pi 3B+ and 0.5 ms on a
+ * Pi 4. */
 static const bbc_display_info_t k_display[BBC_DISPLAY_COUNT] = {
     {"generic", "Generic RGB", BBC_SCANLINES_OFF, 0u, 0u,
      "pure RGB, no processing"},
