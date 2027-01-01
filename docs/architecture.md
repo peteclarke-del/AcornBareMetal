@@ -832,14 +832,17 @@ drive control and the ElkSD128 use the same address and take it first; the
 configuration leaves the interface out when either is fitted.
 
 The AP5 (`elk_ap5.c`) has one 6522 at `&FCB0`, run from the 1 MHz bus clock
-(every second tick), with T1, T2, the shift register and its interrupt joined
+(every second tick, by the shared `via6522_run_to`), with T1, T2, the shift register and its interrupt joined
 to IRQ. Port B and CB1/CB2 are the user port, wired as on the BBC: an SD card
 (`sdcard.c`, `mmc_volume.c`) sees MOSI on PB0, the clock on PB1 and CB1, and
 returns MISO on CB2, so the "U" MMFS build works by bit banging or through
 the shift register. The Tube connector at `&FCE0` to `&FCEF` (the eight registers twice) answers
 when a second processor is fitted and reads `&FF` otherwise; its Q interrupt
 joins IRQ. The machine steps the parasite every 16 ticks and before each Tube
-access. A cold reset sets bit 5 of the Plus 1 support ROM's workspace byte at
+access. The AP5's VIA and the bus devices hold their interrupt level in
+`elk_exp_t` until one has something due (`elk_ap5_due`, `bus1m_due`) or a
+register is accessed, so an idle expansion costs one compare a tick; the
+Tube's line is read every tick through a cached level (below). A cold reset sets bit 5 of the Plus 1 support ROM's workspace byte at
 `&0D6D`, the Tube switch that ROM keeps over BREAK. The VIA
 code is a compact copy of the BBC user VIA's timer and shift register logic.
 
@@ -1064,8 +1067,11 @@ accesses, and answers the paging registers once any device is fitted. The BBC
 range reaches it for `&FC00-&FDFF` (on the Master only when IFJ is clear); the
 Electron reaches it through the AP5, which can pass the whole range or only
 the narrow window some boards decode. Each device gets the host cycle count
-with every access, may supply `run`, `irq` and `reset` hooks and, if it makes
-sound, an `audio` hook that adds its frames to the field's stereo mix.
+with every access, may supply `run`, `irq`, `due` and `reset` hooks and, if it makes
+sound, an `audio` hook that adds its frames to the field's stereo mix. `due`
+says when `run` and `irq` next have anything to do; only the SCSI adaptor
+has the first two, and it is due while a block waits on its backing. The synths
+and JIM RAM are never due.
 
 The devices are:
 
@@ -1201,7 +1207,10 @@ cycle: transfers through register 3 are paced in host cycles with no
 handshake, and core 0 runs a field in a burst several times faster than the
 host's own clock, so without the wait a fast board overruns the register
 (the 65C102 client did not reach its prompt on a Pi 4B). Status reads do not
-wait. The wait ends if the worker is parked, and a worker that stops making
+wait. Each side reads the other's interrupt inputs through `line_gen`, a counter
+the ULA bumps after every write to a control bit or ring index: the 65C02
+worker and both hosts keep the IRQ and NMI levels and ask for them again only
+when it has moved. The wait ends if the worker is parked, and a worker that stops making
 progress costs one long wait and none after it. With a 65C02 at its prompt
 all of this is 0.7 ms a field on a Pi 4B and 1.9 ms on a Pi 3B+
 ([boards.md](boards.md#second-processors-and-1-mhz-bus-devices)); QEMU shows
