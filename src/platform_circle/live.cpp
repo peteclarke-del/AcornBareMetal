@@ -4864,8 +4864,21 @@ public:
         uint32_t seen;
         bool full = bbc_track_plan(&pg.track, &seen) != 0;
 
-        if (out_w != pg.out_w || out_h != pg.out_h || x0 != pg.x0 ||
-            y0 != pg.y0 || bar_y != pg.bar_y) {
+        bool moved = out_w != pg.out_w || out_h != pg.out_h || x0 != pg.x0 ||
+                     y0 != pg.y0;
+        unsigned strip = 0u;
+
+        if (!moved && bar_y != pg.bar_y &&
+            bbc_layout_bar_rows(y0 + out_h, pg.bar_y, bar_y, &strip)) {
+            /* The bar came or went below the picture: only its rows change
+             * hands, and the overlays are laid out again round it. */
+            for (unsigned y = strip; y < height; y++) {
+                memset(base + y * pitch, 0, width * bytes);
+            }
+            pg.bar_y = bar_y;
+            pg.bar_drawn = 0;
+            bbc_track_forget_overlays(&pg.track);
+        } else if (moved || bar_y != pg.bar_y) {
             full = true;
             for (unsigned y = 0; y < height; y++) {
                 memset(base + y * pitch, 0, width * bytes);
@@ -4896,7 +4909,8 @@ public:
         sig.scale_x = plan.scale_x;
         sig.lines = plan.lines;
         sig.depth = depth;
-        sig.bar_y = bar_y;
+        /* The row the picture stops at: a bar below it changes no row. */
+        sig.bar_y = bar_y < y0 + out_h ? bar_y : y0 + out_h;
         sig.picture = (unsigned)picture;
         sig.scanlines = (unsigned)scanlines;
         sig.hole = hole;

@@ -2,6 +2,19 @@
 
 #include <string.h>
 
+int bbc_layout_bar_rows(unsigned picture_end, unsigned old_y, unsigned new_y,
+                        unsigned *top)
+{
+    unsigned first = old_y < new_y ? old_y : new_y;
+
+    if (picture_end > first)
+    {
+        return 0;
+    }
+    *top = first;
+    return 1;
+}
+
 int bbc_layout_meets(const bbc_fps_rect_t *a, const bbc_fps_rect_t *b)
 {
     return a->w != 0u && a->h != 0u && b->w != 0u && b->h != 0u &&

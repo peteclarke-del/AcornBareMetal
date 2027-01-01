@@ -189,8 +189,24 @@ static void test_none(void)
     CHECK(l.surround.w == 640u && l.surround.h == 512u);
 }
 
+static void test_bar_rows(void)
+{
+    unsigned top = 0u;
+
+    /* 720 rows, picture ends at 616: the bar comes at 697 and goes again. */
+    CHECK(bbc_layout_bar_rows(616u, 720u, 697u, &top) && top == 697u);
+    CHECK(bbc_layout_bar_rows(616u, 697u, 720u, &top) && top == 697u);
+    /* A picture that ends where the bar starts is still clear of it. */
+    CHECK(bbc_layout_bar_rows(697u, 720u, 697u, &top) && top == 697u);
+    /* One that reaches into the bar's rows is drawn again, either way. */
+    top = 1u;
+    CHECK(!bbc_layout_bar_rows(698u, 720u, 697u, &top) && top == 1u);
+    CHECK(!bbc_layout_bar_rows(720u, 697u, 720u, &top) && top == 1u);
+}
+
 int main(void)
 {
+    test_bar_rows();
     test_every_mode();
     test_presenter_sizes();
     test_margins();

@@ -40,6 +40,14 @@ void bbc_layout_make(unsigned dst_w, unsigned dst_h,
 void bbc_layout_counter_slot(unsigned chars, unsigned cell_w, unsigned cell_h,
                              unsigned scale, unsigned *w, unsigned *h);
 
+/* What has to be drawn again when the bar's top row moves from old_y to
+ * new_y; the screen height stands for no bar. picture_end is the row after
+ * the picture's last. Returns 1 with *top set when the picture ends above
+ * both: only the rows from *top down change hands, and the picture stays as
+ * drawn. Returns 0 when the picture reaches either, so it is drawn again. */
+int bbc_layout_bar_rows(unsigned picture_end, unsigned old_y, unsigned new_y,
+                        unsigned *top);
+
 /* Whether two rectangles share a pixel; an empty one shares none. */
 int bbc_layout_meets(const bbc_fps_rect_t *a, const bbc_fps_rect_t *b);
 
