@@ -82,6 +82,7 @@ static void plus3_control(elk_exp_t *e, uint8_t value, uint64_t now)
 
 void elk_exp_reset(elk_exp_t *e, int cold)
 {
+    e->irq_due = 0;
     elk_ap5_reset(&e->ap5);
     if (e->bus != NULL)
     {
@@ -149,6 +150,7 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
     {
         elk_ap5_run(&e->ap5, now);
         *value = elk_ap5_read(&e->ap5, addr & 15u, effects);
+        e->irq_due = 0;
         return 1;
     }
     if (tube_window(e, addr))
@@ -171,6 +173,7 @@ int elk_exp_read(elk_exp_t *e, uint16_t addr, uint64_t now, int effects,
     }
     if (e->bus != NULL && bus1m_read(e->bus, addr, now, effects, value))
     {
+        e->irq_due = 0;
         return 1;
     }
     return 0;
@@ -203,6 +206,7 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
     {
         elk_ap5_run(&e->ap5, now);
         elk_ap5_write(&e->ap5, addr & 15u, value);
+        e->irq_due = 0;
     }
     if (tube_window(e, addr))
     {
@@ -222,6 +226,7 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now)
     if (e->bus != NULL)
     {
         (void)bus1m_write(e->bus, addr, value, now);
+        e->irq_due = 0;
     }
 }
 
@@ -238,24 +243,32 @@ int elk_exp_nmi(elk_exp_t *e, uint64_t now)
     return wd1770_intrq(&e->wdc);
 }
 
-/* Kept out of line so a bare Electron pays only the flag test below. */
-static __attribute__((noinline, cold)) int exp_irq_fitted(elk_exp_t *e,
-                                                          uint64_t now)
+/* Brings the AP5 and the bus devices to 'now' and works out the level they
+ * hold and the cycle they next need attention. Kept out of line: a bare
+ * Electron pays only the flag test in elk_exp_irq, a fitted one a compare. */
+static __attribute__((noinline, cold)) void exp_irq_refresh(elk_exp_t *e,
+                                                            uint64_t now)
 {
+    uint64_t due = UINT64_MAX;
     int level = 0;
 
     if (e->bus != NULL)
     {
         bus1m_run(e->bus, now);
         level = bus1m_irq(e->bus, now) != 0;
+        due = bus1m_due(e->bus, now);
     }
-    if ((e->flags & ELK_EXP_AP5) == 0u)
+    if ((e->flags & ELK_EXP_AP5) != 0u)
     {
-        return level;
+        uint64_t ap5_due;
+
+        elk_ap5_run(&e->ap5, now);
+        level |= elk_ap5_irq(&e->ap5) != 0;
+        ap5_due = elk_ap5_due(&e->ap5);
+        due = ap5_due < due ? ap5_due : due;
     }
-    elk_ap5_run(&e->ap5, now);
-    return level || elk_ap5_irq(&e->ap5) != 0 ||
-           (e->tube != NULL && tube_ula_host_irq(&e->tube->ula) != 0);
+    e->irq_level = (uint8_t)level;
+    e->irq_due = due;
 }
 
 int elk_exp_irq(elk_exp_t *e, uint64_t now)
@@ -264,10 +277,22 @@ int elk_exp_irq(elk_exp_t *e, uint64_t now)
     {
         return 0;
     }
-    return exp_irq_fitted(e, now);
+    if (now >= e->irq_due)
+    {
+        exp_irq_refresh(e, now);
+    }
+    if (e->irq_level != 0u)
+    {
+        return 1;
+    }
+    /* The second processor's line moves with the parasite, not with the
+     * host's clock, so it is read every cycle. */
+    return (e->flags & ELK_EXP_AP5) != 0u && e->tube != NULL &&
+           tube_ula_host_irq(&e->tube->ula) != 0;
 }
 
 void elk_exp_refresh(elk_exp_t *e)
 {
     e->irq_live = e->bus != NULL || (e->flags & ELK_EXP_AP5) != 0u;
+    e->irq_due = 0;
 }

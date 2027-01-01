@@ -1811,6 +1811,7 @@ int elk_machine_attach_mmb(elk_machine_t *m, const mmc_backing_t *backing,
     {
         return -1;
     }
+    m->exp.irq_due = 0;
     return m->exp.sd.kind != ELK_SD_NONE
                ? elk_sd_attach_card(&m->exp.sd, backing, writable)
                : elk_ap5_attach_card(&m->exp.ap5, backing, writable);
@@ -1822,6 +1823,7 @@ void elk_machine_detach_mmb(elk_machine_t *m)
     {
         elk_ap5_detach_card(&m->exp.ap5);
         elk_sd_detach_card(&m->exp.sd);
+        m->exp.irq_due = 0;
     }
 }
 

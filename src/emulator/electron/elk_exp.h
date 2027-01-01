@@ -47,6 +47,8 @@ typedef struct
 {
     unsigned flags;
     unsigned irq_live;      /* the AP5 or a bus is fitted: elk_exp_irq has work */
+    uint64_t irq_due;       /* tick from which irq_level is worked out again */
+    uint8_t irq_level;      /* what the AP5 and the bus add, held until then */
     wd1770_t wdc;
     elk_ap5_t ap5;
     elk_sd_t sd;
@@ -77,7 +79,8 @@ void elk_exp_write(elk_exp_t *e, uint16_t addr, uint8_t value, uint64_t now);
 /* Run timed devices up to 'now'; the level of the NMI line. */
 int elk_exp_nmi(elk_exp_t *e, uint64_t now);
 
-/* The level an expansion adds to the IRQ line. */
+/* The level an expansion adds to the IRQ line. The AP5 and the bus devices
+ * are brought up to date only when one has something due or is accessed. */
 int elk_exp_irq(elk_exp_t *e, uint64_t now);
 
 #endif
