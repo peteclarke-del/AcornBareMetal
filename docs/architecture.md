@@ -1591,7 +1591,10 @@ not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 `rgb_strong`, default `generic`) names the end display the picture is made
 for; `bbc_display.c` holds the presets (name, scanline level, cost in k, and
 where each figure comes from). Generic is pure RGB output and adds no work.
-The RGB monitor types add scanlines, and apply at once on HDMI only. A source line is shown
+The RGB monitor types add scanlines. The monochrome types map the eight
+physical colours to their luminance (ITU-R BT.601) in a phosphor tint once, in
+the presenter's colour table, so they add no work per pixel. All apply at once
+on HDMI only; the remote display keeps its colours. A source line is shown
 in `lines` output rows (its line repeat times the scale); the lower half of
 those rows is dark, so the bright part stays centred on the line, and a
 doubled-line picture at scale 1 alternates bright and dark rows. Every

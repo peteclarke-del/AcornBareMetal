@@ -1,0 +1,55 @@
+# Display types
+
+`display_type` in `acorn.ini` (the "Display type" row on the Display and remote
+page) says what the HDMI picture is made for. The remote display always sends
+plain colour.
+
+| Value | Menu text | Cost | Source |
+|-------|-----------|------|--------|
+| `generic` | Generic RGB | none | Pure RGB, no processing. The default. |
+| `rgb_light` | RGB monitor, light scanlines | 0.5M a field | Dark rows at 3/4 brightness. Measured on a Pi 3B+ and a Pi 4. |
+| `rgb_strong` | RGB monitor, strong scanlines | 0.5M a field | Dark rows at 3/8 brightness. Measured on a Pi 3B+ and a Pi 4. |
+| `mono_green` | Monochrome, green (P1) | none | P1 phosphor, peak 525 nm. |
+| `mono_amber` | Monochrome, amber (P3) | none | P3 phosphor, peak 602 nm. |
+| `mono_white` | Monochrome, white (P4) | none | P4 phosphor, white. |
+
+The cost is the extra busiest field over the same loop with the type off, and is
+what `bbc_cost` judges against the board; a board that cannot hold 50 Hz with a
+type uses `generic` and the menu greys the row with what it needs. The figures
+live in `src/frontend/bbc_display.c`.
+
+## Scanlines
+
+Every source scanline has the same bright and dark rows. A stretched picture
+takes the whole-number height of the whole-numbers picture (the width still
+fills the screen) so that holds; see the Scanlines section of the architecture
+notes.
+
+## Monochrome
+
+Each of the eight physical colours is shown as its luminance, with the ITU-R
+BT.601 weights (0.299 R, 0.587 G, 0.114 B), scaled into the phosphor colour
+below. The map is built once with the presenter's colour table, so nothing is
+added per pixel or per field.
+
+The peak wavelengths are those of the standard phosphor table (Phosphor,
+Wikipedia, "Standard phosphor types"): P1 is willemite, Zn2SiO4:Mn, green, 525
+nm; P3 is Zn8:BeSi5O19:Mn, yellow, 602 nm; P4 is ZnS:Ag + (Zn,Cd)S:Ag, white,
+565 and 540 nm. The table gives no chromaticity coordinates, so the RGB value
+shown for each is a choice made to look right for that peak, not a published
+figure: 0x33FF66 (green), 0xFFB000 (amber), 0xFFFFFF (white).
+
+## Not yet offered
+
+Named RGB monitors (Microvitec Cub, Philips CM8833: scanline depth, aperture
+mask, bloom) need dot pitch, spot size and scanline depth from the monitors'
+service data. None is on hand to cite, so none is set.
+
+Composite PAL and RF are designed but not built. The method is a horizontal
+filter on each cached source line, before the scale: a luma low-pass, a chroma
+bandwidth limit near 1.3 MHz against 5 MHz for luma, and a fixed four-phase
+crawl; RF adds a slow noise term and a wider luma low-pass. It works on source
+pixels (at most 640 by 256 a field), so the cost does not depend on the picture
+size. Estimated at 1 to 2 ms a field on a Pi 4 and 3 to 5 ms on a Pi 3B+,
+unmeasured, so it would be judged through `bbc_cost` like the scanline types,
+and probably not fit a Pi 3B+ beside a stretched picture.

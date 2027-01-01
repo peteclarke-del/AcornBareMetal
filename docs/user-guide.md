@@ -969,8 +969,10 @@ added to the name; the real card's battery is unconfirmed.
   shape. Stretch fills the screen with nearest-neighbour sampling. The remote
   display always sends the 640x532 canvas (picture and bar) and the viewer scales it.
 - Display type ("Display type" on the Display and remote page, `display_type = generic`,
-  `rgb_light` or `rgb_strong`, `generic` by default) says what the picture is made for.
-  Generic is plain RGB with no processing and costs nothing. The RGB monitor types
+  `rgb_light`, `rgb_strong`, `mono_green`, `mono_amber` or `mono_white`, `generic` by
+  default) says what the picture is made for. Generic is plain RGB with no processing
+  and costs nothing. The monochrome types show each colour as its brightness in a
+  green, amber or white phosphor, on every board, at no cost, on HDMI only (docs/display-types.md). The RGB monitor types
   add scanlines, which darken the lower half of each source line's rows
   on HDMI for a CRT look, to 3/4 or 3/8 brightness. They need at least two
   rows per scanline: a 50 Hz mode with doubled lines, or any picture at a
@@ -1288,7 +1290,7 @@ ROMs and options. Switches take `on` or `off`.
 | `tape` | path | none | Cassette image in the deck. |
 | `rom_folder` | path | `roms` | Where the ROM scan starts. |
 | `picture` | `4:3`, `whole`, `stretch` | `4:3` | How the picture fills the screen. |
-| `display_type` | `generic`, `rgb_light`, `rgb_strong` | `generic` | What the HDMI picture is made for: plain RGB, or an RGB monitor with light or strong scanlines. A board that cannot hold 50 Hz with it uses generic. |
+| `display_type` | `generic`, `rgb_light`, `rgb_strong`, `mono_green`, `mono_amber`, `mono_white` | `generic` | What the HDMI picture is made for: plain RGB, an RGB monitor with light or strong scanlines, or a monochrome monitor. A board that cannot hold 50 Hz with it uses generic. |
 | `statusbar` | `off`, `on`, `activity` | `on` | Row of lights and figures along the bottom of the screen; `activity` shows it only while something is busy. A board that cannot hold 50 Hz with it leaves it off. |
 | `fps` | switch | off | Frame rate counter. |
 | `cpu_clock` | `maximum`, `automatic` | `maximum` | ARM clock policy. |

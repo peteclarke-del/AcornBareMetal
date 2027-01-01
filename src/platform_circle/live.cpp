@@ -4768,7 +4768,7 @@ public:
      * while the frame is drawn. */
     int draw(CBcmFrameBuffer *fb, const bbc_frame_t *frame,
              const bbc_fps_t *fps, bbc_picture_t picture,
-             bbc_scanlines_t scanlines,
+             bbc_display_t display,
              const bbc_status_view_t *bar, int bar_changed)
     {
         unsigned width = fb->GetWidth();
@@ -4790,8 +4790,10 @@ public:
             frame->height == 0u) {
             return 0;
         }
-        if (depth != m_depth) {
-            set_colours(depth);
+        bbc_scanlines_t scanlines = bbc_display_info(display)->level;
+
+        if (depth != m_depth || display != m_display) {
+            set_colours(depth, display);
         }
         (scanlines != BBC_SCANLINES_OFF ? bbc_scale_plan_scan
                                         : bbc_scale_plan)(
@@ -5321,10 +5323,10 @@ private:
         }
     }
 
-    void set_colours(unsigned depth)
+    void set_colours(unsigned depth, bbc_display_t display)
     {
         for (uint8_t c = 0; c < 8u; c++) {
-            uint32_t rgb = bbc_video_rgb(c);
+            uint32_t rgb = bbc_display_rgb(display, bbc_video_rgb(c));
             uint32_t r = (rgb >> 16) & 0xFFu;
             uint32_t g = (rgb >> 8) & 0xFFu;
             uint32_t b = rgb & 0xFFu;
@@ -5334,6 +5336,7 @@ private:
                               : 0xFF000000u | (r << 16) | (g << 8) | b;
         }
         m_depth = depth;
+        m_display = display;
         invalidate_pages();
     }
 
@@ -5358,6 +5361,7 @@ private:
     uint8_t *m_base = nullptr;
     uint32_t m_colour[8] = {};
     unsigned m_depth = 0;
+    bbc_display_t m_display = BBC_DISPLAY_GENERIC;
     unsigned m_map_out = 0;
     unsigned m_map_src = 0;
     bbc_layout_t m_lay = {};
@@ -6180,7 +6184,7 @@ void bbc_live_run(const bbc_live_devices &dev)
                 presented = fb == nullptr ? 1 : s_presenter.draw(
                     fb, &s_frame, s_config.show_fps ? &s_fps : nullptr,
                     s_picture,
-                    bbc_display_info(s_display_type)->level, bar, bar_changed);
+                    s_display_type, bar, bar_changed);
                 if (fb != nullptr && presented && s_config.show_fps) {
                     s_presenter.draw_fps(fb, &s_fps);
                 }

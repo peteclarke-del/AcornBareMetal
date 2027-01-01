@@ -76,7 +76,7 @@ Common to all four:
 - The HDMI picture is drawn off-screen and swapped in at vertical sync, and on
   a 50 Hz display the sync paces the machine, so there is no tearing or drift;
   other refresh rates repeat whole fields.
-- Picture size (4:3, whole numbers, stretch), a display type (generic RGB, or an RGB monitor with light or strong scanlines: the same dark rows to every source line, stretch taking the whole-number height), a status bar in the
+- Picture size (4:3, whole numbers, stretch), a display type (generic RGB, monochrome in green, amber or white, or an RGB monitor with light or strong scanlines: the same dark rows to every source line, stretch taking the whole-number height), a status bar in the
   manner of VICE (power, lock, drive, tape, card and joystick lights, each with
   a legend), a speed and frame rate readout at the top right and a log of
   notices in the left margin, held back on boards too slow to keep 50 Hz with

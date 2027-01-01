@@ -552,6 +552,12 @@ static void test_display_type(void)
     CHECK(menu.running.display == BBC_DISPLAY_RGB_STRONG);
     CHECK(has_row("Display type", "RGB monitor, strong scanlines"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_MONO_GREEN);
+    CHECK(has_row("Display type", "Monochrome, green (P1)"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_MONO_WHITE);
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
     CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_GENERIC);
 }
 
@@ -559,7 +565,8 @@ static void test_host_gate(void)
 {
     bbc_host_t host;
 
-    /* A Zero 2 W holds neither: both rows are grey, with the reason. */
+    /* A Zero 2 W holds neither the picture sizes (grey, with the reason) nor
+     * the scanline types. */
     open_menu();
     bbc_host_make(&host, BBC_HOST_ZERO2W, 0);
     bbc_menu_set_host(&menu, &host);
@@ -567,9 +574,10 @@ static void test_host_gate(void)
     CHECK(go("Picture size") && has_row("Picture size", "(needs a Pi 3 or later)"));
     CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_4_3);
-    CHECK(go("Display type") && has_row("Display type", "(needs a Pi 3 or later)"));
-    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_NONE);
-    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_GENERIC);
+    /* Monochrome costs nothing, so it is offered; the scanline looks are not. */
+    CHECK(go("Display type") && has_row("Display type", "Generic RGB"));
+    CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_DISPLAY);
+    CHECK(bbc_menu_config(&menu)->display == BBC_DISPLAY_MONO_GREEN);
 
     /* A Pi 3B at 1.2 GHz holds neither; a 3B+ at 1.4 GHz holds both. */
     open_menu();

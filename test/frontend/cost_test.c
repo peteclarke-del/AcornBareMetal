@@ -44,12 +44,18 @@ static void test_each_family(void)
         CHECK(fits(BBC_HOST_PI5, (bbc_picture_t)p, BBC_DISPLAY_GENERIC));
     }
     /* Scanlines fit a Pi 3 and up, not a Zero 2 W or an unknown board. */
-    for (unsigned s = BBC_DISPLAY_RGB_LIGHT; s < BBC_DISPLAY_COUNT; s++) {
+    for (unsigned s = BBC_DISPLAY_RGB_LIGHT; s <= BBC_DISPLAY_RGB_STRONG; s++) {
         CHECK(!fits(BBC_HOST_UNKNOWN, BBC_PICTURE_4_3, (bbc_display_t)s));
         CHECK(!fits(BBC_HOST_ZERO2W, BBC_PICTURE_4_3, (bbc_display_t)s));
         CHECK(fits(BBC_HOST_PI3, BBC_PICTURE_4_3, (bbc_display_t)s));
         CHECK(fits(BBC_HOST_PI4, BBC_PICTURE_4_3, (bbc_display_t)s));
         CHECK(fits(BBC_HOST_PI5, BBC_PICTURE_4_3, (bbc_display_t)s));
+    }
+    /* Monochrome adds no work, so every board has it. */
+    for (unsigned s = BBC_DISPLAY_MONO_GREEN; s < BBC_DISPLAY_COUNT; s++) {
+        CHECK(bbc_cost_display_k((bbc_display_t)s) == 0u);
+        CHECK(fits(BBC_HOST_UNKNOWN, BBC_PICTURE_4_3, (bbc_display_t)s));
+        CHECK(fits(BBC_HOST_ZERO2W, BBC_PICTURE_4_3, (bbc_display_t)s));
     }
 }
 

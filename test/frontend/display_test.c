@@ -36,6 +36,24 @@ int main(void)
             CHECK(strcmp(d->menu, bbc_display_info((bbc_display_t)k)->menu) != 0);
         }
     }
+    /* Colour types leave colours alone; monochrome maps by luminance. */
+    CHECK(bbc_display_rgb(BBC_DISPLAY_GENERIC, 0x123456u) == 0x123456u);
+    CHECK(bbc_display_rgb(BBC_DISPLAY_RGB_STRONG, 0xFFFFFFu) == 0xFFFFFFu);
+    CHECK(bbc_display_rgb(BBC_DISPLAY_MONO_GREEN, 0x000000u) == 0u);
+    CHECK(bbc_display_rgb(BBC_DISPLAY_MONO_GREEN, 0xFFFFFFu) == 0x33FF66u);
+    CHECK(bbc_display_rgb(BBC_DISPLAY_MONO_AMBER, 0xFFFFFFu) == 0xFFB000u);
+    CHECK(bbc_display_rgb(BBC_DISPLAY_MONO_WHITE, 0xFFFFFFu) == 0xFFFFFFu);
+    for (int t = BBC_DISPLAY_MONO_GREEN; t <= BBC_DISPLAY_MONO_WHITE; t++) {
+        /* Green is brighter than red, which is brighter than blue. */
+        uint32_t g = bbc_display_rgb((bbc_display_t)t, 0x00FF00u);
+        uint32_t r = bbc_display_rgb((bbc_display_t)t, 0xFF0000u);
+        uint32_t b = bbc_display_rgb((bbc_display_t)t, 0x0000FFu);
+        uint32_t w = bbc_display_rgb((bbc_display_t)t, 0xFFFFFFu);
+
+        CHECK(g > r && r > b && w >= g);
+        CHECK(bbc_display_info((bbc_display_t)t)->cost_k == 0u);
+        CHECK(bbc_display_info((bbc_display_t)t)->level == BBC_SCANLINES_OFF);
+    }
     CHECK(bbc_display_parse("scanlines") == -1);
     CHECK(bbc_display_parse("") == -1);
     CHECK(bbc_display_parse("Generic") == -1);
