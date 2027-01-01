@@ -1092,6 +1092,19 @@ static void test_net(void)
         CHECK(parse_text(&b, t2) == 0 && b.display == c.display);
     }
     CHECK(parse_text(&b, "display_type = heavy\n") == 1);
+    /* The old key is not mapped: it is an unknown key, listed as a problem,
+     * and the display type stays at its default. */
+    {
+        bbc_config_t d;
+        bad_log_t l;
+        const char *old = "scanlines = light\n";
+
+        memset(&l, 0, sizeof(l));
+        bbc_config_defaults(&d);
+        CHECK(bbc_config_parse_ex(&d, old, strlen(old), bad_note, &l) == 1);
+        CHECK(l.n == 1 && l.why[0] == BBC_PROB_INI_KEY_UNKNOWN);
+        CHECK(d.display == BBC_DISPLAY_GENERIC);
+    }
     /* On by default. */
     CHECK(a.statusbar == BBC_STATUSBAR_ON && strstr(text, "statusbar = on"));
     for (int m = 0; m < BBC_STATUSBAR_COUNT; m++) {

@@ -31,7 +31,7 @@ typedef struct
     const char *source;    /* where the look and the cost figure come from */
 } bbc_display_info_t;
 
-/* The preset of a type; an out of range type gives the strongest. */
+/* The preset of a type; an out of range type gives the generic one. */
 const bbc_display_info_t *bbc_display_info(bbc_display_t type);
 
 /* The colour a physical colour (0xRRGGBB) shows as on this type: itself on a
@@ -39,7 +39,8 @@ const bbc_display_info_t *bbc_display_info(bbc_display_t type);
  * eight colours are mapped once, so a monochrome type adds no work per pixel. */
 uint32_t bbc_display_rgb(bbc_display_t type, uint32_t rgb);
 
-/* The type named by an acorn.ini value; -1 when it names none. */
+/* The type named by an acorn.ini value (any letter case); -1 when it names
+ * none. */
 int bbc_display_parse(const char *name);
 
 #endif

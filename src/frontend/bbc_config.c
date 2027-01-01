@@ -1120,15 +1120,14 @@ static int global_setting(bbc_config_t *config, const char *key,
     }
     if (strcmp(key, "display_type") == 0)
     {
-        for (int i = 0; i < BBC_DISPLAY_COUNT; i++)
+        int type = bbc_display_parse(value);
+
+        if (type < 0)
         {
-            if (equal_nocase(value, bbc_display_info((bbc_display_t)i)->ini))
-            {
-                config->display = (bbc_display_t)i;
-                return 0;
-            }
+            return -1;
         }
-        return -1;
+        config->display = (bbc_display_t)type;
+        return 0;
     }
     if (strcmp(key, "statusbar") == 0)
     {

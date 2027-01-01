@@ -608,6 +608,12 @@ static void test_host_gate(void)
     CHECK(bbc_menu_config(&menu)->picture == BBC_PICTURE_STRETCH);
     CHECK(screen_has("Stretch to fill needs"));
 
+    /* The longest held-back row is not cut off by the edge of the screen. */
+    menu.edit.display = BBC_DISPLAY_RGB_STRONG;
+    CHECK(go("Display type") &&
+          has_row("Display type",
+                  "Generic RGB (saved: RGB monitor, strong scanlines)"));
+
     /* The test setting in the configuration overrides the board. */
     open_menu();
     bbc_host_make(&host, BBC_HOST_ZERO2W, 0);

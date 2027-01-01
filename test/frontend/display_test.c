@@ -24,7 +24,7 @@ int main(void)
     CHECK(bbc_display_info(BBC_DISPLAY_RGB_STRONG)->level ==
           BBC_SCANLINES_STRONG);
     CHECK(bbc_display_info((bbc_display_t)99) ==
-          bbc_display_info(BBC_DISPLAY_RGB_STRONG));
+          bbc_display_info(BBC_DISPLAY_GENERIC));
 
     for (int i = 0; i < BBC_DISPLAY_COUNT; i++) {
         const bbc_display_info_t *d = bbc_display_info((bbc_display_t)i);
@@ -56,7 +56,9 @@ int main(void)
     }
     CHECK(bbc_display_parse("scanlines") == -1);
     CHECK(bbc_display_parse("") == -1);
-    CHECK(bbc_display_parse("Generic") == -1);
+    CHECK(bbc_display_parse("Generic") == BBC_DISPLAY_GENERIC);
+    CHECK(bbc_display_parse("RGB_Strong") == BBC_DISPLAY_RGB_STRONG);
+    CHECK(bbc_display_parse("generic ") == -1);
 
     if (failures != 0) {
         return 1;
