@@ -162,12 +162,21 @@ static void on_text(void *context, const char *text, size_t len)
     s_clip_len = len;
 }
 
-static void fill_random(void *context, uint8_t *out, size_t len)
+/* Creating the generator restarts its warm-up on the Pi 3 family, and a read
+ * during warm-up waits with interrupts off: most of a second with no field
+ * run. It is created when the network is first asked for, so the warm-up is
+ * over before a client can connect. */
+static void start_random(void)
 {
-    (void)context;
     if (s_random == nullptr) {
         s_random = new CBcmRandomNumberGenerator;
     }
+}
+
+static void fill_random(void *context, uint8_t *out, size_t len)
+{
+    (void)context;
+    start_random();
     for (size_t i = 0; i < len; i += 4u) {
         u32 r = s_random->GetNumber();
 
@@ -704,6 +713,7 @@ void bbc_net_require(const bbc_remote_settings &settings,
                      ? settings.hostname
                      : "acorn");
     s_settings.hostname = s_hostname;
+    start_random();
     bbc_netwatch_init();
     new net_task;
 }
