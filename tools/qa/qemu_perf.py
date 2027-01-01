@@ -433,7 +433,7 @@ SCENARIOS = [
              assets=TUBE_ASSETS),
     Scenario("bbc-6502-tube", "Model B with a 6502 second processor at the "
              "BASIC prompt", warm=150, moving=False,
-             settings=HOST_PI4 + "[modelb]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
+             settings=HOST_PI4 + "[modelb]\nslot15 = BASIC2.ROM\nslot14 = DNFS.ROM\ntube = 65c02\ntube_rom = TUBE.ROM\n",
              assets=TUBE_ASSETS),
     Scenario("electron-plus1-ap5-plus3", "Electron with the Plus 1, AP5 and "
              "Plus 3 at the BASIC prompt", machine="electron", warm=150,
