@@ -1604,7 +1604,10 @@ whole-number height (the width still fills the screen, the rows above and
 below stay black; 512 of 720 rows at 720p) when that fits and gives two or
 more rows a scanline. Otherwise the stretch is left as it is and
 `bbc_scale_scan_drawn()` says no, nothing is dark, and `machine info` reports
-`scanlines_size none`.
+`scanlines_size none`. The 4:3 and whole-number pictures already gave every
+scanline the same rows at 720p, 1080p and 576p (checked with the host row
+tests); only the stretch was uneven. The stretched picture is therefore a
+different shape with scanlines on, which has to be judged on a monitor.
 `bbc_scale_row_dark()` decides per output row and `bbc_scale_dim16/32()`
 build one dimmed copy of the line per source line, with shifts and masks:
 light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. With scanlines off

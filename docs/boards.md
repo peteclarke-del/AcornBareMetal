@@ -109,9 +109,10 @@ As the running kernel answers on each board at its standard clock.
 | Pi 4B | Model B, B+, Master 128 | yes | yes | yes | yes | yes | yes | yes | no | yes |
 | Pi 4B | Electron | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 
-The B+ is judged as a Model B and was not measured on its own. At 720p a
-stretched picture gives each source line 2.8 rows, so its scanlines fall 2 or 3
-rows apart; 4:3 and whole numbers are even.
+The B+ is judged as a Model B and was not measured on its own. With scanlines on, a
+stretched picture at 720p is drawn at a whole number of rows to each source
+line (512 rows for a 256 line frame, 500 for MODE 7), centred between black bars,
+so every scanline is the same; 4:3 and whole numbers are already even.
 
 ## Field times behind the limits
 

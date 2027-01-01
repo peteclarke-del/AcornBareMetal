@@ -7,8 +7,8 @@ plain colour.
 | Value | Menu text | Cost | Source |
 |-------|-----------|------|--------|
 | `generic` | Generic RGB | none | Pure RGB, no processing. The default. |
-| `rgb_light` | RGB monitor, light scanlines | 0.5M a field | Dark rows at 3/4 brightness. Measured on a Pi 3B+ and a Pi 4. |
-| `rgb_strong` | RGB monitor, strong scanlines | 0.5M a field | Dark rows at 3/8 brightness. Measured on a Pi 3B+ and a Pi 4. |
+| `rgb_light` | RGB monitor, light scanlines | 0.5M a field | Dark rows at 3/4 brightness. Bound from the earlier drawing path on a Pi 3B+ and a Pi 4; the whole-row path is cheaper in QEMU and has not been timed on a board. |
+| `rgb_strong` | RGB monitor, strong scanlines | 0.5M a field | Dark rows at 3/8 brightness. Same cost bound as light. |
 | `mono_green` | Monochrome, green (P1) | none | P1 phosphor, peak 525 nm. |
 | `mono_amber` | Monochrome, amber (P3) | none | P3 phosphor, peak 602 nm. |
 | `mono_white` | Monochrome, white (P4) | none | P4 phosphor, white. |
@@ -34,10 +34,14 @@ added per pixel or per field.
 
 The peak wavelengths are those of the standard phosphor table (Phosphor,
 Wikipedia, "Standard phosphor types"): P1 is willemite, Zn2SiO4:Mn, green, 525
-nm; P3 is Zn8:BeSi5O19:Mn, yellow, 602 nm; P4 is ZnS:Ag + (Zn,Cd)S:Ag, white,
-565 and 540 nm. The table gives no chromaticity coordinates, so the RGB value
-shown for each is a choice made to look right for that peak, not a published
-figure: 0x33FF66 (green), 0xFFB000 (amber), 0xFFFFFF (white).
+nm; P3 is Zn8:BeSi5O19:Mn, yellow, 602 nm; P4 is a white mix of two phosphors
+(ZnS:Ag and (Zn,Cd)S:Ag), so it has no single peak. The table gives no
+chromaticity coordinates, so the RGB value shown for each is a choice made by
+eye, not a published figure: 0x33FF66 (green), 0xFFB000 (amber), 0xFFFFFF
+(white).
+
+A screendump over the control port is the plain colour picture, not the
+monochrome look; only the HDMI output is tinted.
 
 ## Not yet offered
 
