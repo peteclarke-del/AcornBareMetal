@@ -792,10 +792,11 @@ own bank, so a ROM slot does not work); the saved RAM banks are loaded first so
 the image is always the ROM's. The model is the Plus 3 latch and 1770 only: the ACP DFS 2.20 touches
 `&FCC0`, `&FCC4` and `&FCC7` and nothing else, and the Elkulator reference
 decodes the same `&FCC0` block for any Plus 3, so no separate AP4 control latch
-is modelled. Both ROMs may be fitted at once, as with the AP4. The cost of a
-DFS disc on the 1770 has not been measured separately from an ADFS one; no
-Electron disc scenario exists in `tools/qa/qemu_perf.py`. The model reuses
-`wd1770.c` and the disc image paths of the BBC.
+is modelled. Both ROMs may be fitted at once, as with the AP4. `tools/qa/qemu_perf.py` measures
+repeated 8 KB `*LOAD` from an ADFS disc (`electron-adfs-load`) and 4 KB from the
+Plus 3 DFS (`electron-dfs-load`, skipped without `ELKDFS.ROM`); figures are in
+[boards.md](boards.md). The model reuses `wd1770.c` and the disc image paths of
+the BBC.
 
 The Plus 1 has an ADC at `&FC70` (four channels, two joysticks, a conversion
 takes 160 ticks), a Centronics port at `&FC71` and a status register at
@@ -1405,6 +1406,13 @@ The 80186, Z80, 6809 and ARM2 run on the PiTubeDirect simulators. All sit
 behind a narrow bus interface. Each is checked for function and cycle timing
 before it is used for video or Tube work; the tests are described in
 [cpu-accuracy.md](cpu-accuracy.md).
+
+While an interrupt line is asserted the core runs each tick through its
+interrupt resolver. With only IRQ asserted and I set, as in a polling loop under
+SEI, nothing can be taken, so the core drops back to its plain path until CLI,
+PLP, RTI or a status setter clears I (`irq_unmasked`). Electron ADFS polls the
+1770 this way with the ULA's IRQ pending, and the resolver cost it
+about 14% of a field's instructions.
 
 ### Configuration, runtime menu and media
 

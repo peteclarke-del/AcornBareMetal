@@ -196,6 +196,23 @@ Pi 3B+, and both boards show the same picture.
 | Pi 3B+ | Electron | loading from tape | standard | 8.3 ms | 0 | 0 |
 | Pi 4B | Model B | loading from tape | standard | 5.6 ms | 0 | 0 |
 
+### Electron ADFS load, instruction counts
+
+The Pi rows above are board figures. These are QEMU instruction counts per
+field (`make qemu-perf`, scenario `electron-adfs-load`, repeated 8 KB `*LOAD`
+from ADFS 1.00 through the Plus 3), with the estimated Pi 3B+ time at the
+assumed IPC of 0.8, so only the change between rows carries over to a board.
+
+| Build | Instructions per field | Estimated Pi 3B+ | Source |
+| --- | --- | --- | --- |
+| Electron idle at the BASIC prompt | 6.93 M | 6.2 ms | QEMU |
+| Before the interrupt resolver change | 9.35 M | 8.3 ms | QEMU |
+| Core leaves the resolver while IRQ is masked | 8.14 M | 7.3 ms | QEMU |
+
+The load polls the 1770 under SEI with the ULA's IRQ pending, which kept the
+core in its interrupt resolver on every tick. The board's 18.9 ms for this load
+was measured before the change and has not been repeated since.
+
 ## Not yet measured
 
 - Second processors and 1 MHz bus devices on any board: their costs are

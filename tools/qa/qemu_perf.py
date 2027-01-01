@@ -94,6 +94,7 @@ COUNTER_PIXELS = 100
 IDLE_PIXELS = 4000
 
 BIG_LOAD = 0x1000
+ADFS_BIG_LOAD = 0x2000
 LOAD_ADDRESS = 0x3000
 
 MODE2_PROGRAM = """\
@@ -192,7 +193,8 @@ class Scenario:
                  moving: bool = True, settings: str = "", client: str = "",
                  assets: list | None = None,
                  min_change: int = MOVING_PIXELS, counts: bool = False,
-                 window_scale: int = 1):
+                 window_scale: int = 1, adfs: bool = False,
+                 needs: str = ""):
         self.name = name
         self.text = text
         self.program = program
@@ -205,6 +207,10 @@ class Scenario:
         # A transfer arrives in bursts timed by the host, so its window must
         # span many of them to give a steady average.
         self.window_scale = window_scale
+        # The disc is an ADFS one, with the 8 KB file the program loads.
+        self.adfs = adfs
+        # An asset the card gets from make_sd.py, without which it skips.
+        self.needs = needs
         self.settings = settings
         self.client = client
         self.assets = assets or []
@@ -386,6 +392,15 @@ SCENARIOS = [
              machine="master128", warm=150, moving=False),
     Scenario("electron-idle", "Electron at the MODE 6 BASIC prompt",
              machine="electron", warm=150, moving=False),
+    Scenario("electron-adfs-load", "Electron with the Plus 3, repeated *LOAD "
+             "of an 8 KB file from ADFS", DISC_PROGRAM, machine="electron",
+             settings="[electron]\nplus3 = on\n", adfs=True,
+             window_scale=2),
+    Scenario("electron-dfs-load", "Electron with the Plus 3 and its DFS, "
+             "repeated *LOAD of a 4 KB file from DFS", DISC_PROGRAM,
+             machine="electron",
+             settings="[electron]\nplus3 = on\nplus3_dfs = on\n",
+             window_scale=2, needs="electron_dfs_rom"),
     Scenario("electron-control-client", "Electron at the MODE 6 BASIC prompt "
              "with a client logged in and idle", machine="electron",
              warm=150, moving=False, settings=CONTROL_SETTINGS,
@@ -447,6 +462,16 @@ def boot_disc(program: str) -> bytes:
         ("$.BIG", LOAD_ADDRESS, LOAD_ADDRESS, big)]))
     disc[256 + 6] |= 3 << 4
     return bytes(disc)
+
+
+def adfs_disc(program: str) -> bytes:
+    """An ADFS disc whose !BOOT types the program in, with boot option 3
+    (*EXEC !BOOT), and an 8 KB file for the load scenario."""
+    import build_synthetic_fixtures as fixtures
+    text = program.replace("\n", "\r").encode("ascii")
+    big = bytes((i * 7 + 3) & 0xFF for i in range(ADFS_BIG_LOAD))
+    return fixtures.build_blank_adfs_disc(
+        "PERF", files=[("!BOOT", text), ("BIG", big)], boot=3)
 
 
 def mark_address(elf: pathlib.Path) -> str:
@@ -526,18 +551,25 @@ def make_card(scenario: Scenario, scratch: pathlib.Path) -> pathlib.Path:
     args: tuple[str, ...] = ()
     files: list[tuple[pathlib.Path, str]] = []
     if scenario.program is not None:
-        disc = scratch / "perf.ssd"
-        disc.write_bytes(boot_disc(scenario.program))
-        args = ("--drive0", str(disc))
+        disc = scratch / ("perf.adl" if scenario.adfs else "perf.ssd")
+        if scenario.adfs:
+            # make_sd.py takes only DFS images, so the disc goes on as a file.
+            disc.write_bytes(adfs_disc(scenario.program))
+            files.append((disc, "DRIVE0.ADL"))
+        else:
+            disc.write_bytes(boot_disc(scenario.program))
+            args = ("--drive0", str(disc))
     machine = f"machine = {scenario.machine}\n" if scenario.machine else ""
     # The file replaces the configuration make_sd would write for the disc.
-    drive = ("drive0 = DRIVE0.SSD\n"
-             if scenario.program is not None else "")
+    drive = ("drive0 = " + ("DRIVE0.ADL" if scenario.adfs else "DRIVE0.SSD")
+             + "\n" if scenario.program is not None else "")
     # QEMU has no network: its notice must not land in a measured window.
     # The bar is on by default; a scenario that measures it turns it on.
     config = (machine + drive + "notice.network = log\nstatusbar = off\n"
               + scenario.settings)
     index = json.loads((ROOT / "build" / "asset-index.json").read_text())
+    if scenario.needs and scenario.needs not in index["assets"]:
+        raise Skipped(f"no {scenario.needs} in the asset index")
     for asset, card_name in scenario.assets:
         entry = index["assets"].get(asset)
         if entry is None or not (ROOT / entry["path"]).is_file():

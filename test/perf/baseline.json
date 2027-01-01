@@ -9,6 +9,7 @@
     "disc-load": 8704616,
     "master-idle": 8316090,
     "electron-idle": 6938667,
+    "electron-adfs-load": 8136043,
     "electron-turbo": 8012523,
     "control-idle": 7993042,
     "control-client": 7998271,
