@@ -23,7 +23,6 @@ typedef struct
 {
     via6522_t via;
     uint8_t seen_pb, seen_clk, seen_cb2;
-    uint64_t now;           /* tick the VIA has been run to */
 
     int card_attached;
     mmc_volume_t vol;
@@ -35,6 +34,9 @@ void elk_ap5_reset(elk_ap5_t *a);
 
 /* Registers are 0 to 15. Run the VIA to 'now' first. */
 void elk_ap5_run(elk_ap5_t *a, uint64_t now);
+/* The CPU cycle by which the VIA's next flag or level change has happened
+ * once it is run to it; UINT64_MAX when none is pending. */
+uint64_t elk_ap5_due(const elk_ap5_t *a);
 uint8_t elk_ap5_read(elk_ap5_t *a, unsigned reg, int effects);
 void elk_ap5_write(elk_ap5_t *a, unsigned reg, uint8_t value);
 int elk_ap5_irq(const elk_ap5_t *a);

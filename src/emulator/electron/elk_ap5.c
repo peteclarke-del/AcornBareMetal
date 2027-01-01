@@ -61,15 +61,21 @@ void elk_ap5_reset(elk_ap5_t *a)
 
 void elk_ap5_run(elk_ap5_t *a, uint64_t now)
 {
-    if (now < a->now)
+    uint64_t via_now = now >> 1;
+
+    /* The machine's clock moved back (reset, state load): follow it. */
+    if (via_now < a->via.now)
     {
-        a->now = now;
+        a->via.now = via_now;
     }
-    while (a->now + 2u <= now)
-    {
-        a->now += 2u;
-        via6522_tick(&a->via);
-    }
+    via6522_run_to(&a->via, via_now);
+}
+
+uint64_t elk_ap5_due(const elk_ap5_t *a)
+{
+    uint64_t d = via6522_due(&a->via);
+
+    return d == UINT64_MAX ? UINT64_MAX : d << 1;
 }
 
 int elk_ap5_irq(const elk_ap5_t *a)
