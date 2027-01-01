@@ -229,6 +229,59 @@ static void test_write_mfm_side1(void)
     CHECK((st & 0x10) != 0);
 }
 
+/* A write sector whose bytes arrive 'gap' ticks after DRQ rises: lost data
+ * appears only when the gap exceeds the MFM byte time of 64 ticks, and the
+ * command still ends with the busy bit clear. */
+static int write_with_gap(unsigned gap)
+{
+    static uint8_t img[ADL_SIZE];
+    wd1770_t f;
+    uint64_t raised = 0;
+    uint64_t limit;
+    int lost;
+    size_t sent = 0;
+
+    fill(img, 2, 16);
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 2, 16, 1, 1);
+    wd1770_select(&f, 0, 0, 1, now);
+    wd1770_write(&f, 2, 3, now);
+    wd1770_write(&f, 0, 0xA0, now);
+    limit = now + 20 * REV;
+    while (now < limit && !f.intrq)
+    {
+        now++;
+        wd1770_run(&f, now);
+        if (f.drq == 0)
+        {
+            raised = 0;
+        }
+        else if (raised == 0)
+        {
+            raised = now;
+        }
+        else if (now - raised >= gap)
+        {
+            wd1770_write(&f, 3, (uint8_t)sent++, now);
+            raised = 0;
+        }
+    }
+    lost = (f.status & 0x04) != 0;
+    CHECK(f.intrq != 0);
+    CHECK((f.status & 0x01) == 0);
+    CHECK(lost != 0 || sent == 256);
+    return lost;
+}
+
+static void test_write_lost_data_window(void)
+{
+    CHECK(write_with_gap(20) == 0);
+    CHECK(write_with_gap(60) == 0);
+    CHECK(write_with_gap(63) == 0);
+    CHECK(write_with_gap(70) == 1);
+    CHECK(write_with_gap(200) == 1);
+}
+
 static void test_read_address(void)
 {
     static uint8_t img[ADL_SIZE];
@@ -860,6 +913,7 @@ int main(void)
     test_spinup_and_seek();
     test_read();
     test_write_mfm_side1();
+    test_write_lost_data_window();
     test_read_address();
     test_format();
     test_format_no_room();
