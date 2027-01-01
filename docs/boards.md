@@ -269,6 +269,32 @@ Plus 3, inside the aim of under 12 ms. The AP5's VIA and the 1 MHz bus are run
 on every tick whatever the ULA's line says, so they keep time through a
 transfer.
 
+### Event-driven device ticking, instruction counts
+
+QEMU instruction counts per field (`make qemu-perf`), before and after the
+VIAs, the AP5, the 1 MHz bus and the Tube's interrupt line were run to a due
+time instead of every cycle. The Pi columns are for the board figures to be
+added.
+
+| Scenario | Before | After | Change | Pi 3B+ | Pi 4B |
+| --- | --- | --- | --- | --- | --- |
+| Model B at the MODE 7 prompt | 7.99 M | 7.35 M | -8.1% | | |
+| Model B, MODE 2 loop | 8.46 M | 7.88 M | -6.9% | | |
+| Master 128 at the prompt | 8.32 M | 7.54 M | -9.4% | | |
+| Model B, disc load | 8.70 M | 8.18 M | -6.0% | | |
+| Model B, Music 5000 playing | 13.56 M | 13.02 M | -4.0% | | |
+| Model B, BeebSID playing | 13.55 M | 13.01 M | -4.0% | | |
+| Master 128, 65C02 second processor | 15.18 M | 13.13 M | -13.5% | | |
+| Model B, 6502 second processor | new | 11.94 M |  | | |
+| Electron, Plus 1, AP5 and Plus 3 at the prompt | new | 7.60 M |  | | |
+
+The bare Electron rows read 2.3% above the old baseline because that baseline
+was already out of date: the commit before these changes measures the same
+figure. Each row is reproduced with
+`make qemu-perf PERF_ARGS="--scenario NAME"`, the names being `mode7-idle`,
+`mode2-graphics`, `master-idle`, `disc-load`, `music5000-play`, `beebsid-play`,
+`parasite-65c02`, `bbc-6502-tube` and `electron-plus1-ap5-plus3`.
+
 ## Second processors and 1 MHz bus devices
 
 Measured on 2027-01-01 at 720p and 4:3 with each board's saved display options
