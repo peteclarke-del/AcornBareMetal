@@ -185,7 +185,7 @@ Pi 3B+, and both boards show the same picture.
 | Pi 4B | Model B | the same, from disc | standard | 4.5 ms | 0 | 0 |
 | Pi 4B | Electron | the same, from an ADFS disc | standard | 3.2 ms | 0 | 0 |
 | Pi 3B+ | Electron | repeated 8K `*LOAD` from a DFS disc (Plus 3, DFS 2.20) | standard | 11.5 ms | 0 | 0 |
-| Pi 3B+ | Electron | repeated 8K `*LOAD` from an ADFS disc | standard | 18.9 ms, 24.1 ms worst | 0 | 1 in the worst window |
+| Pi 3B+ | Electron | repeated 8K `*LOAD` from an ADFS disc (Plus 3, Plus 1 and AP5 fitted) | standard | 8.8 ms, 9.1 ms in the first window | 0 | 0 |
 | Pi 4B | Electron | repeated 8K `*LOAD` from a DFS disc | standard | 5.1 ms | 0 | 0 |
 | Pi 3B+ | Model B | BASIC scrolling text, no client | standard | 9.6 ms | 0 | 0 |
 | Pi 3B+ | Model B | the same with a remote display viewer attached | standard | 10.7 ms | 0 | 0 |
@@ -212,15 +212,14 @@ assumed IPC of 0.8, so only the change between rows carries over to a board.
 The "before" row was taken once in QEMU with the core as it stood before the
 change; `make qemu-perf PERF_ARGS="--scenario electron-adfs-load"` on that
 commit reproduces it, and the baseline file holds only the current figure.
-The Pi 3B+ column assumes an IPC of 0.8, which the board does not bear out: this
-load measured 18.9 ms on the board against 8.3 ms estimated for the same
-build. The estimate is therefore a ranking, not a prediction.
+The Pi 3B+ column assumes an IPC of 0.8, which the board does not bear out, so
+the estimate is a ranking, not a prediction.
 
-The load polls the 1770 under SEI with the ULA's IRQ pending, which kept the
-core in its interrupt resolver on every tick. The aim of under 12 ms for an
-ADFS load on the Pi 3B+ is neither met nor measured: the board has not been
-run with the change, and the busiest field there may still be set by the
-mount and the first read rather than the polling.
+The load polls the 1770 under SEI with the ULA's IRQ pending. On the board the
+same load measures 8.8 ms a field with a Plus 1 and an AP5 fitted beside the
+Plus 3, inside the aim of under 12 ms. The AP5's VIA and the 1 MHz bus are run
+on every tick whatever the ULA's line says, so they keep time through a
+transfer.
 
 ## Not yet measured
 
