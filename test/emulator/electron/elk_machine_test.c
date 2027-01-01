@@ -180,6 +180,41 @@ static void test_plus3_registers(void)
     elk_machine_destroy(m);
 }
 
+/* The Plus 3 wires INTRQ to NMI and leaves DRQ to polling. ADFS reads DRQ in
+ * a tight loop; a DRQ NMI at every byte costs it more than the 32 us a byte
+ * gives it. */
+static void test_plus3_nmi(void)
+{
+    static uint8_t img[80 * 10 * 256];
+    elk_exp_t e;
+    uint64_t now = 0;
+    int drq_seen = 0;
+    int intrq_seen = 0;
+
+    elk_exp_init(&e);
+    e.flags = ELK_EXP_PLUS3;
+    CHECK(wd1770_insert(&e.wdc, 0, img, sizeof img, 1, 10, 0, 1) == 0);
+    elk_exp_write(&e, 0xFCC0, 0x29, now);
+    elk_exp_write(&e, 0xFCC4, 0x88, now);
+    while (now < 20000000u && intrq_seen == 0)
+    {
+        now += 16;
+        if (elk_exp_nmi(&e, now) != 0)
+        {
+            intrq_seen = e.wdc.intrq != 0;
+            CHECK(intrq_seen != 0);
+        }
+        if (e.wdc.drq != 0)
+        {
+            drq_seen++;
+            CHECK(elk_exp_nmi(&e, now) == 0);
+            (void)elk_exp_read(&e, 0xFCC7, now, 1, &(uint8_t){0});
+        }
+    }
+    CHECK(drq_seen == 256);
+    CHECK(intrq_seen != 0);
+}
+
 static void test_firstbyte(void)
 {
     static const uint8_t code[] = {
@@ -401,6 +436,7 @@ int main(void)
     test_key_ghosting();
     test_rom_paging();
     test_plus3_registers();
+    test_plus3_nmi();
     test_plus1();
     test_firstbyte();
     test_ap5();

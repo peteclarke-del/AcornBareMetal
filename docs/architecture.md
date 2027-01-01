@@ -779,8 +779,10 @@ it. Every tape format reaches the receiver as edge times from `tape_src.c`
 Expansion boards sit on the 1 MHz bus at `&FC00` to `&FDFF`
 (`elk_exp.c`). The Plus 3 has a WD1770 at `&FCC4` and a drive control latch at
 `&FCC0` with the B+ bit layout: bits 0 and 1 select the drive, bit 2 the
-side, bit 3 single density and bit 5 low resets the chip. INTRQ and DRQ drive
-NMI. Its ADFS ROM goes in a sideways slot. The config build fits the boot set's
+side, bit 3 single density and bit 5 low resets the chip. Only INTRQ drives
+NMI; DRQ is left to polling, as on the Plus 3 board, because Electron ADFS
+polls it and an NMI per byte would cost it more than the 32 us a byte allows.
+Its ADFS ROM goes in a sideways slot. The config build fits the boot set's
 `ELKADFS.ROM` when the Plus 3 is on and no loaded slot is titled ADFS
 (`bbc_config_fit_plus3_rom`), so the menu, acorn.ini and the control port share
 one rule; a missing ROM is the `plus3_no_rom` problem. With `plus3_dfs` on,

@@ -235,7 +235,7 @@ int elk_exp_nmi(elk_exp_t *e, uint64_t now)
     {
         wd1770_run(&e->wdc, now);
     }
-    return wd1770_nmi(&e->wdc);
+    return e->wdc.intrq != 0;
 }
 
 /* Kept out of line so a bare Electron pays only the flag test below. */

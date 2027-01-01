@@ -14,7 +14,7 @@
  * The Plus 3 puts a WD1770 at &FCC4 with a drive control latch at &FCC0, the
  * same bits as the B+'s disc interface: bits 0 and 1 select the drive, bit 2
  * the side, bit 3 single density and bit 5 low resets the chip. The chip's
- * INTRQ and DRQ are wired to NMI.
+ * INTRQ is wired to NMI; DRQ is only read from the status register.
  *
  * An SD interface on the edge connector (elk_sd.h) answers its registers
  * when its kind is set; the machine does not fit one with the Plus 1.
