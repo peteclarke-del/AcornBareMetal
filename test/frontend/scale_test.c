@@ -190,7 +190,7 @@ static void test_rows(void)
     /* A plain stretch has no dark rows; a stretch laid out for scanlines
      * takes whole rows to the line. */
     bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 720, MAXW, &p);
-    CHECK(!bbc_scale_scan_drawn(&p, 500));
+    CHECK(bbc_scale_scan_drawn(&p, 500) && !bbc_scale_row_dark(&p, 1, 500));
     bbc_scale_plan_scan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 720, MAXW, &p);
     CHECK(p.out_w == 1280u && p.out_h == 500u && p.lines == 1u);
     CHECK(bbc_scale_row_dark(&p, 1, 500) && !bbc_scale_row_dark(&p, 2, 500));
@@ -287,6 +287,146 @@ static void test_even(void)
     }
 }
 
+/* The light a scanline loses, worked out from the geometry with no call to
+ * the shade function. A scanline is 2h units tall with its dark half last, a
+ * row is 2n units (n scanlines over h rows). A row loses its shade over the
+ * part of it inside each scanline, so a row straddling two scanlines counts
+ * for both. Each row's ideal shade is m times the part of it that is dark,
+ * over its height; the chosen shades must total within one step of the ideal
+ * ones over every scanline. Sums are scaled by 2n to stay whole. */
+static uint64_t overlap(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1)
+{
+    uint64_t lo = a0 > b0 ? a0 : b0;
+    uint64_t hi = a1 < b1 ? a1 : b1;
+
+    return hi > lo ? hi - lo : 0;
+}
+
+static void check_graded(const bbc_scale_plan_t *p, unsigned src_h,
+                         bbc_scanlines_t level)
+{
+    unsigned n = src_h / (src_h > 256u ? 2u : 1u);
+    uint64_t h = p->out_h;
+    unsigned m = 16u - bbc_scale_level_keep(level);
+
+    for (unsigned s = 0; s < n; s++) {
+        uint64_t got = 0;
+        uint64_t ideal = 0;
+        uint64_t s0 = s * 2u * h;
+
+        for (unsigned y = 0; y < p->out_h; y++) {
+            uint64_t r0 = (uint64_t)y * 2u * n;
+            uint64_t r1 = r0 + 2u * n;
+            uint64_t dark = 0;
+            unsigned sh = bbc_scale_row_shade(p, y, src_h, level);
+            uint64_t o = overlap(r0, r1, s0, s0 + 2u * h);
+
+            for (unsigned k = 0; k < n; k++) {
+                dark += overlap(r0, r1, (2u * k + 1u) * h, (2u * k + 2u) * h);
+            }
+            CHECK(sh <= m);
+            got += sh * o * 2u * n;
+            ideal += m * dark * o;
+            /* Rows wholly bright lose nothing, rows wholly dark lose all. */
+            if (dark == 0u) {
+                CHECK(sh == 0u);
+            }
+            if (dark == 2u * n) {
+                CHECK(sh == m);
+            }
+        }
+        {
+            uint64_t d = got > ideal ? got - ideal : ideal - got;
+
+            CHECK(d <= 4u * n * n);
+        }
+    }
+}
+
+static void test_graded(void)
+{
+    static const unsigned sizes[][2] = {{1280, 720}, {1920, 1080}, {720, 576},
+                                        {1024, 768}};
+    static const unsigned frames[] = {256, 500};
+
+    for (unsigned z = 0; z < 4; z++) {
+        for (unsigned f = 0; f < 2; f++) {
+            for (unsigned lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG;
+                 lv++) {
+                bbc_scale_plan_t p;
+                uint8_t sh[4096];
+
+                bbc_scale_plan(BBC_PICTURE_STRETCH, 640, frames[f],
+                               frames[f] == 256u ? 2 : 1, sizes[z][0],
+                               sizes[z][1], MAXW, &p);
+                CHECK(p.out_h == sizes[z][1]);
+                CHECK(bbc_scale_scan_drawn(&p, frames[f]));
+                if (p.out_h % (frames[f] / (frames[f] > 256u ? 2u : 1u)) != 0u) {
+                    check_graded(&p, frames[f], (bbc_scanlines_t)lv);
+                }
+                bbc_scale_shades(&p, frames[f], (bbc_scanlines_t)lv, sh);
+                for (unsigned y = 0; y < p.out_h; y++) {
+                    CHECK(sh[y] == bbc_scale_row_shade(&p, y, frames[f],
+                                                       (bbc_scanlines_t)lv));
+                }
+            }
+        }
+    }
+}
+
+/* Whole-number plans and an exact-fit stretch give the whole bright and dark
+ * rows they always have. */
+static void test_shade_whole(void)
+{
+    static const struct {
+        bbc_picture_t mode;
+        unsigned dst_w, dst_h;
+        const char *rows;
+    } c[] = {
+        {BBC_PICTURE_4_3, 1280, 720, "bdbdbdbdbdbd"},
+        {BBC_PICTURE_WHOLE, 1280, 720, "bdbdbdbdbdbd"},
+        {BBC_PICTURE_4_3, 1920, 1080, "bbddbbddbbdd"},
+        {BBC_PICTURE_STRETCH, 1024, 768, "bbdbbdbbdbbd"},
+    };
+
+    for (unsigned i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        for (unsigned lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG;
+             lv++) {
+            bbc_scale_plan_t p;
+            unsigned m = 16u - bbc_scale_level_keep((bbc_scanlines_t)lv);
+
+            bbc_scale_plan(c[i].mode, 640, 256, 2, c[i].dst_w, c[i].dst_h,
+                           MAXW, &p);
+            for (unsigned y = 0; y < strlen(c[i].rows); y++) {
+                CHECK(bbc_scale_row_shade(&p, y, 256, (bbc_scanlines_t)lv) ==
+                      (c[i].rows[y] == 'd' ? m : 0u));
+            }
+        }
+    }
+    {
+        bbc_scale_plan_t p;
+
+        bbc_scale_plan(BBC_PICTURE_4_3, 640, 256, 2, 1280, 720, MAXW, &p);
+        CHECK(bbc_scale_row_shade(&p, 1, 256, BBC_SCANLINES_OFF) == 0u);
+    }
+}
+
+/* Stretch draws scanlines when it has two rows to a scanline. */
+static void test_drawn_stretch(void)
+{
+    bbc_scale_plan_t p;
+
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 400, MAXW, &p);
+    CHECK(!bbc_scale_scan_drawn(&p, 256));
+    CHECK(bbc_scale_row_shade(&p, 3, 256, BBC_SCANLINES_STRONG) == 0u);
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 512, MAXW, &p);
+    CHECK(bbc_scale_scan_drawn(&p, 256));
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 499, MAXW, &p);
+    CHECK(!bbc_scale_scan_drawn(&p, 500));
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 500, MAXW, &p);
+    CHECK(bbc_scale_scan_drawn(&p, 500));
+}
+
 static void test_empty(void)
 {
     bbc_scale_plan_t p;
@@ -306,6 +446,9 @@ int main(void)
     test_rows();
     test_pinned();
     test_even();
+    test_graded();
+    test_shade_whole();
+    test_drawn_stretch();
     test_empty();
     if (failures != 0) {
         printf("scale: %d failures\n", failures);

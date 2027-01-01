@@ -60,9 +60,8 @@ void bbc_scale_plan_scan(bbc_picture_t mode, unsigned src_w, unsigned src_h,
                          unsigned line_repeat, unsigned dst_w, unsigned dst_h,
                          unsigned max_w, bbc_scale_plan_t *plan);
 
-/* Whether scanlines can be drawn at this plan: whole rows to a source line
- * (not a plain stretch), at least two to every source scanline. When not, no
- * row is dark. */
+/* Whether scanlines can be drawn at this plan: at least two output rows to a
+ * source scanline on average. When not, no row is dark. */
 int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
 
 /* Whether output row y (counted from the top of the picture) is one of the
@@ -74,6 +73,20 @@ int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
  * built when scanlines are off. */
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h);
+
+/* Sixteenths of its light that output row y of a plan loses, 0 to 16 - keep of
+ * the level. A scanline is one source line (two source rows of a frame taller
+ * than one field), its first half bright and its second half dark. Where the
+ * picture has a whole number of rows to a scanline the dark rows are the last
+ * half of them, each losing the full depth. Otherwise each row loses in
+ * proportion to how much of it the dark halves cover, the running total
+ * rounded so the light a scanline loses is the same all down the screen. */
+unsigned bbc_scale_row_shade(const bbc_scale_plan_t *plan, unsigned y,
+                             unsigned src_h, bbc_scanlines_t level);
+
+/* Fill shade[0 .. out_h) with bbc_scale_row_shade. */
+void bbc_scale_shades(const bbc_scale_plan_t *plan, unsigned src_h,
+                      bbc_scanlines_t level, uint8_t *shade);
 
 /* How much of its light a dimmed row keeps, in sixteenths: 12 light, 6
  * strong, 16 (all of it) off. */

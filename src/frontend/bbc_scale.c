@@ -94,8 +94,13 @@ void bbc_scale_plan_scan(bbc_picture_t mode, unsigned src_w, unsigned src_h,
 
 int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h)
 {
-    return plan->out_h != 0u && plan->lines != 0u &&
-           plan->lines * scan_rows(src_h) >= 2u;
+    if (plan->out_h == 0u) {
+        return 0;
+    }
+    if (plan->lines != 0u) {
+        return plan->lines * scan_rows(src_h) >= 2u;
+    }
+    return plan->out_h >= 2u * (src_h / scan_rows(src_h));
 }
 
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
@@ -103,11 +108,49 @@ int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
 {
     unsigned n;
 
-    if (!bbc_scale_scan_drawn(plan, src_h)) {
+    if (plan->lines == 0u || !bbc_scale_scan_drawn(plan, src_h)) {
         return 0;
     }
     n = plan->lines * scan_rows(src_h);
     return y % n >= n - n / 2u;
+}
+
+unsigned bbc_scale_row_shade(const bbc_scale_plan_t *plan, unsigned y,
+                             unsigned src_h, bbc_scanlines_t level)
+{
+    unsigned scans = src_h / scan_rows(src_h);
+    unsigned m = 16u - bbc_scale_level_keep(level);
+    uint64_t h = plan->out_h;
+    uint64_t q[2];
+
+    if (m == 0u || !bbc_scale_scan_drawn(plan, src_h) || y >= plan->out_h) {
+        return 0;
+    }
+    if (h % scans == 0u) {
+        unsigned n = (unsigned)(h / scans);
+
+        return y % n >= n - n / 2u ? m : 0u;
+    }
+    /* Dark length above a row boundary, in units of 1/(2 * scans) of a row:
+     * a scanline is 2h units and its dark half the second h. */
+    for (unsigned i = 0; i < 2u; i++) {
+        uint64_t p = 2u * (uint64_t)scans * (y + i);
+        uint64_t cd = (p / (2u * h)) * h;
+
+        if (p % (2u * h) > h) {
+            cd += p % (2u * h) - h;
+        }
+        q[i] = (cd * m + scans) / (2u * (uint64_t)scans);
+    }
+    return (unsigned)(q[1] - q[0]);
+}
+
+void bbc_scale_shades(const bbc_scale_plan_t *plan, unsigned src_h,
+                      bbc_scanlines_t level, uint8_t *shade)
+{
+    for (unsigned y = 0; y < plan->out_h; y++) {
+        shade[y] = (uint8_t)bbc_scale_row_shade(plan, y, src_h, level);
+    }
 }
 
 unsigned bbc_scale_level_keep(bbc_scanlines_t level)
