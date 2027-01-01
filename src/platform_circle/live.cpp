@@ -4744,6 +4744,10 @@ class presenter {
         bbc_fps_rect_t hole;
     };
 
+    /* The signature s_shade was built for: the table is shared by both pages. */
+    draw_sig m_shade_sig = {};
+    bool m_shade_valid = false;
+
     /* What one page of the display last held. */
     struct page_state {
         draw_sig sig;
@@ -4921,6 +4925,10 @@ public:
         if (memcmp(&sig, &pg.sig, sizeof sig) != 0) {
             full = true;
             pg.sig = sig;
+        }
+        if (!m_shade_valid || memcmp(&sig, &m_shade_sig, sizeof sig) != 0) {
+            m_shade_sig = sig;
+            m_shade_valid = true;
             s_shade_on = scanlines != BBC_SCANLINES_OFF &&
                          bbc_scale_scan_drawn(&plan, frame->height) &&
                          out_h <= MAX_LINE_PIXELS;
