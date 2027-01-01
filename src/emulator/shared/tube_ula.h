@@ -44,6 +44,7 @@ typedef struct tube_ula
     unsigned reset_gen;        /* counts rises of P */
     uint8_t selected;          /* host register 6, write only */
     uint8_t nmi_prev;          /* parasite side, private */
+    unsigned line_gen;         /* bumped after any change to a line's inputs */
 } tube_ula_t;
 
 void tube_ula_init(tube_ula_t *u);   /* once; also resets */
@@ -65,5 +66,14 @@ int tube_ula_para_nmi(tube_ula_t *u);             /* rising edge, consumed */
 int tube_ula_para_nmi_level(const tube_ula_t *u); /* the line itself */
 int tube_ula_para_reset(const tube_ula_t *u);     /* P is set */
 unsigned tube_ula_para_reset_gen(const tube_ula_t *u);
+
+/* The parasite's IRQ and NMI levels depend only on the control bits and the
+ * ring indexes, and every write to those bumps line_gen afterwards. A worker
+ * that keeps the levels reads the counter each cycle and, when it has moved,
+ * takes an acquire fence and asks tube_ula_para_irq and _nmi_level again. */
+static inline unsigned tube_ula_line_gen(const tube_ula_t *u)
+{
+    return __atomic_load_n(&u->line_gen, __ATOMIC_RELAXED);
+}
 
 #endif

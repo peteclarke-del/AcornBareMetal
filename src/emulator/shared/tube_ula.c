@@ -91,6 +91,11 @@ static int nmi_cond(const tube_ula_t *u)
     return n >= need3(u) || fifo_count(&u->p2h[2]) == 0;
 }
 
+static void lines_moved(tube_ula_t *u)
+{
+    __atomic_fetch_add(&u->line_gen, 1u, __ATOMIC_RELEASE);
+}
+
 static void reset_regs(tube_ula_t *u)
 {
     for (unsigned i = 0; i < 4; i++) {
@@ -101,6 +106,7 @@ static void reset_regs(tube_ula_t *u)
      * parasite's NMI from firing the moment M is set. */
     __atomic_store_n(&u->p2h[2].tail, 1, __ATOMIC_RELEASE);
     u->nmi_prev = 0;
+    lines_moved(u);
 }
 
 void tube_ula_reset(tube_ula_t *u)
@@ -124,14 +130,19 @@ uint8_t tube_ula_host_read(tube_ula_t *u, unsigned reg, int effects)
 {
     unsigned r = (reg >> 1) & 3;
     tube_fifo_t *f = &u->p2h[r];
+    uint8_t v;
 
     if (!(reg & 1)) {
-        uint8_t v = has_data(u, f, r == 2) ? DATA : 0;
+        v = has_data(u, f, r == 2) ? DATA : 0;
         if (has_space(u, &u->h2p[r], r == 2))
             v |= SPACE;
         return (uint8_t)(v | (r == 0 ? ctrl_of(u) & LOW : LOW));
     }
-    return effects ? fifo_pop(f) : fifo_peek(f);
+    if (!effects)
+        return fifo_peek(f);
+    v = fifo_pop(f);
+    lines_moved(u);
+    return v;
 }
 
 void tube_ula_host_write(tube_ula_t *u, unsigned reg, uint8_t v)
@@ -154,9 +165,11 @@ void tube_ula_host_write(tube_ula_t *u, unsigned reg, uint8_t v)
         if ((c & TUBE_CTRL_P) && !(ctrl_of(u) & TUBE_CTRL_P))
             __atomic_fetch_add(&u->reset_gen, 1, __ATOMIC_RELEASE);
         __atomic_store_n(&u->ctrl, c, __ATOMIC_RELEASE);
+        lines_moved(u);
         return;
     }
     fifo_push(&u->h2p[r], v);
+    lines_moved(u);
 }
 
 int tube_ula_host_irq(const tube_ula_t *u)
@@ -175,8 +188,11 @@ uint8_t tube_ula_para_read(tube_ula_t *u, unsigned reg)
     tube_fifo_t *f = &u->h2p[r];
     uint8_t v;
 
-    if (reg & 1)
-        return fifo_pop(f);
+    if (reg & 1) {
+        v = fifo_pop(f);
+        lines_moved(u);
+        return v;
+    }
     if (r == 2) {
         v = nmi_cond(u) ? DATA : 0;
         if (has_space(u, &u->p2h[2], 1))
@@ -191,8 +207,10 @@ uint8_t tube_ula_para_read(tube_ula_t *u, unsigned reg)
 
 void tube_ula_para_write(tube_ula_t *u, unsigned reg, uint8_t v)
 {
-    if (reg & 1)
+    if (reg & 1) {
         fifo_push(&u->p2h[(reg >> 1) & 3], v);
+        lines_moved(u);
+    }
 }
 
 int tube_ula_para_irq(const tube_ula_t *u)

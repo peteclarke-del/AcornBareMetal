@@ -139,8 +139,50 @@ static void test_reset_and_select(void)
     CHECK(tube_ula_host_selected(&u) == 3);
 }
 
+/* A worker that keeps the levels until line_gen moves sees what asking every
+ * time would, after any mix of host and parasite accesses. */
+static void test_line_gen(void)
+{
+    tube_ula_t u;
+    unsigned seed = 12345, cached_gen;
+    int irq, nmi;
+
+    tube_ula_init(&u);
+    cached_gen = tube_ula_line_gen(&u);
+    irq = tube_ula_para_irq(&u);
+    nmi = tube_ula_para_nmi_level(&u);
+    for (unsigned i = 0; i < 200000; i++) {
+        unsigned g;
+
+        seed = seed * 1664525u + 1013904223u;
+        unsigned reg = (seed >> 8) & 7u;
+        uint8_t v = (uint8_t)(seed >> 16);
+
+        switch ((seed >> 4) & 7u) {
+        case 0: case 1: tube_ula_host_write(&u, reg, reg == 0 ? (uint8_t)(v & 0xbf) : v); break;
+        case 2: (void)tube_ula_host_read(&u, reg, 1); break;
+        case 3: (void)tube_ula_host_read(&u, reg, 0); break;
+        case 4: case 5: (void)tube_ula_para_read(&u, reg); break;
+        case 6: tube_ula_para_write(&u, reg, v); break;
+        default: if ((seed >> 24) < 4) tube_ula_reset(&u); break;
+        }
+        g = tube_ula_line_gen(&u);
+        if (g != cached_gen) {
+            irq = tube_ula_para_irq(&u);
+            nmi = tube_ula_para_nmi_level(&u);
+            cached_gen = g;
+        }
+        if (irq != tube_ula_para_irq(&u) || nmi != tube_ula_para_nmi_level(&u)) {
+            CHECK(irq == tube_ula_para_irq(&u));
+            CHECK(nmi == tube_ula_para_nmi_level(&u));
+            return;
+        }
+    }
+}
+
 int main(void)
 {
+    test_line_gen();
     test_control();
     test_r1();
     test_r2_r4_irq();

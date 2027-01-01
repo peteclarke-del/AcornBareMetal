@@ -75,9 +75,15 @@ static uint32_t para_run(tube_cpu_t *c, uint32_t budget)
         p->held = 0;
         start(p);
     }
+    /* The levels are asked for again only when the ULA says something they
+     * depend on has moved; the core still gets them every cycle. */
+    unsigned lines_gen = tube_ula_line_gen(p->ula) - 1u;
+    uint8_t irq = 0, nmi = 0;
+
     for (uint32_t i = 0; i < budget; i++) {
         qe6502_tick_t t = p->tick;
         uint8_t data;
+        unsigned g;
 
         if (qe6502_is_write(t)) {
             data = t.bus;
@@ -85,8 +91,15 @@ static uint32_t para_run(tube_cpu_t *c, uint32_t budget)
         } else {
             data = mem_read(p, t.address);
         }
-        qe6502_irq_assert(&p->cpu, (uint8_t)tube_ula_para_irq(p->ula));
-        qe6502_nmi_assert(&p->cpu, (uint8_t)tube_ula_para_nmi_level(p->ula));
+        g = tube_ula_line_gen(p->ula);
+        if (g != lines_gen) {
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            irq = (uint8_t)tube_ula_para_irq(p->ula);
+            nmi = (uint8_t)tube_ula_para_nmi_level(p->ula);
+            lines_gen = g;
+        }
+        qe6502_irq_assert(&p->cpu, irq);
+        qe6502_nmi_assert(&p->cpu, nmi);
         p->tick = qe6502_tick(&p->cpu, data);
     }
     return budget;
