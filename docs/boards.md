@@ -273,20 +273,21 @@ transfer.
 
 QEMU instruction counts per field (`make qemu-perf`), before and after the
 VIAs, the AP5, the 1 MHz bus and the Tube's interrupt line were run to a due
-time instead of every cycle. The Pi columns are for the board figures to be
-added.
+time instead of every cycle. The Pi columns are the busiest field in ms on
+the board, before and after, for the rows timed there (2027-01-01, at the
+prompt).
 
 | Scenario | Before | After | Change | Pi 3B+ | Pi 4B |
 | --- | --- | --- | --- | --- | --- |
-| Model B at the MODE 7 prompt | 7.99 M | 7.35 M | -8.1% | | |
-| Model B, MODE 2 loop | 8.46 M | 7.88 M | -6.9% | | |
-| Master 128 at the prompt | 8.32 M | 7.54 M | -9.4% | | |
-| Model B, disc load | 8.70 M | 8.18 M | -6.0% | | |
-| Model B, Music 5000 playing | 13.56 M | 13.02 M | -4.0% | | |
-| Model B, BeebSID playing | 13.55 M | 13.01 M | -4.0% | | |
-| Master 128, 65C02 second processor | 15.18 M | 13.13 M | -13.5% | | |
-| Model B, 6502 second processor | new | 11.94 M |  | | |
-| Electron, Plus 1, AP5 and Plus 3 at the prompt | new | 7.60 M |  | | |
+| Model B at the MODE 7 prompt | 7.99 M | 7.35 M | -8.1% | 8.8 to 8.2 | 4.7 to 4.4 |
+| Model B, MODE 2 loop | 8.46 M | 7.88 M | -6.9% not timed | not timed |
+| Master 128 at the prompt | 8.32 M | 7.54 M | -9.4% | 8.7 to 8.1 | 4.6 to 4.5 |
+| Model B, disc load | 8.70 M | 8.18 M | -6.0% not timed | not timed |
+| Model B, Music 5000 playing | 13.56 M | 13.02 M | -4.0% not timed | not timed |
+| Model B, BeebSID playing | 13.55 M | 13.01 M | -4.0% not timed | not timed |
+| Master 128, 65C02 second processor | 15.18 M | 13.13 M | -13.5% | 10.2 to 8.9 | 5.6 to 4.9 |
+| Model B, 6502 second processor | new | 11.94 M |  | 10.1 to 9.1 | 5.5 to 5.0 |
+| Electron, Plus 1, AP5 and Plus 3 at the prompt | new | 7.60 M |  | 7.8 to 6.4 | 4.7 to 3.8 |
 
 The bare Electron rows read 2.3% above the old baseline because that baseline
 was already out of date: the commit before these changes measures the same
@@ -307,27 +308,24 @@ on core 1 and the synths on core 2.
 
 | Machine | Fitted | Pi 3B+ idle | Pi 3B+ scrolling | Pi 4B idle | Pi 4B scrolling |
 | --- | --- | --- | --- | --- | --- |
-| Model B | nothing | 8.9 | 10.8 | 4.7 | 7.1 |
-| Model B | 65C02 3 MHz | 10.6 to 11.1 | 12.2 | 5.4 | 8.2 |
-| Model B | Z80, waiting for a CP/M disc | 9.0 | | 5.4 | |
-| Model B | ARM2 8 MHz | 10.1 (forced) | | 5.7 | |
-| Model B | 65C02 8 MHz | | 14.6 (forced) | 5.5 | 8.0 |
-| Model B | Music 5000, BeebSID and 16 MB of JIM RAM | 8.9 | | 4.8 | |
-| Model B | those three and the 65C02 3 MHz | | | | 8.0 |
-| Electron | Plus 1, Plus 3, AP5 | 7.9 | | 5.1 | |
-| Electron | and the 65C02 3 MHz | 8.6 | 9.2 | 5.5 | 6.6 |
-| Electron | and Music 5000 and BeebSID | 9.7 | | 5.9 to 7.0 | |
-| Master 128 | nothing | 8.8 | | 4.6 to 5.6 | |
-| Master 128 | 65C102 | 10.2 | 12.0 | 5.6 | 9.1 |
-| Master 128 | 65C102, Music 5000 and BeebSID | 10.4 | | 5.6 | |
+| Model B | nothing | 8.2 | 9.5 to 9.9 | 4.4 | 6.4 to 6.8 |
+| Model B | 65C02 3 MHz | 9.1 | 11.1 to 11.6 | 5.0 to 5.8 | 7.1 to 7.2 |
+| Model B | Z80, waiting for a CP/M disc | 7.9 to 8.4 | | 5.0 to 5.2 | |
+| Model B | ARM2 8 MHz | 9.0 (forced) | | 4.8 to 5.0 | |
+| Model B | 65C02 8 MHz | 9.6 to 10.5 (forced) | 13.1 to 13.5 (forced) | 4.7 | 8.8 to 9.1 |
+| Model B | Music 5000, BeebSID and 16 MB of JIM RAM | 8.3 | | 4.4 | |
+| Model B | those three and the 65C02 3 MHz | | 10.8 to 10.9 | | 7.2 to 7.6 |
+| Electron | Plus 1, Plus 3, AP5 | 6.4 to 6.6 | | 3.8 to 4.9 | |
+| Electron | and the 65C02 3 MHz | 6.8 to 7.2 | 7.3 to 7.8 | 4.5 to 4.8 | 4.9 to 6.4 |
+| Electron | and Music 5000 and BeebSID | 6.0 to 6.6 | | 4.3 to 4.5 | |
+| Master 128 | nothing | 8.1 to 9.0 | | 4.5 to 5.2 | |
+| Master 128 | 65C102 | 8.9 | 10.8 to 11.0 | 4.9 to 5.1 | 7.4 to 7.6 |
+| Master 128 | 65C102, Music 5000 and BeebSID | 8.9 to 9.0 | | 4.9 | |
 
 "Forced" rows were run with `host = pi4` set on the Pi 3B+, which lifts the
 limit: the 8 MHz 65C02 and the ARM2 are not offered there, though both held
 50 Hz in these runs with core 1 half idle. The limits come from instruction
 counts in QEMU and have not been redrawn from these figures.
-
-The Pi 4B's 8 MHz 65C02 rows were taken before a host data access waited for
-the parasite, so they may read up to 0.5 ms low.
 
 A parasite that shares core 0 costs far more. Measured on the Pi 4B with the
 65C02 3 MHz on core 0: 9.1 to 10.2 ms idle and 11.5 to 12.2 ms scrolling on
@@ -343,16 +341,12 @@ busiest field follows how fast core 1 runs the parasite:
 
 | Board | Machine and parasite | Busiest |
 | --- | --- | --- |
-| Pi 3B+ | Model B, 65C02 3 MHz | 12.3 |
-| Pi 3B+ | Master 128, 65C102 | 12.7 |
-| Pi 4B | Model B, 65C02 3 MHz | 7.6 |
-| Pi 4B | Master 128, 65C102 | 9.1 |
-| Pi 4B | Model B, 65C02 8 MHz | 16.3 to 17.4 |
-| Pi 3B+ | Model B, 65C02 8 MHz (forced) | 15.9 |
-
-The 8 MHz rows sit at the 17 ms limit with no field late, and the two boards
-read alike although a Pi 4B core is about twice as fast, so the time is not
-spent running the 65C02. Where it goes has not been traced.
+| Pi 3B+ | Model B, 65C02 3 MHz | 11.9 |
+| Pi 3B+ | Master 128, 65C102 | 12.0 |
+| Pi 3B+ | Model B, 65C02 8 MHz (forced) | 12.5 |
+| Pi 4B | Model B, 65C02 3 MHz | 7.2 |
+| Pi 4B | Master 128, 65C102 | 7.1 |
+| Pi 4B | Model B, 65C02 8 MHz | 8.2 |
 
 Elite for the 6502 second processor on the Pi 3B+, Model B, from its own
 disc: the title's turning ship, then in flight outside the station at Lave.
@@ -360,8 +354,8 @@ No field was late and the sound never ran dry.
 
 | Parasite | Title | In flight | Parasite more than 1 ms behind |
 | --- | --- | --- | --- |
-| 65C02 3 MHz | 9.2 to 9.5 | 9.5 to 9.9 | never |
-| 65C02 8 MHz (forced) | 12.0 to 12.7 | 12.3 to 12.7 | about 65 times a second |
+| 65C02 3 MHz | 9.1 to 9.3 | 9.1 to 9.7 | never |
+| 65C02 8 MHz (forced) | 10.6 to 11.2 | 10.9 to 11.8 | about 70 times a second |
 
 At 8 MHz core 1 ran the parasite at its full 8.00 MHz over each 5 seconds
 and was idle half the time, but fell behind the host by more than 1 ms in
