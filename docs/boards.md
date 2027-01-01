@@ -209,9 +209,18 @@ assumed IPC of 0.8, so only the change between rows carries over to a board.
 | Before the interrupt resolver change | 9.35 M | 8.3 ms | QEMU |
 | Core leaves the resolver while IRQ is masked | 8.14 M | 7.3 ms | QEMU |
 
+The "before" row was taken once in QEMU with the core as it stood before the
+change; `make qemu-perf PERF_ARGS="--scenario electron-adfs-load"` on that
+commit reproduces it, and the baseline file holds only the current figure.
+The Pi 3B+ column assumes an IPC of 0.8, which the board does not bear out: this
+load measured 18.9 ms on the board against 8.3 ms estimated for the same
+build. The estimate is therefore a ranking, not a prediction.
+
 The load polls the 1770 under SEI with the ULA's IRQ pending, which kept the
-core in its interrupt resolver on every tick. The board's 18.9 ms for this load
-was measured before the change and has not been repeated since.
+core in its interrupt resolver on every tick. The aim of under 12 ms for an
+ADFS load on the Pi 3B+ is neither met nor measured: the board has not been
+run with the change, and the busiest field there may still be set by the
+mount and the first read rather than the polling.
 
 ## Not yet measured
 

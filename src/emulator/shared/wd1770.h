@@ -121,6 +121,13 @@ void wd1770_run(wd1770_t *fdc, uint64_t now);
  * density (non-zero for MFM). */
 void wd1770_select(wd1770_t *fdc, int unit, int side, int mfm, uint64_t now);
 
+/* The Plus 3 wires only INTRQ to NMI; DRQ is polled through the status
+ * register. */
+static inline int wd1770_intrq(const wd1770_t *fdc)
+{
+    return fdc->intrq != 0;
+}
+
 /* The Master and B+ OR INTRQ and DRQ onto NMI. */
 static inline int wd1770_nmi(const wd1770_t *fdc)
 {

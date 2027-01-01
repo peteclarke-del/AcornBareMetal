@@ -792,7 +792,14 @@ own bank, so a ROM slot does not work); the saved RAM banks are loaded first so
 the image is always the ROM's. The model is the Plus 3 latch and 1770 only: the ACP DFS 2.20 touches
 `&FCC0`, `&FCC4` and `&FCC7` and nothing else, and the Elkulator reference
 decodes the same `&FCC0` block for any Plus 3, so no separate AP4 control latch
-is modelled. Both ROMs may be fitted at once, as with the AP4. `tools/qa/qemu_perf.py` measures
+is modelled. Both ROMs may be fitted at once, as with the AP4. A save to a write-protected
+ADFS disc just mounted ends in "Disc protected". On a disc where ADFS has
+already met an error it restores first, writes its own copy of the track
+register back (4 after a restore) and seeks from head 0; the verify then fails
+and ADFS reports "Disc error 50" (seek error with write protect) after about
+0.9 s of emulated time per failed seek. The 1770 does what the data sheet
+describes there; whether a real Plus 3 reaches the same state is not
+confirmed. `tools/qa/qemu_perf.py` measures
 repeated 8 KB `*LOAD` from an ADFS disc (`electron-adfs-load`) and 4 KB from the
 Plus 3 DFS (`electron-dfs-load`, skipped without `ELKDFS.ROM`); figures are in
 [boards.md](boards.md). The model reuses `wd1770.c` and the disc image paths of
