@@ -127,7 +127,9 @@ static void video_frame_start(bbc_machine_t *m)
 #define VIDEO_SYNC_LIMIT (2u * BBC_MACHINE_FIELD_CYCLES)
 
 /* Vertical sync reaches CA1 of the system VIA, which latches the edge the
- * PCR selects. */
+ * PCR selects. An outside edge only sets flags or stops a shift; it never
+ * starts an event, so the held due time is at worst early and needs no
+ * settle. */
 static void video_set_ca1(bbc_machine_t *m, int level)
 {
     via6522_set_ca1(&m->sysvia, level);
@@ -619,9 +621,10 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
         return v->ora;
     default:
     {
-        /* The counters as of now, without moving the VIA. */
+        /* The counters as of now, without moving the VIA or its wires. */
         via6522_t t = *v;
 
+        t.wires = NULL;
         via6522_run_to(&t, m->cycles >> 1);
         return via6522_read(&t, offset, 0);
     }
@@ -1351,7 +1354,8 @@ static inline __attribute__((always_inline)) void update_irq(bbc_machine_t *m,
     }
 }
 
-/* Only the ADC's CB1 pin reaches the VIA, and only when it changes. */
+/* Only the ADC's CB1 pin reaches the VIA, and only when it changes. As for
+ * CA1, the edge cannot bring the VIA's next event forward. */
 static void adc_sync_cb1(bbc_machine_t *m)
 {
     if (via6522_cb1_level(&m->sysvia) != m->adc.cb1)
@@ -2264,10 +2268,11 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
 
 static int hw_via(acorn_hw_reg_t *out, int n, const char *g, const via6522_t *via, uint64_t now)
 {
-    /* The counters as of now, without moving the VIA. */
+    /* The counters as of now, without moving the VIA or its wires. */
     via6522_t t = *via;
     const via6522_t *v = &t;
 
+    t.wires = NULL;
     via6522_run_to(&t, now >> 1);
     n = acorn_hw_add(out, n, g, "orb", v->orb);
     n = acorn_hw_add(out, n, g, "ora", v->ora);

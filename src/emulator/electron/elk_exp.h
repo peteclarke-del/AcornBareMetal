@@ -47,7 +47,8 @@ typedef struct
 {
     unsigned flags;
     unsigned irq_live;      /* the AP5 or a bus is fitted: elk_exp_irq has work */
-    uint64_t irq_due;       /* tick from which irq_level is worked out again */
+    uint64_t irq_due;       /* tick from which irq_level is worked out again;
+                               the machine clock never runs backwards */
     uint8_t irq_level;      /* what the AP5 and the bus add, held until then */
     uint8_t tube_irq;       /* the Tube's host interrupt level as of tube_irq_gen */
     unsigned tube_irq_gen;
