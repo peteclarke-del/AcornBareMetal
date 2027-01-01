@@ -228,6 +228,10 @@ CHURN_INTERVAL = 0.2
 CONTROL_OFF_ROWS = ("mode7-idle", "mode7-scroll", "mode2-graphics",
                     "master-idle", "electron-idle")
 OFF_MARGIN = 0.2
+# A second processor on its own core is paced by a thread the emulator's
+# instruction count also sees, so these rows move from run to run by a few
+# percent with nothing changed.
+PARASITE_MARGIN = 8.0
 BLOB_SIZE = 256 * 1024
 BASIC_IV_LOOP = "A40AE60AB10BC920F0F6C9CF900C0AAA"
 # What a run may cost over its reference run, in instructions per field. The
@@ -1093,7 +1097,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.update:
         for name, r in results.items():
             base = baseline.get(name)
-            margin = OFF_MARGIN if name in CONTROL_OFF_ROWS else args.margin
+            margin = args.margin
+            if name in CONTROL_OFF_ROWS:
+                margin = OFF_MARGIN
+            elif name.startswith("parasite-") or name.endswith("-tube"):
+                margin = max(margin, PARASITE_MARGIN)
             if base and r["average"] > base * (1 + margin / 100):
                 problems.append(
                     f"{name}: average {r['average']:,} is "

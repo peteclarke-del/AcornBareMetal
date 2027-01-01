@@ -143,7 +143,9 @@ Electron, the 1 MHz bus synths and each second processor), prints the
 average, median and worst instructions per field with the busiest functions
 and an estimated time per field on a Pi 3B+ and a Pi 4 (from an assumed IPC,
 so only a guide), and fails when an average is more than 2% over
-`test/perf/baseline.json`. After a change that moves the cost on purpose,
+`test/perf/baseline.json` (0.2% for the rows with the control port off, 8% for
+the second-processor rows, whose own-core thread makes the count vary a few
+percent from run to run). After a change that moves the cost on purpose,
 refresh the baseline with `make qemu-perf PERF_UPDATE=1`.
 
 The renderer skips rows that did not change, so the picture options are
