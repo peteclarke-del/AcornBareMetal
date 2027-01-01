@@ -5803,6 +5803,7 @@ void bbc_live_run(const bbc_live_devices &dev)
     uint64_t worst_start = 0;
     int presented;
     int resynced;
+    unsigned fps_why = 0; /* why the counter's second has a late field */
     uint64_t vsync_over;
     int machine_ran;
     int fps_shown = 0;
@@ -6243,9 +6244,36 @@ void bbc_live_run(const bbc_live_devices &dev)
         if (s_menu_open || !s_config.show_fps) {
             bbc_fps_reset(&s_fps);
         } else {
-            int changed = bbc_fps_field(&s_fps, now, machine_ran, presented,
-                                        resynced || !presented ||
-                                            now - next > FIELD_LATE_US);
+            /* A field dropped at its sync was drawn but never shown. */
+            int dropped = vsync_pass && s_vsync && resynced;
+            int shown = presented && !dropped;
+            int late_start = now - next > FIELD_LATE_US;
+            int was_red = s_fps.red;
+            int changed = bbc_fps_field(&s_fps, now, machine_ran, shown,
+                                        resynced || !shown || late_start);
+
+            if (dropped) {
+                fps_why |= 1u;
+            } else if (resynced) {
+                fps_why |= 2u;
+            }
+            if (!presented) {
+                fps_why |= 4u;
+            }
+            if (late_start) {
+                fps_why |= 8u;
+            }
+            if (changed) {
+                if (s_fps.red && !was_red) {
+                    log_notice(BBC_NOTICE_TIMING,
+                               "live: counter red:%s%s%s%s",
+                               (fps_why & 1u) ? " field missed its sync" : "",
+                               (fps_why & 2u) ? " timing restarted" : "",
+                               (fps_why & 4u) ? " field not drawn" : "",
+                               (fps_why & 8u) ? " field started late" : "");
+                }
+                fps_why = 0;
+            }
             if (changed || s_fps.text2[0] == '\0') {
                 hud_clock();
             }
@@ -6254,8 +6282,10 @@ void bbc_live_run(const bbc_live_devices &dev)
         if (s_menu_open) {
             bbc_status_rate_reset(&s_rate);
         } else {
-            (void)bbc_status_rate_field(&s_rate, now, machine_ran, presented,
-                                        resynced || !presented ||
+            int shown = presented && !(vsync_pass && s_vsync && resynced);
+
+            (void)bbc_status_rate_field(&s_rate, now, machine_ran, shown,
+                                        resynced || !shown ||
                                             now - next > FIELD_LATE_US);
         }
         bbc_circle_cpu_update();
