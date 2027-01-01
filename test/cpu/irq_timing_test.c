@@ -20,7 +20,7 @@ static uint8_t ram[0x10000];
 typedef enum
 {
     PROG_NOP, PROG_CLI, PROG_SEI, PROG_PLP_CLEAR, PROG_PLP_SET,
-    PROG_BRANCH, PROG_BRANCH_PAGE
+    PROG_BRANCH, PROG_BRANCH_PAGE, PROG_LONG_CLI, PROG_LONG_PLP, PROG_LONG_RTI
 } prog_t;
 
 typedef struct
@@ -129,6 +129,12 @@ int main(void)
           -1, 14, "02FD 0302 0300" },
         { "taken branch over a page, too late", PROG_BRANCH_PAGE, 0x2FD, 0x20, 0xFF, 3, -1,
           -1, 14, "02FD 0302 0303 0300" },
+        { "cli after a long masked run", PROG_LONG_CLI, 0x200, 0x24, 0xFF, 0, -1, -1, 40,
+          "0200 0201 0202 0203 0204 0205 0206 0207 0300 0207 0300" },
+        { "plp to I=0 after a long masked run", PROG_LONG_PLP, 0x200, 0x24, 0xFE, 0, -1, -1,
+          40, "0200 0201 0202 0203 0204 0205 0206 0207 0300 0207 0300" },
+        { "rti to I=0 after a long masked run", PROG_LONG_RTI, 0x200, 0x24, 0xFC, 0, -1, -1,
+          40, "0200 0201 0202 0203 0204 0205 0210 0300 0210 0300" },
         { "nmi held is taken once", PROG_NOP, 0x200, 0x24, 0xFF, -1, 0, -1, 40,
           "0200 0201 0400 0201 0202 0203 0204 0205 0206 0207 0208 0209 "
           "020A 020B 020C 020D" },
@@ -164,6 +170,17 @@ int main(void)
             case PROG_BRANCH:
                 ram[0x200] = 0xD0;
                 ram[0x201] = 0x00;
+                break;
+            case PROG_LONG_CLI: ram[0x205] = 0x58; break;
+            case PROG_LONG_PLP:
+                ram[0x205] = 0x28;
+                ram[0x1FF] = 0x20;
+                break;
+            case PROG_LONG_RTI:
+                ram[0x205] = 0x40;
+                ram[0x1FD] = 0x20;
+                ram[0x1FE] = 0x10;
+                ram[0x1FF] = 0x02;
                 break;
             case PROG_NOP: break;
             }

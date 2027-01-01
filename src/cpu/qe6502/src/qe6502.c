@@ -519,13 +519,27 @@ static qe6502_tick_t read_pc_inc(qe6502_t* cpu)
     return tick;
 }
 
+/* A masked IRQ leaves the service path (see interrupt_resolver). Whatever
+ * clears I must put it back, and the sampling mark of the instruction that
+ * cleared it is dropped: it was taken with I still set. */
+static inline void irq_unmasked(qe6502_t* cpu)
+{
+    if (flag(cpu->P, flag_I) == 0u &&
+        flag(cpu->interrupts, qe6502_interrupt_irq_inv_pin) != 0u)
+    {
+        cpu->interrupts = flag_off(cpu->interrupts, qe6502_interrupt_sampling);
+        cpu->service_mode = 1;
+    }
+}
+
 /* shared_handler; role=interrupt_resolver; action=sample_interrupt_pins_and_dispatch_pending_interrupts */
 static qe6502_tick_t interrupt_resolver(qe6502_t* cpu, uint8_t bus)
 {
     /* IRQ held asserted while I masks it, as in a polling loop under SEI:
      * the pin checks and the sampling at the penultimate cycle find nothing
-     * to take, so the tick runs its handler and only drops the sampling mark,
-     * unless the handler touched the interrupt state. */
+     * to take, so the tick runs its handler, drops the sampling mark and
+     * leaves the service path until something clears I, unless the handler
+     * touched the interrupt state. */
     const uint8_t busy = (uint8_t)(qe6502_interrupt_sampling_off |
                                    qe6502_interrupt_nmi_inv_pin |
                                    qe6502_interrupt_nmi_inv_last_sampled_pin |
@@ -554,6 +568,10 @@ static qe6502_tick_t interrupt_resolver(qe6502_t* cpu, uint8_t bus)
     if (masked && flag(cpu->interrupts, busy) == 0u)
     {
         cpu->interrupts = flag_off(cpu->interrupts, qe6502_interrupt_sampling);
+        if (flag(cpu->P, flag_I) != 0u)
+        {
+            cpu->service_mode = 0;
+        }
         return tick;
     }
 
@@ -1276,6 +1294,7 @@ static inline qe6502_tick_t mc_r_zpy_c1_idx(qe6502_t* cpu, uint8_t bus)
 static inline qe6502_tick_t mc_rti_c3_pull_pcl(qe6502_t* cpu, uint8_t bus)
 {
     cpu->P = (uint8_t)((bus | flag_UN) & (uint8_t)(~flag_B));
+    irq_unmasked(cpu);
     return stack_read(cpu);
 }
 
@@ -1566,6 +1585,7 @@ static inline qe6502_tick_t op_ora_r_ready_none_pending_data_fetch(qe6502_t* cpu
 static inline qe6502_tick_t op_plp_stack_pull_ready_none_pending_data_fetch(qe6502_t* cpu, uint8_t bus)
 {
     cpu->P = (uint8_t)((bus | flag_UN) & (uint8_t)(~flag_B));
+    irq_unmasked(cpu);
     return fetch(cpu);
 }
 
@@ -2023,6 +2043,7 @@ static inline qe6502_tick_t op_cli_imp_ready_none_pending_none_dummy_prefetch(qe
 
     prefetch(cpu);
     cpu->P = (uint8_t)(cpu->P & (uint8_t)(~flag_I));
+    irq_unmasked(cpu);
     return read(cpu, cpu->PC);
 }
 
@@ -2977,6 +2998,7 @@ static void set_p_flag(qe6502_t *cpu, uint8_t mask, uint8_t value)
     {
         cpu->P = flag_off(cpu->P, mask);
     }
+    irq_unmasked(cpu);
 }
 
 qe6502_t qe6502_setup(uint32_t model)
@@ -3054,6 +3076,7 @@ uint8_t qe6502_get_p(const qe6502_t *cpu)
 void qe6502_set_p(qe6502_t *cpu, uint8_t value)
 {
     cpu->P = value;
+    irq_unmasked(cpu);
 }
 
 uint8_t qe6502_get_flag_c(const qe6502_t *cpu) { return get_p_flag(cpu, flag_C); }
