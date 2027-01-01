@@ -54,6 +54,29 @@ not reach a prompt on this board yet.
 
 Core 0 sleeps 92% of the time with the Model B idle.
 
+Second processors and 1 MHz bus devices, measured on 2027-01-01 with the
+same display stopgap and no display attached, so nothing was drawn. "Scrolling"
+is the BASIC loop described under
+[Second processors and 1 MHz bus devices](#second-processors-and-1-mhz-bus-devices).
+The parasite ran on core 1, which stayed over 90% idle, and no run had a
+resync or an underrun.
+
+| Machine | Fitted | Idle | Scrolling |
+| --- | --- | --- | --- |
+| Model B | nothing | 1.80 ms | 1.82 ms |
+| Model B | 65C02 3 MHz | 2.30 ms | 2.34 ms |
+| Model B | 65C02 8 MHz | 2.19 ms | 2.52 ms |
+| Model B | ARM2 8 MHz | 2.37 ms | |
+| Model B | Z80, waiting for a CP/M disc | 2.03 ms | |
+| Model B | Music 5000, BeebSID and 16 MB of JIM RAM | 1.80 ms | |
+| Model B | those three and the 65C02 3 MHz | | 2.34 ms |
+| Electron | Plus 1, Plus 3, AP5 | 1.15 ms | |
+| Electron | and the 65C02 3 MHz | 1.39 ms | 1.49 ms |
+| Electron | and Music 5000 and BeebSID | 1.72 ms | |
+| Master 128 | nothing | 1.74 ms | |
+| Master 128 | 65C102 | 2.20 ms | 2.32 ms |
+| Master 128 | 65C102, Music 5000 and BeebSID | 2.20 ms | |
+
 ## Host clock steps
 
 Fifteen minutes of a game (Boulder Dash) on the Model B at 4:3 with strong
