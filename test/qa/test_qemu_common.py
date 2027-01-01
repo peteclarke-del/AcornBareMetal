@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import sys
 import tempfile
@@ -21,10 +22,19 @@ class CardTests(unittest.TestCase):
             scratch = pathlib.Path(d)
             blob = scratch / "blob.bin"
             blob.write_bytes(b"x" * 100)
+            # A stand-in for the one ROM the card builder insists on, so the
+            # check runs without the private ROM set.
+            (scratch / "os.rom").write_bytes(bytes(16384))
+            index = scratch / "index.json"
+            index.write_text(json.dumps(
+                {"assets": {"modelb_mos_rom": {"path": "os.rom"}}}))
             card = scratch / "card.img"
             qemu_common.make_card(card, scratch, config="machine = modelb\n",
                                   config_name="config/acorn.ini",
-                                  files=((blob, "DATA/BLOB.BIN"),), quiet=True)
+                                  files=((blob, "DATA/BLOB.BIN"),),
+                                  args=("--asset-index", str(index),
+                                        "--asset-root", str(scratch)),
+                                  quiet=True)
             volume = fat_image.FatVolume(card)
             try:
                 self.assertIsNotNone(volume.find("config/acorn.ini"))
