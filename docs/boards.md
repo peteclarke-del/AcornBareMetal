@@ -285,6 +285,22 @@ Pi 3B+, forced onto core 0 beside the three bus devices, 13.8 to 14.8 ms idle
 and 15.6 ms scrolling. A parasite therefore takes core 1 whenever a board has
 one to spare.
 
+A BASIC program in the parasite that saves 8 KB to a DFS disc, clears it,
+loads it back and compares it, over and over, found no wrong byte in any run.
+The host holds each data access until the parasite has run to it, so the
+busiest field follows how fast core 1 runs the parasite:
+
+| Board | Machine and parasite | Busiest |
+| --- | --- | --- |
+| Pi 3B+ | Model B, 65C02 3 MHz | 12.3 |
+| Pi 3B+ | Master 128, 65C102 | 12.7 |
+| Pi 4B | Model B, 65C02 3 MHz | 7.6 |
+| Pi 4B | Master 128, 65C102 | 9.1 |
+| Pi 4B | Model B, 65C02 8 MHz | 17.4 |
+
+The 8 MHz row is past the 17 ms limit with no field late: a Pi 4B core runs
+the 65C02 model at little more than 8 MHz through a transfer.
+
 Not covered: the 6809 (no client ROM on the cards), the 80186, a second
 processor running a program that does not print, and the synths while they
 play.
