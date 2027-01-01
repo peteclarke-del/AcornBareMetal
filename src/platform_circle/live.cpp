@@ -6428,6 +6428,11 @@ void bbc_live_run(const bbc_live_devices &dev)
                 unsigned behind = __atomic_load_n(&s_tube_run->behind_events, __ATOMIC_RELAXED);
                 uint64_t us = now - stats_start;
 
+                /* A rebuilt machine's parasite counts from zero again. */
+                if (cycles < last_cycles || behind < last_behind) {
+                    last_cycles = 0;
+                    last_behind = 0;
+                }
                 log_notice(BBC_NOTICE_TIMING, "live: Tube on core 1, %u.%02u MHz, behind %u times",
                            (unsigned)((cycles - last_cycles) / (us != 0 ? us : 1u)),
                            (unsigned)((cycles - last_cycles) * 100u / (us != 0 ? us : 1u) % 100u),
