@@ -39,7 +39,7 @@ configuration value, defaulting to 10 MHz.
 | Memory | The 128 KB DRAM is one physical pool behind a memory controller. Shadow, HAZEL, ANDY and sideways RAM are views of it. | Mid-frame ACCCON effects depend on the shared pool. |
 | Sideways slots | All 16 slots take ROM or RAM, including 32 KB pairs. | View, ViewSheet and other support ROMs must run with unmodified MOS paging. |
 | Display rate | 50 Hz is a real 50.000 Hz HDMI mode, and its vertical sync paces the emulation. | A 50 fps timer on a 60 Hz display does not reproduce the machine, and a timer beside a display clock drifts and tears. |
-| Cores | Core 0: machine, video presenter and network task. Core 1: Tube parasite, when it does not fit beside the host. Core 2: 1 MHz bus synths. Core 3: hard disc, MMC card, card write queue and VNC encoding. Only core 0 changes machine state. | A single writer, with the spare cores taking work that would otherwise lengthen a field. |
+| Cores | Core 0: machine, video presenter and network task. Core 1: Tube parasite. Core 2: 1 MHz bus synths. Core 3: hard disc, MMC card, card write queue and VNC encoding. Only core 0 changes machine state. | A single writer, with the spare cores taking work that would otherwise lengthen a field. |
 | Tube and 1 MHz bus | PiTubeDirect-lineage coprocessors and Pi1MHz-lineage 1 MHz bus devices run on the same Pi as the machine, connected in memory. There is no external Tube or 1 MHz bus. | No GPIO bus timing; works on every supported Pi. |
 | GPIO header | Not used by the emulated buses. The firmware drives the pins of an optional fan and of a case's buttons, LED and power latch, checked against one pin table. | The buses never leave the Pi. |
 | Coprocessors | The 65C02 and 65C102 run on qe6502; the 80186, Z80, 6809 and ARM2 come from PiTubeDirect. | Existing cores that boot the target software. |
@@ -1174,9 +1174,10 @@ depends on the previous opcode fetch. This is what makes mid-frame tricks work.
 
 ### Core 1: Tube coprocessor
 
-When a parasite's cost does not fit beside the host (`bbc_addon.c`), core 1
-runs it. Any of the Tube processors can run there: the 6502 family, 80186, Z80,
-6809 and ARM2.
+Core 1 runs the parasite on every board with a spare core (`bbc_addon.c`):
+beside the host it lengthens core 0's field by 4 to 6 ms, on its own core by
+under 2 ms. Any of the Tube processors can run there: the 6502 family, 80186,
+Z80, 6809 and ARM2.
 
 The Tube ULA endpoint is shared between core 0 and core 1. Each direction uses
 single-producer/single-consumer FIFO state with acquire/release operations.
@@ -1190,10 +1191,18 @@ publishes its 2 MHz cycle count, and a worker on core 1 runs the parasite up to
 that time plus a lead of 16 host cycles, in slices of 32 parasite cycles. The
 publish and the worker's sleep flag are sequentially consistent, so a worker
 cannot sleep through a publish. Core 0 pays an atomic store and a load on a
-line the worker reads, every 16 cycles and on each Tube access. QEMU shows
-none of that cache traffic and it is not measured on a Pi, so the cost
-table charges core 0 nothing for an own-core parasite. A worker more than
-1 ms behind runs flat out and counts the event; the host never waits for it.
+line the worker reads, every 16 cycles and on each Tube access. A host access
+to a data register also waits until the worker has run the parasite to that
+cycle: transfers through register 3 are paced in host cycles with no
+handshake, and core 0 runs a field in a burst several times faster than the
+host's own clock, so without the wait a fast board overruns the register
+(the 65C102 client did not reach its prompt on a Pi 4B). Status reads do not
+wait. The wait ends if the worker is parked, and a worker that stops making
+progress costs one long wait and none after it. With a 65C02 at its prompt
+all of this is 0.7 ms a field on a Pi 4B and 1.9 ms on a Pi 3B+
+([boards.md](boards.md#second-processors-and-1-mhz-bus-devices)); QEMU shows
+none of it, and the cost table charges core 0 nothing for an own-core
+parasite. A worker more than 1 ms behind runs flat out and counts the event.
 When the published time stops (menu open) the worker sleeps until the next
 publish wakes it. The clock is exact in the long run; the phase against the
 host is not repeatable. Reset, ROM load, a write that clears the ULA's
@@ -1710,10 +1719,11 @@ Pi 3B).
 `src/frontend/bbc_addon.c` lists the second processors and 1 MHz
 bus devices with a cost per field and applies the same budget. The machine's
 base load (`bbc_cost_base_k`: 16300 for the BBC range, 9800 for the
-Electron) plus the display options in force sit on core 0. An add-on whose
-cost, with the margin, fits what is left runs there. Otherwise a parasite
-runs on core 1 and a synth on core 2, where the whole budget is free, if the
-platform can run them. A machine that cannot hold 50 Hz alone, a BBC model on
+Electron) plus the display options in force sit on core 0. A parasite runs
+on core 1, where the whole budget is free, whenever the platform can run it
+there and its cost fits a core; only without a spare core does it share
+core 0. A synth whose cost, with the margin, fits what is left on core 0 runs
+there, otherwise on core 2. A machine that cannot hold 50 Hz alone, a BBC model on
 a Zero 2 W, is given no add-ons. The menu lists only the add-ons that fit and
 names the rest in one line (`bbc_addon_left_out`).
 

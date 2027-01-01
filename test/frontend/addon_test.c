@@ -100,8 +100,8 @@ static void test_boards(void)
 {
     int core = -1;
 
-    /* A Pi 4 holds everything on core 0 but the 8 MHz 65C02, which takes
-     * its own core. */
+    /* With no spare core a Pi 4 holds everything on core 0 but the 8 MHz
+     * 65C02. */
     for (int i = 0; i < bbc_addon_count(); i++) {
         if (strcmp(bbc_addon_at(i)->id, "tube.65c02_8") == 0) {
             continue;
@@ -115,6 +115,17 @@ static void test_boards(void)
     CHECK(fit(BBC_HOST_PI4, BBC_MODEL_MASTER128, "tube.65c02_8", 1, &core) ==
           BBC_ADDON_FITS);
     CHECK(core == 1);
+    /* A parasite that would fit beside the host still takes the spare
+     * core; a synth that fits stays on core 0. */
+    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_MASTER128, "tube.65c02", 1, &core) ==
+          BBC_ADDON_FITS);
+    CHECK(core == 1);
+    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_B, "tube.z80", 1, &core) ==
+          BBC_ADDON_FITS);
+    CHECK(core == 1);
+    CHECK(fit(BBC_HOST_PI4, BBC_MODEL_MASTER128, "bus.music5000", 1, &core) ==
+          BBC_ADDON_FITS);
+    CHECK(core == 0);
     /* A Pi 3 has no room on core 0 for a parasite, so it needs its own. */
     CHECK(fit(BBC_HOST_PI3, BBC_MODEL_MASTER128, "tube.65c02", 0, &core) ==
           BBC_ADDON_NO_CORE);

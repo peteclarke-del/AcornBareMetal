@@ -127,6 +127,7 @@ bbc_addon_fit_t bbc_addon_fits(const bbc_host_t *host,
     int own = addon->kind == BBC_ADDON_TUBE   ? set->own_core
               : addon->kind == BBC_ADDON_PORT ? 0
                                               : set->render_core;
+    int spare;
 
     if (core != NULL)
     {
@@ -153,12 +154,18 @@ bbc_addon_fit_t bbc_addon_fits(const bbc_host_t *host,
     {
         return BBC_ADDON_NO_CORE;
     }
-    if (addon->cost_k == 0u || fits_core(host, load, addon->cost_k))
+    /* A second core holds only the add-on, so its whole budget is free. A
+     * parasite takes one whenever it can: beside the host it costs core 0
+     * several ms a field, on its own core under 2 ms. A synth stays on
+     * core 0 while it fits there. */
+    spare = own && fits_core(host, 0u, addon->cost_k);
+    if (addon->cost_k == 0u ||
+        (!(spare && addon->kind == BBC_ADDON_TUBE) &&
+         fits_core(host, load, addon->cost_k)))
     {
         return BBC_ADDON_FITS;
     }
-    /* A second core holds only the add-on, so its whole budget is free. */
-    if (own && fits_core(host, 0u, addon->cost_k))
+    if (spare)
     {
         if (core != NULL)
         {
