@@ -281,8 +281,13 @@ Not built, or not proven:
   CRT are not built.
 - QEMU's raspi3b has no Wi-Fi chip, so its kernel runs without the driver;
   every Pi kernel includes it.
-- The cost of second processors and 1 MHz bus devices on a Pi is estimated
-  from instruction counts in QEMU; it has not been measured on one.
+- The limits for second processors and 1 MHz bus devices come from
+  instruction counts in QEMU. The Pi 3B+ and Pi 4B have been measured with
+  them fitted ([docs/boards.md](docs/boards.md)); the limits do not use those
+  figures yet, so the 8 MHz 65C02 and the ARM2 are withheld on a Pi 3 that
+  could run them.
+- The 6809 second processor needs a 2 KB client ROM that `make_card.py` does
+  not supply; MAME's CMS 6809 ROM is a different board and is refused.
 - A WAV tape is read inside the machine tick, so a slow card read can cost a
   field while a recording plays.
 - Tapes save to UEF only, and the later second processors are not built (see

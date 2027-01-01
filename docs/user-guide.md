@@ -1208,8 +1208,9 @@ Limits:
 - GPIO video and 15 kHz RGB for a CRT. HDMI is the only video output.
 - Wi-Fi works only in a kernel built with Circle's driver. Release kernels
   leave it out and use Ethernet; see [docs/network.md](network.md).
-- The load that second processors and 1 MHz bus devices put on a Pi is
-  estimated from instruction counts in QEMU. It has not been measured on a Pi.
+- The limits for second processors and 1 MHz bus devices are estimated from
+  instruction counts in QEMU. [boards.md](boards.md) has the field times
+  measured with them fitted on a Pi 3B+ and a Pi 4B.
 - A WAV tape is read inside the machine tick, so a slow card read can cost a
   field while a recording plays.
 - Saving tapes to CSW or WAV, and the 32016, 65816, PDP-11, OPC, F100 and

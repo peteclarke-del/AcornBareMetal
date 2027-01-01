@@ -221,9 +221,52 @@ Plus 3, inside the aim of under 12 ms. The AP5's VIA and the 1 MHz bus are run
 on every tick whatever the ULA's line says, so they keep time through a
 transfer.
 
+## Second processors and 1 MHz bus devices
+
+Measured on 2027-01-01 at 720p and 4:3 with each board's saved display options
+(Pi 3B+: strong scanlines; Pi 4B: light scanlines and the status bar). The
+busiest field in ms, idle at the prompt and with a BASIC loop printing text as
+fast as the screen scrolls (`REPEAT:PRINT"HELLO WORLD ";:UNTIL FALSE`, which
+runs in the parasite and sends every character through the Tube). In steady
+running no window had a late field, a resync or an underrun. The parasite is
+on core 1 and the synths on core 2.
+
+| Machine | Fitted | Pi 3B+ idle | Pi 3B+ scrolling | Pi 4B idle | Pi 4B scrolling |
+| --- | --- | --- | --- | --- | --- |
+| Model B | nothing | 8.9 | 10.8 | 4.7 | 7.1 |
+| Model B | 65C02 3 MHz | 10.6 to 11.1 | 12.2 | 5.4 | 8.2 |
+| Model B | Z80, waiting for a CP/M disc | 9.0 | | 5.4 | |
+| Model B | ARM2 8 MHz | 10.1 (forced) | | 5.7 | |
+| Model B | 65C02 8 MHz | | 14.6 (forced) | 5.5 | 8.0 |
+| Model B | Music 5000, BeebSID and 16 MB of JIM RAM | 8.9 | | 4.8 | |
+| Model B | those three and the 65C02 3 MHz | | | | 8.0 |
+| Electron | Plus 1, Plus 3, AP5 | 7.9 | | 5.1 | |
+| Electron | and the 65C02 3 MHz | 8.6 | 9.2 | 5.5 | 6.6 |
+| Electron | and Music 5000 and BeebSID | 9.7 | | 5.9 to 7.0 | |
+| Master 128 | nothing | 8.8 | | 4.6 to 5.6 | |
+| Master 128 | 65C102 | 10.2 | 12.0 | 5.6 | 9.1 |
+| Master 128 | 65C102, Music 5000 and BeebSID | 10.4 | | 5.6 | |
+
+"Forced" rows were run with `host = pi4` set on the Pi 3B+, which lifts the
+limit: the 8 MHz 65C02 and the ARM2 are not offered there, though both held
+50 Hz in these runs with core 1 half idle. The limits come from instruction
+counts in QEMU and have not been redrawn from these figures.
+
+The Pi 4B's 8 MHz 65C02 rows were taken before a host data access waited for
+the parasite, so they may read up to 0.5 ms low.
+
+A parasite that shares core 0 costs far more. Measured on the Pi 4B with the
+65C02 3 MHz on core 0: 9.1 to 10.2 ms idle and 11.5 to 12.2 ms scrolling on
+the Model B, 12.3 to 12.6 ms scrolling with the Master's 65C102. On the
+Pi 3B+, forced onto core 0 beside the three bus devices, 13.8 to 14.8 ms idle
+and 15.6 ms scrolling. A parasite therefore takes core 1 whenever a board has
+one to spare.
+
+Not covered: the 6809 (no client ROM on the cards), the 80186, a second
+processor running a program that does not print, and the synths while they
+play.
+
 ## Not yet measured
 
-- Second processors and 1 MHz bus devices on any board: their costs are
-  estimated from instruction counts in QEMU.
 - 1080p output.
 - The Pi 400, Pi 5, Pi 3A+ and Zero 2 W, and the Pi 500 beyond the cases above.
