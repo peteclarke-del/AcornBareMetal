@@ -155,6 +155,102 @@ static void test_register_reset(void)
     tube_destroy(t);
 }
 
+/* A parasite that takes a byte from register 3 no sooner than 40 cycles
+ * after the last, as an NMI handler would. */
+typedef struct
+{
+    tube_cpu_t base;
+    tube_ula_t *ula;
+    unsigned since;
+    unsigned count;
+    uint8_t got[256];
+} sink_t;
+
+static void s_reset(tube_cpu_t *c) { (void)c; }
+
+static uint32_t s_run(tube_cpu_t *c, uint32_t budget)
+{
+    sink_t *k = (sink_t *)c;
+
+    k->since += budget;
+    if (k->since >= 40u && (tube_ula_para_read(k->ula, 4) & 0x80)) {
+        uint8_t value = tube_ula_para_read(k->ula, 5);
+
+        if (k->count < sizeof k->got)
+            k->got[k->count] = value;
+        __atomic_store_n(&k->count, k->count + 1u, __ATOMIC_RELEASE);
+        k->since = 0;
+    }
+    return budget;
+}
+
+static const tube_cpu_ops_t sink_ops = { s_reset, s_run, e_load, e_peek, e_poke, e_destroy };
+
+static tube_cpu_t *s_create(tube_ula_t *u, const tube_cpu_cfg_t *cfg)
+{
+    sink_t *k = (sink_t *)calloc(1, sizeof *k);
+
+    (void)cfg;
+    k->base.ops = &sink_ops;
+    k->base.clock_hz = 4000000u;
+    k->ula = u;
+    return &k->base;
+}
+
+static const tube_cpu_def_t sink_def = { "sink", "sink", TUBE_HOST_ALL, 4000000u, 4000000u, 64, 0, s_create };
+
+/* A transfer through register 3 is paced in host cycles with no handshake.
+ * The host here sends as fast as the PC runs, far ahead of the worker: each
+ * write must still find the parasite run up to it. */
+static void test_unpaced_transfer(void)
+{
+    tube_t *t = tube_create(&sink_def, NULL, TUBE_RUN_OWN);
+    sink_t *k = (sink_t *)t->cpu;
+    pthread_t th;
+    uint64_t now = 0;
+
+    tube_own_attach(t, on_wake, NULL);
+    __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
+    pthread_create(&th, NULL, worker, t);
+    for (unsigned i = 0; i < 200; i++) {
+        now += 48;
+        tube_host_write(t, 5, (uint8_t)(i * 7u), now);
+    }
+    for (unsigned i = 0; i < 5000 && __atomic_load_n(&k->count, __ATOMIC_ACQUIRE) < 200u; i++) {
+        now += 48;
+        tube_run_to(t, now);
+        nanosleep(&(struct timespec){ 0, 100000 }, NULL);
+    }
+    __atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
+    pthread_join(th, NULL);
+    CHECK(k->count == 200u);
+    for (unsigned i = 0; i < 200 && i < k->count; i++) {
+        if (k->got[i] != (uint8_t)(i * 7u)) {
+            CHECK(k->got[i] == (uint8_t)(i * 7u));
+            break;
+        }
+    }
+    CHECK(t->sync_misses == 0u);
+    tube_own_detach(t);
+    tube_destroy(t);
+}
+
+/* A worker that has stopped calling in does not hold the host. */
+static void test_stalled_worker(void)
+{
+    tube_t *t = tube_create(&echo_def, NULL, TUBE_RUN_OWN);
+
+    tube_own_attach(t, on_wake, NULL);
+    tube_host_write(t, 1, 0x55, 400);
+    CHECK(t->sync_misses == 1u);
+    /* Later accesses go straight through until it moves again. */
+    tube_host_write(t, 3, 0x56, 440);
+    (void)tube_host_read(t, 5, 480, 1);
+    CHECK(t->sync_misses == 1u);
+    tube_own_detach(t);
+    tube_destroy(t);
+}
+
 static void test_without_worker(void)
 {
     tube_t *t = tube_create(&echo_def, NULL, TUBE_RUN_OWN);
@@ -171,6 +267,8 @@ int main(void)
 {
     test_handshakes();
     test_register_reset();
+    test_unpaced_transfer();
+    test_stalled_worker();
     test_without_worker();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);

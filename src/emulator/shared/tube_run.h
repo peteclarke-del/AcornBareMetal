@@ -14,9 +14,11 @@
  * Own mode runs the parasite from a worker on another core. The machine only
  * publishes its cycle count (tube_run_to does that in this mode); the worker
  * calls tube_worker_step, which runs the parasite up to the published time
- * plus a short lead, so a handshake costs microseconds and not a field. The
- * run is exact in the long run and its phase against the host is not
- * repeatable. */
+ * plus a short lead, so a handshake costs microseconds and not a field. A
+ * host access to a data register waits for the worker to reach it: transfers
+ * through register 3 are timed in host cycles with no handshake, and a host
+ * that runs a field in a burst would outrun the parasite. The run is exact
+ * in the long run and its phase against the host is not repeatable. */
 
 #define TUBE_HOST_HZ 2000000u
 
@@ -45,9 +47,13 @@ typedef struct
     uint64_t own_frac;
     uint64_t own_target;       /* parasite cycles allowed by the host's time */
     uint64_t own_cycles;       /* parasite cycles run */
+    uint64_t own_done;         /* host cycles the parasite has been run through */
     unsigned idle_spins;
     int was_behind;
     unsigned behind_events;    /* times the worker fell over 1 ms behind */
+    unsigned sync_misses;      /* data accesses that gave up waiting */
+    int sync_stalled;          /* the worker made no progress through a wait */
+    uint64_t sync_seen;        /* own_cycles at that wait */
 } tube_t;
 
 enum { TUBE_WORKER_RUN = 0, TUBE_WORKER_PARK_REQ = 1, TUBE_WORKER_PARKED = 2 };

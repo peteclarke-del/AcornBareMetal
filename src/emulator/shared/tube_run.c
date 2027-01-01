@@ -29,6 +29,8 @@ tube_t *tube_create(const tube_cpu_def_t *def, const tube_cpu_cfg_t *cfg, int mo
 /* The worker may run this many host cycles ahead of the published time. */
 #define LEAD_HOST_CYCLES 16u
 #define IDLE_SPINS 4000u
+/* Checks with no progress by the worker before a host access stops waiting. */
+#define SYNC_SPINS 20000000u
 
 static int own(const tube_t *t)
 {
@@ -92,6 +94,45 @@ static void publish(tube_t *t, uint64_t now)
     }
 }
 
+/* Hold a host access to a data register until the worker has run the
+ * parasite to it. A parked worker is not waited for. One that stops making
+ * progress costs a single long wait, and no more until it moves again. */
+static void own_wait(tube_t *t, uint64_t now)
+{
+    uint64_t seen;
+    unsigned spins = 0;
+
+    if (!own(t))
+        return;
+    seen = __atomic_load_n(&t->own_cycles, __ATOMIC_RELAXED);
+    if (t->sync_stalled) {
+        if (seen == t->sync_seen)
+            return;
+        t->sync_stalled = 0;
+    }
+    while (__atomic_load_n(&t->own_done, __ATOMIC_ACQUIRE) < now &&
+           __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TUBE_WORKER_RUN) {
+        uint64_t cycles = __atomic_load_n(&t->own_cycles, __ATOMIC_RELAXED);
+
+        if (cycles != seen) {
+            seen = cycles;
+            spins = 0;
+        } else if (++spins >= SYNC_SPINS) {
+            t->sync_stalled = 1;
+            t->sync_seen = seen;
+            t->sync_misses++;
+            return;
+        }
+    }
+}
+
+/* The parasite has run all the host's time allows: say how far that is. */
+static void own_mark(tube_t *t)
+{
+    if (t->own_cycles >= t->own_target)
+        __atomic_store_n(&t->own_done, t->own_host, __ATOMIC_RELEASE);
+}
+
 int tube_worker_step(tube_t *t)
 {
     uint64_t now;
@@ -128,6 +169,7 @@ int tube_worker_step(tube_t *t)
         t->idle_spins = 0;
     }
     allowed = t->own_target + (uint64_t)LEAD_HOST_CYCLES * t->cpu->clock_hz / TUBE_HOST_HZ;
+    own_mark(t);
     if (t->own_cycles >= allowed) {
         if (++t->idle_spins < IDLE_SPINS)
             return 1;
@@ -155,6 +197,7 @@ int tube_worker_step(tube_t *t)
         __atomic_store_n(&t->own_cycles, t->own_cycles + ran, __ATOMIC_RELAXED);
         done += ran;
     }
+    own_mark(t);
     return 1;
 }
 
@@ -222,6 +265,8 @@ void tube_run_to(tube_t *t, uint64_t now)
 uint8_t tube_host_read(tube_t *t, unsigned reg, uint64_t now, int effects)
 {
     tube_run_to(t, now);
+    if ((reg & 1u) != 0u && effects != 0)
+        own_wait(t, now);
     return tube_ula_host_read(&t->ula, reg, effects);
 }
 
@@ -235,6 +280,8 @@ void tube_host_write(tube_t *t, unsigned reg, uint8_t value, uint64_t now)
         tube_unpark(t);
         return;
     }
+    if ((reg & 1u) != 0u)
+        own_wait(t, now);
     tube_ula_host_write(&t->ula, reg, value);
 }
 
