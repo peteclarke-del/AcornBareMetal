@@ -6,6 +6,7 @@
 #include "elk_machine.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -320,6 +321,73 @@ static void test_tube_ap5(void)
     acorn_machine_destroy(m);
 }
 
+/* A second processor and a bus device that count their resets. */
+static unsigned cpu_resets;
+static unsigned dev_resets[2];
+
+static void c_reset(tube_cpu_t *c) { (void)c; cpu_resets++; }
+static uint32_t c_run(tube_cpu_t *c, uint32_t budget) { (void)c; return budget; }
+static int c_load(tube_cpu_t *c, const uint8_t *d, size_t n) { (void)c; (void)d; (void)n; return 0; }
+static uint8_t c_peek(const tube_cpu_t *c, uint32_t a) { (void)c; (void)a; return 0; }
+static void c_poke(tube_cpu_t *c, uint32_t a, uint8_t v) { (void)c; (void)a; (void)v; }
+static void c_destroy(tube_cpu_t *c) { free(c); }
+
+static const tube_cpu_ops_t count_ops = { c_reset, c_run, c_load, c_peek, c_poke, c_destroy };
+
+static tube_cpu_t *c_create(tube_ula_t *u, const tube_cpu_cfg_t *cfg)
+{
+    tube_cpu_t *c = (tube_cpu_t *)calloc(1, sizeof *c);
+
+    (void)u;
+    (void)cfg;
+    c->ops = &count_ops;
+    c->clock_hz = 3000000u;
+    return c;
+}
+
+static const tube_cpu_def_t count_def = { "count", "count", TUBE_HOST_ALL, 3000000u, 3000000u, 64, 0, c_create };
+
+static void d_reset(void *ctx, int cold)
+{
+    (void)ctx;
+    dev_resets[cold != 0]++;
+}
+
+/* The reset line runs to the Tube and the 1 MHz bus: BREAK restarts the
+ * second processor and clears the Tube registers, and tells each bus device
+ * it was a warm reset. */
+static void test_break_expansions(acorn_kind_t kind, bbc_model_t model)
+{
+    acorn_machine_t *m = make_io_machine(kind, model);
+    tube_t *t = tube_create(&count_def, NULL, TUBE_RUN_SAME);
+    bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+    bus1m_device_t d = {0};
+
+    d.id = "count";
+    d.fred_lo = d.fred_hi = 0xFC50u;
+    d.reset = d_reset;
+    CHECK(bus1m_add(bus, &d) == 0);
+    CHECK(acorn_machine_set_bus(m, bus) == 0);
+    acorn_machine_set_tube(m, t, 0);
+    acorn_machine_run_field(m);
+
+    tube_ula_host_write(&t->ula, 0, 0x80 | 0x1f);
+    tube_ula_host_write(&t->ula, 1, 0x55);
+    CHECK((tube_ula_host_read(&t->ula, 0, 0) & 0x1f) == 0x1f);
+    cpu_resets = dev_resets[0] = dev_resets[1] = 0;
+    acorn_machine_reset(m, BBC_MACHINE_RESET_BREAK);
+    CHECK(cpu_resets == 1);
+    CHECK(dev_resets[0] == 1 && dev_resets[1] == 0);
+    CHECK((tube_ula_host_read(&t->ula, 0, 0) & 0x3f) == 0);
+    CHECK((tube_ula_para_read(&t->ula, 0) & 0x80) == 0);
+    acorn_machine_run_field(m);
+
+    acorn_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    CHECK(cpu_resets == 2);
+    CHECK(dev_resets[0] == 1 && dev_resets[1] == 1);
+    acorn_machine_destroy(m);
+}
+
 static void tone(void *ctx, int32_t *lr, unsigned frames)
 {
     (void)ctx;
@@ -622,6 +690,10 @@ int main(void)
     test_tube_fit(BBC_MODEL_BPLUS);
     test_tube_fit(BBC_MODEL_MASTER128);
     test_tube_ap5();
+    test_break_expansions(ACORN_BBC, BBC_MODEL_B);
+    test_break_expansions(ACORN_BBC, BBC_MODEL_BPLUS);
+    test_break_expansions(ACORN_BBC, BBC_MODEL_MASTER128);
+    test_break_expansions(ACORN_ELECTRON, BBC_MODEL_B);
     test_overclock();
     test_overclock_electron();
     test_mastersd();

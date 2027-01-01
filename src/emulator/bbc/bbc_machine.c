@@ -1968,6 +1968,16 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         machine->acia_status_read = 0;
         machine->romsel = (uint8_t)(machine->language_slot & 0x0F);
         machine->acccon = 0;
+        /* The reset line runs to the 1 MHz bus and the Tube: the host ROM
+           waits for the second processor's banner after every BREAK. */
+        if (machine->bus != NULL)
+        {
+            bus1m_reset(machine->bus, 0);
+        }
+        if (machine->tube != NULL)
+        {
+            tube_reset(machine->tube);
+        }
     }
     i8271_reset(&machine->fdc);
     bbc_drive_control_write(machine, 0);
