@@ -119,6 +119,9 @@ Known gaps:
 - The Master 512's DOS Plus does not boot.
 - A second BREAK during the first seconds of a disc autoboot loses the
   autoboot.
+- A save to a write-protected Electron ADFS disc that has already met an
+  error reports "Disc error 50", not "Disc protected". Whether a real Plus 3
+  does the same is not confirmed.
 - Scenarios that need a ROM or image the host does not have are not run; the
   runner lists them.
 
