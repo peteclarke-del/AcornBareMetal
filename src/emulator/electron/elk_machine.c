@@ -626,8 +626,10 @@ mem_write(elk_machine_t *m, uint16_t a, uint8_t v)
 
 static inline __attribute__((always_inline)) void update_irq(elk_machine_t *m)
 {
-    int level = elk_ula_irq(&m->ula) != 0 ||
-                elk_exp_irq(&m->exp, m->cycles) != 0;
+    /* The expansions are run to this tick whatever the ULA's line says, so
+     * their timers and the bus devices keep time while its interrupt waits. */
+    int exp = elk_exp_irq(&m->exp, m->cycles);
+    int level = elk_ula_irq(&m->ula) != 0 || exp != 0;
 
     acorn_cpu_irq_level(&m->cpu, &m->last_irq, level);
     acorn_cpu_nmi_level(&m->cpu, &m->last_nmi,

@@ -1,4 +1,5 @@
 #include "elk_machine.h"
+#include "bus1m.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -285,6 +286,61 @@ static void test_plus1(void)
     elk_machine_destroy(m);
 }
 
+/* A bus device that notes the longest stretch it was not run for. */
+typedef struct
+{
+    uint64_t last;
+    uint64_t gap;
+    unsigned runs;
+} run_watch_t;
+
+static void watch_run(void *ctx, uint64_t now)
+{
+    run_watch_t *w = ctx;
+
+    if (w->runs++ != 0u && now - w->last > w->gap)
+    {
+        w->gap = now - w->last;
+    }
+    w->last = now;
+}
+
+static void test_bus_runs_under_ula_irq(void)
+{
+    /* Enable the ULA's display-end and clock interrupts and spin with them
+     * masked, as a filing system does through a transfer: the line stays
+     * asserted from the first of them on. */
+    static const uint8_t code[] = {
+        0x78,                   /* SEI */
+        0xA9, 0x0C, 0x8D, 0x00, 0xFE,
+        0x4C, 0x06, 0xC0};      /* JMP self */
+    run_watch_t watch = {0, 0, 0};
+    bus1m_device_t dev;
+    elk_machine_t *m = elk_machine_create();
+    bus1m_t *bus = bus1m_create(BUS1M_WIDE);
+
+    memset(os, 0xEA, sizeof os);
+    memcpy(os, code, sizeof code);
+    os[0x3FFC] = 0x00;
+    os[0x3FFD] = 0xC0;
+    CHECK(elk_machine_load_system_rom(m, os, sizeof os) == 0);
+    memset(&dev, 0, sizeof dev);
+    dev.id = "watch";
+    dev.fred_lo = 0xFC10u;
+    dev.fred_hi = 0xFC10u;
+    dev.run = watch_run;
+    dev.ctx = &watch;
+    CHECK(bus != NULL && bus1m_add(bus, &dev) >= 0);
+    elk_machine_set_expansions(m, ELK_EXP_AP5);
+    elk_machine_set_bus(m, bus);
+    elk_machine_reset(m, BBC_MACHINE_RESET_COLD);
+    elk_machine_run_cycles(m, 3u * 40000u);
+    /* Run every tick or two throughout, not held off while the line is up. */
+    CHECK(watch.runs > 100000u);
+    CHECK(watch.gap <= 4u);
+    elk_machine_destroy(m);
+}
+
 static void test_ap5(void)
 {
     /* Write DDRB and ORB, read ORB back, then arm a timer that interrupts. */
@@ -440,6 +496,7 @@ int main(void)
     test_plus1();
     test_firstbyte();
     test_ap5();
+    test_bus_runs_under_ula_irq();
     test_turbo_boards();
     if (failures != 0)
     {
