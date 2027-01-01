@@ -431,6 +431,14 @@ SCENARIOS = [
              "the BASIC prompt", machine="master128", warm=150, moving=False,
              settings=HOST_PI4 + "[master128]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
              assets=TUBE_ASSETS),
+    Scenario("bbc-6502-tube", "Model B with a 6502 second processor at the "
+             "BASIC prompt", warm=150, moving=False,
+             settings=HOST_PI4 + "[modelb]\ntube = 65c02\ntube_rom = TUBE.ROM\n",
+             assets=TUBE_ASSETS),
+    Scenario("electron-plus1-ap5-plus3", "Electron with the Plus 1, AP5 and "
+             "Plus 3 at the BASIC prompt", machine="electron", warm=150,
+             moving=False,
+             settings="[electron]\nplus1 = on\nplus3 = on\nap5 = on\n"),
     Scenario("parasite-z80", "Master 128 with a Z80 second processor at "
              "the client's prompt", machine="master128", warm=150, moving=False,
              settings=HOST_PI4 + "[master128]\ntube = z80\ntube_rom = TUBE.ROM\n",
