@@ -132,6 +132,7 @@ SDCARD_SCRATCH ?= $(BUILD_DIR)/sdcard-scratch
 VIA_TEST_BIN := $(BUILD_DIR)/via-test
 BBC_CHIP_TEST_BIN := $(BUILD_DIR)/bbc-chip-test
 VIA6522_TEST_BIN := $(BUILD_DIR)/via6522-test
+VIADIFF_TEST_BIN := $(BUILD_DIR)/via-diff-test
 ADC_TEST_BIN := $(BUILD_DIR)/adc-test
 AMX_TEST_BIN := $(BUILD_DIR)/amx-test
 TUBE_ULA_TEST_BIN := $(BUILD_DIR)/tube-ula-test
@@ -220,7 +221,7 @@ MACHINE_SOURCES := \
 	src/emulator/electron/elk_machine.c src/emulator/electron/elk_exp.c src/emulator/electron/elk_sd.c src/emulator/shared/sd_spi.c src/emulator/electron/elk_ap5.c src/emulator/electron/elk_tape.c src/emulator/electron/elk_ula.c src/emulator/electron/elk_timing.c src/emulator/shared/acorn_text.c src/emulator/electron/elk_keys.c \
 	src/cpu/qe6502/src/qe6502.c src/harness/format.c
 
-.PHONY: carrier warn asan fuzz hudclk speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale display layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx pointer
+.PHONY: carrier warn asan fuzz hudclk speed cpu-tests cpu-full all host phase0 tsan scenarios smoke unit video picgolden piccache keymap keysym keychord keyhold canvas fps present scale display layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan romindex dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sound via viatrace keyq acornboot via6522 viadiff adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn acstatus ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo fixtures test-qa coverage pi-phase0 pi-kernels release-kernels card qemu-phase0 qemu-scenarios qemu-live qemu-menu qemu-vnc qemu-net qemu-ctl qemu-firstrun qemu-pi4 vscode-deps test-vscode clean amx pointer
 
 all: host
 
@@ -243,7 +244,7 @@ $(SMOKE_BIN): $(SMOKE_SOURCES) Makefile
 smoke: $(SMOKE_BIN) fixtures
 	$(SMOKE_BIN) build/fixtures
 
-UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps pace track hudclk speed present scale display layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx pointer carrier
+UNIT_TESTS := video picgolden piccache keymap keysym keychord keyhold canvas fps pace track hudclk speed present scale display layout logpane chatter crashrec logq hostboard cost guard status statusbar addon notice problems netwatch sntp clock cardqueue idle statsline eco thermal fan pins case owl kbdlay pckbd joy config wifi board compat romscan dis6502 basictok ctl ctlpath debugtab debug menu des rfb fdc sdcard sound via viatrace keyq acornboot via6522 viadiff adc tubeula tube65c02 tubez80 tube6809 tube80186 tubearm2 bus1m busjim busmusic5000 busbeebsid busscsi tuberun tubeown acorn ram elkula bbctiming bbccrtc bbcrtc bbcchip bbcvidlog bbcstretch cpubus cpu6809 irqtiming elktiming acorntext elkkeys elktape inflate tapesrc tapewrite tapepcm tapewav elkap5 elksd sdspi elkmachine elkvideo acstatus disctrack dischfe discfsd amx pointer carrier
 unit: $(UNIT_TESTS) cpu-tests
 
 video: $(VIDEO_TEST_BIN)
@@ -916,6 +917,13 @@ via6522: $(VIA6522_TEST_BIN)
 $(VIA6522_TEST_BIN): test/emulator/shared/via6522_test.c src/emulator/shared/via6522.c src/emulator/shared/via6522.h Makefile
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via6522_test.c src/emulator/shared/via6522.c -o $@ $(LDFLAGS)
+
+viadiff: $(VIADIFF_TEST_BIN)
+	$(VIADIFF_TEST_BIN)
+
+$(VIADIFF_TEST_BIN): test/emulator/shared/via_diff_test.c src/emulator/shared/via6522.c src/emulator/shared/via6522.h Makefile
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) test/emulator/shared/via_diff_test.c src/emulator/shared/via6522.c -o $@ $(LDFLAGS)
 
 adc: $(ADC_TEST_BIN)
 	$(ADC_TEST_BIN)
