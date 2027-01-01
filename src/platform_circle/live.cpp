@@ -2184,8 +2184,9 @@ static int scan_drawn_now(void)
     if (s_scan_in.src_w == 0u) {
         return 1;
     }
-    bbc_scale_plan(s_picture, s_scan_in.src_w, s_scan_in.src_h, s_scan_in.repeat,
-                   s_scan_in.out_w, s_scan_in.out_h, MAX_LINE_PIXELS, &plan);
+    bbc_scale_plan_scan(s_picture, s_scan_in.src_w, s_scan_in.src_h,
+                        s_scan_in.repeat, s_scan_in.out_w, s_scan_in.out_h,
+                        MAX_LINE_PIXELS, &plan);
     return bbc_scale_scan_drawn(&plan, s_scan_in.src_h);
 }
 static bbc_statusbar_mode_t s_bar = BBC_STATUSBAR_OFF;
@@ -4798,9 +4799,10 @@ public:
         if (depth != m_depth) {
             set_colours(depth);
         }
-        bbc_scale_plan(picture, frame->width, frame->height,
-                       frame->line_repeat, width, height, MAX_LINE_PIXELS,
-                       &plan);
+        (scanlines != BBC_SCANLINES_OFF ? bbc_scale_plan_scan
+                                        : bbc_scale_plan)(
+            picture, frame->width, frame->height, frame->line_repeat, width,
+            height, MAX_LINE_PIXELS, &plan);
         s_scan_in.src_w = frame->width;
         s_scan_in.src_h = frame->height;
         s_scan_in.repeat = frame->line_repeat;

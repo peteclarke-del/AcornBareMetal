@@ -975,10 +975,11 @@ added to the name; the real card's battery is unconfirmed.
   scale of 2 or more. MODE 7 is drawn with two rows for each of its 250
   scanlines and the second is the dark one, so it has scanlines at 720p too.
   At one row per scanline they do nothing, and `machine info` says `scanlines_size none`.
-  In 4:3 and whole-number pictures every scanline has the same rows. Stretch spreads the
-  rows unevenly, so the dark rows are chosen from the scanline each shows: the last half of
-  its rows, rounded down (one dark row a line at 720p, two at 1080p). Stretch needs
-  two output rows to each scanline, which a 256-line picture has from 512 rows up. The
+  Every scanline has the same bright and dark rows, so with scanlines on a stretched
+  picture keeps the screen width but takes the whole-number height (512 of 720 rows at
+  720p, centred, black above and below): a fractional height cannot give every line the
+  same rows. Where the screen is too short for two rows to each scanline the stretch
+  stays as it is and no scanlines are drawn. The
   remote display is not affected.
 - Speed: `overclock = 2x`, `4x`, `8x` or `max` in a machine's section of
   `config/acorn.ini` runs its 6502 that many times faster while video,

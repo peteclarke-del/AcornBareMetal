@@ -1591,12 +1591,14 @@ not affected: its canvas is a fixed 640x532 and the viewer does the scaling.
 `strong`, default off) applies at once on HDMI only. A source line is shown
 in `lines` output rows (its line repeat times the scale); the lower half of
 those rows is dark, so the bright part stays centred on the line, and a
-doubled-line picture at scale 1 alternates bright and dark rows. A stretched
-picture shows a scanline in `floor(out_h / scan_h)` or one more rows; the
-last `k / 2` of the `k` rows that scanline owns are dark, so every line has
-the same count give or take the rounding. Below two rows a scanline,
-`bbc_scale_scan_drawn()` says no and nothing is dark; `machine info` reports
-it as `scanlines_size none`.
+doubled-line picture at scale 1 alternates bright and dark rows. Every
+scanline has the same bright and dark rows, so the layout needs whole rows to
+a scanline: `bbc_scale_plan_scan()` lays a stretched picture out with the
+whole-number height (the width still fills the screen, the rows above and
+below stay black; 512 of 720 rows at 720p) when that fits and gives two or
+more rows a scanline. Otherwise the stretch is left as it is and
+`bbc_scale_scan_drawn()` says no, nothing is dark, and `machine info` reports
+`scanlines_size none`.
 `bbc_scale_row_dark()` decides per output row and `bbc_scale_dim16/32()`
 build one dimmed copy of the line per source line, with shifts and masks:
 light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. With scanlines off

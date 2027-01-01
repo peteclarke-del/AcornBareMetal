@@ -50,18 +50,28 @@ void bbc_scale_xmap(uint16_t *map, unsigned out_w, unsigned src_w);
 unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
                           unsigned src_h);
 
-/* Whether scanlines can be drawn evenly at this size: every source scanline
- * covers at least two output rows. When not, no row is dark. */
+/* As bbc_scale_plan, for a picture that is to carry scanlines. A stretched
+ * picture takes the whole-number height of the whole plan (its width still
+ * fills the screen) when that gives every source scanline at least two output
+ * rows, so each scanline has the same bright and dark rows; the rows above and
+ * below stay black. Where it cannot, the stretch is unchanged and scanlines
+ * are not drawn. Other pictures are as bbc_scale_plan lays them out. */
+void bbc_scale_plan_scan(bbc_picture_t mode, unsigned src_w, unsigned src_h,
+                         unsigned line_repeat, unsigned dst_w, unsigned dst_h,
+                         unsigned max_w, bbc_scale_plan_t *plan);
+
+/* Whether scanlines can be drawn at this plan: whole rows to a source line
+ * (not a plain stretch), at least two to every source scanline. When not, no
+ * row is dark. */
 int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
 
 /* Whether output row y (counted from the top of the picture) is one of the
  * dark rows between scanlines. Each source scanline (a frame taller than one
- * field, MODE 7, holds two rows for each) owns the output rows it shows, and
- * the last half of them, rounded down, are dark, so every scanline has the
- * same number of dark rows give or take one row of stretch rounding and the
- * bright part stays centred on the line. Dark rows have one brightness;
- * nothing is blended.
- * The test is made per row, so nothing is built when scanlines are off. */
+ * field, MODE 7, holds two rows for each) owns n = lines * rows output rows,
+ * and the last n / 2 of them are dark, so every scanline has the same bright
+ * and dark rows and the bright part stays centred on the line. Dark rows have
+ * one brightness; nothing is blended. The test is made per row, so nothing is
+ * built when scanlines are off. */
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h);
 

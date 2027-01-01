@@ -146,10 +146,11 @@ static void test_rows(void)
     rows(&p, 3, r);
     CHECK(strcmp(r, "bdbdbd") == 0);
     /* Stretched: only with room for two rows a line. */
-    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 8, MAXW, &p);
+    bbc_scale_plan_scan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 8, MAXW, &p);
     rows(&p, 4, r);
     CHECK(strcmp(r, "bdbdbdbd") == 0);
-    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 6, MAXW, &p);
+    bbc_scale_plan_scan(BBC_PICTURE_STRETCH, 640, 4, 1, 640, 6, MAXW, &p);
+    CHECK(p.out_h == 6u);
     rows(&p, 4, r);
     CHECK(strcmp(r, "bbbbbb") == 0);
     /* MODE 7 holds two rows a scanline: the second is dark at one row each,
@@ -159,15 +160,13 @@ static void test_rows(void)
     CHECK(!bbc_scale_row_dark(&p, 0, 500) && bbc_scale_row_dark(&p, 1, 500));
     CHECK(!bbc_scale_row_dark(&p, 498, 500) &&
           bbc_scale_row_dark(&p, 499, 500));
+    /* A plain stretch has no dark rows; a stretch laid out for scanlines
+     * takes whole rows to the line. */
     bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 720, MAXW, &p);
-    {
-        unsigned dark = 0;
-
-        for (unsigned y = 0; y < p.out_h; y++) {
-            dark += (unsigned)bbc_scale_row_dark(&p, y, 500);
-        }
-        CHECK(dark > p.out_h / 3u && dark < p.out_h * 2u / 3u);
-    }
+    CHECK(!bbc_scale_scan_drawn(&p, 500));
+    bbc_scale_plan_scan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 720, MAXW, &p);
+    CHECK(p.out_w == 1280u && p.out_h == 500u && p.lines == 1u);
+    CHECK(bbc_scale_row_dark(&p, 1, 500) && !bbc_scale_row_dark(&p, 2, 500));
 }
 
 /* The expression the integer plans used before the rule was shared. */
@@ -180,37 +179,33 @@ static int old_integer_dark(const bbc_scale_plan_t *p, unsigned y,
     return n >= 2u && y % n >= n - n / 2u;
 }
 
-/* Walk a plan: each source scanline has floor(k / 2) dark rows at the end of
- * its span, and the integer plans match the earlier pattern. */
-static void check_even(bbc_picture_t mode, unsigned w, unsigned h,
-                       unsigned src_h, unsigned repeat, unsigned dst_w,
-                       unsigned dst_h)
+/* Every source scanline of the plan has the same number of bright and dark
+ * rows, the dark ones last, and no row beyond the picture is dark. */
+static void check_even(bbc_picture_t mode, unsigned src_h, unsigned repeat,
+                       unsigned dst_w, unsigned dst_h)
 {
     bbc_scale_plan_t p;
     unsigned per = src_h > 256u ? 2u : 1u;
     unsigned scan_h = src_h / per;
     unsigned drawn;
-    unsigned y = 0;
+    unsigned n;
 
-    (void)h;
-    bbc_scale_plan(mode, w, src_h, repeat, dst_w, dst_h, MAXW, &p);
+    bbc_scale_plan_scan(mode, 640, src_h, repeat, dst_w, dst_h, MAXW, &p);
+    CHECK(p.out_h <= dst_h && p.y0 + p.out_h <= dst_h);
     drawn = (unsigned)bbc_scale_scan_drawn(&p, src_h);
-    for (unsigned s = 0; s < scan_h; s++) {
-        unsigned end = ((s + 1u) * p.out_h + scan_h - 1u) / scan_h;
-        unsigned k = end - y;
-        unsigned dark = 0;
-
-        for (unsigned r = 0; r < k; r++, y++) {
-            int d = bbc_scale_row_dark(&p, y, src_h);
-
-            if (p.lines != 0u) {
-                CHECK(d == old_integer_dark(&p, y, src_h));
-            }
-            dark += (unsigned)d;
-            CHECK(!d || drawn);
-            CHECK(!d || r >= k - k / 2u);
+    if (!drawn) {
+        for (unsigned y = 0; y < p.out_h; y++) {
+            CHECK(!bbc_scale_row_dark(&p, y, src_h));
         }
-        CHECK(dark == (drawn ? k / 2u : 0u));
+        return;
+    }
+    CHECK(p.lines != 0u);
+    n = p.lines * per;
+    CHECK(n >= 2u && p.out_h <= scan_h * n);
+    for (unsigned s = 0; s < p.out_h / n; s++) {
+        for (unsigned r = 0; r < n; r++) {
+            CHECK(bbc_scale_row_dark(&p, s * n + r, src_h) == (r >= n - n / 2u));
+        }
     }
 }
 
@@ -225,51 +220,52 @@ static void test_pinned(void)
     } c[] = {
         {BBC_PICTURE_4_3, 1280, 720, 512, "bdbdbdbdbdbdbdbdbdbdbdbd"},
         {BBC_PICTURE_WHOLE, 1280, 720, 512, "bdbdbdbdbdbdbdbdbdbdbdbd"},
-        {BBC_PICTURE_STRETCH, 1280, 720, 720, "bbdbbdbbdbbdbbdbdbbdbbdb"},
-        {BBC_PICTURE_STRETCH, 1920, 1080, 1080, "bbbddbbddbbddbbddbbbddbb"},
+        {BBC_PICTURE_STRETCH, 1280, 720, 512, "bdbdbdbdbdbdbdbdbdbdbdbd"},
+        {BBC_PICTURE_STRETCH, 720, 576, 512, "bdbdbdbdbdbdbdbdbdbdbdbd"},
+        {BBC_PICTURE_STRETCH, 1920, 1080, 1024, "bbddbbddbbddbbddbbddbbdd"},
     };
 
     for (unsigned i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
         bbc_scale_plan_t p;
         char r[1200];
 
-        bbc_scale_plan(c[i].mode, 640, 256, 2, c[i].dst_w, c[i].dst_h, MAXW, &p);
+        bbc_scale_plan_scan(c[i].mode, 640, 256, 2, c[i].dst_w, c[i].dst_h,
+                            MAXW, &p);
         CHECK(p.out_h == c[i].out_h);
+        CHECK(p.y0 == (c[i].dst_h - c[i].out_h) / 2u);
         rows(&p, 256, r);
         CHECK(strncmp(r, c[i].rows, strlen(c[i].rows)) == 0);
     }
 }
 
+/* Every frame shape and screen the menu can produce. */
 static void test_even(void)
 {
-    static const unsigned sizes[][2] = {{1280, 720}, {1920, 1080}};
+    static const unsigned sizes[][2] = {{1280, 720}, {1920, 1080}, {720, 576},
+                                        {1280, 1024}, {640, 480}};
+    static const struct { unsigned h, repeat; } frames[] = {
+        {256, 2}, {256, 1}, {500, 1}, {512, 1}, {250, 1}};
     static const bbc_picture_t modes[] = {BBC_PICTURE_4_3, BBC_PICTURE_WHOLE,
                                           BBC_PICTURE_STRETCH};
 
-    for (unsigned z = 0; z < 2; z++) {
+    for (unsigned z = 0; z < 5; z++) {
         for (unsigned m = 0; m < 3; m++) {
-            check_even(modes[m], 640, 256, 256, 2, sizes[z][0], sizes[z][1]);
-            check_even(modes[m], 480, 500, 500, 1, sizes[z][0], sizes[z][1]);
+            for (unsigned f = 0; f < 5; f++) {
+                check_even(modes[m], frames[f].h, frames[f].repeat,
+                           sizes[z][0], sizes[z][1]);
+            }
         }
     }
-    /* Stretch at 720 gives each of 256 lines one dark row. */
-    {
-        bbc_scale_plan_t p;
-        unsigned dark = 0;
-
-        bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 720, MAXW, &p);
-        for (unsigned y = 0; y < p.out_h; y++) {
-            dark += (unsigned)bbc_scale_row_dark(&p, y, 256);
-        }
-        CHECK(dark == 256u);
-    }
-    /* Under two rows a line: off, and said to be. */
+    /* Under two rows a line: no scanlines, the stretch is unchanged. */
     {
         bbc_scale_plan_t p;
 
-        bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 400, MAXW, &p);
-        CHECK(!bbc_scale_scan_drawn(&p, 256));
-        bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 720, MAXW, &p);
+        bbc_scale_plan_scan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 400, MAXW,
+                            &p);
+        CHECK(!bbc_scale_scan_drawn(&p, 256) && p.out_h == 400u &&
+              p.lines == 0u);
+        bbc_scale_plan_scan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 720, MAXW,
+                            &p);
         CHECK(bbc_scale_scan_drawn(&p, 256));
     }
 }
