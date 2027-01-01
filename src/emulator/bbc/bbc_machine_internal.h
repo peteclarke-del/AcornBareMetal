@@ -231,6 +231,8 @@ struct bbc_machine
     uint8_t wait;              /* 1 MHz access: held cycles left, plus one */
     tube_t *tube;              /* fitted by the caller, not owned */
     uint32_t tube_due;         /* host cycles to the next parasite catch-up */
+    uint8_t tube_irq;          /* the Tube's host interrupt level as of tube_irq_gen */
+    unsigned tube_irq_gen;
     bus1m_t *bus;              /* 1 MHz bus devices, owned */
     uint8_t tube_internal;     /* Master: the Tube answers when ITU is set */
     int main_row;

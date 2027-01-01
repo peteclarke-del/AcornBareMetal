@@ -1289,19 +1289,44 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
     m->base[addr] = value;
 }
 
-/* Runs twice a cycle; the Pi build has no LTO, so keep it in the caller. */
-/* Kept out of line so a machine without a Tube pays one test per cycle. */
-static __attribute__((noinline, cold)) int tube_irq_line(const bbc_machine_t *m)
+/* The Tube's host interrupt level is kept until the ULA says an input of it
+ * has moved; asking for it takes several atomic loads. */
+static __attribute__((noinline, cold)) void tube_irq_refresh(bbc_machine_t *m,
+                                                             unsigned gen)
 {
-    return bbc_tube_visible(m) && tube_ula_host_irq(&m->tube->ula) != 0;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    m->tube_irq = (uint8_t)(tube_ula_host_irq(&m->tube->ula) != 0);
+    m->tube_irq_gen = gen;
 }
 
-static __attribute__((noinline)) void tube_step(bbc_machine_t *m)
+static inline __attribute__((always_inline)) int tube_irq_line(bbc_machine_t *m)
+{
+    unsigned gen;
+
+    if (!bbc_tube_visible(m))
+    {
+        return 0;
+    }
+    gen = tube_ula_line_gen(&m->tube->ula);
+    if (gen != m->tube_irq_gen)
+    {
+        tube_irq_refresh(m, gen);
+    }
+    return m->tube_irq;
+}
+
+/* The parasite is caught up every BBC_TUBE_STEP host cycles. */
+static __attribute__((noinline)) void tube_slice(bbc_machine_t *m)
+{
+    m->tube_due = BBC_TUBE_STEP;
+    tube_run_to(m->tube, m->cycles);
+}
+
+static inline __attribute__((always_inline)) void tube_step(bbc_machine_t *m)
 {
     if (--m->tube_due == 0u)
     {
-        m->tube_due = BBC_TUBE_STEP;
-        tube_run_to(m->tube, m->cycles);
+        tube_slice(m);
     }
 }
 
@@ -1626,6 +1651,7 @@ void bbc_machine_set_tube(bbc_machine_t *machine, tube_t *tube, int internal)
     machine->tube = tube;
     machine->tube_internal = (uint8_t)(internal != 0);
     machine->tube_due = BBC_TUBE_STEP;
+    machine->tube_irq_gen = tube != NULL ? tube_ula_line_gen(&tube->ula) - 1u : 0u;
     if (tube != NULL)
     {
         tube_rebase(tube, machine->cycles);
