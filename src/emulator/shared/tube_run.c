@@ -29,9 +29,13 @@ tube_t *tube_create(const tube_cpu_def_t *def, const tube_cpu_cfg_t *cfg, int mo
 /* The worker may run this many host cycles ahead of the published time. */
 #define LEAD_HOST_CYCLES 16u
 #define IDLE_SPINS 4000u
-/* Checks with no progress by the worker before a host access stops waiting:
- * a few milliseconds, so a lost worker costs a fraction of a field once. */
+/* A host access stops waiting when the worker has made no progress for this
+ * long, so a lost worker costs a fraction of a field once. */
+#define SYNC_STALL_US 4000u
+/* Without a clock the bound is a count of checks. */
 #define SYNC_SPINS 1000000u
+/* Checks between reads of the clock. */
+#define SYNC_CLOCK_SPINS 256u
 
 static int own(const tube_t *t)
 {
@@ -63,9 +67,10 @@ void tube_unpark(tube_t *t)
         t->wake(t->wake_ctx);
 }
 
-void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx)
+void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx, uint64_t (*clock_us)(void))
 {
     t->wake = wake;
+    t->clock_us = clock_us;
     t->wake_ctx = ctx;
     __atomic_store_n(&t->attached, 1, __ATOMIC_RELEASE);
 }
@@ -95,12 +100,33 @@ static void publish(tube_t *t, uint64_t now)
     }
 }
 
+/* The marker own_done holds: the generation of the host's count in the top
+ * 16 bits, the host cycle the parasite has been run through below. */
+#define DONE_GEN_SHIFT 48u
+#define DONE_CYCLES_MASK ((UINT64_C(1) << DONE_GEN_SHIFT) - 1u)
+
+static uint64_t done_word(unsigned gen, uint64_t host)
+{
+    return ((uint64_t)(gen & 0xffffu) << DONE_GEN_SHIFT) | (host & DONE_CYCLES_MASK);
+}
+
+/* Has the worker run the parasite through host cycle 'now' of the current
+ * count? A marker from before a rebase never satisfies this. */
+static int own_reached(const tube_t *t, uint64_t now)
+{
+    uint64_t done = __atomic_load_n(&t->own_done, __ATOMIC_ACQUIRE);
+
+    return (done >> DONE_GEN_SHIFT) == (t->pub_gen & 0xffffu) && (done & DONE_CYCLES_MASK) >= now;
+}
+
 /* Hold a host access to a data register until the worker has run the
  * parasite to it. A parked worker is not waited for. One that stops making
- * progress costs a single long wait, and no more until it moves again. */
+ * progress costs a single wait of SYNC_STALL_US, and no more until it moves
+ * again. */
 static void own_wait(tube_t *t, uint64_t now)
 {
     uint64_t seen;
+    uint64_t since = 0;
     unsigned spins = 0;
 
     if (!own(t))
@@ -111,14 +137,28 @@ static void own_wait(tube_t *t, uint64_t now)
             return;
         t->sync_stalled = 0;
     }
-    while (__atomic_load_n(&t->own_done, __ATOMIC_ACQUIRE) < now &&
-           __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TUBE_WORKER_RUN) {
+    while (!own_reached(t, now) && __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TUBE_WORKER_RUN) {
         uint64_t cycles = __atomic_load_n(&t->own_cycles, __ATOMIC_RELAXED);
+        int lost;
 
         if (cycles != seen) {
             seen = cycles;
             spins = 0;
-        } else if (++spins >= SYNC_SPINS) {
+            since = 0;
+            continue;
+        }
+        spins++;
+        if (t->clock_us == NULL) {
+            lost = spins >= SYNC_SPINS;
+        } else if ((spins & (SYNC_CLOCK_SPINS - 1u)) != 0u) {
+            continue;
+        } else if (since == 0) {
+            since = t->clock_us();
+            continue;
+        } else {
+            lost = t->clock_us() - since >= SYNC_STALL_US;
+        }
+        if (lost) {
             t->sync_stalled = 1;
             t->sync_seen = seen;
             t->sync_misses++;
@@ -131,7 +171,7 @@ static void own_wait(tube_t *t, uint64_t now)
 static void own_mark(tube_t *t)
 {
     if (t->own_cycles >= t->own_target)
-        __atomic_store_n(&t->own_done, t->own_host, __ATOMIC_RELEASE);
+        __atomic_store_n(&t->own_done, done_word(t->own_gen, t->own_host), __ATOMIC_RELEASE);
 }
 
 int tube_worker_step(tube_t *t)

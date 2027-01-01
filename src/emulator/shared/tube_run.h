@@ -42,12 +42,13 @@ typedef struct
     int sleeping;              /* the worker asked to be woken */
     void (*wake)(void *);
     void *wake_ctx;
+    uint64_t (*clock_us)(void); /* wall time, to bound a wait for the worker */
     uint64_t own_host;         /* worker's copy of pub_now */
     unsigned own_gen;
     uint64_t own_frac;
     uint64_t own_target;       /* parasite cycles allowed by the host's time */
     uint64_t own_cycles;       /* parasite cycles run */
-    uint64_t own_done;         /* host cycles the parasite has been run through */
+    uint64_t own_done;         /* generation and host cycle the parasite has been run through */
     unsigned idle_spins;
     int was_behind;
     unsigned behind_events;    /* times the worker fell over 1 ms behind */
@@ -77,12 +78,14 @@ void tube_run_to(tube_t *t, uint64_t now);
 
 /* Own mode. tube_own_attach says a worker is calling tube_worker_step; wake
  * is called (with ctx) when the host publishes time to a worker that went to
- * sleep. tube_worker_step runs a short pass and returns non-zero while the
- * worker should be called again at once, zero when it may sleep. tube_park
+ * sleep; clock_us (may be NULL) reads microseconds and bounds how long a
+ * host access waits for a worker that makes no progress. tube_worker_step
+ * runs a short pass and returns non-zero while the worker should be called
+ * again at once, zero when it may sleep. tube_park
  * stops the worker inside a step so that the caller may change the parasite;
  * it is bounded and returns 0 on success. tube_reset, tube_load_rom and
  * tube_destroy park by themselves. */
-void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx);
+void tube_own_attach(tube_t *t, void (*wake)(void *), void *ctx, uint64_t (*clock_us)(void));
 void tube_own_detach(tube_t *t);
 /* Switch a Tube with no worker attached to same-core mode. */
 void tube_use_same_core(tube_t *t);

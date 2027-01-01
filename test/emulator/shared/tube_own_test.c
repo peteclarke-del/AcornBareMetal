@@ -64,6 +64,14 @@ static void *worker(void *arg)
 
 static void on_wake(void *ctx) { (void)ctx; __atomic_add_fetch(&wakes, 1u, __ATOMIC_RELAXED); }
 
+static uint64_t wall_us(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+
 static int handshake(tube_t *t, uint64_t *now, uint8_t value, uint8_t *out)
 {
     tube_host_write(t, 1, value, *now);
@@ -85,7 +93,7 @@ static void test_handshakes(void)
     uint8_t got;
 
     CHECK(t != NULL);
-    tube_own_attach(t, on_wake, NULL);
+    tube_own_attach(t, on_wake, NULL, wall_us);
     __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
     pthread_create(&th, NULL, worker, t);
     for (unsigned i = 0; i < 3000; i++) {
@@ -136,7 +144,7 @@ static void test_register_reset(void)
     pthread_t th;
     uint64_t now = 0;
 
-    tube_own_attach(t, on_wake, NULL);
+    tube_own_attach(t, on_wake, NULL, wall_us);
     __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
     pthread_create(&th, NULL, worker, t);
     for (unsigned i = 0; i < 3000; i++) {
@@ -209,7 +217,7 @@ static void test_unpaced_transfer(void)
     pthread_t th;
     uint64_t now = 0;
 
-    tube_own_attach(t, on_wake, NULL);
+    tube_own_attach(t, on_wake, NULL, wall_us);
     __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
     pthread_create(&th, NULL, worker, t);
     for (unsigned i = 0; i < 200; i++) {
@@ -235,17 +243,55 @@ static void test_unpaced_transfer(void)
     tube_destroy(t);
 }
 
-/* A worker that has stopped calling in does not hold the host. */
+/* A worker that has stopped calling in does not hold the host, with or
+ * without a clock to bound the wait. */
 static void test_stalled_worker(void)
+{
+    for (int clocked = 0; clocked < 2; clocked++) {
+        tube_t *t = tube_create(&echo_def, NULL, TUBE_RUN_OWN);
+        uint64_t start;
+        uint64_t took;
+
+        tube_own_attach(t, on_wake, NULL, clocked ? wall_us : NULL);
+        start = wall_us();
+        tube_host_write(t, 1, 0x55, 400);
+        took = wall_us() - start;
+        CHECK(t->sync_misses == 1u);
+        if (clocked)
+            CHECK(took < 50000u);
+        /* Later accesses go straight through until it moves again. */
+        tube_host_write(t, 3, 0x56, 440);
+        (void)tube_host_read(t, 5, 480, 1);
+        CHECK(t->sync_misses == 1u);
+        tube_own_detach(t);
+        tube_destroy(t);
+    }
+}
+
+/* After the host's count moves back, a marker from before the move does not
+ * let a data access through: it waits for the worker to run the new count. */
+static void test_rebase_backwards(void)
 {
     tube_t *t = tube_create(&echo_def, NULL, TUBE_RUN_OWN);
 
-    tube_own_attach(t, on_wake, NULL);
-    tube_host_write(t, 1, 0x55, 400);
+    tube_own_attach(t, on_wake, NULL, wall_us);
+    tube_run_to(t, 4000);
+    for (unsigned i = 0; i < 1000 && !(t->own_done & ((UINT64_C(1) << 48) - 1u)); i++)
+        (void)tube_worker_step(t);
+    CHECK((t->own_done & ((UINT64_C(1) << 48) - 1u)) == 4000u);
+    tube_host_write(t, 1, 1, 4000);
+    CHECK(t->sync_misses == 0u);
+    tube_rebase(t, 0);
+    tube_host_write(t, 1, 2, 40);
     CHECK(t->sync_misses == 1u);
-    /* Later accesses go straight through until it moves again. */
-    tube_host_write(t, 3, 0x56, 440);
-    (void)tube_host_read(t, 5, 480, 1);
+    /* Once the worker has seen the new count the wait is met at once. */
+    t->sync_stalled = 0;
+    for (unsigned i = 0; i < 1000; i++)
+        (void)tube_worker_step(t);
+    tube_run_to(t, 40);
+    for (unsigned i = 0; i < 1000; i++)
+        (void)tube_worker_step(t);
+    tube_host_write(t, 1, 3, 40);
     CHECK(t->sync_misses == 1u);
     tube_own_detach(t);
     tube_destroy(t);
@@ -269,6 +315,7 @@ int main(void)
     test_register_reset();
     test_unpaced_transfer();
     test_stalled_worker();
+    test_rebase_backwards();
     test_without_worker();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);

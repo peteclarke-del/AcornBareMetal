@@ -2233,7 +2233,7 @@ static void tube_attach(acorn_machine_t *machine)
     if (tube == nullptr || tube->mode != TUBE_RUN_OWN) {
         return;
     }
-    tube_own_attach(tube, tube_wake, nullptr);
+    tube_own_attach(tube, tube_wake, nullptr, now_us);
     s_tube_handle = bbc_circle_add_worker_on(1, tube_worker, tube);
     if (s_tube_handle < 0) {
         tube_own_detach(tube);
