@@ -90,7 +90,8 @@ static void test_dim(void)
     for (int lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG; lv++) {
         int bad = 0;
 
-        bbc_scale_dim16(out16, in16, 65536, (bbc_scanlines_t)lv);
+        bbc_scale_dim16(out16, in16, 65536,
+                        bbc_scale_level_keep((bbc_scanlines_t)lv));
         for (unsigned i = 0; i < 65536; i++) {
             unsigned c[3] = {i >> 11, (i >> 5) & 63u, i & 31u};
             unsigned o[3] = {out16[i] >> 11, (out16[i] >> 5) & 63u,
@@ -104,15 +105,41 @@ static void test_dim(void)
             }
         }
         CHECK(bad == 0);
-        bbc_scale_dim32(out32, in32, 3, (bbc_scanlines_t)lv);
+        bbc_scale_dim32(out32, in32, 3, bbc_scale_level_keep((bbc_scanlines_t)lv));
         CHECK((out32[0] >> 24) == 0xFF && (out32[2] >> 24) == 0xFF);
         CHECK(out32[2] == 0xFF000000u);
         CHECK(lv != BBC_SCANLINES_LIGHT || out32[0] == 0xFFBEBEBEu);
         CHECK(lv != BBC_SCANLINES_STRONG || out32[0] == 0xFF5E5E5Eu);
         CHECK(lv != BBC_SCANLINES_LIGHT || out32[1] == 0xFF0C1824u);
     }
+    /* Every keep is the sum of its shifts, channel by channel. */
+    for (unsigned keep = 0; keep < 16; keep++) {
+        int bad = 0;
+
+        bbc_scale_dim16(out16, in16, 65536, keep);
+        bbc_scale_dim32(out32, in32, 2, keep);
+        for (unsigned i = 0; i < 65536; i++) {
+            unsigned c[3] = {i >> 11, (i >> 5) & 63u, i & 31u};
+            unsigned o[3] = {out16[i] >> 11, (out16[i] >> 5) & 63u,
+                             out16[i] & 31u};
+
+            for (int k = 0; k < 3; k++) {
+                unsigned e = 0;
+
+                for (unsigned t = 1; t <= 4; t++) {
+                    e += (keep >> (4 - t)) & 1u ? c[k] >> t : 0u;
+                }
+                bad += o[k] != e;
+            }
+        }
+        CHECK(bad == 0);
+        CHECK((out32[1] & 0xFFu) == ((0x30u >> 1) * ((keep >> 3) & 1u) +
+                                     (0x30u >> 2) * ((keep >> 2) & 1u) +
+                                     (0x30u >> 3) * ((keep >> 1) & 1u) +
+                                     (0x30u >> 4) * (keep & 1u)));
+    }
     /* In place works too. */
-    bbc_scale_dim16(in16, in16, 65536, BBC_SCANLINES_LIGHT);
+    bbc_scale_dim16(in16, in16, 65536, 12);
     CHECK(in16[0xFFFF] == 0xB5D6);
 }
 

@@ -110,38 +110,46 @@ int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
     return y % n >= n - n / 2u;
 }
 
-/* Light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. The masks keep
- * the bits a shift would carry into the next channel out of it. */
-void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
-                     bbc_scanlines_t level)
+unsigned bbc_scale_level_keep(bbc_scanlines_t level)
 {
-    if (level == BBC_SCANLINES_STRONG) {
-        for (unsigned i = 0; i < n; i++) {
-            dst[i] = (uint16_t)(((src[i] >> 2) & 0x39E7u) +
-                                ((src[i] >> 3) & 0x18E3u));
-        }
-    } else {
-        for (unsigned i = 0; i < n; i++) {
-            dst[i] = (uint16_t)(((src[i] >> 1) & 0x7BEFu) +
-                                ((src[i] >> 2) & 0x39E7u));
-        }
+    return level == BBC_SCANLINES_STRONG  ? 6u
+           : level == BBC_SCANLINES_LIGHT ? 12u
+                                          : 16u;
+}
+
+/* keep / 16 of each channel as the sum of the shifts its set bits name: bit 3
+ * is 1/2, bit 2 is 1/4, bit 1 is 1/8, bit 0 is 1/16. Each term's mask drops the
+ * bits a shift would carry into the next channel, and a clear bit turns its
+ * term off, so the loop has no branch. */
+void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
+                     unsigned keep)
+{
+    static const uint16_t m[4] = {0x7BEFu, 0x39E7u, 0x18E3u, 0x0861u};
+    uint16_t s0 = (uint16_t)-((keep >> 3) & 1u);
+    uint16_t s1 = (uint16_t)-((keep >> 2) & 1u);
+    uint16_t s2 = (uint16_t)-((keep >> 1) & 1u);
+    uint16_t s3 = (uint16_t)-(keep & 1u);
+
+    for (unsigned i = 0; i < n; i++) {
+        unsigned v = src[i];
+
+        dst[i] = (uint16_t)(((v >> 1) & m[0] & s0) + ((v >> 2) & m[1] & s1) +
+                            ((v >> 3) & m[2] & s2) + ((v >> 4) & m[3] & s3));
     }
 }
 
 void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,
-                     bbc_scanlines_t level)
+                     unsigned keep)
 {
-    if (level == BBC_SCANLINES_STRONG) {
-        for (unsigned i = 0; i < n; i++) {
-            dst[i] = (src[i] & 0xFF000000u) +
-                     ((src[i] >> 2) & 0x003F3F3Fu) +
-                     ((src[i] >> 3) & 0x001F1F1Fu);
-        }
-    } else {
-        for (unsigned i = 0; i < n; i++) {
-            dst[i] = (src[i] & 0xFF000000u) +
-                     ((src[i] >> 1) & 0x007F7F7Fu) +
-                     ((src[i] >> 2) & 0x003F3F3Fu);
-        }
+    uint32_t s0 = -((keep >> 3) & 1u) & 0x007F7F7Fu;
+    uint32_t s1 = -((keep >> 2) & 1u) & 0x003F3F3Fu;
+    uint32_t s2 = -((keep >> 1) & 1u) & 0x001F1F1Fu;
+    uint32_t s3 = -(keep & 1u) & 0x000F0F0Fu;
+
+    for (unsigned i = 0; i < n; i++) {
+        uint32_t v = src[i];
+
+        dst[i] = (v & 0xFF000000u) + ((v >> 1) & s0) + ((v >> 2) & s1) +
+                 ((v >> 3) & s2) + ((v >> 4) & s3);
     }
 }

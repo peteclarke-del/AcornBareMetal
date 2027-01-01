@@ -75,11 +75,17 @@ int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
 int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
                        unsigned src_h);
 
-/* Darken n pixels. The 16 bit form is RGB565, the 32 bit form 0xAARRGGBB
- * with alpha kept. Shifts and masks only, no multiplies. */
+/* How much of its light a dimmed row keeps, in sixteenths: 12 light, 6
+ * strong, 16 (all of it) off. */
+unsigned bbc_scale_level_keep(bbc_scanlines_t level);
+
+/* Darken n pixels to keep / 16 of each channel (keep 0 to 15). The 16 bit
+ * form is RGB565, the 32 bit form 0xAARRGGBB with alpha kept. Shifts and masks
+ * only, no multiplies; the low terms truncate. Keep 12 and 6 are the light and
+ * strong words exactly. */
 void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
-                     bbc_scanlines_t level);
+                     unsigned keep);
 void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,
-                     bbc_scanlines_t level);
+                     unsigned keep);
 
 #endif

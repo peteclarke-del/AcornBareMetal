@@ -194,10 +194,10 @@ void bbc_present_rows(const bbc_present_job_t *j)
                     if (j->bytes == 2u) {
                         bbc_scale_dim16((uint16_t *)j->dim,
                                         (const uint16_t *)j->line, j->out_w,
-                                        j->scanlines);
+                                        bbc_scale_level_keep(j->scanlines));
                     } else {
                         bbc_scale_dim32(j->dim, j->line, j->out_w,
-                                        j->scanlines);
+                                        bbc_scale_level_keep(j->scanlines));
                     }
                     dimmed = sy;
                 }
