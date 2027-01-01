@@ -29,8 +29,9 @@ tube_t *tube_create(const tube_cpu_def_t *def, const tube_cpu_cfg_t *cfg, int mo
 /* The worker may run this many host cycles ahead of the published time. */
 #define LEAD_HOST_CYCLES 16u
 #define IDLE_SPINS 4000u
-/* Checks with no progress by the worker before a host access stops waiting. */
-#define SYNC_SPINS 20000000u
+/* Checks with no progress by the worker before a host access stops waiting:
+ * a few milliseconds, so a lost worker costs a fraction of a field once. */
+#define SYNC_SPINS 1000000u
 
 static int own(const tube_t *t)
 {
