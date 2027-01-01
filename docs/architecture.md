@@ -1597,20 +1597,22 @@ the presenter's colour table, so they add no work per pixel. All apply at once
 on HDMI only; the remote display keeps its colours. A source line is shown
 in `lines` output rows (its line repeat times the scale); the lower half of
 those rows is dark, so the bright part stays centred on the line, and a
-doubled-line picture at scale 1 alternates bright and dark rows. Every
-scanline has the same bright and dark rows, so the layout needs whole rows to
-a scanline: `bbc_scale_plan_scan()` lays a stretched picture out with the
-whole-number height (the width still fills the screen, the rows above and
-below stay black; 512 of 720 rows at 720p) when that fits and gives two or
-more rows a scanline. Otherwise the stretch is left as it is and
-`bbc_scale_scan_drawn()` says no, nothing is dark, and `machine info` reports
-`scanlines_size none`. The 4:3 and whole-number pictures already gave every
-scanline the same rows at 720p, 1080p and 576p (checked with the host row
-tests); only the stretch was uneven. The stretched picture is therefore a
-different shape with scanlines on, which has to be judged on a monitor.
-`bbc_scale_row_dark()` decides per output row and `bbc_scale_dim16/32()`
-build one dimmed copy of the line per source line, with shifts and masks:
-light keeps 1/2 + 1/4 of each channel, strong 1/4 + 1/8. With scanlines off
+doubled-line picture at scale 1 alternates bright and dark rows. A scanline
+is one source line, or two rows of a frame taller than one field (MODE 7).
+`bbc_scale_row_shade()` gives each output row the sixteenths of its light it
+loses. Where the height is a whole number of rows to a scanline (4:3, whole
+numbers, and any exact fit) the dark rows are the last half of them and lose
+the level's full depth. Otherwise (stretch) the shade is the running cover of
+the dark halves, rounded to sixteenths, so each row loses in proportion to
+how much of it is dark and every scanline loses the same light to within one
+step. `bbc_scale_scan_drawn()` needs two output rows to a scanline; without
+them nothing is dark and `machine info` reports `scanlines_size none`.
+`bbc_scale_shades()` fills the per-row table once when the picture's
+signature changes, the presenter looks a row's shade up, and
+`bbc_scale_dim16/32()` build one dimmed copy of the line per source line and
+shade, with shifts and masks on whole words: a shade of s keeps (16 - s)/16
+of each channel as the sum of 1/2, 1/4, 1/8 and 1/16 terms. Light loses up
+to 4 sixteenths, strong up to 10. With scanlines off
 the presenter does one extra compare per row and no other work. The remote
 display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it

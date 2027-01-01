@@ -20,10 +20,11 @@ live in `src/frontend/bbc_display.c`.
 
 ## Scanlines
 
-Every source scanline has the same bright and dark rows. A stretched picture
-takes the whole-number height of the whole-numbers picture (the width still
-fills the screen) so that holds; see the Scanlines section of the architecture
-notes.
+The dark half of each scanline is darker by the level's depth. A stretched
+picture keeps the whole screen: a row that straddles the bright and dark halves
+is dimmed in proportion, so every scanline carries the same light. Where the
+rows to a scanline are a whole number, as at 4:3 and whole numbers, the dark
+rows are whole rows. See the Scanlines section of the architecture notes.
 
 ## Monochrome
 

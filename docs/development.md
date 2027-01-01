@@ -159,7 +159,7 @@ costs nothing extra. The frame rate counter costs 0.28 million (2.8%,
 in the MODE 2 loop at the default picture, which has two rows to a source
 line at 720p (`mode2-scan-light`, `mode2-scan-strong`; light and strong cost
 the same), and 0.18 million on the stretched MODE 7 picture
-(`mode7-scan-light`, `mode7-scan-strong`), which is drawn at 500 rows.
+(`mode7-scan-light`, `mode7-scan-strong`), whose 500 rows are stretched to 720 and graded.
 
 Add `QEMU_FLAGS=--headless` to run without the window. See
 [docs/test-harness.md](test-harness.md), "Pi in QEMU".

@@ -342,7 +342,7 @@ warm-up and then 100 fields counted:
 | `control-transfer` | the same with a client reading a 256 KB card file in a loop; the window is six times longer, because the reads arrive in bursts and a short window catches a varying number of them |
 | `mode7-scroll` | Model B running a MODE 7 BASIC loop that prints a line each pass, so the text screen scrolls and every row is drawn |
 | `mode7-stretch` | the scrolling loop with the picture stretched to fill the screen |
-| `mode7-scan-light` | the scrolling loop, stretched, with light scanlines (at 720p the picture takes 500 rows, two to a line, so the lines are dimmed, with black bars above and below) |
+| `mode7-scan-light` | the scrolling loop, stretched, with light scanlines (at 720p 500 rows fill 720, so each row is graded) |
 | `mode7-scan-strong` | the same with strong scanlines |
 | `mode2-scan-light` | the MODE 2 triangle loop at the default picture with light scanlines (two rows to a line at 720p, so they darken) |
 | `mode2-scan-strong` | the same with strong scanlines |
