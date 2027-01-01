@@ -284,8 +284,8 @@ Not built, or not proven:
 - The limits for second processors and 1 MHz bus devices come from
   instruction counts in QEMU. The Pi 3B+ and Pi 4B have been measured with
   them fitted ([docs/boards.md](docs/boards.md)); the limits do not use those
-  figures yet, so the 8 MHz 65C02 and the ARM2 are withheld on a Pi 3 that
-  could run them.
+  figures yet. On a Pi 4B the 8 MHz 65C02 reaches 17.4 ms a field during a
+  save or load through the Tube.
 - The 6809 second processor needs a 2 KB client ROM that `make_card.py` does
   not supply; MAME's CMS 6809 ROM is a different board and is refused.
 - A WAV tape is read inside the machine tick, so a slow card read can cost a
