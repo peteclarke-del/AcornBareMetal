@@ -1,0 +1,24 @@
+# Save to a write-protected ADFS disc just mounted: ADFS 1.00 reports
+# "Disc protected" and nothing is written.
+id: electron.plus3.adfs_protected
+tags: electron, plus3, adfs, floppy
+model: electron
+requires: electron_os_basic_rom, electron_adfs_rom, adfs_blank_l_disc
+timeout_fields: 4000
+profile: slots=4:electron_adfs_rom expansions=plus3
+run_in: host
+
+steps:
+  insert floppy 0 adfs_blank_l_disc readonly
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "*ADFS"
+  press RETURN
+  type "*MOUNT"
+  press RETURN
+  run_fields 100
+  type "*SAVE BIG 3000 +100"
+  press RETURN
+  run_until_text "Disc protected"
+  expect_text "Disc protected"

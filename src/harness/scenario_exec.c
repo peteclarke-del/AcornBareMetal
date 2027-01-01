@@ -838,7 +838,7 @@ static bbc_scenario_exec_result_t insert_floppy(
     scenario_discs[drive] = disc;
     if (acorn_machine_insert_disc(machine, drive, disc,
                                 size > full ? size : full, sides, layout,
-                                1) != 0)
+                                step->count2 == 0u) != 0)
     {
         (void)bbc_snprintf(detail, detail_cap,
                            "step %zu (insert floppy): this model cannot "

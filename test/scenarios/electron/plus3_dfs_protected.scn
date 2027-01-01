@@ -1,0 +1,21 @@
+# Save to a write-protected DFS disc: DFS reports "Disc read only" and the
+# machine returns to the prompt.
+id: electron.plus3.dfs_protected
+tags: electron, plus3, dfs, floppy
+model: electron
+requires: electron_os_basic_rom, electron_dfs_rom, dfs_blank_80t_disc
+timeout_fields: 4000
+profile: slots=0:ram:electron_dfs_rom expansions=plus3
+run_in: host
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc readonly
+  reset cold
+  run_until_text "BASIC"
+  run_until_text ">"
+  type "10 PRINT 1"
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  run_until_text "Disc read only"
+  expect_text "Disc read only"

@@ -1,0 +1,20 @@
+# Save to a write-protected DFS disc through the Master's WD1770: the DFS
+# reports "Disc read only".
+id: storage.dfs.master_protected
+tags: storage, dfs, floppy, master128
+model: master128
+requires: master128_system_rom, dfs_blank_80t_disc
+timeout_fields: 1200
+run_in: host
+
+steps:
+  insert floppy 0 dfs_blank_80t_disc readonly
+  reset cold
+  run_until_text "Acorn 1770 DFS"
+  run_until_text ">"
+  type "10 PRINT 1"
+  press RETURN
+  type "SAVE \"DEMO\""
+  press RETURN
+  run_until_text "Disc read only"
+  expect_text "Disc read only"

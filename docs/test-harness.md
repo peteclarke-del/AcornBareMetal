@@ -660,7 +660,7 @@ Step types:
 | `run_until_text "text"` | Advance until Mode 7 text contains the literal or pattern; fails on timeout. Typed keys are queued and their echo counts as text, so wait on something only the machine prints before a step that must follow a command |
 | `press KEY`, `release KEY`, `type "text"` | Inject keyboard events through the matrix |
 | `insert hdd N asset`, `replace hdd N asset` | Fit a raw hard disc image as SCSI unit N (0 to 7), read-only, on the adapter a `scsi=` profile built; without that profile the step is unsupported |
-| `insert floppy N asset`, `replace floppy N asset` | Load a floppy image into drive 0 or 1; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides; `.hfe` and `.fsd` load as tracks |
+| `insert floppy N asset [readonly]`, `replace floppy N asset [readonly]` | Load a floppy image into drive 0 or 1, write protected with `readonly`; `.ssd` and `.dsd` load as DFS, `.adf` and `.adl` as ADFS, and `.dsd` and `.adl` have two sides; `.hfe` and `.fsd` load as tracks |
 | `insert tape asset` | Attach a cassette input capture asset |
 | `capture_tape NAME` | Save cassette output to a named test capture |
 | `capture_uef NAME` | Keep what the program saved to cassette as a UEF image; fails if nothing was saved |

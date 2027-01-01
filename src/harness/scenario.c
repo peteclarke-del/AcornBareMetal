@@ -673,6 +673,25 @@ static int parse_insert(char *cursor, bbc_scenario_step_t *step, int replace,
             return -1;
         }
         if (strcmp(target, "floppy") == 0) {
+            char *rest = cursor;
+
+            skip_spaces(&rest);
+            if (*rest != '\0') {
+                char word[16];
+
+                if (take_word(&rest, word, sizeof(word), "floppy option",
+                              line, err, errcap) != 0) {
+                    return -1;
+                }
+                normalize_lower(word);
+                if (strcmp(word, "readonly") != 0) {
+                    error_text(err, errcap, line, word,
+                               "unknown floppy option");
+                    return -1;
+                }
+                step->count2 = 1u;
+                cursor = rest;
+            }
             step->kind = replace ? BBC_SCENARIO_STEP_REPLACE_FLOPPY
                                  : BBC_SCENARIO_STEP_INSERT_FLOPPY;
         } else {
