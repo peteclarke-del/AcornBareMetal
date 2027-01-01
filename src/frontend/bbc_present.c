@@ -151,7 +151,8 @@ void bbc_present_rows(const bbc_present_job_t *j)
     const bbc_scale_plan_t *plan = j->plan;
     unsigned out_h = j->out_h;
     unsigned built = ~0u;
-    unsigned dimmed = ~0u;
+    unsigned dimmed_sy = ~0u;
+    unsigned dimmed_sh = 0u;
 
     if (!j->full && !bbc_frame_changed_since(frame, j->seen)) {
         return;
@@ -188,18 +189,19 @@ void bbc_present_rows(const bbc_present_job_t *j)
             if (row >= j->bar_y) {
                 continue;
             }
-            if (j->scanlines != BBC_SCANLINES_OFF &&
-                bbc_scale_row_dark(plan, row_y + c, frame->height)) {
-                if (dimmed != sy) {
+            if (j->shade != NULL && j->shade[row_y + c] != 0u) {
+                unsigned sh = j->shade[row_y + c];
+
+                if (dimmed_sy != sy || dimmed_sh != sh) {
                     if (j->bytes == 2u) {
                         bbc_scale_dim16((uint16_t *)j->dim,
                                         (const uint16_t *)j->line, j->out_w,
-                                        bbc_scale_level_keep(j->scanlines));
+                                        16u - sh);
                     } else {
-                        bbc_scale_dim32(j->dim, j->line, j->out_w,
-                                        bbc_scale_level_keep(j->scanlines));
+                        bbc_scale_dim32(j->dim, j->line, j->out_w, 16u - sh);
                     }
-                    dimmed = sy;
+                    dimmed_sy = sy;
+                    dimmed_sh = sh;
                 }
                 line = (const uint8_t *)j->dim;
             }

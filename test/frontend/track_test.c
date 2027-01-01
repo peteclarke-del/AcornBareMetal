@@ -56,7 +56,6 @@ static void picture(uint8_t *fb, const bbc_scale_plan_t *plan, int full,
     memset(&j, 0, sizeof j);
     j.frame = &frame;
     j.plan = plan;
-    j.scanlines = BBC_SCANLINES_OFF;
     j.bytes = BYTES;
     j.out_w = plan->out_w;
     j.out_h = plan->out_h;

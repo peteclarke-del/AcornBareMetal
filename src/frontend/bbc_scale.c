@@ -72,26 +72,6 @@ static unsigned scan_rows(unsigned src_h)
     return src_h > BBC_VIDEO_MAX_HEIGHT / 2u ? 2u : 1u;
 }
 
-void bbc_scale_plan_scan(bbc_picture_t mode, unsigned src_w, unsigned src_h,
-                         unsigned line_repeat, unsigned dst_w, unsigned dst_h,
-                         unsigned max_w, bbc_scale_plan_t *plan)
-{
-    bbc_scale_plan_t whole;
-
-    bbc_scale_plan(mode, src_w, src_h, line_repeat, dst_w, dst_h, max_w, plan);
-    if (mode != BBC_PICTURE_STRETCH || plan->out_h == 0u) {
-        return;
-    }
-    bbc_scale_plan(BBC_PICTURE_WHOLE, src_w, src_h, line_repeat, dst_w, dst_h,
-                   max_w, &whole);
-    if (bbc_scale_scan_drawn(&whole, src_h) &&
-        whole.out_h == src_h * whole.lines) {
-        plan->lines = whole.lines;
-        plan->out_h = whole.out_h;
-        plan->y0 = whole.y0;
-    }
-}
-
 int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h)
 {
     if (plan->out_h == 0u) {
@@ -101,18 +81,6 @@ int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h)
         return plan->lines * scan_rows(src_h) >= 2u;
     }
     return plan->out_h >= 2u * (src_h / scan_rows(src_h));
-}
-
-int bbc_scale_row_dark(const bbc_scale_plan_t *plan, unsigned y,
-                       unsigned src_h)
-{
-    unsigned n;
-
-    if (plan->lines == 0u || !bbc_scale_scan_drawn(plan, src_h)) {
-        return 0;
-    }
-    n = plan->lines * scan_rows(src_h);
-    return y % n >= n - n / 2u;
 }
 
 unsigned bbc_scale_row_shade(const bbc_scale_plan_t *plan, unsigned y,
