@@ -196,6 +196,15 @@ static int lookup_named_key(const char *name, uint8_t *ikn)
     {
         *ikn = 0x29u;
     }
+    else if (name[0] == 'f' && name[1] >= '0' && name[1] <= '9' &&
+             (name[2] == '\0' || strcmp(name, "f10") == 0))
+    {
+        /* f0 to f9; f10 is f0, where a PC keyboard has it. */
+        static const uint8_t fkeys[10] = {0x20u, 0x71u, 0x72u, 0x73u, 0x14u,
+                                          0x74u, 0x75u, 0x16u, 0x76u, 0x77u};
+
+        *ikn = fkeys[name[2] == '\0' ? name[1] - '0' : 0];
+    }
     else if (name[0] != '\0' && name[1] == '\0')
     {
         int shift;

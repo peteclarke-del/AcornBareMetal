@@ -497,8 +497,27 @@ static void test_break_vias(void)
     bbc_machine_destroy(m);
 }
 
+/* The red keys by name, numbered as the keyboard matrix has them. */
+static void test_function_key_names(void)
+{
+    static const int ikn[10] = {0x20, 0x71, 0x72, 0x73, 0x14,
+                                0x74, 0x75, 0x16, 0x76, 0x77};
+    char name[4] = "f0";
+
+    for (int i = 0; i < 10; i++)
+    {
+        name[1] = (char)('0' + i);
+        CHECK(bbc_machine_key_number(name) == ikn[i]);
+    }
+    CHECK(bbc_machine_key_number("f10") == 0x20);
+    CHECK(bbc_machine_key_number("f11") == -1);
+    CHECK(bbc_machine_key_number("f1x") == -1);
+    CHECK(bbc_machine_key_number("f") != 0x20);
+}
+
 int main(void)
 {
+    test_function_key_names();
     test_tube_select();
     test_serial_ula();
     test_bplus_shadow();

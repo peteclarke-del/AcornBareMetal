@@ -157,7 +157,7 @@ channel commands keep their replies (`regs`, `peek`, `poke`, `key`, `shot`,
 | `bp add\|del\|list\|enable\|disable` | Breakpoints with ids, hit counts and conditions. |
 | `watch add\|del\|list\|clear` | Stopping watchpoints on reads or writes: `watch add ADDR [LEN] r\|w\|rw [rom] [bank=N] [ignore=N] [if EXPR]`. With caps token `wcond` the condition is judged on the Pi for each access in range, and an access that fails it is not a hit (it neither counts nor stops, and `ignore` counts only the accesses that pass). `list` shows ` cond=EXPR`. |
 | `watch ADDR [LEN] [rom]`, `watched` | The Elkulator form: record writes to the range without stopping, replacing any earlier one. `watched` answers `TOTAL` and the last 8 hits as `ADDR:PC:VALUE` hex words, oldest first. |
-| `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. |
+| `key CODE\|NAME 0\|1` | Press (1) or release (0) a key of the emulated machine. NAME is one character, or one of `return space shift ctrl escape delete copy capslock left right up down`. A BBC adds `tab`, `shift_lock` and `f0` to `f9` (`f10` is f0, where a PC keyboard has it). The Electron adds `func`, its function key. |
 | `shot FILE` | Save the screen; the Pi image does not provide it and answers with an error. |
 | `ping`, `quit`, `events on\|off` | Test the link, close it, and switch the `! stopped` and `! resumed` events on or off. |
 | `eval EXPR`, `dis ADDR [N]` | Evaluate a condition expression; disassemble. |
