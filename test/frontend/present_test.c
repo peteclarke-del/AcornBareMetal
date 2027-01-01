@@ -224,6 +224,11 @@ static int rows_geom(unsigned g)
  * every source line of a flat white frame shows the same run of bright rows
  * and the same run of dark rows, in that order, and nothing is drawn outside
  * the picture. */
+static unsigned scan_of(unsigned height)
+{
+    return height > 256u ? 2u : 1u;
+}
+
 static int golden_scan(void)
 {
     static const bbc_picture_t modes[] = {BBC_PICTURE_4_3, BBC_PICTURE_STRETCH,
@@ -256,7 +261,15 @@ static int golden_scan(void)
                     if (plan.scale_x == 0u) {
                         bbc_scale_xmap(xmap, plan.out_w, geoms[g].w);
                     }
-                    memset(frame.pixels, 7, (size_t)geoms[g].w * geoms[g].h);
+                    /* A frame over 256 rows is two interlaced fields, so one
+                     * scanline is two of its rows. Scanlines alternate white
+                     * and colour 1, so a line
+                     * drawn on the wrong rows or a shifted page shows. */
+                    for (unsigned y = 0; y < geoms[g].h; y++) {
+                        memset(frame.pixels + (size_t)y * geoms[g].w,
+                               ((y / scan_of(geoms[g].h)) & 1u) ? 7 : 1,
+                               geoms[g].w);
+                    }
                     bbc_frame_begin(&frame, &saved);
                     for (unsigned y = 0; y < geoms[g].h; y++) {
                         bbc_frame_mark_row(&frame, y);
@@ -280,25 +293,34 @@ static int golden_scan(void)
                             }
                             continue;
                         }
-                        if (px == colour[7]) {
+                        if (px == colour[7] || px == colour[1]) {
                             bright++;
                         } else {
                             dark++;
                         }
-                        /* Rows of a scanline run bright then dark. */
-                        if (drawn) {
-                            int want = bbc_scale_row_dark(&plan, y - plan.y0,
-                                                          geoms[g].h);
+                        /* Source line i owns rows i * per to i * per + per - 1
+                         * (per from the picture height alone); its bright rows
+                         * come first and show its own colour, the dark rows,
+                         * the last half of the group, show a dimmed one. */
+                        unsigned lines_in = geoms[g].h / scan_of(geoms[g].h);
 
-                            if ((px != colour[7]) != want) {
+                        if (plan.out_h % lines_in == 0u) {
+                            unsigned per = plan.out_h / lines_in;
+                            unsigned line = (y - plan.y0) / per;
+                            unsigned at = (y - plan.y0) % per;
+                            uint32_t own = colour[(line & 1u) ? 7 : 1];
+                            int want_dark = drawn && per >= 2u &&
+                                            at >= per - per / 2u;
+
+                            if (want_dark ? px == own : px != own) {
                                 printf("FAIL row %u g %u size %u %s level %u\n",
                                        y, g, r, names[m], sl);
                                 failures++;
                                 break;
                             }
-                        } else if (px != colour[7]) {
-                            printf("FAIL dark row %u with scanlines undrawn\n",
-                                   y);
+                        } else if (drawn) {
+                            printf("FAIL drawn on a fractional height %u\n",
+                                   plan.out_h);
                             failures++;
                             break;
                         }
