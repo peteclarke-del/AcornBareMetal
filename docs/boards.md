@@ -296,10 +296,25 @@ busiest field follows how fast core 1 runs the parasite:
 | Pi 3B+ | Master 128, 65C102 | 12.7 |
 | Pi 4B | Model B, 65C02 3 MHz | 7.6 |
 | Pi 4B | Master 128, 65C102 | 9.1 |
-| Pi 4B | Model B, 65C02 8 MHz | 17.4 |
+| Pi 4B | Model B, 65C02 8 MHz | 16.3 to 17.4 |
+| Pi 3B+ | Model B, 65C02 8 MHz (forced) | 15.9 |
 
-The 8 MHz row is past the 17 ms limit with no field late: a Pi 4B core runs
-the 65C02 model at little more than 8 MHz through a transfer.
+The 8 MHz rows sit at the 17 ms limit with no field late, and the two boards
+read alike although a Pi 4B core is about twice as fast, so the time is not
+spent running the 65C02. Where it goes has not been traced.
+
+Elite for the 6502 second processor on the Pi 3B+, Model B, from its own
+disc: the title's turning ship, then in flight outside the station at Lave.
+No field was late and the sound never ran dry.
+
+| Parasite | Title | In flight | Parasite more than 1 ms behind |
+| --- | --- | --- | --- |
+| 65C02 3 MHz | 9.2 to 9.5 | 9.5 to 9.9 | never |
+| 65C02 8 MHz (forced) | 12.0 to 12.7 | 12.3 to 12.7 | about 65 times a second |
+
+At 8 MHz core 1 ran the parasite at its full 8.00 MHz over each 5 seconds
+and was idle half the time, but fell behind the host by more than 1 ms in
+short bursts.
 
 Not covered: the 6809 (no client ROM on the cards), the 80186, a second
 processor running a program that does not print, and the synths while they
