@@ -1,0 +1,25 @@
+--- a/lib/macb.cpp
++++ b/lib/macb.cpp
+@@ -1010,6 +1010,22 @@
+ 	u32 ctrl = m_tx_ring[m_tx_head].ctrl;
+ 	if (!(ctrl & MACB_BIT (TX_USED)))
+ 	{
++		// A start written as the transmitter stops is lost and the
++		// frame waits in the ring until the next one overwrites it.
++		// Start it again, as macb_tx_restart() does in Linux, and
++		// give it a full timeout.
++		if (!(macb_readl (TSR) & MACB_BIT (TGO)))
++		{
++			DataSyncBarrier ();
++			if (!(m_tx_ring[m_tx_head].ctrl & MACB_BIT (TX_USED)))
++			{
++				macb_writel (NCR, macb_readl (NCR) | MACB_BIT (TSTART));
++				m_tx_last_ticks = CTimer::Get ()->GetClockTicks ();
++			}
++
++			return FALSE;
++		}
++
+ 		// After a timeout just assume, TX is completed.
+ 		unsigned nTicks = CTimer::Get ()->GetClockTicks ();
+ 		if (   m_tx_last_ticks

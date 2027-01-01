@@ -121,6 +121,14 @@ network with a second DHCP server, Circle otherwise takes that server's NAK as
 the answer and never gets an address. The offered address, the server that
 offered it and any answer that was ignored are logged.
 
+`tools/circle-patches/macb-tx-restart.patch` is for the Pi 5 and Pi 500's
+Ethernet, the Cadence MAC in the RP1. A transmit start written just as the
+transmitter stops is lost. The frame then waited in the ring until the next
+send overwrote it, and TCP sent it again a second later: about one control
+reply in fifty took a second on a Pi 500. The driver now starts the
+transmitter again when a queued frame has not gone and the transmitter is
+idle, as `macb_tx_restart` does in Linux.
+
 ## Building
 
 `tools/build_circle.sh` builds Circle's Wi-Fi driver and the wpa_supplicant
