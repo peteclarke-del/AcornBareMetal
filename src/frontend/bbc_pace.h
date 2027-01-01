@@ -26,6 +26,10 @@
 /* The sync is waited for once in this many; the others are timed from the
  * measured period, which costs no busy wait. */
 #define BBC_PACE_RESYNC_SYNCS 16u
+/* Unusable intervals in a row before the period is measured afresh, and the
+ * syncs waited for one after another to do it. */
+#define BBC_PACE_MISFIT_SYNCS 8u
+#define BBC_PACE_REMEASURE_SYNCS 24u
 /* Sync periods the pacer works with: 25 Hz to 250 Hz. A display outside
  * them is not used for pacing. */
 #define BBC_PACE_MIN_US 4000u
@@ -41,6 +45,9 @@ typedef struct
     int credit;
     int have_last;
     uint64_t last_sync_us;
+    /* The last sync that was waited for, which the next interval is
+     * measured from; last_sync_us moves on with each timed sync. */
+    uint64_t measured_us;
     unsigned in_range;
     unsigned out_range;
     int locked;
@@ -48,6 +55,10 @@ typedef struct
     unsigned measured;
     /* Syncs taken on the timer since one was waited for. */
     unsigned coasted;
+    /* Waited syncs in a row whose interval did not fit the count. */
+    unsigned misfit;
+    /* Syncs still to be waited for one after another, to measure afresh. */
+    unsigned remeasure;
 } bbc_pace_t;
 
 typedef enum
@@ -59,10 +70,12 @@ typedef enum
 void bbc_pace_init(bbc_pace_t *p);
 
 /* Feed the time of a vertical sync. The first interval sets the period when
- * it is within BBC_PACE_MIN_US..MAX_US; after that an interval over 1.5
- * periods (a missed sync) or under half a period is not used for the
- * measurement. An interval that spans timed syncs is divided among them.
- * Returns the period now in use. */
+ * it is within BBC_PACE_MIN_US..MAX_US. After that the interval since the
+ * last sync fed is divided among the syncs it spans, counting those timed in
+ * between; one that is not that many periods long (a sync was missed, or the
+ * loop stood still) is not used. BBC_PACE_MISFIT_SYNCS of those in a row
+ * mean the rate has changed, and the period is measured afresh from syncs
+ * waited for one after another. Returns the period now in use. */
 unsigned bbc_pace_sync(bbc_pace_t *p, uint64_t t_us);
 
 int bbc_pace_locked(const bbc_pace_t *p);

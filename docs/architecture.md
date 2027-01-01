@@ -1327,7 +1327,12 @@ A pass of the loop in this mode:
    because the firmware's wait entered later than about 2 ms before a sync
    can return a whole period late (measured on a Pi 3B+: 0.6 ms of lead
    halved the field rate). A field that ends with under 3 ms in hand is
-   never waited for, so a busy field costs no extra period.
+   never waited for, so a busy field costs no extra period. The period is
+   measured between syncs waited for and divided among the syncs timed in
+   between; an interval that is not that many periods long, as after a
+   machine change or a stall, is not used. Eight of those in a row mean the
+   display has changed rate, and the next 24 syncs are all waited for to
+   measure it again.
 
 A field not drawn by its sync is counted as dropped. It is not shown: the
 next field runs at once and is drawn over it, so the display keeps the

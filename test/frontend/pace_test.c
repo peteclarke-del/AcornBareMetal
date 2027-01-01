@@ -135,6 +135,81 @@ static void test_coast(void)
           "a waited sync did not end the coast");
 }
 
+/* One sync in BBC_PACE_RESYNC_SYNCS waited for at the display's real time,
+ * the rest timed; a field that overruns is caught up as the loop does. */
+static void coast_run(bbc_pace_t *p, unsigned waits, double real_us,
+                      uint64_t *clock)
+{
+    for (unsigned w = 0; w < waits; w++) {
+        for (unsigned i = 0; i + 1u < BBC_PACE_RESYNC_SYNCS; i++) {
+            bbc_pace_coast(p);
+        }
+        *clock += (uint64_t)(real_us * BBC_PACE_RESYNC_SYNCS);
+        bbc_pace_sync(p, *clock);
+    }
+}
+
+/* The period follows the display while most syncs are timed: a display a
+ * little off the first measurement is tracked, not left to drift. */
+static void test_coast_tracks(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+
+    bbc_pace_init(&p);
+    drive(&p, 24, 20000, 0, &clk);
+    coast_run(&p, 60, 20060.0, &clk);
+    /* The eighth-step average rounds down, so it settles a few under. */
+    CHECK(p.period_us >= 20050u && p.period_us <= 20062u,
+          "coasting period %u", p.period_us);
+    CHECK(bbc_pace_locked(&p), "coasting lost the lock");
+    CHECK(p.ignored == 0, "coasting ignored %u", p.ignored);
+}
+
+/* A sync taken after the loop stood still, at no whole count of the syncs
+ * timed, leaves the period alone. */
+static void test_stall(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+
+    bbc_pace_init(&p);
+    drive(&p, 24, 20000, 0, &clk);
+    for (unsigned i = 0; i < 5u; i++) {
+        bbc_pace_coast(&p);
+    }
+    clk += 20000u * 9u;
+    CHECK(bbc_pace_sync(&p, clk) == 20000u, "stall moved the period");
+    clk += 20000u * 3u;
+    CHECK(bbc_pace_sync(&p, clk) == 20000u, "late swap moved the period");
+    CHECK(p.ignored == 2 && bbc_pace_locked(&p), "stall: ignored %u",
+          p.ignored);
+    coast_run(&p, 4, 20000.0, &clk);
+    CHECK(p.period_us == 20000u && p.misfit == 0u, "after stall %u",
+          p.period_us);
+}
+
+/* A display that changes rate while syncs are timed is measured afresh. */
+static void test_coast_rate_change(void)
+{
+    bbc_pace_t p;
+    uint64_t clk = 0;
+    unsigned waited = 0;
+
+    bbc_pace_init(&p);
+    drive(&p, 24, 20000, 0, &clk);
+    coast_run(&p, BBC_PACE_MISFIT_SYNCS, 16667.0, &clk);
+    CHECK(!bbc_pace_locked(&p), "locked at the old rate");
+    while (bbc_pace_wait_due(&p, clk) && waited < 100u) {
+        clk += 16667u;
+        bbc_pace_sync(&p, clk);
+        waited++;
+    }
+    CHECK(waited == BBC_PACE_REMEASURE_SYNCS, "waited %u", waited);
+    CHECK(p.period_us >= 16660u && p.period_us <= 16674u,
+          "new rate period %u", p.period_us);
+}
+
 static void test_late(void)
 {
     bbc_pace_t p;
@@ -269,6 +344,9 @@ int main(void)
     test_drift();
     test_jitter();
     test_coast();
+    test_coast_tracks();
+    test_stall();
+    test_coast_rate_change();
     test_late();
     test_60hz_exact();
     test_rate(60.0, 2);
