@@ -15,7 +15,7 @@ static int failures;
         }                                                                      \
     } while (0)
 
-static const bbc_status_live_t live0 = {1, 100, 500, 0, 0, 0, 0, 0, 0, 0, 1, 0, {0, 0}, 0};
+static const bbc_status_live_t live0 = {1, 100, 500, 0, 0, 0, 0, 0, 0, 0, 1, 0, {0, 0}, 0, 0};
 
 static void test_hold(void)
 {
