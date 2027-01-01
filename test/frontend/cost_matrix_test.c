@@ -14,7 +14,7 @@ typedef struct {
     bbc_host_family_t board;
     bbc_model_t model;
     bbc_picture_t picture;
-    bbc_scanlines_t scanlines;
+    bbc_display_t display;
     bbc_overclock_t rate;
     double ms;  /* busiest field measured; 0 when the row was never run */
     int offered;
@@ -27,8 +27,8 @@ typedef struct {
 #define B BBC_MODEL_B
 #define M BBC_MODEL_MASTER128
 #define E BBC_MODEL_ELECTRON
-#define S BBC_SCANLINES_STRONG
-#define NS BBC_SCANLINES_OFF
+#define S BBC_DISPLAY_RGB_STRONG
+#define NS BBC_DISPLAY_GENERIC
 #define Q BBC_PICTURE_4_3
 #define ST BBC_PICTURE_STRETCH
 #define W BBC_PICTURE_WHOLE
@@ -93,7 +93,7 @@ static const row_t k_rows[] = {
 static unsigned predicted_k(const row_t *r)
 {
     return bbc_cost_base_k(r->model) +
-           (bbc_cost_options_k(r->picture, r->scanlines, BBC_STATUSBAR_OFF) +
+           (bbc_cost_options_k(r->picture, r->display, BBC_STATUSBAR_OFF) +
             bbc_cost_overclock_k(r->model, r->rate)) *
                BBC_COST_MARGIN_X10 / 10u;
 }
@@ -103,9 +103,9 @@ static int model_offers(const row_t *r)
     bbc_host_t h;
 
     bbc_host_make(&h, r->board, 0);
-    return bbc_cost_fits(&h, r->picture, r->scanlines, BBC_STATUSBAR_OFF) &&
+    return bbc_cost_fits(&h, r->picture, r->display, BBC_STATUSBAR_OFF) &&
            bbc_cost_overclock_fits(&h, r->model, r->rate, r->picture,
-                                   r->scanlines, BBC_STATUSBAR_OFF);
+                                   r->display, BBC_STATUSBAR_OFF);
 }
 
 int main(void)

@@ -169,16 +169,6 @@ static void test_rows(void)
     CHECK(bbc_scale_row_dark(&p, 1, 500) && !bbc_scale_row_dark(&p, 2, 500));
 }
 
-/* The expression the integer plans used before the rule was shared. */
-static int old_integer_dark(const bbc_scale_plan_t *p, unsigned y,
-                            unsigned src_h)
-{
-    unsigned per = src_h > 256u ? 2u : 1u;
-    unsigned n = p->lines * per;
-
-    return n >= 2u && y % n >= n - n / 2u;
-}
-
 /* Every source scanline of the plan has the same number of bright and dark
  * rows, the dark ones last, and no row beyond the picture is dark. */
 static void check_even(bbc_picture_t mode, unsigned src_h, unsigned repeat,
