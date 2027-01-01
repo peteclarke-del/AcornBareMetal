@@ -458,3 +458,35 @@ void via6522_write(via6522_t *v, unsigned reg, uint8_t value)
     default: break;
     }
 }
+
+void via6522_run_to(via6522_t *v, uint64_t cycle)
+{
+    while (v->now < cycle)
+    {
+        uint64_t left = cycle - v->now;
+        uint32_t q = via6522_quiet(v);
+
+        if (q >= left)
+        {
+            /* Nothing but counting in the span: closed form. */
+            v->t1_counter = (uint16_t)(v->t1_counter - left);
+            if ((v->acr & 0x20u) == 0u)
+            {
+                v->t2_counter = (uint16_t)(v->t2_counter - left);
+            }
+            v->now = cycle;
+            return;
+        }
+        if (q != 0u)
+        {
+            v->t1_counter = (uint16_t)(v->t1_counter - q);
+            if ((v->acr & 0x20u) == 0u)
+            {
+                v->t2_counter = (uint16_t)(v->t2_counter - q);
+            }
+            v->now += q;
+        }
+        via6522_tick(v);
+        v->now++;
+    }
+}

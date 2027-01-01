@@ -82,16 +82,6 @@ static void fresh(via6522_t *v, unsigned *calls)
     v->wires_ctx = calls;
 }
 
-static uint64_t b_now;
-static void b_run_to(via6522_t *v, uint64_t cycle)
-{
-    while (b_now < cycle)
-    {
-        ref_tick(v);
-        b_now++;
-    }
-}
-
 static int failures;
 
 static int same(const via6522_t *a, const via6522_t *b)
@@ -101,6 +91,17 @@ static int same(const via6522_t *a, const via6522_t *b)
            via6522_cb1_level(a) == via6522_cb1_level(b) &&
            via6522_cb2_level(a) == via6522_cb2_level(b) &&
            via6522_ca2_level(a) == via6522_ca2_level(b);
+}
+
+/* Nothing but the counters may differ from 'snap' before the due cycle. */
+static int quiet_since(const via6522_t *a, const via6522_t *snap)
+{
+    via6522_t t;
+
+    memcpy(&t, a, sizeof(t));
+    t.t1_counter = snap->t1_counter;
+    t.t2_counter = snap->t2_counter;
+    return memcmp(&t, snap, offsetof(via6522_t, wires_ctx)) == 0;
 }
 
 static void report(const char *what, unsigned seed, unsigned long op, const via6522_t *a,
@@ -196,13 +197,12 @@ static uint64_t span_len(const via6522_t *a)
 
 static void run_seed(unsigned seed, unsigned long ops)
 {
-    via6522_t a, b;
-    uint64_t clock = 0;
+    via6522_t a, b, snap;
+    uint64_t clock = 0, due;
     unsigned long op;
 
     rng_state = 0x9E3779B97F4A7C15ull ^ ((uint64_t)seed * 0x100000001B3ull);
     wire_calls[0] = wire_calls[1] = 0;
-    b_now = 0;
     fresh(&a, &wire_calls[0]);
     fresh(&b, &wire_calls[1]);
     for (op = 0; op < ops && failures == 0; op++)
@@ -216,6 +216,8 @@ static void run_seed(unsigned seed, unsigned long ops)
             report("access", seed, op, &a, &b);
             return;
         }
+        snap = b;
+        due = via6522_due(&b);
         /* B is brought to the end in random chunks, A ticks every cycle. */
         while (clock < end)
         {
@@ -226,8 +228,13 @@ static void run_seed(unsigned seed, unsigned long ops)
             {
                 ref_tick(&a);
                 clock++;
+                if (clock < due && !quiet_since(&a, &snap))
+                {
+                    report("due too late", seed, op, &a, &snap);
+                    return;
+                }
             }
-            b_run_to(&b, clock);
+            via6522_run_to(&b, clock);
             if (!same(&a, &b))
             {
                 report("span", seed, op, &a, &b);

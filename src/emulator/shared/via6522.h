@@ -6,7 +6,9 @@
  *
  * Ports A and B, and the handshake that goes with them, differ from board to
  * board, so registers 0, 1 and F belong to the machine. Everything else is
- * here. The machine keeps time: it calls via6522_tick once per VIA cycle. */
+ * here. The machine keeps time: it calls via6522_tick once per VIA cycle, or
+ * brings the VIA to a cycle count with via6522_run_to, which gives the same
+ * result and steps only the cycles that do more than count. */
 
 #include <stdint.h>
 
@@ -40,6 +42,9 @@ struct via6522
     /* Called when a level feeding the wires may have changed. */
     void (*wires)(void *ctx);
     void *wires_ctx;
+    /* VIA cycles run so far (via6522_run_to). Not register state: a reset
+     * leaves the machine's clock alone. */
+    uint64_t now;
 };
 
 /* Register state only: the wiring and the external levels are the machine's. */
@@ -147,6 +152,43 @@ static inline void via6522_tick(via6522_t *v)
             v->t2_running = 0;
         }
     }
+}
+
+/* Whole cycles from now until the first one that does more than count the
+ * timers down: a pulse end, a shift step, a T1 reload, a flag at an underflow.
+ * UINT32_MAX when nothing can happen until the next access or edge. */
+static inline uint32_t via6522_quiet(const via6522_t *v)
+{
+    uint32_t k = UINT32_MAX;
+
+    if ((v->pulse | v->sr_run | v->t1_reload) != 0u)
+    {
+        return 0;
+    }
+    if (v->t1_running != 0)
+    {
+        k = (uint32_t)v->t1_counter;
+    }
+    if (v->t2_running != 0 && (v->acr & 0x20u) == 0u && (uint32_t)v->t2_counter < k)
+    {
+        k = (uint32_t)v->t2_counter;
+    }
+    return k;
+}
+
+/* Run the VIA until 'cycle' VIA cycles have passed since the machine's
+ * clock began. A cycle in the past is a no-op. Every register access and
+ * every outside edge calls this first, with the time it happens at. */
+void via6522_run_to(via6522_t *v, uint64_t cycle);
+
+/* The cycle count by which the next flag, level change or pulse end has
+ * happened if the VIA is run to it; UINT64_MAX when none is pending. Nothing
+ * the VIA drives or flags changes before the previous cycle. */
+static inline uint64_t via6522_due(const via6522_t *v)
+{
+    uint32_t q = via6522_quiet(v);
+
+    return q == UINT32_MAX ? UINT64_MAX : v->now + q + 1u;
 }
 
 #endif
