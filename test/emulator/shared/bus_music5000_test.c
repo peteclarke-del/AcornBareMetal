@@ -68,6 +68,7 @@ static bus1m_t *make_bus(void)
 
     bus_music5000_device(bus_music5000_create(5), &d);
     bus1m_add(b, &d);
+    CHECK(bus1m_due(b, 100) == UINT64_MAX);
     return b;
 }
 

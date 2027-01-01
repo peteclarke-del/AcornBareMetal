@@ -591,6 +591,15 @@ static int scsi_irq(void *ctx, uint64_t now)
     return host_irq((const bus_scsi_t *)ctx);
 }
 
+/* A block waits on the backing until a run finds it ready; the interrupt
+ * line changes only at a register access. */
+static uint64_t scsi_due(void *ctx, uint64_t now)
+{
+    const bus_scsi_t *s = (const bus_scsi_t *)ctx;
+
+    return s->pending != P_NONE ? now + 1u : UINT64_MAX;
+}
+
 static void scsi_reset(void *ctx, int cold)
 {
     bus_scsi_t *s = (bus_scsi_t *)ctx;
@@ -619,6 +628,7 @@ void bus_scsi_device(bus_scsi_t *s, bus1m_device_t *out)
     out->write = scsi_write;
     out->run = scsi_run;
     out->irq = scsi_irq;
+    out->due = scsi_due;
     out->reset = scsi_reset;
     out->destroy = scsi_destroy;
     out->ctx = s;

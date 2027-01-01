@@ -20,6 +20,7 @@ int main(void)
     bus_jim_device(j, &d);
     CHECK(d.jim_hi == 0x1FFFu);
     CHECK(bus1m_add(b, &d) == 0);
+    CHECK(bus1m_due(b, 100) == UINT64_MAX);
 
     /* Every page keeps its own 256 bytes. */
     for (unsigned page = 0; page < 0x2000u; page += 0x7f) {

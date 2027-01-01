@@ -47,6 +47,15 @@ static int dev_irq(void *ctx, uint64_t now)
     return ((dev_t *)ctx)->irq;
 }
 
+static uint64_t due_at;
+
+static uint64_t dev_due(void *ctx, uint64_t now)
+{
+    (void)ctx;
+    (void)now;
+    return due_at;
+}
+
 static void dev_reset(void *ctx, int cold)
 {
     ((dev_t *)ctx)->resets++;
@@ -154,6 +163,30 @@ int main(void)
     CHECK(bus1m_add(b, &dj) == 2);
     dj = jim(&j, 0x0800u, 0x1000u);
     CHECK(bus1m_add(b, &dj) == -1);          /* page overlap */
+
+    /* A device with run or irq and no due hook is due on the next cycle. */
+    CHECK(bus1m_due(b, 10) == 11);
+    /* One that says it is idle lets the bus sleep; one with neither hook is
+     * not asked. */
+    {
+        bus1m_t *q = bus1m_create(BUS1M_WIDE);
+        bus1m_device_t dd = fred(&a, 0xFC40u, 0xFC44u);
+
+        dd.due = dev_due;
+        CHECK(bus1m_add(q, &dd) == 0);
+        due_at = UINT64_MAX;
+        CHECK(bus1m_due(q, 10) == UINT64_MAX);
+        due_at = 500;
+        CHECK(bus1m_due(q, 10) == 500);
+        bus1m_destroy(q);
+        q = bus1m_create(BUS1M_WIDE);
+        dd.run = NULL;
+        dd.irq = NULL;
+        CHECK(bus1m_add(q, &dd) == 0);
+        due_at = 500;
+        CHECK(bus1m_due(q, 10) == UINT64_MAX);
+        bus1m_destroy(q);
+    }
 
     /* FRED reads and writes reach the device with the full address. */
     a.reg[1] = 0x5a;

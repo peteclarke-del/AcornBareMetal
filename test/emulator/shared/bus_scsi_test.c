@@ -192,6 +192,8 @@ int main(void)
     bus = bus1m_create(BUS1M_WIDE);
     bus_scsi_device(s, &d);
     CHECK(bus1m_add(bus, &d) == 0);
+    /* Nothing to run until a block is waiting on the backing. */
+    CHECK(bus1m_due(bus, 100) == UINT64_MAX);
 
     CHECK(bus_scsi_attach(s, 8, &b, NULL, 0, 1) == -1);
     CHECK(bus_scsi_attach(s, 0, &b, NULL, 0, 1) == 0);

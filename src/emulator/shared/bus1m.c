@@ -285,6 +285,28 @@ int bus1m_irq(bus1m_t *b, uint64_t now)
     return 0;
 }
 
+uint64_t bus1m_due(const bus1m_t *b, uint64_t now)
+{
+    uint64_t due = UINT64_MAX;
+
+    for (int i = 0; i < b->count; i++)
+    {
+        const bus1m_device_t *d = &b->dev[i];
+        uint64_t t;
+
+        if (d->run == NULL && d->irq == NULL)
+        {
+            continue;
+        }
+        t = d->due != NULL ? d->due(d->ctx, now) : now + 1u;
+        if (t < due)
+        {
+            due = t;
+        }
+    }
+    return due;
+}
+
 int bus1m_has_audio(const bus1m_t *b)
 {
     for (int i = 0; b != NULL && i < b->count; i++)

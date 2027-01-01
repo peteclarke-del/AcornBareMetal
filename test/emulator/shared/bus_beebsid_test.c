@@ -49,6 +49,7 @@ int main(void)
     CHECK(s != NULL);
     bus_beebsid_device(s, &d);
     CHECK(bus1m_add(b, &d) == 0 && bus1m_has_audio(b));
+    CHECK(bus1m_due(b, 100) == UINT64_MAX);
     CHECK(bus1m_read(b, 0xFC20u, 0, 1, &v) == 1);
 
     /* Silent until a voice is gated. */

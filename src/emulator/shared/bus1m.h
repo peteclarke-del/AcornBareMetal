@@ -32,6 +32,11 @@ typedef struct bus1m_device
     void (*write)(void *ctx, unsigned addr, uint8_t value, uint64_t now);
     void (*run)(void *ctx, uint64_t now);
     int (*irq)(void *ctx, uint64_t now);
+    /* The cycle by which run or irq next needs calling, given they have been
+     * called at 'now'; UINT64_MAX when neither can change before the next
+     * access to the device. NULL means every cycle, for a device with run or
+     * irq. A device with neither is never called. */
+    uint64_t (*due)(void *ctx, uint64_t now);
     void (*reset)(void *ctx, int cold);
     /* Host side, before audio: fix the output window and take what the device
      * needs from state the host changes. After it, audio touches nothing the
@@ -65,6 +70,9 @@ int bus1m_write(bus1m_t *b, uint16_t addr, uint8_t value, uint64_t now);
 
 void bus1m_run(bus1m_t *b, uint64_t now);
 int bus1m_irq(bus1m_t *b, uint64_t now);
+/* The first cycle after 'now' at which bus1m_run or bus1m_irq has anything to
+ * do; UINT64_MAX when no device ever does until it is accessed. */
+uint64_t bus1m_due(const bus1m_t *b, uint64_t now);
 void bus1m_reset(bus1m_t *b, int cold);
 
 /* Whether any device makes sound, and the sum of what they made. */
