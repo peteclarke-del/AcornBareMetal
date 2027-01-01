@@ -6398,6 +6398,9 @@ void bbc_live_run(const bbc_live_devices &dev)
                 log_notice(BBC_NOTICE_MACHINE, "CPU throttled at %u C", celsius);
             }
             s_power_flags = bbc_circle_throttled();
+            /* The control port reports this reading and makes no firmware
+             * call of its own: one can hold the loop for many fields. */
+            s_health.throttled = s_power_flags;
             const unsigned fresh = bbc_thermal_power_new(&s_thermal, s_power_flags);
             for (unsigned bit = 1u; bit <= BBC_THROTTLE_SOFT; bit <<= 1) {
                 if ((fresh & bit) != 0u) {
