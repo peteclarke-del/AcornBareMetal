@@ -1703,7 +1703,7 @@ The frame buffer is 720p on every card (`cmdline.txt`), so the figures are not
 scaled for another size; one would scale them by pixel count.
 
 ``make qemu-perf` measures the options on a scrolling screen and finds less
-than the table: stretch 3.5M, whole number 0.17M and scanlines 0.03M to 0.28M
+than the table: stretch 4.3M, whole number 0.23M and scanlines 0.05M to 0.19M
 at 720p, less than the boards showed.
 
 The Zero 2 W, Pi 5 and Pi 500 are unmeasured; their IPC is an assumption. The Electron's 2x, extrapolated from the Pi 3B+, fits the Zero 2 W budget on that basis (12.6M of 13.6M).
