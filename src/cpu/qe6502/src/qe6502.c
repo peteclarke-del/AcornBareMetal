@@ -522,7 +522,23 @@ static qe6502_tick_t read_pc_inc(qe6502_t* cpu)
 /* shared_handler; role=interrupt_resolver; action=sample_interrupt_pins_and_dispatch_pending_interrupts */
 static qe6502_tick_t interrupt_resolver(qe6502_t* cpu, uint8_t bus)
 {
-    if (flag(cpu->interrupts, qe6502_interrupt_sampling_off) == 0u)
+    /* IRQ held asserted while I masks it, as in a polling loop under SEI:
+     * the pin checks and the sampling at the penultimate cycle find nothing
+     * to take, so the tick runs its handler and only drops the sampling mark,
+     * unless the handler touched the interrupt state. */
+    const uint8_t busy = (uint8_t)(qe6502_interrupt_sampling_off |
+                                   qe6502_interrupt_nmi_inv_pin |
+                                   qe6502_interrupt_nmi_inv_last_sampled_pin |
+                                   qe6502_interrupt_nmi_edge |
+                                   qe6502_interrupt_nmi_taken |
+                                   qe6502_interrupt_irq_taken);
+    const uint8_t initial_cpu_flags = cpu->P;
+    const int masked =
+        flag(cpu->interrupts, (uint8_t)(busy | qe6502_interrupt_irq_inv_pin)) ==
+            qe6502_interrupt_irq_inv_pin &&
+        flag(initial_cpu_flags, flag_I) != 0u;
+
+    if (!masked && flag(cpu->interrupts, qe6502_interrupt_sampling_off) == 0u)
     {
         if (flag(cpu->interrupts, qe6502_interrupt_nmi_inv_pin) != 0u &&
             flag(cpu->interrupts, qe6502_interrupt_nmi_inv_last_sampled_pin) == 0u)
@@ -532,10 +548,14 @@ static qe6502_tick_t interrupt_resolver(qe6502_t* cpu, uint8_t bus)
         update_nmi_last_sampled(cpu);
     }
 
-    uint8_t initial_cpu_flags = cpu->P;
-
     qe6502_tick_t tick = qe6502_control_store[cpu->microcode](cpu, bus);
     cpu->microcode++;
+
+    if (masked && flag(cpu->interrupts, busy) == 0u)
+    {
+        cpu->interrupts = flag_off(cpu->interrupts, qe6502_interrupt_sampling);
+        return tick;
+    }
 
     if(flag(cpu->interrupts, qe6502_interrupt_sampling) != 0u)
     {
