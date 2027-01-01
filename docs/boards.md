@@ -265,8 +265,8 @@ the estimate is a ranking, not a prediction.
 
 The load polls the 1770 under SEI with the ULA's IRQ pending. On the board the
 same load measures 8.8 ms a field with a Plus 1 and an AP5 fitted beside the
-Plus 3, inside the aim of under 12 ms. The AP5's VIA and the 1 MHz bus are run
-on every tick whatever the ULA's line says, so they keep time through a
+Plus 3, inside the aim of under 12 ms. The AP5's VIA and the 1 MHz bus run to
+their due times whatever the ULA's line says, so they keep time through a
 transfer.
 
 ### Event-driven device ticking, instruction counts

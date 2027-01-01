@@ -376,11 +376,15 @@ stay in the emulated ROM.
 
 Both 6522 VIAs need timers, shift registers, control
 lines and interrupt flags. The system VIA also drives the slow data bus and the
-screen-start latch. A VIA is advanced to a cycle count (`via6522_run_to`): between
-events only the counters move, in closed form, and the cycles that flag, reload,
-shift or end a pulse run through the same one-cycle code. The machine keeps one
-due time (`via_due`) for both; a register access or an outside edge brings the
-VIA to the current cycle first and works the due time out again. The 146818 supplies time and 50 bytes of CMOS, persisted in
+screen-start latch.
+
+A VIA is advanced to a cycle count (`via6522_run_to`): between events only the
+counters move, in closed form, and the cycles that flag, reload, shift or end a
+pulse run through the same one-cycle code. The machine keeps one due time
+(`via_due`) for both; a register access or an outside edge brings the VIA to
+the current cycle first and works the due time out again.
+
+The 146818 supplies time and 50 bytes of CMOS, persisted in
 a file. `bbc_rtc_clock.c` runs the clock from emulated cycles (one second is
 2,000,000): seconds carry through to the year with leap years, BCD or binary
 and 12 or 24 hour as register B selects, alarms with `&C0` don't-care bytes,
@@ -839,12 +843,14 @@ returns MISO on CB2, so the "U" MMFS build works by bit banging or through
 the shift register. The Tube connector at `&FCE0` to `&FCEF` (the eight registers twice) answers
 when a second processor is fitted and reads `&FF` otherwise; its Q interrupt
 joins IRQ. The machine steps the parasite every 16 ticks and before each Tube
-access. The AP5's VIA and the bus devices hold their interrupt level in
-`elk_exp_t` until one has something due (`elk_ap5_due`, `bus1m_due`) or a
-register is accessed, so an idle expansion costs one compare a tick; the
-Tube's line is read every tick through a cached level (below). A cold reset sets bit 5 of the Plus 1 support ROM's workspace byte at
-`&0D6D`, the Tube switch that ROM keeps over BREAK. The VIA
-code is a compact copy of the BBC user VIA's timer and shift register logic.
+access. A cold reset sets bit 5 of the Plus 1 support ROM's workspace byte at
+`&0D6D`, the Tube switch that ROM keeps over BREAK. The VIA is the shared
+`via6522`, as on the BBC.
+
+The AP5's VIA and the bus devices hold their interrupt level in `elk_exp_t`
+until one has something due (`elk_ap5_due`, `bus1m_due`) or a register is
+accessed, so an idle expansion costs one compare a tick; the Tube's line is
+read every tick through a cached level (below).
 
 ## Sideways ROM and RAM design
 
@@ -1210,8 +1216,13 @@ host's own clock, so without the wait a fast board overruns the register
 wait. Each side reads the other's interrupt inputs through `line_gen`, a counter
 the ULA bumps after every write to a control bit or ring index: the 65C02
 worker and both hosts keep the IRQ and NMI levels and ask for them again only
-when it has moved. The wait ends if the worker is parked, and a worker that stops making
-progress costs one long wait and none after it. With a 65C02 at its prompt
+when it has moved. The wait ends if the worker is parked, and a worker that
+stops making progress for 4 ms of wall time (read through the platform clock)
+costs that one wait and none after it. The worker's marker carries the
+generation of the host's count, so after a reset or state load moves the count
+back no access passes on a marker from before the move. The 65C02 worker's loop costs about 25 ns a parasite
+cycle on a desktop PC (`-O2`), against about 37 ns when it asked the ULA for
+both levels every cycle. With a 65C02 at its prompt
 all of this is 0.7 ms a field on a Pi 4B and 1.9 ms on a Pi 3B+
 ([boards.md](boards.md#second-processors-and-1-mhz-bus-devices)); QEMU shows
 none of it, and the cost table charges core 0 nothing for an own-core
