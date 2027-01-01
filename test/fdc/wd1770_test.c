@@ -229,24 +229,24 @@ static void test_write_mfm_side1(void)
     CHECK((st & 0x10) != 0);
 }
 
-/* A write sector whose bytes arrive 'gap' ticks after DRQ rises: lost data
- * appears only when the gap exceeds the MFM byte time of 64 ticks, and the
- * command still ends with the busy bit clear. */
-static int write_with_gap(unsigned gap)
+/* A write sector whose bytes arrive 'gap' ticks after DRQ rises, with the
+ * supply stopping after 'supply' bytes. Lost data appears once the gap reaches
+ * the byte time (64 ticks MFM, 128 FM), and the command always ends with the
+ * busy bit clear and INTRQ raised. Returns the final status. */
+static int write_with_gap(int mfm, unsigned gap, size_t supply, size_t *sent)
 {
     static uint8_t img[ADL_SIZE];
     wd1770_t f;
     uint64_t raised = 0;
     uint64_t limit;
-    int lost;
-    size_t sent = 0;
 
-    fill(img, 2, 16);
+    fill(img, mfm ? 2 : 1, mfm ? 16 : 10);
     wd1770_init(&f);
-    wd1770_insert(&f, 0, img, sizeof img, 2, 16, 1, 1);
-    wd1770_select(&f, 0, 0, 1, now);
+    wd1770_insert(&f, 0, img, sizeof img, mfm ? 2 : 1, mfm ? 16 : 10, mfm, 1);
+    wd1770_select(&f, 0, 0, mfm, now);
     wd1770_write(&f, 2, 3, now);
     wd1770_write(&f, 0, 0xA0, now);
+    *sent = 0;
     limit = now + 20 * REV;
     while (now < limit && !f.intrq)
     {
@@ -260,26 +260,66 @@ static int write_with_gap(unsigned gap)
         {
             raised = now;
         }
-        else if (now - raised >= gap)
+        else if (now - raised >= gap && *sent < supply)
         {
-            wd1770_write(&f, 3, (uint8_t)sent++, now);
+            wd1770_write(&f, 3, (uint8_t)(*sent)++, now);
             raised = 0;
         }
     }
-    lost = (f.status & 0x04) != 0;
     CHECK(f.intrq != 0);
     CHECK((f.status & 0x01) == 0);
-    CHECK(lost != 0 || sent == 256);
-    return lost;
+    return f.status;
 }
 
 static void test_write_lost_data_window(void)
 {
-    CHECK(write_with_gap(20) == 0);
-    CHECK(write_with_gap(60) == 0);
-    CHECK(write_with_gap(63) == 0);
-    CHECK(write_with_gap(70) == 1);
-    CHECK(write_with_gap(200) == 1);
+    size_t n;
+
+    CHECK((write_with_gap(1, 20, 256, &n) & 0x04) == 0 && n == 256);
+    CHECK((write_with_gap(1, 63, 256, &n) & 0x04) == 0 && n == 256);
+    CHECK((write_with_gap(1, 64, 256, &n) & 0x04) != 0);
+    CHECK((write_with_gap(1, 200, 256, &n) & 0x04) != 0);
+    CHECK((write_with_gap(0, 100, 256, &n) & 0x04) == 0 && n == 256);
+    CHECK((write_with_gap(0, 127, 256, &n) & 0x04) == 0 && n == 256);
+    CHECK((write_with_gap(0, 128, 256, &n) & 0x04) != 0);
+}
+
+/* Bytes that never come, first or last, end the command with lost data. */
+static void test_write_missing_bytes(void)
+{
+    size_t n;
+
+    CHECK((write_with_gap(1, 10, 0, &n) & 0x04) != 0 && n == 0);
+    CHECK((write_with_gap(1, 10, 255, &n) & 0x04) != 0 && n == 255);
+    CHECK((write_with_gap(0, 10, 0, &n) & 0x04) != 0 && n == 0);
+    CHECK((write_with_gap(0, 10, 255, &n) & 0x04) != 0 && n == 255);
+}
+
+/* A protected disc shows write protect in the type I status. A seek that
+ * starts with the track register out of step with the head (ADFS leaves 4
+ * there after a restore) cannot find its target, and ends with seek error. */
+static void test_protected_restore_then_seek(void)
+{
+    static uint8_t img[ADL_SIZE];
+    wd1770_t f;
+    int st;
+
+    fill(img, 2, 16);
+    wd1770_init(&f);
+    wd1770_insert(&f, 0, img, sizeof img, 2, 16, 1, 0);
+    wd1770_select(&f, 0, 0, 1, now);
+    seek(&f, 11);
+    st = command(&f, 0x04, NULL, NULL, NULL, 0);
+    CHECK(st == (0x80 | 0x40 | 0x20 | 0x04));
+    CHECK(f.drive[0].head == 0);
+    wd1770_write(&f, 1, 4, now);
+    wd1770_write(&f, 3, 11, now);
+    st = command(&f, 0x14, NULL, NULL, NULL, 0);
+    CHECK((st & 0x10) != 0 && (st & 0x40) != 0);
+    CHECK(f.drive[0].head == 7);
+
+    st = command(&f, 0xA0, NULL, NULL, NULL, 0);
+    CHECK((st & 0x40) != 0 && (st & 0x01) == 0);
 }
 
 static void test_read_address(void)
@@ -914,6 +954,8 @@ int main(void)
     test_read();
     test_write_mfm_side1();
     test_write_lost_data_window();
+    test_write_missing_bytes();
+    test_protected_restore_then_seek();
     test_read_address();
     test_format();
     test_format_no_room();
