@@ -119,8 +119,10 @@ static int rows_geom(unsigned g)
                     frame.height = (uint16_t)fh;
                     frame.line_repeat = (uint8_t)geoms[g].repeat;
                     frame.teletext = (uint8_t)geoms[g].tele;
-                    bbc_scale_plan(modes[m], fw, fh, geoms[g].repeat, fb_w,
-                                   fb_h, 2048, &plan);
+                    (sl != BBC_SCANLINES_OFF ? bbc_scale_plan_scan
+                                             : bbc_scale_plan)(
+                        modes[m], fw, fh, geoms[g].repeat, fb_w, fb_h, 2048,
+                        &plan);
                     if (plan.scale_x == 0u) {
                         bbc_scale_xmap(xmap, plan.out_w, fw);
                     }
@@ -218,9 +220,113 @@ static int rows_geom(unsigned g)
     return failures;
 }
 
+/* Scanlines drawn through the presenter at each output size and picture:
+ * every source line of a flat white frame shows the same run of bright rows
+ * and the same run of dark rows, in that order, and nothing is drawn outside
+ * the picture. */
+static int golden_scan(void)
+{
+    static const bbc_picture_t modes[] = {BBC_PICTURE_4_3, BBC_PICTURE_STRETCH,
+                                          BBC_PICTURE_WHOLE};
+    static const unsigned sizes[][2] = {{1280, 720}, {1920, 1080}, {720, 576}};
+    static const struct { unsigned w, h, repeat; } geoms[] = {
+        {640, 256, 2}, {320, 256, 2}, {480, 500, 1}, {640, 512, 1}};
+    static const char *names[] = {"4:3", "stretch", "whole"};
+    int failures = 0;
+
+    for (unsigned g = 0; g < 4; g++) {
+        for (unsigned r = 0; r < 3; r++) {
+            for (unsigned m = 0; m < 3; m++) {
+                for (unsigned sl = 1; sl < BBC_SCANLINES_COUNT; sl++) {
+                    bbc_scale_plan_t plan;
+                    bbc_fps_rect_t hole = {0, 0, 0, 0};
+                    bbc_frame_geom_t saved;
+                    unsigned bright = 0, dark = 0, drawn;
+
+                    fb_w = sizes[r][0];
+                    fb_h = sizes[r][1];
+                    fb_pitch = fb_w * 4u;
+                    memset(&frame, 0, sizeof frame);
+                    frame.width = (uint16_t)geoms[g].w;
+                    frame.height = (uint16_t)geoms[g].h;
+                    frame.line_repeat = (uint8_t)geoms[g].repeat;
+                    bbc_scale_plan_scan(modes[m], geoms[g].w, geoms[g].h,
+                                        geoms[g].repeat, fb_w, fb_h, 2048,
+                                        &plan);
+                    if (plan.scale_x == 0u) {
+                        bbc_scale_xmap(xmap, plan.out_w, geoms[g].w);
+                    }
+                    memset(frame.pixels, 7, (size_t)geoms[g].w * geoms[g].h);
+                    bbc_frame_begin(&frame, &saved);
+                    for (unsigned y = 0; y < geoms[g].h; y++) {
+                        bbc_frame_mark_row(&frame, y);
+                    }
+                    bbc_frame_end(&frame, &saved, 1);
+                    memset(fb_full, 0x5A, (size_t)fb_pitch * fb_h);
+                    present(fb_full, &plan, 4, (bbc_scanlines_t)sl, &hole,
+                            fb_h, 1, 0);
+                    drawn = bbc_scale_scan_drawn(&plan, geoms[g].h);
+                    for (unsigned y = 0; y < fb_h; y++) {
+                        const uint32_t *row =
+                            (const uint32_t *)(fb_full + (size_t)y * fb_pitch);
+                        unsigned in = y >= plan.y0 && y < plan.y0 + plan.out_h;
+                        uint32_t px = row[plan.x0 + plan.out_w / 2u];
+
+                        if (!in) {
+                            if (px != 0x5A5A5A5Au) {
+                                printf("FAIL outside row %u drawn, g %u %s\n",
+                                       y, g, names[m]);
+                                failures++;
+                            }
+                            continue;
+                        }
+                        if (px == colour[7]) {
+                            bright++;
+                        } else {
+                            dark++;
+                        }
+                        /* Rows of a scanline run bright then dark. */
+                        if (drawn) {
+                            int want = bbc_scale_row_dark(&plan, y - plan.y0,
+                                                          geoms[g].h);
+
+                            if ((px != colour[7]) != want) {
+                                printf("FAIL row %u g %u size %u %s level %u\n",
+                                       y, g, r, names[m], sl);
+                                failures++;
+                                break;
+                            }
+                        } else if (px != colour[7]) {
+                            printf("FAIL dark row %u with scanlines undrawn\n",
+                                   y);
+                            failures++;
+                            break;
+                        }
+                    }
+                    if (drawn && (dark == 0u || bright < dark)) {
+                        printf("FAIL rows bright %u dark %u g %u size %u %s\n",
+                               bright, dark, g, r, names[m]);
+                        failures++;
+                    }
+                    /* Both pages carry the same rows. */
+                    memset(fb_inc, 0x5A, (size_t)fb_pitch * fb_h);
+                    present(fb_inc, &plan, 4, (bbc_scanlines_t)sl, &hole,
+                            fb_h, 1, 0);
+                    if (memcmp(fb_inc, fb_full, (size_t)fb_pitch * fb_h) != 0) {
+                        printf("FAIL pages differ g %u size %u %s\n", g, r,
+                               names[m]);
+                        failures++;
+                    }
+                }
+            }
+        }
+    }
+    return failures;
+}
+
 static int rows_test(void)
 {
-    return rows_geom(0) + rows_geom(1);
+    return rows_geom(0) + rows_geom(1) + golden_scan();
 }
 
 int main(void)
