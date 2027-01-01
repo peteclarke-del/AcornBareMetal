@@ -7,8 +7,8 @@
  * busiest field over the same loop with the option off. A frame buffer of
  * another size would scale them by pixel count. */
 
-/* Picture size: stretch with strong scanlines added 1.5 ms on the Pi 3B+
- * (1.7M) and 0.4 ms on the Pi 4; whole numbers 0.2 ms on either. */
+/* Picture size: stretch and whole numbers as measured on the boards; the
+ * scanlines are costed with the display type. */
 static const unsigned k_picture_k[BBC_PICTURE_COUNT] = {
     0u,    /* 4:3 */
     1200u, /* stretch */

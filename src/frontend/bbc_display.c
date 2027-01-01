@@ -1,18 +1,20 @@
 #include "bbc_display.h"
 
-/* Cost: stretch with strong scanlines added 1.5 ms on the Pi 3B+ and 0.4 ms
- * on the Pi 4 over the same loop with them off, measured with the earlier
- * drawing path (fractional stretch rows); 500k is the part that is the
- * scanlines. The whole-row path now used draws fewer rows and costs less in
- * QEMU, but has not been timed on a board, so the figure stays as the bound.
- * Light and strong run the same code. */
+/* Cost in thousands of instructions a field, counted in QEMU and not timed on
+ * a board: the extra of the stretched MODE 7 scrolling loop with the type on
+ * over the same loop with it off (mode7-scan-light and mode7-scan-strong over
+ * mode7-stretch in test/perf/baseline.json). That is the busiest of the perf
+ * loops: 0.86M and 1.14M on average, 0.91M and 1.16M on the worst field,
+ * rounded up. The dim runs once for each shade a source line shows, at most
+ * two on a stretched picture. A million counted costs about 0.9 ms on a
+ * Pi 3B+ and 0.5 ms on a Pi 4. */
 static const bbc_display_info_t k_display[BBC_DISPLAY_COUNT] = {
     {"generic", "Generic RGB", BBC_SCANLINES_OFF, 0u, 0u,
      "pure RGB, no processing"},
-    {"rgb_light", "RGB monitor, light scanlines", BBC_SCANLINES_LIGHT, 0u, 500u,
-     "dark rows at 3/4, earlier drawing path, Pi 3B+ and Pi 4"},
-    {"rgb_strong", "RGB monitor, strong scanlines", BBC_SCANLINES_STRONG, 0u, 500u,
-     "dark rows at 3/8, earlier drawing path, Pi 3B+ and Pi 4"},
+    {"rgb_light", "RGB monitor, light scanlines", BBC_SCANLINES_LIGHT, 0u, 1000u,
+     "dark rows at 3/4 graded by cover, counted in QEMU"},
+    {"rgb_strong", "RGB monitor, strong scanlines", BBC_SCANLINES_STRONG, 0u, 1200u,
+     "dark rows at 3/8 graded by cover, counted in QEMU"},
     /* The phosphor peaks are from the standard phosphor table (P1 willemite
      * 525 nm, P3 602 nm, P4 a white mix of two phosphors); the
      * RGB value is a screen colour near that peak, picked by eye, not taken from

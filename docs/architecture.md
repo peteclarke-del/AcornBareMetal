@@ -1695,18 +1695,19 @@ within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 
 | Option | Cost | Source |
 | --- | --- | --- |
-| Stretch | 1.2M | 1.7M with strong scanlines on the 3B+ (1.5 ms), 0.8M on the Pi 4 (0.4 ms) |
+| Stretch | 1.2M | measured on the Pi 3B+ and Pi 4 |
 | Whole number | 0.3M | 0.2 ms on both boards |
-| Display type, RGB light or strong | 0.5M | the rest of stretch with scanlines |
+| Display type, RGB light | 1.0M | counted in QEMU, not timed on a board: 0.86M over `mode7-stretch` on average, 0.91M on the worst field |
+| Display type, RGB strong | 1.2M | counted in QEMU: 1.14M on average, 1.16M on the worst field |
 | Stretch with scanlines | the sum | |
 | Status bar, on or on activity | 0.04M | 34k measured under QEMU (disc loop, `disc-bar-on`); idle it adds 1k (`mode7-bar-on`) |
 
 The frame buffer is 720p on every card (`cmdline.txt`), so the figures are not
 scaled for another size; one would scale them by pixel count.
 
-``make qemu-perf` measures the options on a scrolling screen and finds less
-than the table: stretch 4.3M, whole number 0.23M and scanlines 0.05M to 0.19M
-at 720p, less than the boards showed.
+`make qemu-perf` measures the options on a scrolling screen and finds less
+than the table for stretch (4.3M) and whole number (0.23M). Scanlines on the
+stretched MODE 7 loop cost 0.86M (light) to 1.14M (strong).
 
 The Zero 2 W, Pi 5 and Pi 500 are unmeasured; their IPC is an assumption. The Electron's 2x, extrapolated from the Pi 3B+, fits the Zero 2 W budget on that basis (12.6M of 13.6M).
 Stretch, whole numbers, scanlines and the status bar need a Pi 3B+ or later

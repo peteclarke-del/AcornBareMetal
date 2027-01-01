@@ -7,8 +7,8 @@ plain colour.
 | Value | Menu text | Cost | Source |
 |-------|-----------|------|--------|
 | `generic` | Generic RGB | none | Pure RGB, no processing. The default. |
-| `rgb_light` | RGB monitor, light scanlines | 0.5M a field | Dark rows at 3/4 brightness. Bound from the earlier drawing path on a Pi 3B+ and a Pi 4; the whole-row path is cheaper in QEMU and has not been timed on a board. |
-| `rgb_strong` | RGB monitor, strong scanlines | 0.5M a field | Dark rows at 3/8 brightness. Same cost bound as light. |
+| `rgb_light` | RGB monitor, light scanlines | 1.0M a field | Dark rows at 3/4 brightness. Counted in QEMU, not timed on a board. |
+| `rgb_strong` | RGB monitor, strong scanlines | 1.2M a field | Dark rows at 3/8 brightness. Counted in QEMU, not timed on a board. |
 | `mono_green` | Monochrome, green (P1) | none | P1 phosphor, peak 525 nm. |
 | `mono_amber` | Monochrome, amber (P3) | none | P3 phosphor, peak 602 nm. |
 | `mono_white` | Monochrome, white (P4) | none | P4 phosphor, white. |
