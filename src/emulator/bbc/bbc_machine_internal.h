@@ -117,6 +117,9 @@ struct bbc_machine
 
     via6522_t sysvia;
     via6522_t uservia;
+    /* CPU cycle from which a VIA has something to do beyond counting. The
+     * counters are brought up to date when a register is accessed. */
+    uint64_t via_due;
     bbc_adc_t adc;
     /* System VIA port B bits held low by the joystick fire buttons. */
     uint8_t fire_pb;
@@ -413,6 +416,27 @@ void bbc_user_port_sync(bbc_machine_t *m);
 void bbc_amx_service(bbc_machine_t *m);
 
 /* bbc_machine.c: register paths shared with bbc_memmap.c. */
+/* A VIA is run to the current cycle before anything reads or changes its
+ * counters or timer set-up, and the due time is worked out again after. */
+static inline void bbc_via_sync(const bbc_machine_t *m, via6522_t *v)
+{
+    uint64_t t = m->cycles >> 1;
+
+    if (v->now < t)
+    {
+        via6522_run_to(v, t);
+    }
+}
+
+static inline void bbc_via_settle(bbc_machine_t *m)
+{
+    uint64_t a = via6522_due(&m->sysvia);
+    uint64_t b = via6522_due(&m->uservia);
+    uint64_t d = a < b ? a : b;
+
+    m->via_due = d == UINT64_MAX ? UINT64_MAX : d << 1;
+}
+
 uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                      int user);
 uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,

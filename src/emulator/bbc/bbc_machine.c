@@ -569,6 +569,7 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
 {
     uint8_t value = 0xFFu;
 
+    bbc_via_sync(m, v);
     switch (offset)
     {
     case 0x0:
@@ -596,6 +597,7 @@ uint8_t bbc_via_read(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         value = via6522_read(v, offset, 1);
         break;
     }
+    bbc_via_settle(m);
     return value;
 }
 
@@ -616,13 +618,20 @@ uint8_t bbc_via_peek(const bbc_machine_t *m, const via6522_t *v,
     case 0xF:
         return v->ora;
     default:
-        return via6522_read((via6522_t *)v, offset, 0);
+    {
+        /* The counters as of now, without moving the VIA. */
+        via6522_t t = *v;
+
+        via6522_run_to(&t, m->cycles >> 1);
+        return via6522_read(&t, offset, 0);
+    }
     }
 }
 
 void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
                    uint8_t value, int is_user)
 {
+    bbc_via_sync(m, v);
     switch (offset)
     {
     case 0x0:
@@ -688,6 +697,7 @@ void bbc_via_write(bbc_machine_t *m, via6522_t *v, uint8_t offset,
         via6522_write(v, offset, value);
         break;
     }
+    bbc_via_settle(m);
 }
 
 void bbc_ula_write(bbc_machine_t *m, uint8_t value)
@@ -1363,6 +1373,17 @@ static inline __attribute__((always_inline)) void fdc_tick(bbc_machine_t *m)
     }
 }
 
+/* The VIAs run on every second CPU cycle. Between their events only the
+ * counters move, so they are run when one is due or a register is accessed. */
+static __attribute__((noinline)) void via_event(bbc_machine_t *m)
+{
+    uint64_t t = m->cycles >> 1;
+
+    via6522_run_to(&m->sysvia, t);
+    via6522_run_to(&m->uservia, t);
+    bbc_via_settle(m);
+}
+
 static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
                                                                int extras)
 {
@@ -1387,10 +1408,9 @@ static inline __attribute__((always_inline)) void machine_tick(bbc_machine_t *m,
     {
         m->sysvia.ifr |= 0x01u;
     }
-    if ((m->cycles & 1u) == 0u)
+    if (m->cycles >= m->via_due)
     {
-        via6522_tick(&m->sysvia);
-        via6522_tick(&m->uservia);
+        via_event(m);
     }
     if (m->tape_attached != 0 && m->cassette_motor != 0 &&
         (m->ula & 0x40u) == 0u)
@@ -1893,6 +1913,7 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
         tape_writer_stop(&machine->tape_wr);
         memset(&machine->sysvia, 0, sizeof(machine->sysvia));
         memset(&machine->uservia, 0, sizeof(machine->uservia));
+        machine->via_due = 0;
         bbc_adc_reset(&machine->adc);
         machine->acia_control = 0;
         machine->acia_status = 0;
@@ -1953,6 +1974,8 @@ void bbc_machine_reset(bbc_machine_t *machine, bbc_machine_reset_t kind)
            flags in. Pending flags, timers and the port latch therefore
            survive, as they do on the hardware. */
         memset(&machine->uservia, 0, sizeof(machine->uservia));
+        machine->uservia.now = machine->cycles >> 1;
+        machine->via_due = 0;
         adc_sync_cb1(machine);
         if (machine->mmc_attached != 0)
         {
@@ -2213,8 +2236,13 @@ void bbc_machine_run_cycles(bbc_machine_t *machine, uint64_t cycles)
     run_cycles_slice(machine, cycles);
 }
 
-static int hw_via(acorn_hw_reg_t *out, int n, const char *g, const via6522_t *v)
+static int hw_via(acorn_hw_reg_t *out, int n, const char *g, const via6522_t *via, uint64_t now)
 {
+    /* The counters as of now, without moving the VIA. */
+    via6522_t t = *via;
+    const via6522_t *v = &t;
+
+    via6522_run_to(&t, now >> 1);
     n = acorn_hw_add(out, n, g, "orb", v->orb);
     n = acorn_hw_add(out, n, g, "ora", v->ora);
     n = acorn_hw_add(out, n, g, "ddrb", v->ddrb);
@@ -2237,8 +2265,8 @@ int bbc_machine_hw_state(const bbc_machine_t *m, acorn_hw_reg_t *out)
     {
         return 0;
     }
-    n = hw_via(out, n, "sysvia", &m->sysvia);
-    n = hw_via(out, n, "uservia", &m->uservia);
+    n = hw_via(out, n, "sysvia", &m->sysvia, m->cycles);
+    n = hw_via(out, n, "uservia", &m->uservia, m->cycles);
     for (unsigned i = 0; i < 18; i++)
     {
         char name[4];
@@ -2357,6 +2385,7 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
     {
         return;
     }
+    bbc_via_sync(machine, &machine->uservia);
     switch (pin)
     {
     case BBC_VIA_PIN_CB1:
@@ -2379,6 +2408,7 @@ void bbc_machine_via_pin(bbc_machine_t *machine, bbc_via_pin_t pin, int high)
     default:
         break;
     }
+    bbc_via_settle(machine);
 }
 
 const uint64_t *bbc_machine_tape_output(const bbc_machine_t *machine,

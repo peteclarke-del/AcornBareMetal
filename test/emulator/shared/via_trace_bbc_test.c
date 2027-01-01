@@ -64,6 +64,7 @@ static void a_state(void *ctx, uint32_t out[8])
     const via6522_t *v = &g_m->uservia;
 
     (void)ctx;
+    bbc_via_sync(g_m, &g_m->uservia);
     out[0] = v->ifr;
     out[1] = v->ier;
     out[2] = v->sr;

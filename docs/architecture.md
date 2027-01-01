@@ -376,7 +376,11 @@ stay in the emulated ROM.
 
 Both 6522 VIAs need timers, shift registers, control
 lines and interrupt flags. The system VIA also drives the slow data bus and the
-screen-start latch. The 146818 supplies time and 50 bytes of CMOS, persisted in
+screen-start latch. A VIA is advanced to a cycle count (`via6522_run_to`): between
+events only the counters move, in closed form, and the cycles that flag, reload,
+shift or end a pulse run through the same one-cycle code. The machine keeps one
+due time (`via_due`) for both; a register access or an outside edge brings the
+VIA to the current cycle first and works the due time out again. The 146818 supplies time and 50 bytes of CMOS, persisted in
 a file. `bbc_rtc_clock.c` runs the clock from emulated cycles (one second is
 2,000,000): seconds carry through to the year with leap years, BCD or binary
 and 12 or 24 hour as register B selects, alarms with `&C0` don't-care bytes,

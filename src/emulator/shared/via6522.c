@@ -486,7 +486,9 @@ void via6522_run_to(via6522_t *v, uint64_t cycle)
             }
             v->now += q;
         }
-        via6522_tick(v);
+        /* Counted first: a wire callback inside the tick may run the VIA
+         * to the same cycle, and must find it there. */
         v->now++;
+        via6522_tick(v);
     }
 }
