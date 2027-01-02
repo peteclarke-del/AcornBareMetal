@@ -244,14 +244,38 @@ void bbc_present_line(const uint8_t *src, unsigned scale,
 }
 
 #ifndef BBC_PRESENT_NEON_SHIM
+/* The palette with a shade of scanline in it: a pixel is one of eight
+ * colours, so dimming the palette is dimming the pixels, without a second
+ * pass over the line. */
+static void dim_palette(uint32_t *out, const uint32_t *colour, unsigned bytes,
+                        unsigned keep)
+{
+    if (bytes == 2u) {
+        uint16_t in[8], dim[8];
+
+        for (unsigned i = 0; i < 8u; i++) {
+            in[i] = (uint16_t)colour[i];
+        }
+        bbc_scale_dim16(dim, in, 8u, keep);
+        for (unsigned i = 0; i < 8u; i++) {
+            out[i] = dim[i];
+        }
+    } else {
+        bbc_scale_dim32(out, colour, 8u, keep);
+    }
+}
+
 void bbc_present_rows(const bbc_present_job_t *j)
 {
     const bbc_frame_t *frame = j->frame;
     const bbc_scale_plan_t *plan = j->plan;
     unsigned out_h = j->out_h;
-    unsigned built = ~0u;
-    unsigned dimmed_sy = ~0u;
+    unsigned bright_sy = ~0u;   /* the source row j->line holds */
+    unsigned dimmed_sy = ~0u;   /* and j->dim, at shade dimmed_sh */
     unsigned dimmed_sh = 0u;
+    unsigned pal_sh = 0u;       /* the shade pal was built for */
+    uint32_t pal[8];
+
     if (!j->full && !bbc_frame_changed_since(frame, j->seen)) {
         return;
     }
@@ -273,31 +297,31 @@ void bbc_present_rows(const bbc_present_job_t *j)
             row_y += copies;
             continue;
         }
-        if (sy != built) {
-            bbc_present_line(&frame->pixels[sy * frame->width], plan->scale_x,
-                             j->map, j->colour, j->bytes, j->out_w, j->line);
-            built = sy;
-        }
         for (unsigned c = 0; c < copies; c++) {
             unsigned row = j->y0 + row_y + c;
             uint8_t *dst = j->base + (size_t)row * j->pitch;
             const uint8_t *line = (const uint8_t *)j->line;
+            const uint8_t *px = &frame->pixels[sy * frame->width];
+            unsigned sh = j->shade != NULL ? j->shade[row_y + c] : 0u;
             const bbc_fps_rect_t *skip = NULL;
 
             if (row >= j->bar_y) {
                 continue;
             }
-            if (j->shade != NULL && j->shade[row_y + c] != 0u) {
-                unsigned sh = j->shade[row_y + c];
-
+            if (sh == 0u) {
+                if (bright_sy != sy) {
+                    bbc_present_line(px, plan->scale_x, j->map, j->colour,
+                                     j->bytes, j->out_w, j->line);
+                    bright_sy = sy;
+                }
+            } else {
                 if (dimmed_sy != sy || dimmed_sh != sh) {
-                    if (j->bytes == 2u) {
-                        bbc_scale_dim16((uint16_t *)j->dim,
-                                        (const uint16_t *)j->line, j->out_w,
-                                        16u - sh);
-                    } else {
-                        bbc_scale_dim32(j->dim, j->line, j->out_w, 16u - sh);
+                    if (pal_sh != sh) {
+                        dim_palette(pal, j->colour, j->bytes, 16u - sh);
+                        pal_sh = sh;
                     }
+                    bbc_present_line(px, plan->scale_x, j->map, pal, j->bytes,
+                                     j->out_w, j->dim);
                     dimmed_sy = sy;
                     dimmed_sh = sh;
                 }
