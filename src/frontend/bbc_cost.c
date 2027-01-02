@@ -11,7 +11,7 @@
  * scanlines are costed with the display type. */
 static const unsigned k_picture_k[BBC_PICTURE_COUNT] = {
     0u,    /* 4:3 */
-    1200u, /* stretch */
+    500u,  /* stretch */
     300u,  /* whole */
 };
 
