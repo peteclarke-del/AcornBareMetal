@@ -712,6 +712,66 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m,
     }
 }
 
+/* The extra ticks of an overclocked cycle. A tick at &FC00 or above (ULA,
+ * paging, expansions, vectors) ends the burst and is made on a hardware
+ * cycle, so the extra ticks never reach a device: the interrupt levels are
+ * synced once, for what the hardware tick's advance raised, and again on each
+ * tick only while a Tube is fitted, whose line moves with the parasite. */
+static inline __attribute__((always_inline)) void extra_ticks(elk_machine_t *m,
+                                                              unsigned ratio)
+{
+    qe6502_tick_t tick = m->tick;
+    const int tube = m->exp.tube != NULL;
+    unsigned k;
+
+    for (k = 1; k < ratio && tick.address < 0xFC00u; k++)
+    {
+        const int is_fetch = qe6502_is_fetch(tick) != 0u ? 1 : 0;
+        uint8_t data;
+
+        if (qe6502_is_jammed(tick) != 0u)
+        {
+            k = ratio;
+            break;
+        }
+        if (m->text_pending != 0)
+        {
+            m->text_pending = 0;
+            if (tick.address == (uint16_t)(m->text_pc + 1u))
+            {
+                acorn_text_put(&m->text, m->text_char);
+            }
+        }
+        if (is_fetch != 0)
+        {
+            m->fetch_in_mos = (tick.address & 0xE000u) == 0xC000u;
+        }
+        if (tube != 0 || k == 1u)
+        {
+            update_irq(m);
+        }
+        if (qe6502_is_write(tick) != 0u)
+        {
+            data = tick.bus;
+            mem_write(m, tick.address, data);
+        }
+        else
+        {
+            data = mem_read(m, tick.address, 1);
+            if (is_fetch != 0 && tick.address >= 0xC000u &&
+                tick.address < 0xFC00u && tick.address == wrchv(m))
+            {
+                m->text_pending = 1;
+                m->text_char = qe6502_get_a(&m->cpu);
+                m->text_pc = tick.address;
+            }
+        }
+        tick = qe6502_tick(&m->cpu, data);
+    }
+    m->tick = tick;
+    m->cpu_ticks += k - 1u;
+}
+
 /* The CPU runs cpu_ratio ticks per hardware cycle until 'end' hardware
  * cycles, or, with by_field set, until the field counter moves. A tick at
  * &FC00 or above (ULA, paging, expansions, vectors) ends the burst and is
@@ -744,7 +804,6 @@ static __attribute__((noinline)) void run_overclocked(elk_machine_t *m,
 {
     const unsigned ratio = m->cpu_ratio;
     const uint32_t field = m->field_count;
-    unsigned k;
 
 #ifdef ACORN_OC_REFERENCE
     if (acorn_oc_reference != 0)
@@ -757,11 +816,7 @@ static __attribute__((noinline)) void run_overclocked(elk_machine_t *m,
     {
         step_cpu(m, 1);
         m->cpu_ticks++;
-        for (k = 1; k < ratio && m->tick.address < 0xFC00u; k++)
-        {
-            step_cpu(m, 0);
-            m->cpu_ticks++;
-        }
+        extra_ticks(m, ratio);
     }
 }
 
