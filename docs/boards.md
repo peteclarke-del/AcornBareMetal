@@ -77,30 +77,28 @@ Pi 4B running the same loop on the same code (Model B 5.3, 8.0, 11.9 and
 overclock tick costs the Pi 500 between 1/2.6 and 1/3.2 of what it costs the
 Pi 4B.
 
-Games, with a key pressed now and then; each run reached play.
+Released games; each run reached the screen named, checked from captures.
+| Model B, Boulder Dash in play, 4:3 | off | 3 | 13.3 | 1.8 | none | 0 | 0 |
+| Model B, Boulder Dash in play, 4:3 | 16x | 10 | 17.3 | 7.4 | none | 0 | 0 |
+| Model B, Boulder Dash in play, stretch, strong scanlines | 16x | 10 | 14.3 | 9.5 | none | 0 | 0 |
+| Model B, Boulder Dash in play, stretch, strong scanlines | 8x | 8 | 9.6 | 5.6 | none | 0 | 0 |
+| Electron, Elite title (the ship turning), 4:3 | off | 1 | 2.8 | 2.5 | none | 0 | 0 |
+| Electron, Elite title, 4:3 | 8x | 1 | 5.0 | 5.0 | none | 0 | 0 |
+| Electron, Elite title, 4:3 | 16x | 1 | 7.3 | 7.3 | none | 0 | 0 |
+| Electron, Elite title, 4:3 | 32x | 18 | 11.6 | 11.5 | none | 0 | 0 |
+| Electron, Elite title, 4:3 | 64x | 1 | 19.7 | 19.7 | 1 to 2 ms every field | 0 | 0 |
+| Electron, Snapper in play, 4:3 | 16x | 4 | 3.7 | 3.6 | none | 0 | 0 |
+| Electron, Snapper in play, 4:3 | 32x | 4 | 13.1 | 5.7 | none | 0 | 0 |
+| Electron, Snapper in play, 4:3 | 64x | 4 | 10.2 | 10.0 | none | 0 | 0 |
 
-| Machine, game, picture | Rate | Minutes | Worst | Median | Late starts | Resyncs | Underruns |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Model B, Boulder Dash, 4:3 | off | 3 | 13.3 | 1.8 | none | 0 | 0 |
-| Model B, Boulder Dash, 4:3 | 16x | 10 | 17.3 | 7.4 | none | 0 | 0 |
-| Model B, Boulder Dash, stretch, strong scanlines | 16x | 10 | 14.3 | 9.5 | none | 0 | 0 |
-| Model B, Boulder Dash, stretch, strong scanlines | 8x | 8 | 9.6 | 5.6 | none | 0 | 0 |
-| Electron, Wirestorm 2 from ADFS, 4:3 | off | 4 | 3.0 | 1.3 | none | 0 | 0 |
-| Electron, Wirestorm 2, 4:3 | 16x | 4 | 9.6 | 5.2 | none | 0 | 0 |
-| Electron, Wirestorm 2, 4:3 | 32x | 8, then 4 | 15.6, then 20.5 | 9.1 | one of 91 ms | 0 | 0 |
-| Electron, Wirestorm 2, stretch, strong scanlines | 32x | 8 | 17.0 | 9.6 | one of 92 ms | 0 | 0 |
-| Electron, Wirestorm 2, 4:3 | 64x | 8 | 26.9 | 16.9 | up to 100 ms | 0 | 0 |
+The board holds 16x on the BBC models and 32x on the Electron. At 64x the
+Electron holds in Snapper and in the loop, and Elite fills the field with
+nothing to spare. Elite costs 0.27 ms for each step of the ratio against the
+loop's 0.18 ms.
 
-The board holds 16x on every machine. The Electron holds 32x in the loop and
-not in a game. With the overclock off Boulder Dash has one 13.3 ms field as
-a game starts, in both runs made; whether the 17.3 ms field at 16x is the same
-one was not checked. Its cause and that of the late starts at 32x have not
-been traced.
-
-The same Electron game on the other boards at the most each offers, 4:3:
-a Pi 4B at 8x ran 10.4 ms worst and 9.3 ms median (5.3 and 4.0 ms with the
-overclock off), a Pi 3B+ at 4x ran 11.0 ms worst and 9.6 ms median (7.2 and
-5.4 ms off, with one sound underrun in the run with the overclock off).
+With the overclock off Boulder Dash has one 13.3 ms field as a game starts, in
+both runs made; whether the 17.3 ms field at 16x is the same one was not
+checked, and its cause has not been traced.
 
 Second processors and 1 MHz bus devices, measured on 2027-01-01 with the
 same display stopgap and no display attached, so nothing was drawn. "Scrolling"
