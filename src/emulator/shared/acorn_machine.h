@@ -241,6 +241,8 @@ void acorn_machine_set_expansions(acorn_machine_t *machine, unsigned flags);
 #define ACORN_OVERCLOCK_MAX 255u
 void acorn_machine_set_overclock(acorn_machine_t *machine, unsigned ratio);
 unsigned acorn_machine_overclock(const acorn_machine_t *machine);
+/* CPU ticks made while overclocked, hardware cycles included. */
+uint64_t acorn_machine_cpu_ticks(const acorn_machine_t *machine);
 
 /* Electron turbo boards (elk_machine.h); ignored on the BBC. */
 void acorn_machine_set_board(acorn_machine_t *machine, elk_board_t board,

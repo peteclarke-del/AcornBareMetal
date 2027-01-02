@@ -219,6 +219,7 @@ uint64_t bbc_machine_cycles(const bbc_machine_t *machine);
  * video, timers, sound and the 50 Hz field stay at real time. */
 void bbc_machine_set_overclock(bbc_machine_t *machine, unsigned ratio);
 unsigned bbc_machine_overclock(const bbc_machine_t *machine);
+uint64_t bbc_machine_cpu_ticks(const bbc_machine_t *machine);
 
 void bbc_machine_set_serial_line(bbc_machine_t *machine, bbc_serial_line_t line,
                                  int asserted);

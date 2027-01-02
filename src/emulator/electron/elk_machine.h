@@ -117,6 +117,7 @@ void elk_machine_set_board(elk_machine_t *machine, elk_board_t board,
  * above, which change the memory the CPU sees, not the CPU rate. */
 void elk_machine_set_overclock(elk_machine_t *machine, unsigned ratio);
 unsigned elk_machine_overclock(const elk_machine_t *machine);
+uint64_t elk_machine_cpu_ticks(const elk_machine_t *machine);
 void elk_machine_set_unrestricted(elk_machine_t *machine, int on);
 /* Model the matrix ghost keys: three keys at the corners of a rectangle make
  * the fourth read as down. Off by default. */

@@ -2,6 +2,7 @@
 #include "../shared/aqr.h"
 
 #include "acorn_cpu.h"
+#include "acorn_oc_reference.h"
 #include "audio_ring.h"
 #include "bytes_equal.h"
 #include "elk_exp.h"
@@ -716,6 +717,27 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m,
  * &FC00 or above (ULA, paging, expansions, vectors) ends the burst and is
  * made on a hardware cycle. The extra ticks see memory as if on a board
  * with its own RAM: the ULA's contention is paid once per hardware cycle. */
+#ifdef ACORN_OC_REFERENCE
+static __attribute__((noinline)) void run_overclocked_reference(
+    elk_machine_t *m, uint64_t end, int by_field)
+{
+    const unsigned ratio = m->cpu_ratio;
+    const uint32_t field = m->field_count;
+    unsigned k;
+
+    while (by_field != 0 ? m->field_count == field : m->cycles < end)
+    {
+        step_cpu(m, 1);
+        m->cpu_ticks++;
+        for (k = 1; k < ratio && m->tick.address < 0xFC00u; k++)
+        {
+            step_cpu(m, 0);
+            m->cpu_ticks++;
+        }
+    }
+}
+#endif
+
 static __attribute__((noinline)) void run_overclocked(elk_machine_t *m,
                                                       uint64_t end,
                                                       int by_field)
@@ -724,6 +746,13 @@ static __attribute__((noinline)) void run_overclocked(elk_machine_t *m,
     const uint32_t field = m->field_count;
     unsigned k;
 
+#ifdef ACORN_OC_REFERENCE
+    if (acorn_oc_reference != 0)
+    {
+        run_overclocked_reference(m, end, by_field);
+        return;
+    }
+#endif
     while (by_field != 0 ? m->field_count == field : m->cycles < end)
     {
         step_cpu(m, 1);
@@ -742,6 +771,11 @@ void elk_machine_set_overclock(elk_machine_t *m, unsigned ratio)
     {
         m->cpu_ratio = ratio < 2u ? 1u : ratio;
     }
+}
+
+uint64_t elk_machine_cpu_ticks(const elk_machine_t *m)
+{
+    return m != NULL ? m->cpu_ticks : 0u;
 }
 
 unsigned elk_machine_overclock(const elk_machine_t *m)

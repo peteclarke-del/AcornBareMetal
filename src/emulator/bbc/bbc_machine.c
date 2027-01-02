@@ -1,5 +1,6 @@
 #include "bbc_machine_internal.h"
 #include "bbc_timing.h"
+#include "../shared/acorn_oc_reference.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -2175,6 +2176,33 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
 /* The CPU runs ratio ticks per hardware cycle. A tick at &FC00 or above
  * (1 MHz bus, page &FE, vectors) ends the burst and is made on a hardware
  * cycle, so device registers and bus stretching stay at real time. */
+#ifdef ACORN_OC_REFERENCE
+static __attribute__((noinline)) void run_overclocked_reference(
+    bbc_machine_t *m, uint64_t cycles)
+{
+    const unsigned ratio = m->cpu_ratio;
+    const int extras = m->tube != NULL ? 1 : 0;
+    uint64_t i;
+    unsigned k;
+
+    for (i = 0; i < cycles; i++)
+    {
+        step_cpu(m, extras, TICK_HARDWARE, IRQ_RESYNC);
+        m->cpu_ticks++;
+        for (k = 1; k < ratio; k++)
+        {
+            if (m->tick.address >= 0xFC00u || m->wait != 0u ||
+                m->cpu_active == 0)
+            {
+                break;
+            }
+            step_cpu(m, extras, TICK_CPU_ONLY, IRQ_RESYNC);
+            m->cpu_ticks++;
+        }
+    }
+}
+#endif
+
 static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
                                                       uint64_t cycles)
 {
@@ -2183,6 +2211,13 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
     uint64_t i;
     unsigned k;
 
+#ifdef ACORN_OC_REFERENCE
+    if (acorn_oc_reference != 0)
+    {
+        run_overclocked_reference(m, cycles);
+        return;
+    }
+#endif
     for (i = 0; i < cycles; i++)
     {
         step_cpu(m, extras, TICK_HARDWARE, IRQ_RESYNC);
@@ -2206,6 +2241,11 @@ void bbc_machine_set_overclock(bbc_machine_t *machine, unsigned ratio)
     {
         machine->cpu_ratio = (uint8_t)(ratio < 2u ? 1u : ratio);
     }
+}
+
+uint64_t bbc_machine_cpu_ticks(const bbc_machine_t *machine)
+{
+    return machine != NULL ? machine->cpu_ticks : 0u;
 }
 
 unsigned bbc_machine_overclock(const bbc_machine_t *machine)

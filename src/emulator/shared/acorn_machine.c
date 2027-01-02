@@ -1,4 +1,5 @@
 #include "acorn_machine.h"
+#include "acorn_oc_reference.h"
 
 #include "elk_machine.h"
 #include "disc_hfe.h"
@@ -1041,6 +1042,16 @@ void acorn_machine_set_overclock(acorn_machine_t *m, unsigned ratio)
     {
         elk_machine_set_overclock(m->elk, ratio);
     }
+}
+
+#ifdef ACORN_OC_REFERENCE
+int acorn_oc_reference;
+#endif
+
+uint64_t acorn_machine_cpu_ticks(const acorn_machine_t *m)
+{
+    return EITHER(m, bbc_machine_cpu_ticks(m->bbc),
+                  elk_machine_cpu_ticks(m->elk));
 }
 
 unsigned acorn_machine_overclock(const acorn_machine_t *m)
