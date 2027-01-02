@@ -153,7 +153,12 @@ void bbc_present_rows(const bbc_present_job_t *j)
     unsigned built = ~0u;
     unsigned dimmed_sy = ~0u;
     unsigned dimmed_sh = 0u;
+    /* A stretch to a whole multiple of the source width is a pixel repeat. */
+    unsigned scale = plan->scale_x;
 
+    if (scale == 0u && frame->width != 0u && j->out_w % frame->width == 0u) {
+        scale = j->out_w / frame->width;
+    }
     if (!j->full && !bbc_frame_changed_since(frame, j->seen)) {
         return;
     }
@@ -176,7 +181,7 @@ void bbc_present_rows(const bbc_present_job_t *j)
             continue;
         }
         if (sy != built) {
-            bbc_present_line(&frame->pixels[sy * frame->width], plan->scale_x,
+            bbc_present_line(&frame->pixels[sy * frame->width], scale,
                              j->xmap, j->colour, j->bytes, j->out_w, j->line);
             built = sy;
         }

@@ -406,6 +406,64 @@ static int rows_test(void)
     return rows_geom(0) + rows_geom(1) + golden_scan();
 }
 
+/* A stretch to a whole multiple of the source width draws what the column
+ * map gives, for every row of the picture. */
+static int stretch_multiple(void)
+{
+    static const unsigned sizes[][2] = {{1280, 720}, {1920, 1080}};
+    static const unsigned widths[] = {320, 640};
+    static uint32_t want[2048];
+    int failures = 0;
+
+    for (unsigned r = 0; r < 2; r++) {
+        for (unsigned w = 0; w < 2; w++) {
+            for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
+                bbc_scale_plan_t plan;
+                bbc_fps_rect_t hole = {0, 0, 0, 0};
+                bbc_frame_geom_t saved;
+                const unsigned fh = 256;
+
+                fb_w = sizes[r][0];
+                fb_h = sizes[r][1];
+                fb_pitch = fb_w * 4u;
+                memset(&frame, 0, sizeof frame);
+                frame.width = (uint16_t)widths[w];
+                frame.height = (uint16_t)fh;
+                frame.line_repeat = 2;
+                bbc_scale_plan(BBC_PICTURE_STRETCH, widths[w], fh, 2, fb_w, fb_h,
+                               2048, &plan);
+                bbc_scale_xmap(xmap, plan.out_w, widths[w]);
+                for (unsigned i = 0; i < widths[w] * fh; i++) {
+                    frame.pixels[i] = (uint8_t)(rng() & 7u);
+                }
+                bbc_frame_begin(&frame, &saved);
+                for (unsigned y = 0; y < fh; y++) {
+                    bbc_frame_mark_row(&frame, y);
+                }
+                bbc_frame_end(&frame, &saved, 1);
+                memset(fb_full, 0, (size_t)fb_pitch * fb_h);
+                present(fb_full, &plan, bytes, BBC_SCANLINES_OFF, &hole, fb_h, 1,
+                        0);
+                for (unsigned y = 0; y < plan.out_h; y++) {
+                    unsigned sy = bbc_scale_srcrow(&plan, y, fh);
+
+                    old_line(&frame.pixels[sy * widths[w]], 0, xmap, colour,
+                             bytes, plan.out_w, want);
+                    if (memcmp(fb_full + (size_t)(plan.y0 + y) * fb_pitch +
+                                   plan.x0 * bytes,
+                               want, plan.out_w * bytes) != 0) {
+                        printf("FAIL stretch multiple %ux%u w %u bytes %u row %u\n",
+                               fb_w, fb_h, widths[w], bytes, y);
+                        failures++;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return failures;
+}
+
 int main(void)
 {
     static uint8_t src[1024];
@@ -467,6 +525,7 @@ int main(void)
         }
     }
     failures += rows_test();
+    failures += stretch_multiple();
     if (failures != 0) {
         return 1;
     }
