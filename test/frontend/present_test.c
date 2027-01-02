@@ -479,7 +479,7 @@ int main(void)
         src[i] = (uint8_t)(rng() | (i & 8u ? 0xF8u : 0u));
     }
     for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
-        for (unsigned scale = 0; scale <= 6; scale++) {
+        for (unsigned scale = 0; scale <= 9; scale++) {
             for (unsigned src_w = 1; src_w <= 640; src_w += src_w < 20 ? 1 : 37) {
                 unsigned out_w = scale != 0u ? src_w * scale : src_w * 3u / 2u + 1u;
 

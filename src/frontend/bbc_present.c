@@ -11,9 +11,10 @@
 #endif
 
 #ifdef PRESENT_NEON
-/* Sixteen source pixels a step for scales 1 and 2: the eight colours are
+/* Sixteen source pixels a step for scales 1 to 8: the eight colours are
  * split into byte planes, looked up with one table read per plane, and
- * stored interleaved. Returns the source pixels done. */
+ * stored interleaved. Scales above 2 spread the indices with a fixed
+ * shuffle for each sixteen output pixels. Returns the source pixels done. */
 static unsigned neon_span(const uint8_t *src, unsigned scale,
                           const uint32_t *colour, unsigned bytes,
                           unsigned out_w, uint8_t *dst)
@@ -31,10 +32,36 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
     for (unsigned p = 0; p < planes; p++) {
         t[p] = vld1q_u8(plane[p]);
     }
+    uint8x16_t pat[8];
+
+    for (unsigned k = 0; scale > 2u && k < scale; k++) {
+        uint8_t p[16];
+
+        for (unsigned j = 0; j < 16; j++) {
+            p[j] = (uint8_t)((16u * k + j) / scale);
+        }
+        pat[k] = vld1q_u8(p);
+    }
     for (; (done + 16u) * scale <= out_w; done += 16u) {
         uint8x16_t idx = vandq_u8(vld1q_u8(src + done), mask);
 
-        if (planes == 2u) {
+        if (scale > 2u) {
+            uint8_t *o = dst + done * scale * bytes;
+
+            for (unsigned k = 0; k < scale; k++, o += 16u * bytes) {
+                uint8x16_t e = vqtbl1q_u8(idx, pat[k]);
+
+                if (planes == 2u) {
+                    vst2q_u8(o, (uint8x16x2_t){{vqtbl1q_u8(t[0], e),
+                                                vqtbl1q_u8(t[1], e)}});
+                } else {
+                    vst4q_u8(o, (uint8x16x4_t){{vqtbl1q_u8(t[0], e),
+                                                vqtbl1q_u8(t[1], e),
+                                                vqtbl1q_u8(t[2], e),
+                                                vqtbl1q_u8(t[3], e)}});
+                }
+            }
+        } else if (planes == 2u) {
             uint8x16_t lo = vqtbl1q_u8(t[0], idx), hi = vqtbl1q_u8(t[1], idx);
 
             if (scale == 1u) {
@@ -128,7 +155,7 @@ void bbc_present_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
                       uint32_t *dst)
 {
 #ifdef PRESENT_NEON
-    if (scale == 1u || scale == 2u) {
+    if (scale >= 1u && scale <= 8u) {
         unsigned done = neon_span(src, scale, colour, bytes, out_w,
                                   (uint8_t *)dst);
 
