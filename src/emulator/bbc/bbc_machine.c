@@ -1081,13 +1081,14 @@ static uint8_t master_os_read(const bbc_machine_t *m, uint16_t addr)
     return m->system_rom_active != 0 ? m->system_rom[addr - 0xC000u] : 0;
 }
 
-static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, uint16_t addr)
+static inline __attribute__((always_inline)) uint8_t mem_read_for(bbc_machine_t *m, uint16_t addr,
+                                                                    bbc_model_t model)
 {
-    if (m->model == BBC_MODEL_B)
+    if (model == BBC_MODEL_B)
     {
         return mem_read_b(m, addr);
     }
-    if (m->model == BBC_MODEL_BPLUS)
+    if (model == BBC_MODEL_BPLUS)
     {
         return mem_read_bplus(m, addr);
     }
@@ -1164,6 +1165,8 @@ static inline __attribute__((always_inline)) uint8_t mem_read(bbc_machine_t *m, 
     return m->base[addr];
 }
 
+#define mem_read(m, addr) mem_read_for((m), (addr), (m)->model)
+
 
 /* A write to FRED or JIM. With IFJ (ACCCON bit 5) set it goes to the
  * cartridge ROMSEL bit 0 picks; an ABR's lock registers are the only device
@@ -1213,14 +1216,15 @@ static void master_fred_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
     }
 }
 
-static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, uint16_t addr, uint8_t value)
+static inline __attribute__((always_inline)) void mem_write_for(bbc_machine_t *m, uint16_t addr,
+                                                                  uint8_t value, bbc_model_t model)
 {
-    if (m->model == BBC_MODEL_B)
+    if (model == BBC_MODEL_B)
     {
         mem_write_b(m, addr, value);
         return;
     }
-    if (m->model == BBC_MODEL_BPLUS)
+    if (model == BBC_MODEL_BPLUS)
     {
         mem_write_bplus(m, addr, value);
         return;
@@ -1292,6 +1296,8 @@ static inline __attribute__((always_inline)) void mem_write(bbc_machine_t *m, ui
     }
     m->base[addr] = value;
 }
+
+#define mem_write(m, addr, value) mem_write_for((m), (addr), (value), (m)->model)
 
 /* The Tube's host interrupt level is kept until the ULA says an input of it
  * has moved; asking for it takes several atomic loads. */
@@ -2173,9 +2179,94 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
     return done;
 }
 
-/* The CPU runs ratio ticks per hardware cycle. A tick at &FC00 or above
- * (1 MHz bus, page &FE, vectors) ends the burst and is made on a hardware
- * cycle, so device registers and bus stretching stay at real time. */
+/* The extra ticks of an overclocked cycle. A tick at &FC00 or above (1 MHz
+ * bus, page &FE, vectors) ends the burst and is made on a hardware cycle, so
+ * device registers and bus stretching stay at real time, and no extra tick
+ * reaches a device, a stub or the wait state. Nothing here moves a device
+ * line: the IRQ level was synced at the end of the hardware tick, and only an
+ * ACIA latch cleared by a fetch at the handler changes it, which is synced at
+ * once. With a Tube fitted its line is read on every tick. */
+static inline __attribute__((always_inline)) void extra_ticks(
+    bbc_machine_t *m, unsigned ratio, int extras, bbc_model_t model)
+{
+    qe6502_tick_t tick = m->tick;
+    unsigned k;
+
+    if (m->wait != 0u || m->cpu_active == 0)
+    {
+        return;
+    }
+    for (k = 1; k < ratio && tick.address < 0xFC00u; k++)
+    {
+        const int is_fetch = qe6502_is_fetch(tick) != 0u ? 1 : 0;
+        uint8_t data;
+
+        if (m->text_pending != 0)
+        {
+            m->text_pending = 0;
+            if (tick.address == (uint16_t)(m->text_pc + 1u))
+            {
+                acorn_text_put(&m->text, m->text_char);
+            }
+        }
+        if (model != BBC_MODEL_B)
+        {
+            m->access_fetch = is_fetch;
+        }
+        if (extras != 0)
+        {
+            update_irq(m, extras);
+        }
+        if (qe6502_is_jammed(tick) != 0u)
+        {
+            k = ratio;
+            break;
+        }
+        if (qe6502_is_write(tick) != 0u)
+        {
+            data = tick.bus;
+            mem_write_for(m, tick.address, data, model);
+        }
+        else
+        {
+            data = mem_read_for(m, tick.address, model);
+        }
+        if (is_fetch != 0)
+        {
+            if (tick.address == m->wrch_target)
+            {
+                m->text_pending = 1;
+                m->text_char = qe6502_get_a(&m->cpu);
+                m->text_pc = tick.address;
+            }
+            if (model != BBC_MODEL_B)
+            {
+                m->prev_fetch_hazel =
+                    tick.address >= 0xC000u && tick.address <= 0xDFFFu;
+                m->prev_fetch_paged =
+                    tick.address >= 0xA000u && tick.address <= 0xAFFFu;
+            }
+            if (m->acia_irq_line != 0)
+            {
+                uint16_t handler = (uint16_t)m->base[0x00FE] |
+                                   ((uint16_t)m->base[0x00FF] << 8);
+                if (tick.address == handler && handler != 0xFFEEu)
+                {
+                    m->acia_irq_line = 0;
+                    tick = qe6502_tick(&m->cpu, data);
+                    update_irq(m, extras);
+                    continue;
+                }
+            }
+        }
+        tick = qe6502_tick(&m->cpu, data);
+    }
+    m->access_fetch = 0;
+    m->tick = tick;
+    m->cpu_ticks += k - 1u;
+}
+
+/* The CPU runs ratio ticks per hardware cycle. */
 #ifdef ACORN_OC_REFERENCE
 static __attribute__((noinline)) void run_overclocked_reference(
     bbc_machine_t *m, uint64_t cycles)
@@ -2209,7 +2300,6 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
     const unsigned ratio = m->cpu_ratio;
     const int extras = m->tube != NULL ? 1 : 0;
     uint64_t i;
-    unsigned k;
 
 #ifdef ACORN_OC_REFERENCE
     if (acorn_oc_reference != 0)
@@ -2222,15 +2312,17 @@ static __attribute__((noinline)) void run_overclocked(bbc_machine_t *m,
     {
         step_cpu(m, extras, TICK_HARDWARE, IRQ_RESYNC);
         m->cpu_ticks++;
-        for (k = 1; k < ratio; k++)
+        switch (m->model)
         {
-            if (m->tick.address >= 0xFC00u || m->wait != 0u ||
-                m->cpu_active == 0)
-            {
-                break;
-            }
-            step_cpu(m, extras, TICK_CPU_ONLY, IRQ_RESYNC);
-            m->cpu_ticks++;
+        case BBC_MODEL_B:
+            extra_ticks(m, ratio, extras, BBC_MODEL_B);
+            break;
+        case BBC_MODEL_BPLUS:
+            extra_ticks(m, ratio, extras, BBC_MODEL_BPLUS);
+            break;
+        default:
+            extra_ticks(m, ratio, extras, BBC_MODEL_MASTER128);
+            break;
         }
     }
 }
