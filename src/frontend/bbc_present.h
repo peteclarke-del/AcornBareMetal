@@ -40,7 +40,7 @@ void bbc_present_line(const uint8_t *src, unsigned scale,
 typedef struct {
     const bbc_frame_t *frame;
     const bbc_scale_plan_t *plan;
-    const uint8_t *shade;   /* per output row: sixteenths lost; NULL for none */
+    const uint8_t *shade;   /* per output row: 64ths lost; NULL for none */
     unsigned bytes;         /* 2 or 4 per pixel */
     unsigned out_w;
     unsigned out_h;

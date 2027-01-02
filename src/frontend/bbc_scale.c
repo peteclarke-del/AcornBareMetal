@@ -1,5 +1,7 @@
 #include "bbc_scale.h"
 
+#include <string.h>
+
 #include "bbc_video.h"
 
 static unsigned at_least_one(unsigned v)
@@ -83,84 +85,118 @@ int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h)
     return plan->out_h >= 2u * (src_h / scan_rows(src_h));
 }
 
-unsigned bbc_scale_row_shade(const bbc_scale_plan_t *plan, unsigned y,
-                             unsigned src_h, bbc_scanlines_t level)
+/* Light of a row at k / 64 of its code value, 65536 for all of it:
+ * round(65536 * (k / 64) ^ 2.2), the response of a display. */
+const uint32_t bbc_scale_light[BBC_SCALE_STEPS + 1u] = {
+    0, 7, 32, 78, 147, 240, 359, 504,
+    676, 875, 1104, 1361, 1648, 1966, 2314, 2693,
+    3104, 3547, 4022, 4530, 5072, 5646, 6255, 6897,
+    7574, 8286, 9033, 9815, 10632, 11486, 12375, 13301,
+    14263, 15262, 16298, 17371, 18482, 19630, 20817, 22041,
+    23303, 24604, 25944, 27322, 28740, 30196, 31692, 33228,
+    34803, 36418, 38073, 39768, 41504, 43280, 45097, 46955,
+    48854, 50794, 52775, 54797, 56861, 58967, 61115, 63304,
+    65536};
+
+/* Dark length above output unit p, a scanline being 2h units with its dark
+ * half last. */
+static int64_t dark_above(int64_t p, int64_t h)
 {
-    unsigned scans = src_h / scan_rows(src_h);
-    unsigned m = 16u - bbc_scale_level_keep(level);
-    uint64_t h = plan->out_h;
-    uint64_t q[2];
+    int64_t r = p % (2 * h);
 
-    if (m == 0u || !bbc_scale_scan_drawn(plan, src_h) || y >= plan->out_h) {
-        return 0;
-    }
-    if (h % scans == 0u) {
-        unsigned n = (unsigned)(h / scans);
+    return (p / (2 * h)) * h + (r > h ? r - h : 0);
+}
 
-        return y % n >= n - n / 2u ? m : 0u;
-    }
-    /* Dark length above a row boundary, in units of 1/(2 * scans) of a row:
-     * a scanline is 2h units and its dark half the second h. */
-    for (unsigned i = 0; i < 2u; i++) {
-        uint64_t p = 2u * (uint64_t)scans * (y + i);
-        uint64_t cd = (p / (2u * h)) * h;
+/* The shade of each row. A row is 2n units (n scanlines over h rows) and is
+ * dark over c of them; its light should be the cover-weighted mix of a bright
+ * and a dark row's. Each row takes the step whose light brings the running
+ * total nearest the running ideal, so the error is carried down the screen and
+ * no row, or run of rows, is off by more than a step of light. Rows wholly
+ * bright or wholly dark are never changed. Sums are scaled by 2n to stay
+ * whole. */
+static void graded_shades(unsigned h, unsigned n, unsigned keep, uint8_t *shade)
+{
+    int64_t unit = 2 * (int64_t)n;
+    int64_t dark_light = bbc_scale_light[keep];
+    int64_t err = 0;    /* light chosen less light wanted, so far */
 
-        if (p % (2u * h) > h) {
-            cd += p % (2u * h) - h;
+    for (unsigned y = 0; y < h; y++) {
+        int64_t c = dark_above(unit * (y + 1), h) - dark_above(unit * y, h);
+        int64_t want = (unit - c) * 65536 + c * dark_light;
+        unsigned pick = keep;
+
+        if (c == 0) {
+            pick = BBC_SCALE_STEPS;
+        } else if (c < unit) {
+            int64_t best = -1;
+
+            for (unsigned k = keep; k <= BBC_SCALE_STEPS; k++) {
+                int64_t d = err + (int64_t)bbc_scale_light[k] * unit - want;
+
+                d = d < 0 ? -d : d;
+                if (best < 0 || d < best) {
+                    best = d;
+                    pick = k;
+                }
+            }
         }
-        q[i] = (cd * m + scans) / (2u * (uint64_t)scans);
+        err += (int64_t)bbc_scale_light[pick] * unit - want;
+        shade[y] = (uint8_t)(BBC_SCALE_STEPS - pick);
     }
-    return (unsigned)(q[1] - q[0]);
 }
 
 void bbc_scale_shades(const bbc_scale_plan_t *plan, unsigned src_h,
                       bbc_scanlines_t level, uint8_t *shade)
 {
-    for (unsigned y = 0; y < plan->out_h; y++) {
-        shade[y] = (uint8_t)bbc_scale_row_shade(plan, y, src_h, level);
+    unsigned scans = src_h / scan_rows(src_h);
+    unsigned keep = bbc_scale_level_keep(level);
+    unsigned h = plan->out_h;
+
+    if (keep == BBC_SCALE_STEPS || scans == 0u || !bbc_scale_scan_drawn(plan, src_h)) {
+        memset(shade, 0, h);
+    } else if (h % scans == 0u) {
+        unsigned n = h / scans;
+
+        for (unsigned y = 0; y < h; y++) {
+            shade[y] = (uint8_t)(y % n >= n - n / 2u ? BBC_SCALE_STEPS - keep
+                                                       : 0u);
+        }
+    } else {
+        graded_shades(h, scans, keep, shade);
     }
 }
 
 unsigned bbc_scale_level_keep(bbc_scanlines_t level)
 {
-    return level == BBC_SCANLINES_STRONG  ? 6u
-           : level == BBC_SCANLINES_LIGHT ? 12u
-                                          : 16u;
+    return level == BBC_SCANLINES_STRONG  ? 24u
+           : level == BBC_SCANLINES_LIGHT ? 48u
+                                          : BBC_SCALE_STEPS;
 }
 
-/* keep / 16 of each channel as the sum of the shifts its set bits name: bit 3
- * is 1/2, bit 2 is 1/4, bit 1 is 1/8, bit 0 is 1/16. Each term's mask drops the
- * bits a shift would carry into the next channel, and a clear bit turns its
- * term off, so the loop has no branch. */
+/* keep / 64 of each channel, rounded. Only the few colours of a palette go
+ * through these, not pixels. */
 void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
                      unsigned keep)
 {
-    static const uint16_t m[4] = {0x7BEFu, 0x39E7u, 0x18E3u, 0x0861u};
-    uint16_t s0 = (uint16_t)-((keep >> 3) & 1u);
-    uint16_t s1 = (uint16_t)-((keep >> 2) & 1u);
-    uint16_t s2 = (uint16_t)-((keep >> 1) & 1u);
-    uint16_t s3 = (uint16_t)-(keep & 1u);
-
     for (unsigned i = 0; i < n; i++) {
         unsigned v = src[i];
+        unsigned r = (((v >> 11) & 31u) * keep + 32u) >> 6;
+        unsigned g = (((v >> 5) & 63u) * keep + 32u) >> 6;
+        unsigned b = ((v & 31u) * keep + 32u) >> 6;
 
-        dst[i] = (uint16_t)(((v >> 1) & m[0] & s0) + ((v >> 2) & m[1] & s1) +
-                            ((v >> 3) & m[2] & s2) + ((v >> 4) & m[3] & s3));
+        dst[i] = (uint16_t)((r << 11) | (g << 5) | b);
     }
 }
 
 void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,
                      unsigned keep)
 {
-    uint32_t s0 = -((keep >> 3) & 1u) & 0x007F7F7Fu;
-    uint32_t s1 = -((keep >> 2) & 1u) & 0x003F3F3Fu;
-    uint32_t s2 = -((keep >> 1) & 1u) & 0x001F1F1Fu;
-    uint32_t s3 = -(keep & 1u) & 0x000F0F0Fu;
-
     for (unsigned i = 0; i < n; i++) {
         uint32_t v = src[i];
+        uint32_t r = (((v >> 16) & 255u) * keep + 32u) >> 6;
+        uint32_t g = (((v >> 8) & 255u) * keep + 32u) >> 6;
+        uint32_t b = ((v & 255u) * keep + 32u) >> 6;
 
-        dst[i] = (v & 0xFF000000u) + ((v >> 1) & s0) + ((v >> 2) & s1) +
-                 ((v >> 3) & s2) + ((v >> 4) & s3);
+        dst[i] = (v & 0xFF000000u) | (r << 16) | (g << 8) | b;
     }
 }

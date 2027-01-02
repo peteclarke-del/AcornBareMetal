@@ -334,7 +334,7 @@ void bbc_present_rows(const bbc_present_job_t *j)
             } else {
                 if (dimmed_sy != sy || dimmed_sh != sh) {
                     if (pal_sh != sh) {
-                        dim_palette(pal, j->colour, j->bytes, 16u - sh);
+                        dim_palette(pal, j->colour, j->bytes, BBC_SCALE_STEPS - sh);
                         pal_sh = sh;
                     }
                     bbc_present_line(px, plan->scale_x, j->map, pal, j->bytes,

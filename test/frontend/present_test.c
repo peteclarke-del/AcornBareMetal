@@ -224,80 +224,28 @@ static int rows_geom(unsigned g)
 }
 
 /* Scanlines drawn through the presenter at each output size and picture.
- * Every row's expected dimming comes from the geometry alone: a scanline is
- * 2h units with its dark half last, a row is 2n units (n scanlines over h
- * rows), a row's ideal loss is m times the dark part of it, and the loss is
- * carried as a running total rounded to sixteenths. Where the height is a
- * whole number of rows to a scanline the dark rows are the last half of them.
- * The picture's centre pixel is compared with the row's own colour dimmed by
- * that many sixteenths, and nothing is drawn outside the picture. */
+ * The picture's centre pixel of each row is compared with the row's own colour
+ * dimmed by the shade the scale code gives that row, and nothing is drawn
+ * outside the picture. (bbc_scale_shades is tested on its own.) */
 static unsigned scan_of(unsigned height)
 {
     return height > 256u ? 2u : 1u;
 }
 
-static uint64_t dark_above(uint64_t h, uint64_t n, uint64_t y)
-{
-    uint64_t d = 0;
-
-    /* Dark length above row boundary y, summed scanline by scanline. */
-    for (uint64_t k = 0; k < n; k++) {
-        uint64_t top = (2u * k + 1u) * h;
-        uint64_t bot = (2u * k + 2u) * h;
-        uint64_t at = 2u * n * y;
-
-        if (at > top) {
-            d += (at < bot ? at : bot) - top;
-        }
-    }
-    return d;
-}
-
-static unsigned expect_shade(const bbc_scale_plan_t *p, unsigned y,
-                             unsigned src_h, unsigned m)
-{
-    uint64_t n = src_h / scan_of(src_h);
-    uint64_t h = p->out_h;
-
-    if (h < 2u * n) {
-        return 0;
-    }
-    if (h % n == 0u) {
-        uint64_t per = h / n;
-
-        return y % per >= per - per / 2u ? m : 0u;
-    }
-    return (unsigned)(((dark_above(h, n, y + 1u) * m + n) / (2u * n)) -
-                      ((dark_above(h, n, y) * m + n) / (2u * n)));
-}
-
-/* A colour with each channel reduced to keep / 16 as the sum of its shifts. */
+/* A colour with each channel reduced to keep / 64, rounded. */
 static uint32_t expect_px(uint32_t c, unsigned keep, unsigned bytes)
 {
-    uint32_t out = 0;
-
     if (bytes == 2u) {
-        unsigned ch[3] = {(c >> 11) & 31u, (c >> 5) & 63u, c & 31u};
+        unsigned r = (((c >> 11) & 31u) * keep + 32u) / 64u;
+        unsigned g = (((c >> 5) & 63u) * keep + 32u) / 64u;
+        unsigned b = ((c & 31u) * keep + 32u) / 64u;
 
-        for (unsigned k = 0; k < 3; k++) {
-            unsigned v = 0;
-
-            for (unsigned t = 1; t <= 4; t++) {
-                v += (keep >> (4 - t)) & 1u ? ch[k] >> t : 0u;
-            }
-            ch[k] = v;
-        }
-        return (ch[0] << 11) | (ch[1] << 5) | ch[2];
+        return (r << 11) | (g << 5) | b;
     }
-    for (unsigned k = 0; k < 3; k++) {
-        unsigned v = 0;
-
-        for (unsigned t = 1; t <= 4; t++) {
-            v += (keep >> (4 - t)) & 1u ? ((c >> (8 * k)) & 255u) >> t : 0u;
-        }
-        out |= v << (8 * k);
-    }
-    return out | (c & 0xFF000000u);
+    return (c & 0xFF000000u) |
+           ((((c >> 16) & 255u) * keep + 32u) / 64u) << 16 |
+           ((((c >> 8) & 255u) * keep + 32u) / 64u) << 8 |
+           (((c & 255u) * keep + 32u) / 64u);
 }
 
 static int golden_scan(void)
@@ -319,9 +267,6 @@ static int golden_scan(void)
                         bbc_scale_plan_t plan;
                         bbc_fps_rect_t hole = {0, 0, 0, 0};
                         bbc_frame_geom_t saved;
-                        unsigned depth =
-                            16u - bbc_scale_level_keep((bbc_scanlines_t)sl);
-
                         fb_w = sizes[r][0];
                         fb_h = sizes[r][1];
                         fb_pitch = fb_w * 4u;
@@ -350,6 +295,11 @@ static int golden_scan(void)
                         memset(fb_full, 0x5A, (size_t)fb_pitch * fb_h);
                         present(fb_full, &plan, bytes, (bbc_scanlines_t)sl,
                                 &hole, fb_h, 1, 0);
+                        memset(shade_buf, 0, sizeof shade_buf);
+                        if (bbc_scale_scan_drawn(&plan, geoms[g].h)) {
+                            bbc_scale_shades(&plan, geoms[g].h,
+                                             (bbc_scanlines_t)sl, shade_buf);
+                        }
                         for (unsigned y = 0; y < fb_h; y++) {
                             const uint8_t *row = fb_full + (size_t)y * fb_pitch;
                             unsigned in =
@@ -375,11 +325,10 @@ static int golden_scan(void)
                                                 scan_of(geoms[g].h)) /
                                                plan.out_h);
                                 uint32_t own = colour[(line & 1u) ? 7 : 1];
-                                unsigned sh = expect_shade(&plan, y - plan.y0,
-                                                           geoms[g].h, depth);
+                                unsigned sh = shade_buf[y - plan.y0];
                                 uint32_t want =
                                     expect_px(bytes == 2u ? own & 0xFFFFu : own,
-                                              16u - sh, bytes);
+                                              64u - sh, bytes);
 
                                 if (sh == 0u) {
                                     want = bytes == 2u ? own & 0xFFFFu : own;

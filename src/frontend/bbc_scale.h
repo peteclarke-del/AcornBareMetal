@@ -54,28 +54,32 @@ unsigned bbc_scale_srcrow(const bbc_scale_plan_t *plan, unsigned y,
  * source scanline on average. When not, no row is dark. */
 int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
 
-/* Sixteenths of its light that output row y of a plan loses, 0 to 16 - keep of
- * the level. A scanline is one source line (two source rows of a frame taller
- * than one field), its first half bright and its second half dark. Where the
- * picture has a whole number of rows to a scanline the dark rows are the last
- * half of them, each losing the full depth. Otherwise each row loses in
- * proportion to how much of it the dark halves cover, the running total
- * rounded so the light a scanline loses is the same all down the screen. */
-unsigned bbc_scale_row_shade(const bbc_scale_plan_t *plan, unsigned y,
-                             unsigned src_h, bbc_scanlines_t level);
+/* Steps of a row's code value, the grain a scanline's shade is chosen in. */
+#define BBC_SCALE_STEPS 64u
 
-/* Fill shade[0 .. out_h) with bbc_scale_row_shade. */
+/* Light of a row at k / 64 of its code value, k 0 to 64, as 65536 for all of
+ * it: round(65536 * (k / 64) ^ 2.2). */
+extern const uint32_t bbc_scale_light[BBC_SCALE_STEPS + 1u];
+
+/* Fill shade[0 .. out_h) with the 64ths of its code value each output row
+ * loses, 0 to 64 - keep of the level. A scanline is one source line (two
+ * source rows of a frame taller than one field), its first half bright and its
+ * second half dark. Where the picture has a whole number of rows to a scanline
+ * the dark rows are the last half of them, each losing the full depth.
+ * Otherwise each row's shade is chosen so its light is the mix of a bright and
+ * a dark row's weighted by the part of it the dark half covers, the rounding
+ * carried down the screen so that no row, and no run of rows, drifts from the
+ * ideal light by more than a step. */
 void bbc_scale_shades(const bbc_scale_plan_t *plan, unsigned src_h,
                       bbc_scanlines_t level, uint8_t *shade);
 
-/* How much of its light a dimmed row keeps, in sixteenths: 12 light, 6
- * strong, 16 (all of it) off. */
+/* How much of its code value a dimmed row keeps, in 64ths: 48 light, 24
+ * strong, 64 (all of it) off. */
 unsigned bbc_scale_level_keep(bbc_scanlines_t level);
 
-/* Darken n pixels to keep / 16 of each channel (keep 0 to 15). The 16 bit
- * form is RGB565, the 32 bit form 0xAARRGGBB with alpha kept. Shifts and masks
- * only, no multiplies; the low terms truncate. Keep 12 and 6 are the light and
- * strong words exactly. */
+/* Darken n colours to keep / 64 of each channel, rounded (keep 0 to 64). The
+ * 16 bit form is RGB565, the 32 bit form 0xAARRGGBB with alpha kept. The
+ * presenter dims a palette of eight, not pixels. */
 void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
                      unsigned keep);
 void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,

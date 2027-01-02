@@ -1,6 +1,9 @@
+#define _GNU_SOURCE
 /* Unit tests for the picture layout planner. */
 #include "bbc_scale.h"
 
+#define _USE_MATH_DEFINES
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,6 +18,16 @@ static int failures;
     } while (0)
 
 #define MAXW 4096u
+
+static uint8_t shade_buf[4096];
+
+/* The shade of one row at one level. */
+static unsigned shade_at(const bbc_scale_plan_t *p, unsigned y, unsigned src_h,
+                         bbc_scanlines_t level)
+{
+    bbc_scale_shades(p, src_h, level, shade_buf);
+    return shade_buf[y];
+}
 
 static void test_4_3(void)
 {
@@ -76,83 +89,54 @@ static void test_stretch(void)
     CHECK(p.out_w == 3000 && p.x0 == 420);
 }
 
-/* Every pixel value: each channel keeps its share and none leaks. */
+/* Every pixel value: each channel keeps keep / 64 of itself, rounded, and
+ * nothing leaks into the next channel. */
 static void test_dim(void)
 {
-    uint16_t in16[65536];
-    uint16_t out16[65536];
+    static uint16_t in16[65536], out16[65536];
     uint32_t in32[3] = {0xFFFFFFFFu, 0xFF102030u, 0xFF000000u};
     uint32_t out32[3];
 
     for (unsigned i = 0; i < 65536; i++) {
         in16[i] = (uint16_t)i;
     }
-    for (int lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG; lv++) {
-        int bad = 0;
-
-        bbc_scale_dim16(out16, in16, 65536,
-                        bbc_scale_level_keep((bbc_scanlines_t)lv));
-        for (unsigned i = 0; i < 65536; i++) {
-            unsigned c[3] = {i >> 11, (i >> 5) & 63u, i & 31u};
-            unsigned o[3] = {out16[i] >> 11, (out16[i] >> 5) & 63u,
-                             out16[i] & 31u};
-
-            for (int k = 0; k < 3; k++) {
-                unsigned e = lv == BBC_SCANLINES_LIGHT
-                                 ? (c[k] >> 1) + (c[k] >> 2)
-                                 : (c[k] >> 2) + (c[k] >> 3);
-                bad += o[k] != e;
-            }
-        }
-        CHECK(bad == 0);
-        bbc_scale_dim32(out32, in32, 3, bbc_scale_level_keep((bbc_scanlines_t)lv));
-        CHECK((out32[0] >> 24) == 0xFF && (out32[2] >> 24) == 0xFF);
-        CHECK(out32[2] == 0xFF000000u);
-        CHECK(lv != BBC_SCANLINES_LIGHT || out32[0] == 0xFFBEBEBEu);
-        CHECK(lv != BBC_SCANLINES_STRONG || out32[0] == 0xFF5E5E5Eu);
-        CHECK(lv != BBC_SCANLINES_LIGHT || out32[1] == 0xFF0C1824u);
-    }
-    /* Every keep is the sum of its shifts, channel by channel. */
-    for (unsigned keep = 0; keep < 16; keep++) {
+    for (unsigned keep = 0; keep <= 64; keep++) {
         int bad = 0;
 
         bbc_scale_dim16(out16, in16, 65536, keep);
-        bbc_scale_dim32(out32, in32, 2, keep);
         for (unsigned i = 0; i < 65536; i++) {
             unsigned c[3] = {i >> 11, (i >> 5) & 63u, i & 31u};
             unsigned o[3] = {out16[i] >> 11, (out16[i] >> 5) & 63u,
                              out16[i] & 31u};
 
             for (int k = 0; k < 3; k++) {
-                unsigned e = 0;
-
-                for (unsigned t = 1; t <= 4; t++) {
-                    e += (keep >> (4 - t)) & 1u ? c[k] >> t : 0u;
-                }
-                bad += o[k] != e;
+                bad += o[k] != (unsigned)floor(c[k] * keep / 64.0 + 0.5);
             }
         }
         CHECK(bad == 0);
-        CHECK((out32[1] & 0xFFu) == ((0x30u >> 1) * ((keep >> 3) & 1u) +
-                                     (0x30u >> 2) * ((keep >> 2) & 1u) +
-                                     (0x30u >> 3) * ((keep >> 1) & 1u) +
-                                     (0x30u >> 4) * (keep & 1u)));
+        bbc_scale_dim32(out32, in32, 3, keep);
+        CHECK((out32[0] >> 24) == 0xFF && (out32[2] >> 24) == 0xFF);
+        CHECK(out32[2] == 0xFF000000u);
+        CHECK((out32[0] & 255u) == (unsigned)floor(255 * keep / 64.0 + 0.5));
+        CHECK(((out32[1] >> 8) & 255u) ==
+              (unsigned)floor(0x20 * keep / 64.0 + 0.5));
+        CHECK((out32[1] & 255u) == (unsigned)floor(0x30 * keep / 64.0 + 0.5));
     }
-    /* In place works too. */
-    bbc_scale_dim16(in16, in16, 65536, 12);
-    CHECK(in16[0xFFFF] == 0xB5D6);
+    bbc_scale_dim32(out32, in32, 3, 48);
+    CHECK(out32[0] == 0xFFBFBFBFu);
+    /* In place works too, and keep 16 is the colour itself. */
+    bbc_scale_dim16(in16, in16, 65536, 48);
+    CHECK(in16[0xFFFF] == 0xBDF7);
+    bbc_scale_dim16(in16, in16, 65536, 64);
+    CHECK(in16[0xFFFF] == 0xBDF7);
 }
 
-/* Whether a row of the plan is dimmed at all. */
-static int dark(const bbc_scale_plan_t *p, unsigned y, unsigned src_h)
-{
-    return bbc_scale_row_shade(p, y, src_h, BBC_SCANLINES_STRONG) != 0u;
-}
-
+/* Whether each row of the plan is dimmed at all. */
 static void rows(const bbc_scale_plan_t *p, unsigned src_h, char *out)
 {
+    bbc_scale_shades(p, src_h, BBC_SCANLINES_STRONG, shade_buf);
     for (unsigned y = 0; y < p->out_h; y++) {
-        out[y] = dark(p, y, src_h) ? 'd' : 'b';
+        out[y] = shade_buf[y] != 0u ? 'd' : 'b';
     }
     out[p->out_h] = '\0';
 }
@@ -190,8 +174,8 @@ static void test_rows(void)
      * and at 720 lines stretched each scanline still has a dark part. */
     bbc_scale_plan(BBC_PICTURE_4_3, 480, 500, 1, 1280, 720, MAXW, &p);
     CHECK(p.lines == 1u);
-    CHECK(!dark(&p, 0, 500) && dark(&p, 1, 500));
-    CHECK(!dark(&p, 498, 500) && dark(&p, 499, 500));
+    CHECK(shade_at(&p, 0, 500, BBC_SCANLINES_STRONG) == 0u && shade_at(&p, 1, 500, BBC_SCANLINES_STRONG) != 0u);
+    CHECK(shade_at(&p, 498, 500, BBC_SCANLINES_STRONG) == 0u && shade_at(&p, 499, 500, BBC_SCANLINES_STRONG) != 0u);
     /* A stretch keeps the whole screen and grades its rows. */
     bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 720, MAXW, &p);
     CHECK(p.out_w == 1280u && p.out_h == 720u && p.lines == 0u);
@@ -210,9 +194,10 @@ static void check_even(bbc_picture_t mode, unsigned src_h, unsigned repeat,
 
     bbc_scale_plan(mode, 640, src_h, repeat, dst_w, dst_h, MAXW, &p);
     CHECK(p.out_h <= dst_h && p.y0 + p.out_h <= dst_h);
+    bbc_scale_shades(&p, src_h, BBC_SCANLINES_STRONG, shade_buf);
     if (!bbc_scale_scan_drawn(&p, src_h)) {
         for (unsigned y = 0; y < p.out_h; y++) {
-            CHECK(!dark(&p, y, src_h));
+            CHECK(shade_buf[y] == 0u);
         }
         return;
     }
@@ -222,7 +207,7 @@ static void check_even(bbc_picture_t mode, unsigned src_h, unsigned repeat,
     n = p.out_h / scans;
     CHECK(n >= 2u);
     for (unsigned y = 0; y < p.out_h; y++) {
-        CHECK(dark(&p, y, src_h) == (y % n >= n - n / 2u));
+        CHECK((shade_buf[y] != 0u) == (y % n >= n - n / 2u));
     }
 }
 
@@ -274,59 +259,87 @@ static void test_even(void)
     }
 }
 
-/* The light a scanline loses, worked out from the geometry with no call to
- * the shade function. A scanline is 2h units tall with its dark half last, a
- * row is 2n units (n scanlines over h rows). A row loses its shade over the
- * part of it inside each scanline, so a row straddling two scanlines counts
- * for both. Each row's ideal shade is m times the part of it that is dark,
- * over its height; the chosen shades must total within one step of the ideal
- * ones over every scanline. Sums are scaled by 2n to stay whole. */
-static uint64_t overlap(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1)
+/* Row light from the geometry alone, with pow() and no call to the shade
+ * code. A scanline is 2h units tall, its dark half last; a row is 2n units
+ * (n scanlines over h rows) and shows the bright and dark light in proportion
+ * to how much of it the dark halves cover. */
+static double ideal_light(unsigned h, unsigned n, unsigned y, double dark)
 {
-    uint64_t lo = a0 > b0 ? a0 : b0;
-    uint64_t hi = a1 < b1 ? a1 : b1;
+    double cover = 0.0;
 
-    return hi > lo ? hi - lo : 0;
+    for (unsigned k = 0; k < n; k++) {
+        double lo = (2.0 * k + 1.0) * h, hi = (2.0 * k + 2.0) * h;
+        double r0 = 2.0 * n * y, r1 = r0 + 2.0 * n;
+        double a = lo > r0 ? lo : r0, b = hi < r1 ? hi : r1;
+
+        cover += b > a ? b - a : 0.0;
+    }
+    cover /= 2.0 * n;
+    return (1.0 - cover) + cover * dark;
+}
+
+/* The largest light component of the rows with a period over 8 rows, as a
+ * share of the mean: what shows as a band moving down the screen. */
+static double ripple(const double *light, unsigned h)
+{
+    double mean = 0.0, best = 0.0;
+
+    for (unsigned y = 0; y < h; y++) {
+        mean += light[y];
+    }
+    mean /= h;
+    for (unsigned k = 1; k < h / 2u; k++) {
+        double re = 0.0, im = 0.0;
+
+        if ((double)h / k <= 8.0) {
+            break;
+        }
+        for (unsigned y = 0; y < h; y++) {
+            re += light[y] * cos(2.0 * M_PI * k * y / h);
+            im += light[y] * sin(2.0 * M_PI * k * y / h);
+        }
+        best = fmax(best, 2.0 * hypot(re, im) / h);
+    }
+    return best / mean;
 }
 
 static void check_graded(const bbc_scale_plan_t *p, unsigned src_h,
                          bbc_scanlines_t level)
 {
+    static double got[4096], want[4096];
     unsigned n = src_h / (src_h > 256u ? 2u : 1u);
-    uint64_t h = p->out_h;
-    unsigned m = 16u - bbc_scale_level_keep(level);
+    unsigned h = p->out_h;
+    unsigned keep = bbc_scale_level_keep(level);
+    double dark = pow(keep / 64.0, 2.2);
+    double err = 0.0, step = 0.0;
 
-    for (unsigned s = 0; s < n; s++) {
-        uint64_t got = 0;
-        uint64_t ideal = 0;
-        uint64_t s0 = s * 2u * h;
+    bbc_scale_shades(p, src_h, level, shade_buf);
+    for (unsigned k = 0; k < 64; k++) {
+        step = fmax(step, pow((k + 1) / 64.0, 2.2) - pow(k / 64.0, 2.2));
+    }
+    for (unsigned y = 0; y < h; y++) {
+        double ideal = ideal_light(h, n, y, dark);
 
-        for (unsigned y = 0; y < p->out_h; y++) {
-            uint64_t r0 = (uint64_t)y * 2u * n;
-            uint64_t r1 = r0 + 2u * n;
-            uint64_t dark = 0;
-            unsigned sh = bbc_scale_row_shade(p, y, src_h, level);
-            uint64_t o = overlap(r0, r1, s0, s0 + 2u * h);
-
-            for (unsigned k = 0; k < n; k++) {
-                dark += overlap(r0, r1, (2u * k + 1u) * h, (2u * k + 2u) * h);
-            }
-            CHECK(sh <= m);
-            got += sh * o * 2u * n;
-            ideal += m * dark * o;
-            /* Rows wholly bright lose nothing, rows wholly dark lose all. */
-            if (dark == 0u) {
-                CHECK(sh == 0u);
-            }
-            if (dark == 2u * n) {
-                CHECK(sh == m);
-            }
+        CHECK(shade_buf[y] <= 64u - keep);
+        got[y] = pow((64.0 - shade_buf[y]) / 64.0, 2.2);
+        want[y] = ideal;
+        err += got[y] - ideal;
+        /* Rows wholly bright lose nothing, rows wholly dark lose all. */
+        if (ideal > 1.0 - 1e-9) {
+            CHECK(shade_buf[y] == 0u);
         }
-        {
-            uint64_t d = got > ideal ? got - ideal : ideal - got;
-
-            CHECK(d <= 4u * n * n);
+        if (ideal < dark + 1e-9) {
+            CHECK(shade_buf[y] == 64u - keep);
         }
+        /* No run of rows from the top is off by more than a step. */
+        CHECK(fabs(err) <= step);
+    }
+    /* Under 1.5%, or no worse than the ideal grading itself, whose own
+     * geometry beats when a scanline is not a whole number of rows. */
+    {
+        double r = ripple(got, h), ri = ripple(want, h);
+
+        CHECK(r < 0.015 || r < ri + 0.003);
     }
 }
 
@@ -341,7 +354,6 @@ static void test_graded(void)
             for (unsigned lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG;
                  lv++) {
                 bbc_scale_plan_t p;
-                uint8_t sh[4096];
 
                 bbc_scale_plan(BBC_PICTURE_STRETCH, 640, frames[f],
                                frames[f] == 256u ? 2 : 1, sizes[z][0],
@@ -351,13 +363,18 @@ static void test_graded(void)
                 if (p.out_h % (frames[f] / (frames[f] > 256u ? 2u : 1u)) != 0u) {
                     check_graded(&p, frames[f], (bbc_scanlines_t)lv);
                 }
-                bbc_scale_shades(&p, frames[f], (bbc_scanlines_t)lv, sh);
-                for (unsigned y = 0; y < p.out_h; y++) {
-                    CHECK(sh[y] == bbc_scale_row_shade(&p, y, frames[f],
-                                                       (bbc_scanlines_t)lv));
-                }
             }
         }
+    }
+}
+
+/* The light table is the display response at each sixteenth. */
+static void test_light_table(void)
+{
+    for (unsigned k = 0; k <= 64; k++) {
+        double want = 65536.0 * pow(k / 64.0, 2.2);
+
+        CHECK(fabs(bbc_scale_light[k] - want) <= 1.0);
     }
 }
 
@@ -380,12 +397,12 @@ static void test_shade_whole(void)
         for (unsigned lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG;
              lv++) {
             bbc_scale_plan_t p;
-            unsigned m = 16u - bbc_scale_level_keep((bbc_scanlines_t)lv);
+            unsigned m = 64u - bbc_scale_level_keep((bbc_scanlines_t)lv);
 
             bbc_scale_plan(c[i].mode, 640, 256, 2, c[i].dst_w, c[i].dst_h,
                            MAXW, &p);
             for (unsigned y = 0; y < strlen(c[i].rows); y++) {
-                CHECK(bbc_scale_row_shade(&p, y, 256, (bbc_scanlines_t)lv) ==
+                CHECK(shade_at(&p, y, 256, (bbc_scanlines_t)lv) ==
                       (c[i].rows[y] == 'd' ? m : 0u));
             }
         }
@@ -395,11 +412,11 @@ static void test_shade_whole(void)
     for (unsigned lv = BBC_SCANLINES_LIGHT; lv <= BBC_SCANLINES_STRONG; lv++) {
         static const char rows[] = "bbddbbddbbdd";
         bbc_scale_plan_t p;
-        unsigned m = 16u - bbc_scale_level_keep((bbc_scanlines_t)lv);
+        unsigned m = 64u - bbc_scale_level_keep((bbc_scanlines_t)lv);
 
         bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 500, 1, 1280, 1000, MAXW, &p);
         for (unsigned y = 0; y < strlen(rows); y++) {
-            CHECK(bbc_scale_row_shade(&p, y, 500, (bbc_scanlines_t)lv) ==
+            CHECK(shade_at(&p, y, 500, (bbc_scanlines_t)lv) ==
                   (rows[y] == 'd' ? m : 0u));
         }
     }
@@ -407,7 +424,7 @@ static void test_shade_whole(void)
         bbc_scale_plan_t p;
 
         bbc_scale_plan(BBC_PICTURE_4_3, 640, 256, 2, 1280, 720, MAXW, &p);
-        CHECK(bbc_scale_row_shade(&p, 1, 256, BBC_SCANLINES_OFF) == 0u);
+        CHECK(shade_at(&p, 1, 256, BBC_SCANLINES_OFF) == 0u);
     }
 }
 
@@ -418,7 +435,7 @@ static void test_drawn_stretch(void)
 
     bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 400, MAXW, &p);
     CHECK(!bbc_scale_scan_drawn(&p, 256));
-    CHECK(bbc_scale_row_shade(&p, 3, 256, BBC_SCANLINES_STRONG) == 0u);
+    CHECK(shade_at(&p, 3, 256, BBC_SCANLINES_STRONG) == 0u);
     bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 512, MAXW, &p);
     CHECK(bbc_scale_scan_drawn(&p, 256));
     bbc_scale_plan(BBC_PICTURE_STRETCH, 480, 500, 1, 1280, 499, MAXW, &p);
@@ -447,6 +464,7 @@ int main(void)
     test_pinned();
     test_even();
     test_graded();
+    test_light_table();
     test_shade_whole();
     test_drawn_stretch();
     test_empty();
