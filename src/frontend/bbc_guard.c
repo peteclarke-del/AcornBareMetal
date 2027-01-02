@@ -53,7 +53,8 @@ bbc_overclock_t bbc_guard_step(bbc_overclock_t rate, unsigned ratio_now)
                                                : bbc_overclock_ratio(rate);
 
     /* The steps are powers of two in enum order, so one down is half the
-     * ratio; 2x goes to off. */
+     * ratio; 2x goes to off. A ratio between two steps drops to the one
+     * below it. */
     return ratio <= 2u ? BBC_OVERCLOCK_OFF
-                       : (bbc_overclock_t)(__builtin_ctz(ratio) - 1);
+                       : (bbc_overclock_t)(31 - __builtin_clz(ratio) - 1);
 }

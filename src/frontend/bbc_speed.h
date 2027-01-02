@@ -21,6 +21,10 @@ typedef enum
     BBC_OVERCLOCK_COUNT
 } bbc_overclock_t;
 
+/* bbc_overclock_ratio() and bbc_guard_step() read the fixed steps as powers of
+ * two in enum order, 2x being 1. */
+typedef char bbc_overclock_order_check[BBC_OVERCLOCK_64X == 6 ? 1 : -1];
+
 /* The ratio a rate stands for: the fixed steps are powers of two in enum
  * order, off being 1; max is 8, the ceiling the host harness uses. */
 static inline unsigned bbc_overclock_ratio(bbc_overclock_t rate)

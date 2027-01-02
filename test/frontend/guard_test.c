@@ -101,6 +101,9 @@ static void test_step(void)
     CHECK(bbc_guard_step(BBC_OVERCLOCK_OFF, 1u) == BBC_OVERCLOCK_OFF);
     /* Max steps from the ratio the governor reached. */
     CHECK(bbc_guard_step(BBC_OVERCLOCK_64X, 64u) == BBC_OVERCLOCK_32X);
+    /* "max" at a ratio between two steps drops to the step below it. */
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 12u) == BBC_OVERCLOCK_4X);
+    CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 3u) == BBC_OVERCLOCK_OFF);
     CHECK(bbc_guard_step(BBC_OVERCLOCK_32X, 32u) == BBC_OVERCLOCK_16X);
     CHECK(bbc_guard_step(BBC_OVERCLOCK_16X, 16u) == BBC_OVERCLOCK_8X);
     CHECK(bbc_guard_step(BBC_OVERCLOCK_MAX, 64u) == BBC_OVERCLOCK_32X);
