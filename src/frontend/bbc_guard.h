@@ -45,7 +45,7 @@ int bbc_guard_window(bbc_guard_t *guard, unsigned resyncs, unsigned busiest_us);
 int bbc_guard_judge(bbc_guard_t *guard, int judged, unsigned resyncs, unsigned busiest_us);
 
 /* The rate to hold once it has stepped down: one ratio lower than the one in
- * force (8x to 4x, 4x to 2x, 2x to off). "ratio_now" is the ratio the machine
+ * force (64x to 32x, and so down to 2x to off). "ratio_now" is the ratio the machine
  * runs, which for max is the governor's. */
 bbc_overclock_t bbc_guard_step(bbc_overclock_t rate, unsigned ratio_now);
 

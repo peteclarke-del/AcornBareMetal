@@ -52,9 +52,8 @@ bbc_overclock_t bbc_guard_step(bbc_overclock_t rate, unsigned ratio_now)
     unsigned ratio = rate == BBC_OVERCLOCK_MAX ? ratio_now
                                                : bbc_overclock_ratio(rate);
 
-    if (ratio >= 8u)
-    {
-        return BBC_OVERCLOCK_4X;
-    }
-    return ratio >= 4u ? BBC_OVERCLOCK_2X : BBC_OVERCLOCK_OFF;
+    /* The steps are powers of two in enum order, so one down is half the
+     * ratio; 2x goes to off. */
+    return ratio <= 2u ? BBC_OVERCLOCK_OFF
+                       : (bbc_overclock_t)(__builtin_ctz(ratio) - 1);
 }
