@@ -716,7 +716,10 @@ static inline __attribute__((always_inline)) void step_cpu(elk_machine_t *m,
  * paging, expansions, vectors) ends the burst and is made on a hardware
  * cycle, so the extra ticks never reach a device: the interrupt levels are
  * synced once, for what the hardware tick's advance raised, and again on each
- * tick only while a Tube is fitted, whose line moves with the parasite. */
+ * tick only while a Tube is fitted, whose line moves with the parasite. *
+ * The CPU tick is called out of line: inlining qe6502_tick here as well
+ * changed how the compiler laid out the ratio 1 run loops, costing them a
+ * percent of an idle field. */
 static inline __attribute__((always_inline)) void extra_ticks(elk_machine_t *m,
                                                               unsigned ratio)
 {
@@ -766,7 +769,7 @@ static inline __attribute__((always_inline)) void extra_ticks(elk_machine_t *m,
                 m->text_pc = tick.address;
             }
         }
-        tick = qe6502_tick(&m->cpu, data);
+        tick = qe6502_tick_exported(&m->cpu, data);
     }
     m->tick = tick;
     m->cpu_ticks += k - 1u;

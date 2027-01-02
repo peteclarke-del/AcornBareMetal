@@ -2185,7 +2185,10 @@ uint64_t bbc_machine_run_debug(bbc_machine_t *m, uint64_t cycles,
  * reaches a device, a stub or the wait state. Nothing here moves a device
  * line: the IRQ level was synced at the end of the hardware tick, and only an
  * ACIA latch cleared by a fetch at the handler changes it, which is synced at
- * once. With a Tube fitted its line is read on every tick. */
+ * once. With a Tube fitted its line is read on every tick. *
+ * The CPU tick is called out of line: inlining qe6502_tick here as well
+ * changed how the compiler laid out the ratio 1 run loops, costing them a
+ * percent of an idle field. */
 static inline __attribute__((always_inline)) void extra_ticks(
     bbc_machine_t *m, unsigned ratio, int extras, bbc_model_t model)
 {
@@ -2253,13 +2256,13 @@ static inline __attribute__((always_inline)) void extra_ticks(
                 if (tick.address == handler && handler != 0xFFEEu)
                 {
                     m->acia_irq_line = 0;
-                    tick = qe6502_tick(&m->cpu, data);
+                    tick = qe6502_tick_exported(&m->cpu, data);
                     update_irq(m, extras);
                     continue;
                 }
             }
         }
-        tick = qe6502_tick(&m->cpu, data);
+        tick = qe6502_tick_exported(&m->cpu, data);
     }
     m->access_fetch = 0;
     m->tick = tick;
