@@ -89,6 +89,7 @@ BOARDS = [
 MOVING_PIXELS = 200
 # A program that only prints a counter at one place changes about 150.
 COUNTER_PIXELS = 100
+MCODE_PIXELS = 8
 # The most an idle screen may change between two screendumps: the cursor
 # blink (one text cell) is a few thousand pixels at most.
 IDLE_PIXELS = 4000
@@ -104,6 +105,41 @@ MODE 2
 30 MOVE RND(1280),RND(1024)
 40 PLOT 85,RND(1280),RND(1024)
 50 GOTO 10
+RUN
+"""
+
+# A CPU-bound machine-code loop: indexed loads and stores, a shift, an
+# exclusive or and a subroutine call. Once a pass it counts up eight bytes
+# of screen memory at &7C80, which is in MODE 7 and MODE 6, so the picture
+# changes and shows the program is running, without a screen cost that
+# grows with the speed.
+MCODE_PROGRAM = """\
+10 DIM C% 120
+20 FOR I%=0 TO 2 STEP 2
+30 P%=C%
+40 [OPT I%
+50 .L LDX #0
+60 .M LDA &3000,X
+70 ASL A
+80 EOR #&5A
+90 STA &3100,X
+100 JSR S
+110 INX
+120 BNE M
+130 INC &7C80
+140 INC &7C81
+150 INC &7C82
+160 INC &7C83
+170 INC &7C84
+180 INC &7C85
+190 INC &7C86
+200 INC &7C87
+210 JMP L
+220 .S INC &70
+230 RTS
+240 ]
+250 NEXT
+260 CALL C%
 RUN
 """
 
@@ -415,6 +451,50 @@ SCENARIOS = [
     Scenario("bbc_b_overclock_8x", "Model B at the MODE 7 BASIC prompt with "
              "the CPU at 8x", warm=150, moving=False,
              settings="host = pi5\n[modelb]\noverclock = 8x\n"),
+    Scenario("bbc_b_mcode_off",
+             "Model B running a machine-code loop, CPU unclocked",
+             MCODE_PROGRAM, min_change=MCODE_PIXELS,
+             settings="host = pi5\n"),
+    Scenario("bbc_b_mcode_2x",
+             "Model B running a machine-code loop, CPU at 2x",
+             MCODE_PROGRAM, min_change=MCODE_PIXELS,
+             settings="host = pi5\n[modelb]\noverclock = 2x\n"),
+    Scenario("bbc_b_mcode_16x",
+             "Model B running a machine-code loop, CPU at 16x",
+             MCODE_PROGRAM, min_change=MCODE_PIXELS,
+             settings="host = pi5\n[modelb]\noverclock = 16x\n"),
+    Scenario("bbc_b_mode2_off",
+             "Model B, MODE 2 triangle fill loop in BASIC, CPU unclocked",
+             MODE2_PROGRAM,
+             settings="host = pi5\n"),
+    Scenario("bbc_b_mode2_16x",
+             "Model B, MODE 2 triangle fill loop in BASIC, CPU "
+             "at 16x",
+             MODE2_PROGRAM,
+             settings="host = pi5\n[modelb]\noverclock = 16x\n"),
+    Scenario("electron_mcode_off",
+             "Electron running a machine-code loop, CPU unclocked",
+             MCODE_PROGRAM, machine="electron", adfs=True,
+             min_change=MCODE_PIXELS,
+             settings="host = pi5\n[electron]\nplus3 = on\n"),
+    Scenario("electron_mcode_2x",
+             "Electron running a machine-code loop, CPU at 2x",
+             MCODE_PROGRAM, machine="electron", adfs=True,
+             min_change=MCODE_PIXELS,
+             settings="host = pi5\n[electron]\nplus3 = on\noverclock = 2x\n"),
+    Scenario("electron_mcode_16x",
+             "Electron running a machine-code loop, CPU at 16x",
+             MCODE_PROGRAM, machine="electron", adfs=True,
+             min_change=MCODE_PIXELS,
+             settings="host = pi5\n[electron]\nplus3 = on\noverclock = 16x\n"),
+    Scenario("electron_mode2_off",
+             "Electron, MODE 2 triangle fill loop in BASIC, CPU unclocked",
+             MODE2_PROGRAM, machine="electron", adfs=True,
+             settings="host = pi5\n[electron]\nplus3 = on\n"),
+    Scenario("electron_mode2_16x",
+             "Electron, MODE 2 triangle fill loop in BASIC, CPU at 16x",
+             MODE2_PROGRAM, machine="electron", adfs=True,
+             settings="host = pi5\n[electron]\nplus3 = on\noverclock = 16x\n"),
     Scenario("master_overclock_4x", "Master 128 at the MODE 7 BASIC prompt "
              "with the CPU at 4x", machine="master128", warm=150,
              moving=False,

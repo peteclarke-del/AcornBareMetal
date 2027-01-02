@@ -360,6 +360,8 @@ warm-up and then 100 fields counted:
 | `bbc_b_overclock_2x` | the MODE 7 prompt with the CPU at 2x; `host = pi4` |
 | `bbc_b_overclock_8x` | the same at 8x; `host = pi5`, the only board that holds it |
 | `master_overclock_4x` | Master 128 at the BASIC prompt with the CPU at 4x |
+| `bbc_b_mcode_off`, `_2x`, `_16x`; `electron_mcode_off`, `_2x`, `_16x` | a CPU-bound machine-code loop (indexed loads and stores, a shift, a subroutine call; eight screen bytes counted up once a pass) at that rate; the Electron from an ADFS disc. The cost of an extra tick is the difference between the rows over 40,000 ticks a step |
+| `bbc_b_mode2_off`, `_16x`; `electron_mode2_off`, `_16x` | the MODE 2 triangle loop at that rate, the same comparison |
 | `music5000-play` | Model B with the Music 5000 playing a note while BASIC counts |
 | `beebsid-play` | Model B with BeebSID playing a note while BASIC counts |
 | `parasite-65c02` | Master 128 with a 65C02 second processor at the BASIC prompt |
