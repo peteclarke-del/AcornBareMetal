@@ -4942,6 +4942,7 @@ public:
         job.frame = frame;
         job.plan = &plan;
         job.shade = s_shade_on ? s_shade : nullptr;
+        job.graded = bbc_scale_graded(&plan, frame->height);
         job.bytes = bytes;
         job.out_w = out_w;
         job.out_h = out_h;

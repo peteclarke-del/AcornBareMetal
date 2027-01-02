@@ -49,6 +49,7 @@ typedef struct {
     unsigned bar_y;         /* rows from here down are not the picture's */
     unsigned pitch;         /* frame buffer bytes per row */
     bbc_fps_rect_t hole;    /* kept clear of picture pixels; w 0 for none */
+    int graded;             /* shades are 64ths (bbc_scale_graded), else 16ths */
     int full;               /* redraw every row */
     uint32_t seen;          /* the frame serial last presented */
     const bbc_colmap_t *map;

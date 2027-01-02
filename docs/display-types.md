@@ -30,7 +30,8 @@ rounding carried down the screen; grading in code values left a band that moves
 down a stretched picture. Where the rows to a scanline are a whole number, as
 at 4:3 and whole numbers, the dark rows are whole rows; with three rows to a
 scanline (1024x768) one is dark, so a whole-number picture carries a little more
-light than a graded one. See the Scanlines section of the architecture notes.
+light than a graded one. The dark rows of a whole-row plan are dimmed by
+shifts (sixteenths, truncated), a graded row by rounding in 64ths. See the Scanlines section of the architecture notes.
 
 The ripple is the largest light component of the rows with a period over 8
 rows, as a share of the mean light: what shows as a band. A stretched picture

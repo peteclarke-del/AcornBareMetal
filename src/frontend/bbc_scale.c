@@ -145,6 +145,13 @@ static void graded_shades(unsigned h, unsigned n, unsigned keep, uint8_t *shade)
     }
 }
 
+int bbc_scale_graded(const bbc_scale_plan_t *plan, unsigned src_h)
+{
+    unsigned scans = src_h / scan_rows(src_h);
+
+    return scans != 0u && plan->out_h % scans != 0u;
+}
+
 void bbc_scale_shades(const bbc_scale_plan_t *plan, unsigned src_h,
                       bbc_scanlines_t level, uint8_t *shade)
 {
@@ -154,7 +161,7 @@ void bbc_scale_shades(const bbc_scale_plan_t *plan, unsigned src_h,
 
     if (keep == BBC_SCALE_STEPS || scans == 0u || !bbc_scale_scan_drawn(plan, src_h)) {
         memset(shade, 0, h);
-    } else if (h % scans == 0u) {
+    } else if (!bbc_scale_graded(plan, src_h)) {
         unsigned n = h / scans;
 
         for (unsigned y = 0; y < h; y++) {
@@ -171,6 +178,44 @@ unsigned bbc_scale_level_keep(bbc_scanlines_t level)
     return level == BBC_SCANLINES_STRONG  ? 24u
            : level == BBC_SCANLINES_LIGHT ? 48u
                                           : BBC_SCALE_STEPS;
+}
+
+/* keep / 16 of each channel, as the sum of shifts: bit 3 of keep is 1/2, bit
+ * 2 is 1/4, bit 1 is 1/8, bit 0 is 1/16. Each term's mask drops the bits a
+ * shift would carry into the next channel, and a clear bit turns its term off,
+ * so the loop has no branch. The dim of a plan with a whole number of rows to
+ * a scanline. */
+void bbc_scale_trim16(uint16_t *dst, const uint16_t *src, unsigned n,
+                      unsigned keep)
+{
+    static const uint16_t m[4] = {0x7BEFu, 0x39E7u, 0x18E3u, 0x0861u};
+    uint16_t s0 = (uint16_t)-((keep >> 3) & 1u);
+    uint16_t s1 = (uint16_t)-((keep >> 2) & 1u);
+    uint16_t s2 = (uint16_t)-((keep >> 1) & 1u);
+    uint16_t s3 = (uint16_t)-(keep & 1u);
+
+    for (unsigned i = 0; i < n; i++) {
+        unsigned v = src[i];
+
+        dst[i] = (uint16_t)(((v >> 1) & m[0] & s0) + ((v >> 2) & m[1] & s1) +
+                            ((v >> 3) & m[2] & s2) + ((v >> 4) & m[3] & s3));
+    }
+}
+
+void bbc_scale_trim32(uint32_t *dst, const uint32_t *src, unsigned n,
+                      unsigned keep)
+{
+    uint32_t s0 = -((keep >> 3) & 1u) & 0x007F7F7Fu;
+    uint32_t s1 = -((keep >> 2) & 1u) & 0x003F3F3Fu;
+    uint32_t s2 = -((keep >> 1) & 1u) & 0x001F1F1Fu;
+    uint32_t s3 = -(keep & 1u) & 0x000F0F0Fu;
+
+    for (unsigned i = 0; i < n; i++) {
+        uint32_t v = src[i];
+
+        dst[i] = (v & 0xFF000000u) + ((v >> 1) & s0) + ((v >> 2) & s1) +
+                 ((v >> 3) & s2) + ((v >> 4) & s3);
+    }
 }
 
 /* keep / 64 of each channel, rounded. Only the few colours of a palette go

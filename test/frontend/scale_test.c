@@ -131,6 +131,62 @@ static void test_dim(void)
     CHECK(in16[0xFFFF] == 0xBDF7);
 }
 
+/* Rows to a scanline: whole or graded. */
+static void test_graded_flag(void)
+{
+    bbc_scale_plan_t p;
+
+    bbc_scale_plan(BBC_PICTURE_WHOLE, 640, 256, 2, 1280, 720, MAXW, &p);
+    CHECK(!bbc_scale_graded(&p, 256));
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 1024, MAXW, &p);
+    CHECK(!bbc_scale_graded(&p, 256));
+    bbc_scale_plan(BBC_PICTURE_STRETCH, 640, 256, 2, 1280, 720, MAXW, &p);
+    CHECK(bbc_scale_graded(&p, 256));
+}
+
+/* The sixteenth dim of an ungraded plan is the sum of shifts, channel by
+ * channel: strong (6/16) and light (12/16) keep what they always did. */
+static void test_trim(void)
+{
+    static uint16_t in16[65536], out16[65536];
+    uint32_t in32[2] = {0xFFFFFFFFu, 0xFF102030u};
+    uint32_t out32[2];
+
+    for (unsigned i = 0; i < 65536; i++) {
+        in16[i] = (uint16_t)i;
+    }
+    for (unsigned keep = 0; keep < 16; keep++) {
+        int bad = 0;
+
+        bbc_scale_trim16(out16, in16, 65536, keep);
+        bbc_scale_trim32(out32, in32, 2, keep);
+        for (unsigned i = 0; i < 65536; i++) {
+            unsigned c[3] = {i >> 11, (i >> 5) & 63u, i & 31u};
+            unsigned o[3] = {out16[i] >> 11, (out16[i] >> 5) & 63u,
+                             out16[i] & 31u};
+
+            for (int k = 0; k < 3; k++) {
+                unsigned e = 0;
+
+                for (unsigned t = 1; t <= 4; t++) {
+                    e += (keep >> (4 - t)) & 1u ? c[k] >> t : 0u;
+                }
+                bad += o[k] != e;
+            }
+        }
+        CHECK(bad == 0);
+        CHECK((out32[0] >> 24) == 0xFF);
+        CHECK((out32[1] & 0xFFu) == ((0x30u >> 1) * ((keep >> 3) & 1u) +
+                                     (0x30u >> 2) * ((keep >> 2) & 1u) +
+                                     (0x30u >> 3) * ((keep >> 1) & 1u) +
+                                     (0x30u >> 4) * (keep & 1u)));
+    }
+    bbc_scale_trim16(out16, in16, 65536, 6);
+    CHECK(((out16[0xF800] >> 11) & 31u) == 10u);
+    bbc_scale_trim32(out32, in32, 2, 12);
+    CHECK(out32[0] == 0xFFBEBEBEu && out32[1] == 0xFF0C1824u);
+}
+
 /* Whether each row of the plan is dimmed at all. */
 static void rows(const bbc_scale_plan_t *p, unsigned src_h, char *out)
 {
@@ -460,6 +516,8 @@ int main(void)
     test_whole();
     test_stretch();
     test_dim();
+    test_trim();
+    test_graded_flag();
     test_rows();
     test_pinned();
     test_even();

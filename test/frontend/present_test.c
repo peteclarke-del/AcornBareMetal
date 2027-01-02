@@ -68,6 +68,7 @@ static void present(uint8_t *fb, const bbc_scale_plan_t *plan, unsigned bytes,
     if (sl != BBC_SCANLINES_OFF && bbc_scale_scan_drawn(plan, frame.height)) {
         bbc_scale_shades(plan, frame.height, sl, shade_buf);
         j.shade = shade_buf;
+        j.graded = bbc_scale_graded(plan, frame.height);
     }
     j.bytes = bytes;
     j.out_w = plan->out_w;
@@ -232,9 +233,33 @@ static unsigned scan_of(unsigned height)
     return height > 256u ? 2u : 1u;
 }
 
-/* A colour with each channel reduced to keep / 64, rounded. */
-static uint32_t expect_px(uint32_t c, unsigned keep, unsigned bytes)
+/* A channel at keep / 16 as the sum of its shifts. */
+static unsigned sixteenths(unsigned v, unsigned keep16)
 {
+    unsigned e = 0;
+
+    for (unsigned t = 1; t <= 4; t++) {
+        e += (keep16 >> (4 - t)) & 1u ? v >> t : 0u;
+    }
+    return e;
+}
+
+/* A colour with each channel reduced to keep / 64, rounded; to keep / 64 as
+ * sixteenths, truncated, when the plan is not graded. */
+static uint32_t expect_px(uint32_t c, unsigned keep, unsigned bytes,
+                          int graded)
+{
+    if (!graded) {
+        unsigned k = keep / 4u;
+
+        if (bytes == 2u) {
+            return (sixteenths((c >> 11) & 31u, k) << 11) |
+                   (sixteenths((c >> 5) & 63u, k) << 5) |
+                   sixteenths(c & 31u, k);
+        }
+        return (c & 0xFF000000u) | sixteenths((c >> 16) & 255u, k) << 16 |
+               sixteenths((c >> 8) & 255u, k) << 8 | sixteenths(c & 255u, k);
+    }
     if (bytes == 2u) {
         unsigned r = (((c >> 11) & 31u) * keep + 32u) / 64u;
         unsigned g = (((c >> 5) & 63u) * keep + 32u) / 64u;
@@ -328,7 +353,8 @@ static int golden_scan(void)
                                 unsigned sh = shade_buf[y - plan.y0];
                                 uint32_t want =
                                     expect_px(bytes == 2u ? own & 0xFFFFu : own,
-                                              64u - sh, bytes);
+                                              64u - sh, bytes,
+                                              bbc_scale_graded(&plan, geoms[g].h));
 
                                 if (sh == 0u) {
                                     want = bytes == 2u ? own & 0xFFFFu : own;

@@ -1643,8 +1643,10 @@ is in `display-types.md`). The table is built once when the picture's
 signature changes, and the presenter looks a row's shade up.
 `bbc_scale_scan_drawn()` needs two output rows to a scanline; without them
 nothing is dark and `machine info` reports `scanlines_size none`.
-`bbc_scale_dim16/32()` dim the eight colours of the palette for a shade,
-keeping (64 - s)/64 of each channel, rounded. With scanlines off
+A graded plan (`bbc_scale_graded()`) dims the eight colours of the palette with
+`bbc_scale_dim16/32()`, keeping (64 - s)/64 of each channel, rounded. A plan
+with whole dark rows uses `bbc_scale_trim16/32()`, which keep the level's
+sixteenths by shifts and truncate, as they always have. With scanlines off
 the presenter does one extra compare per row and no other work. The remote
 display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
@@ -1727,7 +1729,7 @@ within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 
 | Option | Cost | Source |
 | --- | --- | --- |
-| Stretch | 0.5M | counted in QEMU: 0.45M over 4:3 on `mode7-stretch`, 0.10M on MODE 2; board times are in `boards.md` |
+| Stretch | 0.5M | instructions counted in QEMU: 0.45M over 4:3 on `mode7-stretch`, 0.10M on MODE 2. Vector loads and shuffles count as one instruction each, so the board time of the vector path is not yet measured; see `boards.md` |
 | Whole number | 0.3M | 0.2 ms on both boards |
 | Display type, RGB light | 0.25M | counted in QEMU: 0.20M over `mode7-stretch`; board times are in `boards.md` |
 | Display type, RGB strong | 0.25M | counted in QEMU: 0.20M over `mode7-stretch` |

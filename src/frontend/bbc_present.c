@@ -265,7 +265,7 @@ void bbc_present_line(const uint8_t *src, unsigned scale,
  * colours, so dimming the palette is dimming the pixels, without a second
  * pass over the line. */
 static void dim_palette(uint32_t *out, const uint32_t *colour, unsigned bytes,
-                        unsigned keep)
+                        unsigned keep, int graded)
 {
     if (bytes == 2u) {
         uint16_t in[8], dim[8];
@@ -273,12 +273,20 @@ static void dim_palette(uint32_t *out, const uint32_t *colour, unsigned bytes,
         for (unsigned i = 0; i < 8u; i++) {
             in[i] = (uint16_t)colour[i];
         }
-        bbc_scale_dim16(dim, in, 8u, keep);
+        if (graded) {
+            bbc_scale_dim16(dim, in, 8u, keep);
+        } else {
+            bbc_scale_trim16(dim, in, 8u, keep / 4u);
+        }
         for (unsigned i = 0; i < 8u; i++) {
             out[i] = dim[i];
         }
     } else {
-        bbc_scale_dim32(out, colour, 8u, keep);
+        if (graded) {
+            bbc_scale_dim32(out, colour, 8u, keep);
+        } else {
+            bbc_scale_trim32(out, colour, 8u, keep / 4u);
+        }
     }
 }
 
@@ -334,7 +342,8 @@ void bbc_present_rows(const bbc_present_job_t *j)
             } else {
                 if (dimmed_sy != sy || dimmed_sh != sh) {
                     if (pal_sh != sh) {
-                        dim_palette(pal, j->colour, j->bytes, BBC_SCALE_STEPS - sh);
+                        dim_palette(pal, j->colour, j->bytes,
+                                    BBC_SCALE_STEPS - sh, j->graded);
                         pal_sh = sh;
                     }
                     bbc_present_line(px, plan->scale_x, j->map, pal, j->bytes,

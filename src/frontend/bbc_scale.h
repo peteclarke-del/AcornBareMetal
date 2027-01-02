@@ -61,6 +61,10 @@ int bbc_scale_scan_drawn(const bbc_scale_plan_t *plan, unsigned src_h);
  * it: round(65536 * (k / 64) ^ 2.2). */
 extern const uint32_t bbc_scale_light[BBC_SCALE_STEPS + 1u];
 
+/* Whether the plan's scanline rows are graded in light (out_h not a whole
+ * number of rows to a scanline) and not whole dark rows. */
+int bbc_scale_graded(const bbc_scale_plan_t *plan, unsigned src_h);
+
 /* Fill shade[0 .. out_h) with the 64ths of its code value each output row
  * loses, 0 to 64 - keep of the level. A scanline is one source line (two
  * source rows of a frame taller than one field), its first half bright and its
@@ -84,5 +88,12 @@ void bbc_scale_dim16(uint16_t *dst, const uint16_t *src, unsigned n,
                      unsigned keep);
 void bbc_scale_dim32(uint32_t *dst, const uint32_t *src, unsigned n,
                      unsigned keep);
+
+/* The same to keep / 16, truncated, by shifts and adds: the dim of a plan that
+ * is not graded, whose shades are whole dark rows (keep 0 to 15). */
+void bbc_scale_trim16(uint16_t *dst, const uint16_t *src, unsigned n,
+                      unsigned keep);
+void bbc_scale_trim32(uint32_t *dst, const uint32_t *src, unsigned n,
+                      unsigned keep);
 
 #endif
