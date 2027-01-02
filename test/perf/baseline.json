@@ -8,7 +8,7 @@
     "sound": 8362880,
     "disc-load": 8182650,
     "master-idle": 7536901,
-    "electron-idle": 7100933,
+    "electron-idle": 7249389,
     "electron-adfs-load": 8324129,
     "electron-turbo": 8211256,
     "control-idle": 7346599,
@@ -51,7 +51,7 @@
     "control-churn": 7446099,
     "vnc-attached": 9149972,
     "control-devtrace": 7355245,
-    "electron-control-client": 7106274,
+    "electron-control-client": 7253513,
     "bbc-6502-tube": 11940635,
     "electron-plus1-ap5-plus3": 7597261
   }
