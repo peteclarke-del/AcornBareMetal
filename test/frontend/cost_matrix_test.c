@@ -24,6 +24,10 @@ typedef struct {
 
 #define P3 BBC_HOST_PI3
 #define P4 BBC_HOST_PI4
+#define P5 BBC_HOST_PI5
+#define R16 BBC_OVERCLOCK_16X
+#define R32 BBC_OVERCLOCK_32X
+#define R64 BBC_OVERCLOCK_64X
 #define B BBC_MODEL_B
 #define M BBC_MODEL_MASTER128
 #define E BBC_MODEL_ELECTRON
@@ -87,6 +91,28 @@ static const row_t k_rows[] = {
     {P4, E, ST, S, BBC_OVERCLOCK_4X, 5.79, 1, 0},
     {P4, E, Q, S, BBC_OVERCLOCK_8X, 8.87, 1, 0},
     {P4, E, Q, S, BBC_OVERCLOCK_MAX, 8.87, 1, 0},
+    /* The steps above 8x, and the Pi 5 (2400 MHz at 2.4 instructions a
+     * clock, from a Pi 500 against a Pi 4B): what the rule offers, with no
+     * measured field behind it (ms 0). The Pi 500 held 16x on the BBC models
+     * and 32x on the Electron on its loops; 32x and 64x overran there. */
+    {P3, E, Q, S, R16, 0.0, 0, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_8X, 0.0, 0, 0},
+    {P4, E, Q, S, R16, 0.0, 1, 0},
+    {P4, E, Q, S, R32, 0.0, 0, 0},
+    {P4, E, Q, S, R64, 0.0, 0, 0},
+    {P5, B, Q, NS, BBC_OVERCLOCK_8X, 0.0, 1, 0},
+    {P5, B, Q, S, R16, 0.0, 1, 0},
+    {P5, B, ST, S, R16, 0.0, 1, 0},
+    {P5, B, Q, S, R32, 0.0, 0, 0},
+    {P5, B, Q, S, R64, 0.0, 0, 0},
+    {P5, M, Q, S, R16, 0.0, 1, 0},
+    {P5, M, ST, S, R16, 0.0, 1, 0},
+    {P5, M, Q, S, R32, 0.0, 0, 0},
+    {P5, E, Q, S, R16, 0.0, 1, 0},
+    {P5, E, ST, S, R32, 0.0, 1, 0},
+    {P5, E, W, S, R32, 0.0, 1, 0},
+    {P5, E, Q, S, R64, 0.0, 0, 0},
+    {P5, E, Q, S, BBC_OVERCLOCK_MAX, 0.0, 1, 0},
 };
 
 /* The load the rule predicts for a row, in thousands of instructions a field. */

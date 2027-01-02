@@ -172,7 +172,11 @@ const char *bbc_cost_needs(bbc_picture_t picture, bbc_display_t display,
 /* Per machine: the load with every option off, and what the overclock costs
  * against a BBC's, as the same loops measured on both. The Electron runs 0.56
  * (Pi 4) to 0.64 (Pi 3B+) of a BBC's base and its overclock costs 0.37 (2x) to
- * 0.46 (8x) of a BBC's. The Model B, B+ and Master differ by under 2%. */
+ * 0.46 (8x) of a BBC's on the boards. Under QEMU its extra ticks cost 15
+ * (MODE 2 loop) to 20 (machine-code loop) instructions each against the
+ * Model B's 47 and 49, 0.3 to 0.4; the 45% also covers a title that costs
+ * half as much again as the loop (Elite on a Pi 500). The Model B, B+ and
+ * Master differ by under 2%. */
 static const struct {
     unsigned base_k;
     unsigned oc_pct;
@@ -191,12 +195,16 @@ unsigned bbc_cost_base_k(bbc_model_t model)
     return k_machine[machine_row(model)].base_k;
 }
 
-/* Extra busiest field of the overclocked loop over the unclocked one on a
- * Model B (a MODE 2 PLOT loop), mean of the two boards: 2x 5.7M, 4x 13.7M, 8x
- * 30.7M (Pi 4 only). A line through the 2x and 8x means, which runs 3% above
- * the 4x one. */
-#define OVERCLOCK_FIXED_K 1530u
-#define OVERCLOCK_TICK_K 4170u
+/* Host instructions a field added by the overclock, counted under QEMU
+ * (test/perf/baseline.json): the extra ticks cost 41 (machine-code loop, RAM
+ * only) to 71 (BASIC at the prompt, fetching from ROM) instructions each on a
+ * Model B, 40,000 of them for each step of the ratio, and the first step
+ * adds the overclocked loop's own hardware cycle. The BASIC prompt row sets
+ * the figure: 2x adds 5.6M and 8x 22.6M, a line of 2.85M a step. The Model B
+ * MODE 2 loop adds 1.9M a step and the machine-code loop 1.7M, so the row
+ * used is the dearest of the three. */
+#define OVERCLOCK_FIXED_K 2700u
+#define OVERCLOCK_TICK_K 2850u
 
 static unsigned ratio_k(bbc_model_t model, unsigned ratio)
 {
