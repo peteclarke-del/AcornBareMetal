@@ -16,6 +16,7 @@ gap in the sound.
 | --- | --- | --- | --- | --- |
 | Pi 3B+ | RetroFlag MEGAPi, heatsink | 1400 MHz | 1280x720, 50 Hz | 2026-12-29, 2026-12-30 |
 | Pi 4B | Geekworm NASPi V2.0, fan on GPIO 18 | 1500 MHz | 1280x720, 50 Hz | 2026-12-29, 2026-12-30 |
+| Pi 4B (4 GB, revision c03114) | RetroFlag NESPi 4 | 1500 MHz | 1280x720, 50 Hz | 2027-01-02 |
 | Pi 400 | | | | not measured |
 | Pi 500 (8 GB) | built in, passive | 2400 MHz | 1280x720 frame buffer on a 1920x1080 screen, one page, timer paced | 2026-12-31, trial kernel: see Pi 500 below |
 | Pi 5 | | | | not measured |
@@ -226,10 +227,14 @@ The rows a board is refused were run with the `host` override. Where a row
 overruns, its first window ran 24 to 28 ms with fields 9 to 11 ms late and the
 overrun guard stepped the rate down one ratio within ten seconds. `max`
 settled at 4x on the Pi 4B's BBC models. Before the extra ticks were made
-leaner (2026-12-29) the Pi 3B+ Model B read 12.4 ms at 2x and 19.0 ms at 4x,
-and the Pi 4B 10.8 ms at 4x and 18.6 ms at 8x. With the overclock off the
-Pi 4B reads 0.6 to 1.4 ms more than it did on 2026-12-29 (Model B 4.0 ms,
-Electron 2.2 ms); the cause has not been traced.
+leaner the Pi 3B+ Model B read 12.4 ms at 2x and 19.0 ms at 4x (2026-12-29),
+and this Pi 4B 11.9 ms at 4x and 18.7 ms at 8x (2027-01-02, status bar on).
+
+The Pi 4B figures here are from the board in the NESPi 4 case (revision
+c03114). The figures of 2026-12-29 came from another Pi 4B, which read 4.0 ms
+(Model B) and 2.2 ms (Electron) with the overclock off; the build of that day
+reads 4.7 and 3.1 ms on this board at the same 1500 MHz, so figures from the
+two boards do not compare. The limits are set from this one, the slower.
 
 Released games at the steps nearest each limit, the same day, strong
 scanlines, status bar off; each run reached the screen named, checked from

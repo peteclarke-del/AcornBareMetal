@@ -1798,7 +1798,7 @@ times the divided figure. Only figures on one scale compare.
 
 On the boards (2027-01-02, [boards.md](boards.md)) the lean loop took the
 MODE 2 loop on a Pi 3B+ Model B from 12.4 to 11.0 ms at 2x and from 19.0 to
-15.4 ms at 4x, and on a Pi 4B from 18.6 to 16.4 ms at 8x. The cost rule is
+15.4 ms at 4x, and on a Pi 4B from 18.7 to 16.4 ms at 8x. The cost rule is
 drawn from the Pi 4B, the dearer of the two in its own figures: the
 overclocked loop adds 1.75M host instructions a field, plus 3.56M for each
 step of the ratio (2x adds 5.3M, 4x 12.4M and 8x 26.7M), so
