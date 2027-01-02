@@ -1164,7 +1164,7 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | CPU overclock 2x | Electron, expected | Electron; BBCs at 4:3 | yes | yes |
 | CPU overclock 4x | no | Electron | yes | yes |
 | CPU overclock 8x | no | no | Electron | yes |
-| CPU overclock 16x | no | no | Electron | yes |
+| CPU overclock 16x | no | no | Electron, not yet measured | yes |
 | CPU overclock 32x | no | no | no | Electron |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |

@@ -1787,9 +1787,19 @@ MODE 2 BASIC loop 47 instructions, a machine-code loop in RAM 49 at 16x, the
 Electron's 15 and 20. The extra ticks run in a lean loop that leaves out the
 interrupt resync, the stub tests and the I/O path, all of which an extra tick
 cannot reach (a device access ends the burst), and the differential test
-(`make ocdiff`) holds it state for state against the reference path. The
-first 2x counted 114 instructions a tick on a Model B and 93 on the Electron; it now counts 70 and 62
-(the CPU core alone is 33). The pre-lean figures were 4.2M a step on the boards measured on 2026-12-29 (2x
+(`make ocdiff`) holds it state for state against the reference path. On the
+host harness (x86-64 instruction counts, 16x minus 2x, a synthetic program) an
+extra tick fell from 114 to 70 instructions on a Model B and from 93 to 62 on
+the Electron, 39% and 33% fewer. The aim was half; it was not reached. The
+CPU core alone is 33. The rest is the memory map for three models (ROM, RAM,
+shadow and paged banks), the text hook and the fetch bookkeeping, which a tick
+needs whenever it touches memory. The QEMU figures above count AArch64
+instructions and divide a field's growth by 40,000 ticks; the host harness's
+Electron makes only about 14,000 hardware cycles a field, not 40,000, so its
+per-tick count there is about three times the divided figure. Only figures on
+one scale compare. The constants below come from QEMU counts and have not yet been
+checked on a board with the leaner loop; the Pi 4B's Electron 16x is offered on
+that basis, unmeasured. The pre-lean figures were 4.2M a step on the boards measured on 2026-12-29 (2x
 5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and 15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the
 ratio. It is judged per machine: the Electron's loops cost 0.56 to 0.64 of a
 BBC's with the options off and its overclock 0.37 to 0.46 of a BBC's, so it
@@ -1823,8 +1833,8 @@ resyncs only when 100 ms behind. Two bad windows of the same kind in a row
 ceiling follows). The next two windows are not judged, so the new rate is
 measured on its own. The cap lasts until the configured rate or the machine
 changes; one log line says what happened and the status bar shows `OVR`. A
-lone SD stall gives one resync; a Pi 3B+ at 8x gave 28 a window and at 4x
-ran 19 to 23.5 ms fields with none. A resync window and a slow window do not
+lone SD stall gives one resync; before the guard stepped down one ratio at a time,
+a Pi 3B+ at 8x gave 28 a window and at 4x ran 19 to 23.5 ms fields with none. A resync window and a slow window do not
 add together. A window that is not judged (menu open, fast forward) breaks
 either run; a judged window under the limits does too. The busiest field
 judged is the busiest one in which the machine ran, so menu fields and
