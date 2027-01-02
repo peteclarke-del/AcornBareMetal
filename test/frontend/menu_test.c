@@ -631,19 +631,29 @@ static void test_speed_page(void)
     bbc_overclock_t seen[BBC_OVERCLOCK_COUNT];
     int n = 0;
 
-    /* A Pi 5 holds every rate: Enter steps through them and back to off. */
+    /* A Pi 5 holds the rates up to its limit: Enter steps through them in
+     * order, then max, then back to off. */
     open_menu();
     bbc_host_make(&host, BBC_HOST_PI5, 0);
     bbc_menu_set_host(&menu, &host);
     choose("Speed");
     CHECK(go("CPU overclock") && has_row("CPU overclock", "Off"));
-    for (int i = 0; i < BBC_OVERCLOCK_COUNT; i++) {
-        CHECK(press(BBC_MENU_KEY_ENTER, 1) == BBC_MENU_OVERCLOCK);
+    for (int tries = 0; tries < 2 * BBC_OVERCLOCK_COUNT; tries++) {
+        /* A step the board refuses leaves a note; its next key only clears it. */
+        if (press(BBC_MENU_KEY_ENTER, 1) != BBC_MENU_OVERCLOCK) {
+            continue;
+        }
         seen[n++] = bbc_menu_config(&menu)->model[bbc_menu_config(&menu)->machine].overclock;
+        if (seen[n - 1] == BBC_OVERCLOCK_OFF) {
+            break;
+        }
     }
-    CHECK(seen[0] == BBC_OVERCLOCK_2X && seen[1] == BBC_OVERCLOCK_4X &&
-          seen[2] == BBC_OVERCLOCK_8X && seen[3] == BBC_OVERCLOCK_MAX &&
-          seen[4] == BBC_OVERCLOCK_OFF);
+    CHECK(n >= 5 && seen[0] == BBC_OVERCLOCK_2X && seen[1] == BBC_OVERCLOCK_4X &&
+          seen[2] == BBC_OVERCLOCK_8X && seen[n - 2] == BBC_OVERCLOCK_MAX &&
+          seen[n - 1] == BBC_OVERCLOCK_OFF);
+    for (int i = 1; i < n - 2; i++) {
+        CHECK(seen[i] > seen[i - 1]);
+    }
     CHECK(menu.running.model[menu.edit.machine].overclock == BBC_OVERCLOCK_OFF);
 
     /* Fast forward cycles off, 2x, 4x, unlimited. */

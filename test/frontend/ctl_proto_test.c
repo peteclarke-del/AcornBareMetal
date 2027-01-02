@@ -1313,7 +1313,9 @@ static void test_media(void)
     CHECK(strcmp(speed_call, "speed 0 3") == 0);
     CHECK(strncmp(talk(&p, "speed fastfwd unlimited\n"), "ok", 2) == 0);
     CHECK(strcmp(speed_call, "speed 1 3") == 0);
-    CHECK(strncmp(talk(&p, "speed overclock 16x\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "speed overclock 128x\n"), "err 2", 5) == 0);
+    CHECK(strncmp(talk(&p, "speed overclock 64x\n"), "ok", 2) == 0);
+    CHECK(strcmp(speed_call, "speed 0 6") == 0);
     CHECK(strncmp(talk(&p, "speed fastfwd fast\n"), "err 2", 5) == 0);
     CHECK(strncmp(talk(&p, "speed turbo\n"), "err 2", 5) == 0);
     speed_err = CTL_E_REFUSED;

@@ -106,7 +106,7 @@ export async function switchModel(client: Client, caps: Capabilities, model: str
 }
 
 /** Overclock rates and fast forward modes the `speed` command accepts. */
-export const OVERCLOCK_RATES = ["off", "2x", "4x", "8x", "max"];
+export const OVERCLOCK_RATES = ["off", "2x", "4x", "8x", "16x", "32x", "64x", "max"];
 export const FASTFWD_MODES = ["off", "2x", "4x", "unlimited"];
 
 /** Whether the target has the `speed` command, which ships in the media group. */

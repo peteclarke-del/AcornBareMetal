@@ -1779,7 +1779,7 @@ names the rest in one line (`bbc_addon_left_out`).
 
 #### Overclock
 
-`overclock = 2x`, `4x`, `8x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.5 M instructions a field
+`overclock = 2x`, `4x`, `8x`, `16x`, `32x`, `64x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.5 M instructions a field
 plus 4.2 M for each extra CPU tick per hardware cycle (a Model B loop measured
 on 2026-12-29: 2x adds 5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and
 15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the

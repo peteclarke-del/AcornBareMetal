@@ -14,19 +14,21 @@ typedef enum
     BBC_OVERCLOCK_2X,
     BBC_OVERCLOCK_4X,
     BBC_OVERCLOCK_8X,
+    BBC_OVERCLOCK_16X,
+    BBC_OVERCLOCK_32X,
+    BBC_OVERCLOCK_64X,
     BBC_OVERCLOCK_MAX,
     BBC_OVERCLOCK_COUNT
 } bbc_overclock_t;
 
-/* The ratio a rate stands for: 1, 2, 4 or 8; max is 8, the ceiling the
- * host harness uses. */
+/* The ratio a rate stands for: the fixed steps are powers of two in enum
+ * order, off being 1; max is 8, the ceiling the host harness uses. */
 static inline unsigned bbc_overclock_ratio(bbc_overclock_t rate)
 {
-    return rate == BBC_OVERCLOCK_2X ? 2u : rate == BBC_OVERCLOCK_4X ? 4u
-           : rate == BBC_OVERCLOCK_8X || rate == BBC_OVERCLOCK_MAX ? 8u : 1u;
+    return rate == BBC_OVERCLOCK_MAX ? 8u : 1u << (unsigned)rate;
 }
 
-/* "off", "2x", "4x", "8x" or "max"; parse returns -1 for anything else. */
+/* "off", "2x" up to "64x", or "max"; parse returns -1 for anything else. */
 const char *bbc_overclock_name(bbc_overclock_t rate);
 int bbc_overclock_parse(const char *text, bbc_overclock_t *rate);
 

@@ -5,8 +5,8 @@
 static const char *const names[BBC_FASTFWD_COUNT] = {"off", "2x", "4x",
                                                      "unlimited"};
 
-static const char *const rate_names[BBC_OVERCLOCK_COUNT] = {"off", "2x", "4x",
-                                                            "8x", "max"};
+static const char *const rate_names[BBC_OVERCLOCK_COUNT] = {
+    "off", "2x", "4x", "8x", "16x", "32x", "64x", "max"};
 
 const char *bbc_overclock_name(bbc_overclock_t rate)
 {

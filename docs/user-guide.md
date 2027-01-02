@@ -985,7 +985,7 @@ added to the name; the real card's battery is unconfirmed.
   shows it, so every scanline carries the same light and no band moves down the picture. Where the screen is too short for two rows to each scanline no scanlines
   are drawn. The
   remote display is not affected.
-- Speed: `overclock = 2x`, `4x`, `8x` or `max` in a machine's section of
+- Speed: `overclock = 2x` up to `64x`, or `max`, in a machine's section of
   `config/acorn.ini` runs its 6502 that many times faster while video,
   timers, sound, disc and tape stay at real time and 50 Hz, like a turbo
   board. A board that cannot hold the rate beside the display options runs
@@ -1342,7 +1342,7 @@ always show, a failed control login among them.
 | `board` | `none`, `mrb`, `ostc` | Electron turbo board. |
 | `mrb_mode` | `normal`, `turbo`, `64k` | Mode of the Slogger board. |
 | `ostc_switch` | switch | The OSTC's switch. |
-| `overclock` | `off`, `2x`, `4x`, `8x`, `max` | CPU speed-up with video, timers and sound at real time. |
+| `overclock` | `off`, `2x`, `4x`, `8x`, `16x`, `32x`, `64x`, `max` | CPU speed-up with video, timers and sound at real time. |
 | `autoboot` | switch | Overrides the global `autoboot` for this machine. |
 | `unrestricted_2mhz` | switch | 2 MHz RAM everywhere; not real hardware. |
 | `tube` | `none`, `65c02`, `65c102`, `z80`, `6809`, `80186`, `arm2` | Second processor. `65c102` and `80186` are Master 128 only. Default `none`. |

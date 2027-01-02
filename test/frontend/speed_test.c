@@ -1,6 +1,7 @@
 #include "bbc_speed.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -41,13 +42,21 @@ int main(void)
         CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_2X) == 2u);
         CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_8X) == 8u);
         CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_MAX) == 8u);
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_16X) == 16u);
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_32X) == 32u);
+        CHECK(bbc_overclock_ratio(BBC_OVERCLOCK_64X) == 64u);
+        CHECK(strcmp(bbc_overclock_name(BBC_OVERCLOCK_64X), "64x") == 0);
+        CHECK(bbc_overclock_parse("16x", &rate) == 0 &&
+              rate == BBC_OVERCLOCK_16X);
+        CHECK(bbc_overclock_parse("64x", &rate) == 0 &&
+              rate == BBC_OVERCLOCK_64X);
         for (int i = 0; i < BBC_OVERCLOCK_COUNT; i++)
         {
             CHECK(bbc_overclock_parse(bbc_overclock_name((bbc_overclock_t)i),
                                       &rate) == 0);
             CHECK((int)rate == i);
         }
-        CHECK(bbc_overclock_parse("16x", &rate) == -1);
+        CHECK(bbc_overclock_parse("128x", &rate) == -1);
         CHECK(bbc_overclock_parse(NULL, &rate) == -1);
     }
     {

@@ -1506,7 +1506,11 @@ static void test_tube(void)
     CHECK(b.model[BBC_MODEL_ELECTRON].overclock == BBC_OVERCLOCK_MAX);
     CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_OFF);
     CHECK(b.fastfwd == BBC_FASTFWD_UNLIMITED);
-    CHECK(bbc_config_parse(&b, "[modelb]\noverclock = 16x\n", 25) == 1);
+    CHECK(bbc_config_parse(&b, "[modelb]\noverclock = 128x\n", 26) == 1);
+    CHECK(bbc_config_parse(&b, "[modelb]\noverclock = 16x\n", 25) == 0);
+    CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_16X);
+    CHECK(bbc_config_parse(&b, "[modelb]\noverclock = 64x\n", 25) == 0);
+    CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_64X);
     CHECK(bbc_config_parse(&b, "fastfwd = 3x\n", 13) == 1);
     CHECK(bbc_config_parse(&b, "[modelb]\noverclock = off\n", 25) == 0);
     CHECK(b.model[BBC_MODEL_B].overclock == BBC_OVERCLOCK_OFF);

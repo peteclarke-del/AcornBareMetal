@@ -245,7 +245,7 @@ a scenario grows more than 2% over `test/perf/baseline.json`; see
 
 ## Overclock
 
-`overclock = 2x`, `4x`, `8x` or `max` in a machine's section makes the 6502
+`overclock = 2x`, `4x`, `8x`, `16x`, `32x`, `64x` or `max` in a machine's section makes the 6502
 run N CPU ticks per hardware cycle, as a turbo board does. `max` starts at 2x
 and the governor raises it as far as the board holds 50 Hz; a board that
 cannot hold a fixed rate runs a lower one. It is off by default and the 1x

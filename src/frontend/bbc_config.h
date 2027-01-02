@@ -55,7 +55,7 @@
  *   slot4 = ram
  *   board1 = swr64
  *   board2 = ramamp,wp
- *   overclock = 4x       (the CPU at 2x, 4x, 8x or max; off if left out)
+ *   overclock = 4x       (the CPU at 2x up to 64x, or max; off if left out)
  *   tube = 65c02         (a second processor; none, or a CPU id)
  *   tube_clock = 8       (MHz; leave out for the part's own)
  *   tube_fit = external  (Master 128 only; internal is the default)

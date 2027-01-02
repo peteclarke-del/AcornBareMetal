@@ -66,7 +66,7 @@ Common to all four:
   power switch shuts the card down safely, the reset button is BREAK, and the
   case LED and fan pins are set from the preset; see the
   [user guide](docs/user-guide.md#cases).
-- An overclocked 6502 at 2x, 4x or as fast as the board holds, and fast
+- An overclocked 6502 at 2x up to 64x, or as fast as the board holds, and fast
   forward, set on the Speed page of the menu. Page Down held fast forwards. The frame rate counter's first line shows the emulated clock and the Pi's own clock.
 - A VNC remote display over Ethernet or Wi-Fi, with keyboard and the viewer's
   clipboard typed on Alt+V.

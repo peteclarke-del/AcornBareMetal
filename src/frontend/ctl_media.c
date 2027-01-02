@@ -393,7 +393,7 @@ static int cmd_speed(ctl_proto_t *p, int argc, char **argv)
 
         if (bbc_overclock_parse(argv[2], &rate) != 0)
         {
-            return ctl_reply_err(p, CTL_E_ARG, "speed overclock off|2x|4x|8x|max");
+            return ctl_reply_err(p, CTL_E_ARG, "speed overclock off|2x|4x|8x|16x|32x|64x|max");
         }
         value = (int)rate;
         err = media(p)->speed_set(p->user, CTL_SPEED_OVERCLOCK, value, why, WHY_MAX);
