@@ -58,8 +58,9 @@ Core 0 sleeps 92% of the time with the Model B idle.
 
 Measured on 2027-01-02 with the display filling a 1920x1080 screen from one
 16-bit page, timer paced, and the overclock steps above 8x unlocked for the
-run. The kernel offers this board up to 8x; these figures are what its limit
-will be set from. The loop is the MODE 2 `PLOT 85` program, which changes the
+run. These figures set the Pi 5 limit, 16x for the BBC models and 32x for the
+Electron; they predate the leaner extra ticks and have not been retaken with
+them. The loop is the MODE 2 `PLOT 85` program, which changes the
 whole screen every field; generic display, status bar on. Busiest field in ms.
 
 | Loop | off | 2x | 4x | 8x | 16x | 32x | 64x |
