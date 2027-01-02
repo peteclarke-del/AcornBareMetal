@@ -138,9 +138,9 @@ two loops as the 1280x720 table below, the median of five windows. Measured
 | MODE 7, whole numbers | 4.3 | 4.3 | 4.3 |
 | MODE 7, stretch | 4.5 | 4.5 | 4.5 |
 
-A display type costs nothing that shows, and the picture size costs what it
-writes: whole numbers and stretch fill 1.4 to 1.6 ms more of the screen than
-4:3 does. One MODE 2 window read 9.1 ms.
+A display type costs nothing that shows. The picture size costs what it
+writes: whole numbers and stretch take 1.2 to 1.6 ms more than 4:3, which
+fills less of the screen. One MODE 2 window read 9.1 ms.
 
 In two of the eighteen runs one field started 87 ms late and the sound ran dry
 twice. The same stall shows on this board with the machine idle at its prompt,
