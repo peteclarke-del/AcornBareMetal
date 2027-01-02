@@ -256,6 +256,12 @@ Video, the VIAs, the 6845, sound, the FDC, tape and the 50 Hz field stay at
 real time. `cycles` counts hardware cycles; `cpu_ticks` counts CPU ticks
 made while overclocked.
 
+- The extra ticks run in a lean loop. It does not resync the interrupt line
+  (only a device access or a hardware tick can move it, and a device access
+  ends the burst), skips the hooks that apply to device addresses, and keeps
+  the registers and ticks in locals. The Electron syncs once before the first
+  extra tick. `make ocdiff` compares the loop with the reference path state
+  for state at 2x, 8x, 16x and 64x.
 - An access at &FC00 or above (FRED, JIM, page &FE, the vectors) ends the
   burst and is made on a hardware cycle. Device registers are read and
   written at real-time edges and 1 MHz bus stretching is unchanged.

@@ -271,7 +271,7 @@ Use HDMI0, the connector beside the USB-C power socket on a Pi 4. Options
 that cost emulation time (stretch, whole-number scaling, display types with scanlines, the CPU overclock) are
 offered only on a board that holds 50 Hz with them on. The limits come from
 a Pi 3B+ and a Pi 4 measured on 2026-12-29; the Zero 2 W, Pi 5 and Pi 500 are
-unmeasured (a Pi 3B+ holds the BBC models at 2x at 4:3 only), and the Pi 5's 50 Hz output is untested. The table of options and the reasons are in the
+unmeasured (a Pi 3B+ holds the BBC models at 2x at 4:3 only), and the Pi 5's 50 Hz output is untested. The Pi 5 budget comes from a Pi 500 run against a Pi 4B on the same loop; the Zero 2 W's is still an assumption. The table of options and the reasons are in the
 [user guide](docs/user-guide.md#supported-boards).
 
 Not built, or not proven:

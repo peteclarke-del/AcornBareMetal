@@ -1779,15 +1779,25 @@ names the rest in one line (`bbc_addon_left_out`).
 
 #### Overclock
 
-`overclock = 2x`, `4x`, `8x`, `16x`, `32x`, `64x` or `max` in a machine's section turns it on. The overclocked loop costs about 1.5 M instructions a field
-plus 4.2 M for each extra CPU tick per hardware cycle (a Model B loop measured
-on 2026-12-29: 2x adds 5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and
-15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the
+`overclock = 2x`, `4x`, `8x`, `16x`, `32x`, `64x` or `max` in a machine's section turns it on. The overclocked loop
+adds 2.7M host instructions a field, plus 2.85M for each step of the ratio (40,000
+extra CPU ticks, 71 instructions each on a Model B at the BASIC prompt, counted
+under QEMU: 2x adds 5.6M and 8x 22.6M). Other loops cost less a tick: a
+MODE 2 BASIC loop 47 instructions, a machine-code loop in RAM 49 at 16x, the
+Electron's 15 and 20. The extra ticks run in a lean loop that leaves out the
+interrupt resync, the stub tests and the I/O path, all of which an extra tick
+cannot reach (a device access ends the burst), and the differential test
+(`make ocdiff`) holds it state for state against the reference path. The
+first 2x counted 114 instructions a tick on a Model B and 93 on the Electron; it now counts 70 and 62
+(the CPU core alone is 33). The pre-lean figures were 4.2M a step on the boards measured on 2026-12-29 (2x
+5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and 15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the
 ratio. It is judged per machine: the Electron's loops cost 0.56 to 0.64 of a
 BBC's with the options off and its overclock 0.37 to 0.46 of a BBC's, so it
 is charged 9.8M and 45% of the BBC figure; the Model B, B+ and Master 128
 differ by under 2% and share a row. On a stock Pi 4 the BBC models hold up
-to 4x and the Electron 8x; a Pi 5 is expected to hold 8x for the BBCs; a
+to 4x and the Electron 8x; the rule offers a Pi 5 (a Pi 500 measured against a Pi 4B: 2.4
+instructions a clock at 2400 MHz) 16x for the BBCs and 32x for the
+Electron, which are the steps the Pi 500 held on its loops; a
 Pi 3B+ holds the Electron to 4x and the BBC models to 2x at 4:3 only. The 4:3 row
 (12.4 ms) is judged on its measured field, `MEASURED_2X_K` plus the display options with
 the margin, because no base separates it from stretch (a 2x loop with stretch peaked at 18.7 ms, over the
@@ -1808,7 +1818,7 @@ base). The live loop counts a resync when it is five fields behind. A
 statistics window (250 fields) with three or more resyncs is bad, and so is
 one whose busiest field ran over 20 ms with no resync at all, since the loop
 resyncs only when 100 ms behind. Two bad windows of the same kind in a row
-(10 s) step the overclock down one ratio (8x to 4x, 4x to 2x,
+(10 s) step the overclock down one ratio (64x to 32x, ... 4x to 2x,
 2x to off; `max` steps from the ratio the governor had reached and its
 ceiling follows). The next two windows are not judged, so the new rate is
 measured on its own. The cap lasts until the configured rate or the machine

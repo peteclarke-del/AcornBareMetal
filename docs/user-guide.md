@@ -1163,7 +1163,9 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Stretch with scanlines | no | yes | yes | yes |
 | CPU overclock 2x | Electron, expected | Electron; BBCs at 4:3 | yes | yes |
 | CPU overclock 4x | no | Electron | yes | yes |
-| CPU overclock 8x | no | no | Electron | expected |
+| CPU overclock 8x | no | no | Electron | yes |
+| CPU overclock 16x | no | no | Electron | yes |
+| CPU overclock 32x | no | no | no | Electron |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
 
@@ -1177,9 +1179,9 @@ half as much; the Pi 3B+ holds the Electron to 4x. In the table "Electron" means
 the BBC models. The Pi 4 column also covers the Pi 400 and
 CM4, the Pi 3B+ column the Pi 3A+ and 3B, and the Pi 5 column the Pi 500 and CM5. The B+ is
 not measured and is judged as a Model B. The BBC 2x at 4:3 on the Pi 3 column was measured on a 3B+ only; other boards in the column get it when their clock gives the same budget. A Pi 3B at 1.2 GHz is
-judged by its clock and is not offered stretch or scanlines. The Zero 2 W, Pi 5 and
-Pi 500 are not measured: their rows come from the Pi 4 figures scaled by
-clock. A board the firmware does not identify counts as a Zero 2 W.
+judged by its clock and is not offered stretch or scanlines. The Zero 2 W is not measured: its row comes from the Pi 4 figures scaled by
+clock. The Pi 5 and Pi 500 row uses the budget of a Pi 500 run against a Pi 4 on
+the same loop (2.4 instructions a clock); their 50 Hz output is untested. A board the firmware does not identify counts as a Zero 2 W.
 The 2x row at 4:3 is judged on its measured field, not on the busiest game peak
 plus the 2x cost, which no margin separates from the stretch row.
 An overclock is stepped down when the loop falls five fields behind in two
