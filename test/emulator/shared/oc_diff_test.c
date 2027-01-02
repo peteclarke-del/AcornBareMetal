@@ -112,6 +112,7 @@ typedef struct
     const char *text;     /* typed after boot */
     unsigned fields;      /* fields to run, in uneven slices */
     int jam;              /* the program ends in a jam opcode */
+    int acia;             /* serial receive interrupt raised and cleared by a fetch */
 } setup_t;
 
 static acorn_machine_t *build(const setup_t *s, unsigned ratio)
@@ -157,6 +158,14 @@ static size_t run(const setup_t *s, unsigned ratio, uint64_t *out)
 
     for (unsigned f = 0; f < s->fields && n + 4u < MAX_CHECKPOINTS; f++)
     {
+        if (s->acia != 0)
+        {
+            /* A received byte raises the ACIA interrupt; the fetch at the
+             * handler address in &FE/&FF clears it. */
+            static const uint8_t byte = 0x55;
+
+            bbc_machine_serial_rx(acorn_machine_bbc(m), &byte, 1);
+        }
         acorn_machine_run_cycles(m, 977u);
         out[n++] = digest(m);
         acorn_machine_run_cycles(m, fc / 3u + 13u);
@@ -217,7 +226,7 @@ static void emit(uint8_t *os, unsigned at, const uint8_t *code, size_t n)
 /* One program for every machine: a loop of indexed loads and stores, shifts,
  * a subroutine and writes into screen memory; a timer interrupt; a write to
  * the sound chip per pass; and, for the jam variant, a jam opcode at the end. */
-static uint8_t *make_os(acorn_kind_t kind, int jam)
+static uint8_t *make_os(acorn_kind_t kind, int jam, int acia)
 {
     uint8_t *os = malloc(16384);
     uint8_t setup_bbc[] = {
@@ -267,9 +276,22 @@ static uint8_t *make_os(acorn_kind_t kind, int jam)
     uint8_t irq_bbc[] = {
         0x48, 0xAD, 0x44, 0xFE, 0xE6, 0x74, 0x68, 0x40
     };
+    /* Takes a different number of cycles on each interrupt, so the fetch
+     * that clears the ACIA latch lands on every phase of an overclocked
+     * burst. */
+    uint8_t irq_bbc_acia[] = {
+        0x48, 0xAD, 0x44, 0xFE, 0xE6, 0x74, 0xA5, 0x74, 0x29, 0x07, 0xA8,
+        0x88, 0x10, 0xFD, 0x68, 0x40
+    };
     uint8_t irq_elk[] = {
         0x48, 0xAD, 0x00, 0xFE, 0xE6, 0x74,
         0xA9, 0x38, 0x8D, 0x05, 0xFE, 0x68, 0x40
+    };
+    /* ACIA receive interrupts on, and &FE/&FF pointing at the subroutine. */
+    uint8_t setup_acia[] = {
+        0xA9, 0x40, 0x8D, 0x10, 0xFE,              /* serial ULA: RS423 */
+        0xA9, 0x80, 0x8D, 0x08, 0xFE,
+        0xA9, 0x40, 0x85, 0xFE, 0xA9, 0xC1, 0x85, 0xFF
     };
     const int bbc = kind == ACORN_BBC;
     unsigned at = OS_BASE;
@@ -280,6 +302,11 @@ static uint8_t *make_os(acorn_kind_t kind, int jam)
     n = bbc ? sizeof setup_bbc : sizeof setup_elk;
     emit(os, at, bbc ? setup_bbc : setup_elk, n);
     at += (unsigned)n;
+    if (acia != 0)
+    {
+        emit(os, at, setup_acia, sizeof setup_acia);
+        at += (unsigned)sizeof setup_acia;
+    }
     top = at;
     emit(os, at, body, sizeof body);
     at += (unsigned)sizeof body;
@@ -297,7 +324,11 @@ static uint8_t *make_os(acorn_kind_t kind, int jam)
         os[at++ - OS_BASE] = (uint8_t)(top >> 8);
     }
     emit(os, 0xC140, sub, sizeof sub);
-    if (bbc)
+    if (bbc && acia != 0)
+    {
+        emit(os, 0xC200, irq_bbc_acia, sizeof irq_bbc_acia);
+    }
+    else if (bbc)
     {
         emit(os, 0xC200, irq_bbc, sizeof irq_bbc);
     }
@@ -350,17 +381,29 @@ static void synthetic(void)
         int jam;
         int board;
         int option;
+        int tube;
+        int acia;
     } cases[] = {
-        {ACORN_BBC, BBC_MODEL_B, "synthetic Model B", 0, 0, 0},
-        {ACORN_BBC, BBC_MODEL_B, "synthetic Model B jam", 1, 0, 0},
-        {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron", 0, 0, 0},
-        {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron jam", 1, 0, 0},
+        {ACORN_BBC, BBC_MODEL_B, "synthetic Model B", 0, 0, 0, 0, 0},
+        {ACORN_BBC, BBC_MODEL_B, "synthetic Model B jam", 1, 0, 0, 0, 0},
+        {ACORN_BBC, BBC_MODEL_B, "synthetic Model B ACIA", 0, 0, 0, 0, 1},
+        {ACORN_BBC, BBC_MODEL_B, "synthetic Model B ACIA, Tube", 0, 0, 0, 1, 1},
+        {ACORN_BBC, BBC_MODEL_BPLUS, "synthetic B+", 0, 0, 0, 0, 0},
+        {ACORN_BBC, BBC_MODEL_BPLUS, "synthetic B+ ACIA", 0, 0, 0, 0, 1},
+        {ACORN_BBC, BBC_MODEL_MASTER128, "synthetic Master", 0, 0, 0, 0, 0},
+        {ACORN_BBC, BBC_MODEL_MASTER128, "synthetic Master ACIA, Tube", 0, 0, 0,
+         1, 1},
+        {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron", 0, 0, 0, 0, 0},
+        {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron jam", 1, 0, 0, 0, 0},
+        {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron, Tube", 0, 0, 0, 1, 0},
+        {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron MRB turbo, Tube", 0,
+         ELK_BOARD_MRB, 1, 1, 0},
         {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron MRB turbo", 0,
-         ELK_BOARD_MRB, 1},
+         ELK_BOARD_MRB, 1, 0, 0},
         {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron MRB shadow", 0,
-         ELK_BOARD_MRB, 2},
+         ELK_BOARD_MRB, 2, 0, 0},
         {ACORN_ELECTRON, BBC_MODEL_B, "synthetic Electron OSTC", 0,
-         ELK_BOARD_OSTC, 1},
+         ELK_BOARD_OSTC, 1, 0, 0},
     };
 
     for (size_t c = 0; c < sizeof cases / sizeof cases[0]; c++)
@@ -374,7 +417,9 @@ static void synthetic(void)
         s.board = cases[c].board;
         s.jam = cases[c].jam;
         s.board_option = cases[c].option;
-        s.os = make_os(s.kind, cases[c].jam);
+        s.tube = cases[c].tube;
+        s.acia = cases[c].acia;
+        s.os = make_os(s.kind, cases[c].jam, cases[c].acia);
         s.os_size = 16384;
         s.fields = 6;
         for (size_t r = 0; r < sizeof ratios / sizeof ratios[0]; r++)
