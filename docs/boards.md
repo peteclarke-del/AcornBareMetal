@@ -54,6 +54,54 @@ not reach a prompt on this board yet.
 
 Core 0 sleeps 92% of the time with the Model B idle.
 
+### CPU overclock at 1920x1080
+
+Measured on 2027-01-02 with the display filling a 1920x1080 screen from one
+16-bit page, timer paced, and the overclock steps above 8x unlocked for the
+run. The kernel offers this board up to 8x; these figures are what its limit
+will be set from. The loop is the MODE 2 `PLOT 85` program, which changes the
+whole screen every field; generic display, status bar on. Busiest field in ms.
+
+| Loop | off | 2x | 4x | 8x | 16x | 32x | 64x |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Model B, 4:3 | 4.1 | 5.0 | 6.3 | 9.0 | 13.6 | overruns | overruns |
+| Master 128, 4:3 | 4.1 | 5.0 | 6.4 | 9.0 | 13.7 | | |
+| Electron, 4:3 | 3.4 | 3.7 | 4.2 | 5.0 | 6.5 | 9.2 | 14.9 |
+| Model B, stretch, strong scanlines | 5.9 | | | 10.7 | 15.4 | | |
+| Master 128, stretch, strong scanlines | 5.9 | | | 10.8 | 15.5 | | |
+| Electron, stretch, strong scanlines | 5.2 | | | | 8.3 | 11.0 | 16.7 |
+
+With the overclock off the same loop takes 5.5 ms at whole numbers. Against a
+Pi 4B running the same loop on the same code (Model B 5.3, 8.0, 11.9 and
+18.7 ms at off, 2x, 4x and 8x; Electron 3.5, 4.6, 5.4 and 8.5 ms), each
+overclock tick costs the Pi 500 between 1/2.6 and 1/3.2 of what it costs the
+Pi 4B.
+
+Games, with a key pressed now and then; each run reached play.
+
+| Machine, game, picture | Rate | Minutes | Worst | Median | Late starts | Resyncs | Underruns |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Model B, Boulder Dash, 4:3 | off | 3 | 13.3 | 1.8 | none | 0 | 0 |
+| Model B, Boulder Dash, 4:3 | 16x | 10 | 17.3 | 7.4 | none | 0 | 0 |
+| Model B, Boulder Dash, stretch, strong scanlines | 16x | 10 | 14.3 | 9.5 | none | 0 | 0 |
+| Model B, Boulder Dash, stretch, strong scanlines | 8x | 8 | 9.6 | 5.6 | none | 0 | 0 |
+| Electron, Wirestorm 2 from ADFS, 4:3 | off | 4 | 3.0 | 1.3 | none | 0 | 0 |
+| Electron, Wirestorm 2, 4:3 | 16x | 4 | 9.6 | 5.2 | none | 0 | 0 |
+| Electron, Wirestorm 2, 4:3 | 32x | 8, then 4 | 15.6, then 20.5 | 9.1 | one of 91 ms | 0 | 0 |
+| Electron, Wirestorm 2, stretch, strong scanlines | 32x | 8 | 17.0 | 9.6 | one of 92 ms | 0 | 0 |
+| Electron, Wirestorm 2, 4:3 | 64x | 8 | 26.9 | 16.9 | up to 100 ms | 0 | 0 |
+
+The board holds 16x on every machine. The Electron holds 32x in the loop and
+not in a game. With the overclock off Boulder Dash has one 13.3 ms field as
+a game starts, in both runs made; whether the 17.3 ms field at 16x is the same
+one was not checked. Its cause and that of the late starts at 32x have not
+been traced.
+
+The same Electron game on the other boards at the most each offers, 4:3:
+a Pi 4B at 8x ran 10.4 ms worst and 9.3 ms median (5.3 and 4.0 ms with the
+overclock off), a Pi 3B+ at 4x ran 11.0 ms worst and 9.6 ms median (7.2 and
+5.4 ms off, with one sound underrun in the run with the overclock off).
+
 Second processors and 1 MHz bus devices, measured on 2027-01-01 with the
 same display stopgap and no display attached, so nothing was drawn. "Scrolling"
 is the BASIC loop described under
