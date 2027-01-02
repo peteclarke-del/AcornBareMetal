@@ -1470,10 +1470,10 @@ static bbc_scenario_exec_result_t configure_profile(
                                  ? 8u
                                  : (unsigned)atoi(equals);
 
-            if (ratio != 1u && ratio != 2u && ratio != 4u && ratio != 8u)
+            if (ratio < 1u || ratio > 64u || (ratio & (ratio - 1u)) != 0u)
             {
                 set_detail(detail, detail_cap,
-                           "profile overclock is 1, 2, 4, 8 or max");
+                           "profile overclock is 1, 2, 4, 8, 16, 32, 64 or max");
                 return BBC_SCENARIO_EXEC_FAIL;
             }
             acorn_machine_set_overclock(machine, ratio);

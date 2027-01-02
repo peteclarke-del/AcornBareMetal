@@ -634,7 +634,7 @@ Profile keys; any other key fails the scenario:
 | `language=N` | Language ROM slot |
 | `ram=KB` | RAM size |
 | `mode=NAME` | Mode of the synthetic selector block (docs/synthetic-fixtures.md) |
-| `overclock=N` | CPU ticks per hardware cycle: 1, 2, 4, 8 or `max` (8 here) |
+| `overclock=N` | CPU ticks per hardware cycle: a power of two from 1 to 64, or `max` (8 here) |
 | `expansions=` | Electron expansions: `plus1`, `plus3`, `ap5`, `firstbyte` |
 | `plus3_rom=boot` | Electron: fit the Plus 3's ADFS ROM as the config build does when no slot holds one |
 | `slots=N:ram:ASSET` | A slot filled as sideways RAM holding the asset, kept across a cold reset (the Electron DFS ROM runs only this way) |
