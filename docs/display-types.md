@@ -7,8 +7,8 @@ plain colour.
 | Value | Menu text | Cost | Source |
 |-------|-----------|------|--------|
 | `generic` | Generic RGB | none | Pure RGB, no processing. The default. |
-| `rgb_light` | RGB monitor, light scanlines | 1.0M a field | Dark rows at 3/4 brightness. |
-| `rgb_strong` | RGB monitor, strong scanlines | 1.2M a field | Dark rows at 3/8 brightness. |
+| `rgb_light` | RGB monitor, light scanlines | 0.25M a field | Dark rows at 3/4 brightness. |
+| `rgb_strong` | RGB monitor, strong scanlines | 0.25M a field | Dark rows at 3/8 brightness. |
 | `mono_green` | Monochrome, green (P1) | none | P1 phosphor, peak 525 nm. |
 | `mono_amber` | Monochrome, amber (P3) | none | P3 phosphor, peak 602 nm. |
 | `mono_white` | Monochrome, white (P4) | none | P4 phosphor, white. |
@@ -23,10 +23,37 @@ measured on each board are in [boards.md](boards.md).
 
 The dark half of each scanline is darker by the level's depth. A stretched
 picture keeps the whole screen: a row that straddles the bright and dark halves
-is dimmed in proportion, so every scanline carries the same light. Where the
-rows to a scanline are a whole number, as at 4:3 and whole numbers, the dark
-rows are whole rows; with three rows to a scanline (1024x768) one is dark,
-so a whole-number picture carries a little more light than a graded one. See the Scanlines section of the architecture notes.
+is shaded so that its light is the bright and dark light mixed in proportion to
+how much of it is dark. A display shows light as about code value to the power
+2.2, so the mix is worked in light (`bbc_scale_light[]`, 64 steps), with the
+rounding carried down the screen; grading in code values left a band that moves
+down a stretched picture. Where the rows to a scanline are a whole number, as
+at 4:3 and whole numbers, the dark rows are whole rows; with three rows to a
+scanline (1024x768) one is dark, so a whole-number picture carries a little more
+light than a graded one. See the Scanlines section of the architecture notes.
+
+The ripple is the largest light component of the rows with a period over 8
+rows, as a share of the mean light: what shows as a band. A stretched picture
+on each screen, with a 256 row frame (MODE 0 to 6 and the Electron) and a 500
+row one (MODE 7), before (shades in code values) and after (`bbc_scale_shades`,
+measured by summing the DFT of the row light):
+
+| Screen | Frame | Light before | Light after | Strong before | Strong after |
+| --- | --- | --- | --- | --- | --- |
+| 1280x720 | 256 | 1.2% | 0.8% | 2.6% | 2.1% |
+| 1280x720 | 500 | 1.1% | 0.5% | 1.9% | 1.5% |
+| 1920x1080 | 256 | 1.3% | 0.2% | 5.0% | 0.3% |
+| 1920x1080 | 500 | 1.1% | 0.2% | 5.5% | 0.3% |
+| 720x576 | 256 | 1.7% | 0.6% | 11.5% | 0.5% |
+| 720x576 | 500 | 0.5% | 0.2% | 1.1% | 0.3% |
+| 1024x768 | 256 | exact | exact | exact | exact |
+| 1024x768 | 500 | 0.6% | 0.3% | 2.3% | 0.8% |
+
+The two 1280x720 strong cases stay over 1% because the geometry beats: 720
+rows over 256 scanlines is 2.81 rows each, and even the ideal light of each row
+(no rounding at all) has a ripple of 2.1% and 1.4%. Grading cannot take out
+what the screen's own rows put in. Test: `scale_test` recomputes the ideal light
+with `pow()` and requires under 1.5% or no worse than the ideal plus 0.3%.
 
 ## Monochrome
 

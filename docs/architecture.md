@@ -1591,13 +1591,19 @@ to the inserted UEF by `write_back_tape()` once the motor has been off for
 repeat and screen size into the picture's size, position, horizontal scale
 and rows per source line. 4:3 uses one whole scale for both axes. Whole
 numbers picks each axis's own whole multiple. Stretch fills the screen: the
-presenter builds each output line through a column map held in a table, and
-picks the source line for each output row, so the per-pixel work is one table
-load. Whole-number scales repeat each source pixel in a
-loop per scale, with no divide (`bbc_present_line()`, `src/frontend/bbc_present.c`,
-host-tested). On AArch64 scales 1 and 2 expand sixteen source pixels a step
-with a table lookup per colour byte plane; the host test runs that path over a
-scalar copy of the few intrinsics and compares it with the plain loop.
+presenter builds each output line through a column map (`bbc_colmap_t`, built
+when the picture size changes), and picks the source line for each output row.
+A screen width that is a whole multiple of the picture's is a pixel repeat,
+the same path as whole numbers. Any other ratio draws sixteen output pixels a
+step from the map's per block source offset and byte shuffle. Whole-number
+scales repeat each source pixel in a loop per scale, with no divide
+(`bbc_present_line()`, `src/frontend/bbc_present.c`, host-tested). On AArch64
+scales 1 to 8 and the shuffled stretch expand sixteen pixels a step with a table
+lookup per colour byte plane; the host test runs those paths over a scalar copy
+of the few intrinsics and compares them with the column map, pixel for pixel.
+The presenter dims a scanline row through its palette: a pixel is one of eight
+colours, so the row converts from the source with eight dimmed colours and
+there is no second pass over the line.
 The presenter keeps the render serial it last drew and a signature of the
 layout (plan, depth, picture, scanlines, bar and panel rectangles,
 frame geometry). With the same signature it builds and copies only the output
@@ -1623,20 +1629,22 @@ in `lines` output rows (its line repeat times the scale); the lower half of
 those rows is dark, so the bright part stays centred on the line, and a
 doubled-line picture at scale 1 alternates bright and dark rows. A scanline
 is one source line, or two rows of a frame taller than one field (MODE 7).
-`bbc_scale_row_shade()` gives each output row the sixteenths of its light it
+`bbc_scale_shades()` gives each output row the 64ths of its code value it
 loses. Where the height is a whole number of rows to a scanline (4:3, whole
 numbers, and any exact fit) the dark rows are the last half of them and lose
-the level's full depth. Otherwise (stretch) the shade is the running cover of
-the dark halves, rounded to sixteenths, so each row loses in proportion to
-how much of it is dark and every scanline loses the same light to within one
-step. `bbc_scale_scan_drawn()` needs two output rows to a scanline; without
-them nothing is dark and `machine info` reports `scanlines_size none`.
-`bbc_scale_shades()` fills the per-row table once when the picture's
-signature changes, the presenter looks a row's shade up, and
-`bbc_scale_dim16/32()` build one dimmed copy of the line per source line and
-shade, with shifts and masks on whole words: a shade of s keeps (16 - s)/16
-of each channel as the sum of 1/2, 1/4, 1/8 and 1/16 terms. Light loses up
-to 4 sixteenths, strong up to 10. With scanlines off
+the level's full depth. Otherwise (stretch) each row's light is the mix of a
+bright and a dark row's in proportion to how much of it the dark halves cover.
+A display shows light as about code value to the power 2.2, so the mix is in
+light, not code values: `bbc_scale_light[]` holds the light of each 64th, and
+each row takes the step that brings the running total nearest the running
+ideal. The rounding is carried down the screen, so no run of rows is off by
+more than a step and no band moves down the picture (the ripple for each screen
+is in `display-types.md`). The table is built once when the picture's
+signature changes, and the presenter looks a row's shade up.
+`bbc_scale_scan_drawn()` needs two output rows to a scanline; without them
+nothing is dark and `machine info` reports `scanlines_size none`.
+`bbc_scale_dim16/32()` dim the eight colours of the palette for a shade,
+keeping (64 - s)/64 of each channel, rounded. With scanlines off
 the presenter does one extra compare per row and no other work. The remote
 display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it
@@ -1719,10 +1727,10 @@ within 15% (Pi 4 over Pi 3B+, 0.96 to 1.15 on the BBC rows).
 
 | Option | Cost | Source |
 | --- | --- | --- |
-| Stretch | 1.2M | 1.5 ms on the Pi 3B+ and 0.4 ms on the Pi 4, timed with strong scanlines on |
+| Stretch | 0.5M | counted in QEMU: 0.45M over 4:3 on `mode7-stretch`, 0.10M on MODE 2; board times are in `boards.md` |
 | Whole number | 0.3M | 0.2 ms on both boards |
-| Display type, RGB light | 1.0M | counted in QEMU: 1.00M over `mode7-stretch` on average; board times are in `boards.md` |
-| Display type, RGB strong | 1.2M | counted in QEMU: 1.14M over `mode7-stretch` on average |
+| Display type, RGB light | 0.25M | counted in QEMU: 0.20M over `mode7-stretch`; board times are in `boards.md` |
+| Display type, RGB strong | 0.25M | counted in QEMU: 0.20M over `mode7-stretch` |
 | Stretch with scanlines | the sum | |
 | Status bar, on or on activity | 0.04M | 34k measured under QEMU (disc loop, `disc-bar-on`); idle it adds 1k (`mode7-bar-on`) |
 
@@ -1730,8 +1738,8 @@ The frame buffer is 720p on every card (`cmdline.txt`), so the figures are not
 scaled for another size; one would scale them by pixel count.
 
 `make qemu-perf` measures the options on a scrolling screen and finds less
-than the table for stretch (4.3M) and whole number (0.23M). Scanlines on the
-stretched MODE 7 loop cost 1.00M (light) to 1.14M (strong).
+than the table for whole number (0.23M). Scanlines on the stretched MODE 7
+loop cost 0.20M (light and strong).
 A Pi 3B+ is offered stretch with strong scanlines and the bar on these
 counts alone, with under 1% of its budget to spare, until the board is timed.
 

@@ -981,8 +981,8 @@ added to the name; the real card's battery is unconfirmed.
   At one row per scanline they do nothing, and `machine info` says `scanlines_size none`.
   A stretched picture keeps the whole screen with scanlines on. Where a scanline has
   a whole number of rows, the lower half of them are dark. Otherwise each row is dimmed
-  by how much of it falls in the dark half of its scanline, so every scanline carries the
-  same light. Where the screen is too short for two rows to each scanline no scanlines
+  by how much of it falls in the dark half of its scanline, worked out in light as a display
+  shows it, so every scanline carries the same light and no band moves down the picture. Where the screen is too short for two rows to each scanline no scanlines
   are drawn. The
   remote display is not affected.
 - Speed: `overclock = 2x`, `4x`, `8x` or `max` in a machine's section of
