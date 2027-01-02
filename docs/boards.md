@@ -123,6 +123,29 @@ resync or an underrun.
 | Master 128 | 65C102 | 2.20 ms | 2.32 ms |
 | Master 128 | 65C102, Music 5000 and BeebSID | 2.20 ms | |
 
+### Display types by picture size at 1920x1080
+
+The busiest field in ms on a Model B with the status bar shown, for the same
+two loops as the 1280x720 table below, the median of five windows. Measured
+2027-01-02 from one 16-bit page, timer paced.
+
+| Loop, picture | Generic | Light scanlines | Strong scanlines |
+| --- | --- | --- | --- |
+| MODE 2, 4:3 | 4.1 | 4.1 | 4.1 |
+| MODE 2, whole numbers | 5.5 | 5.5 | 5.5 |
+| MODE 2, stretch | 5.7 | 5.7 | 5.7 |
+| MODE 7, 4:3 | 3.1 | 3.1 | 3.1 |
+| MODE 7, whole numbers | 4.3 | 4.3 | 4.3 |
+| MODE 7, stretch | 4.5 | 4.5 | 4.5 |
+
+A display type costs nothing that shows, and the picture size costs what it
+writes: whole numbers and stretch fill 1.4 to 1.6 ms more of the screen than
+4:3 does. One MODE 2 window read 9.1 ms.
+
+In two of the eighteen runs one field started 87 ms late and the sound ran dry
+twice. The same stall shows on this board with the machine idle at its prompt,
+and its cause is not traced; the time is spent outside the field's own work.
+
 ## Host clock steps
 
 Fifteen minutes of a game (Boulder Dash) on the Model B at 4:3 with strong
