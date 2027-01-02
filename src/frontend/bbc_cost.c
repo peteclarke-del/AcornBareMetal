@@ -170,19 +170,18 @@ const char *bbc_cost_needs(bbc_picture_t picture, bbc_display_t display,
 }
 
 /* Per machine: the load with every option off, and what the overclock costs
- * against a BBC's, as the same loops measured on both. The Electron runs 0.56
- * (Pi 4) to 0.64 (Pi 3B+) of a BBC's base and its overclock costs 0.37 (2x) to
- * 0.46 (8x) of a BBC's on the boards. Under QEMU its extra ticks cost 15
- * (MODE 2 loop) to 20 (machine-code loop) instructions each against the
- * Model B's 47 and 49, 0.3 to 0.4; the 45% also covers a title that costs
- * half as much again as the loop (Elite on a Pi 500). The Model B, B+ and
- * Master differ by under 2%. */
+ * against a BBC's. The Electron's MODE 2 loop costs 0.32 to 0.36 of a Model
+ * B's at the same step on both boards, but a machine-code title costs half
+ * as much again as the loop: Elite at 16x ran 16.9 ms on a Pi 4B at 4:3 and
+ * 17.5 ms stretched, and at 8x 15.8 ms on a Pi 3B+, where the loop ran 11.3
+ * and 10.4 ms. 55% keeps both steps refused and the model above every field
+ * measured. The Model B, B+ and Master differ by under 2%. */
 static const struct {
     unsigned base_k;
     unsigned oc_pct;
 } k_machine[2] = {
     {BBC_COST_BASE_K, 100u}, /* Model B, B+, Master 128 */
-    {9800u, 45u},            /* Electron */
+    {9800u, 55u},            /* Electron */
 };
 
 static unsigned machine_row(bbc_model_t model)
@@ -195,16 +194,13 @@ unsigned bbc_cost_base_k(bbc_model_t model)
     return k_machine[machine_row(model)].base_k;
 }
 
-/* Host instructions a field added by the overclock, counted under QEMU
- * (test/perf/baseline.json): the extra ticks cost 41 (machine-code loop, RAM
- * only) to 71 (BASIC at the prompt, fetching from ROM) instructions each on a
- * Model B, 40,000 of them for each step of the ratio, and the first step
- * adds the overclocked loop's own hardware cycle. The BASIC prompt row sets
- * the figure: 2x adds 5.6M and 8x 22.6M, a line of 2.85M a step. The Model B
- * MODE 2 loop adds 1.9M a step and the machine-code loop 1.7M, so the row
- * used is the dearest of the three. */
-#define OVERCLOCK_FIXED_K 2700u
-#define OVERCLOCK_TICK_K 2850u
+/* Extra busiest field of the overclocked loop over the same loop at 1x on a
+ * Model B (a MODE 2 PLOT loop, 4:3, 2027-01-02): 2.4, 5.5 and 11.9 ms at 2x,
+ * 4x and 8x on a Pi 4B, 5.3M, 12.4M and 26.7M, a line of 3.56M a step. A
+ * Pi 3B+ reads 4.0M and 8.8M at 2x and 4x in its own figures, so the Pi 4B
+ * sets the line. */
+#define OVERCLOCK_FIXED_K 1750u
+#define OVERCLOCK_TICK_K 3560u
 
 static unsigned ratio_k(bbc_model_t model, unsigned ratio)
 {
@@ -223,21 +219,19 @@ unsigned bbc_cost_overclock_k(bbc_model_t model, bbc_overclock_t rate)
                : ratio_k(model, bbc_overclock_ratio(rate));
 }
 
-/* A BBC at 2x on the 4:3 picture is judged on its measured field, not on the
- * base peak plus the 2x term. The base peak (a game's worst field) puts 2x
- * out of reach of a Pi 3B+, but 4:3 at 2x with strong scanlines ran 12.36 ms
- * (Model B) and 12.37 ms (Master), 13.9M, in the same loops that ran 14.14 ms
- * at stretch and 18.74 ms in a 15 minute stretch soak. No base separates the
- * two within the margin the other rows keep, so this row stands on its own
- * figures, all from a Pi 3B+; the budget stands in for the board, so another
- * Pi 3 gets the row only at the same budget. Stretch and whole use the
- * general rule. */
-#define MEASURED_2X_K 14000u
+/* A BBC at 2x is judged on its measured field, not on the base peak plus the
+ * 2x term. The base peak (a game's worst field) puts 2x out of reach of a
+ * Pi 3B+, but Boulder Dash in play at 2x peaked at 13.2 ms there at 4:3 with
+ * strong scanlines, 14.8M, and at 13.4 ms stretched over 15 minutes. The row
+ * stands on that figure less the scanlines, all from a Pi 3B+; the budget
+ * stands in for the board, so another Pi 3 gets the row only at the same
+ * budget. */
+#define MEASURED_2X_K 14600u
 
 static int ratio_fits_k(const bbc_host_t *host, bbc_model_t model,
-                        unsigned ratio, unsigned extra_k, int scaled)
+                        unsigned ratio, unsigned extra_k)
 {
-    if (ratio == 2u && !scaled && machine_row(model) == 0u &&
+    if (ratio == 2u && machine_row(model) == 0u &&
         (MEASURED_2X_K + extra_k) * BBC_COST_MARGIN_X10 / 10u <= host->budget_k)
     {
         return 1;
@@ -253,8 +247,7 @@ static int ratio_fits(const bbc_host_t *host, bbc_model_t model, unsigned ratio,
                       bbc_statusbar_mode_t bar)
 {
     return ratio_fits_k(host, model, ratio,
-                        bbc_cost_options_k(picture, display, bar),
-                        picture != BBC_PICTURE_4_3);
+                        bbc_cost_options_k(picture, display, bar));
 }
 
 int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_model_t model,
@@ -269,7 +262,7 @@ int bbc_cost_overclock_fits(const bbc_host_t *host, bbc_model_t model,
 bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
                                                bbc_model_t model,
                                                bbc_overclock_t wanted,
-                                               unsigned extra_k, int scaled)
+                                               unsigned extra_k)
 {
     if ((unsigned)wanted >= BBC_OVERCLOCK_COUNT)
     {
@@ -277,12 +270,11 @@ bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
     }
     if (wanted == BBC_OVERCLOCK_MAX)
     {
-        return ratio_fits_k(host, model, 2u, extra_k, scaled) ? BBC_OVERCLOCK_MAX
-                                                      : BBC_OVERCLOCK_OFF;
+        return ratio_fits_k(host, model, 2u, extra_k) ? BBC_OVERCLOCK_MAX
+                                              : BBC_OVERCLOCK_OFF;
     }
     while (wanted != BBC_OVERCLOCK_OFF &&
-           !ratio_fits_k(host, model, bbc_overclock_ratio(wanted), extra_k,
-                      scaled))
+           !ratio_fits_k(host, model, bbc_overclock_ratio(wanted), extra_k))
     {
         wanted = (bbc_overclock_t)(wanted - 1);
     }
@@ -297,8 +289,7 @@ bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
                                              bbc_statusbar_mode_t bar)
 {
     return bbc_cost_overclock_effective_k(
-        host, model, wanted, bbc_cost_options_k(picture, display, bar),
-        picture != BBC_PICTURE_4_3);
+        host, model, wanted, bbc_cost_options_k(picture, display, bar));
 }
 
 unsigned bbc_cost_overclock_ceiling(const bbc_host_t *host, bbc_model_t model,

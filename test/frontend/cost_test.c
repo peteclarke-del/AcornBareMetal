@@ -309,22 +309,23 @@ static void test_machines(void)
         CHECK(!bbc_cost_overclock_fits(&z, BBC_MODEL_B, BBC_OVERCLOCK_2X, BBC_PICTURE_4_3,
                                        BBC_DISPLAY_GENERIC, BBC_STATUSBAR_OFF));
     }
-    /* A Pi 3B+ holds a BBC at 2x at 4:3 (measured 12.4 ms) but not at stretch
-     * or whole, and not at 4x or 8x. */
+    /* A Pi 3B+ holds a BBC at 2x at every picture size (Boulder Dash peaked
+     * at 13.4 ms stretched), but not at 4x or 8x, and not beside options that
+     * leave 2x no room. */
     bbc_host_make(&h, BBC_HOST_PI3, 0);
     for (unsigned m = BBC_MODEL_MASTER128; m <= BBC_MODEL_BPLUS; m++) {
-        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X, BBC_PICTURE_4_3,
-                                           BBC_DISPLAY_RGB_STRONG, BBC_STATUSBAR_OFF) ==
-              BBC_OVERCLOCK_2X);
-        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X,
-                                           BBC_PICTURE_STRETCH, BBC_DISPLAY_RGB_STRONG,
-                                           BBC_STATUSBAR_OFF) == BBC_OVERCLOCK_OFF);
-        CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X, BBC_PICTURE_WHOLE,
-                                           BBC_DISPLAY_RGB_STRONG, BBC_STATUSBAR_OFF) ==
-              BBC_OVERCLOCK_OFF);
+        for (unsigned p = 0; p < BBC_PICTURE_COUNT; p++) {
+            CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X,
+                                               (bbc_picture_t)p, BBC_DISPLAY_RGB_STRONG,
+                                               BBC_STATUSBAR_OFF) == BBC_OVERCLOCK_2X);
+        }
         CHECK(bbc_cost_overclock_effective(&h, (bbc_model_t)m, BBC_OVERCLOCK_8X, BBC_PICTURE_4_3,
                                            BBC_DISPLAY_RGB_STRONG, BBC_STATUSBAR_OFF) ==
               BBC_OVERCLOCK_2X);
+        CHECK(bbc_cost_overclock_effective_k(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X, 2700u) ==
+              BBC_OVERCLOCK_2X);
+        CHECK(bbc_cost_overclock_effective_k(&h, (bbc_model_t)m, BBC_OVERCLOCK_2X, 2800u) ==
+              BBC_OVERCLOCK_OFF);
     }
     /* A Pi 3B+ holds the Electron at 4x but not a BBC. */
     bbc_host_make(&h, BBC_HOST_PI3, 0);

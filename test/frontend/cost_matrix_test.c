@@ -1,5 +1,6 @@
-/* The rows measured on a Pi 3B+ and a Pi 4 (2026-12-29, 1280x720) against
- * what the cost rule offers. A row is offered when the busiest field measured
+/* The rows measured on a Pi 3B+ and a Pi 4B (2027-01-02, 1280x720, the
+ * median of three or five windows of the MODE 2 triangle loop) against what
+ * the cost rule offers. A row is offered when the busiest field measured
  * with the option on is within 17 ms (85% of a field). */
 #include "bbc_cost.h"
 
@@ -19,8 +20,8 @@ typedef struct {
     bbc_overclock_t rate;
     double ms;  /* busiest field measured; 0 when the row was never run */
     int offered;
-    int peak;   /* refused on the base peak of a real game (16300 k), not on
-                   this row's own measurement */
+    int peak;   /* refused on a real game's field at this step, not on this
+                   row's own measurement */
 } row_t;
 
 #define P3 BBC_HOST_PI3
@@ -39,71 +40,82 @@ typedef struct {
 #define W BBC_PICTURE_WHOLE
 
 static const row_t k_rows[] = {
-    /* Pi 3B+, 1400 MHz. 2x is offered at 4:3 (12.4 ms). A 2x soak at stretch
-     * peaked at 18.74 ms, so a BBC at 2x is refused at stretch and whole; the
-     * 8x run took 32.5 ms and lost fields. */
-    {P3, B, Q, NS, BBC_OVERCLOCK_OFF, 7.51, 1, 0},
-    {P3, B, ST, S, BBC_OVERCLOCK_OFF, 9.02, 1, 0},
-    {P3, B, W, S, BBC_OVERCLOCK_OFF, 7.67, 1, 0},
-    {P3, B, Q, S, BBC_OVERCLOCK_2X, 12.36, 1, 0},
-    {P3, B, ST, S, BBC_OVERCLOCK_2X, 14.14, 0, 1},
-    {P3, B, W, S, BBC_OVERCLOCK_2X, 0.0, 0, 0},
-    {P3, B, Q, S, BBC_OVERCLOCK_4X, 18.96, 0, 0},
-    {P3, B, ST, S, BBC_OVERCLOCK_4X, 23.51, 0, 0},
-    {P3, B, Q, S, BBC_OVERCLOCK_8X, 32.50, 0, 0},
-    {P3, M, Q, NS, BBC_OVERCLOCK_OFF, 7.61, 1, 0},
-    {P3, M, ST, S, BBC_OVERCLOCK_OFF, 8.56, 1, 0},
-    {P3, M, W, S, BBC_OVERCLOCK_OFF, 7.77, 1, 0},
-    {P3, M, Q, S, BBC_OVERCLOCK_2X, 12.37, 1, 0},
-    {P3, M, ST, S, BBC_OVERCLOCK_2X, 13.93, 0, 1},
-    {P3, M, Q, S, BBC_OVERCLOCK_4X, 19.23, 0, 0},
-    {P3, E, Q, NS, BBC_OVERCLOCK_OFF, 4.82, 1, 0},
-    {P3, E, ST, S, BBC_OVERCLOCK_OFF, 5.00, 1, 0},
-    {P3, E, W, S, BBC_OVERCLOCK_OFF, 4.85, 1, 0},
-    {P3, E, Q, S, BBC_OVERCLOCK_2X, 6.55, 1, 0},
-    {P3, E, ST, S, BBC_OVERCLOCK_2X, 7.05, 1, 0},
-    {P3, E, Q, S, BBC_OVERCLOCK_4X, 9.85, 1, 0},
-    {P3, E, Q, S, BBC_OVERCLOCK_8X, 0.0, 0, 0},
-    /* Pi 4, 1500 MHz. */
-    {P4, B, Q, NS, BBC_OVERCLOCK_OFF, 3.96, 1, 0},
-    {P4, B, ST, S, BBC_OVERCLOCK_OFF, 4.35, 1, 0},
-    {P4, B, W, S, BBC_OVERCLOCK_OFF, 4.13, 1, 0},
-    {P4, B, Q, S, BBC_OVERCLOCK_2X, 6.77, 1, 0},
-    {P4, B, ST, S, BBC_OVERCLOCK_2X, 7.48, 1, 0},
-    {P4, B, Q, S, BBC_OVERCLOCK_4X, 10.81, 1, 0},
-    {P4, B, ST, S, BBC_OVERCLOCK_4X, 12.04, 1, 0},
-    {P4, B, Q, S, BBC_OVERCLOCK_8X, 18.58, 0, 0},
-    {P4, B, Q, S, BBC_OVERCLOCK_MAX, 10.80, 1, 0},
-    {P4, M, Q, NS, BBC_OVERCLOCK_OFF, 3.99, 1, 0},
-    {P4, M, ST, S, BBC_OVERCLOCK_OFF, 4.33, 1, 0},
-    {P4, M, W, S, BBC_OVERCLOCK_OFF, 4.17, 1, 0},
-    {P4, M, Q, S, BBC_OVERCLOCK_2X, 6.89, 1, 0},
-    {P4, M, ST, S, BBC_OVERCLOCK_2X, 7.51, 1, 0},
-    {P4, M, Q, S, BBC_OVERCLOCK_4X, 10.86, 1, 0},
-    {P4, M, ST, S, BBC_OVERCLOCK_4X, 11.82, 1, 0},
-    {P4, M, Q, S, BBC_OVERCLOCK_8X, 18.48, 0, 0},
-    {P4, M, Q, S, BBC_OVERCLOCK_MAX, 10.77, 1, 0},
-    {P4, E, Q, NS, BBC_OVERCLOCK_OFF, 2.21, 1, 0},
-    {P4, E, ST, S, BBC_OVERCLOCK_OFF, 2.36, 1, 0},
-    {P4, E, W, S, BBC_OVERCLOCK_OFF, 2.29, 1, 0},
-    {P4, E, Q, S, BBC_OVERCLOCK_2X, 3.29, 1, 0},
-    {P4, E, ST, S, BBC_OVERCLOCK_2X, 3.55, 1, 0},
-    {P4, E, Q, S, BBC_OVERCLOCK_4X, 5.23, 1, 0},
-    {P4, E, ST, S, BBC_OVERCLOCK_4X, 5.79, 1, 0},
-    {P4, E, Q, S, BBC_OVERCLOCK_8X, 8.87, 1, 0},
-    {P4, E, Q, S, BBC_OVERCLOCK_MAX, 8.87, 1, 0},
-    /* The steps above 8x, and the Pi 5 (2400 MHz at 2.4 instructions a
-     * clock, from a Pi 500 against a Pi 4B): what the rule offers, with no
-     * measured field behind it (ms 0): these rows pin what the rule returns,
-     * not a measurement. The Pi 500 held 16x on the BBC models and 32x on the
-     * Electron on its loops; 32x and 64x overran there. The Pi 4B Electron's
-     * 16x and the Pi 5's whole-number and stretch Electron rows at 32x have
-     * no board figure yet. */
-    {P3, E, Q, S, R16, 0.0, 0, 0},
-    {P4, B, Q, S, BBC_OVERCLOCK_8X, 0.0, 0, 0},
-    {P4, E, Q, S, R16, 0.0, 1, 0},
-    {P4, E, Q, S, R32, 0.0, 0, 0},
+    /* Pi 3B+, 1400 MHz. Boulder Dash in play peaked at 13.2 ms at 2x (13.4 ms
+     * stretched) and 17.3 ms at 4x. On the Electron Elite ran 15.8 ms at 8x
+     * and overran at 16x, and Snapper in play peaked at 17.2 ms at 8x. The
+     * BBC rows at 8x are the window before the overrun guard stepped down. */
+    {P3, B, Q, NS, BBC_OVERCLOCK_OFF, 7.39, 1, 0},
+    {P3, B, ST, S, BBC_OVERCLOCK_OFF, 8.49, 1, 0},
+    {P3, B, W, S, BBC_OVERCLOCK_OFF, 8.48, 1, 0},
+    {P3, B, Q, S, BBC_OVERCLOCK_2X, 11.04, 1, 0},
+    {P3, B, ST, S, BBC_OVERCLOCK_2X, 12.09, 1, 0},
+    {P3, B, W, S, BBC_OVERCLOCK_2X, 12.03, 1, 0},
+    {P3, B, Q, S, BBC_OVERCLOCK_4X, 15.36, 0, 1},
+    {P3, B, ST, S, BBC_OVERCLOCK_4X, 16.44, 0, 1},
+    {P3, B, Q, S, BBC_OVERCLOCK_8X, 23.63, 0, 0},
+    {P3, M, Q, NS, BBC_OVERCLOCK_OFF, 7.53, 1, 0},
+    {P3, M, ST, S, BBC_OVERCLOCK_OFF, 8.60, 1, 0},
+    {P3, M, W, S, BBC_OVERCLOCK_OFF, 8.23, 1, 0},
+    {P3, M, Q, S, BBC_OVERCLOCK_2X, 12.15, 1, 0},
+    {P3, M, ST, S, BBC_OVERCLOCK_2X, 12.64, 1, 0},
+    {P3, M, W, S, BBC_OVERCLOCK_2X, 12.12, 1, 0},
+    {P3, M, Q, S, BBC_OVERCLOCK_4X, 16.87, 0, 1},
+    {P3, M, Q, S, BBC_OVERCLOCK_8X, 24.71, 0, 0},
+    {P3, E, Q, NS, BBC_OVERCLOCK_OFF, 5.22, 1, 0},
+    {P3, E, ST, S, BBC_OVERCLOCK_OFF, 6.01, 1, 0},
+    {P3, E, W, S, BBC_OVERCLOCK_OFF, 5.58, 1, 0},
+    {P3, E, Q, S, BBC_OVERCLOCK_2X, 6.29, 1, 0},
+    {P3, E, ST, S, BBC_OVERCLOCK_2X, 7.25, 1, 0},
+    {P3, E, Q, S, BBC_OVERCLOCK_4X, 7.86, 1, 0},
+    {P3, E, ST, S, BBC_OVERCLOCK_4X, 8.78, 1, 0},
+    {P3, E, W, S, BBC_OVERCLOCK_4X, 8.30, 1, 0},
+    {P3, E, Q, S, BBC_OVERCLOCK_8X, 10.38, 0, 1},
+    {P3, E, ST, S, BBC_OVERCLOCK_8X, 11.39, 0, 1},
+    {P3, E, Q, S, R16, 15.66, 0, 1},
+    {P3, E, ST, S, R16, 16.70, 0, 1},
+    /* Pi 4B, 1500 MHz. Boulder Dash in play peaked at 11.4 ms at 4x
+     * stretched and 16.5 ms at 8x. On the Electron Elite ran 16.9 ms at 16x
+     * (17.5 ms stretched) and Snapper in play peaked at 20.1 ms. */
+    {P4, B, Q, NS, BBC_OVERCLOCK_OFF, 4.91, 1, 0},
+    {P4, B, ST, S, BBC_OVERCLOCK_OFF, 6.15, 1, 0},
+    {P4, B, W, S, BBC_OVERCLOCK_OFF, 5.54, 1, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_2X, 6.94, 1, 0},
+    {P4, B, ST, S, BBC_OVERCLOCK_2X, 8.43, 1, 0},
+    {P4, B, W, S, BBC_OVERCLOCK_2X, 7.77, 1, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_4X, 10.10, 1, 0},
+    {P4, B, ST, S, BBC_OVERCLOCK_4X, 12.32, 1, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_8X, 16.44, 0, 1},
+    {P4, B, Q, S, R16, 27.73, 0, 0},
+    {P4, B, Q, S, BBC_OVERCLOCK_MAX, 10.93, 1, 0},
+    {P4, M, Q, NS, BBC_OVERCLOCK_OFF, 4.80, 1, 0},
+    {P4, M, ST, S, BBC_OVERCLOCK_OFF, 6.23, 1, 0},
+    {P4, M, W, S, BBC_OVERCLOCK_OFF, 5.68, 1, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_2X, 7.40, 1, 0},
+    {P4, M, ST, S, BBC_OVERCLOCK_2X, 9.11, 1, 0},
+    {P4, M, W, S, BBC_OVERCLOCK_2X, 7.92, 1, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_4X, 10.36, 1, 0},
+    {P4, M, ST, S, BBC_OVERCLOCK_4X, 12.38, 1, 0},
+    {P4, M, Q, S, BBC_OVERCLOCK_8X, 16.52, 0, 1},
+    {P4, M, Q, S, BBC_OVERCLOCK_MAX, 10.50, 1, 0},
+    {P4, E, Q, NS, BBC_OVERCLOCK_OFF, 3.64, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_OFF, 4.48, 1, 0},
+    {P4, E, W, S, BBC_OVERCLOCK_OFF, 4.00, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_2X, 4.35, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_2X, 5.28, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_4X, 5.45, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_4X, 6.55, 1, 0},
+    {P4, E, W, S, BBC_OVERCLOCK_4X, 5.81, 1, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_8X, 7.94, 1, 0},
+    {P4, E, ST, S, BBC_OVERCLOCK_8X, 8.44, 1, 0},
+    {P4, E, Q, S, R16, 11.28, 0, 1},
+    {P4, E, ST, S, R16, 12.93, 0, 1},
+    {P4, E, Q, S, R32, 17.74, 0, 0},
+    {P4, E, ST, S, R32, 19.18, 0, 0},
     {P4, E, Q, S, R64, 0.0, 0, 0},
+    {P4, E, Q, S, BBC_OVERCLOCK_MAX, 0.0, 1, 0},
+    /* The Pi 5 (2400 MHz at 2.4 instructions a clock, from a Pi 500 against
+     * a Pi 4B): what the rule offers, with no measured field behind it
+     * (ms 0), so these rows pin what the rule returns, not a measurement. */
     {P5, B, Q, NS, BBC_OVERCLOCK_8X, 0.0, 1, 0},
     {P5, B, Q, S, R16, 0.0, 1, 0},
     {P5, B, ST, S, R16, 0.0, 1, 0},
@@ -161,7 +173,7 @@ int main(void)
     check_needs(B, R32, "a faster board");
     check_needs(B, R64, "a faster board");
     check_needs(E, BBC_OVERCLOCK_8X, "a Pi 4 or later");
-    check_needs(E, R16, "a Pi 4 or later");
+    check_needs(E, R16, "a Pi 5 or later");
     check_needs(E, R32, "a Pi 5 or later");
     check_needs(E, R64, "a faster board");
     for (unsigned i = 0; i < sizeof(k_rows) / sizeof(k_rows[0]); i++) {

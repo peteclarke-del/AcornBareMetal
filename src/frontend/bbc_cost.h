@@ -105,12 +105,11 @@ bbc_overclock_t bbc_cost_overclock_effective(const bbc_host_t *host,
                                              bbc_display_t display,
                                              bbc_statusbar_mode_t bar);
 
-/* The same, with the display options given as their cost in k and whether the
- * picture is scaled (anything but 4:3). */
+/* The same, with the display options given as their cost in k. */
 bbc_overclock_t bbc_cost_overclock_effective_k(const bbc_host_t *host,
                                                bbc_model_t model,
                                                bbc_overclock_t wanted,
-                                               unsigned extra_k, int scaled);
+                                               unsigned extra_k);
 
 /* The largest power of two up to BBC_OVERCLOCK_CEILING the host holds with
  * the display options on; 1 when none does. The ceiling for "max". */
