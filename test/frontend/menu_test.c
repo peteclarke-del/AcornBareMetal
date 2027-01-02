@@ -644,13 +644,18 @@ static void test_speed_page(void)
             continue;
         }
         seen[n++] = bbc_menu_config(&menu)->model[bbc_menu_config(&menu)->machine].overclock;
+        if (seen[n - 1] == BBC_OVERCLOCK_MAX) {
+            /* 32x was skipped on the way: the note names what it needs. */
+            CHECK(strstr(menu.status, "32x needs a faster board") != NULL);
+        }
         if (seen[n - 1] == BBC_OVERCLOCK_OFF) {
             break;
         }
     }
-    CHECK(n >= 5 && seen[0] == BBC_OVERCLOCK_2X && seen[1] == BBC_OVERCLOCK_4X &&
-          seen[2] == BBC_OVERCLOCK_8X && seen[n - 2] == BBC_OVERCLOCK_MAX &&
-          seen[n - 1] == BBC_OVERCLOCK_OFF);
+    /* Model B on a Pi 5: 2x to 16x, then max; 32x and 64x are refused. */
+    CHECK(n == 6 && seen[0] == BBC_OVERCLOCK_2X && seen[1] == BBC_OVERCLOCK_4X &&
+          seen[2] == BBC_OVERCLOCK_8X && seen[3] == BBC_OVERCLOCK_16X &&
+          seen[4] == BBC_OVERCLOCK_MAX && seen[5] == BBC_OVERCLOCK_OFF);
     for (int i = 1; i < n - 2; i++) {
         CHECK(seen[i] > seen[i - 1]);
     }

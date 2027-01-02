@@ -4,6 +4,7 @@
 #include "bbc_cost.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int failures;
 
@@ -93,8 +94,11 @@ static const row_t k_rows[] = {
     {P4, E, Q, S, BBC_OVERCLOCK_MAX, 8.87, 1, 0},
     /* The steps above 8x, and the Pi 5 (2400 MHz at 2.4 instructions a
      * clock, from a Pi 500 against a Pi 4B): what the rule offers, with no
-     * measured field behind it (ms 0). The Pi 500 held 16x on the BBC models
-     * and 32x on the Electron on its loops; 32x and 64x overran there. */
+     * measured field behind it (ms 0): these rows pin what the rule returns,
+     * not a measurement. The Pi 500 held 16x on the BBC models and 32x on the
+     * Electron on its loops; 32x and 64x overran there. The Pi 4B Electron's
+     * 16x and the Pi 5's whole-number and stretch Electron rows at 32x have
+     * no board figure yet. */
     {P3, E, Q, S, R16, 0.0, 0, 0},
     {P4, B, Q, S, BBC_OVERCLOCK_8X, 0.0, 0, 0},
     {P4, E, Q, S, R16, 0.0, 1, 0},
@@ -134,8 +138,32 @@ static int model_offers(const row_t *r)
                                    r->display, BBC_STATUSBAR_OFF);
 }
 
+/* The menu names the board that holds a step, and says so plainly when no
+ * supported board does. */
+static void check_needs(bbc_model_t model, bbc_overclock_t rate,
+                        const char *want)
+{
+    const char *got = bbc_cost_overclock_needs(model, rate, BBC_PICTURE_4_3,
+                                               BBC_DISPLAY_GENERIC,
+                                               BBC_STATUSBAR_OFF);
+
+    if (strcmp(got, want) != 0) {
+        printf("FAIL needs: model %d rate %d: \"%s\", expected \"%s\"\n",
+               (int)model, (int)rate, got, want);
+        failures++;
+    }
+}
+
 int main(void)
 {
+    check_needs(B, BBC_OVERCLOCK_8X, "a Pi 5 or later");
+    check_needs(B, R16, "a Pi 5 or later");
+    check_needs(B, R32, "a faster board");
+    check_needs(B, R64, "a faster board");
+    check_needs(E, BBC_OVERCLOCK_8X, "a Pi 4 or later");
+    check_needs(E, R16, "a Pi 4 or later");
+    check_needs(E, R32, "a Pi 5 or later");
+    check_needs(E, R64, "a faster board");
     for (unsigned i = 0; i < sizeof(k_rows) / sizeof(k_rows[0]); i++) {
         const row_t *r = &k_rows[i];
         int rule = r->ms != 0.0 ? r->ms <= LIMIT_MS : r->offered;
