@@ -1779,40 +1779,44 @@ names the rest in one line (`bbc_addon_left_out`).
 
 #### Overclock
 
-`overclock = 2x`, `4x`, `8x`, `16x`, `32x`, `64x` or `max` in a machine's section turns it on. The overclocked loop
-adds 2.7M host instructions a field, plus 2.85M for each step of the ratio (40,000
-extra CPU ticks, 71 instructions each on a Model B at the BASIC prompt, counted
-under QEMU: 2x adds 5.6M and 8x 22.6M). Other loops cost less a tick: a
-MODE 2 BASIC loop 47 instructions, a machine-code loop in RAM 49 at 16x, the
-Electron's 15 and 20. The extra ticks run in a lean loop that leaves out the
-interrupt resync, the stub tests and the I/O path, all of which an extra tick
-cannot reach (a device access ends the burst), and the differential test
-(`make ocdiff`) holds it state for state against the reference path. On the
-host harness (x86-64 instruction counts, 16x minus 2x, a synthetic program) an
-extra tick fell from 114 to 70 instructions on a Model B and from 93 to 62 on
-the Electron, 39% and 33% fewer. The aim was half; it was not reached. The
-CPU core alone is 33. The rest is the memory map for three models (ROM, RAM,
-shadow and paged banks), the text hook and the fetch bookkeeping, which a tick
-needs whenever it touches memory. The QEMU figures above count AArch64
-instructions and divide a field's growth by 40,000 ticks; the host harness's
-Electron makes only about 14,000 hardware cycles a field, not 40,000, so its
-per-tick count there is about three times the divided figure. Only figures on
-one scale compare. The constants below come from QEMU counts and have not yet been
-checked on a board with the leaner loop; the Pi 4B's Electron 16x is offered on
-that basis, unmeasured. The pre-lean figures were 4.2M a step on the boards measured on 2026-12-29 (2x
-5.5M on a Pi 3B+ and 6.3M on a Pi 4, 4x 12.9M and 15.4M, 8x 32.9M on the Pi 4), so `bbc_cost_overclock_k()` grows with the
-ratio. It is judged per machine: the Electron's loops cost 0.56 to 0.64 of a
-BBC's with the options off and its overclock 0.37 to 0.46 of a BBC's, so it
-is charged 9.8M and 45% of the BBC figure; the Model B, B+ and Master 128
-differ by under 2% and share a row. On a stock Pi 4 the BBC models hold up
-to 4x and the Electron 8x; the rule offers a Pi 5 (a Pi 500 measured against a Pi 4B: 2.4
-instructions a clock at 2400 MHz) 16x for the BBCs and 32x for the
-Electron, which are the steps the Pi 500 held on its loops; a
-Pi 3B+ holds the Electron to 4x and the BBC models to 2x at 4:3 only. The 4:3 row
-(12.4 ms) is judged on its measured field, `MEASURED_2X_K` plus the display options with
-the margin, because no base separates it from stretch (a 2x loop with stretch peaked at 18.7 ms, over the
-17 ms line, though it dropped no field in 15 minutes); stretch and whole take the general rule and the Zero 2 W is
-unmeasured. Overclock is judged after the display options and added to them: a rate that fits alone but
+`overclock = 2x`, `4x`, `8x`, `16x`, `32x`, `64x` or `max` in a machine's section turns it on. The extra ticks
+run in a lean loop that leaves out the interrupt resync, the stub tests and the
+I/O path, all of which an extra tick cannot reach (a device access ends the
+burst), and the differential test (`make ocdiff`) holds it state for state
+against the reference path. On the host harness (x86-64 instruction counts,
+16x minus 2x, a synthetic program) an extra tick fell from 114 to 70
+instructions on a Model B and from 93 to 62 on the Electron, 39% and 33%
+fewer. The aim was half; it was not reached. The CPU core alone is 33. The
+rest is the memory map for three models (ROM, RAM, shadow and paged banks),
+the text hook and the fetch bookkeeping, which a tick needs whenever it
+touches memory. Under QEMU an extra tick costs 47 AArch64 instructions in a
+MODE 2 BASIC loop on a Model B, 49 in a machine-code loop in RAM and 71 at
+the BASIC prompt; the Electron's cost 15 and 20. Those figures divide a
+field's growth by 40,000 ticks; the host harness's Electron makes only about
+14,000 hardware cycles a field, so its per-tick count there is about three
+times the divided figure. Only figures on one scale compare.
+
+On the boards (2027-01-02, [boards.md](boards.md)) the lean loop took the
+MODE 2 loop on a Pi 3B+ Model B from 12.4 to 11.0 ms at 2x and from 19.0 to
+15.4 ms at 4x, and on a Pi 4B from 18.6 to 16.4 ms at 8x. The cost rule is
+drawn from the Pi 4B, the dearer of the two in its own figures: the
+overclocked loop adds 1.75M host instructions a field, plus 3.56M for each
+step of the ratio (2x adds 5.3M, 4x 12.4M and 8x 26.7M), so
+`bbc_cost_overclock_k()` grows with the ratio. It is judged per machine: the
+Electron's loop costs 0.32 to 0.36 of a BBC's at the same step, but Elite
+costs half as much again as the loop, so the Electron is charged 9.8M and
+55% of the BBC figure; the Model B, B+ and Master 128 differ by under 2% and
+share a row. A step is offered when a released game holds it with the margin,
+not when the loop alone fits: a Pi 4B runs the BBC loop at 8x in 16.4 ms and
+the Electron's at 16x in 11.3 ms, but Boulder Dash peaks at 16.5 ms and
+Elite at 16.9 ms there, so the BBC models stop at 4x and the Electron at 8x.
+A Pi 3B+ holds the Electron to 4x (Snapper peaks at 17.2 ms at 8x) and the
+BBC models to 2x. That 2x row is judged on its measured field,
+`MEASURED_2X_K` plus the display options with the margin, because the base
+peak plus the 2x term puts it out of reach: Boulder Dash at 2x peaked at
+13.2 ms at 4:3 and 13.4 ms stretched. The rule offers a Pi 5 (a Pi 500
+measured against a Pi 4B: 2.4 instructions a clock at 2400 MHz) 16x for the
+BBCs and 32x for the Electron; the Zero 2 W is unmeasured. Overclock is judged after the display options and added to them: a rate that fits alone but
 not beside a stretched picture is lowered to the next rate that does, with
 the same one-time log line and dim menu text. `max` is offered when 2x fits;
 the live loop then picks the ratio itself, starting at 2x, which is the

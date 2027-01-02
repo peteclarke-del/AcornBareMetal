@@ -186,7 +186,7 @@ As the running kernel answers on each board at its standard clock.
 
 | Board | Machine | 4:3 | Whole numbers | Stretch | Scanlines | Status bar | 2x | 4x | 8x | max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pi 3B+ | Model B, B+, Master 128 | yes | yes | yes | yes | yes | at 4:3 only | no | no | at 4:3 only |
+| Pi 3B+ | Model B, B+, Master 128 | yes | yes | yes | yes | yes | yes | no | no | yes |
 | Pi 3B+ | Electron | yes | yes | yes | yes | yes | yes | yes | no | yes |
 | Pi 4B | Model B, B+, Master 128 | yes | yes | yes | yes | yes | yes | yes | no | yes |
 | Pi 4B | Electron | yes | yes | yes | yes | yes | yes | yes | yes | yes |
@@ -199,24 +199,64 @@ and dark rows.
 ## Field times behind the limits
 
 The busiest field in ms with a BASIC program filling MODE 2 with triangles,
-strong scanlines on every row but the first. Measured 2026-12-29 at the
-standard clocks.
+strong scanlines on every row but the first, status bar off. Measured
+2027-01-02 at the standard clocks; the median of three statistics windows,
+none with a late field or an underrun.
 
 | Picture, CPU overclock | Pi 3B+ Model B | Pi 3B+ Master 128 | Pi 3B+ Electron | Pi 4B Model B | Pi 4B Master 128 | Pi 4B Electron |
 | --- | --- | --- | --- | --- | --- | --- |
-| 4:3, no scanlines, off | 7.5 | 7.6 | 4.8 | 4.0 | 4.0 | 2.2 |
-| stretch, off | 9.0 | 8.6 | 5.0 | 4.4 | 4.3 | 2.4 |
-| whole numbers, off | 7.7 | 7.8 | 4.9 | 4.1 | 4.2 | 2.3 |
-| 4:3, 2x | 12.4 | 12.4 | 6.6 | 6.8 | 6.9 | 3.3 |
-| stretch, 2x | 14.1 | 13.9 | 7.1 | 7.5 | 7.5 | 3.6 |
-| 4:3, 4x | 19.0 | 19.2 | 9.9 | 10.8 | 10.9 | 5.2 |
-| stretch, 4x | 23.5 | | | 12.0 | 11.8 | 5.8 |
-| 4:3, 8x | 32.5 | | | 18.6 | 18.5 | 8.9 |
-| 4:3, max | | | | 10.8 | 10.8 | 8.9 |
+| 4:3, no scanlines, off | 7.4 | 7.5 | 5.2 | 4.9 | 4.8 | 3.6 |
+| stretch, off | 8.5 | 8.6 | 6.0 | 6.2 | 6.2 | 4.5 |
+| whole numbers, off | 8.5 | 8.2 | 5.6 | 5.5 | 5.7 | 4.0 |
+| 4:3, 2x | 11.0 | 12.2 | 6.3 | 6.9 | 7.4 | 4.4 |
+| stretch, 2x | 12.1 | 12.6 | 7.3 | 8.4 | 9.1 | 5.3 |
+| whole numbers, 2x | 12.0 | 12.1 | 6.8 | 7.8 | 7.9 | 4.7 |
+| 4:3, 4x | 15.4 | 16.9 | 7.9 | 10.1 | 10.4 | 5.5 |
+| stretch, 4x | 16.4 | 16.6 | 8.8 | 12.3 | 12.4 | 6.6 |
+| 4:3, 8x | overruns | overruns | 10.4 | 16.4 | 16.5 | 7.9 |
+| stretch, 8x | | | 11.4 | | | 8.4 |
+| 4:3, 16x | | | 15.7 | overruns | overruns | 11.3 |
+| stretch, 16x | | | 16.7 | | | 12.9 |
+| 4:3, 32x | | | | | | 17.7 |
+| stretch, 32x | | | | | | 19.2 |
+| 4:3, max | | | | 10.9 | 10.5 | |
 
-The rows a board is refused were run with the `host` override. A Pi 3B+ forced
-to 8x fell behind and stopped answering on the network; forced to 4x at stretch
-the overrun guard now steps it down to 2x within ten seconds.
+The rows a board is refused were run with the `host` override. Where a row
+overruns, its first window ran 24 to 28 ms with fields 9 to 11 ms late and the
+overrun guard stepped the rate down one ratio within ten seconds. `max`
+settled at 4x on the Pi 4B's BBC models. Before the extra ticks were made
+leaner (2026-12-29) the Pi 3B+ Model B read 12.4 ms at 2x and 19.0 ms at 4x,
+and the Pi 4B 10.8 ms at 4x and 18.6 ms at 8x. With the overclock off the
+Pi 4B reads 0.6 to 1.4 ms more than it did on 2026-12-29 (Model B 4.0 ms,
+Electron 2.2 ms); the cause has not been traced.
+
+Released games at the steps nearest each limit, the same day, strong
+scanlines, status bar off; each run reached the screen named, checked from
+captures. No run had a late field, a resync or an underrun except the one
+marked.
+
+| Board | Machine and screen | Picture | Rate | Minutes | Busiest worst | Busiest median |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pi 3B+ | Model B, Boulder Dash in play | stretch | 2x | 15 | 13.4 | 10.6 |
+| Pi 3B+ | Model B, Boulder Dash in play | 4:3 | 2x | 6 | 13.2 | 10.8 |
+| Pi 3B+ | Model B, Boulder Dash in play | 4:3 | 4x | 8 | 17.3 | 14.0 |
+| Pi 3B+ | Electron, Elite docked | stretch | 4x | 6 | 11.9 | 11.0 |
+| Pi 3B+ | Electron, Elite docked | 4:3 | 8x | 8 | 15.8 | 15.7 |
+| Pi 3B+ | Electron, Elite docked | stretch | 8x | 5 | 15.8 | 15.7 |
+| Pi 3B+ | Electron, Elite docked | 4:3 | 16x | 6 | 24.4, fields 8 ms late, stepped down to 8x | 15.5 |
+| Pi 3B+ | Electron, Snapper in play | 4:3 | 8x | 6 | 17.2 | 8.6 |
+| Pi 4B | Model B, Boulder Dash in play | stretch | 4x | 10 | 11.4 | 9.5 |
+| Pi 4B | Model B, Boulder Dash in play | 4:3 | 8x | 6 | 16.5 | 13.1 |
+| Pi 4B | Electron, Elite docked | 4:3 | 16x | 10 | 16.9 | 15.7 |
+| Pi 4B | Electron, Elite docked | stretch | 16x | 8 | 17.5 | 15.8 |
+| Pi 4B | Electron, Snapper in play | stretch | 8x | 5 | 11.0 | 6.5 |
+| Pi 4B | Electron, Snapper in play | 4:3 | 16x | 6 | 20.1 | 8.2 |
+| Pi 4B | Electron, Snapper keys screen | stretch | 16x | 6 | 18.7 | 17.3 |
+
+A step is offered when a game holds it with a tenth to spare. The Pi 3B+
+keeps the BBC models at 2x and the Electron at 4x; the Pi 4B 4x and 8x. The
+loop alone fits one step higher on each (15.4 ms, 10.4 ms, 16.4 ms and
+11.3 ms), which the games do not.
 
 ## Display types by picture size
 

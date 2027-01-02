@@ -1161,33 +1161,39 @@ keys, so the same card works in a faster Pi. The figures behind this are in
 | Display type with scanlines | no | yes | yes | yes |
 | Status bar | no | yes | yes | yes |
 | Stretch with scanlines | no | yes | yes | yes |
-| CPU overclock 2x | Electron, expected | Electron; BBCs at 4:3 | yes | yes |
+| CPU overclock 2x | Electron, expected | yes | yes | yes |
 | CPU overclock 4x | no | Electron | yes | yes |
 | CPU overclock 8x | no | no | Electron | yes |
-| CPU overclock 16x | no | no | Electron, not yet measured | yes |
+| CPU overclock 16x | no | no | no | yes |
 | CPU overclock 32x | no | no | no | Electron |
 | FPS counter, keyboard overlay, notices | yes | yes | yes | yes |
 | Control port | yes | yes | yes | yes |
 
-The Pi 3B+ (1400 MHz, heatsink) and the Pi 4 (1500 MHz) were measured on
-2026-12-29 with the three machines on a 720p screen: the Pi 3B+ held every
-display option. A Model B or Master 128 at 2x ran 12.4 ms a field at 4:3, so that is offered;
-at stretch it peaked at 18.7 ms in 15 minutes of a game with no field lost, over the 17 ms (85% of a field) the
-limit allows, so 2x is refused at stretch and whole numbers (a picture change drops it to off). A Pi 3B+ at 4x took 19 to 23 ms
-and at 8x 32 ms a field, so those are not offered. The Pi 4 held 4x for the BBC models and 8x for the Electron, whose loops cost about
-half as much; the Pi 3B+ holds the Electron to 4x. In the table "Electron" means that machine only; the rows without a model are for
-the BBC models. The Pi 4 column also covers the Pi 400 and
-CM4, the Pi 3B+ column the Pi 3A+ and 3B, and the Pi 5 column the Pi 500 and CM5. The B+ is
-not measured and is judged as a Model B. The BBC 2x at 4:3 on the Pi 3 column was measured on a 3B+ only; other boards in the column get it when their clock gives the same budget. A Pi 3B at 1.2 GHz is
-judged by its clock and is not offered stretch or scanlines. The Zero 2 W is not measured: its row comes from the Pi 4 figures scaled by
-clock. The Pi 5 and Pi 500 row uses the budget of a Pi 500 run against a Pi 4 on
-the same loop (2.4 instructions a clock); their 50 Hz output is untested. A board the firmware does not identify counts as a Zero 2 W.
-The 2x row at 4:3 is judged on its measured field, not on the busiest game peak
-plus the 2x cost, which no margin separates from the stretch row.
+The Pi 3B+ (1400 MHz, heatsink) and the Pi 4B (1500 MHz) were measured with
+the three machines on a 720p screen, the overclock steps on 2027-01-02: the
+Pi 3B+ held every display option. An overclock step is offered when a
+released game holds it within 17 ms (85% of a field) with a tenth to spare,
+not when a test loop alone fits. On a Pi 3B+ a Model B or Master 128 at 2x
+peaked at 13.4 ms in 15 minutes of Boulder Dash with the picture stretched, so
+2x is offered at every picture size; at 4x the same game reached 17.3 ms, so
+that is not. Its Electron holds 4x (Elite 11.9 ms stretched) and not 8x
+(Snapper 17.2 ms). The Pi 4B holds 4x for the BBC models (Boulder Dash
+11.4 ms stretched; 16.5 ms at 8x) and 8x for the Electron (Snapper 11.0 ms
+stretched; Elite 16.9 ms and Snapper 20.1 ms at 16x). In the table "Electron"
+means that machine only; the rows without a model are for the BBC models. The
+Pi 4 column also covers the Pi 400 and CM4, the Pi 3B+ column the Pi 3A+ and
+3B, and the Pi 5 column the Pi 500 and CM5. The B+ is not measured and is
+judged as a Model B. The BBC 2x on the Pi 3 column was measured on a 3B+ only;
+other boards in the column get it when their clock gives the same budget. A
+Pi 3B at 1.2 GHz is judged by its clock and is not offered stretch or
+scanlines. The Zero 2 W is not measured: its row comes from the Pi 4 figures
+scaled by clock. The Pi 5 and Pi 500 row uses the budget of a Pi 500 run
+against a Pi 4 on the same loop (2.4 instructions a clock); their 50 Hz
+output is untested. A board the firmware does not identify counts as a
+Zero 2 W.
 An overclock is stepped down when the loop falls five fields behind in two
 statistics windows running, or when the busiest field of two windows running
-takes over 20 ms, which catches a rate such as 4x on a Pi 3B+ (19 to 23 ms)
-that runs long without losing fields.
+takes over 20 ms, which catches a rate that runs long without losing fields.
 The remote display ignores these options. The FPS counter costs 2.8%, the
 keyboard overlay and notices draw only text while shown, and the armed
 control port costs 10% more than an idle one, so none of those is held back.
