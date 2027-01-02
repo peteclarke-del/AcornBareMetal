@@ -15,14 +15,17 @@ typedef struct
  * figure replaces them when it is given. The Pi 3
  * and Pi 4 figures were checked against a Pi 3B+ and a Pi 4 measured on
  * 2026-12-29: the same loops, converted to instructions with these figures,
- * agree between the boards within 15%. The Zero 2 W and Pi 5 figures are
- * assumptions. */
+ * agree between the boards within 15%. The Pi 5 figure is the lowest ratio
+ * measured between a Pi 500 and a Pi 4B running the same MODE 2 triangle
+ * loop (2027-01-02): the Pi 500 does 2.6 to 3.2 times the work in the same
+ * time, 2.4 instructions a clock at 2400 MHz gives 2.4 times the Pi 4's
+ * 2250M a second. The Zero 2 W figure is still an assumption. */
 static const family_t k_family[BBC_HOST_FAMILIES] = {
     {"unknown board", "unknown", 1000u, 8u},
     {"Zero 2 W", "zero2w", 1000u, 8u},
     {"Pi 3", "pi3", 1400u, 8u},
     {"Pi 4", "pi4", 1500u, 15u},
-    {"Pi 5", "pi5", 2400u, 20u},
+    {"Pi 5", "pi5", 2400u, 24u},
 };
 
 #define FIELD_MS 20u

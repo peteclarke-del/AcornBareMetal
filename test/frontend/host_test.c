@@ -22,7 +22,8 @@ static void test_capacity(void)
     CHECK(bbc_host_capacity_k(&h) == 45000u);
     CHECK(h.budget_k == 38250u);
     bbc_host_make(&h, BBC_HOST_PI5, 0);
-    CHECK(bbc_host_capacity_k(&h) == 96000u);
+    CHECK(bbc_host_capacity_k(&h) == 115200u);
+    CHECK(h.budget_k == 97920u);
     bbc_host_make(&h, BBC_HOST_PI3, 0);
     CHECK(bbc_host_capacity_k(&h) == 22400u);
     CHECK(h.budget_k == 19040u);
