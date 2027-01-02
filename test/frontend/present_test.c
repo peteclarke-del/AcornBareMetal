@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static uint32_t rng_state = 12345u;
@@ -19,9 +20,9 @@ static uint32_t rng(void)
 }
 
 /* The same builder compiled with the NEON path over the scalar shim. */
-void present_line_neon(const uint8_t *src, unsigned scale, const uint16_t *xmap,
-                       const uint32_t *colour, unsigned bytes, unsigned out_w,
-                       uint32_t *dst);
+void present_line_neon(const uint8_t *src, unsigned scale,
+                       const bbc_colmap_t *map, const uint32_t *colour,
+                       unsigned bytes, unsigned out_w, uint32_t *dst);
 
 /* The loops as the presenter first had them. */
 static void old_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
@@ -51,7 +52,7 @@ static uint8_t fb_inc[FB_MAX_H * FB_MAX_W * 4];
 static uint8_t fb_full[FB_MAX_H * FB_MAX_W * 4];
 static uint32_t line_buf[2048];
 static uint32_t dim_buf[2048];
-static uint16_t xmap[2048];
+static bbc_colmap_t cmap;
 static uint32_t colour[8];
 static uint8_t shade_buf[2048];
 
@@ -78,7 +79,7 @@ static void present(uint8_t *fb, const bbc_scale_plan_t *plan, unsigned bytes,
     j.hole = *hole;
     j.full = full;
     j.seen = seen;
-    j.xmap = xmap;
+    j.map = &cmap;
     j.colour = colour;
     j.base = fb;
     j.line = line_buf;
@@ -126,7 +127,7 @@ static int rows_geom(unsigned g)
                     bbc_scale_plan(modes[m], fw, fh, geoms[g].repeat, fb_w, fb_h,
                                    2048, &plan);
                     if (plan.scale_x == 0u) {
-                        bbc_scale_xmap(xmap, plan.out_w, fw);
+                        bbc_colmap_build(&cmap, plan.out_w, fw);
                     }
                     hole.x = plan.x0 + plan.out_w / 2u;
                     hole.y = plan.y0 + 10u;
@@ -332,7 +333,7 @@ static int golden_scan(void)
                                        geoms[g].repeat, fb_w, fb_h, 2048,
                                        &plan);
                         if (plan.scale_x == 0u) {
-                            bbc_scale_xmap(xmap, plan.out_w, geoms[g].w);
+                            bbc_colmap_build(&cmap, plan.out_w, geoms[g].w);
                         }
                         /* Scanlines alternate two colours, so a line drawn
                          * on the wrong rows or a shifted page shows. */
@@ -432,7 +433,7 @@ static int stretch_multiple(void)
                 frame.line_repeat = 2;
                 bbc_scale_plan(BBC_PICTURE_STRETCH, widths[w], fh, 2, fb_w, fb_h,
                                2048, &plan);
-                bbc_scale_xmap(xmap, plan.out_w, widths[w]);
+                bbc_colmap_build(&cmap, plan.out_w, widths[w]);
                 for (unsigned i = 0; i < widths[w] * fh; i++) {
                     frame.pixels[i] = (uint8_t)(rng() & 7u);
                 }
@@ -447,7 +448,7 @@ static int stretch_multiple(void)
                 for (unsigned y = 0; y < plan.out_h; y++) {
                     unsigned sy = bbc_scale_srcrow(&plan, y, fh);
 
-                    old_line(&frame.pixels[sy * widths[w]], 0, xmap, colour,
+                    old_line(&frame.pixels[sy * widths[w]], 0, cmap.xmap, colour,
                              bytes, plan.out_w, want);
                     if (memcmp(fb_full + (size_t)(plan.y0 + y) * fb_pitch +
                                    plan.x0 * bytes,
@@ -464,10 +465,54 @@ static int stretch_multiple(void)
     return failures;
 }
 
+/* A stretched line through the column map's shuffles, or the repeat when the
+ * width is whole, is the column map pixel for pixel: at each source width and
+ * screen width, both depths, a source line that starts 0 to 3 pixels into its
+ * buffer, and output cut short of the full width. */
+static int stretch_vector(void)
+{
+    static const unsigned src_ws[] = {320, 480, 640};
+    static const unsigned out_ws[] = {1280, 1920, 720, 1024};
+    static uint32_t want[4096], got[4096], neon[4096];
+    int failures = 0;
+
+    for (unsigned s = 0; s < 3; s++) {
+        for (unsigned o = 0; o < 4; o++) {
+            for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
+                for (unsigned edge = 0; edge < 4; edge++) {
+                    for (unsigned cut = 0; cut < 20; cut += 7) {
+                        unsigned src_w = src_ws[s], out_w = out_ws[o] - cut;
+                        uint8_t *buf = malloc(src_w + edge);
+                        const uint8_t *src = buf + edge;
+
+                        for (unsigned i = 0; i < src_w + edge; i++) {
+                            buf[i] = (uint8_t)(rng() | 0xF8u * (i & 1u));
+                        }
+                        bbc_colmap_build(&cmap, out_ws[o], src_w);
+                        old_line(src, 0, cmap.xmap, colour, bytes, out_w, want);
+                        bbc_present_line(src, 0, &cmap, colour, bytes, out_w,
+                                         got);
+                        present_line_neon(src, 0, &cmap, colour, bytes, out_w,
+                                          neon);
+                        if (memcmp(want, got, out_w * bytes) != 0 ||
+                            memcmp(want, neon, out_w * bytes) != 0) {
+                            printf("FAIL stretch vector src %u out %u bytes %u "
+                                   "edge %u cut %u\n", src_w, out_w, bytes,
+                                   edge, cut);
+                            failures++;
+                        }
+                        free(buf);
+                    }
+                }
+            }
+        }
+    }
+    return failures;
+}
+
 int main(void)
 {
     static uint8_t src[1024];
-    static uint16_t xmap[2048];
     static uint32_t a[2048];
     static uint32_t b[2048];
     int failures = 0;
@@ -487,19 +532,19 @@ int main(void)
                     continue;
                 }
                 if (scale == 0u) {
-                    bbc_scale_xmap(xmap, out_w, src_w);
+                    bbc_colmap_build(&cmap, out_w, src_w);
                 }
                 memset(a, 0xA5, sizeof(a));
                 memset(b, 0xA5, sizeof(b));
-                old_line(src, scale, xmap, colour, bytes, out_w, a);
-                bbc_present_line(src, scale, xmap, colour, bytes, out_w, b);
+                old_line(src, scale, cmap.xmap, colour, bytes, out_w, a);
+                bbc_present_line(src, scale, &cmap, colour, bytes, out_w, b);
                 if (memcmp(a, b, sizeof(a)) != 0) {
                     printf("FAIL bytes %u scale %u width %u\n", bytes, scale,
                            src_w);
                     failures++;
                 }
                 memset(b, 0xA5, sizeof(b));
-                present_line_neon(src, scale, xmap, colour, bytes, out_w, b);
+                present_line_neon(src, scale, &cmap, colour, bytes, out_w, b);
                 if (memcmp(a, b, sizeof(a)) != 0) {
                     printf("FAIL neon bytes %u scale %u width %u\n", bytes,
                            scale, src_w);
@@ -509,11 +554,11 @@ int main(void)
                 if (scale > 1u && out_w > 1u) {
                     memset(a, 0xA5, sizeof(a));
                     memset(b, 0xA5, sizeof(b));
-                    old_line(src, scale, xmap, colour, bytes, out_w - 1u, a);
-                    bbc_present_line(src, scale, xmap, colour, bytes,
+                    old_line(src, scale, cmap.xmap, colour, bytes, out_w - 1u, a);
+                    bbc_present_line(src, scale, &cmap, colour, bytes,
                                      out_w - 1u, b);
                     memset(b, 0xA5, sizeof(b));
-                    present_line_neon(src, scale, xmap, colour, bytes,
+                    present_line_neon(src, scale, &cmap, colour, bytes,
                                       out_w - 1u, b);
                     if (memcmp(a, b, sizeof(a)) != 0) {
                         printf("FAIL cut bytes %u scale %u width %u\n", bytes,
@@ -526,6 +571,7 @@ int main(void)
     }
     failures += rows_test();
     failures += stretch_multiple();
+    failures += stretch_vector();
     if (failures != 0) {
         return 1;
     }

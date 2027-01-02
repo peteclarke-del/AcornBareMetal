@@ -11,13 +11,30 @@
 #include "bbc_scale.h"
 #include "bbc_video.h"
 
+#define BBC_COLMAP_MAX_W 4096u
+
+/* The source column of each output column of a stretched line, and the same
+ * as shuffles: each 16 output pixels are one table lookup of the 16 source
+ * pixels from off. Built when the picture size changes, not for each field. */
+typedef struct {
+    unsigned out_w;
+    unsigned src_w;
+    unsigned repeat;        /* output pixels per source pixel when whole, else 0 */
+    unsigned blocks;        /* 16 pixel blocks with a shuffle, 0 for none */
+    uint16_t xmap[BBC_COLMAP_MAX_W];
+    uint16_t off[BBC_COLMAP_MAX_W / 16u];
+    uint8_t shuf[BBC_COLMAP_MAX_W / 16u][16];
+} bbc_colmap_t;
+
+void bbc_colmap_build(bbc_colmap_t *map, unsigned out_w, unsigned src_w);
+
 /* Widen src to out_w pixels of 16 bit (bytes 2) or 32 bit (bytes 4) colour
  * in dst. scale is the output pixels per source pixel, or 0 to take each
- * output column from xmap, as a stretched picture does. colour maps the
+ * output column from map, as a stretched picture does. colour maps the
  * eight physical colours. dst holds out_w pixels and is 4 byte aligned. */
-void bbc_present_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
-                      const uint32_t *colour, unsigned bytes, unsigned out_w,
-                      uint32_t *dst);
+void bbc_present_line(const uint8_t *src, unsigned scale,
+                      const bbc_colmap_t *map, const uint32_t *colour,
+                      unsigned bytes, unsigned out_w, uint32_t *dst);
 
 /* What the picture rows of one present need. */
 typedef struct {
@@ -34,7 +51,7 @@ typedef struct {
     bbc_fps_rect_t hole;    /* kept clear of picture pixels; w 0 for none */
     int full;               /* redraw every row */
     uint32_t seen;          /* the frame serial last presented */
-    const uint16_t *xmap;
+    const bbc_colmap_t *map;
     const uint32_t *colour;
     uint8_t *base;          /* frame buffer */
     uint32_t *line;         /* scratch of out_w pixels each */

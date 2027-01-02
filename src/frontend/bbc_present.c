@@ -10,19 +10,43 @@
 #define PRESENT_NEON 1
 #endif
 
+#ifndef BBC_PRESENT_NEON_SHIM
+void bbc_colmap_build(bbc_colmap_t *m, unsigned out_w, unsigned src_w)
+{
+    m->out_w = out_w;
+    m->src_w = src_w;
+    m->repeat = src_w != 0u && out_w % src_w == 0u ? out_w / src_w : 0u;
+    m->blocks = 0u;
+    bbc_scale_xmap(m->xmap, out_w, src_w);
+    /* Sixteen outputs span at most sixteen sources when not shrinking. */
+    if (src_w < 16u || out_w < src_w) {
+        return;
+    }
+    m->blocks = out_w / 16u;
+    for (unsigned b = 0; b < m->blocks; b++) {
+        unsigned off = m->xmap[b * 16u];
+
+        if (off > src_w - 16u) {
+            off = src_w - 16u;
+        }
+        m->off[b] = (uint16_t)off;
+        for (unsigned j = 0; j < 16u; j++) {
+            m->shuf[b][j] = (uint8_t)(m->xmap[b * 16u + j] - off);
+        }
+    }
+}
+
+#endif
+
 #ifdef PRESENT_NEON
 /* Sixteen source pixels a step for scales 1 to 8: the eight colours are
  * split into byte planes, looked up with one table read per plane, and
  * stored interleaved. Scales above 2 spread the indices with a fixed
  * shuffle for each sixteen output pixels. Returns the source pixels done. */
-static unsigned neon_span(const uint8_t *src, unsigned scale,
-                          const uint32_t *colour, unsigned bytes,
-                          unsigned out_w, uint8_t *dst)
+static void load_planes(uint8x16_t *t, const uint32_t *colour,
+                        unsigned planes)
 {
     uint8_t plane[4][16] = {{0}};
-    uint8x16_t mask = vdupq_n_u8(7), zero = vdupq_n_u8(0);
-    uint8x16_t t[4] = {zero, zero, zero, zero};
-    unsigned planes = bytes, done = 0;
 
     for (unsigned i = 0; i < 8; i++) {
         for (unsigned p = 0; p < planes; p++) {
@@ -32,6 +56,17 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
     for (unsigned p = 0; p < planes; p++) {
         t[p] = vld1q_u8(plane[p]);
     }
+}
+
+static unsigned neon_span(const uint8_t *src, unsigned scale,
+                          const uint32_t *colour, unsigned bytes,
+                          unsigned out_w, uint8_t *dst)
+{
+    uint8x16_t mask = vdupq_n_u8(7), zero = vdupq_n_u8(0);
+    uint8x16_t t[4] = {zero, zero, zero, zero};
+    unsigned planes = bytes, done = 0;
+
+    load_planes(t, colour, planes);
     uint8x16_t pat[8];
 
     for (unsigned k = 0; scale > 2u && k < scale; k++) {
@@ -90,6 +125,34 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
     }
     return done;
 }
+
+/* A stretched line, sixteen output pixels a step from the map's shuffles.
+ * Returns the output pixels done. */
+static unsigned neon_map(const uint8_t *src, const bbc_colmap_t *map,
+                         const uint32_t *colour, unsigned bytes,
+                         unsigned out_w, uint8_t *dst)
+{
+    uint8x16_t mask = vdupq_n_u8(7), zero = vdupq_n_u8(0);
+    uint8x16_t t[4] = {zero, zero, zero, zero};
+    unsigned blocks = out_w / 16u < map->blocks ? out_w / 16u : map->blocks;
+
+    load_planes(t, colour, bytes);
+    for (unsigned b = 0; b < blocks; b++, dst += 16u * bytes) {
+        uint8x16_t idx = vandq_u8(vld1q_u8(src + map->off[b]), mask);
+        uint8x16_t e = vqtbl1q_u8(idx, vld1q_u8(map->shuf[b]));
+
+        if (bytes == 2u) {
+            vst2q_u8(dst, (uint8x16x2_t){{vqtbl1q_u8(t[0], e),
+                                          vqtbl1q_u8(t[1], e)}});
+        } else {
+            vst4q_u8(dst, (uint8x16x4_t){{vqtbl1q_u8(t[0], e),
+                                          vqtbl1q_u8(t[1], e),
+                                          vqtbl1q_u8(t[2], e),
+                                          vqtbl1q_u8(t[3], e)}});
+        }
+    }
+    return blocks * 16u;
+}
 #endif
 
 /* One source pixel repeated n times, stopping at the end of the line. */
@@ -120,8 +183,8 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
                                                                               \
         switch (scale) {                                                      \
         case 0:                                                               \
-            for (unsigned x = 0; x < out_w; x++) {                            \
-                o[x] = (T)colour[src[xmap[x]] & 7u];                          \
+            for (unsigned x = x0; x < out_w; x++) {                           \
+                o[x] = (T)colour[src[map->xmap[x]] & 7u];                     \
             }                                                                 \
             break;                                                            \
         case 1:                                                               \
@@ -150,11 +213,20 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
         }                                                                     \
     } while (0)
 
-void bbc_present_line(const uint8_t *src, unsigned scale, const uint16_t *xmap,
-                      const uint32_t *colour, unsigned bytes, unsigned out_w,
-                      uint32_t *dst)
+void bbc_present_line(const uint8_t *src, unsigned scale,
+                      const bbc_colmap_t *map, const uint32_t *colour,
+                      unsigned bytes, unsigned out_w, uint32_t *dst)
 {
+    /* Where a vector step left off, for the column map. */
+    unsigned x0 = 0;
+
+    if (scale == 0u && map->repeat != 0u) {
+        scale = map->repeat;
+    }
 #ifdef PRESENT_NEON
+    if (scale == 0u && map->blocks != 0u) {
+        x0 = neon_map(src, map, colour, bytes, out_w, (uint8_t *)dst);
+    }
     if (scale >= 1u && scale <= 8u) {
         unsigned done = neon_span(src, scale, colour, bytes, out_w,
                                   (uint8_t *)dst);
@@ -180,12 +252,6 @@ void bbc_present_rows(const bbc_present_job_t *j)
     unsigned built = ~0u;
     unsigned dimmed_sy = ~0u;
     unsigned dimmed_sh = 0u;
-    /* A stretch to a whole multiple of the source width is a pixel repeat. */
-    unsigned scale = plan->scale_x;
-
-    if (scale == 0u && frame->width != 0u && j->out_w % frame->width == 0u) {
-        scale = j->out_w / frame->width;
-    }
     if (!j->full && !bbc_frame_changed_since(frame, j->seen)) {
         return;
     }
@@ -208,8 +274,8 @@ void bbc_present_rows(const bbc_present_job_t *j)
             continue;
         }
         if (sy != built) {
-            bbc_present_line(&frame->pixels[sy * frame->width], scale,
-                             j->xmap, j->colour, j->bytes, j->out_w, j->line);
+            bbc_present_line(&frame->pixels[sy * frame->width], plan->scale_x,
+                             j->map, j->colour, j->bytes, j->out_w, j->line);
             built = sy;
         }
         for (unsigned c = 0; c < copies; c++) {

@@ -154,7 +154,7 @@ static uint64_t s_repeat_at;
 
 static bbc_frame_t s_frame;
 static uint32_t s_line[MAX_LINE_PIXELS];
-static uint16_t s_xmap[MAX_LINE_PIXELS];
+static bbc_colmap_t s_colmap;
 static uint32_t s_dim[MAX_LINE_PIXELS];
 /* Rows of dimming for the picture drawn, rebuilt when its signature changes. */
 static uint8_t s_shade[MAX_LINE_PIXELS];
@@ -4897,7 +4897,7 @@ public:
             bbc_track_forget_overlays(&pg.track);
         }
         if (plan.scale_x == 0u && (m_map_out != out_w || m_map_src != frame->width)) {
-            bbc_scale_xmap(s_xmap, out_w, frame->width);
+            bbc_colmap_build(&s_colmap, out_w, frame->width);
             m_map_out = out_w;
             m_map_src = frame->width;
         }
@@ -4952,7 +4952,7 @@ public:
         job.hole = hole;
         job.full = full;
         job.seen = seen;
-        job.xmap = s_xmap;
+        job.map = &s_colmap;
         job.colour = m_colour;
         job.base = base;
         job.line = s_line;

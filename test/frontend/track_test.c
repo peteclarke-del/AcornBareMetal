@@ -26,7 +26,7 @@ static uint8_t page[2][FB_W_MAX * FB_H_MAX * BYTES];
 static uint8_t ref[FB_W_MAX * FB_H_MAX * BYTES];
 static uint32_t line_buf[2048];
 static uint32_t dim_buf[2048];
-static uint16_t xmap[2048];
+static bbc_colmap_t cmap;
 static uint32_t colour[8];
 
 static const unsigned sizes[2][2] = {{640, 400}, {800, 500}};
@@ -65,7 +65,7 @@ static void picture(uint8_t *fb, const bbc_scale_plan_t *plan, int full,
     j.pitch = fb_w * BYTES;
     j.full = full;
     j.seen = seen;
-    j.xmap = xmap;
+    j.map = &cmap;
     j.colour = colour;
     j.base = fb;
     j.line = line_buf;
