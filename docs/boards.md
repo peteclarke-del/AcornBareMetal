@@ -143,8 +143,21 @@ writes: whole numbers and stretch take 1.2 to 1.6 ms more than 4:3, which
 fills less of the screen. One MODE 2 window read 9.1 ms.
 
 In two of the eighteen runs one field started 87 ms late and the sound ran dry
-twice. The same stall shows on this board with the machine idle at its prompt,
-and its cause is not traced; the time is spent outside the field's own work.
+twice. Sixty more windows of the same cases had no late field, and the cause is
+not traced; the time is spent outside the field's own work.
+
+A file written to the card through the control port holds the loop up on every
+board. Fields started up to this late during a 2.7 MB `put` and a delete,
+measured 2027-01-02 with the Model B at its prompt:
+
+| Board | `put` | Delete | Sound underruns |
+| --- | --- | --- | --- |
+| Pi 3B+ | 17 ms | 7 ms | 0 |
+| Pi 4B | 37 ms | 19 ms | 5 |
+| Pi 500 | 43 ms | 37 ms | 0 |
+
+A screen capture costs nothing, and applying the settings costs one field of
+8 to 15 ms on the Pi 500.
 
 ## Host clock steps
 

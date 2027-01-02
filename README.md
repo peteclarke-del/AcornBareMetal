@@ -122,6 +122,9 @@ Known gaps:
 - A save to a write-protected Electron ADFS disc that has already met an
   error reports "Disc error 50", not "Disc protected". Whether a real Plus 3
   does the same is not confirmed.
+- A file written to the card through the control port (`put`, `rm`) makes
+  fields start up to 17 ms late on a Pi 3B+, 37 ms on a Pi 4B and 43 ms on a
+  Pi 500, and the sound can run dry on the Pi 4B.
 - Scenarios that need a ROM or image the host does not have are not run; the
   runner lists them.
 
