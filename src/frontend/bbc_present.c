@@ -11,16 +11,20 @@
 #endif
 
 #ifndef BBC_PRESENT_NEON_SHIM
-void bbc_colmap_build(bbc_colmap_t *m, unsigned out_w, unsigned src_w)
+int bbc_colmap_build(bbc_colmap_t *m, unsigned out_w, unsigned src_w)
 {
+    m->blocks = 0u;
+    m->out_w = 0u;
+    if (out_w > BBC_COLMAP_MAX_W || src_w > BBC_COLMAP_MAX_W) {
+        return 0;
+    }
     m->out_w = out_w;
     m->src_w = src_w;
     m->repeat = src_w != 0u && out_w % src_w == 0u ? out_w / src_w : 0u;
-    m->blocks = 0u;
     bbc_scale_xmap(m->xmap, out_w, src_w);
     /* Sixteen outputs span at most sixteen sources when not shrinking. */
     if (src_w < 16u || out_w < src_w) {
-        return;
+        return 1;
     }
     m->blocks = out_w / 16u;
     for (unsigned b = 0; b < m->blocks; b++) {
@@ -34,6 +38,7 @@ void bbc_colmap_build(bbc_colmap_t *m, unsigned out_w, unsigned src_w)
             m->shuf[b][j] = (uint8_t)(m->xmap[b * 16u + j] - off);
         }
     }
+    return 1;
 }
 
 #endif
@@ -99,6 +104,57 @@ static unsigned neon_span(const uint8_t *src, unsigned scale,
     return done;
 }
 
+/* Source index of each of the 16 output pixels of block k, for scales 3 to
+ * 8: (16 k + j) / scale. */
+static const uint8_t repeat_pat[9][8][16] = {
+    {{0}}, {{0}}, {{0}},
+    {
+        {0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5},
+        {5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10},
+        {10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 15},
+    },
+    {
+        {0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3},
+        {4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7},
+        {8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11},
+        {12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 15},
+    },
+    {
+        {0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3},
+        {3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6},
+        {6, 6, 6, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 9, 9, 9},
+        {9, 9, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 12, 12, 12, 12},
+        {12, 13, 13, 13, 13, 13, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15},
+    },
+    {
+        {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2},
+        {2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5},
+        {5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7},
+        {8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10},
+        {10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 13, 13},
+        {13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15},
+    },
+    {
+        {0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2},
+        {2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4},
+        {4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6},
+        {6, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 9},
+        {9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 11, 11, 11},
+        {11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 13, 13, 13, 13, 13},
+        {13, 13, 14, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15, 15},
+    },
+    {
+        {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1},
+        {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3},
+        {4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5},
+        {6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7},
+        {8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9},
+        {10, 10, 10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11},
+        {12, 12, 12, 12, 12, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 13},
+        {14, 14, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15, 15, 15},
+    },
+};
+
 /* The same for scales 3 to 8: the indices are spread with a fixed shuffle for
  * each sixteen output pixels. */
 static unsigned neon_repeat(const uint8_t *src, unsigned scale,
@@ -107,24 +163,15 @@ static unsigned neon_repeat(const uint8_t *src, unsigned scale,
 {
     uint8x16_t mask = vdupq_n_u8(7), zero = vdupq_n_u8(0);
     uint8x16_t t[4] = {zero, zero, zero, zero};
-    uint8x16_t pat[8];
     unsigned done = 0;
 
     load_planes(t, colour, bytes);
-    for (unsigned k = 0; k < scale; k++) {
-        uint8_t p[16];
-
-        for (unsigned j = 0; j < 16; j++) {
-            p[j] = (uint8_t)((16u * k + j) / scale);
-        }
-        pat[k] = vld1q_u8(p);
-    }
     for (; (done + 16u) * scale <= out_w; done += 16u) {
         uint8x16_t idx = vandq_u8(vld1q_u8(src + done), mask);
         uint8_t *o = dst + done * scale * bytes;
 
         for (unsigned k = 0; k < scale; k++, o += 16u * bytes) {
-            uint8x16_t e = vqtbl1q_u8(idx, pat[k]);
+            uint8x16_t e = vqtbl1q_u8(idx, vld1q_u8(repeat_pat[scale][k]));
 
             if (bytes == 2u) {
                 vst2q_u8(o, (uint8x16x2_t){{vqtbl1q_u8(t[0], e),

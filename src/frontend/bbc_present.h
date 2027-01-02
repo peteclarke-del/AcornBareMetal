@@ -26,7 +26,8 @@ typedef struct {
     uint8_t shuf[BBC_COLMAP_MAX_W / 16u][16];
 } bbc_colmap_t;
 
-void bbc_colmap_build(bbc_colmap_t *map, unsigned out_w, unsigned src_w);
+/* Returns 0, leaving the map empty, when a width is over BBC_COLMAP_MAX_W. */
+int bbc_colmap_build(bbc_colmap_t *map, unsigned out_w, unsigned src_w);
 
 /* Widen src to out_w pixels of 16 bit (bytes 2) or 32 bit (bytes 4) colour
  * in dst. scale is the output pixels per source pixel, or 0 to take each

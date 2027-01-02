@@ -94,6 +94,8 @@ static const char *const k_legacy_discs[2][2] = {
 /* The least time the boot owl stays up, from when it is drawn. */
 #define BOOT_OWL_MS 4000u
 #define MAX_LINE_PIXELS 4096u
+static_assert(MAX_LINE_PIXELS <= BBC_COLMAP_MAX_W,
+              "the column map holds a whole output line");
 
 /* USB keyboard reports from the interrupt handler, read by the loop. */
 #define REPORT_RING 32u

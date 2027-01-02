@@ -1646,7 +1646,7 @@ nothing is dark and `machine info` reports `scanlines_size none`.
 A graded plan (`bbc_scale_graded()`) dims the eight colours of the palette with
 `bbc_scale_dim16/32()`, keeping (64 - s)/64 of each channel, rounded. A plan
 with whole dark rows uses `bbc_scale_trim16/32()`, which keep the level's
-sixteenths by shifts and truncate, as they always have. With scanlines off
+sixteenths by shifts, truncated. With scanlines off
 the presenter does one extra compare per row and no other work. The remote
 display sends 8-bit palette indices that a viewer scales itself, so dimmed
 rows would need extra palette entries and would be blurred by the viewer: it

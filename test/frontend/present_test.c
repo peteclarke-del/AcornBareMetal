@@ -446,13 +446,20 @@ static int stretch_multiple(void)
  * buffer, and output cut short of the full width. */
 static int stretch_vector(void)
 {
-    static const unsigned src_ws[] = {320, 480, 640};
-    static const unsigned out_ws[] = {1280, 1920, 720, 1024};
+    /* A width past the map's size is refused and leaves it empty. */
+    if (bbc_colmap_build(&cmap, BBC_COLMAP_MAX_W + 1u, 640) != 0 ||
+        cmap.blocks != 0u || cmap.out_w != 0u) {
+        printf("FAIL oversize colour map\n");
+        return 1;
+    }
+
+    static const unsigned src_ws[] = {320, 480, 640};   /* 640 is the Electron's too */
+    static const unsigned out_ws[] = {1280, 1920, 720, 1024, 640, 480, 320};
     static uint32_t want[4096], got[4096], neon[4096];
     int failures = 0;
 
     for (unsigned s = 0; s < 3; s++) {
-        for (unsigned o = 0; o < 4; o++) {
+        for (unsigned o = 0; o < 7; o++) {
             for (unsigned bytes = 2; bytes <= 4; bytes += 2) {
                 for (unsigned edge = 0; edge < 4; edge++) {
                     for (unsigned cut = 0; cut < 20; cut += 7) {
